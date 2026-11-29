@@ -4,6 +4,13 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 export const sourceRoot = fileURLToPath(new URL("../../../", import.meta.url));
+export function copyHumanEntryGuard(root) {
+  for (const name of ["scripts/lib/human-entry.mjs", "mcp-servers/protocol-mcp/bgp/federation/human_entry.py"]) {
+    const destination = path.join(root, name);
+    fs.mkdirSync(path.dirname(destination), { recursive: true });
+    fs.copyFileSync(path.join(sourceRoot, name), destination);
+  }
+}
 export function fileFixture(kind = "openclaw") {
   const base = fs.realpathSync(
       fs.mkdtempSync(path.join(os.tmpdir(), "nc152-")),
@@ -127,6 +134,7 @@ export async function serviceFixture(
       fs.cpSync(path.join(source, "src"), path.join(ui, "src"), {
         recursive: true,
       });
+      copyHumanEntryGuard(hudRoot);
       fs.mkdirSync(path.join(hudRoot, "scripts"), {
         recursive: true,
         mode: 0o700,

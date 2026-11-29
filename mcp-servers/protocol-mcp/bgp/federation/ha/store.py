@@ -184,9 +184,16 @@ class EtcdStore:
             success.append({'request_put': put})
         response = self._request('/v3/kv/txn', {'compare': compare, 'success': success, 'failure': []})
         try:
-            check(type(response['succeeded']) is bool, 'invalid_etcd_response', 503)
             revision = int(response['header']['revision'])
-            check(0 < revision <= 2**53 - 1, 'invalid_etcd_response', 503)
+            check(0 < revision <= 2**53 - 1, 'commit_unknown', 503)
+            if set(response) == {'header'} and comparisons:
+                # The v3 protobuf JSON gateway omits false and the empty
+                # failure branch. A committed put always has a response.
+                header = response['header']
+                if all(isinstance(header.get(field), str) and re.fullmatch('[1-9][0-9]{0,19}', header[field])
+                       for field in ('cluster_id', 'member_id', 'revision', 'raft_term')):
+                    return False, revision
+            check(type(response['succeeded']) is bool, 'commit_unknown', 503)
             return response['succeeded'], revision
         except (KeyError, ValueError, TypeError):
             # The mutation may have committed despite an invalid acknowledgement.

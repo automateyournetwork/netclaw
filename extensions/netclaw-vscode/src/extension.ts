@@ -32,7 +32,7 @@ import {distributeSetupSkill} from './setup/skills';
 import {createPreset} from './setup/preset';
 import {inspectSetupConnection,SetupConnection} from './setup/connections';
 import { OwnerWorkflow, assertCloudCommand } from './views/owner';
-import { cloudInputOrigin, discoverCloudBorder, cloudExecutionMode, ownerCanonical } from './client/owner';
+import { cloudInputOrigin, discoverCloudBorder, cloudAccessMode, cloudExecutionMode, ownerCanonical } from './client/owner';
 import { deployGcp } from './views/gcp';
 import { fetchNodePosture, formatPosture } from './client/posture';
 import { remoteHudFeatures, remoteDomainFeature, remoteCommandFeature } from "./client/remote-hud";
@@ -70,6 +70,7 @@ export async function activate(context: vscode.ExtensionContext) {
     ),
   );
   const refresh = () => {
+    void vscode.commands.executeCommand("setContext", "netclaw.accountAccess", connection.owner?.accountAccess === true);
     void vscode.commands.executeCommand("setContext", "netclaw.cloudOpenLab", connection.owner?.openLab === true);
     for (const t of trees) t.refresh();
     status.text = connection.identity
@@ -137,6 +138,7 @@ export async function activate(context: vscode.ExtensionContext) {
   };
   register("setupClaw", () => setupWizard.open());
   register("deployGcp", () => deployGcp());
+  register("manageBorderAccounts", () => ownerWorkflow.manageAccounts());
   register("ownerSignIn", () => ownerWorkflow.signIn());
   register("ownerSignOut", () => ownerWorkflow.signOut());
   register("ownerPrepare", () => ownerWorkflow.prepare());
@@ -270,11 +272,11 @@ export async function activate(context: vscode.ExtensionContext) {
     try {
       const item = await vscode.window.showQuickPick(profiles.list().filter(p => p.mode === "remote-border").map(p => ({ label: p.label, description: p.url, profile: p })), { title: "Replace cloud Border endpoint" });
       if (!item) return; const previous = item.profile;
-      if (!previous.cloudExecution || !previous.cloudPrincipal) throw Error("Connect this profile once to record its identity and execution mode before replacing its endpoint.");
+      if (!previous.cloudExecution || previous.access !== "named-local" && !previous.cloudPrincipal) throw Error("Connect this profile once to record its identity and execution mode before replacing its endpoint.");
       const input = await vscode.window.showInputBox({ title: "Replacement cloud Border URL", value: previous.url, validateInput: value => { try { cloudInputOrigin(value); return undefined; } catch { return "Enter a canonical HTTPS Border origin."; } } });
       if (!input) return; const origin = cloudInputOrigin(input);
       const runtime = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: "Verifying replacement Border identity" }, () => discoverCloudBorder(origin, previous.cluster?.pin));
-      if ((!previous.cluster && runtime.installationId !== previous.installationId) || cloudExecutionMode(runtime) !== previous.cloudExecution || ownerCanonical(runtime.access?.principal) !== ownerCanonical(previous.cloudPrincipal)) throw Error("Replacement Border identity, execution mode or operator differs. Saved connection and references are unchanged.");
+      if ((!previous.cluster && runtime.installationId !== previous.installationId) || cloudExecutionMode(runtime) !== previous.cloudExecution || cloudAccessMode(runtime) !== previous.access || previous.access !== "named-local" && ownerCanonical(runtime.access?.principal) !== ownerCanonical(previous.cloudPrincipal)) throw Error("Replacement Border identity, execution mode or operator differs. Saved connection and references are unchanged.");
       const answer = await vscode.window.showInformationMessage("Replace this Border's endpoint?", { modal: true, detail: `${previous.label}\nFrom: ${previous.url}\nTo: ${origin}\nInstallation: ${previous.installationId} → ${runtime.installationId}\n${previous.cluster ? `Cluster: ${previous.cluster.pin.cluster_id}\nGeneration: ${previous.cluster.pin.generation}\nManifest revision: ${runtime.cluster?.manifest_revision}\n` : ""}Execution: ${previous.cloudExecution}\n\nKeeps this profile, original operation references and sent decisions. No operation is submitted and no session cookie is transferred.` }, "Replace endpoint");
       if (answer !== "Replace endpoint") return;
       if (connection.profile?.id === previous.id) connection.disconnect();
@@ -591,8 +593,11 @@ export async function activate(context: vscode.ExtensionContext) {
     if (remote && !features) {
       if (group === "estate") return [{ label: "Cloud Border identity", command: "netclaw.openOverview", icon: "globe" }];
       if (group === "operations") return [
-        { label: "Prepare cloud read", command: "netclaw.ownerPrepare", icon: "checklist" },
-        { label: "Recover cloud operation", command: "netclaw.ownerRecover", icon: "history" },
+        ...(connection.owner?.runtime?.access?.mode === "named-local" ? [] : [
+          { label: "Prepare cloud read", command: "netclaw.ownerPrepare", icon: "checklist" },
+          { label: "Recover cloud operation", command: "netclaw.ownerRecover", icon: "history" },
+        ]),
+        ...(connection.owner?.accountAccess ? [{label:"Manage Border accounts",command:"netclaw.manageBorderAccounts",icon:"organization"}] : []),
         ...(!connection.owner?.openLab ? [
           { label: "Sign in to cloud Border", command: "netclaw.ownerSignIn", icon: "key" },
           { label: "Sign out of cloud Border", command: "netclaw.ownerSignOut", icon: "sign-out" },

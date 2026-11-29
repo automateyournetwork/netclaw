@@ -1,0 +1,199 @@
+{
+  "spec": 202,
+  "roadmap": "R15a",
+  "date": "2026-11-29",
+  "scope": "Standalone on-prem and GCP named identity, three-voter on-prem group identity, member isolation and administration from HUD, VS Code and Mobile",
+  "private_evidence_directory": "spec202-login-P8xkABZQ",
+  "files": [
+    {
+      "qualification": "On-prem Chrome and editor extension client login, separate subjects and targeted revocation",
+      "file": "clients.log",
+      "sha256": "84fb1d8981b7d60e76c89bf2b0a860a09d02ce03484d11d880ceed04325dbe78"
+    },
+    {
+      "qualification": "On-prem Flutter HTTPS named login",
+      "file": "mobile-live3.log",
+      "sha256": "bae32d4d810e2ca62b830904dbcec2bb5f3ce389b53407fb8e1f2ab64d83025a"
+    },
+    {
+      "qualification": "On-prem OpenClaw member surface",
+      "file": "openclaw-member-receipt.json",
+      "sha256": "f27a3f8109dc90018a6f6a423be79ad5aef8528d737fe5fa1f52c768cd24a034"
+    },
+    {
+      "qualification": "On-prem Hermes worker and companion surface",
+      "file": "hermes-qualified3.log",
+      "sha256": "d7d9bed2e4be3280d0ce89aa15418d91e6e881dea4e5a48903e576dad0579b02"
+    },
+    {
+      "qualification": "Standalone OS-isolated trusted recovery",
+      "file": "offline-recovery.log",
+      "sha256": "835a2cce867397869a667e55b1e4632d4026e7942caf36ef1865d6e44e2d367a"
+    },
+    {
+      "qualification": "Standalone mutual TLS delivery after receiver outage",
+      "file": "final-2.log",
+      "sha256": "33a75bead9ae555889fd566e6a89f75bd7c51a59eb899bac274a9e8b948d0338"
+    },
+    {
+      "qualification": "First GCP deployment limits",
+      "file": "gcp-instance-bound.json",
+      "sha256": "6ad4e69c86aab78c4c136930db0617d8708f343e1051a69bfe75107d2cbe2715"
+    },
+    {
+      "qualification": "First GCP Chrome and editor client",
+      "file": "cloud-native-clients.log",
+      "sha256": "84fb1d8981b7d60e76c89bf2b0a860a09d02ce03484d11d880ceed04325dbe78"
+    },
+    {
+      "qualification": "First GCP Flutter client",
+      "file": "cloud-mobile.log",
+      "sha256": "dd23f4c92d76904870a4eded376e8d4856172278eb28e1ff865a263d49c5f0e3"
+    },
+    {
+      "qualification": "First GCP enrolled member",
+      "file": "cloud-member-result.log",
+      "sha256": "6d2cd8f4244c293a24223115e28a87ac81eb1c904f84fe74dc61aabbe8256e8a"
+    },
+    {
+      "qualification": "First GCP disconnected recovery and audit projection",
+      "file": "cloud-recovery-result.log",
+      "sha256": "293e4d60ca4ca088bce767c5be6f52610dbbb5bbbb6cd6e8ab3b5e5754f602dd"
+    },
+    {
+      "qualification": "First GCP private evidence archive",
+      "file": "cloud-close-evidence.tgz",
+      "sha256": "5dae952beba0884d5acf3986c26885a405be9c15fd22be61e94d10a50818b415"
+    },
+    {
+      "qualification": "First GCP compute and network retirement. OS Login key result superseded by the correction receipt.",
+      "file": "gcp-cleanup.json",
+      "sha256": "e09ea266b2606ebcb390f2c76554c2df71cf1e5ecb9110599aef16de1a10267a"
+    },
+    {
+      "qualification": "Three-voter group fault campaign",
+      "file": "ha-named-group/qualification-receipt.json",
+      "sha256": "0bb63db5fa614eddb1169a7483602a1d16d187ece09aae50228cc722fa6c3ad2"
+    },
+    {
+      "qualification": "Group five-minute emergency grant expiry",
+      "file": "ha-named-group/expiry-evidence.json",
+      "sha256": "c1ddf571d8999ccc0a600e67ef0094fcad8fc9bd8595302d020a09f4e040d922"
+    },
+    {
+      "qualification": "Group identity audit",
+      "file": "ha-named-group/group-audit.json",
+      "sha256": "71fba6df93430770b2c9d2c31e9322591fa720791d7735c85767af40b8dd7dfc"
+    },
+    {
+      "qualification": "HA group signed Chrome login across two nodes",
+      "file": "ha-native/chrome.log",
+      "sha256": "53dd74bc9e6bdebcc386c7d7b22147db9c692135bcb867066a65bc4433c0aefb"
+    },
+    {
+      "qualification": "HA group live Chrome account administration",
+      "file": "ha-native/chrome-accounts.log",
+      "sha256": "6616e28878b66b1005a857946064abb1b7e5a6e49dd9fc0cdcf726ce759305e2"
+    },
+    {
+      "qualification": "VS Code native sign-in across two verified nodes",
+      "file": "ha-native/editor2/result-1795988257701.json",
+      "sha256": "4710f86fbd7ff1919c65390c785d380cb6d8594aad95692cabda81bab220023a"
+    },
+    {
+      "qualification": "VS Code native create, status and session administration",
+      "file": "ha-native/editor-accounts-proof.Tjiz2h/result-1795988848569.json",
+      "sha256": "76530f5d66f60fc21b13f13da2fe3ed757de74fa234067c1c944ecc7aee0089a"
+    },
+    {
+      "qualification": "VS Code native password, role, subject and validation",
+      "file": "ha-native/editor-full-proof.xnPocO/result-1795988910248.json",
+      "sha256": "eb2c292b409ae43bb46502db4e1b58feb08d37a628df64bf7f15fb3619e8a91d"
+    },
+    {
+      "qualification": "VS Code standalone Border selection",
+      "file": "ha-native/editor-selector-proof.CtGHhr/result-1795989015903.json",
+      "sha256": "4da32b4a38a120d7648093c41f0316c64db0ecddde87f547681754bcf8f79616"
+    },
+    {
+      "qualification": "iOS simulator native account creation, disable and verified sign-in on two nodes",
+      "file": "ha-native/ios-management-receipt.json",
+      "sha256": "0d7649fc80b3a2090c8af11d5e6949e2e5abe2c471d2ad8df2284b98a44aee4a"
+    },
+    {
+      "qualification": "iOS simulator native integration test transcript",
+      "file": "ha-native/simulator-final.log",
+      "sha256": "bc99d1d626f3747d7bdfacfd54ead296e925b56df557ab6b330dfffbfed42425"
+    },
+    {
+      "qualification": "Native client campaign ingress and simulator retirement",
+      "file": "ha-native/local-client-cleanup.json",
+      "sha256": "03616141f2d4033dc6b27a56ebbe7a6872f3376302e382590c523d0e9f052eb3"
+    },
+    {
+      "qualification": "Second GCP deployment and live account management through Chrome and HTTPS",
+      "file": "cloud-ui-final/acceptance.json",
+      "sha256": "85ff2ab1587dfe816dd312fde4d83f89eb32ffcfdbf21aa5295a8510702a7f83"
+    },
+    {
+      "qualification": "Second GCP guest evidence archive",
+      "file": "cloud-ui-final/cloud-evidence.tgz",
+      "sha256": "24dbf90b65030f16b16a8401abe917f9a2ee081dbeacd66f94b954fd98d7cbcf"
+    },
+    {
+      "qualification": "Full federation suite",
+      "file": "final-federation.log",
+      "sha256": "edcce58bba04e4ba49e6cc46dfc23e31c77e8e7ef8f57acfef4135c725c22031"
+    },
+    {
+      "qualification": "Identity regressions",
+      "file": "final-identity.log",
+      "sha256": "917d446b826fbe58aa2db7ac9990d0e981fca44012fe844a0533178bbaa5d023"
+    },
+    {
+      "qualification": "Installer regression run",
+      "file": "final-1.log",
+      "sha256": "7e471c72ef07274a9b457c15f827631e96e3bdfb485aa657c461fb2603b3d75c"
+    },
+    {
+      "qualification": "Focused installer service regressions",
+      "file": "qualified-installer.log",
+      "sha256": "8f4b696f3d3d5b228c1dd7437116e8c67da8adb78cc412d919553fea5ffa818f"
+    },
+    {
+      "qualification": "HUD suite",
+      "file": "hud-qualified.log",
+      "sha256": "54f5f736c67abf7ea271872a5aec5d76d78af69c9eef5a66307da972fab8080e"
+    },
+    {
+      "qualification": "Editor suite",
+      "file": "final-editor-integrated.log",
+      "sha256": "724e92dacac435fe50417a67902e2ec0122cc7f6d3380cda90089bc05da85b2a"
+    },
+    {
+      "qualification": "Mobile analyzer",
+      "file": "final-flutter-analyze.log",
+      "sha256": "f49a1a45b21fc0e48543ad83964b2aca8388618052d651eba71253c95019a0c2"
+    },
+    {
+      "qualification": "Mobile suite",
+      "file": "final-flutter.log",
+      "sha256": "aaf8c0c2fd517814af1232fd49feefdea1ed18139fbe117e9af1dbb18a432684"
+    },
+    {
+      "qualification": "Campaign close and independent verification",
+      "file": "ha-named-group/retired-qa.json",
+      "sha256": "252ad1a2dd598599a47c095018956de2b8cde681e4c3b82f9c6db4d7fe75549e"
+    },
+    {
+      "qualification": "Campaign close and independent verification",
+      "file": "cloud-ui-final/retired.json",
+      "sha256": "24bec13d53ec358cbee111569577f89f14f48fee9b81366ff98f1dd6dfb7073d"
+    },
+    {
+      "qualification": "First GCP OS Login key removal and independent nested inventory and profile verification",
+      "file": "gcp-cleanup-oslogin-correction.json",
+      "sha256": "93f9653e8f5765c16aa744a0d98452b7f3a4d744efa49e60ee10ef0f2deb37f4"
+    }
+  ]
+}

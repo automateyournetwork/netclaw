@@ -1,3 +1,4 @@
+import { requireHumanEntry } from './human-entry.mjs';
 import net from "node:net";
 import fs from "node:fs";
 import path from "node:path";
@@ -71,6 +72,7 @@ export function serviceFile(t, role) {
   return path.join(registry(t), role + ".json");
 }
 export function registerOwned(t, role, command, args, env, cwd, health) {
+  if (["gateway", "hud"].includes(role)) requireHumanEntry(t.home, env);
   safeExecutable(command);
   safePath(cwd, { directory: true });
   const d = {
@@ -199,6 +201,7 @@ function memberHealth(d){
   return value;
 }
 export async function startOwned(t, d) {
+  if (["gateway", "hud"].includes(d.role)) requireHumanEntry(t.home, d.env);
   let state = await ownedState(t, d);
   if (state.state === "ready") return state;
   if (state.state !== "stopped")
@@ -292,6 +295,7 @@ export async function reconcileOwned(t, d) {
 async function run(file, nonce) {
   const d = json(file),
     state = path.dirname(file);
+  if (["gateway", "hud"].includes(d.role)) requireHumanEntry(d.home, d.env);
   const id = json(path.join(d.home, "netclaw-hud/installation.json"));
   if (id.installationId !== d.installationId)
     throw Error("Installation changed.");

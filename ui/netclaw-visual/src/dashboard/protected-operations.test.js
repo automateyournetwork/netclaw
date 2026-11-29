@@ -47,6 +47,9 @@ test('disabled protected view has no owner, catalog or operation requests', asyn
 test('owner ticket uses password form and explicit bootstrap; tokens never enter browser storage', async t => {
   const f = await setup(t, () => {}, { authenticated: false });
   await until(() => f.button('Sign in'));
+  const method = f.w.document.querySelector('select'); method.value = 'ticket';
+  method.dispatchEvent(new f.w.Event('change', {bubbles:true}));
+  await until(() => f.w.document.querySelectorAll('input').length === 1);
   const input = f.w.document.querySelector('input'); assert.equal(input.type, 'password');
   Object.getOwnPropertyDescriptor(f.w.HTMLInputElement.prototype, 'value').set.call(input, 'ticket-private-fixture'); input.dispatchEvent(new f.w.Event('input', { bubbles: true }));
   await until(() => !f.button('Sign in').disabled); f.button('Sign in').click();
@@ -157,7 +160,7 @@ test('session expiry during status read removes private review and retains only 
   let expired = false;
   const f = await setup(t, url => url === '/api/hud/operations/operation-171' ? expired ? { status: 401 } : operation('saved-nonce') : undefined, { saved: { client_nonce: 'saved-nonce', operation_id: 'operation-171' } });
   await until(() => f.body().includes('Immutable approval review')); expired = true; f.button('Check status').click();
-  await until(() => f.body().includes('Owner sign-in'));
+  await until(() => f.body().includes('Sign in to the Border'));
   assert.doesNotMatch(f.body(), /member-key|Immutable approval review/); assert.equal(f.w.sessionStorage.length, 1);
 });
 
@@ -450,4 +453,34 @@ test('R08 browser verified no-quorum observation stops new prepare but retains e
  const c=haGolden.no_quorum;
  const f=await setup(t,(url)=>url==='/api/hud/cluster'?c:undefined,{cluster:c,installationId:c.installation_id,origin:c.manifest.manifest.nodes.find(n=>n.node_id===c.node_id).endpoints.https,access:{mode:'open-lab',principal:haGolden.principal}});
  await until(()=>f.button('Trust cluster')&&!f.button('Trust cluster').disabled);f.button('Trust cluster').click();await until(()=>f.button('Prepare review'));assert.equal(f.button('Prepare review').disabled,true);assert.match(f.body(),/Quorum is unavailable/);assert.equal(f.w.document.querySelectorAll('a').length,3);assert.equal(f.calls.filter(c=>c.method==='POST').length,0);
+});
+
+test('named HA HUD waits for trust before sign-in and keeps account sessions away from operation paths', async t => {
+  const { namedGroupRuntime } = await import('../../../../tests/fixtures/ha-179/named-group.mjs');
+  const runtime = namedGroupRuntime(), cluster = runtime.cluster;
+  const origin = cluster.manifest.manifest.nodes[0].endpoints.https;
+  const f = await setup(t, (url,options) => {
+    assert.equal(url,'/api/hud/owner/session');
+    assert.equal(options.headers['X-NetClaw-Cluster-ID'],cluster.cluster_id);
+    assert.equal(options.headers['X-NetClaw-Cluster-Generation'],cluster.generation);
+    if (options.method === 'GET') return {status:401,code:'session_required'};
+    if (options.method === 'DELETE') return {authenticated:false};
+    assert.deepEqual(options.body,{username:'engineer',password:'fixture-password'});
+    return {authenticated:true, principal, csrf_token:'session-only-proof', expires_ms:Date.now()+60000, installation_id:runtime.installationId};
+  },{authenticated:false,cluster,origin,access:runtime.access,installationId:runtime.installationId});
+  await until(()=>f.button('Trust cluster') && !f.button('Trust cluster').disabled);
+  assert.equal(f.calls.length,0);
+  f.button('Trust cluster').click();
+  await until(()=>f.button('Sign in') && f.calls.length === 1);
+  assert.equal(f.w.document.querySelector('select'),null);
+  const inputs = f.w.document.querySelectorAll('input');
+  for (const [field,value] of [[inputs[0],'engineer'],[inputs[1],'fixture-password']]) {
+    Object.getOwnPropertyDescriptor(f.w.HTMLInputElement.prototype,'value').set.call(field,value);
+    field.dispatchEvent(new f.w.Event('input',{bubbles:true}));
+  }
+  await until(()=>!f.button('Sign in').disabled);f.button('Sign in').click();
+  await until(()=>f.body().includes('Group account access is active'));
+  f.button('Sign out').click();
+  await until(()=>f.button('Sign in'));
+  assert.deepEqual(f.calls.map(call=>call.method),['GET','POST','DELETE']);
 });

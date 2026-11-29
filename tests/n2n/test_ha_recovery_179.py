@@ -143,6 +143,23 @@ def test_restore_requires_fresh_identity_and_preserves_spent_unknown_records():
         restore_records(snap, old, Manifest(replacement))
 
 
+def test_snapshot_cannot_reactivate_named_accounts_or_downgrade_the_group():
+    store, nodes = cluster()
+    old = Manifest(dict(nodes[0].manifest.value, identity_policy='named-local-v1'))
+    control = store.rows['control'][0]
+    control['manifest_sha256'] = c.sha256(old.value)
+    store.rows['identity/policy'] = ({'generation': old.generation, 'allow': True}, store.revision)
+    store.rows['identity/custodians/previous'] = ({'epoch': 1}, store.revision)
+    snap = snapshot_document(old, store.rows, store.revision)
+    value, _, _ = manifest_fixture()
+    value.update(cluster_id=old.cluster_id, organization=old.value['organization'], revision=old.revision + 1)
+    with pytest.raises(HAError, match='identity_policy_downgrade'):
+        restore_records(snap, old, Manifest(value))
+    restored = restore_records(snap, old, Manifest(dict(value, identity_policy='named-local-v1')))
+    assert not any(key.startswith('identity/') for key in restored)
+    assert restored['control']['recovery']['identity_frozen'] is True
+
+
 def test_restore_is_fenced_one_use_and_never_overwrites_existing_control():
     _, _, old, snap, new, certificate, proof, receipt = recovery_case()
     target = MemoryStore()

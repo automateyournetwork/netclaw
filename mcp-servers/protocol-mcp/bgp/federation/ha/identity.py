@@ -1,0 +1,560 @@
+"""Quorum-owned local identity for an explicitly enrolled HA Border group."""
+from contextlib import contextmanager
+import base64
+import hashlib
+import hmac
+import re
+import secrets
+import time
+import uuid
+
+from ..local_accounts import (
+    ACCOUNT_CHANGES, MAX_ACCOUNTS, account_summary, bounded_directory, changed_principal,
+    digest, login_name, password_bytes, validate_account_change, verifier,
+)
+from ..protected_contract import ProtectedError, exact, validate_principal
+from .config import HAError, check
+
+POLICY = 'identity/policy'
+HEAD = 'identity/audit/head'
+DIRECTORY = 'identity/directory'
+IDLE_MS = 30 * 60_000
+HARD_MS = 8 * 60 * 60_000
+RECOVERY_MS = 5 * 60_000
+PAGE_SIZE = 32
+PAGES = 128
+
+
+def _hash(value):
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def _account(name):
+    return 'identity/accounts/' + _hash(login_name(name))
+
+
+def _custodian(name):
+    return 'identity/custodians/' + _hash(login_name(name))
+
+
+def _bucket(kind, hashed):
+    return 'identity/' + kind + '/' + hashed[:2]
+
+
+def _page(seq):
+    return 'identity/audit/pages/' + str(((seq - 1) // PAGE_SIZE) % PAGES)
+
+
+def _head(rows):
+    return rows.get(HEAD) or {'last': 0, 'first': 1, 'sinks': {}}
+
+
+def _new_password(password):
+    salt = secrets.token_bytes(16)
+    return {'salt': salt.hex(), 'verifier': verifier(password_bytes(password, 15), salt).hex()}
+
+
+def _new_account(display, password, admin):
+    check(type(admin) is bool)
+    principal = {'issuer': 'local', 'subject': str(uuid.uuid4()), 'display_name': display,
+                 'roles': ['owner' if admin else 'operator']}
+    validate_principal(principal)
+    return {'principal': principal, **_new_password(password), 'disabled': False, 'epoch': 1, 'was_admin': admin,
+            'failures': 0, 'retry_ms': 0, 'restored_from': 0, 'restored_until': 0, 'restored_policy': 0}
+
+
+def _index_account(rows, writes, name, account):
+    # Also reconstruct a pre-directory row from a login or immutable add event.
+    entry = account_summary(name, account['principal'], account['disabled'])
+    directory = writes.get(DIRECTORY, rows[DIRECTORY]) or {}
+    if directory.get(name) != entry:
+        directory = dict(directory)
+        directory[name] = entry
+        bounded_directory(list(directory.values()))
+        writes[DIRECTORY] = directory
+
+
+def _audit_available(head):
+    if head['last'] < PAGE_SIZE * PAGES or head['last'] % PAGE_SIZE:
+        return True
+    cursors = head['sinks'].values()
+    return bool(cursors) and min(cursors) >= head['first'] + PAGE_SIZE - 1
+
+
+class GroupIdentity:
+    """Reads and mutations require a linearizable observation of an active group leader.
+
+    Each eligible ingress may commit *identity-only* transactions under that exact
+    leader/control revision. No owner password, cookie or recovery secret is sent
+    to a peer Border. The operation authority and its permanent decision budget are
+    separate. Compare every join used to authorize a write, including audit pages.
+    """
+
+    def __init__(self, authority, installation_id, *, current, clock_ms=None):
+        self.authority = authority
+        self.manifest = authority.manifest
+        self.installation_id = installation_id
+        self.current = current
+        self.now = clock_ms or (lambda: int(time.time() * 1000))
+        self.local = self
+        check(self.manifest.anchor_key_id and self.manifest.value.get('identity_policy') == 'named-local-v1',
+              'signed_identity_policy_required', 403)
+        check(self.manifest.node(authority.node_id)['installation_id'] == installation_id, 'identity_mismatch', 403)
+
+    def _snapshot(self, keys):
+        self.current()
+        rows = self.authority.snapshot(sorted(keys))
+        control, _ = rows['control']
+        leader, _ = rows['leader']
+        recovery = control.get('recovery', {})
+        check(control['active'] and not recovery.get('identity_frozen') and not recovery.get('capacity_frozen'),
+              'recovery_fenced', 503)
+        check(isinstance(leader, dict) and leader.get('generation') == self.manifest.generation,
+              'authority_unavailable', 503)
+        for node_id in (self.authority.node_id, leader.get('node_id')):
+            node = control['nodes'].get(node_id, {})
+            check(node.get('state') == 'active' and node['key_id'] == self.manifest.node(node_id)['key_id'],
+                  'authority_unavailable', 503)
+        return rows
+
+    def _run(self, keys, work, *, joins=None, audit=False):
+        """Resolve joins again under a single quorum snapshot, CAS, reconcile a lost reply once."""
+        base = set(keys) | {POLICY}
+        if audit:
+            base.add(HEAD)
+        witness = secrets.token_hex(16)
+        witness_key = _bucket('receipts', witness)
+        base.add(witness_key)
+        selected = base
+        for _ in range(12):
+            rows = self._snapshot(selected)
+            values = {key: value for key, (value, _) in rows.items()}
+            needed = base | set(joins(values) if joins else ())
+            if audit:
+                needed.add(_page(_head(values)['last'] + 1))
+            if needed != selected:
+                selected = needed
+                continue
+            writes, result, event = work(values)
+            if event:
+                self._append(values, writes, event)
+            if writes:
+                check(set(writes) <= selected, 'unobserved_identity_write', 503)
+                writes[witness_key] = witness
+                compares = [(key, 'revision', revision) for key, (_, revision) in rows.items()]
+                try:
+                    committed, _ = self.authority.store.txn(compares, [(k, v, None) for k, v in writes.items()])
+                except HAError as exc:
+                    if exc.code != 'commit_unknown':
+                        raise
+                    try:
+                        found = self._snapshot({witness_key})[witness_key][0]
+                    except ProtectedError:
+                        raise HAError('commit_unknown', 503) from None
+                    check(found == witness, 'commit_unknown', 503)
+                    committed = True
+                if not committed:
+                    continue
+            if isinstance(result, HAError):
+                raise result
+            return result
+        raise HAError('identity_contention', 409)
+
+    def _append(self, rows, writes, event):
+        head = _head(rows)
+        seq = head['last'] + 1
+        key = _page(seq)
+        entries = rows[key] or []
+        if (seq - 1) % PAGE_SIZE == 0:
+            if entries:
+                # Unacknowledged audit is never overwritten, even under load.
+                check(_audit_available(head), 'identity_audit_capacity', 503)
+                head['first'] = entries[-1]['seq'] + 1
+            entries = []
+        action, actor, target, detail = event
+        entries.append({'seq': seq, 'at_ms': self.now(), 'event': action, 'actor': actor,
+                        'target': target, 'detail': detail, 'delivered': False})
+        head['last'] = seq
+        writes.update({HEAD: head, key: entries})
+
+    def bootstrap(self, name, display, password, legacy_ticket=None):
+        check(legacy_ticket is None, 'ha_legacy_claim_unavailable', 403)
+        key = _account(name)
+        account = _new_account(display, password, True)
+        def create(rows):
+            check(rows[POLICY] is None and rows[key] is None, 'already_initialized', 409)
+            policy = {'generation': self.manifest.generation, 'allow': True, 'epoch': 1, 'accounts': 1,
+                      'admins': 1, 'custodians': 0, 'factors': 0, 'first_subject': account['principal']['subject']}
+            account['name'] = name
+            writes = {POLICY: policy, key: account}
+            _index_account(rows, writes, name, account)
+            return writes, account['principal'], ('owner_created', account['principal']['subject'], '', '')
+        return self._run([key, DIRECTORY], create, audit=True)
+
+    def _policy(self, rows):
+        policy = rows[POLICY]
+        check(policy and policy['generation'] == self.manifest.generation, 'identity_unavailable', 503)
+        return policy
+
+    def _projection(self, account, record, session_hash):
+        principal = account['principal']
+        return {'reference_subject': principal['subject'], 'principal': principal, 'auth_generation': account['epoch'],
+                'session_hash': session_hash, 'expires_ms': record['expires'], 'installation_id': self.installation_id}
+
+    def _csrf(self, cookie):
+        key = cookie.encode('ascii')
+        label = 'netclaw.ha.csrf.v1/' + self.manifest.generation + '/' + self.installation_id
+        return base64.urlsafe_b64encode(hmac.digest(key, label.encode(), 'sha256')).decode().rstrip('=')
+
+    def authenticate(self, name, password):
+        key = _account(name)
+        secret = password_bytes(password)
+        cookie = secrets.token_urlsafe(32)
+        hashed = digest(cookie)
+        bucket = _bucket('sessions', hashed)
+        def login(rows):
+            policy = self._policy(rows)
+            account = rows[key]
+            now = self.now()
+            salt = bytes.fromhex(account['salt']) if account else bytes(16)
+            matched = hmac.compare_digest(verifier(secret, salt).hex(), account['verifier'] if account else '0' * 64)
+            subject = account['principal']['subject'] if account else 'unknown'
+            recovered = (account and account['principal']['roles'] == ['owner'] and account['restored_policy'] == policy['epoch']
+                         and account['restored_from'] <= now < account['restored_until'])
+            if not (matched and account and not account['disabled'] and now >= account['retry_ms'] and (policy['allow'] or recovered)):
+                writes = {}
+                if account and now >= account['retry_ms']:
+                    account['failures'] = min(5, account['failures'] + 1)
+                    account['retry_ms'] = now + 60_000 if account['failures'] >= 5 else 0
+                    writes[key] = account
+                return writes, HAError('login_refused', 401), ('login_refused', subject, '', '')
+            entries = {h: rec for h, rec in (rows[bucket] or {}).items()
+                       if now < rec['expires'] and now - rec['seen'] < IDLE_MS}
+            check(len(entries) < 16, 'identity_session_capacity', 503)
+            record = {'account': key, 'epoch': account['epoch'], 'policy_epoch': policy['epoch'],
+                      'installation': self.installation_id, 'created': now, 'seen': now, 'expires': now + HARD_MS}
+            entries[hashed] = record
+            account.update(failures=0, retry_ms=0, name=name)
+            writes = {bucket: entries, key: account}
+            _index_account(rows, writes, name, account)
+            result = dict(self._projection(account, record, hashed), cookie=cookie, csrf_token=self._csrf(cookie))
+            return writes, result, ('login', subject, '', '')
+        return self._run([key, bucket, DIRECTORY], login, audit=True)
+
+    @staticmethod
+    def _session_join(rows, bucket, hashed):
+        record = (rows[bucket] or {}).get(hashed)
+        return [record['account']] if record else []
+
+    def _active(self, rows, bucket, hashed, *, auditing_only=False):
+        policy = self._policy(rows)
+        # Deny ordinary authority when a corresponding revocation could not be audited.
+        # Trusted delivery cursors still advance to release the backlog.
+        if not auditing_only:
+            check(_audit_available(_head(rows)), 'identity_audit_capacity', 503)
+        record = (rows[bucket] or {}).get(hashed)
+        now = self.now()
+        check(record and record['installation'] == self.installation_id and record['policy_epoch'] == policy['epoch']
+              and record['created'] <= record['seen'] <= now < record['expires'] and now - record['seen'] < IDLE_MS,
+              'invalid_session', 401)
+        account = rows[record['account']]
+        check(account and not account['disabled'] and account['epoch'] == record['epoch'], 'invalid_session', 401)
+        return account, record
+
+    def _session(self, hashed, *, touch=False):
+        check(isinstance(hashed, str) and re.fullmatch('[0-9a-f]{64}', hashed), 'invalid_session', 401)
+        bucket = _bucket('sessions', hashed)
+        def view(rows):
+            account, record = self._active(rows, bucket, hashed)
+            now = self.now()
+            writes = {}
+            if touch and now > record['seen']:
+                record['seen'] = now
+                writes[bucket] = rows[bucket]
+            return writes, self._projection(account, record, hashed), None
+        return self._run([bucket, HEAD], view, joins=lambda rows: self._session_join(rows, bucket, hashed))
+
+    def session(self, cookie):
+        return dict(self._session(digest(cookie), touch=True), csrf_token=self._csrf(cookie))
+
+    @contextmanager
+    def authorize(self, context):
+        exact(context, 'principal auth_generation session_hash')
+        def check_context():
+            session = self._session(context['session_hash'])
+            check(session['principal'] == context['principal'] and session['auth_generation'] == context['auth_generation'],
+                  'foreign_owner_context', 403)
+            return session['principal']
+        yield check_context()
+        check_context()
+
+    def logout(self, cookie, csrf):
+        hashed = digest(cookie)
+        bucket = _bucket('sessions', hashed)
+        def end(rows):
+            account, _ = self._active(rows, bucket, hashed)
+            check(isinstance(csrf, str) and csrf.isascii() and hmac.compare_digest(self._csrf(cookie), csrf), 'csrf_refused', 403)
+            del rows[bucket][hashed]
+            return {bucket: rows[bucket]}, {'revoked': True}, ('logout', account['principal']['subject'], '', '')
+        return self._run([bucket], end, joins=lambda rows: self._session_join(rows, bucket, hashed), audit=True)
+
+    def list_accounts(self, cookie):
+        hashed = digest(cookie)
+        bucket = _bucket('sessions', hashed)
+        def directory(rows):
+            account, _ = self._active(rows, bucket, hashed)
+            check(account['principal']['roles'] == ['owner'], 'administrator_required', 403)
+            entries = list((rows[DIRECTORY] or {}).values())
+            result = bounded_directory(entries) if len(entries) == self._policy(rows)['accounts'] else None
+            return {}, result, None
+        def read():
+            return self._run([HEAD, bucket, DIRECTORY], directory, joins=lambda rows: self._session_join(rows, bucket, hashed))
+        result = read()
+        if result is not None:
+            return result
+        # Older HA account keys used one-way login-name hashes. Only learn names
+        # after matching the quorum record to a successful login or a stored add.
+        cursor = 0
+        for _ in range((PAGES * PAGE_SIZE + 99) // 100):
+            page = self.events(cookie, after=cursor, limit=100)
+            if not page:
+                break
+            names = [e['target'] for e in page if e['event'] == 'add']
+            for index in range(0, len(names), 5):
+                self._learn_accounts(cookie, names[index:index + 5])
+            cursor = page[-1]['seq']
+            if len(page) < 100:
+                break
+        result = read()
+        check(result is not None, 'directory_reauthentication_required', 409)
+        return result
+
+    def _learn_accounts(self, cookie, names):
+        hashed = digest(cookie)
+        bucket = _bucket('sessions', hashed)
+        keys = {name: _account(name) for name in names}
+        def learn(rows):
+            actor, _ = self._active(rows, bucket, hashed)
+            check(actor['principal']['roles'] == ['owner'], 'administrator_required', 403)
+            writes = {}
+            for name, key in keys.items():
+                if rows[key]:
+                    _index_account(rows, writes, name, rows[key])
+            return writes, None, None
+        self._run([HEAD, bucket, DIRECTORY, *keys.values()], learn, joins=lambda rows: self._session_join(rows, bucket, hashed))
+
+    def administer(self, cookie, action, *, name='', display='', password='', admin=False, current_password=''):
+        hashed = digest(cookie)
+        bucket = _bucket('sessions', hashed)
+        custody_actions = ('enroll-custodian', 'rotate-custodian', 'revoke-custodian')
+        keys = [bucket, DIRECTORY]
+        key = None
+        if action == 'change-password' and not name:
+            pass  # Authenticated self is resolved in the same quorum snapshot.
+        elif action == 'add' or action in ACCOUNT_CHANGES:
+            key = _account(name)
+            keys.append(key)
+        elif action in custody_actions:
+            key = _custodian(name)
+            keys.append(key)
+        else:
+            check(action in ('restrict', 'allow'), 'invalid_action')
+        new_account = _new_account(display, password, admin) if action == 'add' else None
+        factor = secrets.token_urlsafe(32) if action in ('enroll-custodian', 'rotate-custodian') else None
+        def change(rows):
+            actor, session = self._active(rows, bucket, hashed)
+            check(action == 'change-password' or actor['principal']['roles'] == ['owner'], 'administrator_required', 403)
+            policy = self._policy(rows)
+            writes = {POLICY: policy}
+            target_name = name
+            if action == 'add':
+                check(rows[key] is None, 'account_already_exists', 409)
+                check(policy['accounts'] < MAX_ACCOUNTS, 'identity_account_capacity', 409)
+                policy['accounts'] += 1
+                policy['admins'] += int(admin)
+                new_account['name'] = name
+                writes[key] = new_account
+                _index_account(rows, writes, name, new_account)
+                result = new_account['principal']
+            elif action in ACCOUNT_CHANGES:
+                target_key = key or session['account']
+                check(action != 'change-password' or target_key == session['account'], 'self_only', 403)
+                target = rows[target_key]
+                check(target, 'unknown_account', 404)
+                target_name = name or target.get('name')
+                check(target_name and _account(target_name) == target_key, 'directory_reauthentication_required', 409)
+                previous = target['principal']
+                was_admin = previous['roles'] == ['owner']
+                protected = target.get('was_admin', False) or previous['subject'] == policy.get('first_subject')
+                prove = validate_account_change(action, actor['principal'], previous, admin=admin, protected=protected)
+                if prove:
+                    check(isinstance(current_password, str) and current_password, 'current_password_required', 403)
+                    check_hash = verifier(password_bytes(current_password), bytes.fromhex(target['salt'])).hex()
+                    now = self.now()
+                    if now < target['retry_ms'] or not hmac.compare_digest(check_hash, target['verifier']):
+                        if now >= target['retry_ms']:
+                            target['failures'] = min(5, target['failures'] + 1)
+                            target['retry_ms'] = now + 60_000 if target['failures'] >= 5 else 0
+                        return {target_key: target}, HAError('current_password_refused', 403), ('current_password_refused', actor['principal']['subject'], target_name, '')
+                before = was_admin and not target['disabled']
+                if action == 'update':
+                    target['principal'] = changed_principal(previous, display, admin)
+                    target['was_admin'] = bool(protected or was_admin or admin)
+                elif action in ('enable', 'disable'):
+                    target['disabled'] = action == 'disable'
+                elif action in ('reset-password', 'change-password'):
+                    target.update(**_new_password(password), failures=0, retry_ms=0)
+                after = target['principal']['roles'] == ['owner'] and not target['disabled']
+                policy['admins'] += int(after) - int(before)
+                check(policy['admins'] >= 1, 'last_administrator', 409)
+                if action == 'disable' or action == 'reset-password' or action == 'update' and not admin:
+                    target.update(restored_from=0, restored_until=0)
+                target.update(epoch=target['epoch'] + 1, name=target_name)
+                writes[target_key] = target
+                _index_account(rows, writes, target_name, target)
+                result = {'revoked': True} if action in ('disable', 'revoke') else {'updated': True}
+            elif action in ('allow', 'restrict'):
+                check(action != 'restrict' or policy['factors'] > 0, 'custodian_required', 409)
+                policy['allow'] = action == 'allow'
+                # A new restriction fences every prior exceptional login window.
+                # Returning to normal policy retains the recovered administrator's active login.
+                if action == 'restrict':
+                    policy['epoch'] += 1
+                result = {'local_login': policy['allow']}
+            else:
+                old = rows[key]
+                check(bool(old) == (action != 'enroll-custodian'), 'custodian_state_changed', 409)
+                check(old or policy['custodians'] < 128, 'custodian_capacity', 503)
+                policy['custodians'] += int(old is None)
+                policy['factors'] += int(factor is not None) - int(bool(old and old['factor']))
+                writes[key] = {'factor': digest(factor) if factor else None, 'grant': None}
+                result = {'factor': factor} if factor else {'revoked': True}
+            return writes, result, (action, actor['principal']['subject'], target_name, '')
+        return self._run(keys, change, joins=lambda rows: self._session_join(rows, bucket, hashed), audit=True)
+
+    def _invalid_recovery(self, event, error):
+        def refuse(rows):
+            self._policy(rows)
+            # Invalid user input must never be echoed into a durable audit record.
+            return {}, HAError(error.code, error.status), (event, 'unknown', 'restore-admin', 'invalid_request')
+        return self._run([], refuse, audit=True)
+
+    def open_recovery(self, name, factor, reason):
+        try:
+            key = _custodian(name)
+            check(isinstance(reason, str) and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9 ._/#-]{2,119}', reason)
+                  and not (isinstance(factor, str) and factor and factor in reason), 'recovery_reason_required')
+        except ProtectedError as exc:
+            return self._invalid_recovery('recovery_refused', exc)
+        supplied = digest(factor) if isinstance(factor, str) and re.fullmatch('[A-Za-z0-9_-]{43}', factor) else None
+        raw = secrets.token_urlsafe(32)
+        hashed = digest(raw)
+        bucket = _bucket('grants', hashed)
+        def open_grant(rows):
+            policy = self._policy(rows)
+            custodian = rows[key]
+            if not (supplied and custodian and custodian['factor'] and hmac.compare_digest(supplied, custodian['factor'])):
+                return {}, HAError('recovery_refused', 403), ('recovery_refused', name if custodian else 'unknown', 'restore-admin', reason)
+            now = self.now()
+            entries = {h: rec for h, rec in (rows[bucket] or {}).items() if now < rec['expires']}
+            check(len(entries) < 16, 'recovery_capacity', 503)
+            entries[hashed] = {'custodian': name, 'created': now, 'expires': now + RECOVERY_MS}
+            custodian.update(factor=None, grant=hashed)
+            policy['factors'] -= 1
+            return {bucket: entries, key: custodian, POLICY: policy}, {'grant': raw, 'scope': 'restore-admin',
+                    'expires_ms': now + RECOVERY_MS}, ('recovery_granted', name, 'restore-admin', reason)
+        return self._run([key, bucket], open_grant, audit=True)
+
+    def restore(self, grant, name, password):
+        try:
+            account_key = _account(name)
+            replacement = _new_password(password)
+        except ProtectedError as exc:
+            return self._invalid_recovery('restore_refused', exc)
+        hashed = digest(grant) if isinstance(grant, str) and re.fullmatch('[A-Za-z0-9_-]{43}', grant) else '0' * 64
+        bucket = _bucket('grants', hashed)
+        def custodian_keys(rows):
+            record = (rows[bucket] or {}).get(hashed)
+            return [_custodian(record['custodian'])] if record else []
+        def recover(rows):
+            policy = self._policy(rows)
+            target = rows[account_key]
+            record = (rows[bucket] or {}).get(hashed)
+            actor = record['custodian'] if record else 'unknown'
+            custodian = rows[_custodian(actor)] if record else None
+            now = self.now()
+            valid = (record and record['created'] <= now < record['expires'] and custodian and custodian['grant'] == hashed
+                     and target and target['principal']['roles'] == ['owner'])
+            if not valid:
+                return {}, HAError('recovery_refused', 403), ('restore_refused', actor, name if target else 'unknown', '')
+            custodian['grant'] = None
+            policy['admins'] += int(target['disabled'])
+            target.update(**replacement, disabled=False, failures=0, retry_ms=0, epoch=target['epoch'] + 1,
+                          restored_policy=policy['epoch'], restored_from=now, restored_until=now + RECOVERY_MS)
+            # Retain the bounded spent grant until expiry for attributable denial of replay.
+            writes = {account_key: target, _custodian(actor): custodian, POLICY: policy}
+            _index_account(rows, writes, name, target)
+            return writes, {'restored': name}, ('administrator_restored', actor, name, '')
+        return self._run([account_key, bucket, DIRECTORY], recover, joins=custodian_keys, audit=True)
+
+    def _events(self, cookie, after, limit, sink=None):
+        check(type(limit) is int and 1 <= limit <= 100 and type(after) is int and after >= 0, 'invalid_audit_range')
+        keys = [HEAD]
+        if sink is None:
+            hashed = digest(cookie)
+            bucket = _bucket('sessions', hashed)
+            keys.append(bucket)
+        def start(head):
+            cursor = head['sinks'].get(sink, head['first'] - 1) if sink else after
+            return max(cursor + 1, head['first'])
+        def joins(rows):
+            head = _head(rows)
+            first = start(head)
+            pages = {_page(i) for i in range(first, min(head['last'] + 1, first + limit))}
+            if sink is None:
+                pages.update(self._session_join(rows, bucket, hashed))
+            return pages
+        def read(rows):
+            self._policy(rows)
+            if sink is None:
+                account, _ = self._active(rows, bucket, hashed, auditing_only=True)
+                check(account['principal']['roles'] == ['owner'], 'administrator_required', 403)
+            head = _head(rows)
+            first = start(head)
+            result = []
+            for seq in range(first, min(head['last'] + 1, first + limit)):
+                event = rows[_page(seq)][(seq - 1) % PAGE_SIZE]
+                check(event['seq'] == seq, 'audit_state_changed', 503)
+                result.append(dict(event))
+            writes = {}
+            if sink is not None and sink not in head['sinks']:
+                check(len(head['sinks']) < 16, 'audit_sink_capacity', 503)
+                head['sinks'][sink] = head['first'] - 1
+                writes[HEAD] = head
+            return writes, result, None
+        return self._run(keys, read, joins=joins)
+
+    def events(self, cookie, after=0, limit=100):
+        return self._events(cookie, after, limit)
+
+    @staticmethod
+    def _sink(value):
+        check(isinstance(value, str) and 1 <= len(value) <= 256, 'invalid_audit_sink')
+        return _hash(value)
+
+    def pending_events(self, sink, limit=32):
+        return self._events(None, 0, limit, self._sink(sink))
+
+    def ack_event(self, sink, seq):
+        sink_key = self._sink(sink)
+        check(type(seq) is int and seq > 0, 'invalid_audit_cursor')
+        def ack(rows):
+            self._policy(rows)
+            head = _head(rows)
+            cursor = head['sinks'].get(sink_key)
+            check(cursor is not None and seq <= cursor + 1 and seq <= head['last'], 'audit_cursor_changed', 409)
+            if seq <= cursor:
+                return {}, None, None
+            head['sinks'][sink_key] = seq
+            return {HEAD: head}, None, None
+        self._run([HEAD], ack)

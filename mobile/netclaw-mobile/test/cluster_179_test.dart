@@ -71,6 +71,48 @@ Future<ClusterBinding> binding(Json descriptor, {ClusterPin? saved}) =>
       crypto: nativeCrypto,
     );
 
+class NamedGroupTransport extends FixtureTransport {
+  final Json descriptor;
+  bool downgrade = false;
+  NamedGroupTransport(this.descriptor);
+  @override
+  Future<OwnerResponse> send(
+    Uri uri,
+    String method,
+    Map<String, String> headers,
+    Json? body,
+  ) async {
+    final original = await super.send(uri, method, headers, body);
+    final installation = descriptor['installation_id'] as String;
+    if (uri.path == '/api/runtime') {
+      return OwnerResponse(200, {
+        ...original.body,
+        'kind': 'openclaw',
+        'installationId': installation,
+        if (!downgrade) 'access': {'mode': 'named-local'},
+        if (!downgrade) 'cluster': descriptor,
+        'capabilities': {
+          'protectedProfile': true,
+          'protectedProduction': true,
+          'protectedOperations': downgrade,
+        },
+      });
+    }
+    if (revoked) return original;
+    return OwnerResponse(
+      original.status,
+      {...original.body, 'installation_id': installation},
+      cookies: [
+        for (final cookie in original.cookies)
+          cookie.replaceFirst(
+            RegExp(r'__Host-nc_owner_[0-9a-f-]+='),
+            '__Host-nc_owner_$installation=',
+          ),
+      ],
+    );
+  }
+}
+
 class ClusterTransport extends FixtureTransport {
   final ClusterBinding cluster;
   int epoch;
@@ -173,6 +215,80 @@ void main() {
         'a': 'escaped "',
         'b': [1, true, null],
       });
+    },
+  );
+  nativeTest(
+    'named HA group validates anchor and uses a fresh node-bound session on each endpoint',
+    () async {
+      final named =
+          jsonDecode(
+                File(
+                  '../../tests/fixtures/ha-179/named-group-202.json',
+                ).readAsStringSync(),
+              )
+              as Json;
+      Json descriptor(int index) {
+        final value =
+            jsonDecode(jsonEncode(fixture['descriptors'][index])) as Json;
+        value['manifest']['manifest']['identity_policy'] =
+            named['identity_policy'];
+        value['manifest']['signature'] = named['signature'];
+        value['anchor_key_id'] = named['anchor_key_id'];
+        value['anchor_certificate'] = named['anchor_certificate'];
+        return value;
+      }
+
+      final store = MemoryOwnerStore(),
+          a = NamedGroupTransport(descriptor(0)),
+          b = NamedGroupTransport(descriptor(1));
+      CloudOwnerClient client(NamedGroupTransport transport, [String? anchor]) {
+        final d = transport.descriptor;
+        final node = (d['manifest']['manifest']['nodes'] as List).singleWhere(
+          (n) => n['node_id'] == d['node_id'],
+        );
+        return CloudOwnerClient(
+          CloudProfile(node['endpoints']['https'], d['installation_id']),
+          store: store,
+          transport: transport,
+          acceptedAnchor: anchor,
+          crypto: nativeCrypto,
+        );
+      }
+
+      await expectLater(
+        client(a).initialize(),
+        throwsA(isA<CloudOwnerError>()),
+      );
+      final first = client(a, named['anchor_key_id']);
+      await first.initialize();
+      await first.login('example-only', username: 'engineer');
+      expect(first.authenticated, isTrue);
+      expect(first.operationsReady, isFalse);
+      final second = client(b);
+      await second.initialize();
+      expect(second.authenticated, isFalse);
+      expect(b.calls.length, 1);
+      expect(b.calls.single.headers.containsKey('Cookie'), isFalse);
+      await second.login('example-only', username: 'engineer');
+      expect(second.principal, first.principal);
+      expect(second.operationsReady, isFalse);
+      expect(
+        store.values.keys.where((k) => k.startsWith('session.')).length,
+        2,
+      );
+      expect(
+        [
+          ...a.calls,
+          ...b.calls,
+        ].any((c) => c.uri.path.startsWith('/api/hud/operations')),
+        isFalse,
+      );
+      b.revoked = true;
+      await expectLater(second.resume(), throwsA(isA<CloudOwnerError>()));
+      expect(second.authenticated, isFalse);
+      a.downgrade = true;
+      await expectLater(first.resume(), throwsA(isA<CloudOwnerError>()));
+      expect(first.authenticated, isFalse);
     },
   );
   nativeTest(

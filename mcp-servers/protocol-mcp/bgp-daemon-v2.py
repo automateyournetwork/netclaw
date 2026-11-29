@@ -833,6 +833,8 @@ async def handle_n2n(method, path, body):
             return 200, fed.health_report()
 
         if path == "/n2n/risk" and method == "POST":
+            if body.get("role") == "member" or fed.risk.role() == "member":
+                return 403, {"error": "member_requires_outbound_worker"}
             try:
                 r = fed.risk.set_role(
                     body.get("role", "standalone"), risk_name=body.get("risk_name"),
@@ -1718,9 +1720,16 @@ async def main():
     global _speaker
     global _federation
     from bgp.federation.runtime import selected
-    ha_required = (selected().state / 'ha-required.json').exists()
+    from bgp.federation.human_entry import installation_role
+    runtime = selected()
+    role = installation_role(runtime.home, installation=runtime.installation)
+    if role == 'member' and os.environ.get('N2N_ROLE') != 'member':
+        raise RuntimeError('member_requires_outbound_worker')
+    ha_required = (runtime.state / 'ha-required.json').exists()
     selected_transport = bool(os.environ.get('N2N_ENDPOINT_REGISTRY') or ha_required)
 
+    if os.environ.get('N2N_ROLE') == 'member' and not selected_transport:
+        raise RuntimeError('use_outbound_member_worker')
     # R01 strict members use the same daemon entry point without ANY listeners.
     # Private readiness replaces the local HTTP API; no BGP/edge/Zoom bind occurs.
     if selected_transport and os.environ.get('N2N_ROLE') == 'member':

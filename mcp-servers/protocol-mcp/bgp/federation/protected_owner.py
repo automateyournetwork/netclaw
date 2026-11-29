@@ -11,6 +11,7 @@ import stat
 import threading
 import time
 import uuid
+from .local_accounts import LocalAccounts
 from .protected_contract import ProtectedError, decode, encode, exact, require, validate_principal
 
 SCHEMA = '''
@@ -64,16 +65,20 @@ def token_hash(token):
 
 
 class OwnerAuthority:
-    def __init__(self, state_dir, installation_id, *, clock_ms=None):
+    def __init__(self, state_dir, installation_id, *, clock_ms=None, check_role=None):
         self.directory = Path(state_dir)
         self.installation_id = installation_id
         self.db_path = self.directory / 'protected-owner.sqlite'
         self.lock_path = self.directory / 'protected-owner.lock'
+        self.check_role = check_role
         self.now = clock_ms or (lambda: int(time.time() * 1000))
+        self.local = LocalAccounts(self)
         self._thread_lock = threading.RLock()
 
     @contextmanager
     def locked(self, *, initialize=False):
+        if self.check_role:
+            self.check_role()
         private_directory(self.directory, initialize)
         with self._thread_lock:
             fd = os.open(self.lock_path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
@@ -107,6 +112,7 @@ class OwnerAuthority:
         with self.locked(initialize=True) as conn:
             row = conn.execute('SELECT * FROM owner_meta WHERE id=1').fetchone()
             if row:
+                require(not self.local.enabled(conn), 'legacy_owner_disabled', 403)
                 require(row['installation_id'] == self.installation_id, 'foreign_owner', 403)
                 return decode(row['principal_json'])
             conn.execute('INSERT INTO owner_meta VALUES(1,?,?,?)', (self.installation_id, 1, encode(principal).decode()))
@@ -117,6 +123,7 @@ class OwnerAuthority:
         raw = secrets.token_urlsafe(32)
         with self.locked() as conn:
             meta = self._meta(conn)
+            require(not self.local.enabled(conn), 'ticket_disabled', 403)
             conn.execute('INSERT INTO owner_ticket VALUES(?,?,?,NULL)', (token_hash(raw), meta['generation'], self.now() + ttl_ms))
         return raw
 
@@ -125,6 +132,7 @@ class OwnerAuthority:
             meta = self._meta(conn)
             conn.execute('BEGIN IMMEDIATE')
             try:
+                require(not self.local.enabled(conn), 'legacy_owner_disabled', 403)
                 conn.execute('UPDATE owner_meta SET generation=generation+1 WHERE id=1')
                 conn.execute('UPDATE owner_session SET revoked_ms=? WHERE revoked_ms IS NULL', (self.now(),))
                 conn.commit()
@@ -132,10 +140,22 @@ class OwnerAuthority:
                 conn.rollback(); raise
             return {'revoked': True, 'auth_generation': meta['generation'] + 1}
 
-    def _projection(self, meta, row):
-        return {'principal': decode(meta['principal_json']), 'auth_generation': meta['generation'],
+    def _projection(self, conn, meta, row):
+        principal = self.local.session_principal(conn, meta, row['session_hash'])
+        original = decode(meta['principal_json'])['subject']
+        return {**({'reference_subject':principal['subject']} if principal['subject'] != original else {}),
+                'principal': principal, 'auth_generation': meta['generation'],
                 'session_hash': row['session_hash'], 'csrf_token': row['csrf_token'],
                 'expires_ms': row['expires_ms'], 'installation_id': self.installation_id}
+
+    def issue_session(self, conn, meta, now, subject=None):
+        cookie, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
+        session_hash = token_hash(cookie)
+        conn.execute('INSERT INTO owner_session VALUES(?,?,?,?,?,?,NULL)', (session_hash, meta['generation'], csrf, now, now + 8 * 60 * 60 * 1000, now))
+        row = conn.execute('SELECT * FROM owner_session WHERE session_hash=?', (session_hash,)).fetchone()
+        if subject is not None:
+            conn.execute('INSERT INTO local_session VALUES(?,?)', (session_hash,subject))
+        return dict(self._projection(conn, meta, row), cookie=cookie)
 
     def login(self, ticket):
         hashed = token_hash(ticket)
@@ -143,17 +163,15 @@ class OwnerAuthority:
             meta, now = self._meta(conn), self.now()
             conn.execute('BEGIN IMMEDIATE')
             try:
+                require(not self.local.enabled(conn), 'ticket_disabled', 403)
                 ticket_row = conn.execute('SELECT * FROM owner_ticket WHERE ticket_hash=?', (hashed,)).fetchone()
                 require(ticket_row is not None and ticket_row['generation'] == meta['generation'] and ticket_row['consumed_ms'] is None and now < ticket_row['expires_ms'] and now >= ticket_row['expires_ms'] - 600000, 'invalid_ticket', 401)
                 conn.execute('UPDATE owner_ticket SET consumed_ms=? WHERE ticket_hash=? AND consumed_ms IS NULL', (now, hashed))
-                cookie, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
-                session_hash = token_hash(cookie)
-                conn.execute('INSERT INTO owner_session VALUES(?,?,?,?,?,?,NULL)', (session_hash, meta['generation'], csrf, now, now + 8 * 60 * 60 * 1000, now))
-                row = conn.execute('SELECT * FROM owner_session WHERE session_hash=?', (session_hash,)).fetchone()
+                result = self.issue_session(conn, meta, now)
                 conn.commit()
             except BaseException:
                 conn.rollback(); raise
-            return dict(self._projection(meta, row), cookie=cookie)
+            return result
 
     def _active(self, conn, session_hash, *, refresh=True):
         meta, now = self._meta(conn), self.now()
@@ -161,7 +179,7 @@ class OwnerAuthority:
         require(row is not None and row['generation'] == meta['generation'] and row['revoked_ms'] is None and row['created_ms'] <= row['last_seen_ms'] <= now < row['expires_ms'] and now - row['last_seen_ms'] < 30 * 60 * 1000, 'invalid_session', 401)
         if refresh:
             conn.execute('UPDATE owner_session SET last_seen_ms=? WHERE session_hash=?', (now, session_hash))
-        return self._projection(meta, row)
+        return self._projection(conn, meta, row)
 
     def session(self, cookie):
         with self.locked() as conn:
@@ -181,6 +199,28 @@ class OwnerAuthority:
             active = self._active(conn, context['session_hash'])
             require(active['principal'] == context['principal'] and active['auth_generation'] == context['auth_generation'], 'foreign_owner_context', 403)
             return active['expires_ms']
+
+    @contextmanager
+    def effect_authority(self, approval_digest):
+        """Revocation and effect admission share the identity authority lock."""
+        with self.locked() as conn:
+            if self.local.enabled(conn):
+                row = conn.execute('SELECT session_hash FROM named_approval WHERE approval_digest=?',
+                                   (approval_digest,)).fetchone()
+                require(row is not None, 'named_approval_required', 403)
+                current = self._active(conn, row['session_hash'], refresh=False)
+                require(current['principal']['roles'] == ['owner'] and 'reference_subject' not in current,
+                        'protected_execution_unavailable', 403)
+            yield
+
+    def bind_approval(self, context, approval_digest):
+        with self.locked() as conn:
+            if self.local.enabled(conn):
+                current = self._active(conn, context['session_hash'])
+                require(current['principal'] == context['principal'] and current['auth_generation'] == context['auth_generation']
+                        and current['principal']['roles'] == ['owner'] and 'reference_subject' not in current,
+                        'protected_execution_unavailable', 403)
+                conn.execute('INSERT INTO named_approval VALUES(?,?)', (approval_digest, current['session_hash']))
 
     @contextmanager
     def authorize(self, context):

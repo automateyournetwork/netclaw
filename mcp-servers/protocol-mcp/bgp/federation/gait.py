@@ -31,7 +31,7 @@ logger = logging.getLogger("n2n.gait")
 
 TRAIL_FILE = "federation-events.jsonl"
 
-VALID_EVENTS = ("delegation", "enrollment", "removal", "quarantine")
+VALID_EVENTS = ("delegation", "enrollment", "removal", "quarantine", "protected_identity")
 
 _repo_ready: dict = {}   # gait_dir(str) -> (ready, detail), cached per process
 
@@ -162,10 +162,22 @@ def emit(event: str, *, actor: str, subject: str, target=None, channel_kind='in2
 
 def emit_protected(event, *, record, gait_dir=None):
     """Required structured audit. Failure never degrades to best-effort success."""
-    from .protected_contract import ProtectedError, encode, require, validate_principal
+    from .protected_contract import ProtectedError, encode, exact, ident, require, uuid_field, validate_principal
     directory = Path(gait_dir) if gait_dir else default_gait_dir()
     require(isinstance(event, str) and event.startswith('protected_') and len(event) <= 80)
-    validate_principal(record['principal'])
+    principal = record['principal']
+    if event == 'protected_identity' and principal.get('issuer') == 'identity-audit':
+        # A refused login or a named custodian can be recorded without creating
+        # an executable human principal. Bind the projection to its quorum row.
+        exact(principal, 'issuer subject')
+        row = record['identity_event']
+        uuid_field(row['cluster_id'])
+        uuid_field(row['generation'])
+        ident(row['actor'])
+        require(principal['subject'] == row['actor'] and type(row['seq']) is int and row['seq'] > 0)
+        require(record['operation_id'] == row['event_id'] == f"{row['cluster_id']}.{row['generation']}.{row['seq']}")
+    else:
+        validate_principal(principal)
     require(len(encode(record)) <= 65536, 'audit_record_too_large')
     try:
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)

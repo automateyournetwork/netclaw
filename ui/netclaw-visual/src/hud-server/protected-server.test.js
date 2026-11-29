@@ -230,3 +230,45 @@ test('R08 verified cluster bootstrap and exact private context survive no quorum
   state.descriptor=golden.no_quorum;assert.equal((await request('/api/runtime')).value.cluster.authority.state,'no_quorum');
   state.descriptor=structuredClone(descriptor);state.descriptor.anchor_key_id='0'.repeat(64);assert.equal((await request('/api/runtime')).status,503);
 });
+
+test('named HA discovery verifies the signed policy and advertises account administration', async t => {
+  const { namedGroupRuntime } = await import('../../../../tests/fixtures/ha-179/named-group.mjs');
+  const runtime = namedGroupRuntime(), descriptor = runtime.cluster;
+  const origin = descriptor.manifest.manifest.nodes[0].endpoints.https;
+  const installation = { installationId:runtime.installationId }, calls = [];
+  const cluster = { cluster_id:descriptor.cluster_id, generation:descriptor.generation, anchor_key_id:descriptor.anchor_key_id, manifest_revision:descriptor.manifest_revision };
+  const server = createProtectedServer({origin,authority:new URL(origin).host,installation,cluster,access:runtime.access,files:new Map()},
+    {client:{async call(method,params){ calls.push(method);
+      if(method==='cluster.discovery'){assert.deepEqual(params,{});return descriptor;}
+      if(method==='owner.login')return {cookie:COOKIE};
+      if(method==='owner.session')return {installation_id:runtime.installationId,principal:{issuer:'local',subject:ID,display_name:'Named operator',roles:['operator']},auth_generation:1,session_hash:sha256(COOKIE),csrf_token:CSRF,expires_ms:Date.now()+60000};
+      if(method==='owner.features')return {named:true};
+      throw Error('unexpected bridge call');
+    }}});
+  server.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
+  t.after(()=>{server.closeAllConnections();return new Promise(resolve=>server.close(resolve));});
+  const headers = {Host:new URL(origin).host,Origin:origin,'X-NetClaw-Installation':runtime.installationId,'X-NetClaw-Cluster-ID':cluster.cluster_id,'X-NetClaw-Cluster-Generation':cluster.generation,'Content-Type':'application/json','X-NetClaw-Owner-Bootstrap':'1'};
+  const request = (route,body,extra={}) => new Promise((resolve,reject)=>{
+    const req=http.request({hostname:'127.0.0.1',port:server.address().port,path:route,method:body?'POST':'GET',headers:{...headers,...extra}},res=>{
+      const chunks=[];res.on('data',c=>chunks.push(c));res.on('end',()=>resolve({status:res.statusCode,value:JSON.parse(Buffer.concat(chunks))}));
+    });req.on('error',reject);req.end(body && JSON.stringify(body));
+  });
+  const discovered=await request('/api/runtime');assert.equal(discovered.status,200);assert.deepEqual(discovered.value.access,runtime.access);
+  assert.equal(discovered.value.capabilities.protectedOperations,false);
+  assert.deepEqual(discovered.value.capabilities.identityAdministration,{schema:1});
+  assert.equal((await request('/api/hud/owner/session',{ticket:COOKIE})).status,400);
+  assert.equal((await request('/api/hud/owner/session',{username:'engineer',password:'fixture-password'},{'X-NetClaw-Cluster-Generation':'other'})).status,409);
+  assert.equal((await request('/api/hud/operations/catalog')).status,404);
+  assert.equal((await request('/api/hud/owner/session',{username:'engineer',password:'fixture-password'})).value.principal.roles[0],'operator');
+  assert.deepEqual(calls,['cluster.discovery','owner.features','owner.login','owner.session']);
+  descriptor.manifest.manifest.identity_policy='invalid';
+  assert.equal((await request('/api/runtime')).status,503);
+});
+
+test('standalone session endpoint refuses credentials intended for a group', async t => {
+  const f = await fixture(t), before = f.calls.length;
+  const result = await f.request('/api/hud/owner/session', 'POST',
+    { username:'engineer', password:'fixture-password' }, {'X-NetClaw-Owner-Bootstrap':'1','X-NetClaw-Cluster-ID':ID});
+  assert.equal(result.status,409);
+  assert.equal(f.calls.length,before);
+});

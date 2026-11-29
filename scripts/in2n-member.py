@@ -29,6 +29,7 @@ import argparse
 import asyncio
 import json
 import logging
+import signal
 import os
 import sys
 import time
@@ -108,6 +109,10 @@ async def _run(idle_exit):
     from bgp.federation.manager import FederationManager
     from bgp.federation.runtime import selected,private_dir
     import fcntl
+    from bgp.federation.human_entry import installation_role
+    selection = selected()
+    if installation_role(selection.home,installation=selection.installation) == 'border':
+        raise RuntimeError('member_cannot_replace_border')
     runtime=selected(initialize=True)
     private_dir(runtime.state)
     fd=os.open(runtime.state/'member.lock',os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
@@ -173,13 +178,27 @@ async def _run(idle_exit):
     return 0
 
 
+async def run_managed(idle_exit):
+    # Native service managers stop workers with SIGTERM. Unwind the worker
+    # so its private broker and separately supervised companion close together.
+    loop = asyncio.get_running_loop()
+    task = asyncio.current_task()
+    loop.add_signal_handler(signal.SIGTERM, task.cancel)
+    try:
+        return await _run(idle_exit)
+    except asyncio.CancelledError:
+        return 0
+    finally:
+        loop.remove_signal_handler(signal.SIGTERM)
+
+
 def main():
     ap = argparse.ArgumentParser(description="iN2N lightweight member launcher")
     ap.add_argument("--idle-exit", type=int, default=int(os.environ.get("N2N_IDLE_EXIT_S", "0")),
                     help="exit after N idle seconds (cold/on-demand); 0 = always-on")
     args = ap.parse_args()
     try:
-        sys.exit(asyncio.run(_run(args.idle_exit)))
+        sys.exit(asyncio.run(run_managed(args.idle_exit)))
     except KeyboardInterrupt:
         sys.exit(0)
 

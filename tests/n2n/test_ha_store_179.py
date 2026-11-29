@@ -76,6 +76,23 @@ def test_unsafe_key_never_reaches_consensus(tmp_path, key):
     store.close()
 
 
+def test_etcd_protobuf_omitted_false_compare_and_ambiguous_reply(tmp_path):
+    header = {'revision': '15', 'cluster_id': '123', 'member_id': '456', 'raft_term': '2'}
+    response = {'header': header}
+    store = client(tmp_path, lambda _: httpx.Response(200, json=response))
+    compare = [('identity/policy', 'revision', 10)]
+    writes = [('identity/policy', {'epoch': 1}, None)]
+    assert store.txn(compare, writes) == (False, 15)
+    response['responses'] = [{'response_put': {}}]
+    with pytest.raises(HAError, match='commit_unknown'):
+        store.txn(compare, writes)
+    response.clear()
+    response['header'] = {'revision': '15'}
+    with pytest.raises(HAError, match='commit_unknown'):
+        store.txn(compare, writes)
+    store.close()
+
+
 def test_malformed_response_is_not_empty_state(tmp_path):
     store = client(tmp_path, lambda request: httpx.Response(200, json={
         'kvs': [{'value': 'not base64', 'mod_revision': '2'}]}))

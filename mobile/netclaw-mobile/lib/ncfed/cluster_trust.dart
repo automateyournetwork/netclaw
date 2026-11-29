@@ -361,10 +361,13 @@ class ClusterBinding {
     _exact(signed, 'schema manifest signature');
     _check(signed['schema'] == 'netclaw.ncfed.cluster-manifest.v1');
     final manifest = signed['manifest'];
+    final named =
+        manifest is ClusterJson && manifest.containsKey('identity_policy');
     _exact(
       manifest,
-      'schema_version cluster_id generation organization revision nodes limits',
+      'schema_version cluster_id generation organization revision nodes limits${named ? ' identity_policy' : ''}',
     );
+    _check(!named || manifest['identity_policy'] == 'named-local-v1');
     _check(
       manifest['schema_version'] == 1 &&
           manifest['cluster_id'] == pin.clusterId &&

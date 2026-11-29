@@ -211,6 +211,10 @@ class Harness:
             'auth':{'mode':'token','token':{'source':'env','provider':'default','id':'OPENCLAW_GATEWAY_TOKEN'}}},
             'agents':{'defaults':{'workspace':claw['workspace'],'model':{'primary':primary},'models':{primary:{}}}},
             'models':{'providers':{}},'mcp':{'servers':{}},'channels':{}}
+        if claw.get('role') == 'member':
+            # Match in2n-member-home.py. Local agent turns require no gateway;
+            # omitting gateway.mode also prevents normal native gateway startup.
+            del config['gateway']
         if claw.get('role') == 'member' and claw.get('capabilities', {}).get('profile') == 'convergence':
             config['tools'] = native_tool_policy()
         config['models']['providers'][native_provider]={'api':self.policy['apiModes'][mode]}

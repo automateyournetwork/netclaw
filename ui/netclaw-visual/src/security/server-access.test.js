@@ -34,6 +34,11 @@ test('real HUD server rejects hostile HTTP and WebSocket requests before fixture
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'netclaw-hud-security-'));
   const ui = path.join(root, 'ui', 'netclaw-visual');
   fs.mkdirSync(ui, { recursive: true });
+  for (const relative of ['scripts/lib/human-entry.mjs', 'mcp-servers/protocol-mcp/bgp/federation/human_entry.py']) {
+    const target = path.join(root, relative);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.copyFileSync(path.resolve(source, '../..', relative), target);
+  }
   fs.mkdirSync(path.join(root, 'testbed'));
   fs.writeFileSync(path.join(root, 'testbed', 'testbed.yaml'), 'devices: {}\n');
   // The API composes sibling feature modules; include them in this isolated fixture.

@@ -525,3 +525,92 @@ test('R07 endpoint copying refuses combined conflict, mode/principal mismatch an
  const write=store.update;store.update=async(k,v)=>{if(k===key(next))throw Error('storage unavailable');await write(k,v);};await assert.rejects(profiles.replaceCloudEndpoint(old,next,runtime),/storage/);assert.equal(profiles.list()[0].url,ORIGIN);
  store.update=write;await profiles.replaceCloudEndpoint(old,next,runtime);assert.deepEqual(store.get(key(next)),original);assert.deepEqual(store.get(key(ORIGIN)),original);
 });
+
+test('named group pins its access policy and replaces a node without duplicating its credentials', async t => {
+  const { namedGroupRuntime } = await import('../../../tests/fixtures/ha-179/named-group.mjs');
+  const { Profiles } = await nativeModules();
+  const profiles = new Profiles(storage()), a = namedGroupRuntime(0), b = namedGroupRuntime(1);
+  const origin = runtime => runtime.cluster.manifest.manifest.nodes.find(node => node.node_id === runtime.cluster.node_id).endpoints.https;
+  const profile = await profiles.saveCloud('Identity group', origin(a), a.installationId, a, a.cluster.anchor_key_id);
+  assert.equal(profile.access, 'named-local');
+  assert.equal(profile.cloudPrincipal, undefined);
+  const requests = [], previousFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = previousFetch; });
+  globalThis.fetch = async (url, init) => {
+    const target = new URL(url), runtime = target.origin === origin(a) ? a : b;
+    requests.push({ target, init });
+    let body = runtime, headers = { 'Content-Type': 'application/json' };
+    if (target.pathname !== '/api/runtime') {
+      assert.equal(target.pathname, '/api/hud/owner/session');
+      assert.equal(init.headers['X-NetClaw-Installation'], runtime.installationId);
+      assert.equal(init.headers['X-NetClaw-Cluster-ID'], a.cluster.cluster_id);
+      assert.equal(init.headers['X-NetClaw-Cluster-Generation'], a.cluster.generation);
+      if (init.method === 'POST') {
+        assert.equal(init.headers.Cookie, undefined);
+        headers['Set-Cookie'] = '__Host-nc_owner_' + runtime.installationId + '=' + ticket + '; Secure; HttpOnly; Path=/; SameSite=Strict';
+      }
+      body = { authenticated:true, installation_id:runtime.installationId, csrf_token:ticket, expires_ms:Date.now()+60000, principal, reference_subject:principal.subject };
+    }
+    return new Response(JSON.stringify(body), {headers});
+  };
+  const connect = (p) => new OwnerClient(p.url,p.installationId,undefined,undefined,p.access,p.cluster);
+  const client = connect(profile); t.after(() => client.close());
+  await client.login('example-fixture-password', 'engineer');
+  assert.equal(client.operationsReady, false);
+  await assert.rejects(client.catalog(), /account access only/);
+  const moved = await profiles.replaceCloudEndpoint(profile,origin(b),b), successor = connect(moved);
+  t.after(() => successor.close());
+  await successor.login('example-fixture-password','engineer');
+  await assert.rejects(profiles.replaceCloudEndpoint(moved,origin(a),{...a,access:{mode:'open-lab'}}));
+  assert.equal(requests.filter(r=>r.init.method==='POST').length,2);
+  assert.equal(requests.some(r=>r.target.pathname.startsWith('/api/hud/operations')),false);
+});
+
+test('first standalone named connection can manage accounts under its verified session', async t => {
+  const f = fixture(t), {Profiles} = await nativeModules(), store = storage(), profiles = new Profiles(store);
+  const runtime = {installationId:ID,kind:'openclaw',role:'border',capabilities:{protectedProfile:true,protectedProduction:true,protectedOperations:true,identityAdministration:{schema:1}}};
+  const alice = {name:'alice',display_name:'Alice',subject:principal.subject,admin:true,disabled:false};
+  let actor=principal, advertise=true;
+  f.state.hook = (req,json)=>{
+    if(req.route==='/api/runtime') return json(advertise?runtime:{...runtime,capabilities:{...runtime.capabilities,identityAdministration:undefined}});
+    if(req.route==='/api/hud/owner/session') {
+      const result={authenticated:true,installation_id:ID,principal:actor,csrf_token:csrf,expires_ms:Date.now()+60000};
+      if(req.method==='POST'){
+        assert.deepEqual(req.body,{username:'alice',password:'initial-example-password'});
+        return json(result,200,{'Set-Cookie':cookie+'; Secure; SameSite=Strict; HttpOnly; Path=/'});
+      }
+      return json(result);
+    }
+    if(req.route==='/api/hud/owner/accounts'){
+      assert.equal(req.headers.Cookie,cookie);
+      if(req.method==='GET') return json({accounts:[alice]});
+      assert.equal(req.headers.Origin,ORIGIN); assert.equal(req.headers['X-NetClaw-CSRF'],csrf);
+      return json({updated:true});
+    }
+  };
+  const discovered=await discoverCloudBorder(ORIGIN);
+  const {assertCloudCommand} = await nativeModules();
+  assert.doesNotThrow(()=>assertCloudCommand('manageBorderAccounts',true,[],discovered));
+  assert.throws(()=>assertCloudCommand('manageBorderAccounts',true,[],{...discovered,access:{mode:'open-lab',principal:labPrincipal}}));
+  const profile=await profiles.saveCloud('Main Border',ORIGIN,ID,discovered);
+  assert.equal(profile.access,'named-local');assert.equal(profile.cluster,undefined);
+  const client=new OwnerClient(profile.url,profile.installationId,undefined,undefined,profile.access);
+  await client.connect();assert.equal(client.accountAccess,false);
+  await client.login('initial-example-password','alice');
+  assert.deepEqual(await client.listAccounts(principal.subject),[alice]);
+  const changes=[
+    {action:'add',name:'bob',display:'Bob',admin:false,password:'example-initial-password'},
+    {action:'update',name:'bob',display:'Robert',admin:true},
+    ...['revoke','disable','enable'].map(action=>({action,name:'bob'})),
+    {action:'reset-password',name:'bob',password:'example-reset-password'}];
+  for (const change of changes) await client.changeAccount(principal.subject,change);
+  actor={...principal,roles:['operator']};
+  await assert.rejects(client.changeAccount(principal.subject,changes[0]),/cannot perform/);
+  await assert.rejects(client.listAccounts(principal.subject),/cannot perform/);
+  await assert.rejects(client.changeAccount('foreign-subject',changes[0]),/cannot perform/);
+  await client.changeAccount(principal.subject,{action:'change-password',current_password:'example-current',password:'example-replacement'});
+  assert.equal(client.accountAccess,false);
+  assert.deepEqual(f.calls.filter(r=>r.route.endsWith('/accounts')&&r.method==='POST').map(r=>r.body.action),[...changes.map(c=>c.action),'change-password']);
+  advertise=false;await assert.rejects(discoverCloudBorder(ORIGIN),/did not advertise/);
+  assert.doesNotMatch(JSON.stringify([...store.state]),/example-|initial-example|csrf_token/);
+});

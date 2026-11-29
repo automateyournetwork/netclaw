@@ -13,10 +13,11 @@ export function createProtectedOperationsApi(installationId, onSessionLost = () 
   let cluster = initialCluster;
   if (access !== undefined && !isOpenLabAccess(access)) throw Error('Unsupported protected access mode.');
   const openLab = isOpenLabAccess(access);
-  let csrf = null;
+  let csrf = null, sessionPrincipal = null;
   const request = async (path, method = 'GET', body, bootstrap = false) => {
     const headers = { 'X-NetClaw-Installation': installationId, ...(cluster ? { 'X-NetClaw-Cluster-ID': cluster.cluster_id, 'X-NetClaw-Cluster-Generation': cluster.generation } : {}) };
-    if (cluster && method !== 'GET' && !path.endsWith('/reconcile') && !clusterCanAdmit(cluster)) throw Object.assign(Error(clusterErrorMessage('no_quorum')), { code: 'no_quorum' });
+    if (cluster?.manifest?.manifest?.identity_policy === 'named-local-v1' && !['/api/hud/owner/session','/api/hud/owner/accounts'].includes(path)) throw Error('This group connection supports account access only.');
+    if (cluster && !['/api/hud/owner/session','/api/hud/owner/accounts'].includes(path) && method !== 'GET' && !path.endsWith('/reconcile') && !clusterCanAdmit(cluster)) throw Object.assign(Error(clusterErrorMessage('no_quorum')), { code: 'no_quorum' });
     if (cluster && path.includes('/combined')) throw Error('Combined execution is unavailable for this cluster.');
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     if (openLab && path === '/api/hud/owner/session') throw Error('Owner sessions are unavailable in this open lab.');
@@ -30,7 +31,7 @@ export function createProtectedOperationsApi(installationId, onSessionLost = () 
       throw Object.assign(Error('The response was not confirmed. Check this operation’s status; nothing was resent.'), { uncertain: true });
     }
     if (!response.ok) {
-      if (response.status === 401 || response.status === 409 && value.code === 'installation_changed') { csrf = null; onSessionLost(); }
+      if (response.status === 401 || response.status === 409 && value.code === 'installation_changed') { csrf = null; sessionPrincipal = null; onSessionLost(); }
       const prepareNotSubmitted = ['/api/hud/operations', '/api/hud/operations/combined'].includes(path) && method === 'POST' && value.admission === 'not_submitted';
       const message = clusterErrorMessage(value.code) || (prepareNotSubmitted ? 'The review was rejected before submission. Nothing was executed.' : response.status === 401 && !openLab ? 'Your owner session expired. Sign in again to recover this operation.' : response.status === 403 ? 'The request was refused. Check the configured HUD origin and access mode.' : response.status === 404 ? 'No owned operation was found. Nothing was resent.' : response.status === 429 ? 'Too many sign-in attempts. Wait one minute before trying again.' : 'The request was not confirmed. Check the same operation’s status before continuing.');
       throw Object.assign(Error(message), { status: response.status, code: value.code, uncertain: response.status >= 500, prepareNotSubmitted });
@@ -40,21 +41,24 @@ export function createProtectedOperationsApi(installationId, onSessionLost = () 
   };
   const retainSession = value => {
     if (value?.authenticated !== true || value.installation_id !== installationId || typeof value.csrf_token !== 'string') throw Error('The selected owner session is unavailable.');
-    csrf = value.csrf_token;
+    csrf = value.csrf_token; sessionPrincipal = value.principal;
     const { csrf_token: _private, ...publicState } = value;
     return publicState;
   };
   return {
+    accounts: () => request('/api/hud/owner/accounts'),
+    changeAccount: change => request('/api/hud/owner/accounts', 'POST', change),
     get clusterBinding() { return cluster; },
-    get referenceAudience() { return cluster ? clusterAudience(cluster, access.principal) : installationId; },
+    get referenceAudience() { return cluster ? clusterAudience(cluster, access?.principal || sessionPrincipal) : installationId; },
     setCluster(value) { if (!cluster || value.cluster_id !== cluster.cluster_id || value.generation !== cluster.generation || value.anchor_key_id !== cluster.anchor_key_id || value.manifest_revision < cluster.manifest_revision) throw Error('Cluster identity changed.'); cluster = value; },
     cluster: () => request('/api/hud/cluster'),
-    reviewMatches: review => cluster ? clusterReviewMatches(cluster, review, access.principal) : review?.border?.installation_id === installationId,
+    reviewMatches: review => cluster ? clusterReviewMatches(cluster, review, access?.principal || sessionPrincipal) : review?.border?.installation_id === installationId,
     canDecide: operation => clusterCanDecide(cluster, operation),
     inspect: async () => retainSession(await request('/api/hud/owner/session')),
+    loginNamed: async (username, password) => retainSession(await request('/api/hud/owner/session', 'POST', { username, password }, true)),
     login: async ticket => retainSession(await request('/api/hud/owner/session', 'POST', { ticket }, true)),
-    logout: async () => { try { return await request('/api/hud/owner/session', 'DELETE', {}); } finally { csrf = null; onSessionLost(); } },
-    forget: () => { csrf = null; },
+    logout: async () => { try { return await request('/api/hud/owner/session', 'DELETE', {}); } finally { csrf = null; sessionPrincipal = null; onSessionLost(); } },
+    forget: () => { csrf = null; sessionPrincipal = null; },
     catalog: () => request('/api/hud/operations/catalog'),
     prepareCombined: body => request('/api/hud/operations/combined', 'POST', body),
     combinedStatus: ref => request(ref.parent_id ? '/api/hud/operations/combined/' + encodeURIComponent(ref.parent_id) : '/api/hud/operations/combined?client_nonce=' + encodeURIComponent(ref.client_nonce)),

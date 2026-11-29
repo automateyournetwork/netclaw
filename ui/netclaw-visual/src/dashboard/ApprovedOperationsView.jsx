@@ -10,8 +10,8 @@ import './protected-operations.css';
 
 const terminal = new Set(['completed', 'refused', 'failed', 'denied', 'cancelled', 'revoked']);
 const json = value => JSON.stringify(value, null, 2);
-function Operations({ api, principal, installationId }) {
-  const references = useMemo(() => operationReference(installationId), [installationId]);
+function Operations({ api, principal, installationId, referenceAudience = installationId }) {
+  const references = useMemo(() => operationReference(referenceAudience), [referenceAudience]);
   const [catalog, setCatalog] = useState(null), [memberIndex, setMemberIndex] = useState(0), [profileIndex, setProfileIndex] = useState(0), [toolIndex, setToolIndex] = useState(0);
   const [reference, setReference] = useState(() => references.read()), [operation, setOperation] = useState(null), [busy, setBusy] = useState(false), [uncertain, setUncertain] = useState(false), [error, setError] = useState('');
   const [rejectedDraft, setRejectedDraft] = useState(false);
@@ -117,9 +117,15 @@ function OpenLabOperations({ installationId, access, View, cluster }) {
   }, [api, installationId, cluster?.cluster_id]);
   return <><section className="panel"><h2>Open lab</h2><p>{access.principal.display_name}. No sign-in is used for this development pilot.</p></section><ClusterStatus cluster={activeCluster}/>{clusterError && <p role="alert">Cluster status is unavailable: {clusterError}</p>}{!cluster && <CombinedOperationsView api={api} principal={access.principal} installationId={installationId}/>}<View api={api} principal={access.principal} installationId={installationId} cluster={activeCluster}/></>;
 }
-export default function ApprovedOperationsView({ enabled, installationId, retainMultiple = false, access, cluster }) {
+export default function ApprovedOperationsView({ enabled, installationId, retainMultiple = false, access, cluster, identityAdministration = false }) {
   const View = retainMultiple || cluster ? RetainedOperationsView : Operations;
+  if (enabled && cluster && access?.mode === 'named-local' && Object.keys(access).length === 1) {
+    return <ClusterTrustGate cluster={cluster} installationId={installationId} named>{verified =>
+      <OwnerSessionGate identityAdministration={identityAdministration} enabled installationId={installationId} cluster={verified}>{() => <p>Group account access is active.</p>}</OwnerSessionGate>
+    }</ClusterTrustGate>;
+  }
   if (enabled && cluster && isOpenLabAccess(access)) return <ClusterTrustGate cluster={cluster} installationId={installationId} principal={access.principal}>{verified => <OpenLabOperations key={installationId} installationId={installationId} access={access} View={View} cluster={verified}/>}</ClusterTrustGate>;
+  if (enabled && cluster) return <p role="alert">Cluster access policy could not be verified.</p>;
   if (enabled && access !== undefined) return isOpenLabAccess(access) ? <OpenLabOperations key={installationId} installationId={installationId} access={access} View={View}/> : <p role="alert">Unsupported protected access mode.</p>;
-  return <OwnerSessionGate key={installationId} enabled={enabled} installationId={installationId}>{({ api, session }) => <React.Fragment key={installationId + session.principal.subject}><CombinedOperationsView api={api} principal={session.principal} installationId={installationId}/><View api={api} principal={session.principal} installationId={installationId}/></React.Fragment>}</OwnerSessionGate>;
+  return <OwnerSessionGate identityAdministration={identityAdministration} key={installationId} enabled={enabled} installationId={installationId}>{({ api, session }) => <React.Fragment key={installationId + session.principal.subject}><CombinedOperationsView api={api} principal={session.principal} installationId={installationId}/><View api={api} principal={session.principal} installationId={installationId} referenceAudience={session.reference_subject ? installationId + ".local." + session.principal.subject : installationId}/></React.Fragment>}</OwnerSessionGate>;
 }

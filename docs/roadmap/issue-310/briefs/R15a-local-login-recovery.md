@@ -22,3 +22,5 @@ Independent emergency credentials, monitoring and routine recovery exercises are
 ## Acceptance evidence
 
 Use two named engineers and a named recovery custodian. Record local sign-in with external identity unavailable, per-account revocation without disrupting the second engineer, recovery during enforced SSO, expiry and reuse refusal, and the audit trail after reconnection. Show that the recovery identity cannot start protected member work. R15b supplies the full multi-user isolation suite and R17 supplies the fine-grained authorization and approval matrix.
+
+The numbered implementation is [Spec202](../../../../specs/202-border-local-login/spec.md). The owner selected group-wide accounts with quorum required on HA Borders and normal account administration from HUD, VS Code and Mobile. See the [operator procedure](../../../../specs/202-border-local-login/quickstart.md) and [qualification record](../../../../specs/202-border-local-login/verification.md).

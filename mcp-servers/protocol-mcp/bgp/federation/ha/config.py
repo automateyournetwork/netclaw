@@ -87,7 +87,11 @@ class Manifest:
     def __init__(self, value):
         try:
             check(len(encode(value)) <= MAX_DOCUMENT, 'manifest_capacity')
-            exact(value, 'schema_version cluster_id generation organization revision nodes limits')
+            fields = 'schema_version cluster_id generation organization revision nodes limits'
+            if 'identity_policy' in value:
+                fields += ' identity_policy'
+                check(value['identity_policy'] == 'named-local-v1', 'unsupported_identity_policy')
+            exact(value, fields)
             check(type(value['schema_version']) is int and value['schema_version'] == 1)
             uuid_field(value['cluster_id']); uuid_field(value['generation'])
             ident(value['organization'])

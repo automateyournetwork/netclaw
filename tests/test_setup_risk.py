@@ -163,11 +163,12 @@ class ServiceTests(unittest.TestCase):
                 self.assertIn('hud',selected);self.assertIn('federation',selected)
                 self.assertEqual('gateway' in selected,harness=='openclaw')
 
-    def test_on_demand_sleeps_only_the_worker_and_preserves_management(self):
+    def test_members_only_install_the_outbound_worker(self):
         for harness in ('openclaw','hermes'):
             claw=sample_plan()['claws'][0]
             claw.update(role='member',harness=harness)
             claw['service']['mode']='on-demand'
+            self.assertEqual(roles(claw,'risk'),['federation'])
             for role in roles(claw,'risk'):
                 self.assertEqual(service_hot(claw,role),role!='federation')
             claw['service']['mode']='hot'

@@ -4,8 +4,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { operationIdentifier, operationReferences, operationSelection, verifiedResultSummary, REFERENCE_CAPACITY, removableOperation } from '../shared/protected-operation-references.js';
 
 const json = value => JSON.stringify(value, null, 2);
-export default function RetainedOperationsView({ api, principal, installationId, cluster }) {
-  const audience = cluster ? clusterAudience(cluster, principal) : installationId;
+export default function RetainedOperationsView({ api, principal, installationId, cluster, referenceAudience = installationId }) {
+  const audience = cluster ? clusterAudience(cluster, principal) : referenceAudience;
   const store = useMemo(() => operationReferences(audience), [audience]);
   const [references, setReferences] = useState([]), [records, setRecords] = useState({}), [selectedNonce, setSelectedNonce] = useState(null);
   const [catalog, setCatalog] = useState(null), [memberIndex, setMemberIndex] = useState(0), [profileIndex, setProfileIndex] = useState(0), [toolIndex, setToolIndex] = useState(0);

@@ -1,3 +1,5 @@
+import { manageBorderAccounts } from "./accounts";
+import { cloudAccessMode, identityAdministration } from "../client/owner";
 import { clusterStatus, clusterNodeRegion, clusterFailoverNotice } from "../client/cluster";
 import { operationEvidence, presentOperationDocument } from "../client/evidence";
 import * as vscode from "vscode";
@@ -9,8 +11,9 @@ import { CombinedOwnerOperations, combinedCatalogChoices } from "../client/combi
 import type { Json, Runtime } from "../client/hud";
 import { remoteHudFeatures, remoteDomainFeature, remoteCommandFeature } from "../client/remote-hud";
 
-const allowed = new Set(["addConnection", "selectConnection", "disconnect", "renameConnection", "replaceCloudEndpoint", "removeConnection", "ownerSignIn", "ownerSignOut", "ownerPrepare", "ownerRecover", "refresh", "help"]);
+const allowed = new Set(["addConnection", "selectConnection", "disconnect", "renameConnection", "replaceCloudEndpoint", "removeConnection", "manageBorderAccounts", "ownerSignIn", "ownerSignOut", "ownerPrepare", "ownerRecover", "refresh", "help"]);
 export function assertCloudCommand(name: string, remote: boolean, args: unknown[] = [], runtime?: Runtime) {
+  if (remote && name === "manageBorderAccounts" && !identityAdministration(runtime)) throw Error("Named account administration is unavailable on this Border.");
   if (remote && runtime?.capabilities.externalFederation && ["ownerSignIn","ownerSignOut","ownerPrepare","ownerRecover"].includes(name)) throw Error("Protected operations are unavailable on this ordinary federation Border.");
   if (remote && name === 'openPeerChat' && runtime?.capabilities.externalFederation?.peerChat !== true) throw Error("Peer chat requires an ordinary federation cloud Border or a local profile.");
   if (!remote || allowed.has(name)) return;
@@ -60,11 +63,16 @@ export class OwnerWorkflow implements vscode.Disposable {
   }
   private async signInBound(bound: ReturnType<OwnerWorkflow["scope"]>) {
     if (bound.client.openLab) throw Error("This lab Border connects without sign-in.");
-    const ticket = await vscode.window.showInputBox({ title: "Sign in to cloud Border", prompt: `One-use owner ticket for ${bound.client.base}. Installation ${bound.client.expectedId}.`, password: true, ignoreFocusOut: true });
+    const mode = bound.client.runtime && cloudAccessMode(bound.client.runtime) === "named-local" ? "Named account" : await vscode.window.showQuickPick(["Named account", "Legacy owner ticket"], {title: "Sign in to the Border"});
+    if (!mode) return false;
+    const username = mode === "Named account" ? await vscode.window.showInputBox({title: "Border username", ignoreFocusOut: true}) : undefined;
+    if (mode === "Named account" && !username) return false;
+    const ticket = await vscode.window.showInputBox({ title: "Sign in to cloud Border", prompt: username ? `Password for ${username} at ${bound.client.base}` : `One-use owner ticket for ${bound.client.base}. Installation ${bound.client.expectedId}.`, password: true, ignoreFocusOut: true });
     if (!ticket) return false;
-    bound.current(); await bound.run(() => bound.client.login(ticket));
+    bound.current(); await bound.run(() => bound.client.login(ticket, username));
     this.connection.changed.fire(); return true;
   }
+  async manageAccounts() { return this.exclusive(async () => { const b = this.scope(); try { await b.run(() => manageBorderAccounts(b.client,b.current)); } finally { this.connection.changed.fire(); } }); }
   async signIn() { return this.exclusive(() => this.signInBound(this.scope())); }
   async signOut() { return this.exclusive(async () => { const b = this.scope(); if (b.client.openLab) throw Error("This lab Border does not use sign-in."); await b.run(() => b.client.logout()); this.clear(); this.connection.changed.fire(); }); }
   private async ensureReady(b: ReturnType<OwnerWorkflow["scope"]>) {
@@ -85,14 +93,17 @@ export class OwnerWorkflow implements vscode.Disposable {
   }
   async overview() {
     const b = this.scope(); await b.run(() => b.client.connect());
-    await this.document({ origin: b.client.base, installationId: b.client.expectedId, role: "border", ...(b.client.openLab ? { access: b.client.access } : { owner: b.client.sessionState || "Sign in with an owner ticket" }), capabilities: b.client.runtime?.capabilities, cluster: b.client.cluster?.descriptor, authority_status: clusterStatus(b.client.cluster?.descriptor), serving_region: b.client.cluster ? clusterNodeRegion(b.client.cluster.descriptor, b.client.cluster.descriptor?.node_id) : undefined, failover_notice: clusterFailoverNotice(b.client.cluster?.descriptor),
-      workflow: "Use Prepare cloud read or Recover cloud operation. Local lifecycle, legacy Chat, MCP and model controls are unavailable." }, "Cloud Border identity", b.current);
+    await this.document({ origin: b.client.base, installationId: b.client.expectedId, role: "border", ...(b.client.openLab ? { access: b.client.access } : { owner: b.client.sessionState || "Sign in to the Border" }), capabilities: b.client.runtime?.capabilities, cluster: b.client.cluster?.descriptor, authority_status: clusterStatus(b.client.cluster?.descriptor), serving_region: b.client.cluster ? clusterNodeRegion(b.client.cluster.descriptor, b.client.cluster.descriptor?.node_id) : undefined, failover_notice: clusterFailoverNotice(b.client.cluster?.descriptor),
+      workflow: b.client.runtime?.access?.mode === "named-local" ? "Use Sign in and Sign out to manage this group session." : "Use Prepare cloud read or Recover cloud operation. Local lifecycle, legacy Chat, MCP and model controls are unavailable." }, "Cloud Border identity", b.current);
   }
   async open() {
-    const lab = this.connection.owner?.openLab;
+    const client = this.connection.owner, lab = client?.openLab;
     const selected = await vscode.window.showQuickPick([
-      { label: "Prepare cloud read", action: () => this.prepare() },
-      { label: "Recover cloud operation", action: () => this.recover() },
+      ...(client?.runtime?.capabilities.protectedOperations ? [
+        { label: "Prepare cloud read", action: () => this.prepare() },
+        { label: "Recover cloud operation", action: () => this.recover() },
+      ] : []),
+      ...(client?.accountAccess ? [{ label: "Manage Border accounts", action: () => this.manageAccounts() }] : []),
       ...(!this.connection.owner?.cluster ? [{ label: "Prepare local IPv4 + cloud IPv6", action: () => this.prepareCombined() }, { label: "Recover combined subnet request", action: () => this.recoverCombined() }] : []),
       ...(!lab ? [
         { label: "Sign in to cloud Border", action: () => this.signIn() },

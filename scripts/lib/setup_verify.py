@@ -176,7 +176,7 @@ class Probes:
                         return outcome('unverified','discovery_unverified')
                 return outcome('verified','discovery_verified')
             manifest=loads(guarded_read(self.deploy.source/'config/hermes-hud-tool-policy.json'))
-            if any(server not in manifest['servers'] for server in servers):
+            if self.claw['role'] == 'member' or any(server not in manifest['servers'] for server in servers):
                 # Native Hermes exposes more than the protected HUD companion.
                 # Use its actual registry and live connection, not direct MCP
                 # discovery or a broadened companion allowlist.
@@ -228,6 +228,10 @@ class Probes:
     def _running_once(self):
         from setup_risk import observe_services
         if not observe_services(self.effect,self.context,self.deploy,self.harness):return outcome('unverified','service_unverified')
+        if self.claw['role'] == 'member':
+            # Probe the authenticated member through its Border. On-demand
+            # workers are verified by their owned inactive service definition.
+            return self.risk()
         if self.claw['harness']=='openclaw':
             try:
                 result=self.harness.call(self.effect,self.harness.command()+['gateway','health','--json'],
@@ -279,6 +283,7 @@ def verify_installation(effect,context,deploy,harness,*,probes=None,live=None):
     report={'harness':deploy.claw['harness'],'version':deploy.claw['runtimeVersion'],'createdAt':int(time.time()),
             'identity':{'home':str(deploy.root),'source':str(deploy.source),'installationId':probes.identity,
                 'hudEndpoint':'http://127.0.0.1:'+str(deploy.claw['endpoints']['hudPort'])},'tiers':tiers,'components':components}
+    if deploy.claw['role']=='member':report['identity'].pop('hudEndpoint')
     if deploy.claw.get('channels'):report['comms']=probes.comms()
     if 'pyats' in deploy.claw['capabilities']['components']:
         from pyats_testbeds import policy
