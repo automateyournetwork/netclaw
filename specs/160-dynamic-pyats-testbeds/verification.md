@@ -198,3 +198,28 @@ daily memory; `gait_log` displays the session trail. Work remains on
 `160-dynamic-pyats-testbeds`; no push, PR, merge or release was performed.
 No issue or external milestone was posted. A local [milestone draft](milestone-draft.md)
 is provided for later review/publication.
+
+## HTTP authentication follow-up
+
+NetClaw source 1.26.1 updates the installer pin under FR-001 to
+`727ff7d81a0deec9e6627ccc252cafae0aa2122d`. A fresh public clone confirmed
+that the upstream merge contains this exact commit and has the same source
+tree. [Upstream PR #22](https://github.com/automateyournetwork/pyATS_MCP/pull/22)
+
+On macOS, the following checks used temporary runtime homes and synthetic
+inventory. The managed client tests exercised static inventory, dynamic
+activation, session reuse and refusal of unrelated bearer credentials.
+
+- 61 tests passed across `tests/unit/test_pyats_http_bridge.py`,
+  `tests/unit/test_pyats_runtime_recovery.py`, `tests/test_pyats_session.py`,
+  `tests/test_pyats_dynamic_runtime.py`, `tests/test_pyats_testbeds.py`
+  and `tests/netconverter/test_private_apply.py`, with the native test runtime
+  and upstream script explicitly selected.
+- The installer verified a fresh isolated runtime and an idempotent second
+  setup. The pinned upstream suite passed all 211 tests.
+- A socket inspection of the standalone process found one TCP listener on
+  `127.0.0.1`. With a configured token, HTTP initialization returned 401 with
+  no token, 401 with an incorrect token and 200 with the correct token.
+
+These checks covered the host runtime. Physical devices and a running Docker
+image were outside this verification.
