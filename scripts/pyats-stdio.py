@@ -32,7 +32,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         raise ValueError('MCP redirects refused')
 
 
-def forward(url, message, timeout, token=None):
+def forward(url, message, timeout, token):
     params = message.get('params') or {}
     meta = params.get('_meta') or {}
     protocol = meta.get('io.modelcontextprotocol/protocolVersion', '2025-06-18')
@@ -44,9 +44,8 @@ def forward(url, message, timeout, token=None):
     headers = {
         'Content-Type': 'application/json', 'Accept': 'application/json, text/event-stream',
         'MCP-Protocol-Version': protocol, 'MCP-Method': method,
+        'Authorization': 'Bearer ' + token,
     }
-    if token:
-        headers['Authorization'] = 'Bearer ' + token
     name = params.get('taskId') if method.startswith('tasks/') else params.get('name')
     if name is not None:
         if not isinstance(name, str):

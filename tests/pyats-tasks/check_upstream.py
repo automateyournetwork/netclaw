@@ -10,8 +10,7 @@ spec=importlib.util.spec_from_file_location('pyats_setup',ROOT/'scripts/setup-py
 setup=importlib.util.module_from_spec(spec);spec.loader.exec_module(setup)
 with tempfile.TemporaryDirectory(prefix='netclaw-pyats-task-contract-') as temporary:
     source=Path(temporary)/'source'
-    subprocess.run(['git','clone','--quiet','--no-checkout',setup.REPOSITORY,str(source)],check=True)
-    subprocess.run(['git','-C',str(source),'checkout','--quiet','--detach',setup.REVISION],check=True)
+    setup.checkout_source(source)
     revision=subprocess.check_output(['git','-C',str(source),'rev-parse','HEAD'],text=True).strip()
     assert revision==setup.REVISION
     print('Testing reviewed pyATS source:',revision,flush=True)

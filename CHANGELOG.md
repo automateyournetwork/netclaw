@@ -2,6 +2,12 @@
 
 NetClaw source releases use `1.x.y`. Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [1.26.1] - 2026-11-29
+
+The managed pyATS MCP requires a per-session bearer. The pinned standalone
+server defaults to loopback and requires authentication for remote binds.
+[Spec 160](specs/160-dynamic-pyats-testbeds/spec.md) · [Release notes](docs/releases/1.26.1.md)
+
 ## [1.26.0] - 2026-11-23
 
 Spec [200-genie-network-worlds](specs/200-genie-network-worlds/spec.md). See [release notes](docs/releases/1.26.0.md).

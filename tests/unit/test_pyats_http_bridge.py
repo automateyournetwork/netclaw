@@ -37,9 +37,26 @@ def test_rpc_forwarding_bypasses_proxy_and_preserves_schema(rpc_server,monkeypat
     url,seen=rpc_server
     monkeypatch.setenv('http_proxy','http://127.0.0.1:1');monkeypatch.setenv('no_proxy','')
     message={'jsonrpc':'2.0','id':7,'method':'tools/call','params':{'name':'pyats_pcall_show_command','arguments':{'device_names':['R1'],'command':'show version'}}}
-    assert bridge.forward(url,message,2)['result']['echo']==message['params']
+    token = 'c' * 64
+    assert bridge.forward(url,message,2,token)['result']['echo']==message['params']
     assert seen[0][0]==message
-    assert bridge.forward(url,{'jsonrpc':'2.0','method':'notifications/initialized'},2) is None
+    assert bridge.forward(url,{'jsonrpc':'2.0','method':'notifications/initialized'},2,token) is None
+    assert all(headers['Authorization'] == 'Bearer ' + token for _, headers in seen)
+
+
+@pytest.mark.parametrize('session_token', [None, '', ' ', 'short-token'])
+def test_managed_server_requires_its_own_session_token_before_loading_upstream(tmp_path, session_token):
+    upstream = tmp_path / 'upstream.py'
+    upstream.write_text('raise SystemExit("upstream imported")\n')
+    env = dict(os.environ, PYATS_MCP_HTTP_HOST='0.0.0.0', PYATS_MCP_HTTP_TOKEN='unrelated')
+    env.pop('NETCLAW_PYATS_HTTP_TOKEN', None)
+    if session_token is not None:
+        env['NETCLAW_PYATS_HTTP_TOKEN'] = session_token
+    result = subprocess.run([sys.executable, str(ROOT/'scripts/pyats-managed.py'), '--upstream', str(upstream)],
+                            env=env, capture_output=True, text=True, timeout=10)
+    assert result.returncode != 0
+    assert 'session bearer' in result.stderr
+    assert 'upstream imported' not in result.stderr
 
 def test_owned_process_cleanup():
     proc=subprocess.Popen([sys.executable,'-c','import time;time.sleep(60)'],start_new_session=True)
@@ -112,7 +129,7 @@ def test_modern_task_metadata_and_routing_survive_stdio_bridge(rpc_server,method
     params={**params,'_meta':{'io.modelcontextprotocol/protocolVersion':'2026-07-28',
             'io.modelcontextprotocol/clientCapabilities':{'extensions':{'io.modelcontextprotocol/tasks':{}}}}}
     message={'jsonrpc':'2.0','id':8,'method':method,'params':params}
-    bridge.forward(url,message,2)
+    bridge.forward(url,message,2,'c' * 64)
     received,headers=seen[-1];headers={k.lower():v for k,v in headers.items()}
     assert received==message
     assert headers['mcp-protocol-version']=='2026-07-28'
@@ -123,5 +140,5 @@ def test_modern_task_metadata_and_routing_survive_stdio_bridge(rpc_server,method
 def test_bridge_rejects_header_injection(rpc_server):
     url,seen=rpc_server
     with pytest.raises(ValueError,match='protocol'):
-        bridge.forward(url,{'method':'tasks/get','params':{'_meta':{'io.modelcontextprotocol/protocolVersion':'2026-07-28\r\nX-Test: bad'}}},2)
+        bridge.forward(url,{'method':'tasks/get','params':{'_meta':{'io.modelcontextprotocol/protocolVersion':'2026-07-28\r\nX-Test: bad'}}},2,'c' * 64)
     assert not seen

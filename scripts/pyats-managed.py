@@ -15,6 +15,7 @@ import typing
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'scripts/lib'))
 from pyats_testbeds import compose, catalog, environment_policy, TestbedError
+from pyats_session import BearerAuth, SESSION_TOKEN
 from migration_artifacts import PrivateMigration, Refused, digest, pack
 from artifacts import read_file
 
@@ -287,6 +288,14 @@ def main():
     os.umask(0o077)  # Includes upstream/Unicon's own diagnostic files.
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--upstream',required=True,type=Path)
     args=parser.parse_args()
+    token = os.environ.get('NETCLAW_PYATS_HTTP_TOKEN', '')
+    if not SESSION_TOKEN.fullmatch(token):
+        parser.error('Start pyATS through scripts/pyats-stdio.py to obtain a session bearer.')
+    # The bridge owns this listener and its credential, including when the
+    # selected upstream also configures authentication at module import.
+    host = '127.0.0.1'
+    os.environ['PYATS_MCP_HTTP_HOST'] = host
+    os.environ['PYATS_MCP_HTTP_TOKEN'] = token
     choice=environment_policy(os.environ)
     os.environ['PYTHON_DOTENV_DISABLED']='1'
     if choice['mode']=='dynamic':
@@ -297,14 +306,9 @@ def main():
     required=('pyats_testbed_build','pyats_testbed_validate','pyats_testbed_activate','pyats_testbed_sources')
     if any(not hasattr(server,name) for name in required):raise RuntimeError('Pinned dynamic upstream runtime required')
     managed=ManagedTestbeds(server);asyncio.run(managed.register())
-    token=os.environ.get('NETCLAW_PYATS_HTTP_TOKEN')
-    if token:
-        import uvicorn
-        from pyats_session import BearerAuth
-        app=server.mcp.streamable_http_app(json_response=True,stateless_http=True,host='127.0.0.1')
-        uvicorn.run(BearerAuth(app,token),host='127.0.0.1',port=int(os.environ['PYATS_MCP_HTTP_PORT']),log_level='warning')
-    else:
-        server.mcp.run(transport='streamable-http',host='127.0.0.1',port=int(os.environ['PYATS_MCP_HTTP_PORT']),json_response=True,stateless_http=True)
+    import uvicorn
+    app = server.mcp.streamable_http_app(json_response=True, stateless_http=True, host=host)
+    uvicorn.run(BearerAuth(app, token), host=host, port=int(os.environ['PYATS_MCP_HTTP_PORT']), log_level='warning')
 
 
 if __name__=='__main__':

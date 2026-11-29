@@ -63,6 +63,13 @@ matrix; documentation matches the actual 35 managed tools and both installers.
 - [x] T029 Reconcile all requirements/tasks/evidence, draft local milestone note in specs/160-dynamic-pyats-testbeds/milestone-draft.md, update memory/2026-10-30.md and GAIT log (FR-012/SC-005).
 - [x] T030 Review final diff/secret boundaries and create logical local commits on 160-dynamic-pyats-testbeds; record source status in verification.md (SC-005).
 
+### HTTP authentication follow-up
+
+- [x] T031 Update the public upstream pin under FR-001. Require the NetClaw
+  session bearer before loading the managed server, and verify startup,
+  authenticated access and existing static and dynamic clients with synthetic
+  inventory. [Verification](verification.md#http-authentication-follow-up)
+
 ## Dependencies and execution
 
 T001–T002 precede all code. T003–T006 establish the shared contract. US1 can be
