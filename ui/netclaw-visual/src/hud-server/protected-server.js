@@ -4,11 +4,16 @@ import crypto from 'node:crypto';
 import express from 'express';
 import { verifyClusterDescriptor } from '../shared/cluster-binding.js';
 import { boundedFile, noSymlink, loadProtectedAssets } from './protected-assets.js';
-import { strictJson, readProtectedDescriptor, createProtectedClient } from './protected-client.js';
-import { identityCapabilities, mountProtectedOperations } from './protected-operations.js';
+import { strictJson, readProtectedDescriptor, createProtectedClient, ProtectedError } from './protected-client.js';
+import { identityCapabilities, mountProtectedOperations, PRIVATE_WORKSPACE } from './protected-operations.js';
 import { mountMobileEnrollment, createLocalEnrollmentClient } from './mobile-enrollment.js';
 import { readCloudFederationConfig, ordinaryFederationCapability } from './cloud-federation.js';
 import { readRemoteHudConfig, remoteHudRoute, createRemoteHud } from './remote-hud.js';
+
+import { workspaceAuditProjector } from './workspace-audit.js';
+import { createPrivateWorkspace } from './private-workspace.js';
+import { readWorkspaceCohort } from './workspace-cohort.js';
+import { readWorkspaceRuntime } from './workspace-runtime.js';
 
 import { requireHumanEntry } from '../../../../scripts/lib/human-entry.mjs';
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
@@ -31,7 +36,7 @@ export function readProtectedServerConfig(file) {
     requireHumanEntry(config.home);
     return { ...ordinary, access: openLabAccess(config.installationId) };
   }
-  if (!exact(config, ['schemaVersion', 'installationId', 'home', 'kind', 'origin', 'host', 'port', 'dist', 'manifest', 'manifestSha256', ...('access' in config ? ['access'] : []), ...('workspace' in config ? ['workspace'] : [])]) || config.schemaVersion !== 1 || config.kind !== 'openclaw' || config.host !== '127.0.0.1' || !Number.isSafeInteger(config.port) || config.port < 1 || config.port > 65535 || !/^[a-f0-9-]{36}$/.test(config.installationId)) throw Error('invalid_configuration');
+  if (!exact(config, ['schemaVersion', 'installationId', 'home', 'kind', 'origin', 'host', 'port', 'dist', 'manifest', 'manifestSha256', ...('access' in config ? ['access'] : []), ...('workspace' in config ? ['workspace'] : []), ...('privateWorkspace' in config ? ['privateWorkspace'] : [])]) || config.schemaVersion !== 1 || config.kind !== 'openclaw' || config.host !== '127.0.0.1' || !Number.isSafeInteger(config.port) || config.port < 1 || config.port > 65535 || !/^[a-f0-9-]{36}$/.test(config.installationId)) throw Error('invalid_configuration');
   if ('access' in config && (!exact(config.access, ['mode']) || !['open-lab','named-local'].includes(config.access.mode))) throw Error('invalid_access');
   const origin = new URL(config.origin);
   if (origin.protocol !== 'https:' || origin.origin !== config.origin || origin.username || origin.password) throw Error('invalid_origin');
@@ -64,8 +69,44 @@ export function readProtectedServerConfig(file) {
     workspace = readRemoteHudConfig(config.workspace.path, installation, config.workspace.sha256);
     if (new URL(workspace.upstream).port === String(config.port)) throw Error('workspace_loop');
   }
+  let privateWorkspace;
+  if ('privateWorkspace' in config) {
+    if (workspace || config.access?.mode === 'open-lab') throw Error('invalid_private_workspace');
+    const load = opt => {
+      if (!exact(opt, ['cohortFile','runtimeFile']) || ![opt.cohortFile,opt.runtimeFile].every(file =>
+          typeof file === 'string' && path.isAbsolute(file))) throw Error('invalid_private_workspace');
+      const cohort = readWorkspaceCohort(opt.cohortFile,installation,cluster);
+      const runtime = readWorkspaceRuntime(opt.runtimeFile,{...installation,authority:cohort.namespace,approvedLocations:cohort.approvedLocations});
+      return createPrivateWorkspace(cohort,runtime);
+    };
+    const opt=config.privateWorkspace;
+    if (exact(opt,['cohorts'])) {
+      if (!Array.isArray(opt.cohorts) || !opt.cohorts.length || opt.cohorts.length>256) throw Error('invalid_private_workspace');
+      const owners=new Map(), services=[];
+      for (const row of opt.cohorts) {
+        if (!exact(row,['cohortFile','runtimeFile','subjects']) || !Array.isArray(row.subjects) ||
+            !row.subjects.length || row.subjects.length>256) throw Error('invalid_private_workspace');
+        const service=load({cohortFile:row.cohortFile,runtimeFile:row.runtimeFile});
+        for (const subject of row.subjects) {
+          if (typeof subject!=='string' || !/^[a-zA-Z0-9_.:-]{1,200}$/.test(subject) || owners.has(subject)) throw Error('invalid_private_workspace');
+          owners.set(subject,service);
+        }
+        services.push(service);
+      }
+      const selected=subject=>{
+        const service=owners.get(subject);
+        if (!service) throw new ProtectedError('workspace_location_unassigned',403);
+        return service;
+      };
+      privateWorkspace={select:selected, ready:()=>Promise.any(services.map(s=>s.ready())),
+        flushAudit:(...args)=>Promise.allSettled(services.map(s=>s.flushAudit(...args)))};
+    } else {
+      const service=load(opt);
+      privateWorkspace={...service,select:()=>service};
+    }
+  }
   readProtectedDescriptor(installation); // Existing private binding is required, never initialized.
-  return { ...config, ...(config.access?.mode === 'open-lab' ? { access: openLabAccess(cluster?.cluster_id || config.installationId) } : {}), ...(cluster ? { cluster } : {}), authority: origin.host, installation, workspace, files: loadProtectedAssets({ ...config, workspace }) };
+  return { ...config, ...(config.access?.mode === 'open-lab' ? { access: openLabAccess(cluster?.cluster_id || config.installationId) } : {}), ...(cluster ? { cluster } : {}), authority: origin.host, installation, workspace, privateWorkspace, files: loadProtectedAssets({ ...config, workspace }) };
 }
 
 export function createProtectedServer(config, { client = config.mode === 'ordinary-federation' ? createLocalEnrollmentClient(config.installation, config.daemonUrl) : createProtectedClient(config.installation) } = {}) {
@@ -93,14 +134,15 @@ export function createProtectedServer(config, { client = config.mode === 'ordina
     if (req.method === 'HEAD' && req.path.startsWith('/api/') || !['GET', 'HEAD', 'POST', 'DELETE'].includes(req.method)) return res.status(405).json({ code: 'method_refused' });
     if (req.path.startsWith('/api/')) {
       const id = '[A-Za-z0-9_.:-]{1,200}', pathname = req.url.split('?')[0];
-      if (config.access?.mode === 'named-local' && !['/api/runtime','/api/hud/owner/session','/api/hud/owner/accounts'].includes(pathname)) return res.status(404).json({ code: 'route_unavailable' });
+      const privateRoute = Boolean(config.privateWorkspace) && !ordinary && config.access?.mode !== 'open-lab' && req.url === PRIVATE_WORKSPACE && ['GET','POST'].includes(req.method);
+      if (!privateRoute && config.access?.mode === 'named-local' && !['/api/runtime','/api/hud/owner/session','/api/hud/owner/accounts'].includes(pathname)) return res.status(404).json({ code: 'route_unavailable' });
       if (ordinary && (pathname.startsWith('/api/hud/operations') || pathname.startsWith('/api/hud/owner/'))) return res.status(404).json({ code: 'route_unavailable' });
       const allowed = req.method === 'GET' && (['/api/runtime', '/api/hud/cluster', '/api/hud/owner/session', '/api/hud/owner/accounts', '/api/hud/operations', '/api/hud/operations/catalog', '/api/hud/operations/combined', '/api/hud/mobile/enrollment'].includes(pathname) || new RegExp(`^/api/hud/operations/${id}$`).test(pathname) || new RegExp(`^/api/hud/operations/combined/${id}$`).test(pathname) || /^\/api\/hud\/mobile\/enrollment\/[a-f0-9-]{36}$/.test(pathname))
         || req.method === 'POST' && (['/api/hud/owner/session', '/api/hud/owner/accounts', '/api/hud/operations', '/api/hud/operations/combined', '/api/hud/mobile/enrollment'].includes(pathname) || new RegExp(`^/api/hud/operations/${id}/(?:decision|reconcile|revoke)$`).test(pathname) || new RegExp(`^/api/hud/operations/combined/${id}/cancel$`).test(pathname))
         || req.method === 'DELETE' && pathname === '/api/hud/owner/session';
       if (config.access?.mode === 'open-lab' && pathname === '/api/hud/owner/session') return res.status(404).json({ code: 'route_unavailable' });
       if (remote && workspaceRoute(req) && req.method !== 'GET' && (!once(req, 'origin') || req.headers.origin !== config.origin)) return res.status(403).json({ code: 'origin_refused' });
-      if (!allowed && !(remote && workspaceRoute(req))) return res.status(404).json({ code: 'route_unavailable' });
+      if (!allowed && !privateRoute && !(remote && workspaceRoute(req))) return res.status(404).json({ code: 'route_unavailable' });
     }
     next();
   });
@@ -109,9 +151,14 @@ export function createProtectedServer(config, { client = config.mode === 'ordina
     if (remote) { try { await remote.verify(); } catch { return res.status(503).json({ code: 'workspace_unavailable' }); } }
     let cluster; try { cluster = await clusterInfo(); } catch { return res.status(503).json({ code: 'cluster_unavailable' }); }
     const identity = !ordinary && config.access?.mode !== 'open-lab' ? await identityCapabilities(client) : {};
-    res.json({ ...(cluster ? { cluster } : {}), ...(config.access ? { access: config.access } : {}), installationId: config.installation.installationId, kind: 'openclaw', role: 'border', label: remote ? 'NetClaw Border' : 'Control-only Border', readiness: { ready: true, executionVerified: false }, capabilities: { ...identity, mobileEnrollment: { schema: 1 }, ...(ordinary ? { externalFederation: ordinaryFederationCapability } : { protectedProfile: true, protectedOperations: config.access?.mode !== 'named-local', protectedProduction: true }), ...(remote ? { remoteHud: { schema: 1, features: config.workspace.features } } : {}), convergence: false, attachments: Boolean(remote), modelSelection: Boolean(remote), effort: Boolean(remote), federation: true, hostedAvatar: false, writes: false } });
+    let privateCapability = {};
+    if (config.privateWorkspace && identity.identityAdministration) {
+      try { await config.privateWorkspace.ready(); privateCapability = { privateWorkspace: { schema: 1 } }; }
+      catch { /* Identity administration remains reachable during a storage outage. */ }
+    }
+    res.json({ ...(cluster ? { cluster } : {}), ...(config.access ? { access: config.access } : {}), installationId: config.installation.installationId, kind: 'openclaw', role: 'border', label: remote ? 'NetClaw Border' : 'Control-only Border', readiness: { ready: true, executionVerified: false }, capabilities: { ...identity, ...privateCapability, mobileEnrollment: { schema: 1 }, ...(ordinary ? { externalFederation: ordinaryFederationCapability } : { protectedProfile: true, protectedOperations: config.access?.mode !== 'named-local', protectedProduction: true }), ...(remote ? { remoteHud: { schema: 1, features: config.workspace.features } } : {}), convergence: false, attachments: Boolean(remote), modelSelection: Boolean(remote), effort: Boolean(remote), federation: true, hostedAvatar: false, writes: false } });
   });
-  if (!ordinary) mountProtectedOperations(app, { installation: config.installation, config: { enabled: true, secure: true, exactRoutes: true, access: config.access, cluster: config.cluster, contentSecurityPolicy: csp, origins: [config.origin] }, client });
+  if (!ordinary) mountProtectedOperations(app, { installation: config.installation, config: { enabled: true, secure: true, exactRoutes: true, privateWorkspace: config.privateWorkspace, access: config.access, cluster: config.cluster, contentSecurityPolicy: csp, origins: [config.origin] }, client });
   mountMobileEnrollment(app, { installation: config.installation, client,
     config: { enabled: config.access?.mode === 'open-lab', origins: [config.origin], ...(config.cluster ? { cluster: config.cluster } : {}),
               access: ordinary ? undefined : config.access, reason: 'owner_issuance_unqualified' } });
@@ -124,6 +171,13 @@ export function createProtectedServer(config, { client = config.mode === 'ordina
   });
   app.use((_error, _req, res, _next) => { if (!res.headersSent) res.status(503).json({ code: 'protected_service_unavailable' }); else res.destroy(); });
   const server = http.createServer({ maxHeaderSize: 16 * 1024, headersTimeout: 10000, requestTimeout: 30000, keepAliveTimeout: 5000, connectionsCheckingInterval: 1000 }, app);
+  if (config.privateWorkspace?.flushAudit) {
+    const project = workspaceAuditProjector(config.installation);
+    const tick = () => config.privateWorkspace.flushAudit(config.installation.installationId, project).catch(() => {});
+    let timer;
+    server.on('listening', () => { tick(); timer=setInterval(tick,5000); timer.unref(); });
+    server.on('close', () => clearInterval(timer));
+  }
   server.maxConnections = 64;
   server.on('request', (_req, res) => { const timer = setTimeout(() => res.destroy(), remote ? 600000 : 30000); timer.unref(); res.once('close', () => clearTimeout(timer)); });
   server.on('upgrade', (_req, socket) => socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'));

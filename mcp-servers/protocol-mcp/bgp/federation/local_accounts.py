@@ -195,6 +195,24 @@ class LocalAccounts:
         rows = db.execute('SELECT name,subject,display,admin,disabled FROM local_account ORDER BY name LIMIT ?', (MAX_ACCOUNTS + 1,))
         return bounded_directory([account_summary(row['name'], self.principal(row), row['disabled']) for row in rows])
 
+    def workspace_placement(self, cookie, placement):
+        """Bind a named subject to its installation-approved content cohort once."""
+        require(isinstance(placement, str) and re.fullmatch(r'[0-9a-f]{64}', placement),
+                'invalid_workspace_placement', 400)
+        with self.authority.locked() as db, transaction(db):
+            require(self.enabled(db), 'named_authority_required', 403)
+            subject = self.authority._active(db, digest(cookie))['principal']['subject']
+            db.execute('CREATE TABLE IF NOT EXISTS workspace_placement(subject TEXT PRIMARY KEY, policy TEXT NOT NULL)')
+            row = db.execute('SELECT policy FROM workspace_placement WHERE subject=?', (subject,)).fetchone()
+            mismatch = row is not None and row[0] != placement
+            if row is None:
+                db.execute('INSERT INTO workspace_placement VALUES(?,?)', (subject, placement))
+                self.event(db, 'workspace_bound', subject, detail=placement)
+            elif mismatch:
+                self.event(db, 'workspace_residency_refused', subject, detail=placement)
+        require(not mismatch, 'workspace_residency_refused', 403)
+        return {'placement': placement}
+
     def list_accounts(self, cookie):
         with self.authority.locked() as db:
             require(self.enabled(db), 'named_authority_required', 403)

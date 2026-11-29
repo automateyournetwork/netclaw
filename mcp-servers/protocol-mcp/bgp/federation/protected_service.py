@@ -29,6 +29,9 @@ def account_request(owner, method, params):
                 owner._meta(db)
                 return {'named': owner.local.enabled(db)}
         return {'named': True}
+    if method == 'owner.workspace_placement':
+        exact(params, 'cookie placement')
+        return owner.local.workspace_placement(params['cookie'], params['placement'])
     if method == 'owner.accounts':
         exact(params, 'cookie')
         return owner.local.list_accounts(params['cookie'])
@@ -689,7 +692,7 @@ class OperatorBridge:
                     args = {key: value for key, value in params.items() if key != 'auth_context'}
                     issuer = self.service.mobile_enrollment
                     result = await maybe_await(getattr(issuer, method.rsplit('.', 1)[1])(args))
-            elif method in ('owner.features', 'owner.accounts', 'owner.manage'):
+            elif method in ('owner.features', 'owner.accounts', 'owner.manage', 'owner.workspace_placement'):
                 result = await asyncio.to_thread(account_request, self.service.owner, method, params)
             elif method == 'owner.login':
                 if 'ticket' in params:

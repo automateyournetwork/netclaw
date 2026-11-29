@@ -1,0 +1,774 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { ProtectedError } from './protected-client.js';
+
+const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+const KINDS = ['conversation', 'message', 'file', 'canvas', 'terminal', 'job'];
+const EXECUTABLE = ['message', 'terminal', 'terminal_input', 'job'];
+const SUMMARY = 'id, kind, title, parent, state';
+const LIMITS = Object.freeze({ items: 256, bytes: 2 * 1024 * 1024, active: 4, dailyRuns: 64 });
+const exact = (value, keys) =>
+  value &&
+  typeof value === 'object' &&
+  !Array.isArray(value) &&
+  Object.keys(value).length === keys.length &&
+  keys.every((key) => Object.hasOwn(value, key));
+const uuid = (id) => typeof id === 'string' && UUID.test(id);
+const fail = (code, status, admission) => {
+  const error = new ProtectedError(code, status);
+  if (admission) error.admission = admission;
+  throw error;
+};
+const digest = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const ddl = [
+  `CREATE TABLE IF NOT EXISTS nc_workspace_revision (
+    ns TEXT NOT NULL, subject TEXT NOT NULL, id TEXT NOT NULL, revision TEXT NOT NULL, PRIMARY KEY(ns,subject,id))`,
+  `CREATE TABLE IF NOT EXISTS nc_workspace_import (
+    ns TEXT NOT NULL, source TEXT NOT NULL, subject TEXT NOT NULL, digest TEXT NOT NULL,
+    root TEXT NOT NULL, admitted INTEGER NOT NULL CHECK(admitted=1), PRIMARY KEY(ns,source))`,
+  `CREATE INDEX IF NOT EXISTS nc_workspace_import_owner ON nc_workspace_import(ns,subject)`,
+  `CREATE TABLE IF NOT EXISTS nc_workspace_audit_delivery (
+    destination TEXT NOT NULL, event TEXT NOT NULL, receipt TEXT NOT NULL, PRIMARY KEY(destination,event))`,
+  `CREATE TABLE IF NOT EXISTS nc_workspace_item (
+    ns TEXT NOT NULL, subject TEXT NOT NULL, id TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL,
+    parent TEXT, state TEXT NOT NULL, content TEXT NOT NULL, bytes INTEGER NOT NULL,
+    created INTEGER NOT NULL, route TEXT, encoding TEXT, reserved INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(ns,subject,id))`,
+  `CREATE TABLE IF NOT EXISTS nc_workspace_command (
+    ns TEXT NOT NULL, subject TEXT NOT NULL, nonce TEXT NOT NULL, intent TEXT NOT NULL, id TEXT NOT NULL, is_create INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(ns,subject,nonce))`,
+  `CREATE TABLE IF NOT EXISTS nc_workspace_audit (
+    event TEXT PRIMARY KEY, ns TEXT NOT NULL, subject TEXT NOT NULL, action TEXT NOT NULL,
+    resource TEXT, outcome TEXT NOT NULL, at INTEGER NOT NULL)`,
+];
+
+function validate(body) {
+  if (exact(body, ['action', 'id']) && body.action === 'read' && uuid(body.id)) return ['read', body.id];
+  if (exact(body, ['action', 'nonce']) && body.action === 'lookup' && uuid(body.nonce))
+    return ['lookup', body.nonce];
+  if (exact(body, ['action', 'nonce', 'id']) && body.action === 'cancel' && uuid(body.id) && uuid(body.nonce))
+    return ['cancel', body.nonce, body.id];
+  if (
+    exact(body, ['action', 'id', 'nonce', 'content']) &&
+    body.action === 'input' &&
+    uuid(body.id) &&
+    uuid(body.nonce) &&
+    typeof body.content === 'string' &&
+    body.content.length > 0 &&
+    Buffer.byteLength(body.content) <= 16384
+  )
+    return ['input', body.nonce, body.id, body.content];
+  const fields = ['action', 'nonce', 'kind', 'title', 'parent', 'content'];
+  const binary = Object.hasOwn(body || {}, 'encoding');
+  if (binary) fields.push('encoding');
+  if (
+    body?.action === 'revise' &&
+    exact(body, ['action', 'id', 'nonce', 'revision', 'content', ...(binary ? ['encoding'] : [])]) &&
+    [body.id, body.nonce, body.revision].every(uuid) &&
+    typeof body.content === 'string' &&
+    Buffer.byteLength(body.content) <= 32768 &&
+    (!binary ||
+      (body.encoding === 'base64' && Buffer.from(body.content, 'base64').toString('base64') === body.content))
+  )
+    return ['revise', body.nonce, body.id, body.revision, body.content, binary ? 'base64' : null];
+
+  if (
+    exact(body, fields) &&
+    (!binary ||
+      (body.kind === 'file' &&
+        body.encoding === 'base64' &&
+        typeof body.content === 'string' &&
+        Buffer.byteLength(body.content) <= 32768 &&
+        Buffer.from(body.content, 'base64').toString('base64') === body.content)) &&
+    body.action === 'create' &&
+    uuid(body.nonce) &&
+    KINDS.includes(body.kind) &&
+    typeof body.title === 'string' &&
+    body.title.trim() &&
+    [...body.title].length <= 160 &&
+    !/[\u0000-\u001f\u007f]/.test(body.title) &&
+    (body.kind === 'conversation' ? body.parent === null : uuid(body.parent)) &&
+    typeof body.content === 'string' &&
+    Buffer.byteLength(body.content) <= (EXECUTABLE.includes(body.kind) ? 16384 : 32768)
+  ) {
+    return [
+      'create',
+      body.nonce,
+      body.kind,
+      body.title,
+      body.parent,
+      body.content,
+      ...(binary ? ['base64'] : []),
+    ];
+  }
+  const invalid = new ProtectedError('invalid_argument', 400);
+  invalid.admission = 'not_submitted';
+  throw invalid;
+}
+
+export function createPrivateWorkspace(store, runtime, { limits = LIMITS, now = Date.now } = {}) {
+  const ns = store.namespace;
+  let setup;
+  async function ready() {
+    // Membership can change after startup. Check the approved cohort on each admission.
+    await store.verify();
+    setup ??= store.execute(ddl.map((sql) => [sql])).catch((error) => {
+      setup = undefined;
+      throw error;
+    });
+    await setup;
+  }
+  const lookup = async (subject, nonce) =>
+    (
+      await store.query('SELECT id,intent FROM nc_workspace_command WHERE ns=? AND subject=? AND nonce=?', [
+        ns,
+        subject,
+        nonce,
+      ])
+    )[0];
+  const owns = async (subject, id) =>
+    (
+      await store.query(
+        `SELECT ${SUMMARY},content,encoding,CASE WHEN kind IN ('file','canvas') THEN COALESCE(
+            (SELECT revision FROM nc_workspace_revision r WHERE r.ns=i.ns AND r.subject=i.subject AND r.id=i.id),i.id) END AS revision
+            FROM nc_workspace_item i WHERE ns=? AND subject=? AND id=?`,
+        [ns, subject, id]
+      )
+    )[0];
+  function audit(subject, action, id, outcome) {
+    return [
+      'INSERT INTO nc_workspace_audit(event,ns,subject,action,resource,outcome,at) VALUES(?,?,?,?,?,?,?)',
+      randomUUID(),
+      ns,
+      subject,
+      action,
+      id,
+      outcome,
+      now(),
+    ];
+  }
+  async function record(subject, action, id, outcome) {
+    await store.execute([audit(subject, action, id, outcome)]);
+  }
+  function replay(row, fingerprint) {
+    if (row.intent !== fingerprint) fail('workspace_nonce_conflict', 409);
+    return { id: row.id };
+  }
+  async function create(subject, intent, fingerprint, authorize, terminal = null) {
+    const [, nonce, kind, title, parent, content, encoding = null] = intent;
+    const executable = EXECUTABLE.includes(kind);
+    let route = null;
+    if (terminal) {
+      route = terminal.route;
+    } else if (executable) {
+      try {
+        const binding = await runtime.verifySubject(subject, kind);
+        if (binding?.operation !== kind || !/^[a-f0-9]{64}$/.test(binding?.route))
+          throw Error('runtime_unavailable');
+        route = binding.route;
+      } catch (error) {
+        const refusal = new ProtectedError(
+          error.code === 'workspace_runtime_unprovisioned'
+            ? 'workspace_runtime_unprovisioned'
+            : 'workspace_runtime_unavailable',
+          error.status === 409 ? 409 : 503
+        );
+        refusal.admission = 'not_submitted';
+        throw refusal;
+      }
+    }
+    const parentKind = terminal ? 'terminal' : 'conversation';
+    if (parent && (await owns(subject, parent))?.kind !== parentKind) fail('workspace_not_found', 404);
+    const id = randomUUID(),
+      bytes = Buffer.byteLength(content),
+      at = now();
+    const reserve = executable ? 32768 : 0;
+    await authorize();
+    await store.execute([
+      [
+        `INSERT INTO nc_workspace_item(ns,subject,id,kind,title,parent,state,content,bytes,created,reserved,route,encoding)
+        SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?
+        WHERE NOT EXISTS (SELECT 1 FROM nc_workspace_command WHERE ns=? AND subject=? AND nonce=?)
+        AND (? IS NULL OR EXISTS (SELECT 1 FROM nc_workspace_item WHERE ns=? AND subject=? AND id=? AND kind=?))
+        AND (SELECT COUNT(*) + COALESCE(SUM(reserved>0),0) FROM nc_workspace_item WHERE ns=? AND subject=?) + ? <= ?
+        AND (SELECT COALESCE(SUM(bytes+reserved),0) FROM nc_workspace_item WHERE ns=? AND subject=?) + ? <= ?
+        AND (?=0 OR (SELECT COUNT(*) FROM nc_workspace_item WHERE ns=? AND subject=? AND state IN
+          ('admitted','running','cancel_requested','unknown')) < ?)
+        AND (?=0 OR (SELECT COUNT(*) FROM nc_workspace_item WHERE ns=? AND subject=? AND kind IN ('message','job')
+          AND route IS NOT NULL AND created>=?) < ?)`,
+        ns,
+        subject,
+        id,
+        kind,
+        title,
+        parent,
+        executable ? 'admitted' : 'saved',
+        content,
+        bytes,
+        at,
+        reserve,
+        route,
+        encoding,
+        ns,
+        subject,
+        nonce,
+        parent,
+        ns,
+        subject,
+        parent,
+        parentKind,
+        ns,
+        subject,
+        executable ? 2 : 1,
+        limits.items,
+        ns,
+        subject,
+        bytes + reserve,
+        limits.bytes,
+        Number(executable),
+        ns,
+        subject,
+        limits.active,
+        Number(kind === 'message' || kind === 'job'),
+        ns,
+        subject,
+        Math.floor(at / 86400000) * 86400000,
+        limits.dailyRuns ?? LIMITS.dailyRuns,
+      ],
+      [
+        `INSERT INTO nc_workspace_command(ns,subject,nonce,intent,id,is_create) SELECT ?,?,?,?,?,1
+        WHERE EXISTS(SELECT 1 FROM nc_workspace_item WHERE ns=? AND subject=? AND id=?)`,
+        ns,
+        subject,
+        nonce,
+        fingerprint,
+        id,
+        ns,
+        subject,
+        id,
+      ],
+      [
+        `INSERT INTO nc_workspace_audit(event,ns,subject,action,resource,outcome,at)
+        SELECT ?,?,?,'create',?,'admitted',? WHERE EXISTS(
+          SELECT 1 FROM nc_workspace_item WHERE ns=? AND subject=? AND id=?)`,
+        randomUUID(),
+        ns,
+        subject,
+        id,
+        at,
+        ns,
+        subject,
+        id,
+      ],
+    ]);
+    const committed = await lookup(subject, nonce);
+    if (!committed) fail('workspace_capacity', 429, 'not_submitted');
+    const result = replay(committed, fingerprint);
+    // The winning resource ID is server-random. Concurrent retries never dispatch a second worker.
+    if (executable && result.id === id)
+      await run(
+        subject,
+        {
+          subject,
+          id,
+          nonce,
+          kind: terminal ? 'terminal' : kind,
+          parent: terminal ? terminal.parent : parent,
+          content,
+          route,
+        },
+        authorize
+      );
+    return result;
+  }
+  async function history(subject, parent, id) {
+    const recent = await store.query(
+      `SELECT i.content AS content, i.kind AS kind
+      FROM nc_workspace_item i LEFT JOIN nc_workspace_item source
+        ON source.ns=i.ns AND source.subject=i.subject AND source.id=i.parent
+      WHERE i.ns=? AND i.subject=? AND i.id<>? AND
+        ((i.kind='message' AND i.parent=?) OR (i.kind='result' AND (i.parent=? OR source.kind='message' AND source.parent=?)))
+      ORDER BY i.created DESC,i.rowid DESC LIMIT 24`,
+      [ns, subject, id, parent, parent, parent]
+    );
+    const messages = [];
+    for (const row of recent) {
+      const value = { role: row.kind === 'result' ? 'assistant' : 'user', content: row.content };
+      if (Buffer.byteLength(JSON.stringify([...messages, value])) > 65536) break;
+      messages.push(value);
+    }
+    return messages.reverse();
+  }
+  async function finish(subject, id, result) {
+    const states = ['running', 'unknown', 'failed', 'completed', 'cancelled'];
+    const state = states.includes(result?.state) ? result.state : 'unknown';
+    const content =
+      typeof result?.content === 'string' && Buffer.byteLength(result.content) <= 32768
+        ? result.content
+        : null;
+    const next = state === 'completed' && content === null ? 'unknown' : state;
+    const final = ['completed', 'cancelled', 'failed'].includes(next);
+    const writes = [];
+    if (next === 'completed') {
+      writes.push([
+        `INSERT INTO nc_workspace_item(ns,subject,id,kind,title,parent,state,content,bytes,created)
+        SELECT ns,subject,?,'result',title,id,'saved',?,?,? FROM nc_workspace_item
+        WHERE ns=? AND subject=? AND id=? AND reserved>0 AND state IN ('running','cancel_requested','unknown')`,
+        randomUUID(),
+        content,
+        Buffer.byteLength(content),
+        now(),
+        ns,
+        subject,
+        id,
+      ]);
+    }
+    writes.push([
+      `UPDATE nc_workspace_item SET state=CASE WHEN state='cancel_requested' AND ?='running' THEN state ELSE ? END,
+      reserved=CASE WHEN ? THEN 0 ELSE reserved END WHERE ns=? AND subject=? AND id=?
+      AND state IN ('running','cancel_requested','unknown')`,
+      next,
+      next,
+      Number(final),
+      ns,
+      subject,
+      id,
+    ]);
+    writes.push(audit(subject, 'dispatch', id, next));
+    await store.execute(writes);
+  }
+  async function terminalFiles(subject, parent) {
+    const rows = await store.query(
+      `SELECT title,content FROM nc_workspace_item WHERE ns=? AND subject=?
+      AND parent=? AND kind='file' AND encoding IS NULL ORDER BY created DESC,rowid DESC LIMIT 256`,
+      [ns, subject, parent]
+    );
+    const files = [],
+      names = new Set();
+    for (const row of rows) {
+      if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(row.title) || names.has(row.title)) continue;
+      const entry = { name: row.title, content: row.content };
+      if (files.length >= 16) break;
+      if (Buffer.byteLength(JSON.stringify([...files, entry])) > 32768) continue;
+      files.push(entry);
+      names.add(row.title);
+    }
+    return files;
+  }
+  async function run(subject, job, authorize) {
+    let messages, files;
+    try {
+      messages = job.kind === 'message' ? await history(subject, job.parent, job.id) : [];
+      files = job.kind === 'terminal' ? await terminalFiles(subject, job.parent) : [];
+      await authorize();
+    } catch (error) {
+      await store.execute([
+        [
+          "UPDATE nc_workspace_item SET state='cancelled',reserved=0 WHERE ns=? AND subject=? AND id=? AND state='admitted'",
+          ns,
+          subject,
+          job.id,
+        ],
+      ]);
+      throw error;
+    }
+    const [claim] = await store.execute([
+      [
+        "UPDATE nc_workspace_item SET state='running' WHERE ns=? AND subject=? AND id=? AND state='admitted'",
+        ns,
+        subject,
+        job.id,
+      ],
+    ]);
+    if (claim.rows_affected !== 1) return;
+    let result;
+    try {
+      await authorize();
+      result = await runtime.dispatch({ ...job, history: messages, files });
+    } catch {
+      result = { state: 'unknown' };
+    }
+    await finish(subject, job.id, result);
+  }
+  async function reconcile(subject, item, authorize, cancelling = false) {
+    if (!['running', 'unknown', 'cancel_requested'].includes(item.state)) return item;
+    const [original] = await store.query(
+      `SELECT c.nonce,i.route FROM nc_workspace_command c JOIN nc_workspace_item i
+      ON i.ns=c.ns AND i.subject=c.subject AND i.id=c.id WHERE c.ns=? AND c.subject=? AND c.id=? AND c.is_create=1`,
+      [ns, subject, item.id]
+    );
+    if (!original) fail('workspace_unavailable', 503);
+    await authorize();
+    const params = { subject, id: item.id, nonce: original.nonce, route: original.route };
+    let response;
+    try {
+      response = cancelling ? await runtime.cancel(params) : await runtime.status(params);
+    } catch {
+      if (item.state === 'running') {
+        await finish(subject, item.id, { state: 'unknown' });
+        return owns(subject, item.id);
+      }
+      return item;
+    }
+    await finish(subject, item.id, response);
+    return owns(subject, item.id);
+  }
+  async function revise(subject, intent, fingerprint, authorize) {
+    const [, nonce, id, revision, content, encoding] = intent;
+    const item = await owns(subject, id);
+    if (!item) fail('workspace_not_found', 404);
+    if (!['file', 'canvas'].includes(item.kind) || (encoding && item.kind !== 'file'))
+      fail('invalid_argument', 400);
+    const bytes = Buffer.byteLength(content),
+      next = randomUUID();
+    await authorize();
+    const commandExists =
+      'EXISTS(SELECT 1 FROM nc_workspace_command WHERE ns=? AND subject=? AND nonce=? AND intent=?)';
+    const sameRevision =
+      'COALESCE((SELECT revision FROM nc_workspace_revision WHERE ns=? AND subject=? AND id=?),?)=?';
+    await store.execute([
+      [
+        `INSERT INTO nc_workspace_command(ns,subject,nonce,intent,id) SELECT ?,?,?,?,?
+        WHERE ${sameRevision} AND (SELECT COALESCE(SUM(bytes+reserved),0) FROM nc_workspace_item WHERE ns=? AND subject=?) +
+        ? - (SELECT bytes FROM nc_workspace_item WHERE ns=? AND subject=? AND id=?) <= ? ON CONFLICT(ns,subject,nonce) DO NOTHING`,
+        ns,
+        subject,
+        nonce,
+        fingerprint,
+        id,
+        ns,
+        subject,
+        id,
+        id,
+        revision,
+        ns,
+        subject,
+        bytes,
+        ns,
+        subject,
+        id,
+        limits.bytes,
+      ],
+      [
+        `UPDATE nc_workspace_item SET content=?,bytes=?,encoding=? WHERE ns=? AND subject=? AND id=?
+        AND ${commandExists} AND ${sameRevision}`,
+        content,
+        bytes,
+        encoding,
+        ns,
+        subject,
+        id,
+        ns,
+        subject,
+        nonce,
+        fingerprint,
+        ns,
+        subject,
+        id,
+        id,
+        revision,
+      ],
+      [
+        `INSERT INTO nc_workspace_revision(ns,subject,id,revision) SELECT ?,?,?,? WHERE ${commandExists} AND ${sameRevision}
+        ON CONFLICT(ns,subject,id) DO UPDATE SET revision=excluded.revision`,
+        ns,
+        subject,
+        id,
+        next,
+        ns,
+        subject,
+        nonce,
+        fingerprint,
+        ns,
+        subject,
+        id,
+        id,
+        revision,
+      ],
+    ]);
+    const row = await lookup(subject, nonce);
+    if (!row) {
+      const current = await owns(subject, id);
+      fail(
+        current.revision !== revision ? 'workspace_revision_changed' : 'workspace_capacity',
+        current.revision !== revision ? 409 : 429,
+        'not_submitted'
+      );
+    }
+    return replay(row, fingerprint);
+  }
+  async function cancel(subject, nonce, id, fingerprint, authorize) {
+    const item = await owns(subject, id);
+    if (!item) fail('workspace_not_found', 404);
+    await authorize();
+    await store.execute([
+      [
+        `INSERT INTO nc_workspace_command(ns,subject,nonce,intent,id) SELECT ?,?,?,?,? WHERE
+        EXISTS(SELECT 1 FROM nc_workspace_item WHERE ns=? AND subject=? AND id=? AND state IN ('admitted','running','cancel_requested'))
+        ON CONFLICT(ns,subject,nonce) DO NOTHING`,
+        ns,
+        subject,
+        nonce,
+        fingerprint,
+        id,
+        ns,
+        subject,
+        id,
+      ],
+      [
+        `UPDATE nc_workspace_item SET reserved=CASE WHEN state='admitted' THEN 0 ELSE reserved END, state=CASE WHEN state='admitted' THEN 'cancelled' ELSE 'cancel_requested' END
+        WHERE ns=? AND subject=? AND id=? AND state IN ('admitted','running') AND EXISTS(
+          SELECT 1 FROM nc_workspace_command WHERE ns=? AND subject=? AND nonce=? AND intent=?)`,
+        ns,
+        subject,
+        id,
+        ns,
+        subject,
+        nonce,
+        fingerprint,
+      ],
+    ]);
+    const row = await lookup(subject, nonce);
+    if (!row) fail('workspace_not_cancellable', 409);
+    const result = replay(row, fingerprint);
+    await reconcile(subject, await owns(subject, id), authorize, true);
+    return result;
+  }
+  async function request(subject, body, authorize) {
+    if (
+      typeof subject !== 'string' ||
+      !/^[a-zA-Z0-9_.:-]{1,200}$/.test(subject) ||
+      typeof authorize !== 'function'
+    )
+      fail('workspace_identity_required', 403);
+    await ready();
+    let action = 'invalid',
+      ref = null;
+    try {
+      await authorize();
+      const intent = body === undefined ? ['list'] : validate(body);
+      action = intent[0];
+      ref = action === 'read' ? intent[1] : ['cancel', 'input', 'revise'].includes(action) ? intent[2] : null;
+      let result;
+      if (action === 'list') {
+        result = {
+          items: await store.query(
+            `SELECT ${SUMMARY} FROM nc_workspace_item WHERE ns=? AND subject=? ORDER BY created,rowid`,
+            [ns, subject]
+          ),
+        };
+      } else if (action === 'read') {
+        const item = await owns(subject, ref);
+        if (!item) fail('workspace_not_found', 404);
+        const current = await reconcile(subject, item, authorize);
+        if (!current.encoding) delete current.encoding;
+        if (!current.revision) delete current.revision;
+        result = { item: current };
+      } else {
+        const row = await lookup(subject, intent[1]);
+        if (action === 'lookup') {
+          if (!row) fail('workspace_not_found', 404);
+          result = { id: row.id };
+        } else {
+          const fingerprint = digest(intent);
+          if (row) {
+            result = replay(row, fingerprint);
+            if (action === 'create' || action === 'input') {
+              // An admitted item has never crossed the durable running claim.
+              // Only an explicit retry of the identical intent may acquire that claim.
+              const [pending] = await store.query(
+                `SELECT id,kind,parent,content,route FROM nc_workspace_item
+                WHERE ns=? AND subject=? AND id=? AND state='admitted'`,
+                [ns, subject, result.id]
+              );
+              if (pending) {
+                if (pending.kind === 'terminal_input') {
+                  const terminal = await owns(subject, pending.parent);
+                  pending.parent = terminal.parent;
+                  pending.kind = 'terminal';
+                }
+                await run(subject, { ...pending, subject, nonce: intent[1] }, authorize);
+              }
+            }
+          } else if (action === 'revise') result = await revise(subject, intent, fingerprint, authorize);
+          else if (action === 'create') result = await create(subject, intent, fingerprint, authorize);
+          else if (action === 'input') {
+            const [terminal] = await store.query(
+              "SELECT parent,route FROM nc_workspace_item WHERE ns=? AND subject=? AND id=? AND kind='terminal'",
+              [ns, subject, ref]
+            );
+            if (!terminal) fail('workspace_not_found', 404);
+            result = await create(
+              subject,
+              ['create', intent[1], 'terminal_input', 'Terminal command', ref, intent[3]],
+              fingerprint,
+              authorize,
+              terminal
+            );
+          } else result = await cancel(subject, intent[1], ref, fingerprint, authorize);
+        }
+      }
+      await record(subject, action, ref || result.id || null, 'allowed');
+      await authorize(); // Last asynchronous step before protected ingress sends the result.
+      return result;
+    } catch (error) {
+      await record(
+        subject,
+        action,
+        ref,
+        error instanceof ProtectedError ? error.code : 'workspace_unavailable'
+      );
+      throw error;
+    }
+  }
+  // Trusted upgrade entry point. This is deliberately absent from the HTTP action table.
+  async function importHistory(subject, source, title, messages, authorize, files = []) {
+    await ready();
+    await authorize();
+    if (
+      !/^[0-9a-f]{64}$/.test(source) ||
+      typeof title !== 'string' ||
+      !Array.isArray(messages) ||
+      !Array.isArray(files) ||
+      messages.length + files.length + 1 > limits.items ||
+      files.some(
+        (f) =>
+          !exact(f, ['title', 'content']) ||
+          !/^attachment-[1-9][0-9]*\.(png|jpeg|gif|webp)$/.test(f.title) ||
+          typeof f.content !== 'string' ||
+          !f.content.length ||
+          f.content.length > 32768 ||
+          Buffer.from(f.content, 'base64').toString('base64') !== f.content
+      ) ||
+      messages.some(
+        (m) =>
+          !exact(m, ['role', 'content']) ||
+          !['user', 'assistant'].includes(m.role) ||
+          typeof m.content !== 'string' ||
+          Buffer.byteLength(m.content) > 32768
+      )
+    ) {
+      fail('workspace_import_capacity', 409);
+    }
+    const fingerprint = digest(files.length ? [title, messages, files] : [title, messages]);
+    const receipt = async () =>
+      (
+        await store.query('SELECT subject,digest,root FROM nc_workspace_import WHERE ns=? AND source=?', [
+          ns,
+          source,
+        ])
+      )[0];
+    const existing = await receipt();
+    const accepted = (row) => {
+      if (row?.subject !== subject || row.digest !== fingerprint) fail('workspace_import_conflict', 409);
+      return { id: row.root, messages: messages.length };
+    };
+    if (existing) {
+      await authorize();
+      return accepted(existing);
+    }
+    const root = randomUUID(),
+      created = now(),
+      bytes = [...messages, ...files].reduce((n, m) => n + Buffer.byteLength(m.content), 0);
+    const writes = [
+      [
+        `INSERT INTO nc_workspace_import(ns,source,subject,digest,root,admitted)
+      SELECT ?,?,?,?,?, CASE WHEN
+        (SELECT COUNT(*)+COALESCE(SUM(reserved>0),0) FROM nc_workspace_item WHERE ns=? AND subject=?) + ? <= ?
+        AND (SELECT COALESCE(SUM(bytes+reserved),0) FROM nc_workspace_item WHERE ns=? AND subject=?) + ? <= ?
+        THEN 1 ELSE 0 END ON CONFLICT(ns,source) DO NOTHING`,
+        ns,
+        source,
+        subject,
+        fingerprint,
+        root,
+        ns,
+        subject,
+        messages.length + files.length + 1,
+        limits.items,
+        ns,
+        subject,
+        bytes,
+        limits.bytes,
+      ],
+    ];
+    // One bounded set insertion is atomic even for transcripts exceeding the store's statement-count limit.
+    const items = [[root, 'conversation', title, null, '', 0]];
+    for (const message of messages) {
+      const user = message.role === 'user';
+      items.push([
+        randomUUID(),
+        user ? 'message' : 'result',
+        user ? 'User' : 'Assistant',
+        root,
+        message.content,
+        Buffer.byteLength(message.content),
+      ]);
+    }
+    for (const file of files) {
+      items.push([
+        randomUUID(),
+        'file',
+        file.title,
+        root,
+        file.content,
+        Buffer.byteLength(file.content),
+        'base64',
+      ]);
+    }
+    writes.push([
+      `INSERT INTO nc_workspace_item(ns,subject,id,kind,title,parent,state,content,bytes,created,encoding)
+      SELECT ?,?,json_extract(value,'$[0]'),json_extract(value,'$[1]'),json_extract(value,'$[2]'),
+        json_extract(value,'$[3]'),'saved',json_extract(value,'$[4]'),json_extract(value,'$[5]'),?,json_extract(value,'$[6]')
+      FROM json_each(?) WHERE EXISTS(SELECT 1 FROM nc_workspace_import WHERE ns=? AND source=? AND root=? AND digest=?)
+      ORDER BY CAST(key AS INTEGER)`,
+      ns,
+      subject,
+      created,
+      JSON.stringify(items),
+      ns,
+      source,
+      root,
+      fingerprint,
+    ]);
+    writes.push([
+      `INSERT INTO nc_workspace_audit(event,ns,subject,action,resource,outcome,at)
+      SELECT ?,ns,subject,'import',root,'accepted',? FROM nc_workspace_import WHERE ns=? AND source=? AND root=?`,
+      randomUUID(),
+      now(),
+      ns,
+      source,
+      root,
+    ]);
+    await authorize();
+    await store.execute(writes);
+    await authorize();
+    return accepted(await receipt());
+  }
+  let flushing;
+  function flushAudit(destination, project) {
+    if (flushing) return flushing;
+    flushing = (async () => {
+      await ready();
+      const rows = await store.query(
+        `SELECT a.* FROM nc_workspace_audit a
+        LEFT JOIN nc_workspace_audit_delivery d ON d.event=a.event AND d.destination=?
+        WHERE a.ns=? AND d.event IS NULL ORDER BY a.rowid LIMIT 16`,
+        [destination, ns]
+      );
+      if (rows.length === 0) return 0;
+      const receipts = await project(rows);
+      await store.execute(
+        receipts.map((r) => [
+          'INSERT OR IGNORE INTO nc_workspace_audit_delivery(destination,event,receipt) VALUES(?,?,?)',
+          destination,
+          r.event,
+          r.commit,
+        ])
+      );
+      return receipts.length;
+    })().finally(() => {
+      flushing = undefined;
+    });
+    return flushing;
+  }
+  return { request, ready, flushAudit, importHistory, placementDigest: store.placementDigest };
+}

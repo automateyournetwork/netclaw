@@ -4,6 +4,7 @@ import { createProtectedClient, ProtectedError, strictJson } from './protected-c
 
 const SESSION = '/api/hud/owner/session', OPERATIONS = '/api/hud/operations';
 const ACCOUNTS = '/api/hud/owner/accounts';
+export const PRIVATE_WORKSPACE = '/api/hud/workspace';
 const token = value => typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value);
 const identifier = value => typeof value === 'string' && /^[A-Za-z0-9_.:-]{1,200}$/.test(value);
 // Enrolled iN2N names include risk/member (unlike route operation IDs).
@@ -77,7 +78,8 @@ export function mountProtectedOperations(app, { installation, config = protected
   const router = express.Router({ caseSensitive: config.exactRoutes === true, strict: config.exactRoutes === true });
   router.use((req, res, next) => {
     res.set({ 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY', 'Content-Security-Policy': config.contentSecurityPolicy || "frame-ancestors 'none'", 'X-Content-Type-Options': 'nosniff' });
-    if (config.access?.mode === 'named-local' && ![SESSION, ACCOUNTS].includes(req.path)) return res.status(404).json({ code: 'protected_route_unavailable' });
+    if (req.path === PRIVATE_WORKSPACE && (!config.privateWorkspace || openLab)) return res.status(404).json({ code: 'protected_route_unavailable' });
+    if (config.access?.mode === 'named-local' && ![SESSION, ACCOUNTS, PRIVATE_WORKSPACE].includes(req.path)) return res.status(404).json({ code: 'protected_route_unavailable' });
     if (openLab && [SESSION, ACCOUNTS].includes(req.path)) return res.status(404).json({ code: 'protected_route_unavailable' });
     if (!config.enabled) return res.status(404).json({ code: 'protected_operations_disabled', error: 'Protected operations are unavailable.' });
     if (!headerOnce(req, 'X-NetClaw-Installation') || req.headers['x-netclaw-installation'] !== installation.installationId) return res.status(409).json({ code: 'installation_changed', error: 'Reload the selected installation.' });
@@ -108,7 +110,7 @@ export function mountProtectedOperations(app, { installation, config = protected
   const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res)).catch(next);
   const authenticate = async req => {
     const raw = cookie(req), state = await session(raw);
-    if (!['GET', 'HEAD'].includes(req.method) && (!headerOnce(req, 'X-NetClaw-CSRF') || !equal(req.headers['x-netclaw-csrf'], state.csrf_token))) throw new ProtectedError('csrf_refused', 403);
+    if ((req.path === PRIVATE_WORKSPACE || !['GET', 'HEAD'].includes(req.method)) && (!headerOnce(req, 'X-NetClaw-CSRF') || !equal(req.headers['x-netclaw-csrf'], state.csrf_token))) throw new ProtectedError('csrf_refused', 403);
     return { raw, state, auth_context: { principal: state.principal, auth_generation: state.auth_generation, session_hash: state.session_hash } };
   };
   const noQuery = req => { if (Object.keys(req.query).length) throw new ProtectedError('invalid_argument', 400); };
@@ -149,6 +151,25 @@ export function mountProtectedOperations(app, { installation, config = protected
     if (result?.updated !== true) throw new ProtectedError('account_change_unconfirmed', 503);
     res.json({ updated: true });
   }));
+  const privateWork = wrap(async (req, res) => {
+    noQuery(req);
+    if (req.url !== PRIVATE_WORKSPACE || !(await identityCapabilities(client)).identityAdministration)
+      throw new ProtectedError('workspace_identity_required', 403);
+    const auth = await authenticate(req);
+    const workspace = config.privateWorkspace.select(auth.state.principal.subject);
+    const binding = await client.call('owner.workspace_placement', {cookie:auth.raw, placement:workspace.placementDigest});
+    if (!workspace.placementDigest || binding?.placement !== workspace.placementDigest) throw new ProtectedError('workspace_residency_refused',403);
+    const authorize = async () => {
+      const state = await session(auth.raw);
+      if (state.principal.subject !== auth.state.principal.subject || state.auth_generation !== auth.state.auth_generation ||
+          !equal(state.csrf_token, auth.state.csrf_token)) throw new ProtectedError('workspace_identity_changed', 401);
+    };
+    const result = await workspace.request(auth.state.principal.subject, req.method === 'GET' ? undefined : req.body, authorize);
+    await authorize();
+    res.json(result);
+  });
+  router.get(PRIVATE_WORKSPACE, privateWork);
+  router.post(PRIVATE_WORKSPACE, privateWork);
   router.delete(SESSION, wrap(async (req, res) => {
     noQuery(req); if (!exact(req.body, [])) throw new ProtectedError('invalid_argument', 400);
     const auth = await authenticate(req); await client.call('owner.logout', { cookie: auth.raw, csrf_token: auth.state.csrf_token });
@@ -205,9 +226,9 @@ export function mountProtectedOperations(app, { installation, config = protected
     const status = error?.type === 'entity.too.large' ? 413 : error instanceof ProtectedError ? error.status : 503;
     const code = error?.type === 'entity.too.large' ? 'payload_too_large' : error instanceof ProtectedError ? error.code : 'protected_operations_unavailable';
     const notSubmitted = req.method === 'POST' && [OPERATIONS, `${OPERATIONS}/combined`].includes(req.path) && !req[prepareForwarded];
-    res.status(status).json({ code, ...(notSubmitted ? { admission: 'not_submitted' } : {}), error: status === 401 ? 'Owner session expired or is unavailable. Sign in again.' : status === 503 ? 'Status is unavailable. The operation may have been accepted; check the same operation before continuing.' : 'The protected request was refused.' });
+    res.status(status).json({ code, ...(notSubmitted || req.path === PRIVATE_WORKSPACE && error instanceof ProtectedError && error.admission === 'not_submitted' ? { admission: 'not_submitted' } : {}), error: status === 401 ? 'Owner session expired or is unavailable. Sign in again.' : status === 503 ? 'Status is unavailable. The operation may have been accepted; check the same operation before continuing.' : 'The protected request was refused.' });
   });
   // Must precede express.json and the legacy conversation cookie rewrite.
-  app.use((req, res, next) => ['/api/hud/cluster', SESSION, ACCOUNTS, OPERATIONS].includes(req.path) || req.path.startsWith(OPERATIONS + '/') ? router(req, res, next) : next());
+  app.use((req, res, next) => ['/api/hud/cluster', SESSION, ACCOUNTS, OPERATIONS, PRIVATE_WORKSPACE].includes(req.path) || req.path.startsWith(OPERATIONS + '/') ? router(req, res, next) : next());
   return { enabled: config.enabled, cookieName, identityCapabilities: () => identityCapabilities(client) };
 }

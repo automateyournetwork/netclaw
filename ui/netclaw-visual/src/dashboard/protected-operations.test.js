@@ -13,10 +13,10 @@ const args = { device_name: 'fixture-router', command: 'show version', timeout: 
 const catalog = { revision: 'catalog-1', members: [{ member: { member_id: 'onprem-fixture', key_id: 'member-key', installation_id: ID }, model_profiles: [{ profile_id: 'sonnet-fixture', provider: 'anthropic', model: 'fixture-model' }], tools: [{ tool: 'pyats_run_show_command', arguments: args, device_ref: 'fixture-router' }] }] };
 function operation(nonce, changes = {}) { return { operation_id: 'operation-171', client_nonce: nonce, revision: 1, state: 'review_pending', review_digest: 'd'.repeat(64), attempt_count: 0, may_have_executed: false, reconciliation_required: false, review: { principal, border: { identity: 'fixture-border', installation_id: ID }, member: catalog.members[0].member, model_profile: catalog.members[0].model_profiles[0], tool_call: { tool: 'pyats_run_show_command', arguments: args, arguments_sha256: 'a'.repeat(64) }, limits: { expires_at_ms: Date.now() + 600000, max_tool_calls: 1, max_inference_calls: 2 } }, allowed_actions: ['approve', 'deny'], ...changes }; }
 async function until(predicate) { const end = Date.now() + 3000; while (!predicate()) { if (Date.now() > end) assert.fail('UI condition did not become ready'); await new Promise(resolve => setTimeout(resolve, 5)); } }
-async function setup(t, handler = () => {}, { enabled = true, authenticated = true, saved, retainMultiple = false, access, cluster, installationId = ID, origin = 'http://localhost:3000' } = {}) {
+async function setup(t, handler = () => {}, { enabled = true, authenticated = true, saved, retainMultiple = false, privateWorkspace = false, identityAdministration = false, access, cluster, installationId = ID, origin = 'http://localhost:3000' } = {}) {
   const dom = new JSDOM('<div id="root"></div>', { url: origin, runScripts: 'outside-only', pretendToBeVisual: true }), w = dom.window, calls = [];
   Object.defineProperty(w,'crypto',{value:webcrypto}); w.TextEncoder=TextEncoder; w.TextDecoder=TextDecoder; w.structuredClone=structuredClone;
-  const props = { enabled, installationId, retainMultiple, access, cluster }; let signedIn = authenticated;
+  const props = { enabled, installationId, retainMultiple, privateWorkspace, identityAdministration, access, cluster }; let signedIn = authenticated;
   if (saved) w.sessionStorage.setItem(`netclaw.protected.${ID}.${Array.isArray(saved) ? 'operations.v2' : 'operation'}`, JSON.stringify(saved));
   const session = () => ({ authenticated: true, principal, csrf_token: 'csrf-private-fixture', expires_ms: Date.now() + 3600000, installation_id: ID });
   w.fetch = async (url, options = {}) => {
@@ -483,4 +483,76 @@ test('named HA HUD waits for trust before sign-in and keeps account sessions awa
   f.button('Sign out').click();
   await until(()=>f.button('Sign in'));
   assert.deepEqual(f.calls.map(call=>call.method),['GET','POST','DELETE']);
+});
+
+
+test('named workspace uses session precondition on lists and discards late reads after sign-out', async t => {
+  let finish, start;
+  const entered = new Promise(resolve => {start = resolve;});
+  const f = await setup(t, async (url, req) => {
+    if (url === '/api/hud/owner/accounts') return {accounts:[]};
+    if (url !== '/api/hud/workspace') return;
+    assert.equal(req.headers['X-NetClaw-CSRF'],'csrf-private-fixture');
+    if (req.method === 'GET') return {items:[{id:ID,title:'Private case',parent:null,state:'ready',kind:'conversation'}]};
+    start(); await new Promise(resolve => {finish=resolve;});
+    return {item:{id:ID,title:'Private case',content:'old private output',kind:'conversation'}};
+  }, {privateWorkspace:true,identityAdministration:true});
+  await until(()=>f.button('Private case')); f.button('Private case').click(); await entered;
+  f.button('Sign out').click(); await until(()=>f.button('Sign in')); finish();
+  await new Promise(r=>setTimeout(r,25)); assert.doesNotMatch(f.body(),/old private output|Private case/);
+});
+
+test('editing an owned file preserves its revision and exactly reuses an uncertain nonce', async t => {
+  const row = {id:ID, title:'Incident notes', parent:null, state:'saved', kind:'file'};
+  let content = 'Investigation draft', revision = ID;
+  const writes = [];
+  const f = await setup(t, (url, request) => {
+    if (url === '/api/hud/owner/accounts') return {accounts:[]};
+    if (url !== '/api/hud/workspace') return;
+    if (request.method === 'GET') return {items:[row]};
+    if (request.body.action === 'read') return {item:{...row,content,revision}};
+    writes.push(request.body);
+    if (writes.length === 1) throw Error('Lost response');
+    assert.deepEqual(request.body, writes[0]);
+    revision = '00000000-0000-4000-8000-000000000203';
+    content = request.body.content;
+    return {id:ID};
+  }, {privateWorkspace:true, identityAdministration:true});
+  await until(() => f.button(row.title)); f.button(row.title).click();
+  await until(() => f.button('Edit file')); f.button('Edit file').click();
+  await until(() => f.w.document.querySelector('article textarea'));
+  const editor = f.w.document.querySelector('article textarea');
+  Object.getOwnPropertyDescriptor(f.w.HTMLTextAreaElement.prototype,'value').set.call(editor,'Revised incident notes');
+  editor.dispatchEvent(new f.w.Event('input',{bubbles:true}));
+  await until(() => f.button('Save changes') && !f.button('Save changes').disabled);
+  f.button('Save changes').click();
+  await until(() => f.button('Retry original request'));
+  const saved = Object.values(f.w.sessionStorage).join('');
+  assert.ok(saved.includes(writes[0].nonce));
+  assert.doesNotMatch(saved,/Incident notes|Revised incident notes/);
+  f.button('Retry original request').click();
+  await until(() => f.w.document.querySelector('article pre')?.textContent === 'Revised incident notes');
+  assert.equal(writes.length,2);assert.equal(writes[1].action,'revise');
+  assert.equal(writes[1].id,ID);assert.equal(writes[1].revision,ID);
+  assert.equal(f.w.sessionStorage.length,0);
+});
+
+test('verified named HA workspace sends a node-bound session and group pin for list and read', async t => {
+  const { namedGroupRuntime } = await import('../../../../tests/fixtures/ha-179/named-group.mjs');
+  const runtime = namedGroupRuntime(), cluster = runtime.cluster;
+  const origin = cluster.manifest.manifest.nodes.find(n => n.node_id === cluster.node_id).endpoints.https;
+  const row = {id:ID,kind:'conversation',title:'Group case',parent:null,state:'saved'};
+  const f = await setup(t,(url,req)=>{
+    assert.equal(req.headers['X-NetClaw-Installation'],runtime.installationId);
+    assert.equal(req.headers['X-NetClaw-Cluster-ID'],cluster.cluster_id);
+    assert.equal(req.headers['X-NetClaw-Cluster-Generation'],cluster.generation);
+    if (url === '/api/hud/owner/session') return {authenticated:true, principal:{...principal,roles:['operator']}, installation_id:runtime.installationId,csrf_token:'group-session-proof',expires_ms:Date.now()+60000};
+    assert.equal(url,'/api/hud/workspace');assert.equal(req.headers['X-NetClaw-CSRF'],'group-session-proof');
+    if(req.method==='GET') return {items:[row]};
+    assert.deepEqual(req.body,{action:'read',id:ID});return {item:{...row,content:'My group investigation'}};
+  },{cluster,origin,access:runtime.access,installationId:runtime.installationId,privateWorkspace:true,identityAdministration:true});
+  await until(()=>f.button('Trust cluster') && !f.button('Trust cluster').disabled);
+  assert.equal(f.calls.length,0);f.button('Trust cluster').click();
+  await until(()=>f.button(row.title));f.button(row.title).click();
+  await until(()=>f.body().includes('My group investigation'));
 });

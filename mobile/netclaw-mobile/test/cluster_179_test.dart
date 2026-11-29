@@ -82,8 +82,20 @@ class NamedGroupTransport extends FixtureTransport {
     Map<String, String> headers,
     Json? body,
   ) async {
-    final original = await super.send(uri, method, headers, body);
     final installation = descriptor['installation_id'] as String;
+    if (uri.path == '/api/hud/workspace') {
+      expect(headers['X-NetClaw-Installation'], installation);
+      expect(headers['X-NetClaw-Cluster-ID'], descriptor['cluster_id']);
+      expect(headers['X-NetClaw-Cluster-Generation'], descriptor['generation']);
+      expect(headers['X-NetClaw-CSRF'], session['csrf_token']);
+      expect(headers['Cookie'], startsWith('__Host-nc_owner_$installation='));
+      return OwnerResponse(200, {
+        'items': [
+          {'id': '00000000-0000-4000-8000-000000000203'},
+        ],
+      });
+    }
+    final original = await super.send(uri, method, headers, body);
     if (uri.path == '/api/runtime') {
       return OwnerResponse(200, {
         ...original.body,
@@ -92,6 +104,8 @@ class NamedGroupTransport extends FixtureTransport {
         if (!downgrade) 'access': {'mode': 'named-local'},
         if (!downgrade) 'cluster': descriptor,
         'capabilities': {
+          'identityAdministration': <String, dynamic>{'schema': 1},
+          'privateWorkspace': <String, dynamic>{'schema': 1},
           'protectedProfile': true,
           'protectedProduction': true,
           'protectedOperations': downgrade,
@@ -263,6 +277,9 @@ void main() {
       await first.initialize();
       await first.login('example-only', username: 'engineer');
       expect(first.authenticated, isTrue);
+      final firstItems = (await first.workspace(
+        first.principal!['subject'],
+      ))['items'];
       expect(first.operationsReady, isFalse);
       final second = client(b);
       await second.initialize();
@@ -271,6 +288,10 @@ void main() {
       expect(b.calls.single.headers.containsKey('Cookie'), isFalse);
       await second.login('example-only', username: 'engineer');
       expect(second.principal, first.principal);
+      expect(
+        (await second.workspace(second.principal!['subject']))['items'],
+        firstItems,
+      );
       expect(second.operationsReady, isFalse);
       expect(
         store.values.keys.where((k) => k.startsWith('session.')).length,

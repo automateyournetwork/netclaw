@@ -23,7 +23,7 @@ function files(t) {
   const config = { schemaVersion: 1, installationId: ID, kind: 'openclaw', home: path.join(root, 'home'), origin: ORIGIN, host: '127.0.0.1', port: 18000, dist: path.join(root, 'dist'), manifest, manifestSha256: sha256(fs.readFileSync(manifest)) };
   const configFile = write('hud.json', config); return { root, write, config, configFile };
 }
-async function fixture(t, { lab = false } = {}) {
+async function fixture(t, { lab = false, workspace } = {}) {
   const f = files(t), calls = [], state = { active: true, consumed: false, revokeDuringRead: false };
   if (lab) {
     f.config.access = { mode: 'open-lab' }; f.write('hud.json', f.config);
@@ -38,6 +38,8 @@ async function fixture(t, { lab = false } = {}) {
       assert.deepEqual(params.auth_context, { access_mode: 'open-lab', installation_id: ID });
       return method === 'catalog' ? { revision: 'fixture', members: [] } : { operation_id: 'fixture-operation', client_nonce: 'fixture-nonce' };
     }
+    if (workspace && method==='owner.features') return {named:true};
+    if (workspace && method==='owner.workspace_placement') return {placement:params.placement};
     if (method === 'owner.login') { if (state.consumed || params.ticket !== TICKET) throw new ProtectedError('ticket_refused', 401); state.consumed = true; return { cookie: COOKIE }; }
     if (method === 'owner.session') { if (!state.active || params.cookie !== COOKIE) throw new ProtectedError('session_refused', 401); return projection(); }
     if (method === 'owner.logout') { state.active = false; return {}; }
@@ -45,7 +47,7 @@ async function fixture(t, { lab = false } = {}) {
     if (state.revokeDuringRead) state.active = false;
     return method === 'catalog' ? { revision: 'fixture', members: [] } : { operation_id: 'fixture-operation', client_nonce: 'fixture-nonce' };
   } };
-  const server = createProtectedServer(readProtectedServerConfig(f.configFile), { client }); server.listen(0, '127.0.0.1'); await new Promise(resolve => server.once('listening', resolve));
+  const server = createProtectedServer({...readProtectedServerConfig(f.configFile),...(workspace?{privateWorkspace:workspace}:{})}, { client }); server.listen(0, '127.0.0.1'); await new Promise(resolve => server.once('listening', resolve));
   t.after(() => { server.closeAllConnections(); return new Promise(resolve => server.close(resolve)); });
   const headers = { Host: 'r03.example.test', Origin: ORIGIN, 'X-NetClaw-Installation': ID, Cookie: `__Host-nc_owner_${ID}=${COOKIE}`, 'Content-Type': 'application/json', 'X-NetClaw-CSRF': CSRF };
   if (lab) { delete headers.Cookie; delete headers['X-NetClaw-CSRF']; }
@@ -271,4 +273,23 @@ test('standalone session endpoint refuses credentials intended for a group', asy
     { username:'engineer', password:'fixture-password' }, {'X-NetClaw-Owner-Bootstrap':'1','X-NetClaw-Cluster-ID':ID});
   assert.equal(result.status,409);
   assert.equal(f.calls.length,before);
+});
+
+
+test('named workspace requires the current tab credential on GET and rechecks before releasing private output',async t=>{
+  let active, seen=0;
+  const service={placementDigest:'f'.repeat(64),request:async(subject,body,authorize)=>{
+    assert.equal(subject,ID);assert.equal(body,undefined);await authorize();seen++;
+    if (active) active.active=false;
+    return {items:[{title:'private sentinel'}]};
+  }};
+  const f=await fixture(t,{workspace:{select:()=>service,ready:async()=>{}}});
+  assert.equal((await f.request('/api/hud/workspace','GET',undefined,{'X-NetClaw-CSRF':'x'.repeat(43)})).status,403);
+  assert.equal(seen,0);
+  assert.equal((await f.request('/api/hud/workspace')).status,200);
+  active=f.state;
+  const refused=await f.request('/api/hud/workspace');
+  assert.equal(refused.status,401);assert.ok(!refused.body.includes('private sentinel'));
+  const single=await fixture(t);
+  assert.equal((await single.request('/api/hud/workspace')).status,404);
 });

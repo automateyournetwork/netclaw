@@ -1,5 +1,11 @@
 # NetClaw Operating Instructions
 
+## Spec203 · R15b private workspaces — 2026-11-29
+
+All nine engineering tasks passed. Risk members remain machine-only. Named users enter through a Border and own their chats, files, Canvas, terminals and jobs across HUD, VS Code and Mobile. OpenClaw and Hermes were qualified on premises. A GCP Border outage moved private content access to Azure while the on-prem voter independently verified the original and new work. The CPU model and read-only SSH witnesses used synthetic incidents. Mobile native acceptance used an iOS simulator. Both cloud deployments, the local runtime workers and the client fixtures were retired. The conservative combined allocation is USD 1.74264 with zero open reservations and final billing pending. Preserve original uncertain operations and the private receipt archive. [Verification](specs/203-multi-user-isolation/verification.md) · [Receipt index](specs/203-multi-user-isolation/acceptance-20261129.json)
+
+The next standalone roadmap item is R16, bring-your-own SSO. R17 covers fine-grained resource permissions and delegated approvals. The coordinated 2.0 release hold continues.
+
 ## Spec202 · R15a named Border accounts — 2026-11-29
 
 All eight engineering tasks passed. Administrators manage named users from HUD, VS Code and Mobile. Risk members expose zero NetClaw human entry points. A standalone Border owns its accounts. Each named HA group has a quorum-backed identity namespace. Bootstrap and custodian recovery use trusted Border management. Qualification covered standalone on-prem and GCP, a local three-voter HA group, Chrome, a real VS Code extension host and the iOS simulator. Both fresh GCP campaigns and the local HA/client resources are retired. Combined conservative allocation was USD 0.52218 against USD 2, with provider billing pending. See [qualification](specs/202-border-local-login/verification.md) and [receipts](specs/202-border-local-login/acceptance-20261129.json). R15b owns multi-user isolation, R16 owns SSO, and R17 owns resource permissions and delegated approvals. The coordinated release hold continues.

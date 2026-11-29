@@ -174,3 +174,16 @@ def test_renamed_owner_retains_the_original_operation_history(tmp_path):
             await pair.border.close()
             await pair.member.close()
     asyncio.run(run())
+
+
+def test_workspace_residency_binding_survives_distinct_border_sessions(deployment):
+    first, second = deployment
+    setup(deployment)
+    a = first.local.authenticate('engineer', PASS)['cookie']
+    other = second.local.authenticate('engineer', PASS)['cookie']
+    victim = first.local.authenticate('admin', OTHER)['cookie']
+    assert first.local.workspace_placement(a, 'a' * 64) == {'placement': 'a' * 64}
+    assert second.local.workspace_placement(other, 'a' * 64) == {'placement': 'a' * 64}
+    with pytest.raises(ProtectedError, match='workspace_residency_refused'):
+        second.local.workspace_placement(other, 'b' * 64)
+    assert first.local.workspace_placement(victim, 'b' * 64) == {'placement': 'b' * 64}

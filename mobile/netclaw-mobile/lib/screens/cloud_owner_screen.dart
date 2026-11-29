@@ -1,9 +1,12 @@
 import 'operation_evidence.dart';
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import '../cloud/owner_client.dart';
 import 'border_accounts_panel.dart';
+import 'named_workspace_panel.dart';
 import '../ncfed/edge_client.dart';
 import '../ncfed/endpoint_recovery.dart';
 import 'combined_operations_panel.dart';
@@ -36,6 +39,7 @@ class _CloudOwnerScreenState extends State<CloudOwnerScreen>
     with WidgetsBindingObserver {
   late final CloudOwnerStore _store;
   CloudOwnerClient? _client;
+  Future<void>? _resuming;
   final _origin = TextEditingController(),
       _installation = TextEditingController(),
       _anchor = TextEditingController(),
@@ -84,7 +88,7 @@ class _CloudOwnerScreenState extends State<CloudOwnerScreen>
     } else {
       if (mounted) setState(() => _covered = false);
       final client = _client;
-      if (client != null) _resume(client);
+      if (client != null) _resuming = _resume(client);
     }
   }
 
@@ -106,6 +110,88 @@ class _CloudOwnerScreenState extends State<CloudOwnerScreen>
     } catch (error) {
       if (mounted) setState(() => _error = _message(error));
     }
+  }
+
+  Future<void> _attach(
+    CloudOwnerClient client,
+    String subject,
+    String parent,
+  ) async {
+    final owns = client.workspaceSessionFence(subject);
+    final file = await openFile();
+    if (file == null || !mounted) return;
+    await _resuming;
+    if (!mounted || _covered || !identical(client, _client) || !owns()) {
+      throw const CloudOwnerError('suspended');
+    }
+    if (await file.length() > 32768) {
+      throw const FormatException('File exceeds 32 KiB.');
+    }
+    final buffer = BytesBuilder(copy: false);
+    await for (final chunk in file.openRead()) {
+      if (buffer.length + chunk.length > 32768 || !mounted || !owns()) {
+        throw const CloudOwnerError('workspace_refused');
+      }
+      buffer.add(chunk);
+    }
+    final bytes = buffer.takeBytes();
+    if (!mounted || !owns()) throw const CloudOwnerError('suspended');
+    String content;
+    bool binary = false;
+    try {
+      content = utf8.decode(bytes);
+      if (bytes.length >= 3 &&
+          bytes[0] == 0xef &&
+          bytes[1] == 0xbb &&
+          bytes[2] == 0xbf) {
+        content = '\uFEFF$content';
+      }
+      if (utf8.encode(content).length != bytes.length ||
+          RegExp(r'[\x00-\x08\x0b\x0e-\x1f]').hasMatch(content)) {
+        throw const FormatException();
+      }
+    } on FormatException {
+      if (bytes.length > 24576) {
+        throw const CloudOwnerError('workspace_refused');
+      }
+      binary = true;
+      content = base64Encode(bytes);
+    }
+    final title = file.name.split(RegExp(r'[/\\]')).last;
+    if (title.trim().isEmpty || title.runes.length > 160) {
+      throw const CloudOwnerError('workspace_refused');
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Upload file'),
+        content: Text(
+          '$title · ${bytes.length} bytes\n${client.principal?['display_name']}',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Upload'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    if (!mounted || _covered || !identical(client, _client) || !owns()) {
+      throw const CloudOwnerError('suspended');
+    }
+    await client.submitWorkspace(subject, {
+      'action': 'create',
+      'kind': 'file',
+      'parent': parent,
+      'title': title,
+      'content': content,
+      if (binary) 'encoding': 'base64',
+    });
   }
 
   String _message(Object error) => error is CloudOwnerError
@@ -380,6 +466,24 @@ class _CloudOwnerScreenState extends State<CloudOwnerScreen>
                           },
                         ),
                       ],
+                      if (client.workspaceAccess)
+                        NamedWorkspacePanel(
+                          key: ValueKey(
+                            [
+                              client.profile.key,
+                              client.workspaceGeneration,
+                              client.principal!['subject'],
+                            ].join('|'),
+                          ),
+                          client: client,
+                          attach: (parent) => _attach(
+                            client,
+                            client.principal!['subject'],
+                            parent,
+                          ),
+                          busy: _busy,
+                          run: _run,
+                        ),
                       if (client.accountAccess)
                         BorderAccountsPanel(
                           key: ValueKey(

@@ -423,6 +423,12 @@
         "title": "NetClaw: Save Verified Setup Connection"
       },
       {
+        "command": "netclaw.openNamedWorkspace",
+        "title": "Open Private Workspace",
+        "category": "NetClaw",
+        "enablement": "isWorkspaceTrusted && netclaw.privateWorkspace"
+      },
+      {
         "command": "netclaw.manageBorderAccounts",
         "title": "Manage Border Accounts",
         "category": "NetClaw",
@@ -468,6 +474,10 @@
         {
           "command": "netclaw.openDomain",
           "when": "false"
+        },
+        {
+          "command": "netclaw.openNamedWorkspace",
+          "when": "netclaw.privateWorkspace"
         },
         {
           "command": "netclaw.manageBorderAccounts",

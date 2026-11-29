@@ -44,6 +44,15 @@ Json _map(dynamic value) {
   return value;
 }
 
+String _workspaceNonce() {
+  final generator = Random.secure();
+  final bytes = List.generate(16, (_) => generator.nextInt(256));
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+  return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+}
+
 class CloudOwnerError implements Exception {
   final String code;
   final bool notSubmitted;
@@ -67,6 +76,9 @@ class CloudOwnerError implements Exception {
       'The cloud Border refused access. Check the same operation; nothing was resent.',
     'identity_changed' =>
       'The selected Border identity or protected capabilities do not match. Nothing was resent.',
+    'workspace_revision_changed' =>
+      'This item has changed. Reopen it before editing again.',
+    'workspace_refused' => 'The Border refused this workspace request.',
     'invalid_cookie' =>
       'The Border did not return a valid secure owner session.',
     'reference_required' =>
@@ -309,7 +321,7 @@ class HttpsOwnerTransport implements OwnerTransport {
         final request = await http.openUrl(method, uri);
         request.followRedirects = false;
         headers.forEach(request.headers.set);
-        if (body != null) request.write(jsonEncode(body));
+        if (body != null) request.add(utf8.encode(jsonEncode(body)));
         final response = await request.close();
         if (response.statusCode >= 300 && response.statusCode < 400) {
           throw const CloudOwnerError('redirect_refused');
@@ -387,7 +399,136 @@ class CloudOwnerClient {
   bool get deviceKey => _verified && _devicePrincipal != null;
   bool get _tokenless => openLab || deviceKey;
   bool get namedGroup => _humanCluster != null;
-  bool _advertisedAccounts = false;
+  bool _advertisedAccounts = false, _advertisedWorkspace = false;
+  bool get workspaceAccess => accountAccess && _advertisedWorkspace;
+  int get workspaceGeneration => _generation;
+  bool Function() workspaceSessionFence(String subject) {
+    final cookie = _cookie;
+    return () =>
+        workspaceAccess &&
+        cookie != null &&
+        _cookie == cookie &&
+        principal?['subject'] == subject;
+  }
+
+  final _workspaceDrafts =
+      <String, ({String subject, String cookie, Json intent})>{};
+
+  String _workspaceKey(String subject) => namedGroup
+      ? 'workspace.${_humanCluster!.pin.clusterId}.${_humanCluster!.pin.generation}.$subject'
+      : 'workspace.${profile.key}.$subject';
+
+  Future<List<String>> workspaceReferences(String subject) async {
+    final raw = await store.read(_workspaceKey(subject));
+    if (raw == null) return [];
+    if (_uuid(raw)) return [raw];
+    final decoded = jsonDecode(raw);
+    if (decoded is! List ||
+        decoded.length > 16 ||
+        decoded.any((id) => !_uuid(id)) ||
+        decoded.toSet().length != decoded.length) {
+      throw const CloudOwnerError('invalid_response');
+    }
+    return decoded.cast<String>();
+  }
+
+  Future<void> _settleWorkspace(
+    String key,
+    String nonce,
+    List<String> refs,
+  ) async {
+    final saved = refs.where((id) => id != nonce).toList();
+    await store.write(key, saved.isEmpty ? null : jsonEncode(saved));
+    _workspaceDrafts.remove(nonce);
+  }
+
+  bool hasWorkspaceDraft(String subject, String nonce) {
+    final draft = _workspaceDrafts[nonce];
+    return draft != null &&
+        draft.subject == subject &&
+        draft.cookie == _cookie &&
+        workspaceSessionFence(subject)();
+  }
+
+  Future<String> checkWorkspace(String subject, String nonce) => _exclusive(
+    () async {
+      final owns = workspaceSessionFence(subject), key = _workspaceKey(subject);
+      if (!owns()) throw const CloudOwnerError('session_required');
+      final refs = await workspaceReferences(subject);
+      if (!owns() || !refs.contains(nonce)) {
+        throw const CloudOwnerError('reference_required');
+      }
+      final result = await _workspace(subject, {
+        'action': 'lookup',
+        'nonce': nonce,
+      });
+      if (!_uuid(result['id'])) throw const CloudOwnerError('invalid_response');
+      await _settleWorkspace(key, nonce, refs);
+      return result['id'];
+    },
+  );
+
+  Future<String> retryWorkspace(String subject, String nonce) => _exclusive(
+    () async {
+      if (!hasWorkspaceDraft(subject, nonce)) {
+        throw const CloudOwnerError('reference_required');
+      }
+      return _submitWorkspace(subject, _workspaceDrafts[nonce]!.intent, nonce);
+    },
+  );
+
+  Future<String> submitWorkspace(String subject, Json intent) => _exclusive(
+    () =>
+        _submitWorkspace(subject, Map.unmodifiable(intent), _workspaceNonce()),
+  );
+
+  Future<String> _submitWorkspace(
+    String subject,
+    Json intent,
+    String nonce,
+  ) async {
+    final owns = workspaceSessionFence(subject), key = _workspaceKey(subject);
+    if (!owns()) throw const CloudOwnerError('session_required');
+    final refs = await workspaceReferences(subject);
+    if (!owns()) throw const CloudOwnerError('suspended');
+    if (!refs.contains(nonce)) {
+      if (refs.length >= 16) throw const CloudOwnerError('reference_required');
+      refs.add(nonce);
+      await store.write(key, jsonEncode(refs));
+    }
+    if (!owns()) throw const CloudOwnerError('suspended');
+    _workspaceDrafts[nonce] = (
+      subject: subject,
+      cookie: _cookie!,
+      intent: intent,
+    );
+    Json result;
+    try {
+      result = await _workspace(subject, {...intent, 'nonce': nonce});
+    } on CloudOwnerError catch (e) {
+      if (e.notSubmitted) await _settleWorkspace(key, nonce, refs);
+      rethrow;
+    }
+    if (!_uuid(result['id'])) throw const CloudOwnerError('invalid_response');
+    await _settleWorkspace(key, nonce, refs);
+    return result['id'];
+  }
+
+  Future<Json> workspace(String subject, [Json? command]) =>
+      _exclusive(() => _workspace(subject, command));
+
+  Future<Json> _workspace(String subject, Json? command) async {
+    final owns = workspaceSessionFence(subject);
+    if (!owns()) throw const CloudOwnerError('session_required');
+    final reply = await _request(
+      '/api/hud/workspace',
+      method: command == null ? 'GET' : 'POST',
+      body: command,
+    );
+    if (!owns()) throw const CloudOwnerError('suspended');
+    return reply.body;
+  }
+
   bool get namedSignIn => _verified && (_advertisedAccounts || namedGroup);
   bool get accountAccess => _advertisedAccounts && authenticated && !_tokenless;
   bool get administrator =>
@@ -565,6 +706,7 @@ class CloudOwnerClient {
     }
     if (namedGroup &&
         !discovery &&
+        !(path == '/api/hud/workspace' && workspaceAccess) &&
         !['/api/hud/owner/session', '/api/hud/owner/accounts'].contains(path)) {
       throw const CloudOwnerError('request_refused');
     }
@@ -576,6 +718,9 @@ class CloudOwnerClient {
       if (clusterMode)
         'X-NetClaw-Cluster-Generation': clusterBinding!.pin.generation,
     };
+    if (path == '/api/hud/workspace' && workspaceAccess) {
+      headers['X-NetClaw-CSRF'] = _csrf!;
+    }
     if (method != 'GET') {
       headers['Origin'] = profile.origin;
       headers['Content-Type'] = 'application/json';
@@ -629,6 +774,7 @@ class CloudOwnerClient {
         }
         session = null;
         _csrf = null;
+        _workspaceDrafts.clear();
         _cookie = null;
         await store.write(_sessionKey, null);
         throw CloudOwnerError(
@@ -642,6 +788,17 @@ class CloudOwnerClient {
           ].contains(path) &&
           result.body['admission'] == 'not_submitted') {
         throw const CloudOwnerError('not_submitted', notSubmitted: true);
+      }
+      if (path == '/api/hud/workspace' &&
+          result.body['code'] == 'workspace_revision_changed') {
+        throw CloudOwnerError(
+          'workspace_revision_changed',
+          notSubmitted: result.body['admission'] == 'not_submitted',
+        );
+      }
+      if (path == '/api/hud/workspace' &&
+          result.body['admission'] == 'not_submitted') {
+        throw const CloudOwnerError('workspace_refused', notSubmitted: true);
       }
       if (path == '/api/hud/owner/accounts' &&
           const [
@@ -689,8 +846,10 @@ class CloudOwnerClient {
     final generation = _generation;
     _verified = false;
     _advertisedAccounts = false;
+    _advertisedWorkspace = false;
     _labPrincipal = null;
     _devicePrincipal = null;
+    _workspaceDrafts.clear();
     session = null;
     _csrf = null;
     _cookie = null;
@@ -752,6 +911,12 @@ class CloudOwnerClient {
         capability is Json &&
         capability.length == 1 &&
         capability['schema'] == 1;
+    final workspace = runtime['capabilities']?['privateWorkspace'];
+    _advertisedWorkspace =
+        _advertisedAccounts &&
+        workspace is Json &&
+        workspace.length == 1 &&
+        workspace['schema'] == 1;
     _verified = true;
     if (clusterMode) {
       _authorityEpoch = clusterBinding!.epoch;
@@ -782,8 +947,10 @@ class CloudOwnerClient {
     _generation++;
     _verified = false;
     _advertisedAccounts = false;
+    _advertisedWorkspace = false;
     _labPrincipal = null;
     _devicePrincipal = null;
+    _workspaceDrafts.clear();
     session = null;
     _csrf = null;
     _cookie = null;
@@ -828,6 +995,7 @@ class CloudOwnerClient {
         cookie.sameSite != SameSite.strict) {
       throw const CloudOwnerError('invalid_cookie');
     }
+    _workspaceDrafts.clear();
     _retainSession(response.body);
     await store.write(_sessionKey, cookie.value);
     _current(generation);

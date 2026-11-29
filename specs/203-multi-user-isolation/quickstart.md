@@ -1,0 +1,20 @@
+# Qualify a named private workspace
+
+1. Set up a protected Border with named login under R15a. On an HA group, verify the signed group enrollment anchor on each client. Team members use separate named accounts with different subjects.
+2. Provision a dedicated content cohort using the [storage procedure](storage-research.md). Verify one content voter on a standalone installation, or three or more in approved locations for failover. Keep credentials, TLS private keys and runtime bindings inside the installation-owned private directory. The cohort operator initializes the row in `nc_workspace_cohort` before the Border connects.
+3. Provision separate compute boundaries for each named subject and eligible location. Each worker's mTLS identity, state, immutable harness configuration, secure filesystem and provider connection belong to that subject. The [runtime design](runtime-research.md) explains the two harnesses. Reuse each original worker route and admitted nonce for result lookup and cancellation.
+4. To opt in, set `privateWorkspace` in the private protected HUD configuration to `{"cohortFile":"/private/cohort.json","runtimeFile":"/private/runtime.json"}`. This applies one customer-approved residency cohort to all users. To configure different residencies, use `{"cohorts":[{"subjects":["<immutable subject>"],"cohortFile":"/private/cohort.json","runtimeFile":"/private/runtime.json"}]}`. Every eligible Border must name the same cohort and approved voters for a subject. First use pins the selection in its named identity authority. An unassigned subject or subsequent mismatch cannot open that workspace.
+5. In the HUD, VS Code or Mobile, select the verified Border, sign in and open **Private workspace**. Create a conversation and a file. Use a second account and verify its directory is separate. Sign back in from a different supported client or another Border in the same group, and compare original resource IDs. A request returning an indeterminate result is reconciled using its original nonce.
+6. To import a legacy standalone installation, retain its original owner’s private HUD binding cookie and runtime data, claim the original named owner using R15a and use the installation's Node runtime. Run the following locally on the trusted Border. Supply new mode-0600 credential files in an owner-private directory.
+
+   ```sh
+   node scripts/workspace-import.mjs \
+     --server-config /private/protected-hud.json \
+     --legacy-runtime openclaw \
+     --legacy-cookie-file /private/legacy-owner.cookie \
+     --username originalowner \
+     --password-file /private/current-owner.password
+   ```
+
+   For Hermes, select `hermes` and retain its original protected history companion and ledger. The importer verifies the original owner, private binding, installation, runtime and each conversation. It imports the visible transcript. For OpenClaw, retain the original private `media/inbound` directory at the recorded installation path. The importer preserves supported PNG, JPEG, GIF and WebP attachments recorded by the gateway or embedded in user and assistant transcript blocks. Each becomes a private file within its conversation. The decoded limit is 24 KiB per file. Remote URLs and paths appearing in chat prose remain external references. Repeating a successful import returns the original record. Missing proof, changed content and capacity errors leave the original files available for review. The owner can export browser-only Canvas work and upload that file through their named account. Expired or ambiguous bindings confer no ownership.
+7. Inspect the Border's private `n2n/gait` Git trail for `protected_workspace` events. The content quorum retains each event until the destination has a commit receipt. Verify that revocation suppresses pending output, a stopped home fails over only within the approved cohort and losing an approved majority suspends reads and writes. Retire the dedicated qualification resources and verify provider inventories before closing the campaign.

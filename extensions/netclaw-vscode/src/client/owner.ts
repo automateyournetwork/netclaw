@@ -102,6 +102,7 @@ export class OwnerClient {
   private cookie = "";
   private csrf = "";
   private closed = false;
+  readonly workspaceDrafts = new Map<string,{ command: Json; current:()=>void }>();
   private pending = new Set<AbortController>();
   private current() { if (this.closed) throw new OwnerError("Cloud connection closed. Recover the same operation after reconnecting."); }
   assertOpen() { this.current(); }
@@ -120,7 +121,7 @@ export class OwnerClient {
   }
   private async forget() {
     const hadSession = Boolean(this.cookie || this.sessionState);
-    this.cookie = ""; this.csrf = ""; this.sessionState = undefined;
+    this.workspaceDrafts.clear(); this.cookie = ""; this.csrf = ""; this.sessionState = undefined;
     this.sessionLost(); if (hadSession) await this.saveCookie("");
   }
   async connect(): Promise<Runtime> {
@@ -183,6 +184,24 @@ export class OwnerClient {
     finally { await this.forget(); }
   }
   get accountAccess() { return identityAdministration(this.runtime) && !!this.sessionState && !this.openLab; }
+  get workspaceAccess() { return this.accountAccess && this.runtime?.capabilities?.privateWorkspace?.schema === 1; }
+  workspaceSession() {
+    const cookie = this.cookie, subject = this.principal?.subject;
+    if (!this.workspaceAccess || !cookie || !subject) throw new OwnerError("Sign in to a Border with a private workspace.");
+    return {
+      subject,
+      current: () => {
+        this.current();
+        if (!this.workspaceAccess || this.cookie !== cookie || this.principal?.subject !== subject) throw new OwnerError("Workspace session changed.");
+      }
+    };
+  }
+  async workspace(scope: ReturnType<OwnerClient["workspaceSession"]>, command?: Json): Promise<Json> {
+    scope.current();
+    const result = await this.request("/api/hud/workspace", command ? "POST" : "GET", command);
+    scope.current();
+    return result;
+  }
   private async requireAccount(subject: string, admin: boolean) {
     if (!this.accountAccess) throw Error("Sign in to a named Border account.");
     const state = await this.inspectSession();
@@ -230,15 +249,18 @@ export class OwnerClient {
   }
   private async request(route: string, method = "GET", body?: Json, bootstrap = false): Promise<Json> {
     this.current();
-    if (this.runtime && namedGroup(this.runtime) && !["/api/runtime", "/api/hud/owner/session", "/api/hud/owner/accounts"].includes(route)) throw new OwnerError("This group connection supports account access only.");
+    const startCookie = this.cookie;
+    const workspace = route === "/api/hud/workspace" && this.workspaceAccess;
+    if (this.runtime && namedGroup(this.runtime) && !workspace && !["/api/runtime", "/api/hud/owner/session", "/api/hud/owner/accounts"].includes(route)) throw new OwnerError("This group connection supports account access only.");
     if (this.cluster && route.includes("/operations/combined")) throw new OwnerError("Combined operations are unavailable for this HA cluster.");
-    if (this.cluster && !route.startsWith("/api/hud/owner/") && method !== "GET" && !route.endsWith("/reconcile") && !clusterCanAdmit(this.cluster.descriptor)) throw new OwnerError("Quorum or execution authority is unavailable. Recover the same operation; nothing was sent.");
+    if (this.cluster && !workspace && !route.startsWith("/api/hud/owner/") && method !== "GET" && !route.endsWith("/reconcile") && !clusterCanAdmit(this.cluster.descriptor)) throw new OwnerError("Quorum or execution authority is unavailable. Recover the same operation; nothing was sent.");
     const controller = new AbortController(); this.pending.add(controller);
     const timer = setTimeout(() => controller.abort(), 35000);
     try {
       const headers: Record<string, string> = { Accept: "application/json", "X-NetClaw-Installation": this.expectedId };
       if (this.cluster) { headers["X-NetClaw-Cluster-ID"] = this.cluster.pin.cluster_id; headers["X-NetClaw-Cluster-Generation"] = this.cluster.pin.generation; }
       if (!this.openLab && this.cookie && route !== "/api/runtime") headers.Cookie = this.cookie;
+      if (workspace) headers["X-NetClaw-CSRF"] = this.csrf;
       if (method !== "GET") {
         headers.Origin = this.base; headers["Content-Type"] = "application/json";
         if (bootstrap) headers["X-NetClaw-Owner-Bootstrap"] = "1";
@@ -259,6 +281,7 @@ export class OwnerClient {
       }
       const data = JSON.parse(Buffer.concat(chunks).toString("utf8"));
       this.current();
+      if (workspace && startCookie !== this.cookie) throw new OwnerError("Workspace session changed.");
       if (!object(data)) throw Error("Invalid response");
       if (!response.ok) {
         if (response.status === 401 || response.status === 409 && data.code === "installation_changed") await this.forget();
@@ -267,7 +290,8 @@ export class OwnerClient {
           const reason = Object.hasOwn(reasons,data.code) ? reasons[data.code] : undefined;
           if (reason) throw new OwnerError(reason,response.status);
         }
-        const notSubmitted = ["/api/hud/operations", "/api/hud/operations/combined"].includes(route) && method === "POST" && data.admission === "not_submitted";
+        const notSubmitted = (workspace || ["/api/hud/operations", "/api/hud/operations/combined"].includes(route)) && method === "POST" && data.admission === "not_submitted";
+        if (workspace && data.code === "workspace_revision_changed") throw new OwnerError("This item has changed. Reopen it before editing again.", response.status, notSubmitted);
         throw new OwnerError(clusterError(data.code) || (response.status === 401 ? (this.openLab ? "The lab Border refused this request. Check its server mode and recover the same operation." : "Owner session expired or was revoked. Sign in again to recover existing work.") :
           response.status === 409 && data.code === "installation_changed" ? "Border identity changed. Disconnect and review the destination." :
           notSubmitted ? "The review was rejected before submission. Nothing executed." :
@@ -294,7 +318,7 @@ export class OwnerClient {
       throw new OwnerError("The Border response was not confirmed. Check its HTTPS identity and the same operation's status; nothing was resent.");
     } finally { clearTimeout(timer); this.pending.delete(controller); }
   }
-  close() { this.closed = true; this.csrf = ""; this.cookie = ""; this.runtime = undefined; this.sessionState = undefined; this.access = undefined; for (const c of this.pending) c.abort(); this.pending.clear(); this.sessionLost(); }
+  close() { this.workspaceDrafts.clear(); this.closed = true; this.csrf = ""; this.cookie = ""; this.runtime = undefined; this.sessionState = undefined; this.access = undefined; for (const c of this.pending) c.abort(); this.pending.clear(); this.sessionLost(); }
 }
 
 export type OperationReference = { client_nonce: string; operation_id?: string; decision_sent?: true; not_submitted?: true };

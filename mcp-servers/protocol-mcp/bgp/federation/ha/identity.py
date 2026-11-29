@@ -274,6 +274,24 @@ class GroupIdentity:
             return writes, self._projection(account, record, hashed), None
         return self._run([bucket, HEAD], view, joins=lambda rows: self._session_join(rows, bucket, hashed))
 
+    def workspace_placement(self, cookie, placement):
+        check(isinstance(placement, str) and re.fullmatch(r'[0-9a-f]{64}', placement),
+              'invalid_workspace_placement', 400)
+        hashed = digest(cookie)
+        bucket = _bucket('sessions', hashed)
+
+        def bind(rows):
+            account, record = self._active(rows, bucket, hashed)
+            bound = account.get('workspace_placement')
+            if bound is not None and bound != placement:
+                refusal = HAError('workspace_residency_refused', 403)
+                return {}, refusal, ('workspace_residency_refused', account['principal']['subject'], '', placement)
+            if bound is not None:
+                return {}, {'placement': placement}, None
+            writes = {record['account']: dict(account, workspace_placement=placement)}
+            return writes, {'placement': placement}, ('workspace_bound', account['principal']['subject'], '', placement)
+        return self._run([bucket, HEAD], bind, joins=lambda rows: self._session_join(rows, bucket, hashed), audit=True)
+
     def session(self, cookie):
         return dict(self._session(digest(cookie), touch=True), csrf_token=self._csrf(cookie))
 

@@ -1,0 +1,234 @@
+{
+  "spec": 203,
+  "roadmap": "R15b",
+  "date": "2026-11-29",
+  "private_evidence_directory": "spec203-isolation-YPXjmkso",
+  "cloud_index_sha256": "6d1db1e3389726849f66c452f0ff7a73531fc63e723818c360156ac535c4746d",
+  "receipts": [
+    {
+      "proof": "Data quorum, membership refusal and local retirement",
+      "file": "storage/acceptance.json",
+      "sha256": "1110cf2fddfb7d8ea91a508c56112f5d76697e820cb528895ff716e62bfbeb14"
+    },
+    {
+      "proof": "Installed GCP and Azure qualification",
+      "file": "cloud/acceptance.json",
+      "sha256": "6d1db1e3389726849f66c452f0ff7a73531fc63e723818c360156ac535c4746d"
+    },
+    {
+      "proof": "Independent cloud resource retirement and accounting",
+      "file": "cloud/closed.json",
+      "sha256": "299090383629eb1013c63b76ac9338ea2883499397ca5efc6d433cbb1fab093b"
+    },
+    {
+      "proof": "Real cloud private content failover",
+      "file": "cloud/failover-proof.json",
+      "sha256": "9c68173c6122e336cd528f26fb1f539b28eb38c6f1a4ede168a0faf3792f181d"
+    },
+    {
+      "proof": "Control sockets and campaign ports",
+      "file": "cloud/local-retired.json",
+      "sha256": "fcc53d12ab7291fa82154186d29f23307be8fab047a26b4a78659f7eea7586d5"
+    },
+    {
+      "proof": "R15b applications and jobs on two protected named sessions",
+      "file": "integrated-case.json",
+      "sha256": "7d3e1072ac1ac4e7161b676d8f599e028cc74b5cfcaef9e5c64a07fb723ca1d3"
+    },
+    {
+      "proof": "Server-side file and Canvas edits, stale and foreign access",
+      "file": "revision-integrated.json",
+      "sha256": "93bd02a107db7726f9540c21061465bb1d0cf3588099ce3abea24b3e87007556"
+    },
+    {
+      "proof": "Confirmed content-free GAIT projections",
+      "file": "gait-projection-receipt.json",
+      "sha256": "fe6bbe3fafb0abe2cb00d571efca753d8479d04038004f5e826feb60dd556fd8"
+    },
+    {
+      "proof": "Prior OpenClaw gateway and binding provenance",
+      "file": "runtime/legacy-receipt.json",
+      "sha256": "bbff52bb588718d86eba4a2ee614ed27ea5732908f8c19516a3aef4556a7d199"
+    },
+    {
+      "proof": "Prior Hermes companion, gateway and binding provenance",
+      "file": "runtime/legacy-hermes-receipt.json",
+      "sha256": "0930a3bf7d0f7a01e5b94c315b1ee5189bb7fadcdd0ae3dc2be8a2adafc77036"
+    },
+    {
+      "proof": "Private legacy Hermes companion and provider retirement",
+      "file": "runtime/legacy-hermes-profile/retirement.json",
+      "sha256": "04c1db9628a3964a6fdb1bd9b6898e30a7d3fa82cf34e6ac69ae2229bd550879"
+    },
+    {
+      "proof": "Both native histories migrated exactly, in order, original owner only",
+      "file": "upgrade-both-receipt.json",
+      "sha256": "41a5ad9cd5acc3617af5ceba100c3a2236b01ab10bf58dda830c41072b6a6363"
+    },
+    {
+      "proof": "Chrome standalone native account switching and binary upload",
+      "file": "native/chrome-native.log",
+      "sha256": "2600a72a60fd05aa4b2f1b820e8625ff717e973ded0d9cd52ac7b0fe0a611180"
+    },
+    {
+      "proof": "Chrome two-account runtime observations",
+      "file": "native/chrome-runtime.json",
+      "sha256": "e7515805f80bd05eae0007c6d36246064b6718026965c89e3443c90945fcc5fc"
+    },
+    {
+      "proof": "Two-tab session and concurrent revisions in Chrome",
+      "file": "native/chrome-concurrent.json",
+      "sha256": "5089c001fb71cc2e071aec8abea02bae34cf24555bff4838226a210cec60d395"
+    },
+    {
+      "proof": "VS Code 1.147 native cross-client resume",
+      "file": "native/editor-proof/result-1795990781437.json",
+      "sha256": "8273dfdb519f74ab8b6f3670c70d363bf93b71f8516c1d6b11a783c6d79af516"
+    },
+    {
+      "proof": "Mobile native iOS account switching and cross-client resume",
+      "file": "native/ios-native.json",
+      "sha256": "d5d0e1e40d3240e6bd307b6d2f77c9732acc05e5bd70bf944c8f9ddcd6717c42"
+    },
+    {
+      "proof": "Linux sandbox qualification and guest retirement",
+      "file": "runtime/linux-qualification.json",
+      "sha256": "97953cf02914a4b423cf519755cfb15af870594b1b7f787840c28ec628449ccb"
+    },
+    {
+      "proof": "Full federation regression",
+      "file": "n2n-final.log",
+      "sha256": "2aa6bec41a76dc2bbbd4a48da07d4c1f5583f4e34f190aabb40478b90c941083"
+    },
+    {
+      "proof": "Placement binding regression",
+      "file": "final-residency.log",
+      "sha256": "7b8a0d56a35bf3a97f28bb977f8c56ef9f018436ad9dbe17215663e6f2ba7a12"
+    },
+    {
+      "proof": "Private worker defenses",
+      "file": "runtime/final-unit-tests.log",
+      "sha256": "1623204e1ff6c92b613d98c2d340af98e653bfff333559f6bc1e434e22ecfc46"
+    },
+    {
+      "proof": "Full HUD suite with real replicated store",
+      "file": "hud-suite-final.log",
+      "sha256": "b73d1e1f34c99192c402ab436fe0aa42b9d22b916f85a441cff8bc064771cddd"
+    },
+    {
+      "proof": "Full native editor regression",
+      "file": "native/editor-node24-final.log",
+      "sha256": "745140f5f982606e568e5960970b62352552450a62052d27a9dfddb9da395e69"
+    },
+    {
+      "proof": "Mobile analyzer",
+      "file": "native/mobile-analyze-final.log",
+      "sha256": "1878ebc5b9c7fe5158301c873aea1ea13e791789b3f8298bd98168e624349f4b"
+    },
+    {
+      "proof": "Mobile regression",
+      "file": "native/mobile-suite-final.log",
+      "sha256": "40f0c9e1aae450c1bf4175988b502b5e9e354384b2c0770464eb6c1d673b7052"
+    },
+    {
+      "proof": "Five private workers, four native subjects and original-claim recovery",
+      "file": "runtime/1795992648122285000/native-receipt.json",
+      "sha256": "c052145f48969f62be159c28ac03abbcecca02c0f3019fe5d7fb8dc22d14a694"
+    },
+    {
+      "proof": "Two pinned read-only SSH accounts and approved diagnostics",
+      "file": "runtime/1795992648122285000/ssh-receipts.jsonl",
+      "sha256": "a6500157640e252c31c90ba14f50c009d1db76d1533918587dd6e0954fbdacca"
+    },
+    {
+      "proof": "Independent exit checks on the original and replacement workers",
+      "file": "runtime/1795992648122285000/worker-cleanup.json",
+      "sha256": "f38a2a5fe9d84aad4125ac49fc5f1c53502d60cf7d17c90830ef59cb32c509f3"
+    },
+    {
+      "proof": "Own and foreign file metadata and content under OS confinement",
+      "file": "runtime/external-metadata-receipt.json",
+      "sha256": "f6ed88c87ec258574f8d34530336e30da8f756f0227026e5a3fd0ccb4f3239ca"
+    },
+    {
+      "proof": "Actual local CPU model, separate native subjects and private follow-ups",
+      "file": "runtime/cpu-1795992118669374000/cpu-receipt.json",
+      "sha256": "f083c2801632364ceed041b72150b238486693f288816c964a25cddc2c1bde9e"
+    },
+    {
+      "proof": "CPU model exit and listener retirement",
+      "file": "runtime/cpu-1795992118669374000/cpu-retirement.json",
+      "sha256": "692709eb07dad3c01a6f07c69e3d468ddb03ed60b67182453da0beeabe2da09e"
+    },
+    {
+      "proof": "Record of accepted and unsuccessful local model campaigns",
+      "file": "runtime/cpu-campaign-index.json",
+      "sha256": "9958ffdf8374fc45b6cc7261660d85f3fbc6635ecba94f3516233ba5ccd12247"
+    },
+    {
+      "proof": "VS Code editor resume, revision and terminal input",
+      "file": "native/editor-live.OZP7aJ/result-1795991674732.json",
+      "sha256": "b3ef886ed117cca2b3b080741ed0cbee19c50661c0dbb8c12cd583253a69cb9f"
+    },
+    {
+      "proof": "VS Code account switch disposes the open private reader",
+      "file": "native/editor-switch.7qdNvL/result-1795991906942.json",
+      "sha256": "a36d3d312a4649b1f2c99123d4c800d046d73805d35e70fcbdc28e4b0b7a5cbf"
+    },
+    {
+      "proof": "VS Code native binary attachment picker and save dialog",
+      "file": "native/editor-file.hVhmtk/result-1795992035999.json",
+      "sha256": "b0b6fab44aad8f2ecc4ae0231c6123da75b41e33755a8cf71df523ad9f9456be"
+    },
+    {
+      "proof": "Protected transcript importer and bounded image regression",
+      "file": "embedded-upgrade-regression.log",
+      "sha256": "a5565b717f4f1606fe00153d4b678dfb2eb2f48099173cb751eda0f3f5e0f540"
+    },
+    {
+      "proof": "Original OpenClaw gateway with uploaded image and text",
+      "file": "bound-media/original.json",
+      "sha256": "7df6c845ac92b7fc65f134830c287640812cd8c43011ce1d147dd3588245e470"
+    },
+    {
+      "proof": "Original uploaded image digest, owned text, retry and peer refusal",
+      "file": "bound-media/verified.json",
+      "sha256": "6414c711d3cdac7febf86525110eb87403185f521895ee2da01d9f369705ff21"
+    },
+    {
+      "proof": "Original media gateway and local provider shutdown",
+      "file": "bound-media/retired.json",
+      "sha256": "6c042618e1a9b5f814bbc20b5352e88aa0e06c12b7c7188426334165dc0da36e"
+    },
+    {
+      "proof": "iOS simulator saved Unicode diagram, resumed original terminal and read SSH result",
+      "file": "native/ios-runtime.json",
+      "sha256": "a1c02f0e849f386b604358cdff92d56a9466dd48ebd3e59a2c47ba2ce9e0e6ac"
+    },
+    {
+      "proof": "Flutter UTF-8 HTTPS submission and expired-reader checks",
+      "file": "native/mobile-workspace-final.log",
+      "sha256": "7d7d2cd51fab275db73a53cabf92d6d08a058500df45813f2b98b3ecb3fb37b1"
+    },
+    {
+      "proof": "Native fixture, editor profiles and simulator retirement",
+      "file": "native/native-retired.json",
+      "sha256": "4bcad3adf1cee2cab9d5c4b554c3c9f90314282e05d0f822eac3a4c862447eb1"
+    },
+    {
+      "proof": "Final actual runtime source hashes, matrix and worker checks",
+      "file": "runtime/final-runtime-evidence.json",
+      "sha256": "1c4c4d4fd1f58338bed24a4357f1b34bc7f5a32f742565ba7f998f281b20c090"
+    },
+    {
+      "proof": "Independent process, port, socket and worker cleanup inventory",
+      "file": "runtime/independent-retirement.json",
+      "sha256": "7f97422b098c7cb1470bbbf88311e5c19b1709432e1e44ce7d312c19fba84919"
+    },
+    {
+      "proof": "Original native client evidence and qualification source logs",
+      "file": "native/client-receipts.json",
+      "sha256": "ce1a65dffd77fb7b24c14b48804a6d32005e5b2b411c1530bca8c5bb08edcd0c"
+    }
+  ]
+}

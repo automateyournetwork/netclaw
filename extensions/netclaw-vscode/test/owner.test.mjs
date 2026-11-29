@@ -531,6 +531,7 @@ test('named group pins its access policy and replaces a node without duplicating
   const { Profiles } = await nativeModules();
   const profiles = new Profiles(storage()), a = namedGroupRuntime(0), b = namedGroupRuntime(1);
   const origin = runtime => runtime.cluster.manifest.manifest.nodes.find(node => node.node_id === runtime.cluster.node_id).endpoints.https;
+  for (const runtime of [a,b]) Object.assign(runtime.capabilities,{identityAdministration:{schema:1},privateWorkspace:{schema:1}});
   const profile = await profiles.saveCloud('Identity group', origin(a), a.installationId, a, a.cluster.anchor_key_id);
   assert.equal(profile.access, 'named-local');
   assert.equal(profile.cloudPrincipal, undefined);
@@ -541,10 +542,16 @@ test('named group pins its access policy and replaces a node without duplicating
     requests.push({ target, init });
     let body = runtime, headers = { 'Content-Type': 'application/json' };
     if (target.pathname !== '/api/runtime') {
-      assert.equal(target.pathname, '/api/hud/owner/session');
+
       assert.equal(init.headers['X-NetClaw-Installation'], runtime.installationId);
       assert.equal(init.headers['X-NetClaw-Cluster-ID'], a.cluster.cluster_id);
       assert.equal(init.headers['X-NetClaw-Cluster-Generation'], a.cluster.generation);
+      if (target.pathname === '/api/hud/workspace') {
+        assert.equal(init.headers.Cookie,'__Host-nc_owner_'+runtime.installationId+'='+ticket);
+        assert.equal(init.headers['X-NetClaw-CSRF'],ticket);
+        return new Response(JSON.stringify({items:[{id:ID,title:'My group case'}]}), {headers});
+      }
+      assert.equal(target.pathname, '/api/hud/owner/session');
       if (init.method === 'POST') {
         assert.equal(init.headers.Cookie, undefined);
         headers['Set-Cookie'] = '__Host-nc_owner_' + runtime.installationId + '=' + ticket + '; Secure; HttpOnly; Path=/; SameSite=Strict';
@@ -557,10 +564,12 @@ test('named group pins its access policy and replaces a node without duplicating
   const client = connect(profile); t.after(() => client.close());
   await client.login('example-fixture-password', 'engineer');
   assert.equal(client.operationsReady, false);
+  assert.equal((await client.workspace(client.workspaceSession())).items[0].id,ID);
   await assert.rejects(client.catalog(), /account access only/);
   const moved = await profiles.replaceCloudEndpoint(profile,origin(b),b), successor = connect(moved);
   t.after(() => successor.close());
   await successor.login('example-fixture-password','engineer');
+  assert.equal((await successor.workspace(successor.workspaceSession())).items[0].id,ID);
   await assert.rejects(profiles.replaceCloudEndpoint(moved,origin(a),{...a,access:{mode:'open-lab'}}));
   assert.equal(requests.filter(r=>r.init.method==='POST').length,2);
   assert.equal(requests.some(r=>r.target.pathname.startsWith('/api/hud/operations')),false);
@@ -613,4 +622,33 @@ test('first standalone named connection can manage accounts under its verified s
   assert.deepEqual(f.calls.filter(r=>r.route.endsWith('/accounts')&&r.method==='POST').map(r=>r.body.action),[...changes.map(c=>c.action),'change-password']);
   advertise=false;await assert.rejects(discoverCloudBorder(ORIGIN),/did not advertise/);
   assert.doesNotMatch(JSON.stringify([...store.state]),/example-|initial-example|csrf_token/);
+});
+
+test('workspace directory, receipt lookup and late delivery are scoped to one named login', async t => {
+  const f = fixture(t);
+  const runtime = {installationId:ID,kind:'openclaw',role:'border',capabilities:{protectedProfile:true,protectedProduction:true,protectedOperations:true,identityAdministration:{schema:1},privateWorkspace:{schema:1}}};
+  let pending, started, delay = false;
+  const entered = new Promise(resolve => { started = resolve; });
+  f.state.hook = async (req,json) => {
+    if(req.route === '/api/runtime') return json(runtime);
+    if(req.route === '/api/hud/owner/session') return json({...f.session(),principal},200,req.method==='POST'?{'Set-Cookie':cookie+'; Secure; SameSite=Strict; HttpOnly; Path=/'}:{});
+    if(req.route === '/api/hud/workspace') {
+      assert.equal(req.headers['X-NetClaw-CSRF'],csrf); assert.equal(req.headers.Cookie,cookie);
+      if (req.body?.action === 'revise') {
+        assert.equal(req.body.id,ID); assert.equal(req.body.revision,ID);
+        return json({code:'workspace_revision_changed',admission:'not_submitted'},409);
+      }
+      if (delay) {started();await new Promise(resolve=>{pending=resolve;});}
+      return json(req.method==='GET'?{items:[]}:{id:ID});
+    }
+  };
+  const client = f.client; await client.connect(); assert.throws(()=>client.workspaceSession());
+  await client.login('named-example-password','alice');const scope=client.workspaceSession();
+  assert.deepEqual(await client.workspace(scope),{items:[]});
+  assert.deepEqual(await client.workspace(scope,{action:'lookup',nonce:ID}),{id:ID});
+  await assert.rejects(client.workspace(scope,{action:'revise',id:ID,revision:ID,nonce:ID,content:'edited'}),
+    error=>error.notSubmitted===true && error.status===409 && /Reopen it/.test(error.message));
+  delay=true;const late=client.workspace(scope);await entered;await client.logout();pending();
+  await assert.rejects(late,/session changed/);
+  await assert.rejects(client.workspace(scope),/session changed/);
 });

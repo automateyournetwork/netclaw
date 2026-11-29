@@ -31,7 +31,7 @@ logger = logging.getLogger("n2n.gait")
 
 TRAIL_FILE = "federation-events.jsonl"
 
-VALID_EVENTS = ("delegation", "enrollment", "removal", "quarantine", "protected_identity")
+VALID_EVENTS = ("delegation", "enrollment", "removal", "quarantine", "protected_identity", "protected_workspace")
 
 _repo_ready: dict = {}   # gait_dir(str) -> (ready, detail), cached per process
 

@@ -1,3 +1,4 @@
+import { openNamedWorkspace } from "./named-workspace";
 import { manageBorderAccounts } from "./accounts";
 import { cloudAccessMode, identityAdministration } from "../client/owner";
 import { clusterStatus, clusterNodeRegion, clusterFailoverNotice } from "../client/cluster";
@@ -11,8 +12,9 @@ import { CombinedOwnerOperations, combinedCatalogChoices } from "../client/combi
 import type { Json, Runtime } from "../client/hud";
 import { remoteHudFeatures, remoteDomainFeature, remoteCommandFeature } from "../client/remote-hud";
 
-const allowed = new Set(["addConnection", "selectConnection", "disconnect", "renameConnection", "replaceCloudEndpoint", "removeConnection", "manageBorderAccounts", "ownerSignIn", "ownerSignOut", "ownerPrepare", "ownerRecover", "refresh", "help"]);
+const allowed = new Set(["addConnection", "selectConnection", "disconnect", "renameConnection", "replaceCloudEndpoint", "removeConnection", "manageBorderAccounts", "openNamedWorkspace", "ownerSignIn", "ownerSignOut", "ownerPrepare", "ownerRecover", "refresh", "help"]);
 export function assertCloudCommand(name: string, remote: boolean, args: unknown[] = [], runtime?: Runtime) {
+  if (remote && name === "openNamedWorkspace" && (!identityAdministration(runtime) || runtime?.capabilities.privateWorkspace?.schema !== 1)) throw Error("Private workspace is unavailable on this Border.");
   if (remote && name === "manageBorderAccounts" && !identityAdministration(runtime)) throw Error("Named account administration is unavailable on this Border.");
   if (remote && runtime?.capabilities.externalFederation && ["ownerSignIn","ownerSignOut","ownerPrepare","ownerRecover"].includes(name)) throw Error("Protected operations are unavailable on this ordinary federation Border.");
   if (remote && name === 'openPeerChat' && runtime?.capabilities.externalFederation?.peerChat !== true) throw Error("Peer chat requires an ordinary federation cloud Border or a local profile.");
@@ -34,6 +36,7 @@ export function ownerDecisionDetail(origin: string, installation: string, operat
 /** Native input/review; virtual documents contain private output in memory only. */
 export class OwnerWorkflow implements vscode.Disposable {
   private busy = false;
+  private workspaceOpen = false;
   private text = "";
   private uri?: vscode.Uri;
   private events = new vscode.EventEmitter<vscode.Uri>();
@@ -72,6 +75,13 @@ export class OwnerWorkflow implements vscode.Disposable {
     bound.current(); await bound.run(() => bound.client.login(ticket, username));
     this.connection.changed.fire(); return true;
   }
+  async workspace() {
+    if (this.workspaceOpen) throw Error("A private workspace is already open.");
+    const b = this.scope();
+    this.workspaceOpen = true;
+    try { await openNamedWorkspace(b.client, this.local, b.current, this.connection.changed.event); }
+    finally { this.workspaceOpen = false; }
+  }
   async manageAccounts() { return this.exclusive(async () => { const b = this.scope(); try { await b.run(() => manageBorderAccounts(b.client,b.current)); } finally { this.connection.changed.fire(); } }); }
   async signIn() { return this.exclusive(() => this.signInBound(this.scope())); }
   async signOut() { return this.exclusive(async () => { const b = this.scope(); if (b.client.openLab) throw Error("This lab Border does not use sign-in."); await b.run(() => b.client.logout()); this.clear(); this.connection.changed.fire(); }); }
@@ -103,6 +113,7 @@ export class OwnerWorkflow implements vscode.Disposable {
         { label: "Prepare cloud read", action: () => this.prepare() },
         { label: "Recover cloud operation", action: () => this.recover() },
       ] : []),
+      ...(client?.workspaceAccess ? [{ label: "Open private workspace", action: () => this.workspace() }] : []),
       ...(client?.accountAccess ? [{ label: "Manage Border accounts", action: () => this.manageAccounts() }] : []),
       ...(!this.connection.owner?.cluster ? [{ label: "Prepare local IPv4 + cloud IPv6", action: () => this.prepareCombined() }, { label: "Recover combined subnet request", action: () => this.recoverCombined() }] : []),
       ...(!lab ? [
