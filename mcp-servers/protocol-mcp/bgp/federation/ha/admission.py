@@ -16,13 +16,15 @@ from .effect import CURRENT, EffectScope
 
 
 class MemberAdmission:
-    def __init__(self, home, manifest, member, *, monotonic=time.monotonic, wall=time.time):
+    def __init__(self, home, manifest, member, *, monotonic=time.monotonic, wall=time.time,
+                 contact_epoch=None):
         check(manifest.anchor_key_id is not None, 'unverified_cluster_manifest', 403)
         c.validate_binding(member, 'member')
         self.home = private_directory(home)
         self.path = self.home / 'ha-admission.sqlite3'
         self.manifest, self.member = manifest, dict(member)
         self.monotonic, self.wall = monotonic, wall
+        self.contact_epoch = contact_epoch
         self.incarnation = str(uuid.uuid4())
         if not self.path.exists() and not self.path.is_symlink():
             private_write(self.path, b'')
@@ -127,12 +129,20 @@ class MemberAdmission:
         check(callable(send) and callable(invoke), 'ha_runtime_unqualified', 503)
         request, started = self.begin(context, kind, ordinal, request_digest)
         try:
+            epoch = self.contact_epoch() if self.contact_epoch else None
+            def current():
+                if self.contact_epoch:
+                    check(epoch is not None and self.contact_epoch() == epoch,
+                          'border_transport_unavailable', 503)
+                return self.fresh(started)
+
+            current()
             proof = await send(request)
             self.consume(request, proof, started)
             # No intervening await between this check and entering the exact
             # trusted effect callback. A process pause is measured at this gate.
-            self.fresh(started)
-            scope = EffectScope(kind, lambda: self.fresh(started))
+            current()
+            scope = EffectScope(kind, current)
             token = CURRENT.set(scope)
             try:
                 result = await invoke()

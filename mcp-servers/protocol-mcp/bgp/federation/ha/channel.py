@@ -6,7 +6,7 @@ import uuid
 from cryptography import x509
 from cryptography.hazmat.primitives import serialization
 
-from ..channel import FederationChannel, build_handshake
+from ..channel import FederationChannel, RpcError, build_handshake
 from ..certs import time_valid
 from ..protected_contract import decode, encode, exact, key_id, sha256, uuid_field
 from .config import HAError, check
@@ -89,6 +89,16 @@ class ClusterChannel(FederationChannel):
         await self._current()
         try:
             return await super().call(method, params, timeout=timeout)
+        except RpcError as exc:
+            # These prepare refusals precede ledger creation on the leader.
+            # Preserve their classification at the authenticated follower.
+            if (method == 'n2n/cluster/forward' and isinstance(params, dict)
+                    and params.get('action') == 'prepare' and exc.code == -32050):
+                status = {'selection_not_supported': 403, 'member_not_available': 409,
+                          'catalog_changed': 409}.get(exc.message) if isinstance(exc.message, str) else None
+                if status is not None:
+                    raise HAError(exc.message, status) from None
+            raise
         finally:
             await self._current()
 

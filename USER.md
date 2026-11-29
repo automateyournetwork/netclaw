@@ -8,6 +8,8 @@
 
 ## Preferences
 
+- 2026-11-29 enterprise 2.0 direction. Support cloud and standalone on-prem Borders, named local accounts before BYO SSO, and local emergency recovery when SSO or cloud accounts are unavailable. When one provider hosts all eligible HA Borders and cloud claws, losing it leaves surviving on-prem members cold for controlled work. They keep checking for authenticated restoration. Drive each capability through a separate full Spec Kit feature and bounded Ralph reviews. See the [2.0 sequence](docs/roadmap/issue-310/README.md) and [Spec201](specs/201-enterprise-border-authority/spec.md).
+
 - 2026-11-26 Spec199 closeout: merge all completed Spec199 source into main, reconcile upstream, retire the completed branch, and provide a separate NET CLAW MULTI CLOUD writeup. The approved AWS scope is three real Ohio availability zones; actual cross-region resilience remains deferred. Preserve Spec200 and existing services; no runtime activation or version/package publication requested.
 
 - 2026-11-26 Spec199: owner personally initiated the AWS upgrade/activation,

@@ -12,7 +12,8 @@ from test_ha_execution_contract_179 import ha_approval
 
 
 @pytest.mark.asyncio
-async def test_exact_review_survives_lost_submit_without_second_dispatch(tmp_path):
+@pytest.mark.parametrize('lost_submit', [True, False])
+async def test_reconcile_reports_original_unknown_without_second_dispatch(tmp_path, lost_submit):
     store, manifest, authorities, keys = cluster_with_keys()
     _, member, payload = ha_approval()
     catalog = {'member': payload['member'], 'model_profiles': [payload['model_profile']],
@@ -26,8 +27,12 @@ async def test_exact_review_survives_lost_submit_without_second_dispatch(tmp_pat
             if method == 'execution/catalog': return catalog
             if method == 'execution/submit':
                 submissions.append(params)
-                raise ConnectionError('controlled lost submit acknowledgement')
-            return {'operation_id': params['operation_id'], 'receipt_ready': False, 'state': 'outcome_unknown'}
+                if lost_submit:
+                    raise ConnectionError('controlled lost submit acknowledgement')
+                dispatch = params['dispatch']['payload']
+                return {key: dispatch[key] for key in ('operation_id', 'attempt_id')}
+            return {'operation_id': params['operation_id'], 'receipt_ready': False, 'state': 'outcome_unknown',
+                    'attempt_id': submissions[0]['dispatch']['payload']['attempt_id']}
     node = ClusterNode(authorities[0], private_key=keys[0], ca_file='unused', cert_file='unused', key_file='unused')
     node.ledger.enroll_member(payload['member'], member['cert_pem'])
     operations = ClusterBorderOperations(node, state_dir=tmp_path/'private',
@@ -41,13 +46,19 @@ async def test_exact_review_survives_lost_submit_without_second_dispatch(tmp_pat
     decision = {'auth_context': context, 'operation_id': prepared['operation_id'], 'revision': prepared['revision'],
                 'review_digest': prepared['review_digest'], 'decision': 'approve'}
     unknown = await operations.decision(decision)
-    assert unknown['state'] == 'outcome_unknown' and unknown['may_have_executed']
+    assert unknown['state'] == ('outcome_unknown' if lost_submit else 'dispatch_claimed')
+    assert unknown['may_have_executed']
     assert len(submissions) == 1
     assert submissions[0]['approval']['schema'] == c.HA_APPROVAL
     assert submissions[0]['dispatch']['payload']['attempt_id']
     again = await operations.decision(decision)
     assert again['operation_id'] == unknown['operation_id'] and len(submissions) == 1
-    await operations.reconcile({'auth_context': context, 'operation_id': unknown['operation_id']})
+    query = {'auth_context': context, 'operation_id': unknown['operation_id']}
+    reconciled = await operations.reconcile(query)
+    assert reconciled['state'] == 'outcome_unknown'
+    if not lost_submit:
+        assert reconciled['error_code'] == 'member_outcome_unknown'
+    assert (await operations.reconcile(query))['revision'] == reconciled['revision']
     assert len(submissions) == 1
     foreign = dict(context, cluster_id=str(uuid.uuid4()))
     with pytest.raises(HAError, match='cluster_context_refused'):

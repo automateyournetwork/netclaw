@@ -11,6 +11,7 @@ from bgp.federation.ha.node import ClusterNode
 from bgp.federation.ha.factory import HAServiceRuntime
 from bgp.federation.ha.edge import proof_bytes, REQUEST_PREFIX
 from bgp.federation.ha.edge_service import wire, challenge
+from bgp.federation.ha.federation import PeerFederation, PeerRegistry
 from bgp.federation.risk import RiskManager
 from bgp.federation.service import FederationService
 from bgp.federation.edge import RpcError
@@ -49,9 +50,13 @@ def services(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_follower_enrollment_and_signed_request_reverified_by_leader(tmp_path):
+@pytest.mark.parametrize('external_federation', [False, True])
+async def test_follower_enrollment_and_signed_request_reverified_by_leader(tmp_path, external_federation):
     store, manifest, nodes = services(tmp_path)
     follower = nodes[1]
+    if external_federation:
+        ops = follower.protected_operations
+        ops.federation = PeerFederation(ops, PeerRegistry(manifest, []), {}, state_dir=tmp_path)
     offer = await follower.ha_edge_route('edge/issue', {'node_id': manifest.nodes[1]['node_id'],
         'client_nonce': str(uuid.uuid4()), 'replace_client_nonce': None})
     cert, key = certs.create_self_signed('mobile-fixture')
@@ -73,6 +78,7 @@ async def test_follower_enrollment_and_signed_request_reverified_by_leader(tmp_p
     proof['signature'] = RiskManager.sign_challenge(key, REQUEST_PREFIX + c.encode(proof)).hex()
     handler = FederationService._edge_protected_handler(follower, 'catalog')
     catalog = await handler(ch, dict(params, device_proof=proof))
+    assert 'federation' not in catalog
     assert catalog['capabilities'] == ['cluster_execution_v2']
     assert catalog['authority']['served_by'] == manifest.nodes[1]['node_id']
     assert catalog['authority']['epoch'] == nodes[0].ha_runtime.node.authority.epoch

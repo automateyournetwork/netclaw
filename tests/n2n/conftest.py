@@ -1,7 +1,10 @@
 """Shared fixtures for N2N federation tests (feature 052)."""
 
 import asyncio
+import json
 import os
+from pathlib import Path
+import socket
 import sys
 import tempfile
 
@@ -10,6 +13,21 @@ import pytest
 # Make the protocol-mcp package importable
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(REPO, "mcp-servers", "protocol-mcp"))
+
+
+@pytest.fixture
+def offline_docker_template(monkeypatch):
+    """Give the offline member builder an owned socket path without starting a daemon."""
+    from labs.ha import r09_member
+    template = json.loads((r09_member.R05 / 'runtime-template.json').read_bytes())
+    with tempfile.TemporaryDirectory() as directory, socket.socket(socket.AF_UNIX) as sock:
+        root = Path(directory).resolve()
+        endpoint = root / 'docker.sock'
+        sock.bind(str(endpoint))
+        template['runtime']['docker_host'] = 'unix://' + str(endpoint)
+        (root / 'runtime-template.json').write_text(json.dumps(template))
+        monkeypatch.setattr(r09_member, 'R05', root)
+        yield
 
 
 @pytest.fixture

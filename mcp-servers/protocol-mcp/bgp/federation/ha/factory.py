@@ -217,7 +217,8 @@ def from_service(service, profile):
                 return profile['catalog']
             operations = ClusterMemberOperations(service.manager, manifest=manifest, identity=identity,
                 certificate=certificate, private_key=private_key, attachments=attachments,
-                journal=MemberAdmission(state / 'ha-member', manifest, identity), catalog_provider=catalog,
+                journal=MemberAdmission(state / 'ha-member', manifest, identity,
+                                        contact_epoch=attachments.contact_epoch), catalog_provider=catalog,
                 executor=executor, audit_writer=service.audit.protected, current=current)
             attachments.handlers = {method: getattr(operations, action) for method, action in {
                 'execution/catalog':'member_catalog','execution/submit':'submit','execution/status':'member_status',

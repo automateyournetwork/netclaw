@@ -5,6 +5,7 @@ import uuid
 import pytest
 
 from bgp.federation.ha.admission import MemberAdmission
+from bgp.federation.ha.effect import scope
 from bgp.federation.ha.config import HAError, sign_manifest, verify_manifest
 from bgp.federation.ha.signatures import sign
 from bgp.federation import certs
@@ -86,3 +87,29 @@ async def test_consumption_to_effect_pause_is_rechecked(tmp_path):
     with pytest.raises(HAError, match='admission_expired'):
         await journal.run(context, 'tool', 1, 'c'*64, send, effect)
     assert effects == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("restored", [False, True])
+async def test_total_attachment_loss_invalidates_a_previously_issued_handoff(tmp_path, restored):
+    journal, manifest, member, context, clock, response = setup(tmp_path)
+    attachment_epoch = 1
+    effects = []
+    journal.contact_epoch = lambda: attachment_epoch
+
+    async def send(request):
+        return response(request)
+
+    async def delayed_handoff():
+        nonlocal attachment_epoch
+        # Lose the complete set after obtaining a fresh receipt. Even a new
+        # authenticated attachment must not resurrect this original handoff.
+        attachment_epoch = 2 if restored else None
+        scope('tool').handoff('tool')
+        effects.append('tool')
+
+    with pytest.raises(HAError, match='border_transport_unavailable'):
+        await journal.run(context, 'tool', 1, 'c'*64, send, delayed_handoff)
+    assert effects == []
+    with pytest.raises(HAError, match='admission_spent'):
+        await journal.run(context, 'tool', 1, 'c'*64, send, delayed_handoff)

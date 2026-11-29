@@ -30,18 +30,21 @@ SERVICE_PORTS = [4000, 4001, 11434, 18970, 49171]
 LABEL = 'netclaw.spec=176'
 
 
+CAMPAIGN_OWNER = {spec: rf'netclaw-r08-r{spec}-[a-f0-9]{{12}}-[a-f0-9]{{6}}' for spec in (199, 201)}
+
+
 def owner_spec(args):
     value = getattr(args, 'owner_spec', 176)
-    need(type(value) is int and value in (176, 179, 199), 'owner_spec_refused')
+    need(type(value) is int and value in (176, 179, 199, 201), 'owner_spec_refused')
     return value
 
 
 def owner_labels(args):
     spec = owner_spec(args)
     name = getattr(args, 'owner_name', None)
-    pattern = r'netclaw-r08-r199-[a-f0-9]{12}-[a-f0-9]{6}' if spec == 199 else r'netclaw-r08-[a-z0-9_.-]+'
+    pattern = CAMPAIGN_OWNER.get(spec, r'netclaw-r08-[a-z0-9_.-]+')
     need(name is None or isinstance(name, str) and re.fullmatch(pattern, name), 'owner_name_refused')
-    need(spec not in (179, 199) or name is not None, 'owner_name_required')
+    need(spec not in (179, 199, 201) or name is not None, 'owner_name_required')
     return ['--label', 'netclaw.spec=' + str(spec)] + (['--label', 'netclaw.owner=' + name] if name else [])
 
 
@@ -96,9 +99,9 @@ def selected_profile(args):
 
 
 def create_model_args(profile, network, *, owner=176, owner_name=None):
-    need(type(owner) is int and owner in (176, 179, 199), 'owner_spec_refused')
-    if owner == 199:
-        need(isinstance(owner_name,str) and re.fullmatch(r'netclaw-r08-r199-[a-f0-9]{12}-[a-f0-9]{6}',owner_name)
+    need(type(owner) is int and owner in (176, 179, 199, 201), 'owner_spec_refused')
+    if owner in CAMPAIGN_OWNER:
+        need(isinstance(owner_name,str) and re.fullmatch(CAMPAIGN_OWNER[owner],owner_name)
              and profile['model_container']==owner_name+'-model','owner_name_refused')
     bound = model.limits(profile)
     return ['create', '--name', profile['model_container'], '--network', network, '--read-only',
@@ -106,7 +109,7 @@ def create_model_args(profile, network, *, owner=176, owner_name=None):
         '--pids-limit', '256', '--memory', '2048m', '--memory-swap', '2048m',
         '--cpus', str(bound['model_cpu_millicores']//1000), '--label', 'netclaw.spec='+str(owner),
         *(['--label', 'netclaw.owner='+owner_name] if owner_name else []),
-        *(['--log-driver', 'json-file', '--log-opt', 'max-file=1'] if owner in (179, 199) else []),
+        *(['--log-driver', 'json-file', '--log-opt', 'max-file=1'] if owner in (179, 199, 201) else []),
         '--tmpfs', '/tmp:rw,noexec,nosuid,size=128m',
         '--mount', 'type=bind,src='+profile['model_store']+',dst=/models,readonly',
         *[item for key,value in model.model_environment(profile).items() for item in ('--env', key+'='+value)],
@@ -187,8 +190,8 @@ def owned_container(inspected, image, name, identity=None, *, owner=176, owner_n
 
 
 def owned_name(spec, name, owner_name):
-    if spec == 199:
-        return (isinstance(owner_name,str) and re.fullmatch(r'netclaw-r08-r199-[a-f0-9]{12}-[a-f0-9]{6}',owner_name)
+    if spec in CAMPAIGN_OWNER:
+        return (isinstance(owner_name,str) and re.fullmatch(CAMPAIGN_OWNER[spec],owner_name)
                 and name==owner_name+'-model')
     return isinstance(name,str) and re.fullmatch('netclaw-r'+('08' if spec==179 else '05')+'-[a-z0-9_.-]+',name)
 
@@ -292,7 +295,7 @@ def inspect(args):
     owner_labels(args)
     container=docker.inspect(profile['model_container_id'])
     owned_container(container,profile['model_image'],profile['model_container'],profile['model_container_id'],owner=owner_spec(args),owner_name=manifest.get('owner_name'))
-    if owner_spec(args) in (179, 199):
+    if owner_spec(args) in (179, 199, 201):
         need(container['HostConfig'].get('LogConfig') == {'Type':'json-file', 'Config':{'max-file':'1'}},
              'owned_log_rotation_unqualified')
     networks=container['NetworkSettings']['Networks'];need(len(networks)==1,'model_network_changed')
@@ -327,7 +330,7 @@ def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__);commands=parser.add_subparsers(dest='action',required=True)
     for action in ('prepare','inspect','stop'):
         sub=commands.add_parser(action);sub.add_argument('--docker',required=True);sub.add_argument('--docker-host',required=True);sub.add_argument('--state-dir',required=True)
-        sub.add_argument('--owner-spec',type=int,choices=(176,179,199),default=176)
+        sub.add_argument('--owner-spec',type=int,choices=(176,179,199,201),default=176)
         sub.add_argument('--owner-name')
         if action=='prepare':
             sub.add_argument('--image',required=True);sub.add_argument('--model-store',required=True);sub.add_argument('--name',required=True)

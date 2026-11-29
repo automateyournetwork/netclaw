@@ -304,6 +304,10 @@ class ClusterBorderOperations:
                 response = await self._send(member, 'execution/ack', {'ack': row['ack']})
                 check(response.get('state') == 'acknowledged' and response.get('operation_id') == row['operation_id'], 'ack_delivery_unknown')
                 row = await asyncio.to_thread(self.ledger.acknowledge_delivery, row['operation_id'], row['result_ref']['digest'])
+            elif status.get('state') == 'outcome_unknown':
+                check(status.get('attempt_id') == row['attempt_id'], 'invalid_status_response')
+                row = await asyncio.to_thread(self.ledger.mark_unknown, row['operation_id'],
+                                              reason='member_outcome_unknown')
         except HAError as exc:
             if exc.code not in ('member_transport_unavailable', 'operation_not_found', 'ack_delivery_unknown'): raise
         except (ConnectionError, asyncio.TimeoutError):

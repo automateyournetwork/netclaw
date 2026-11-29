@@ -1734,13 +1734,16 @@ async def main():
             while True:
                 channel = _federation.border_channel
                 attachments = list(_federation.border_channels.values()) if _federation.ha_runtime else []
-                write_private(_federation.runtime.state/'member-daemon-status.json', {
+                status = {
                     'installation_id':_federation.runtime.installation, 'harness_type':_federation.runtime.kind,
                     'pid':os.getpid(), 'running':True, 'role':'member', 'federation_ready':True,
                     'authenticated':bool(len(attachments) == len(_federation.ha_runtime.manifest.nodes)
                                          and all(ch.trusted and not ch._closed for ch in attachments))
                         if _federation.ha_runtime else bool(channel and channel.trusted and not channel._closed),
-                    'attachments': len(attachments), 'observed_at':time.time()})
+                    'attachments': len(attachments), 'observed_at':time.time()}
+                if _federation.ha_runtime:
+                    status['border_contact'] = _federation.ha_runtime.attachments.observation()
+                write_private(_federation.runtime.state/'member-daemon-status.json', status)
                 await asyncio.sleep(2)
         finally:
             dialer = getattr(_federation, '_member_dialer', None)

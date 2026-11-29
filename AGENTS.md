@@ -1,5 +1,9 @@
 # NetClaw Operating Instructions
 
+## Spec201 · standalone R14 enterprise Border authority — 2026-11-29
+
+All 14 engineering tasks passed for the owner-defined R14 scope. GCP and a Mac-hosted Ubuntu guest qualified standalone owner operation, hybrid signed-device routing, external export withdrawal and cold-member recovery. The isolated resources and campaign OS Login key have been retired. See [verification](specs/201-enterprise-border-authority/verification.md) and the [original receipt index](specs/201-enterprise-border-authority/acceptance-20261129.json). Preserve the original unknown and its fence. Continue the identity roadmap with R15a named local login and audited emergency recovery. Global nine-Border takeover, source integration and release remain separate.
+
 ## Spec199 closed for the owner-approved Ohio scope — 2026-11-26
 
 39/39 tasks complete; all five stages accepted and retired. Final nine-Border mesh passed27 named cells, original result/ACK verification, native recovery and late guard/quorum faults. All83 tracked final cloud resources/DNS and final local operation containers/networks are absent;23 private archives are verified. True AWS cross-region resilience remains deferred; AWS qualification is three distinct Ohio AZs. Azure/GCP retain three regions each.
@@ -266,6 +270,8 @@ When unsure about severity or approach: escalate. Say "I'd recommend verifying t
 - Spec200 planned: Private owner-scoped SQLite ledger and bounded artifacts,0700 directories/0600 files; existing GAIT. Reuse qualified private atomic-write/ownership conventions, not federation authority tables. (200-genie-network-worlds)
 - Python3.10+ stdlib host tooling; isolated Python3.12 federation; existing Node24.19/React/TypeScript clients. + Existing AWS CLI2.35.24, NCFED/FastMCP/MCP, SQLite, OpenShell/DefenseClaw, Docker, pinned OpenClaw/Sonnet and Ollama reference closures; external etcd3.6.16. No new Python dependency/MCP server/UI framework. (199-aws-multicloud-ha)
 - Private0700 campaign directory;0600 packets, ledgers, consistent SQLite exports and credentials; secret-free source examples. (199-aws-multicloud-ha)
+- Existing isolated Python 3.12 federation runtime, Python 3.10+ installer and supported HUD, VS Code and Flutter clients. + Existing authenticated NCFED/iN2N channels, HA admission and enrollment, selected installer and native client recovery surfaces. (201-enterprise-border-authority)
+- Existing private member status file and operation ledger, plus private acceptance receipts outside installation homes. (201-enterprise-border-authority)
 
 - Spec 148 implementation: JavaScript ESM/Express/React HUD; HUD Node >=24.19 <25 or >=26.1; isolated bridge/tool Python 3.12 and companion Python 3.14; official MCP Node client 2.3.1 and isolated FastMCP 4.0.11/MCP Python SDK 2.3.0. General OpenClaw installer Node policy remains >=24.16 <25 or >=26.1.
 - Qualified Hermes baseline: v0.21.6, source 818c13be1dc4fd28987e1e881a9408224afd4535. Private MCP bridge/protected companion, schema-2 owned HUD bindings, SQLite admission/evidence records and installation-scoped browser storage. Mac and Ubuntu 26.04 WSL live/browser qualification is recorded in specs/148-hermes-hud-integration/closure.md; broader tool and platform qualification is not implied.
