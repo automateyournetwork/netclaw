@@ -34,13 +34,13 @@
 
 ## Phase 6: Tests
 
-- [X] T015 Write `tests/nerdgram/run-tests.sh` (offline: registration shape, no literal token, default URL, catalog/installer/HUD joins, skill tool set equals contract); declare suite `nerdgram` in `tests/contract-suites.json`
+- [X] T015 Write `tests/nerdgram/run-tests.sh` (offline: registration shape, no literal token, default URL, catalog/installer/HUD joins, skill tool set equals contract); add the opt-in `tests/nerdgram/live-api.sh` (read-only initialize + tools/list); declare suite `nerdgram` in `tests/contract-suites.json`
 
 ## Phase 7: Polish
 
 - [X] T016 Run `verify-spec-artifacts`, `reconcile-mcp` declaration surfaces, catalog builders in check mode, `check-catalog-metadata`, `verify-catalog-coverage`, `verify-inventory-counts`, `check-skill-limits`, setup/unit tests, the `nerdgram` suite; compare with the `main` baseline
 - [X] T017 `python3 scripts/prepare-release.py --bump minor --spec 201 --apply`; replace every `RELEASE_TODO`
-- [X] T018 Write `verification.md` with real results and the not-verified list
+- [X] T018 Write `verification.md` with real results and the not-verified list, and `gait-session-log.md`
 - [X] T019 Commit, push to the fork branch `201-nerdgram-skill`, open the PR with the template filled in
 
 ## Dependencies

@@ -28,7 +28,7 @@ R09 geographic resilience and public rollout are not implied. See
 
 ## Your Skills
 
-You interact with the network through **243 skills** backed by 183 MCP servers:
+You interact with the network through **244 skills** backed by 184 MCP servers:
 
 NetConverter is an optional guarded migration integration. Keep configuration
 private; each hosted file submission needs exact-file native operator approval.
@@ -570,6 +570,25 @@ slack-network-alerts, slack-report-delivery, slack-incident-workflow, slack-user
 ### Cisco WebEx Integration Skills (4)
 webex-network-alerts, webex-report-delivery, webex-incident-workflow, webex-user-context
 
+### NerdGram Diagram Library Skill (1)
+nerdgram-diagrams
+
+**The only diagram skill that keeps a library.** The other diagram skills draw a picture once;
+`nerdgram-diagrams` reads, builds and maintains Mermaid `.mmd` diagrams in the operator's own
+NerdGram1337 (spec 201): list, search, lint, render (SVG, or a PNG file on the NerdGram host),
+history and diff, and with a `read-write` token, diagrams generated and refreshed from CDP, LLDP,
+`show ip route`, ARP/MAC, CSV or JSON data, `click` links from a WAN overview to site diagrams, and
+L1/L2/L3/VLAN/VRF/site layer tags. `nerdgram-mcp` is remote HTTP (`NERDGRAM_MCP_URL`, default
+`http://127.0.0.1:8787/mcp`) with bearer `NERDGRAM_TOKEN` on every request; a `read` token exposes 8
+tools, `read-write` 21. Prefer a `read` token.
+
+Routing boundary: NerdGram never touches a device. Collect neighbor data with `pyats-topology` (or use
+pasted output), then hand the raw text to NerdGram. Diagram files are documentation, not network
+configuration, so no ITSM ticket is needed, but read before write (`nerdgram_get`, then
+`nerdgram_put` with `expectedHash`), verify after (`nerdgram_lint`, `nerdgram_history`), record each
+write in GAIT, and ask before `nerdgram_trash` or `nerdgram_replace_apply` (both DefenseClaw-blocked
+by default). For a one-off draw.io file use `drawio-diagram`; for UML/nwdiag use `uml-diagram`.
+
 ### Cisco IQ Skill (1)
 cisco-iq: read-only Cisco IQ (official remote MCP) workflows for assets, lifecycle/coverage, bug information and investigation correlation. Tools are discovered at runtime and limited by `config/cisco-iq-policy.json` (deny by default). Key must be owned by a user principal; no workflow is claimed validated. Admin scripts: `scripts/cisco-iq-enable.sh`; see `docs/CISCO-IQ.md`.
 
@@ -827,7 +846,7 @@ The knowledge base is not memory: RAG holds user-supplied documents (`~/.opencla
 
 For **detailed skill procedures**, read `SOUL-SKILLS.md`:
 - Use when executing any skill that needs step-by-step guidance
-- Contains operational workflows, commands, and best practices for all 243 skills
+- Contains operational workflows, commands, and best practices for all 244 skills
 - Load with: `read("~/.openclaw/workspace/SOUL-SKILLS.md")`
 
 For **technical knowledge**, read `SOUL-EXPERTISE.md`:

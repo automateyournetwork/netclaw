@@ -961,6 +961,14 @@ Use `generate_diagram_url` for inline URLs, `generate_uml` with `output_dir` to 
 ### rfc-lookup
 IETF RFC search, retrieval, section extraction.
 
+### nerdgram-diagrams
+Persistent Mermaid diagram library in the operator's own NerdGram1337 (`nerdgram-mcp`, remote HTTP, bearer `NERDGRAM_TOKEN`; `read` token = 8 tools, `read-write` = 21).
+1. Diagram from data: collect CDP/LLDP with `pyats-topology` (or use pasted output) -> `nerdgram_upsert` with the raw text in `data` and `format` (`cdp`, `lldp`, `route`, `arpmac`, `csv`, `json`, `network`) -> `nerdgram_lint`. `nerdgram_refresh` after a change; report devices that dropped off.
+2. Hand edit: `nerdgram_get` (keep the hash) -> edit -> `nerdgram_lint` with `source` -> `nerdgram_put` with `expectedHash`. On conflict, read again; never drop the hash.
+3. Bulk change: `nerdgram_baseline` -> `nerdgram_replace_preview` -> user approval -> `nerdgram_replace_apply` with the preview hashes.
+4. Links: `click Atlanta "Sites/Atlanta.mmd"` (path relative to the current diagram). Layers: `layers: true` under `nerdgram:` front matter, then `%% nerdgram:tag <ref> l1 l2 l3 vlan:10 vrf:RED site:atl`.
+5. Verify (`nerdgram_lint`, `nerdgram_get`, `nerdgram_history`) and log every write with `gait-session-tracking`. Ask before `nerdgram_trash`.
+
 ---
 
 ## Slack Integration Skills

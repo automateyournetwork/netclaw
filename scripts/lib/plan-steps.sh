@@ -70,6 +70,7 @@ case "$component" in
   bgp-intel) function_name=component_install_bgp_intel ;;
   globalping) function_name=component_install_globalping ;;
   topolograph) function_name=component_install_topolograph ;;
+  nerdgram) function_name=component_install_nerdgram ;;
   telemetry-receivers) function_name=component_install_telemetry_receivers ;;
   auvik) function_name=component_install_auvik ;;
   cml) function_name=component_install_cml ;;

@@ -61,7 +61,8 @@ specs/201-nerdgram-skill/
 │   └── registration.md
 ├── checklists/requirements.md
 ├── tasks.md
-└── verification.md
+├── verification.md
+└── gait-session-log.md
 ```
 
 ### Source Code (repository root)
@@ -78,6 +79,7 @@ scripts/lib/plan-steps.sh                        # route nerdgram -> component_i
 config/components/effects.json                   # function + source SHA-256 pins
 ui/netclaw-visual/server.js                      # HUD node + keyword route
 tests/nerdgram/run-tests.sh                      # offline contract suite
+tests/nerdgram/live-api.sh                       # opt-in read-only live check (initialize, tools/list)
 tests/contract-suites.json                       # suite declaration
 tests/fixtures/setup/catalog-baseline.json       # setup fixture
 tests/unit/test_mcp_env_defaults.py              # defaults count 67 -> 68
