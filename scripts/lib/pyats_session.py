@@ -12,6 +12,8 @@ import re
 import stat
 import time
 
+SESSION_TOKEN = re.compile(r'[a-f0-9]{64}')
+
 
 def binding(env, python, upstream):
     root = env.get('NETCLAW_CHANGE_ROOT')
@@ -53,7 +55,7 @@ def read(path, expected_binding):
             raise ValueError('Session descriptor is not a private owned regular file')
         value = json.load(stream)
     if (value.get('schema') != 1 or value.get('binding') != expected_binding
-            or not isinstance(value.get('token'), str) or not re.fullmatch(r'[a-f0-9]{64}', value['token'])
+            or not isinstance(value.get('token'), str) or not SESSION_TOKEN.fullmatch(value['token'])
             or type(value.get('port')) is not int or not 1024 <= value['port'] <= 65535
             or type(value.get('pid')) is not int or value['pid'] <= 1
             or type(value.get('expires')) not in (int, float) or not time.time() < value['expires'] <= time.time() + 28800):
@@ -65,7 +67,7 @@ def read(path, expected_binding):
 class BearerAuth:
     """ASGI boundary before the SDK, including initialize and notifications."""
     def __init__(self, app, token):
-        if not re.fullmatch(r'[a-f0-9]{64}', token):
+        if not SESSION_TOKEN.fullmatch(token):
             raise ValueError('Invalid session bearer')
         self.app, self.expected = app, ('Bearer ' + token).encode()
 
@@ -74,7 +76,8 @@ class BearerAuth:
             values = [v for k, v in scope.get('headers', []) if k.lower() == b'authorization']
             if len(values) != 1 or not hmac.compare_digest(values[0], self.expected):
                 await send({'type': 'http.response.start', 'status': 401,
-                            'headers': [(b'content-type', b'application/json'), (b'cache-control', b'no-store')]})
+                            'headers': [(b'www-authenticate', b'Bearer'), (b'content-type', b'application/json'),
+                                        (b'cache-control', b'no-store')]})
                 await send({'type': 'http.response.body', 'body': b'{"error":"unauthorized"}'})
                 return
         await self.app(scope, receive, send)

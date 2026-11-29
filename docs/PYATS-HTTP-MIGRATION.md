@@ -1,7 +1,7 @@
 # Upgrade pyATS to stateless HTTP
 
-NetClaw uses pyATS MCP revision `4a3c1e3404d5ed7a78cb094bf26d2a49065497d9`,
-including native process pCalls, Tasks and dynamic testbeds. This upstream release requires MCP SDK 2.x and
+NetClaw pins pyATS MCP revision `727ff7d81a0deec9e6627ccc252cafae0aa2122d`,
+including HTTP bearer authentication, native process pCalls, Tasks and dynamic testbeds. This revision requires MCP SDK 2.x and
 supports Streamable HTTP rather than direct STDIO. Install its dependencies in a
 separate environment so other MCP 1.x integrations keep working.
 
@@ -28,6 +28,10 @@ unrelated settings and `PYATS_TESTBED_PATH`, creates a mode-0600
 already migrated. Reload the runtime environment after changes. For Hermes,
 supply its environment path and `--venv ~/.hermes/pyats-venv`.
 
+Restart existing pyATS clients and foreground sessions after upgrading so they
+load the new source. A listener started separately from NetClaw has its own
+lifecycle and must be upgraded and restarted separately.
+
 The three settings are `PYATS_MCP_SCRIPT` (NetClaw bridge),
 `PYATS_UPSTREAM_SCRIPT` (upstream server), and `PYATS_VENV` (dedicated environment).
 The bridge expands no shell commands. Prefer absolute paths in environment files.
@@ -47,10 +51,12 @@ Check each device's status and aggregate failure counts.
 
 ## Runtime lifecycle
 
-The bridge owns a stateless HTTP server on a temporary loopback port. It forwards
-MCP messages while preserving original input schemas and stops the server when the client
-exits. There is no permanent listener or system service to manage. The environment
-and device credentials remain local. HTTP proxies are bypassed for loopback RPC.
+Start NetClaw through `scripts/pyats-stdio.py`. The bridge binds its HTTP server
+to `127.0.0.1` on a temporary port and generates a fresh bearer token for each
+server process. Every HTTP request requires that token. The bridge supplies it
+automatically, including when reconnecting through a private session descriptor.
+The managed helper requires the bridge's credential and ignores standalone host
+and token settings. The bridge bypasses HTTP proxies and stops its child on exit.
 
 Stateless HTTP does not eliminate server caches or snapshot state. A single
 bridge session can handle multiple requests, but separate one-shot invocations
@@ -62,7 +68,15 @@ For persistent clients, keep the owned `scripts/pyats-stdio.py` process alive ac
 calls. It launches `scripts/pyats-managed.py` around the pinned upstream and adds
 the managed composition/lifecycle checks. Direct unmodified upstream HTTP launch
 does not provide those checks and is not a managed dynamic deployment. The owned
-HTTP endpoint remains on loopback and has no permanent shared listener.
+HTTP endpoint remains on loopback. Keep it off untrusted networks. A client with
+access to the tools can act on devices using the testbed credentials.
+
+If you run the pinned upstream executable separately, its default is
+`127.0.0.1:8080`. Set `PYATS_MCP_HTTP_TOKEN` to a secret bearer token for
+authenticated access. A non-loopback bind requires it. Remote clients must use
+HTTPS through a TLS-terminating proxy or a trusted encrypted tunnel. For the
+standalone upstream Docker image, pass the token at runtime and publish the
+port on host loopback with `-p 127.0.0.1:8080:8080`.
 
 ## Recovery
 

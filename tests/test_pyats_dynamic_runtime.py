@@ -70,8 +70,11 @@ class NativeDynamicTests(unittest.IsolatedAsyncioTestCase):
         from mcp.client.client import Client
         from mcp.client.stdio import StdioServerParameters,stdio_client
         descriptor=self.private/'persistent.json'
+        # Settings for a standalone upstream service must never configure the
+        # managed listener or supply an alternative bearer for this session.
+        inherited = {**self.env, 'PYATS_MCP_HTTP_HOST':'0.0.0.0', 'PYATS_MCP_HTTP_TOKEN':'unrelated'}
         owner=subprocess.Popen([sys.executable,str(ROOT/'scripts/pyats-stdio.py'),'--serve-session',str(descriptor)],
-                               env=self.env,stdout=self.errors,stderr=self.errors)
+                               env=inherited,stdout=self.errors,stderr=self.errors)
         try:
             deadline=time.monotonic()+45
             while not descriptor.exists():
@@ -79,10 +82,12 @@ class NativeDynamicTests(unittest.IsolatedAsyncioTestCase):
                 if time.monotonic()>deadline:self.fail('Session startup timed out')
                 await asyncio.sleep(.1)
             state=json.loads(descriptor.read_text())
-            with self.assertRaises(urllib.error.HTTPError) as error:
-                urllib.request.build_opener(urllib.request.ProxyHandler({})).open(
-                    f"http://127.0.0.1:{state['port']}/mcp",timeout=5)
-            self.assertEqual(error.exception.code,401)
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            for headers in ({}, {'Authorization': 'Bearer unrelated'}):
+                request = urllib.request.Request(f"http://127.0.0.1:{state['port']}/mcp", headers=headers)
+                with self.assertRaises(urllib.error.HTTPError) as error:
+                    opener.open(request,timeout=5)
+                self.assertEqual(error.exception.code,401)
             params=StdioServerParameters(command=sys.executable,args=[str(ROOT/'scripts/pyats-stdio.py')],
                                         env={**self.env,'PYATS_SESSION_FILE':str(descriptor)},cwd=self.private)
             async with Client(stdio_client(params,errlog=self.errors),read_timeout_seconds=60) as first:

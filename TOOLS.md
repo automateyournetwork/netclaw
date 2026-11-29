@@ -1142,9 +1142,9 @@ Spec152 production authorization (2026-10-16) supersedes its prior holds. WSL co
 
 ## Dynamic pyATS testbeds (Spec160)
 
-The managed isolated pyATS server pins upstream 4a3c1e3404d5ed7a78cb094bf26d2a49065497d9
-and exposes 35 tools: 34 upstream plus `netclaw_testbed_compose`. Select static or
-dynamic per installation in either installer. Compose scoped read-only source MCP
+The managed pyATS server uses the revision pinned in `scripts/setup-pyats-runtime.py`.
+It exposes the 34 upstream tools plus `netclaw_testbed_compose`. Select static
+or dynamic per installation in either installer. Compose scoped read-only source MCP
 output/export, review provenance/endpoints, validate with real pyATS and environment
 credential references, then explicitly activate. No console-to-SSH inference, raw
 source fetch/credential merge, silent fallback or inventory-based device authority.

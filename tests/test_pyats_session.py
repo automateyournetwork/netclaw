@@ -40,6 +40,7 @@ class SessionTests(unittest.TestCase):
                             [(b'authorization',b'Bearer '+b'b'*64)]*2):
                 sent.clear();await auth({'type':'http','headers':headers},None,send)
                 self.assertEqual(sent[0]['status'],401);self.assertEqual(called,[])
+                self.assertEqual(dict(sent[0]['headers'])[b'www-authenticate'], b'Bearer')
             await auth({'type':'http','headers':[(b'authorization',b'Bearer '+b'b'*64)]},None,send)
             await auth({'type':'lifespan'},None,send)
             self.assertEqual(called,['http','lifespan'])

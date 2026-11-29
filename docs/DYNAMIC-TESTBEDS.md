@@ -5,8 +5,7 @@ inventory sources. Setup chooses the policy; it does not fetch inventory, activa
 a testbed, probe a port or log in to a device. This is Spec160, source 1.14.0 and
 VS Code extension 1.4.0.
 
-The isolated upstream revision is
-[`4a3c1e3404d5ed7a78cb094bf26d2a49065497d9`](https://github.com/automateyournetwork/pyATS_MCP/commit/4a3c1e3404d5ed7a78cb094bf26d2a49065497d9).
+The isolated runtime uses the revision pinned in the [pyATS installer](../scripts/setup-pyats-runtime.py).
 It supplies 34 tools, including eight dynamic-testbed tools. NetClaw adds
 `netclaw_testbed_compose`, for 35 tools in the managed pyATS server. The MCP server
 and skill counts are unchanged. Existing installations need an explicit reviewed

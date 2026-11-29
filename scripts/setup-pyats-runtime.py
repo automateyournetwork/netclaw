@@ -10,14 +10,25 @@ import sys
 import tempfile
 import uuid
 
-REVISION = '4a3c1e3404d5ed7a78cb094bf26d2a49065497d9'
+REVISION = '727ff7d81a0deec9e6627ccc252cafae0aa2122d'
 REPOSITORY = 'https://github.com/automateyournetwork/pyATS_MCP.git'
+FIX_BUNDLE = Path(__file__).resolve().parent/'patches/pyats-http-auth-727ff7d.bundle'
 MARKER = '.netclaw-pyats-generation'
 SOURCE_FILES = ('pyats_mcp_server.py', 'pyats_tasks.py', 'pyats_testbed_builder.py')
 
 
 def exists(path):
     return path.exists() or path.is_symlink()
+
+
+def checkout_source(source):
+    subprocess.run(['git', 'clone', '--no-checkout', REPOSITORY, str(source)], check=True)
+    git = ['git', '-C', str(source)]
+    # The bundle contains the upstream fix on its public parent. It lets a
+    # fresh install use the exact commit before upstream publishes the ref.
+    if subprocess.run([*git, 'cat-file', '-e', REVISION + '^{commit}'], stderr=subprocess.DEVNULL).returncode:
+        subprocess.run([*git, 'fetch', '--no-tags', str(FIX_BUNDLE), REVISION], check=True)
+    subprocess.run([*git, 'checkout', '--detach', REVISION], check=True)
 
 
 def verify(target):
@@ -73,8 +84,7 @@ def setup(target, python='3.12', preview=False, restore=False, rebuild=False):
     try:
         subprocess.run([uv, 'venv', str(candidate), '--python', python], check=True)
         source = candidate/'upstream'
-        subprocess.run(['git', 'clone', '--no-checkout', REPOSITORY, str(source)], check=True)
-        subprocess.run(['git', '-C', str(source), 'checkout', '--detach', REVISION], check=True)
+        checkout_source(source)
         subprocess.run([uv, 'pip', 'install', '--python', str(candidate/'bin/python'),
                         '-r', str(source/'requirements.txt'), 'mcp==2.3.0'], check=True)
         verify(candidate)
