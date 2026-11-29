@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "sourceSha256": "389c94b8e3e530133f4f9630ee174b61f55345b7d2247764f47ea43545c0dd31",
+  "sourceSha256": "de532c59acce3a82f2f5952fb7858501b528bb6ae32f1e46ecf1152d54606c22",
   "components": [
     {
       "id": "hermes-hud",
@@ -1067,6 +1067,15 @@
       "reason": "Owned source, isolated SDK and locked Node packages; no Google generation or credential transfer.",
       "postcondition": "selected-registration-artifacts-and-discovery",
       "source": "scripts/lib/install-steps.sh#component_install_genie_worlds"
+    },
+    {
+      "id": "nerdgram",
+      "function": "component_install_nerdgram",
+      "sha256": "8813dc64791f1095b62bf8ae94032eddfc71bc7f01720f6e4e41e651d7dbfda1",
+      "adapter": "isolated-shell",
+      "reason": "Prints operator instructions and checks that NERDGRAM_TOKEN is set without printing it; no install, download or network access during setup. Registration is the pre-seeded config/openclaw.json entry.",
+      "postcondition": "selected-registration-artifacts-and-discovery",
+      "source": "scripts/lib/install-steps.sh#component_install_nerdgram"
     }
   ]
 }

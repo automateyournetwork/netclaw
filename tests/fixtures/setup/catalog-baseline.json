@@ -701,6 +701,12 @@
       "Analysis & Diagrams",
       "Genie Network Worlds",
       "Measured Cisco Genie facts illustrated by Google Genie 4; six bounded controls and recorded walkthroughs"
+    ],
+    [
+      "nerdgram",
+      "Analysis & Diagrams",
+      "NerdGram",
+      "Your own NerdGram1337 Mermaid diagram library \u2014 list, search, lint, render, diff; with a read-write token create and refresh diagrams from CDP/LLDP/route/ARP-MAC/CSV/JSON, link sites, tag layers (remote HTTP, bearer token, no install)"
     ]
   ],
   "profiles": {
@@ -963,7 +969,8 @@
       "cisco-iq",
       "greynoise-community",
       "threatintel",
-      "genie-worlds"
+      "genie-worlds",
+      "nerdgram"
     ]
   },
   "skillIds": [
@@ -1108,6 +1115,7 @@
     "multivendor-raw-cli",
     "n2n-federation",
     "nautobot-sot",
+    "nerdgram-diagrams",
     "netbox-reconcile",
     "netclaw-genie-worlds",
     "netconverter",

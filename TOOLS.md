@@ -122,6 +122,7 @@ configuration, authentication, transport and message delivery retain separate re
 - Cisco PSIRT MCP     → CISCO_CLIENT_ID, CISCO_CLIENT_SECRET (OAuth2 client-credentials via id.cisco.com), CISCO_PSIRT_CACHE_DIR, CISCO_PSIRT_CACHE_TTL_S (default 21600)
 - Globalping MCP      → GLOBALPING_TOKEN (bearer, remote endpoint mcp.globalping.dev; 401 without it)
 - Topolograph MCP     → TOPOLOGRAPH_API_TOKEN (bearer), TOPOLOGRAPH_MCP_URL (optional, overrides the default hosted endpoint); remote HTTP, read-only, 401 without the token
+- NerdGram MCP        → NERDGRAM_TOKEN (bearer, created on the NerdGram host; read = 8 tools, read-write = 21), NERDGRAM_MCP_URL (optional, default http://127.0.0.1:8787/mcp); remote HTTP, 401 without the token
 - Zoom RTMS MCP       → ZOOM_CLIENT_ID, ZOOM_CLIENT_SECRET, ZOOM_ACCOUNT_ID, ZOOM_RTMS_WEBHOOK_SECRET, N2N_ZOOM_CHANNEL_PORT, N2N_ZOOM_CHANNEL_SECRET (see docs/ZOOM-MEETING-INTELLIGENCE.md, spec 118)
 ```
 
@@ -456,6 +457,33 @@ and the `*_lsp` mutation tools are not in `tools/list`. NetClaw scopes the surfa
 **Snapshot, not the wire**: results describe a stored graph and, for `get_edge_failure_reaction` /
 `get_cspf_path`, a prediction. Confirm on the device when the question is "is this true right now",
 and always report how old the `graph_time` is.
+
+## NerdGram Diagram Library (`nerdgram-mcp`, remote, spec 201)
+
+The operator's own [NerdGram1337](https://github.com/NetworkNerd1337/nerdgram1337): Mermaid `.mmd`
+network diagrams with a revision for every save. Remote HTTP at `NERDGRAM_MCP_URL` (default
+`http://127.0.0.1:8787/mcp`); no local server. Skill: `nerdgram-diagrams`.
+
+| Tool | Purpose |
+|---|---|
+| `nerdgram_list` / `nerdgram_search` / `nerdgram_get` / `nerdgram_export` | Browse, search and read diagrams (`get` returns the content hash) |
+| `nerdgram_lint` / `nerdgram_render` | Check Mermaid; SVG text, or a PNG file written on the NerdGram host (30 renders a minute per token) |
+| `nerdgram_history` / `nerdgram_diff` | Revisions and baselines; diff two revisions |
+| `nerdgram_create` / `nerdgram_put` | New diagram; overwrite with `expectedHash` (read-write) |
+| `nerdgram_generate` / `nerdgram_upsert` / `nerdgram_refresh` | Build or refresh from CDP, LLDP, `show ip route`, ARP/MAC, CSV, JSON or network JSON (read-write) |
+| `nerdgram_mkdir` / `nerdgram_rename` / `nerdgram_move` / `nerdgram_duplicate` / `nerdgram_trash` | Organize; rename and move keep `click` links (read-write) |
+| `nerdgram_replace_preview` / `nerdgram_replace_apply` / `nerdgram_baseline` | Bulk find and replace with preview hashes; named revisions (read-write) |
+
+**Token-scoped**: every `/mcp` request needs `Authorization: Bearer ${NERDGRAM_TOKEN}`, also on
+loopback (401 without it). The token is created on the NerdGram host
+(`docker exec nerdgram1337 nerdgram token create --name netclaw --scope read`, or Settings > Tokens on
+Node.js). `read` shows 8 tools, `read-write` 21. Scope further with
+`defenseclaw tool allow nerdgram-mcp <tool>`; keep `nerdgram_trash` and `nerdgram_replace_apply`
+blocked unless needed.
+
+**Never a device**: NerdGram does not log in to anything. Neighbor and route data come from
+`pyats-topology` or pasted output. `/mcp` is plain HTTP; a LAN endpoint needs the NerdGram-side
+opt-in (`HOST=0.0.0.0`, or `NERDGRAM_ALLOWED_HOSTS` on Docker) and a trusted network.
 
 ## Topolograph BGP Topology Analysis (`topolograph-mcp`, remote)
 

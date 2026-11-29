@@ -23138,6 +23138,139 @@
         "note": "Start may incur bounded Google charges. No device access; export, event and paid review are backend-owned.",
         "source": "scripts/genie-worlds/mcp_server.py"
       }
+    },
+    {
+      "id": "nerdgram",
+      "category": "Analysis & Diagrams",
+      "title": "NerdGram",
+      "description": "Your own NerdGram1337 Mermaid diagram library — list, search, lint, render, diff; with a read-write token create and refresh diagrams from CDP/LLDP/route/ARP-MAC/CSV/JSON, link sites, tag layers (remote HTTP, bearer token, no install)",
+      "whenToChoose": "**Persistent, revisioned network diagram library** — NetClaw reads, renders and compares Mermaid `.mmd` diagrams in the operator's own [NerdGram1337](https://github.com/NetworkNerd1337/nerdgram1337) and, with a `read-write` token, builds and refreshes them from CDP, LLDP, `show ip route`, ARP/MAC, CSV or JSON data, links site diagrams and tags L1/L2/L3/VLAN/VRF layers. Remote HTTP against `NERDGRAM_MCP_URL` (default `http://127.0.0.1:8787/mcp`), bearer `NERDGRAM_TOKEN`. A `read` token exposes 8 tools, `read-write` 21. NerdGram never touches devices. See [spec 201](specs/201-nerdgram-skill/spec.md)",
+      "order": 117,
+      "platforms": [
+        "macos",
+        "wsl2"
+      ],
+      "platformReason": "Target platform per installer-preflight policy; native dependencies and actual discovery are checked separately.",
+      "dependencies": [],
+      "prerequisites": [
+        "Python 3.10 or newer for the selected isolated component runtime.",
+        "A running NerdGram1337 (Docker or Node.js 20+) operated outside NetClaw."
+      ],
+      "installer": {
+        "function": "component_install_nerdgram",
+        "mode": "scoped",
+        "effects": [
+          "runtime-home"
+        ],
+        "reason": "Uses the fixed component function with owned source/runtime paths; execution requires the scoped bridge and postcondition checks."
+      },
+      "servers": [
+        "nerdgram-mcp"
+      ],
+      "skills": [
+        "nerdgram-diagrams"
+      ],
+      "settings": [
+        {
+          "key": "NERDGRAM_TOKEN",
+          "label": "NerdGram Token",
+          "help": "Remote HTTP MCP (spec 201) against the operator's OWN NerdGram1337 Mermaid diagram library — NERDGRAM_MCP_URL overrides the default http://127.0.0.1:8787/mcp, bearer NERDGRAM_TOKEN on every /mcp request (also loopback), 401 without it. Create the token on the NerdGram host (Settings > Tokens on Node.js, or docker exec nerdgram1337 nerdgram token create --name netclaw --scope read). Scope read = 8 tools (nerdgram_list/search/get/export/lint/render/history/diff); read-write = 21 (adds create/put/mkdir/rename/move/duplicate/trash/generate/upsert/refresh/replace_preview/replace_apply/baseline). Registered by url in config/openclaw.json, not vendored (same shape as topolograph). Client allowlist with `defenseclaw tool allow nerdgram-mcp <tool>`; trash and replace_apply blocked by default. Boundary: NerdGram keeps a persistent, revisioned diagram library; it never touches devices — neighbor data comes from pyats-topology or pasted output.",
+          "classification": "secret",
+          "valueType": "string",
+          "required": "always",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "config/openclaw.json#nerdgram-mcp",
+              "checkedAt": "2026-11-29",
+              "note": "Exact selected registration substitutions."
+            },
+            {
+              "source": "specs/201-nerdgram-skill/contracts/registration.md",
+              "checkedAt": "2026-11-29",
+              "note": "Registration and environment contract."
+            }
+          ]
+        },
+        {
+          "key": "NERDGRAM_MCP_URL",
+          "label": "NerdGram MCP URL",
+          "help": "Your OWN NerdGram /mcp endpoint, nothing to install here. Default http://127.0.0.1:8787/mcp. A NerdGram on another host must opt in (HOST=0.0.0.0 on Node.js; publish <lan-ip>:8787:8787 and set NERDGRAM_ALLOWED_HOSTS on Docker). Plain HTTP: trusted networks only.",
+          "classification": "private",
+          "valueType": "url",
+          "required": "optional",
+          "condition": null,
+          "example": "http://127.0.0.1:8787/mcp",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "config/openclaw.json#nerdgram-mcp",
+              "checkedAt": "2026-11-29",
+              "note": "Exact selected registration substitutions."
+            },
+            {
+              "source": "specs/201-nerdgram-skill/contracts/registration.md",
+              "checkedAt": "2026-11-29",
+              "note": "Registration and environment contract."
+            }
+          ]
+        }
+      ],
+      "links": [
+        {
+          "role": "upstream",
+          "target": "https://github.com/NetworkNerd1337/nerdgram1337",
+          "unavailableReason": ""
+        },
+        {
+          "role": "netclaw",
+          "target": "workspace/skills/nerdgram-diagrams/SKILL.md",
+          "unavailableReason": ""
+        },
+        {
+          "role": "vendor",
+          "target": "https://github.com/NetworkNerd1337/nerdgram1337/blob/main/docs/mcp.md",
+          "unavailableReason": ""
+        }
+      ],
+      "verification": {
+        "adapter": "native-discovery",
+        "level": "discovery",
+        "reason": "Verify this component through its selected-harness registration; artifact presence alone is insufficient."
+      },
+      "estimate": {
+        "schemas": 21,
+        "method": "documented",
+        "source": "specs/201-nerdgram-skill/contracts/mcp-tools.md",
+        "reason": "21 tools with a read-write token, 8 with a read token, per NerdGram server/src/mcp/server.ts (v2.6.0)."
+      },
+      "provenance": [
+        {
+          "source": "scripts/lib/install-steps.sh#component_install_nerdgram",
+          "checkedAt": "2026-11-29",
+          "note": "Installer function."
+        },
+        {
+          "source": "specs/201-nerdgram-skill/spec.md",
+          "checkedAt": "2026-11-29",
+          "note": "Contract read from NerdGram server/src/mcp/server.ts and docs/mcp.md."
+        },
+        {
+          "source": "workspace/skills/nerdgram-diagrams/SKILL.md",
+          "checkedAt": "2026-11-29",
+          "note": "Integration documentation."
+        }
+      ],
+      "kind": "mcp-integration",
+      "access": {
+        "mode": "unknown",
+        "note": "Read-only with a read token; a read-write token can create, overwrite and trash diagram files (never devices). Scope with the token and DefenseClaw; review before use.",
+        "source": "scripts/lib/install-steps.sh#component_install_nerdgram"
+      }
     }
   ],
   "skills": [
@@ -29905,6 +30038,34 @@
         "note": "Paid creation requires backend approval; the skill grants no authority.",
         "source": "workspace/skills/netclaw-genie-worlds/SKILL.md"
       }
+    },
+    {
+      "id": "nerdgram-diagrams",
+      "title": "nerdgram-diagrams",
+      "description": "Keep network diagrams as Mermaid files in your own NerdGram1337 library: list, search, read, lint, render SVG/PNG, diff revisions, and (with a read-write token) create or refresh diagrams from CDP, LLDP, show ip route, ARP/MAC, CSV or JSON data, link site diagrams and tag L1/L2/L3/VLAN/VRF layers. Use when the user names NerdGram or wants a saved, editable topology diagram.",
+      "path": "workspace/skills/nerdgram-diagrams/SKILL.md",
+      "sha256": "8c6d43d46be59c6cad2968fa66898bf0007c842d48fd144de05a11e0da3641f4",
+      "components": [
+        "nerdgram"
+      ],
+      "servers": [
+        "nerdgram-mcp"
+      ],
+      "availability": "supported",
+      "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/nerdgram-diagrams/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/nerdgram-diagrams/SKILL.md"
+      }
     }
   ],
   "profiles": [
@@ -30211,7 +30372,8 @@
         "cisco-iq",
         "greynoise-community",
         "threatintel",
-        "genie-worlds"
+        "genie-worlds",
+        "nerdgram"
       ]
     }
   ],
@@ -32103,6 +32265,22 @@
       ],
       "files": [
         "config/openclaw.json (remote endpoint — no vendored server)"
+      ]
+    },
+    {
+      "surface": "nerdgram",
+      "components": [
+        "nerdgram"
+      ],
+      "role": "install",
+      "reason": "Remote HTTP MCP (spec 201) against the operator's OWN NerdGram1337 Mermaid diagram library — NERDGRAM_MCP_URL overrides the default http://127.0.0.1:8787/mcp, bearer NERDGRAM_TOKEN on every /mcp request (also loopback), 401 without it. Create the token on the NerdGram host (Settings > Tokens on Node.js, or docker exec nerdgram1337 nerdgram token create --name netclaw --scope read). Scope read = 8 tools (nerdgram_list/search/get/export/lint/render/history/diff); read-write = 21 (adds create/put/mkdir/rename/move/duplicate/trash/generate/upsert/refresh/replace_preview/replace_apply/baseline). Registered by url in config/openclaw.json, not vendored (same shape as topolograph). Client allowlist with `defenseclaw tool allow nerdgram-mcp <tool>`; trash and replace_apply blocked by default. Boundary: NerdGram keeps a persistent, revisioned diagram library; it never touches devices — neighbor data comes from pyats-topology or pasted output.",
+      "fieldKeys": [
+        "NERDGRAM_TOKEN",
+        "NERDGRAM_MCP_URL"
+      ],
+      "files": [
+        "config/openclaw.json (remote endpoint — no vendored server)",
+        "workspace/skills/nerdgram-diagrams/"
       ]
     },
     {
