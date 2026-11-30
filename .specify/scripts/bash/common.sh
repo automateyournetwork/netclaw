@@ -159,6 +159,10 @@ find_feature_dir_by_prefix() {
     if [[ -d "$specs_dir" ]]; then
         for dir in "$specs_dir"/"$prefix"-*; do
             if [[ -d "$dir" ]]; then
+                if [[ "${dir##*/}" == "$branch_name" ]]; then
+                    echo "$dir"
+                    return
+                fi
                 matches+=("$(basename "$dir")")
             fi
         done
@@ -172,9 +176,9 @@ find_feature_dir_by_prefix() {
         # Exactly one match - perfect!
         echo "$specs_dir/${matches[0]}"
     else
-        # Multiple matches - this shouldn't happen with proper naming convention
+        # A shortened branch name cannot select between independently numbered specs.
         echo "ERROR: Multiple spec directories found with prefix '$prefix': ${matches[*]}" >&2
-        echo "Please ensure only one spec directory exists per prefix." >&2
+        echo "Set SPECIFY_FEATURE to the full name of the intended spec directory." >&2
         return 1
     fi
 }

@@ -1,5 +1,9 @@
 # NetClaw Operating Instructions
 
+## R14 and R15 source integration — 2026-11-30
+
+The owner authorized merging the completed R14, R15a and R15b source into `main`. When selecting Spec201, use its full directory name. [Enterprise Border authority](specs/201-enterprise-border-authority/spec.md) and [NerdGram](specs/201-nerdgram-skill/spec.md) have distinct qualification records. R16 is the next enterprise roadmap item. The coordinated 2.0 release hold continues.
+
 ## Spec203 · R15b private workspaces — 2026-11-29
 
 All nine engineering tasks passed. Risk members remain machine-only. Named users enter through a Border and own their chats, files, Canvas, terminals and jobs across HUD, VS Code and Mobile. OpenClaw and Hermes were qualified on premises. A GCP Border outage moved private content access to Azure while the on-prem voter independently verified the original and new work. The CPU model and read-only SSH witnesses used synthetic incidents. Mobile native acceptance used an iOS simulator. Both cloud deployments, the local runtime workers and the client fixtures were retired. The conservative combined allocation is USD 1.74264 with zero open reservations and final billing pending. Preserve original uncertain operations and the private receipt archive. [Verification](specs/203-multi-user-isolation/verification.md) · [Receipt index](specs/203-multi-user-isolation/acceptance-20261129.json)
