@@ -1175,6 +1175,15 @@
         "TOPOLOGRAPH_API_TOKEN": "${TOPOLOGRAPH_API_TOKEN}"
       }
     },
+    "nerdgram-mcp": {
+      "url": "${NERDGRAM_MCP_URL}",
+      "headers": {
+        "Authorization": "Bearer ${NERDGRAM_TOKEN}"
+      },
+      "env": {
+        "NERDGRAM_TOKEN": "${NERDGRAM_TOKEN}"
+      }
+    },
     "fortinet-mcp": {
       "command": "python3",
       "args": [

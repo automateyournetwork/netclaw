@@ -1038,6 +1038,32 @@
         "prepend_path": true
       },
       "timeout_seconds": 120
+    },
+    "nerdgram": {
+      "kind": "shell",
+      "command": [
+        "bash",
+        "tests/nerdgram/run-tests.sh"
+      ],
+      "environment": {
+        "path": null,
+        "requirements": [],
+        "packages": [],
+        "required_imports": [],
+        "prepend_path": false
+      },
+      "live": {
+        "mode": "all",
+        "env": [
+          "NERDGRAM_TOKEN"
+        ],
+        "command": [
+          "bash",
+          "tests/nerdgram/live-api.sh"
+        ],
+        "description": "opt-in read-only initialize and tools/list against the operator's NerdGram (no tool calls)"
+      },
+      "timeout_seconds": 120
     }
   }
 }

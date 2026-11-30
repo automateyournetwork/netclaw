@@ -696,6 +696,17 @@ export const ENV_MAP = {
     ],
     "notes": "Remote HTTP MCP (spec 119 IGP, spec 120 BGP) against the operator's OWN Topolograph instance — TOPOLOGRAPH_MCP_URL overrides the default hosted endpoint, bearer TOPOLOGRAPH_API_TOKEN, 401 without it. Fronts an operator-run HTTP API developed upstream, so it is registered by url in config/openclaw.json rather than vendored (same shape as globalping). 27 read-only analysis tools: 13 IGP (get_all_graphs/get_graph_by_time/get_graph_status, get_nodes/get_edges/get_network_by_graph_time/get_lsps, get_shortest_path/get_cspf_path, get_edge_failure_reaction (failure simulation), get_network_events/get_adjacency_events/get_events_timeline) plus 14 BGP (list_bgp_graphs/get_bgp_graph, list_bgp_nodes/list_bgp_sessions, search_bgp_routes, get_bgp_node_route_summary/get_bgp_route_state, compare_bgp_routes, get_bgp_events_timeline, list_bgp_bindings/get_bgp_binding, resolve_route, get_vrf_inventory/list_vpn_routers — requires Topolograph >= 2.69). The server runs TOPOLOGRAPH_MCP_READ_ONLY=true so upload_graph and the *_lsp mutation tools are absent from tools/list; the client allowlist is set with `defenseclaw tool allow topolograph-mcp <tool>` (never toolFilter in config). Every result is over a STORED graph_time/bgp_graph_time — report its age — and get_edge_failure_reaction / get_cspf_path / resolve_route are predictions, not events. Boundary: reasons over the whole area LSDB or BGP RIB as a graph; per-device RIB/LSDB stays with pyats-routing / pyats-junos-routing / multivendor-device-query."
   },
+  "nerdgram": {
+    "env": [
+      "NERDGRAM_TOKEN",
+      "NERDGRAM_MCP_URL"
+    ],
+    "files": [
+      "config/openclaw.json (remote endpoint — no vendored server)",
+      "workspace/skills/nerdgram-diagrams/"
+    ],
+    "notes": "Remote HTTP MCP (spec 201) against the operator's OWN NerdGram1337 Mermaid diagram library — NERDGRAM_MCP_URL overrides the default http://127.0.0.1:8787/mcp, bearer NERDGRAM_TOKEN on every /mcp request (also loopback), 401 without it. Create the token on the NerdGram host (Settings > Tokens on Node.js, or docker exec nerdgram1337 nerdgram token create --name netclaw --scope read). Scope read = 8 tools (nerdgram_list/search/get/export/lint/render/history/diff); read-write = 21 (adds create/put/mkdir/rename/move/duplicate/trash/generate/upsert/refresh/replace_preview/replace_apply/baseline). Registered by url in config/openclaw.json, not vendored (same shape as topolograph). Client allowlist with `defenseclaw tool allow nerdgram-mcp <tool>`; trash and replace_apply blocked by default. Boundary: NerdGram keeps a persistent, revisioned diagram library; it never touches devices — neighbor data comes from pyats-topology or pasted output."
+  },
   "zoom-rtms": {
     "env": [
       "ZOOM_CLIENT_ID",
@@ -1142,6 +1153,9 @@ export const COMPONENT_ALIASES = {
   ],
   "topolograph": [
     "topolograph"
+  ],
+  "nerdgram": [
+    "nerdgram"
   ],
   "zoom-rtms": [
     "zoom-rtms"
@@ -14444,6 +14458,56 @@ export const COMPONENT_SETTINGS = {
           "source": "scripts/genie-worlds/mcp_server.py",
           "checkedAt": "2026-11-23",
           "note": "Six stdio controls; backend-owned Google credentials and explicit paid review."
+        }
+      ]
+    }
+  ],
+  "nerdgram": [
+    {
+      "key": "NERDGRAM_TOKEN",
+      "label": "NerdGram Token",
+      "help": "Remote HTTP MCP (spec 201) against the operator's OWN NerdGram1337 Mermaid diagram library — NERDGRAM_MCP_URL overrides the default http://127.0.0.1:8787/mcp, bearer NERDGRAM_TOKEN on every /mcp request (also loopback), 401 without it. Create the token on the NerdGram host (Settings > Tokens on Node.js, or docker exec nerdgram1337 nerdgram token create --name netclaw --scope read). Scope read = 8 tools (nerdgram_list/search/get/export/lint/render/history/diff); read-write = 21 (adds create/put/mkdir/rename/move/duplicate/trash/generate/upsert/refresh/replace_preview/replace_apply/baseline). Registered by url in config/openclaw.json, not vendored (same shape as topolograph). Client allowlist with `defenseclaw tool allow nerdgram-mcp <tool>`; trash and replace_apply blocked by default. Boundary: NerdGram keeps a persistent, revisioned diagram library; it never touches devices — neighbor data comes from pyats-topology or pasted output.",
+      "classification": "secret",
+      "valueType": "string",
+      "required": "always",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "config/openclaw.json#nerdgram-mcp",
+          "checkedAt": "2026-11-29",
+          "note": "Exact selected registration substitutions."
+        },
+        {
+          "source": "specs/201-nerdgram-skill/contracts/registration.md",
+          "checkedAt": "2026-11-29",
+          "note": "Registration and environment contract."
+        }
+      ]
+    },
+    {
+      "key": "NERDGRAM_MCP_URL",
+      "label": "NerdGram MCP URL",
+      "help": "Your OWN NerdGram /mcp endpoint, nothing to install here. Default http://127.0.0.1:8787/mcp. A NerdGram on another host must opt in (HOST=0.0.0.0 on Node.js; publish <lan-ip>:8787:8787 and set NERDGRAM_ALLOWED_HOSTS on Docker). Plain HTTP: trusted networks only.",
+      "classification": "private",
+      "valueType": "url",
+      "required": "optional",
+      "condition": null,
+      "example": "http://127.0.0.1:8787/mcp",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "config/openclaw.json#nerdgram-mcp",
+          "checkedAt": "2026-11-29",
+          "note": "Exact selected registration substitutions."
+        },
+        {
+          "source": "specs/201-nerdgram-skill/contracts/registration.md",
+          "checkedAt": "2026-11-29",
+          "note": "Registration and environment contract."
         }
       ]
     }

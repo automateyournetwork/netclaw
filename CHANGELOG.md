@@ -2,6 +2,12 @@
 
 NetClaw source releases use `1.x.y`. Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [1.27.0] - 2026-11-29
+
+NerdGram1337 Mermaid diagram library as a remote MCP (`nerdgram-mcp`) with the
+`nerdgram-diagrams` skill: read token 8 tools, read-write 21.
+[Spec 201](specs/201-nerdgram-skill/spec.md) · [Release notes](docs/releases/1.27.0.md)
+
 ## [1.26.1] - 2026-11-29
 
 The managed pyATS MCP requires a per-session bearer. The pinned standalone

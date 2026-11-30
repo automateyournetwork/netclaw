@@ -3853,6 +3853,33 @@ log_info "Allowlist note: 'defenseclaw tool allow' the get_* analysis tools; lea
 echo ""
 }
 
+# ── NerdGram1337 Mermaid diagram library (remote MCP, spec 201) ─
+component_install_nerdgram() {
+log_step "Enabling NerdGram (remote MCP)..."
+echo "  Your own NerdGram1337 Mermaid diagram library: list, search, read,"
+echo "  lint, render and diff diagrams; with a read-write token, create and"
+echo "  refresh them from CDP/LLDP/route/ARP-MAC/CSV/JSON data, link site"
+echo "  diagrams and tag L1/L2/L3/VLAN/VRF layers. Never touches devices."
+
+# Fronts an operator-run NerdGram app, developed upstream: nothing to clone
+# or install here. "Installing" is registration plus a credential check,
+# same shape as Topolograph (spec 201).
+log_info "Registered from config/openclaw.json (NERDGRAM_MCP_URL, default http://127.0.0.1:8787/mcp)"
+
+if [ -z "${NERDGRAM_TOKEN:-}" ]; then
+    log_info "Set NERDGRAM_TOKEN in .env to enable it. Create the token ON the NerdGram host:"
+    log_info "  docker exec nerdgram1337 nerdgram token create --name netclaw --scope read"
+    log_info "  (Node.js: Settings > Tokens). Use --scope read-write only if NetClaw should edit diagrams."
+    log_warn "Every /mcp request needs the token, also on loopback: 401 without it."
+else
+    log_info "NERDGRAM_TOKEN present"
+fi
+
+log_info "Allowlist note: 'defenseclaw tool allow' the 8 read tools; block nerdgram_trash and nerdgram_replace_apply."
+
+echo ""
+}
+
 # ── Step 53: Lantronix Percepxion MCP Server (OOB fleet management) ─
 component_install_percepxion() {
 log_step "Installing Lantronix Percepxion MCP Server..."
