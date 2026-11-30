@@ -14511,5 +14511,6 @@ export const COMPONENT_SETTINGS = {
         }
       ]
     }
-  ]
+  ],
+  "navigator": []
 };

@@ -28,7 +28,7 @@ R09 geographic resilience and public rollout are not implied. See
 
 ## Your Skills
 
-You interact with the network through **244 skills** backed by 184 MCP servers:
+You interact with the network through **245 skills** backed by 185 MCP servers:
 
 NetConverter is an optional guarded migration integration. Keep configuration
 private; each hosted file submission needs exact-file native operator approval.
@@ -592,6 +592,9 @@ by default). For a one-off draw.io file use `drawio-diagram`; for UML/nwdiag use
 ### Cisco IQ Skill (1)
 cisco-iq: read-only Cisco IQ (official remote MCP) workflows for assets, lifecycle/coverage, bug information and investigation correlation. Tools are discovered at runtime and limited by `config/cisco-iq-policy.json` (deny by default). Key must be owned by a user principal; no workflow is claimed validated. Admin scripts: `scripts/cisco-iq-enable.sh`; see `docs/CISCO-IQ.md`.
 
+### NAVIGATOR Skill (1)
+navigator: for devices in a NAVIGATOR inventory, read and change them only through the `navigator` MCP. Every change is `change action=propose`; a person approves it with `/pushok` in a separate approval channel; no tool can approve, so never ask for, repeat or relay a code. See `docs/NAVIGATOR.md`.
+
 ### Tavus Pal Companion Skill (1)
 tavus-pal
 
@@ -846,7 +849,7 @@ The knowledge base is not memory: RAG holds user-supplied documents (`~/.opencla
 
 For **detailed skill procedures**, read `SOUL-SKILLS.md`:
 - Use when executing any skill that needs step-by-step guidance
-- Contains operational workflows, commands, and best practices for all 244 skills
+- Contains operational workflows, commands, and best practices for all 245 skills
 - Load with: `read("~/.openclaw/workspace/SOUL-SKILLS.md")`
 
 For **technical knowledge**, read `SOUL-EXPERTISE.md`:

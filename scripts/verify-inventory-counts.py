@@ -108,6 +108,9 @@ EXTERNAL_INTEGRATIONS = [
     # mandatory administrator choice, so it is never pre-seeded in config/openclaw.json;
     # scripts/cisco-iq-enable.sh writes the registration at enable time.
     "Cisco IQ",
+    # External stdio server (spec 201): installed by its own installer; the command path exists only
+    # after that, so scripts/navigator-enable.sh writes the registration instead of config/openclaw.json.
+    "NAVIGATOR",
 ]
 
 
