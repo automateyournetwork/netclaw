@@ -5,6 +5,7 @@
 ```json
 "nerdgram-mcp": {
   "url": "${NERDGRAM_MCP_URL}",
+  "transport": "streamable-http",
   "headers": {
     "Authorization": "Bearer ${NERDGRAM_TOKEN}"
   },
@@ -14,7 +15,7 @@
 }
 ```
 
-- Transport: Streamable HTTP (NerdGram serves no legacy SSE).
+- Transport: Streamable HTTP (NerdGram serves no legacy SSE). The entry MUST set `"transport": "streamable-http"`: OpenClaw uses `sse` when the field is omitted, and NerdGram then answers 400 (found in the 2026-12-01 live run; fixed in 1.27.1).
 - No `command`, no `args`, no vendored directory.
 - Invariant: the header and env hold `${NERDGRAM_TOKEN}` literally; a resolved token never appears in a tracked file.
 

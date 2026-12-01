@@ -41,3 +41,21 @@ Date: 2026-11-29. Host: Linux (Ubuntu), Python 3 system interpreter, Node.js for
 - DefenseClaw allow/block lines were not applied (DefenseClaw not installed on this host).
 - `scripts/reconcile-mcp.py --surface startup` and `--surface skill-review` (tessl) were not run; the startup surface launches stdio servers only and NerdGram is remote.
 - Not done: WordPress milestone post (Principle XVII, maintainer decision); `scripts/build-hud-reference.py` regeneration of `docs/reference/*` (spec 191 records that it produces large unrelated churn); curated install-profile membership (intentional, see spec Clarifications).
+
+## Live run, 2026-12-01 (1.27.1 hotfix)
+
+Run against a real NerdGram 2.6.4 (`a2f916e`) on loopback and OpenClaw 2026.10.9, with the
+skill on an iN2N member of a local Border, and pyATS, CML and NetBox members supplying data.
+
+| Check | Result |
+|---|---|
+| `/mcp` without a bearer | 401 |
+| `tools/list`, read-write token (direct) | 21 tools |
+| `openclaw mcp probe nerdgram-mcp` with the 1.27.0 entry (bare `url`) | **FAIL**: `SSE error: Non-200 status code (400)`; OpenClaw selects `sse` when `transport` is omitted |
+| Same probe with `"transport": "streamable-http"` | 21 tools, resources, prompts |
+| `nerdgram_upsert` `format: cdp` from CML console CDP of R1/R2/SW1/SW2 | 4 nodes, 3 links, matching the CML link table; lint 0 problems |
+| `nerdgram_upsert` `format: csv` from NetBox cables (6) | 7 nodes, 6 links; lint 0 problems |
+| `nerdgram_baseline`, `nerdgram_create` with `click` links, `nerdgram_history` | pass |
+
+1.27.1 adds the `transport` field, an offline test for it, and the contract text. The installer
+already carries `transport` into existing registrations (`scripts/install-mcp-config.py`).

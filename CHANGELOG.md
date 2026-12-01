@@ -2,6 +2,12 @@
 
 NetClaw source releases use `1.x.y`. Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [1.27.1] - 2026-12-01
+
+Hotfix: `nerdgram-mcp` sets `transport: streamable-http`; without it OpenClaw used
+legacy SSE and NerdGram answered 400, so no NerdGram tools loaded.
+[Spec 201](specs/201-nerdgram-skill/spec.md) · [Release notes](docs/releases/1.27.1.md)
+
 ## [1.27.0] - 2026-11-29
 
 NerdGram1337 Mermaid diagram library as a remote MCP (`nerdgram-mcp`) with the
