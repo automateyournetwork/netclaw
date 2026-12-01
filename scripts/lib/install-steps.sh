@@ -607,7 +607,9 @@ GAIT_MCP_DIR="$MCP_DIR/gait_mcp"
 clone_or_pull "$GAIT_MCP_DIR" "https://github.com/automateyournetwork/gait_mcp.git"
 
 log_info "Installing GAIT dependencies..."
-bash "$NETCLAW_DIR/scripts/gait-venv-setup.sh" || return 1
+# Build in the active runtime home: the generated registration points GAIT_VENV at
+# <runtime-home>/gait-venv (issue #381). An explicit GAIT_VENV still wins.
+GAIT_VENV="${GAIT_VENV:-$RUNTIME_HOME/gait-venv}" bash "$NETCLAW_DIR/scripts/gait-venv-setup.sh" || return 1
 
 [ -f "$GAIT_MCP_DIR/gait_mcp.py" ] && \
     log_info "GAIT MCP ready: $GAIT_MCP_DIR/gait_mcp.py (runs via gait-stdio.py wrapper)" || \
