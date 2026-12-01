@@ -54,7 +54,15 @@ def launch(record):
     return shlex.join([record['python'],str(home/'.setup/source/scripts/setup-service.py'),'--home',str(home),'--role','federation'])
 
 
-def observe(record):
+def _installation(home):
+    return loads(guarded_read(home/'netclaw-hud/installation.json', 16384, private=True))['installationId']
+
+
+def _member_binding(row):
+    return {k: row[k] for k in ('member_id', 'installation_id', 'enrollment_generation')}
+
+
+def observe(record, *, check_enrollment=True):
     """No migrations, token reissue, key creation or state mutation on recovery."""
     member_id=binding(record);border=record['border'];claw=record['claw']
     home=Path(claw['runtimeHome']);base=Path(border['runtimeHome'])/'n2n'
@@ -77,6 +85,11 @@ def observe(record):
         if own['self_member_id']!=member_id or own['risk_name']!=border['id'] or own['role']!='member':return False
         if guarded_read(home/'n2n/keys/risk-ca-anchor.pem',16384,private=True)!=anchor:return False
         if member['profile']!=claw['capabilities']['profile'] or member['launch_cmd']!=launch(record) or bool(member['on_demand'])!=(claw['service']['mode']=='on-demand'):return False
+        if member.get('installation_id') is not None:
+            if member['installation_id'] != _installation(home): return False
+            if check_enrollment:
+                saved = loads(guarded_read(home/'n2n/keys/protected/enrollment.json', 16384, private=True))
+                if saved != _member_binding(member): return False
         scope={v['name'] for v in json.loads(member['scope']) if v.get('tier')=='specialty'}
         return scope==set(claw['capabilities']['skills'])
     except (OSError,sqlite3.Error,ValueError,KeyError):return False
@@ -102,8 +115,16 @@ def materialize(record):
         if not hub.is_border() or hub.get_risk()['risk_name']!=border['id']:raise Conflict('border_not_provisioned')
         existing=hub.get_member(member_id)
         if existing:
-            # The token may have been spent before an interrupted acknowledgement.
-            # Observe exact pins; never create a replacement identity/token.
+            if observe(record): return True
+            # Resume only a missing local receipt for this exact owned install,
+            # certificate, scope, anchor and already-spent enrollment.
+            home = Path(claw['runtimeHome'])
+            receipt = home/'n2n/keys/protected/enrollment.json'
+            if (existing.get('installation_id') != _installation(home) or receipt.exists()
+                    or receipt.is_symlink() or not observe(record, check_enrollment=False)):
+                return False
+            member_manager = manager(claw)
+            RiskManager(member_manager).store_protected_enrollment(_member_binding(existing))
             return observe(record)
         member_manager=manager(claw);member=RiskManager(member_manager)
         member.set_role('member',risk_name=border['id'],description=claw['displayName'],enabled_stacks='in2n',
@@ -112,9 +133,12 @@ def materialize(record):
         provisioned=hub.add_member(claw['id'],profile=claw['capabilities']['profile'],specialty=claw['capabilities']['skills'],
             ttl_seconds=300,launch_cmd=launch(record),on_demand=claw['service']['mode']=='on-demand')
         token=provisioned.pop('enrollment_token');provisioned.clear()
-        hub.consume_token(token,member_id,member.self_cert_pem(),runtime_kind='process',display_name=claw['displayName'],transport_binding='loopback')
-        token=None
         member.store_risk_anchor(hub.risk_ca_pem())
+        enrolled = hub.consume_token(token,member_id,member.self_cert_pem(),runtime_kind='process',
+            display_name=claw['displayName'],transport_binding='loopback',
+            installation_id=_installation(Path(claw['runtimeHome'])))
+        token=None
+        member.store_protected_enrollment(_member_binding(enrolled))
         return observe(record)
     finally:
         if member_manager:member_manager.close()

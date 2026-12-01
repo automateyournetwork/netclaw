@@ -1,0 +1,223 @@
+{
+  "accepted_workload": "subnet_calculator_v6, 2001:db8::/64",
+  "cold_detection_seconds_from_injection": 78.105,
+  "cold_first_observation_epoch": 1795980388.5095398,
+  "date": "2026-11-29",
+  "feature": "R14 / 201",
+  "fully_attached_observation_epoch": 1795980577.6930785,
+  "interrupted_admitted_steps": [
+    "model1",
+    "tool1"
+  ],
+  "originals": {
+    "05a62433-e263-41a3-a054-432a7a7ca33c": {
+      "ack": "746f91bc2fe8ee8a7688ce2b284886561b64f3adb3d9b430fdeb3d4175e601c2",
+      "attempt": "58725d55-60c5-44cb-829c-1b9fd02ff754",
+      "authority": "5c37d0d4-f88b-4172-9692-bdaab9bfd704",
+      "issuer": "device-key",
+      "member_guest": "onsite",
+      "member_id": "nc182-r09/mac-subnet-973468",
+      "outcome": "succeeded",
+      "receipt": "9680d984764207cda1f3ed2b34e494011cb428bcf5822164d0b894d68e27866a",
+      "subject": "0e2ee55f-cf0c-510e-ac31-7e9da7033b19",
+      "tool_calls": 1
+    },
+    "0843342c-1a33-441c-ab56-b51fc5a9214d": {
+      "ack": "9da3fd6d4230f9f1d6a11d126a2db245c47ff480803a385e2b495c0399ee487e",
+      "attempt": "4df1aef7-e32b-4242-9fce-eb14c5123d88",
+      "authority": "5c37d0d4-f88b-4172-9692-bdaab9bfd704",
+      "issuer": "open-lab",
+      "member_guest": "onsite",
+      "member_id": "nc182-r09/mac-subnet-f6794a",
+      "outcome": "succeeded",
+      "receipt": "708eb989d4b5bdcbfd2f1f37a2cd4159b3f70240d7c14132bdecbc6b243594de",
+      "subject": "33211ba4-31c0-5a3f-9026-04def68c5f8a",
+      "tool_calls": 1
+    },
+    "0accd8dc-40de-4084-812b-302ae15c1678": {
+      "ack": "afa7951c4215ec83f6391c2719e2aa009f1012badf7aa9c4508a5da7078315b7",
+      "attempt": "4b2091a0-b5d2-4a92-a0ac-29dbfe46c023",
+      "authority": "5c37d0d4-f88b-4172-9692-bdaab9bfd704",
+      "issuer": "open-lab",
+      "member_guest": "onsite",
+      "member_id": "nc182-r09/mac-subnet-973468",
+      "outcome": "succeeded",
+      "receipt": "10904f12ad59b63e87feb9f50690ee7b764e724a455cd6d860319abfa722205c",
+      "subject": "33211ba4-31c0-5a3f-9026-04def68c5f8a",
+      "tool_calls": 1
+    },
+    "0d835ed1-f800-4ccf-af03-53375072ce83": {
+      "ack": "c0ec2d546121c01178e958c1aa89f5b7fb467f4b80c845e796b33fad1a643fb7",
+      "attempt": "fcafc37d-85e3-4230-8f4f-5c042fd8fd9f",
+      "authority": "5c37d0d4-f88b-4172-9692-bdaab9bfd704",
+      "issuer": "open-lab",
+      "member_guest": "onsite",
+      "member_id": "nc182-r09/mac-subnet-f6794a",
+      "outcome": "failed",
+      "receipt": "434df9888347ba5ab09f9f2d4a2f922adb8a2136cf8b43f697b7d1deade0e3dc",
+      "subject": "33211ba4-31c0-5a3f-9026-04def68c5f8a",
+      "tool_calls": 1
+    },
+    "1b1c05a3-552e-4a4b-a412-40e194adf88f": {
+      "ack": "7cc6c6cbce6a3d25ac2913bedef1869dc04a35a792179e834405213c5d469022",
+      "attempt": "9a0dc23d-3476-4ca0-a53f-5449f7ee3cc5",
+      "authority": "5c37d0d4-f88b-4172-9692-bdaab9bfd704",
+      "issuer": "open-lab",
+      "member_guest": "b1",
+      "member_id": "nc182-r09/mac-subnet-81ac5b",
+      "outcome": "succeeded",
+      "receipt": "75a5d646d8a44195cb7fa0e609417e7a7a8f944aa5b5ed4253210aedf447bdeb",
+      "subject": "33211ba4-31c0-5a3f-9026-04def68c5f8a",
+      "tool_calls": 1
+    },
+    "3b3c1b8e-3d00-4e3a-aaea-45f59e622767": {
+      "ack": "115b7a1cb6dd150dc787409955af816edd677a4791254f1ad8e480fb40c24190",
+      "attempt": "4dc3b57f-9c5e-4c2c-a7ea-7b0dbc04609d",
+      "authority": "5c37d0d4-f88b-4172-9692-bdaab9bfd704",
+      "issuer": "open-lab",
+      "member_guest": "b1",
+      "member_id": "nc182-r09/mac-subnet-81ac5b",
+      "outcome": "succeeded",
+      "receipt": "25afb3c250655d6424a35ccb055d6a3db762bf841b8d920ecd1000368f2f06f9",
+      "subject": "33211ba4-31c0-5a3f-9026-04def68c5f8a",
+      "tool_calls": 1
+    },
+    "44231281-6fc2-49e5-a48e-f5e91b4ad140": {
+      "ack": "545215c5e95db46eba835feaf32ff4ba0655e9f778821230723c8f35258e2640",
+      "attempt": "bd6e5bfb-8e41-48cb-b622-3fbf21ba9eb4",
+      "authority": "5c37d0d4-f88b-4172-9692-bdaab9bfd704",
+      "issuer": "open-lab",
+      "member_guest": "onsite",
+      "member_id": "nc182-r09/mac-subnet-973468",
+      "outcome": "succeeded",
+      "receipt": "3a831276f02e1f3119894a51ca9001342af459dbc0a5e1b8c15280531c3e78a3",
+      "subject": "33211ba4-31c0-5a3f-9026-04def68c5f8a",
+      "tool_calls": 1
+    },
+    "44e500f3-1bcf-42e5-bd8b-d4da27e374e5": {
+      "ack": "30be1a98b177055fedc8d8709b607854f1fa431a1c6e1cbf7b57b098c3cf1acb",
+      "attempt": "3f7e2d50-fff1-4798-8ed9-acfc1124ade7",
+      "authority": "5c37d0d4-f88b-4172-9692-bdaab9bfd704",
+      "issuer": "open-lab",
+      "member_guest": "b1",
+      "member_id": "nc182-r09/mac-subnet-81ac5b",
+      "outcome": "succeeded",
+      "receipt": "d6fa3c796cf96420dbe652adfd73c8086c0514c110831477e239afc61fce57a1",
+      "subject": "33211ba4-31c0-5a3f-9026-04def68c5f8a",
+      "tool_calls": 1
+    },
+    "7013fe0b-f6b3-4746-bb4d-8a96874ea5b6": {
+      "ack": "f345043b3d0ab49178a375c7834bcf4da43930ecb57adcb05d32c16b9a009b17",
+      "attempt": "8ba1698a-3d8a-4c2b-96ba-6fac91455c77",
+      "authority": "626fdba1-0b9d-5404-9dcb-49cd077094b0",
+      "issuer": "local",
+      "member_guest": "onsite",
+      "member_id": "r14-onsite/reader",
+      "outcome": "succeeded",
+      "receipt": "9e6c756fe8a695d9e2e60483082a26095e1079ba652e025dd1206494e1c1b169",
+      "subject": "331ee819-f3b7-486e-908f-ebcc1bd84520",
+      "tool_calls": 1
+    },
+    "79f34c81-d300-4d84-9806-eec5ad6fbb8d": {
+      "ack": "9af22b52c5e70591c8038cc79c31e0082747e5798e7918a863264fe4a253a6dc",
+      "attempt": "62859e08-60b3-482c-80d3-e340927af080",
+      "authority": "5c37d0d4-f88b-4172-9692-bdaab9bfd704",
+      "issuer": "device-key",
+      "member_guest": "b1",
+      "member_id": "nc182-r09/mac-subnet-81ac5b",
+      "outcome": "succeeded",
+      "receipt": "3b615d7a2a9b54349b7ed58bfdd49d8df11834067cd980893efa5c5b4bcd63f4",
+      "subject": "0e2ee55f-cf0c-510e-ac31-7e9da7033b19",
+      "tool_calls": 1
+    },
+    "9bd30657-8fcf-4e99-a056-3b0501695307": {
+      "ack": "5ce4f816cb1911fbd5cdb7ead6488d2dc302391190cc8a95a1c8ec66cca95d76",
+      "attempt": "b01b00e6-7066-4baf-832b-ff9f16322599",
+      "authority": "189118f6-e434-5778-92cb-f6861e33f717",
+      "issuer": "local",
+      "member_guest": "b1",
+      "member_id": "r14-b1/reader",
+      "outcome": "succeeded",
+      "receipt": "6c5b671d3a08fc8d8adfa18ecd9dacf1e2af4b2dc39e6f944a4b8ace5c5173e0",
+      "subject": "78a203b6-a29c-4ce6-828e-675ba2b48951",
+      "tool_calls": 1
+    },
+    "a4169298-f06c-48c6-81e2-18386480884b": {
+      "ack": "48fb9f822ec1ad1694824548ca593c311dcbf7728bf59b31d23df1b01721daee",
+      "attempt": "bb82caf0-af65-4209-8b9c-1c20f437ca2b",
+      "authority": "189118f6-e434-5778-92cb-f6861e33f717",
+      "issuer": "local",
+      "member_guest": "b1",
+      "member_id": "r14-b1/reader",
+      "outcome": "succeeded",
+      "receipt": "5773f1c9b92552ef6e44e2dbda88bd54a44b304a10a8db32f59ac9c9feda2a4e",
+      "subject": "78a203b6-a29c-4ce6-828e-675ba2b48951",
+      "tool_calls": 1
+    },
+    "bba4f9ba-8598-4b4d-a9b4-99c3d8626b8e": {
+      "ack": "e70a9244ab56bf5a1a0719cdde1cfedb40b4d42a731e8736c806db9f6e740ab5",
+      "attempt": "5be2d1bc-81b8-4dd5-88ba-591c2655ad6e",
+      "authority": "626fdba1-0b9d-5404-9dcb-49cd077094b0",
+      "issuer": "local",
+      "member_guest": "onsite",
+      "member_id": "r14-onsite/reader",
+      "outcome": "succeeded",
+      "receipt": "c5c78d1d94d2dd0b5d205c9c0c9562b01f068896802e043657b59cb707ea3eb4",
+      "subject": "331ee819-f3b7-486e-908f-ebcc1bd84520",
+      "tool_calls": 1
+    },
+    "f283062d-61c5-4c1f-a9f6-fcec0745c98a": {
+      "ack": "c90553ad915724d1267b13cec5c9c98c9d995e2c13e7d5c736e0902f02b91c10",
+      "attempt": "0f2c435a-ba99-4200-9edd-8bcda153f8c5",
+      "authority": "5c37d0d4-f88b-4172-9692-bdaab9bfd704",
+      "issuer": "open-lab",
+      "member_guest": "b1",
+      "member_id": "nc182-r09/mac-subnet-81ac5b",
+      "outcome": "succeeded",
+      "receipt": "db0eacd844cd8ad0e5cd631b9504307f916d8a45b3b9222a2fee785a10a722ba",
+      "subject": "33211ba4-31c0-5a3f-9026-04def68c5f8a",
+      "tool_calls": 1
+    }
+  },
+  "private_export_sha256": {
+    "b1-export-final.tgz": "c16d2facdabc11807f9560f0e655f1e14a6ac486d4d7c25b3c550dcf20447d37",
+    "b1-final-authority.json": "f8fb2fa36bf14bd11db851111423d772562eed2484d05b8bddef81dc77e13212",
+    "b2-export-final.tgz": "ee8d846c2e19db9586e9317de9390744938639f28c9b1641c431f99831fde2f8",
+    "independent-signature-audit.json": "280abf1f89c281c9978b51de70f95c2cb8c79940e9f1523ee9566b29508e30a4",
+    "onsite-export-final.tgz": "0ab2102e0d0328ded8eea8b9bd8305f3397e60092946c96ed0e247e8c2a6ac69",
+    "onsite-final-authority.json": "a942321c6a07cb74b16dee8b86366c03544e680b3c8e5b065e60709d9161bb5a"
+  },
+  "reconnect_attempts_at_cold_and_return": [
+    145,
+    227
+  ],
+  "retirement": {
+    "absent_by_kind": {
+      "disks": 3,
+      "firewall-rules": 2,
+      "instances": 3,
+      "networks": 1,
+      "networks subnets": 1
+    },
+    "campaign_forwarders_and_proxy_absent": 12,
+    "campaign_login_key_revoked": true,
+    "cloud_verified_utc": "2026-11-29T20:11:19.023614+00:00",
+    "ephemeral_addresses_checked": 3,
+    "post_removal_matches": {
+      "addresses": 0,
+      "forwarding-rules": 0,
+      "instances": 0,
+      "routes": 0
+    },
+    "remaining_local_vms": 0
+  },
+  "return_first_observation_epoch": 1795980495.0090547,
+  "unacknowledged": [
+    {
+      "effects": 0,
+      "op": "276d6da9-da1d-46bf-8061-00cf1ed87e2a",
+      "state": "outcome_unknown"
+    }
+  ],
+  "withdrawal_window_new_cloud_tool_calls": 0
+}

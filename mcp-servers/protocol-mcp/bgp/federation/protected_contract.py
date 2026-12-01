@@ -117,7 +117,7 @@ def timestamp(value):
 
 def validate_principal(value):
     exact(value, 'issuer subject display_name roles')
-    require(value['issuer'] == 'local' and value['roles'] == ['owner'] or
+    require(value['issuer'] == 'local' and value['roles'] in (['owner'], ['operator']) or
             value['issuer'] == 'open-lab' and value['roles'] == ['lab-operator']
             and value['display_name'] == 'Unauthenticated lab operator' or
             value['issuer'] == 'device-key' and value['roles'] == ['device-operator']

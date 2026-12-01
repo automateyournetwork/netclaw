@@ -21,6 +21,11 @@ def main():
     data=loads(guarded_read(home/'.setup/services.json',65536,private=True))
     if data['home']!=str(home) or data['source']!=str(ROOT) or data['runId']!=owner['runId'] or data['owner']!=owner['installationId']:
         raise Conflict('service_owner_changed')
+    if args.role in ('hud', 'gateway'):
+        sys.path.insert(0, str(ROOT / 'mcp-servers/protocol-mcp'))
+        from bgp.federation.human_entry import installation_role
+        if installation_role(home, installation=data['installationId']) == 'member':
+            raise Conflict('member_has_no_human_entry')
     if args.role not in [s['role'] for s in data['services']]:raise Conflict('service_role_unowned')
     verify(home,ROOT,data.get('sourceIndex'))
     # Native management can deliberately edit the owned environment after

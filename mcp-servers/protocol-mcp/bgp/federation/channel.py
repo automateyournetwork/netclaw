@@ -119,6 +119,7 @@ class FederationChannel:
         self._reasm_active = False     # a fragmented message is mid-reassembly
         self._reasm_started = 0.0      # monotonic time the reassembly began
         self._closed = False
+        self.last_frame_monotonic = None
         self._read_task: Optional[asyncio.Task] = None
         self._hb_task: Optional[asyncio.Task] = None
         self.display_name: Optional[str] = None
@@ -211,6 +212,7 @@ class FederationChannel:
                         self.logger.warning("Oversized frame %d — closing", length)
                         break
                     chunk = await self._read_exactly(length) if length else b""
+                    self.last_frame_monotonic = time.monotonic()
                 except asyncio.TimeoutError:
                     self.logger.warning(
                         "Reassembly exceeded %.0fs budget — closing",

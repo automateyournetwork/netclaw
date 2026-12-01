@@ -37,8 +37,9 @@ integration gaps remain part of this feature.
 5. Non-browser clients: device authorization grant (RFC 8628) for CLI and VS Code;
    native-app PKCE (RFC 8252) for Mobile; Zoom app evaluated separately. [HUMAN
    for scope]
-6. Break-glass: a local owner path, disabled by default or network-restricted,
-   always audited. [HUMAN]
+6. Preserve the [R15a local emergency recovery path](R15a-local-login-recovery.md)
+   when SSO is configured. Verify custody, expiry, revocation, audit and reconnection
+   under the installation's SSO enforcement policy.
 
 ## Plan notes (provider facts the design must handle)
 
@@ -77,6 +78,6 @@ integration gaps remain part of this feature.
 | GitHub identity | Renaming the GitHub login does not create a new principal |
 | Sessions | Logout and revocation effective on all nine Borders within the stated bound |
 | Proxy | Works behind a reverse proxy; spoofed forwarded headers ignored |
-| Failure | IdP outage fails closed except the audited break-glass path |
+| Failure | With ordinary local login disabled by SSO policy, IdP downtime refuses new ordinary SSO logins. An enrolled custodian can use the local recovery path at a reachable Border and restore sign-in. The local audit survives the outage. |
 | VS Code integration | Explicit G12 impact/disposition and evidence: Supported SSO sign-in, callback, renewal/logout and expired/revoked identity behavior |
 | Mobile integration | Explicit G13 impact/disposition and evidence: Affected SSO handoff/deep-link, renewal/logout and revoked-session flows preserve identity; reasoned no-impact outcome if unaffected |

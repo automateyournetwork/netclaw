@@ -13,6 +13,11 @@ on:
       - 'scripts/*hermes-hud*'
       - 'scripts/runtime-selection.*'
       - 'scripts/hud-launch.mjs'
+      - 'scripts/workspace-*.mjs'
+      - 'scripts/workspace-audit.py'
+      - 'scripts/workspace-runtime/**'
+      - 'tests/fixtures/workspace-203/**'
+      - 'tests/test_workspace_runtime_203.py'
       - '.github/workflows/hud-ci.yml'
   push:
     branches: [main]
@@ -36,10 +41,21 @@ jobs:
           cache: npm
           cache-dependency-path: ui/netclaw-visual/package-lock.json
       - run: npm ci
+      - name: Install pinned private workspace test datastore
+        run: |
+          archive="$RUNNER_TEMP/rqlite-v10.8.1-linux-amd64.tar.gz"
+          curl --fail --show-error --silent --location --retry 2 \
+            https://github.com/rqlite/rqlite/releases/download/v10.8.1/rqlite-v10.8.1-linux-amd64.tar.gz -o "$archive"
+          echo "74071c12c41e7cbb83c844fcbcd2f1adde578bbb9549be0cf18c0a3616e8b4ea  $archive" | sha256sum --check --status
+          tar -xzf "$archive" -C "$RUNNER_TEMP" rqlite-v10.8.1-linux-amd64/rqlited
+          echo "NETCLAW_TEST_RQLITED=$RUNNER_TEMP/rqlite-v10.8.1-linux-amd64/rqlited" >> "$GITHUB_ENV"
       - run: npm test
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Verify private subject worker policy
+        working-directory: .
+        run: python -m unittest discover -s tests -p test_workspace_runtime_203.py
       - name: Canvas terminal contracts, Python mocks and bundle budget
         working-directory: .
         run: bash tests/canvas-terminal/run-tests.sh

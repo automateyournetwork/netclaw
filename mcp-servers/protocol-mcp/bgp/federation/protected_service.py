@@ -1,5 +1,6 @@
 """Opt-in owner-approved operations over trusted iN2N; no legacy fallback."""
 import asyncio
+import hmac
 import inspect
 import os
 from pathlib import Path
@@ -19,6 +20,41 @@ async def maybe_await(value):
     return await value if inspect.isawaitable(value) else value
 
 
+def account_request(owner, method, params):
+    """The private bridge accepts only the human account-management contract."""
+    if method == 'owner.features':
+        exact(params, '')
+        if isinstance(owner, OwnerAuthority):
+            with owner.locked() as db:
+                owner._meta(db)
+                return {'named': owner.local.enabled(db)}
+        return {'named': True}
+    if method == 'owner.workspace_placement':
+        exact(params, 'cookie placement')
+        return owner.local.workspace_placement(params['cookie'], params['placement'])
+    if method == 'owner.accounts':
+        exact(params, 'cookie')
+        return owner.local.list_accounts(params['cookie'])
+    exact(params, 'cookie csrf_token change')
+    state = owner.session(params['cookie'])
+    csrf = params['csrf_token']
+    require(isinstance(csrf, str) and csrf.isascii() and hmac.compare_digest(csrf, state['csrf_token']),
+            'csrf_refused', 403)
+    change = params['change']
+    require(isinstance(change, dict) and isinstance(change.get('action'), str), 'invalid_account_change')
+    action = change['action']
+    fields = {'add': 'name display password admin', 'update': 'name display admin', 'disable': 'name',
+              'enable': 'name', 'revoke': 'name', 'reset-password': 'name password',
+              'change-password': 'current_password password'}
+    require(action in fields, 'invalid_account_change')
+    extra = ' current_password' if action == 'update' and 'current_password' in change else ''
+    exact(change, 'action ' + fields[action] + extra)
+    if 'admin' in change:
+        require(type(change['admin']) is bool, 'invalid_account_change')
+    owner.local.administer(params['cookie'], **change)
+    return {'updated': True}
+
+
 class ProtectedOperations:
     def __init__(self, manager, *, role, identity, signer, trust_resolver,
                  catalog_provider, owner=None, executor=None, audit_writer=None,
@@ -36,6 +72,7 @@ class ProtectedOperations:
         self.approval_schema, self.result_schema, self.ack_schema = APPROVAL, RESULT, ACK
         self.failure_recovery_lock = asyncio.Lock()
         self.bridge = None
+        self.identity_forwarder = None
         from .protected_calculator import CombinedCoordinator
         self.combined = CombinedCoordinator(self)
 
@@ -211,6 +248,8 @@ class ProtectedOperations:
             draft = dict(row['review'], approval_id=str(uuid.uuid4()), operation_id=row['operation_id'],
                          nonce=secrets.token_urlsafe(32), issued_at_ms=self.now(), review_sha256=row['review_digest'])
             audit_row = dict(row, approval_id=draft['approval_id'], approval_digest=digest(self.approval_schema, draft))
+            if isinstance(self.owner, OwnerAuthority) and principal['issuer'] == 'local':
+                self.owner.bind_approval(params['auth_context'], audit_row['approval_digest'])
         audit_ref = self._audit('protected_approval' if draft else 'protected_denial', audit_row)
         with self._owner(params['auth_context']) as principal:
             row = self._owned(params['operation_id'], principal)
@@ -461,7 +500,11 @@ class ProtectedOperations:
         require(row['attempt_id'] in (None, params['attempt_id']), 'attempt_conflict', 409)
         require(row['approval']['payload']['issued_at_ms'] <= self.now() < row['review']['limits']['expires_at_ms'], 'approval_expired', 403)
         # Revocation and authorization compete in the same SQLite transaction.
-        authorization = self.store.authorize_effect(row['operation_id'], dict(params))
+        if isinstance(self.owner, OwnerAuthority) and row['review']['principal']['issuer'] == 'local':
+            with self.owner.effect_authority(row['approval_digest']):
+                authorization = self.store.authorize_effect(row['operation_id'], dict(params))
+        else:
+            authorization = self.store.authorize_effect(row['operation_id'], dict(params))
         return dict(authorization, authorized=True)
 
     def _execution_attempt(self, row):
@@ -572,8 +615,15 @@ class ProtectedOperations:
 
     async def start(self):
         self.store.recover()
+        if isinstance(self.owner, OwnerAuthority) and (self.owner.directory/'identity-notifications.json').is_file() and self.identity_forwarder is None:
+            from .local_audit_delivery import forward_pending
+            self.identity_forwarder = asyncio.create_task(forward_pending(self.owner))
 
     async def close(self):
+        if self.identity_forwarder:
+            self.identity_forwarder.cancel()
+            await asyncio.gather(self.identity_forwarder,return_exceptions=True)
+            self.identity_forwarder = None
         if self.bridge: await self.bridge.close()
         # Cancellation does not release any spent execution/effect claim.
         for worker in list(self.workers): worker.cancel()
@@ -628,7 +678,11 @@ class OperatorBridge:
             method, params = body['method'], body['params']
             require(isinstance(params, dict))
             require(not self.service.open_lab or not method.startswith('owner.'), 'method_refused', 404)
-            if method == 'cluster.info':
+            if method == 'cluster.discovery':
+                exact(params, '')
+                require(hasattr(self.service, 'cluster_discovery'), 'cluster_unavailable', 404)
+                result = await self.service.cluster_discovery()
+            elif method == 'cluster.info':
                 require(hasattr(self.service, 'cluster_info'), 'cluster_unavailable', 404)
                 result = await self.service.cluster_info(params)
             elif method in ('mobile.enrollment.info', 'mobile.enrollment.issue', 'mobile.enrollment.status'):
@@ -638,12 +692,21 @@ class OperatorBridge:
                     args = {key: value for key, value in params.items() if key != 'auth_context'}
                     issuer = self.service.mobile_enrollment
                     result = await maybe_await(getattr(issuer, method.rsplit('.', 1)[1])(args))
+            elif method in ('owner.features', 'owner.accounts', 'owner.manage', 'owner.workspace_placement'):
+                result = await asyncio.to_thread(account_request, self.service.owner, method, params)
             elif method == 'owner.login':
-                exact(params, 'ticket'); result = self.service.owner.login(params['ticket'])
+                if 'ticket' in params:
+                    exact(params, 'ticket')
+                    require(isinstance(self.service.owner, OwnerAuthority), 'ticket_disabled', 403)
+                    result = self.service.owner.login(params['ticket'])
+                else:
+                    exact(params, 'username password')
+                    result = await asyncio.to_thread(self.service.owner.local.authenticate, params['username'], params['password'])
             elif method == 'owner.session':
-                exact(params, 'cookie'); result = self.service.owner.session(params['cookie'])
+                exact(params, 'cookie'); result = await asyncio.to_thread(self.service.owner.session, params['cookie'])
             elif method == 'owner.logout':
-                exact(params, 'cookie csrf_token'); result = self.service.owner.logout(params['cookie'], params['csrf_token'])
+                exact(params, 'cookie csrf_token')
+                result = await asyncio.to_thread(self.service.owner.logout, params['cookie'], params['csrf_token'])
             else:
                 require(method in ('catalog', 'prepare', 'decision', 'status', 'reconcile', 'revoke', 'combined_prepare', 'combined_status', 'combined_cancel'), 'method_refused', 403)
                 result = await getattr(self.service, method)(params)
@@ -675,7 +738,9 @@ def validate_profile(config, *, role=None, identity=None):
     else:
         exact(config, ('schemaVersion role identity' + (' access' if 'access' in config else '')) if selected_role == 'border'
               else 'schemaVersion role identity catalog runtime border')
-    if 'access' in config:
+    if ha and selected_role == 'border' and config.get('access') == {'mode': 'named-local'}:
+        pass  # The HA factory also requires the matching signed group policy.
+    elif 'access' in config:
         validate_access(config['access'])
     require(type(config['schemaVersion']) is int and config['schemaVersion'] in (1, 2), 'protected_profile_invalid')
     validate_binding(config['identity'], selected_role)
@@ -781,8 +846,13 @@ def from_service(service):
                 continue
         return entries
 
+    def check_owner_role():
+        from .human_entry import installation_role
+        installation_role(runtime.home, installation=runtime.installation, require_owner=True)
+        current_profile()
+
     owner = (OpenLabAccess(runtime.installation) if 'access' in config else
-             OwnerAuthority(runtime.state, runtime.installation)) if role == 'border' else None
+             OwnerAuthority(runtime.state, runtime.installation, check_role=check_owner_role)) if role == 'border' else None
     executor = None
     if role == 'member':
         from .protected_runtime import build_executor

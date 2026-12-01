@@ -67,7 +67,7 @@ export async function verifyClusterDescriptor(value, { pin, acceptedAnchor, orig
  const anchor=certificate(value.anchor_certificate,now);check(await digest(anchor)===value.anchor_key_id,'manifest_anchor_mismatch');
  const key=await globalThis.crypto.subtle.importKey('spki',anchor,{name:'ECDSA',namedCurve:'P-256'},false,['verify']);
  check(await globalThis.crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,rawSignature(e.signature.value),bytes('netclaw.ncfed.ha/manifest/v1\0'+clusterCanonical({schema:e.schema,manifest:e.manifest}))),'invalid_manifest_signature');
- const m=e.manifest;check(exact(m,'schema_version cluster_id generation organization revision nodes limits')&&m.schema_version===1&&m.cluster_id===value.cluster_id&&m.generation===value.generation&&identifier(m.organization)&&m.revision===value.manifest_revision&&Array.isArray(m.nodes)&&m.nodes.length>=1&&m.nodes.length<=3);
+ const m=e.manifest;check((exact(m,'schema_version cluster_id generation organization revision nodes limits') || exact(m,'schema_version cluster_id generation organization revision nodes limits identity_policy') && m.identity_policy === 'named-local-v1')&&m.schema_version===1&&m.cluster_id===value.cluster_id&&m.generation===value.generation&&identifier(m.organization)&&m.revision===value.manifest_revision&&Array.isArray(m.nodes)&&m.nodes.length>=1&&m.nodes.length<=3);
  const seen={node_id:new Set(),installation_id:new Set(),key_id:new Set()};
  for(const node of m.nodes){check(exact(node,'node_id installation_id identity key_id certificate role endpoints')&&uuid(node.node_id)&&uuid(node.installation_id)&&node.installation_id!==m.cluster_id&&identifier(node.identity)&&hash(node.key_id)&&node.role==='border');for(const field of Object.keys(seen)){check(!seen[field].has(node[field]),'duplicate_node_identity');seen[field].add(node[field]);}check(await digest(certificate(node.certificate,now))===node.key_id,'node_key_mismatch');check(exact(node.endpoints,'cluster in2n https wss'));address(node.endpoints.cluster);address(node.endpoints.in2n);endpoint(node.endpoints.https,'https');endpoint(node.endpoints.wss,'wss');}
  const l=m.limits;check(exact(l,'leader_lease_s renewal_s admission_ms clock_uncertainty_ms max_operations max_members')&&integer(l.leader_lease_s,6,60)&&integer(l.renewal_s,1,Math.floor(l.leader_lease_s/3))&&integer(l.admission_ms,100,10000)&&integer(l.clock_uncertainty_ms,0,1000)&&integer(l.max_operations,1,1024)&&integer(l.max_members,1,32));
@@ -136,9 +136,12 @@ export async function clusterLabPrincipal(clusterId) {
  return {issuer:'open-lab',subject,display_name:'Unauthenticated lab operator',roles:['lab-operator']};
 }
 export async function verifyClusterRuntime(runtime, options) {
- check(runtime?.role==='border'&&runtime.kind==='openclaw'&&runtime.access?.mode==='open-lab'&&runtime.capabilities?.protectedOperations===true&&runtime.capabilities?.protectedProduction===true,'invalid_cluster_runtime');
+ check(runtime?.role==='border'&&runtime.kind==='openclaw'&&runtime.capabilities?.protectedProduction===true,'invalid_cluster_runtime');
  const result=await verifyClusterDescriptor(runtime.cluster,{...options,installationId:runtime.installationId});
- check(clusterCanonical(runtime.access.principal)===clusterCanonical(await clusterLabPrincipal(result.descriptor.cluster_id)),'cluster_principal_changed');return result;
+ const named = result.descriptor.manifest.manifest.identity_policy === 'named-local-v1';
+ if (named) check(exact(runtime.access,'mode') && runtime.access.mode === 'named-local' && runtime.capabilities.protectedOperations === false, 'cluster_access_changed');
+ else check(runtime.access?.mode === 'open-lab' && runtime.capabilities.protectedOperations === true && clusterCanonical(runtime.access.principal) === clusterCanonical(await clusterLabPrincipal(result.descriptor.cluster_id)), 'cluster_principal_changed');
+ return result;
 }
 // Spec 182 region display. Display-only: never selects, trusts or pins an endpoint (contracts/region-display.md).
 const REGION_LABELS = {nne1:'Montreal',ew1:'Belgium',ase1:'Singapore'};

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "sourceSha256": "cfbe383e208aa25f39f52ad32719b490c9f60ae2cc6e55a40a7375599847eec2",
+  "sourceSha256": "c13e631fa40d6cedaff0fccb027714fb152a7e7d179569cad2071fc7bd618967",
   "components": [
     {
       "id": "hermes-hud",

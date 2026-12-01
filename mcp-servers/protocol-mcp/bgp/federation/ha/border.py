@@ -31,6 +31,9 @@ class ClusterBorderOperations:
         self.results = private_directory(self.state / 'ha-results')
         self.observations = private_directory(self.state / 'ha-observations')
         self.principal = lab_principal(self.manifest.cluster_id)
+        self.open_lab = self.manifest.value.get('identity_policy') != 'named-local-v1'
+        self.owner = None
+        self.identity_forwarder = None
         self.bridge, self.mobile_enrollment = None, None
         self.federation = None   # spec 198: PeerFederation, set by ha/factory.py only when a peer file is configured
         node.dispatch = self._local
@@ -40,6 +43,11 @@ class ClusterBorderOperations:
         if self.current: self.current()
         if isinstance(context, VerifiedClusterDevice):
             yield context.principal()
+            return
+        if not self.open_lab:
+            check(self.owner is not None, 'identity_unavailable', 503)
+            with self.owner.authorize(context) as principal:
+                yield principal
             return
         c.exact(context, 'access_mode installation_id cluster_id generation')
         check(context['access_mode'] == 'open-lab' and
@@ -60,9 +68,17 @@ class ClusterBorderOperations:
         return reference
 
     async def _route(self, action, params):
+        self._check_work_context(params)
         if self.federation is None:
             return await self._route_core(action, params)
         return await self.federation.route(self, action, params)
+
+    def _check_work_context(self, params):
+        if not self.open_lab:
+            # No human operation may enter federation before R17 delegation.
+            context = params.get('auth_context') if isinstance(params, dict) else None
+            check(isinstance(context, VerifiedClusterDevice) or isinstance(context, dict)
+                  and context.get('access_mode') == 'cluster-device-proof', 'human_execution_unavailable', 403)
 
     async def _route_core(self, action, params):
         check(isinstance(params, dict) and 'auth_context' in params, 'cluster_context_refused', 403)
@@ -114,6 +130,7 @@ class ClusterBorderOperations:
             'observed_at_ms': cached['observed_at_ms'], 'reason': reason})
 
     async def _authenticate(self, action, params, ingress_node_id):
+        self._check_work_context(params)
         context = params.get('auth_context')
         if isinstance(context, dict) and context.get('access_mode') == 'cluster-device-proof':
             c.exact(context, 'access_mode proof params')
@@ -304,6 +321,10 @@ class ClusterBorderOperations:
                 response = await self._send(member, 'execution/ack', {'ack': row['ack']})
                 check(response.get('state') == 'acknowledged' and response.get('operation_id') == row['operation_id'], 'ack_delivery_unknown')
                 row = await asyncio.to_thread(self.ledger.acknowledge_delivery, row['operation_id'], row['result_ref']['digest'])
+            elif status.get('state') == 'outcome_unknown':
+                check(status.get('attempt_id') == row['attempt_id'], 'invalid_status_response')
+                row = await asyncio.to_thread(self.ledger.mark_unknown, row['operation_id'],
+                                              reason='member_outcome_unknown')
         except HAError as exc:
             if exc.code not in ('member_transport_unavailable', 'operation_not_found', 'ack_delivery_unknown'): raise
         except (ConnectionError, asyncio.TimeoutError):
@@ -317,7 +338,15 @@ class ClusterBorderOperations:
     async def start(self):
         await self.node.start()
         if self.bridge: await self.bridge.start()
+        sink = self.state / 'group-identity-notifications.json'
+        if self.owner is not None:
+            from .identity_delivery import forward_pending
+            self.identity_forwarder = asyncio.create_task(forward_pending(self.owner, sink))
 
     async def close(self):
+        if self.identity_forwarder is not None:
+            self.identity_forwarder.cancel()
+            await asyncio.gather(self.identity_forwarder, return_exceptions=True)
+            self.identity_forwarder = None
         if self.bridge: await self.bridge.close()
         await self.node.close()

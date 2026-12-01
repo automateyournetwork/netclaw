@@ -46,6 +46,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import yaml from 'js-yaml';
+import { requireHumanEntry } from '../../scripts/lib/human-entry.mjs';
 import { execFile } from 'child_process';
 import { fileURLToPath } from 'url';
 import { hudPorts, createLocalAccess, localAccessMiddleware } from './src/security/local-access.js';
@@ -82,9 +83,12 @@ import {
 } from './terminal-enrichment.js';
 
 const workspaceBinding = process.env.NETCLAW_OPEN_LAB_WORKSPACE_CONFIG ? resolveRemoteHudBackend(process.env.NETCLAW_OPEN_LAB_WORKSPACE_CONFIG) : null;
-const installation = workspaceBinding?.installation || Object.freeze(resolveRuntime({ initialize: true }));
+const selected = workspaceBinding?.installation || resolveRuntime();
+requireHumanEntry(selected.home);
+const installation = selected.installationId ? Object.freeze(selected) : Object.freeze(resolveRuntime({initialize:true}));
 const openLabWorkspace = workspaceBinding?.workspace || null;
 const conversationHome = openLabWorkspace?.conversationHome || installation.home;
+if (openLabWorkspace) requireHumanEntry(conversationHome);
 if (openLabWorkspace && installation.configPath !== openLabWorkspace.conversationConfig) throw Error('conversation_config_mismatch');
 // Bind subprocess defaults before any selected-runtime helper executes.
 process.env.NETCLAW_RUNTIME=installation.kind;
@@ -164,7 +168,7 @@ app.get('/api/runtime', async (_req, res) => {
     installationId: installation.installationId, role,
     label: role === 'border' ? 'Protected Border' : role === 'member' ? 'Protected Member' : 'Protected NetClaw',
     readiness: { ready: protectedOperations.enabled, executionVerified: false },
-    capabilities: { protectedProfile: true, protectedOperations: protectedOperations.enabled,
+    capabilities: { ...(role === 'border' && protectedOperations.enabled ? await protectedOperations.identityCapabilities() : {}), protectedProfile: true, protectedOperations: protectedOperations.enabled,
       convergence: false, attachments: false, modelSelection: false, effort: false,
       federation: true, hostedAvatar: false, writes: false } });
   }

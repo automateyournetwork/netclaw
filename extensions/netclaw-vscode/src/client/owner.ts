@@ -22,7 +22,7 @@ export function ownerOrigin(value: string): string {
 }
 /** The URL input may include the ordinary root slash; stored origins stay exact. */
 export function cloudInputOrigin(value: string): string { return ownerOrigin(value.endsWith("/") ? value.slice(0, -1) : value); }
-export type OwnerSession = { authenticated: true; installation_id: string; principal: Json; expires_ms: number };
+export type OwnerSession = { reference_subject?: string; authenticated: true; installation_id: string; principal: Json; expires_ms: number };
 export type LabAccess = { mode: "open-lab"; principal: Json };
 export function labAccess(value: unknown): LabAccess {
   const a = value as Json, p = a?.principal;
@@ -32,8 +32,26 @@ export function labAccess(value: unknown): LabAccess {
     throw Error("The Border did not advertise valid open-lab access.");
   return { mode: "open-lab", principal: p };
 }
+export function namedGroup(r: Json): boolean {
+  return r.access?.mode === "named-local" && Object.keys(r.access).length === 1 && r.cluster?.manifest?.manifest?.identity_policy === "named-local-v1";
+}
+export function identityAdministration(r?: Json): boolean {
+  const capability = r?.capabilities?.identityAdministration;
+  return !!r && (namedGroup(r) || !r.cluster && r.access === undefined) && r.kind === "openclaw" && r.role === "border" &&
+    r.capabilities?.protectedProfile === true && r.capabilities?.protectedProduction === true &&
+    object(capability) && Object.keys(capability).length === 1 && capability.schema === 1;
+}
+export const cloudAccessMode = (r: Json) => identityAdministration(r) || namedGroup(r) ? "named-local" : r.access?.mode;
+export type AccountSummary = {name:string;subject:string;display_name:string;admin:boolean;disabled:boolean};
+export type AccountChange =
+  | {action:"add";name:string;display:string;admin:boolean;password:string}
+  | {action:"update";name:string;display:string;admin:boolean;current_password?:string}
+  | {action:"enable"|"disable"|"revoke";name:string}
+  | {action:"reset-password";name:string;password:string}
+  | {action:"change-password";current_password:string;password:string};
 export function cloudExecutionMode(r: Json): "ordinary" | "protected" {
   const keys = ["protectedProfile", "protectedOperations", "protectedProduction"], capabilities = r.capabilities || {}, external = capabilities.externalFederation;
+  if (external === undefined && namedGroup(r) && capabilities.protectedProfile === true && capabilities.protectedOperations === false && capabilities.protectedProduction === true) return "protected";
   if (external === undefined && keys.every(k => capabilities[k] === true)) return "protected";
   if (object(external) && Object.keys(external).sort().join(",") === "execution,peerChat,schema" && external.schema === 1 && external.execution === "ordinary" && external.peerChat === true && keys.every(k => !Object.hasOwn(capabilities, k)) && capabilities.remoteHud?.schema === 1) return "ordinary";
   throw Error("The expected cloud Border execution mode is unavailable or inconsistent.");
@@ -54,11 +72,11 @@ export async function discoverCloudBorder(origin: string, clusterPin?: Json): Pr
     while (true) { const { done, value } = await reader.read(); if (done) break; bytes += value.length; if (bytes > 4 * 1024 * 1024) { await reader.cancel(); throw Error(); } chunks.push(value); }
     const r = JSON.parse(Buffer.concat(chunks).toString("utf8"));
     if (!object(r) || !installationIdentifier(r.installationId)) throw Error();
-    cloudRuntime(r, r.installationId); labAccess(r.access);
+    cloudRuntime(r, r.installationId); if (cloudAccessMode(r) !== "named-local") labAccess(r.access);
     if (r.cluster) await verifyClusterRuntime(r, { origin: base, ...(clusterPin ? {pin:clusterPin} : {acceptedAnchor:r.cluster.anchor_key_id}) });
     else if (clusterPin) throw Error("Cluster discovery missing");
     return r as Runtime;
-  } catch { throw new OwnerError("This HTTPS address did not advertise an available open-lab cloud Border. Check the address and server mode."); }
+  } catch { throw new OwnerError("This HTTPS address did not advertise an verified cloud Border. Check the address and server mode."); }
   finally { clearTimeout(timer); }
 }
 export class OwnerError extends Error {
@@ -71,7 +89,7 @@ export class OwnerClient {
   readonly cookieName: string;
   runtime?: Runtime;
   cluster?: ClusterBinding;
-  get referenceKey() { return this.cluster && this.principal ? clusterReferencesKey(this.cluster.descriptor, this.principal) : ownerReferencesKey(this.base, this.expectedId); }
+  get referenceKey() { return this.cluster && this.principal ? clusterReferencesKey(this.cluster.descriptor, this.principal) : ownerReferencesKey(this.base, this.expectedId + (this.sessionState?.reference_subject ? "|local|" + this.sessionState.reference_subject : "")); }
   reviewMatches(review: Json) { return this.cluster ? clusterReviewMatches(this.cluster.descriptor, review, this.principal) && (review.cluster?.cluster_id !== this.cluster.descriptor.cluster_id || this.reviewPrincipalMatches(review.principal)) : review?.border?.installation_id === this.expectedId; }
   operationPrincipalMatches(op: Json) { return op?.remote ? Boolean(this.cluster) && this.reviewMatches(op.review) : this.reviewPrincipalMatches(op.review?.principal); }
   canDecide(operation: Json) { return clusterCanDecide(this.cluster?.descriptor, operation); }
@@ -84,10 +102,11 @@ export class OwnerClient {
   private cookie = "";
   private csrf = "";
   private closed = false;
+  readonly workspaceDrafts = new Map<string,{ command: Json; current:()=>void }>();
   private pending = new Set<AbortController>();
   private current() { if (this.closed) throw new OwnerError("Cloud connection closed. Recover the same operation after reconnecting."); }
   assertOpen() { this.current(); }
-  constructor(origin: string, readonly expectedId: string, private saveCookie: (value: string) => Promise<void> = async () => {}, private sessionLost: () => void = () => {}, private requiredAccess?: "open-lab", cluster?: ClusterBinding, private saveCluster: (value: ClusterBinding) => Promise<void> = async () => {}) {
+  constructor(origin: string, readonly expectedId: string, private saveCookie: (value: string) => Promise<void> = async () => {}, private sessionLost: () => void = () => {}, private requiredAccess?: "open-lab" | "named-local", cluster?: ClusterBinding, private saveCluster: (value: ClusterBinding) => Promise<void> = async () => {}) {
     this.cluster = cluster;
     this.base = ownerOrigin(origin);
     if (!installationIdentifier(expectedId)) throw Error("Supply the expected Border installation UUID from its operator.");
@@ -102,7 +121,7 @@ export class OwnerClient {
   }
   private async forget() {
     const hadSession = Boolean(this.cookie || this.sessionState);
-    this.cookie = ""; this.csrf = ""; this.sessionState = undefined;
+    this.workspaceDrafts.clear(); this.cookie = ""; this.csrf = ""; this.sessionState = undefined;
     this.sessionLost(); if (hadSession) await this.saveCookie("");
   }
   async connect(): Promise<Runtime> {
@@ -116,7 +135,10 @@ export class OwnerClient {
         await this.saveCluster(binding); this.current(); this.cluster = binding;
       }
       if (this.runtime && cloudExecutionMode(this.runtime) !== cloudExecutionMode(r)) throw Error("The cloud Border execution mode changed. Review a new connection.");
-      if (r.access !== undefined) {
+      if (this.requiredAccess && cloudAccessMode(r) !== this.requiredAccess || this.runtime && cloudAccessMode(this.runtime) !== cloudAccessMode(r)) throw Error(this.openLab || this.requiredAccess === "open-lab" ? "The Border’s open-lab access changed." : "The Border access mode changed.");
+      if (cloudAccessMode(r) === "named-local") {
+        this.access = undefined;
+      } else if (r.access !== undefined) {
         this.access = labAccess(r.access);
         this.cookie = ""; this.csrf = ""; this.sessionState = undefined;
       } else if (this.openLab || this.requiredAccess === "open-lab") throw Error("The Border's open-lab access changed. Reconnect only after checking its server mode.");
@@ -131,10 +153,11 @@ export class OwnerClient {
       !Number.isSafeInteger(value.expires_ms) || value.expires_ms <= Date.now() || !object(p) || p.issuer !== "local" ||
       Object.keys(p).sort().join(",") !== "display_name,issuer,roles,subject" ||
       !ownerIdentifier(p.subject) || typeof p.display_name !== "string" || p.display_name.length > 200 ||
-      !Array.isArray(p.roles) || p.roles.length !== 1 || p.roles[0] !== "owner")
+      !Array.isArray(p.roles) || p.roles.length !== 1 || !["owner", "operator"].includes(p.roles[0]))
       throw Error("The Border did not return a valid unexpired owner session.");
+    if ("reference_subject" in value && value.reference_subject !== p.subject) throw Error("The Border returned an invalid history identity.");
     this.csrf = value.csrf_token;
-    this.sessionState = { authenticated: true, installation_id: this.expectedId, principal: p, expires_ms: value.expires_ms };
+    this.sessionState = { ...(value.reference_subject ? {reference_subject:p.subject} : {}), authenticated: true, installation_id: this.expectedId, principal: p, expires_ms: value.expires_ms };
     return this.sessionState;
   }
   async inspectSession(): Promise<OwnerSession> {
@@ -144,13 +167,14 @@ export class OwnerClient {
     try { return this.acceptSession(await this.request("/api/hud/owner/session")); }
     catch (error) { await this.forget(); throw error; }
   }
-  async login(ticket: string): Promise<OwnerSession> {
-    if (!token(ticket)) throw Error("Enter the one-use owner ticket supplied by the Border operator.");
+  async login(ticket: string, username?: string): Promise<OwnerSession> {
+    if (username === undefined && !token(ticket)) throw Error("Enter the one-use owner ticket supplied by the Border operator.");
     await this.connect();
     this.current();
     if (this.openLab) throw Error("This lab Border does not use sign-in.");
     try {
-      const value = await this.request("/api/hud/owner/session", "POST", { ticket }, true);
+      if (this.runtime && cloudAccessMode(this.runtime) === "named-local" && !username) throw Error("Sign in with a named group account.");
+      const value = await this.request("/api/hud/owner/session", "POST", username === undefined ? { ticket } : { username, password: ticket }, true);
       if (!this.cookie) throw Error("No owner session was established.");
       return this.acceptSession(value);
     } catch (error) { await this.forget(); throw error; }
@@ -158,6 +182,46 @@ export class OwnerClient {
   async logout() {
     try { await this.inspectSession(); await this.request("/api/hud/owner/session", "DELETE", {}); }
     finally { await this.forget(); }
+  }
+  get accountAccess() { return identityAdministration(this.runtime) && !!this.sessionState && !this.openLab; }
+  get workspaceAccess() { return this.accountAccess && this.runtime?.capabilities?.privateWorkspace?.schema === 1; }
+  workspaceSession() {
+    const cookie = this.cookie, subject = this.principal?.subject;
+    if (!this.workspaceAccess || !cookie || !subject) throw new OwnerError("Sign in to a Border with a private workspace.");
+    return {
+      subject,
+      current: () => {
+        this.current();
+        if (!this.workspaceAccess || this.cookie !== cookie || this.principal?.subject !== subject) throw new OwnerError("Workspace session changed.");
+      }
+    };
+  }
+  async workspace(scope: ReturnType<OwnerClient["workspaceSession"]>, command?: Json): Promise<Json> {
+    scope.current();
+    const result = await this.request("/api/hud/workspace", command ? "POST" : "GET", command);
+    scope.current();
+    return result;
+  }
+  private async requireAccount(subject: string, admin: boolean) {
+    if (!this.accountAccess) throw Error("Sign in to a named Border account.");
+    const state = await this.inspectSession();
+    if (!this.accountAccess || state.principal.subject !== subject || admin && state.principal.roles[0] !== "owner") throw Error("The current account cannot perform this action.");
+  }
+  async listAccounts(subject: string): Promise<AccountSummary[]> {
+    await this.requireAccount(subject,true);
+    const data = await this.request("/api/hud/owner/accounts");
+    const accounts = data.accounts;
+    if (!Array.isArray(accounts) || accounts.length > 256 || accounts.some(a => !object(a) || Object.keys(a).sort().join(",") !== "admin,disabled,display_name,name,subject" ||
+      typeof a.name !== "string" || !/^[a-z][a-z0-9._-]{0,63}$/.test(a.name) || !ownerIdentifier(a.subject) ||
+      typeof a.display_name !== "string" || a.display_name.length > 200 || typeof a.admin !== "boolean" || typeof a.disabled !== "boolean"))
+      throw new OwnerError("The Border returned an invalid account list.");
+    return accounts;
+  }
+  async changeAccount(subject: string, change: AccountChange, targetSubject?: string) {
+    await this.requireAccount(subject, change.action !== "change-password");
+    const data = await this.request("/api/hud/owner/accounts","POST",change);
+    if (data.updated !== true) throw new OwnerError("The account change was not confirmed. Inspect the account before retrying.");
+    if (change.action === "change-password" || targetSubject === subject && change.action !== "enable") await this.forget();
   }
   async inspectAccess() { if (this.openLab || this.requiredAccess === "open-lab") await this.connect(); else { await this.connect(); if (!this.openLab) await this.inspectSession(); } }
   async catalog(): Promise<Json> { await this.inspectAccess(); return this.request("/api/hud/operations/catalog"); }
@@ -185,14 +249,18 @@ export class OwnerClient {
   }
   private async request(route: string, method = "GET", body?: Json, bootstrap = false): Promise<Json> {
     this.current();
+    const startCookie = this.cookie;
+    const workspace = route === "/api/hud/workspace" && this.workspaceAccess;
+    if (this.runtime && namedGroup(this.runtime) && !workspace && !["/api/runtime", "/api/hud/owner/session", "/api/hud/owner/accounts"].includes(route)) throw new OwnerError("This group connection supports account access only.");
     if (this.cluster && route.includes("/operations/combined")) throw new OwnerError("Combined operations are unavailable for this HA cluster.");
-    if (this.cluster && method !== "GET" && !route.endsWith("/reconcile") && !clusterCanAdmit(this.cluster.descriptor)) throw new OwnerError("Quorum or execution authority is unavailable. Recover the same operation; nothing was sent.");
+    if (this.cluster && !workspace && !route.startsWith("/api/hud/owner/") && method !== "GET" && !route.endsWith("/reconcile") && !clusterCanAdmit(this.cluster.descriptor)) throw new OwnerError("Quorum or execution authority is unavailable. Recover the same operation; nothing was sent.");
     const controller = new AbortController(); this.pending.add(controller);
     const timer = setTimeout(() => controller.abort(), 35000);
     try {
       const headers: Record<string, string> = { Accept: "application/json", "X-NetClaw-Installation": this.expectedId };
       if (this.cluster) { headers["X-NetClaw-Cluster-ID"] = this.cluster.pin.cluster_id; headers["X-NetClaw-Cluster-Generation"] = this.cluster.pin.generation; }
       if (!this.openLab && this.cookie && route !== "/api/runtime") headers.Cookie = this.cookie;
+      if (workspace) headers["X-NetClaw-CSRF"] = this.csrf;
       if (method !== "GET") {
         headers.Origin = this.base; headers["Content-Type"] = "application/json";
         if (bootstrap) headers["X-NetClaw-Owner-Bootstrap"] = "1";
@@ -213,10 +281,17 @@ export class OwnerClient {
       }
       const data = JSON.parse(Buffer.concat(chunks).toString("utf8"));
       this.current();
+      if (workspace && startCookie !== this.cookie) throw new OwnerError("Workspace session changed.");
       if (!object(data)) throw Error("Invalid response");
       if (!response.ok) {
         if (response.status === 401 || response.status === 409 && data.code === "installation_changed") await this.forget();
-        const notSubmitted = ["/api/hud/operations", "/api/hud/operations/combined"].includes(route) && method === "POST" && data.admission === "not_submitted";
+        if (route === "/api/hud/owner/accounts") {
+          const reasons: Record<string,string> = {last_administrator:"Keep at least one enabled administrator.",credential_self_service_required:"This administrator credential or role can only be changed by its holder.",account_already_exists:"That username already exists.",current_password_required:"Enter your current password.",administrator_required:"An administrator session is required.",invalid_credential:"The Border refused the supplied credential.",account_not_found:"The selected account could not be found."};
+          const reason = Object.hasOwn(reasons,data.code) ? reasons[data.code] : undefined;
+          if (reason) throw new OwnerError(reason,response.status);
+        }
+        const notSubmitted = (workspace || ["/api/hud/operations", "/api/hud/operations/combined"].includes(route)) && method === "POST" && data.admission === "not_submitted";
+        if (workspace && data.code === "workspace_revision_changed") throw new OwnerError("This item has changed. Reopen it before editing again.", response.status, notSubmitted);
         throw new OwnerError(clusterError(data.code) || (response.status === 401 ? (this.openLab ? "The lab Border refused this request. Check its server mode and recover the same operation." : "Owner session expired or was revoked. Sign in again to recover existing work.") :
           response.status === 409 && data.code === "installation_changed" ? "Border identity changed. Disconnect and review the destination." :
           notSubmitted ? "The review was rejected before submission. Nothing executed." :
@@ -243,7 +318,7 @@ export class OwnerClient {
       throw new OwnerError("The Border response was not confirmed. Check its HTTPS identity and the same operation's status; nothing was resent.");
     } finally { clearTimeout(timer); this.pending.delete(controller); }
   }
-  close() { this.closed = true; this.csrf = ""; this.cookie = ""; this.runtime = undefined; this.sessionState = undefined; this.access = undefined; for (const c of this.pending) c.abort(); this.pending.clear(); this.sessionLost(); }
+  close() { this.workspaceDrafts.clear(); this.closed = true; this.csrf = ""; this.cookie = ""; this.runtime = undefined; this.sessionState = undefined; this.access = undefined; for (const c of this.pending) c.abort(); this.pending.clear(); this.sessionLost(); }
 }
 
 export type OperationReference = { client_nonce: string; operation_id?: string; decision_sent?: true; not_submitted?: true };
@@ -305,10 +380,8 @@ export function mergedOwnerReferences(previous: OperationReference[], incoming: 
 /** Durable identifiers only. A sent-decision bit prevents replay after a lost reply/restart. */
 export class OwnerOperations {
   private busy = false;
-  private readonly key: string;
-  constructor(readonly client: OwnerClient, private storage: OwnerStorage) {
-    this.key = client.referenceKey;
-  }
+  private get key() { return this.client.referenceKey; }
+  constructor(readonly client: OwnerClient, private storage: OwnerStorage) {}
   references(): OperationReference[] {
     const rows = this.storage.get<OperationReference[]>(this.key, []);
     if (!Array.isArray(rows) || rows.length > 32) throw Error("Retained operation references are invalid.");

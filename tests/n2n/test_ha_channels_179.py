@@ -5,6 +5,7 @@ import copy
 import pytest
 
 from bgp.federation import certs, exporter_tls
+from bgp.federation.channel import RpcError
 from bgp.federation.ha.channel import ClusterChannel, attach
 from bgp.federation.ha.config import sign_manifest, verify_manifest, HAError
 from bgp.federation.protected_contract import key_id
@@ -77,6 +78,26 @@ async def test_ncfed_authenticated_pair_and_role_separation(tmp_path):
     finally:
         await client.close(); await peer.close()
         server.close(); await server.wait_closed()
+
+
+@pytest.mark.asyncio
+async def test_forwarded_prepare_preserves_the_leaders_exact_selection_refusal(tmp_path):
+    client, peer, server, _ = await pair(tmp_path)
+    async def refuse(channel, params):
+        raise HAError('selection_not_supported', 403)
+    peer.handlers['n2n/cluster/forward'] = refuse
+    try:
+        with pytest.raises(HAError, match='selection_not_supported') as refused:
+            await client.call('n2n/cluster/forward', {'action': 'prepare', 'params': {}})
+        assert refused.value.status == 403
+        # A refusal received during a decision cannot establish non-submission.
+        with pytest.raises(RpcError):
+            await client.call('n2n/cluster/forward', {'action': 'decision', 'params': {}})
+    finally:
+        await client.close()
+        await peer.close()
+        server.close()
+        await server.wait_closed()
 
 
 @pytest.mark.asyncio

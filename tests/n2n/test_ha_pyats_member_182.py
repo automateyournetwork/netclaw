@@ -469,7 +469,7 @@ def test_testbed_credentials_reader_never_returns_values_into_state_and_refuses_
 
 @needs_mcp
 @local_only
-def test_pyats_flavor_full_offline_pipeline_validates_and_keeps_credentials_in_two_files(tmp_path, deployment, monkeypatch):
+def test_pyats_flavor_full_offline_pipeline_validates_and_keeps_credentials_in_two_files(tmp_path, deployment, monkeypatch, offline_docker_template):
     pytest.importorskip('yaml')
     root = tmp_path.resolve() / 'member'
     monkeypatch.setenv('ANTHROPIC_API_KEY', FAKE_PROVIDER_KEY)

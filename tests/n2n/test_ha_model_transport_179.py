@@ -35,7 +35,7 @@ def test_helper_local_final_clock_gate(fault):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize('fault', ['none', 'expired_host', 'expired_helper', 'helper_clock', 'partial_http', 'closed_http', 'low_budget'])
+@pytest.mark.parametrize('fault', ['none', 'fast_local', 'expired_host', 'expired_helper', 'helper_clock', 'partial_http', 'closed_http', 'low_budget'])
 async def test_controlled_model_helper_never_retries_or_sends_stale_http(tmp_path, monkeypatch, fault):
     from bgp.federation import protected_docker as docker
     captured = []
@@ -83,10 +83,11 @@ async def test_controlled_model_helper_never_retries_or_sends_stale_http(tmp_pat
     def fresh():
         checks.append(True)
         if fault == 'expired_host' and launches: raise HAError('admission_expired',403)
+        if fault == 'fast_local': return 4400
         return 300 if fault == 'expired_helper' else 250 if fault == 'low_budget' else 3000
     admitted = EffectScope('model',fresh); token = CURRENT.set(admitted)
     try:
-        if fault == 'none':
+        if fault in ('none', 'fast_local'):
             assert json.loads(await ha_model_forward(executor,payload,{'fixture':'input'},'docker-exec://fixture/127.0.0.1:4000')) == {'controlled':True}
             assert captured[0][1] == {'fixture':'input'} and admitted.handed_off
             assert len(captured)==1 and len(launches)==1

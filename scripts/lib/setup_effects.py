@@ -109,8 +109,9 @@ class EffectRunner:
             values.update(HERMES_HOME=str(home),NETCLAW_HERMES_HUD_PORT=str(claw['endpoints']['companionPort']),
                 NETCLAW_HERMES_HUD_API_KEY=values.get('NETCLAW_HERMES_HUD_API_KEY') or secrets.token_hex(32))
         else:
-            values.update(OPENCLAW_STATE_DIR=str(home),OPENCLAW_CONFIG_PATH=str(home/'openclaw.json'),
-                          OPENCLAW_GATEWAY_TOKEN=values.get('OPENCLAW_GATEWAY_TOKEN') or secrets.token_hex(32))
+            values.update(OPENCLAW_STATE_DIR=str(home),OPENCLAW_CONFIG_PATH=str(home/'openclaw.json'))
+            if claw['role'] != 'member':
+                values['OPENCLAW_GATEWAY_TOKEN']=values.get('OPENCLAW_GATEWAY_TOKEN') or secrets.token_hex(32)
         if 'pyats' in claw['capabilities']['components']:
             values.update(PYATS_VENV=str(home/'pyats-venv'),PYATS_MCP_SCRIPT=str(deploy.source/'scripts/pyats-stdio.py'),
                 PYATS_UPSTREAM_SCRIPT=str(home/'pyats-venv/upstream/pyats_mcp_server.py'))

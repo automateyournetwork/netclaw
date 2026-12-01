@@ -174,7 +174,7 @@ def test_plan_orders_enrollment_before_member_start():
 
 
 @local_only
-def test_full_offline_pipeline_validates_with_production_validator(tmp_path, deployment, monkeypatch):
+def test_full_offline_pipeline_validates_with_production_validator(tmp_path, deployment, monkeypatch, offline_docker_template):
     """identity -> freeze -> python-env(R04A) -> artifacts -> (fake model profile) -> materialize -> validate."""
     root = tmp_path.resolve() / 'member'
     m.cmd_identity(types.SimpleNamespace(root=str(root), deployment=str(deployment), days=7))
@@ -411,7 +411,7 @@ def fake_netbox_env(base):
 
 
 @local_only
-def test_netbox_flavor_full_offline_pipeline_validates_and_keeps_secrets_in_two_files(tmp_path, deployment, monkeypatch):
+def test_netbox_flavor_full_offline_pipeline_validates_and_keeps_secrets_in_two_files(tmp_path, deployment, monkeypatch, offline_docker_template):
     pytest.importorskip('yaml')
     root = tmp_path.resolve() / 'member'
     monkeypatch.setenv('NETBOX_TOKEN', FAKE_NETBOX_TOKEN)

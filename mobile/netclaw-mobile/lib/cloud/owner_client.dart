@@ -26,7 +26,9 @@ bool _principal(dynamic value, {required bool lab}) =>
     (lab ? _uuid(value['subject']) : _id(value['subject'])) &&
     value['display_name'] is String &&
     (!lab || value['display_name'] == 'Unauthenticated lab operator') &&
-    jsonEncode(value['roles']) == (lab ? '["lab-operator"]' : '["owner"]');
+    (lab
+        ? jsonEncode(value['roles']) == '["lab-operator"]'
+        : ['["owner"]', '["operator"]'].contains(jsonEncode(value['roles'])));
 bool _samePrincipal(dynamic left, dynamic right) =>
     left is Json &&
     right is Json &&
@@ -42,12 +44,30 @@ Json _map(dynamic value) {
   return value;
 }
 
+String _workspaceNonce() {
+  final generator = Random.secure();
+  final bytes = List.generate(16, (_) => generator.nextInt(256));
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+  return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+}
+
 class CloudOwnerError implements Exception {
   final String code;
   final bool notSubmitted;
   const CloudOwnerError(this.code, {this.notSubmitted = false});
   @override
   String toString() => switch (code) {
+    'last_administrator' => 'Keep at least one enabled administrator.',
+    'credential_self_service_required' =>
+      'This administrator credential or role can only be changed by its holder.',
+    'account_already_exists' => 'That username already exists.',
+    'current_password_required' => 'Enter your current password.',
+    'administrator_required' => 'An administrator session is required.',
+    'invalid_credential' => 'The Border refused the supplied credential.',
+    'cluster_anchor_required' =>
+      'Enter the cluster enrollment anchor supplied by your administrator.',
     'session_required' =>
       'Sign in to this cloud Border to recover existing work.',
     'invalid_profile' =>
@@ -56,6 +76,9 @@ class CloudOwnerError implements Exception {
       'The cloud Border refused access. Check the same operation; nothing was resent.',
     'identity_changed' =>
       'The selected Border identity or protected capabilities do not match. Nothing was resent.',
+    'workspace_revision_changed' =>
+      'This item has changed. Reopen it before editing again.',
+    'workspace_refused' => 'The Border refused this workspace request.',
     'invalid_cookie' =>
       'The Border did not return a valid secure owner session.',
     'reference_required' =>
@@ -120,6 +143,7 @@ class CloudProfile {
 /// Sessions are stored only in native secure storage. Profile and operation
 /// identifiers use a separate key; tickets, CSRF, reviews and results never persist.
 class CloudOwnerStore {
+  static Future<void> _pinUpdate = Future.value();
   final FlutterSecureStorage storage;
   CloudOwnerStore({FlutterSecureStorage? storage})
     : storage = storage ?? const FlutterSecureStorage();
@@ -163,8 +187,65 @@ class CloudOwnerStore {
     );
   }
 
-  Future<Json?> reference(CloudProfile profile) async {
-    final raw = await read('reference.${profile.key}');
+  Future<ClusterBinding> verifyNamedGroup(
+    CloudProfile profile,
+    Json descriptor, {
+    String? acceptedAnchor,
+    required PublicCrypto crypto,
+    required int nowMs,
+  }) {
+    final verify = _pinUpdate.then((_) async {
+      final clusterId = descriptor['cluster_id'],
+          generation = descriptor['generation'];
+      if (!clusterUuid(clusterId) ||
+          !clusterUuid(generation) ||
+          descriptor['manifest']?['manifest']?['identity_policy'] !=
+              'named-local-v1') {
+        throw const CloudOwnerError('identity_changed');
+      }
+      final nodeKey = 'named-node.${profile.key}',
+          groupKey = 'named-group.$clusterId.$generation';
+      final oldNode = await read(nodeKey), oldGroup = await read(groupKey);
+      ClusterPin? nodePin(String? data) =>
+          data == null ? null : ClusterPin.fromJson(_map(jsonDecode(data)));
+      final node = nodePin(oldNode), group = nodePin(oldGroup);
+      if (node != null &&
+          (group == null ||
+              !node.sameAudience(group) ||
+              group.revision < node.revision ||
+              group.revision == node.revision &&
+                  group.manifestSha256 != node.manifestSha256)) {
+        throw const CloudOwnerError('identity_changed');
+      }
+      if (acceptedAnchor != null &&
+              acceptedAnchor != descriptor['anchor_key_id'] ||
+          group == null &&
+              (acceptedAnchor == null || !clusterDigest(acceptedAnchor))) {
+        throw const CloudOwnerError('cluster_anchor_required');
+      }
+      final pin =
+          group ?? ClusterPin(clusterId, generation, acceptedAnchor!, 0, '');
+      final binding = await ClusterBinding.verify(
+        descriptor,
+        pin,
+        origin: profile.origin,
+        installationId: profile.installationId,
+        crypto: crypto,
+        nowMs: nowMs,
+      );
+      final encoded = jsonEncode(binding.pin.toJson());
+      await write(groupKey, encoded);
+      await write(nodeKey, encoded);
+      return binding;
+    });
+    _pinUpdate = verify.then<void>((_) {}, onError: (Object _) {});
+    return verify;
+  }
+
+  Future<Json?> reference(CloudProfile profile, {String? subject}) async {
+    final raw = await read(
+      'reference.${profile.key}${subject == null ? '' : '.local.$subject'}',
+    );
     if (raw == null) return null;
     try {
       if (raw.length > 1024) throw const CloudOwnerError('storage_invalid');
@@ -195,8 +276,12 @@ class CloudOwnerStore {
     }
   }
 
-  Future<void> saveReference(CloudProfile profile, Json? value) => write(
-    'reference.${profile.key}',
+  Future<void> saveReference(
+    CloudProfile profile,
+    Json? value, {
+    String? subject,
+  }) => write(
+    'reference.${profile.key}${subject == null ? '' : '.local.$subject'}',
     value == null ? null : jsonEncode(value),
   );
 }
@@ -236,7 +321,7 @@ class HttpsOwnerTransport implements OwnerTransport {
         final request = await http.openUrl(method, uri);
         request.followRedirects = false;
         headers.forEach(request.headers.set);
-        if (body != null) request.write(jsonEncode(body));
+        if (body != null) request.add(utf8.encode(jsonEncode(body)));
         final response = await request.close();
         if (response.statusCode >= 300 && response.statusCode < 400) {
           throw const CloudOwnerError('redirect_refused');
@@ -253,7 +338,11 @@ class HttpsOwnerTransport implements OwnerTransport {
         }
         return OwnerResponse(
           response.statusCode,
-          _map(jsonDecode(utf8.decode(bytes))),
+          _map(
+            uri.path == '/api/runtime'
+                ? clusterDecode(utf8.decode(bytes))
+                : jsonDecode(utf8.decode(bytes)),
+          ),
           cookies: response.headers[HttpHeaders.setCookieHeader] ?? [],
         );
       })().timeout(const Duration(seconds: 35));
@@ -284,6 +373,9 @@ class CloudOwnerClient {
   Json? _labPrincipal;
   Json? _devicePrincipal;
   final Json? expectedDevicePrincipal;
+  final String? acceptedAnchor;
+  final PublicCrypto crypto;
+  ClusterBinding? _humanCluster;
   bool uncertain = false;
   bool notSubmitted = false;
   bool _verified = false, _busy = false;
@@ -296,6 +388,8 @@ class CloudOwnerClient {
     OwnerTransport? transport,
     DateTime Function()? now,
     this.expectedDevicePrincipal,
+    this.acceptedAnchor,
+    this.crypto = publicCrypto,
   }) : store = store ?? CloudOwnerStore(),
        transport = transport ?? HttpsOwnerTransport(),
        now = now ?? DateTime.now;
@@ -304,15 +398,153 @@ class CloudOwnerClient {
   bool get openLab => _verified && _labPrincipal != null;
   bool get deviceKey => _verified && _devicePrincipal != null;
   bool get _tokenless => openLab || deviceKey;
-  bool get operationsReady => _tokenless || authenticated;
+  bool get namedGroup => _humanCluster != null;
+  bool _advertisedAccounts = false, _advertisedWorkspace = false;
+  bool get workspaceAccess => accountAccess && _advertisedWorkspace;
+  int get workspaceGeneration => _generation;
+  bool Function() workspaceSessionFence(String subject) {
+    final cookie = _cookie;
+    return () =>
+        workspaceAccess &&
+        cookie != null &&
+        _cookie == cookie &&
+        principal?['subject'] == subject;
+  }
+
+  final _workspaceDrafts =
+      <String, ({String subject, String cookie, Json intent})>{};
+
+  String _workspaceKey(String subject) => namedGroup
+      ? 'workspace.${_humanCluster!.pin.clusterId}.${_humanCluster!.pin.generation}.$subject'
+      : 'workspace.${profile.key}.$subject';
+
+  Future<List<String>> workspaceReferences(String subject) async {
+    final raw = await store.read(_workspaceKey(subject));
+    if (raw == null) return [];
+    if (_uuid(raw)) return [raw];
+    final decoded = jsonDecode(raw);
+    if (decoded is! List ||
+        decoded.length > 16 ||
+        decoded.any((id) => !_uuid(id)) ||
+        decoded.toSet().length != decoded.length) {
+      throw const CloudOwnerError('invalid_response');
+    }
+    return decoded.cast<String>();
+  }
+
+  Future<void> _settleWorkspace(
+    String key,
+    String nonce,
+    List<String> refs,
+  ) async {
+    final saved = refs.where((id) => id != nonce).toList();
+    await store.write(key, saved.isEmpty ? null : jsonEncode(saved));
+    _workspaceDrafts.remove(nonce);
+  }
+
+  bool hasWorkspaceDraft(String subject, String nonce) {
+    final draft = _workspaceDrafts[nonce];
+    return draft != null &&
+        draft.subject == subject &&
+        draft.cookie == _cookie &&
+        workspaceSessionFence(subject)();
+  }
+
+  Future<String> checkWorkspace(String subject, String nonce) => _exclusive(
+    () async {
+      final owns = workspaceSessionFence(subject), key = _workspaceKey(subject);
+      if (!owns()) throw const CloudOwnerError('session_required');
+      final refs = await workspaceReferences(subject);
+      if (!owns() || !refs.contains(nonce)) {
+        throw const CloudOwnerError('reference_required');
+      }
+      final result = await _workspace(subject, {
+        'action': 'lookup',
+        'nonce': nonce,
+      });
+      if (!_uuid(result['id'])) throw const CloudOwnerError('invalid_response');
+      await _settleWorkspace(key, nonce, refs);
+      return result['id'];
+    },
+  );
+
+  Future<String> retryWorkspace(String subject, String nonce) => _exclusive(
+    () async {
+      if (!hasWorkspaceDraft(subject, nonce)) {
+        throw const CloudOwnerError('reference_required');
+      }
+      return _submitWorkspace(subject, _workspaceDrafts[nonce]!.intent, nonce);
+    },
+  );
+
+  Future<String> submitWorkspace(String subject, Json intent) => _exclusive(
+    () =>
+        _submitWorkspace(subject, Map.unmodifiable(intent), _workspaceNonce()),
+  );
+
+  Future<String> _submitWorkspace(
+    String subject,
+    Json intent,
+    String nonce,
+  ) async {
+    final owns = workspaceSessionFence(subject), key = _workspaceKey(subject);
+    if (!owns()) throw const CloudOwnerError('session_required');
+    final refs = await workspaceReferences(subject);
+    if (!owns()) throw const CloudOwnerError('suspended');
+    if (!refs.contains(nonce)) {
+      if (refs.length >= 16) throw const CloudOwnerError('reference_required');
+      refs.add(nonce);
+      await store.write(key, jsonEncode(refs));
+    }
+    if (!owns()) throw const CloudOwnerError('suspended');
+    _workspaceDrafts[nonce] = (
+      subject: subject,
+      cookie: _cookie!,
+      intent: intent,
+    );
+    Json result;
+    try {
+      result = await _workspace(subject, {...intent, 'nonce': nonce});
+    } on CloudOwnerError catch (e) {
+      if (e.notSubmitted) await _settleWorkspace(key, nonce, refs);
+      rethrow;
+    }
+    if (!_uuid(result['id'])) throw const CloudOwnerError('invalid_response');
+    await _settleWorkspace(key, nonce, refs);
+    return result['id'];
+  }
+
+  Future<Json> workspace(String subject, [Json? command]) =>
+      _exclusive(() => _workspace(subject, command));
+
+  Future<Json> _workspace(String subject, Json? command) async {
+    final owns = workspaceSessionFence(subject);
+    if (!owns()) throw const CloudOwnerError('session_required');
+    final reply = await _request(
+      '/api/hud/workspace',
+      method: command == null ? 'GET' : 'POST',
+      body: command,
+    );
+    if (!owns()) throw const CloudOwnerError('suspended');
+    return reply.body;
+  }
+
+  bool get namedSignIn => _verified && (_advertisedAccounts || namedGroup);
+  bool get accountAccess => _advertisedAccounts && authenticated && !_tokenless;
+  bool get administrator =>
+      accountAccess && principal?['roles']?.single == 'owner';
+  bool get operationsReady => !namedGroup && (_tokenless || authenticated);
+  String get _sessionKey => namedGroup
+      ? 'session.${profile.key}.${_humanCluster!.pin.clusterId}.${_humanCluster!.pin.generation}'
+      : 'session.${profile.key}';
   int? _authorityEpoch;
   bool _authorityAvailable = true;
-  bool get clusterMode => profile.cluster != null;
+  bool get clusterMode => namedGroup || profile.cluster != null;
   ClusterBinding? get clusterBinding => !clusterMode
       ? null
       : transport is VerifiedClusterTransport
       ? (transport as VerifiedClusterTransport).verifiedCluster
-      : profile.cluster;
+      : _humanCluster ?? profile.cluster;
   bool get canPrepare =>
       operationsReady &&
       !busy &&
@@ -393,18 +625,25 @@ class CloudOwnerClient {
     Json runtime, {
     String? installationId,
     Json? expectedDevicePrincipal,
+    bool namedGroup = false,
   }) {
     final capabilities = runtime['capabilities'], access = runtime['access'];
     if (!_uuid(runtime['installationId']) ||
         installationId != null && runtime['installationId'] != installationId ||
         runtime['role'] != 'border' ||
+        namedGroup && runtime['kind'] != 'openclaw' ||
         capabilities is! Json ||
-        [
-          'protectedProfile',
-          'protectedOperations',
-          'protectedProduction',
-        ].any((key) => capabilities[key] != true)) {
+        capabilities['protectedOperations'] != !namedGroup ||
+        capabilities['protectedProfile'] != true ||
+        capabilities['protectedProduction'] != true) {
       throw const CloudOwnerError('identity_changed');
+    }
+    if (namedGroup &&
+        expectedDevicePrincipal == null &&
+        access is Json &&
+        access.length == 1 &&
+        access['mode'] == 'named-local') {
+      return null;
     }
     if (expectedDevicePrincipal != null) {
       if (!validDevicePrincipal(expectedDevicePrincipal) ||
@@ -439,12 +678,12 @@ class CloudOwnerClient {
       _csrf != null;
   String get _cookieName => '__Host-nc_owner_${profile.installationId}';
 
-  Future<void> _exclusive(Future<void> Function() action) async {
+  Future<T> _exclusive<T>(Future<T> Function() action) async {
     if (_busy) throw const CloudOwnerError('busy');
     _busy = true;
     _idle = Completer<void>();
     try {
-      await action();
+      return await action();
     } finally {
       _busy = false;
       _idle!.complete();
@@ -465,6 +704,12 @@ class CloudOwnerClient {
     if (!discovery && !_verified) {
       throw const CloudOwnerError('identity_changed');
     }
+    if (namedGroup &&
+        !discovery &&
+        !(path == '/api/hud/workspace' && workspaceAccess) &&
+        !['/api/hud/owner/session', '/api/hud/owner/accounts'].contains(path)) {
+      throw const CloudOwnerError('request_refused');
+    }
     final generation = _generation;
     final headers = <String, String>{
       'Accept': 'application/json',
@@ -473,13 +718,18 @@ class CloudOwnerClient {
       if (clusterMode)
         'X-NetClaw-Cluster-Generation': clusterBinding!.pin.generation,
     };
+    if (path == '/api/hud/workspace' && workspaceAccess) {
+      headers['X-NetClaw-CSRF'] = _csrf!;
+    }
     if (method != 'GET') {
       headers['Origin'] = profile.origin;
       headers['Content-Type'] = 'application/json';
       if (bootstrap) {
         headers['X-NetClaw-Owner-Bootstrap'] = '1';
       } else {
-        _requireAccess();
+        if (!authenticated && !_tokenless) {
+          throw const CloudOwnerError('session_required');
+        }
         if (!_tokenless) headers['X-NetClaw-CSRF'] = _csrf!;
       }
     }
@@ -524,8 +774,9 @@ class CloudOwnerClient {
         }
         session = null;
         _csrf = null;
+        _workspaceDrafts.clear();
         _cookie = null;
-        await store.write('session.${profile.key}', null);
+        await store.write(_sessionKey, null);
         throw CloudOwnerError(
           result.status == 401 ? 'session_required' : 'identity_changed',
         );
@@ -537,6 +788,28 @@ class CloudOwnerClient {
           ].contains(path) &&
           result.body['admission'] == 'not_submitted') {
         throw const CloudOwnerError('not_submitted', notSubmitted: true);
+      }
+      if (path == '/api/hud/workspace' &&
+          result.body['code'] == 'workspace_revision_changed') {
+        throw CloudOwnerError(
+          'workspace_revision_changed',
+          notSubmitted: result.body['admission'] == 'not_submitted',
+        );
+      }
+      if (path == '/api/hud/workspace' &&
+          result.body['admission'] == 'not_submitted') {
+        throw const CloudOwnerError('workspace_refused', notSubmitted: true);
+      }
+      if (path == '/api/hud/owner/accounts' &&
+          const [
+            'last_administrator',
+            'credential_self_service_required',
+            'account_already_exists',
+            'current_password_required',
+            'administrator_required',
+            'invalid_credential',
+          ].contains(result.body['code'])) {
+        throw CloudOwnerError(result.body['code']);
       }
       throw const CloudOwnerError('request_refused');
     }
@@ -555,7 +828,14 @@ class CloudOwnerClient {
         !_id(principal['subject']) ||
         principal['display_name'] is! String ||
         principal['roles'] is! List ||
-        jsonEncode(principal['roles']) != '["owner"]') {
+        ![
+          '["owner"]',
+          '["operator"]',
+        ].contains(jsonEncode(principal['roles']))) {
+      throw const CloudOwnerError('invalid_response');
+    }
+    if (value.containsKey('reference_subject') &&
+        value['reference_subject'] != principal['subject']) {
       throw const CloudOwnerError('invalid_response');
     }
     _csrf = value['csrf_token'];
@@ -565,8 +845,11 @@ class CloudOwnerClient {
   Future<void> _initialize() async {
     final generation = _generation;
     _verified = false;
+    _advertisedAccounts = false;
+    _advertisedWorkspace = false;
     _labPrincipal = null;
     _devicePrincipal = null;
+    _workspaceDrafts.clear();
     session = null;
     _csrf = null;
     _cookie = null;
@@ -574,22 +857,66 @@ class CloudOwnerClient {
     operation = null;
     combined = null;
     combinedUncertain = combinedReference != null;
-    final savedReference = await store.reference(profile);
-    _current(generation);
-    reference = savedReference;
-    notSubmitted = reference?['not_submitted'] == true;
-    uncertain = reference != null && !notSubmitted;
+    reference = null;
+    notSubmitted = false;
+    uncertain = false;
     final runtime = (await _request('/api/runtime', discovery: true)).body;
+    _humanCluster = null;
+    if (expectedDevicePrincipal == null) {
+      if (runtime['access']?['mode'] == 'named-local') {
+        _runtimePrincipal(
+          runtime,
+          installationId: profile.installationId,
+          namedGroup: true,
+        );
+        if (runtime['cluster'] is! Json || profile.cluster != null) {
+          throw const CloudOwnerError('identity_changed');
+        }
+        _humanCluster = await store.verifyNamedGroup(
+          profile,
+          runtime['cluster'],
+          acceptedAnchor: acceptedAnchor,
+          crypto: crypto,
+          nowMs: now().millisecondsSinceEpoch,
+        );
+      } else if (acceptedAnchor != null ||
+          runtime.containsKey('cluster') &&
+              (runtime['access']?['mode'] != 'open-lab' ||
+                  runtime['cluster']?['manifest']?['manifest']?['identity_policy'] !=
+                      null) ||
+          await store.read('named-node.${profile.key}') != null) {
+        throw const CloudOwnerError('identity_changed');
+      }
+    }
+    _current(generation);
     final accessPrincipal = _runtimePrincipal(
       runtime,
       installationId: profile.installationId,
       expectedDevicePrincipal: expectedDevicePrincipal,
+      namedGroup: namedGroup,
     );
     if (expectedDevicePrincipal == null) {
       _labPrincipal = accessPrincipal;
     } else {
       _devicePrincipal = accessPrincipal;
     }
+    final capability = runtime['capabilities']?['identityAdministration'];
+    _advertisedAccounts =
+        expectedDevicePrincipal == null &&
+        !_tokenless &&
+        _labPrincipal == null &&
+        (namedGroup ||
+            !runtime.containsKey('access') &&
+                !runtime.containsKey('cluster')) &&
+        capability is Json &&
+        capability.length == 1 &&
+        capability['schema'] == 1;
+    final workspace = runtime['capabilities']?['privateWorkspace'];
+    _advertisedWorkspace =
+        _advertisedAccounts &&
+        workspace is Json &&
+        workspace.length == 1 &&
+        workspace['schema'] == 1;
     _verified = true;
     if (clusterMode) {
       _authorityEpoch = clusterBinding!.epoch;
@@ -601,7 +928,7 @@ class CloudOwnerClient {
       await _loadOwned();
       return;
     }
-    final savedCookie = await store.read('session.${profile.key}');
+    final savedCookie = await store.read(_sessionKey);
     _current(generation);
     _cookie = savedCookie;
     if (_cookie == null) return;
@@ -619,8 +946,11 @@ class CloudOwnerClient {
   void suspend() {
     _generation++;
     _verified = false;
+    _advertisedAccounts = false;
+    _advertisedWorkspace = false;
     _labPrincipal = null;
     _devicePrincipal = null;
+    _workspaceDrafts.clear();
     session = null;
     _csrf = null;
     _cookie = null;
@@ -629,21 +959,27 @@ class CloudOwnerClient {
     combined = null;
     combinedUncertain = combinedReference != null;
     notSubmitted = false;
-    uncertain = reference != null;
+    reference = null;
+    uncertain = false;
   }
 
-  Future<void> login(String ticket) => _exclusive(() async {
+  Future<void> login(String ticket, {String? username}) => _exclusive(() async {
     final generation = _generation;
     if (!_verified ||
         _tokenless ||
+        namedSignIn && username == null ||
         expectedDevicePrincipal != null ||
-        !_token(ticket)) {
+        (username == null
+            ? !_token(ticket)
+            : username.isEmpty || ticket.isEmpty)) {
       throw const CloudOwnerError('session_required');
     }
     final response = await _request(
       '/api/hud/owner/session',
       method: 'POST',
-      body: {'ticket': ticket},
+      body: username == null
+          ? {'ticket': ticket}
+          : {'username': username, 'password': ticket},
       bootstrap: true,
     );
     if (response.cookies.length != 1) {
@@ -659,8 +995,9 @@ class CloudOwnerClient {
         cookie.sameSite != SameSite.strict) {
       throw const CloudOwnerError('invalid_cookie');
     }
+    _workspaceDrafts.clear();
     _retainSession(response.body);
-    await store.write('session.${profile.key}', cookie.value);
+    await store.write(_sessionKey, cookie.value);
     _current(generation);
     _cookie = cookie.value;
     await _loadOwned();
@@ -677,12 +1014,79 @@ class CloudOwnerClient {
       }
     } finally {
       suspend();
-      await store.write('session.${profile.key}', null);
+      await store.write(_sessionKey, null);
+    }
+  });
+
+  String? get _referenceSubject => session?['reference_subject'] as String?;
+
+  Future<void> _requireAccount(String subject, {required bool admin}) async {
+    if (!accountAccess || principal?['subject'] != subject) {
+      throw const CloudOwnerError('session_required');
+    }
+    _retainSession((await _request('/api/hud/owner/session')).body);
+    if (principal?['subject'] != subject || admin && !administrator) {
+      throw const CloudOwnerError('access_refused');
+    }
+  }
+
+  Future<List<Json>> listAccounts(String subject) => _exclusive(() async {
+    await _requireAccount(subject, admin: true);
+    final data = (await _request('/api/hud/owner/accounts')).body;
+    final rows = data['accounts'];
+    if (rows is! List ||
+        rows.length > 256 ||
+        rows.any(
+          (a) =>
+              a is! Json ||
+              a.length != 5 ||
+              !_id(a['subject']) ||
+              a['name'] is! String ||
+              !RegExp(r'^[a-z][a-z0-9._-]{0,63}$').hasMatch(a['name']) ||
+              a['display_name'] is! String ||
+              a['display_name'].runes.length > 200 ||
+              a['admin'] is! bool ||
+              a['disabled'] is! bool,
+        )) {
+      throw const CloudOwnerError('invalid_response');
+    }
+    return rows.cast<Json>();
+  });
+
+  Future<void> changeAccount(
+    String subject,
+    Json change, {
+    String? targetSubject,
+  }) => _exclusive(() async {
+    await _requireAccount(
+      subject,
+      admin: change['action'] != 'change-password',
+    );
+    final result = await _request(
+      '/api/hud/owner/accounts',
+      method: 'POST',
+      body: change,
+    );
+    if (result.body['updated'] != true) {
+      throw const CloudOwnerError('invalid_response');
+    }
+    if (change['action'] == 'change-password' ||
+        targetSubject == subject && change['action'] != 'enable') {
+      final key = _sessionKey;
+      suspend();
+      await store.write(key, null);
     }
   });
 
   Future<void> _loadOwned() async {
+    if (namedGroup) return;
+    final generation = _generation;
     _requireAccess();
+    final saved = await store.reference(profile, subject: _referenceSubject);
+    _current(generation);
+    reference = saved;
+    notSubmitted = reference?['not_submitted'] == true;
+    uncertain = reference != null && !notSubmitted;
     catalog = (await _request('/api/hud/operations/catalog')).body;
     if (clusterMode) {
       _retainAuthority(catalog!);
@@ -730,7 +1134,6 @@ class CloudOwnerClient {
       throw const CloudOwnerError('invalid_response');
     }
     if (reference != null && !notSubmitted) await _status();
-    final generation = _generation;
     final savedCombined = await _readCombinedReference();
     _current(generation);
     _requireAccess();
@@ -801,7 +1204,7 @@ class CloudOwnerClient {
       'operation_id': value['operation_id'],
       if (ref['decision_sent'] == true) 'decision_sent': true,
     };
-    await store.saveReference(profile, next);
+    await store.saveReference(profile, next, subject: _referenceSubject);
     _current(generation);
     _requireAccess();
     reference = next;
@@ -810,64 +1213,68 @@ class CloudOwnerClient {
     notSubmitted = false;
   }
 
-  Future<void> prepare(int memberIndex, int modelIndex, int toolIndex) =>
-      _exclusive(() async {
-        final generation = _generation;
-        _requireAccess();
-        if (clusterMode && !_authorityAvailable) {
-          throw const CloudOwnerError('authority_unavailable');
-        }
-        if (combinedReference != null ||
-            reference != null ||
-            await store.reference(profile) != null) {
-          throw const CloudOwnerError('reference_required');
-        }
+  Future<void> prepare(
+    int memberIndex,
+    int modelIndex,
+    int toolIndex,
+  ) => _exclusive(() async {
+    final generation = _generation;
+    _requireAccess();
+    if (clusterMode && !_authorityAvailable) {
+      throw const CloudOwnerError('authority_unavailable');
+    }
+    if (combinedReference != null ||
+        reference != null ||
+        await store.reference(profile, subject: _referenceSubject) != null) {
+      throw const CloudOwnerError('reference_required');
+    }
+    _current(generation);
+    final member = _map((catalog?['members'] as List)[memberIndex]);
+    final model = _map((member['model_profiles'] as List)[modelIndex]);
+    final tool = _map((member['tools'] as List)[toolIndex]);
+    final nonce = base64Url
+        .encode(List.generate(32, (_) => Random.secure().nextInt(256)))
+        .replaceAll('=', '');
+    final ref = <String, dynamic>{'client_nonce': nonce};
+    await store.saveReference(
+      profile,
+      ref,
+      subject: _referenceSubject,
+    ); // Fail before sending if persistence fails.
+    _current(generation);
+    reference = ref;
+    operation = null;
+    combined = null;
+    combinedUncertain = combinedReference != null;
+    uncertain = true;
+    notSubmitted = false;
+    try {
+      await _retainOperation(
+        (await _request(
+          '/api/hud/operations',
+          method: 'POST',
+          body: {
+            'client_nonce': nonce,
+            'catalog_revision': catalog!['revision'],
+            'member_id': member['member']['member_id'],
+            'model_profile_id': model['profile_id'],
+            'tool': tool['tool'],
+            'arguments': tool['arguments'],
+          },
+        )).body,
+      );
+    } on CloudOwnerError catch (error) {
+      if (error.notSubmitted) {
+        final proven = <String, dynamic>{...ref, 'not_submitted': true};
+        await store.saveReference(profile, proven, subject: _referenceSubject);
         _current(generation);
-        final member = _map((catalog?['members'] as List)[memberIndex]);
-        final model = _map((member['model_profiles'] as List)[modelIndex]);
-        final tool = _map((member['tools'] as List)[toolIndex]);
-        final nonce = base64Url
-            .encode(List.generate(32, (_) => Random.secure().nextInt(256)))
-            .replaceAll('=', '');
-        final ref = <String, dynamic>{'client_nonce': nonce};
-        await store.saveReference(
-          profile,
-          ref,
-        ); // Fail before sending if persistence fails.
-        _current(generation);
-        reference = ref;
-        operation = null;
-        combined = null;
-        combinedUncertain = combinedReference != null;
-        uncertain = true;
-        notSubmitted = false;
-        try {
-          await _retainOperation(
-            (await _request(
-              '/api/hud/operations',
-              method: 'POST',
-              body: {
-                'client_nonce': nonce,
-                'catalog_revision': catalog!['revision'],
-                'member_id': member['member']['member_id'],
-                'model_profile_id': model['profile_id'],
-                'tool': tool['tool'],
-                'arguments': tool['arguments'],
-              },
-            )).body,
-          );
-        } on CloudOwnerError catch (error) {
-          if (error.notSubmitted) {
-            final proven = <String, dynamic>{...ref, 'not_submitted': true};
-            await store.saveReference(profile, proven);
-            _current(generation);
-            reference = proven;
-            notSubmitted = true;
-            uncertain = false;
-          }
-          rethrow;
-        }
-      });
+        reference = proven;
+        notSubmitted = true;
+        uncertain = false;
+      }
+      rethrow;
+    }
+  });
 
   Future<void> _status() async {
     _requireAccess();
@@ -917,7 +1324,7 @@ class CloudOwnerClient {
     await _exclusive(() async {
       final generation = _generation;
       final marked = <String, dynamic>{...reference!, 'decision_sent': true};
-      await store.saveReference(profile, marked);
+      await store.saveReference(profile, marked, subject: _referenceSubject);
       _current(generation);
       reference = marked;
       uncertain = true;
@@ -975,7 +1382,7 @@ class CloudOwnerClient {
   Future<void> removeResolvedReference() async {
     if (!canRemove) throw const CloudOwnerError('reference_required');
     await _exclusive(() async {
-      await store.saveReference(profile, null);
+      await store.saveReference(profile, null, subject: _referenceSubject);
       reference = null;
       operation = null;
       combined = null;

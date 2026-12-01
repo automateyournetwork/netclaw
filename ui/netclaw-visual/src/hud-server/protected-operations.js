@@ -3,6 +3,8 @@ import crypto from 'node:crypto';
 import { createProtectedClient, ProtectedError, strictJson } from './protected-client.js';
 
 const SESSION = '/api/hud/owner/session', OPERATIONS = '/api/hud/operations';
+const ACCOUNTS = '/api/hud/owner/accounts';
+export const PRIVATE_WORKSPACE = '/api/hud/workspace';
 const token = value => typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value);
 const identifier = value => typeof value === 'string' && /^[A-Za-z0-9_.:-]{1,200}$/.test(value);
 // Enrolled iN2N names include risk/member (unlike route operation IDs).
@@ -47,6 +49,13 @@ export function selectedEnvironmentFiles(installation, rootEnvironment, protecte
   return installation.kind === 'hermes' || protectedProfile ? [installation.envPath] : [installation.envPath, rootEnvironment];
 }
 
+export async function identityCapabilities(client) {
+  try {
+    const features = await client.call('owner.features', {});
+    return features?.named === true ? { identityAdministration: { schema: 1 } } : {};
+  } catch { return {}; }
+}
+
 export function mountProtectedOperations(app, { installation, config = protectedHudConfig(), client = createProtectedClient(installation), now = Date.now } = {}) {
   const openLab = config.access?.mode === 'open-lab';
   const prepareForwarded = Symbol('prepareForwarded');
@@ -69,9 +78,12 @@ export function mountProtectedOperations(app, { installation, config = protected
   const router = express.Router({ caseSensitive: config.exactRoutes === true, strict: config.exactRoutes === true });
   router.use((req, res, next) => {
     res.set({ 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY', 'Content-Security-Policy': config.contentSecurityPolicy || "frame-ancestors 'none'", 'X-Content-Type-Options': 'nosniff' });
-    if (openLab && req.path === SESSION) return res.status(404).json({ code: 'protected_route_unavailable' });
+    if (req.path === PRIVATE_WORKSPACE && (!config.privateWorkspace || openLab)) return res.status(404).json({ code: 'protected_route_unavailable' });
+    if (config.access?.mode === 'named-local' && ![SESSION, ACCOUNTS, PRIVATE_WORKSPACE].includes(req.path)) return res.status(404).json({ code: 'protected_route_unavailable' });
+    if (openLab && [SESSION, ACCOUNTS].includes(req.path)) return res.status(404).json({ code: 'protected_route_unavailable' });
     if (!config.enabled) return res.status(404).json({ code: 'protected_operations_disabled', error: 'Protected operations are unavailable.' });
     if (!headerOnce(req, 'X-NetClaw-Installation') || req.headers['x-netclaw-installation'] !== installation.installationId) return res.status(409).json({ code: 'installation_changed', error: 'Reload the selected installation.' });
+    if (!config.cluster && ('x-netclaw-cluster-id' in req.headers || 'x-netclaw-cluster-generation' in req.headers)) return res.status(409).json({ code: 'cluster_changed' });
     if (config.cluster && (!headerOnce(req, 'X-NetClaw-Cluster-ID') || !headerOnce(req, 'X-NetClaw-Cluster-Generation') || req.headers['x-netclaw-cluster-id'] !== config.cluster.cluster_id || req.headers['x-netclaw-cluster-generation'] !== config.cluster.generation)) return res.status(409).json({ code: 'cluster_changed' });
     const origin = req.headers.origin;
     if (req.headers['sec-fetch-site'] === 'cross-site' || origin !== undefined && (!headerOnce(req, 'Origin') || !config.origins.includes(origin)) || !['GET', 'HEAD'].includes(req.method) && origin === undefined) return res.status(403).json({ code: 'origin_refused', error: 'The configured HUD origin is required.' });
@@ -90,14 +102,15 @@ export function mountProtectedOperations(app, { installation, config = protected
   const session = async raw => {
     const value = await client.call('owner.session', { cookie: raw });
     const principal = value?.principal;
-    if (value?.installation_id !== installation.installationId || !token(value.csrf_token) || value.session_hash !== crypto.createHash('sha256').update(raw).digest('hex') || !exact(principal, ['issuer', 'subject', 'display_name', 'roles']) || principal.issuer !== 'local' || !identifier(principal.subject) || typeof principal.display_name !== 'string' || principal.display_name.length > 200 || !Array.isArray(principal.roles) || principal.roles.length !== 1 || principal.roles[0] !== 'owner' || !Number.isSafeInteger(value.auth_generation) || value.auth_generation < 1 || !Number.isSafeInteger(value.expires_ms) || value.expires_ms <= now()) throw new ProtectedError('invalid_session', 401);
+    if (value?.installation_id !== installation.installationId || !token(value.csrf_token) || value.session_hash !== crypto.createHash('sha256').update(raw).digest('hex') || !exact(principal, ['issuer', 'subject', 'display_name', 'roles']) || principal.issuer !== 'local' || !identifier(principal.subject) || typeof principal.display_name !== 'string' || principal.display_name.length > 200 || !Array.isArray(principal.roles) || principal.roles.length !== 1 || !['owner', 'operator'].includes(principal.roles[0]) || !Number.isSafeInteger(value.auth_generation) || value.auth_generation < 1 || !Number.isSafeInteger(value.expires_ms) || value.expires_ms <= now()) throw new ProtectedError('invalid_session', 401);
+    if ('reference_subject' in value && value.reference_subject !== principal.subject) throw new ProtectedError('invalid_session', 401);
     return value;
   };
-  const publicSession = value => ({ authenticated: true, principal: value.principal, csrf_token: value.csrf_token, expires_ms: value.expires_ms, installation_id: value.installation_id });
+  const publicSession = value => ({ authenticated: true, ...(value.reference_subject ? {reference_subject:value.reference_subject} : {}), principal: value.principal, csrf_token: value.csrf_token, expires_ms: value.expires_ms, installation_id: value.installation_id });
   const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res)).catch(next);
   const authenticate = async req => {
     const raw = cookie(req), state = await session(raw);
-    if (!['GET', 'HEAD'].includes(req.method) && (!headerOnce(req, 'X-NetClaw-CSRF') || !equal(req.headers['x-netclaw-csrf'], state.csrf_token))) throw new ProtectedError('csrf_refused', 403);
+    if ((req.path === PRIVATE_WORKSPACE || !['GET', 'HEAD'].includes(req.method)) && (!headerOnce(req, 'X-NetClaw-CSRF') || !equal(req.headers['x-netclaw-csrf'], state.csrf_token))) throw new ProtectedError('csrf_refused', 403);
     return { raw, state, auth_context: { principal: state.principal, auth_generation: state.auth_generation, session_hash: state.session_hash } };
   };
   const noQuery = req => { if (Object.keys(req.query).length) throw new ProtectedError('invalid_argument', 400); };
@@ -107,14 +120,56 @@ export function mountProtectedOperations(app, { installation, config = protected
   router.post(SESSION, wrap(async (req, res) => {
     noQuery(req);
     cookiePairs(req);
-    if (!headerOnce(req, 'X-NetClaw-Owner-Bootstrap') || req.headers['x-netclaw-owner-bootstrap'] !== '1' || !exact(req.body, ['ticket']) || !token(req.body.ticket)) throw new ProtectedError('invalid_bootstrap', 400);
+    const named = exact(req.body, ['username','password']) && typeof req.body.username === 'string' && /^[a-z][a-z0-9._-]{0,63}$/.test(req.body.username) && typeof req.body.password === 'string' && req.body.password.length > 0 && req.body.password.length <= 256;
+    const ticket = exact(req.body, ['ticket']) && token(req.body.ticket);
+    if (!headerOnce(req, 'X-NetClaw-Owner-Bootstrap') || req.headers['x-netclaw-owner-bootstrap'] !== '1' || !(named || ticket && config.access?.mode !== 'named-local')) throw new ProtectedError('invalid_bootstrap', 400);
     if (now() - loginWindow >= 60000) { loginWindow = now(); loginAttempts = 0; }
     if (++loginAttempts > 10) throw new ProtectedError('bootstrap_rate_limited', 429);
-    const login = await client.call('owner.login', { ticket: req.body.ticket });
+    const login = await client.call('owner.login', req.body);
     if (!token(login?.cookie)) throw new ProtectedError('invalid_session', 401);
     const state = await session(login.cookie); setCookie(res, login.cookie, state.expires_ms); res.json(publicSession(state));
   }));
   router.get(SESSION, wrap(async (req, res) => { noQuery(req); const auth = await authenticate(req); res.json(publicSession(auth.state)); }));
+  router.get(ACCOUNTS, wrap(async (req, res) => {
+    noQuery(req);
+    const auth = await authenticate(req);
+    const directory = await client.call('owner.accounts', { cookie: auth.raw });
+    const current = await session(auth.raw);
+    if (!current.principal.roles.includes('owner')) throw new ProtectedError('administrator_required', 403);
+    if (!exact(directory, ['accounts']) || !Array.isArray(directory.accounts) || directory.accounts.length > 256 ||
+        !directory.accounts.every(row => exact(row, ['name', 'subject', 'display_name', 'admin', 'disabled']) &&
+          typeof row.name === 'string' && /^[a-z][a-z0-9._-]{0,63}$/.test(row.name) && identifier(row.subject) &&
+          typeof row.display_name === 'string' && typeof row.admin === 'boolean' && typeof row.disabled === 'boolean')) {
+      throw new ProtectedError('account_directory_unavailable', 503);
+    }
+    res.json(directory);
+  }));
+  router.post(ACCOUNTS, wrap(async (req, res) => {
+    noQuery(req);
+    const auth = await authenticate(req);
+    const result = await client.call('owner.manage', { cookie: auth.raw, csrf_token: auth.state.csrf_token, change: req.body });
+    if (result?.updated !== true) throw new ProtectedError('account_change_unconfirmed', 503);
+    res.json({ updated: true });
+  }));
+  const privateWork = wrap(async (req, res) => {
+    noQuery(req);
+    if (req.url !== PRIVATE_WORKSPACE || !(await identityCapabilities(client)).identityAdministration)
+      throw new ProtectedError('workspace_identity_required', 403);
+    const auth = await authenticate(req);
+    const workspace = config.privateWorkspace.select(auth.state.principal.subject);
+    const binding = await client.call('owner.workspace_placement', {cookie:auth.raw, placement:workspace.placementDigest});
+    if (!workspace.placementDigest || binding?.placement !== workspace.placementDigest) throw new ProtectedError('workspace_residency_refused',403);
+    const authorize = async () => {
+      const state = await session(auth.raw);
+      if (state.principal.subject !== auth.state.principal.subject || state.auth_generation !== auth.state.auth_generation ||
+          !equal(state.csrf_token, auth.state.csrf_token)) throw new ProtectedError('workspace_identity_changed', 401);
+    };
+    const result = await workspace.request(auth.state.principal.subject, req.method === 'GET' ? undefined : req.body, authorize);
+    await authorize();
+    res.json(result);
+  });
+  router.get(PRIVATE_WORKSPACE, privateWork);
+  router.post(PRIVATE_WORKSPACE, privateWork);
   router.delete(SESSION, wrap(async (req, res) => {
     noQuery(req); if (!exact(req.body, [])) throw new ProtectedError('invalid_argument', 400);
     const auth = await authenticate(req); await client.call('owner.logout', { cookie: auth.raw, csrf_token: auth.state.csrf_token });
@@ -171,9 +226,9 @@ export function mountProtectedOperations(app, { installation, config = protected
     const status = error?.type === 'entity.too.large' ? 413 : error instanceof ProtectedError ? error.status : 503;
     const code = error?.type === 'entity.too.large' ? 'payload_too_large' : error instanceof ProtectedError ? error.code : 'protected_operations_unavailable';
     const notSubmitted = req.method === 'POST' && [OPERATIONS, `${OPERATIONS}/combined`].includes(req.path) && !req[prepareForwarded];
-    res.status(status).json({ code, ...(notSubmitted ? { admission: 'not_submitted' } : {}), error: status === 401 ? 'Owner session expired or is unavailable. Sign in again.' : status === 503 ? 'Status is unavailable. The operation may have been accepted; check the same operation before continuing.' : 'The protected request was refused.' });
+    res.status(status).json({ code, ...(notSubmitted || req.path === PRIVATE_WORKSPACE && error instanceof ProtectedError && error.admission === 'not_submitted' ? { admission: 'not_submitted' } : {}), error: status === 401 ? 'Owner session expired or is unavailable. Sign in again.' : status === 503 ? 'Status is unavailable. The operation may have been accepted; check the same operation before continuing.' : 'The protected request was refused.' });
   });
   // Must precede express.json and the legacy conversation cookie rewrite.
-  app.use((req, res, next) => req.path === '/api/hud/cluster' || req.path === SESSION || req.path === OPERATIONS || req.path.startsWith(OPERATIONS + '/') ? router(req, res, next) : next());
-  return { enabled: config.enabled, cookieName };
+  app.use((req, res, next) => ['/api/hud/cluster', SESSION, ACCOUNTS, OPERATIONS, PRIVATE_WORKSPACE].includes(req.path) || req.path.startsWith(OPERATIONS + '/') ? router(req, res, next) : next());
+  return { enabled: config.enabled, cookieName, identityCapabilities: () => identityCapabilities(client) };
 }

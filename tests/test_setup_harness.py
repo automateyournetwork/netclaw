@@ -142,6 +142,11 @@ class HarnessTests(unittest.TestCase):
         config=harness.base_config()
         self.assertEqual(config['models']['providers']['lmstudio']['api'],'openai-responses')
         self.assertNotIn('apiKey',config['models']['providers']['lmstudio'])
+        self.assertIn('gateway', config)
+        self.claw['role'] = 'member'
+        member_config = harness.base_config()
+        self.assertNotIn('gateway', member_config)
+        self.assertEqual(member_config['models'], config['models'])
 
     def test_hermes_explicit_transport_and_custom_key_reference_survive_projection(self):
         sys.path.insert(0,str(ROOT/'mcp-servers/hermes-hud-mcp'))

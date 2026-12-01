@@ -20,8 +20,9 @@ Authorization and audit start here, not later. Until R17, only the owner or an
 administrator can approve protected execution; other users can chat and read.
 Access to a Border never implies administrator rights. Every action is attributed
 to its principal in GAIT. Authentication goes through a pluggable authenticator
-interface; this feature ships the existing owner binding and a test-only provider,
-and R16 adds real identity providers.
+interface. The owner selected [named local accounts and emergency recovery](R15a-local-login-recovery.md)
+for cloud and standalone on-prem on 2026-11-29. R15b uses those principals for isolation.
+R16 adds enterprise identity providers.
 
 User stories:
 - P1: Engineer A investigates an ISE issue while Engineer B investigates an ASA
@@ -37,18 +38,16 @@ implementation/verification work under [G12/G13](../README.md#global-invariants-
 Record a reasoned no-change disposition for an unaffected client; affected
 integration gaps remain part of this feature.
 
-## Clarify: decisions (recommended default first)
+## Spec203 owner decisions
 
 1. Isolation under OpenClaw: per-user agent session namespace, per-user workspace
    directory and per-user sandbox for exec and terminals; shared configuration is
    read-only. Research OpenClaw's current session and trust model first. [research]
-2. Hermes runtime: single-user only; multi-user recorded as unqualified. [HUMAN]
-3. User data placement across nine Borders: a user data store (not etcd) with a
-   home region per user; any Border serves the user from it; data residency is a
-   setting. [HUMAN]
-4. Bootstrap authentication before R16: the owned-HUD binding becomes the owner
-   principal; additional users only through a test OIDC provider in development.
-   No local passwords as a product feature.
+2. The owner requires concurrent named-user qualification for both OpenClaw and Hermes. Each principal receives an independently confined runtime.
+3. Each subject has a customer-approved residency cohort. On home loss, a surviving approved majority can serve the original history and admit new work. Without an approved majority the workspace pauses. Cross-provider qualification uses fresh resources.
+4. Bootstrap before R16 through R15a. Bind the existing installation owner's history to
+   the verified owner and support additional named local users. The isolated on-prem case
+   must work without cloud authentication.
 5. Per-principal budgets and concurrency limits.
 6. Migration: the owner's existing history becomes the owner principal's history.
 
@@ -76,3 +75,5 @@ integration gaps remain part of this feature.
 | Compatibility | Single-user mode unchanged with the flag off |
 | VS Code integration | Explicit G12 impact/disposition and evidence: Signed-in user, server-owned session and account switching preserve cross-user isolation |
 | Mobile integration | Explicit G13 impact/disposition and evidence: Affected identity/session/account-switch flows preserve per-user isolation and revoke stale access; reasoned no-impact outcome if unaffected |
+
+The numbered [R15b specification](../../../../specs/203-multi-user-isolation/spec.md) records the owner decisions and [qualification](../../../../specs/203-multi-user-isolation/verification.md).

@@ -151,9 +151,12 @@ async def ha_model_forward(executor, payload, request, guard_url):
             packet_tail = suffix + b',"completion_ms":' + str(completion_ms).encode() + b'}'
             check(len(packet_tail)+32 <= MAX_INPUT, 'model_request_bound', 503)
             remaining = permit.handoff('model')
-            check(type(remaining) is int and CLOCK_ALLOWANCE_MS < remaining <= 3000,
+            check(type(remaining) is int and CLOCK_ALLOWANCE_MS < remaining,
                   'admission_expired', 403)
-            packet = b'{"admission_ms":' + str(remaining-CLOCK_ALLOWANCE_MS).encode() + packet_tail
+            # A local quorum can return a WAN-sized permit immediately. Clip
+            # that permit to the helper's own clock bound before transferring it.
+            helper_budget = min(remaining, 3000) - CLOCK_ALLOWANCE_MS
+            packet = b'{"admission_ms":' + str(helper_budget).encode() + packet_tail
             process.stdin.write(packet)
             process.stdin.close()
             # Docker plumbing may buffer stdin. The helper's final relative

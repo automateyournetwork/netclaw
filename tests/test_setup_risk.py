@@ -2,6 +2,7 @@ import copy
 import json
 from pathlib import Path
 import plistlib
+import subprocess
 import sys
 import tempfile
 import os
@@ -17,6 +18,57 @@ from setup_risk import descriptor,roles,configure_risk,service_hot
 
 
 class ServiceTests(unittest.TestCase):
+    def test_standalone_border_and_member_enroll_through_installer_helper(self):
+        from setup_deploy import Deployment
+        from setup_schema import canonical
+        from setup_state import guarded_write
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            plan = sample_plan(str(root))
+            border = plan['claws'][0]
+            border.update(role='border')
+            member = copy.deepcopy(border)
+            member.update(id='onsite', role='member', runtimeHome=str(root/'member'),
+                          workspace=str(root/'member/workspace'))
+            plan['shape'] = 'risk'
+            plan['claws'].append(member)
+            context = {'runId': 'offline', 'planHash': 'a'*64, 'plan': plan,
+                       'artifactIntent': lambda *_: None}
+            for claw in (border, member):
+                deploy = Deployment(ROOT, claw, context)
+                deploy.home({'id': 'home'})
+                record = deploy.root/'.setup/risk-input.json'
+                record.parent.mkdir(mode=0o700, exist_ok=True)
+                guarded_write(record, canonical({'schema': 1, 'runId': context['runId'],
+                    'planHash': context['planHash'], 'border': border, 'claw': claw,
+                    'python': sys.executable}))
+                # Only local homes and staged Python dependencies are available.
+                # Reopen with a new helper process, as the normal installer does.
+                for operation in ('materialize', 'observe', 'materialize', 'observe'):
+                    result = subprocess.run(
+                        [sys.executable, str(ROOT/'scripts/setup-federation.py'), operation,
+                         '--record', str(record)], check=True, timeout=30, capture_output=True,
+                        env={'HOME': str(root), 'PATH': os.defpath, 'PYTHONNOUSERSITE': '1'})
+                    self.assertTrue(json.loads(result.stdout)['enrolled'])
+            receipt = root/'member/n2n/keys/protected/enrollment.json'
+            original = receipt.read_bytes()
+            installation = json.loads((root/'member/netclaw-hud/installation.json').read_text())
+            self.assertEqual(json.loads(original)['installation_id'], installation['installationId'])
+            receipt.unlink()
+            def reopen(operation):
+                return subprocess.run(
+                    [sys.executable, str(ROOT/'scripts/setup-federation.py'), operation,
+                     '--record', str(record)], timeout=30, capture_output=True,
+                    env={'HOME': str(root), 'PATH': os.defpath, 'PYTHONNOUSERSITE': '1'}
+                ).returncode
+            self.assertEqual(reopen('observe'), 8)
+            self.assertEqual(reopen('materialize'), 0)
+            self.assertEqual(json.loads(receipt.read_bytes()), json.loads(original))
+            receipt.write_text('{}')
+            self.assertEqual(reopen('materialize'), 8)
+            self.assertEqual(receipt.read_text(), '{}')
+
     def test_native_service_pins_canonical_python_instead_of_launcher_alias(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp).resolve();alias=root/'python3';alias.symlink_to(sys.executable)
@@ -111,11 +163,12 @@ class ServiceTests(unittest.TestCase):
                 self.assertIn('hud',selected);self.assertIn('federation',selected)
                 self.assertEqual('gateway' in selected,harness=='openclaw')
 
-    def test_on_demand_sleeps_only_the_worker_and_preserves_management(self):
+    def test_members_only_install_the_outbound_worker(self):
         for harness in ('openclaw','hermes'):
             claw=sample_plan()['claws'][0]
             claw.update(role='member',harness=harness)
             claw['service']['mode']='on-demand'
+            self.assertEqual(roles(claw,'risk'),['federation'])
             for role in roles(claw,'risk'):
                 self.assertEqual(service_hot(claw,role),role!='federation')
             claw['service']['mode']='hot'

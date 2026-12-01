@@ -1,3 +1,4 @@
+import { copyHumanEntryGuard } from "./claw-fixture.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -33,6 +34,7 @@ export async function realHud({ ragPython, ragCache } = {}) {
     path.join(home, "netclaw-hud"),
   ])
     fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+  copyHumanEntryGuard(root);
   fs.writeFileSync(path.join(root, "testbed/testbed.yaml"), "devices: {}\n");
   for (const name of fs
     .readdirSync(source)

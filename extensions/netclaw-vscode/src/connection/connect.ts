@@ -53,7 +53,9 @@ export class Connection implements vscode.Disposable {
     const generation = this.serial;
     if (profile.mode === "remote-border") {
       if (!profile.installationId || profile.harness !== "openclaw") throw Error("The expected cloud Border identity is required.");
-      const key = "owner-session." + createHash("sha256").update(`${profile.context}|${profile.url}|${profile.installationId}`).digest("hex");
+      const sessionScope = [profile.context, profile.url, profile.installationId];
+      if (profile.access === "named-local" && profile.cluster) sessionScope.push(profile.cluster.pin.cluster_id, profile.cluster.pin.generation, profile.cluster.pin.anchor_key_id);
+      const key = "owner-session." + createHash("sha256").update(sessionScope.join("|")).digest("hex");
       const client = new OwnerClient(profile.url, profile.installationId, async cookie => {
         if (cookie) await this.secrets.store(key, cookie); else await this.secrets.delete(key);
       }, () => this.changed.fire(), profile.access, profile.cluster, async cluster => {

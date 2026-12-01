@@ -522,15 +522,13 @@ class PeerFederation:
     async def route(self, ops, action, params):
         """Ingress interposition. Local behaviour is unchanged unless the member/operation is remote."""
         check(isinstance(params, dict) and 'auth_context' in params, 'cluster_context_refused', 403)
-        await ops._authenticate(action, params, ops.node.node_id)
-        principal = None
-        with ops._owner(params['auth_context']) as principal:
-            pass
-        remote_capable = principal['issuer'] == 'open-lab'      # device principals never cross groups
+        context = await ops._authenticate(action, params, ops.node.node_id)
+        with ops._owner(context) as principal:
+            remote_capable = principal['issuer'] == 'open-lab'
+        if not remote_capable:
+            return await ops._route_core(action, params)
         if action == 'catalog':
             result = await ops._route_core(action, params)
-            if not remote_capable:
-                return result
             peers = []
             members = list(result['members'])
             for cluster_id in sorted(self.registry.peers):
@@ -544,8 +542,6 @@ class PeerFederation:
                                   'error': exc.code if isinstance(exc, HAError) else 'peer_error', 'members': 0})
             members.sort(key=lambda e: e['member']['member_id'])
             return dict(result, members=members, federation={'peers': peers})
-        if not remote_capable:
-            return await ops._route_core(action, params)
         if action == 'prepare':
             c.exact(params, 'auth_context client_nonce catalog_revision member_id model_profile_id tool arguments')
             for cluster_id in sorted(self.registry.peers):
