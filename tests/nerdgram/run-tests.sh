@@ -45,6 +45,13 @@ check "registered by URL variable" $?
 "$PY" -c "
 import json
 e = json.load(open('$CONFIG'))['mcpServers']['nerdgram-mcp']
+assert e.get('transport') == 'streamable-http', e.get('transport')
+" >/dev/null 2>&1
+check "Streamable HTTP transport (OpenClaw defaults a bare url to legacy SSE)" $?
+
+"$PY" -c "
+import json
+e = json.load(open('$CONFIG'))['mcpServers']['nerdgram-mcp']
 assert e['headers'] == {'Authorization': 'Bearer \${NERDGRAM_TOKEN}'}, e['headers']
 assert e['env'] == {'NERDGRAM_TOKEN': '\${NERDGRAM_TOKEN}'}, e['env']
 " >/dev/null 2>&1
