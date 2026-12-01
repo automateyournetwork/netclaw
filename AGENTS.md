@@ -1,5 +1,23 @@
 # NetClaw Operating Instructions
 
+## R14 and R15 source integration — 2026-11-30
+
+The owner authorized merging the completed R14, R15a and R15b source into `main`. When selecting Spec201, use its full directory name. [Enterprise Border authority](specs/201-enterprise-border-authority/spec.md) and [NerdGram](specs/201-nerdgram-skill/spec.md) have distinct qualification records. R16 is the next enterprise roadmap item. The coordinated 2.0 release hold continues.
+
+## Spec203 · R15b private workspaces — 2026-11-29
+
+All nine engineering tasks passed. Risk members remain machine-only. Named users enter through a Border and own their chats, files, Canvas, terminals and jobs across HUD, VS Code and Mobile. OpenClaw and Hermes were qualified on premises. A GCP Border outage moved private content access to Azure while the on-prem voter independently verified the original and new work. The CPU model and read-only SSH witnesses used synthetic incidents. Mobile native acceptance used an iOS simulator. Both cloud deployments, the local runtime workers and the client fixtures were retired. The conservative combined allocation is USD 1.74264 with zero open reservations and final billing pending. Preserve original uncertain operations and the private receipt archive. [Verification](specs/203-multi-user-isolation/verification.md) · [Receipt index](specs/203-multi-user-isolation/acceptance-20261129.json)
+
+The next standalone roadmap item is R16, bring-your-own SSO. R17 covers fine-grained resource permissions and delegated approvals. The coordinated 2.0 release hold continues.
+
+## Spec202 · R15a named Border accounts — 2026-11-29
+
+All eight engineering tasks passed. Administrators manage named users from HUD, VS Code and Mobile. Risk members expose zero NetClaw human entry points. A standalone Border owns its accounts. Each named HA group has a quorum-backed identity namespace. Bootstrap and custodian recovery use trusted Border management. Qualification covered standalone on-prem and GCP, a local three-voter HA group, Chrome, a real VS Code extension host and the iOS simulator. Both fresh GCP campaigns and the local HA/client resources are retired. Combined conservative allocation was USD 0.52218 against USD 2, with provider billing pending. See [qualification](specs/202-border-local-login/verification.md) and [receipts](specs/202-border-local-login/acceptance-20261129.json). R15b owns multi-user isolation, R16 owns SSO, and R17 owns resource permissions and delegated approvals. The coordinated release hold continues.
+
+## Spec201 · standalone R14 enterprise Border authority — 2026-11-29
+
+All 14 engineering tasks passed for the owner-defined R14 scope. GCP and a Mac-hosted Ubuntu guest qualified standalone owner operation, hybrid signed-device routing, external export withdrawal and cold-member recovery. The isolated resources and campaign OS Login key have been retired. See [verification](specs/201-enterprise-border-authority/verification.md) and the [original receipt index](specs/201-enterprise-border-authority/acceptance-20261129.json). Preserve the original unknown and its fence. Continue the identity roadmap with R15a named local login and audited emergency recovery. Global nine-Border takeover, source integration and release remain separate.
+
 ## Spec199 closed for the owner-approved Ohio scope — 2026-11-26
 
 39/39 tasks complete; all five stages accepted and retired. Final nine-Border mesh passed27 named cells, original result/ACK verification, native recovery and late guard/quorum faults. All83 tracked final cloud resources/DNS and final local operation containers/networks are absent;23 private archives are verified. True AWS cross-region resilience remains deferred; AWS qualification is three distinct Ohio AZs. Azure/GCP retain three regions each.
@@ -266,6 +284,8 @@ When unsure about severity or approach: escalate. Say "I'd recommend verifying t
 - Spec200 planned: Private owner-scoped SQLite ledger and bounded artifacts,0700 directories/0600 files; existing GAIT. Reuse qualified private atomic-write/ownership conventions, not federation authority tables. (200-genie-network-worlds)
 - Python3.10+ stdlib host tooling; isolated Python3.12 federation; existing Node24.19/React/TypeScript clients. + Existing AWS CLI2.35.24, NCFED/FastMCP/MCP, SQLite, OpenShell/DefenseClaw, Docker, pinned OpenClaw/Sonnet and Ollama reference closures; external etcd3.6.16. No new Python dependency/MCP server/UI framework. (199-aws-multicloud-ha)
 - Private0700 campaign directory;0600 packets, ledgers, consistent SQLite exports and credentials; secret-free source examples. (199-aws-multicloud-ha)
+- Existing isolated Python 3.12 federation runtime, Python 3.10+ installer and supported HUD, VS Code and Flutter clients. + Existing authenticated NCFED/iN2N channels, HA admission and enrollment, selected installer and native client recovery surfaces. (201-enterprise-border-authority)
+- Existing private member status file and operation ledger, plus private acceptance receipts outside installation homes. (201-enterprise-border-authority)
 
 - Spec 148 implementation: JavaScript ESM/Express/React HUD; HUD Node >=24.19 <25 or >=26.1; isolated bridge/tool Python 3.12 and companion Python 3.14; official MCP Node client 2.3.1 and isolated FastMCP 4.0.11/MCP Python SDK 2.3.0. General OpenClaw installer Node policy remains >=24.16 <25 or >=26.1.
 - Qualified Hermes baseline: v0.21.6, source 818c13be1dc4fd28987e1e881a9408224afd4535. Private MCP bridge/protected companion, schema-2 owned HUD bindings, SQLite admission/evidence records and installation-scoped browser storage. Mac and Ubuntu 26.04 WSL live/browser qualification is recorded in specs/148-hermes-hud-integration/closure.md; broader tool and platform qualification is not implied.

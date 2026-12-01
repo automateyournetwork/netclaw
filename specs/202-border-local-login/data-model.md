@@ -1,0 +1,7 @@
+# Identity records
+
+The installation owns the authority. An immutable local subject identifies each account. Login name and display name are separate. Each session binds one account, the installation generation, CSRF token and hard/idle deadlines. Password change, disable and revocation invalidate the associated sessions. Custodians and recovery grants use separate namespaces and independent high-entropy factors. A grant binds the custodian, reason, purpose and expiry. Audit records contain outcomes and safe identifiers only.
+
+The HA namespace is keyed by cluster and generation. Account and policy epochs fence sessions, separate node installations bind the cookies, and a stable group subject follows the account across verified Borders. A CAS includes all identity records read for the operation and the current ingress, leader and control revision. Bounded audit pages and independent destination cursors preserve unacknowledged events. A stale recovery snapshot is forensic evidence only for named identities.
+
+The public directory exposes five fields per account: login name, immutable subject, display name, administrator status and disabled status. The authority separately preserves whether an account has ever held administrator rights. This prevents resetting a former administrator's password through ordinary operator management. Password changes, role edits, disabling and session revocation invalidate the affected sessions.

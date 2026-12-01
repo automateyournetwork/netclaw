@@ -61,9 +61,10 @@ def conversation_id(installation, requester, session):
 
 
 class ExecutionBroker:
-    def __init__(self, manager, runtime, operator=None):
+    def __init__(self, manager, runtime, operator=None, *, receiver_only=False):
         self.manager=manager;self.runtime=runtime;self.operator=operator
-        self.key=secrets.token_urlsafe(48);self.permits={};self.effects={};self.server=None;self.port=None
+        self.receiver_only = receiver_only
+        self.key=None if receiver_only else secrets.token_urlsafe(48);self.permits={};self.effects={};self.server=None;self.port=None
         self.db=manager._conn
         self.db.executescript('''
           CREATE TABLE IF NOT EXISTS execution_scope(request TEXT PRIMARY KEY, installation TEXT NOT NULL,
@@ -78,6 +79,8 @@ class ExecutionBroker:
         self.db.commit()
 
     def issue(self, scope, authorize):
+        if self.receiver_only and (scope.origin != 'internal' or scope.profile == 'operator'):
+            raise Refused('member requires a Border-delegated scope')
         if scope.installation!=self.runtime.installation:raise Refused('foreign installation')
         if not callable(authorize):raise Refused('live authorization required')
         token=secrets.token_urlsafe(48);hashed=digest(token)
@@ -152,8 +155,10 @@ class ExecutionBroker:
         self.runtime.fence(initialize=True)
         self.server=await asyncio.start_server(self._client,'127.0.0.1',0,limit=65536+8192)
         self.port=self.server.sockets[0].getsockname()[1]
-        write_private(self.runtime.state/'broker.json',{'schemaVersion':1,'installationId':self.runtime.installation,
-                      'port':self.port,'key':self.key})
+        record = {'schemaVersion':1,'installationId':self.runtime.installation,'port':self.port}
+        if not self.receiver_only:
+            record['key'] = self.key
+        write_private(self.runtime.state/'broker.json',record)
 
     async def close(self):
         self.permits.clear()
@@ -180,7 +185,7 @@ class ExecutionBroker:
             if route=='/check':
                 scope=await self.check(bearer,body['request'],body.get('tool'),body.get('arguments'))
                 result={'allowed':True,'installationId':scope.installation,'scope':scope.as_dict()}
-            elif route=='/operator' and secrets.compare_digest(bearer,self.key) and self.operator:
+            elif route=='/operator' and self.operator and self.key and secrets.compare_digest(bearer,self.key):
                 result=await self.operator(body)
             elif route=='/operator/scoped' and self.operator:
                 result=await self.operator.scoped(bearer,body)

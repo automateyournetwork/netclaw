@@ -7,6 +7,7 @@ import os from 'node:os';
 import { supportsHudNode } from './hud-node-version.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { requireHumanEntry } from './lib/human-entry.mjs';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import net from 'node:net';
@@ -31,7 +32,11 @@ try {
     const selected=selectRuntime(args[1] || env.NETCLAW_RUNTIME,args[2] || env.HUD_HOME,env);
     console.log(`Selected ${selected.kind}: ${selected.home}`);
   } else {
-    const selected=resolveRuntime({env,initialize:mode==='start' && !args.includes('--dry-run')});
+    let selected=resolveRuntime({env});
+    if (['start','managed'].includes(mode) && !args.includes('--dry-run')) {
+      requireHumanEntry(selected.home, env);
+      if (mode==='start' && !selected.installationId) selected=resolveRuntime({env,initialize:true});
+    }
     if(!['start','managed','status','--dry-run'].includes(mode)) throw Error('Usage: netclaw hud [start|managed|status|select KIND HOME] [--runtime KIND --home PATH] [--dry-run]');
     if(mode==='status' || args.includes('--dry-run')) {
       let readiness={ready:false,code:'runtime_stopped',executionVerified:false};

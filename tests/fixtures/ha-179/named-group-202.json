@@ -1,0 +1,10 @@
+{
+  "identity_policy": "named-local-v1",
+  "anchor_key_id": "034ee9a95533ef4a95c93cbac31334f5ba5239c5849920678c8da667d9e6f763",
+  "anchor_certificate": "-----BEGIN CERTIFICATE-----\nMIIBODCB4KADAgECAgIAyjAKBggqhkjOPQQDAjAmMSQwIgYDVQQDDBtOZXRDbGF3\nIG5hbWVkIGdyb3VwIGZpeHR1cmUwHhcNMjYwMTAxMDAwMDAwWhcNNDAwMTAxMDAw\nMDAwWjAmMSQwIgYDVQQDDBtOZXRDbGF3IG5hbWVkIGdyb3VwIGZpeHR1cmUwWTAT\nBgcqhkjOPQIBBggqhkjOPQMBBwNCAATuDXHcfSmaLw0y1hkH2fsVG79iiy4kmz9h\n96fIZ4QPHd3PL4lHAxzcnayihcXchoiTbW6uP669allTqcXvoTp4MAoGCCqGSM49\nBAMCA0cAMEQCIAqem89KkWwId8LWqf7owhKyiFeQ9ajfsaOeexrzlPx4AiAY+TSP\nHXK4C3UViOXZpdwH4B019rYWK+8yZ+1GiOBDhw==\n-----END CERTIFICATE-----\n",
+  "signature": {
+    "algorithm": "ecdsa-p256-sha256",
+    "key_id": "034ee9a95533ef4a95c93cbac31334f5ba5239c5849920678c8da667d9e6f763",
+    "value": "MEUCICJScxTSSZrXtM9PEfaECKG5Q9CQNnFutYqUMv1vasc8AiEAhbBu0zQiIaiGsDWntZr6Y5T64siDti67KLOnvgOT1oY"
+  }
+}

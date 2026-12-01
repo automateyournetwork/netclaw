@@ -190,12 +190,13 @@ class OperationLedger:
             return [(key, row, None)], row
         return self.authority.mutate('deny', [key, *self._principal_keys(original['review']['principal'])], transition)[0]
 
-    def mark_unknown(self, operation_id):
+    def mark_unknown(self, operation_id, *, reason='submit_outcome_unknown'):
         key = operation_key(operation_id)
+        check(reason in ('submit_outcome_unknown', 'member_outcome_unknown'))
         def transition(rows):
             row = rows[key][0]; check(row is not None, 'operation_not_found', 404)
-            if row['result_ref'] is None:
-                row.update(state='outcome_unknown', revision=row['revision'] + 1, error_code='submit_outcome_unknown')
+            if row['result_ref'] is None and row['state'] != 'outcome_unknown':
+                row.update(state='outcome_unknown', revision=row['revision'] + 1, error_code=reason)
             return [(key, row, None)], row
         return self.authority.mutate('submit_unknown', [key], transition)[0]
 

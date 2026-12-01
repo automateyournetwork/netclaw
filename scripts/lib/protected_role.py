@@ -273,7 +273,8 @@ def validate(contract_path):
     if ha: fields += ' ha'
     if not member and 'access' in profile:
         fields += ' access'
-        need(profile['access'] == {'mode': 'open-lab'}, 'profile_access_invalid')
+        need(profile['access'] == {'mode': 'open-lab'} or
+             ha and profile['access'] == {'mode': 'named-local'}, 'profile_access_invalid')
     exact(profile, fields)
     need(type(profile['schemaVersion']) is int and profile['schemaVersion'] == (2 if ha else 1)
          and profile['role'] == cfg['role'] and profile.get('identity', {}).get('installation_id') == cfg['installation_id'], 'profile_mismatch')
@@ -282,7 +283,7 @@ def validate(contract_path):
     need(all(isinstance(v, str) and 0 < len(v) <= 200 and not any(ord(c) < 32 for c in v)
              for v in binding.values()) and re.fullmatch('[a-f0-9]{64}', binding['key_id']), 'identity_invalid')
     if ha:
-        need(member or profile.get('access') == {'mode': 'open-lab'}, 'ha_access_unqualified')
+        need(member or profile.get('access') in ({'mode': 'open-lab'}, {'mode': 'named-local'}), 'ha_access_unqualified')
         validate_ha_profile(cfg, profile, home, root)
         entries = []
     else:

@@ -121,6 +121,8 @@ def _new_generation(old, new):
           'new_generation_required', 409)
     check(new.value['organization'] == old.value['organization'] and new.revision > old.revision
           and new.anchor_key_id == old.anchor_key_id, 'reenrollment_mismatch', 403)
+    if old.value.get('identity_policy') == 'named-local-v1':
+        check(new.value.get('identity_policy') == 'named-local-v1', 'identity_policy_downgrade', 403)
     for name in ('node_id', 'installation_id', 'key_id'):
         check(not {n[name] for n in old.nodes} & {n[name] for n in new.nodes}, 'fresh_node_trust_required', 403)
 
@@ -182,7 +184,7 @@ def _receipt(receipt, snapshot, old, new, at):
 def restore_records(snapshot, old_manifest, new_manifest):
     validate_snapshot(snapshot, old_manifest); _new_generation(old_manifest, new_manifest)
     records = {k: copy.deepcopy(v['value']) for k, v in snapshot['records'].items()
-               if k != 'recovery/install'}
+               if k != 'recovery/install' and not k.startswith('identity/')}
     control = records['control']
     control.update(**new_manifest.audience, manifest_sha256=c.sha256(new_manifest.value),
                    manifest_revision=new_manifest.revision, active=False,
@@ -192,6 +194,10 @@ def restore_records(snapshot, old_manifest, new_manifest):
                    recovery={'capacity_frozen': True, 'reason': 'snapshot_evidence_gap',
                              'source_generation': old_manifest.generation,
                              'snapshot_sha256': c.sha256(snapshot), 'source_revision': snapshot['revision']})
+    if old_manifest.value.get('identity_policy') or new_manifest.value.get('identity_policy'):
+        # Snapshot contents cannot establish which people or custodians were
+        # revoked later. Even first-admin bootstrap stays fenced after restore.
+        control['recovery']['identity_frozen'] = True
     for key, row in records.items():
         if key.startswith('operations/') and row.get('state') not in ('completed', 'failed', 'refused'):
             row.update(state='outcome_unknown', revoked=True, revision=row['revision'] + 1,

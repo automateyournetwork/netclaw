@@ -273,6 +273,10 @@ echo ""
 # ── Step 3: Runtime onboarding (provider, gateway, channels) ────
 core_onboard() {
 _import_runtime_env || return 1
+python3 -I "$NETCLAW_DIR/mcp-servers/protocol-mcp/bgp/federation/human_entry.py" "$RUNTIME_HOME" || {
+    log_error "This runtime cannot start human onboarding. Provision a Risk member through the Border or the Risk setup plan."
+    return 1
+}
 # ── Hermes: `hermes setup` wizard + `hermes gateway install` ──
 if [ "$RUNTIME" = "hermes" ]; then
     log_step "Running Hermes setup..."
@@ -355,6 +359,7 @@ echo ""
 # permissions). Verify the real state instead of trusting the message.
 core_gateway_check() {
     local attempt="${1:-first}" state="" i
+    python3 -I "$NETCLAW_DIR/mcp-servers/protocol-mcp/bgp/federation/human_entry.py" "$RUNTIME_HOME" || return 1
 
     # ── Hermes: ask the CLI directly ──
     if [ "$RUNTIME" = "hermes" ]; then
@@ -1906,7 +1911,7 @@ if declare -f tui_menu >/dev/null 2>&1; then
     tui_menu "NetClaw deployment" \
         "Standalone NetClaw (a risk of one)" \
         "Part of a risk — Border Claw (gateway + eN2N + routes to members)" \
-        "Part of a risk — Member Claw (focused specialist; dials the Border)"
+        "Member deployment instructions (a separate worker-only home)"
     case "$TUI_CHOICE" in
         0)
             _in2n_setenv N2N_ROLE standalone || return 1
@@ -1932,16 +1937,9 @@ if declare -f tui_menu >/dev/null 2>&1; then
             echo "      Profiles available: $(python3 "${NETCLAW_DIR:-.}/scripts/in2n-profiles.py" list 2>/dev/null | awk '{printf "%s ", $1}')"
             ;;
         2)
-            read -r -p "  Risk name (must match the Border): " _risk_name
-            read -r -p "  This member's name (member_id will be <risk>/<name>): " _mname
-            read -r -p "  Border endpoint (host:port the member dials): " _bep
-            read -r -p "  Enrollment token from the Border: " _tok
-            _in2n_setenv N2N_ROLE member || return 1
-            _in2n_setenv N2N_RISK_NAME "${_risk_name:-my-risk}" || return 1
-            _in2n_setenv N2N_BORDER_ENDPOINT "$_bep" || return 1
-            _in2n_setenv N2N_MEMBER_ID "${_risk_name:-my-risk}/${_mname:-member}" || return 1
-            [ -n "$_tok" ] && _in2n_setenv N2N_ENROLLMENT_TOKEN "$_tok"
-            log_info "Configured as Member Claw ${_risk_name}/${_mname}. It will dial the Border on start."
+            # This wizard has already installed interactive services in this home.
+            log_error "Create a worker-only member in a fresh home with the Risk setup plan or netclaw risk add on the Border."
+            return 1
             ;;
     esac
 fi

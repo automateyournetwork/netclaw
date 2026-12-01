@@ -20,6 +20,10 @@ def main():
     def run(argv,**kwargs):subprocess.run([str(a) for a in argv],check=True,**kwargs)
     for relative in ['mcp-servers/hermes-hud-mcp','config','scripts','tests/hermes-hud','workspace/skills/subnet-calculator','docs/reference']:
         shutil.copytree(ROOT/relative,fixture/relative,dirs_exist_ok=True,ignore=shutil.ignore_patterns('__pycache__','.venv','*.log'))
+    # The HUD checks the installed role before it opens its human-facing listener.
+    guard = Path('mcp-servers/protocol-mcp/bgp/federation/human_entry.py')
+    (fixture / guard.parent).mkdir(parents=True, exist_ok=True)
+    shutil.copy2(ROOT / guard, fixture / guard)
     ui=fixture/'ui/netclaw-visual'
     # Retain HTML/public/assets as well as API source so the same qualified
     # synthetic repository can serve the real browser acceptance fixture.

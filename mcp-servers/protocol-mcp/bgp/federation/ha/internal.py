@@ -4,6 +4,7 @@ import secrets
 import time
 
 from .. import exporter_tls
+from ...constants import NCFED_HEARTBEAT_INTERVAL, NCFED_HEARTBEAT_MISS_LIMIT
 from ..certs import time_valid
 from ..channel import RpcError
 from ..internal_channel import InternalChannel, read_border_preamble, send_border_preamble
@@ -151,6 +152,27 @@ class MemberAttachments:
         self.ca_file, self.handlers, self.current = ca_file, dict(handlers), current
         self.channels, self.tasks, self.closing = {}, set(), False
         self._connecting = set()
+        self._dial_attempts = 0
+        self._last_closed_contact = None
+        self._contact_generation = 0
+
+    def contact_epoch(self):
+        """Identify uninterrupted contact with at least one authenticated Border."""
+        if not self.closing and nearest_channels(self.channels):
+            return self._contact_generation
+        return None
+
+    def observation(self):
+        """Process-local transport evidence. Execution still requires a fresh admission."""
+        live = nearest_channels(self.channels)
+        expected = len(self.manifest.nodes)
+        contacts = [ch.last_frame_monotonic for ch in live]
+        contacts.append(self._last_closed_contact)
+        last = max((stamp for stamp in contacts if stamp is not None), default=None)
+        state = 'cold' if not live else 'partial' if len(live) < expected else 'attached'
+        return {'state': state, 'expected': expected, 'connected': len(live),
+                'dial_attempts': self._dial_attempts,
+                'last_contact_age_s': None if last is None else round(time.monotonic() - last, 3)}
 
     async def connect(self, node_id):
         check(not self.closing and node_id not in self._connecting, 'attachment_busy', 409)
@@ -160,6 +182,7 @@ class MemberAttachments:
         writer, channel = None, None
         try:
             await self.current()
+            self._dial_attempts = min(self._dial_attempts + 1, (1 << 53) - 1)
             reader, writer = await exporter_tls.open_connection(address['host'], address['port'],
                 ca_file=self.ca_file, server_hostname=address['server_name'])
             nonce = await read_border_preamble(reader)
@@ -189,9 +212,15 @@ class MemberAttachments:
             channel.protected_peer_certificate = node['certificate']
             channel.cluster_node_id = node_id
             channel.trusted, channel.attestation = True, 'possession'
+            if self.contact_epoch() is None:
+                self._contact_generation += 1
             self.channels[node_id] = channel
             def closed(ch):
-                if self.channels.get(node_id) is ch: self.channels.pop(node_id, None)
+                if self.channels.get(node_id) is ch:
+                    self.channels.pop(node_id)
+                    stamp = ch.last_frame_monotonic
+                    if stamp is not None and (self._last_closed_contact is None or stamp > self._last_closed_contact):
+                        self._last_closed_contact = stamp
             channel.on_close = closed
             return channel
         except BaseException:
@@ -205,10 +234,17 @@ class MemberAttachments:
         check(not self.tasks and not self.closing, 'attachments_already_started', 409)
         async def maintain(node_id):
             while not self.closing:
-                if node_id not in self.channels:
+                channel = self.channels.get(node_id)
+                if channel is None:
                     try: await self.connect(node_id)
                     except asyncio.CancelledError: raise
                     except Exception: pass
+                elif channel.last_frame_monotonic is not None:
+                    # The writer can be stalled while the peer disappears.
+                    # Bound half-open detection independently of heartbeat drain.
+                    silent = time.monotonic() - channel.last_frame_monotonic
+                    if silent >= NCFED_HEARTBEAT_INTERVAL * NCFED_HEARTBEAT_MISS_LIMIT:
+                        await channel.close()
                 await asyncio.sleep(1)
         for node in self.manifest.nodes:
             task = asyncio.create_task(maintain(node['node_id']))

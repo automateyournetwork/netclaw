@@ -71,6 +71,8 @@ def service_root(platform, user_home):
 
 
 def roles(claw,shape):
+    if shape == 'risk' and claw['role'] == 'member':
+        return ['federation']
     result=['hud']
     if claw['harness']=='openclaw' or claw.get('channels'):result.insert(0,'gateway')
     if shape=='risk':result.append('federation')
@@ -87,8 +89,7 @@ def gateway_command(home,harness):
 
 
 def service_hot(claw,role):
-    # On-demand applies to the routed member worker. Its local management
-    # plane stays available for identity-bound verification and editor controls.
+    # The only managed service on an enrolled member is its outbound worker.
     return role!='federation' or claw['role']!='member' or claw['service']['mode']=='hot'
 
 

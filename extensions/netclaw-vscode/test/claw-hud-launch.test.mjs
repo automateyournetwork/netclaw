@@ -5,7 +5,7 @@ import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { pathToFileURL } from "node:url";
-import { fileFixture, sourceRoot } from "./claw-fixture.mjs";
+import { copyHumanEntryGuard, fileFixture, sourceRoot } from "./claw-fixture.mjs";
 import { freePort } from "./real-hud-fixture.mjs";
 const exec = promisify(execFile);
 for (const kind of ["openclaw", "hermes"])
@@ -14,6 +14,7 @@ for (const kind of ["openclaw", "hermes"])
       root = path.join(f.base, "launcher-source"),
       ui = path.join(root, "ui/netclaw-visual"),
       source = path.join(sourceRoot, "ui/netclaw-visual");
+    copyHumanEntryGuard(root);
     fs.mkdirSync(ui, { recursive: true, mode: 0o700 });
     for (const n of fs
       .readdirSync(source)

@@ -1,0 +1,18 @@
+# Bounded delivery review
+
+Each pass checks the same ten requirements and original evidence, fixes the first open discrepancy and reruns its affected checks. The completion condition is all nine engineering tasks and five success criteria with live, attributable receipts. An unresolved operation is inspected under its original identity.
+
+| Pass | Finding | Outcome |
+| --- | --- | --- |
+| 1 | Group usernames solve identity. Existing owner cookies, shared runtime gateways and client drafts do not isolate private work. | Enumerated each surface and wrote per-account acceptance, including the verified legacy-owner claim. |
+| 2 | The owner requires two runtimes and failover among approved locations. | Included a separate replicated content quorum and per-account runtime security boundaries. Specified failure behavior if approved locations cannot form quorum. |
+| 3 | Shared browser cookies can change when another tab signs in. | Require the active session's own CSRF value even on workspace listing and final authority before delivery. |
+| 4 | A store selected by one Border could differ from a second Border for the same subject. | Pin the cohort ID, approved locations and voter keys in the named authority. Standalone and HA regression cases reject a different policy for the same subject and permit another user its own residency. |
+| 5 | Retrying a lost worker response at a healthy standby could repeat work. | Reserve an immutable worker route and nonce before dispatch, reconcile only the original attempt and permit fresh requests to use an approved alternate. |
+| 6 | A file-only terminal check did not exercise a network terminal. | Verified bounded SSH diagnostics with actual independently keyed SSH identities and a pinned server, then exercised additional commands through an owned terminal ID. |
+| 7 | An immutable Canvas or file would leave editing and concurrent write ownership untested. | Added an atomic revision precondition and exercised updated source, stale-edit refusal, nonce replay and cross-subject refusal against the real replicated datastore. |
+| 8 | A synthetic import could conceal mistakes in original ownership or replay old model work. | Created a real legacy OpenClaw chat with a normal owner binding, imported it twice and compared both visible messages. An equal-display-name second account could neither import nor read the original. |
+| 9 | The runtime and migration criteria apply to both harnesses. A model's answer alone cannot establish context isolation. | Imported the original Hermes companion history twice. Ran concurrent native OpenClaw and Hermes sessions, examined provider inputs, checked OS file and metadata bounds, and verified both CPU-model follow-ups. Retained the original uncertain attempts. |
+| 10 | Local cluster tests could miss a provider-level failure or orphaned provider resources. | Stopped the entire GCP Border, resumed at Azure, wrote new work and verified it at the on-prem voter. Independently checked both cloud inventories, keys, local ports, reservations and conservative cost. |
+| 11 | The old gateway stores uploaded PNGs in its inbound directory. A text-only transcript import omitted bound attachments. | Sent a real PNG through the original OpenClaw gateway. Verified its bytes after migration, idempotency, text attachment contents, peer refusal and retirement. Regressions verify that external URLs and unrelated files never become readable through migration. |
+| 12 | The iOS Save control enabled a Unicode Canvas edit, but the transport's default string encoder failed before sending its JSON. | Sent explicit UTF-8 bytes, checked the exact payload over a real TLS socket, then saved and reopened the original Chrome diagram from the iOS simulator. |

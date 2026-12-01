@@ -112,6 +112,12 @@ class HAServiceRuntime:
         c.exact(params, 'auth_context')
         check(self.node is not None, 'wrong_role')
         with self.operations._owner(params['auth_context']): pass
+        result = await self.public_discovery()
+        with self.operations._owner(params['auth_context']): pass
+        return result
+
+    async def public_discovery(self):
+        # Only the signed public descriptor is exposed before named login.
         state, leader_id, epoch = 'no_quorum', None, None
         try:
             rows = await asyncio.to_thread(self.node.authority.snapshot)
@@ -138,13 +144,15 @@ class HAServiceRuntime:
                                           'observed_at_ms': int(time.time()*1000)}}
 
 
-def from_service(service, profile):
-    from ..protected_service import OperatorBridge, validate_profile
-    state, identity, role = service.runtime.state, profile['identity'], profile['role']
-    check(identity['installation_id'] == service.runtime.installation, 'installation_mismatch', 403)
-    check((role == 'border') == service.risk.is_border(), 'role_mismatch', 503)
-    if role == 'border':
-        check(profile.get('access') == {'mode': 'open-lab'}, 'ha_access_unqualified', 403)
+def check_group_policy(profile, manifest):
+    named = manifest.value.get('identity_policy') == 'named-local-v1'
+    expected = {'mode': 'named-local' if named else 'open-lab'}
+    check(profile.get('access') == expected, 'ha_access_unqualified', 403)
+
+
+def profile_context(state, profile):
+    from ..protected_service import validate_profile
+    role, identity = profile['role'], profile['identity']
     config = load_configuration(profile['ha'], role=role)
     envelope = c.decode(read_private(config['manifest_file']))
     anchor = read_private(config['anchor_certificate_file']).decode()
@@ -163,24 +171,73 @@ def from_service(service, profile):
         check(all(hashlib.sha256(read_private(path)).hexdigest() == digest for path, digest in file_hashes.items()),
               'ha_configuration_changed', 403)
         require_ha(state, manifest, adapter_ready=True)
+    return config, envelope, anchor, manifest, current, file_hashes
+
+
+def border_authority(config, manifest, identity, private_key):
+    node_id = config['node_id']; node = manifest.node(node_id)
+    check(identity == border_binding(manifest, node_id), 'local_authority_changed', 403)
+    check(c.key_id(read_private(config['transport_certificate_file']).decode()) == node['key_id'], 'node_key_mismatch', 403)
+    check(sign('hello', {'startup': True}, private_key)['key_id'] == node['key_id'], 'node_key_mismatch', 403)
+    etcd = config['etcd']
+    store = EtcdStore(etcd['endpoints'], prefix=f'/netclaw/ha/{manifest.cluster_id}/{manifest.generation}/',
+        ca=etcd['ca_file'], certificate=etcd['certificate_file'], private_key=etcd['private_key_file'],
+        username=etcd['username'], password=read_private(etcd['password_file'], 256).decode().strip())
+    authority = Authority(store, manifest, node_id)
+    return authority
+
+
+def management_identity(home, installation_id):
+    """Open group identity from the same pinned Border configuration as the daemon."""
+    from ..human_entry import installation_role
+    from ..protected_service import validate_profile
+    from .identity import GroupIdentity
+
+    def check_role():
+        installation_role(home, installation=installation_id, require_owner=True, named_group=True)
+
+    check_role()
+    state = home / 'netclaw-federation'
+    profile = validate_profile(c.decode(read_private(state / 'protected-profile.json')))
+    config, _, _, manifest, check_profile, _ = profile_context(state, profile)
+    check_group_policy(profile, manifest)
+    def current():
+        check_role()
+        check_profile()
+
+    private_key = read_private(config['private_key_file']).decode()
+    authority = border_authority(config, manifest, profile['identity'], private_key)
+    return GroupIdentity(authority, installation_id, current=current)
+
+
+def from_service(service, profile):
+    from ..protected_service import OperatorBridge
+    state, identity, role = service.runtime.state, profile['identity'], profile['role']
+    check(identity['installation_id'] == service.runtime.installation, 'installation_mismatch', 403)
+    check((role == 'border') == service.risk.is_border(), 'role_mismatch', 503)
+    config, envelope, anchor, manifest, current, file_hashes = profile_context(state, profile)
+    if role == 'border':
+        check_group_policy(profile, manifest)
     adapter = HAServiceRuntime(service, config, manifest, envelope, anchor)
     private_key = read_private(config['private_key_file']).decode()
     if role == 'border':
-        node_id = config['node_id']; node = manifest.node(node_id)
-        check(identity == border_binding(manifest, node_id), 'local_authority_changed', 403)
-        check(c.key_id(read_private(config['transport_certificate_file']).decode()) == node['key_id'], 'node_key_mismatch', 403)
-        check(sign('hello', {'startup': True}, private_key)['key_id'] == node['key_id'], 'node_key_mismatch', 403)
-        etcd = config['etcd']
-        store = EtcdStore(etcd['endpoints'], prefix=f'/netclaw/ha/{manifest.cluster_id}/{manifest.generation}/',
-            ca=etcd['ca_file'], certificate=etcd['certificate_file'], private_key=etcd['private_key_file'],
-            username=etcd['username'], password=read_private(etcd['password_file'], 256).decode().strip())
-        authority = Authority(store, manifest, node_id)
+        authority = border_authority(config, manifest, identity, private_key)
         adapter.node = ClusterNode(authority, private_key=private_key, ca_file=config['transport_ca_file'],
             cert_file=config['transport_certificate_file'], key_file=config['private_key_file'],
             listen=config.get('listen'))
         adapter.node.local_current = current
         operations = ClusterBorderOperations(adapter.node, state_dir=state, member_channels=service.member_channels,
                                              audit_writer=service.audit.protected, current=current)
+        if profile['access']['mode'] == 'named-local':
+            from ..human_entry import installation_role
+            from .identity import GroupIdentity
+            def identity_current():
+                current()
+                installation_role(service.runtime.home, installation=identity['installation_id'],
+                                  require_owner=True, named_group=True)
+            identity_current()
+            operations.owner = GroupIdentity(authority, identity['installation_id'], current=identity_current)
+            operations.cluster_discovery = adapter.public_discovery
         operations.cluster_info = adapter.descriptor
         peer_file = state / 'peer-federation.json'
         if peer_file.exists():   # spec 198: cross-group federation is opt-in per Border by this private, change-detected file
@@ -217,7 +274,8 @@ def from_service(service, profile):
                 return profile['catalog']
             operations = ClusterMemberOperations(service.manager, manifest=manifest, identity=identity,
                 certificate=certificate, private_key=private_key, attachments=attachments,
-                journal=MemberAdmission(state / 'ha-member', manifest, identity), catalog_provider=catalog,
+                journal=MemberAdmission(state / 'ha-member', manifest, identity,
+                                        contact_epoch=attachments.contact_epoch), catalog_provider=catalog,
                 executor=executor, audit_writer=service.audit.protected, current=current)
             attachments.handlers = {method: getattr(operations, action) for method, action in {
                 'execution/catalog':'member_catalog','execution/submit':'submit','execution/status':'member_status',
