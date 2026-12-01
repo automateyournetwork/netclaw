@@ -223,6 +223,35 @@ echo ""
 # ── Step 2: Install OpenClaw ────────────────────────────────────
 
 # ── Step 2: Install the agent runtime (OpenClaw or Hermes) ──────
+# Every NetClaw MCP server needs Hermes's `mcp` extra (issue #382). The upstream
+# installer and many existing installs omit it, and `hermes mcp list` still shows
+# the servers as enabled, so verify by importing `mcp` in Hermes's own interpreter.
+_hermes_has_mcp() {
+    local launcher interp
+    launcher="$(command -v hermes)" || return 1
+    interp="$(head -n1 "$launcher" 2>/dev/null | sed -n 's/^#![[:space:]]*//p' | awk '{print $1}')"
+    [ -n "$interp" ] && [ -x "$interp" ] || return 1
+    "$interp" -c 'import mcp' >/dev/null 2>&1
+}
+
+_hermes_ensure_mcp_extra() {
+    if _hermes_has_mcp; then
+        return 0
+    fi
+    log_warn "Hermes is installed without the 'mcp' extra; NetClaw MCP servers cannot connect without it."
+    if command -v uv &> /dev/null && uv tool list 2>/dev/null | grep -q '^hermes-agent'; then
+        log_info "Reinstalling Hermes with the mcp extra: uv tool install --force \"hermes-agent[mcp]\""
+        uv tool install --force "hermes-agent[mcp]" || true
+    fi
+    if _hermes_has_mcp; then
+        log_info "Hermes MCP support verified"
+        return 0
+    fi
+    log_error "Hermes cannot import the 'mcp' Python SDK."
+    log_warn "Fix: uv tool install --force \"hermes-agent[mcp]\"   (or: pip install 'hermes-agent[mcp]' in Hermes's environment), then re-run the installer."
+    return 1
+}
+
 core_runtime() {
 log_step "Installing $RUNTIME_NAME..."
 
@@ -251,6 +280,7 @@ if [ "$RUNTIME" = "hermes" ]; then
         fi
     fi
     hermes version >/dev/null 2>&1 || { log_error "Hermes executable verification failed"; return 1; }
+    _hermes_ensure_mcp_extra || return 1
     echo ""
     return 0
 fi
