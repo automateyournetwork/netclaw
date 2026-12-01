@@ -1064,6 +1064,33 @@
         "description": "opt-in read-only initialize and tools/list against the operator's NerdGram (no tool calls)"
       },
       "timeout_seconds": 120
+    },
+    "navigator": {
+      "kind": "shell",
+      "command": [
+        "bash",
+        "tests/navigator/run-tests.sh"
+      ],
+      "environment": {
+        "path": null,
+        "requirements": [],
+        "packages": [],
+        "required_imports": [],
+        "prepend_path": false
+      },
+      "live": {
+        "mode": "all",
+        "env": [
+          "NAVIGATOR_BOOTSTRAP"
+        ],
+        "command": [
+          "bash",
+          "-c",
+          "scripts/navigator-enable.sh diagnose --live"
+        ],
+        "description": "opt-in: start the registered navigator-mcp and check tools/list (no approve tool)"
+      },
+      "timeout_seconds": 120
     }
   }
 }

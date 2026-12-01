@@ -23271,6 +23271,86 @@
         "note": "Read-only with a read token; a read-write token can create, overwrite and trash diagram files (never devices). Scope with the token and DefenseClaw; review before use.",
         "source": "scripts/lib/install-steps.sh#component_install_nerdgram"
       }
+    },
+    {
+      "id": "navigator",
+      "category": "Device Automation",
+      "title": "NAVIGATOR change control",
+      "description": "External MCP change control: encrypted inventory, allowlisted reads, changes applied only after an out-of-band /pushok on the exact diff (16 tools)",
+      "whenToChoose": "Changes on lab or production devices must be approved by a person outside the chat, bound to the exact diff and baseline, with drift check and automatic rollback; credentials kept encrypted outside NetClaw. NAVIGATOR is installed separately on the device host.",
+      "order": 118,
+      "platforms": [
+        "wsl2"
+      ],
+      "platformReason": "NAVIGATOR runs on a Linux host with systemd user services (WSL2 here; macOS is not supported by NAVIGATOR); checked by its own installer.",
+      "dependencies": [],
+      "prerequisites": [
+        "NAVIGATOR installed and set up on the device host (docs/NAVIGATOR.md)."
+      ],
+      "installer": {
+        "function": "component_install_navigator",
+        "mode": "scoped",
+        "effects": [
+          "runtime-home"
+        ],
+        "reason": "Uses the fixed component function with owned source/runtime paths; execution requires the scoped bridge and postcondition checks."
+      },
+      "servers": [],
+      "skills": [
+        "navigator"
+      ],
+      "settings": [],
+      "links": [
+        {
+          "role": "upstream",
+          "target": "https://github.com/sriatom/navigator-mcp",
+          "unavailableReason": ""
+        },
+        {
+          "role": "netclaw",
+          "target": "workspace/skills/navigator/SKILL.md",
+          "unavailableReason": ""
+        },
+        {
+          "role": "vendor",
+          "target": "https://navigator.atomidea.com",
+          "unavailableReason": ""
+        }
+      ],
+      "verification": {
+        "adapter": "native-discovery",
+        "level": "discovery",
+        "reason": "Verify this component through its selected-harness registration; artifact presence alone is insufficient."
+      },
+      "estimate": {
+        "schemas": 16,
+        "method": "documented",
+        "source": "specs/204-navigator-integration/verification.md",
+        "reason": "tools/list of navigator-mcp 0.3.4 on a lab host (16 tools)."
+      },
+      "provenance": [
+        {
+          "source": "scripts/lib/install-steps.sh#component_install_navigator",
+          "checkedAt": "2026-11-26",
+          "note": "Installer function."
+        },
+        {
+          "source": "specs/204-navigator-integration/spec.md",
+          "checkedAt": "2026-11-26",
+          "note": "Integration contract."
+        },
+        {
+          "source": "workspace/skills/navigator/SKILL.md",
+          "checkedAt": "2026-11-26",
+          "note": "Integration documentation."
+        }
+      ],
+      "kind": "mcp-integration",
+      "access": {
+        "mode": "unknown",
+        "note": "Reads and writes devices. Writes are applied only after a person approves the exact diff out of band; enforcement is NAVIGATOR's, not NetClaw's. Review its approval settings.",
+        "source": "scripts/lib/install-steps.sh#component_install_navigator"
+      }
     }
   ],
   "skills": [
@@ -30066,6 +30146,32 @@
         "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
         "source": "workspace/skills/nerdgram-diagrams/SKILL.md"
       }
+    },
+    {
+      "id": "navigator",
+      "title": "navigator",
+      "description": "NAVIGATOR change control (external MCP, navigator-mcp) for device reads and configuration changes that a person approves out of band. Use when NAVIGATOR is enabled and the user asks to look at, or change, devices in a NAVIGATOR inventory. Reads go through `device`; every change is `change action=propose`, then a person answers `/pushok CODE` in a separate approval channel, then NAVIGATOR applies exactly that diff with a rollback. The agent never sees, asks for or relays an approval code.",
+      "path": "workspace/skills/navigator/SKILL.md",
+      "sha256": "b02ea7dcaee8b650136cb362404969afb7b67991a1a6eb436f015e32a917720d",
+      "components": [
+        "navigator"
+      ],
+      "servers": [],
+      "availability": "supported",
+      "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/navigator/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/navigator/SKILL.md"
+      }
     }
   ],
   "profiles": [
@@ -30373,7 +30479,8 @@
         "greynoise-community",
         "threatintel",
         "genie-worlds",
-        "nerdgram"
+        "nerdgram",
+        "navigator"
       ]
     }
   ],
@@ -39233,6 +39340,13 @@
         "cisco-iq"
       ],
       "reason": "Remote Streamable HTTP; region is a mandatory administrator choice, so the registration is written by scripts/cisco-iq-enable.sh rather than pre-seeded."
+    },
+    {
+      "name": "NAVIGATOR",
+      "components": [
+        "navigator"
+      ],
+      "reason": "External stdio server installed by its own installer; the registration needs host paths that exist only after that install, so it is written by scripts/navigator-enable.sh rather than pre-seeded."
     }
   ]
 }

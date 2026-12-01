@@ -1076,6 +1076,15 @@
       "reason": "Prints operator instructions and checks that NERDGRAM_TOKEN is set without printing it; no install, download or network access during setup. Registration is the pre-seeded config/openclaw.json entry.",
       "postcondition": "selected-registration-artifacts-and-discovery",
       "source": "scripts/lib/install-steps.sh#component_install_nerdgram"
+    },
+    {
+      "id": "navigator",
+      "function": "component_install_navigator",
+      "sha256": "489f82826a00d864dfef9a5026d8adfb11de7dfa6bce44fe9033c85629cb3dc6",
+      "adapter": "isolated-shell",
+      "reason": "Prints administrator instructions only; no install, download or credential access during setup. Registration is written by scripts/navigator-enable.sh.",
+      "postcondition": "selected-registration-artifacts-and-discovery",
+      "source": "scripts/lib/install-steps.sh#component_install_navigator"
     }
   ]
 }

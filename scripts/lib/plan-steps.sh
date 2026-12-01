@@ -30,6 +30,7 @@ case "$component" in
   itential) function_name=component_install_itential ;;
   meraki) function_name=component_install_meraki ;;
   cisco-iq) function_name=component_install_cisco_iq ;;
+  navigator) function_name=component_install_navigator ;;
   analysis) function_name=component_install_analysis ;;
   convergence-read) function_name=component_install_convergence_read ;;
   result-analysis) function_name=component_install_result_analysis ;;

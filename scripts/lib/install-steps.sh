@@ -3023,6 +3023,24 @@ echo "  Guide: docs/CISCO-IQ.md"
 echo ""
 }
 
+# ── NAVIGATOR change-control MCP (spec 204) ─
+component_install_navigator() {
+log_step "Preparing NAVIGATOR (external change-control MCP)..."
+echo "  Source: navigator-mcp (PyPI, Apache-2.0), installed by its own installer on the device host"
+echo "  Changes only after a person answers /pushok in a separate approval channel"
+
+# Nothing to install here: NAVIGATOR keeps its own runtime, user services, credential store and
+# settings. The registration needs those paths, so it is written by the administrator script.
+log_info "External MCP — install and set it up with its own tools, then register it:"
+echo "    curl -fsSL https://navigator.atomidea.com/install.sh -o navigator-install.sh   # read it first"
+echo "    bash navigator-install.sh --version 0.3.4"
+echo "    scripts/navigator-enable.sh enable            # OpenClaw runtime; Hermes: navigator-enable.sh hermes"
+echo "    scripts/navigator-enable.sh diagnose --live"
+echo "  Guide: docs/NAVIGATOR.md"
+
+echo ""
+}
+
 # ── DevNet Content Search MCP (spec 026, backfilled for catalog parity) ─
 component_install_devnet_content_search() {
 log_step "Configuring DevNet Content Search MCP..."

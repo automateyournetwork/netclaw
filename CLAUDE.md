@@ -163,6 +163,7 @@ Azure and multi-cloud (spec 198, operator path, read-only installer step): [NetC
 - Python 3.10+, stdlib only + none new (188-skill-load-limits)
 - files only (`config/skill-limits.json`; runtime `openclaw.json` edited in place by the existing atomic private writer) (188-skill-load-limits)
 - Python 3.10+ (stdlib only), Bash wrapper + none new. Reuses semantics of `scripts/write-env.py` (private atomic dotenv writes; value from stdin only) (191-cisco-iq-mcp)
+- Python 3.10+ (stdlib only), Bash wrapper; external navigator-mcp, registered in the runtime `openclaw.json` by `scripts/navigator-enable.sh` (204-navigator-integration)
 - runtime `~/.openclaw/.env` (key, region), runtime `~/.openclaw/openclaw.json` (registration), private backups (0600) beside them; no database (191-cisco-iq-mcp)
 - Python 3.10+ source (tests run on 3.12 venv) + stdlib only (sqlite3, time, os, asyncio); existing FederationManager/Auditor/FederationService (189-peer-limit-semantics)
 - existing `~/.openclaw/n2n/federation.db`; new additive tables (see data-model.md); `CREATE TABLE IF NOT EXISTS`, idempoten (189-peer-limit-semantics)
@@ -191,6 +192,7 @@ Python 3.10+: Follow standard conventions
 ## Recent Changes
 - 198-azure-multicloud-ha: Added Bash (driver + deploy glue, matches `scripts/ha-r09-*.sh`), Python 3.10+ (preflight, spend ledger, evidence; stdlib only, matches `labs/ha/r09_*.py`); isolated Python3.12 Border with measured admission and signed federation changes + Azure CLI (`az`, already installed) with no new Python packages; existing lego (ACME DNS-01), etcd 3.6.16 container image, GoDaddy DNS API, existing `r09_prepare.py` / `r09_member.py` / `r09_vm_*.py`
 - 188-skill-load-limits: Added Python 3.10+, stdlib only + none new
+- 204-navigator-integration: Added Python 3.10+ (stdlib only), Bash wrapper; external navigator-mcp (installed by its own installer, not by NetClaw)
 - 191-cisco-iq-mcp: Added Python 3.10+ (stdlib only), Bash wrapper + none new. Reuses semantics of `scripts/write-env.py` (private atomic dotenv writes; value from stdin only)
 
 

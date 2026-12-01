@@ -1869,3 +1869,12 @@ DescribePolicy/ListPoliciesForTarget. GetAccountPlanState returns Missing data/
 ResourceNotFound; do not call it verified PAID/ACTIVE or zero credits. Receipts:
 spec199-readiness-20261126/post-upgrade-20261126T192347Z. No new resources,
 policy changes or cost allocation. Management-policy review is next.
+
+## NAVIGATOR change control (`navigator`, spec 204)
+
+External stdio MCP server (`navigator-mcp`, installed on the device host by its own installer). Registered at enable time by
+`scripts/navigator-enable.sh enable` (runtime `openclaw.json`: command path and `NAVIGATOR_BOOTSTRAP` only, no secret) or, for a Hermes
+profile, by NAVIGATOR's `navigator-setup connect hermes`. Not in `config/openclaw.json`. One tool per area with an `action`
+(`inventory`, `device`, `change`, `project`, ...). Changes: `change action=propose` -> a person answers `/pushok CODE` in a
+separate approval bot's channel -> NAVIGATOR re-checks the diff (drift), applies with a commit timer or checkpoint, verifies,
+rolls back on failure. Only a person approves: no tool can approve, and `diagnose --live` checks that on the installed version. See `docs/NAVIGATOR.md`.
