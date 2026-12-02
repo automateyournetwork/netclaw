@@ -66,6 +66,37 @@ export class OwnerWorkflow implements vscode.Disposable {
   }
   private async signInBound(bound: ReturnType<OwnerWorkflow["scope"]>) {
     if (bound.client.openLab) throw Error("This lab Border connects without sign-in.");
+    if (bound.client.ssoAvailable) {
+      const prior = bound.client.sessionState;
+      if (prior && !prior.sso_provider) throw Error("Sign out before switching accounts.");
+      const providers = await bound.run(() => bound.client.signInProviders());
+      const selection = await vscode.window.showQuickPick([
+        ...providers.filter(p => !prior || p.id === prior.sso_provider).map(p => ({ label: prior ? "Renew with " + p.label : p.label, description: "Single sign-on", provider: p.id })),
+        ...(!prior ? [{ label: "Named account", description: "Local Border credentials", provider: "" }] : [])
+      ], { title: "Sign in to the Border" });
+      if (!selection) return false;
+      if (selection.provider) {
+        const accepted = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: "Border sign-in", cancellable: true }, async (progress, cancellation) => {
+          const abort = new AbortController();
+          const subscription = cancellation.onCancellationRequested(() => abort.abort());
+          try {
+            await bound.run(() => bound.client.signInDevice(selection.provider, async grant => {
+              bound.current();
+              progress.report({ message: `Enter ${grant.userCode} at ${grant.verificationUri}` });
+              const choice = await vscode.window.showInformationMessage("Authorize this VS Code sign-in", {
+                modal: true, detail: `Open ${grant.verificationUri} and enter ${grant.userCode}.`
+              }, "Open browser", "Use another browser");
+              if (!choice) { abort.abort(); return; }
+              if (choice === "Open browser" && !await vscode.env.openExternal(vscode.Uri.parse(grant.verificationUri))) throw Error("Unable to open the verification page.");
+            }, abort.signal, Boolean(prior)));
+            return true;
+          } catch (error) { if (abort.signal.aborted) return false; throw error; }
+          finally { subscription.dispose(); }
+        });
+        this.connection.changed.fire();
+        return accepted;
+      }
+    }
     const mode = bound.client.runtime && cloudAccessMode(bound.client.runtime) === "named-local" ? "Named account" : await vscode.window.showQuickPick(["Named account", "Legacy owner ticket"], {title: "Sign in to the Border"});
     if (!mode) return false;
     const username = mode === "Named account" ? await vscode.window.showInputBox({title: "Border username", ignoreFocusOut: true}) : undefined;

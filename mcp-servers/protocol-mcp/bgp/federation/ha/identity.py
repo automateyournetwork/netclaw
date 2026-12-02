@@ -13,6 +13,7 @@ from ..local_accounts import (
     digest, login_name, password_bytes, validate_account_change, verifier,
 )
 from ..protected_contract import ProtectedError, exact, validate_principal
+from .. import sso_identity as sso
 from .config import HAError, check
 
 POLICY = 'identity/policy'
@@ -54,12 +55,14 @@ def _new_password(password):
     return {'salt': salt.hex(), 'verifier': verifier(password_bytes(password, 15), salt).hex()}
 
 
-def _new_account(display, password, admin):
+def _new_account(display, password, admin, *, external=False):
     check(type(admin) is bool)
     principal = {'issuer': 'local', 'subject': str(uuid.uuid4()), 'display_name': display,
                  'roles': ['owner' if admin else 'operator']}
     validate_principal(principal)
-    return {'principal': principal, **_new_password(password), 'disabled': False, 'epoch': 1, 'was_admin': admin,
+    check(not external or (password is None and not admin), 'invalid_external_account')
+    credential = {'salt': bytes(16).hex(), 'verifier': ''} if external else _new_password(password)
+    return {'principal': principal, **credential, 'disabled': False, 'epoch': 1, 'was_admin': admin,
             'failures': 0, 'retry_ms': 0, 'restored_from': 0, 'restored_until': 0, 'restored_policy': 0}
 
 
@@ -199,11 +202,14 @@ class GroupIdentity:
     def _projection(self, account, record, session_hash):
         principal = account['principal']
         return {'reference_subject': principal['subject'], 'principal': principal, 'auth_generation': account['epoch'],
-                'session_hash': session_hash, 'expires_ms': record['expires'], 'installation_id': self.installation_id}
+                'session_hash': session_hash, 'expires_ms': record['expires'], 'installation_id': self.installation_id,
+                **sso.registration_fields(record.get('provider'))}
 
-    def _csrf(self, cookie):
+    def _csrf(self, cookie, *, group_session=False):
         key = cookie.encode('ascii')
         label = 'netclaw.ha.csrf.v1/' + self.manifest.generation + '/' + self.installation_id
+        if group_session:
+            label = 'netclaw.ha.sso.csrf.v1/' + self.manifest.generation + '/' + self.manifest.cluster_id
         return base64.urlsafe_b64encode(hmac.digest(key, label.encode(), 'sha256')).decode().rstrip('=')
 
     def authenticate(self, name, password):
@@ -242,9 +248,151 @@ class GroupIdentity:
         return self._run([key, bucket, DIRECTORY], login, audit=True)
 
     @staticmethod
-    def _session_join(rows, bucket, hashed):
+    def _allocate_link(policy):
+        count = policy.get('sso_bindings', 0)
+        check(count < sso.MAX_LINKS, 'sso_binding_capacity', 409)
+        policy['sso_bindings'] = count + 1
+
+    def sso_link(self, cookie, name, issuer, subject, action):
+        hashed = digest(cookie)
+        bucket = _bucket('sessions', hashed)
+        binding = sso.link_digest(issuer, subject)
+        link = 'identity/sso-links/' + binding
+        target_key = _account(name)
+
+        def change(rows):
+            actor, _ = self._active(rows, bucket, hashed)
+            check(actor['principal']['roles'] == ['owner'], 'administrator_required', 403)
+            target = rows[target_key]
+            check(target, 'unknown_account', 404)
+            policy = self._policy(rows)
+            principal = target['principal']
+            protected = (principal['roles'] == ['owner'] or target.get('was_admin')
+                         or principal['subject'] == policy.get('first_subject'))
+            sso.validate_link(actor['principal'], principal, action, protected)
+            old = rows[link]
+            check(old is None or old['account'] == target_key, 'sso_link_conflict', 409)
+            check(action != 'unlink' or old is not None, 'sso_link_missing', 404)
+            active = action == 'link'
+            if old and old['active'] == active:
+                return {}, {'updated': True}, None
+            writes = {link: {'account': target_key, 'active': active},
+                      target_key: dict(target, epoch=target['epoch'] + 1)}
+            if old is None:
+                self._allocate_link(policy)
+                writes[POLICY] = policy
+            return writes, {'updated': True}, ('sso_' + action, actor['principal']['subject'], principal['subject'], binding)
+        return self._run([bucket, link, target_key], change,
+                         joins=lambda rows: self._session_join(rows, bucket, hashed), audit=True)
+
+    @staticmethod
+    def _provider_buckets(proof):
+        if not proof:
+            return []
+        return sorted({_bucket('sso-logout', scope) for scope in (proof['subject'], proof['sid']) if scope})
+
+    def _provider_allowed(self, rows, proof, issued, now):
+        for bucket in self._provider_buckets(proof):
+            for event in (rows[bucket] or {}).values():
+                if (event['until'] > now and event['cutoff'] >= issued
+                        and event['scope'] in (proof['subject'], proof['sid'])
+                        and event['subject'] in (None, proof['subject'])):
+                    return False
+        return True
+
+    def sso_logout_event(self, issuer, client_id, jti, issued_at_ms, *, subject=None, sid=None):
+        event = sso.logout_event(issuer, client_id, sid, subject, jti, issued_at_ms, self.now())
+        bucket = _bucket('sso-logout', event['scope'])
+
+        def revoke(rows):
+            self._policy(rows)
+            now = self.now()
+            check(now - sso.FRESH_MS <= issued_at_ms <= now + sso.CLOCK_SKEW_MS, 'stale_logout_event', 401)
+            entries = {j: rec for j, rec in (rows[bucket] or {}).items() if rec['until'] > now}
+            if event['jti'] in entries:
+                return {}, {'revoked': True}, None
+            check(len(entries) < 128, 'sso_logout_capacity', 503)
+            entries[event['jti']] = event
+            return {bucket: entries}, {'revoked': True}, ('sso_provider_logout', 'provider', '', event['scope'])
+        return self._run([bucket], revoke, audit=True)
+
+    def sso_admit(self, issuer, subject, display_name, jit, fresh_until_ms, *, cookie=None, client_id=None, sid=None, proof_issued_at_ms=None):
+        binding = sso.link_digest(issuer, subject)
+        proof = sso.provider_scope(issuer, subject, client_id, sid)
+        link = 'identity/sso-links/' + binding
+        new_cookie = secrets.token_urlsafe(32)
+        hashed = digest(new_cookie)
+        bucket = _bucket('sessions', hashed)
+        name = 'sso-' + uuid.uuid4().hex
+        jit_key = _account(name)
+        keys = [link, bucket, DIRECTORY, *self._provider_buckets(proof)]
+        if cookie is not None:
+            old_hash = digest(cookie)
+            old_bucket = _bucket('sessions', old_hash)
+            keys.append(old_bucket)
+
+        def joins(rows):
+            old = rows[link]
+            joined = [old['account'] if old else jit_key]
+            if cookie is not None:
+                old_session = (rows[old_bucket] or {}).get(old_hash)
+                if old_session:
+                    check(old_session.get('sso_binding') == binding and
+                          old_session.get('provider', {}).get('client') == client_id, 'sso_session_mismatch', 403)
+                joined.extend(self._session_join(rows, old_bucket, old_hash))
+            return joined
+
+        def admit(rows):
+            policy = self._policy(rows)
+            now = self.now()
+            sso.validate_admission(display_name, jit, fresh_until_ms, now)
+            if proof:
+                sso.validate_proof_time(proof_issued_at_ms, now)
+                check(self._provider_allowed(rows, proof, proof_issued_at_ms, now), 'sso_provider_logged_out', 401)
+            absolute = now + HARD_MS
+            writes = {}
+            if cookie is not None:
+                _, previous = self._active(rows, old_bucket, old_hash)
+                check(previous.get('sso_binding') == binding, 'sso_session_mismatch', 403)
+                absolute = previous['absolute']
+            old = rows[link]
+            if old is None and jit and cookie is None:
+                check(policy['accounts'] < MAX_ACCOUNTS and rows[jit_key] is None, 'identity_account_capacity', 409)
+                self._allocate_link(policy)
+                policy['accounts'] += 1
+                target_key = jit_key
+                account = dict(_new_account(display_name, None, False, external=True), name=name)
+                writes.update({POLICY: policy, target_key: account, link: {'account': target_key, 'active': True}})
+                _index_account(rows, writes, name, account)
+                event = 'sso_provision_login'
+            elif old and old['active'] and rows[old['account']] and not rows[old['account']]['disabled']:
+                target_key = old['account']
+                account = rows[target_key]
+                event = 'sso_refresh' if cookie is not None else 'sso_login'
+            else:
+                return {}, HAError('sso_refused', 403), ('sso_refused', 'unknown', '', binding)
+            if cookie is not None:
+                del rows[old_bucket][old_hash]
+                writes[old_bucket] = rows[old_bucket]
+            entries = {h: rec for h, rec in (rows[bucket] or {}).items()
+                       if now < rec['expires'] and now - rec['seen'] < IDLE_MS}
+            check(len(entries) < 16, 'identity_session_capacity', 503)
+            record = {'account': target_key, 'epoch': account['epoch'], 'policy_epoch': policy['epoch'],
+                      'group': self.manifest.audience, 'sso_binding': binding, 'created': now, 'seen': now,
+                      'absolute': absolute, 'expires': min(absolute, fresh_until_ms)}
+            if proof:
+                record.update(provider=proof, issued=proof_issued_at_ms)
+            entries[hashed] = record
+            writes[bucket] = entries
+            result = dict(self._projection(account, record, hashed), cookie=new_cookie,
+                          csrf_token=self._csrf(new_cookie, group_session=True))
+            return writes, result, (event, account['principal']['subject'], '', binding)
+
+        return self._run(keys, admit, joins=joins, audit=True)
+
+    def _session_join(self, rows, bucket, hashed):
         record = (rows[bucket] or {}).get(hashed)
-        return [record['account']] if record else []
+        return [record['account'], *self._provider_buckets(record.get('provider'))] if record else []
 
     def _active(self, rows, bucket, hashed, *, auditing_only=False):
         policy = self._policy(rows)
@@ -254,14 +402,17 @@ class GroupIdentity:
             check(_audit_available(_head(rows)), 'identity_audit_capacity', 503)
         record = (rows[bucket] or {}).get(hashed)
         now = self.now()
-        check(record and record['installation'] == self.installation_id and record['policy_epoch'] == policy['epoch']
+        same_scope = record and (record.get('group') == self.manifest.audience if 'sso_binding' in record
+                                 else record.get('installation') == self.installation_id)
+        check(same_scope and record['policy_epoch'] == policy['epoch']
               and record['created'] <= record['seen'] <= now < record['expires'] and now - record['seen'] < IDLE_MS,
               'invalid_session', 401)
+        check(self._provider_allowed(rows, record.get('provider'), record.get('issued'), now), 'invalid_session', 401)
         account = rows[record['account']]
         check(account and not account['disabled'] and account['epoch'] == record['epoch'], 'invalid_session', 401)
         return account, record
 
-    def _session(self, hashed, *, touch=False):
+    def _session(self, hashed, *, touch=False, cookie=None):
         check(isinstance(hashed, str) and re.fullmatch('[0-9a-f]{64}', hashed), 'invalid_session', 401)
         bucket = _bucket('sessions', hashed)
         def view(rows):
@@ -271,7 +422,10 @@ class GroupIdentity:
             if touch and now > record['seen']:
                 record['seen'] = now
                 writes[bucket] = rows[bucket]
-            return writes, self._projection(account, record, hashed), None
+            result = self._projection(account, record, hashed)
+            if cookie is not None:
+                result['csrf_token'] = self._csrf(cookie, group_session='sso_binding' in record)
+            return writes, result, None
         return self._run([bucket, HEAD], view, joins=lambda rows: self._session_join(rows, bucket, hashed))
 
     def workspace_placement(self, cookie, placement):
@@ -293,7 +447,7 @@ class GroupIdentity:
         return self._run([bucket, HEAD], bind, joins=lambda rows: self._session_join(rows, bucket, hashed), audit=True)
 
     def session(self, cookie):
-        return dict(self._session(digest(cookie), touch=True), csrf_token=self._csrf(cookie))
+        return self._session(digest(cookie), touch=True, cookie=cookie)
 
     @contextmanager
     def authorize(self, context):
@@ -310,8 +464,9 @@ class GroupIdentity:
         hashed = digest(cookie)
         bucket = _bucket('sessions', hashed)
         def end(rows):
-            account, _ = self._active(rows, bucket, hashed)
-            check(isinstance(csrf, str) and csrf.isascii() and hmac.compare_digest(self._csrf(cookie), csrf), 'csrf_refused', 403)
+            account, record = self._active(rows, bucket, hashed)
+            expected = self._csrf(cookie, group_session='sso_binding' in record)
+            check(isinstance(csrf, str) and csrf.isascii() and hmac.compare_digest(expected, csrf), 'csrf_refused', 403)
             del rows[bucket][hashed]
             return {bucket: rows[bucket]}, {'revoked': True}, ('logout', account['principal']['subject'], '', '')
         return self._run([bucket], end, joins=lambda rows: self._session_join(rows, bucket, hashed), audit=True)
@@ -338,8 +493,8 @@ class GroupIdentity:
             if not page:
                 break
             names = [e['target'] for e in page if e['event'] == 'add']
-            for index in range(0, len(names), 5):
-                self._learn_accounts(cookie, names[index:index + 5])
+            for index in range(0, len(names), 4):
+                self._learn_accounts(cookie, names[index:index + 4])
             cursor = page[-1]['seq']
             if len(page) < 100:
                 break
@@ -405,6 +560,9 @@ class GroupIdentity:
                 was_admin = previous['roles'] == ['owner']
                 protected = target.get('was_admin', False) or previous['subject'] == policy.get('first_subject')
                 prove = validate_account_change(action, actor['principal'], previous, admin=admin, protected=protected)
+                if not target['verifier']:
+                    check(action not in ('change-password', 'reset-password') and not (action == 'update' and admin),
+                          'external_only_account', 403)
                 if prove:
                     check(isinstance(current_password, str) and current_password, 'current_password_required', 403)
                     check_hash = verifier(password_bytes(current_password), bytes.fromhex(target['salt'])).hex()

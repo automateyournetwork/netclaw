@@ -1,0 +1,377 @@
+{
+  "spec": 205,
+  "checked_at": "2026-12-02T15:59:37.587569+00:00",
+  "source": "local qualification on macOS",
+  "ingress": "production protected operator bridge on nine independent federation Border daemon processes",
+  "identity_evidence": "Synthetic, previously verified provider projection submitted directly over the authenticated private bridge. Public-provider, proxy and native-client qualification use separate receipts.",
+  "resources": {
+    "ha_groups": 3,
+    "border_daemons": 9,
+    "native_mtls_etcd_voters": 9,
+    "isolatable_client_relays": 9,
+    "cloud_resources": 0,
+    "running_after_retirement": 0
+  },
+  "acceptance": {
+    "total_ingress_cells": 81,
+    "same_group_admitted": 27,
+    "foreign_group_denied": 54,
+    "logout_refusals": 9,
+    "revocation_refusals": 27,
+    "expiry_refusals": 9,
+    "restarted_daemons": 9,
+    "cross_border_emergency_recoveries": 3,
+    "max_observed_logout_checks_ms": 29,
+    "max_observed_revoke_checks_ms": 137
+  },
+  "private_root": "~/.local/share/netclaw/spec205-sso-5K8ALeDC/identity-nine",
+  "groups": [
+    {
+      "group": 0,
+      "cluster_id": "475a431c-5c76-4fb4-80ce-e9cd64206ae3",
+      "generation": "6c2fc8ef-08f6-45a8-867c-59bf9fe642a3",
+      "border_installations": [
+        "26cd7085-e40c-4d5d-9c2f-7deb30918889",
+        "b51ad1fe-6b34-4b8b-89fd-7ed93f11b9db",
+        "eef7d4ce-67b4-4150-aa3c-bf2aed2188ea"
+      ],
+      "same_group_admissions": 9,
+      "foreign_group_denials": 18,
+      "identity_lifecycle": {
+        "group": 0,
+        "refresh_rotation": true,
+        "exhausted_cookie_refused_on": 3,
+        "logout_refused_on": 3,
+        "logout_observed_ms": 29,
+        "revocation_observed_ms": 137,
+        "revoke_cells": 9,
+        "elapsed_membership_refused_on": 3,
+        "isolated_ingress_denied": true,
+        "rejoined_ingress_revoke": true,
+        "ordinary_password_disabled_on": 3,
+        "sso_under_restriction": true,
+        "emergency_restore_and_replay": "pass",
+        "recovered_subject_verified_on": 3,
+        "audit_events": 59,
+        "event_types": [
+          "add",
+          "administrator_restored",
+          "enroll-custodian",
+          "login",
+          "login_refused",
+          "logout",
+          "owner_created",
+          "recovery_granted",
+          "restore_refused",
+          "restrict",
+          "revoke",
+          "sso_link",
+          "sso_login",
+          "sso_provision_login",
+          "sso_refresh"
+        ]
+      },
+      "restart": {
+        "group": 0,
+        "restarted_daemons": 3,
+        "preexisting_session_survived_restart": true,
+        "renewed_on": 2,
+        "logout_on": 1,
+        "denials": 6
+      },
+      "running_campaign_processes": 0,
+      "private_sha256": {
+        "voters/cluster-identity/named-manifest.json": "585d1173f3dbdf099ebc69133f3ad3c23c4c617a22381359bc11ecdbeb20ca0f",
+        "admission.json": "679d3fbd9012b81ba4949533f26a53e80d326f12a64a53470889243bedeb947c",
+        "matrix.json": "dbe422f4011949824728948445838e98d940d24b640f110c294c9b3854243358",
+        "lifecycle.json": "ff61291bb2ea50baf26b4b6d896a1438ba05f897f283c0c805c4caeeff4a5332",
+        "restart.json": "f030c4e5f8d84cd582a5674cdb2bc27039b67224e0ffc34c50956b46df3bf76c",
+        "cleanup-r16.json": "42aa2da1274eaf73b5ddf0d5585e3e557f7919b379a27f7b5d7a43f761f7f096",
+        "infra.jsonl": "90d589791486887c83f1e7faff59120608e579924ec88d4ac941a7f14f6d3b9c"
+      }
+    },
+    {
+      "group": 1,
+      "cluster_id": "00c22cb5-4a07-43db-b4ba-c98c2d7d0562",
+      "generation": "a43b7e31-c2b1-45df-8b63-fd44c227cf3f",
+      "border_installations": [
+        "7729b61a-fea6-4798-be0f-addd2b89e644",
+        "cdf650a2-e293-474e-92c8-505b518b41ea",
+        "5336e040-25d8-402d-abd8-9adba7b7c377"
+      ],
+      "same_group_admissions": 9,
+      "foreign_group_denials": 18,
+      "identity_lifecycle": {
+        "group": 1,
+        "refresh_rotation": true,
+        "exhausted_cookie_refused_on": 3,
+        "logout_refused_on": 3,
+        "logout_observed_ms": 28,
+        "revocation_observed_ms": 123,
+        "revoke_cells": 9,
+        "elapsed_membership_refused_on": 3,
+        "isolated_ingress_denied": true,
+        "rejoined_ingress_revoke": true,
+        "ordinary_password_disabled_on": 3,
+        "sso_under_restriction": true,
+        "emergency_restore_and_replay": "pass",
+        "recovered_subject_verified_on": 3,
+        "audit_events": 59,
+        "event_types": [
+          "add",
+          "administrator_restored",
+          "enroll-custodian",
+          "login",
+          "login_refused",
+          "logout",
+          "owner_created",
+          "recovery_granted",
+          "restore_refused",
+          "restrict",
+          "revoke",
+          "sso_link",
+          "sso_login",
+          "sso_provision_login",
+          "sso_refresh"
+        ]
+      },
+      "restart": {
+        "group": 1,
+        "restarted_daemons": 3,
+        "preexisting_session_survived_restart": true,
+        "renewed_on": 2,
+        "logout_on": 1,
+        "denials": 6
+      },
+      "running_campaign_processes": 0,
+      "private_sha256": {
+        "voters/cluster-identity/named-manifest.json": "ebd5f2dd664ba2108d97c55bbd77b9017f815b9dec8cc309159f872b3bdacaa2",
+        "admission.json": "784adff5543c84488eeec1df2f20a3490d4343919469a0874c67ee50deed5518",
+        "matrix.json": "f46ea405d92017ab09c87acd23f15fd0224dfd7267e6df4b61c0ba2e93bcf421",
+        "lifecycle.json": "c4fcc13611513ad5ea79e08f84da9c2101baff1ada3ee4c4bcae293d8a89c807",
+        "restart.json": "ca3850303bd59447226811158015d83f636261f37901a4f4e38384b52c469024",
+        "cleanup-r16.json": "366c25afd7639aac348f22734d094de8791382c7cb8f22b368bbad09c0161c5e",
+        "infra.jsonl": "214f27d3665e33a60bd5525dd6363313dcda462153eb0f5f00d7a2404188d9af"
+      }
+    },
+    {
+      "group": 2,
+      "cluster_id": "391366cc-fb94-4b87-b9ba-71e120b73cd6",
+      "generation": "ea191e7f-9f99-4d59-a22a-ac6b399e360b",
+      "border_installations": [
+        "54819919-aeff-42c0-82b3-e911468c880c",
+        "eb04b5ab-d04e-4fcb-98ad-2c793068419b",
+        "ee694d67-45b5-47d3-8896-60210b3f9bb5"
+      ],
+      "same_group_admissions": 9,
+      "foreign_group_denials": 18,
+      "identity_lifecycle": {
+        "group": 2,
+        "refresh_rotation": true,
+        "exhausted_cookie_refused_on": 3,
+        "logout_refused_on": 3,
+        "logout_observed_ms": 28,
+        "revocation_observed_ms": 136,
+        "revoke_cells": 9,
+        "elapsed_membership_refused_on": 3,
+        "isolated_ingress_denied": true,
+        "rejoined_ingress_revoke": true,
+        "ordinary_password_disabled_on": 3,
+        "sso_under_restriction": true,
+        "emergency_restore_and_replay": "pass",
+        "recovered_subject_verified_on": 3,
+        "audit_events": 59,
+        "event_types": [
+          "add",
+          "administrator_restored",
+          "enroll-custodian",
+          "login",
+          "login_refused",
+          "logout",
+          "owner_created",
+          "recovery_granted",
+          "restore_refused",
+          "restrict",
+          "revoke",
+          "sso_link",
+          "sso_login",
+          "sso_provision_login",
+          "sso_refresh"
+        ]
+      },
+      "restart": {
+        "group": 2,
+        "restarted_daemons": 3,
+        "preexisting_session_survived_restart": true,
+        "renewed_on": 2,
+        "logout_on": 1,
+        "denials": 6
+      },
+      "running_campaign_processes": 0,
+      "private_sha256": {
+        "voters/cluster-identity/named-manifest.json": "961bdda8e1e5fa93052e37e09b547e5115d876ebb151ba33115b1578bae287a0",
+        "admission.json": "2b8705871ffce2318d59856b5a791e6cf59cfa057c8bc243e0cec2208fc31fc6",
+        "matrix.json": "6c455f0b4aeefbdef31159e005b3f82285d4bfacef3e9addb9c181c7374ea2cc",
+        "lifecycle.json": "02a73d764edb55c2634031e1feae5bf98ed82e882e2c8cdbb1d00df80a20d3ed",
+        "restart.json": "f379f2d829697bed603861082c66faa8cd6bab655191e19e5f28535207ec75a4",
+        "cleanup-r16.json": "f1557fc7799ee4ada7d878d41a54c09ccaf292224ece3408fa215e4aee3b1097",
+        "infra.jsonl": "63a1f9d98ac7cbd5a16ac21016340b0f3fb286b3d3392d4eebba0f4af96ea506"
+      }
+    }
+  ],
+  "upstream_logout": {
+    "private_root": "~/.local/share/netclaw/spec205-sso-5K8ALeDC/identity-provider-logout",
+    "qualification": {
+      "synthetic_signer": "RSA-2048/RS256",
+      "transport": "real loopback TLS",
+      "product_route": "/auth/sso/backchannel/company",
+      "product_bridge": true,
+      "border_daemons": 3,
+      "etcd_voters": 3,
+      "targeted_session_refusals": 3,
+      "pending_old_grant_refused": true,
+      "post_logout_genuine_signin_accepted": true,
+      "replay_preserved_new_session_on": 3,
+      "ordinary_named_session_preserved": true,
+      "original_named_subject_preserved": true,
+      "rp_continuation_returned_verified_endpoint": true,
+      "rp_logout_refused_on": 3
+    },
+    "retirement": {
+      "active_owned_processes": 0,
+      "retired": {
+        "borders": 3,
+        "voters": 3,
+        "relays": 3
+      }
+    },
+    "sha256": {
+      "provider-logout.json": "e3b589d1c21bd86f99f59a8370e363d198ffcfdf046260a596294cfbb0a32c4e",
+      "group-0/cleanup-r16.json": "4d0c295b8ed6b1885a72d1c5aef84cb69b792498e0691766d496831dc88a605b",
+      "group-0/voters/cluster-identity/named-manifest.json": "a2783eef95e5ecaa48b4f32b1c89dd03dc97e1f34d65d723f64565b4d617981d",
+      "verify.mjs": "a821ddc21fc0326a33bc63fdcc66ff8fdc3894e677fda9c3a7816be59d11a5d3"
+    }
+  },
+  "cross_border_https_callback": {
+    "private_root": "~/.local/share/netclaw/spec205-sso-5K8ALeDC/cross-border-https",
+    "browser": {
+      "qualifiedAt": "2026-12-02T16:19:58.753Z",
+      "browser": "158.0.8127.89",
+      "actualIdP": "Keycloak 26.8.2",
+      "signedGroup": "d2e838d8-2803-4663-962b-e57f5e05e4e3",
+      "originatingInstallation": "2032add4-daa2-499f-aca7-df648187f37a",
+      "canonicalInstallation": "27bbc681-dc32-4d61-9dd2-d9b0369faf48",
+      "canonical": "https://border-1.r08.test:64120",
+      "source": "https://border-0.r08.test:64117",
+      "sourceBranch": [
+        {
+          "origin": "https://border-0.r08.test:64117",
+          "path": "/api/hud/sso/start",
+          "status": 200
+        },
+        {
+          "origin": "https://border-0.r08.test:64117",
+          "path": "/auth/sso/launch",
+          "status": 303
+        },
+        {
+          "origin": "https://border-1.r08.test:64120",
+          "path": "/auth/sso/authorize",
+          "status": 303
+        },
+        {
+          "origin": "https://border-1.r08.test:64120",
+          "path": "/auth/sso/callback/company",
+          "status": 303
+        },
+        {
+          "origin": "https://border-0.r08.test:64117",
+          "path": "/auth/sso/finish",
+          "status": 200
+        }
+      ],
+      "bindersVerified": true,
+      "sourceCookie": {
+        "httpOnly": true,
+        "secure": true,
+        "sameSite": "Strict",
+        "hostOnly": true
+      },
+      "apiEquivalentSessionByReceivingInstallation": [
+        200,
+        200,
+        200
+      ],
+      "foreignInstallationHeader": 409,
+      "foreignCookieName": 401,
+      "freshBrowserAtPeerWithoutCookie": 401,
+      "peerClickResumesSameIdpWithoutPassword": true,
+      "peerSessionIsDistinct": true,
+      "subjectMatches": true,
+      "sourceLogoutRefusedOn": 3,
+      "independentPeerSessionStillValid": true
+    },
+    "rqlite_local_reads": {
+      "directReadConsistency": "none, addressed independently at each TLS voter",
+      "records": [
+        {
+          "node": "node0",
+          "location": "location-0",
+          "reachableVoters": 3,
+          "appliedSpentGrants": 2,
+          "stageCounts": {
+            "spent": 2,
+            "created": 2
+          },
+          "localMaterializedRowsSha256": "a53d37a5203b663fa626203428f19e62a6c941d56ea33a35262ddf9765b6d1a8"
+        },
+        {
+          "node": "node1",
+          "location": "location-1",
+          "reachableVoters": 3,
+          "appliedSpentGrants": 2,
+          "stageCounts": {
+            "spent": 2,
+            "created": 2
+          },
+          "localMaterializedRowsSha256": "a53d37a5203b663fa626203428f19e62a6c941d56ea33a35262ddf9765b6d1a8"
+        },
+        {
+          "node": "node2",
+          "location": "location-2",
+          "reachableVoters": 3,
+          "appliedSpentGrants": 2,
+          "stageCounts": {
+            "spent": 2,
+            "created": 2
+          },
+          "localMaterializedRowsSha256": "a53d37a5203b663fa626203428f19e62a6c941d56ea33a35262ddf9765b6d1a8"
+        }
+      ]
+    },
+    "retirement": {
+      "borderDaemonsStopped": 3,
+      "httpsIngressServersStopped": 3,
+      "etcdVotersStopped": 3,
+      "rqliteVotersStopped": 3,
+      "voterRelaysStopped": 3,
+      "browserClosed": true,
+      "remainingCampaignServices": 0,
+      "confirmedClosedPublicAndStorageSockets": 9
+    },
+    "dedicated_registration": {
+      "timestamp": "2026-12-02T16:21:03.111Z",
+      "scope": "only the newly created cross-Border witness client and synthetic user",
+      "registrationAbsent": true,
+      "userAbsent": true
+    },
+    "receipt_sha256": {
+      "cross-border-https/group-0/voters/cluster-identity/named-manifest.json": "488652de023f38aa9af4cbf9bbbe8f31ee84fbccfcc904cd25f43672db37b8e2",
+      "cross-border-https/browser-receipt.json": "ec2aa7f2f8fe02820eee029d054279d7e6dab8a8a2f5a7f2dc1a29b55dad5147",
+      "cross-border-https/replica-receipt.json": "2efe38fdad6541a2c3e53233a55f1ce458c3dadffec8c893410a20688f63fbea",
+      "cross-border-https/retirement.json": "353a610c8c3cc53d0c08f8f189dbca59366a1f56aed81dc6349d503518d57420",
+      "cross-border-https/access.jsonl": "65049c4b55daf2e6ec138e049a45564a344e870cd27a57aaece1487eba776642",
+      "provider/ha-client-retirement.json": "2d21d52190287f5a762b5792918b0c9f65472e8fd52f5e91a154dd94c22a1a7d"
+    }
+  }
+}

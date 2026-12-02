@@ -1,0 +1,23 @@
+{
+  "spec": 205,
+  "roadmap": "R16",
+  "qualification_date": "2026-12-02",
+  "private_archive": "~/.local/share/netclaw/spec205-sso-5K8ALeDC",
+  "real_external_customer_provider_sign_ins": [],
+  "cloud_resources_created": 0,
+  "identity_and_cross_border_index": "identity-acceptance-20261202.json",
+  "sha256": {
+    "outage-receipt.json": "cf918631c4a015938a21d289dd8f74bf1bb17fbddfd4eaf6fe9f042aab456640",
+    "grant-quorum.log": "b2c15b69ddff66698520b0ffe674cbcf5d469dfb96bd67fa5b0a299538d3ac96",
+    "n2n-final.log": "fd769d8d1d401b1d43b919c406ba34070f3667d4f01ef417b758978ed2279ba3",
+    "provider/adapter-browser-receipt.json": "cb1858f88afbc786703df647aad168ea1e62cf795911e249adad963daad07496",
+    "provider/adapter-rotation-receipt.json": "c4314b11a18abbcfa093137991fa4dee9e7d23b9e443c362116f80afd0671834",
+    "provider/integrated-backchannel-receipt.json": "eb2280a217f6d0873f5c5dd426a5c19485b07ff7b9d28091dd5adce810a06785",
+    "provider/integrated-hud-receipt.json": "c32a77d95bbaa84c2feb629f130a3fb4589fcc5670b5c020076a04fa09b503f0",
+    "provider/integrated-rp-logout-receipt.json": "5257f7f6f019d6e892868d36777350cb5d7f14d4d40d158e0784da1376f4bf18",
+    "provider/public-metadata-receipt.json": "6b8dbcf3ef79415c1b9386ff2aeb4789a2fee736b996f4bac9a7ad2a94273bc3",
+    "provider/ha-client-retirement.json": "2d21d52190287f5a762b5792918b0c9f65472e8fd52f5e91a154dd94c22a1a7d",
+    "native/cli-result.json": "bb707876cc0c4687559533ae4e3533a197badb9178eb4956068244cf29062765",
+    "native/hud-cli-result.json": "8c327b8aed1032404146cae2c4c86186ef2e9aed4805d91b2f0ab4a0f6aeeab1"
+  }
+}

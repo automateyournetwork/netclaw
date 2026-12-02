@@ -1,0 +1,266 @@
+import express from 'express';
+import { randomBytes } from 'node:crypto';
+import { ProtectedError, strictJson } from './protected-client.js';
+import { secret, hash, grantLifetime } from './sso-store.js';
+
+const API = '/api/hud/sso/', WEB = '/auth/sso/';
+const token = v => typeof v === 'string' && /^[A-Za-z0-9_-]{43}$/.test(v);
+const verifier = v => typeof v === 'string' && /^[A-Za-z0-9._~-]{43,128}$/.test(v);
+const exact = (v,...keys) => v && typeof v === 'object' && !Array.isArray(v) &&
+  Object.keys(v).length === keys.length && keys.every(k => Object.hasOwn(v,k));
+const refuse = (status=403,code='sso_refused') => { throw new ProtectedError(code,status); };
+const html = (res,title,content) => res.type('html').send('<!doctype html><meta charset=utf-8><title>'+title+'</title><main><h1>'+title+'</h1>'+content+'</main>');
+const timing = grantLifetime/1000;
+export function ssoApiRoute(method,path) {
+  return method === 'GET' && path === API+'providers' || method === 'POST' && ['start','device','token','link'].some(p=>path===API+p);
+}
+export function ssoCanonicalRoute(sso,method,path) {
+  if (method==='POST' && path.startsWith(WEB+'backchannel/')) return sso.providers.has(path.slice((WEB+'backchannel/').length));
+  return method==='GET' && (path===WEB+'authorize' || path===WEB+'signed-out' || path.startsWith(WEB+'callback/') && sso.providers.has(path.slice((WEB+'callback/').length)));
+}
+export function mountSso(app,{sso,origin,installation,cluster,client,namedAvailable,session,authenticate,setCookie,publicSession,headerOnce}) {
+  const router = express.Router({caseSensitive:true,strict:true});
+  const wrap = handler => (req,res,next) => Promise.resolve().then(()=>handler(req,res)).catch(next);
+  const get = (path,handler) => router.get(path,wrap(handler));
+  const post = (path,...handlers) => router.post(path,...handlers.slice(0,-1),wrap(handlers.at(-1)));
+  const {store,providers,loginOrigin} = sso;
+  function sessionProvider(value) {
+    return [...providers.values()].find(p=>p.issuer===value.sso_issuer && p.clientId===value.sso_client_id);
+  }
+  async function logoutContinuation(req,res,value) {
+    const p=sessionProvider(value);
+    if (!p || !p.endSessionUrl) return {};
+    const request=secret(), binder=secret();
+    await store.create(request,{kind:'logout',origin,provider:p.id,policyKey:p.policyKey,binder:hash(binder)});
+    bindCookie(res,cookieKey('end',request),binder);
+    return {providerLogoutUrl:origin+WEB+'end?request='+request};
+  }
+  const local = req => req.headers.host === new URL(origin).host;
+  const canonical = req => req.headers.host === new URL(loginOrigin).host;
+  const select = name => providers.get(name) || refuse(400,'provider_unavailable');
+  const pin = (req,header,value) => headerOnce(req,header) && req.get(header)===value;
+  const providerFor = row => {
+    const p = select(row.value.provider);
+    if (p.policyKey !== row.value.policyKey) refuse();
+    return p;
+  };
+  function bindCookie(res,key,value,ttl=timing) {
+    res.append('Set-Cookie',key+'='+value+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age='+ttl);
+  }
+  function cookieMatches(req,key,digest) {
+    const values = (req.get('Cookie') || '').split(';').map(x=>x.trim()).filter(x=>x.startsWith(key+'='));
+    return values.length===1 && token(values[0].slice(key.length+1)) && hash(values[0].slice(key.length+1))===digest;
+  }
+  const cookieKey = (slot,request) => '__Host-nc_sso_'+slot+'_'+hash(request).slice(0,16);
+  const grant = async (column,value,stage) => {
+    if (!value || value.length>256) refuse();
+    const row = await store.get(column,value);
+    if (!row || stage && row.stage!==stage) refuse();
+    return row;
+  };
+  const single = (req,k) => {
+    const params=new URL(req.originalUrl,origin).searchParams;
+    const values=params.getAll(k);
+    if (values.length!==1 || !values[0] || values[0].length>8192) refuse(400);
+    return values[0];
+  };
+  let windowStart=0, attempts=0;
+  function limit() {
+    if (Date.now()-windowStart>=60_000) {windowStart=Date.now();attempts=0;}
+    if (++attempts>120) refuse(429,'sso_rate_limited');
+  }
+  router.use((req,res,next)=>{
+    if (!['GET','POST'].includes(req.method)) refuse(405,'method_refused');
+    if (req.path.startsWith(API)) {
+      if (!local(req) || req.originalUrl!==req.path || !pin(req,'X-NetClaw-Installation',installation.installationId)) refuse(409,'installation_changed');
+      if (cluster ? !pin(req,'X-NetClaw-Cluster-ID',cluster.cluster_id) || !pin(req,'X-NetClaw-Cluster-Generation',cluster.generation)
+        : req.get('X-NetClaw-Cluster-ID')!==undefined || req.get('X-NetClaw-Cluster-Generation')!==undefined) refuse(409,'cluster_changed');
+      if (req.method==='POST' && !pin(req,'Origin',origin) && !pin(req,'X-NetClaw-Owner-Bootstrap','1')) refuse();
+    }
+    next();
+  });
+  router.use(express.text({type:'application/json',limit:'8kb'}));
+  router.use((req,_res,next)=>{
+    if (req.method==='POST' && req.path.startsWith(API)) {
+      try { req.body=strictJson(req.body); } catch { refuse(400,'invalid_json'); }
+    }
+    next();
+  });
+  get(API+'providers',async(_req,res)=>{
+    if (!await namedAvailable()) refuse(503,'named_identity_unavailable');
+    res.json({providers:[...providers.values()].map(({id,label})=>({id,label}))});
+  });
+  post(API+'link',async(req,res)=>{
+    if (!exact(req.body,'action','name','issuer','subject') || !['link','unlink'].includes(req.body.action) ||
+        req.body.action==='link' && ![...providers.values()].some(p=>p.issuer===req.body.issuer)) refuse(400);
+    const auth=await authenticate(req);
+    if (!auth.state.principal.roles.includes('owner')) refuse();
+    const result=await client.call('owner.sso_link',{...req.body,cookie:auth.raw,csrf_token:auth.state.csrf_token});
+    if (result?.updated!==true) refuse(503);
+    res.json({updated:true});
+  });
+  async function start(req,res,kind) {
+    limit();
+    if (!await namedAvailable()) refuse(503,'named_identity_unavailable');
+    const b=req.body, provider=select(b?.provider), request=secret();
+    const value={request,origin,installation:installation.installationId,kind,provider:provider.id,policyKey:provider.policyKey};
+    if (kind==='browser') {
+      if (!(exact(b,'provider') || exact(b,'provider','renew') && b.renew===true)) refuse(400);
+      if (b.renew) value.oldCookie=(await authenticate(req)).raw;
+      const binder=secret(); value.returnHash=hash(binder);
+      await store.create(request,value);
+      bindCookie(res,cookieKey('return',request),binder);
+    } else {
+      const renewFields = b.renew === true ? ['renew'] : [];
+      if (kind==='mobile' ? !exact(b,'provider','client','challenge','state',...renewFields) || !token(b.state)
+          : !['cli','editor'].includes(kind) || !exact(b,'provider','client','challenge',...renewFields)) refuse(400);
+      if (!token(b.challenge)) refuse(400);
+      if (b.renew) value.oldCookie=(await authenticate(req)).raw;
+      value.challenge=b.challenge;
+      if (kind!=='mobile') {
+        const device=secret(), code=randomBytes(6).toString('hex').toUpperCase();
+        await store.create(request,value,device,code);
+        return res.json({deviceCode:device,userCode:code.slice(0,6)+'-'+code.slice(6),verificationUri:origin+WEB+'verify',expiresIn:timing,interval:3});
+      }
+      value.state=b.state;
+      await store.create(request,value);
+    }
+    res.json({authorizationUrl:origin+WEB+'launch?request='+request,expiresIn:timing});
+  }
+  post(API+'start',(req,res)=>start(req,res,'browser'));
+  post(API+'device',(req,res)=>start(req,res,req.body?.client==='browser' ? '' : req.body?.client));
+  get(WEB+'verify',(req,res)=>{
+    if (!local(req)) refuse();
+    // Browsers can send Origin: null on a form POST from a no-referrer document.
+    res.set('Referrer-Policy','same-origin');
+    html(res,'Approve your NetClaw sign-in','<p>Enter the code displayed in your own NetClaw CLI or VS Code window to sign that client in.</p><form method="post"><label>Device code <input name="userCode" maxlength="13" required autocomplete="off"></label><button>Continue to sign in</button></form>');
+  });
+  post(WEB+'verify',express.urlencoded({extended:false,limit:'256b',parameterLimit:1}),async(req,res)=>{
+    limit();
+    if (!local(req) || !pin(req,'Origin',origin) || !exact(req.body,'userCode') || !/^[A-F0-9]{6}-?[A-F0-9]{6}$/.test(req.body.userCode)) refuse();
+    const row=await grant('human',req.body.userCode.replace('-',''),'created');
+    if (row.value.origin!==origin || !['cli','editor'].includes(row.value.kind)) refuse();
+    const ticket=secret();
+    await store.move(row,'launched',{...row.value,ticketHash:hash(ticket)});
+    // End the form navigation here. Its form-action policy also applies to redirects.
+    const destination=loginOrigin+WEB+'authorize?request='+row.value.request+'&amp;ticket='+ticket;
+    res.type('html').send('<!doctype html><meta charset=utf-8><meta http-equiv="refresh" content="0;url='+destination+'"><title>Continue to sign in</title><a href="'+destination+'">Continue to your identity provider</a>');
+  });
+  get(WEB+'launch',async(req,res)=>{
+    const row=await grant('id',single(req,'request'),'created'), v=row.value;
+    if (!local(req) || v.origin!==origin || !['browser','mobile'].includes(v.kind) ||
+        v.kind==='browser' && !cookieMatches(req,cookieKey('return',v.request),v.returnHash)) refuse();
+    const ticket=secret();
+    await store.move(row,'launched',{...v,ticketHash:hash(ticket)});
+    res.redirect(303,loginOrigin+WEB+'authorize?request='+v.request+'&ticket='+ticket);
+  });
+  get(WEB+'authorize',async(req,res)=>{
+    if (!canonical(req)) refuse();
+    const row=await grant('id',single(req,'request'),'launched'), v=row.value;
+    if (v.ticketHash!==hash(single(req,'ticket'))) refuse();
+    const state=secret(), nonce=secret(), pkce=secret(), binder=secret();
+    const url=await providerFor(row).authorize({state,nonce,verifier:pkce});
+    await store.move(row,'awaiting',{...v,nonce,pkce,browserHash:hash(binder)},state);
+    bindCookie(res,cookieKey('idp',v.request),binder);
+    res.redirect(303,url);
+  });
+  get(WEB+'callback/:provider',async(req,res)=>{
+    if (!canonical(req)) refuse();
+    const row=await grant('upstream',single(req,'state'),'awaiting'), v=row.value;
+    const provider=providerFor(row), key=cookieKey('idp',v.request), code=single(req,'code');
+    if (provider.id!==req.params.provider || !cookieMatches(req,key,v.browserHash) ||
+        Object.hasOwn(req.query,'iss') && single(req,'iss')!==provider.issuer) refuse();
+    await store.move(row,'redeeming',{kind:v.kind,origin:v.origin,installation:v.installation,challenge:v.challenge ?? null}); // One attempt even if the upstream reply is lost.
+    let identity;
+    try { identity=await provider.exchange({code,nonce:v.nonce,verifier:v.pkce}); }
+    catch (error) {
+      if (error.message==='sso_provider_denied') refuse(403,'sso_admission_refused');
+      throw error;
+    }
+    const {nonce,pkce,browserHash,ticketHash,...kept}=v;
+    const data={...kept,identity};
+    const completion=v.kind==='mobile' ? secret() : null;
+    await store.move({...row,stage:'redeeming'},'ready',data,null,completion);
+    bindCookie(res,key,'',0);
+    if (v.kind==='browser') return res.redirect(303,v.origin+WEB+'finish?request='+v.request);
+    if (v.kind==='mobile') return res.redirect(303,'ca.automateyournetwork.netclaw.mobile:/sso/complete?code='+completion+'&state='+v.state);
+    html(res,'NetClaw sign-in approved','<p>Return to your CLI or VS Code window to finish.</p>');
+  });
+  async function issue(row,res,browser) {
+    const v=row.value, p=providerFor(row);
+    if (v.origin!==origin || v.installation!==installation.installationId || v.identity?.issuer!==p.issuer || !(v.identity.validUntilMs>Date.now())) refuse();
+    await store.move(row,'spent',{});
+    const args={issuer:p.issuer,subject:v.identity.subject,display_name:v.identity.displayName,jit:p.jit,fresh_until_ms:v.identity.validUntilMs,
+      ...(v.identity.client_id ? {client_id:v.identity.client_id,proof_issued_at_ms:v.identity.issuedAtMs} : {}),...(v.identity.sid ? {sid:v.identity.sid} : {})};
+    const result=v.oldCookie ? await client.call('owner.sso_refresh',{...args,cookie:v.oldCookie}) : await client.call('owner.sso_login',args);
+    if (!token(result?.cookie)) refuse(503);
+    const state=await session(result.cookie);
+    if (!state.reference_subject) refuse();
+    setCookie(res,result.cookie,state.expires_ms);
+    if (!browser) return res.json(publicSession(state));
+    bindCookie(res,cookieKey('return',v.request),'',0);
+    // A fresh same-origin document ends the provider's cross-site redirect chain.
+    res.type('html').send('<!doctype html><meta charset=utf-8><meta http-equiv="refresh" content="0;url=/"><title>Signed in to NetClaw</title><a href="/">Continue to the Border</a>');
+  }
+  post(WEB+'backchannel/:provider',express.urlencoded({extended:false,limit:'32kb',parameterLimit:16}),async(req,res)=>{
+    if (!canonical(req) || req.originalUrl!==req.path || typeof req.body?.logout_token!=='string' || !req.is('application/x-www-form-urlencoded')) refuse(400);
+    const p=select(req.params.provider);
+    const event=await p.verifyLogoutToken(req.body.logout_token).catch(()=>refuse(400));
+    if (event.issuer!==p.issuer || event.client_id!==p.clientId) refuse(400);
+    const result=await client.call('owner.sso_logout_event',event);
+    if (result?.revoked!==true) refuse(503);
+    res.status(200).end();
+  });
+  get(WEB+'signed-out',(req,res)=>{
+    if (!canonical(req) || req.originalUrl!==req.path) refuse(400);
+    html(res,'Signed out','<p>You can close this page and return to your NetClaw Border.</p>');
+  });
+  get(WEB+'end',async(req,res)=>{
+    const row=await grant('id',single(req,'request'),'created'), v=row.value, key=cookieKey('end',single(req,'request'));
+    if (!local(req) || v.kind!=='logout' || v.origin!==origin || !cookieMatches(req,key,v.binder)) refuse();
+    const p=providerFor(row);
+    await store.move(row,'spent',{});
+    bindCookie(res,key,'',0);
+    const destination=await p.endSessionUrl();
+    if (destination) return res.redirect(303,destination);
+    html(res,'Signed out of NetClaw','<p>Your Border session has ended.</p><a href="/">Return to the Border</a>');
+  });
+  get(WEB+'finish',async(req,res)=>{
+    const row=await grant('id',single(req,'request'),'ready'), v=row.value;
+    if (!local(req) || v.kind!=='browser' || !cookieMatches(req,cookieKey('return',v.request),v.returnHash)) refuse();
+    await issue(row,res,true);
+  });
+  const polls=new Map();
+  post(API+'token',async(req,res)=>{
+    const b=req.body, mobile=exact(b,'code','state','verifier');
+    if (!verifier(b?.verifier) || (mobile ? !token(b.code) || !token(b.state) : !exact(b,'deviceCode','verifier') || !token(b.deviceCode))) refuse(400);
+    const row=await grant('device',mobile?b.code:b.deviceCode), v=row.value;
+    if ((mobile ? v.kind!=='mobile' || b.state!==v.state : !['cli','editor'].includes(v.kind)) ||
+        v.origin!==origin || v.installation!==installation.installationId || hash(b.verifier)!==v.challenge) refuse();
+    if (row.stage!=='ready') {
+      if (mobile || !['created','launched','awaiting','redeeming'].includes(row.stage)) refuse();
+      const at=Date.now(), last=polls.get(row.id) || 0;
+      for (const [id,when] of polls) if (when<at-grantLifetime) polls.delete(id);
+      polls.set(row.id,at);
+      refuse(400,at-last<2750?'slow_down':'authorization_pending');
+    }
+    polls.delete(row.id);
+    await issue(row,res,false);
+  });
+  router.use((error,req,res,_next)=>{
+    const status=error instanceof ProtectedError ? error.status : error.message==='sso_grant_spent' ? 403 : 503;
+    const code=error instanceof ProtectedError ? error.code : status===403 ? 'sso_refused' : 'sso_unavailable';
+    if (req.path.startsWith(WEB+'backchannel/')) {
+      if (status===400) return res.status(400).json({error:'invalid_request'});
+    } else if (req.path.startsWith(WEB)) {
+      const message=status===503 ? 'The identity service is unavailable. Try signing in again from your Border.'
+        : code==='sso_admission_refused' ? 'This Border could not approve access with that account. A Border administrator can check your account and its admission rules.'
+        : 'This sign-in could not be completed. Start a fresh sign-in from your Border.';
+      res.status(status || 503);
+      return html(res,'NetClaw sign-in', '<p>'+message+'</p>'+(local(req)?'<a href="/">Return to the Border</a>':''));
+    }
+    res.status(status || 503).json({code});
+  });
+  app.use((req,res,next)=>req.path.startsWith(API) || req.path.startsWith(WEB) ? router(req,res,next) : next());
+  return {sessionProvider,logoutContinuation};
+}

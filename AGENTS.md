@@ -1,5 +1,9 @@
 # NetClaw Operating Instructions
 
+## Spec205 · R16 bring-your-own SSO — 2026-12-02
+
+The R16 feature branch adds customer-configured Microsoft, Google, GitHub, Apple and generic OIDC sign-in to protected Borders. The local Keycloak and HA exercises have separate receipts for real sign-in, group boundaries, native clients and provider outage recovery. Public-provider registrations, consent and enterprise directory qualification are still open. The owner asked to use the existing Azure and GCP accounts for those registrations. The [R16 verification](specs/205-enterprise-sso/verification.md), [operator steps](specs/205-enterprise-sso/quickstart.md) and [tasks](specs/205-enterprise-sso/tasks.md) track the current state. The coordinated 2.0 release hold continues.
+
 ## R14 and R15 source integration — 2026-11-30
 
 The owner authorized merging the completed R14, R15a and R15b source into `main`. When selecting Spec201, use its full directory name. [Enterprise Border authority](specs/201-enterprise-border-authority/spec.md) and [NerdGram](specs/201-nerdgram-skill/spec.md) have distinct qualification records. R16 is the next enterprise roadmap item. The coordinated 2.0 release hold continues.

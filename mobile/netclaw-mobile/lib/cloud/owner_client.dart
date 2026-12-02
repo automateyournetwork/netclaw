@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'native_sso.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -400,6 +401,16 @@ class CloudOwnerClient {
   bool get _tokenless => openLab || deviceKey;
   bool get namedGroup => _humanCluster != null;
   bool _advertisedAccounts = false, _advertisedWorkspace = false;
+  bool _advertisedSso = false;
+  NativeSsoAttempt? _pendingSso;
+  void cancelSso(NativeSsoAttempt attempt) {
+    if (identical(_pendingSso, attempt)) {
+      _pendingSso = null;
+    }
+  }
+
+  bool get ssoAvailable =>
+      _verified && !_tokenless && _advertisedAccounts && _advertisedSso;
   bool get workspaceAccess => accountAccess && _advertisedWorkspace;
   int get workspaceGeneration => _generation;
   bool Function() workspaceSessionFence(String subject) {
@@ -706,6 +717,13 @@ class CloudOwnerClient {
     }
     if (namedGroup &&
         !discovery &&
+        !(ssoAvailable &&
+            const [
+              '/api/hud/sso/providers',
+              '/api/hud/sso/device',
+              '/api/hud/sso/token',
+              '/api/hud/sso/link',
+            ].contains(path)) &&
         !(path == '/api/hud/workspace' && workspaceAccess) &&
         !['/api/hud/owner/session', '/api/hud/owner/accounts'].contains(path)) {
       throw const CloudOwnerError('request_refused');
@@ -911,6 +929,8 @@ class CloudOwnerClient {
         capability is Json &&
         capability.length == 1 &&
         capability['schema'] == 1;
+    final sso = runtime['capabilities']?['sso'];
+    _advertisedSso = sso is Json && sso.length == 1 && sso['schema'] == 1;
     final workspace = runtime['capabilities']?['privateWorkspace'];
     _advertisedWorkspace =
         _advertisedAccounts &&
@@ -982,6 +1002,10 @@ class CloudOwnerClient {
           : {'username': username, 'password': ticket},
       bootstrap: true,
     );
+    await _acceptLogin(response, generation);
+  });
+
+  Future<void> _acceptLogin(OwnerResponse response, int generation) async {
     if (response.cookies.length != 1) {
       throw const CloudOwnerError('invalid_cookie');
     }
@@ -995,15 +1019,89 @@ class CloudOwnerClient {
         cookie.sameSite != SameSite.strict) {
       throw const CloudOwnerError('invalid_cookie');
     }
+    _pendingSso = null;
     _workspaceDrafts.clear();
     _retainSession(response.body);
     await store.write(_sessionKey, cookie.value);
     _current(generation);
     _cookie = cookie.value;
     await _loadOwned();
+  }
+
+  Future<List<Json>> ssoProviders() => _exclusive(() async {
+    if (!ssoAvailable || authenticated && session?['sso_provider'] == null) {
+      throw const CloudOwnerError('request_refused');
+    }
+    final rows = (await _request('/api/hud/sso/providers')).body['providers'];
+    if (rows is! List ||
+        rows.length > 64 ||
+        rows.any(
+          (p) =>
+              p is! Json ||
+              p['id'] is! String ||
+              !RegExp(r'^[A-Za-z0-9_.-]{1,64}$').hasMatch(p['id']) ||
+              p['label'] is! String ||
+              p['label'].trim().isEmpty ||
+              p['label'].length > 128,
+        )) {
+      throw const CloudOwnerError('invalid_response');
+    }
+    return rows.cast<Json>();
   });
 
+  Future<NativeSsoAttempt> startSso(String provider, {bool renew = false}) =>
+      _exclusive(() async {
+        if (!ssoAvailable ||
+            (renew
+                ? (!authenticated || session?['sso_provider'] != provider)
+                : authenticated)) {
+          throw const CloudOwnerError('request_refused');
+        }
+        _pendingSso = null;
+        final attempt = NativeSsoAttempt(
+          profile.origin,
+          subject: renew ? (principal?['subject']) : null,
+        );
+        final response = await _request(
+          '/api/hud/sso/device',
+          method: 'POST',
+          bootstrap: !renew,
+          body: {
+            if (renew) 'renew': true,
+            'client': 'mobile',
+            'provider': provider,
+            'state': attempt.state,
+            'challenge': attempt.challenge,
+          },
+        );
+        attempt.acceptStart(response.body, now());
+        _pendingSso = attempt;
+        return attempt;
+      });
+
+  Future<void> finishSso(NativeSsoAttempt attempt, Uri callback) =>
+      _exclusive(() async {
+        if (!ssoAvailable ||
+            (attempt.subject == null
+                ? authenticated
+                : !authenticated || principal?['subject'] != attempt.subject) ||
+            !identical(attempt, _pendingSso) ||
+            attempt.origin != profile.origin) {
+          throw const CloudOwnerError('request_refused');
+        }
+        final generation = _generation;
+        final body = attempt.redeem(callback, now());
+        final response = await _request(
+          '/api/hud/sso/token',
+          method: 'POST',
+          bootstrap: true,
+          body: body,
+        );
+        await _acceptLogin(response, generation);
+      });
+
   Future<void> logout() => _exclusive(() async {
+    _pendingSso = null;
     if (_tokenless) {
       suspend();
       return;
@@ -1062,8 +1160,12 @@ class CloudOwnerClient {
       subject,
       admin: change['action'] != 'change-password',
     );
+    final linking = const ['link', 'unlink'].contains(change['action']);
+    if (linking && !ssoAvailable) {
+      throw const CloudOwnerError('request_refused');
+    }
     final result = await _request(
-      '/api/hud/owner/accounts',
+      linking ? '/api/hud/sso/link' : '/api/hud/owner/accounts',
       method: 'POST',
       body: change,
     );

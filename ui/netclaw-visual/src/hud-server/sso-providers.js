@@ -1,0 +1,409 @@
+// The Border is the confidential OAuth client. Only the admission result crosses this boundary.
+import https from 'node:https';
+import { createHash, createPrivateKey, randomUUID, timingSafeEqual, X509Certificate } from 'node:crypto';
+import { createLocalJWKSet, errors, jwtVerify, SignJWT } from 'jose';
+import { boundedFile } from './protected-assets.js';
+import { strictJson } from './protected-client.js';
+
+const GOOGLE = 'https://accounts.google.com';
+const APPLE = 'https://appleid.apple.com';
+const CONSUMER_TENANT = '9188040d-6c67-4c5b-b112-36a304b66dad';
+const GUID = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/;
+const GROUP_SCOPE = 'https://www.googleapis.com/auth/cloud-identity.groups.readonly';
+const TTL = 300_000;
+const LOGOUT_EVENT = 'http://schemas.openid.net/event/backchannel-logout';
+const SIGNING_ALGORITHMS = ['RS256', 'ES256', 'PS256'];
+class UpstreamUnavailable extends Error {
+  constructor() { super('sso_upstream_unavailable'); }
+}
+const deny = () => { throw Error('sso_provider_denied'); };
+const textValue = (value, max) => typeof value === 'string' && value.length > 0 && value.length <= max
+  && !/[\x00-\x1f\x7f]/.test(value);
+const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const digest = value => createHash('sha256').update(value).digest();
+function equal(left, right) {
+  return typeof left === 'string' && typeof right === 'string' && timingSafeEqual(digest(left), digest(right));
+}
+
+function secureUrl(value) {
+  if (!textValue(value, 2048)) deny();
+  const url = new URL(value);
+  if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash
+      || (url.href !== value && url.origin !== value)) deny();
+  return url;
+}
+
+function compactJwt(token) {
+  if (!textValue(token, 32768)) deny();
+  const parts = token.split('.');
+  if (parts.length !== 3 || !parts.every(p => /^[A-Za-z0-9_-]+$/.test(p))) deny();
+  for (const part of parts.slice(0, 2)) {
+    const bytes = Buffer.from(part, 'base64url');
+    if (bytes.toString('base64url') !== part || !object(strictJson(new TextDecoder('utf-8', {fatal:true}).decode(bytes)))) deny();
+  }
+}
+
+function checkAudience(claims, clientId) {
+  const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+  if (audiences.length !== 1 || audiences[0] !== clientId || claims.azp !== undefined && claims.azp !== clientId) deny();
+}
+
+function origins(config, issuer) {
+  const allowed = new Set([secureUrl(issuer).origin]);
+  if (config.kind === 'google') {
+    allowed.add('https://oauth2.googleapis.com');
+    allowed.add('https://www.googleapis.com');
+  }
+  if (config.endpointOrigins !== undefined) {
+    if (config.kind !== 'oidc' || !Array.isArray(config.endpointOrigins) || config.endpointOrigins.length > 8) deny();
+    for (const item of config.endpointOrigins) {
+      if (secureUrl(item).origin !== item) deny();
+      allowed.add(item);
+    }
+  }
+  return allowed;
+}
+
+function privateText(file, limit = 32_768) {
+  return boundedFile(file, limit, true).toString('utf8').trimEnd();
+}
+
+function readJson(url, { method = 'GET', headers = {}, body, ca } = {}) {
+  return new Promise((resolve, reject) => {
+    const req = https.request(url, {
+      method, headers: { Accept: 'application/json', 'User-Agent': 'NetClaw-Border-SSO', ...headers },
+      minVersion: 'TLSv1.2', rejectUnauthorized: true, ca, signal: AbortSignal.timeout(8000),
+    }, res => {
+      if (res.statusCode !== 200) {
+        res.destroy();
+        const transient = res.statusCode >= 500 || res.statusCode === 408 || res.statusCode === 429;
+        reject(transient ? new UpstreamUnavailable() : Error('sso_invalid_response'));
+        return;
+      }
+      const chunks = [];
+      let size = 0;
+      res.on('error', () => reject(new UpstreamUnavailable()));
+      res.on('data', chunk => {
+        size += chunk.length;
+        if (size > 512 * 1024) { req.destroy(Error('sso_response_limit')); return; }
+        chunks.push(chunk);
+      });
+      res.on('end', () => {
+        try { resolve(strictJson(Buffer.concat(chunks).toString('utf8'))); }
+        catch { reject(Error('sso_invalid_response')); }
+      });
+    });
+    req.on('error', () => reject(new UpstreamUnavailable()));
+    req.end(body);
+  });
+}
+
+function cached(load) {
+  let result, pending, expires = 0;
+  return async (refresh = false) => {
+    if (!refresh && result && expires > Date.now()) return result;
+    if (!pending) pending = load().then(value => {
+      result = value; expires = Date.now() + TTL;
+      return result;
+    }).finally(() => { pending = undefined; });
+    return pending;
+  };
+}
+
+function policy(config, tenant) {
+  const kinds = {
+    oidc: ['groups'], entra: ['tenants', 'groups', 'roles'], google: ['domains', 'groups'],
+    apple: [], github: ['organizations', 'teams'],
+  };
+  const allow = config.allow;
+  if (!object(allow) || !Object.keys(allow).length || !Object.hasOwn(kinds, config.kind)) deny();
+  for (const [key, values] of Object.entries(allow)) {
+    if (key === 'prelinked') {
+      if (values !== true || config.jit !== false) deny();
+      continue;
+    }
+    if (!['subjects', ...kinds[config.kind]].includes(key) || !Array.isArray(values)
+        || !values.length || values.length > 64 || !values.every(v => textValue(v, 255))) deny();
+    if (config.kind === 'entra' && ['groups','tenants'].includes(key) && !values.every(v => GUID.test(v))) deny();
+    if (config.kind === 'github' && !values.every(v => /^[1-9]\d{0,15}$/.test(v))) deny();
+    if (key === 'domains' && !values.every(v => /^(?:[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?\.)+[a-z]{2,63}$/.test(v))) deny();
+    if (config.kind === 'google' && key === 'groups' && !values.every(v => /^groups\/[a-zA-Z\d_-]{1,128}$/.test(v))) deny();
+  }
+  if (tenant === CONSUMER_TENANT && (allow.groups || allow.roles || !allow.subjects && !allow.prelinked)) deny();
+  if (allow.tenants && !allow.tenants.includes(tenant)) deny();
+  return structuredClone(allow);
+}
+
+function anyMatch(wanted, observed) {
+  return Array.isArray(observed) && observed.some(id => wanted.includes(id));
+}
+
+function githubId(value) {
+  return Number.isSafeInteger(value) && value > 0 ? String(value) : undefined;
+}
+
+async function githubIdentity(issuer, allow, bearer) {
+  const api = issuer === 'https://github.com' ? 'https://api.github.com' : issuer + '/api/v3';
+  const profile = await bearer(api + '/user');
+  const subject = githubId(profile.id);
+  if (!subject || allow.subjects && !allow.subjects.includes(subject)) deny();
+  async function membership(path, wanted, id) {
+    for (let page = 1; page <= 20; page++) {
+      const rows = await bearer(api + path + 'per_page=100&page=' + page);
+      if (!Array.isArray(rows) || rows.length > 100) deny();
+      if (rows.some(row => wanted.includes(id(row)))) return;
+      if (rows.length < 100) break;
+    }
+    deny();
+  }
+  if (allow.organizations) await membership('/user/memberships/orgs?state=active&', allow.organizations,
+    row => row?.state === 'active' && githubId(row.organization?.id));
+  if (allow.teams) await membership('/user/teams?', allow.teams, row => githubId(row?.id));
+  return { sub: subject, name: profile.name || profile.login };
+}
+
+async function admitGroups(kind, allow, claims, groupPath, bearer) {
+  if (allow.domains && !allow.domains.includes(claims.hd)) deny();
+  if (allow.roles && !anyMatch(allow.roles, claims.roles)) deny();
+  if (!allow.groups) return;
+  if (kind === 'google') {
+    // The signed Workspace email is only the member key for Google's directory lookup.
+    if (!textValue(claims.hd, 253) || claims.email_verified !== true
+        || !textValue(claims.email, 254) || !/^[A-Za-z\d._%+-]+@[A-Za-z\d.-]+$/.test(claims.email)) deny();
+    for (const group of allow.groups) {
+      const url = new URL('https://cloudidentity.googleapis.com/v1/' + group + '/memberships:checkTransitiveMembership');
+      url.searchParams.set('query', "member_key_id == '" + claims.email + "'");
+      if ((await bearer(url.href)).hasMembership === true) return;
+    }
+    deny();
+  }
+  if (kind === 'entra' && (claims.hasgroups === true || Object.hasOwn(claims._claim_names ?? {}, 'groups'))) {
+    for (let i = 0; i < allow.groups.length; i += 20) {
+      const groupIds = allow.groups.slice(i, i + 20);
+      const reply = await bearer('https://graph.microsoft.com/v1.0/me/checkMemberGroups', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({groupIds}),
+      });
+      if (anyMatch(groupIds, reply.value)) return;
+    }
+    deny();
+  }
+  const groups = groupPath.reduce((node, key) => object(node) && Object.hasOwn(node, key) ? node[key] : null, claims);
+  if (!anyMatch(allow.groups, groups)) deny();
+}
+
+function clientAuth(config) {
+  const { kind, clientId, privateKeyFile, certificateFile, keyId, teamId, clientSecretFile } = config;
+  if (privateKeyFile) {
+    if (clientSecretFile || !['apple', 'entra'].includes(kind)) deny();
+    const key = createPrivateKey(privateText(privateKeyFile));
+    if (kind === 'apple') {
+      if (key.asymmetricKeyDetails?.namedCurve !== 'prime256v1' || !/^[A-Z\d]{10}$/.test(keyId) || !/^[A-Z\d]{10}$/.test(teamId) || certificateFile) deny();
+      return async form => {
+        const assertion = await new SignJWT({}).setProtectedHeader({ alg: 'ES256', kid: keyId })
+          .setIssuer(teamId).setAudience(APPLE).setSubject(clientId).setIssuedAt().setExpirationTime('5m')
+          .sign(key);
+        form.set('client_secret', assertion);
+      };
+    }
+    const cert = new X509Certificate(boundedFile(certificateFile, 32_768));
+    if (key.asymmetricKeyType !== 'rsa' || key.asymmetricKeyDetails?.modulusLength < 2048 || !cert.checkPrivateKey(key)) deny();
+    const thumbprint = digest(cert.raw).toString('base64url');
+    return async (form, endpoint) => {
+      const assertion = await new SignJWT({}).setProtectedHeader({ alg: 'PS256', typ: 'JWT', 'x5t#S256': thumbprint })
+        .setIssuer(clientId).setSubject(clientId).setAudience(endpoint).setIssuedAt().setNotBefore(Math.floor(Date.now() / 1000))
+        .setExpirationTime('5m').setJti(randomUUID()).sign(key);
+      form.set('client_assertion_type', 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer');
+      form.set('client_assertion', assertion);
+    };
+  }
+  if (kind === 'apple' || certificateFile || keyId || teamId) deny();
+  const secret = privateText(clientSecretFile, 8192);
+  if (!textValue(secret, 8192)) deny();
+  return async (form, endpoint, basic) => {
+    if (!basic) { form.set('client_secret', secret); return; }
+    const encode = value => new URLSearchParams([['', value]]).toString().slice(1);
+    return 'Basic ' + Buffer.from(encode(clientId) + ':' + encode(secret)).toString('base64');
+  };
+}
+
+// `request` is a trusted adapter test seam, never a provider configuration property.
+export function createSsoProvider(config, { redirectUri, request = readJson }) {
+  const { kind, issuer, clientId, id, label } = config;
+  secureUrl(redirectUri);
+  const issuerUrl = secureUrl(issuer);
+  if (!/^[a-z][a-z0-9_-]{0,31}$/.test(id) || !textValue(label, 80) || !textValue(clientId, 256)) deny();
+  if (kind === 'google' && issuer !== GOOGLE || kind === 'apple' && issuer !== APPLE
+      || kind === 'github' && issuer !== issuerUrl.origin) deny();
+  let tenant;
+  if (kind === 'entra') {
+    tenant = issuerUrl.pathname.split('/')[1];
+    if (!GUID.test(tenant) || issuer !== 'https://login.microsoftonline.com/' + tenant + '/v2.0') deny();
+  }
+  const allow = policy(config, tenant);
+  const groupClaim = config.groupClaim ?? 'groups';
+  const groupPath = Array.isArray(groupClaim) ? [...groupClaim]
+    : typeof groupClaim === 'string' ? groupClaim.split('.') : [];
+  if (config.groupClaim !== undefined && kind !== 'oidc' || !groupPath.length || groupPath.length > 8
+      || !groupPath.every(part => textValue(part, 256))) deny();
+  const allowedOrigins = origins(config, issuer);
+  const ca = config.caFile ? boundedFile(config.caFile, 128 * 1024) : undefined;
+  const get = (url, opts) => request(url, { ...opts, ca });
+  const authenticate = clientAuth(config);
+  const endpoints = cached(async () => {
+    if (kind === 'github') return { authorization: issuer + '/login/oauth/authorize', token: issuer + '/login/oauth/access_token' };
+    const data = await get(issuer.replace(/\/$/, '') + '/.well-known/openid-configuration');
+    if (data.issuer !== issuer) deny();
+    const mapped = { authorization: data.authorization_endpoint, token: data.token_endpoint, jwks: data.jwks_uri };
+    if (data.end_session_endpoint !== undefined) mapped.endSession = data.end_session_endpoint;
+    if (!Object.values(mapped).every(url => allowedOrigins.has(secureUrl(url).origin))) deny();
+    mapped.backchannel = data.backchannel_logout_supported === true;
+    const methods = data.token_endpoint_auth_methods_supported ?? ['client_secret_basic'];
+    if (!Array.isArray(methods)) deny();
+    mapped.basic = kind === 'oidc' && methods.includes('client_secret_basic');
+    const required = kind === 'entra' && config.privateKeyFile ? 'private_key_jwt'
+      : mapped.basic ? 'client_secret_basic' : 'client_secret_post';
+    if (!methods.includes(required)) deny();
+    if (kind !== 'apple' && data.code_challenge_methods_supported && !data.code_challenge_methods_supported.includes('S256')) deny();
+    return mapped;
+  });
+  const keys = cached(async () => {
+    const {jwks} = await endpoints();
+    const doc = await get(jwks);
+    if (!Array.isArray(doc.keys) || !doc.keys.length || doc.keys.length > 128) deny();
+    // Microsoft publishes per-key issuers on shared sets. Match the approved tenant for each key.
+    const candidates = kind === 'entra' ? doc.keys.filter(k => !k.issuer
+      || k.issuer === issuer || k.issuer === 'https://login.microsoftonline.com/{tenantid}/v2.0') : doc.keys;
+    return createLocalJWKSet({keys: candidates});
+  });
+  let nextForcedRefresh = 0;
+  async function resolveKey(header, token) {
+    if (!textValue(header.kid, 256)) deny();
+    const resolve = await keys();
+    try { return await resolve(header, token); }
+    catch (error) {
+      if (!(error instanceof errors.JWKSNoMatchingKey) || Date.now() < nextForcedRefresh) throw error;
+      nextForcedRefresh = Date.now() + 1000;
+      return (await keys(true))(header, token);
+    }
+  }
+  const algorithms = kind === 'oidc' ? SIGNING_ALGORITHMS : ['RS256'];
+  async function verifyLogoutToken(token) {
+    if (!(await endpoints()).backchannel) deny();
+    compactJwt(token);
+    const { payload, protectedHeader } = await jwtVerify(token, resolveKey, {
+      algorithms, issuer, audience: clientId, requiredClaims: ['iat','exp','jti','events'], clockTolerance: 60,
+    });
+    checkAudience(payload, clientId);
+    const now = Date.now(), issuedAt = payload.iat * 1000;
+    if (!Number.isSafeInteger(issuedAt) || issuedAt < now - TTL || issuedAt > now + 60_000
+        || payload.exp * 1000 <= now || payload.exp < payload.iat || Object.hasOwn(payload, 'nonce')
+        || !object(payload.events) || !Object.hasOwn(payload.events, LOGOUT_EVENT) || !object(payload.events[LOGOUT_EVENT])
+        || protectedHeader.typ !== undefined && !['JWT','logout+jwt','application/logout+jwt'].includes(protectedHeader.typ)) deny();
+    const proof = {issuer, client_id: clientId, jti: payload.jti, issued_at_ms: issuedAt};
+    if (!textValue(proof.jti, 255) || payload.sid === undefined && payload.sub === undefined) deny();
+    if (payload.sid !== undefined) {
+      if (!textValue(payload.sid, 255)) deny();
+      proof.sid = payload.sid;
+    }
+    if (payload.sub !== undefined) {
+      if (!textValue(payload.sub, 255)) deny();
+      proof.subject = payload.sub;
+    }
+    return proof;
+  }
+  async function endSessionUrl() {
+    const {endSession} = await endpoints();
+    if (!endSession) return null;
+    const url = new URL(endSession);
+    url.searchParams.set('client_id', clientId);
+    url.searchParams.set('post_logout_redirect_uri', new URL(redirectUri).origin + '/auth/sso/signed-out');
+    return url.href;
+  }
+
+  let scope = 'openid profile';
+  if (kind === 'github') scope = allow.teams || allow.organizations ? 'read:user read:org' : 'read:user';
+  if (kind === 'apple') scope = '';
+  if (kind === 'entra' && allow.groups) scope += ' https://graph.microsoft.com/User.Read';
+  if (kind === 'google' && (allow.domains || allow.groups)) scope += ' email';
+  if (kind === 'google' && allow.groups) scope += ' ' + GROUP_SCOPE;
+
+  function binding(value) { return typeof value === 'string' && /^[\w.~-]{43,128}$/.test(value); }
+  async function authorize({ state, nonce, verifier }) {
+    if (!binding(state) || !binding(nonce) || !binding(verifier)) deny();
+    const {authorization} = await endpoints();
+    const url = new URL(authorization);
+    url.searchParams.set('response_type', 'code');
+    url.searchParams.set('client_id', clientId);
+    url.searchParams.set('redirect_uri', redirectUri);
+    url.searchParams.set('state', state);
+    if (scope) url.searchParams.set('scope', scope);
+    if (kind !== 'github') url.searchParams.set('nonce', nonce);
+    if (kind !== 'apple') {
+      url.searchParams.set('code_challenge_method', 'S256');
+      url.searchParams.set('code_challenge', digest(verifier).toString('base64url'));
+    } else url.searchParams.set('response_mode', 'query');
+    return url.href;
+  }
+
+  async function exchange({ code, nonce, verifier }) {
+    if (!textValue(code, 8192) || !binding(nonce) || !binding(verifier)) deny();
+    const { token, basic } = await endpoints();
+    const form = new URLSearchParams({grant_type: 'authorization_code', code, client_id: clientId, redirect_uri: redirectUri});
+    if (kind !== 'apple') form.set('code_verifier', verifier);
+    const authorization = await authenticate(form, token, basic);
+    const headers = { 'Content-Type': 'application/x-www-form-urlencoded' };
+    if (authorization) headers.Authorization = authorization;
+    const tokens = await get(token, { method: 'POST', headers,
+      body: form.toString() });
+    if (tokens?.error === 'temporarily_unavailable' || tokens?.error === 'server_error') throw new UpstreamUnavailable();
+    if (!object(tokens) || tokens.error) deny();
+    const bearer = (url, opts = {}) => {
+      if (String(tokens.token_type).toLowerCase() !== 'bearer' || !textValue(tokens.access_token, 32768)
+          || !/^[A-Za-z\d._~+/=-]+$/.test(tokens.access_token)) deny();
+      return get(url, { ...opts, headers: { ...opts.headers, Authorization: 'Bearer ' + tokens.access_token } });
+    };
+    let claims;
+    let issuedAtMs = Date.now();
+    let validUntilMs = issuedAtMs + TTL;
+    if (kind === 'github') {
+      claims = await githubIdentity(issuer, allow, bearer);
+      issuedAtMs = Date.now();
+      if (tokens.expires_in !== undefined) {
+        if (!Number.isSafeInteger(tokens.expires_in) || tokens.expires_in <= 0) deny();
+        validUntilMs = Math.min(validUntilMs, Date.now() + tokens.expires_in * 1000);
+      }
+    } else {
+      compactJwt(tokens.id_token);
+      const result = await jwtVerify(tokens.id_token, resolveKey, {
+        algorithms,
+        issuer: kind === 'google' ? [issuer, 'accounts.google.com'] : issuer, audience: clientId, clockTolerance: 30,
+        requiredClaims: ['iat', 'exp', 'sub', 'nonce'], maxTokenAge: '5m',
+      });
+      claims = result.payload;
+      issuedAtMs = claims.iat * 1000;
+      if (!Number.isSafeInteger(issuedAtMs)) deny();
+      checkAudience(claims, clientId);
+      if (!equal(claims.nonce, nonce) || claims.events !== undefined || claims.sid !== undefined && !textValue(claims.sid, 255)) deny();
+      if (!textValue(claims.sub, 255) || allow.subjects && !allow.subjects.includes(claims.sub)
+          || kind === 'entra' && claims.tid !== tenant) deny();
+      if (claims.at_hash !== undefined && (!textValue(tokens.access_token, 32768)
+          || !equal(claims.at_hash, digest(tokens.access_token).subarray(0,16).toString('base64url')))) deny();
+      await admitGroups(kind, allow, claims, groupPath, bearer);
+      validUntilMs = Math.min(validUntilMs, claims.exp * 1000);
+    }
+    if (validUntilMs <= Date.now()) deny();
+    return { issuer, client_id: clientId, issuedAtMs, ...(claims.sid === undefined ? {} : {sid:claims.sid}), subject: claims.sub, displayName: textValue(claims.name, 96) ? claims.name : label, validUntilMs };
+  }
+  // Errors are intentionally independent of HTTP response bodies, identities and authorization codes.
+  async function safe(action, input) {
+    try { return await action(input); }
+    catch (error) {
+      if (error instanceof UpstreamUnavailable) throw error;
+      deny();
+    }
+  }
+  return Object.freeze({ id, label, issuer, client_id: clientId,
+    authorize: input => safe(authorize, input), exchange: input => safe(exchange, input),
+    verifyLogoutToken: input => safe(verifyLogoutToken, input), endSessionUrl: () => safe(endSessionUrl),
+  });
+}
