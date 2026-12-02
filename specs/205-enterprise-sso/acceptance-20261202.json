@@ -18,6 +18,36 @@
     "provider/public-metadata-receipt.json": "6b8dbcf3ef79415c1b9386ff2aeb4789a2fee736b996f4bac9a7ad2a94273bc3",
     "provider/ha-client-retirement.json": "2d21d52190287f5a762b5792918b0c9f65472e8fd52f5e91a154dd94c22a1a7d",
     "native/cli-result.json": "bb707876cc0c4687559533ae4e3533a197badb9178eb4956068244cf29062765",
-    "native/hud-cli-result.json": "8c327b8aed1032404146cae2c4c86186ef2e9aed4805d91b2f0ab4a0f6aeeab1"
+    "native/hud-cli-result.json": "8c327b8aed1032404146cae2c4c86186ef2e9aed4805d91b2f0ab4a0f6aeeab1",
+    "hud-final.log": "e6c60028bb91fa00ce6381aeedcfbf97ca12fcf2c22c5a4e0e16ef26fe9bdd23",
+    "cli-unit.log": "988dc91137e7a089bf60906013ebb0dd34f829dcfffdef454577a31350d870ba",
+    "cloud-readiness.json": "f7be7ed2578dd2c727effa525749e07875d5bd532668168ffcfd2dbb4dfd5f11",
+    "provider/integrated-hud-link-receipt.json": "74649aefa838cfaeae1ae4f110703e23021f901994e702aee3a34ab8053b852d",
+    "border-retirement.json": "bd5dd6dab2b9c52b6f4dcc7ecb3f1044385c69b88e692fea3503c5d28d5024cc",
+    "native/ios-result.json": "cc86d5064efff00e14febac32a4f8d7cdc605e9ecc66c15b7aa2cc2042debabf",
+    "native/ios-renew-result.json": "c90cbb21298566d0429e940cf4b9488083492c939e77c9bc6fdafc1899ca6cde",
+    "native/e2/result-1796229008885.json": "f22a658b558ba509d764dc954909199c078d320d2db3dbf51d3ef286a1071dea",
+    "provider/provider-retirement.json": "890775f3f275e1411f717249e8d7340201b615bf44ffb9528a379957c6c936b1",
+    "native/client-receipts.json": "43cf9d8dae6b217123538017f1498093db9260ed8f1fc3188fad1ec06ec807a4"
+  },
+  "local_suites": {
+    "federation": {
+      "passed": 2920,
+      "skipped": 14
+    },
+    "hud_with_three_real_sql_voters": {
+      "passed": 589,
+      "skipped": 0
+    },
+    "cli_device": {
+      "passed": 4
+    },
+    "vscode": {
+      "passed": 232,
+      "skipped": 3
+    },
+    "mobile_flutter": {
+      "passed": 537
+    }
   }
 }
