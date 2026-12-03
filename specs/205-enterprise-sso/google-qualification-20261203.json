@@ -1,0 +1,18 @@
+{
+  "provider": "Google",
+  "private_archive": "~/.local/share/netclaw/spec205-google-2NvIcggl",
+  "registration": "Google OAuth web client supplied by owner",
+  "preflight_sha256": "3a5bb4f16f6d123d57f9d50733d8d8d1a9822bf040a032742e7c348f490bb0d5",
+  "verified": {
+    "registration_imported": true,
+    "web_client": true,
+    "exact_registered_callback": "https://localhost:48205/auth/sso/callback/googl",
+    "subject_restricted": true,
+    "provider_discovery_and_pkce": true,
+    "anonymous_google_response_status": 200,
+    "reached_google_account_signin": true
+  },
+  "interactive_signin": "pending",
+  "workspace_membership": "pending",
+  "matches_active_gcloud_project": false
+}

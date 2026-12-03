@@ -17,3 +17,7 @@
 | Release scope | Source work is on feature branch 205. The coordinated 2.0 release is held. R17 covers fine-grained resource permissions and delegated approvals. |
 
 [Private receipt index](acceptance-20261202.json) · [Nine-Border qualification](identity-acceptance-20261202.json) · [Provider design and upstream evidence](provider-design.md) · [Native client qualification](client-verification.md) · [Ralph review](checklists/ralph.md)
+
+## December 3 · Google registration
+
+The owner supplied a Google OAuth web client. Its registration belongs to a different project than the active gcloud CLI project. The Border uses the supplied registration, and the CLI account identifies the permitted test user. Its HTTPS loopback callback ends in `/auth/sso/callback/googl`. A fresh standalone protected Border used that exact provider ID and the display label **Google**. The admission rule permits only the immutable subject of the selected test account. The production browser flow used S256 and reached Google's account sign-in page. This observation covers registration and redirect acceptance. A successful signed-in session requires the user's Google approval and an independently verified Border session. Workspace directory checks have their own acceptance gate.
