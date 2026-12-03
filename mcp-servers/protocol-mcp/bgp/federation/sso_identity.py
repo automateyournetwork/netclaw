@@ -73,3 +73,17 @@ def registration_fields(proof):
 def validate_proof_time(issued_at, now):
     require(type(issued_at) is int and now - FRESH_MS - CLOCK_SKEW_MS <= issued_at <= now + CLOCK_SKEW_MS,
             'stale_provider_proof', 401)
+
+
+def verified_memberships(issuer, client, rows):
+    """Compact digests bind each checked value to its verified registration."""
+    require(isinstance(rows, list) and len(rows) <= 32 and client is not None, 'invalid_resource_evidence')
+    evidence = {}
+    for row in rows:
+        require(isinstance(row, dict) and set(row) == {'kind','id','present'} and
+                row['kind'] in ('group','role') and bounded_text(row['id'],255) and type(row['present']) is bool,
+                'invalid_resource_evidence')
+        key = scope_key(issuer, client, row['kind'], row['id'])
+        require(key not in evidence, 'invalid_resource_evidence')
+        evidence[key] = row['present']
+    return evidence

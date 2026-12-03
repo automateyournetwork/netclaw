@@ -1,22 +1,55 @@
 """Drain a bounded batch of pending local identity events into the installed GAIT trail."""
+import re
+from . import named_reviews
 from .gait import emit_protected
 from .local_accounts import digest
-from .protected_contract import require
+from .protected_contract import decode, encode, require
 
 
 def flush(authority, cookie, home, *, deliver=emit_protected):
+    require(isinstance(cookie,str), 'administrator_required',403)
+    return _flush(authority, cookie, home, deliver)
+
+
+def drain_named(authority):
+    """Confirm queued R17 decision events before issuing a machine effect permit."""
+    return _flush(authority, None, authority.directory.parent, emit_protected)
+
+
+def _flush(authority, cookie, home, deliver):
     sent = 0
     with authority.locked() as db:
-        actor = authority._active(db,digest(cookie))['principal']
-        require(authority.local.enabled(db) and actor['roles'] == ['owner'], 'administrator_required',403)
-        rows = db.execute('SELECT * FROM identity_event WHERE delivered=0 ORDER BY seq LIMIT 100').fetchall()
+        if cookie is None:
+            rows = db.execute("SELECT * FROM identity_event WHERE delivered=0 AND event GLOB 'named_*' "
+                              "AND event != 'named_person_attested' ORDER BY seq LIMIT 100").fetchall()
+        else:
+            actor = authority._active(db,digest(cookie))['principal']
+            require(authority.local.enabled(db) and actor['roles'] == ['owner'], 'administrator_required',403)
+            rows = db.execute('SELECT * FROM identity_event WHERE delivered=0 ORDER BY seq LIMIT 100').fetchall()
         for row in rows:
             # A receiver can deduplicate the stable installation/sequence pair
             # if a process stops after delivery but before the local receipt.
             event_id = f"{authority.installation_id}.{row['seq']}"
-            record = {'operation_id':event_id,'principal':actor,'identity_event':dict(row)}
+            principal = actor if cookie is not None else {'issuer':'standalone-identity-audit','subject':row['actor']}
+            record = {'operation_id':event_id,'principal':principal,'identity_event':dict(row)}
+            named = row['event'].startswith('named_') and row['event'] != 'named_person_attested'
+            if named:
+                seq, event_hash = row['detail'].split('.')
+                seq = int(seq)
+                page = db.execute('SELECT value FROM named_review_data WHERE key=?',
+                                  (named_reviews.audit_page(seq),)).fetchone()
+                require(page, 'named_audit_corrupt',503)
+                event = decode(page[0])[(seq - 1) % named_reviews.PAGE]
+                named_reviews.verify_event(event)
+                require(event['sequence'] == seq and event['hash'] == event_hash, 'named_audit_corrupt',503)
+                record['named_audit'] = event
             receipt = deliver('protected_identity', record=record, gait_dir=home/'n2n/gait')
             require(receipt, 'audit_unavailable',503)
+            if named:
+                require(isinstance(receipt, str) and re.fullmatch(r'[0-9a-f]{40}|[0-9a-f]{64}', receipt),
+                        'invalid_gait_receipt',503)
+                db.execute('INSERT OR IGNORE INTO named_review_data VALUES(?,?)',
+                           (named_reviews.PREFIX + 'receipts/' + str(seq), encode({'hash':event_hash, 'commit':receipt})))
             db.execute('UPDATE identity_event SET delivered=1 WHERE seq=?',(row['seq'],))
             sent += 1
         pending = db.execute('SELECT count(*) FROM identity_event WHERE delivered=0').fetchone()[0]
@@ -73,7 +106,8 @@ def forward_batch(authority, *, send=send_notification):
                 return sent
             event = {'event_id':f"{authority.installation_id}.{row['seq']}",'installation_id':authority.installation_id,**dict(row)}
         require(sha256(decode(private_file(path,16384))) == config_hash,'notification_sink_changed')
-        require(send(config,event),'notification_unconfirmed',503)
+        if not event['event'].startswith('named_'):
+            require(send(config,event),'notification_unconfirmed',503)
         with authority.locked() as db:
             authority._meta(db)
             db.execute('INSERT INTO identity_forward_cursor VALUES(?,?) ON CONFLICT(sink) DO UPDATE SET seq=max(seq,excluded.seq)',

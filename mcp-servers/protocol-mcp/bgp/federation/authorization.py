@@ -598,6 +598,11 @@ class Authorizer:
             return Decision(False, "budget_exhausted", current.grant, "daily budget exhausted")
         return Decision(True, "allowlisted", current.grant)
 
+    def named_read_ceiling(self, peer, target):
+        """Inspect an enrolled iN2N peer's local read grant without reserving a request."""
+        grant = self._find_grant(peer, 'tool', target)
+        return bool(grant and not grant['requires_approval'] and self.effective_class('tool', target) == 'read')
+
     def still_authorized(self,peer,target_type,target,original,*,already_trusted=False):
         """Recheck an already reserved request without charging or reapproving it."""
         if not already_trusted and not self.manager.is_federated(peer):return False

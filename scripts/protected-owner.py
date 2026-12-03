@@ -49,6 +49,25 @@ def main():
             cmd.add_argument('--output',required=True,type=Path,help='New file in a private directory for the custodian factor')
         if name == 'audit':
             cmd.add_argument('--after',default=0,type=int)
+    person = cmds.add_parser('attest-person', help='Record an independently verified human and their credential custody')
+    person.add_argument('--administrator', required=True)
+    person.add_argument('--admin-password-file')
+    person.add_argument('--name', required=True)
+    person.add_argument('--person-id', required=True, help='Stable organization-issued person UUID shared by all login aliases')
+    policy = cmds.add_parser('resource-policy', help='Manage scoped resource policy at this trusted Border')
+    policy.add_argument('action', choices=('seed','read','nominate','accept','remove','restore','replace'))
+    policy.add_argument('--administrator', required=True)
+    policy.add_argument('--admin-password-file')
+    policy.add_argument('--revision', type=int, help='Expected current revision. Initial seed requires 0.')
+    policy.add_argument('--target', help='Immutable subject UUID for nomination or removal')
+    policy.add_argument('--bindings-file', type=Path, help='Private JSON array for replace')
+    catalog = cmds.add_parser('resource-catalog', help='Publish or withdraw an inventory-bound change template')
+    catalog.add_argument('action', choices=('publish','remove'))
+    catalog.add_argument('--administrator', required=True)
+    catalog.add_argument('--admin-password-file')
+    catalog.add_argument('--plan-id', required=True)
+    catalog.add_argument('--revision', type=int, required=True)
+    catalog.add_argument('--template-file', type=Path, help='Private JSON template required for publication')
     cmd = cmds.add_parser('open-recovery')
     cmd.add_argument('--name',required=True)
     cmd.add_argument('--reason',required=True,help='Incident reference or non-sensitive recovery reason')
@@ -116,7 +135,23 @@ def main():
         else:
             session = a.local.authenticate(args.administrator,secret('Administrator password',args.admin_password_file))
             try:
-                if cmd == 'audit':
+                if cmd == 'attest-person':
+                    result = a.local.attest_person(session['cookie'], args.name, args.person_id)
+                elif cmd == 'resource-catalog':
+                    if (args.action == 'publish') != (args.template_file is not None):
+                        raise ProtectedError('invalid_catalog_request')
+                    template = decode(private_file(args.template_file.absolute(), 48 * 1024)) if args.template_file else None
+                    result = a.local.publish_catalog(session['cookie'], args.plan_id, template, args.revision)
+                elif cmd == 'resource-policy':
+                    change = {'action':args.action}
+                    if args.revision is not None:
+                        change['revision'] = args.revision
+                    if args.target is not None:
+                        change['target'] = args.target
+                    if args.bindings_file is not None:
+                        change['bindings'] = decode(private_file(args.bindings_file.absolute(), 48 * 1024))
+                    result = a.local.resource_policy(session['cookie'], change)
+                elif cmd == 'audit':
                     result = a.local.events(session['cookie'],args.after)
                 elif cmd == 'flush-audit':
                     if group:

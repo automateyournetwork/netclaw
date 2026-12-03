@@ -5,7 +5,7 @@ import express from 'express';
 import { verifyClusterDescriptor } from '../shared/cluster-binding.js';
 import { boundedFile, noSymlink, loadProtectedAssets } from './protected-assets.js';
 import { strictJson, readProtectedDescriptor, createProtectedClient, ProtectedError } from './protected-client.js';
-import { identityCapabilities, mountProtectedOperations, PRIVATE_WORKSPACE } from './protected-operations.js';
+import { identityCapabilities, mountProtectedOperations, PRIVATE_WORKSPACE, RESOURCE_ACCESS } from './protected-operations.js';
 import { mountMobileEnrollment, createLocalEnrollmentClient } from './mobile-enrollment.js';
 import { readCloudFederationConfig, ordinaryFederationCapability } from './cloud-federation.js';
 import { readRemoteHudConfig, remoteHudRoute, createRemoteHud } from './remote-hud.js';
@@ -144,11 +144,12 @@ export function createProtectedServer(config, { client = config.mode === 'ordina
     if (req.method === 'HEAD' && req.path.startsWith('/api/') || !['GET', 'HEAD', 'POST', 'DELETE'].includes(req.method)) return res.status(405).json({ code: 'method_refused' });
     if (req.path.startsWith('/api/')) {
       const id = '[A-Za-z0-9_.:-]{1,200}', pathname = req.url.split('?')[0];
+      const resourceRoute = !ordinary && config.access?.mode !== 'open-lab' && req.method === 'POST' && req.url === RESOURCE_ACCESS;
       const privateRoute = Boolean(config.privateWorkspace) && !ordinary && config.access?.mode !== 'open-lab' && req.url === PRIVATE_WORKSPACE && ['GET','POST'].includes(req.method);
       const ssoRoute = sso && ssoApiRoute(req.method,req.url);
-      if (!privateRoute && !ssoRoute && config.access?.mode === 'named-local' && !['/api/runtime','/api/hud/owner/session','/api/hud/owner/accounts'].includes(pathname)) return res.status(404).json({ code: 'route_unavailable' });
+      if (!resourceRoute && !privateRoute && !ssoRoute && config.access?.mode === 'named-local' && !['/api/runtime','/api/hud/owner/session','/api/hud/owner/accounts'].includes(pathname)) return res.status(404).json({ code: 'route_unavailable' });
       if (ordinary && (pathname.startsWith('/api/hud/operations') || pathname.startsWith('/api/hud/owner/'))) return res.status(404).json({ code: 'route_unavailable' });
-      const allowed = req.method === 'GET' && (['/api/runtime', '/api/hud/cluster', '/api/hud/owner/session', '/api/hud/owner/accounts', '/api/hud/operations', '/api/hud/operations/catalog', '/api/hud/operations/combined', '/api/hud/mobile/enrollment'].includes(pathname) || new RegExp(`^/api/hud/operations/${id}$`).test(pathname) || new RegExp(`^/api/hud/operations/combined/${id}$`).test(pathname) || /^\/api\/hud\/mobile\/enrollment\/[a-f0-9-]{36}$/.test(pathname))
+      const allowed = resourceRoute || req.method === 'GET' && (['/api/runtime', '/api/hud/cluster', '/api/hud/owner/session', '/api/hud/owner/accounts', '/api/hud/operations', '/api/hud/operations/catalog', '/api/hud/operations/combined', '/api/hud/mobile/enrollment'].includes(pathname) || new RegExp(`^/api/hud/operations/${id}$`).test(pathname) || new RegExp(`^/api/hud/operations/combined/${id}$`).test(pathname) || /^\/api\/hud\/mobile\/enrollment\/[a-f0-9-]{36}$/.test(pathname))
         || req.method === 'POST' && (['/api/hud/owner/session', '/api/hud/owner/accounts', '/api/hud/operations', '/api/hud/operations/combined', '/api/hud/mobile/enrollment'].includes(pathname) || new RegExp(`^/api/hud/operations/${id}/(?:decision|reconcile|revoke)$`).test(pathname) || new RegExp(`^/api/hud/operations/combined/${id}/cancel$`).test(pathname))
         || req.method === 'DELETE' && pathname === '/api/hud/owner/session';
       if (config.access?.mode === 'open-lab' && pathname === '/api/hud/owner/session') return res.status(404).json({ code: 'route_unavailable' });

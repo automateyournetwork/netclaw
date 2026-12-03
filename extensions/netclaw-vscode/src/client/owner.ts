@@ -213,6 +213,25 @@ export class OwnerClient {
     finally { await this.forget(); }
   }
   get accountAccess() { return identityAdministration(this.runtime) && !!this.sessionState && !this.openLab; }
+  get resourceAccess() {
+    const cap = this.runtime?.capabilities?.resourceAuthorization;
+    return this.accountAccess && object(cap) && Object.keys(cap).length === 1 && cap.schema === 1 &&
+      this.principal?.issuer === "local";
+  }
+  resourceSession() {
+    const cookie = this.cookie, subject = this.principal?.subject;
+    if (!this.resourceAccess || !cookie || !subject) throw new OwnerError("Named resource access is unavailable.");
+    const current = () => {
+      this.current();
+      if (this.cookie !== cookie || !this.resourceAccess || this.principal?.subject !== subject) throw new OwnerError("Border session changed.");
+    };
+    return {subject, current, call: async (command: Json) => {
+      current();
+      const result = await this.request("/api/hud/operator/access", "POST", command);
+      current();
+      return result;
+    }};
+  }
   get workspaceAccess() { return this.accountAccess && this.runtime?.capabilities?.privateWorkspace?.schema === 1; }
   workspaceSession() {
     const cookie = this.cookie, subject = this.principal?.subject;
@@ -284,9 +303,10 @@ export class OwnerClient {
     const sso = this.ssoAvailable && ssoRoutes.includes(route);
     const startCookie = this.cookie;
     const workspace = route === "/api/hud/workspace" && this.workspaceAccess;
-    if (this.runtime && namedGroup(this.runtime) && !workspace && !sso && !["/api/runtime", "/api/hud/owner/session", "/api/hud/owner/accounts"].includes(route)) throw new OwnerError("This group connection supports account access only.");
+    const resource = route === "/api/hud/operator/access" && this.resourceAccess;
+    if (this.runtime && namedGroup(this.runtime) && !resource && !workspace && !sso && !["/api/runtime", "/api/hud/owner/session", "/api/hud/owner/accounts"].includes(route)) throw new OwnerError("This group connection supports account access only.");
     if (this.cluster && route.includes("/operations/combined")) throw new OwnerError("Combined operations are unavailable for this HA cluster.");
-    if (this.cluster && !workspace && !sso && !route.startsWith("/api/hud/owner/") && method !== "GET" && !route.endsWith("/reconcile") && !clusterCanAdmit(this.cluster.descriptor)) throw new OwnerError("Quorum or execution authority is unavailable. Recover the same operation; nothing was sent.");
+    if (this.cluster && !resource && !workspace && !sso && !route.startsWith("/api/hud/owner/") && method !== "GET" && !route.endsWith("/reconcile") && !clusterCanAdmit(this.cluster.descriptor)) throw new OwnerError("Quorum or execution authority is unavailable. Recover the same operation; nothing was sent.");
     const controller = new AbortController(); this.pending.add(controller);
     const timer = setTimeout(() => controller.abort(), 35000);
     try {
@@ -314,7 +334,7 @@ export class OwnerClient {
       }
       const data = JSON.parse(Buffer.concat(chunks).toString("utf8"));
       this.current();
-      if (workspace && startCookie !== this.cookie) throw new OwnerError("Workspace session changed.");
+      if ((workspace || resource) && startCookie !== this.cookie) throw new OwnerError("Workspace session changed.");
       if (!object(data)) throw Error("Invalid response");
       abort?.throwIfAborted();
       if (!response.ok) {

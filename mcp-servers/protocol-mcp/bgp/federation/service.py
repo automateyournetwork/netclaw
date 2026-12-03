@@ -263,8 +263,15 @@ class FederationService:
                 if method in self._in2n_member_handlers: self._in2n_member_handlers[method] = self._protected_legacy_refusal
             for method, action in {'execution/catalog':'member_catalog', 'execution/submit':'submit',
                                    'execution/status':'member_status', 'execution/result':'member_result',
-                                   'execution/ack':'acknowledge'}.items():
+                                   'execution/ack':'acknowledge', 'execution/named-catalog':'named_catalog',
+                                   'execution/named-submit':'named_submit', 'execution/named-result':'named_result', 'execution/named-ack':'named_ack',
+                                   'execution/named-device-read':'named_device_read', 'execution/named-device-result':'named_device_result',
+                                   'execution/named-change':'named_change_apply',
+                                   'execution/named-change-result':'named_change_result'}.items():
                 self._in2n_member_handlers[method] = self._protected_handler(action)
+            self._in2n_border_handlers['execution/named-device-claim'] = self._protected_handler('named_device_claim')
+            self._in2n_border_handlers['execution/named-change-permit'] = self._protected_handler('named_change_permit')
+            self._in2n_border_handlers['execution/named-claim'] = self._protected_handler('named_claim')
             self._in2n_border_handlers['execution/effect-authorize'] = self._protected_handler('effect_authorize')
         # feature 066: Border-side handlers for edge (phone) connections. Only
         # the handshake + built-in health methods (FR-012) — never BGP/eN2N/

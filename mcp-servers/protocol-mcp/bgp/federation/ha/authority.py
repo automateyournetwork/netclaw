@@ -62,7 +62,11 @@ class Authority:
         return control
 
     def snapshot(self, keys=()):
-        check(len(keys) <= 12 and len(set(keys)) == len(keys)
+        # Exact named review compares both sessions, account epochs, provider
+        # logout scopes, policy and audit in one snapshot (32 CAS slots total).
+        named_review = any(k.startswith('identity/reviews/') for k in keys) and all(k.startswith('identity/') or re.fullmatch(r'members/[0-9a-f]{64}', k) for k in keys)
+        named_review = named_review and sum(k.startswith('members/') for k in keys) <= 1
+        check(len(keys) <= (30 if named_review else 12) and len(set(keys)) == len(keys)
               and not set(keys) & {'control', 'leader'}, 'invalid_snapshot')
         rows = self.store.read_many(['control', 'leader', *keys])
         self._validate(rows['control'][0])

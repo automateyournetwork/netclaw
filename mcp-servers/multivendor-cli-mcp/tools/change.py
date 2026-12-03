@@ -140,7 +140,7 @@ def _save_baseline(device: str, text: str) -> Path:
     return path
 
 
-def check_change_request(cr_number: str | None) -> dict:
+def check_change_request(cr_number: str | None, *, include_scope=False) -> dict:
     """Look up a ServiceNow change request and decide whether it authorises work.
 
     Returns a verdict dict rather than raising, so the caller can report *why* a
@@ -167,7 +167,8 @@ def check_change_request(cr_number: str | None) -> dict:
     try:
         r = httpx.get(endpoint, auth=(user, pw), timeout=20,
                       params={"sysparm_query": f"number={cr_number}",
-                              "sysparm_fields": "number,state,short_description,approval",
+                              "sysparm_fields": ("number,state,approval,sys_id,cmdb_ci,type,start_date,end_date"
+                                                 if include_scope else "number,state,short_description,approval"),
                               "sysparm_limit": 2})
         r.raise_for_status()
         rows = r.json().get("result", [])
@@ -195,6 +196,57 @@ def check_change_request(cr_number: str | None) -> dict:
     return {"approved": False, "cr": cr, "state": state,
             "reason": f"change request {cr_number} is not authorised "
                       f"(state={state!r}, approval={approval!r})"}
+
+
+def read_named_change(ref: dict) -> dict:
+    """Read current production state for a named member claim. No write access."""
+    verdict = check_change_request(ref['number'], include_scope=True)
+    if not verdict.get('approved'):
+        raise ValueError('named_change_unapproved')
+    record = verdict['cr']
+    sys_id = record.get('sys_id')
+    if not isinstance(sys_id, str) or not re.fullmatch(r'[0-9a-f]{32}', sys_id):
+        raise ValueError('named_change_invalid')
+    import httpx
+
+    def ci_id(value):
+        candidate = value.get('value') if isinstance(value, dict) else value
+        if not isinstance(candidate, str) or not re.fullmatch(r'[0-9a-f]{32}', candidate):
+            raise ValueError('named_change_invalid')
+        return candidate
+
+    try:
+        # The extra row distinguishes an exact bounded set from a truncated one.
+        # A partially visible CMDB relation cannot extend a change to a new CI.
+        maximum = 16
+        response = httpx.get(os.environ['SERVICENOW_INSTANCE_URL'].rstrip('/') + '/api/now/table/task_ci',
+                             auth=(os.environ['SERVICENOW_USERNAME'], os.environ['SERVICENOW_PASSWORD']),
+                             timeout=10, params={'sysparm_query': 'task=' + sys_id,
+                             'sysparm_fields': 'task,ci_item', 'sysparm_display_value':'false',
+                             'sysparm_limit':maximum + 1})
+        response.raise_for_status()
+        rows = response.json()['result']
+        if not isinstance(rows, list) or len(rows) > maximum:
+            raise ValueError('named_change_invalid')
+        targets = set()
+        if record.get('cmdb_ci'):
+            targets.add(ci_id(record['cmdb_ci']))
+        for row in rows:
+            if ci_id(row['task']) != sys_id:
+                raise ValueError('named_change_invalid')
+            targets.add(ci_id(row['ci_item']))
+        if not 0 < len(targets) <= maximum:
+            raise ValueError('named_change_invalid')
+
+        def utc_ms(value):
+            # ServiceNow internal UTC database times, never a localized display value.
+            instant = datetime.strptime(value, '%Y-%m-%d %H:%M:%S').replace(tzinfo=timezone.utc)
+            return int(instant.timestamp() * 1000)
+        return {'mode':'production', 'number':record['number'], 'state':verdict['state'],
+                'approval':'approved', 'change_type':record['type'], 'ci_ids':sorted(targets),
+                'from_ms':utc_ms(record['start_date']), 'until_ms':utc_ms(record['end_date'])}
+    except Exception:
+        raise ValueError('named_change_unavailable') from None
 
 
 def _baseline_path(device: str) -> Path:

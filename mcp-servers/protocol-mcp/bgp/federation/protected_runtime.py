@@ -309,7 +309,7 @@ def pyats_credentials(config):
     return found
 
 
-async def invoke_pyats(config, arguments, operation_root, *, ha_required=False, ha_admission=None):
+async def invoke_pyats(config, arguments, operation_root, *, ha_required=False, ha_admission=None, named_command=None):
     """The approved effect is a private official MCP stdio invocation.
 
     Spec 182 (HA member): with `ha_required` the single tools/call is written through the HA stdio transport after a fresh
@@ -396,6 +396,15 @@ async def invoke_pyats(config, arguments, operation_root, *, ha_required=False, 
                    "PYATS_TESTBED_PATH": str(frozen_testbed), "PYATS_MCP_CONN_CACHE_TTL": "0",
                    "PYATS_MCP_ARTIFACTS_DIR": str(operation_root / "pyats")}
     environment.update(pyats_credentials(config))
+    if named_command is not None:
+        connection, adapter = named_command
+        if not ha_required or set(connection) != {'NETCLAW_NAMED_COMMAND_SOCKET', 'NETCLAW_NAMED_COMMAND_NONCE'}:
+            raise RuntimeRefused("device_command_gate_required")
+        script = adapter_root / 'named-device-tool-broker.py'
+        private_write(script, adapter)
+        os.chmod(script, 0o400)
+        environment.update(connection)
+
     params = StdioServerParameters(command=config["python"], env=environment,
                                    args=[str(script), "--upstream", str(source),
                                          "--upstream-sha256", config["upstream_sha256"],

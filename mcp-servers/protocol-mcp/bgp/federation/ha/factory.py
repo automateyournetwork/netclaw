@@ -75,8 +75,18 @@ class HAServiceRuntime:
             await self.node.member_current(ch.protected_peer_binding)
             return await self.node.route('n2n/cluster/admission-status',
                                           {'request': params, 'member': ch.protected_peer_binding})
+        async def group_change_permit(ch, params):
+            from .named_change import origin_permit
+            return await origin_permit(self.operations,ch,params)
+        async def group_claim(ch, params):
+            from .named_internal import member_claim
+            return await member_claim(self.operations,ch,params)
+        async def named_claim(ch, params):
+            from .named_external import member_claim
+            return await member_claim(self.operations, ch, params)
         return await accept_member(self.node, reader, writer,
-            handlers={'execution/admission': admission, 'execution/admission-status': admission_status},
+            handlers={'execution/admission': admission, 'execution/admission-status': admission_status,
+                      'execution/named-group-change-permit':group_change_permit, 'execution/named-external-claim': named_claim, 'execution/named-group-claim':group_claim},
             on_authenticated=self.register_member)
 
     async def start(self):
@@ -207,15 +217,17 @@ def management_identity(home, installation_id):
 
     private_key = read_private(config['private_key_file']).decode()
     authority = border_authority(config, manifest, profile['identity'], private_key)
-    return GroupIdentity(authority, installation_id, current=current)
+    return GroupIdentity(authority, installation_id, current=current, state_dir=state)
 
 
 def from_service(service, profile):
     from ..protected_service import OperatorBridge
+    from ..named_delegation import launch_opt_in
     state, identity, role = service.runtime.state, profile['identity'], profile['role']
     check(identity['installation_id'] == service.runtime.installation, 'installation_mismatch', 403)
     check((role == 'border') == service.risk.is_border(), 'role_mismatch', 503)
     config, envelope, anchor, manifest, current, file_hashes = profile_context(state, profile)
+    explicit_named = launch_opt_in(role, service.runtime.installation)
     if role == 'border':
         check_group_policy(profile, manifest)
     adapter = HAServiceRuntime(service, config, manifest, envelope, anchor)
@@ -236,7 +248,7 @@ def from_service(service, profile):
                 installation_role(service.runtime.home, installation=identity['installation_id'],
                                   require_owner=True, named_group=True)
             identity_current()
-            operations.owner = GroupIdentity(authority, identity['installation_id'], current=identity_current)
+            operations.owner = GroupIdentity(authority, identity['installation_id'], current=identity_current, state_dir=state)
             operations.cluster_discovery = adapter.public_discovery
         operations.cluster_info = adapter.descriptor
         peer_file = state / 'peer-federation.json'
@@ -276,16 +288,29 @@ def from_service(service, profile):
                 certificate=certificate, private_key=private_key, attachments=attachments,
                 journal=MemberAdmission(state / 'ha-member', manifest, identity,
                                         contact_epoch=attachments.contact_epoch), catalog_provider=catalog,
-                executor=executor, audit_writer=service.audit.protected, current=current)
+                executor=executor, audit_writer=service.audit.protected, current=current,
+                named_profile=profile if explicit_named else None)
             attachments.handlers = {method: getattr(operations, action) for method, action in {
                 'execution/catalog':'member_catalog','execution/submit':'submit','execution/status':'member_status',
-                'execution/result':'member_result','execution/ack':'acknowledge'}.items()}
+                'execution/result':'member_result','execution/ack':'acknowledge',
+                'execution/named-group-change':'named_group_change','execution/named-group-change-result':'named_group_change_result',
+                'execution/named-catalog':'named_catalog','execution/named-external-submit':'named_external_submit',
+                'execution/named-external-result':'named_external_result', 'execution/named-ack':'named_ack',
+                'execution/named-group-submit':'named_group_submit','execution/named-group-result':'named_external_result'}.items()}
+            if operations.named_diagnostics_only:
+                # This profile supports the guarded deterministic MCP only.
+                methods = {'execution/named-catalog', 'execution/named-group-submit','execution/named-group-result',
+                           'execution/named-external-submit','execution/named-external-result','execution/named-ack'}
+                attachments.handlers = {k:v for k,v in attachments.handlers.items() if k in methods}
             adapter.attachments = attachments
             service.border_channels = attachments.channels
         except BaseException:
             if hasattr(executor, 'close'):
                 executor.close()
             raise
+    operations.named_state_dir = state
+    operations.named_launch_opt_in = explicit_named
+    operations.named_peer_authorizer = getattr(service, 'authz', None)
     operations.config = profile
     adapter.operations = operations
     service.ha_runtime = adapter

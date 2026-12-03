@@ -100,7 +100,7 @@ export function readSsoConfig(ref, installation, cluster, origin) {
   if (key.length !== 32) invalid();
   const providers = new Map(), registrations = new Set();
   const allowedFields = new Set(['id','label','kind','issuer','clientId','clientSecretFile','caFile','groupClaim',
-    'allow','jit','endpointOrigins','privateKeyFile','certificateFile','keyId','teamId']);
+    'allow','jit','resourceEntitlements','endpointOrigins','privateKeyFile','certificateFile','keyId','teamId']);
   for (const p of c.providers) {
     if (!p || typeof p !== 'object' || Array.isArray(p) || Object.keys(p).some(k=>!allowedFields.has(k)) ||
         typeof p.jit !== 'boolean' || providers.has(p.id)) invalid();
@@ -108,7 +108,7 @@ export function readSsoConfig(ref, installation, cluster, origin) {
     if (registrations.has(registration)) invalid();
     registrations.add(registration);
     const adapter = createSsoProvider(p,{redirectUri:c.loginOrigin+'/auth/sso/callback/'+p.id});
-    const policyKey = hash(JSON.stringify([p.id,p.kind,p.issuer,p.clientId,p.allow,p.groupClaim ?? null,p.endpointOrigins ?? [],p.jit === true]));
+    const policyKey = hash(JSON.stringify([p.id,p.kind,p.issuer,p.clientId,p.allow,p.groupClaim ?? null,p.endpointOrigins ?? [],p.jit === true, ...(p.resourceEntitlements ? [p.resourceEntitlements] : [])]));
     providers.set(p.id,{...adapter,clientId:p.clientId,jit:p.jit === true,policyKey});
   }
   const db = cluster ? readWorkspaceCohort(c.cohortFile,installation,cluster) : privateLocalStore(installation.home);

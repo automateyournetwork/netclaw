@@ -191,6 +191,65 @@ async function admitGroups(kind, allow, claims, groupPath, bearer) {
   if (!anyMatch(allow.groups, groups)) deny();
 }
 
+// Resolve exactly the configured authorization attributes. A partial lookup cannot
+// turn an unknown membership into a negative claim. Keep this private to the Border.
+async function resourceMembership(kind, mapping, claims, groupPath, bearer, issuer) {
+  const result = [];
+  const record = (type, id, present) => result.push({kind:type, id, present});
+  const signed = (type, wanted, observed) => {
+    if (!Array.isArray(observed) || !observed.every(v => textValue(v, 255))) deny();
+    for (const id of wanted) record(type, id, observed.includes(id));
+  };
+  if (mapping.roles) signed('role', mapping.roles, claims.roles);
+  if (mapping.groups && kind === 'google') {
+    if (!textValue(claims.hd, 253) || claims.email_verified !== true ||
+        !/^[A-Za-z\d._%+-]+@[A-Za-z\d.-]+$/.test(claims.email || '')) deny();
+    for (const id of mapping.groups) {
+      const url = new URL('https://cloudidentity.googleapis.com/v1/' + id + '/memberships:checkTransitiveMembership');
+      url.searchParams.set('query', "member_key_id == '" + claims.email + "'");
+      const reply = await bearer(url.href);
+      if (typeof reply?.hasMembership !== 'boolean') deny();
+      record('group', id, reply.hasMembership);
+    }
+  } else if (mapping.groups && kind === 'entra' && (claims.hasgroups === true || Object.hasOwn(claims._claim_names ?? {}, 'groups'))) {
+    for (let i = 0; i < mapping.groups.length; i += 20) {
+      const ids = mapping.groups.slice(i, i + 20);
+      const reply = await bearer('https://graph.microsoft.com/v1.0/me/checkMemberGroups', {
+        method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({groupIds:ids}),
+      });
+      if (!Array.isArray(reply?.value) || !reply.value.every(id => ids.includes(id))) deny();
+      for (const id of ids) record('group', id, reply.value.includes(id));
+    }
+  } else if (mapping.groups) {
+    const claim = groupPath.reduce((node, key) => object(node) && Object.hasOwn(node, key) ? node[key] : undefined, claims);
+    signed('group', mapping.groups, claim);
+  }
+  if (kind === 'github') {
+    const api = issuer === 'https://github.com' ? 'https://api.github.com' : issuer + '/api/v3';
+    for (const field of ['organizations','teams']) {
+      if (!mapping[field]) continue;
+      const found = new Set();
+      const org = field === 'organizations';
+      for (let page = 1; page <= 20; page++) {
+        const route = org ? '/user/memberships/orgs?state=active&' : '/user/teams?';
+        const rows = await bearer(api + route + 'per_page=100&page=' + page);
+        if (!Array.isArray(rows) || rows.length > 100) deny();
+        for (const row of rows) {
+          const id = githubId(org ? row?.organization?.id : row?.id);
+          if (!id || org && row?.state !== 'active') deny();
+          if (mapping[field].includes(id)) found.add(id);
+        }
+        if (rows.length < 100 || found.size === mapping[field].length) break;
+        if (page === 20) deny();
+      }
+      // Organization policy or token visibility can hide a membership. An omitted
+      // GitHub row supplies no negative evidence for a resource deny.
+      for (const id of found) record('group', (org ? 'org:' : 'team:') + id, true);
+    }
+  }
+  return result;
+}
+
 function clientAuth(config) {
   const { kind, clientId, privateKeyFile, certificateFile, keyId, teamId, clientSecretFile } = config;
   if (privateKeyFile) {
@@ -240,6 +299,14 @@ export function createSsoProvider(config, { redirectUri, request = readJson }) {
     if (!GUID.test(tenant) || issuer !== 'https://login.microsoftonline.com/' + tenant + '/v2.0') deny();
   }
   const allow = policy(config, tenant);
+  let mapped;
+  if (config.resourceEntitlements !== undefined) {
+    const v = config.resourceEntitlements;
+    if (!object(v) || Object.keys(v).some(k => !['groups','roles','organizations','teams'].includes(k))) deny();
+    mapped = policy({...config, allow:v}, tenant);
+    const ids = Object.values(mapped).flat();
+    if (ids.length > 32 || Object.values(mapped).some(values => new Set(values).size !== values.length)) deny();
+  }
   const groupClaim = config.groupClaim ?? 'groups';
   const groupPath = Array.isArray(groupClaim) ? [...groupClaim]
     : typeof groupClaim === 'string' ? groupClaim.split('.') : [];
@@ -328,11 +395,11 @@ export function createSsoProvider(config, { redirectUri, request = readJson }) {
   }
 
   let scope = 'openid profile';
-  if (kind === 'github') scope = allow.teams || allow.organizations ? 'read:user read:org' : 'read:user';
+  if (kind === 'github') scope = allow.teams || allow.organizations || mapped?.teams || mapped?.organizations ? 'read:user read:org' : 'read:user';
   if (kind === 'apple') scope = '';
-  if (kind === 'entra' && allow.groups) scope += ' https://graph.microsoft.com/User.Read';
-  if (kind === 'google' && (allow.domains || allow.groups)) scope += ' email';
-  if (kind === 'google' && allow.groups) scope += ' ' + GROUP_SCOPE;
+  if (kind === 'entra' && (allow.groups || mapped?.groups)) scope += ' https://graph.microsoft.com/User.Read';
+  if (kind === 'google' && (allow.domains || allow.groups || mapped?.groups)) scope += ' email';
+  if (kind === 'google' && (allow.groups || mapped?.groups)) scope += ' ' + GROUP_SCOPE;
 
   function binding(value) { return typeof value === 'string' && /^[\w.~-]{43,128}$/.test(value); }
   async function authorize({ state, nonce, verifier }) {
@@ -398,8 +465,9 @@ export function createSsoProvider(config, { redirectUri, request = readJson }) {
       await admitGroups(kind, allow, claims, groupPath, bearer);
       validUntilMs = Math.min(validUntilMs, claims.exp * 1000);
     }
+    const entitlements = mapped ? await resourceMembership(kind, mapped, claims, groupPath, bearer, issuer) : null;
     if (validUntilMs <= Date.now()) deny();
-    return { issuer, client_id: clientId, issuedAtMs, ...(claims.sid === undefined ? {} : {sid:claims.sid}), subject: claims.sub, displayName: textValue(claims.name, 96) ? claims.name : label, validUntilMs };
+    return { issuer, client_id: clientId, issuedAtMs, ...(entitlements ? {entitlements} : {}), ...(claims.sid === undefined ? {} : {sid:claims.sid}), subject: claims.sub, displayName: textValue(claims.name, 96) ? claims.name : label, validUntilMs };
   }
   // Errors are intentionally independent of HTTP response bodies, identities and authorization codes.
   async function safe(action, input) {

@@ -24,7 +24,7 @@ def account_request(owner, method, params):
     """The private bridge accepts only the human account-management contract."""
     if method in ('owner.sso_login', 'owner.sso_refresh'):
         renewal = method == 'owner.sso_refresh'
-        optional = ''.join(' ' + k for k in ('client_id', 'sid', 'proof_issued_at_ms') if k in params)
+        optional = ''.join(' ' + k for k in ('client_id', 'sid', 'proof_issued_at_ms', 'entitlements') if k in params)
         exact(params, 'issuer subject display_name jit fresh_until_ms' + (' cookie' if renewal else '') + optional)
         require(('client_id' in params) == ('proof_issued_at_ms' in params) and ('sid' not in params or 'client_id' in params),
                 'invalid_provider_session')
@@ -42,8 +42,10 @@ def account_request(owner, method, params):
         if isinstance(owner, OwnerAuthority):
             with owner.locked() as db:
                 owner._meta(db)
-                return {'named': owner.local.enabled(db)}
-        return {'named': True}
+                from .policy_management import read_local
+                named = owner.local.enabled(db)
+                return {'named':named, **({'resourceAuthorization':True} if named and read_local(db) is not None else {})}
+        return {'named':True, **({'resourceAuthorization':True} if hasattr(owner.local, 'resource_enabled') and owner.local.resource_enabled() else {})}
     if method == 'owner.workspace_placement':
         exact(params, 'cookie placement')
         return owner.local.workspace_placement(params['cookie'], params['placement'])
@@ -380,6 +382,58 @@ class ProtectedOperations:
                 raise
             return current
 
+    async def named_read(self, params):
+        from .named_delegation import start_read
+        return await start_read(self, params)
+
+    async def named_read_status(self, params):
+        from .named_delegation import read_status
+        return await read_status(self, params, reconcile=True)
+
+    async def named_catalog(self, channel, params):
+        from .named_delegation import named_catalog
+        return await named_catalog(self, channel, params)
+
+    async def named_submit(self, channel, params):
+        from .named_delegation import member_submit
+        return await member_submit(self, channel, params)
+
+    async def named_ack(self, channel, params):
+        from .named_delegation import accept_ack
+        return accept_ack(self, channel, params)
+
+    async def named_result(self, channel, params):
+        from .named_delegation import member_result
+        return member_result(self, channel, params)
+
+    async def named_device_read(self, channel, params):
+        from .named_device import read
+        return await read(self, channel, params)
+
+    async def named_device_result(self, channel, params):
+        from .named_device import original
+        return original(self, channel, params)
+
+    async def named_device_claim(self, channel, params):
+        from .named_device import claim
+        return await asyncio.to_thread(claim,self,channel,params)
+
+    async def named_change_apply(self, channel, params):
+        from .named_change_wire import member_apply
+        return await member_apply(self, channel, params)
+
+    async def named_change_result(self, channel, params):
+        from .named_change_wire import member_result
+        return member_result(self, channel, params)
+
+    async def named_change_permit(self, channel, params):
+        from .named_change_wire import origin_permit
+        return await asyncio.to_thread(origin_permit, self, channel, params)
+
+    async def named_claim(self, channel, params):
+        from .named_delegation import origin_claim
+        return origin_claim(self, channel, params)
+
     async def member_catalog(self, channel, params):
         exact(params, '')
         require(self.role == 'member', 'wrong_role')
@@ -710,6 +764,9 @@ class OperatorBridge:
                     args = {key: value for key, value in params.items() if key != 'auth_context'}
                     issuer = self.service.mobile_enrollment
                     result = await maybe_await(getattr(issuer, method.rsplit('.', 1)[1])(args))
+            elif method == 'owner.access':
+                from .named_access import handle_access
+                result = await handle_access(self.service, params)
             elif method in ('owner.sso_login', 'owner.sso_refresh', 'owner.sso_link', 'owner.sso_logout_event'):
                 require(self.service.role == 'border' and self.service.owner is not None, 'method_refused', 404)
                 result = await asyncio.to_thread(account_request, self.service.owner, method, params)
@@ -891,6 +948,18 @@ def from_service(service):
         catalog_provider=catalog, owner=owner, executor=executor,
         audit_writer=service.audit.protected, transport=transport, channel_validator=validate_channel)
     operations.config = config
+    operations.named_state_dir = runtime.state
+    if role == 'border':
+        def member_binding(member_id):
+            current_profile()
+            row = risk.get_member(member_id) or {}
+            require(row.get('state') in ('active','enrolled','unreachable'), 'member_unavailable', 403)
+            return {'member_id':member_id, 'installation_id':row['installation_id'],
+                    'enrollment_generation':row['enrollment_generation'], 'key_id':row['key_fingerprint']}
+        operations.named_change_binding = member_binding
+    from .named_delegation import launch_opt_in
+    operations.named_launch_opt_in = launch_opt_in(role, runtime.installation)
+    operations.named_peer_authorizer = getattr(service, 'authz', None)
     operations.mobile_enrollment = getattr(service, 'mobile_enrollment', None)
     if role == 'border':
         # Check authority initialization at startup; never promote legacy cookies.

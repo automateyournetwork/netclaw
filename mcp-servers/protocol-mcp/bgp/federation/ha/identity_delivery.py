@@ -21,9 +21,16 @@ def drain_gait(group, home, *, deliver=emit_protected):
     for row in rows:
         event = event_record(group, row)
         principal = {'issuer': 'identity-audit', 'subject': row['actor']}
-        receipt = deliver('protected_identity', record={'operation_id': event['event_id'],
-                          'principal': principal, 'identity_event': event}, gait_dir=home / 'n2n/gait')
+        record = {'operation_id':event['event_id'], 'principal':principal, 'identity_event':event}
+        named = row['event'].startswith('named_') and row['event'] != 'named_person_attested'
+        if named:
+            seq, digest = row['detail'].split('.')
+            seq = int(seq)
+            record['named_audit'] = group.named_audit_record(seq, digest)
+        receipt = deliver('protected_identity', record=record, gait_dir=home / 'n2n/gait')
         require(receipt, 'audit_unavailable', 503)
+        if named:
+            group.named_receipt(seq, digest, receipt)
         group.ack_event(cursor, row['seq'])
     return len(rows)
 
@@ -48,7 +55,8 @@ def forward_batch(group, path, *, send=send_notification):
     rows = group.pending_events(cursor, limit=32)
     for row in rows:
         require(decode(private_file(path, 16384)) == config, 'notification_sink_changed', 503)
-        require(send(sink, event_record(group, row)), 'notification_unconfirmed', 503)
+        if not row['event'].startswith('named_'):
+            require(send(sink, event_record(group, row)), 'notification_unconfirmed', 503)
         group.ack_event(cursor, row['seq'])
     return len(rows)
 

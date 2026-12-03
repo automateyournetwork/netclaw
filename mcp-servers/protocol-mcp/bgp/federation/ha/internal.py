@@ -16,7 +16,10 @@ from .signatures import sign, verify
 HANDSHAKE = frozenset({'in2n/attest', 'in2n/hello'})
 EXECUTION = frozenset({'execution/catalog', 'execution/submit', 'execution/status',
                        'execution/result', 'execution/ack', 'execution/admission',
-                       'execution/admission-status'})
+                       'execution/admission-status', 'execution/named-catalog', 'execution/named-external-submit',
+                       'execution/named-external-claim', 'execution/named-external-result', 'execution/named-ack',
+                       'execution/named-group-change','execution/named-group-change-result','execution/named-group-change-permit',
+                       'execution/named-group-claim','execution/named-group-submit','execution/named-group-result'})
 MAX_MESSAGE = 1024 * 1024 + 65536
 
 

@@ -41,7 +41,17 @@ String deviceStatusRequestText(String deviceId) =>
 /// second, parallel foreground-navigation mechanism.
 bool isApprovalsDeepLink(String raw) {
   final uri = Uri.tryParse(raw);
-  return uri != null && uri.scheme == 'netclaw' && uri.host == 'approvals';
+  // Approval links navigate to the inbox. A URL cannot select an operation,
+  // substitute a review or carry a confirmation or decision.
+  return raw.length <= 256 &&
+      uri != null &&
+      uri.scheme == 'netclaw' &&
+      uri.host == 'approvals' &&
+      uri.userInfo.isEmpty &&
+      !uri.hasPort &&
+      (uri.path.isEmpty || uri.path == '/') &&
+      !uri.hasQuery &&
+      !uri.hasFragment;
 }
 
 /// Extracts the task id from a `netclaw://chat/<taskId>` URI string, or

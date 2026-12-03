@@ -80,7 +80,8 @@ FLAVORS = ('ollama', 'netbox', 'pyats', 'subnet')
 # the R02 runtime already on this Mac; the effect runs behind the same HA effect admission as the other tools.
 R02_PYATS_RUNTIME = HOME / '.local/share/netclaw/roadmap-r02-r05-20261102/pyats-runtime'
 PYATS_UPSTREAM_FILES = ('pyats_mcp_server.py', 'pyats_testbed_builder.py', 'pyats_tasks.py')
-PYATS_CLOSURE_EXTRA = ('scripts/protected-tool-broker.py', 'scripts/lib/protected_pyats.py')  # read from <source>/scripts by invoke_pyats
+PYATS_CLOSURE_EXTRA = ('scripts/protected-tool-broker.py', 'scripts/lib/protected_pyats.py',
+                       'scripts/named-device-tool-broker.py')
 PYATS_DEFAULT_TESTBED = REPO / 'testbed/testbed.yaml'
 PYATS_DEVICE = 'R1'
 PYATS_ARGUMENTS = {'device_name': PYATS_DEVICE, 'command': 'show version', 'timeout': 30, 'retries': 1}

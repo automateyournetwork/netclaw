@@ -10,12 +10,26 @@ from .internal import border_binding, nearest_channels
 from .signatures import verify
 
 
+def named_hermes_profile(manifest, executor, profile):
+    from ..protected_selection import ProfiledExecutor
+    from ..named_delegation import TOOL
+    if not (profile is not None and manifest.value.get('identity_policy')=='named-local-v1' and isinstance(executor,ProfiledExecutor)):
+        return False
+    catalog = profile['catalog']
+    return (bool(catalog['model_profiles'] and catalog['tools']) and
+            all(m['runtime_kind']=='hermes' for m in catalog['model_profiles']) and
+            all(t['tool']==TOOL for t in catalog['tools']) and all(
+               p['runtime'].get('mcp',{}).get('kind') in ('subnet','subnet_summary') for p in profile['runtime']['profiles']))
+
+
 class ClusterMemberOperations(ProtectedOperations):
     def __init__(self, manager, *, manifest, identity, certificate, private_key,
                  attachments, journal, catalog_provider, executor, audit_writer,
-                 clock_ms=None, current=None):
+                 clock_ms=None, current=None, named_profile=None):
         check(manifest.anchor_key_id is not None, 'unverified_cluster_manifest', 403)
-        check(isinstance(executor, DockerExecutor) and (executor.ollama or getattr(executor, 'hosted', None)), 'ha_runtime_unqualified', 503)
+        self.named_diagnostics_only = named_hermes_profile(manifest,executor,named_profile)
+        check(self.named_diagnostics_only or isinstance(executor,DockerExecutor) and (executor.ollama or getattr(executor,'hosted',None)),
+              'ha_runtime_unqualified',503)
         check(c.key_id(certificate) == identity['key_id'], 'member_key_mismatch', 403)
         self.manifest, self.attachments, self.journal = manifest, attachments, journal
         self.current = current
@@ -29,6 +43,43 @@ class ClusterMemberOperations(ProtectedOperations):
             signer=lambda schema, payload: c.sign(schema, payload, private_key), trust_resolver=trust,
             catalog_provider=catalog_provider, executor=executor, audit_writer=audit_writer, clock_ms=clock_ms)
         self.approval_schema, self.result_schema, self.ack_schema = c.HA_APPROVAL, c.HA_RESULT, c.HA_ACK
+
+    async def named_group_change(self, channel, params):
+        check(not getattr(self,'named_diagnostics_only',False),'ha_runtime_unqualified',503)
+        from .named_change import member_apply
+        return await member_apply(self,channel,params)
+
+    async def named_group_change_result(self, channel, params):
+        from .named_change import member_result
+        return member_result(self,channel,params)
+
+    async def named_ack(self, channel, params):
+        from ..named_delegation import accept_ack
+        return accept_ack(self,channel,params)
+
+    async def named_group_submit(self, channel, params):
+        from ..named_delegation import member_submit
+        return await member_submit(self, channel, params, group=True)
+
+    async def named_external_submit(self, channel, params):
+        from ..named_delegation import member_submit
+        return await member_submit(self, channel, params, external=True)
+
+    async def named_external_result(self, channel, params):
+        from ..named_delegation import external_member, published_member_result, table
+        check(external_member(self), 'named_execution_unavailable', 403)
+        self._channel(channel, channel.protected_peer_binding)
+        c.exact(params, 'operation_id assertion_sha256')
+        c.uuid_field(params['operation_id'])
+        c.digest_field(params['assertion_sha256'])
+        with self.store.transaction() as db:
+            table(db)
+            row = db.execute("SELECT * FROM named_read_operation WHERE side='member' AND operation_id=?",
+                             (params['operation_id'],)).fetchone()
+            check(row and row['result'] and c.sha256(c.decode(row['assertion'])) == params['assertion_sha256']
+                  and c.decode(row['assertion'])['payload'].get('recipient') == self.manifest.audience,
+                  'named_result_unavailable', 404)
+            return published_member_result(self, db, row)
 
     def _channel(self, channel, binding):
         if self.current: self.current()
@@ -69,6 +120,7 @@ class ClusterMemberOperations(ProtectedOperations):
         return await self.executor.run(payload, gate, ha_admission=admission)
 
     async def submit(self, channel, params):
+        check(not self.named_diagnostics_only,'ha_runtime_unqualified',503)
         c.exact(params, 'approval dispatch')
         envelope, dispatch = params['approval'], params['dispatch']
         check(isinstance(envelope, dict) and isinstance(envelope.get('payload'), dict), 'invalid_contract')

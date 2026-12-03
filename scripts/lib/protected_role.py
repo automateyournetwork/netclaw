@@ -178,7 +178,7 @@ def validate_registry(registry, installation, source):
 
 # Role values cannot smuggle provider, tool, SSH or shell setup into the process.
 _OPTIONAL = {'NETCLAW_LOCAL_AS', 'NETCLAW_ROUTER_ID', 'N2N_DISPLAY_NAME',
-             'BGP_API_PORT', 'BGP_LISTEN_PORT', 'N2N_INVENTORY_REFRESH_S', 'N2N_EDGE_WS_PORT'}
+             'BGP_API_PORT', 'BGP_LISTEN_PORT', 'N2N_INVENTORY_REFRESH_S', 'N2N_EDGE_WS_PORT', 'NETCLAW_R17_NAMED_EXECUTION'}
 _FIXED = {'N2N_ENABLED': 'true', 'N2N_PROTECTED_OPERATIONS': '1',
           'N2N_CERT_MODE': 'enforce', 'N2N_RISK_MODE': 'production',
           'N2N_STRICT_ALL': '1', 'NETCLAW_MESH_OPEN': 'false',
@@ -240,6 +240,37 @@ def validate_ha_profile(cfg, profile, home, root):
     return config
 
 
+def named_hermes_guard(profile, config):
+    """Check the diagnostic-only HA profile before giving the member its guard capability."""
+    error = 'named_hermes_profile_refused'
+    manifest = document(config['manifest_file'])['manifest']
+    need(manifest.get('identity_policy') == 'named-local-v1', error)
+    selection, catalog = profile['runtime'], profile['catalog']
+    exact(selection, 'schemaVersion profiles')
+    exact(catalog, 'member model_profiles tools')
+    need(catalog['member'] == profile['identity'] and type(selection['schemaVersion']) is int
+         and selection['schemaVersion'] == 1 and isinstance(selection['profiles'], list)
+         and 1 <= len(selection['profiles']) <= 16, error)
+    models, tools = catalog['model_profiles'], catalog['tools']
+    need(isinstance(models, list) and models and isinstance(tools, list) and tools, error)
+    need(all(isinstance(m, dict) and m.get('runtime_kind') == 'hermes' for m in models)
+         and all(isinstance(t, dict) and t.get('tool') == 'subnet_calculator' for t in tools), error)
+    calls = [{k: v for k, v in t.items() if k != 'limits'} for t in tools]
+    tokens = set()
+    for entry in selection['profiles']:
+        exact(entry, 'model_profile_id tool_call runtime')
+        runtime = entry['runtime']
+        need(isinstance(runtime, dict) and isinstance(runtime.get('mcp'), dict), error)
+        model, mcp, token = runtime.get('model_profile'), runtime['mcp'], runtime.get('guard_token_env')
+        need(model in models and model.get('profile_id') == entry['model_profile_id']
+             and entry['tool_call'] in calls and mcp.get('kind') in ('subnet', 'subnet_summary')
+             and mcp.get('tool') == 'subnet_calculator' and isinstance(token, str), error)
+        tokens.add(token)
+    # The daemon validates the entire signed catalog and its model/tool cross-product.
+    need(len(tokens) == 1, error)
+    return tokens.pop()
+
+
 def validate(contract_path):
     contract_path = path(str(contract_path)); cfg = document(contract_path)
     fields = 'schemaVersion installation_id role runtime_kind control_only home source_root python python_sha256 python_env python_env_manifest python_env_manifest_sha256 source_manifest source_manifest_sha256 profile_sha256 registry registry_sha256 origin environment'
@@ -253,7 +284,9 @@ def validate(contract_path):
         need(type(cfg['schemaVersion']) is int and cfg['schemaVersion'] == 1, 'role_schema_invalid')
         need(cfg['role'] == 'border', 'cloud_member_activation_unqualified')
     need(cfg['control_only'] is (not member), 'control_only_required')
-    need(cfg['runtime_kind'] == 'openclaw', 'cloud_harness_unqualified')
+    named_hermes = (ha and member and cfg['runtime_kind'] == 'hermes' and
+                    isinstance(cfg['environment'], dict) and cfg['environment'].get('NETCLAW_R17_NAMED_EXECUTION') == '1')
+    need(cfg['runtime_kind'] == 'openclaw' or named_hermes, 'cloud_harness_unqualified')
     try:
         need(str(uuid.UUID(cfg['installation_id'])) == cfg['installation_id'], 'installation_invalid')
     except (ValueError, TypeError, AttributeError):
@@ -284,7 +317,7 @@ def validate(contract_path):
              for v in binding.values()) and re.fullmatch('[a-f0-9]{64}', binding['key_id']), 'identity_invalid')
     if ha:
         need(member or profile.get('access') in ({'mode': 'open-lab'}, {'mode': 'named-local'}), 'ha_access_unqualified')
-        validate_ha_profile(cfg, profile, home, root)
+        ha_config = validate_ha_profile(cfg, profile, home, root)
         entries = []
     else:
         need(not (home / 'netclaw-federation/ha-required.json').exists(), 'ha_downgrade_refused')
@@ -330,6 +363,9 @@ def validate(contract_path):
         need(re.fullmatch('[A-Za-z0-9_-]{43}', guard_token), 'member_guard_capability_invalid')
     env = cfg['environment']; need(isinstance(env, dict) and set(env) <= _OPTIONAL, 'environment_refused')
     need(all(isinstance(v, str) and 0 < len(v) <= 200 and not re.search('[\x00-\x1f\x7f]', v) for v in env.values()), 'environment_invalid')
+    if 'NETCLAW_R17_NAMED_EXECUTION' in env:
+        need(env['NETCLAW_R17_NAMED_EXECUTION'] == '1' and (member or 'access' not in profile or profile.get('access') == {'mode':'named-local'}),
+             'named_execution_profile_refused')
     if 'N2N_EDGE_WS_PORT' in env:
         need(cfg['role'] == 'border', 'member_listener_refused')
     for key in ('BGP_API_PORT', 'BGP_LISTEN_PORT', 'N2N_EDGE_WS_PORT'):
@@ -361,6 +397,8 @@ def validate(contract_path):
         environment['N2N_MEMBER_ID'] = row[3]
         if not ha: environment['N2N_BORDER_REGISTRY_ID'] = entries[0]['id']
         token_env = profile['runtime'].get('guard_token_env') if ha else 'NETCLAW_R04_GUARD_TOKEN'
+        if named_hermes:
+            token_env = named_hermes_guard(profile, ha_config)
         need(isinstance(token_env, str) and re.fullmatch('NETCLAW_[A-Z0-9_]+', token_env)
              and token_env not in environment and token_env not in ('NETCLAW_RUNTIME', 'NETCLAW_INSTALLATION_ID'), 'guard_token_environment_invalid')
         environment[token_env] = guard_token

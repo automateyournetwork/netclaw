@@ -71,6 +71,7 @@ export async function activate(context: vscode.ExtensionContext) {
   );
   const refresh = () => {
     void vscode.commands.executeCommand("setContext", "netclaw.privateWorkspace", connection.owner?.workspaceAccess === true);
+    void vscode.commands.executeCommand("setContext", "netclaw.resourceAccess", connection.owner?.resourceAccess === true);
     void vscode.commands.executeCommand("setContext", "netclaw.accountAccess", connection.owner?.accountAccess === true);
     void vscode.commands.executeCommand("setContext", "netclaw.cloudOpenLab", connection.owner?.openLab === true);
     for (const t of trees) t.refresh();
@@ -140,6 +141,7 @@ export async function activate(context: vscode.ExtensionContext) {
   register("setupClaw", () => setupWizard.open());
   register("deployGcp", () => deployGcp());
   register("openNamedWorkspace", () => ownerWorkflow.workspace());
+  register("openResourceAccess", () => ownerWorkflow.resourceAccess());
   register("manageBorderAccounts", () => ownerWorkflow.manageAccounts());
   register("ownerSignIn", () => ownerWorkflow.signIn());
   register("ownerSignOut", () => ownerWorkflow.signOut());
@@ -600,6 +602,7 @@ export async function activate(context: vscode.ExtensionContext) {
           { label: "Recover cloud operation", command: "netclaw.ownerRecover", icon: "history" },
         ]),
         ...(connection.owner?.workspaceAccess ? [{label:"Open private workspace",command:"netclaw.openNamedWorkspace",icon:"folder"}] : []),
+        ...(connection.owner?.resourceAccess ? [{label:"Resource access",command:"netclaw.openResourceAccess",icon:"shield"}] : []),
         ...(connection.owner?.accountAccess ? [{label:"Manage Border accounts",command:"netclaw.manageBorderAccounts",icon:"organization"}] : []),
         ...(!connection.owner?.openLab ? [
           { label: "Sign in to cloud Border", command: "netclaw.ownerSignIn", icon: "key" },

@@ -41,3 +41,33 @@ test('private handoff writer and remote consumer preserve answers and persist re
   assert.equal(fs.statSync(path.join(directory,record.nonce+'.json')).mode&0o077,0);
   assert.equal(fs.statSync(path.join(directory,'.used-'+record.nonce)).mode&0o077,0);
 });
+
+test('first administrator handoff requires the selected protected Border and matching persisted role',async t=>{
+  const {DatabaseSync}=await import('node:sqlite');
+  const home=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'nc206-first-admin-')));
+  t.after(()=>fs.rmSync(home,{recursive:true,force:true}));
+  const id='00000000-0000-4000-8000-000000000206';
+  for(const dir of ['netclaw-federation','netclaw-hud','n2n'])fs.mkdirSync(path.join(home,dir));
+  fs.writeFileSync(path.join(home,'netclaw-hud/installation.json'),JSON.stringify({schemaVersion:1,installationId:id}));
+  const state=path.join(home,'netclaw-federation'),file=path.join(state,'protected-profile.json');
+  const profile={schemaVersion:1,role:'border',identity:{installation_id:id}};
+  const update=data=>fs.writeFileSync(file,JSON.stringify(data));
+  const hint=()=>detectInstallations([{home}],[],home)[0].protectedBorderSetup===true;
+  update(profile);
+  assert.equal(hint(),false);
+  const db=new DatabaseSync(path.join(home,'n2n/federation.db'));
+  t.after(()=>db.close());
+  db.exec("CREATE TABLE risk(id INTEGER PRIMARY KEY,role TEXT); INSERT INTO risk VALUES(1,'border')");
+  assert.equal(hint(),true);
+  db.exec("UPDATE risk SET role='member'");
+  assert.equal(hint(),false);
+  db.exec("UPDATE risk SET role='border'");
+  update({...profile,identity:{installation_id:'different'}});
+  assert.equal(hint(),false);
+  update({...profile,schemaVersion:2,access:{mode:'named-local'}});
+  assert.equal(hint(),false);
+  fs.writeFileSync(path.join(state,'ha-required.json'),'{}');
+  assert.equal(hint(),true);
+  update({...profile,schemaVersion:2,access:{mode:'open-lab'}});
+  assert.equal(hint(),false);
+});

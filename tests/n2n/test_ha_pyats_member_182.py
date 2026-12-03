@@ -479,6 +479,7 @@ def test_pyats_flavor_full_offline_pipeline_validates_and_keeps_credentials_in_t
     try:
         frozen = m.cmd_freeze(types.SimpleNamespace(root=str(root)))
         assert (root / 'source/scripts/protected-tool-broker.py').is_file() and (root / 'source/scripts/lib/protected_pyats.py').is_file()
+        assert (root / 'source/scripts/named-device-tool-broker.py').is_file()
         m.cmd_python_env(types.SimpleNamespace(root=str(root), env=None, env_manifest=None, build=False, yes_network=False))
         recorded = m.cmd_pyats_env(types.SimpleNamespace(root=str(root), env=None, device='R1'))
         assert recorded['native_policy'] == 'pass' and recorded['environment'] == str(m.R02_PYATS_RUNTIME.resolve())

@@ -12,6 +12,7 @@ from .config import HAError, check
 
 KINDS = {'hello', 'admission', 'member-result', 'forward', 'attachment-border', 'attachment-member', 'dispatch',
          # spec 198 cross-group federation (ha/federation.py); each is a distinct signing domain
+         'peer-named-check', 'peer-named-check-response', 'peer-named-read', 'peer-named-read-response', 'peer-named-accept',
          'peer-hello', 'peer-relay', 'peer-catalog', 'peer-relay-response', 'peer-catalog-response', 'peer-client'}
 MAX_PROOF = 65536
 
