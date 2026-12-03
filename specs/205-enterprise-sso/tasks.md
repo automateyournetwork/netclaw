@@ -9,4 +9,4 @@
 - [ ] T008 Qualify Microsoft, Google, GitHub and Apple using owner-approved registrations and actual provider sign-ins and customer directory cases (FR02–03, FR08).
 - [x] T009 Run local regression, review receipts, retire campaign services and publish the local verification decision (FR08).
 
-Eight of nine tasks passed. T008 has live Google and GitHub personal account sign-in receipts and a live GitHub organization denial after a successful code exchange. Microsoft is pending directory review. Positive GitHub organization and team admission, Apple sign-in, and managed directory qualification remain open.
+Eight of nine tasks passed. T008 has live Apple, Google and GitHub personal account sign-in receipts and a live GitHub organization denial after a successful code exchange. Microsoft is pending directory review. Positive GitHub organization and team admission, Microsoft sign-in and managed directory qualification remain open.

@@ -1,0 +1,49 @@
+{
+  "provider": "Sign in with Apple",
+  "campaign": "spec205-apple-_dnoa_9c",
+  "interactive_signin": "passed",
+  "verified_utc": "2026-12-03T19:10:58.381Z",
+  "result": {
+    "at": "2026-12-03T19:10:58.381Z",
+    "original_unlinked_finish": 403,
+    "real_apple_return": 303,
+    "named_cookie_issued": true,
+    "subsequent_session_read": 200,
+    "prelinked_operator": true,
+    "same_registered_issuer_client_and_pairwise_subject": true,
+    "local_login_audit_verified": true
+  },
+  "registration": {
+    "primary_mobile_app": "ca.automateyournetwork.netclaw.mobile",
+    "web_services_id": "ca.automateyournetwork.netclaw.r16.web",
+    "callback": "https://r16-apple.automateyournetwork.com/auth/sso/callback/apple",
+    "authorization_server": "https://appleid.apple.com",
+    "border_reachability": "dedicated Chrome mapped the registered host to a loopback HTTPS Border; campaign certificate trusted only in that browser"
+  },
+  "mobile_signing": {
+    "primary_capability_verified_via_app_store_connect_api": true,
+    "development_and_app_store_profiles_refreshed": true,
+    "fresh_profiles_installed_locally": true,
+    "both_exports_from_existing_mobile_archive_verified": true,
+    "release_uploads": 0
+  },
+  "retirement": {
+    "utc": "2026-12-03T19:11:59.472054+00:00",
+    "test_listeners_absent": true,
+    "dedicated_test_browser_absent": true,
+    "public_dns_changes": 0,
+    "cloud_compute_created": 0,
+    "persistent_apple_registration_retained": true
+  },
+  "private_receipts": {
+    "mobile-capability-saved.json": "32b1bf59e15a6c23f9b8fc82477879127bb893a50197711613a2ba79f203fbba",
+    "verified-profile-refresh.json": "12affef49b898cb793abd6967c4e6a7c159ec0565cbe1134db46fba7d2523a6e",
+    "mobile-archive-check-development/result.json": "3cddcf026e18ed568df021fe7dd1f47cc6d5a82361ec5f05f0ed18fd9b3988d9",
+    "mobile-archive-check-store/result.json": "e85c16a73e48da3727fbcc45390f234ac2a1f4796e4751144e655f6967e808d6",
+    "web-config-verified.json": "ddd36626d881ee503220b7973fc262e2d365ad73e8242edc39996364b843ca88",
+    "preflight.json": "f4bedd26644d36fc2ec03d7c6845280c98bd51a8b25f61764d42b12a8ff00077",
+    "operator-audit-order.json": "73d4207c8d5e1c01d08d09a3f68db96e8c19247d432df5dda74e98096881e742",
+    "apple-signin.json": "dd9067ba35561e7a1d1fea5d2ee83da28bed0a01e87737d734e513fc4e801718",
+    "retired.json": "d399d9d59f478337db63f82c4f6fd6b87b60737ef692ba2f599ab165bb2de8b0"
+  }
+}
