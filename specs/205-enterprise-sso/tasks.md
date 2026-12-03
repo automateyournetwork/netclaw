@@ -9,4 +9,4 @@
 - [ ] T008 Qualify Microsoft, Google, GitHub and Apple using owner-approved registrations and actual provider sign-ins and customer directory cases (FR02–03, FR08).
 - [x] T009 Run local regression, review receipts, retire campaign services and publish the local verification decision (FR08).
 
-Eight of nine tasks passed. T008 requires the customer-owned applications and interactive accounts for live provider qualification.
+Eight of nine tasks passed. T008 has a live Google account sign-in receipt. Microsoft, GitHub, Apple and live enterprise directory checks remain open.

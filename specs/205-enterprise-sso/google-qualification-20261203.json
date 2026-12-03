@@ -12,7 +12,26 @@
     "anonymous_google_response_status": 200,
     "reached_google_account_signin": true
   },
-  "interactive_signin": "pending",
+  "interactive_signin": "passed",
   "workspace_membership": "pending",
-  "matches_active_gcloud_project": false
+  "matches_active_gcloud_project": false,
+  "verified_at_utc": "2026-12-03T16:36:48.063927+00:00",
+  "result": {
+    "google_callback_received": true,
+    "named_session_http_status": 200,
+    "matched_permitted_google_subject_and_client": true,
+    "local_role": "operator",
+    "audit_event_verified": true
+  },
+  "sha256": {
+    "preflight.json": "3a5bb4f16f6d123d57f9d50733d8d8d1a9822bf040a032742e7c348f490bb0d5",
+    "google-signin.json": "dcf218e33307ec92364ecf8f8cc5c9a6101bc35ac8ffa523950f10fda5f865a1",
+    "retired.json": "50ab7beb83889d51d6140c2de01adf11375b25ab368a2aabe5e06652b95be69b"
+  },
+  "resources": {
+    "three_campaign_listeners_closed": true,
+    "dedicated_browser_closed": true,
+    "google_cloud_registration_retained": true,
+    "cloud_compute_created": 0
+  }
 }
