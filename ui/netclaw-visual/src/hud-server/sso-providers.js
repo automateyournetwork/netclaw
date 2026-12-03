@@ -246,6 +246,13 @@ export function createSsoProvider(config, { redirectUri, request = readJson }) {
   if (config.groupClaim !== undefined && kind !== 'oidc' || !groupPath.length || groupPath.length > 8
       || !groupPath.every(part => textValue(part, 256))) deny();
   const allowedOrigins = origins(config, issuer);
+  // GitHub.com's RFC 8414 metadata distinguishes its authorization server from its account namespace.
+  const githubDotCom = kind === 'github' && issuer === 'https://github.com';
+  const callbackIssuer = githubDotCom ? issuer + '/login/oauth' : issuer;
+  function acceptsCallbackIssuer(value) {
+    if (value === undefined) return !githubDotCom;
+    return value === callbackIssuer;
+  }
   const ca = config.caFile ? boundedFile(config.caFile, 128 * 1024) : undefined;
   const get = (url, opts) => request(url, { ...opts, ca });
   const authenticate = clientAuth(config);
@@ -402,7 +409,7 @@ export function createSsoProvider(config, { redirectUri, request = readJson }) {
       deny();
     }
   }
-  return Object.freeze({ id, label, issuer, client_id: clientId,
+  return Object.freeze({ id, label, issuer, client_id: clientId, acceptsCallbackIssuer,
     authorize: input => safe(authorize, input), exchange: input => safe(exchange, input),
     verifyLogoutToken: input => safe(verifyLogoutToken, input), endSessionUrl: () => safe(endSessionUrl),
   });

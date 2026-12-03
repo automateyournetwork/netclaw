@@ -11,12 +11,12 @@ import { readSsoConfig, hash, secret } from './sso-store.js';
 
 const origin='https://border.example.test', canonical='https://login.example.test';
 const issuer='https://identity.example.test', installationId=randomUUID();
-async function fixture(t) {
+async function fixture(t, registration={}) {
   const home=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'netclaw-r16-')));
   t.after(()=>fs.rmSync(home,{recursive:true,force:true}));
   const write=(name,data)=>{const file=path.join(home,name);fs.writeFileSync(file,data,{mode:0o600});return file;};
   const row={id:'company',kind:'oidc',label:'Company',issuer,clientId:'web',
-    allow:{groups:['engineers']},jit:true,clientSecretFile:write('secret',secret())};
+    allow:{groups:['engineers']},jit:true,clientSecretFile:write('secret',secret()),...registration};
   const keyFile=write('key',randomBytes(32));
   const configFile=write('conf',JSON.stringify({schemaVersion:1,loginOrigin:origin,keyFile,providers:[row]}));
   const installation={installationId,home};
@@ -25,14 +25,14 @@ async function fixture(t) {
   const operator={issuer:'local',subject:randomUUID(),roles:['operator'],display_name:'Operator'};
   sso.loginOrigin=canonical;
   sso.providers.set('company',{...prior,
-    async authorize({state}) {return issuer+'/auth?state='+state;},
-    async exchange({code}) {assert.equal(code,'example-code'); return {issuer,subject:'opaque-1',displayName:'Operator',validUntilMs:Date.now()+60000};}
+    async authorize({state}) {return row.issuer+'/auth?state='+state;},
+    async exchange({code}) {assert.equal(code,'example-code'); return {issuer:row.issuer,subject:'opaque-1',displayName:'Operator',validUntilMs:Date.now()+60000};}
   });
   const client={async call(method,args) {
     calls.push(method);
     if (method==='owner.features') return {named:true};
     if (method==='owner.sso_login' || method==='owner.sso_refresh') {
-      assert.equal(args.issuer,issuer);
+      assert.equal(args.issuer,row.issuer);
       const cookie=secret();
       sessions.set(cookie,{principal:operator,reference_subject:operator.subject,installation_id:installationId,
         csrf_token:secret(),auth_generation:1,expires_ms:Date.now()+60000,session_hash:createHash('sha256').update(cookie).digest('hex')});
@@ -64,7 +64,7 @@ async function fixture(t) {
     const launch=await send(start,{headers:browserCookie?{Cookie:browserCookie}:{}});
     assert.equal(new URL(launch.location).origin,canonical);
     const auth=await send(launch.location,{headers:{'Sec-Fetch-Site':'cross-site'}});
-    assert.equal(new URL(auth.location).origin,issuer);
+    assert.equal(new URL(auth.location).origin,row.issuer);
     const state=new URL(auth.location).searchParams.get('state');
     const callback=canonical+'/auth/sso/callback/company?code=example-code&state='+state;
     assert.equal((await send(callback)).status,403);
@@ -92,6 +92,26 @@ test('browser login binds initiating browser, canonical origin and one-use finis
   assert.equal(calls.filter(m=>m==='owner.sso_login').length,1);
   assert.equal((await send(canonical+'/api/hud/sso/providers')).status,403);
   assert.equal((await post('start',{provider:'company'},{Origin:'https://foreign.example.test'})).status,403);
+});
+
+test('GitHub.com callback requires its published authorization issuer and retains the account issuer',async t=>{
+  const github='https://github.com';
+  const {send,post,calls}=await fixture(t,{kind:'github',issuer:github,allow:{subjects:['125']}});
+  const start=await post('start',{provider:'company'});
+  const launch=await send(start.value.authorizationUrl,{headers:{Cookie:start.cookie}});
+  const auth=await send(launch.location);
+  const callback=new URL('/auth/sso/callback/company',canonical);
+  callback.searchParams.set('code','example-code');
+  callback.searchParams.set('state',new URL(auth.location).searchParams.get('state'));
+  const headers={Cookie:auth.cookie,'Sec-Fetch-Site':'cross-site'};
+  assert.equal((await send(callback,{headers})).status,403);
+  callback.searchParams.set('iss',github);
+  assert.equal((await send(callback,{headers})).status,403);
+  callback.searchParams.set('iss',github+'/login/oauth');
+  const returned=await send(callback,{headers});
+  assert.equal(returned.status,303);
+  assert.equal((await send(returned.location,{headers:{Cookie:start.cookie}})).status,200);
+  assert.equal(calls.filter(m=>m==='owner.sso_login').length,1);
 });
 
 test('Mobile exchanges only the separately returned completion code with its state and proof',async t=>{

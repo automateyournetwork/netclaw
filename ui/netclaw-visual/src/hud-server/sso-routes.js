@@ -168,8 +168,9 @@ export function mountSso(app,{sso,origin,installation,cluster,client,namedAvaila
     if (!canonical(req)) refuse();
     const row=await grant('upstream',single(req,'state'),'awaiting'), v=row.value;
     const provider=providerFor(row), key=cookieKey('idp',v.request), code=single(req,'code');
+    const callbackIssuer=Object.hasOwn(req.query,'iss') ? single(req,'iss') : undefined;
     if (provider.id!==req.params.provider || !cookieMatches(req,key,v.browserHash) ||
-        Object.hasOwn(req.query,'iss') && single(req,'iss')!==provider.issuer) refuse();
+        !provider.acceptsCallbackIssuer(callbackIssuer)) refuse();
     await store.move(row,'redeeming',{kind:v.kind,origin:v.origin,installation:v.installation,challenge:v.challenge ?? null}); // One attempt even if the upstream reply is lost.
     let identity;
     try { identity=await provider.exchange({code,nonce:v.nonce,verifier:v.pkce}); }

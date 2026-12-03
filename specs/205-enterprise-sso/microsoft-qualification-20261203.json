@@ -1,0 +1,27 @@
+{
+  "provider": "Microsoft Entra ID",
+  "private_archive": "~/.local/share/netclaw/spec205-microsoft-9QAgtTNf",
+  "registration_name": "NetClaw",
+  "directory_source": "owner-supplied application overview",
+  "directory_differs_from_cli_default": true,
+  "registered_callback": "https://localhost:48205/auth/sso/callback/microsoft",
+  "certificate": "local public certificate matches the private key; portal reports one certificate",
+  "discovery_and_s256": "passed",
+  "unauthenticated_callback": "Microsoft returned login_required with the original state to the exact registered callback",
+  "preflight_sha256": "cc29bdca7ff2989c1d68a9eb8cd07ab1f7f9930f2ba61f25c87b985c2abd34a9",
+  "interactive_signin": "pending_directory_admin_review",
+  "interactive_scopes": ["openid", "profile"],
+  "access_request": {
+    "source": "owner-reported Microsoft confirmation",
+    "status": "submitted",
+    "submitted_on": "2026-12-03",
+    "expires_on": "2027-01-02"
+  },
+  "observed_interactive_callback": {
+    "http_status": 400,
+    "returned_error": true,
+    "returned_authorization_code": false,
+    "named_session_verified": false
+  },
+  "group_overage": "pending"
+}
