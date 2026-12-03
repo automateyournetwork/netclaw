@@ -8,7 +8,7 @@ import uuid
 
 from .. import protected_contract as c, policy_management
 from ..certs import time_valid
-from ..named_delegation import ACK, CLAIM, CLAIM_MS, EXTERNAL, RESULT, TOOL, ack_payload, check_confirm, scope
+from ..named_delegation import ACK, CLAIM, CLAIM_MS, EXTERNAL, RESULT, TOOL, ack_payload, check_confirm, history_border, scope
 from .config import check
 from .federation import NAMED_READ
 from .identity import HEAD, _bucket
@@ -176,7 +176,8 @@ async def settle(ops, peer, row, result):
 
 
 async def start(ops, params, *, status=False):
-    check(enabled(ops), 'named_peer_unavailable', 403)
+    permitted = history_border(ops) and ops.federation if status else enabled(ops)
+    check(permitted, 'named_peer_unavailable', 403)
     fields = 'auth_context client_nonce peer_cluster_id'
     c.exact(params, fields if status else fields + ' member_id tool arguments')
     c.uuid_field(params['peer_cluster_id'])
@@ -188,6 +189,8 @@ async def start(ops, params, *, status=False):
 
     # Stable and opaque outside the origin. The nonce is never sent to the other organization.
     def reference(rows):
+        if status:
+            check(rows[KEY], 'operation_not_found', 404)
         secret = rows[KEY] or secrets.token_hex(32)
         message = c.encode(
             [

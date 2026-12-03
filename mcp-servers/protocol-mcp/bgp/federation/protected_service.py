@@ -957,6 +957,7 @@ def from_service(service):
             return {'member_id':member_id, 'installation_id':row['installation_id'],
                     'enrollment_generation':row['enrollment_generation'], 'key_id':row['key_fingerprint']}
         operations.named_change_binding = member_binding
+        operations.named_change_result_channel = service.member_channels.get
     from .named_delegation import launch_opt_in
     operations.named_launch_opt_in = launch_opt_in(role, runtime.installation)
     operations.named_peer_authorizer = getattr(service, 'authz', None)

@@ -50,7 +50,7 @@ def memory_group(root):
     return m,[Authority(store,m,node['node_id']) for node in m.nodes],keys,root
 
 
-async def exercise(root, manifest, authorities, keys, transport, *, real=False, interrupt_send=None, lose_origin_audit=False):
+async def exercise(root, manifest, authorities, keys, transport, *, real=False, interrupt_send=None, lose_origin_audit=False, switch_off=False):
     with inventory(root) as (nb,_), fixture_device(root) as (origin,device):
         async with AsyncExitStack() as cleanup:
             states=[root/f'node-{i}'/'netclaw-federation' for i in range(3)]
@@ -101,13 +101,15 @@ async def exercise(root, manifest, authorities, keys, transport, *, real=False, 
             machine.now=lambda:int(time.time()*1000)
             machine.signer=lambda schema,p:c.sign(schema,p,member_key)
             machine._channel=ClusterMemberOperations._channel.__get__(machine)
-            machine._trust=lambda border:next(n['certificate'] for n in manifest.nodes
+            machine._trust=lambda border:member_cert if border==binding else next(n['certificate'] for n in manifest.nodes
                                                 if border_binding(manifest,n['node_id'])==border)
             ops[0].node.ledger.enroll_member(binding,member_cert)
             async def current():
                 pass
             audit_lost=[False]
+            result_reads=[]
             async def result(ch,request):
+                result_reads.append(ch.cluster_node_id)
                 if audit_lost[0]:
                     raise RuntimeError('simulated withheld original')
                 return group.member_result(machine,ch,request)
@@ -191,16 +193,48 @@ async def exercise(root, manifest, authorities, keys, transport, *, real=False, 
                 assert ops[1].owner.named_review(recovered_actor['cookie'],{'action':'status','review_id':second['review_id']})['state']=='possibly_sent'
                 blocked_audit[0]=False
                 await at.channels[ops[1].node.node_id].close()
+            read_count=len(result_reads)
+            if switch_off:
+                for service in [*ops,machine]:
+                    service.named_launch_opt_in=False
+                    (service.named_state_dir/'named-group-change.json').unlink()
+                    (service.named_state_dir/'named-servicenow.json').unlink()
+                    assert group.recovery_available(service,service.role) and not group.available(service,service.role)
+                with pytest.raises(c.ProtectedError,match='method_refused'):
+                    await access(ops[1],recovered_actor,dict(second,action='execute'))
+                with pytest.raises(c.ProtectedError,match='method_refused'):
+                    await group.member_apply(machine,None,{})
+                with pytest.raises(c.ProtectedError,match='method_refused'):
+                    await group.origin_permit(ops[1],None,{})
+                # The historical original already settled by its issuer is readable on the successor.
+                assert first_result==await access(ops[1],recovered_actor,{'action':'execute_status','review_id':first['review_id']})
+                with pytest.raises(c.ProtectedError,match='review_not_found'):
+                    await access(ops[1],recovered_actor,{'action':'execute_status','review_id':str(uuid.uuid4())})
+                assert len(result_reads)==read_count
+                if not lose_origin_audit:
+                    serving_channel=ops[1].member_channels.pop(member_id)
+                    try:
+                        assert (await access(ops[1],recovered_actor,{'action':'execute_status','review_id':second['review_id']}))['state']=='unknown'
+                        assert len(result_reads)==read_count
+                    finally:
+                        ops[1].member_channels[member_id]=serving_channel
             recovered=await access(ops[1],recovered_actor,{'action':'execute_status','review_id':second['review_id']})
             assert recovered['state']=='verified_success' and len(device['puts'])==2,recovered
             original=group._fetch(ops[1].owner,second['review_id'])
             old_authority=group._FencedIssuer(ops[0],original['assertion']['payload'])
             with pytest.raises(c.ProtectedError,match='change_leader_changed'):
                 old_authority._snapshot(set())
-            assert (await access(ops[1],recovered_actor,dict(second,action='execute')))==recovered
+            if switch_off:
+                assert result_reads[read_count:]==([] if lose_origin_audit else [ops[1].node.node_id])
+                ops[0].owner.resource_policy(admin,{'action':'replace','revision':2,'bindings':[]})
+                with pytest.raises(c.ProtectedError,match='review_not_found'):
+                    await access(ops[1],recovered_actor,{'action':'execute_status','review_id':second['review_id']})
+            else:
+                assert (await access(ops[1],recovered_actor,dict(second,action='execute')))==recovered
             assert len(device['puts'])==2
             return {'group':group.domain(manifest),'attachments':len(at.channels),'staged_recovery_with_member_offline':lose_origin_audit,'original':first_result,
-                    'before_failover':lost,'recovered':recovered,'put_count':len(device['puts']),
+                    'before_failover':lost,'recovered':recovered,'put_count':len(device['puts']),'switch_off':switch_off,
+                    'successor_result_reads':len(result_reads)-read_count,
                     'original_assertion_sha256':c.sha256(original['assertion']),'machine_result_sha256':c.sha256(original['result'])}
 
 
@@ -223,3 +257,11 @@ def test_group_stages_result_before_border_audit_and_recovers_without_member(tmp
     tmp_path.chmod(0o700)
     receipt=asyncio.run(exercise(tmp_path,*memory_group(tmp_path),lose_origin_audit=True))
     assert receipt['staged_recovery_with_member_offline'] and receipt['put_count']==2
+
+
+@pytest.mark.parametrize('staged',[False,True])
+def test_switch_off_only_recovers_exact_original_on_successor(tmp_path,monkeypatch,staged):
+    monkeypatch.setenv('NETCLAW_R17_NAMED_EXECUTION','1')
+    tmp_path.chmod(0o700)
+    receipt=asyncio.run(exercise(tmp_path,*memory_group(tmp_path),switch_off=True,lose_origin_audit=staged))
+    assert receipt['put_count']==2 and receipt['switch_off']

@@ -42,6 +42,29 @@ def enabled(ops, role):
             and ops.role == role and not hasattr(ops, 'manifest') and not ops.open_lab)
 
 
+def history_border(ops):
+    """Original-result lookup belongs only to this protected named Border or signed group."""
+    if ops.role != 'border' or ops.open_lab or not getattr(ops, 'owner', None):
+        return False
+    manifest = getattr(ops, 'manifest', None)
+    return manifest is None or manifest.value.get('identity_policy') == 'named-local-v1'
+
+
+def has_standalone_original(ops, subject):
+    if not history_border(ops) or getattr(ops, 'manifest', None) or not getattr(ops, 'store', None):
+        return False
+    with ops.store.connection() as db:
+        return standalone_table_exists(db) and db.execute(
+            "SELECT 1 FROM named_read_operation WHERE side='border' AND subject=? LIMIT 1", (subject,)
+        ).fetchone() is not None
+
+
+def standalone_table_exists(db):
+    return db.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='named_read_operation'"
+    ).fetchone() is not None
+
+
 def scope(border_installation, member_id):
     return [{'border': [border_installation], 'member': [member_id],
              'mcp': ['subnet-calculator'], 'tool': [TOOL]}]
@@ -161,29 +184,30 @@ def view(ops, row, auth):
 
 
 async def read_status(ops, params, *, reconcile=False):
-    c.require(enabled(ops, 'border'), 'named_execution_unavailable', 403)
+    c.require(history_border(ops) and not getattr(ops, 'manifest', None), 'named_execution_unavailable', 403)
     c.exact(params, 'auth_context client_nonce')
     c.ident(params['client_nonce'])
     auth = params['auth_context']
     with ops._owner(auth) as actor:
         subject = actor['subject']
     with ops.store.connection() as db:
-        table(db)
+        c.require(standalone_table_exists(db), 'operation_not_found', 404)
         row = db.execute('SELECT * FROM named_read_operation WHERE side=? AND subject=? AND client_nonce=?',
                          ('border', subject, params['client_nonce'])).fetchone()
     c.require(row is not None, 'operation_not_found', 404)
+    assertion = c.decode(row['assertion'])
+    packet = c.verify(assertion, ops._trust(ops.identity), ASSERTION)
+    c.require(packet['subject'] == subject and packet['border'] == ops.identity
+              and packet['operation_id'] == row['operation_id'], 'operation_not_found', 404)
     if row['result'] is not None:
         try:
-            assertion = c.decode(row['assertion'])
-            current_grant = decision(ops, auth['session_hash'], assertion['payload']['resources'])
+            current_grant = decision(ops, auth['session_hash'], packet['resources'])
             c.require(current_grant['subject'] == subject, 'operation_not_found', 404)
             await standalone_ack(ops, assertion, c.decode(row['result']))
         except Exception:
             pass
     current = view(ops, row, auth)
     if current['state'] == 'outcome_unknown' and row['result'] is None and reconcile:
-        assertion = c.decode(row['assertion'])
-        packet = assertion['payload']
         try:
             reply = await ops._send(packet['member']['member_id'], 'execution/named-result', {
                 'operation_id': packet['operation_id'], 'assertion_sha256': c.sha256(assertion)})

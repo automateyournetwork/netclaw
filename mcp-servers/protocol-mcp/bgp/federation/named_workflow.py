@@ -133,9 +133,17 @@ def finish(ops, parent, state):
         db.execute("UPDATE named_workflow SET state=? WHERE id=? AND state='running'",(state,parent))
 
 
+def has_original(ops, subject):
+    if ops.role != 'border' or ops.open_lab or hasattr(ops, 'manifest'):
+        return False
+    with ops.store.connection() as db:
+        if not db.execute("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='named_workflow'").fetchone():
+            return False
+        return db.execute('SELECT 1 FROM named_workflow WHERE subject=? LIMIT 1', (subject,)).fetchone() is not None
+
+
 async def status(ops, auth, subject, nonce, *, reconcile):
-    with ops.store.transaction() as db:
-        tables(db)
+    with ops.store.connection() as db:
         row = db.execute('SELECT * FROM named_workflow WHERE subject=? AND nonce=?',(subject,nonce)).fetchone()
     c.require(row,'operation_not_found',404)
     steps = c.decode(row['steps'])
@@ -171,13 +179,16 @@ async def status(ops, auth, subject, nonce, *, reconcile):
 
 
 async def handle(ops, auth, request):
-    c.require(diagnostic.enabled(ops,'border'), 'method_refused',404)
+    active = diagnostic.enabled(ops, 'border')
+    c.require(active or request['action'] == 'workflow_status' and ops.role == 'border' and not ops.open_lab
+              and not hasattr(ops, 'manifest'), 'method_refused', 404)
     c.ident(request.get('client_nonce'))
     nonce = request['client_nonce']
     with ops._owner(auth) as actor:
         subject = actor['subject']
     if request['action'] == 'workflow_status':
         c.exact(request,'action client_nonce')
+        c.require(has_original(ops, subject), 'operation_not_found', 404)
         return await status(ops,auth,subject,nonce,reconcile=True)
     c.require(request['action'] == 'workflow','invalid_workflow')
     steps = input_steps(request)

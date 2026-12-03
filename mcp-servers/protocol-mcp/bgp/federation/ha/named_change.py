@@ -31,11 +31,17 @@ def domain(manifest):
     return {**manifest.audience, 'manifest_revision':manifest.revision, 'manifest_sha256':c.sha256(manifest.value)}
 
 
+def recovery_available(ops, role):
+    manifest = getattr(ops,'manifest',None)
+    return bool(manifest and manifest.anchor_key_id and manifest.value.get('identity_policy')=='named-local-v1'
+                and ops.role==role and not ops.open_lab and not getattr(ops,'named_diagnostics_only',False)
+                and getattr(ops,'named_state_dir',None) is not None
+                and (role != 'border' or getattr(ops,'owner',None) is not None))
+
+
 def available(ops, role):
     manifest = getattr(ops,'manifest',None)
-    if (not manifest or not manifest.anchor_key_id or manifest.value.get('identity_policy') != 'named-local-v1'
-            or ops.role != role or ops.open_lab or getattr(ops,'named_diagnostics_only',False)
-            or not getattr(ops,'named_launch_opt_in',False)
+    if (not recovery_available(ops,role) or not getattr(ops,'named_launch_opt_in',False)
             or os.getenv('NETCLAW_R17_NAMED_EXECUTION') != '1'):
         return False
     try:
@@ -135,7 +141,7 @@ def member_policy(ops, packet, resources):
 
 
 def member_result(ops, channel, request):
-    c.require(available(ops,'member'),'method_refused',404)
+    c.require(recovery_available(ops,'member'),'method_refused',404)
     c.exact(request,'operation_id assertion_sha256')
     c.uuid_field(request['operation_id'])
     c.digest_field(request['assertion_sha256'])
@@ -144,10 +150,19 @@ def member_result(ops, channel, request):
     c.require(row and row['result'] is not None,'change_not_found',404)
     assertion = c.decode(row['assertion'])
     packet = assertion['payload']
-    c.require(assertion['schema']==CHANGE and request['assertion_sha256']==c.sha256(assertion),'change_not_found',404)
+    c.require(assertion['schema']==CHANGE and request['assertion_sha256']==c.sha256(assertion) and
+              packet['operation_id']==request['operation_id'] and packet['member']==ops.identity,'change_not_found',404)
     _domain(ops,packet['group'])
+    issuer = ops.manifest.node(packet['group']['issuer_node_id'])
+    c.require(packet['border']==border_binding(ops.manifest,issuer['node_id']),'change_group_mismatch',403)
+    c.verify(assertion,issuer['certificate'],CHANGE)
     result = c.decode(row['result'])
+    proof = c.verify(result,ops._trust(ops.identity),RESULT)
+    c.require(proof['group']==packet['group'] and proof['digest']==packet['digest'] and
+              proof['assertion_sha256']==c.sha256(assertion) and proof['operation_id']==packet['operation_id'],
+              'change_result_mismatch',403)
     wire.publish_member_result(ops,packet,result)
+    ops._channel(channel,channel.protected_peer_binding)
     return result
 
 
@@ -231,17 +246,23 @@ def _settle(ops, record, signed):
 
 async def status(ops, cookie, rid):
     c.uuid_field(rid)
-    c.require(available(ops,'border'),'method_refused',404)
+    c.require(recovery_available(ops,'border'),'method_refused',404)
     view = await asyncio.to_thread(ops.owner.named_review,cookie,{'action':'status','review_id':rid})
     record = await asyncio.to_thread(_fetch,ops.owner,rid)
     c.require(record and record['assertion']['payload']['digest']==view['digest'],'change_not_found',404)
     signed, packet = record['assertion'],record['assertion']['payload']
+    c.require(signed['schema']==CHANGE and packet['operation_id']==rid,'change_not_found',404)
+    _domain(ops,packet['group'])
     if record['result'] is None:
         try:
             reply = record.get('received_result')
             if reply is None:
-                reply = await ops._send(packet['member'],'execution/named-group-change-result',
+                member = packet['member']
+                channel = ops.member_channels.get(member['member_id'])
+                _channel(ops,channel,member)
+                reply = await ops._send(member,'execution/named-group-change-result',
                                         {'operation_id':rid,'assertion_sha256':c.sha256(signed)})
+                _channel(ops,channel,member)
             await asyncio.to_thread(_settle,ops,record,reply)
             record = await asyncio.to_thread(_fetch,ops.owner,rid)
         except Exception:

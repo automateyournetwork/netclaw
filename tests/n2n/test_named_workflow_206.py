@@ -41,6 +41,20 @@ def test_complete_declared_read_and_spent_reconnect(workflow):
         asyncio.run(flow.handle(p.border,p.auth,dict(req,steps=req['steps'][::-1])))
 
 
+def test_disabling_execution_retains_only_original_workflow(workflow, monkeypatch):
+    pair, request = workflow
+    original = asyncio.run(flow.handle(pair.border, pair.auth, request))
+    calls = list(pair.effects)
+    monkeypatch.delenv('NETCLAW_R17_NAMED_EXECUTION')
+    lookup = {'action': 'workflow_status', 'client_nonce': request['client_nonce']}
+    assert asyncio.run(flow.handle(pair.border, pair.auth, lookup)) == original
+    with pytest.raises(ProtectedError, match='method_refused'):
+        asyncio.run(flow.handle(pair.border, pair.auth, dict(request, client_nonce='after-disable')))
+    with pytest.raises(ProtectedError, match='operation_not_found'):
+        asyncio.run(flow.handle(pair.border, pair.auth, dict(lookup, client_nonce='absent')))
+    assert pair.effects == calls
+
+
 @pytest.mark.parametrize('fault',['mixed_scope','undeclared_tool','missing_member_profile','no_workflow_grant'])
 def test_complete_plan_precedes_first_start(workflow,fault):
     p,req=workflow

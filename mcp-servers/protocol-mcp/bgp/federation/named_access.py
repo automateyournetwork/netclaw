@@ -2,7 +2,7 @@
 
 import asyncio
 import hmac
-from .named_delegation import enabled
+from .named_delegation import enabled, has_standalone_original, history_border
 from . import named_change_wire, named_device
 
 from .protected_contract import exact, require
@@ -29,10 +29,20 @@ async def handle_access(service, params):
         exact(request, 'action')
         result = await asyncio.to_thread(local.resource_capabilities, cookie)
         permitted_actions = set(result['actions'])
+        group_history = bool(getattr(service, 'manifest', None)) and history_border(service)
         if not (enabled(service, 'border') or getattr(service, 'named_read_enabled', lambda: False)()):
             result['actions'] = [item for item in result['actions'] if item not in ('diagnose', 'diagnose_status')]
+            if 'diagnose_status' in permitted_actions and (
+                group_history or await asyncio.to_thread(has_standalone_original, service, state['principal']['subject'])
+            ):
+                result['actions'].append('diagnose_status')
+        if 'diagnose_status' in permitted_actions and group_history and getattr(service, 'federation', None):
+            result['actions'] = sorted(set(result['actions']) | {'peer_diagnose_status'})
+        from .named_workflow import has_original as has_workflow
         if 'diagnose' in permitted_actions and enabled(service, 'border'):
             result['actions'] = sorted(set(result['actions']) | {'workflow', 'workflow_status'})
+        elif 'diagnose' in permitted_actions and await asyncio.to_thread(has_workflow, service, state['principal']['subject']):
+            result['actions'] = sorted(set(result['actions']) | {'workflow_status'})
         peer_enabled = getattr(service, 'named_peer_check_enabled', None)
         if 'diagnose' in permitted_actions and peer_enabled and peer_enabled():
             result['actions'] = sorted(
@@ -44,8 +54,11 @@ async def handle_access(service, params):
             result['actions'] = [item for item in result['actions'] if item != 'knowledge_search']
         if 'diagnose' in permitted_actions and named_device.available(service, 'border'):
             result['actions'] = sorted(set(result['actions']) | {'device_diagnose', 'device_status'})
+        elif 'diagnose' in permitted_actions and named_device.recovery_available(service, 'border'):
+            result['actions'] = sorted(set(result['actions']) | {'device_status'})
         if not changes.available(service, 'border'):
-            result['actions'] = [item for item in result['actions'] if item not in ('execute', 'execute_status')]
+            disabled = {'execute'} if changes.recovery_available(service, 'border') else {'execute', 'execute_status'}
+            result['actions'] = [item for item in result['actions'] if item not in disabled]
         return result
     if action in ('policy_read', 'policy_replace'):
         exact(request, 'action' if action == 'policy_read' else 'action revision bindings')
@@ -92,15 +105,17 @@ async def handle_access(service, params):
         }
         exact(request, 'action ' + fields[action])
         available = getattr(service, 'named_peer_check_enabled', None)
-        require(available and available(), 'method_refused', 404)
+        is_status = action == 'peer_diagnose_status'
+        require((history_border(service) and getattr(service, 'federation', None)) if is_status
+                else (available and available()), 'method_refused', 404)
         context = {key: state[key] for key in ('principal', 'auth_generation', 'session_hash')}
         call = {**{key: value for key, value in request.items() if key != 'action'}, 'auth_context': context}
         if action == 'peer_check':
             return await service.named_peer_check(call)
         return await service.named_peer_diagnose(call, status=action == 'peer_diagnose_status')
     require(
-        action in ('diagnose', 'diagnose_status')
-        and (enabled(service, 'border') or getattr(service, 'named_read_enabled', lambda: False)()),
+        (action == 'diagnose_status' and history_border(service)) or
+        (action == 'diagnose' and (enabled(service, 'border') or getattr(service, 'named_read_enabled', lambda: False)())),
         'method_refused',
         404,
     )

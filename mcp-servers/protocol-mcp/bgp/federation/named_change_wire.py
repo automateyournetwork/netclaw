@@ -58,6 +58,14 @@ def available(ops, role):
         ops.named_state_dir/'named-servicenow.json').is_file()
 
 
+def recovery_available(ops, role):
+    # The execution opt-in and device credentials govern new effects. An
+    # existing private original can be reconciled with no device adapter.
+    return (ops.role == role and not getattr(ops,'manifest',None) and not ops.open_lab
+            and getattr(ops,'named_state_dir',None) is not None
+            and (role != 'border' or getattr(ops,'owner',None) is not None))
+
+
 def table(db):
     db.execute('''CREATE TABLE IF NOT EXISTS named_change_dispatch(
         side TEXT NOT NULL, rid TEXT NOT NULL, actor_session TEXT, assertion BLOB NOT NULL,
@@ -66,7 +74,8 @@ def table(db):
 
 def get(ops, side, rid):
     with ops.store.connection() as db:
-        table(db)
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='named_change_dispatch'").fetchone():
+            return None
         return db.execute('SELECT * FROM named_change_dispatch WHERE side=? AND rid=?',(side,rid)).fetchone()
 
 
@@ -157,7 +166,7 @@ async def start(ops, cookie, request):
     return await status(ops,cookie,rid)
 
 
-def _pending_result(ops, rid, verified=None):
+def pending_result(ops, rid, verified=None):
     with ops.store.transaction() as db:
         table(db)
         db.execute('''CREATE TABLE IF NOT EXISTS named_change_border_pending(
@@ -210,32 +219,43 @@ def settle(ops, assertion, signed):
         return
     # The exact verified machine signature survives even if the peer disappears
     # before the Border GAIT sink comes back. Pending evidence is private.
-    pending = _pending_result(ops,packet['operation_id'],(c.sha256(assertion),certificate,c.encode(signed)))
+    pending = pending_result(ops,packet['operation_id'],(c.sha256(assertion),certificate,c.encode(signed)))
     _publish_pending(ops,assertion,pending)
 
 
 async def status(ops, cookie, rid):
+    c.require(recovery_available(ops,'border'),'method_refused',404)
     c.uuid_field(rid)
     view = await asyncio.to_thread(ops.owner.local.named_review,cookie,{'action':'status','review_id':rid})
     row = get(ops,'border',rid)
     c.require(row is not None,'change_not_found',404)
     assertion = c.decode(row['assertion'])
     packet = assertion['payload']
-    c.require(packet['digest'] == view['digest'],'change_not_found',404)
+    c.require(assertion['schema']==CHANGE and packet['border']==ops.identity and
+              packet['operation_id']==rid and packet['digest']==view['digest'],'change_not_found',404)
     if row['result'] is None:
         try:
-            pending = _pending_result(ops,rid)
+            pending = pending_result(ops,rid)
             if pending:
                 await asyncio.to_thread(_publish_pending,ops,assertion,pending)
-            elif available(ops,'border'):
-                reply = await ops._send(packet['plan']['member'],'execution/named-change-result',
+            else:
+                member = packet['member']
+                peer = ops.named_change_result_channel(member['member_id'])
+                def current_peer():
+                    c.require(ops.named_change_binding(member['member_id'])==member and
+                              ops.named_change_result_channel(member['member_id']) is peer and
+                              not getattr(peer,'_closed',False),'change_peer_changed',403)
+                    ops._channel(peer,member)
+                current_peer()
+                reply = await ops._send(member['member_id'],'execution/named-change-result',
                                         {'operation_id':rid,'assertion_sha256':c.sha256(assertion)})
+                current_peer()
                 await asyncio.to_thread(settle,ops,assertion,reply)
             row = get(ops,'border',rid)
         except Exception:
             pass
-        current = await asyncio.to_thread(ops.owner.local.named_review,cookie,{'action':'status','review_id':rid})
-        c.require(current['digest'] == packet['digest'], 'change_not_found', 404)
+    current = await asyncio.to_thread(ops.owner.local.named_review,cookie,{'action':'status','review_id':rid})
+    c.require(current['digest'] == packet['digest'], 'change_not_found', 404)
     if row['result'] is not None:
         result = c.decode(row['result'])['payload']
         return {'review_id':rid,'state':result['state'],'evidence_sha256':result['evidence_sha256']}
@@ -285,16 +305,24 @@ def member_policy(ops,packet,resources):
 
 
 def member_result(ops, channel, request):
-    c.require(enabled(ops,'member'),'method_refused',404)
+    c.require(recovery_available(ops,'member'),'method_refused',404)
     c.exact(request,'operation_id assertion_sha256')
     c.uuid_field(request['operation_id'])
+    c.digest_field(request['assertion_sha256'])
+    border = getattr(channel,'protected_peer_binding',None)
+    ops._channel(channel,border)
     row = get(ops,'member',request['operation_id'])
-    c.require(row is not None and row['result'] is not None,'change_not_found',404)
+    c.require(row and row['result'] is not None,'change_not_found',404)
     assertion = c.decode(row['assertion'])
-    ops._channel(channel,assertion['payload']['border'])
-    c.require(request['assertion_sha256'] == c.sha256(assertion),'change_not_found',404)
+    packet = assertion['payload']
+    c.require(assertion['schema']==CHANGE and packet['member']==ops.identity and packet['border']==border
+              and packet['operation_id']==request['operation_id'] and request['assertion_sha256']==c.sha256(assertion),
+              'change_not_found',404)
+    c.verify(assertion,ops._trust(border),CHANGE)
     result = c.decode(row['result'])
-    publish_member_result(ops,assertion['payload'],result)
+    _verify_result(assertion,result,ops._trust(ops.identity))
+    publish_member_result(ops,packet,result)
+    ops._channel(channel,border)
     return result
 
 

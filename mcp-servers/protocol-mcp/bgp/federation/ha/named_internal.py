@@ -15,6 +15,7 @@ from ..named_delegation import (
     TTL_MS,
     ack_payload,
     check_confirm,
+    history_border,
     scope,
 )
 from .config import check
@@ -130,7 +131,7 @@ async def view(ops, row, params):
 
 
 async def start(ops, params, *, status=False):
-    check(enabled(ops), 'named_execution_unavailable', 403)
+    check(history_border(ops) if status else enabled(ops), 'named_execution_unavailable', 403)
     c.exact(
         params,
         'auth_context client_nonce' if status else 'auth_context client_nonce member_id tool arguments',

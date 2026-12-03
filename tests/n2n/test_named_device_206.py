@@ -40,13 +40,18 @@ def test_two_scoped_authorities_live_inventory_revocation_and_original(tmp_path,
     }
     local.resource_policy(admin, {'action': 'replace', 'revision': 1, 'bindings': [rule]})
     counts = []
+    withhold_result = False
 
     async def send(member, method, params):
         assert member == uid
         if method == 'execution/named-device-read':
             counts.append(method)
-            return await device.read(m, pair.to_member, params)
-        return device.original(m, pair.to_member, params)
+            result = await device.read(m, pair.to_member, params)
+        else:
+            result = device.original(m, pair.to_member, params)
+        if withhold_result:
+            raise ConnectionError('withheld original')
+        return result
 
     async def claim(method, params):
         assert method == 'execution/named-device-claim'
@@ -59,6 +64,7 @@ def test_two_scoped_authorities_live_inventory_revocation_and_original(tmp_path,
         write_private(path, c.encode(data))
 
     async def check(origin, rows):
+        nonlocal withhold_result
         rows[2]['site'] = {'id': 9}
         target = lambda d: {
             'origin': origin,
@@ -95,13 +101,43 @@ def test_two_scoped_authorities_live_inventory_revocation_and_original(tmp_path,
         assert first['state'] == 'succeeded' and first['output']['site'] == ['warehouse/site-2']
         assert first == await start('first', 'warehouse/device-1') and len(counts) == 1
         assert first == await device.status(b, cookie, 'first')
+        real_event = device.event
+
+        def fault_on_result(ops, packet, name, evidence=None):
+            if name == 'succeeded':
+                raise c.ProtectedError('audit_unavailable', 503)
+            return real_event(ops, packet, name, evidence)
+
+        monkeypatch.setattr(device, 'event', fault_on_result)
+        staged = await start('audit-unavailable', 'warehouse/device-1')
+        assert staged['state'] == 'outcome_unknown'
+        monkeypatch.setattr(device, 'event', real_event)
+
+        async def offline(*args):
+            raise AssertionError('staged result must recover locally')
+
+        b.transport = offline
+        assert (await device.status(b, cookie, 'audit-unavailable'))['output'] == first['output']
+        b.transport = send
+        withhold_result = True
+        lost = await start('withheld', 'warehouse/device-1')
+        assert lost['state'] == 'outcome_unknown'
+        withhold_result = False
+        monkeypatch.delenv('NETCLAW_R17_NAMED_EXECUTION')
+        assert await device.status(b, cookie, 'first') == first
+        recovered = await device.status(b, cookie, 'withheld')
+        assert recovered['operation_id'] == lost['operation_id'] and recovered['output'] == first['output']
+        with pytest.raises(c.ProtectedError, match='method_refused'):
+            await start('after-switch-off', 'warehouse/device-1')
+        assert len(counts) == 3
+        monkeypatch.setenv('NETCLAW_R17_NAMED_EXECUTION', '1')
         save(m.named_state_dir / 'named-device-policy.json', dict(pol, bindings=[]))
         veto = await start('veto', 'warehouse/device-1')
         assert veto['state'] == 'refused' and veto['output'] is None
         rows[1]['site'] = {'id': 9}
         with pytest.raises(c.ProtectedError, match='operation_not_found'):
             await device.status(b, cookie, 'first')
-        assert len(counts) == 2
+        assert len(counts) == 4
 
     with inventory(b.named_state_dir) as (origin, rows):
         asyncio.run(check(origin, rows))

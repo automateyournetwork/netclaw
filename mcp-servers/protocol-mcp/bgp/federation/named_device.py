@@ -85,12 +85,19 @@ def validate(schema, packet):
     c.uuid_field(packet['operation_id'])
 
 
-def available(ops, role):
+def recovery_available(ops, role):
+    directory = getattr(ops, 'named_state_dir', None)
     return (
-        enabled(ops, role)
-        and getattr(ops, 'named_state_dir', None) is not None
-        and (ops.named_state_dir / 'named-device-reads.json').is_file()
+        ops.role == role
+        and not ops.open_lab
+        and not hasattr(ops, 'manifest')
+        and directory is not None
+        and (directory / 'named-device-reads.json').is_file()
     )
+
+
+def available(ops, role):
+    return enabled(ops, role) and recovery_available(ops, role)
 
 
 def resolve(ops, border, member, device, tool):
@@ -214,16 +221,36 @@ async def start(ops, cookie, req):
     return await status(ops, cookie, req['client_nonce'])
 
 
-def settle(ops, assertion, reply):
+def verify_result(assertion, reply, certificate):
     packet = assertion['payload']
-    result = c.verify(reply, ops._trust(packet['member']), RESULT)
+    c.require(c.key_id(certificate) == packet['member']['key_id'], 'device_result_mismatch', 403)
+    result = c.verify(reply, certificate, RESULT)
     c.require(
         result['operation_id'] == packet['operation_id'] and result['assertion_sha256'] == c.sha256(assertion),
         'device_result_mismatch',
         403,
     )
+    return result
+
+
+def publish_original(ops, assertion, pending):
+    digest, certificate, signature = pending
+    c.require(digest == c.sha256(assertion), 'device_result_mismatch', 403)
+    reply = c.decode(signature)
+    result = verify_result(assertion, reply, certificate)
+    packet = assertion['payload']
     event(ops, packet, result['state'], c.sha256(reply))
     journal.save_result(ops, 'device-origin', packet, reply)
+
+
+def settle(ops, assertion, reply):
+    packet = assertion['payload']
+    certificate = ops._trust(packet['member'])
+    verify_result(assertion, reply, certificate)
+    pending = journal.pending_result(
+        ops, packet['operation_id'], (c.sha256(assertion), certificate, c.encode(reply))
+    )
+    publish_original(ops, assertion, pending)
 
 
 def check_status_scope(ops, cookie, packet):
@@ -239,21 +266,30 @@ def check_status_scope(ops, cookie, packet):
 
 
 async def status(ops, cookie, nonce):
+    c.require(recovery_available(ops, 'border'), 'operation_not_found', 404)
     principal = await asyncio.to_thread(ops.owner.session, cookie)
     rid = operation(ops, principal['principal']['subject'], nonce)
     row = journal.get(ops, 'device-origin', rid)
     c.require(row, 'operation_not_found', 404)
     assertion = c.decode(row['assertion'])
-    packet = assertion['payload']
+    packet = c.verify(assertion, ops._trust(ops.identity), ASSERTION)
+    c.require(packet['border'] == ops.identity, 'operation_not_found', 404)
     await asyncio.to_thread(check_status_scope, ops, cookie, packet)
     if not row['result']:
         try:
-            reply = await ops._send(
-                packet['member']['member_id'],
-                'execution/named-device-result',
-                {'operation_id': rid, 'assertion_sha256': c.sha256(assertion)},
-            )
-            settle(ops, assertion, reply)
+            pending = journal.pending_result(ops, rid)
+            if pending:
+                publish_original(ops, assertion, pending)
+            else:
+                member = packet['member']
+                c.require(ops.named_change_binding(member['member_id']) == member, 'device_unavailable', 404)
+                reply = await ops._send(
+                    member['member_id'],
+                    'execution/named-device-result',
+                    {'operation_id': rid, 'assertion_sha256': c.sha256(assertion)},
+                )
+                c.require(ops.named_change_binding(member['member_id']) == member, 'device_unavailable', 404)
+                settle(ops, assertion, reply)
             row = journal.get(ops, 'device-origin', rid)
         except Exception:
             pass
@@ -337,7 +373,7 @@ def machine_audit(ops, packet, event, **fields):
 
 
 def original(ops, channel, req):
-    c.require(enabled(ops, 'member'), 'method_refused', 404)
+    c.require(recovery_available(ops, 'member'), 'method_refused', 404)
     c.exact(req, 'operation_id assertion_sha256')
     c.uuid_field(req['operation_id'])
     row = journal.get(ops, 'device-member', req['operation_id'])
@@ -345,6 +381,7 @@ def original(ops, channel, req):
     signed = c.decode(row['assertion'])
     packet = signed['payload']
     ops._channel(channel, packet['border'])
+    c.require(packet['member'] == ops.identity, 'operation_not_found', 404)
     c.require(c.sha256(signed) == req['assertion_sha256'], 'operation_not_found', 404)
     result = c.decode(row['result'])
 
