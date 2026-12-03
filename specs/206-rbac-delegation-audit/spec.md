@@ -1,6 +1,6 @@
 # Spec206 · R17 enterprise authorization and approvals
 
-**Branch** `206-rbac-delegation-audit` · **Opened** 2026-12-03 · **Status** Proposed for human review
+**Branch** `206-rbac-delegation-audit` · **Opened** 2026-12-03 · **Status** Engineering qualification complete for the documented scope. Enterprise human review pending.
 **Parent** `b0d24fc650f443abede1842d7ad1299e8e831497` · [Roadmap brief](../../docs/roadmap/issue-310/briefs/R17-rbac-delegation-audit.md) · [R16 evidence](../205-enterprise-sso/verification.md)
 
 A named engineer signs in at a Border. The organization decides which resources that engineer may use. The member that would perform the work makes its own decision immediately before each effect. This single feature contains the R17a permissions milestone and the R17b delegation, approvals and audit milestone. Both must pass enterprise review.
@@ -56,6 +56,6 @@ A named account owns a workspace. A binding grants a role within a resource scop
 ## Clarifications and assumptions · 2026-12-03
 
 - The owner requested a single spec covering the original R17 brief. R17a and R17b remain separately traceable acceptance milestones.
-- Policy-engine selection is a technical design choice for human review. The working recommendation is a restricted shared NetClaw evaluator. The decision and alternatives are recorded in [research](research.md).
+- The owner delegated the engineering choice and authorized implementation. Both enforcement points use the restricted NetClaw evaluator. The alternatives and rationale are recorded in [research](research.md). Enterprise acceptance and release each require their own evidence and decision.
 - Local account grants and freshly verified provider-derived grants can coexist. A local password session cannot inherit upstream group evidence from a prior sign-in. Sign-in eligibility alone confers no resource permission.
 - The [R16 task ledger](../205-enterprise-sso/tasks.md) has eight of nine complete. Entra interactive sign-in awaits directory approval, and managed directory and positive GitHub organization/team qualification remain open. R17 design can proceed from this checkpoint. Release acceptance keeps the R16 dependency.

@@ -1,16 +1,16 @@
 # R17 design research
 
-## Policy engine recommendation
+## Selected policy engine
 
 Use the same restricted, versioned evaluator implementation in the federation runtime at the Border and the executing member. Each caller constructs its own trusted input and checks current authority. Customer configuration consists of typed assignments, selectors, effects and conditions. Exclude executable expressions, network lookups in the evaluator and arbitrary command policies. A decision includes an allow/deny result, a stable reason and the matched policy revision. Operational state, signature verification, revocation and audit remain responsibilities of their authoritative services.
 
 | Option | Fit and engineering cost |
 | --- | --- |
-| Shared NetClaw evaluator · recommended | The existing Python 3.12 federation process runs on both roles and already checks peer grants, operation profiles and member admission. A finite policy model can ship in that runtime. NetClaw owns schema validation, precedence, cross-version compatibility and the independent test oracle. Prove shared conformance and that restricting any input cannot widen a grant. |
+| Shared NetClaw evaluator · selected | The existing Python 3.12 federation process runs on both roles and already checks peer grants, operation profiles and member admission. A finite policy model can ship in that runtime. NetClaw owns schema validation, precedence, cross-version compatibility and the independent test oracle. Prove shared conformance and that restricting any input cannot widen a grant. |
 | Embedded Cedar | Its principal/action/resource/context model, schema validation and forbid precedence match scoped grants. NetClaw would supply trusted entities, ship a pinned binding on supported platforms and handle evaluator diagnostics by refusing the whole decision. Existing approval, admission and freshness work is still required. Prefer this if customers need richer authored expressions. [Cedar decisions](https://docs.cedarpolicy.com/auth/authorization.html) · [Policy validation](https://docs.cedarpolicy.com/policies/validation.html) |
 | OPA | Rego and bundles support customer-managed policy distribution. A local service or embedded Wasm would introduce a separate process or runtime and a bundle rollout to qualify. Bundle propagation is eventually consistent. Each effect would still need a current authority revision and a separate approval/CR check. [Integration](https://www.openpolicyagent.org/docs/integration) · [Bundle consistency](https://www.openpolicyagent.org/docs/management-bundles) |
 
-The owner asked for engineering guidance. The restricted model is the planning recommendation. Human review should consider the conformance burden and whether the organization actually needs a policy language. All three options depend on verified inputs. None establishes independence of two human identities or proves a production CR covers the requested change.
+On 2026-12-03 the owner requested engineering guidance, authorized implementation through qualification, and approved parallel development. We selected the restricted shared evaluator. Both roles already run the federation Python interpreter, which lets each evaluate the same policy language against inputs it resolves independently. The direct role/action oracle, all selector dimensions, conjunctive multi-target cases, a signed member veto and actual grant withdrawal are acceptance evidence for this choice. Individual humans and CR coverage come from independently administered authorities. Enterprise acceptance and publication remain open.
 
 ## Evidence from the parent commit
 

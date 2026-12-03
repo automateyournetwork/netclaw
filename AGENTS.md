@@ -2,7 +2,7 @@
 
 ## Spec206 · R17 enterprise authorization · 2026-12-03
 
-Start from R16 checkpoint `b0d24fc6` in the separate `206-rbac-delegation-audit` worktree. The [R17 spec](specs/206-rbac-delegation-audit/spec.md) covers the first Administrator and User journey, scoped authorization at both Border and member, independent approvals, GAIT and native clients. R17a and R17b are separate milestones in this spec. Check [tasks](specs/206-rbac-delegation-audit/tasks.md) and [evidence](specs/206-rbac-delegation-audit/verification.md) before crediting implementation. R16 T008, human review and the coordinated 2.0 release hold remain open. Risk members stay machine-only.
+Spec206 implements fine-grained grants, machine delegation, independent change review and attributable audit on the separate `206-rbac-delegation-audit` branch from R16 `b0d24fc6`. Trusted Border management establishes the first named administrator. Further users can sign in locally or through a linked SSO provider. The [operator walkthrough](specs/206-rbac-delegation-audit/quickstart.md), [engineering verification](specs/206-rbac-delegation-audit/verification.md) and [task ledger](specs/206-rbac-delegation-audit/tasks.md) record the supported operations and qualification boundaries. Risk members remain machine-only. Preserve all original unknowns. R16 T008, human review and the coordinated 2.0 release hold continue.
 
 ## Spec205 · R16 bring-your-own SSO — 2026-12-02
 

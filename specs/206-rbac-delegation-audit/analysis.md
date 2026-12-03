@@ -25,6 +25,10 @@ SC01 and SC02 gate R17a. SC03–SC05 gate R17b. SC06 and SC07 span both. T012–
 2. Both native clients bind existing review to the requester. The contracts now allocate a reviewer reference and require a separate, sanitized view. The requester keeps their original references for recovery.
 3. An empty policy needs a trusted first policy writer. US0 and T003 explicitly separate trusted identity bootstrap from seeding policy management. Existing local and SSO login paths remain grounded in Spec202 and Spec205. The independent-review contract also addresses credentials still under the requester's control.
 4. An issuer-signed assertion could remain valid after grant withdrawal. FR05 and T008 require current effect admission across the authority boundary. A possibly-sent operation can only be reconciled using its original identity.
-5. Human ratification of the design and engine, current R16 evidence, implemented R17 enforcement and native/live receipts remain open. None of the kickoff baseline checks closes these gates.
+5. At kickoff, policy-engine selection and runtime qualification were open. The owner subsequently authorized implementation using engineering judgment. The verification ledger records the resulting source and native witnesses, the remaining R16 evidence, and the release hold.
 
-All requirements have a task and an observable acceptance case. The remaining decision in the design is recorded in [research](research.md). The scope can be reviewed without provisioning infrastructure or modifying a member.
+All requirements have a task and an observable acceptance case. The engineering decision is recorded in [research](research.md). The scope can be reviewed without provisioning infrastructure or modifying a member.
+
+## Implementation review · December 3
+
+All 12 functional requirements and seven success criteria map to the original 16 tasks. The two milestone rows in the [engineering verification](verification.md) record authorization and approvals separately. The [client evidence](client-verification.md) carries the G12/G13 decisions. Original receipt hashes, pending human qualification and R16 T008 are tracked independently of task completion. A closed feature flag remains part of both role contracts.

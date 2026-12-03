@@ -58,7 +58,7 @@ On the enterprise feature branch, start at the trusted management console of the
 
 In VS Code, select the verified Border and **NetClaw: Sign in to Cloud Border**. Sign in as the named administrator and choose **NetClaw: Manage Border Accounts** to add ordinary users or another administrator. On an administrator-managed SSO deployment, preprovision the account and link its verified provider identity. Each person then uses their own local credentials or a configured sign-in provider, subject to the Border's login policy. [SSO setup](../specs/205-enterprise-sso/quickstart.md)
 
-Spec206 tracks the guided first-run handoff and the separate assignment of device, tool and workflow permissions. Creating an account alone grants no R17 resource access. The coordinated 2.0 release remains held. [R17 operator journey](../specs/206-rbac-delegation-audit/quickstart.md)
+On the R17 feature branch, the setup wizard identifies the selected protected Border and opens its trusted first-administrator instructions. After sign-in, use **NetClaw: Manage Border Accounts** to add people. Use **NetClaw: Resource Access** for scoped operator actions and independent reviews. An administrator seeds resource policy from trusted Border management, then assigns explicit permissions. The coordinated 2.0 release remains held. [R17 operator journey](../specs/206-rbac-delegation-audit/quickstart.md)
 
 ## Deploying to GCP
 

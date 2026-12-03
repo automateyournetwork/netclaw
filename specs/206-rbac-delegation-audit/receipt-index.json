@@ -1,0 +1,318 @@
+{
+  "feature": "206-rbac-delegation-audit",
+  "date": "2026-12-03",
+  "parent": "b0d24fc650f443abede1842d7ad1299e8e831497",
+  "private_base": "~/.local/share/netclaw",
+  "observations": [
+    {
+      "observation": "Initial first-admin CLI race",
+      "file": "spec206-r17-design-20261203/first-admin-cli.json",
+      "sha256": "162fc4477a17ee15a8aa59f522679a8a03df0f5f0d648d12af0a555a3463f401"
+    },
+    {
+      "observation": "Inherited R15/R16 regression",
+      "file": "spec206-r17-design-20261203/combined-baseline.txt",
+      "sha256": "7f945df63a8b4134f5cf77353f3545642324988e697a80e3cfc94bb0fb026c81"
+    },
+    {
+      "observation": "Spec Kit kickoff bounded stop",
+      "file": "spec206-r17-design-20261203/pass-3-stop.txt",
+      "sha256": "eeafe36c2ae657ded4c5c9121f44b84c0daf7bb18fb673408eec66606ec92b44"
+    },
+    {
+      "observation": "Policy bootstrap, leader change and quorum loss",
+      "file": "spec206-build-ZiGQXEsj/ha-three/r17-receipt.json",
+      "sha256": "1d8522a7c51830356f3ed94712cf3e7a87ab24f669bac64bd5b24e2e528f7823"
+    },
+    {
+      "observation": "HA administrator and user onboarding across three Borders",
+      "file": "spec206-build-ZiGQXEsj/ha-onboarding/observation.json",
+      "sha256": "75acd97bd7a6098260447cb69f169bce8b2139cc4a41f6e3a77796f839cc8356"
+    },
+    {
+      "observation": "R16 named and legacy-owner upgrade to R17",
+      "file": "spec206-build-ZiGQXEsj/upgrade/receipt.json",
+      "sha256": "4b8ec92b4f434bba64a8865167a5ebdf08938a49eebeda31ea9142523d882055"
+    },
+    {
+      "observation": "OpenClaw standalone exporter-bound signed native diagnostic",
+      "file": "spec206-build-ZiGQXEsj/wire/campaign-f6706bb27/receipt.json",
+      "sha256": "e23f1e2da00cdd77d8bb9bf3458423cbeda02fc208688c845ac020ab1eb79eb4"
+    },
+    {
+      "observation": "Hermes standalone exporter-bound signed native diagnostic",
+      "file": "spec206-build-ZiGQXEsj/wire/campaign-0c3fa794c/receipt.json",
+      "sha256": "5002cca4c8a23af77605e9f6fe2be55cfe9994289b6864497e29317ced5a4210"
+    },
+    {
+      "observation": "Member result and original ACK on strict eN2N for OpenClaw",
+      "file": "spec206-build-ZiGQXEsj/external/run-ouencg10/witness.json",
+      "sha256": "2b9be5c8ecefaf5086c21dfb19aaa59dc474cd40f479164ed7902e81a92a603e"
+    },
+    {
+      "observation": "OpenClaw same-group failover and spending",
+      "file": "spec206-build-ZiGQXEsj/external/run-ouencg10/group-witness.json",
+      "sha256": "11c0912b711a9e4afc6847d264839d728d19d7bc5dde65c5dbd0265e09c4fd33"
+    },
+    {
+      "observation": "OpenClaw group retirement",
+      "file": "spec206-build-ZiGQXEsj/external/run-ouencg10/retired.json",
+      "sha256": "436453350206e44407842b91f2c0bc437c5a4935aefdb7f718ba6438f3fc154f"
+    },
+    {
+      "observation": "Hermes strict eN2N from authenticated operator request",
+      "file": "spec206-build-ZiGQXEsj/external/run-rn11tj_r/witness.json",
+      "sha256": "8a34c3367700e93904afd1b6c6bfc601543ab9b96a5bf4ae80ba1a817cda7b50"
+    },
+    {
+      "observation": "Hermes same-group withdrawal and result recovery",
+      "file": "spec206-build-ZiGQXEsj/external/run-rn11tj_r/group-witness.json",
+      "sha256": "6489227c8f55d7e80818b8f4914a2109bbccfcc4587df3ce5c051a8e1fcf7945"
+    },
+    {
+      "observation": "Hermes group retirement",
+      "file": "spec206-build-ZiGQXEsj/external/run-rn11tj_r/retired.json",
+      "sha256": "436453350206e44407842b91f2c0bc437c5a4935aefdb7f718ba6438f3fc154f"
+    },
+    {
+      "observation": "Normal frozen Hermes role launcher and listener inventory",
+      "file": "spec206-build-ZiGQXEsj/external/run-muzj4k0q/launcher-witness.json",
+      "sha256": "b2fbf6d1f3e95fd1fa2ce6caefde9bb50d97d8fa9820940364102a7e016de24d"
+    },
+    {
+      "observation": "Signed operation from the launched Hermes member",
+      "file": "spec206-build-ZiGQXEsj/external/run-muzj4k0q/launcher-diagnostic.json",
+      "sha256": "b7f95912bf0422c21fe8d927b9965b1f5f353cd32cc1aff5fe4210f9a373b11d"
+    },
+    {
+      "observation": "Trusted inventory and pinned SSH, withdrawal after login",
+      "file": "spec206-build-ZiGQXEsj/wire/campaign-b5f384abc/device-receipt.json",
+      "sha256": "6f6ff2754e30b7a58ae7f1e3c3e0afff32082d406af3200f16aac4734dc26b14"
+    },
+    {
+      "observation": "Reviewed standalone change, restoration and uncertain handoff",
+      "file": "spec206-build-ZiGQXEsj/wire/campaign-522208fd6/change-receipt.json",
+      "sha256": "f992c380c6bfa91e8dcfbb1727065580bb045188fd83217776da00a4b4877685"
+    },
+    {
+      "observation": "Final production-shaped change, restoration and original unknown with signed-result staging",
+      "file": "spec206-build-ZiGQXEsj/wire/campaign-3b92e29f3/change-receipt.json",
+      "sha256": "543908f51427f9a597e012548d201373e0b3cf76dc1253fbfb45a41fc1bfc1da"
+    },
+    {
+      "observation": "HUD, SSO and resource-access focused final rerun",
+      "file": "spec206-build-ZiGQXEsj/concluding-hud.log",
+      "sha256": "a62b8678a2a84a773e54099472d4675c7c6ae79d6148231e21f876b2b7df003d"
+    },
+    {
+      "observation": "VS Code installer-handoff focused final rerun",
+      "file": "spec206-build-ZiGQXEsj/concluding-wizard.log",
+      "sha256": "7007653004cbea6bc6f7b9885b975202bccbc6fa9f3e2b7905197871368c7353"
+    },
+    {
+      "observation": "Original signed device metadata recovered after both switches disabled, zero fresh starts",
+      "file": "spec206-build-ZiGQXEsj/wire/campaign-fd5f2e8d8/device-receipt.json",
+      "sha256": "ed13a0e1c29e9cf6fc2d39bd13ed218d55d03bfeb67b221d0195594b90670180"
+    },
+    {
+      "observation": "Owned local fixture process retirement",
+      "file": "spec206-build-ZiGQXEsj/retirement.json",
+      "sha256": "5d3c666cfe5a44c0e8073e363b4070c8f6659a6af6b148e799c7b57d5c824271"
+    },
+    {
+      "observation": "Normal Hermes launcher original status after switch-off",
+      "file": "spec206-build-ZiGQXEsj/external/run-d1m8amqd/launcher-witness.json",
+      "sha256": "69d569940f2ae5ce66c192613ff6d2eddd111de6837faee7bbb861375ae82402"
+    },
+    {
+      "observation": "Switch-off grouped campaign teardown",
+      "file": "spec206-build-ZiGQXEsj/external/run-d1m8amqd/retired.json",
+      "sha256": "436453350206e44407842b91f2c0bc437c5a4935aefdb7f718ba6438f3fc154f"
+    },
+    {
+      "observation": "First capped implementation review",
+      "file": "spec206-build-ZiGQXEsj/pass-3-stop.txt",
+      "sha256": "eeafe36c2ae657ded4c5c9121f44b84c0daf7bb18fb673408eec66606ec92b44"
+    },
+    {
+      "observation": "Focused Python R17, authority, ingress, device and CR regressions",
+      "file": "spec206-build-ZiGQXEsj/final-regressions-2.log",
+      "sha256": "5b24644bb4f465ff596b748bfcbd08603ae89f429a8771f1f7797a4ca77a3390"
+    },
+    {
+      "observation": "Real Keycloak authorization by issuer/client/group, same local account",
+      "file": "spec206-keycloak-e9hi2it0/browser-receipt.json",
+      "sha256": "3efd1a1eca6171a01ac8645c93cd31b30eaf94597f903cc7b2fc4c49bc84e0e1"
+    },
+    {
+      "observation": "Keycloak and four Border/helper listeners closed",
+      "file": "spec206-keycloak-e9hi2it0/retirement.json",
+      "sha256": "9b7de7e14855ed4fcbdc29f289b3fade820a1d0bce621976ad3efe3a32051c79"
+    },
+    {
+      "observation": "GAIT independent signed HA audit head",
+      "file": "spec206-review-ha-AMuuDJqL/checkpoint.json",
+      "sha256": "e7c227723783b5db7dcbe80e5aba85e2f1bbb40e7e0f70a5ab31d599f3ff0a32"
+    },
+    {
+      "observation": "HA concurrent reviews and audit witness",
+      "file": "spec206-review-ha-AMuuDJqL/review-receipt.json",
+      "sha256": "bce955aad30e05c29d8acbe324f9778fc4bf61a067c6beeff2001a142beb91e5"
+    },
+    {
+      "observation": "HA exact four-eyes change and separate restoration",
+      "file": "spec206-ha-change-bveh61e_/receipt.json",
+      "sha256": "15290f2c030f1cf305fef5e3967c11435b6f5ce380f3434eb6dcf12c7dba737a"
+    },
+    {
+      "observation": "Election before final change send",
+      "file": "spec206-ha-change-election-d8myhgp5/receipt.json",
+      "sha256": "96d6b33567d167974b87645959f8833450a116e23411ecc9a792b3f0215e6092"
+    },
+    {
+      "observation": "Withdrawal before final change send",
+      "file": "spec206-ha-change-withdraw-urltdho2/receipt.json",
+      "sha256": "e96961aedf1a3b8dbbb0a97b15d5715567ea604b09e29b457554aca754102b48"
+    },
+    {
+      "observation": "HA staged signature recovery after audit and member loss",
+      "file": "spec206-ha-staged-change-gijdlb9z/receipt.json",
+      "sha256": "e122fb07ac39375afdbf19dc5cd61271f89aeed46c9f1560cf92194f9dee8c06"
+    },
+    {
+      "observation": "Standalone signed result after Border audit loss and member loss",
+      "file": "spec206-result-retention-5f438lqk/receipt.json",
+      "sha256": "f4c08d36de38fb1e308224999fd4186865e04babd79f41e6a2b5790eea5e5b8c"
+    },
+    {
+      "observation": "HUD role-aware capabilities and independent review",
+      "file": "spec206-clients-uKBpraPS/browser-evidence.json",
+      "sha256": "a5d0efc42377df5c6da1f048ce1feeec7732be7ab2ff8a3a8948f1a64de1c0ce"
+    },
+    {
+      "observation": "HUD stale review refusal and original status",
+      "file": "spec206-clients-uKBpraPS/ingress-browser-evidence.json",
+      "sha256": "c0afa2dda0fcd441a7b27ed23f83295bc69dc00345b8773301632ea2428e8c36"
+    },
+    {
+      "observation": "Native VS Code cancellation and account isolation",
+      "file": "spec206-clients-uKBpraPS/editor2/result-1796327317521.json",
+      "sha256": "3b30be4bb5f9e3b593db08e02831ebeeb0f0f762cb49e021988646a052ad3b84"
+    },
+    {
+      "observation": "Native VS Code revision and withdrawal checks",
+      "file": "spec206-clients-uKBpraPS/editor4/result-1796327500891.json",
+      "sha256": "90a14e04cf28115e057f3ff624dda9c00e263655528c0101c6f03bd14c442873"
+    },
+    {
+      "observation": "Running iOS app and OS Face ID match",
+      "file": "spec206-clients-uKBpraPS/mobile-evidence.json",
+      "sha256": "d63c3b3299c8841cf155b92fee0ec8e299191a4de6266e0e918a76a5041bf7c7"
+    },
+    {
+      "observation": "Ordinary iOS app receiving OS URLs",
+      "file": "spec206-clients-uKBpraPS/ordinary-app-j4vuq7ba/ordinary-links.json",
+      "sha256": "e063b240b4f8e8aea1a741a2d5814482599f3a2534b61bd1a19b052e767769fe"
+    },
+    {
+      "observation": "Authenticated substituted iOS approval link, zero decisions",
+      "file": "spec206-clients-uKBpraPS/ordinary-app-j4vuq7ba/authenticated-substitution.json",
+      "sha256": "750053a50073d740bb6ecc1b1fda2dd974a177cedf6b57bb9487354603d00a38"
+    },
+    {
+      "observation": "Native LocalAuthentication Cancel button and original requester status",
+      "file": "spec206-clients-uKBpraPS/ordinary-app-j4vuq7ba/mobile-system-cancellation.json",
+      "sha256": "ce19f29c058dc8a45111d7a4f88623f5749d3d46c156b312df95f0b59bc6dee1"
+    },
+    {
+      "observation": "Passing native XCUITest cancellation",
+      "file": "spec206-clients-uKBpraPS/ordinary-app-j4vuq7ba/final-cancel.log",
+      "sha256": "2a1476d094bc68c0efad7b7b6fc143a828dbb8a896e2e62f6d918e1f5e3390c3"
+    },
+    {
+      "observation": "Ordinary app simulator and four loopback listeners retired",
+      "file": "spec206-clients-uKBpraPS/ordinary-app-j4vuq7ba/retirement.json",
+      "sha256": "98a639ca3042022caea0fa677250fefdcada75fb334816d88c3bac920ab9a2ee"
+    },
+    {
+      "observation": "Revocation during biometric confirmation",
+      "file": "spec206-clients-uKBpraPS/mobile-fault-original.json",
+      "sha256": "0c5ae9d855cbc633ceeeee6e7022193adfa0ee259f48735574adfdc14626bf52"
+    },
+    {
+      "observation": "OS interruption and original status",
+      "file": "spec206-clients-uKBpraPS/mobile-os-cancellation.json",
+      "sha256": "861271d39e52bcabcdd376aa170106e916f5d5af301bb8582b9fe29e6f8fb598"
+    },
+    {
+      "observation": "Two native MCP child receipts, signed parent and replay count",
+      "file": "spec206-clients-uKBpraPS/native-workflow/outcome.json",
+      "sha256": "89fcdd58e3d0046f798d696a10d596b4c76bacd92e96b7475ab49e5b6b074661"
+    },
+    {
+      "observation": "WebSocket, CLI and agent zero-dispatch gates",
+      "file": "spec206-clients-uKBpraPS/qualified-ingress-evidence.json",
+      "sha256": "14903c0b431e4a26d339715dad0638b7602aff982ea28a3e86e74cac42b5b0bb"
+    },
+    {
+      "observation": "HUD regression",
+      "file": "spec206-clients-uKBpraPS/shipping-hud-suite.log",
+      "sha256": "a1f0392fb3d9002fd721768d9c91cfcfba118d3b9c4b9c909968c49bf305045c"
+    },
+    {
+      "observation": "Extension regression",
+      "file": "spec206-clients-uKBpraPS/shipping-editor-suite.log",
+      "sha256": "599d519f60454276293adec38f6d79c47e076cb22af29befbb19ce2a8672ac8b"
+    },
+    {
+      "observation": "Flutter serialized regression",
+      "file": "spec206-clients-uKBpraPS/qualified-mobile-suite.log",
+      "sha256": "3aef0ee3985ec0d5a1839786f41c8d38d4154de08e9809cce32c0e28c96d74b8"
+    },
+    {
+      "observation": "Flutter analysis",
+      "file": "spec206-clients-uKBpraPS/qualified-mobile-analyze.log",
+      "sha256": "797d77cf29fc1b7d798a642a3e67a48e9491bbce96d9804747ffd92b12066918"
+    },
+    {
+      "observation": "Loopback ingress/agent teardown",
+      "file": "spec206-clients-uKBpraPS/retirement.json",
+      "sha256": "ab082ed73bf64a72f4c4467ffd385bb3c7239faa75eeee535df6a5339e461017"
+    },
+    {
+      "observation": "Original iOS simulator teardown",
+      "file": "spec206-clients-uKBpraPS/simulator-retirement.json",
+      "sha256": "5fb211a14a0a20d9103dc8a7d0625d9fcfdb6134e3b2f3c9f2d7950cd3bb99be"
+    },
+    {
+      "observation": "Concluding capped acceptance review",
+      "file": "spec206-build-ZiGQXEsj/acceptance-review/pass-3-stop.txt",
+      "sha256": "eeafe36c2ae657ded4c5c9121f44b84c0daf7bb18fb673408eec66606ec92b44"
+    },
+    {
+      "observation": "Pre-switch-off combined regression",
+      "file": "spec206-build-ZiGQXEsj/concluding-tests.log",
+      "sha256": "a024e5a02dc583e418932a881528ffbe8b6122a5da213e6ee9f4d0dcb1ff1988"
+    },
+    {
+      "observation": "Final combined backend regression including execution switch-off",
+      "file": "spec206-build-ZiGQXEsj/qualified-backend-final.log",
+      "sha256": "cb708398e205933838b9b4c99cc736dbdd5670f92f574f3bab3489ad61cc7224"
+    },
+    {
+      "observation": "Final changed-source checks of standalone and HA status recovery",
+      "file": "spec206-switch-verified-w8efgvxd/receipt.json",
+      "sha256": "fc36f4f0f7a6ba30956b9dfac2b7e7a5514b6add6a829a751b6bfeb92f078d33"
+    },
+    {
+      "observation": "HA original member fetch with execution switched off",
+      "file": "spec206-ha-off-fetch-8vi6viqf/receipt.json",
+      "sha256": "bd5b9e0bc317ddb09f394b3d3d818c0f791ec0be49aa108304a78b151c9d17e3"
+    },
+    {
+      "observation": "HA staged signature recovery with execution switched off",
+      "file": "spec206-ha-off-staged-bom1snzy/receipt.json",
+      "sha256": "7d74eb4384010ddde7adec91bfe0ba27b40677e64e0fb53f90021e830cbba080"
+    }
+  ]
+}
