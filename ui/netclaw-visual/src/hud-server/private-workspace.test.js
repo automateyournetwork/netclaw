@@ -20,7 +20,7 @@ const command = (kind = 'conversation', parent = null, content = '', title = 'In
   content,
   title,
 });
-function fixture(t, { runtime, limits, authority = 'group/test/generation' } = {}) {
+function fixture(t, { runtime, limits, now, retentionDays, authority = 'group/test/generation' } = {}) {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
   const calls = [];
@@ -49,9 +49,9 @@ function fixture(t, { runtime, limits, authority = 'group/test/generation' } = {
       return { state: 'completed', content: 'response for ' + job.subject };
     },
   };
-  const service = createPrivateWorkspace(store, worker, { limits });
+  const service = createPrivateWorkspace(store, worker, { limits, now, retentionDays });
   const request = (subject, body, check = allowed) => service.request(subject, body, check);
-  return { request, db, calls, store };
+  return { request, db, calls, store, service };
 }
 
 test('each subject owns its conversations, child contents, runtime context, results and retries', async (t) => {
@@ -317,5 +317,93 @@ test('file and Canvas edits compare the original revision, enforce ownership and
     await assert.rejects(request('a', { ...op, nonce: randomUUID() }), {
       code: 'workspace_revision_changed',
     });
+  }
+});
+
+test('personal memory follows the verified owner across chats, independent of other named users and roles', async t => {
+  const {request, calls, db} = fixture(t);
+  const start = await request('alice', command());
+  const finding = 'The orange SFP restored the Atlas uplink after the storm.';
+  const msg = command('message', start.id, finding);
+  const source = await request('alice', msg);
+  assert.deepEqual(await request('alice', msg), source);
+  const next = await request('alice', command());
+  await request('alice', command('message', next.id, 'Which SFP restored the Atlas uplink?'));
+  assert.match(calls.at(-1).history[0].content, /orange SFP/);
+  assert.equal(calls.at(-1).history[0].role, 'user');
+  assert.equal((await request('alice', {action: 'memory_list'})).memories.length, 1);
+
+  for (const foreign of ['bob', 'administrator']) {
+    const other = await request(foreign, command());
+    await request(foreign, command('message', other.id, 'Which SFP restored the Atlas uplink?'));
+    assert.deepEqual(calls.at(-1).history, []);
+    assert.deepEqual((await request(foreign, {action: 'memory_search', query: 'Atlas'})).memories, []);
+    assert.deepEqual(await request(foreign, {action: 'memory_export'}), {schemaVersion: 1, memories: []});
+    await assert.rejects(request(foreign, {action: 'memory_list', subject: 'alice'}), {code: 'invalid_argument'});
+    await assert.rejects(request(foreign, {action: 'read', id: source.id}), {code: 'workspace_not_found'});
+  }
+  assert.ok(!JSON.stringify(db.prepare('SELECT * FROM nc_workspace_audit').all()).includes(finding));
+});
+
+test('corrections are revision checked, and erasure cannot be reversed by an old edit, retry or search', async t => {
+  const {request, db, calls} = fixture(t);
+  const {id} = await request('alice', command());
+  const msg = command('message', id, 'The Atlas uplink uses the orange optic.');
+  await request('alice', msg);
+  const [entry] = (await request('alice', {action:'memory_export'})).memories;
+  assert.equal(entry.conversation, id);
+  assert.equal(entry.expires - entry.created, 30 * 86400000);
+  const edit = {action: 'memory_correct', id: entry.id, revision: entry.revision, content: 'The Atlas uplink uses the violet optic.'};
+  const edits = await Promise.allSettled([request('alice', edit), request('alice', edit)]);
+  assert.deepEqual(edits.map(value => value.status).sort(), ['fulfilled','rejected']);
+  assert.equal(edits.find(value => value.status === 'rejected').reason.code, 'workspace_revision_changed');
+  assert.deepEqual((await request('alice', {action:'memory_search',query:'orange'})).memories, []);
+  const [corrected] = (await request('alice', {action:'memory_search',query:'violet'})).memories;
+  assert.notEqual(corrected.revision, entry.revision);
+  assert.equal(corrected.expires, entry.expires);
+  await assert.rejects(request('administrator', {...edit, revision: corrected.revision}), {code: 'workspace_not_found'});
+  const erase = {action:'memory_erase', id: entry.id, revision: corrected.revision};
+  await request('alice', erase);
+  await assert.rejects(request('alice', edit), {code: 'workspace_not_found'});
+  await request('alice', msg);
+  const next = await request('alice', command());
+  await request('alice', command('message', next.id, 'Which optic is on the Atlas uplink?'));
+  assert.deepEqual(calls.at(-1).history, []);
+  assert.deepEqual((await request('alice', {action:'memory_list'})).memories, []);
+  const [{name}] = db.prepare('SELECT name FROM nc_memory_collection').all();
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM ' + name).get().n, 0);
+  assert.ok(!JSON.stringify(db.prepare('SELECT * FROM nc_workspace_audit').all()).includes('violet'));
+  assert.equal((await request('alice', {action:'read',id:entry.id})).item.content, msg.content);
+});
+
+test('processing time at final delivery, correction and idle purge respect the original capture deadline', async t => {
+  let clock = 1_800_000_000_000;
+  const {request, service, db} = fixture(t, {now: () => clock, retentionDays: 1});
+  const {id} = await request('owner', command());
+  await request('owner', command('message', id, 'The blue bundle fixed the uplink failure.'));
+  const [entry] = (await request('owner', {action:'memory_list'})).memories;
+  assert.equal(entry.expires, clock + 86400000);
+  clock = entry.expires - 1;
+  let checks = 0;
+  const exported = await request('owner', {action:'memory_export'}, async () => { if (++checks === 2) clock++; });
+  assert.deepEqual(exported.memories, []);
+  await assert.rejects(request('owner', {action:'memory_correct', id:entry.id,revision:entry.revision,content:'Late'}), {code:'workspace_not_found'});
+  await service.purgeMemories();
+  const [{name}] = db.prepare('SELECT name FROM nc_memory_collection').all();
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM ' + name).get().n, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM nc_workspace_audit WHERE action='memory_expire'").get().n, 1);
+});
+
+test('capture excludes question-only chat, private instructions and non-chat items; memory selectors are closed', async t => {
+  const {request} = fixture(t);
+  const {id} = await request('owner', command());
+  for (const content of ['Where did the original incident occur?', "Do not save this incident finding.", 'The access token: classified']) {
+    await request('owner', command('message', id, content));
+  }
+  for (const kind of ['file','canvas','job','terminal']) await request('owner', command(kind, id, 'The finding belongs exclusively to this artifact.'));
+  assert.deepEqual((await request('owner', {action:'memory_list'})).memories, []);
+  for (const invalid of [{action:'memory_search',query:''},{action:'memory_list',namespace:'foreign'},
+    {action:['memory_list']},{action:'memory_erase',id:[id],revision:id}]) {
+    await assert.rejects(request('owner', invalid), {code:'invalid_argument'});
   }
 });

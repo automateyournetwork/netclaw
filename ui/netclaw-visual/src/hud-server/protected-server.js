@@ -38,7 +38,7 @@ export function readProtectedServerConfig(file) {
     requireHumanEntry(config.home);
     return { ...ordinary, access: openLabAccess(config.installationId) };
   }
-  if (!exact(config, ['schemaVersion', 'installationId', 'home', 'kind', 'origin', 'host', 'port', 'dist', 'manifest', 'manifestSha256', ...('access' in config ? ['access'] : []), ...('sso' in config ? ['sso'] : []), ...('workspace' in config ? ['workspace'] : []), ...('privateWorkspace' in config ? ['privateWorkspace'] : [])]) || config.schemaVersion !== 1 || config.kind !== 'openclaw' || config.host !== '127.0.0.1' || !Number.isSafeInteger(config.port) || config.port < 1 || config.port > 65535 || !/^[a-f0-9-]{36}$/.test(config.installationId)) throw Error('invalid_configuration');
+  if (!exact(config, ['schemaVersion', 'installationId', 'home', 'kind', 'origin', 'host', 'port', 'dist', 'manifest', 'manifestSha256', ...('access' in config ? ['access'] : []), ...('sso' in config ? ['sso'] : []), ...('workspace' in config ? ['workspace'] : []), ...('privateWorkspace' in config ? ['privateWorkspace'] : []), ...('memoryRetentionDays' in config ? ['memoryRetentionDays'] : [])]) || config.schemaVersion !== 1 || config.kind !== 'openclaw' || config.host !== '127.0.0.1' || !Number.isSafeInteger(config.port) || config.port < 1 || config.port > 65535 || !/^[a-f0-9-]{36}$/.test(config.installationId)) throw Error('invalid_configuration');
   if ('access' in config && (!exact(config.access, ['mode']) || !['open-lab','named-local'].includes(config.access.mode))) throw Error('invalid_access');
   const origin = new URL(config.origin);
   if (origin.protocol !== 'https:' || origin.origin !== config.origin || origin.username || origin.password) throw Error('invalid_origin');
@@ -71,6 +71,8 @@ export function readProtectedServerConfig(file) {
     workspace = readRemoteHudConfig(config.workspace.path, installation, config.workspace.sha256);
     if (new URL(workspace.upstream).port === String(config.port)) throw Error('workspace_loop');
   }
+  if ('memoryRetentionDays' in config && (!config.privateWorkspace || !Number.isInteger(config.memoryRetentionDays) ||
+      config.memoryRetentionDays < 1 || config.memoryRetentionDays > 3650)) throw Error('invalid_memory_retention');
   let privateWorkspace;
   if ('privateWorkspace' in config) {
     if (workspace || config.access?.mode === 'open-lab') throw Error('invalid_private_workspace');
@@ -79,7 +81,7 @@ export function readProtectedServerConfig(file) {
           typeof file === 'string' && path.isAbsolute(file))) throw Error('invalid_private_workspace');
       const cohort = readWorkspaceCohort(opt.cohortFile,installation,cluster);
       const runtime = readWorkspaceRuntime(opt.runtimeFile,{...installation,authority:cohort.namespace,approvedLocations:cohort.approvedLocations});
-      return createPrivateWorkspace(cohort,runtime);
+      return createPrivateWorkspace(cohort,runtime,{retentionDays:config.memoryRetentionDays});
     };
     const opt=config.privateWorkspace;
     if (exact(opt,['cohorts'])) {
@@ -101,6 +103,7 @@ export function readProtectedServerConfig(file) {
         return service;
       };
       privateWorkspace={select:selected, ready:()=>Promise.any(services.map(s=>s.ready())),
+        purgeMemories:()=>Promise.allSettled(services.map(s=>s.purgeMemories())),
         flushAudit:(...args)=>Promise.allSettled(services.map(s=>s.flushAudit(...args)))};
     } else {
       const service=load(opt);
@@ -183,6 +186,18 @@ export function createProtectedServer(config, { client = config.mode === 'ordina
   });
   app.use((_error, _req, res, _next) => { if (!res.headersSent) res.status(503).json({ code: 'protected_service_unavailable' }); else res.destroy(); });
   const server = http.createServer({ maxHeaderSize: 16 * 1024, headersTimeout: 10000, requestTimeout: 30000, keepAliveTimeout: 5000, connectionsCheckingInterval: 1000 }, app);
+  if (config.privateWorkspace?.purgeMemories) {
+    let timer, active = false;
+    async function purge() {
+      if (active) return;
+      active = true;
+      try { await config.privateWorkspace.purgeMemories(); }
+      catch { /* Access also checks the expiry deadline on every read. */ }
+      finally { active = false; }
+    }
+    server.on('listening', () => { void purge(); timer = setInterval(purge, 60_000); timer.unref(); });
+    server.on('close', () => clearInterval(timer));
+  }
   if (config.privateWorkspace?.flushAudit) {
     const project = workspaceAuditProjector(config.installation);
     const tick = () => config.privateWorkspace.flushAudit(config.installation.installationId, project).catch(() => {});
