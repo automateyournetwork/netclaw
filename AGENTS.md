@@ -1,5 +1,9 @@
 # NetClaw Operating Instructions
 
+## Spec207 · R18 personal memory · 2026-12-04
+
+R18 engineering and local qualification are complete on `207-personal-memory`. Named users own their memories with a configurable 30-day default and no administrative or legal-hold access. See the [qualification and limits](specs/207-personal-memory/verification.md) and [operator guide](specs/207-personal-memory/quickstart.md). R16 T008 still needs live Entra qualification. R17 retains its separate human gate. R18 human review precedes R19. The coordinated 2.0 release remains held.
+
 ## Spec206 · R17 enterprise authorization · 2026-12-03
 
 Spec206 implements fine-grained grants, machine delegation, independent change review and attributable audit on the separate `206-rbac-delegation-audit` branch from R16 `b0d24fc6`. Trusted Border management establishes the first named administrator. Further users can sign in locally or through a linked SSO provider. The [operator walkthrough](specs/206-rbac-delegation-audit/quickstart.md), [engineering verification](specs/206-rbac-delegation-audit/verification.md) and [task ledger](specs/206-rbac-delegation-audit/tasks.md) record the supported operations and qualification boundaries. Risk members remain machine-only. Preserve all original unknowns. R16 T008, human review and the coordinated 2.0 release hold continue.

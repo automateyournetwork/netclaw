@@ -670,6 +670,8 @@ atlassian-itsm
 ### Token Tracking Skills (1)
 token-tracker
 
+In a named protected workspace, the Border supplies relevant personal notes as quoted user context. Use these notes as past observations and verify current device state before acting. Keep personal findings private to their owner. [Personal memory](specs/207-personal-memory/quickstart.md)
+
 ### AI Memory Skills (2)
 mempalace, memory-mcp
 
