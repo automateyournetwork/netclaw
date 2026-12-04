@@ -407,3 +407,47 @@ test('capture excludes question-only chat, private instructions and non-chat ite
     await assert.rejects(request('owner', invalid), {code:'invalid_argument'});
   }
 });
+
+test('search bounds cohort transport even when a common term matches every vector', async t => {
+  const {request, db, store} = fixture(t);
+  const {id} = await request('owner', command());
+  await request('owner', command('message', id, 'The uplink failed near the interchange.'));
+  const [{name}] = db.prepare('SELECT name FROM nc_memory_collection').all();
+  const tokens = Array.from({length: 350}, (_, i) => 'x' + i.toString(36));
+  const text = 'uplink ' + tokens.join(' ');
+  const vector = JSON.stringify([['uplink', 1], ...tokens.map(term => [term, 1])]);
+  const add = db.prepare('INSERT INTO ' + name + ' VALUES(?,?,?,?,?,?,?)');
+  for (let i = 0; i < 255; i++) {
+    add.run(randomUUID(), randomUUID(), id, text, vector, Date.now(), Date.now() + 60000);
+  }
+  const original = store.query;
+  store.query = async (...args) => {
+    const rows = await original(...args);
+    assert.ok(Buffer.byteLength(JSON.stringify(rows)) < 128_000, 'search read must only transfer matching top records');
+    return rows;
+  };
+  const result = await request('owner', {action:'memory_search', query:'uplink'});
+  assert.equal(result.memories.length, 32);
+  assert.ok(result.memories.every(row => !Object.hasOwn(row, 'vector')));
+});
+
+test('a memory which expires during last authorization is removed from the worker prompt', async t => {
+  let clock = 1_800_000_000_000;
+  const {request, calls, store} = fixture(t, {now: () => clock, retentionDays: 1});
+  const {id} = await request('owner', command());
+  await request('owner', command('message', id, 'The Atlas uplink uses a violet optic.'));
+  const next = await request('owner', command());
+  const expiry = clock + 86400000;
+  clock = expiry - 1;
+  const query = store.query;
+  let pendingExpiry = false;
+  store.query = async (...args) => {
+    const rows = await query(...args);
+    if (args[0].includes('JOIN ranked')) pendingExpiry = true;
+    return rows;
+  };
+  await request('owner', command('message', next.id, 'Which optic fixed the Atlas uplink?'), async () => {
+    if (pendingExpiry) clock = expiry;
+  });
+  assert.deepEqual(calls.at(-1).history, []);
+});
