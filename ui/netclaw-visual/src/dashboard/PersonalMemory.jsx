@@ -7,7 +7,9 @@ function records(response) {
     !row || !uuid.test(row.id) || !uuid.test(row.revision) || !uuid.test(row.conversation) ||
     !Number.isSafeInteger(row.created) || !Number.isSafeInteger(row.expires) || row.expires <= row.created ||
     typeof row.content !== "string" || bytes(row.content) > 2048)) throw Error("Invalid personal memory response.");
-  return response.memories.filter(row => row.expires > Date.now());
+  return response.memories.filter(row => row.expires > Date.now()).map(
+    ({id, revision, conversation, content, created, expires}) => ({id, revision, conversation, content, created, expires})
+  );
 }
 
 export default function PersonalMemory({ api, subject }) {
@@ -62,7 +64,8 @@ export default function PersonalMemory({ api, subject }) {
   async function download() {
     const response = await call({action: "memory_export"});
     const memories = records(response);
-    if (!alive.current || response.schemaVersion !== 1) return;
+    if (!alive.current) return;
+    if (response.schemaVersion !== 1) throw Error("Unsupported personal memory export.");
     const url = URL.createObjectURL(new Blob([JSON.stringify({schemaVersion: 1, memories}, null, 2)], {type: "application/json"}));
     const link = document.createElement("a");
     link.href = url;
