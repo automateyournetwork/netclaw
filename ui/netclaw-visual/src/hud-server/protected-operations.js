@@ -177,6 +177,7 @@ export function mountProtectedOperations(app, { installation, config = protected
       if (state.principal.subject !== auth.state.principal.subject || state.auth_generation !== auth.state.auth_generation ||
           !equal(state.csrf_token, auth.state.csrf_token)) throw new ProtectedError('workspace_identity_changed', 401);
     };
+    authorize.team = request => client.call('owner.team_knowledge', {cookie:auth.raw,csrf_token:auth.state.csrf_token,request});
     const result = await workspace.request(auth.state.principal.subject, req.method === 'GET' ? undefined : req.body, authorize);
     await authorize();
     res.json(result);

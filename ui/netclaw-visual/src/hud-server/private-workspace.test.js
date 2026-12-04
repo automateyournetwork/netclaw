@@ -20,7 +20,7 @@ const command = (kind = 'conversation', parent = null, content = '', title = 'In
   content,
   title,
 });
-function fixture(t, { runtime, limits, now, retentionDays, authority = 'group/test/generation' } = {}) {
+function fixture(t, { runtime, limits, now, retentionDays, teamKnowledge, authority = 'group/test/generation' } = {}) {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
   const calls = [];
@@ -49,7 +49,7 @@ function fixture(t, { runtime, limits, now, retentionDays, authority = 'group/te
       return { state: 'completed', content: 'response for ' + job.subject };
     },
   };
-  const service = createPrivateWorkspace(store, worker, { limits, now, retentionDays });
+  const service = createPrivateWorkspace(store, worker, { limits, now, retentionDays, teamKnowledge });
   const request = (subject, body, check = allowed) => service.request(subject, body, check);
   return { request, db, calls, store, service };
 }
@@ -450,4 +450,36 @@ test('a memory which expires during last authorization is removed from the worke
     if (pendingExpiry) clock = expiry;
   });
   assert.deepEqual(calls.at(-1).history, []);
+});
+
+test('recovered shared-knowledge jobs recheck the original entry before releasing results and exclude old remedies from chat history',async t => {
+  const id=randomUUID(), digest='c'.repeat(64);
+  let applicable=true, matching=true;
+  const history=[];
+  const teamKnowledge={bind:()=>({
+    suggestions:async()=>[],
+    match:async()=>matching ? {id,digest,check:{verified:true,recommendation:'synthetic remedy'},citation:'Verified synthetic finding.'}:null,
+    request:async body=>{assert.deepEqual(body,{action:'knowledge_verify',id,digest});return {verified:applicable};}
+  })};
+  const runtime={
+    verifySubject:verified,
+    async dispatch(job){history.push(job.history);return {state:'running'};},
+    async status(){return {state:'completed',content:'synthetic remedy'};}
+  };
+  const {request}=fixture(t,{teamKnowledge,runtime});
+  const authorize=Object.assign(async()=>{}, {team:async()=>{}});
+  const root=await request('alice',command(),authorize);
+  const job=await request('alice',command('message',root.id,'Why do the clients fail?'),authorize);
+  assert.match(JSON.stringify(history[0]),/synthetic remedy/);
+  applicable=false;
+  await request('alice',{action:'read',id:job.id},authorize);
+  const withheld=(await request('alice',undefined,authorize)).items.find(r=>r.parent===job.id && r.kind==='result');
+  const {item}=await request('alice',{action:'read',id:withheld.id},authorize);
+  assert.match(item.content,/withheld/);assert(!item.content.includes('synthetic remedy'));
+  applicable=true;
+  const next=await request('alice',command('message',root.id,'What about the clients now?'),authorize);
+  await request('alice',{action:'read',id:next.id},authorize);
+  matching=false;
+  await request('alice',command('message',root.id,'Which office?'),authorize);
+  assert(!JSON.stringify(history.at(-1)).includes('synthetic remedy'));
 });

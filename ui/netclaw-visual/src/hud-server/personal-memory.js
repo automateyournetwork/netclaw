@@ -170,5 +170,11 @@ export function createPersonalMemory(store, now, retentionDays) {
     }
   }
 
-  return {capture, request, purge, recall: (subject, query, conversation) => records(subject, query, conversation, 3)};
+  async function source(subject, id, revision) {
+    const name = ownerCollection(ns, subject);
+    if (!await exists(name)) return null;
+    return (await store.query(`SELECT ${columns} FROM ${name} WHERE id=? AND revision=? AND expires>?`, [id, revision, now()]))[0] || null;
+  }
+
+  return {capture, request, purge, source, recall: (subject, query, conversation) => records(subject, query, conversation, 3)};
 }

@@ -22,7 +22,7 @@ def project(directory, row):
     if not re.fullmatch(r'[A-Za-z0-9_.:-]{1,200}', row['subject']) or type(row['at']) is not int:
         raise ValueError('invalid audit principal or time')
     if row['action'] not in ('create','read','lookup','list','cancel','revise','input','dispatch','invalid','import',
-                             'memory_capture','memory_expire','memory_list','memory_search','memory_correct','memory_erase','memory_export') or not re.fullmatch(r'[a-z_]{1,80}',row['outcome']):
+                             'team_knowledge','memory_capture','memory_expire','memory_list','memory_search','memory_correct','memory_erase','memory_export') or not re.fullmatch(r'[a-z_]{1,80}',row['outcome']):
         raise ValueError('invalid action or outcome')
     with gait._audit_lock(directory):
         ok, _ = gait.ensure_repo(directory)

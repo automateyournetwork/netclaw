@@ -764,6 +764,9 @@ class OperatorBridge:
                     args = {key: value for key, value in params.items() if key != 'auth_context'}
                     issuer = self.service.mobile_enrollment
                     result = await maybe_await(getattr(issuer, method.rsplit('.', 1)[1])(args))
+            elif method == 'owner.team_knowledge':
+                from .team_knowledge import handle
+                result = await asyncio.to_thread(handle, self.service, params)
             elif method == 'owner.access':
                 from .named_access import handle_access
                 result = await handle_access(self.service, params)

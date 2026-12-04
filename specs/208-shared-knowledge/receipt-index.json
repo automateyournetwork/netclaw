@@ -1,0 +1,32 @@
+{
+  "root": "~/.local/share/netclaw",
+  "verifiedFiles": 26,
+  "sha256": {
+    "spec208-shared-knowledge-20261204/hud-build-final.log": "89413bc712e99b8d632cb4e16fcfab1fbc3a2f7ddf882707342328eb572fe5b4",
+    "spec208-shared-knowledge-20261204/hud-suite-verified.log": "ac8de6c8bb0ef439c9235e014cbb6426e9c02ae6ffa7b2a480dd97bc4adeba2b",
+    "spec208-shared-knowledge-20261204/python-final.log": "0b209196b902c03220211ced3f76e7f20855eb26dfd8e7d42301bf1f837d4510",
+    "spec208-shared-knowledge-20261204/semantic.json": "5d9e6462fd3213b97176cba1f4a4f0e4cc2a7df2e3b61ae1611bf122ce697288",
+    "spec208-shared-knowledge-20261204/chrome-final.json": "fc7e3fe230c3112086d336ba187f5ea4cd5ba338f735c66749dcfee08eb270f0",
+    "spec208-shared-knowledge-20261204/card-download.json": "4d009bc44093e018369873b11cf34dda7b77c7e6fab034e4aef46a30bce344b9",
+    "spec208-shared-knowledge-20261204/card-final/receipt.json": "69d4d7589630d6eebb296814ac647fbb3e42bf83c8943759783a77507f40516d",
+    "spec208-shared-knowledge-20261204/device-inventory.json": "69c2d62a6894becbececbcf6881d79ede0fb810b0c6b6a80938a1c960813c1e5",
+    "spec208-shared-knowledge-20261204/r19-nine-dm9753ee/observations.json": "f67970d031808d16a2456449b04749a85703da2272c76d85e7e22bea9f02e822",
+    "spec208-shared-knowledge-20261204/r19-nine-dm9753ee/source.json": "47d227c6d091aa55dd9d39bab4ad0d75c270cf24f313da1b78d19a0c549664ef",
+    "spec208-shared-knowledge-20261204/r19-nine-dm9753ee/retired.json": "6c1b76f4735aa37112d8197a4de9941a028a7297d49151cc91730798a904cb2e",
+    "spec208-shared-knowledge-20261204/r19-nine-dm9753ee/retired-voter-archive.json": "46ec4c5bccb0e66cb7671d4c544a9943f473473f038552f18aa9d8cd7a3b4517",
+    "spec208-shared-knowledge-20261204/r19-nine-dm9753ee/retired-voters.zip": "f1db4b5113ef041cb58030c82707b686524af76c3f19cbd2b9ba0fca2456de00",
+    "spec208-shared-knowledge-20261204/runtime-live-s5w64b_f/runtime-final-matched.json": "d92978e2a970b05893e683b8c9543b672e27e4077ac5f7dae2fa798efdf98a47",
+    "spec208-shared-knowledge-20261204/runtime-live-s5w64b_f/runtime-final-reference.json": "7e49f4e756b160e6fad70a768f7df347769971b4113518d82dab52d027448375",
+    "spec208-shared-knowledge-20261204/runtime-live-s5w64b_f/runtime-denied.json": "e274643672d4f988dd65ee39a92ad244342e970232539439bbc07c47079cb923",
+    "spec208-shared-knowledge-20261204/runtime-live-s5w64b_f/runtime-recovery-drift.json": "b4aa1442098ec5f505e3b7cea2b1e98e6113800b08677e239fc6b3080d435796",
+    "spec208-shared-knowledge-20261204/runtime-live-s5w64b_f/runtime-recovery-mismatch.json": "cb493d7748d27b4b336602ffc8c130a091e3590100d80e6ffb2f6976d13cfa48",
+    "spec208-shared-knowledge-20261204/runtime-live-s5w64b_f/verified-retirement.json": "b15182f44e50e746c45410a8f73a61d4d967c5ca87f09bd679924241d9e1c6c5",
+    "spec208-shared-knowledge-20261204/runtime-live-s5w64b_f/fact-counts.json": "a6c5d232a8d66b102064e1f285e561be161dbabd1fd7bdc7a358042fd086c5af",
+    "spec208-native-20261204/editor-UcVSMH/result-1796421971468.json": "774caa4fa4e3b253df18518bc8add0fc9ef3dd811ad371599ebada3ee895af3d",
+    "spec208-native-20261204/ios-integration-final.log": "6e6f11da5ae26c5955addaf25407767cc9f1201e843e862c049a23db55eaa77a",
+    "spec208-native-20261204/editor-suite.log": "9467aa0e8220ae9ad4300d647a39769a795a1de2655d9f5c64800aff97e5d473",
+    "spec208-native-20261204/mobile-suite.log": "483e63c6af8aa1d3e14ceb35558b0514a673a9d7444ad845527d5710ff4888f1",
+    "spec208-native-20261204/analyze.log": "dc702e5da4a3800ef6a0e1df1187238c60ed222670d31defa347f6463c81a41e",
+    "spec208-native-20261204/retirement.json": "fb3433078ba326674cc759ed8272d7b9d997e070313948b7260fc3befc5e2e32"
+  }
+}

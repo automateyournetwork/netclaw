@@ -62,6 +62,9 @@ On the R17 feature branch, the setup wizard identifies the selected protected Bo
 
 On the R18 feature branch, open your named private workspace and select **Personal memory** to inspect a saved finding, search, correct, erase or export. The picker appears when the Border advertises personal memory. [Operator guide](../specs/207-personal-memory/quickstart.md)
 
+On an R19-enabled named Border, open **Team knowledge** to draft a finding from personal memory, review a publication or search approved findings. Select **Verify applicability** to run the scoped check for a reviewed recommendation. [R19 operator guide](../specs/208-shared-knowledge/quickstart.md)
+
+
 ## Deploying to GCP
 
 The installer, this wizard flow and the Claw Plan flow can place a Border or Member in your own GCP project

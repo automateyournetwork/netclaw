@@ -13,6 +13,8 @@ import { readRemoteHudConfig, remoteHudRoute, createRemoteHud } from './remote-h
 import { readSsoConfig } from './sso-store.js';
 import { ssoApiRoute, ssoCanonicalRoute } from './sso-routes.js';
 import { workspaceAuditProjector } from './workspace-audit.js';
+import { createTeamKnowledge } from './team-knowledge.js';
+import { localEncoder } from './team-embedding.js';
 import { createPrivateWorkspace } from './private-workspace.js';
 import { readWorkspaceCohort } from './workspace-cohort.js';
 import { readWorkspaceRuntime } from './workspace-runtime.js';
@@ -38,7 +40,7 @@ export function readProtectedServerConfig(file) {
     requireHumanEntry(config.home);
     return { ...ordinary, access: openLabAccess(config.installationId) };
   }
-  if (!exact(config, ['schemaVersion', 'installationId', 'home', 'kind', 'origin', 'host', 'port', 'dist', 'manifest', 'manifestSha256', ...('access' in config ? ['access'] : []), ...('sso' in config ? ['sso'] : []), ...('workspace' in config ? ['workspace'] : []), ...('privateWorkspace' in config ? ['privateWorkspace'] : []), ...('memoryRetentionDays' in config ? ['memoryRetentionDays'] : [])]) || config.schemaVersion !== 1 || config.kind !== 'openclaw' || config.host !== '127.0.0.1' || !Number.isSafeInteger(config.port) || config.port < 1 || config.port > 65535 || !/^[a-f0-9-]{36}$/.test(config.installationId)) throw Error('invalid_configuration');
+  if (!exact(config, ['schemaVersion', 'installationId', 'home', 'kind', 'origin', 'host', 'port', 'dist', 'manifest', 'manifestSha256', ...('access' in config ? ['access'] : []), ...('sso' in config ? ['sso'] : []), ...('workspace' in config ? ['workspace'] : []), ...('privateWorkspace' in config ? ['privateWorkspace'] : []), ...('teamKnowledge' in config ? ['teamKnowledge'] : []), ...('memoryRetentionDays' in config ? ['memoryRetentionDays'] : [])]) || config.schemaVersion !== 1 || config.kind !== 'openclaw' || config.host !== '127.0.0.1' || !Number.isSafeInteger(config.port) || config.port < 1 || config.port > 65535 || !/^[a-f0-9-]{36}$/.test(config.installationId)) throw Error('invalid_configuration');
   if ('access' in config && (!exact(config.access, ['mode']) || !['open-lab','named-local'].includes(config.access.mode))) throw Error('invalid_access');
   const origin = new URL(config.origin);
   if (origin.protocol !== 'https:' || origin.origin !== config.origin || origin.username || origin.password) throw Error('invalid_origin');
@@ -73,6 +75,14 @@ export function readProtectedServerConfig(file) {
   }
   if ('memoryRetentionDays' in config && (!config.privateWorkspace || !Number.isInteger(config.memoryRetentionDays) ||
       config.memoryRetentionDays < 1 || config.memoryRetentionDays > 3650)) throw Error('invalid_memory_retention');
+  let teamKnowledge;
+  if ('teamKnowledge' in config) {
+    const opt = config.teamKnowledge;
+    if (!config.privateWorkspace || config.access?.mode === 'open-lab' ||
+        !exact(opt,['cohortFile','embeddingPython','modelDirectory'])) throw Error('invalid_team_knowledge');
+    teamKnowledge = createTeamKnowledge(readWorkspaceCohort(opt.cohortFile,installation,cluster),
+      localEncoder(opt.embeddingPython,opt.modelDirectory));
+  }
   let privateWorkspace;
   if ('privateWorkspace' in config) {
     if (workspace || config.access?.mode === 'open-lab') throw Error('invalid_private_workspace');
@@ -81,7 +91,7 @@ export function readProtectedServerConfig(file) {
           typeof file === 'string' && path.isAbsolute(file))) throw Error('invalid_private_workspace');
       const cohort = readWorkspaceCohort(opt.cohortFile,installation,cluster);
       const runtime = readWorkspaceRuntime(opt.runtimeFile,{...installation,authority:cohort.namespace,approvedLocations:cohort.approvedLocations});
-      return createPrivateWorkspace(cohort,runtime,{retentionDays:config.memoryRetentionDays});
+      return createPrivateWorkspace(cohort,runtime,{retentionDays:config.memoryRetentionDays,teamKnowledge});
     };
     const opt=config.privateWorkspace;
     if (exact(opt,['cohorts'])) {

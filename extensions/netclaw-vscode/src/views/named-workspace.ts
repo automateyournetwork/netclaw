@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
 import path from "node:path";
+import { openTeamKnowledge } from "./team-knowledge";
 import { openPersonalMemory } from "./personal-memory";
 import { randomUUID } from "node:crypto";
 import {
@@ -24,7 +25,8 @@ export async function openNamedWorkspace(
     key = "workspace.pending." + client.referenceKey + "." + scope.subject;
   const token = new vscode.CancellationTokenSource();
   let panel: vscode.WebviewPanel | undefined,
-    probing = false;
+    probing = false,
+    usingTeamKnowledge = false;
   const check = () => {
     if (token.token.isCancellationRequested) throw Error("The workspace session has changed.");
     current();
@@ -45,7 +47,8 @@ export async function openNamedWorkspace(
     if (probing) return;
     probing = true;
     try {
-      await client.workspace(scope);
+      const directory = await client.workspace(scope);
+      if (usingTeamKnowledge && directory.teamKnowledge?.schema !== 1) clear();
     } catch {
       clear();
     } finally {
@@ -201,7 +204,7 @@ export async function openNamedWorkspace(
     return result.id;
   }
   try {
-    const { items, personalMemory } = await client.workspace(scope);
+    const { items, personalMemory, teamKnowledge } = await client.workspace(scope);
     if (
       !Array.isArray(items) ||
       items.some(
@@ -217,6 +220,11 @@ export async function openNamedWorkspace(
     const saved = references();
     const pick = await vscode.window.showQuickPick(
       [
+        ...(teamKnowledge?.schema === 1 ? [{
+          label: "Team knowledge", id: "knowledge",
+          description: Number.isSafeInteger(teamKnowledge.suggestionCount) && teamKnowledge.suggestionCount > 0
+            ? teamKnowledge.suggestionCount + " private suggestion" + (teamKnowledge.suggestionCount === 1 ? "" : "s") : undefined,
+        }] : []),
         ...(personalMemory?.schema === 1 ? [{ label: "Personal memory", id: "memory" }] : []),
         ...(saved.length < 16
           ? [{ label: "Create workspace item", id: "create" }]
@@ -237,6 +245,10 @@ export async function openNamedWorkspace(
     );
     check();
     if (!pick) return;
+    if (pick.id === "knowledge") {
+      usingTeamKnowledge = true;
+      return await openTeamKnowledge(client, scope, token.token, check);
+    }
     if (pick.id === "memory") return await openPersonalMemory(client, scope, token.token, check);
     if (pick.id.startsWith("lookup/")) {
       const nonce = pick.id.slice(7),

@@ -1,5 +1,9 @@
 # NetClaw Operating Instructions
 
+## Spec208 · R19 reviewed team knowledge · 2026-12-04
+
+A named Border can publish an explicitly confirmed personal finding after independent R17 Approver review. The team collection uses its own placement and local semantic encoder. A fresh scoped environment check gates recommendations and recovered worker results. See the [operator guide](specs/208-shared-knowledge/quickstart.md) and [qualification](specs/208-shared-knowledge/verification.md). R20 awaits owner review. R16 retains its Entra dependency and R17 retains separate human acceptance. The coordinated release hold continues.
+
 ## Spec207 · R18 personal memory · 2026-12-04
 
 R18 engineering and local qualification are complete on `207-personal-memory`. Named users own their memories with a configurable 30-day default and no administrative or legal-hold access. See the [qualification and limits](specs/207-personal-memory/verification.md) and [operator guide](specs/207-personal-memory/quickstart.md). R16 T008 still needs live Entra qualification. R17 retains its separate human gate. R18 human review precedes R19. The coordinated 2.0 release remains held.

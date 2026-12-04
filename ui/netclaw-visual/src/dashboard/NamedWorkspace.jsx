@@ -1,3 +1,4 @@
+import TeamKnowledge from './TeamKnowledge.jsx';
 import PersonalMemory from "./PersonalMemory.jsx";
 import WorkspaceCanvas from "./WorkspaceCanvas.jsx";
 import React, { useEffect, useRef, useState } from "react";
@@ -59,6 +60,7 @@ function WorkspaceEditor({ item, busy, save }) {
 export default function NamedWorkspace({ api, subject }) {
   const [rows, setRows] = useState([]),
     [item, setItem] = useState(null);
+  const [team, setTeam] = useState(null);
   const [memoryAvailable, setMemoryAvailable] = useState(false);
   const [terminalInput, setTerminalInput] = useState("");
   const [kind, setKind] = useState("conversation"),
@@ -99,6 +101,7 @@ export default function NamedWorkspace({ api, subject }) {
         setItem(null);
         setRows([]);
         setMemoryAvailable(false);
+        setTeam(null);
         setError(e.message);
       }
     } finally {
@@ -107,7 +110,7 @@ export default function NamedWorkspace({ api, subject }) {
     }
   }
   async function refresh() {
-    const { items, personalMemory } = await call();
+    const { items, personalMemory, teamKnowledge } = await call();
     if (
       !Array.isArray(items) ||
       items.some(
@@ -122,6 +125,7 @@ export default function NamedWorkspace({ api, subject }) {
       throw Error("Invalid workspace directory.");
     if (alive.current) {
       setRows(items);
+      setTeam(teamKnowledge?.schema === 1 ? teamKnowledge : null);
       setMemoryAvailable(personalMemory?.schema === 1);
     }
   }
@@ -180,6 +184,7 @@ export default function NamedWorkspace({ api, subject }) {
   return (
     <section className="panel" aria-label="Private workspace">
       <h2>Private workspace</h2>
+      {team && <TeamKnowledge suggestionCount={team.suggestionCount} key={subject + api.referenceAudience} api={api} subject={subject} />}
       {memoryAvailable && <PersonalMemory key={subject} api={api} subject={subject} />}
       {error && <p role="alert">{error}</p>}
       <button disabled={busy} onClick={() => run(refresh)}>
