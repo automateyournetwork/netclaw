@@ -1,0 +1,261 @@
+# Tasks: R20A — audit remediation and enterprise identity gaps
+
+**Input**: [spec.md](spec.md), [plan.md](plan.md), [research.md](research.md), [research-authz.md](research-authz.md), [research-retention.md](research-retention.md), [research-cloud.md](research-cloud.md), [data-model.md](data-model.md), [contracts/](contracts/)
+**Tests**: Required. Every CRITICAL and HIGH finding closes with a regression test (SC-001).
+**Format**: `[ID] [P?] [Story] Description — closes <audit/FR>`. Task groups G1 to G7 are the units for the Ralph loop (at most 5 iterations each, recorded in [checklists/ralph.md](checklists/ralph.md)).
+
+## Phase 1: Setup
+
+- [ ] T001 Create `checklists/ralph.md`, `receipts/` and `receipts/receipt-index.json`. Record the baseline suite counts from audit.md (federation 3212/14, HUD 613/1, VS Code 238/3, Flutter 550).
+- [ ] T002 [P] Add the `growth` and `keycloak` pytest markers in `tests/n2n/conftest.py` (or `pytest.ini`), and the profile switch `NETCLAW_GROWTH_PROFILE`.
+- [ ] T003 [P] Add `tests/fixtures/secret-screen-209.json`, shared positive and negative cases for the Python and JS secret screens.
+
+## Phase 2: Foundational (blocks everything else)
+
+**G1a: per-install keys, because every later fixture needs them**
+
+- [ ] T004 [US1] Add `F/daemon_api_auth.py`: key file create and validate, gate checks in contract order, and `key_for(runtime)`/`headers()`. Wire it into `bgp-daemon-v2.py` `handle_http` and startup — closes A-03, FR-001.
+- [ ] T005 [US1] `tests/n2n/test_daemon_api_auth_209.py`: every refusal code; constant-time compare; for each dangerous route, no handler runs and the database is unchanged; unsafe key files stop startup; key rotation — A-03.
+- [ ] T006 [P] [US1] Update every daemon API caller listed in research-authz.md §1 to send the key:
+  - n2n-mcp
+  - protocol-mcp `server.py`
+  - HUD `server.js` (`daemonFetch`), `runtime/federation.js`, `mobile-enrollment.js`, `protected-server.js`
+  - `scripts/lib/claw-services.mjs` and `claw-process.mjs`
+  - `federation-control.py` (plus `rotate-api-key`)
+  - `scripts/netclaw` (curl header file, `netclaw daemon-api`)
+  - `edge-*.py` and `patch-claw-certs.sh`
+  - the comfyui skill
+  - hermes-hud-mcp `policy.py`
+  - documentation text, including removing the cloudflared `--port 8179` example
+- [ ] T007 [P] [US1] Update the tests, fixtures and labs that call the daemon (list in research-authz.md §1), and add `tests/n2n/test_daemon_api_callers_209.py` plus `H/runtime/daemon-key.test.js`.
+- [ ] T008 [US1] Add the local HUD key, the open URL, the global middleware, the `/ws` check, the `ENV_MAP` restriction and the refusal of client `assistant` turns in `ui/netclaw-visual/server.js` and `src/security/*`. Update `scripts/hud-launch.mjs`, add `netclaw hud open`, update `Start-NetClaw.ps1`, and remove `HUD_API_KEY` from `setup_effects.py` — closes A-08, FR-004, HUD-12.
+- [ ] T009 [US1] `ui/netclaw-visual/src/security/local-auth.test.js`; update the HUD and Hermes HUD fixtures and the VS Code `real-hud-fixture.mjs` and `claw-hud-launch.test.mjs` — A-08.
+
+**G3a: store primitives and the CRITICAL identity database fix**
+
+- [ ] T010 [US4] Change `F/protected_owner.py`:
+  - add `private_database()` (safe open with no content read, plus a size alarm);
+  - refresh `last_seen` at most once per 60 s;
+  - run scrypt outside the lock in `authenticate`, `_change` and `insert` (`local_accounts.py`);
+  - coalesce refusals through `identity_refusal`.
+  
+  Closes A-01, OPT-10 and BDR-18.
+- [ ] T011 [US4] `tests/n2n/test_identity_retention_209.py`, part 1: zero content bytes read; sign-in works on a 100 MiB database; refusal of symlinked, hard-linked, 0644 and foreign-owned files; refusal coalescing; scrypt runs outside the lock; no write within 60 s — A-01.
+- [ ] T012 [US4] `F/ha/store.py`: add the `DELETE` sentinel and `range_keys`. Mirror them in the `MemoryStore` test double, and add `tx.delete` in `GroupIdentity`/`GroupView` — prerequisite for A-09.
+
+**Checkpoint:** keys and safe-open have landed, and the full suites are green again.
+
+## Phase 3: US1 — every protected surface needs an authorized identity (P1), G1b
+
+- [ ] T013 [US1] Open-lab:
+  - exclusion with named or SSO mode in `protected_service.from_service`, `scripts/lib/protected_role.py` and the HUD `readProtectedServerConfig` (`open_lab_conflict`);
+  - the `protected_execution:'read-only'` opt-in in `protected_access.py`, `ha/factory.py check_group_policy` and the HUD;
+  - `READ_ONLY_TOOLS` in `protected_contract.py`, enforced in prepare, combined_prepare and decision;
+  - phone enrollment only with the opt-in.
+  
+  Closes A-02, FR-005.
+- [ ] T014 [US1] Show the persistent unauthenticated-deployment warning: `capabilities.unauthenticatedDeployment` in `/api/runtime` (`protected-server.js`, `server.js`), the Dashboard banner, VS Code `owner.ts`, Mobile `owner_client.dart`, and DEGRADED in `posture.py` — FR-005.
+- [ ] T015 [US1] `tests/n2n/test_open_lab_exclusion_209.py` and `protected-server.test.js` additions — A-02.
+- [ ] T016 [US1] Legacy R14 path:
+  - add `ProtectedOperations._named()`;
+  - in named mode, refuse catalog, prepare, combined_prepare and approve with `named_review_required`;
+  - refuse `bind_approval` and `effect_authority` in named mode;
+  - `owner.features` requires a session;
+  - HUD `ApprovedOperationsView` hides the legacy view when `identityAdministration` is set.
+  
+  Closes A-04, FR-002, BDR-29.
+- [ ] T017 [US1] `tests/n2n/test_legacy_path_named_209.py` (with HA parity), plus HUD `protected-operations.test.js` — A-04.
+- [ ] T018 [US1] Device binding:
+  - the `device_binding` and `device_bind_ticket` tables and the HA `identity/device-bindings/*` records;
+  - the `device_bind_ticket` action in `owner.access`;
+  - the `n2n/edge/operations/bind` edge RPC;
+  - `DeviceAuthority.principal()` acts as the bound account and refuses unbound devices;
+  - `bootstrap` suspends phones when named mode is enabled;
+  - offboarding revokes bindings;
+  - `device_list` and `device_revoke` actions;
+  - HA `_check_work_context` refuses cluster-device-proof for R14 in named mode.
+  
+  Closes A-05, FR-003.
+- [ ] T019 [US1] `tests/n2n/test_device_binding_209.py` and `tests/n2n/test_ha_device_binding_209.py` — A-05.
+
+## Phase 4: US2 — identity changes end access within a stated bound (P1), G2
+
+- [ ] T020 [US2] Linked-account lifecycle:
+  - `identity_sso_link_state`, `local_password_fallback` and HA link and account fields;
+  - `authenticate` refuses `sso_password_disabled`;
+  - fallback window;
+  - `session_permissions(linked_issuers)` treats group evidence as unknown (`resource_policy.py`);
+  - `sso_denied` suspends the account and revokes its sessions and devices; JIT accounts are disabled;
+  - admin `enable`;
+  - BDR-20 `fresh_until_ms` check in `sso_identity.py`.
+  
+  Closes A-06, FR-006, FR-007, OPT-09, BDR-20.
+- [ ] T021 [US2] In `H/sso-providers.js` and `sso-routes.js`, split `deny()` into an invalid-token case and `policy_denied`, which carries the verified subject, and call `owner.sso_denied` — FR-007.
+- [ ] T022 [US2] `tests/n2n/test_sso_password_lifecycle_209.py`, `tests/n2n/test_ha_sso_password_lifecycle_209.py` (including the FR-008 HA back-channel logout bound), plus HUD `sso-providers.test.js` and `sso-routes.test.js` additions — A-06.
+- [ ] T023 [P] [US2] [US7] VS Code: pending revocation on sign-out, keeping the session on transient errors (CLI-01), clearing secrets on Remove connection (CLI-09), and a persistent current-user and role indicator (CLI-10). Changes go in `src/client/owner.ts`, `src/views/owner.ts` and `src/setup/connections.ts`, with tests in `test/owner.test.mjs` — FR-009, FR-033.
+- [ ] T024 [P] [US2] [US7] Mobile:
+  - logout with pending revocation in `owner_client.dart`;
+  - "Remove this device" calls `device_revoke` (CLI-04);
+  - the real confirmation method is recorded, and every protected approval is gated the same way (CLI-03, CLI-06, CLI-19);
+  - confirm before acting on a deep link (CLI-02);
+  - hide legacy operations in named mode;
+  - the "Bind this phone" flow.
+  
+  Flutter tests cover all of these — FR-003, FR-009, FR-034.
+- [ ] T025 [P] [US2] CLI `scripts/sso-client.mjs`: pending-revoke record on logout — FR-009.
+
+## Phase 5: US4 — bounded growth, availability and retention (P2), G3b and G4
+
+- [ ] T026 [US4] Shared retention config: `F/retention.py` (`load`, `cutoffs`, `standalone_sweep`, `group_sweep`, the 15-minute scheduler, `owner.retention_status`), `H/retention-config.js`, the `memoryRetentionDays` alias, a single `purgeRetention` timer, and the installer writer — FR-017, A-15.
+- [ ] T027 [US4] `tests/n2n/test_retention_config_209.py` and `H/retention-config.test.js`.
+- [ ] T028 [US4] Standalone drain and sweep:
+  - `local_audit_delivery.drain_all`, so every event is delivered (OPT-13);
+  - the cursor is keyed by endpoint hash, and stale cursors are pruned;
+  - per-table sweep, keeping the highest sequence;
+  - incremental vacuum.
+  
+  Closes A-01 growth and BDR-12.
+- [ ] T029 [US4] `test_identity_retention_209.py`, part 2: per-table pruning, no sequence reuse, undelivered or unexported rows survive.
+- [ ] T030 [US4] HA:
+  - coarse session touch;
+  - `group_sweep` compaction for reviews, receipts, audit, knowledge and SSO links;
+  - paged snapshot export pinned to a revision, with schema v2 and new limits in `ha/recovery.py`;
+  - update the `scripts/lib/ha_cluster.py` and `scripts/ha-cluster.py` decoders;
+  - raise etcd auto-compaction to 10 minutes;
+  - quota alarm.
+  
+  Closes A-09.
+- [ ] T031 [US4] `tests/n2n/test_ha_retention_209.py` — A-09.
+- [ ] T032 [US4] HA audit ring: separate required and optional sinks, evict lagging sinks with an alarm, sessions never blocked by audit capacity, overflow pages for security-reducing events, coalesced refusals, alarms exposed. Changes in `ha/identity.py` and `ha/identity_delivery.py` — closes A-10, FR-019, BDR-10.
+- [ ] T033 [US4] `tests/n2n/test_ha_audit_ring_209.py` — A-10.
+- [ ] T034 [US4] GAIT:
+  - segment repositories and the checkpoint chain;
+  - `index.sqlite`, with `lookup`, `recent` and `iter_records`;
+  - `named_head` across segments;
+  - `export_sealed` and `prune_sealed`;
+  - legacy segment 0 migration;
+  - `scripts/workspace-audit.py` uses `lookup`;
+  - named-review audit floor;
+  - `labs/ha/real_runtime.py` uses `iter_records`.
+  
+  Closes A-11, D-3.
+- [ ] T035 [US4] `tests/n2n/test_gait_segments_209.py`, plus additions to `test_protected_audit_171.py` and `test_named_reviews_206.py` — A-11.
+- [ ] T036 [US4] Audit forwarders in `F/audit_forwarders.py` (Splunk HEC, OTLP/HTTP, mTLS JSON). Each sink's cursor feeds the watermark, and a stalled export raises an alarm. Document the DefenseClaw pairing — FR-018.
+- [ ] T037 [US4] `tests/n2n/test_audit_forwarding_209.py` with fake HEC and OTLP servers.
+- [ ] T038 [US4] Team knowledge authority:
+  - sharded index and scope dedup;
+  - one grant evaluation per distinct scope;
+  - capacity counts only active entries, with per-author quotas;
+  - D-4 expiry;
+  - admin `delete`;
+  - purged feed and `owner.team_knowledge_purged`;
+  - `inspect_many`.
+  
+  Closes A-12, A-14, BDR-14, BDR-25, BDR-26.
+- [ ] T039 [US4] Team knowledge HUD: authority-first confirm (HUD-06), a vector cache with top-32 hydration, a single `directory()` call, admin `knowledge_delete`, cap raised to 10,000, and the purge loop. `workspace-cohort.js` gets keep-alive connections with SPKI pinning and a leader cache. `team-embedding.js` and `team-knowledge-embed.py --serve` become a persistent worker — A-12, A-14.
+- [ ] T040 [US4] `tests/n2n/test_team_knowledge_scale_209.py`, plus `H/team-knowledge.test.js` (10,000 entries in under 30 s, one embed call), `H/team-embedding.test.js` and `H/workspace-cohort.test.js` — A-12.
+- [ ] T041 [US4] HUD purges:
+  - `purgeRetention` for conversation trees and workspace audit (with a cursor table and indexes);
+  - "expired" returned to readers mid-purge;
+  - D-5 memory reconciliation;
+  - D-6 redaction, with `history()` excluding redacted items;
+  - default 90 days.
+  
+  Update the 30-day assertions in `private-workspace.test.js:355` and `labs/ha/personal_memory/*`. Closes A-15, FR-022, HUD-03, BDR-13.
+- [ ] T042 [US4] `H/retention.test.js` — A-15.
+- [ ] T043 [US4] Secret screen: `F/identity_policy.screen_free_text` and `recovery_reason`, used on the standalone and HA recovery paths and for display names. `H/secret-screen.js` applies it to memory and knowledge text. Add the read-only `audit-secrets` report — closes A-13, FR-021.
+- [ ] T044 [US4] `tests/n2n/test_recovery_screening_209.py` — A-13.
+- [ ] T045 [US4] IdP lookups in `H/sso-providers.js`: a per-login deadline, a single membership resolution, concurrency limit of 4, and throttling reported as `sso_upstream_throttled` — FR-032, OPT-11.
+- [ ] T046 [US4] Growth harness: `tests/n2n/growth_209.py`, `test_growth_standalone_209.py`, `test_growth_ha_209.py`, `H/retention-growth.test.js` — SC-005.
+
+## Phase 6: US5 — credentials stay at the member (P2), plus the MEDIUM fixes (G5)
+
+- [ ] T047 [US5] `F/named_integration_read.py` and its schemas in `protected_contract.py`:
+  - member-side `execution/named-inventory-resolve`, used by `resource_catalog`, `named_device`, `named_change_adapter` and team knowledge;
+  - the Border's `resource-netbox.json` becomes `{origin, instance, member}`;
+  - the Border refuses `integration_secret_on_border` at startup.
+  
+  Closes A-07, part 1.
+- [ ] T048 [US5] Member-side `execution/named-knowledge-fact` for ISE. `team_knowledge_facts.read_ise` moves to the member, and profiles drop credential fields — A-07, part 2.
+- [ ] T049 [US5] Verify rate limits (`knowledge_verify_rate` and the HA buckets, plus member-side limits), and record `stale` per verification instead of on the shared row — FR-024, BDR-28.
+- [ ] T050 [US5] `tests/n2n/test_integration_reads_member_209.py` (including the SC-007 scan of the Border state directory) and `tests/n2n/test_ha_integration_reads_209.py` — A-07.
+- [ ] T051 [P] [US1] Throttles: `H/rate-limit.js` (per address and username, global ceiling, break-glass allowance), the trusted `X-NetClaw-Client-Address` from the front, and SSO grant reservations. Tests in `rate-limit.test.js` — FR-027, HUD-05, BDR-16.
+- [ ] T052 [P] [US7] Device-code approval page: the grant records start time, kind and address; code first, then a confirm page; `awaiting_approval` until approved; 5-minute grants. VS Code and the CLI show the start time. Tests in `sso-routes.test.js` and `sso-device.test.mjs` — FR-028, HUD-07, CLI-05.
+- [ ] T053 [P] [US1] Untrusted references: `private-workspace.js` sends `references[]` instead of `{role:'user'}`. `workspace-runtime.js`, `worker.py` and `native.py` render them in an untrusted section with escaping. The workspace audit records which references were present. Tests in `private-workspace.test.js` and `tests/test_workspace_runtime_209.py` — FR-029, HUD-08, BDR-15.
+- [ ] T054 [P] [US2] Store the hash of the old session instead of the raw cookie in the SSO grant store. `owner.sso_refresh` takes a `session_hash`, and old grants are purged. Tests in `sso-routes.test.js` and `test_sso_refresh_hash_209.py` — FR-030, HUD-11, BDR-24.
+- [ ] T055 [P] [US1] R17 policy fixes: fail-closed deny dimensions with edit warnings, delegate provenance and review, and attestation independence plus the attestation alert. Tests in `test_resource_policy_failclosed_209.py`, `test_delegate_grant_review_209.py` and `test_attestation_independence_209.py` — FR-031, BDR-06, BDR-07, BDR-08.
+
+## Phase 7: US3 — live identity × topology × authorization matrix (P1), G6
+
+- [ ] T056 [US3] Keycloak fixture `labs/cloud/r20a/keycloak/` (`realm.template.json`, `kc.sh`, `admin.py`), shared by pytest `-m keycloak` and the cloud cells. Add deterministic `tests/n2n/test_keycloak_matrix_209.py` for standalone and loopback HA: sign-in, R17 allow and deny, removal within the bound, back-channel logout.
+- [ ] T057 [US3] Campaign tooling:
+  - `labs/cloud/r20a/campaign.py` (`R20A_GO` gate, ledgers, $20 stop), `bundle.py`, `site.py` and the systemd units, `edge.mjs` (sets `X-NetClaw-Client-Address`), `dns.py`;
+  - `cell.mjs`, `teardown.py` (verified zero), `watchdog.py`, `matrix.py`;
+  - `scripts/r20a-cloud{,-gcp,-azure,-aws}.sh`, `scripts/r20a-run-{init,fini}.sh`, `scripts/r20a-budget.sh`.
+  
+  Every resource is tagged `roadmap=R20A` with an expiry.
+- [ ] T058 [US3] Dry-run the tooling: `--plan` output reviewed, unit tests for tag, expiry and ledger enforcement, and `teardown.py` against empty accounts — FR-015, SC-009.
+- [ ] T059 [US3] Register the Entra app in the dev tenant with `az` (certificate, group claims, app roles, test groups and users). Store the private material under `~/.local/share/netclaw/r20a-<run>/`. Purge it after the campaign.
+- [ ] T060 [US3] W0 (local, $0): run the T1 and T2 Keycloak cells and the local-account cells unattended. Stage headed Chrome for sitting A and sitting B.
+- [ ] T061 [US3] **[HUMAN] Sitting A:** the owner completes the provider console checklist in quickstart.md, then the Google, GitHub and Apple sign-ins on T1, T3a and T3c.
+- [ ] T062 [US3] W1 (GCP and AWS): T3a and T4a (with a Keycloak VM), T3c and T4c. Load-balancer cells, then revocation propagation. Teardown with verified zero.
+- [ ] T063 [US3] **[HUMAN] Sitting B, cloud part:** Entra sign-ins on T1, T2, T3b, T4b and T5.
+- [ ] T064 [US3] W2 (Azure, then multi-cloud): T3b and T4b (with a Keycloak VM), then T5. Teardown with verified zero.
+- [ ] T065 [US3] **[HUMAN] Sitting B, physical iPhone:** the journeys in quickstart.md, run on the tethered iPhone against T2 or T3b — SC-010, gap 6.
+- [ ] T066 [US3] Generate `matrix.md` and `receipts/receipt-index.json` with `matrix.py`. Fixture cells cite their test and reason. AWS cross-region is DEFERRED. Sanitization check: no tenant, client, subject or group IDs and no email addresses — FR-011 to FR-015, SC-004.
+
+## Phase 8: US6 — evidence says what was proven (P2), G7a
+
+- [ ] T067 [P] [US6] R08 (`specs/179-*`): add a dated amendment that relabels rows according to research.md "Evidence-correction design" — A-16.
+- [ ] T068 [P] [US6] R09 (`specs/182-*`), plus the "proven" wording in `specs/185-*`, `193-*` and `198-*` — A-17.
+- [ ] T069 [P] [US6] R09A SC-003 (`specs/185-*`) — A-18.
+- [ ] T070 [P] [US6] Correct the README roadmap rows and the GCP and Azure guide wording, per [audit/evidence.md](audit/evidence.md) — FR-026.
+
+## Phase 9: Polish, verification and coherence (G7b)
+
+- [ ] T071 Docs:
+  - key files, `netclaw hud open` and `netclaw daemon-api`, retention, lifecycle bounds and the open-lab warning;
+  - `.env.example` (`NETCLAW_DAEMON_API_KEY_FILE`);
+  - `TOOLS.md:184`, `AGENTS.md:9`, `README.md:77`, `USER.md:481`;
+  - the 207 and 208 quickstart retention text, now 90 days;
+  - the installer skill;
+  - a defrag runbook.
+  
+  The full admin and user guides are R20B.
+- [ ] T072 Run the full suites: federation, HUD, VS Code (`check` and tests), Flutter (`analyze` and tests), `python3 scripts/reconcile-mcp.py`, `scripts/verify-catalog-coverage.py`, `scripts/verify-spec-artifacts.py`.
+- [ ] T073 [US7] Run the affected VS Code flows in an actual extension host against a T2 Border: SSO device flow with approval page, current user, a transient-error keep, sign-out revocation, and the local HUD key — G12.
+- [ ] T074 Write `verification.md`, mapping every audit finding (A-01 to A-18 and the selected MEDIUM items), FR, SC, matrix cell, and the G12/G13 rows to evidence or to UNQUALIFIED/FIXTURE-ONLY.
+- [ ] T075 Run the Artifact Coherence Checklist (Constitution XI) and record the result in verification.md.
+- [ ] T076 Remove every cloud and IdP resource and record proof that none remain. Update the memory notes.
+
+## Dependencies
+
+- **Phase 2 blocks everything:** T004–T009 (keys) and T010–T012 (safe-open, store primitives).
+- **US1** (T013–T019) and **US2** (T020–T025) can run in parallel after Phase 2. T018 (device binding) comes before T024's Mobile binding UI.
+- **US4:** T026 comes before T028, T030, T041 and T038 expiry. T028 (drain) comes before any audit prune. T034 (GAIT) comes before audit-floor pruning in T028 and T030. T012 comes before T030.
+- **US5** T047 comes before T048. **G5 MEDIUM** tasks T051–T055 are independent of each other.
+- **US3:** T056 and T057 come after US1 and US2 have landed, so the cells run the fixed code. T060 comes before T061 and T062. T062 and T064 come before T066. T065 depends on T024 and T018.
+- **US6** can run at any time.
+- **Phase 9** comes last.
+
+## Parallel opportunities
+
+T006/T007, T013–T019 versus T020–T025, T036/T043/T045, T051–T055 and T067–T070. Each set touches separate files.
+
+## MEDIUM and LOW findings not taken in R20A (dispositions)
+
+| Finding(s) | Disposition |
+|---|---|
+| HUD-04 (rqlite log and snapshot remnants) | Documented in T071 (rqlite snapshot and `secure_delete` settings). Verification is R20B |
+| HUD-09 (single cohort credential, plaintext at rest) | R20B admin-guide limitation. Encryption at rest is a post-2.0 backlog item |
+| HUD-10 (workers trust a body `subject`; no per-binding client certificates) | R20B isolation suite adds a negative test. Hardening is backlog |
+| HUD-13 (RP-initiated logout is opt-in, sends no `id_token_hint`) | R20B admin guide. Backlog |
+| HUD-14, HUD-15, HUD-16, HUD-17 | Backlog (LOW) |
+| BDR-09 (member does not independently enforce named subnet diagnostics) | R20B isolation suite negative test, plus a backlog item |
+| BDR-11 (HA capacity counters only increase) | Partially covered by T030 compaction. The rest is backlog |
+| BDR-17 (refused review commands commit partial writes) | Backlog (MEDIUM). Recorded as a known limitation |
+| BDR-21, BDR-22, BDR-23, BDR-27, BDR-30 | Backlog (LOW). BDR-22 is partially covered by D-9 JIT suspension |
+| CLI-07, CLI-11 to CLI-15, CLI-17, CLI-18, CLI-20, CLI-21 | R20B pillar 2 and 3 work. CLI-20 is the R20B version bump |
+| CLI-16 (client-only separation hint) | No change: the server already repeats the check |
+| OPT-14, OPT-15, OPT-16, OPT-17, OPT-18, OPT-19, OPT-20, OPT-21 | OPT-15 and OPT-20 are covered by T039 and T030. OPT-19 dead code is removed in T072 cleanup. The rest is backlog |
+| EVD MEDIUM and LOW (labeling, counts) | Applied with T070 where they touch the README. The rest goes to the R20B traceability pass |
