@@ -12,6 +12,24 @@ def query_lifetime(policy, now, session_expiry):
     return policy['revision'], min([session_expiry, *ends])
 
 
+ATTESTATIONS = reviews.PREFIX + 'attestations'
+ATTEST_WINDOW_MS, ATTEST_ALERT_AFTER = 86400000, 3
+
+
+def attestation_event(tx, manager, subject):
+    """Spec 209 FR-031 (BDR-07): the attestation that takes one manager past 3 in 24 h is recorded
+    as person_attestation_alert (it still records the attestation), which the SIEM forwarders carry."""
+    now = tx.now
+    window = {who: [t for t in times if now - t < ATTEST_WINDOW_MS]
+              for who, times in (tx.get(ATTESTATIONS) or {}).items()}
+    times = window.get(manager, []) + [now]
+    window = {who: ts for who, ts in dict(window, **{manager: times[-64:]}).items() if ts}
+    tx.put(ATTESTATIONS, window)
+    if len(times) > ATTEST_ALERT_AFTER:
+        return ('person_attestation_alert', manager, subject, str(len(times)))
+    return ('named_person_attested', manager, subject, '')
+
+
 def attest(existing, audience, person_id):
     uuid_field(person_id)
     value = sha256(['netclaw.named-person.v1', audience, person_id])
@@ -127,7 +145,7 @@ def local_attest(accounts, cookie, name, person_id):
         manager_person = tx.person(hashed)
         require(manager != subject and manager_person != person, 'independent_attestor_required',403)
         tx.db.execute('INSERT OR REPLACE INTO named_person VALUES(?,?,1,?,?)', (subject, person, manager, manager_person))
-        tx.event = ('named_person_attested', tx.subject(hashed), subject, '')
+        tx.event = attestation_event(tx, manager, subject)
         return {'attested': True}
     return local_run(accounts, hashed, 'attest', {}, change)
 
@@ -244,7 +262,7 @@ def group_attest(group, cookie, name, person_id):
         require(manager != account['principal']['subject'] and manager_person != person, 'independent_attestor_required',403)
         tx.put(target_key, dict(account, named_person=person, person_epoch=account['epoch'],
                                 person_attestor=manager, attestor_person=manager_person))
-        tx.event = ('named_person_attested', tx.subject(hashed), account['principal']['subject'], '')
+        tx.event = attestation_event(tx, manager, account['principal']['subject'])
         return {'attested':True}
     return group_run(group, hashed, 'attest', {'target_key':target_key}, change)
 
@@ -286,6 +304,8 @@ def group_run(group, hashed, command, args, work):
         keys.add(reviews.AUDIT_FLOOR)
     if command in ('prepare', 'claim', 'effect'):
         keys.add('identity/resource-catalog')
+    if command == 'attest':
+        keys.add(ATTESTATIONS)
 
     def joins(rows):
         head = rows[reviews.AUDIT_HEAD] or {'sequence':0}

@@ -187,8 +187,11 @@ def reviewer(tx, hashed, row):
     receipt = row.get('request_attestor')
     require(isinstance(receipt, list) and len(receipt) == 2, 'independent_reviewer_required', 403)
     request_attestor, request_attestor_person = receipt
+    # Spec 209 FR-031 (BDR-07): two people vouched for by the same manager are not independent;
+    # otherwise one manager could attest two sock-puppet accounts and satisfy separation alone.
     require(subject != row['requester'] and person and row['request_person'] and person != row['request_person']
             and attestor and request_attestor and subject != request_attestor and row['requester'] != attestor
+            and attestor != request_attestor
             and person != request_attestor_person and row['request_person'] != attestor_person,
             'independent_reviewer_required', 403)
     return subject

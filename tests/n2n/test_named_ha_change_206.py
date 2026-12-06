@@ -27,6 +27,7 @@ from test_ha_contract_179 import manifest_fixture
 from test_ha_group_identity_202 import OWNER,ENGINEER
 from test_named_restconf_206 import DEVICE,IFACE,REF,fixture_device,install_endpoints
 from test_resource_catalog_206 import inventory
+from attestors_209 import second_manager
 
 
 def memory_group(root):
@@ -81,12 +82,13 @@ async def exercise(root, manifest, authorities, keys, transport, *, real=False, 
             admin=local.authenticate('manager',OWNER)['cookie']
             local.resource_policy(admin,{'action':'seed','revision':0})
             grants=[]
+            second=second_manager(local,admin,OWNER)   # FR-031: a different manager vouches for the approver
             for name,role,actions in [('engineer','Engineer',['prepare','execute']),('reviewer','Approver',['approve'])]:
                 account=local.administer(admin,'add',name=name,display=name,password=ENGINEER)
-                local.attest_person(admin,name,str(uuid.uuid4()))
+                local.attest_person(second if name=='reviewer' else admin,name,str(uuid.uuid4()))
                 grants.append({'subject':{'account':account['subject']},'role':role,'effect':'allow','actions':actions,
                                'scope':{'device':[DEVICE],'other':'*'},'from_ms':0,'until_ms':2**53-1})
-            local.resource_policy(admin,{'action':'replace','revision':1,'bindings':grants})
+            local.resource_policy(admin,{'action':'replace','revision':3,'bindings':grants})
             private(mstate/'named-change-policy.json',{'schema':2,'group':group.domain(manifest),'bindings':[grants[0]]})
             actor=local.authenticate('engineer',ENGINEER)
             reviewer=ops[2].owner.authenticate('reviewer',ENGINEER)
@@ -132,7 +134,7 @@ async def exercise(root, manifest, authorities, keys, transport, *, real=False, 
                                 authorities[0].store.revoke_lease(authorities[0].lease_id)
                             assert authorities[1].campaign()
                         elif p['stage']=='send' and interrupt_send=='withdraw':
-                            local.resource_policy(admin,{'action':'replace','revision':2,'bindings':[]})
+                            local.resource_policy(admin,{'action':'replace','revision':4,'bindings':[]})
                         return await group.origin_permit(s,ch,p)
                     return await accept_member(s.node,reader,writer,handlers={'execution/named-group-change-permit':permit},
                                  on_authenticated=lambda ch:s.member_channels.update({member_id:ch}))
@@ -226,7 +228,7 @@ async def exercise(root, manifest, authorities, keys, transport, *, real=False, 
                 old_authority._snapshot(set())
             if switch_off:
                 assert result_reads[read_count:]==([] if lose_origin_audit else [ops[1].node.node_id])
-                ops[0].owner.resource_policy(admin,{'action':'replace','revision':2,'bindings':[]})
+                ops[0].owner.resource_policy(admin,{'action':'replace','revision':4,'bindings':[]})
                 with pytest.raises(c.ProtectedError,match='review_not_found'):
                     await access(ops[1],recovered_actor,{'action':'execute_status','review_id':second['review_id']})
             else:

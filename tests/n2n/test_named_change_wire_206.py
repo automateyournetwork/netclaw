@@ -10,6 +10,7 @@ from test_named_restconf_206 import devices, DEVICE
 from test_named_reviews_206 import decide
 from test_ha_group_identity_202 import OWNER, ENGINEER
 from protected_support_171 import OperationPair
+from attestors_209 import second_manager
 
 
 @pytest.mark.parametrize('fault', ['lost-audit','lost-border-audit','member-deny','stale-review',
@@ -35,14 +36,15 @@ def test_frozen_change_final_guard_and_original_after_unconfirmed_audit(devices,
     local.resource_policy(admin,{'action':'seed','revision':0})
     grants=[]
     cookies=[]
+    second=second_manager(local,admin,OWNER)   # FR-031: a different manager vouches for the approver
     for name,role,actions in [('engineer','Engineer',['prepare','execute']),('reviewer','Approver',['approve'])]:
         u=local.administer(admin,'add',name=name,display=name,password=ENGINEER)
-        local.attest_person(admin,name,str(uuid.uuid4()))
+        local.attest_person(second if name=='reviewer' else admin,name,str(uuid.uuid4()))
         cookies.append(local.authenticate(name,ENGINEER)['cookie'])
         grants.append({'subject':{'account':u['subject']},'role':role,'effect':'allow','actions':actions,
                        'scope':{'other':'*','device':[DEVICE]},'from_ms':0,'until_ms':2**53-1})
     actor,reviewer=cookies
-    local.resource_policy(admin,{'action':'replace','revision':1,'bindings':grants})
+    local.resource_policy(admin,{'action':'replace','revision':3,'bindings':grants})
     # The adapter fixture installs the receiving member with the machine ID "risk".
     m.identity=dict(m.identity,member_id='risk')
     b.named_change_binding=lambda name:m.identity
@@ -144,7 +146,7 @@ def test_frozen_change_final_guard_and_original_after_unconfirmed_audit(devices,
         if switch_off:
             assert recovered==await wire.status(b,actor,row['review_id'])
             assert calls[n:]==(['execution/named-change-result'] if fault in ('off_lookup','off_rebind') else [])
-            local.resource_policy(admin,{'action':'replace','revision':2,'bindings':[]})
+            local.resource_policy(admin,{'action':'replace','revision':4,'bindings':[]})
             with pytest.raises(c.ProtectedError,match='review_not_found'):
                 await wire.status(b,actor,row['review_id'])
         else:

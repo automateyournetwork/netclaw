@@ -39,7 +39,7 @@ def approve(t, ref):
 def grant_administer(t):
     rules = [dict(r, actions=[*r['actions'], 'administer']) if 'approve' in r['actions'] and r['role'] == 'Administrator'
              else r for r in t.rules]
-    t.local.resource_policy(t.root, {'action': 'replace', 'revision': 2, 'bindings': rules})
+    t.local.resource_policy(t.root, {'action': 'replace', 'revision': 4, 'bindings': rules})
 
 
 def test_directory_is_sharded_and_lists_every_entry(team, monkeypatch):  # noqa: F811

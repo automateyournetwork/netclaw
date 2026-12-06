@@ -298,3 +298,15 @@ Pre-existing failures outside these suites (identical on the base commit, not ca
   5. Two existing tests encoded the old behaviour (a stop between ISE reads; sticky row staleness). Both now assert the new rules.
 - **Verified:** new files 6 passed; full federation suite 3606 passed, 14 skipped (before: 3587).
 - **Result:** pass. Group closed in 1 iteration. Open risk: the ServiceNow change-permit read still uses a Border token.
+
+## TG5-US1d: R17 policy fixes (T055)
+
+### Iteration 1 (2026-12-06)
+
+- **Tried:** generalized the fail-closed deny guard, added deny warnings, delegate provenance with a review queue and root confirmation, the 7-day group-delegate horizon, distinct attestors for requester and approver, and the attestation burst alert.
+- **Found:**
+  1. Every named-review fixture had one manager vouch for everyone, so 61 tests failed under the new independence rule. That is the intended behaviour change; a helper now adds a second manager who vouches for approvers.
+  2. Delivery code treats every `named_*` event except `named_person_attested` as a named-chain entry that must carry `{seq}.{digest}`. The alert is therefore `person_attestation_alert`, an ordinary identity event.
+  3. `session_permissions` returns rewritten bindings, so a delegate's basis is computed from the stored policy bindings, not from the returned grants.
+- **Verified:** new tests 9 passed; affected suites 247 passed; HUD 678 tests, 677 pass, 1 skip; full federation suite 3615 passed, 14 skipped.
+- **Result:** pass. Group closed in 1 iteration.

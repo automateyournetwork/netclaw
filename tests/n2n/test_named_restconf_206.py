@@ -19,6 +19,7 @@ from bgp.federation.protected_owner import OwnerAuthority
 from test_resource_catalog_206 import inventory
 from test_named_reviews_206 import flush, decide
 from test_ha_group_identity_202 import OWNER, ENGINEER
+from attestors_209 import second_manager
 
 CI = 'a' * 32
 CR = 'b' * 32
@@ -156,8 +157,9 @@ def test_real_read_approval_conditional_put_verify_and_independent_reversal(devi
         rules.append({'subject':{'account':account['subject']},'role':role,'actions':actions,'effect':'allow',
                       'from_ms':0,'until_ms':2**53-1,'scope':{'device':[DEVICE],'other':'*'}})
     local.resource_policy(admin,{'action':'replace','revision':1,'bindings':rules})
+    second = second_manager(local, admin, OWNER)   # FR-031: a different manager vouches for the approver
     for name in ('engineer','reviewer'):
-        local.attest_person(admin,name,str(uuid.uuid4()))
+        local.attest_person(second if name == 'reviewer' else admin,name,str(uuid.uuid4()))
     for idx, after in enumerate(('qualified change','original')):
         candidate = template(after)
         local.publish_catalog(admin,'interface-change',candidate,idx)

@@ -73,8 +73,9 @@ async def handle_access(service, params):
             disabled = {'execute'} if changes.recovery_available(service, 'border') else {'execute', 'execute_status'}
             result['actions'] = [item for item in result['actions'] if item not in disabled]
         return result
-    if action in ('policy_read', 'policy_replace'):
-        exact(request, 'action' if action == 'policy_read' else 'action revision bindings')
+    if action in ('policy_read', 'policy_replace', 'policy_confirm'):
+        exact(request, {'policy_read': 'action', 'policy_replace': 'action revision bindings',
+                        'policy_confirm': 'action revision binding'}[action])
         return await asyncio.to_thread(
             local.resource_policy, cookie, dict(request, action=action.removeprefix('policy_'))
         )

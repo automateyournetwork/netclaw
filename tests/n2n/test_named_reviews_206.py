@@ -11,6 +11,7 @@ from bgp.federation.audit import named_checkpoint, verify_named_checkpoint
 from bgp.federation.protected_contract import ProtectedError
 from bgp.federation.protected_owner import OwnerAuthority
 from test_ha_group_identity_202 import cluster, OWNER, ENGINEER, REPLACEMENT
+from attestors_209 import second_manager
 
 
 @pytest.fixture(params=('standalone','group'))
@@ -37,9 +38,11 @@ def setup(request,tmp_path):
                        'until_ms':2**53-1,'scope':{'device':['dev-B' if name=='foreign' else 'dev-A'],'other':'*'}})
         users[name]=(other.local if name=='reviewer' else a).authenticate(name,ENGINEER)['cookie']
     a.resource_policy(admin,{'action':'replace','revision':1,'bindings':grants})
+    # FR-031 (BDR-07): the approver is vouched for by a different manager than the requester.
+    second = second_manager(a, admin, OWNER)
     person = str(uuid.uuid4())
     for name,pid in [('engineer',person),('alias',person),('reviewer',str(uuid.uuid4()))]:
-        a.attest_person(admin,name,pid)
+        a.attest_person(second if name == 'reviewer' else admin,name,pid)
     plan = {'operation_id':str(uuid.uuid4()), 'member':'member','action':'execute','tool':'safe-tool',
             'command_template':'change-plan','parameters_sha256':'1'*64,'baseline_sha256':'2'*64,'rollback_sha256':'3'*64,
             'inventory_revision':'revision-A','change_ref':{'mode':'production','number':'CHG13','change_type':'normal','ci_ids':['ci-1']},
@@ -133,7 +136,7 @@ def test_revision_reset_alias_and_revoke_while_review_is_open(setup):
     with pytest.raises(ProtectedError,match='invalid_session'):decide(b,u['reviewer'],fresh)
     reset=b.authenticate('reviewer',REPLACEMENT)['cookie']
     assert b.named_review(reset,{'action':'inbox'})=={'reviews':[]}
-    a.resource_policy(admin,{'action':'replace','revision':2,'bindings':grants[1:]})
+    a.resource_policy(admin,{'action':'replace','revision':4,'bindings':grants[1:]})
     with pytest.raises(ProtectedError,match='resource_denied'):a.named_prepare(u['engineer'],revised)
 
 
