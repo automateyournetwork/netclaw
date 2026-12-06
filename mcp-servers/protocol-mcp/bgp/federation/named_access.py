@@ -8,12 +8,18 @@ from . import named_change_wire, named_device
 from .protected_contract import exact, require
 
 
+DEVICE_ACTIONS = ('device_bind_ticket', 'device_list', 'device_revoke')
+
+
 async def handle_access(service, params):
     require(service.role == 'border' and not service.open_lab and service.owner is not None, 'method_refused', 404)
     exact(params, 'cookie csrf_token request')
     cookie, request, csrf = params['cookie'], params['request'], params['csrf_token']
     local = service.owner.local
-    require(await asyncio.to_thread(local.resource_enabled), 'protected_route_unavailable', 404)
+    device_action = isinstance(request, dict) and request.get('action') in DEVICE_ACTIONS
+    # Spec 209 FR-003: phone binding needs named accounts, not an R17 resource policy.
+    if not device_action:
+        require(await asyncio.to_thread(local.resource_enabled), 'protected_route_unavailable', 404)
     state = await asyncio.to_thread(service.owner.session, cookie)
     require(
         isinstance(csrf, str) and csrf.isascii() and hmac.compare_digest(csrf, state['csrf_token']),
@@ -22,6 +28,13 @@ async def handle_access(service, params):
     )
     require(isinstance(request, dict) and isinstance(request.get('action'), str), 'invalid_access_request')
     action = request['action']
+    if device_action:
+        require(hasattr(local, 'device_bind_ticket'), 'protected_route_unavailable', 404)
+        if action == 'device_revoke':
+            exact(request, 'action member_id')
+            return await asyncio.to_thread(local.device_revoke, cookie, request['member_id'])
+        exact(request, 'action')
+        return await asyncio.to_thread(getattr(local, action), cookie)
     changes = named_change_wire
     if getattr(service, 'manifest', None):
         from .ha import named_change as changes

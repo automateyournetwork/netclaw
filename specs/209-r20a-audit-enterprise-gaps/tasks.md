@@ -108,7 +108,7 @@
   - The VS Code and Mobile clients show messages for `named_review_required`, `open_lab_execution_disabled` and `open_lab_tool_refused`.
 - [x] T017 [US1] `tests/n2n/test_legacy_path_named_209.py` (with HA parity), plus HUD `protected-operations.test.js` — A-04.
   *As built:* 7 federation tests, 1 HUD test, 1 VS Code test.
-- [ ] T018 [US1] Device binding:
+- [x] T018 [US1] Device binding:
   - the `device_binding` and `device_bind_ticket` tables and the HA `identity/device-bindings/*` records;
   - the `device_bind_ticket` action in `owner.access`;
   - the `n2n/edge/operations/bind` edge RPC;
@@ -119,7 +119,18 @@
   - HA `_check_work_context` refuses cluster-device-proof for R14 in named mode.
   
   Closes A-05, FR-003.
-- [ ] T019 [US1] `tests/n2n/test_device_binding_209.py` and `tests/n2n/test_ha_device_binding_209.py` — A-05.
+
+  *As built (2026-12-06):*
+  - Standalone: `device_binding.py` (a `LocalAccounts` mixin). HA: `ha/device_binding.py` (a `GroupIdentity` mixin) over `identity/device-bindings/<sha256(member_id)>` and `identity/device-tickets/<sha256(ticket)>`. The account record lists its bindings and pending tickets, which bounds both without a key scan.
+  - `enrollment_generation` is the enrollment UUID string, not an integer as the data model said.
+  - A bound phone's principal is the account principal unchanged, with no `via` field, because the review and receipt validators pin the principal's exact key set. The `device_bound` audit row records the device instead.
+  - `device_list` returns the caller's own phones. An administrator removes another person's phone by member ID with `device_revoke`. HA has no listing across accounts.
+  - The phone-binding actions are routed before the R17 policy gate, in both the HUD and `owner.access`, because binding needs named accounts but not a resource policy.
+  - Offboarding: standalone `disable` and `revoke` revoke bindings, and re-enabling an account does not restore them. HA bindings follow the account epoch, so any session-invalidating change, including a password reset, ends them.
+  - HA `bootstrap` writes no `device_authority_suspended` row. HA phones are unbound by construction in named mode.
+  - The Mobile binding UI is T024.
+- [x] T019 [US1] `tests/n2n/test_device_binding_209.py` and `tests/n2n/test_ha_device_binding_209.py` — A-05.
+  *As built:* 9 standalone tests, 7 HA tests and 1 HUD route test.
 
 ## Phase 4: US2 — identity changes end access within a stated bound (P1), TG2
 

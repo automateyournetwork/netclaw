@@ -250,3 +250,13 @@ test('spec 209 BDR-29: features are asked with the caller cookie and resource ac
   assert.equal((await f.request('/api/hud/operator/access', 'POST', { action: 'capabilities' }, { Cookie: '' })).status, 401);
   assert.ok(seen().slice(before).every(p => !('cookie' in p)));
 });
+
+test('spec 209 FR-003: phone-binding actions need named accounts only; other access actions still need R17', async t => {
+  const route = '/api/hud/operator/access';
+  const named = await fixture(t, { features: { named: true } });
+  for (const action of ['device_bind_ticket', 'device_list']) assert.equal((await named.request(route, 'POST', { action })).status, 200);
+  assert.equal((await named.request(route, 'POST', { action: 'capabilities' })).status, 404);
+  const single = await fixture(t);
+  assert.equal((await single.request(route, 'POST', { action: 'device_list' })).status, 404);
+  assert.equal((await named.request(route, 'POST', { action: 'device_list' }, { 'X-NetClaw-CSRF': 'unused' })).status, 403);
+});

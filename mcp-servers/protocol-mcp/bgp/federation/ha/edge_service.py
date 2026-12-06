@@ -134,3 +134,19 @@ def capabilities(service, channel):
             'methods': ['n2n/edge/operations/' + a for a in ('catalog','prepare','status','decision','reconcile')],
             'principal': principal, 'enrollment_generation': channel.ha_binding['enrollment_generation']}
     return result
+
+
+async def bind_request(service, channel, ticket):
+    """Spec 209 FR-003: bind this proven phone to the ticket's named account (HA)."""
+    ops = service.protected_operations
+    check(not getattr(ops, 'open_lab', True) and getattr(ops, 'owner', None) is not None
+          and hasattr(ops.owner, 'bind_device'), 'device_binding_unavailable', 404)
+    authority = ClusterDeviceAuthority(service, channel)
+    node = service.ha_runtime.node
+    await node.current(node.node_id)
+    await authority.refresh()
+    binding = channel.ha_binding
+    result = await asyncio.to_thread(ops.owner.bind_device, ticket, binding['member_id'],
+                                     binding['key_fingerprint'], binding['enrollment_generation'])
+    await authority.refresh()
+    return result

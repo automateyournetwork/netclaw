@@ -6,6 +6,7 @@ import re
 import secrets
 import sqlite3
 import uuid
+from .device_binding import DeviceBindingMethods
 from .named_review_store import NamedReviewMethods, local_run, local_attest
 from .protected_contract import ProtectedError, decode, encode, require, validate_principal
 from . import policy_management, resource_policy, resource_catalog
@@ -106,7 +107,7 @@ def transaction(db):
         raise
 
 
-class LocalAccounts(NamedReviewMethods):
+class LocalAccounts(DeviceBindingMethods, NamedReviewMethods):
     def __init__(self, authority):
         self.authority = authority
 
@@ -177,6 +178,8 @@ class LocalAccounts(NamedReviewMethods):
                     db.execute('INSERT INTO owner_meta VALUES(1,?,?,?)', (a.installation_id, 1, encode(principal).decode()))
                 db.execute('INSERT INTO local_policy VALUES(1,1)')
                 self.event(db, 'owner_claimed' if old else 'owner_created', subject)
+                # Spec 209 FR-003: every enrolled phone loses its own authority until bound to an account.
+                self.event(db, 'device_authority_suspended', subject)
         return principal
 
     def refusal(self, db, action, subject, now):
@@ -543,6 +546,8 @@ class LocalAccounts(NamedReviewMethods):
         if action == 'disable' or action == 'reset-password' or action == 'update' and not admin:
             db.execute('DELETE FROM restored_login WHERE subject=?', (row['subject'],))
         self.invalidate(db, row['subject'])
+        if action in ('disable', 'revoke'):
+            self.revoke_account_devices(db, row['subject'], principal['subject'])   # spec 209 FR-003 offboarding
         self.event(db, action, principal['subject'], row['name'])
         return {'revoked': True} if action in ('disable', 'revoke') else {'updated': True}
 

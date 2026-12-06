@@ -305,6 +305,8 @@ class FederationService:
             from .mobile_enrollment import MOBILE_METHODS
             for method in MOBILE_METHODS:
                 self._edge_border_handlers[method] = self._edge_protected_handler(method.rsplit('/', 1)[1])
+            # Spec 209 FR-003: a phone binds itself to a named account with a person's ticket.
+            self._edge_border_handlers['n2n/edge/operations/bind'] = self._edge_bind_handler
             for name in ('handle_tools_call', 'handle_task_submit', 'handle_knowledge_query',
                          'handle_replicate_manifest', 'handle_replicate_batch'):
                 setattr(self.invoker, name, self._protected_legacy_refusal)
@@ -2108,6 +2110,30 @@ class FederationService:
                     self.edge_queue.depth(member_id))
         return {"risk": self.risk.get_risk().get("risk_name"), "trusted": True,
                "member_state": "active",'border':self._edge_border_capabilities(channel)}
+
+    async def _edge_bind_handler(self, channel, params):
+        """Spec 209 FR-003 / A-05: bind this pinned phone to the ticket's named account."""
+        from .protected_contract import ProtectedError, exact, require
+        from .edge import RpcError as EdgeRpcError
+        try:
+            exact(params, 'installation_id ticket')
+            require(params['installation_id'] == self.runtime.installation, 'installation_changed', 409)
+            if getattr(self, 'ha_runtime', None):
+                from .ha.edge_service import bind_request
+                return await bind_request(self, channel, params['ticket'])
+            from .protected_device import DeviceAuthority
+            authority = DeviceAuthority(self, channel)   # the live, pinned, current-generation channel
+            _, member_id, fingerprint, generation = authority._binding
+            ops = self.protected_operations
+            local = getattr(getattr(ops, 'owner', None), 'local', None)
+            require(not getattr(ops, 'open_lab', False) and hasattr(local, 'bind_device'),
+                    'device_binding_unavailable', 404)
+            result = await asyncio.to_thread(local.bind_device, params['ticket'], member_id, fingerprint, generation)
+            require(authority._current() == authority._binding, 'device_authority_changed', 403)
+            return result
+        except ProtectedError as exc:
+            raise EdgeRpcError(-32000, 'Protected device request refused',
+                               {'code': exc.code, 'status': exc.status}) from None
 
     def _edge_protected_handler(self, action):
         async def handle(channel, params):

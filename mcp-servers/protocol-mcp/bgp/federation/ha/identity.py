@@ -17,6 +17,7 @@ from ..protected_contract import ProtectedError, exact, validate_principal
 from .. import policy_management, resource_policy, resource_catalog
 from .. import sso_identity as sso
 from .config import HAError, check
+from .device_binding import GroupDeviceBindingMethods
 
 POLICY = 'identity/policy'
 HEAD = 'identity/audit/head'
@@ -98,7 +99,7 @@ def _audit_available(head):
     return bool(cursors) and min(cursors) >= head['first'] + PAGE_SIZE - 1
 
 
-class GroupIdentity(NamedReviewMethods):
+class GroupIdentity(GroupDeviceBindingMethods, NamedReviewMethods):
     """Reads and mutations require a linearizable observation of an active group leader.
 
     Each eligible ingress may commit *identity-only* transactions under that exact

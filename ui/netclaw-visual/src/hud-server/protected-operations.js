@@ -6,6 +6,7 @@ import { createProtectedClient, ProtectedError, strictJson } from './protected-c
 const SESSION = '/api/hud/owner/session', OPERATIONS = '/api/hud/operations';
 const ACCOUNTS = '/api/hud/owner/accounts';
 export const RESOURCE_ACCESS = '/api/hud/operator/access';
+const DEVICE_ACTIONS = new Set(['device_bind_ticket', 'device_list', 'device_revoke']);
 export const PRIVATE_WORKSPACE = '/api/hud/workspace';
 const token = value => typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value);
 const identifier = value => typeof value === 'string' && /^[A-Za-z0-9_.:-]{1,200}$/.test(value);
@@ -157,8 +158,10 @@ export function mountProtectedOperations(app, { installation, config = protected
     noQuery(req);
     if (req.url !== RESOURCE_ACCESS || openLab) throw new ProtectedError('protected_route_unavailable', 404);
     const auth = await authenticate(req);
-    if (!(await identityCapabilities(client, auth.raw)).resourceAuthorization) throw new ProtectedError('protected_route_unavailable', 404);
     if (!object(req.body) || typeof req.body.action !== 'string') throw new ProtectedError('invalid_access_request', 400);
+    // Spec 209 FR-003: phone binding needs named accounts only, not an R17 resource policy.
+    const capabilities = await identityCapabilities(client, auth.raw);
+    if (!(DEVICE_ACTIONS.has(req.body.action) ? capabilities.identityAdministration : capabilities.resourceAuthorization)) throw new ProtectedError('protected_route_unavailable', 404);
     const result = await client.call('owner.access', {cookie:auth.raw, csrf_token:auth.state.csrf_token, request:req.body});
     res.json(result);
   }));

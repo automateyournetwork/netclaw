@@ -43,6 +43,11 @@ class ClusterBorderOperations:
     def _owner(self, context):
         if self.current: self.current()
         if isinstance(context, VerifiedClusterDevice):
+            if not self.open_lab and self.owner is not None and hasattr(self.owner, 'device_principal'):
+                # Spec 209 FR-003: in named mode the phone acts only as its bound account.
+                b = context.binding
+                yield self.owner.device_principal(b['member_id'], b['key_fingerprint'], b['enrollment_generation'])
+                return
             yield context.principal()
             return
         if not self.open_lab:
@@ -69,7 +74,7 @@ class ClusterBorderOperations:
         return reference
 
     async def _route(self, action, params):
-        self._check_work_context(params)
+        self._check_work_context(params, action)
         self._check_lab_execution(action, params)
         if self.federation is None:
             return await self._route_core(action, params)
@@ -90,12 +95,17 @@ class ClusterBorderOperations:
             # opt-in is re-checked so removing it stops pending approvals.
             require_lab_execution(self.lab_read_only, [])
 
-    def _check_work_context(self, params):
+    def _check_work_context(self, params, action=None):
         if not self.open_lab:
             # No human operation may enter federation before R17 delegation.
             context = params.get('auth_context') if isinstance(params, dict) else None
             check(isinstance(context, VerifiedClusterDevice) or isinstance(context, dict)
                   and context.get('access_mode') == 'cluster-device-proof', 'human_execution_unavailable', 403)
+            # Spec 209 D-8 / A-05: in named mode a phone gets no R14 authority either;
+            # it may still read, reconcile, deny or cancel existing work.
+            new_work = action in ('catalog', 'prepare', 'combined_prepare') or (
+                action == 'decision' and isinstance(params, dict) and params.get('decision') == 'approve')
+            check(not new_work, 'named_review_required', 403)
 
     async def _route_core(self, action, params):
         check(isinstance(params, dict) and 'auth_context' in params, 'cluster_context_refused', 403)

@@ -91,3 +91,21 @@ Pre-existing failures outside these suites (identical on the base commit, not ca
   4. The fixture executor counts `run()` before its effect gate, so the pre-upgrade approval test asserts no effect rather than no `run()` call.
 - **Verified:** `test_legacy_path_named_209.py` (7), federation 3413 passed / 14 skipped, HUD 629, VS Code 241, Flutter analyze clean and 550 tests passed.
 - **Result:** pass after one in-iteration correction. Group closed in 1 iteration.
+
+## TG1b-US1c: device binding (T018–T019)
+
+### Iteration 1 (2026-12-06)
+
+- **Tried:**
+  - Standalone and HA binding stores: a 60 s single-use ticket from `owner.access`, the `n2n/edge/operations/bind` edge RPC, and `DeviceAuthority` / HA `_owner` acting as the bound account (otherwise `device_unbound`).
+  - `bootstrap` audits suspension. Offboarding revokes bindings.
+  - HA `_check_work_context` refuses R14 new work for phones in named mode (`named_review_required`).
+- **Found:**
+  1. `sqlite3.executescript` commits implicitly, so the DDL would have broken the open `BEGIN IMMEDIATE` transaction. It now runs per statement.
+  2. A refused bind would have rolled back the spent ticket. Refusals now commit the spent ticket and the audit row, then raise.
+  3. The enrollment generation is a UUID string, unlike the data model.
+  4. The HA bind join read the session bucket before it was observed (KeyError). The bucket is now observed first.
+  5. HA sessions are per node, so a ticket is issued on the node that holds the session.
+  6. The bootstrap audit row changed the audit-forwarding test's event count.
+- **Verified:** federation 3429 passed / 14 skipped, HUD 630 (`protected-operations` 18), ruff clean on new files.
+- **Result:** pass. Group closed in 1 iteration.

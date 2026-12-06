@@ -227,7 +227,8 @@ def test_reconnected_audit_sink_requires_matching_receipt(authority,tmp_path):
         return False
     with pytest.raises(Error):
         fn(a,send=missing_receipt)
-    assert fn(a,send=lambda _,event: event == events[0]) == 1
+    # Spec 209 FR-003: bootstrap also audits device_authority_suspended.
+    assert fn(a,send=lambda _,event: event == events[0] or event['event'] == 'device_authority_suspended') == 2
     assert fn(a,send=lambda *_:pytest.fail('already acknowledged')) == 0
 
 

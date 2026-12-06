@@ -31,6 +31,13 @@ class DeviceAuthority:
     def principal(self):
         require(self._current() == self._binding, 'device_authority_changed', 403)
         installation, member_id, fingerprint, generation = self._binding
+        # Spec 209 FR-003 / A-05: in named mode the phone acts only as the account it is
+        # bound to, checked live; an unbound phone is refused with `device_unbound`.
+        local = getattr(getattr(self.service.protected_operations, 'owner', None), 'local', None)
+        if hasattr(local, 'device_principal'):
+            bound = local.device_principal(member_id, fingerprint, generation)
+            if bound is not None:
+                return bound
         subject = str(uuid.uuid5(uuid.UUID(installation),
             'netclaw.mobile.device:' + json.dumps([member_id, fingerprint, generation], separators=(',', ':'))))
         return {'issuer': 'device-key', 'subject': subject,
