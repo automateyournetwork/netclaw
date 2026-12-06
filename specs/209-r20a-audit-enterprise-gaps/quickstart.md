@@ -71,7 +71,7 @@ Tether the iPhone to the Mac and unlock it. The affected journeys run against th
 The edge-only affected paths are qualified by deterministic and Flutter tests and stay **UNQUALIFIED and open on a physical device** (G13), because they need an edge enrollment that a protected named Border does not issue:
 - device binding (FR-003);
 - edge-path confirmation-method recording;
-- "Remove this device" edge-membership revocation (FR-034, CLI-04).
+- "Remove this device" edge-membership revocation (FR-009, FR-034, CLI-04).
 
 The phone must reach T3b from a network allowed by the load balancer and NSG: the owner's current /32, re-checked at the start of the sitting.
 

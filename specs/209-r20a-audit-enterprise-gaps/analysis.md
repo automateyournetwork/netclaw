@@ -63,4 +63,14 @@ See below.
 
 ## Pass 4
 
-See below.
+Independent confirmation pass. **CRITICAL 0 · HIGH 0 · MEDIUM 2 · LOW 3.** All pass-3 resolutions (H-A, M-A, M-B, M-C) were confirmed consistent across the artifacts.
+
+| ID | Sev | Finding | Resolution |
+|---|---|---|---|
+| M-1 | MEDIUM | T024a named only the `protected-operations.js` pass-through. The `team-knowledge.js` `knowledge_decide` strict schema and the legacy operations decision would refuse `confirmation_method`. | T024a now lists all three HTTPS decide routes, the Mobile panel sender and a HUD test per route. |
+| M-2 | MEDIUM | T035 kept pre-M-B wording ("asks for prune without export"). | Reworded: unsafe export directory or schema/bounds failure → `retention_config_invalid`; `export:none` plus an audit retention value is accepted. |
+| L-1 | LOW | T065 did not depend on T024a. | Dependency added. |
+| L-2 | LOW | US7 priority text overclaimed physical qualification. | Edge-only exception added. |
+| L-3 | LOW | FR-009 vs FR-034 citation mismatch. | Both cited in spec and quickstart. |
+
+**Gate:** passed. No CRITICAL or HIGH remain, so implementation may start (driver step 4).

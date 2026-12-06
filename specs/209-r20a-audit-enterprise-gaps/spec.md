@@ -149,7 +149,7 @@ VS Code and Mobile users see the corrected session behavior:
 - The device-code verification page shows who started the request and asks for confirmation.
 - Mobile approvals record the actual confirmation method and gate every protected approval the same way.
 
-**Why this priority**: G12/G13. These are affected client paths of US1 and US2. The full client journeys are verified in R20B. The affected flows here are qualified in R20A, including on the owner's physical iPhone.
+**Why this priority**: G12/G13. These are affected client paths of US1 and US2. The full client journeys are verified in R20B. The affected flows here are qualified in R20A, including on the owner's physical iPhone, except the edge-only paths named in the G12/G13 assessment.
 
 **Independent Test**: Run the extension tests and an actual extension host against a test Border. Run the Flutter tests and the affected journeys on the tethered physical iPhone.
 
@@ -272,7 +272,7 @@ VS Code and Mobile users see the corrected session behavior:
 - **Mobile (G13): affected.**
   - Device-key authority changes (FR-003).
   - Approval confirmation labeling and gating change (FR-034).
-  - Remove-device revocation changes (FR-009).
+  - Remove-device revocation changes (FR-009, FR-034).
   - Implementation and Flutter tests for every affected flow are in this feature. Physical-iPhone qualification covers the HTTPS named-session flows (gap 6). The edge-only paths stay physical-UNQUALIFIED and open, with the reason that protected named Borders issue no new edge enrollments: device binding, edge confirmation-method recording, and "Remove this device" edge revocation. Android stays UNQUALIFIED.
 
 ## Assumptions

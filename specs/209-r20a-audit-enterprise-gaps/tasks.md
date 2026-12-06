@@ -124,7 +124,9 @@
   
   Flutter tests cover all of these — FR-003, FR-009, FR-034.
 - [ ] T024a [US2] [US7] Border side of the confirmation method:
-  - the named-review and team-knowledge decide contracts (`F/named_reviews.py`, `F/team_knowledge.py`, HA equivalents, HUD `protected-operations.js` pass-through) accept an optional `confirmation_method` in `{biometric, passcode, none}`;
+  - the named-review and team-knowledge decide contracts (`F/named_reviews.py`, `F/team_knowledge.py`, HA equivalents) accept an optional `confirmation_method` in `{biometric, passcode, none}`;
+  - all three HTTPS decide routes carry it: resource access through `owner.access` (`protected-operations.js:151-158`, whole body already forwarded); the `team-knowledge.js` `knowledge_decide` schema (`:38`, `:266`) gains the optional field, with `team_knowledge_panel.dart:304` sending it; and the legacy `/api/hud/operations/:id/decision` schema (`protected-operations.js:238`) accepts it too, so single-owner Mobile approvals from `owner_client.dart` `decide()` keep working;
+  - a HUD test per route shows the field accepted, forwarded and an unknown value refused;
   - it is recorded in the decision's audit event as a **client-asserted** attestation, never used for authorization;
   - unknown values are refused.
 
@@ -166,7 +168,7 @@
   - `labs/ha/real_runtime.py` uses `iter_records`.
   
   Closes A-11, D-3.
-- [ ] T035 [US4] `tests/n2n/test_gait_segments_209.py` covers the default config writing bundles to the 0700 archive, prune only at or below the verified watermark, `export:none` meaning no prune, archive bundles never deleted, and a config that asks for prune without export being refused (`retention_config_invalid`). Also add to `test_protected_audit_171.py` and `test_named_reviews_206.py` — A-11, Constitution IV.
+- [ ] T035 [US4] `tests/n2n/test_gait_segments_209.py` covers the default config writing bundles to the 0700 archive, prune only at or below the verified watermark, `export:none` meaning no prune, archive bundles never deleted, an unsafe export directory or a schema/bounds failure giving `retention_config_invalid`, and `export:none` with an audit retention value accepted (audit simply not pruned). Also add to `test_protected_audit_171.py` and `test_named_reviews_206.py` — A-11, Constitution IV.
 - [ ] T036 [US4] Audit forwarders in `F/audit_forwarders.py` (Splunk HEC, OTLP/HTTP, mTLS JSON). Each sink's cursor feeds the watermark, and a stalled export raises an alarm. Document the DefenseClaw pairing — FR-018.
 - [ ] T037 [US4] `tests/n2n/test_audit_forwarding_209.py` with fake HEC and OTLP servers.
 - [ ] T038 [US4] Team knowledge authority:
@@ -266,7 +268,7 @@
 - **US1** (T013–T019) and **US2** (T020–T025) can run in parallel after Phase 2. T018 (device binding) comes before T024's Mobile binding UI.
 - **US4:** T026 comes before T028, T030, T041 and T038 expiry. T028 (drain) comes before any audit prune. T034 (GAIT) comes before audit-floor pruning in T028 and T030. T012 comes before T030.
 - **US5** T047 comes before T048. **TG5 MEDIUM** tasks T051–T055 are independent of each other.
-- **US3:** T055a, T056 and T057 come after US1 and US2 have landed, so the cells run the fixed code. T059 and T059a come before T060 and T063. T060 comes before T061 and T062. T062 and T064 come before T066. T065 depends on T024 and T018, and needs T3b live during T064 (T3b is kept up until T065 finishes).
+- **US3:** T055a, T056 and T057 come after US1 and US2 have landed, so the cells run the fixed code. T059 and T059a come before T060 and T063. T060 comes before T061 and T062. T062 and T064 come before T066. T065 depends on T024, T024a and T018, and needs T3b live during T064 (T3b is kept up until T065 finishes).
 - **US6** can run at any time.
 - **Phase 9** comes last.
 
