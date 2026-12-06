@@ -19,6 +19,9 @@ MAX_BODY = 64 * 1024
 WINDOW = 300
 MAC = re.compile(r'(?:[0-9A-F]{2}:){5}[0-9A-F]{2}')
 VERSION = re.compile(r'[0-9][0-9A-Za-z._-]{0,63}')
+ISE_FIELDS = ('inventory_origin inventory_instance device member classification origin '
+              'policy_id condition_sha256 mac network_device failure_code')
+FACT_FIELDS = ('policy_id', 'mac', 'network_device', 'failure_code', 'condition_sha256')
 
 
 def valid(value):
@@ -46,7 +49,7 @@ def profile_for(service, name):
     valid(isinstance(profile, dict))
     resource_catalog._origin(profile.get('inventory_origin'))
     resource_catalog.identifier(profile.get('inventory_instance'))
-    resource_catalog.identifier(profile.get('member'))
+    c.ident(profile.get('member'))   # a member id, e.g. risk/member
     if profile.get('kind') == INVENTORY:
         c.exact(profile, 'kind inventory_origin inventory_instance member targets')
         valid(isinstance(profile['targets'], list) and 0 < len(profile['targets']) <= 8)
@@ -57,8 +60,10 @@ def profile_for(service, name):
             validate_classification(profile['inventory_instance'], target['classification'])
         valid(devices == sorted(set(devices)))
         return profile
-    c.exact(profile, 'inventory_origin inventory_instance device member classification origin ca_file '
-                     'credential_file policy_id condition_sha256 mac network_device failure_code')
+    # Spec 209 FR-023: a Border profile names no credential; the member holds the ISE account.
+    legacy = 'ca_file' in profile or 'credential_file' in profile
+    c.exact(profile, ISE_FIELDS + (' ca_file credential_file' if legacy else ''))
+    c.require(not (legacy and resource_catalog.is_border(service.named_state_dir)), 'integration_secret_on_border', 503)
     resource_catalog._origin(profile['origin'])
     resource_catalog._object_id(profile['device'])
     c.uuid_field(profile['policy_id'])
@@ -66,7 +71,7 @@ def profile_for(service, name):
     valid(isinstance(profile['mac'], str) and MAC.fullmatch(profile['mac']))
     valid(isinstance(profile['failure_code'], str) and re.fullmatch(r'[1-9][0-9]{2,7}', profile['failure_code']))
     valid(isinstance(profile['network_device'], str) and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}', profile['network_device']))
-    for key in ('ca_file', 'credential_file'):
+    for key in ('ca_file', 'credential_file') if legacy else ():
         valid(isinstance(profile[key], str) and Path(profile[key]).is_absolute())
     validate_classification(profile['inventory_instance'], profile['classification'])
     return profile
@@ -135,8 +140,44 @@ def trust_roots(ca_file):
 
 
 def inventory_trust(service):
-    config = c.decode(private_file(service.named_state_dir / 'resource-netbox.json', MAX_BODY))
+    config = resource_catalog.inventory_config(service.named_state_dir)
+    if 'member' in config:
+        # The member's NetBox trust roots are bound into every inventory revision.
+        return [config['origin'], config['instance'], config['member']]
     return trust_roots(config['ca_file'])
+
+
+def validate_fact(fact):
+    c.exact(fact, 'release policy_name policy_state condition_sha256 matched ise_roots_sha256')
+    valid(isinstance(fact['release'], str) and VERSION.fullmatch(fact['release']))
+    valid(isinstance(fact['policy_name'], str) and 0 < len(fact['policy_name']) <= 128)
+    valid(fact['policy_state'] in ('enabled', 'disabled', 'monitor') and type(fact['matched']) is bool)
+    c.digest_field(fact['condition_sha256'])
+    c.digest_field(fact['ise_roots_sha256'])
+    return fact
+
+
+def ise_fact(profile, now):
+    """The three fixed ISE reads, made where the ISE account is held (the member, or a legacy local profile)."""
+    ise_anchor = trust_roots(profile['ca_file'])
+    version = read_ise(profile, '/admin/API/mnt/Version', 'application/xml')
+    release = version.findtext('version', '')
+    valid(version.tag == 'product' and version.get('name') == 'Cisco Identity Services Engine' and
+          VERSION.fullmatch(release) and version.findtext('type_of_node') in ('0', '1', '2'))
+    policy = read_ise(profile, '/api/v1/policy/network-access/policy-set/' + profile['policy_id'],
+                      'application/json').get('response')
+    valid(isinstance(policy, dict) and policy.get('id') == profile['policy_id'] and
+          isinstance(policy.get('name'), str) and 0 < len(policy['name']) <= 128 and
+          policy.get('state') in ('enabled', 'disabled', 'monitor') and isinstance(policy.get('condition'), dict))
+    condition = c.sha256(policy['condition'])
+    path = f"/admin/API/mnt/AuthStatus/MACAddress/{profile['mac']}/{WINDOW}/1/All"
+    event = read_ise(profile, path, 'application/xml')
+    valid(trust_roots(profile['ca_file']) == ise_anchor)
+    matched = bool(policy['state'] == 'enabled' and condition == profile['condition_sha256'] and
+                   matches_event(event, profile, policy['name'], now))
+    return validate_fact({'release': release, 'policy_name': policy['name'], 'policy_state': policy['state'],
+                          'condition_sha256': condition, 'matched': matched,
+                          'ise_roots_sha256': hashlib.sha256(c.encode(ise_anchor)).hexdigest()})
 
 
 def read_ise(profile, route, media):
@@ -219,35 +260,26 @@ def resolve(service, profile, authorize, *, include_inventory=False):
             fingerprint = c.sha256([profile, selected, revision, anchor])
             result = rows, fingerprint, matches
             return (*result, revision) if include_inventory else result
-        ise_anchor = trust_roots(selected['ca_file'])
         device = selected['inventory_instance'] + '/device-' + str(selected['device'])
         initial = scope(service, selected, dict(selected['classification'], device=[device]))
         permit(initial)
         rows, revision = inventory(service, selected)
         permit(rows)
-        version = read_ise(selected, '/admin/API/mnt/Version', 'application/xml')
-        release = version.findtext('version', '')
-        valid(version.tag == 'product' and version.get('name') == 'Cisco Identity Services Engine' and
-              VERSION.fullmatch(release) and version.findtext('type_of_node') in ('0', '1', '2'))
-        permit(rows)
-        policy = read_ise(selected, '/api/v1/policy/network-access/policy-set/' + selected['policy_id'],
-                          'application/json').get('response')
-        valid(isinstance(policy, dict) and policy.get('id') == selected['policy_id'] and
-              isinstance(policy.get('name'), str) and 0 < len(policy['name']) <= 128 and
-              policy.get('state') in ('enabled', 'disabled', 'monitor') and isinstance(policy.get('condition'), dict))
-        condition = c.sha256(policy['condition'])
-        permit(rows)
-        path = f"/admin/API/mnt/AuthStatus/MACAddress/{selected['mac']}/{WINDOW}/1/All"
-        event = read_ise(selected, path, 'application/xml')
+        if 'ca_file' in selected:
+            fact = ise_fact(selected, service.now())
+        else:
+            from .named_integration_read import knowledge_fact
+            fact = validate_fact(knowledge_fact(service.named_state_dir, selected))
         permit(rows)
         valid(inventory(service, selected) == (rows, revision) and profile_for(service, profile) == selected and
-              inventory_trust(service) == anchor and trust_roots(selected['ca_file']) == ise_anchor)
+              inventory_trust(service) == anchor)
         permit(rows)
-        matched = (policy['state'] == 'enabled' and condition == selected['condition_sha256'] and
-                   matches_event(event, selected, policy['name'], service.now()))
+        matched = (fact['policy_state'] == 'enabled' and fact['condition_sha256'] == selected['condition_sha256']
+                   and fact['matched'])
         # Bind the reviewed predicate and authority, not a previous endpoint's timestamp or raw diagnostics.
         target = {key: value for key, value in selected.items() if key not in ('ca_file', 'credential_file', 'classification')}
-        fingerprint = c.sha256([profile, target, revision, anchor, ise_anchor, release, policy['name'], policy['state'], condition])
+        fingerprint = c.sha256([profile, target, revision, anchor, fact['ise_roots_sha256'], fact['release'],
+                                fact['policy_name'], fact['policy_state'], fact['condition_sha256']])
         result = rows, fingerprint, matched
         return (*result, revision) if include_inventory else result
     except c.ProtectedError:

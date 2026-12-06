@@ -284,3 +284,17 @@ Pre-existing failures outside these suites (identical on the base commit, not ca
   3. The audit `resource` column must be a UUID. Memory and team-knowledge ids both are, so the reference id goes in `resource` and its kind goes in `outcome`.
 - **Verified:** HUD 678 tests, 677 pass, 1 existing skip, 0 failures (before: 677 tests, 676 pass, 1 skip). `test_workspace_runtime_209.py` and `_203.py`: 15 passed. No new ruff findings; `worker.py` keeps its 3 existing ones. `tests/n2n` does not import the changed code.
 - **Result:** pass. Group closed in 1 iteration.
+
+## TG5-US5: integration reads at the member (T047–T050)
+
+### Iteration 1 (2026-12-06)
+
+- **Tried:** moved NetBox inventory and the three ISE reads behind Border-signed assertions answered by the member with its own credentials, for standalone and HA; added the startup refusal, the verify limits and per-verification staleness.
+- **Found:**
+  1. The owner layer resolves plans inside a worker thread with no channel. A per-directory resolver that relays on the daemon loop, plus a `ContextVar` for the principal, reaches the member without changing every caller's signature.
+  2. One test drove the Border claim on the loop thread; a blocking relay there would deadlock. The relay refuses on the loop thread, and the test runs the claim off the loop as production does.
+  3. ISE profile `member` was validated as a catalog identifier, which rejects real member ids containing `/`.
+  4. The HA fake used wall time while the pair's member used a fixed clock, so assertions looked expired. Test-only.
+  5. Two existing tests encoded the old behaviour (a stop between ISE reads; sticky row staleness). Both now assert the new rules.
+- **Verified:** new files 6 passed; full federation suite 3606 passed, 14 skipped (before: 3587).
+- **Result:** pass. Group closed in 1 iteration. Open risk: the ServiceNow change-permit read still uses a Border token.

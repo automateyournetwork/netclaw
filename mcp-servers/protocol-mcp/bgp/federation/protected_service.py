@@ -456,6 +456,14 @@ class ProtectedOperations:
         from .named_device import original
         return original(self, channel, params)
 
+    async def named_inventory_resolve(self, channel, params):
+        from .named_integration_read import member_resolve
+        return await asyncio.to_thread(member_resolve, self, channel, params)
+
+    async def named_knowledge_fact(self, channel, params):
+        from .named_integration_read import member_fact
+        return await asyncio.to_thread(member_fact, self, channel, params)
+
     async def named_device_claim(self, channel, params):
         from .named_device import claim
         return await asyncio.to_thread(claim,self,channel,params)
@@ -1025,6 +1033,10 @@ def from_service(service):
         audit_writer=service.audit.protected, transport=transport, channel_validator=validate_channel)
     operations.config = config
     operations.named_state_dir = runtime.state
+    if role == 'border' and 'access' not in config:
+        # Spec 209 FR-023: no integration credential on a Border; members read with their own.
+        from .named_integration_read import install
+        install(operations, runtime.state)
     if role == 'border':
         def member_binding(member_id):
             current_profile()

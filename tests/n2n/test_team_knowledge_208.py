@@ -196,8 +196,10 @@ def test_supersession_and_rejection_never_leak_pending(team):
     assert t.call('viewer', 'inspect', id=listed[1]['id'], digest=BODY)['supersedes'] == old['id']
 
 
-def test_current_grants_classification_and_sticky_freshness(team):
+def test_current_grants_classification_and_sticky_freshness(team, monkeypatch):
     t = team
+    # The fixture clock is frozen; the per-entry verify spacing (spec 209 FR-024) is tested elsewhere.
+    monkeypatch.setattr(knowledge, 'VERIFY_ENTRY_MS', 0)
     ref = t.confirm('ise-auth-case')
     t.call('reviewer', 'inspect', **ref)
     t.call('reviewer', 'decide', **ref, decision='approve')
@@ -206,7 +208,8 @@ def test_current_grants_classification_and_sticky_freshness(team):
     t.data['fingerprint'] = 'c' * 64
     assert t.call('viewer', 'verify', **ref)['stale']
     t.data['fingerprint'] = 'e' * 64
-    assert t.call('viewer', 'list')['entries'][0]['stale']
+    # BDR-28: a stale verification is recorded for that verification, not flipped on the shared row.
+    assert not t.call('viewer', 'list')['entries'][0]['stale']
     assert t.call('viewer', 'verify', **ref)['verified']
     assert not t.call('viewer', 'list')['entries'][0]['stale']
     t.data['inventory'] = 'v2'

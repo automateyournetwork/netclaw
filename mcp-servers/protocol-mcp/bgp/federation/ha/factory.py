@@ -255,6 +255,9 @@ def from_service(service, profile):
             identity_current()
             operations.owner = GroupIdentity(authority, identity['installation_id'], current=identity_current, state_dir=state)
             operations.cluster_discovery = adapter.public_discovery
+            # Spec 209 FR-023: no integration credential on a Border; members read with their own.
+            from ..named_integration_read import ClusterLink, install
+            install(operations, state, ClusterLink(operations))
         operations.cluster_info = adapter.descriptor
         peer_file = state / 'peer-federation.json'
         if peer_file.exists():   # spec 198: cross-group federation is opt-in per Border by this private, change-detected file
@@ -299,6 +302,8 @@ def from_service(service, profile):
                 'execution/catalog':'member_catalog','execution/submit':'submit','execution/status':'member_status',
                 'execution/result':'member_result','execution/ack':'acknowledge',
                 'execution/named-group-change':'named_group_change','execution/named-group-change-result':'named_group_change_result',
+                'execution/named-inventory-resolve':'named_inventory_resolve',
+                'execution/named-knowledge-fact':'named_knowledge_fact',
                 'execution/named-catalog':'named_catalog','execution/named-external-submit':'named_external_submit',
                 'execution/named-external-result':'named_external_result', 'execution/named-ack':'named_ack',
                 'execution/named-group-submit':'named_group_submit','execution/named-group-result':'named_external_result'}.items()}

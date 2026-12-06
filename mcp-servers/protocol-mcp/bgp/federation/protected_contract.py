@@ -285,9 +285,11 @@ def validate_review(review, *, cluster=False):
 
 
 def validate_payload(schema, p):
-    from . import named_change_wire, named_device
+    from . import named_change_wire, named_device, named_integration_read
     if schema in named_device.SCHEMAS:
         return named_device.validate(schema, p)
+    if schema in named_integration_read.SCHEMAS:
+        return named_integration_read.validate(schema, p)
     if isinstance(schema,str) and schema.startswith('netclaw.ha.named.change'):
         from .ha import named_change
         require(schema in named_change.SCHEMAS,'unsupported_schema')

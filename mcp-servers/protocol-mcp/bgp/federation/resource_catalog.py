@@ -1,10 +1,12 @@
 """Managed change templates and trusted, fresh NetBox resource resolution."""
 
+import contextvars
 import hashlib
 import http.client
 import re
 import ssl
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -152,25 +154,82 @@ def matches_current(document, plan_id, plan):
     )
 
 
-def resolve_devices(directory, template):
-    """Connect only to the installed origin. Device selection comes from the managed template."""
-    from .protected_owner import private_directory, private_file
+# Spec 209 FR-023 (A-07): a Border holds no integration secret. Its resource-netbox.json is
+# {origin, instance, member} and the named member reads NetBox with its own token.
+SECRET_FIELDS = frozenset(('token_file', 'credential_file', 'ca_file'))
+ACTOR = contextvars.ContextVar('netclaw_inventory_actor', default=None)
+_REMOTES = {}
+
+
+def _directory_key(directory):
+    return str(Path(directory).resolve())
+
+
+def register_remote(directory, resolver):
+    """Mark directory as a Border state directory whose inventory is read by a member."""
+    _REMOTES[_directory_key(directory)] = resolver
+
+
+def unregister_remote(directory):
+    _REMOTES.pop(_directory_key(directory), None)
+
+
+def is_border(directory):
+    return _directory_key(directory) in _REMOTES
+
+
+@contextmanager
+def acting(subject, revision=0):
+    """The principal (and policy revision) a delegated inventory read is made for."""
+    token = ACTOR.set((subject, revision))
+    try:
+        yield
+    finally:
+        ACTOR.reset(token)
+
+
+def inventory_config(directory):
+    from .protected_owner import private_file
 
     cfg = decode(private_file(Path(directory) / 'resource-netbox.json', 65536))
-    exact(cfg, 'origin instance ca_file token_file groups')
-    require(
-        (cfg['origin'], cfg['instance']) == (template['inventory_origin'], template['inventory_instance']),
-        'inventory_authority_changed',
-        409,
-    )
-    origin = _origin(cfg['origin'])
-    groups = cfg['groups']
+    require(isinstance(cfg, dict), 'invalid_inventory_record')
+    if 'member' in cfg:
+        exact(cfg, 'origin instance member')
+        require(isinstance(cfg['member'], str) and 0 < len(cfg['member']) <= 128 and cfg['member'].isprintable(),
+                'invalid_inventory_record')
+    else:
+        require(not is_border(directory), 'integration_secret_on_border', 503)
+        exact(cfg, 'origin instance ca_file token_file groups')
+    _origin(cfg['origin'])
+    identifier(cfg['instance'])
+    return cfg
+
+
+def _groups(groups):
     require(isinstance(groups, dict) and len(groups) <= 128, 'invalid_inventory_record')
     for name, members in groups.items():
         identifier(name)
         require(isinstance(members, list) and len(members) <= 256, 'invalid_inventory_record')
         for member in members:
             _object_id(member)
+    return groups
+
+
+def ca_roots_sha256(context):
+    roots = sorted(hashlib.sha256(cert).hexdigest() for cert in context.get_ca_certs(binary_form=True))
+    require(roots, 'inventory_credential_unavailable', 503)
+    return hashlib.sha256(encode(roots)).hexdigest()
+
+
+def read_netbox(cfg, devices):
+    """Member side: read only the named devices with this installation's own trust roots and token."""
+    from .protected_owner import private_directory, private_file
+
+    require('member' not in cfg, 'inventory_not_held', 503)
+    _groups(cfg['groups'])
+    require(isinstance(devices, list) and 0 < len(devices) <= 128, 'invalid_inventory_record')
+    for device in devices:
+        _object_id(device)
     # Explicit private trust roots and token. Ignore user proxies, redirects and environment credentials.
     ca = Path(cfg['ca_file'])
     token_file = Path(cfg['token_file'])
@@ -181,10 +240,11 @@ def resolve_devices(directory, template):
     token = private_file(token_file, 2048).decode('ascii').strip()
     require(token and all(33 <= ord(c) <= 126 for c in token), 'inventory_credential_unavailable', 503)
     scheme = 'Bearer' if token.startswith('nbt_') else 'Token'
+    origin = _origin(cfg['origin'])
     connection = http.client.HTTPSConnection(origin.hostname, origin.port or 443, timeout=4, context=context)
-    resources, versions = [], []
+    rows = []
     try:
-        for device in template['devices']:
+        for device in devices:
             connection.request(
                 'GET',
                 f'/api/dcim/devices/{device}/?fields=id,site,role,tags,last_updated',
@@ -199,35 +259,87 @@ def resolve_devices(directory, template):
                 and isinstance(row.get('site'), dict)
                 and isinstance(row.get('role'), dict)
                 and isinstance(row.get('tags'), list)
-                and len(row['tags']) <= 128
-                and isinstance(row.get('last_updated'), str)
-                and 0 < len(row['last_updated']) <= 80,
+                and len(row['tags']) <= 128,
                 'invalid_inventory_record',
             )
-            prefix = cfg['instance'] + '/'
-            resource = {
-                'device': [f'{prefix}device-{device}'],
-                'site': [prefix + 'site-' + str(_object_id(row['site'].get('id')))],
-                'device_role': [prefix + 'role-' + str(_object_id(row['role'].get('id')))],
-                'member': [template['member']],
-                'tool': [template['tool']],
-            }
-            if 'description_change' in template:
-                resource['integration'] = ['restconf']
             tags = set()
             for tag in row['tags']:
                 require(isinstance(tag, dict), 'invalid_inventory_record')
-                tags.add(prefix + 'tag-' + str(_object_id(tag.get('id'))))
-            resource['tag'] = sorted(tags)
-            member_groups = sorted(
-                prefix + 'group-' + name for name, members in groups.items() if device in members
-            )
-            resource['device_group'] = member_groups
-            resources.append(resource)
-            versions.append(row['last_updated'])
+                tags.add(_object_id(tag.get('id')))
+            rows.append({'device': device, 'site': _object_id(row['site'].get('id')),
+                         'role': _object_id(row['role'].get('id')), 'tags': sorted(tags),
+                         'last_updated': row.get('last_updated')})
     finally:
         connection.close()
-    return resources, hashlib.sha256(encode([cfg['origin'], cfg['instance'], versions, resources])).hexdigest()
+    return {'rows': rows, 'groups': cfg['groups'], 'origin': cfg['origin'], 'instance': cfg['instance'],
+            'ca_roots_sha256': ca_roots_sha256(context)}
+
+
+def validate_inventory(raw, devices):
+    exact(raw, 'rows groups origin instance ca_roots_sha256')
+    _origin(raw['origin'])
+    identifier(raw['instance'])
+    digest_field(raw['ca_roots_sha256'])
+    _groups(raw['groups'])
+    require(isinstance(raw['rows'], list) and [r.get('device') if isinstance(r, dict) else None
+                                               for r in raw['rows']] == list(devices), 'invalid_inventory_record')
+    for row in raw['rows']:
+        exact(row, 'device site role tags last_updated')
+        _object_id(row['site'])
+        _object_id(row['role'])
+        require(isinstance(row['tags'], list) and len(row['tags']) <= 128
+                and row['tags'] == sorted(set(row['tags'])), 'invalid_inventory_record')
+        for tag in row['tags']:
+            _object_id(tag)
+        require(isinstance(row['last_updated'], str) and 0 < len(row['last_updated']) <= 80,
+                'invalid_inventory_record')
+    return raw
+
+
+def classify(raw, template):
+    """Inventory dimensions for the managed template, from a validated member or local read."""
+    prefix = raw['instance'] + '/'
+    resources, versions = [], []
+    for row in raw['rows']:
+        device = row['device']
+        resource = {
+            'device': [f'{prefix}device-{device}'],
+            'site': [f"{prefix}site-{row['site']}"],
+            'device_role': [f"{prefix}role-{row['role']}"],
+            'member': [template['member']],
+            'tool': [template['tool']],
+        }
+        if 'description_change' in template:
+            resource['integration'] = ['restconf']
+        resource['tag'] = sorted(f'{prefix}tag-{tag}' for tag in row['tags'])
+        resource['device_group'] = sorted(
+            prefix + 'group-' + name for name, members in raw['groups'].items() if device in members
+        )
+        resources.append(resource)
+        versions.append(row['last_updated'])
+    revision = hashlib.sha256(encode([raw['origin'], raw['instance'], versions, resources,
+                                      raw['ca_roots_sha256']])).hexdigest()
+    return resources, revision
+
+
+def resolve_devices(directory, template, purpose='classify'):
+    """Connect only to the installed origin. Device selection comes from the managed template."""
+    cfg = inventory_config(directory)
+    require(
+        (cfg['origin'], cfg['instance']) == (template['inventory_origin'], template['inventory_instance']),
+        'inventory_authority_changed',
+        409,
+    )
+    devices = list(template['devices'])
+    if 'member' in cfg:
+        resolver = _REMOTES.get(_directory_key(directory))
+        require(resolver is not None, 'inventory_unavailable', 503)
+        raw = resolver(cfg, devices, purpose, ACTOR.get())
+    else:
+        raw = read_netbox(cfg, devices)
+    validate_inventory(raw, devices)
+    require((raw['origin'], raw['instance']) == (cfg['origin'], cfg['instance']), 'inventory_authority_changed', 409)
+    return classify(raw, template)
 
 
 def resolve(document, name, nonce, subject, directory, now):
@@ -236,7 +348,8 @@ def resolve(document, name, nonce, subject, directory, now):
     template = (document or EMPTY)['plans'].get(name)
     require(template and now < template['expires_ms'], 'unknown_plan', 404)
     try:
-        resources, inventory_revision = resolve_devices(directory, template)
+        with acting(subject):
+            resources, inventory_revision = resolve_devices(directory, template)
     except (OSError, ValueError, TypeError, KeyError, http.client.HTTPException):
         raise ProtectedError('inventory_unavailable', 503) from None
     ref = operation_id(subject, name, nonce)

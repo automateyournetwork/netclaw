@@ -1,5 +1,6 @@
 """Named team publication pointers. Content lives exclusively in the approved team cohort."""
 
+import hashlib
 import hmac
 import re
 from pathlib import Path
@@ -28,6 +29,9 @@ INDEX = ROOT + 'directory'
 # entries expire (D-4), administrators can delete, and purged digests feed the HUD.
 SHARD = ROOT + 'directory/'
 PURGED = ROOT + 'purged'
+# Spec 209 FR-024: verify triggers member-side integration reads, so it is rate limited per principal.
+RATE = ROOT + 'rate/'
+VERIFY_ENTRY_MS, VERIFY_WINDOW_MS, VERIFY_LIMIT = 60_000, 600_000, 20
 SHARD_SIZE = 250
 ACTIVE_LIMIT = 10_000
 AUTHOR_PENDING = 16
@@ -195,6 +199,24 @@ def expires_at(row, days_ms):
     return None
 
 
+def rate_key(subject):
+    return RATE + hashlib.sha256(subject.encode()).hexdigest()[:2]
+
+
+def admit_verify(tx, subject, entry):
+    """At most 1 verify per principal per entry per 60 s and 20 per principal per 10 min."""
+    now, kept = tx.now, {}
+    for who, rec in (tx.get(rate_key(subject)) or {}).items():
+        times = [t for t in rec['times'] if now - t < VERIFY_WINDOW_MS]
+        if times:
+            kept[who] = {'times': times,
+                         'entries': {e: t for e, t in rec['entries'].items() if now - t < VERIFY_ENTRY_MS}}
+    rec = kept.get(subject, {'times': [], 'entries': {}})
+    require(entry not in rec['entries'] and len(rec['times']) < VERIFY_LIMIT, 'verify_rate_limited', 429)
+    kept[subject] = {'times': rec['times'] + [now], 'entries': dict(rec['entries'], **{entry: now})}
+    tx.put(rate_key(subject), kept)
+
+
 def found(ok):
     require(ok, 'knowledge_not_found', 404)
 
@@ -275,7 +297,8 @@ def record_event(tx, who, row, scope, event, method=None):
             'review_id': row['id'],
             'revision': row.get('consent_revision', 1),
             'digest': row['digest'],
-            'action': {'confirmed': 'prepare', 'exported': 'administer', 'deleted': 'administer'}.get(event, 'approve'),
+            'action': {'confirmed': 'prepare', 'exported': 'administer', 'deleted': 'administer', 'verified': 'read',
+                       'verification_stale': 'read', 'verification_unconfirmed': 'read'}.get(event, 'approve'),
             'resources': scope,
             'targets': [COLLECTION],
             'summary': TOOL,
@@ -339,8 +362,20 @@ class Request:
         from .team_knowledge_facts import classify_version
 
         if profile not in self.classifications:
-            self.classifications[profile] = classify_version(self.service, profile)
+            with self.acting():
+                self.classifications[profile] = classify_version(self.service, profile)
         return self.classifications[profile]
+
+    def acting(self):
+        """Spec 209 FR-023: delegated integration reads carry the requesting principal."""
+        from . import resource_catalog
+
+        return resource_catalog.acting(self.subject())
+
+    def subject(self):
+        if getattr(self, '_subject', None) is None:
+            self._subject = self.tx(lambda tx: tx.subject(self.hashed))
+        return self._subject
 
     def observations(self, profile, operation):
         if not profile:
@@ -355,7 +390,8 @@ class Request:
 
             self.tx(check)
 
-        result = resolve(self.service, profile, authorize, include_inventory=True)
+        with self.acting():
+            result = resolve(self.service, profile, authorize, include_inventory=True)
         authorize(result[0])
         return result
 
@@ -647,6 +683,9 @@ class Request:
 
     def detail(self):
         req, purpose = self.req, self.req['op']
+        if purpose == 'verify':
+            subject = self.subject()
+            self.tx(lambda tx: admit_verify(tx, subject, item(req['id'])), keys=[rate_key(subject)])
         saved, rows, revision = self.candidate(req['id'], purpose)
         key = item(saved['id'])
         seen = ROOT + 'inspections/' + saved['id']
@@ -664,14 +703,12 @@ class Request:
                     grant(tx, self.hashed, 'diagnose', observed)
                 stale = bool(fingerprint and fingerprint != row['baseline'])
                 verified = bool(observed and matches and fingerprint and not stale)
-                prior_stale = bool(row.get('stale'))
-                current_stale = stale or (prior_stale and not verified)
-                if current_stale != prior_stale or verified:
+                # BDR-28: staleness belongs to this verification (audited below), not to a flag on the
+                # shared row that one caller's view could flip for everyone. A legacy flag clears on success.
+                current_stale = stale or (bool(row.get('stale')) and not verified)
+                if verified:
                     # D-4: a successful verify keeps an approved entry from expiring.
-                    tx.put(key, dict(row, stale=current_stale, **({'verified_at': tx.now} if verified else {})))
-                if current_stale != prior_stale:
-                    catalog = self.directory(tx)
-                    tx.put(INDEX, dict(catalog, revision=catalog['revision'] + 1))
+                    tx.put(key, dict({k: v for k, v in row.items() if k != 'stale'}, verified_at=tx.now))
                 reason = (
                     'verified'
                     if verified
@@ -681,6 +718,9 @@ class Request:
                     if observed
                     else 'historical_only'
                 )
+                record_event(tx, decision['subject'], row, scope,
+                             'verified' if verified else 'verification_stale' if current_stale
+                             else 'verification_unconfirmed')
                 return {
                     'verified': verified,
                     'stale': current_stale,

@@ -267,6 +267,8 @@ class FederationService:
                                    'execution/named-submit':'named_submit', 'execution/named-result':'named_result', 'execution/named-ack':'named_ack',
                                    'execution/named-device-read':'named_device_read', 'execution/named-device-result':'named_device_result',
                                    'execution/named-change':'named_change_apply',
+                                   'execution/named-inventory-resolve':'named_inventory_resolve',
+                                   'execution/named-knowledge-fact':'named_knowledge_fact',
                                    'execution/named-change-result':'named_change_result'}.items():
                 self._in2n_member_handlers[method] = self._protected_handler(action)
             self._in2n_border_handlers['execution/named-device-claim'] = self._protected_handler('named_device_claim')

@@ -100,7 +100,7 @@ def available(ops, role):
     return enabled(ops, role) and recovery_available(ops, role)
 
 
-def resolve(ops, border, member, device, tool):
+def resolve(ops, border, member, device, tool, subject=None, revision=0):
     c.require(isinstance(device, str) and DEVICE.fullmatch(device) and tool in TOOLS, 'device_unavailable', 404)
     cfg = c.decode(private_file(ops.named_state_dir / 'named-device-reads.json', 48 * 1024))
     c.exact(cfg, 'schema targets')
@@ -126,12 +126,13 @@ def resolve(ops, border, member, device, tool):
         'member': member,
         'tool': tool,
     }
-    rows, revision = resource_catalog.resolve_devices(ops.named_state_dir, lookup)
+    with resource_catalog.acting(subject, revision):
+        rows, inventory_revision = resource_catalog.resolve_devices(ops.named_state_dir, lookup)
     unit = dict(rows[0], border=[border['installation_id']], integration=['netbox' if tool == SUMMARY else 'ssh'])
     validate_resources([unit], tool)
     if tool == SUMMARY:
         c.require(endpoint == c.sha256([SUMMARY, target['origin'], device]), 'device_endpoint_changed', 403)
-    return [unit], revision, endpoint
+    return [unit], inventory_revision, endpoint
 
 
 def decision(ops, hashed, packet):
@@ -179,7 +180,7 @@ async def start(ops, cookie, req):
         return await status(ops, cookie, req['client_nonce'])
     try:
         rows, revision, endpoint = await asyncio.to_thread(
-            resolve, ops, ops.identity, req['member_id'], req['device'], req['tool']
+            resolve, ops, ops.identity, req['member_id'], req['device'], req['tool'], subject
         )
         packet = {'subject': subject, 'resources': rows}
         allow = await asyncio.to_thread(decision, ops, session_hash(cookie), packet)
@@ -257,7 +258,8 @@ def check_status_scope(ops, cookie, packet):
     # Check the original scope and its current inventory classification before disclosure.
     try:
         live, _, _ = resolve(
-            ops, packet['border'], packet['member']['member_id'], packet['device'], packet['tool']
+            ops, packet['border'], packet['member']['member_id'], packet['device'], packet['tool'],
+            packet['subject'], packet['revision'],
         )
         decision(ops, session_hash(cookie), dict(packet, resources=live))
         decision(ops, session_hash(cookie), packet)
@@ -313,7 +315,8 @@ def claim(ops, channel, req):
     packet = c.verify(signed, ops._trust(ops.identity), ASSERTION)
     ops._channel(channel, packet['member'])
     c.require(c.sha256(signed) == req['assertion_sha256'], 'device_claim_mismatch', 403)
-    observed = resolve(ops, packet['border'], packet['member']['member_id'], packet['device'], packet['tool'])
+    observed = resolve(ops, packet['border'], packet['member']['member_id'], packet['device'], packet['tool'],
+                       packet['subject'], packet['revision'])
     c.require(
         observed == (packet['resources'], packet['inventory_revision'], packet['endpoint_digest']),
         'device_moved',
