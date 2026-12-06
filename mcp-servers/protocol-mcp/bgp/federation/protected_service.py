@@ -736,8 +736,8 @@ class ProtectedOperations:
             from .local_audit_delivery import forward_pending
             self.identity_forwarder = asyncio.create_task(forward_pending(self.owner))
         if isinstance(self.owner, OwnerAuthority) and self.retention_task is None:
-            from .retention import standalone_sweep
-            self.retention = self.retention or standalone_sweep(self.owner)
+            from .identity_retention import standalone_sweeper
+            self.retention = self.retention or standalone_sweeper(self.owner)
             self.retention_task = asyncio.create_task(self.retention.run())
 
     async def close(self):

@@ -179,3 +179,18 @@ Pre-existing failures outside these suites (identical on the base commit, not ca
   3. The HA policy read needs the directory key in the transaction, as `list_accounts` already does.
 - **Verified:** `test_retention_config_209.py` 29 passed; `retention-config.test.js` 18 passed; HUD 653 tests, 0 failures; ruff clean on new files, unchanged on touched files.
 - **Result:** pass. Group closed in 1 iteration.
+
+## TG3-US4b: Standalone drain and sweep (T028, T029)
+
+### Iteration 1 (2026-12-06)
+
+- **Tried:** drain every event to GAIT, a delivery-time column, an endpoint-keyed sink cursor, 24 h housekeeping, and a watermark-gated audit sweep that keeps the highest sequence.
+- **Found:**
+  1. `emit_protected` refused non-named standalone rows (it required `named_audit`). It now requires the named audit exactly for named events.
+  2. A "delivered" flag alone cannot be compared with a time-based export watermark. Added `delivered_ms`, with a safe migration stamp.
+  3. Keying the cursor by the whole config re-sent the full history on every certificate rotation. It is now keyed by endpoint, with the legacy cursor adopted.
+  4. `sqlite3.Row` membership tests values, not keys. The lint suggestion to drop `.keys()` would have been a bug; it is kept, with a `noqa`.
+  5. Process slip: the new tests at first overwrote the existing T011 file. Restored from git and appended as part 2.
+  6. The full run caught `sink_key` failing on an endpoint-less stub config (`test_border_login_202`). It now returns a stable key; the sender still validates the full config.
+- **Verified:** `test_identity_retention_209.py` 23 passed; full federation suite 3500 passed / 14 skipped, plus the one corrected test (38 passed in the affected files).
+- **Result:** pass. Group closed in 1 iteration.

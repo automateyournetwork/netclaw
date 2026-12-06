@@ -186,7 +186,10 @@ def emit_protected(event, *, record, gait_dir=None):
         row = record['identity_event']
         require(principal['subject'] == row['actor'] and type(row['seq']) is int and row['seq'] > 0)
         uuid_field(record['operation_id'].rsplit('.',1)[0])
-        require(record['operation_id'].endswith('.' + str(row['seq'])) and 'named_audit' in record)
+        # Spec 209 OPT-13: every standalone identity event is delivered; only named
+        # decision events carry (and must carry) their named-audit chain entry.
+        named = row['event'].startswith('named_') and row['event'] != 'named_person_attested'
+        require(record['operation_id'].endswith('.' + str(row['seq'])) and ('named_audit' in record) == named)
     elif event == 'protected_identity' and principal.get('issuer') == 'identity-audit':
         # A refused login or a named custodian can be recorded without creating
         # an executable human principal. Bind the projection to its quorum row.

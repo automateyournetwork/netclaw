@@ -1,0 +1,188 @@
+"""Standalone identity database retention (spec 209 T028, A-01 growth, BDR-12, OPT-13).
+
+Housekeeping (every pass, independent of the retention policy) removes rows whose
+only purpose has ended more than 24 hours ago: revoked, expired or idle sessions
+and their per-session side tables, used or expired tickets and recovery grants,
+expired restore markers and expired back-channel logout replay entries.
+
+The audit sweep removes ``identity_event`` rows only when every one of these holds
+(research-retention.md §2):
+
+* delivered to the GAIT trail, and delivered at or before the verified export
+  watermark (so a sealed, exported, verified segment holds it);
+* older than ``days.audit``;
+* at or below the configured notification sink's cursor;
+* not the highest sequence. ``identity_event.seq`` has no AUTOINCREMENT, so
+  keeping the newest row is what stops SQLite reusing a number and an external
+  ``<installation>.<seq>`` event id colliding at a receiver.
+
+Without a verified watermark nothing is removed from the audit table.
+"""
+from __future__ import annotations
+
+import json
+import os
+import stat
+from pathlib import Path
+
+DAY_MS = 86_400_000
+GRACE_MS = DAY_MS
+IDLE_MS = 30 * 60 * 1000
+WATERMARK_FILE = 'audit-export-state.json'
+VACUUM_PAGES = 2048
+_OPTIONAL_SESSION_TABLES = ('local_session', 'identity_sso_session', 'identity_sso_provider',
+                            'resource_entitlement', 'recovery_session')
+
+
+def _tables(db):
+    return {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+
+
+def _columns(db, table):
+    return {row[1] for row in db.execute(f'PRAGMA table_info({table})')}
+
+
+def ensure_schema(db, now_ms):
+    """Add ``identity_event.delivered_ms``. Rows delivered before it existed are stamped
+    with the migration time: later than their real delivery, so never pruned early."""
+    if 'delivered_ms' not in _columns(db, 'identity_event'):
+        db.execute('ALTER TABLE identity_event ADD COLUMN delivered_ms INTEGER')
+        db.execute('UPDATE identity_event SET delivered_ms=? WHERE delivered=1 AND delivered_ms IS NULL', (now_ms,))
+    db.execute('CREATE INDEX IF NOT EXISTS identity_event_pending ON identity_event(delivered, seq)')
+
+
+def read_watermark(state_dir):
+    """The verified export watermark (milliseconds), or None.
+
+    Written by the GAIT exporter (T034) as ``{"schemaVersion":1,"exported_through_ms":N,"verified":true}``
+    after a bundle's sha256 has been checked. Anything else means "no verified export".
+    """
+    path = Path(state_dir) / WATERMARK_FILE
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    except OSError:
+        return None
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077 or info.st_size > 4096:
+            return None
+        data = os.read(fd, 4097)
+    finally:
+        os.close(fd)
+    try:
+        value = json.loads(data)
+    except ValueError:
+        return None
+    if (not isinstance(value, dict) or value.get('schemaVersion') != 1 or value.get('verified') is not True
+            or type(value.get('exported_through_ms')) is not int or value['exported_through_ms'] <= 0):
+        return None
+    return value['exported_through_ms']
+
+
+def _transaction(db, work):
+    db.execute('BEGIN IMMEDIATE')
+    try:
+        result = work()
+        db.execute('COMMIT')
+        return result
+    except BaseException:
+        db.execute('ROLLBACK')
+        raise
+
+
+def housekeeping(authority, now_ms, limit):
+    """Remove ended session, ticket and grant rows more than 24 h past their end."""
+    before = now_ms - GRACE_MS
+    with authority.locked() as db:
+        tables = _tables(db)
+
+        def work():
+            removed = 0
+            hashes = [row[0] for row in db.execute(
+                'SELECT session_hash FROM owner_session WHERE coalesce(revoked_ms, min(expires_ms, last_seen_ms + ?)) < ? '
+                'LIMIT ?', (IDLE_MS, before, limit))]
+            for chunk in range(0, len(hashes), 500):
+                part = hashes[chunk:chunk + 500]
+                marks = ','.join('?' * len(part))
+                for table in _OPTIONAL_SESSION_TABLES:
+                    if table in tables:
+                        db.execute(f'DELETE FROM {table} WHERE session_hash IN ({marks})', part)
+                removed += db.execute(f'DELETE FROM owner_session WHERE session_hash IN ({marks})', part).rowcount
+            if 'named_approval' in tables:
+                removed += db.execute('DELETE FROM named_approval WHERE rowid IN (SELECT a.rowid FROM named_approval a '
+                                      'LEFT JOIN owner_session s ON s.session_hash=a.session_hash '
+                                      'WHERE s.session_hash IS NULL LIMIT ?)', (limit,)).rowcount
+            removed += db.execute('DELETE FROM owner_ticket WHERE rowid IN (SELECT rowid FROM owner_ticket '
+                                  'WHERE coalesce(consumed_ms, expires_ms) < ? AND expires_ms < ? LIMIT ?)',
+                                  (before, before + GRACE_MS, limit)).rowcount
+            if 'recovery_grant' in tables:
+                removed += db.execute('DELETE FROM recovery_grant WHERE rowid IN (SELECT rowid FROM recovery_grant '
+                                      'WHERE expires_ms < ? OR (used=1 AND created_ms < ?) LIMIT ?)',
+                                      (before, before, limit)).rowcount
+            if 'restored_login' in tables:
+                removed += db.execute('DELETE FROM restored_login WHERE rowid IN (SELECT rowid FROM restored_login '
+                                      'WHERE expires_ms < ? LIMIT ?)', (now_ms, limit)).rowcount
+            if 'identity_sso_logout' in tables:
+                removed += db.execute('DELETE FROM identity_sso_logout WHERE rowid IN (SELECT rowid FROM identity_sso_logout '
+                                      'WHERE expires_ms < ? LIMIT ?)', (before, limit)).rowcount
+            return removed
+        removed = _transaction(db, work)
+        if removed:
+            db.execute(f'PRAGMA incremental_vacuum({VACUUM_PAGES})')
+        return removed
+
+
+def sink_floor(db, current_sink):
+    """The highest sequence every configured notification sink has confirmed.
+    No configured sink means GAIT is the only consumer (no extra floor)."""
+    if current_sink is None:
+        return None
+    row = db.execute('SELECT seq FROM identity_forward_cursor WHERE sink=?', (current_sink,)).fetchone()
+    return row[0] if row else 0
+
+
+def sweep_audit(authority, cutoff_ms, limit, *, watermark_ms, current_sink=None, now_ms):
+    """Remove at most ``limit`` expired, delivered, exported identity events."""
+    if watermark_ms is None:
+        return 0
+    with authority.locked() as db:
+        ensure_schema(db, now_ms)
+
+        def work():
+            top = db.execute('SELECT max(seq) FROM identity_event').fetchone()[0]
+            if top is None:
+                return 0
+            floor = sink_floor(db, current_sink)
+            ceiling = top - 1 if floor is None else min(top - 1, floor)
+            return db.execute(
+                'DELETE FROM identity_event WHERE seq IN (SELECT seq FROM identity_event WHERE delivered=1 '
+                'AND delivered_ms IS NOT NULL AND delivered_ms <= ? AND at_ms < ? AND seq <= ? ORDER BY seq LIMIT ?)',
+                (watermark_ms, cutoff_ms, ceiling, limit)).rowcount
+        removed = _transaction(db, work)
+        if removed:
+            db.execute(f'PRAGMA incremental_vacuum({VACUUM_PAGES})')
+        return removed
+
+
+def standalone_sweeper(owner, *, deliver=None, clock_ms=None):
+    """The standalone Border's retention sweeper (registered in ProtectedOperations.start).
+
+    Housekeeping runs first: drain every pending event to GAIT (OPT-13), then remove
+    ended sessions. The audit store sweep then prunes against the watermark and the
+    notification sink's cursor.
+    """
+    from . import local_audit_delivery as lad
+    from .retention import standalone_sweep
+    now = clock_ms or owner.now
+    state = Path(owner.directory)
+
+    def drain(_now_ms, _limit):
+        return lad.drain_all(owner, **({'deliver': deliver} if deliver else {}))
+
+    def audit(cutoff, _policy, limit):
+        return sweep_audit(owner, cutoff, limit, watermark_ms=read_watermark(state),
+                           current_sink=lad.current_sink(owner), now_ms=now())
+    sweeper = standalone_sweep(owner, {'audit': audit}, clock_ms=now)
+    sweeper.housekeeping.update({'audit_drain': drain, 'identity': lambda now_ms, limit: housekeeping(owner, now_ms, limit)})
+    sweeper.watermark = lambda: read_watermark(state)
+    return sweeper

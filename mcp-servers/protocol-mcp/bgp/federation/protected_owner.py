@@ -145,12 +145,17 @@ class OwnerAuthority:
                 info = os.fstat(fd)
                 require(stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid() and not info.st_mode & 0o077, 'unsafe_owner_lock', 503)
                 fcntl.flock(fd, fcntl.LOCK_EX)
+                created = False
                 if not self.db_path.exists() and initialize:
                     database_fd = os.open(self.db_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
                     os.close(database_fd)
+                    created = True
                 conn = private_database(self.db_path)
                 conn.row_factory = sqlite3.Row
                 conn.execute('PRAGMA synchronous=FULL')
+                # Spec 209 T028: new databases reclaim pruned pages incrementally. Existing
+                # ones need a one-time VACUUM in a maintenance window to switch modes.
+                if created: conn.execute('PRAGMA auto_vacuum=INCREMENTAL')
                 if initialize: conn.executescript(SCHEMA)
                 try:
                     yield conn

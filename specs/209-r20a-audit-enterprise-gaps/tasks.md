@@ -214,14 +214,27 @@
 - [x] T027 [US4] `tests/n2n/test_retention_config_209.py` and `H/retention-config.test.js`.
 
   *As built:* 29 Python tests (parsing, bounds, unsafe file and directory, writer and script, scheduler, standalone status, the admin-only RPC over the real bridge, the HA admin check) and 18 HUD tests (the same parsing cases, alias rules, timer).
-- [ ] T028 [US4] Standalone drain and sweep:
+- [x] T028 [US4] Standalone drain and sweep:
   - `local_audit_delivery.drain_all`, so every event is delivered (OPT-13);
   - the cursor is keyed by endpoint hash, and stale cursors are pruned;
   - per-table sweep, keeping the highest sequence;
   - incremental vacuum.
   
   Closes A-01 growth and BDR-12.
-- [ ] T029 [US4] `test_identity_retention_209.py`, part 2: per-table pruning, no sequence reuse, undelivered or unexported rows survive.
+
+  *As built:*
+  - **Delivery** (`local_audit_delivery.drain_all`): every pending event reaches GAIT, 100 per batch and at most 50 batches per pass, as `standalone-identity-audit`. `gait.emit_protected` now requires `named_audit` exactly for named decision events.
+  - **Delivery time:** `identity_event.delivered_ms` is a new column. Rows delivered before it existed are stamped with the migration time, which is later than their real delivery, so they are never pruned early.
+  - **Notification sink:** its cursor is keyed by `sha256({endpoint})`. A pre-209 whole-config cursor is adopted, stale cursors are deleted, and `current_sink` treats an unreadable sink file as "nothing confirmed".
+  - **`identity_retention.py`:**
+    - Housekeeping removes ended sessions and their side tables, orphan `named_approval` rows, tickets, recovery grants, restore markers and logout replay entries, each 24 h after it ends.
+    - `sweep_audit` requires a verified watermark (`audit-export-state.json`, written by T034), `days.audit`, the sink floor, and `seq < max(seq)`. Until T034 lands, no audit row is pruned.
+  - **Disk space:** `PRAGMA incremental_vacuum(2048)` runs after removals. New databases are created with `auto_vacuum=INCREMENTAL`; existing ones need a one-time VACUUM (runbook in T071).
+  - **Wiring:** `ProtectedOperations.start()` uses `standalone_sweeper`, whose housekeeping steps are `audit_drain` then `identity`, followed by the audit store.
+  - **Moved to T034:** `named_review_data` terminal-item and page pruning, which depends on the audit floor (§5).
+- [x] T029 [US4] `test_identity_retention_209.py`, part 2: per-table pruning, no sequence reuse, undelivered or unexported rows survive.
+
+  *As built:* 11 tests appended to the T011 file (23 in total).
 - [ ] T030 [US4] HA:
   - coarse session touch;
   - `group_sweep` compaction for reviews, receipts, audit, knowledge and SSO links;

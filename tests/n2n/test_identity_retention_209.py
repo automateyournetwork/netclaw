@@ -1,20 +1,29 @@
-"""Spec 209 T011 / A-01, OPT-10, BDR-18: the standalone identity database.
+"""Spec 209 T011, T028, T029 / A-01, OPT-10, OPT-13, BDR-12, BDR-18: the standalone identity database.
+
+Part 2 (the second half, T028/T029): every event is drained to GAIT; ended sessions and used
+tickets go after 24 h; audit rows go only when delivered, exported at or below the verified
+watermark, past `days.audit`, confirmed by the notification sink, and never the highest
+sequence, so no number is reused.
 
 Part 1 (this file's first half): the database is opened without reading its
 content and with no size cap; unsafe files are refused; refused logins are
 coalesced; scrypt never runs under the identity lock or before authorization;
 and a session check writes at most once a minute.
 """
+import json
 import logging
 import os
+import secrets
 import sqlite3
 import uuid
 from contextlib import contextmanager
 
 import pytest
-from bgp.federation import local_accounts, protected_owner
-from bgp.federation.protected_contract import ProtectedError
-from bgp.federation.protected_owner import OwnerAuthority, private_database
+from bgp.federation import identity_retention as ir
+from bgp.federation import local_accounts, protected_owner, retention
+from bgp.federation import local_audit_delivery as lad
+from bgp.federation.protected_contract import ProtectedError, sha256
+from bgp.federation.protected_owner import OwnerAuthority, private_database, write_private
 
 PASS = 'retention fixture password'
 OTHER = 'second retention fixture password'
@@ -221,3 +230,248 @@ def test_session_checks_write_at_most_once_a_minute(owner):
     owner.clock.ms = start + 60_000
     owner.session(login['cookie'])
     assert seen() == start + 60_000
+
+
+# ==== Part 2: retention (T028/T029) =============================================================
+
+NOW2 = 1_900_000_000_000
+DAY = 86_400_000
+
+
+@pytest.fixture
+def idb(tmp_path):
+    state = tmp_path / 'home' / 'netclaw-federation'
+    clock = [NOW2]
+    authority = OwnerAuthority(state, str(uuid.uuid4()), clock_ms=lambda: clock[0])
+    secret = secrets.token_urlsafe()
+    authority.local.bootstrap('first', 'Owner', secret)
+    authority.clock = clock
+    return authority
+
+
+def events(authority, rows):
+    with authority.locked() as db:
+        ir.ensure_schema(db, NOW2)
+        for at, delivered, delivered_ms in rows:
+            db.execute('INSERT INTO identity_event(at_ms,event,actor,target,detail,delivered,delivered_ms) '
+                       'VALUES(?,?,?,?,?,?,?)', (at, 'login', 'subject', '', '', delivered, delivered_ms))
+
+
+def seqs(authority):
+    with authority.locked() as db:
+        return [r[0] for r in db.execute('SELECT seq FROM identity_event ORDER BY seq')]
+
+
+def watermark(authority, through, verified=True):
+    write_private(authority.directory / ir.WATERMARK_FILE,
+                  json.dumps({'schemaVersion': 1, 'exported_through_ms': through, 'verified': verified}).encode())
+
+
+# ---- audit sweep ------------------------------------------------------------------------------
+
+def test_without_a_verified_watermark_no_audit_row_is_removed(idb):
+    events(idb, [(NOW2 - 200 * DAY, 1, NOW2 - 199 * DAY)] * 3)
+    before = seqs(idb)
+    assert ir.read_watermark(idb.directory) is None
+    assert ir.sweep_audit(idb, NOW2 - 90 * DAY, 100, watermark_ms=None, now_ms=NOW2) == 0
+    watermark(idb, NOW2, verified=False)
+    assert ir.read_watermark(idb.directory) is None
+    (idb.directory / ir.WATERMARK_FILE).chmod(0o644)
+    assert ir.read_watermark(idb.directory) is None
+    assert seqs(idb) == before
+
+
+def test_only_delivered_exported_expired_rows_below_the_top_are_removed(idb):
+    base = seqs(idb)
+    old, recent = NOW2 - 200 * DAY, NOW2 - 10 * DAY
+    events(idb, [
+        (old, 1, old + 1),          # removed
+        (old, 0, None),             # undelivered: kept
+        (old, 1, NOW2 - 1),          # delivered after the watermark: kept
+        (recent, 1, recent + 1),    # within retention: kept
+        (old, 1, old + 1),          # removed
+        (old, 1, old + 1),          # the highest sequence: kept
+    ])
+    seq = seqs(idb)[len(base):]
+    watermark(idb, NOW2 - 5 * DAY)
+    removed = ir.sweep_audit(idb, NOW2 - 90 * DAY, 100, watermark_ms=ir.read_watermark(idb.directory), now_ms=NOW2)
+    left = seqs(idb)
+    assert seq[0] not in left and seq[4] not in left
+    assert {seq[1], seq[2], seq[3], seq[5]} <= set(left)
+    assert removed >= 2
+    # The newest row survives, so the next event never reuses a removed number.
+    events(idb, [(NOW2, 0, None)])
+    assert seqs(idb)[-1] == seq[5] + 1
+
+
+def test_the_notification_sink_cursor_is_a_floor(idb):
+    old = NOW2 - 200 * DAY
+    base = len(seqs(idb))
+    events(idb, [(old, 1, old + 1)] * 5)
+    seq = seqs(idb)[base:]
+    sink = 'f' * 64
+    with idb.locked() as db:
+        db.execute('INSERT INTO identity_forward_cursor VALUES(?,?)', (sink, seq[1]))
+    ir.sweep_audit(idb, NOW2 - 90 * DAY, 100, watermark_ms=NOW2, current_sink=sink, now_ms=NOW2)
+    left = seqs(idb)
+    assert seq[1] not in left and seq[2] in left
+    ir.sweep_audit(idb, NOW2 - 90 * DAY, 100, watermark_ms=NOW2, current_sink='e' * 64, now_ms=NOW2)
+    assert seqs(idb) == left   # a configured sink with no cursor confirms nothing
+
+
+def test_batches_are_bounded(idb):
+    old = NOW2 - 200 * DAY
+    events(idb, [(old, 1, old + 1)] * 12)
+    assert ir.sweep_audit(idb, NOW2 - 90 * DAY, 5, watermark_ms=NOW2, now_ms=NOW2) == 5
+
+
+def test_the_migration_stamps_already_delivered_rows_with_the_migration_time(idb):
+    with idb.locked() as db:
+        if 'delivered_ms' in ir._columns(db, 'identity_event'):
+            pytest.skip('fixture already migrated')
+    with idb.locked() as db:
+        db.execute("INSERT INTO identity_event(at_ms,event,actor,target,detail,delivered) VALUES(1,'login','s','','',1)")
+        db.execute("INSERT INTO identity_event(at_ms,event,actor,target,detail,delivered) VALUES(1,'login','s','','',0)")
+        ir.ensure_schema(db, NOW2)
+        rows = db.execute('SELECT delivered, delivered_ms FROM identity_event ORDER BY seq DESC LIMIT 2').fetchall()
+    assert [tuple(r) for r in rows] == [(0, None), (1, NOW2)]
+
+
+# ---- housekeeping -----------------------------------------------------------------------------
+
+def test_ended_sessions_tickets_and_grants_go_after_24_hours(idb):
+    h = lambda n: f'{n:064x}'
+    with idb.locked() as db:
+        db.execute('CREATE TABLE IF NOT EXISTS recovery_session(session_hash TEXT PRIMARY KEY)')
+        rows = {
+            'revoked_old': (NOW2 - 3 * DAY, NOW2 + DAY, NOW2 - 3 * DAY, NOW2 - 2 * DAY),
+            'revoked_recent': (NOW2 - 3 * DAY, NOW2 + DAY, NOW2 - 3 * DAY, NOW2 - 3600_000),
+            'expired_old': (NOW2 - 4 * DAY, NOW2 - 2 * DAY, NOW2 - 2 * DAY, None),
+            'idle_old': (NOW2 - 4 * DAY, NOW2 + DAY, NOW2 - 3 * DAY, None),
+            'active': (NOW2 - 3600_000, NOW2 + 3600_000, NOW2 - 60_000, None),
+        }
+        for i, (name, (created, expires, seen, revoked)) in enumerate(rows.items()):
+            db.execute('INSERT INTO owner_session VALUES(?,?,?,?,?,?,?)', (h(i), 1, 'c', created, expires, seen, revoked))
+            db.execute('INSERT INTO local_session VALUES(?,?)', (h(i), 'subject'))
+            db.execute('INSERT INTO recovery_session VALUES(?)', (h(i),))
+            db.execute('INSERT INTO named_approval VALUES(?,?)', (h(100 + i), h(i)))
+        db.execute('INSERT INTO named_approval VALUES(?,?)', (h(200), h(999)))
+        db.execute('INSERT INTO owner_ticket VALUES(?,?,?,?)', (h(300), 1, NOW2 - 2 * DAY, NOW2 - 2 * DAY))
+        db.execute('INSERT INTO owner_ticket VALUES(?,?,?,?)', (h(301), 1, NOW2 + 60_000, None))
+        db.execute('INSERT INTO recovery_grant(grant_hash,custodian,reason,created_ms,expires_ms,used) VALUES(?,?,?,?,?,?)',
+                   (h(400), 'c', 'r', NOW2 - 3 * DAY, NOW2 - 2 * DAY, 0))
+        db.execute('INSERT INTO recovery_grant(grant_hash,custodian,reason,created_ms,expires_ms,used) VALUES(?,?,?,?,?,?)',
+                   (h(401), 'c', 'r', NOW2 - 3600_000, NOW2 + 3600_000, 0))
+        db.execute('INSERT INTO restored_login VALUES(?,?)', ('gone', NOW2 - 1))
+        db.execute('INSERT INTO restored_login VALUES(?,?)', ('kept', NOW2 + 1))
+    removed = ir.housekeeping(idb, NOW2, 1000)
+    with idb.locked() as db:
+        sessions = {r[0] for r in db.execute('SELECT session_hash FROM owner_session')}
+        assert sessions >= {h(1), h(4)}
+        assert not sessions & {h(0), h(2), h(3)}
+        assert {r[0] for r in db.execute('SELECT session_hash FROM local_session')} == sessions
+        assert {r[0] for r in db.execute('SELECT session_hash FROM recovery_session')} == sessions
+        assert {r[0] for r in db.execute('SELECT session_hash FROM named_approval')} <= sessions
+        assert [r[0] for r in db.execute('SELECT ticket_hash FROM owner_ticket')] == [h(301)]
+        assert [r[0] for r in db.execute('SELECT grant_hash FROM recovery_grant')] == [h(401)]
+        assert [r[0] for r in db.execute('SELECT subject FROM restored_login')] == ['kept']
+    assert removed >= 3 + 4 + 1 + 1 + 1
+    assert ir.housekeeping(idb, NOW2, 1000) == 0
+
+
+# ---- drain_all and the sink cursor -------------------------------------------------------------
+
+def test_drain_all_delivers_every_event_and_stamps_the_delivery_time(idb):
+    delivered = []
+
+    def deliver(event, *, record, gait_dir):
+        delivered.append(record['identity_event']['seq'])
+        assert record['principal'] == {'issuer': 'standalone-identity-audit', 'subject': record['identity_event']['actor']}
+        assert 'named_audit' not in record
+        return 'a' * 40
+    events(idb, [(NOW2, 0, None)] * 130)
+    total = lad.drain_all(idb, deliver=deliver)
+    with idb.locked() as db:
+        pending = db.execute('SELECT count(*) FROM identity_event WHERE delivered=0').fetchone()[0]
+        stamped = {r[0] for r in db.execute('SELECT delivered_ms FROM identity_event WHERE delivered=1')}
+    assert pending == 0 and total >= 130 and len(delivered) == total
+    assert stamped == {NOW2}
+
+
+def test_drain_all_stops_at_the_first_failed_delivery(idb):
+    events(idb, [(NOW2, 0, None)] * 3)
+    with idb.locked() as db:
+        db.execute('UPDATE identity_event SET delivered=1, delivered_ms=?', (NOW2,))
+        db.execute("UPDATE identity_event SET delivered=0, delivered_ms=NULL WHERE seq=(SELECT max(seq) FROM identity_event)")
+    with pytest.raises(ProtectedError):
+        lad.drain_all(idb, deliver=lambda *a, **k: None)
+    with idb.locked() as db:
+        assert db.execute('SELECT count(*) FROM identity_event WHERE delivered=0').fetchone()[0] == 1
+
+
+def sink_config(idb, tmp_path, endpoint='https://siem.example.test/events', name='a'):
+    files = {}
+    for field in ('ca_file', 'certificate_file', 'key_file'):
+        path = tmp_path / f'{name}-{field}.pem'
+        path.write_text('x'); path.chmod(0o600)
+        files[field] = str(path)
+    config = {'schemaVersion': 1, 'installation_id': idb.installation_id, 'endpoint': endpoint, **files}
+    write_private(idb.directory / 'identity-notifications.json', json.dumps(config).encode())
+    return config
+
+
+def test_the_forward_cursor_is_keyed_by_endpoint_and_stale_cursors_are_pruned(idb, tmp_path):
+    events(idb, [(NOW2, 1, NOW2)] * 3)
+    sent = []
+    config = sink_config(idb, tmp_path)
+    assert lad.forward_batch(idb, send=lambda c, e: sent.append(e['event_id']) or True) >= 3
+    key = lad.sink_key(config)
+    assert key == sha256({'endpoint': config['endpoint']})
+    with idb.locked() as db:
+        assert [r[0] for r in db.execute('SELECT sink FROM identity_forward_cursor')] == [key]
+    # Rotating the client certificate keeps the cursor: nothing is re-sent.
+    sink_config(idb, tmp_path, name='b')
+    before = len(sent)
+    assert lad.forward_batch(idb, send=lambda c, e: sent.append(e['event_id']) or True) == 0
+    assert len(sent) == before
+    # A new endpoint starts its own cursor and the old one is pruned.
+    sink_config(idb, tmp_path, endpoint='https://other.example.test/events')
+    lad.forward_batch(idb, send=lambda c, e: True)
+    with idb.locked() as db:
+        assert [r[0] for r in db.execute('SELECT sink FROM identity_forward_cursor')] == [
+            sha256({'endpoint': 'https://other.example.test/events'})]
+
+
+def test_a_legacy_whole_config_cursor_is_adopted(idb, tmp_path):
+    events(idb, [(NOW2, 1, NOW2)] * 2)
+    config = sink_config(idb, tmp_path)
+    top = seqs(idb)[-1]
+    with idb.locked() as db:
+        db.execute('INSERT INTO identity_forward_cursor VALUES(?,?)', (sha256(config), top))
+    assert lad.forward_batch(idb, send=lambda c, e: pytest.fail('re-sent')) == 0
+    with idb.locked() as db:
+        assert [tuple(r) for r in db.execute('SELECT sink, seq FROM identity_forward_cursor')] == [(lad.sink_key(config), top)]
+
+
+# ---- wiring -----------------------------------------------------------------------------------
+
+def test_the_standalone_sweeper_drains_then_prunes_and_reports(idb):
+    old = NOW2 - 200 * DAY
+    events(idb, [(old, 0, None)] * 4)
+    idb.clock[0] = NOW2
+    sweeper = ir.standalone_sweeper(idb, deliver=lambda *a, **k: 'a' * 40, clock_ms=lambda: NOW2)
+    # Delivered now, so after the watermark: nothing is removed yet.
+    first = sweeper.run_once()
+    assert first['removed']['audit'] == 0
+    with idb.locked() as db:
+        assert db.execute('SELECT count(*) FROM identity_event WHERE delivered=0').fetchone()[0] == 0
+    watermark(idb, NOW2 + 1)
+    second = sweeper.run_once()
+    assert second['removed']['audit'] >= 3
+    report = sweeper.report()
+    assert report['watermark'] == NOW2 + 1 and 'identity' in report['stores'] and 'audit' in report['stores']
+    retention.write(idb.directory, {'schemaVersion': 1, 'days': {s: 90 for s in retention.STORES},
+                                      'audit': {'export': 'none'}})
+    events(idb, [(old, 0, None)] * 3)
+    third = sweeper.run_once()
+    assert 'audit' not in third['removed'] and sweeper.report()['stores']['audit']['alarm'] == 'audit_export_disabled'
