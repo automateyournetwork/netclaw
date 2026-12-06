@@ -238,6 +238,13 @@ class LocalAccounts(NamedReviewMethods):
             self.event(db, 'sso_provider_logout', 'provider', detail=event['scope'])
             return {'revoked': True}
 
+    def sso_denied(self, issuer, client_id):
+        detail = sso.refusal_detail(issuer, client_id)
+        with self.authority.locked() as db, transaction(db):
+            require(self.enabled(db), 'named_authority_required', 403)
+            self.event(db, 'sso_admission_refused', 'provider', detail=detail)
+            return {'recorded': True}
+
     def sso_link(self, cookie, name, issuer, subject, action):
         name = login_name(name)
         binding = sso.link_digest(issuer, subject)

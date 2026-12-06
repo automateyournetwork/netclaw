@@ -1,6 +1,6 @@
 # R17 tasks and dependencies
 
-All 16 engineering tasks have local qualification receipts. A checked task has engineering evidence in [verification](verification.md). The owner delegated the policy-engine selection. Release defaults and human acceptance remain separate from this ledger. The local fixtures and supported operations are identified for each milestone.
+All 16 engineering tasks have local qualification receipts. A checked task has engineering evidence in [verification](verification.md). The owner delegated the policy-engine selection. The owner accepted R17a and R17b on December 6. Release defaults remain separate from this ledger. The local fixtures and supported operations are identified for each milestone.
 
 ## Kickoff and common foundation
 

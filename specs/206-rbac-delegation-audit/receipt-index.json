@@ -313,6 +313,11 @@
       "observation": "HA staged signature recovery with execution switched off",
       "file": "spec206-ha-off-staged-bom1snzy/receipt.json",
       "sha256": "7d74eb4384010ddde7adec91bfe0ba27b40677e64e0fb53f90021e830cbba080"
+    },
+    {
+      "observation": "Entra linked login with group-claim and Graph-overage resource permissions",
+      "file": "spec206-entra-6ZBefNSe/browser-receipt.json",
+      "sha256": "25032fc50b8aa884b3271da8a232abde835f234ae6eaae0c92e7bea38b3a1758"
     }
   ]
 }
