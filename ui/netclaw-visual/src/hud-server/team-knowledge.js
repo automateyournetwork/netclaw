@@ -452,7 +452,7 @@ export function createTeamKnowledge(store, embed, { now = Date.now } = {}) {
         if (!hit) return null;
         const check = await verify(hit.id, hit.digest);
         const citation = `Team finding “${hit.title}” (${hit.id}), authored by ${hit.author}, reviewed by ${hit.reviewer}. ${hit.reason}. ${check.evidenceKind ?? 'Environment'} check for ${hit.devices.join(', ') || 'this reference'} at ${new Date(check.checkedAt).toISOString()}: ${check.reason}.`;
-        return { check, citation, id: hit.id, digest: hit.digest };
+        return { check, citation, id: hit.id, digest: hit.digest, ...(typeof hit.author === 'string' ? { author: hit.author } : {}) };
       },
     };
   }

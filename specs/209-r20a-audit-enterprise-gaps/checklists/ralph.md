@@ -272,3 +272,15 @@ Pre-existing failures outside these suites (identical on the base commit, not ca
   3. The fork kept automatic memory capture permissive: screened text is skipped rather than refused, so a chat message is never blocked. Corrections and team-knowledge text are refused.
 - **Verified:** `test_recovery_screening_209.py` 41 passed; full federation suite 3587 passed / 14 skipped; HUD 677 tests, 676 pass, 1 existing skip, 0 failures.
 - **Result:** pass after in-iteration corrections. Group closed in 1 iteration.
+
+## TG4-US1c: untrusted references (T053)
+
+### Iteration 1 (2026-12-06)
+
+- **Tried:** replaced the two `role:'user'` context injections in `private-workspace.js` (recalled notes and the reviewed team finding) with bounded `references[]`. Validated them in `workspace-runtime.js` and `worker.py`, rendered them as escaped JSON elements in an untrusted section in `native.py` for both harnesses, and added one workspace audit row per reference.
+- **Found:**
+  1. Defaulting `references` to `[]` in the worker changed the claim digest, so retrying an original nonce claimed before the upgrade would have returned 409. An empty list is now left out of the digest and left off the wire.
+  2. The old 64 KiB budget counted the context turn inside history. Adding a separate 64 KiB of references could have pushed the 128 KiB runtime body over its limit, so references and history now share one 64 KiB budget.
+  3. The audit `resource` column must be a UUID. Memory and team-knowledge ids both are, so the reference id goes in `resource` and its kind goes in `outcome`.
+- **Verified:** HUD 678 tests, 677 pass, 1 existing skip, 0 failures (before: 677 tests, 676 pass, 1 skip). `test_workspace_runtime_209.py` and `_203.py`: 15 passed. No new ruff findings; `worker.py` keeps its 3 existing ones. `tests/n2n` does not import the changed code.
+- **Result:** pass. Group closed in 1 iteration.

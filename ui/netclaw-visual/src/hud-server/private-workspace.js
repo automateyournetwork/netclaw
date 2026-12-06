@@ -403,6 +403,21 @@ export function createPrivateWorkspace(store, runtime, { limits = LIMITS, now = 
     }
     return files;
   }
+  function reference(kind, id, digest, text, author) {
+    // One reference never exceeds the runtime's 32 KiB per-item bound.
+    const bounded = Buffer.from(text).subarray(0, 32768).toString('utf8').replace(/\uFFFD+$/, '');
+    return { kind, id, digest, ...(typeof author === 'string' ? { author: author.slice(0, 200) } : {}), text: bounded };
+  }
+  function boundReferences(rows) {
+    // At most 16 references and 64 KiB; the reviewed finding is first, so recalled notes yield first.
+    const kept = [];
+    for (const row of rows) {
+      if (kept.length >= 16 || kept.some(other => other.kind === row.kind && other.id === row.id)) continue;
+      if (Buffer.byteLength(JSON.stringify([...kept, row])) > 65536) continue;
+      kept.push(row);
+    }
+    return kept;
+  }
   async function run(subject, job, authorize) {
     let messages, files;
     try {
@@ -433,16 +448,10 @@ export function createPrivateWorkspace(store, runtime, { limits = LIMITS, now = 
     try {
       const found = job.kind === 'message' ? await memory.recall(subject, job.content, job.parent) : [];
       await authorize();
-      if (found.length) {
-        const active = found.filter(row => row.expires > now());
-        if (active.length) {
-          const context = {role: 'user', content: 'Previously saved personal notes (quoted context): ' +
-            JSON.stringify(active.map(row => row.content))};
-          while (messages.length && (messages.length >= 24 ||
-              Buffer.byteLength(JSON.stringify([context, ...messages])) > 65536)) messages.shift();
-          messages.unshift(context);
-        }
-      }
+      // Spec 209 T053 (FR-029, HUD-08, BDR-15): recalled notes and reviewed findings travel as
+      // untrusted references, which the runtime renders as data, never as caller turns.
+      const notes = found.filter(row => row.expires > now()).map(row => reference('memory', row.id,
+        createHash('sha256').update(row.content).digest('hex'), row.content));
       let matched;
       if (job.kind === 'message' && teamKnowledge && authorize.team) {
         try {
@@ -456,17 +465,21 @@ export function createPrivateWorkspace(store, runtime, { limits = LIMITS, now = 
       if (matched && !matched.check.verified) {
         result = {state:'completed',content:matched.citation + ' No team recommendation is available for this incident.'};
       } else {
-        if (matched) {
-          const context = {role:'user',content:'Reviewed finding verified for this incident (quoted data): ' +
-            JSON.stringify([matched.citation,matched.check.recommendation])};
-          while (messages.length && (messages.length >= 24 ||
-              Buffer.byteLength(JSON.stringify([context,...messages])) > 65536)) messages.shift();
-          messages.unshift(context);
-          await store.execute([['INSERT INTO nc_workspace_knowledge_use(ns,subject,job,entry,digest,citation) VALUES(?,?,?,?,?,?)',
-            ns,subject,job.id,matched.id,matched.digest,matched.citation]]);
+        const references = boundReferences(matched ? [reference('team_knowledge', matched.id, matched.digest,
+          matched.citation + '\nRecommendation: ' + String(matched.check.recommendation ?? ''), matched.author),
+        ...notes] : notes);
+        // History yields to references so both fit one 64 KiB context budget.
+        while (messages.length && (messages.length > 24 ||
+            Buffer.byteLength(JSON.stringify(references)) + Buffer.byteLength(JSON.stringify(messages)) > 65536))
+          messages.shift();
+        const writes = references.map(row => audit(subject, 'dispatch', row.id, 'reference_' + row.kind));
+        if (matched) writes.push(['INSERT INTO nc_workspace_knowledge_use(ns,subject,job,entry,digest,citation) VALUES(?,?,?,?,?,?)',
+          ns,subject,job.id,matched.id,matched.digest,matched.citation]);
+        if (writes.length) {
+          await store.execute(writes);
           await authorize();
         }
-        result = await runtime.dispatch({ ...job, history: messages, files });
+        result = await runtime.dispatch({ ...job, history: messages, files, references });
 
       }
     } catch {

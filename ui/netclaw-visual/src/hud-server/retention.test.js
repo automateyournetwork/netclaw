@@ -154,6 +154,7 @@ test('D-6: an erased memory and the replies to it leave model history; the user 
   await request('alice', { action: 'memory_erase', id: entry.id, revision: entry.revision });
   await request('alice', command('message', conversation.id, 'Which optic does the Atlas uplink use now?'));
   const history = calls.at(-1).history;
+  assert.ok(!JSON.stringify(calls.at(-1).references).includes('orange'));
   assert.ok(!JSON.stringify(history).includes('orange'));
   assert.ok(!JSON.stringify(history).includes('reply to ' + source.id));
   const read = (await request('alice', { action: 'read', id: source.id })).item;
