@@ -59,13 +59,18 @@ The owner completes Authenticator MFA for each test user.
 
 **Physical iPhone.** Tether the iPhone to the Mac and unlock it. The affected journeys run against the T3b Border (Azure, publicly resolvable name; the T2 loopback names resolve only in the Mac's Chrome):
 
+All journeys use the Border's HTTPS named-session path through the T3b load balancer on 443 (owner client). Protected Borders in named mode issue no new edge enrollments (`owner_issuance_unqualified`), so the edge WebSocket is not used.
+
 1. Sign-in (local, then SSO), with the current user and role shown.
 2. Personal vs shared views.
-3. Bind this phone (FR-003). An unbound phone is refused.
-4. Approval confirmed with Face ID, recorded as biometric. A passcode approval is recorded as passcode.
-5. Personal memory and team knowledge, read and erase.
-6. Reconnect after airplane mode and after the phone has been locked.
-7. Remove this device revokes on the server.
+3. Approval confirmed with Face ID, recorded as biometric. A passcode approval is recorded as passcode. Every protected approval kind is gated the same way.
+4. Personal memory and team knowledge, read and erase.
+5. Reconnect after airplane mode and after the phone has been locked.
+6. Sign-out and Remove connection revoke the server session.
+
+Device binding (FR-003) applies only to phones edge-enrolled before named mode. It is qualified by deterministic and Flutter tests (T019, T024), and is UNQUALIFIED on a physical device, with that reason.
+
+The phone must reach T3b from a network allowed by the load balancer and NSG: the owner's current /32, re-checked at the start of the sitting.
 
 The debug build is installed with `flutter run -d <device>` only after the owner approves it in the sitting. No other device writes happen.
 

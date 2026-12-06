@@ -26,3 +26,27 @@
 ## Pass 2
 
 See below.
+
+**Result: CRITICAL 0 · HIGH 2 · MEDIUM 7 · LOW 6.** Every pass-1 resolution was verified. C2, H2, H3, M2–M5, M7, M9, M10 and L1–L14 were applied consistently.
+
+| ID | Sev | Finding | Resolution |
+|---|---|---|---|
+| H-1 | HIGH | `requireWatermark:false` still allowed an audit prune without an export | The setting is removed. The watermark is now mandatory for every audit prune, and a config that asks for a prune without an export is `retention_config_invalid`. FR-018 and US4 scenario 4 are restated. Tests are in T035. |
+| H-2 | HIGH | The iPhone journeys on T3b needed the edge WebSocket, which isn't provisioned, and no phone can edge-enroll on a protected named Border | The journeys now use the HTTPS named-session path on 443 (owner client). Device binding is qualified by tests only, and the physical-device result is recorded as UNQUALIFIED with the reason. T3b stays up until T065 is done, and the phone's network must be the owner's /32. |
+| M-1 | MED | Plan performance line used one bound for every session type | Changed to per-type bounds. |
+| M-2 | MED | Plan XVII row | T077 for R20A; the 2.0 post is R20B. |
+| M-3 | MED | Leftover G-group names | Renamed to TG in plan.md and the three research headers. |
+| M-4 | MED | research.md iPhone target and device-write wording | T3b only; every device write needs approval. |
+| M-5 | MED | Local HUD key breaks released VS Code 1.6.2 | Third XV migration recorded. The key requirement ships with the R20B release, with a time-limited `NETCLAW_HUD_LEGACY_LOCAL=1` deprecation path (T008). |
+| M-6 | MED | No regression test for C1 | Added in T035. |
+| M-7 | MED | Route sweep left out the edge WebSocket and RPC methods | T009b now covers the edge upgrade and every edge RPC method, including bind. |
+| L-1 | LOW | The TLS edge is lab tooling | Added to the cell label, with TLS 1.3 minimum in T057. |
+| L-2 | LOW | US4 scenario 4 wording | Aligned. |
+| L-3 | LOW | XIII file-based keys | Recorded in Complexity Tracking. |
+| L-4 | LOW | Admin path to Azure and AWS VMs | Identity-aware paths named (IAP, `az ssh`/run-command, SSM; no public 22). |
+| L-5 | LOW | T1 and T2 Entra cells in W2 | Re-staged in T063. |
+| L-6 | LOW | T065 ordering and network | Ordering added to the dependencies, and the /32 requirement noted. |
+
+## Pass 3
+
+See below.

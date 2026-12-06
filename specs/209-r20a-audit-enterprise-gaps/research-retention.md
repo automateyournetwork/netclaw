@@ -1,6 +1,6 @@
 # R20A design: retention, bounded growth and audit lifecycle (US4, FR-016 to FR-022, FR-032, SC-005, SC-006)
 
-`F/` = `mcp-servers/protocol-mcp/bgp/federation/`, `H/` = `ui/netclaw-visual/src/hud-server/`. This is the design input for the tasks in groups G3 and G4 of [tasks.md](tasks.md). Decisions marked **D-n** are recorded in [research.md](research.md).
+`F/` = `mcp-servers/protocol-mcp/bgp/federation/`, `H/` = `ui/netclaw-visual/src/hud-server/`. This is the design input for the tasks in groups TG3 and TG4 of [tasks.md](tasks.md). Decisions marked **D-n** are recorded in [research.md](research.md).
 
 ## Problems the audit missed (these change the design)
 
@@ -19,10 +19,10 @@ The file is `<home>/netclaw-federation/retention.json`, mode 0600, owned by the 
 ```json
 {"schemaVersion":1,
  "days":{"conversations":90,"memory":90,"audit":90,"knowledge":90},
- "audit":{"export":"directory","directory":"<home>/netclaw-federation/audit-archive","requireWatermark":true}}
+ "audit":{"export":"directory","directory":"<home>/netclaw-federation/audit-archive"}}
 ```
 
-**Defaults:** `audit.export` defaults to `directory` (0700 archive under the runtime home) and `requireWatermark` to true (D-3, Constitution IV). Setting `export:none` disables local audit pruning entirely. `forward` adds HEC or OTLP sinks to the watermark.
+**Defaults:** `audit.export` defaults to `directory` (0700 archive under the runtime home) (D-3, Constitution IV). There is no setting that allows an audit prune without a verified export. Setting `export:none` disables local audit pruning entirely. A config that asks for an audit prune without an export is `retention_config_invalid`. `forward` adds HEC or OTLP sinks to the watermark.
 
 **Parsing rules:**
 - Each value is an integer from 1 to 3650 days. Audit has a 7-day floor.
@@ -102,7 +102,7 @@ It reads no content and has no size cap. A 512 MiB size alarm warns but never re
 | `named_approval` | Its session is gone |
 | `owner_ticket`, `recovery_grant` | Used or expired, and more than 24 h old |
 | `restored_login` | Expired |
-| `identity_event` | Delivered, `at_ms < now − auditDays`, at or below the sink cursor and the watermark (if required), and `seq < max(seq)` |
+| `identity_event` | Delivered, `at_ms < now − auditDays`, at or below the sink cursor and the verified export watermark, and `seq < max(seq)` |
 | `named_review_data` | Terminal items older than `auditDays`. Receipts and pages only below the audit floor (§5) |
 
 After a sweep, run `PRAGMA incremental_vacuum(2048)`. Enabling `auto_vacuum=INCREMENTAL` takes a one-time `VACUUM` in a maintenance window.
@@ -178,7 +178,7 @@ Changes in `F/ha/identity.py` (lines 82-87, 242, 419-421 and 817) and `F/ha/iden
 - **Reads:** `lookup(key)`; `recent()` is O(limit); `iter_records(from_segment)`.
 - **`named_head`:** starts at the earliest retained checkpoint. Below the floor it returns `named_audit_checkpoint_pruned` with the floor; `F/audit.py:185-218` passes that through.
 - **`export_sealed`:** writes a git bundle plus its checkpoint and sha256, and advances the watermark.
-- **`prune_sealed`:** removes whole segment directories that are sealed, past `auditDays` and below the watermark when one is required. Checkpoints are never deleted.
+- **`prune_sealed`:** removes whole segment directories that are sealed, past `auditDays` and below the verified export watermark. Checkpoints are never deleted.
 
 **`scripts/workspace-audit.py:32`:** use `gait.lookup` instead of `git log --grep`, and whitelist `retention_purge`, `memory_source_redacted`, `knowledge_delete`, `knowledge_expire` and `memory_retention_changed`.
 
@@ -244,7 +244,7 @@ Extend `test_protected_audit_171.py` and `test_named_reviews_206.py`.
 - Add indexes `nc_workspace_item(ns,created)` and `nc_workspace_audit(ns,at)`.
 - **`purgeRetention`:**
   - Conversation trees whose last activity is older than `conversationDays` are deleted, using a recursive CTE across every item kind. Trees with work in flight are skipped. The related command, revision, knowledge-use and import rows go with them.
-  - Audit rows are deleted once delivered, past the watermark, and not the highest rowid.
+  - Audit rows are deleted once delivered, at or below the verified export watermark, and not the highest rowid.
   - Batches of 500, at most 128 statements each, and one `retention_purge` audit row per batch.
 - **Delivery cursor:** `flushAudit` uses a cursor table instead of an anti-join.
 - **Readers during a purge** get "expired", never a partial tree.

@@ -1,6 +1,6 @@
 # R20A design: live identity × topology × authorization campaign
 
-This is the design input for task group G6 in [tasks.md](tasks.md). The owner decisions are recorded in [spec.md](spec.md) under Clarifications.
+This is the design input for task group TG6 in [tasks.md](tasks.md). The owner decisions are recorded in [spec.md](spec.md) under Clarifications.
 
 ## Findings about existing tooling
 
@@ -31,7 +31,7 @@ Each VM runs the following natively, as in the spec 203 cloud run:
 
 The edge is needed because `protected-server.js` refuses non-loopback sockets (`ingress_refused`). Its lego certificate covers the Border's own name and the cell's login name. Each cell has an L4 passthrough load balancer in front, with a TCP:443 health check that carries no identity data. Keycloak runs in a container on one small VM per window at `kc-r20a.<base>`.
 
-**Label for every cloud cell:** "native protected Border. The sandboxed execution stack is qualified separately (specs 185, 198, 199)."
+**Label for every cloud cell:** "native protected Border; the TLS edge is R20A lab tooling (TLS 1.3 minimum); the sandboxed execution stack is qualified separately (specs 185, 198, 199)". The product's own ingress for cloud SSO deployments is documented in R20B.
 
 ### Load balancers (TLS stays in NetClaw, G2)
 

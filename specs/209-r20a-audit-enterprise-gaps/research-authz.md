@@ -1,6 +1,6 @@
 # R20A design: authorization surfaces, identity lifecycle and credentials
 
-This is the design input for task groups G1, G2 and G5 in [tasks.md](tasks.md). Paths are relative to the repo root. `F/` = `mcp-servers/protocol-mcp/bgp/federation/`, `H/` = `ui/netclaw-visual/src/hud-server/`. Decisions marked **D-n** are listed in [research.md](research.md).
+This is the design input for task groups TG1, TG2 and TG5 in [tasks.md](tasks.md). Paths are relative to the repo root. `F/` = `mcp-servers/protocol-mcp/bgp/federation/`, `H/` = `ui/netclaw-visual/src/hud-server/`. Decisions marked **D-n** are listed in [research.md](research.md).
 
 ## 1. FR-001 / A-03: authenticate the daemon API (`bgp-daemon-v2.py:1397`, `127.0.0.1:8179`)
 

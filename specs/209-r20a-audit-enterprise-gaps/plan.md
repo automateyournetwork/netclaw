@@ -26,7 +26,7 @@ R20A closes every CRITICAL and HIGH finding from the independent audit of R01–
 | **Storage** | Existing: `protected-owner.sqlite` (standalone identity), HA etcd `identity/*`, the rqlite workspace cohort, GAIT. New: `retention.json`, `daemon-api.env`, `netclaw-hud/local-access.json`, GAIT `segments/`, `checkpoints.jsonl` and `index.sqlite`. Additive tables are listed in [data-model.md](data-model.md). |
 | **Testing** | pytest (`tests/n2n/*_209.py`), `node --test` (HUD `*.test.js`, VS Code `*.test.mjs`), Flutter tests, an actual VS Code extension host, and the physical iPhone through `flutter run` |
 | **Target platforms** | macOS and Ubuntu Borders (standalone, HA), GCP, Azure and AWS Linux VMs (cells), the VS Code desktop extension host, iOS on a physical device. Android is UNQUALIFIED. |
-| **Performance goals** | Sign-in latency at most 1.2× day 0 after 3 simulated years. Knowledge search at 10,000 entries within the 30 s request limit, targeting under 3 s. Access ends at most 5 min 30 s after an IdP removal. |
+| **Performance goals** | Sign-in latency at most 1.2× day 0 after 3 simulated years. Knowledge search at 10,000 entries within the 30 s request limit, targeting under 3 s. Revocation bounds per FR-006: SSO sessions within 5 min 30 s; explicit provider refusal immediately; fallback password and bound-phone authority within 8 h of the last admission. |
 | **Constraints** | G2 (TLS only in NetClaw), G4 (no integration secret on a Border), G7 (honest labels), G8 (backwards compatibility: single-user, Hermes, cloudflared, LAN), at most $25 per cloud (stop at $20 projected), owner sittings batched |
 | **Scale / scope** | 18 audit findings, 34 FRs, about 40 new test files, about 19 live matrix cells, 3 clouds |
 
@@ -41,8 +41,8 @@ R20A closes every CRITICAL and HIGH finding from the independent audit of R01–
 | IX Security by default | PASS. This feature is mostly security remediation. |
 | XI Artifact coherence | Tracked in TG7: README, admin-facing docs for the key files and retention, `.env.example` (no new env vars except `NETCLAW_DAEMON_API_KEY_FILE`, which is documented), installer skill, `TOOLS.md`, `AGENTS.md`. No new MCP server or skill, so catalog, install steps and HUD nodes are unchanged; `scripts/verify-catalog-coverage.py` still runs. |
 | XIII Credential safety | PASS. The daemon key is a private dotenv-format file. The local HUD key is a 0600 JSON file, following the spec 060 precedent for key material. Neither goes in the main `.env`, because `PUT /api/env` can rewrite that file; this is the threat FR-004 closes. Nothing is passed in argv, and receipts are sanitized. |
-| XIV, XVII External communication and blog | The milestone blog is drafted in R20B, not published. R20A posts nothing externally. |
-| XV Backwards compatibility | Two documented migrations: callers of the daemon API need the key (in-repo callers are updated; users' own scripts use `netclaw daemon-api`), and open-lab labs must add the opt-in for protected execution. Single-user installs keep working through the launcher URL. Hermes homes are covered by `runtime.home`. |
+| XIV, XVII External communication and blog | The R20A milestone post is drafted (not published) in T077 and presented to the owner. The 2.0 post is R20B. R20A posts nothing externally. |
+| XV Backwards compatibility | Three documented migrations. (3) The local HUD key: released VS Code 1.6.2 and users' own scripts can't mint a local session without the key. The key requirement therefore ships together with the R20B client release, and until then the old cookie flow is accepted only with a logged deprecation warning when `NETCLAW_HUD_LEGACY_LOCAL=1` is set. The first two: callers of the daemon API need the key (in-repo callers are updated; users' own scripts use `netclaw daemon-api`), and open-lab labs must add the opt-in for protected execution. Single-user installs keep working through the launcher URL. Hermes homes are covered by `runtime.home`. |
 | XVI Spec-driven development | This document, followed by tasks and analyze. |
 
 **Gate result: PASS.** Migrations are recorded below; no unjustified violations.
@@ -97,7 +97,7 @@ Each group's design is in its research file. Dependencies:
 
 1. **TG1 daemon key and local HUD key first.** Every later test fixture needs them.
 2. **TG3 store primitives and the identity database safe-open** next, because A-01 is CRITICAL and TG4's pruning depends on them.
-3. **TG2 lifecycle, G4 retention and G5** in parallel after that.
+3. **TG2 lifecycle, TG4 retention and TG5** in parallel after that.
 4. **TG6 tooling and the local W0 window** once TG1 and TG2 have landed, because live cells must run the fixed code. Cloud windows W1 and W2 follow, scheduled with the owner's sittings.
 5. **TG7 evidence corrections** can run at any time. Client updates follow TG1 and TG2. Verification comes last.
 
@@ -119,10 +119,10 @@ Bounded Ralph loops (at most 5 iterations per task group) are recorded in `check
 
 ## Risks
 
-1. **The G5 member-read refactor is the largest change.** It is staged: inventory first, then ISE.
+1. **The TG5 member-read refactor is the largest change.** It is staged: inventory first, then ISE.
 2. **The live matrix depends on owner sittings and on the provider consoles.** A missed sitting leaves those cells UNQUALIFIED, never passed.
 3. **Cross-cloud quorum in T5 runs over the internet.** Mitigation: US regions, mTLS and /32 firewalls.
-4. **Changing the daemon API breaks users' own scripts.** This is documented, and a helper is provided.
+4. **Changing the daemon API breaks users' own scripts.** This is documented, and a helper is provided. The local HUD key breaks released VS Code 1.6.2, so it is coupled to the R20B release with a time-limited legacy flag.
 5. **Let's Encrypt limits, GoDaddy API policy and Azure MFA expiry** could interrupt windows. Certificates are issued once and reused.
 
 ## Complexity Tracking
@@ -131,4 +131,5 @@ Bounded Ralph loops (at most 5 iterations per task group) are recorded in `check
 |---|---|---|
 | New campaign tooling under `labs/cloud/r20a/` instead of extending the spec 198 and 199 drivers | The existing drivers are hard-wired to open-lab and frozen packets | Changing them would regress qualified evidence |
 | GAIT segment repositories | Physically pruning without rewriting history | A single repository can't free space without a rewrite |
-| IdP test-app secrets are copied to cell VMs as 0600 files over IAP or SSH, not rendered from a cloud secret manager (G4/G9 deviation) | Cells live a few hours, hold only throwaway test-app secrets that are purged with the apps, and are torn down with verified zero | A secret manager per cloud adds resources, IAM and cost to every window for no qualification value. The production path in the NetClaw-in-GCP, Azure and AWS guides keeps secret-manager rendering |
+| The daemon key and the local HUD key are files, not environment variables (XIII: MCP servers read credentials from env). MCP servers get the key file's path from `NETCLAW_DAEMON_API_KEY_FILE` | `PUT /api/env` can rewrite environment files, which is exactly the threat being closed | Putting the key in `.env` would leave A-08 exploitable. Precedent: spec 060 key material under `~/.openclaw/n2n/keys/` |
+| IdP test-app secrets are copied to cell VMs as 0600 files over the provider's identity-aware path (GCP IAP, Azure `az ssh`/run-command, AWS SSM; no public port 22), not rendered from a cloud secret manager (G4/G9 deviation) | Cells live a few hours, hold only throwaway test-app secrets that are purged with the apps, and are torn down with verified zero | A secret manager per cloud adds resources, IAM and cost to every window for no qualification value. The production path in the NetClaw-in-GCP, Azure and AWS guides keeps secret-manager rendering |
