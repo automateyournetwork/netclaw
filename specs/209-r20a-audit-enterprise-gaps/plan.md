@@ -5,17 +5,17 @@
 
 ## Summary
 
-R20A closes every CRITICAL and HIGH finding from the independent audit of R01–R19 (A-01 to A-18) and takes the selected MEDIUM items. It bounds how long access survives an identity-provider removal, and qualifies SSO plus R17 RBAC live across a matrix that covers every topology and every provider axis. The work splits into seven groups:
+R20A closes every CRITICAL and HIGH finding from the independent audit of R01–R19 (A-01 to A-18) and takes the selected MEDIUM items. It bounds how long access survives an identity-provider removal, and qualifies SSO plus R17 RBAC live across a matrix that covers every topology and every provider axis. The work splits into seven task groups (TG1 to TG7; distinct from roadmap invariants G1 to G13):
 
 | Group | Scope |
 |---|---|
-| G1 | Authorization on every surface: daemon API, local HUD, open-lab, the legacy R14 path, device keys |
-| G2 | Identity lifecycle: linked passwords, group denies, provider-refusal suspension, client revocation |
-| G3 | Bounded growth and availability: identity database, HA etcd, audit ring, GAIT segments, knowledge scale |
-| G4 | Retention and deletion: shared 90-day configuration, purges, export and forwarding, memory redaction |
-| G5 | Credentials and the MEDIUM fixes: integration reads at the member, throttles, device-code approval, untrusted references, cookie hashing, R17 policy fixes |
-| G6 | Live matrix: Keycloak fixture, cloud campaign tooling, load-balancer cells, owner sittings, physical iPhone |
-| G7 | Evidence corrections, client updates (G12/G13), verification and coherence |
+| TG1 | Authorization on every surface: daemon API, local HUD, open-lab, the legacy R14 path, device keys |
+| TG2 | Identity lifecycle: linked passwords, group denies, provider-refusal suspension, client revocation |
+| TG3 | Bounded growth and availability: identity database, HA etcd, audit ring, GAIT segments, knowledge scale |
+| TG4 | Retention and deletion: shared 90-day configuration, purges, export and forwarding, memory redaction |
+| TG5 | Credentials and the MEDIUM fixes: integration reads at the member, throttles, device-code approval, untrusted references, cookie hashing, R17 policy fixes |
+| TG6 | Live matrix: Keycloak fixture, cloud campaign tooling, load-balancer cells, owner sittings, physical iPhone |
+| TG7 | Evidence corrections, client updates (G12/G13), verification and coherence |
 
 ## Technical Context
 
@@ -34,13 +34,13 @@ R20A closes every CRITICAL and HIGH finding from the independent audit of R01–
 
 | Principle | Status |
 |---|---|
-| I Safety-first, II Read-before-write | PASS. No device writes. Cloud work follows the standing authorization with an IaC/CLI-only, tagged, budgeted lifecycle and verified teardown. |
+| I Safety-first, II Read-before-write | PASS. No network-device writes. The only device write is installing the debug build on the owner's iPhone, approved by the owner in sitting B. Cloud work follows the standing authorization with an IaC/CLI-only, tagged, budgeted lifecycle and verified teardown. |
 | III ITSM-gated changes | N/A. No production network change. |
-| IV Immutable audit | PASS with D-3. Sealed segments and a permanent checkpoint chain; history is never rewritten. Pruning is limited to whole sealed segments past retention and the export watermark, under the owner's 90-day decision. |
+| IV Immutable audit | PASS. Records are never modified. A local working copy is removed only after a verified sealed export to the archive, which is the default, with the watermark required. NetClaw never deletes archive bundles. With `export:none`, local audit is never pruned. The owner's 90-day decision therefore governs the online copy only (D-3). |
 | V MCP-native, VII Skill modularity | PASS. The n2n MCP server keeps its tools and only sends the daemon key. |
 | IX Security by default | PASS. This feature is mostly security remediation. |
-| XI Artifact coherence | Tracked in G7: README, admin-facing docs for the key files and retention, `.env.example` (no new env vars except `NETCLAW_DAEMON_API_KEY_FILE`, which is documented), installer skill, `TOOLS.md`, `AGENTS.md`. No new MCP server or skill, so catalog, install steps and HUD nodes are unchanged; `scripts/verify-catalog-coverage.py` still runs. |
-| XIII Credential safety | PASS. New secrets are files with mode 0600 in 0700 directories, never placed in `.env` or argv. Receipts are sanitized. |
+| XI Artifact coherence | Tracked in TG7: README, admin-facing docs for the key files and retention, `.env.example` (no new env vars except `NETCLAW_DAEMON_API_KEY_FILE`, which is documented), installer skill, `TOOLS.md`, `AGENTS.md`. No new MCP server or skill, so catalog, install steps and HUD nodes are unchanged; `scripts/verify-catalog-coverage.py` still runs. |
+| XIII Credential safety | PASS. The daemon key is a private dotenv-format file. The local HUD key is a 0600 JSON file, following the spec 060 precedent for key material. Neither goes in the main `.env`, because `PUT /api/env` can rewrite that file; this is the threat FR-004 closes. Nothing is passed in argv, and receipts are sanitized. |
 | XIV, XVII External communication and blog | The milestone blog is drafted in R20B, not published. R20A posts nothing externally. |
 | XV Backwards compatibility | Two documented migrations: callers of the daemon API need the key (in-repo callers are updated; users' own scripts use `netclaw daemon-api`), and open-lab labs must add the opt-in for protected execution. Single-user installs keep working through the launcher URL. Hermes homes are covered by `runtime.home`. |
 | XVI Spec-driven development | This document, followed by tasks and analyze. |
@@ -57,7 +57,7 @@ specs/209-r20a-audit-enterprise-gaps/
 ├── audit.md, audit/                    # Phase A
 ├── data-model.md, contracts/, quickstart.md
 ├── tasks.md, analysis.md
-├── matrix.md                            # generated from cell receipts (G6)
+├── matrix.md                            # generated from cell receipts (TG6)
 ├── receipts/                            # sanitized receipts + receipt-index.json
 ├── checklists/{requirements,ralph}.md
 └── verification.md
@@ -88,18 +88,18 @@ scripts/workspace-runtime/{worker.py,native.py}
 extensions/netclaw-vscode/src/{client/owner.ts,client/hud.ts,views/owner.ts,setup/connections.ts}
 mobile/netclaw-mobile/lib/{cloud/owner_client.dart,ncfed/*,screens/*,main.dart}
 labs/cloud/r20a/ (new campaign tooling), scripts/r20a-*.sh (new)
-tests/n2n/test_*_209.py, tests/fixtures/{secret-screen-209.json,keycloak-209/}
+tests/n2n/test_*_209.py, tests/fixtures/secret-screen-209.json, labs/cloud/r20a/keycloak/ (fixture shared with cells)
 ```
 
 ## Phases and ordering
 
 Each group's design is in its research file. Dependencies:
 
-1. **G1 daemon key and local HUD key first.** Every later test fixture needs them.
-2. **G3 store primitives and the identity database safe-open** next, because A-01 is CRITICAL and G4's pruning depends on them.
-3. **G2 lifecycle, G4 retention and G5** in parallel after that.
-4. **G6 tooling and the local W0 window** once G1 and G2 have landed, because live cells must run the fixed code. Cloud windows W1 and W2 follow, scheduled with the owner's sittings.
-5. **G7 evidence corrections** can run at any time. Client updates follow G1 and G2. Verification comes last.
+1. **TG1 daemon key and local HUD key first.** Every later test fixture needs them.
+2. **TG3 store primitives and the identity database safe-open** next, because A-01 is CRITICAL and TG4's pruning depends on them.
+3. **TG2 lifecycle, G4 retention and G5** in parallel after that.
+4. **TG6 tooling and the local W0 window** once TG1 and TG2 have landed, because live cells must run the fixed code. Cloud windows W1 and W2 follow, scheduled with the owner's sittings.
+5. **TG7 evidence corrections** can run at any time. Client updates follow TG1 and TG2. Verification comes last.
 
 Bounded Ralph loops (at most 5 iterations per task group) are recorded in `checklists/ralph.md`.
 
@@ -131,3 +131,4 @@ Bounded Ralph loops (at most 5 iterations per task group) are recorded in `check
 |---|---|---|
 | New campaign tooling under `labs/cloud/r20a/` instead of extending the spec 198 and 199 drivers | The existing drivers are hard-wired to open-lab and frozen packets | Changing them would regress qualified evidence |
 | GAIT segment repositories | Physically pruning without rewriting history | A single repository can't free space without a rewrite |
+| IdP test-app secrets are copied to cell VMs as 0600 files over IAP or SSH, not rendered from a cloud secret manager (G4/G9 deviation) | Cells live a few hours, hold only throwaway test-app secrets that are purged with the apps, and are torn down with verified zero | A secret manager per cloud adds resources, IAM and cost to every window for no qualification value. The production path in the NetClaw-in-GCP, Azure and AWS guides keeps secret-manager rendering |

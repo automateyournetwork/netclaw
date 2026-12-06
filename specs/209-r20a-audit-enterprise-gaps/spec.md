@@ -28,6 +28,7 @@ R20A closes those findings and gaps so that R20B can make honest 2.0 claims. R20
 - Q: How should open-lab be handled, given the owner-approved R01 lab (G9)? → A: Keep it. Make it mutually exclusive with named and SSO modes, allow read-only protected execution only after an explicit opt-in, and show a persistent warning. Reason: this preserves the approved lab demonstration and removes the risk of it being mistaken for an enterprise deployment.
 - Q: How does the local HUD authenticate in single-user mode? → A: With a per-install secret in a file readable only by the owning OS user. The launcher passes it to the browser session, and non-browser callers present it as a header. Reason: this blocks other OS users and browser cross-origin forgery without adding a login to single-user installs (G8 backwards compatibility).
 - Q: How is audit pruned without breaking Constitution IV (immutable audit)? → A: Seal audit in segments, each with a hash-chained checkpoint, export them, then prune only sealed segments past both retention and the export watermark. History is never rewritten. A retained checkpoint proves continuity. Reason: this meets both the immutability principle and the 90-day decision.
+- Q: Can audit be pruned locally given Constitution IV ("GAIT logs MUST NOT be modified")? → A: Only after a verified, sealed export. The default is `audit.export: "directory"` with `requireWatermark: true`, writing to a 0700 archive under the runtime home. NetClaw never deletes an exported archive bundle. Retention removes only local working copies that already have a sealed archived copy, so no audit record is lost or modified. Archive lifetime is the operator's compliance decision (documented). Reason: this applies the owner's 90-day local default without an amendment to the constitution. Raised with the owner in the milestone report.
 - Q: Which load balancer for cloud SSO? → A: The provider's L4 TCP passthrough load balancer (GCP passthrough NLB, Azure Standard Load Balancer, AWS NLB), with TLS terminated in NetClaw. Reason: G2 forbids provider TLS termination. L7 ingress is documented as unsupported.
 - Q: How far does the matrix go live within the $25-per-cloud cap? → A: Keycloak runs live in every cell. Each public provider runs live on standalone and on at least one cloud cell. Entra additionally runs live on HA, multi-region and multi-cloud for revocation propagation. All other provider × topology cells are FIXTURE, with the reason "provider protocol path is topology-independent and is live-proven elsewhere; topology path is live-proven with Keycloak". Reason: this keeps cost and owner sittings bounded while every axis has live coverage.
 - Q: What happens to an SSO-provisioned account that the IdP stops admitting? → A: It is suspended, not deleted. Its data follows retention. An administrator can delete it. Reason: this preserves audit attribution.
@@ -69,8 +70,8 @@ An administrator removes an engineer from the identity provider, or from the gro
 
 **Acceptance Scenarios**:
 
-1. **Given** an engineer signed in through SSO, **When** the provider removes the person or the granting group, **Then** NetClaw refuses that engineer's next request after the session bound (at most 5 minutes plus the stated clock tolerance). Audit records the reason.
-2. **Given** an SSO-linked account that also has a local password, **When** the provider removes the person, **Then** password sign-in is refused until an administrator explicitly re-enables the account. Group-based denies also apply to password sessions.
+1. **Given** an engineer signed in through SSO in any client (HUD, VS Code device flow, CLI, Mobile SSO), **When** the provider removes the person or the granting group, **Then** NetClaw refuses that engineer's next request after the SSO session bound (at most 5 minutes plus 30 seconds clock tolerance). Audit records the reason.
+2. **Given** an SSO-linked account, **When** someone signs in with its local password, **Then** this is refused unless an administrator has enabled an audited fallback for that account. A fallback, and the authority of a phone bound to an SSO-linked account, both last at most 8 hours after the account's last successful provider admission. An explicit provider refusal ends both immediately. Group-based denies also apply to password sessions.
 3. **Given** a provider that supports back-channel logout, **When** it sends a logout for a subject, **Then** that subject's live sessions end on every Border in the group within the stated bound.
 4. **Given** a person who signs out in a client while the Border is unreachable, **When** the Border becomes reachable, **Then** the client finishes server-side revocation, or tells the user that the server session remains until it expires.
 
@@ -183,7 +184,11 @@ VS Code and Mobile users see the corrected session behavior:
 
 **Identity lifecycle (gap 3, audit A-06)**
 
-- **FR-006**: Removing a person or the granting group at the provider MUST end that person's access on every session type within the documented bound: the SSO session bound plus the stated clock tolerance.
+- **FR-006**: Removing a person or the granting group at the provider MUST end that person's access within the documented bound for each session type:
+  - SSO sessions in any client: at most 5 min + 30 s.
+  - An explicit provider refusal at sign-in or renewal: immediately, for every session type including phones and fallback passwords.
+  - An opt-in fallback password, or a bound phone's device-key authority, for an SSO-linked account: at most 8 h after the last successful provider admission.
+  - Local-only accounts: immediately when an administrator disables them.
 - **FR-007**: SSO-linked local passwords MUST be suspended when the provider no longer admits the person. Group-based denies MUST apply to password sessions.
 - **FR-008**: Back-channel logout MUST end sessions on every Border in an HA group within the same bound.
 - **FR-009**: Client sign-out MUST revoke the server session when the Border is reachable, and finish revocation later or tell the user when it is not.
@@ -202,7 +207,7 @@ VS Code and Mobile users see the corrected session behavior:
 
 **Bounded growth and retention (audit A-01, A-09 to A-15)**
 
-- **FR-016**: Identity, audit, review, receipt and knowledge stores MUST stay within their operating limits under sustained use. They MUST prune by retention, and MUST NOT fail sign-in or session checks because of accumulated history.
+- **FR-016**: Identity, audit, review, receipt and knowledge stores MUST stay within their operating limits under sustained use. The limits are those listed in [research-retention.md](research-retention.md): no size-based refusal of the identity database; HA snapshot export at least 262,144 keys or 256 MiB; etcd under 80% of quota; GAIT append cost independent of history. They MUST prune by retention, and MUST NOT fail sign-in or session checks because of accumulated history.
 - **FR-017**: Default retention MUST be 90 days for conversations, personal memory, audit and shared knowledge, configurable per deployment. Expiry MUST also remove search indexes and embeddings.
 - **FR-018**: Audit MUST support export or forwarding (DefenseClaw, Splunk HEC, OTLP) for longer compliance retention. Local pruning MUST NOT outrun a configured export watermark.
 - **FR-019**: A failing or removed audit destination MUST raise an alarm and MUST NOT freeze the identity plane.
@@ -226,7 +231,7 @@ VS Code and Mobile users see the corrected session behavior:
 - **FR-028**: The device-code verification page MUST show the requesting client and start time and require explicit approval.
 - **FR-029**: Approved knowledge and recalled memory MUST reach the agent as clearly marked untrusted reference content, never as the user's own instruction.
 - **FR-030**: Raw session cookies MUST NOT be stored in replicated stores.
-- **FR-031**: A deny on a policy dimension the request does not fill in MUST refuse (fail closed). Grants made by a delegate MUST be reviewed when the delegate loses the role. One manager MUST NOT be able to satisfy approval independence alone.
+- **FR-031**: A deny on a policy dimension the request does not fill in MUST refuse (fail closed). Grants made by a delegate MUST become inactive when the delegate loses the administering role. They stay inactive in a review queue until a root policy manager re-confirms or removes them. One manager MUST NOT be able to satisfy approval independence alone.
 - **FR-032**: IdP directory lookups MUST share a deadline, back off on throttling, and report throttling distinctly.
 
 **Clients (G12, G13)**
@@ -240,17 +245,18 @@ VS Code and Mobile users see the corrected session behavior:
 - **Retention policy**: per-deployment durations for conversations, memory, audit and knowledge; export watermark; last purge per store.
 - **Session**: principal, issuer, authentication method (local, SSO or device), absolute expiry, provider re-check deadline, revocation state.
 - **Device binding**: enrolled device key → named account, or unbound.
-- **Management secret**: per-install secret that authorizes local management and local HUD callers.
+- **Daemon API key**: per-install secret that authorizes callers of the Border's local management API.
+- **Local HUD key**: per-install secret that authorizes the local single-user HUD (browser through a one-time open link, other clients through a header).
 
 ## Success Criteria *(mandatory)*
 
 ### Measurable Outcomes
 
-- **SC-001**: Zero open CRITICAL or HIGH audit findings at R20A verification. Each one is closed with a regression test in the deterministic suite.
+- **SC-001**: Zero open CRITICAL or HIGH audit findings at R20A verification. Each code finding (A-01 to A-15) is closed with a regression test in the deterministic suite. The evidence findings (A-16 to A-18) close through corrected documents.
 - **SC-002**: 100% of protected HTTP routes, WebSocket upgrades and management endpoints refuse forged, cross-origin and wrong-role requests in the deterministic suite.
-- **SC-003**: After an IdP removal, the person's access ends within 5 minutes plus 30 seconds on every session type. This is shown live with Keycloak and at least one public provider.
+- **SC-003**: After an IdP removal, SSO sessions in every client end within 5 min + 30 s, shown live with Keycloak and at least one public provider. An explicit provider refusal immediately ends phone and fallback-password authority, shown live with Keycloak. Without a refusal, fallback and phone authority end within 8 h of the last admission, shown in deterministic tests.
 - **SC-004**: The matrix has a status for 100% of its cells. Every SSO provider has a live cell on at least one cloud topology behind a load balancer. Each of the three clouds has a live SSO cell. Multi-region and multi-cloud each have a live revocation-propagation cell.
-- **SC-005**: Sign-in time stays the same (within 20%) after simulating 3 years of activity for 100 users. HA snapshot export succeeds at that volume.
+- **SC-005**: Sign-in time stays within 1.2× its day-0 value (plus 10 ms measurement allowance) after simulating 3 years of activity for 100 users. HA snapshot export succeeds at that volume.
 - **SC-006**: Expired data and its search indexes are gone within 24 hours of passing the retention period.
 - **SC-007**: A Border state directory contains zero integration secrets.
 - **SC-008**: Every R08, R09 and R09A row and every flagged README statement matches its receipt.

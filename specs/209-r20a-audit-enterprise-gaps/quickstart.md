@@ -35,7 +35,7 @@ scripts/r20a-run-fini.sh <window>          # refuses until every cloud reports z
 | Google (one Web client, authorized domain `lobsternet.automateyournetwork.com`, test users added) | `https://r20a-local.lobsternet.automateyournetwork.com/auth/sso/callback/google`<br>`https://r20a-gcp.lobsternet.automateyournetwork.com/auth/sso/callback/google` |
 | GitHub, OAuth App "NetClaw R20A local" | `https://r20a-local.lobsternet.automateyournetwork.com/auth/sso/callback/github` |
 | GitHub, OAuth App "NetClaw R20A AWS" | `https://r20a-aws.lobsternet.automateyournetwork.com/auth/sso/callback/github` |
-| Apple (Services ID, domains `r20a-local.…` and `r20a-gcp.…`, .p8 key) | `https://r20a-local.lobsternet.automateyournetwork.com/auth/sso/callback/apple`<br>`https://r20a-gcp.lobsternet.automateyournetwork.com/auth/sso/callback/apple` |
+| Apple (Services ID of the owner's choosing, domains `r20a-local.…` and `r20a-gcp.…`, .p8 key) | `https://r20a-local.lobsternet.automateyournetwork.com/auth/sso/callback/apple`<br>`https://r20a-gcp.lobsternet.automateyournetwork.com/auth/sso/callback/apple` |
 
 Client secrets and the Apple .p8 key go into private files under `~/.local/share/netclaw/r20a-<run>/providers/` (mode 0600), never into the repo or chat.
 
@@ -57,7 +57,7 @@ Each group-based cell needs a test account that is in the mapped Google group or
 
 The owner completes Authenticator MFA for each test user.
 
-**Physical iPhone.** Tether the iPhone to the Mac and unlock it. The affected journeys run against the T2 or T3b Border:
+**Physical iPhone.** Tether the iPhone to the Mac and unlock it. The affected journeys run against the T3b Border (Azure, publicly resolvable name; the T2 loopback names resolve only in the Mac's Chrome):
 
 1. Sign-in (local, then SSO), with the current user and role shown.
 2. Personal vs shared views.

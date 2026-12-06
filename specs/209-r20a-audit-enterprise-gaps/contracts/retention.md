@@ -11,5 +11,5 @@
 | Knowledge | Per D-4 |
 
 - **Purge cadence:** every 15 minutes, in bounded batches. Expired data and its search indexes are gone within 24 h (SC-006).
-- **Audit:** GAIT segments are sealed, exported, then pruned. Checkpoints are kept forever. HEC, OTLP and mTLS JSON forwarders advance the watermark. When a forwarder is down, nothing is pruned past the watermark and the `audit_export_stalled` alarm is raised.
+- **Audit:** GAIT segments are sealed, exported, then pruned. The default export goes to a 0700 archive directory with the watermark required. NetClaw never deletes archive bundles, and with `export:none` local audit is never pruned (Constitution IV). Checkpoints are kept forever. HEC, OTLP and mTLS JSON forwarders advance the watermark. When a forwarder is down, nothing is pruned past the watermark and the `audit_export_stalled` alarm is raised.
 - **Admin RPC:** `owner.retention_status` returns `{policy, stores:{<store>:{last_ms, removed, alarm}}, watermark, alarms}`.

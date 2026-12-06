@@ -177,6 +177,7 @@ Tests that call `handle_n2n` directly are unaffected.
    - Python (`local_accounts.py:~240`, `ha/identity.py:327`) then sets `refused_ms`, revokes the account's sessions and device bindings, and clears the fallback. A JIT account is set to `disabled=1`.
    - The event is audited as `sso_suspended`. An admin `enable` clears it.
    - JIT accounts idle past the retention period are suspended, not deleted.
+3a. **Bound phones on SSO-linked accounts.** Device-key authority requires `last_admitted_ms ≥ now − 8 h` and no refusal since. Otherwise the phone is refused `device_reauth_required` until the next SSO sign-in.
 4. **The SSO path itself is unchanged:** 5-minute re-check, 8-hour absolute limit. The resulting bound is 5 min + 30 s on the SSO path, immediate on an explicit refusal, and at most 8 h for an opted-in fallback.
 5. **FR-008.** HA already keeps a logout marker for about 6 minutes; R20A adds a test.
 6. **FR-009, client sign-out.**

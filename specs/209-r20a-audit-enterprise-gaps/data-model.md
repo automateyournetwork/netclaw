@@ -8,7 +8,7 @@ All changes are additive. Each standalone table is created with `CREATE TABLE IF
 |---|---|---|---|
 | Daemon API key | `<runtime.home>/netclaw-federation/daemon-api.env` | 0600 in 0700 dir | `NETCLAW_DAEMON_API_KEY=<≥43 url-safe chars>` |
 | Local HUD key | `<home>/netclaw-hud/local-access.json` | 0600 | `{schemaVersion:1, installationId, key:<64 hex>}` |
-| Retention config | `<home>/netclaw-federation/retention.json` | 0600 | `{schemaVersion:1, days:{conversations,memory,audit,knowledge}, audit:{export,directory,requireWatermark}}` (integers 1–3650; audit minimum 7; default 90) |
+| Retention config | `<home>/netclaw-federation/retention.json` | 0600 | `{schemaVersion:1, days:{conversations,memory,audit,knowledge}, audit:{export,directory,requireWatermark}}` (integers 1–3650; audit minimum 7; default 90; default export `directory` to `<home>/netclaw-federation/audit-archive` with `requireWatermark:true`) |
 | Audit export state | `<state>/audit-export-state.json` | 0600 | Watermark: `{gait_segment, identity_seq, named_seq, workspace_rowid, at}` |
 | GAIT segments | `<gait>/segments/<NNNNNN>/` (git repo), `checkpoints.jsonl`, `index.sqlite`, `ACTIVE` | 0700/0600 | See research-retention.md §5 |
 

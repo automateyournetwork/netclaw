@@ -19,8 +19,10 @@ The file is `<home>/netclaw-federation/retention.json`, mode 0600, owned by the 
 ```json
 {"schemaVersion":1,
  "days":{"conversations":90,"memory":90,"audit":90,"knowledge":90},
- "audit":{"export":"none|directory|forward","directory":null,"requireWatermark":false}}
+ "audit":{"export":"directory","directory":"<home>/netclaw-federation/audit-archive","requireWatermark":true}}
 ```
+
+**Defaults:** `audit.export` defaults to `directory` (0700 archive under the runtime home) and `requireWatermark` to true (D-3, Constitution IV). Setting `export:none` disables local audit pruning entirely. `forward` adds HEC or OTLP sinks to the watermark.
 
 **Parsing rules:**
 - Each value is an integer from 1 to 3650 days. Audit has a 7-day floor.

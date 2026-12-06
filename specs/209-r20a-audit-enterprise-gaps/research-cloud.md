@@ -8,7 +8,7 @@ This is the design input for task group G6 in [tasks.md](tasks.md). The owner de
 - **No deployment puts an L4 load balancer in front of a Border HUD.** The GCP guide records load balancers as rejected or deferred. Azure and AWS use a public IP per node plus a GoDaddy A record.
 - **Spec 203 is the only named-local cloud group so far.** It spanned GCP, Azure and the Mac with one etcd voter and one rqlite voter per site, took about 13 minutes and cost $1.74. Its scripts are private (`~/.local/share/netclaw/spec203-isolation-*/cloud/`) and are productized into the repo here.
 - **Reusable as they stand:**
-  - `labs/ha/r10_ledger.py --file <per-cloud ledger>`, which pauses at $15 and stops at $25 per file
+  - `labs/ha/r10_ledger.py --file <per-cloud ledger>`, which pauses at $15 and stops at $25 per file. R20A's `campaign.py` enforces its own stop at $20 projected before calling it
   - `scripts/ha-r10-acme-hook.py` with lego DNS-01 through GoDaddy
   - the GoDaddy helpers in `scripts/ha-dns-godaddy.py`
   - `labs/ha/etcd_lab.py` (certificates)
@@ -150,7 +150,7 @@ The base is `lobsternet.automateyournetwork.com`. Hostnames stay fixed across wi
 - **GitHub** (an OAuth App allows one callback host, so one app per host):
   - "NetClaw R20A local": `https://r20a-local.lobsternet.automateyournetwork.com/auth/sso/callback/github`
   - "NetClaw R20A AWS": `https://r20a-aws.lobsternet.automateyournetwork.com/auth/sso/callback/github`
-- **Apple** (a Services ID, for example `ca.automateyournetwork.netclaw.r20a.web`, with domains `r20a-local.<base>` and `r20a-gcp.<base>`, plus a .p8 key):
+- **Apple** (a Services ID chosen by the owner, recorded only in private files, with domains `r20a-local.<base>` and `r20a-gcp.<base>`, plus a .p8 key):
   - `https://r20a-local.lobsternet.automateyournetwork.com/auth/sso/callback/apple`
   - `https://r20a-gcp.lobsternet.automateyournetwork.com/auth/sso/callback/apple`
 
