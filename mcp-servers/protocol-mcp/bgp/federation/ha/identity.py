@@ -324,6 +324,14 @@ class GroupIdentity(NamedReviewMethods):
             return {bucket: entries}, {'revoked': True}, ('sso_provider_logout', 'provider', '', event['scope'])
         return self._run([bucket], revoke, audit=True)
 
+    def sso_denied(self, issuer, client_id):
+        detail = sso.refusal_detail(issuer, client_id)
+
+        def record(rows):
+            self._policy(rows)
+            return {}, {'recorded': True}, ('sso_admission_refused', 'provider', '', detail)
+        return self._run([], record, audit=True)
+
     def sso_admit(self, issuer, subject, display_name, jit, fresh_until_ms, *, cookie=None, client_id=None, sid=None, proof_issued_at_ms=None, entitlements=None):
         evidence = sso.verified_memberships(issuer, client_id, entitlements) if entitlements is not None else {}
         binding = sso.link_digest(issuer, subject)
