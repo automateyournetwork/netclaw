@@ -284,7 +284,7 @@ async def test_owner_retention_status_is_admin_only_over_the_bridge(owner):
         code, response = await post({'cookie': owner.admin['cookie']})
         assert code == 200, response
         result = response['result']
-        assert set(result) == {'policy', 'stores', 'watermark', 'alarms'}
+        assert set(result) == {'policy', 'policy_digest', 'stores', 'watermark', 'alarms'}
         assert result['policy']['days']['memory'] == 90 and result['policy']['source'] == 'default'
         assert result['stores']['memory']['removed'] == 5 and result['alarms'] == []
         code, response = await post({'cookie': owner.operator['cookie']})

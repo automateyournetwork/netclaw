@@ -279,6 +279,8 @@ def group_run(group, hashed, command, args, work):
         keys.update(args['team_keys'])
     if args.get('target_key'):
         keys.add(args['target_key'])
+    if command == 'audit-page':
+        keys.add(reviews.AUDIT_FLOOR)
     if command in ('prepare', 'claim', 'effect'):
         keys.add('identity/resource-catalog')
 

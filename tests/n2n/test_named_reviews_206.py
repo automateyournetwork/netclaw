@@ -277,3 +277,32 @@ def test_separate_executing_session_revoked_at_claim_or_send(setup):
     with pytest.raises(ProtectedError):
         a.named_effect_state(rid,row['digest'],'member','possibly_sent','c'*64,current_plan=plan,executing_session=digest(fresh['cookie']))
     assert a.named_review(requester,{'action':'status','review_id':rid})['state']=='claimed'
+
+
+def test_audit_listing_stops_at_a_verified_floor_and_detects_a_forged_one(setup):
+    # Spec 209 T035: once delivered pages below the floor are pruned, the audit listing
+    # verifies the chain down to the floor's recorded hash and refuses a forged floor.
+    from bgp.federation import named_retention
+    from bgp.federation.protected_contract import encode
+    a,b,admin,u,plan,_grants,home,now=setup
+    for _ in range(6):   # at least one full page of named audit events
+        p=dict(plan,operation_id=str(uuid.uuid4()))
+        a.named_prepare(u['engineer'],p)
+        decide(b,u['reviewer'],b.named_review(u['reviewer'],{'action':'review','review_id':p['operation_id']}),'reject')
+    flush(a,admin,home)
+    group=hasattr(a,'manifest')
+    store=a.authority.store if group else None
+    sweep=(lambda: named_retention.group_floor(a.authority,now+1,500,now)) if group else (
+        lambda: named_retention.local_sweep(a.authority,now+1,500,now))
+    assert sweep()>0
+    query={'action':'audit','from_ms':now-100,'to_ms':now+100,'limit':32}
+    assert a.named_review(u['auditor'],query)['events'] is not None
+    forged={'sequence':named_reviews.PAGE,'hash':'f'*64}
+    if group:
+        _,revision=store.read(named_reviews.AUDIT_FLOOR)
+        store.txn([(named_reviews.AUDIT_FLOOR,'revision',revision)],[(named_reviews.AUDIT_FLOOR,forged,None)])
+    else:
+        with a.authority.locked() as db:
+            db.execute('UPDATE named_review_data SET value=? WHERE key=?',(encode(forged),named_reviews.AUDIT_FLOOR))
+    with pytest.raises(ProtectedError,match='named_audit_corrupt'):
+        a.named_review(u['auditor'],dict(query,limit=32))

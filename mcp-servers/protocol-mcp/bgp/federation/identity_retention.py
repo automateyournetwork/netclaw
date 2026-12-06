@@ -179,9 +179,20 @@ def standalone_sweeper(owner, *, deliver=None, clock_ms=None):
     def drain(_now_ms, _limit):
         return lad.drain_all(owner, **({'deliver': deliver} if deliver else {}))
 
-    def audit(cutoff, _policy, limit):
-        return sweep_audit(owner, cutoff, limit, watermark_ms=read_watermark(state),
-                           current_sink=lad.current_sink(owner), now_ms=now())
+    gait_dir = state.parent / 'n2n' / 'gait'
+
+    def audit(cutoff, policy, limit):
+        # Spec 209 T034: seal-exported GAIT segments first (this writes the watermark),
+        # then identity rows, then named-review items and pages below the audit floor.
+        from .gait_segments import audit_sweep
+        from .named_retention import local_sweep
+        if (gait_dir / '.git').is_dir():
+            audit_sweep(gait_dir, state, policy, cutoff)
+        removed = sweep_audit(owner, cutoff, limit, watermark_ms=read_watermark(state),
+                              current_sink=lad.current_sink(owner), now_ms=now())
+        if read_watermark(state) is not None:
+            removed += local_sweep(owner, cutoff, max(0, limit - removed), now())
+        return removed
     sweeper = standalone_sweep(owner, {'audit': audit}, clock_ms=now)
     sweeper.housekeeping.update({'audit_drain': drain, 'identity': lambda now_ms, limit: housekeeping(owner, now_ms, limit)})
     sweeper.watermark = lambda: read_watermark(state)

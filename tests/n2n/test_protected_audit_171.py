@@ -156,3 +156,22 @@ def test_separate_processes_append_distinct_durable_gait_commits(tmp_path):
         for worker in workers:
             if worker.is_alive():
                 worker.terminate(); worker.join(timeout=5)
+
+
+def test_concurrent_appends_across_segment_rotation_keep_every_event_once(tmp_path, monkeypatch):
+    # Spec 209 T035: the audit lock also serialises sealing, so no event is lost or duplicated
+    # when appends race a rotation, and every receipt resolves in its own segment.
+    from concurrent.futures import ThreadPoolExecutor
+    gait, segments = module("gait"), module("gait_segments")
+    monkeypatch.setattr(segments, "ROTATE_EVENTS", 3)
+    directory = tmp_path / "gait"
+    subjects = [str(uuid.uuid4()) for _ in range(10)]
+    with ThreadPoolExecutor(5) as pool:
+        receipts = list(pool.map(lambda s: gait.emit("protected_test", actor="tester", subject=s, gait_dir=directory), subjects))
+    assert all(receipts) and len(set(receipts)) == 10
+    assert sorted(r["subject"] for _, r in gait.iter_records(directory)) == sorted(subjects)
+    assert len(segments.retained(directory)) == 4
+    segments.verify_chain(directory)
+    for subject, receipt in zip(subjects, receipts):
+        assert json.loads(segments.trail_at(directory, receipt).splitlines()[-1])["subject"] == subject
+        assert [hit["commit"] for hit in gait.lookup(subject, directory)] == [receipt]

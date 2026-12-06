@@ -221,3 +221,17 @@ Pre-existing failures outside these suites (identical on the base commit, not ca
   5. The R16 freeze test encoded the defect. Replaced, and recorded as a deliberate behaviour change.
 - **Verified:** `test_ha_audit_ring_209.py` 9 passed; `test_ha_group_identity_202.py` 8 passed; full federation suite 3525 passed / 14 skipped.
 - **Result:** pass after in-iteration corrections. Group closed in 1 iteration.
+
+## TG3-US4e: GAIT segments, export, prune and the named audit floor (T034, T035)
+
+### Iteration 1 (2026-12-06)
+
+- **Tried:** one repository per segment (legacy root = segment 0), a hash-chained `checkpoints.jsonl`, `index.sqlite`, rotation at 1 day / 8 MiB / 50,000 events, bundle export with a verified watermark, whole-segment prune, `named_head` across segments, and a page-aligned named-review audit floor (standalone and HA).
+- **Found:**
+  1. The first `named_floor` used the earliest retained segment. Segment 0 is never pruned, so the floor never applied, and the gap after it would have failed chain verification. `named_head` now bridges each gap with the carried head from the checkpoint of the last pruned segment, and reports an anchor inside a gap as `named_audit_checkpoint_pruned`.
+  2. `gait.lookup` reconciled only the active segment, so a lost index forgot sealed segments. It now reconciles every retained segment (a `rev-parse` each when current).
+  3. The named audit listing walked pages to sequence 1, so a pruned page would have read as corruption. It now stops at `identity/reviews/audit-floor` and checks the floor's recorded hash; a forged floor is `named_audit_corrupt`.
+  4. Exporting per node in HA cannot prove cluster-wide export. The floor therefore requires a GAIT receipt (delivered to some node's GAIT, which is itself only pruned after that node's verified export), `days.audit`, and no live review needing the receipt.
+  5. A test used a cutoff far in the future and so expired its own live review; corrected to a realistic cutoff.
+- **Verified:** `test_gait_segments_209.py` 11 passed; additions to `test_protected_audit_171.py` and `test_named_reviews_206.py` pass for both standalone and group; full federation suite 3539 passed / 14 skipped.
+- **Result:** pass after in-iteration corrections. Group closed in 1 iteration.

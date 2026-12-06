@@ -14,7 +14,8 @@ This module owns:
 * inactive SSO links whose account is gone or disabled, which also frees the
   policy's link allocation.
 
-Team knowledge expiry (D-4) is added by T038, and the audit ring by T032.
+Team knowledge expiry (D-4) is added by T038, and the audit ring by T032. The
+named audit floor and GAIT segment export/prune (T034) run in the audit sweep.
 """
 from __future__ import annotations
 
@@ -125,7 +126,31 @@ def prune_sso_links(authority, limit):
     return removed
 
 
-def group_sweeps(authority):
+STATUS = 'identity/retention/status'
+
+
+def publish_status(authority, report, now_ms):
+    """Publish the leader's retention summary and policy digest for every node (spec 209 T034)."""
+    rows = authority.snapshot([STATUS])
+    if not _leading(authority, rows):
+        raise HAError('not_leader', 409)
+    value = {'schemaVersion': 1, 'node_id': authority.node_id, 'at_ms': now_ms,
+             'policy_digest': report.get('policy_digest'), 'alarms': sorted(report.get('alarms', []))[:32],
+             'watermark': report.get('watermark')}
+    return 1 if _guarded(authority, {key: rows[key] for key in (STATUS, 'control', 'leader')},
+                         [(STATUS, value, None)]) else 0
+
+
+def group_sweeps(authority, *, gait_dir=None, state_dir=None, clock_ms=None):
     """The per-store sweeps and housekeeping the HA sweeper registers (leader only)."""
-    return ({'audit': lambda cutoff, _policy, limit: compact_reviews(authority, cutoff, limit)},
-            {'sso_links': lambda _now, limit: prune_sso_links(authority, limit)})
+    import time
+    from ..named_retention import group_floor
+    now = clock_ms or (lambda: int(time.time() * 1000))
+
+    def audit(cutoff, policy, limit):
+        removed = compact_reviews(authority, cutoff, limit)
+        if gait_dir is not None and state_dir is not None and (gait_dir / '.git').is_dir():
+            from ..gait_segments import audit_sweep
+            audit_sweep(gait_dir, state_dir, policy, cutoff)
+        return removed + group_floor(authority, cutoff, max(0, limit - removed), now())
+    return ({'audit': audit}, {'sso_links': lambda _now, limit: prune_sso_links(authority, limit)})

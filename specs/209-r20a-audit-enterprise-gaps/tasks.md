@@ -282,7 +282,7 @@
 - [x] T033 [US4] `tests/n2n/test_ha_audit_ring_209.py` — A-10.
 
   *As built:* 9 tests: eviction with a gap, stale eviction, a late optional sink, sessions working with revocations overflowing, the overflow hard limit, refusal coalescing, deregistration, GAIT draining overflow first, and the ring alarms in the retention report.
-- [ ] T034 [US4] GAIT:
+- [x] T034 [US4] GAIT:
   - segment repositories and the checkpoint chain;
   - `index.sqlite`, with `lookup`, `recent` and `iter_records`;
   - `named_head` across segments;
@@ -293,7 +293,19 @@
   - `labs/ha/real_runtime.py` uses `iter_records`.
   
   Closes A-11, D-3.
-- [ ] T035 [US4] `tests/n2n/test_gait_segments_209.py` covers the default config writing bundles to the 0700 archive, prune only at or below the verified watermark, `export:none` meaning no prune, archive bundles never deleted, an unsafe export directory or a schema/bounds failure giving `retention_config_invalid`, and `export:none` with an audit retention value accepted (audit simply not pruned). Also add to `test_protected_audit_171.py` and `test_named_reviews_206.py` — A-11, Constitution IV.
+
+  *As built:*
+  - **`F/gait_segments.py`:** segment 0 is the legacy root; its seal appends one commit (`.gitignore`) and never rewrites history. Later segments live in `segments/NNNNNN/`, each opening with the previous checkpoint. `checkpoints.jsonl` is hash-chained (`verify_chain`) and carries the cumulative named heads. `index.sqlite` (0600) holds `gait_index`, `segment_meta` and `exports`, and is rebuilt from git by `reconcile` when it lags.
+  - **Append path:** `_emit_unlocked` appends to the active segment and seals under the audit lock when a limit is reached.
+  - **Reads:** `gait.recent` reads only as many segments as it needs; `gait.lookup` (indexed, replaces `git log --grep` in `scripts/workspace-audit.py`); `gait.iter_records`; `trail_at(commit)` (used by `labs/ha/real_runtime.py`, which also reads the active segment).
+  - **`named_head`:** verifies across retained segments and bridges pruned gaps with the checkpoint chain. An anchor inside a gap is `named_audit_checkpoint_pruned` (409).
+  - **Export and prune:** `export_sealed` writes `gait-segment-NNNNNN.bundle` (0600, `git bundle verify`) and a checkpoint sidecar to the 0700 archive, never overwrites a bundle, then writes `audit-export-state.json` for the highest contiguous exported segment. `prune_sealed` removes whole sealed segments past the cutoff and at or below the watermark; never segment 0, the active segment or checkpoints. `audit_sweep` does nothing when `export` is `none`.
+  - **Named audit floor (`F/named_retention.py`):** a whole page goes when every event is delivered (receipt), older than `days.audit`, and not needed by a live (approved or claimed, unexpired) review. The floor records the last hash; the audit listing stops there and verifies it. Expired or terminal standalone review items are removed too. HA uses guarded transactions (page, 8 receipts, floor, control, leader).
+  - **Wiring:** the standalone audit sweep runs GAIT export/prune, identity rows, then the named floor. The HA audit sweep runs review compaction, GAIT export/prune, then the floor. The HA leader publishes `identity/retention/status` (policy digest, alarms, watermark) as a housekeeping step; the retention report gains `policy_digest`.
+  - `scripts/workspace-audit.py` accepts `retention_purge`, `memory_source_redacted`, `knowledge_delete`, `knowledge_expire` and `memory_retention_changed`.
+- [x] T035 [US4] `tests/n2n/test_gait_segments_209.py` covers the default config writing bundles to the 0700 archive, prune only at or below the verified watermark, `export:none` meaning no prune, archive bundles never deleted, an unsafe export directory or a schema/bounds failure giving `retention_config_invalid`, and `export:none` with an audit retention value accepted (audit simply not pruned). Also add to `test_protected_audit_171.py` and `test_named_reviews_206.py` — A-11, Constitution IV.
+
+  *As built:* 11 tests in `test_gait_segments_209.py` (rotation, chain tamper, index rebuild, export then prune, cutoff and watermark, unsafe archive and existing bundle, `export:none`, `named_head` across a pruned gap, and the floor keeping live receipts, for standalone and group). Plus a rotation-race test in `test_protected_audit_171.py` and a forged-floor test in `test_named_reviews_206.py`. The config-invalid cases are covered by `test_retention_config_209.py`.
 - [ ] T036 [US4] Audit forwarders in `F/audit_forwarders.py` (Splunk HEC, OTLP/HTTP, mTLS JSON). Each sink's cursor feeds the watermark, and a stalled export raises an alarm. Document the DefenseClaw pairing — FR-018.
 - [ ] T037 [US4] `tests/n2n/test_audit_forwarding_209.py` with fake HEC and OTLP servers.
 - [ ] T038 [US4] Team knowledge authority:

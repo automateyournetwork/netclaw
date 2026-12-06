@@ -22,18 +22,18 @@ def project(directory, row):
     if not re.fullmatch(r'[A-Za-z0-9_.:-]{1,200}', row['subject']) or type(row['at']) is not int:
         raise ValueError('invalid audit principal or time')
     if row['action'] not in ('create','read','lookup','list','cancel','revise','input','dispatch','invalid','import',
-                             'team_knowledge','memory_capture','memory_expire','memory_list','memory_search','memory_correct','memory_erase','memory_export') or not re.fullmatch(r'[a-z_]{1,80}',row['outcome']):
+                             'team_knowledge','memory_capture','memory_expire','memory_list','memory_search','memory_correct','memory_erase','memory_export',
+                             # spec 209 T034: retention and redaction outcomes
+                             'retention_purge','memory_source_redacted','knowledge_delete','knowledge_expire','memory_retention_changed') or not re.fullmatch(r'[a-z_]{1,80}',row['outcome']):
         raise ValueError('invalid action or outcome')
     with gait._audit_lock(directory):
         ok, _ = gait.ensure_repo(directory)
         if not ok:
             raise RuntimeError('audit unavailable')
-        expected = f"gait: protected_workspace {event} by {row['subject']}"
-        rc, prior = gait._git(directory, 'log', '-1', '--format=%H', '--fixed-strings', '--grep='+expected)
-        if rc:
-            raise RuntimeError('audit lookup failed')
-        if prior.strip():
-            return prior.strip()
+        # Spec 209 T034: an indexed lookup replaces `git log --grep`, which scanned all history.
+        prior = [hit for hit in gait.lookup(event, directory) if hit['record'].get('event') == 'protected_workspace']
+        if prior:
+            return prior[-1]['commit']
         commit = gait._emit_unlocked('protected_workspace', actor=row['subject'], subject=event,
                                      target=row['resource'], gait_dir=directory, structured=row)
         if not commit:

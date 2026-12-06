@@ -45,6 +45,18 @@ A sweep runs every 15 minutes in bounded batches. In an HA cluster, only the ele
 
 Every identity event is delivered to the GAIT trail. Until a verified export exists (the watermark in `netclaw-federation/audit-export-state.json`), no audit row is pruned.
 
+### The GAIT trail
+
+The trail (`<home>/n2n/gait`) is split into segments so that old audit can actually free disk space:
+
+- A segment is sealed after 1 day, 8 MiB or 50,000 events. The existing repository becomes segment 0, receives one extra commit at its first seal, and is never rewritten or pruned. Later segments are separate repositories under `segments/`.
+- Each seal appends a record to `checkpoints.jsonl`: the segment's hash, its time range and the named-audit heads, chained to the previous record. Checkpoints are kept forever, so the named audit chain stays verifiable across pruned segments. A witness checkpoint older than the pruned range reports `named_audit_checkpoint_pruned`.
+- The sweep exports each sealed segment as a `git bundle` into the archive directory (`gait-segment-NNNNNN.bundle` plus a `.json` checkpoint), verifies it, and only then advances the watermark. Restore a segment with `git clone <bundle>`.
+- Segments past `days.audit` and at or below the watermark are removed whole.
+- Named-review audit pages and receipts in the identity store are pruned a page at a time below `identity/reviews/audit-floor`, once delivered to GAIT, older than `days.audit`, and not needed by an open approved or claimed review.
+
+In an HA cluster, the leader also publishes `identity/retention/status` (the policy digest, alarms and watermark), so every node can see the policy in force.
+
 **Disk space (standalone):** freed pages are returned incrementally. Databases created by 2.0 already use `auto_vacuum=INCREMENTAL`. Databases from earlier releases need a one-time switch during a maintenance window, with the Border stopped:
 
 ```bash

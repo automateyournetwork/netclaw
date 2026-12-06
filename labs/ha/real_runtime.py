@@ -697,6 +697,8 @@ class Rehearsal:
         for role in ('border0', 'border1', 'border2', 'member'):
             path = self.root / 'homes' / role / 'n2n/gait'
             if not (path / '.git').is_dir(): continue
+            from bgp.federation.gait_segments import active, segment_dir
+            path = segment_dir(path, active(path))   # spec 209 T034: the active segment
             head = subprocess.check_output(['git', '-C', str(path), 'rev-parse', 'HEAD'], text=True).strip()
             trail = subprocess.check_output(['git', '-C', str(path), 'show', head + ':federation-events.jsonl'])
             need(len(trail) <= 8 * 1024 * 1024 and trail == (path / 'federation-events.jsonl').read_bytes(), 'gait_uncommitted')
@@ -710,7 +712,8 @@ class Rehearsal:
                 ('member', receipt['audit_refs']['effect'])] if finished else []):
             need(isinstance(ref, str) and re.fullmatch('[a-f0-9]{40}', ref), 'gait_reference_required')
             path = self.root / 'homes' / role / 'n2n/gait'
-            trail = subprocess.check_output(['git', '-C', str(path), 'show', ref + ':federation-events.jsonl'], timeout=10)
+            from bgp.federation.gait_segments import trail_at   # spec 209 T034: any retained segment
+            trail = trail_at(path, ref)
             need(len(trail) <= 8 * 1024 * 1024, 'gait_export_bound')
             event = json.loads(trail.splitlines()[-1])
             need(event['protected']['operation_id'] == claim['operation_id']

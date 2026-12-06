@@ -397,10 +397,16 @@ class ClusterBorderOperations:
             self.identity_forwarder = asyncio.create_task(forward_pending(self.owner, sink))
             if self.retention_task is None:
                 from ..retention import group_sweep
-                from .retention import group_sweeps
-                sweeps, housekeeping = group_sweeps(self.node.authority)
+                from ..identity_retention import read_watermark
+                from .retention import group_sweeps, publish_status
+                authority = self.node.authority
+                sweeps, housekeeping = group_sweeps(authority, gait_dir=self.state.parent / 'n2n' / 'gait',
+                                                    state_dir=self.state)
                 self.retention = self.retention or group_sweep(self.state, self._retention_leader, sweeps)
                 self.retention.housekeeping.update(housekeeping)
+                self.retention.watermark = lambda: read_watermark(self.state)
+                self.retention.housekeeping['status'] = (
+                    lambda now, _limit: publish_status(authority, self.retention.report(), now))
                 if hasattr(self.owner, 'audit_status'):
                     self.retention.extra = self.owner.audit_status
                 self.retention_task = asyncio.create_task(self.retention.run())

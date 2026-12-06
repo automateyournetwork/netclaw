@@ -308,7 +308,8 @@ class Sweeper:
         policy, alarms = evaluate(self.state_dir)
         stores = self.status.read()
         every = set(alarms) | set(self.alarms) | {row['alarm'] for row in stores.values() if row.get('alarm')}
-        report = {'policy': policy.as_dict() if policy else None, 'stores': stores,
+        report = {'policy': policy.as_dict() if policy else None, 'policy_digest': policy.digest if policy else None,
+                  'stores': stores,
                   'watermark': self.watermark() if self.watermark else None}
         if self.extra is not None:
             try:

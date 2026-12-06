@@ -12,6 +12,7 @@ from .resource_policy import DIMENSIONS
 PREFIX = 'identity/reviews/'
 PENDING = PREFIX + 'pending'
 AUDIT_HEAD = PREFIX + 'head'
+AUDIT_FLOOR = PREFIX + 'audit-floor'   # spec 209 T034: pages at or below it are pruned
 SECRET = PREFIX + 'key'
 PAGE = 8
 ZERO = '0' * 64
@@ -406,7 +407,8 @@ def query_page(tx, hashed, request):
         head = audit_head(tx)
         seq, expected = head['sequence'], head['hash']
     matched = []
-    while seq and len(matched) < request['remaining']:
+    floor = tx.get(AUDIT_FLOOR) or {'sequence': 0, 'hash': ZERO}
+    while seq > floor['sequence'] and len(matched) < request['remaining']:
         page = tx.get(audit_page(seq)) or []
         offset = (seq - 1) % PAGE
         require(offset < len(page), 'named_audit_corrupt', 503)
@@ -423,7 +425,10 @@ def query_page(tx, hashed, request):
             matched.append(dict({k:event[k] for k in AUDIT_FIELDS if k in event}, sequence=visible))
         if offset == 0:
             break
-    cursor = seal_cursor(tx, {'binding':binding,'seq':seq,'hash':expected,'visible':visible,'until':min(deadline, tx.now+300_000)}) if seq else None
+    if seq and seq == floor['sequence']:
+        require(expected == floor['hash'], 'named_audit_corrupt', 503)
+    more = seq > floor['sequence']
+    cursor = seal_cursor(tx, {'binding':binding,'seq':seq,'hash':expected,'visible':visible,'until':min(deadline, tx.now+300_000)}) if more else None
     if not request.get('continued'):
         append_event(tx, 'audit_read', None, tx.subject(hashed))
     return {'events':matched, 'cursor':cursor}
