@@ -1,6 +1,6 @@
 # R19 shared knowledge qualification · December 4, 2026
 
-R19 is the shared network knowledge feature on local branch `208-shared-knowledge`, based on the completed R18 source at `01d9fd6a`. Qualification used isolated named Borders and synthetic network incidents. Human review gates R20 and the coordinated 2.0 release remains held. R16 closed at 9/9 on December 6. On this stack tip, an Entra group also granted and refused knowledge collections through the R17 authority, from the token claim and through Graph overage. R17's human sign-off is tracked independently.
+R19 is the shared network knowledge feature on local branch `208-shared-knowledge`, based on the completed R18 source at `01d9fd6a`. Qualification used isolated named Borders and synthetic network incidents. The coordinated 2.0 release remains held. R16 closed at 9/9 on December 6. On this stack tip, an Entra group also granted and refused knowledge collections through the R17 authority, from the token claim and through Graph overage. The owner reviewed and accepted R16 through R19 on December 6.
 
 | Acceptance area | Observed result |
 | --- | --- |

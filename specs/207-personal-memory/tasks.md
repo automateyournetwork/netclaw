@@ -10,4 +10,4 @@
 - [x] T008 Exercise nine Border placements, independent replica and index checks, loss/rejoin, revocation, expiry and concurrent corrections/erasure. FR01, FR04–FR06.
 - [x] T009 Run regressions and review all evidence, document operator settings and outcomes, retire campaign fixtures and record R18 disposition. FR01–FR08.
 
-All nine engineering tasks have verification evidence. Human acceptance is tracked separately. [Qualification and limits](verification.md)
+All nine engineering tasks have verification evidence. The owner reviewed and accepted R18 on December 6. [Qualification and limits](verification.md)

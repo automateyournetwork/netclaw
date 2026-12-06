@@ -21,7 +21,7 @@ async function fixture(t, registration={}) {
   const configFile=write('conf',JSON.stringify({schemaVersion:1,loginOrigin:origin,keyFile,providers:[row]}));
   const installation={installationId,home};
   const sso=readSsoConfig({configFile},installation,null,origin);
-  const prior=sso.providers.get('company'), sessions=new Map(), calls=[];
+  const prior=sso.providers.get('company'), sessions=new Map(), calls=[], seen=[];
   const operator={issuer:'local',subject:randomUUID(),roles:['operator'],display_name:'Operator'};
   sso.loginOrigin=canonical;
   sso.providers.set('company',{...prior,
@@ -29,8 +29,9 @@ async function fixture(t, registration={}) {
     async exchange({code}) {assert.equal(code,'example-code'); return {issuer:row.issuer,subject:'opaque-1',displayName:'Operator',validUntilMs:Date.now()+60000};}
   });
   const client={async call(method,args) {
-    calls.push(method);
+    calls.push(method);seen.push({method,args});
     if (method==='owner.features') return {named:true};
+    if (method==='owner.sso_denied') return {recorded:true};
     if (method==='owner.sso_login' || method==='owner.sso_refresh') {
       assert.equal(args.issuer,row.issuer);
       const cookie=secret();
@@ -72,7 +73,7 @@ async function fixture(t, registration={}) {
     assert.equal((await send(callback,{headers:{Cookie:auth.cookie}})).status,403);
     return result;
   }
-  return {post,send,upstream,calls};
+  return {post,send,upstream,calls,sso,seen};
 }
 
 test('browser login binds initiating browser, canonical origin and one-use finish across an HTTPS proxy',async t=>{
@@ -92,6 +93,35 @@ test('browser login binds initiating browser, canonical origin and one-use finis
   assert.equal(calls.filter(m=>m==='owner.sso_login').length,1);
   assert.equal((await send(canonical+'/api/hud/sso/providers')).status,403);
   assert.equal((await post('start',{provider:'company'},{Origin:'https://foreign.example.test'})).status,403);
+});
+
+test('a refused provider admission is audited once with issuer and registration only and still returns 403',async t=>{
+  const {send,post,calls,sso,seen}=await fixture(t);
+  const provider=sso.providers.get('company');
+  sso.providers.set('company',{...provider,async exchange() {throw Error('sso_provider_denied');}});
+  const start=await post('start',{provider:'company'});
+  const launch=await send(start.value.authorizationUrl,{headers:{Cookie:start.cookie}});
+  const auth=await send(launch.location,{headers:{'Sec-Fetch-Site':'cross-site'}});
+  const callback=canonical+'/auth/sso/callback/company?code=example-code&state='+new URL(auth.location).searchParams.get('state');
+  const refused=await send(callback,{headers:{Cookie:auth.cookie,'Sec-Fetch-Site':'cross-site'}});
+  assert.equal(refused.status,403);
+  assert.deepEqual(seen.filter(c=>c.method==='owner.sso_denied').map(c=>c.args),[{issuer:provider.issuer,client_id:provider.client_id}]);
+  assert.equal(calls.filter(m=>m==='owner.sso_login').length,0);
+  // The single-use grant is spent: a replay is refused before the provider or audit is reached again.
+  assert.equal((await send(callback,{headers:{Cookie:auth.cookie}})).status,403);
+  assert.equal(calls.filter(m=>m==='owner.sso_denied').length,1);
+});
+
+test('a failed refusal audit still refuses the callback',async t=>{
+  const {send,post,sso,seen}=await fixture(t);
+  const provider=sso.providers.get('company');
+  sso.providers.set('company',{...provider,async exchange() {throw Error('sso_provider_denied');}});
+  seen.push=function(entry){ if (entry.method==='owner.sso_denied') throw Error('audit unavailable'); return Array.prototype.push.call(this,entry); };
+  const start=await post('start',{provider:'company'});
+  const launch=await send(start.value.authorizationUrl,{headers:{Cookie:start.cookie}});
+  const auth=await send(launch.location,{headers:{'Sec-Fetch-Site':'cross-site'}});
+  const callback=canonical+'/auth/sso/callback/company?code=example-code&state='+new URL(auth.location).searchParams.get('state');
+  assert.equal((await send(callback,{headers:{Cookie:auth.cookie,'Sec-Fetch-Site':'cross-site'}})).status,403);
 });
 
 test('GitHub.com callback requires its published authorization issuer and retains the account issuer',async t=>{

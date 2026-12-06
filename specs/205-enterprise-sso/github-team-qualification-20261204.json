@@ -1,0 +1,36 @@
+{
+  "provider": "GitHub.com",
+  "campaign": "r16-gh-team-JZGRMW",
+  "verified_at": "2026-12-04T16:51:14.372871+00:00",
+  "policy": {
+    "numeric_subject_required": true,
+    "active_organization_required": true,
+    "organization_team_required": true
+  },
+  "upstream": {
+    "authorization_code_exchange": 200,
+    "read_org_granted": true,
+    "numeric_subject_matched": true,
+    "active_organization_matched": true,
+    "team_id_and_parent_organization_matched": true
+  },
+  "border": {
+    "session_http_status": 200,
+    "named_cookie_issued": true,
+    "local_role": "operator",
+    "issuer_client_session_and_login_audit_join_verified": true
+  },
+  "retirement": {
+    "border_stopped": true,
+    "hud_stopped": true,
+    "dedicated_browser_stopped": true,
+    "callback_and_proxy_ports_released": true
+  },
+  "private_evidence_sha256": {
+    "github-provider.json": "ceb5933e1cae90f27fa71a5dddf2e5536e3b88cf1773d6d1a8441e9cbb801e38",
+    "upstream-outcomes.ndjson": "5c9a683d0c9ac304b3ffdb7eee41b070b9dcc59ec62f26e04fb438d63d86732c",
+    "events.ndjson": "ac3c31ffdff65949dd4f25dc2c3a8fb240915ba6359d2084ac3a7316c2761102",
+    "github-signin.json": "807ce58b2fef55281d33d89044cce232a5636848b9d69a4b049de0395f60681b",
+    "retired.json": "1d310a65267eecb67d5ca8b84444bec27eebc8d87108c8424a5ed1ac6320c850"
+  }
+}

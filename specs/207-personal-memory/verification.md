@@ -1,6 +1,6 @@
 # R18 engineering qualification · December 4, 2026
 
-**All nine engineering and qualification tasks passed.** This feature is on `207-personal-memory`, based on the R17 engineering branch at `02405814`. The owner chose 30 days from capture, configurable per deployment, and owner-only access with no administrator or legal-hold exception. Human review precedes R19. Entra remains open under R16 T008, R17 retains its separate acceptance gate, and the coordinated 2.0 release is held. [Tasks](tasks.md) · [Operator guide](quickstart.md)
+**All nine engineering and qualification tasks passed.** This feature is on `207-personal-memory`, based on the R17 engineering branch at `02405814`. The owner chose 30 days from capture, configurable per deployment, and owner-only access with no administrator or legal-hold exception. R16 closed at 9/9 on December 6, including live Entra sign-in and Entra group resource permissions through the R17 authority. The owner reviewed and accepted R17 and R18 on December 6, and the coordinated 2.0 release is held. [Tasks](tasks.md) · [Operator guide](quickstart.md)
 
 | Roadmap acceptance area | Observation |
 | --- | --- |

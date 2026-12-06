@@ -33,6 +33,9 @@ def account_request(owner, method, params):
         if renewal:
             require(isinstance(params['cookie'], str), 'invalid_session', 401)
         return owner.local.sso_admit(**params)
+    if method == 'owner.sso_denied':
+        exact(params, 'issuer client_id')
+        return owner.local.sso_denied(params['issuer'], params['client_id'])
     if method == 'owner.sso_logout_event':
         optional = ''.join(' ' + k for k in ('subject', 'sid') if k in params)
         exact(params, 'issuer client_id jti issued_at_ms' + optional)
@@ -770,7 +773,7 @@ class OperatorBridge:
             elif method == 'owner.access':
                 from .named_access import handle_access
                 result = await handle_access(self.service, params)
-            elif method in ('owner.sso_login', 'owner.sso_refresh', 'owner.sso_link', 'owner.sso_logout_event'):
+            elif method in ('owner.sso_login', 'owner.sso_refresh', 'owner.sso_link', 'owner.sso_logout_event', 'owner.sso_denied'):
                 require(self.service.role == 'border' and self.service.owner is not None, 'method_refused', 404)
                 result = await asyncio.to_thread(account_request, self.service.owner, method, params)
             elif method in ('owner.features', 'owner.accounts', 'owner.manage', 'owner.workspace_placement'):

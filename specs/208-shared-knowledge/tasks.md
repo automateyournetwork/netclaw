@@ -10,4 +10,4 @@
 - [x] T008 [P] Implement and verify Mobile.
 - [x] T009 Verify semantic search, duplicate flags, federation disclosure, multiple Borders, regressions and cleanup. Record measured limits and human review status.
 
-All nine tasks have local engineering and qualification evidence. Owner review precedes R20. [Verification](verification.md)
+All nine tasks have local engineering and qualification evidence. The owner reviewed and accepted R19 on December 6. [Verification](verification.md)

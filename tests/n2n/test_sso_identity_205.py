@@ -195,7 +195,7 @@ def test_risk_member_private_bridge_refuses_all_sso_methods(tmp_path):
         port = await bridge.start()
         try:
             async with httpx.AsyncClient(trust_env=False) as client:
-                for method in ('owner.sso_login', 'owner.sso_refresh', 'owner.sso_link', 'owner.sso_logout_event'):
+                for method in ('owner.sso_login', 'owner.sso_refresh', 'owner.sso_link', 'owner.sso_logout_event', 'owner.sso_denied'):
                     response = await client.post(f'http://127.0.0.1:{port}/operator',
                         headers={'Authorization': 'Bearer ' + bearer}, json={'method': method, 'params': {}})
                     assert response.status_code == 404 and response.json()['error']['code'] == 'method_refused'
@@ -270,3 +270,20 @@ def test_provider_logout_scope_replay_and_pending_exchange(authority):
         deliver(dict(sid_only, issued_at_ms=clock[0]-FRESH_MS-1))
     with pytest.raises(ProtectedError, match='stale_provider_proof'):
         sign_in(issued=clock[0]-FRESH_MS-60_001)
+
+
+def test_refused_provider_callback_is_audited_without_a_subject(authority):
+    import json
+    nodes, clock = authority
+    first, second = nodes[:2]
+    admin = first.local.authenticate('owner', PASSWORD)
+    assert account_request(second, 'owner.sso_denied', dict(issuer=ISSUER, client_id='border-client')) == {'recorded': True}
+    refused = [e for e in first.local.events(admin['cookie']) if e['event'] == 'sso_admission_refused']
+    assert len(refused) == 1
+    assert refused[0]['actor'] == 'provider' and refused[0]['target'] == ''
+    assert json.loads(refused[0]['detail']) == [ISSUER, 'border-client']
+    for bad in (dict(issuer=ISSUER), dict(issuer=ISSUER, client_id='c', subject=EXTERNAL),
+                dict(issuer='', client_id='c'), dict(issuer=ISSUER, client_id='x' * 256)):
+        with pytest.raises(ProtectedError):
+            account_request(second, 'owner.sso_denied', bad)
+    assert len([e for e in first.local.events(admin['cookie']) if e['event'] == 'sso_admission_refused']) == 1
