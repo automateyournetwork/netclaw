@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
 
-const METHODS = new Set(['cluster.discovery', 'cluster.info', 'owner.login', 'owner.sso_login', 'owner.sso_logout_event', 'owner.sso_link', 'owner.sso_refresh', 'owner.features', 'owner.workspace_placement', 'owner.accounts', 'owner.manage', 'owner.session', 'owner.logout', 'catalog', 'prepare', 'combined_prepare', 'combined_status', 'combined_cancel', 'decision', 'status', 'reconcile', 'revoke', 'mobile.enrollment.info', 'mobile.enrollment.issue', 'mobile.enrollment.status']);
+const METHODS = new Set(['cluster.discovery', 'cluster.info', 'owner.login', 'owner.sso_login', 'owner.sso_logout_event', 'owner.sso_denied', 'owner.sso_link', 'owner.sso_refresh', 'owner.features', 'owner.workspace_placement', 'owner.accounts', 'owner.manage', 'owner.session', 'owner.logout', 'catalog', 'prepare', 'combined_prepare', 'combined_status', 'combined_cancel', 'decision', 'status', 'reconcile', 'revoke', 'mobile.enrollment.info', 'mobile.enrollment.issue', 'mobile.enrollment.status']);
 export class ProtectedError extends Error {
   constructor(code = 'unavailable', status = 503) { super(code); this.code = code; this.status = status; }
 }

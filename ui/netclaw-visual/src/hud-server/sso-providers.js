@@ -17,6 +17,9 @@ class UpstreamUnavailable extends Error {
   constructor() { super('sso_upstream_unavailable'); }
 }
 const deny = () => { throw Error('sso_provider_denied'); };
+// Entra stamps ID-token iat and nbf five minutes before issuance. Undo that fixed offset so token age
+// and the proof time handed to the Border measure from the real issuance, never from the future.
+const ENTRA_IAT_BACKDATE_MS = 5 * 60_000;
 const textValue = (value, max) => typeof value === 'string' && value.length > 0 && value.length <= max
   && !/[\x00-\x1f\x7f]/.test(value);
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -384,11 +387,12 @@ export function createSsoProvider(config, { redirectUri, request = readJson }) {
       const result = await jwtVerify(tokens.id_token, resolveKey, {
         algorithms,
         issuer: kind === 'google' ? [issuer, 'accounts.google.com'] : issuer, audience: clientId, clockTolerance: 30,
-        requiredClaims: ['iat', 'exp', 'sub', 'nonce'], maxTokenAge: '5m',
+        requiredClaims: ['iat', 'exp', 'sub', 'nonce'], maxTokenAge: kind === 'entra' ? '10m' : '5m',
       });
       claims = result.payload;
       issuedAtMs = claims.iat * 1000;
       if (!Number.isSafeInteger(issuedAtMs)) deny();
+      if (kind === 'entra') issuedAtMs = Math.min(issuedAtMs + ENTRA_IAT_BACKDATE_MS, Date.now());
       checkAudience(claims, clientId);
       if (!equal(claims.nonce, nonce) || claims.events !== undefined || claims.sid !== undefined && !textValue(claims.sid, 255)) deny();
       if (!textValue(claims.sub, 255) || allow.subjects && !allow.subjects.includes(claims.sub)

@@ -66,6 +66,12 @@ def logout_event(issuer, client_id, sid, subject, jti, issued_at_ms, now):
             'until': max(now, issued_at_ms) + FRESH_MS + CLOCK_SKEW_MS + 1000}
 
 
+def refusal_detail(issuer, client_id):
+    """Audit detail for a refused provider callback. The caller has no verified subject to record."""
+    require(bounded_text(issuer, 2048) and bounded_text(client_id, 255), 'invalid_provider_session')
+    return encode([issuer, client_id]).decode()
+
+
 def registration_fields(proof):
     return {'sso_issuer': proof['issuer'], 'sso_client_id': proof['client']} if proof else {}
 

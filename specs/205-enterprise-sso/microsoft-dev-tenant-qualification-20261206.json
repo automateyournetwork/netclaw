@@ -97,5 +97,10 @@
     "local": "Border, proxy, observer and dedicated browsers stopped; ports 48205/48207 released; dev signing key and test credentials deleted",
     "owner_action": "remove the r16-member entry from Microsoft Authenticator"
   },
-  "identifier_policy": "Directory, client and group identifiers are kept in the private archive, as in earlier receipts."
+  "identifier_policy": "Directory, client and group identifiers are kept in the private archive, as in earlier receipts.",
+  "findings_resolved": {
+    "date": "2026-12-06",
+    "denied_callback_audit": "owner.sso_denied records sso_admission_refused (issuer and client only) in standalone and HA",
+    "entra_backdated_iat": "Entra maxTokenAge 10m by stamped iat; proof time = min(iat + 300 s, now)"
+  }
 }

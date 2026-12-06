@@ -192,6 +192,24 @@ test('Microsoft uses signed tenant/roles, direct groups and Graph overage with c
   assert.throws(() => fakeOidc('entra', entra(personalTenant), {tenants:[personalTenant]}));
 });
 
+test('Microsoft backdated iat counts from real issuance without widening the freshness window', async () => {
+  const f = fakeOidc('entra', entra(tenant), {subjects:[subject]});
+  const now = Math.floor(Date.now() / 1000);
+  // Live Entra ID tokens arrive with iat and nbf 300 s in the past.
+  f.claims = {tid:tenant, iat:now - 301, nbf:now - 301, exp:now + 3600};
+  const before = Date.now(), identity = await f.exchange();
+  assert.ok(identity.issuedAtMs >= before - 2000 && identity.issuedAtMs <= Date.now(), 'proof time is the real issuance');
+  f.claims = {tid:tenant, iat:now - 300 - 290, exp:now + 3600};
+  assert.ok((await f.exchange()).issuedAtMs <= Date.now() - 280_000, 'a token issued about 290 s ago keeps its age');
+  f.claims = {tid:tenant, iat:now - 300 - 400, exp:now + 3600};
+  await assert.rejects(f.exchange(), /sso_provider_denied/);
+  f.claims = {tid:tenant, iat:now};
+  assert.ok((await f.exchange()).issuedAtMs <= Date.now(), 'an undated token is never placed in the future');
+  const other = fakeOidc('oidc', 'https://idp.example.test', {subjects:[subject]});
+  other.claims = {iat:now - 400};
+  await assert.rejects(other.exchange(), /sso_provider_denied/);
+});
+
 test('Microsoft confidential certificate assertion verifies using the registered certificate', async () => {
   const f = fakeOidc('entra', entra(tenant), {subjects:[subject]}, {
     certificateFile:caFile, privateKeyFile:keyFile, clientSecretFile:undefined,
