@@ -38,7 +38,9 @@ def until(check, timeout=35):
     while True:
         try:
             return check()
-        except (httpx.TransportError, OSError, KeyError, AssertionError):
+        except (httpx.TransportError, httpx.HTTPStatusError, OSError, KeyError, AssertionError) as error:
+            if isinstance(error, httpx.HTTPStatusError) and error.response.status_code != 503:
+                raise
             if time.monotonic() >= deadline:
                 raise
             time.sleep(0.2)
@@ -329,8 +331,8 @@ class Cohort:
         return result.get("values", [])
 
 
-def archive_voters(root):
-    """Compact the 18 stopped voter data directories, retaining every original file for audit."""
+def archive_voters(root, extra_directories=()):
+    """Archive the stopped identity and SQL voters, verifying each original file before compacting."""
     import shutil
     from zipfile import ZIP_DEFLATED, ZipFile
 
@@ -338,6 +340,7 @@ def archive_voters(root):
         raise RuntimeError("The ingress retirement receipt is incomplete")
     directories = [root / f"identity{g}" / f"voter{i}-data" for g in range(3) for i in range(3)]
     directories += [root / f"sql{g}" / f"raft{i}" for g in range(3) for i in range(3)]
+    directories.extend(extra_directories)
     if not all(directory.is_dir() and not directory.is_symlink() for directory in directories):
         raise RuntimeError("The voter data inventory is incomplete")
     archive = root / "retired-voters.zip"

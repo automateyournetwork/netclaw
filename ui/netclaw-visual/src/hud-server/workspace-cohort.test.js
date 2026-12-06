@@ -162,8 +162,13 @@ test('three real voters preserve committed content and refuse stale minority and
   await until(() => db.verify());
   assert.deepEqual(await db.query('SELECT id FROM proof ORDER BY id'),[{id:1},{id:2}]);
   start(leaderIndex,false);
-  await until(async () => assert.equal((await roster(leaderIndex)).nodes.filter(n=>n.reachable).length,3));
-  const elected = (await roster(leaderIndex)).nodes.find(n => n.leader);
+  const elected = await until(async () => {
+    const {nodes: members} = await roster(leaderIndex);
+    assert.equal(members.filter(n => n.reachable && n.voter).length,3);
+    const leaders = members.filter(n => n.reachable && n.leader);
+    assert.equal(leaders.length,1);
+    return leaders[0];
+  });
   const formerLeader = nodes.findIndex(n => n.id === elected.id);
   await Promise.all([...processes.keys()].filter(i => i !== formerLeader).map(stop));
   await assert.rejects(db.query('SELECT value FROM proof WHERE id=?',[2]),/workspace_store_unavailable/);

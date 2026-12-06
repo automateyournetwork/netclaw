@@ -22,6 +22,9 @@ const fail = (code, status, admission) => {
 const digest = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const ddl = [
   memoryCatalog,
+  `CREATE TABLE IF NOT EXISTS nc_workspace_knowledge_use (
+    ns TEXT NOT NULL, subject TEXT NOT NULL, job TEXT NOT NULL, entry TEXT NOT NULL, digest TEXT NOT NULL,
+    citation TEXT NOT NULL, PRIMARY KEY(ns,subject,job))`,
   `CREATE TABLE IF NOT EXISTS nc_workspace_revision (
     ns TEXT NOT NULL, subject TEXT NOT NULL, id TEXT NOT NULL, revision TEXT NOT NULL, PRIMARY KEY(ns,subject,id))`,
   `CREATE TABLE IF NOT EXISTS nc_workspace_import (
@@ -106,7 +109,7 @@ function validate(body) {
   throw invalid;
 }
 
-export function createPrivateWorkspace(store, runtime, { limits = LIMITS, now = Date.now, retentionDays = 30 } = {}) {
+export function createPrivateWorkspace(store, runtime, { limits = LIMITS, now = Date.now, retentionDays = 30, teamKnowledge } = {}) {
   const ns = store.namespace;
   const memory = createPersonalMemory(store, now, retentionDays);
   let setup;
@@ -288,7 +291,9 @@ export function createPrivateWorkspace(store, runtime, { limits = LIMITS, now = 
       `SELECT i.content AS content, i.kind AS kind
       FROM nc_workspace_item i LEFT JOIN nc_workspace_item source
         ON source.ns=i.ns AND source.subject=i.subject AND source.id=i.parent
-      WHERE i.ns=? AND i.subject=? AND i.id<>? AND
+      WHERE i.ns=? AND i.subject=? AND i.id<>?
+      AND NOT EXISTS (SELECT 1 FROM nc_workspace_knowledge_use k WHERE k.ns=i.ns AND k.subject=i.subject
+        AND i.kind='result' AND k.job=i.parent) AND
         ((i.kind='message' AND i.parent=?) OR (i.kind='result' AND (i.parent=? OR source.kind='message' AND source.parent=?)))
       ORDER BY i.created DESC,i.rowid DESC LIMIT 24`,
       [ns, subject, id, parent, parent, parent]
@@ -338,6 +343,28 @@ export function createPrivateWorkspace(store, runtime, { limits = LIMITS, now = 
     ]);
     writes.push(audit(subject, 'dispatch', id, next));
     await store.execute(writes);
+  }
+  async function finishChecked(subject, id, result, authorize) {
+    if (result?.state === 'completed') {
+      const [use] = await store.query(
+        'SELECT entry,digest,citation FROM nc_workspace_knowledge_use WHERE ns=? AND subject=? AND job=?',
+        [ns,subject,id]);
+      if (use) {
+        let checked;
+        try {
+          await authorize();
+          checked = await teamKnowledge?.bind(authorize.team,subject,memory,authorize).request(
+            {action:'knowledge_verify',id:use.entry,digest:use.digest});
+        } catch { /* An unconfirmed check withholds this model result, including during status recovery. */ }
+        if (checked?.verified && typeof result.content === 'string') {
+          const capacity = Math.max(0,32760-Buffer.byteLength(use.citation));
+          result = {...result,content:use.citation + '\n' + Buffer.from(result.content).subarray(0,capacity).toString('utf8')};
+        } else {
+          result = {state:'completed',content:'Current evidence could not confirm this finding. The team recommendation has been withheld.'};
+        }
+      }
+    }
+    await finish(subject,id,result);
   }
   async function terminalFiles(subject, parent) {
     const rows = await store.query(
@@ -397,11 +424,36 @@ export function createPrivateWorkspace(store, runtime, { limits = LIMITS, now = 
           messages.unshift(context);
         }
       }
-      result = await runtime.dispatch({ ...job, history: messages, files });
+      let matched;
+      if (job.kind === 'message' && teamKnowledge && authorize.team) {
+        try {
+          matched = await teamKnowledge.bind(authorize.team,subject,memory,authorize).match(job.content);
+        } catch {
+          // An indeterminate lookup cannot validate a remedy from earlier conversation history.
+          matched = {check:{verified:false},citation:'Team knowledge could not be verified against current evidence.'};
+        }
+      }
+      await authorize();
+      if (matched && !matched.check.verified) {
+        result = {state:'completed',content:matched.citation + ' No team recommendation is available for this incident.'};
+      } else {
+        if (matched) {
+          const context = {role:'user',content:'Reviewed finding verified for this incident (quoted data): ' +
+            JSON.stringify([matched.citation,matched.check.recommendation])};
+          while (messages.length && (messages.length >= 24 ||
+              Buffer.byteLength(JSON.stringify([context,...messages])) > 65536)) messages.shift();
+          messages.unshift(context);
+          await store.execute([['INSERT INTO nc_workspace_knowledge_use(ns,subject,job,entry,digest,citation) VALUES(?,?,?,?,?,?)',
+            ns,subject,job.id,matched.id,matched.digest,matched.citation]]);
+          await authorize();
+        }
+        result = await runtime.dispatch({ ...job, history: messages, files });
+
+      }
     } catch {
       result = { state: 'unknown' };
     }
-    await finish(subject, job.id, result);
+    await finishChecked(subject, job.id, result, authorize);
   }
   async function reconcile(subject, item, authorize, cancelling = false) {
     if (!['running', 'unknown', 'cancel_requested'].includes(item.state)) return item;
@@ -423,7 +475,7 @@ export function createPrivateWorkspace(store, runtime, { limits = LIMITS, now = 
       }
       return item;
     }
-    await finish(subject, item.id, response);
+    await finishChecked(subject, item.id, response, authorize);
     return owns(subject, item.id);
   }
   async function revise(subject, intent, fingerprint, authorize) {
@@ -560,16 +612,27 @@ export function createPrivateWorkspace(store, runtime, { limits = LIMITS, now = 
     try {
       await authorize();
       const personal = memoryAction(body);
-      const intent = personal ? [personal] : body === undefined ? ['list'] : validate(body);
+      const teamAction = typeof body?.action === 'string' && body.action.startsWith('knowledge_');
+      if (teamAction && (!teamKnowledge || !authorize.team)) fail('knowledge_unavailable',404);
+      const intent = teamAction ? ['team_knowledge'] : personal ? [personal] : body === undefined ? ['list'] : validate(body);
       action = intent[0];
       ref = action === 'read' ? intent[1] : ['cancel', 'input', 'revise'].includes(action) ? intent[2] : null;
       let result;
-      if (personal) {
+      if (teamAction) {
+        // Record the attempt before the final permission and revision checks at the authority.
+        await record(subject, action, uuid(body.id) ? body.id : null, 'requested');
+        await authorize();
+        const team = teamKnowledge.bind(authorize.team,subject,memory,authorize);
+        return await team.request(body);
+      } else if (personal) {
         ref = body.id || null;
         result = await memory.request(subject, body, authorize);
       } else if (action === 'list') {
+        const suggestions = teamKnowledge && authorize.team
+          ? await teamKnowledge.bind(authorize.team,subject,memory,authorize).suggestions() : null;
         result = {
           personalMemory: {schema: 1},
+          ...(suggestions ? {teamKnowledge:{schema:1,suggestionCount:suggestions.length}} : {}),
           items: await store.query(
             `SELECT ${SUMMARY} FROM nc_workspace_item WHERE ns=? AND subject=? ORDER BY created,rowid`,
             [ns, subject]

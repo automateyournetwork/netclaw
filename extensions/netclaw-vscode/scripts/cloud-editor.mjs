@@ -18,6 +18,7 @@ const nativeScenarios = {
   federation: 'test/editor-federation.cjs',
   ha: 'test/editor-ha.cjs',
   'personal-memory': 'test/editor-personal-memory.cjs',
+  'team-knowledge': 'test/editor-team-knowledge.cjs',
 };
 if (!Object.hasOwn(nativeScenarios, scenario)) throw Error('Unknown native cloud scenario.');
 const haConfig = scenario === 'ha' ? JSON.parse(fs.readFileSync(config, 'utf8')) : undefined;
@@ -29,13 +30,13 @@ if (!rootStat.isDirectory() || rootStat.isSymbolicLink() || rootStat.uid !== pro
 const driver = path.join(root, 'observer'), user = haConfig?.profile_directory || process.env.NETCLAW_CLOUD_EDITOR_USER || path.join(root, 'user'), report = path.join(root, 'result-' + Date.now() + '.json');
 if (haConfig || process.env.NETCLAW_CLOUD_EDITOR_USER) { const state = fs.lstatSync(user); if (!path.isAbsolute(user) || !state.isDirectory() || state.isSymbolicLink() || state.uid !== process.getuid() || state.mode & 0o077) throw Error('Retained qualification user data must be an existing private directory.'); }
 fs.mkdirSync(driver, { recursive: true }); fs.mkdirSync(path.join(user, 'User'), { recursive: true });
-if (!fs.existsSync(path.join(user, 'User/settings.json'))) fs.writeFileSync(path.join(user, 'User/settings.json'), JSON.stringify({ ...(['ha', 'personal-memory'].includes(scenario) ? {'http.fetchAdditionalSupport':false,'http.electronFetch':false} : {}), 'telemetry.telemetryLevel': 'off', 'update.mode': 'none', 'extensions.autoUpdate': false, 'workbench.startupEditor': 'none', 'window.dialogStyle': 'custom', 'security.workspace.trust.enabled': true, 'security.workspace.trust.startupPrompt': 'never' }));
+if (!fs.existsSync(path.join(user, 'User/settings.json'))) fs.writeFileSync(path.join(user, 'User/settings.json'), JSON.stringify({ ...(['ha', 'personal-memory', 'team-knowledge'].includes(scenario) ? {'http.fetchAdditionalSupport':false,'http.electronFetch':false} : {}), 'telemetry.telemetryLevel': 'off', 'update.mode': 'none', 'extensions.autoUpdate': false, 'workbench.startupEditor': 'none', 'window.dialogStyle': 'custom', 'security.workspace.trust.enabled': true, 'security.workspace.trust.startupPrompt': 'never' }));
 fs.writeFileSync(path.join(driver, 'package.json'), JSON.stringify({ name: 'netclaw-cloud-owner-observer', publisher: 'fixture', version: '0.0.0', engines: { vscode: '^1.109.0' }, activationEvents: ['onStartupFinished'], main: 'index.cjs' }));
 const testFile = nativeScenarios[scenario];
 fs.writeFileSync(path.join(driver, 'index.cjs'), `const vscode=require('vscode'), fs=require('node:fs'); exports.activate=()=>setImmediate(async()=>{try{await require(${JSON.stringify(path.join(extension, testFile))}).run();}catch(e){let prior={};try{prior=JSON.parse(fs.readFileSync(${JSON.stringify(report)},'utf8'));}catch{}fs.writeFileSync(${JSON.stringify(report)},JSON.stringify({...prior,complete:false,error:String(e.message||'Cloud qualification failed'),stack:String(e.stack||'')}),{mode:0o600});}finally{await vscode.commands.executeCommand('workbench.action.quit');}});`);
 const listener = net.createServer(); listener.listen(0, '127.0.0.1'); await once(listener, 'listening');
 const port = listener.address().port; await new Promise(resolve => listener.close(resolve));
-const child = spawn(executable, ['--user-data-dir', user, '--extensions-dir', path.join(root, 'extensions'), '--extensionDevelopmentPath=' + extension, '--extensionDevelopmentPath=' + driver,
+const child = spawn(executable, [...(scenario==='team-knowledge'?['--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding','--disable-background-timer-throttling']:[]),'--user-data-dir', user, '--extensions-dir', path.join(root, 'extensions'), '--extensionDevelopmentPath=' + extension, '--extensionDevelopmentPath=' + driver,
   '--skip-welcome', '--skip-release-notes', '--disable-telemetry', '--remote-debugging-port=' + port], {
   env: { ...process.env, SHELL: '/bin/bash', ELECTRON_RUN_AS_NODE: undefined, NETCLAW_CLOUD_CONFIG: path.resolve(config), NETCLAW_CLOUD_EDITOR_USER: user, NETCLAW_TEST_REPORT: report, NETCLAW_TEST_CDP_PORT: String(port) }, stdio: 'ignore',
 });

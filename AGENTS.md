@@ -1,5 +1,9 @@
 # NetClaw Operating Instructions
 
+## Spec208 · R19 reviewed team knowledge · 2026-12-04
+
+A named Border can publish an explicitly confirmed personal finding after independent R17 Approver review. The team collection uses its own placement and local semantic encoder. A fresh scoped environment check gates recommendations and recovered worker results. See the [operator guide](specs/208-shared-knowledge/quickstart.md) and [qualification](specs/208-shared-knowledge/verification.md). R20 awaits owner review. R16 retains its Entra dependency and R17 retains separate human acceptance. The coordinated release hold continues.
+
 ## Spec207 · R18 personal memory · 2026-12-04
 
 R18 engineering and local qualification are complete on `207-personal-memory`. Named users own their memories with a configurable 30-day default and no administrative or legal-hold access. See the [qualification and limits](specs/207-personal-memory/verification.md) and [operator guide](specs/207-personal-memory/quickstart.md). R16 T008 still needs live Entra qualification. R17 retains its separate human gate. R18 human review precedes R19. The coordinated 2.0 release remains held.
@@ -302,6 +306,8 @@ When unsure about severity or approach: escalate. Say "I'd recommend verifying t
 - Private standalone SQLite or signed group quorum state for policy, revisions, approvals and claims, plus private GAIT evidence and independent checkpoints. (206-rbac-delegation-audit)
 - Repository-supported Node 24.19 and React 18, TypeScript 5.9, existing Flutter/Dart and Python worker runtimes. + Existing protected workspace SQL cohort, authenticated native clients, OpenClaw and Hermes private workspace workers. (207-personal-memory)
 - The approved rqlite cohort contains owner-specific memory collections and their searchable representations. Access uses the existing linearizable read and atomic write adapters. (207-personal-memory)
+- Node 24.19, React 18, existing Python 3.12 federation/runtime environments, TypeScript and Flutter. + Existing named identity, private workspace, rqlite, pinned read-only inventory and current observation sources. Offline ONNX MiniLM through the existing Chroma Python dependency stack. (208-shared-knowledge)
+- Explicitly designated team cohort stores confirmed projections and their vectors. Independent named authority holds immutable publication pointers, reviewer decisions and resource grants. (208-shared-knowledge)
 
 - Spec 148 implementation: JavaScript ESM/Express/React HUD; HUD Node >=24.19 <25 or >=26.1; isolated bridge/tool Python 3.12 and companion Python 3.14; official MCP Node client 2.3.1 and isolated FastMCP 4.0.11/MCP Python SDK 2.3.0. General OpenClaw installer Node policy remains >=24.16 <25 or >=26.1.
 - Qualified Hermes baseline: v0.21.6, source 818c13be1dc4fd28987e1e881a9408224afd4535. Private MCP bridge/protected companion, schema-2 owned HUD bindings, SQLite admission/evidence records and installation-scoped browser storage. Mac and Ubuntu 26.04 WSL live/browser qualification is recorded in specs/148-hermes-hud-integration/closure.md; broader tool and platform qualification is not implied.

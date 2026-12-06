@@ -49,6 +49,29 @@ class LocalView:
     def decision(self, hashed, action, resources):
         return self.accounts.resource_decision_db(self.db, hashed, action, resources)
 
+    def consent_authority(self, hashed):
+        session, _, registration, _ = self.accounts._resource_context(self.db, hashed)
+        return {'subject':session['principal']['subject']} if registration is None else None
+
+    def consent_decision(self, row, resources):
+        subject = row['author']
+        account = self.db.execute('SELECT p.person,p.attestor,p.attestor_person FROM named_person p '
+                     'JOIN local_account a USING(subject) WHERE p.subject=? AND p.active=1 AND a.disabled=0',
+                     (subject,)).fetchone()
+        enabled = self.db.execute('SELECT allow_login FROM local_policy WHERE id=1').fetchone()
+        require(enabled and enabled[0] and account and account[0] == row['request_person'] and
+                list(account[1:]) == row['request_attestor'] and row['consent'] == {'subject':subject},
+                'requester_changed',403)
+        return resource_policy.decision(policy_management.read_local(self.db), subject, None, {}, 'prepare',
+                                       resources, self.now, resource_policy.MAX_REVISION)
+
+    def approver_rules(self, hashed):
+        session, policy, registration, evidence = self.accounts._resource_context(self.db, hashed)
+        return resource_policy.session_permissions(policy, session['principal']['subject'], registration, evidence, self.now)
+
+    def identity_revision(self):
+        return self.db.execute('SELECT COALESCE(MAX(seq),0) FROM identity_event').fetchone()[0]
+
     def capabilities(self, hashed):
         session, policy, registration, evidence = self.accounts._resource_context(self.db, hashed)
         return resource_policy.capabilities(policy, session['principal'], registration, evidence, self.now)['actions']
@@ -151,6 +174,33 @@ class GroupView:
         group, bucket = self.session(hashed)
         return group.resource_decision_rows(self.rows, bucket, hashed, action, resources)
 
+    def consent_authority(self, hashed):
+        group, bucket = self.session(hashed)
+        account, session = group._active(self.rows, bucket, hashed)
+        return None if 'sso_binding' in session else {'account':session['account'],'epoch':account['epoch'],
+                                                        'policy_epoch':session['policy_epoch']}
+
+    def consent_decision(self, row, resources):
+        anchor = row['consent']
+        account = self.rows[anchor['account']]
+        mode = self.group._policy(self.rows)
+        require(mode['allow'] and mode['epoch'] == anchor['policy_epoch'] and account and not account['disabled'] and
+                account['principal']['subject'] == row['author'] and account['epoch'] == account.get('person_epoch') == anchor['epoch']
+                and account.get('named_person') == row['request_person'] and
+                [account.get('person_attestor'),account.get('attestor_person')] == row['request_attestor'],
+                'requester_changed',403)
+        return resource_policy.decision(self.rows[policy_management.KEY], row['author'], None, {}, 'prepare',
+                                       resources, self.now, resource_policy.MAX_REVISION)
+
+    def approver_rules(self, hashed):
+        group, bucket = self.session(hashed)
+        principal, _, policy, registration, evidence = group._resource_context(self.rows, bucket, hashed)
+        return resource_policy.session_permissions(policy, principal['subject'], registration, evidence, self.now)
+
+    def identity_revision(self):
+        from .ha.identity import _head
+        return _head(self.rows)['last']
+
     def capabilities(self, hashed):
         group, bucket = self.session(hashed)
         principal, _, policy, registration, evidence = group._resource_context(self.rows, bucket, hashed)
@@ -218,6 +268,8 @@ def group_run(group, hashed, command, args, work):
         keys.add(_bucket('sessions', hashed))
     if args.get('review_id'):
         keys.add(reviews.item(args['review_id']))
+    if command == 'team-knowledge':
+        keys.update(args['team_keys'])
     if args.get('target_key'):
         keys.add(args['target_key'])
     if command in ('prepare', 'claim', 'effect'):
@@ -227,6 +279,13 @@ def group_run(group, hashed, command, args, work):
         head = rows[reviews.AUDIT_HEAD] or {'sequence':0}
         needed = {reviews.audit_page(head['sequence']+1)}
         sessions = {hashed} if hashed else set()
+        if command == 'team-knowledge' and args.get('origin_key'):
+            entry = rows[args['origin_key']]
+            if entry:
+                if entry.get('consent'):
+                    needed.add(entry['consent']['account'])
+                else:
+                    sessions.add(entry['request_session'])
         if args.get('executing_session'):
             sessions.add(args['executing_session'])
         if args.get('review_id'):

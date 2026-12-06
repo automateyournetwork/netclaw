@@ -5,6 +5,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:flutter/material.dart';
 import '../cloud/owner_client.dart';
 import 'personal_memory_panel.dart';
+import 'team_knowledge_panel.dart';
 
 const _kinds = ['conversation', 'message', 'file', 'canvas', 'job', 'terminal'];
 final _id = RegExp(r'^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$');
@@ -34,7 +35,8 @@ class _NamedWorkspaceState extends State<NamedWorkspacePanel> {
   late final String subject = widget.client.principal!['subject'];
   List<String> pending = [];
   List<Json> rows = [];
-  bool personalMemory = false;
+  bool personalMemory = false, teamKnowledge = false;
+  int suggestionCount = 0;
   Json? selected;
   String kind = 'conversation';
   String? parent;
@@ -59,6 +61,7 @@ class _NamedWorkspaceState extends State<NamedWorkspacePanel> {
     setState(() {
       rows = [];
       personalMemory = false;
+      teamKnowledge = false;
       selected = null;
       pending = [];
       _title.clear();
@@ -84,6 +87,7 @@ class _NamedWorkspaceState extends State<NamedWorkspacePanel> {
           pending = refs;
           rows = [];
           personalMemory = false;
+          teamKnowledge = false;
           selected = null;
         });
       }
@@ -112,6 +116,10 @@ class _NamedWorkspaceState extends State<NamedWorkspacePanel> {
         rows = entries.cast<Json>();
         final capability = result['personalMemory'];
         personalMemory = capability is Json && capability['schema'] == 1;
+        final knowledge = result['teamKnowledge'];
+        teamKnowledge = knowledge is Json && knowledge['schema'] == 1;
+        final count = knowledge is Json ? knowledge['suggestionCount'] : null;
+        suggestionCount = count is int && count > 0 ? count : 0;
         pending = saved;
         if (!rows.any((r) => r['id'] == parent)) parent = null;
       });
@@ -231,6 +239,15 @@ class _NamedWorkspaceState extends State<NamedWorkspacePanel> {
           onPressed: busy ? null : () => _work(_refresh),
           child: const Text('Refresh workspace'),
         ),
+        if (teamKnowledge)
+          TeamKnowledgePanel(
+            key: ValueKey('knowledge-$subject'),
+            suggestionCount: suggestionCount,
+            client: widget.client,
+            subject: subject,
+            busy: busy,
+            run: widget.run,
+          ),
         if (personalMemory)
           PersonalMemoryPanel(
             client: widget.client,

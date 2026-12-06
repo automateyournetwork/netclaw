@@ -25,7 +25,14 @@ const row = config.nodes[index];
 const cluster = row.cluster;
 const installation = { installationId: row.installationId, home: evidence, kind: 'openclaw' };
 const cohort = readWorkspaceCohort(row.cohortFile, installation, cluster);
-const workspace = createPrivateWorkspace(cohort, runtime, { now, retentionDays: 30 });
+let teamKnowledge;
+if (row.teamKnowledge) {
+  const { createTeamKnowledge } = await production('team-knowledge.js');
+  const { localEncoder } = await production('team-embedding.js');
+  const team = readWorkspaceCohort(row.teamKnowledge.cohortFile, installation, cluster);
+  teamKnowledge = createTeamKnowledge(team, localEncoder(row.teamKnowledge.python, row.teamKnowledge.modelDirectory));
+}
+const workspace = createPrivateWorkspace(cohort, runtime, { now, retentionDays: 30, teamKnowledge });
 const client = {
   async call(method, params) {
     const res = await fetch(config.identityURL, {
