@@ -8,7 +8,7 @@ import secrets
 import time
 import uuid
 from .protected_contract import (APPROVAL, RESULT, ACK, MAX_OUTPUT, ProtectedError, ProtectedOutcomeUnknown, canonical_bytes,
-    decode, digest, encode, exact, ident, key_id, require, review_from_payload, sha256,
+    confirmation_method, decode, digest, encode, exact, ident, key_id, require, review_from_payload, sha256,
     sign, validate_binding, validate_model, validate_review, validate_tool, verify, uuid_field, digest_field,
     validate_catalog_entry)
 from .protected_store import ProtectedStore
@@ -283,7 +283,7 @@ class ProtectedOperations:
             return self._dto(row)
 
     async def decision(self, params):
-        exact(params, 'auth_context operation_id revision review_digest decision')
+        method = confirmation_method(params, 'auth_context operation_id revision review_digest decision')
         require(params['decision'] in ('approve', 'deny'))
         with self._owner(params['auth_context']) as principal:
             row = self._owned(params['operation_id'], principal)
@@ -310,7 +310,8 @@ class ProtectedOperations:
             audit_row = dict(row, approval_id=draft['approval_id'], approval_digest=digest(self.approval_schema, draft))
             if isinstance(self.owner, OwnerAuthority) and principal['issuer'] == 'local':
                 self.owner.bind_approval(params['auth_context'], audit_row['approval_digest'])
-        audit_ref = self._audit('protected_approval' if draft else 'protected_denial', audit_row)
+        audit_ref = self._audit('protected_approval' if draft else 'protected_denial', audit_row,
+                                **({'confirmation_method': method} if method is not None else {}))
         with self._owner(params['auth_context']) as principal:
             row = self._owned(params['operation_id'], principal)
             if row['state'] != 'review_pending':

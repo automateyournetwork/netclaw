@@ -62,8 +62,8 @@ class ClusterBorderOperations:
               'cluster_context_refused', 403)
         yield dict(self.principal, roles=list(self.principal['roles']))
 
-    def _audit(self, event, row):
-        record = {'principal': row['review']['principal'], 'operation_id': row['operation_id'],
+    def _audit(self, event, row, **extra):
+        record = {**extra,'principal': row['review']['principal'], 'operation_id': row['operation_id'],
                   'approval_id': row.get('approval_id'), 'approval_digest': row.get('approval_digest'),
                   'attempt_id': row.get('attempt_id'), 'member': row['review']['member'],
                   'cluster': self.manifest.audience}
@@ -304,7 +304,7 @@ class ClusterBorderOperations:
         return self._dto(row)
 
     async def _local_decision(self, params):
-        c.exact(params, 'auth_context operation_id revision review_digest decision')
+        method = c.confirmation_method(params, 'auth_context operation_id revision review_digest decision')
         check(params['decision'] in ('approve','deny'), 'invalid_decision')
         row = await self._row(params['operation_id'], params['auth_context'])
         check(row['review_digest'] == params['review_digest'], 'review_changed', 409)
@@ -314,7 +314,8 @@ class ClusterBorderOperations:
             return self._dto(row)
         check(row['review']['cluster']['authority_epoch'] == self.node.authority.epoch
               and row['review']['cluster']['issuer_node_id'] == self.node.node_id, 'stale_review', 409)
-        self._audit('protected_approval' if params['decision'] == 'approve' else 'protected_denial', row)
+        self._audit('protected_approval' if params['decision'] == 'approve' else 'protected_denial', row,
+                    **({'confirmation_method': method} if method is not None else {}))
         if params['decision'] == 'deny':
             return self._dto(await asyncio.to_thread(self.ledger.deny, row['operation_id'],
                 revision=params['revision'], review_digest=params['review_digest']))

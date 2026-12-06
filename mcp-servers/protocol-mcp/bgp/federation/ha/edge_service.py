@@ -100,7 +100,7 @@ async def authenticate(service, channel, params, *, enroll):
 
 async def protected_request(service, action, channel, params):
     fields = {'catalog': '', 'prepare': 'client_nonce catalog_revision member_id model_profile_id tool arguments',
-              'decision': 'operation_id revision review_digest decision', 'reconcile': 'operation_id',
+              'decision': 'operation_id revision review_digest decision' + (' confirmation_method' if isinstance(params, dict) and 'confirmation_method' in params else ''), 'reconcile': 'operation_id',
               'status': 'operation_id' if isinstance(params, dict) and 'operation_id' in params else 'client_nonce'}
     check(action in fields, 'cluster_method_refused', 403)
     c.exact(params, 'installation_id device_proof' + (' ' + fields[action] if fields[action] else ''))

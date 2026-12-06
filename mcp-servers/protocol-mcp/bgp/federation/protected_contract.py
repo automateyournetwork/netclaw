@@ -95,6 +95,19 @@ def exact(value, fields):
     require(isinstance(value, dict) and set(value) == set(fields.split()))
 
 
+# Spec 209 FR-034 / CLI-03: how the person confirmed a decision on their device. Client-asserted:
+# recorded in the decision's audit event, never used for authorization.
+CONFIRMATION_METHODS = ('biometric', 'passcode', 'none')
+
+
+def confirmation_method(value, fields):
+    """`exact(value, fields)` plus an optional `confirmation_method`; returns it or None."""
+    optional = isinstance(value, dict) and 'confirmation_method' in value
+    exact(value, fields + (' confirmation_method' if optional else ''))
+    require(not optional or value['confirmation_method'] in CONFIRMATION_METHODS, 'invalid_confirmation_method')
+    return value['confirmation_method'] if optional else None
+
+
 def ident(value):
     require(isinstance(value, str) and 0 < len(value) <= 200 and not any(ord(c) < 32 for c in value))
 

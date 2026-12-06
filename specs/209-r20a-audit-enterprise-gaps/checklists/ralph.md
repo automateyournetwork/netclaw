@@ -138,3 +138,18 @@ Pre-existing failures outside these suites (identical on the base commit, not ca
   2. A `saveCloud` profile without a runtime is open-lab, so the Connection test uses a named profile.
 - **Verified:** `tsc --noEmit` clean; VS Code 248 tests, 0 failures (4 new).
 - **Result:** pass. Group closed in 1 iteration.
+
+## TG2-US2c: confirmation method on the Border, CLI pending revocation (T024a, T025)
+
+### Iteration 1 (2026-12-06)
+
+- **Tried:**
+  - An optional `confirmation_method` on every decide contract (named review, team knowledge, legacy, HA, edge), recorded in the audit only.
+  - HUD validation on the three routes.
+  - CLI pending-revoke file, retried on the next run.
+- **Found:**
+  1. The HA cross-group relay checks params exactly (`PARAM_FIELDS`), so it would have refused a relayed decision carrying the method. The relay now drops it: the attestation stays with the local group's audit.
+  2. A HUD import cycle risk. The helper lives in `protected-client.js`, not `protected-operations.js`.
+  3. The sso-client CLI had no tests at all. The new test drives the real CLI over HTTPS. CI wiring is deferred to R20B.
+- **Verified:** `test_confirmation_method_209.py` 7 passed; federation 3458 passed / 14 skipped; HUD 635 tests, 0 failures; CLI 6 passed (sso-client 2 + sso-device 4).
+- **Result:** pass. Group closed in 1 iteration.

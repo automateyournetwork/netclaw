@@ -1,7 +1,7 @@
 import express from 'express';
 import crypto from 'node:crypto';
 import { mountSso } from './sso-routes.js';
-import { createProtectedClient, ProtectedError, strictJson } from './protected-client.js';
+import { confirmationMethod, createProtectedClient, ProtectedError, strictJson } from './protected-client.js';
 
 const SESSION = '/api/hud/owner/session', OPERATIONS = '/api/hud/operations';
 const ACCOUNTS = '/api/hud/owner/accounts';
@@ -158,7 +158,7 @@ export function mountProtectedOperations(app, { installation, config = protected
     noQuery(req);
     if (req.url !== RESOURCE_ACCESS || openLab) throw new ProtectedError('protected_route_unavailable', 404);
     const auth = await authenticate(req);
-    if (!object(req.body) || typeof req.body.action !== 'string') throw new ProtectedError('invalid_access_request', 400);
+    if (!object(req.body) || typeof req.body.action !== 'string' || !confirmationMethod(req.body)) throw new ProtectedError('invalid_access_request', 400);
     // Spec 209 FR-003: phone binding needs named accounts only, not an R17 resource policy.
     const capabilities = await identityCapabilities(client, auth.raw);
     if (!(DEVICE_ACTIONS.has(req.body.action) ? capabilities.identityAdministration : capabilities.resourceAuthorization)) throw new ProtectedError('protected_route_unavailable', 404);
@@ -243,7 +243,8 @@ export function mountProtectedOperations(app, { installation, config = protected
   router.get(`${OPERATIONS}/:id`, operation('status', operationId));
   router.post(`${OPERATIONS}/:id/decision`, operation('decision', req => {
     const id = operationId(req), body = req.body;
-    if (!exact(body, ['revision', 'review_digest', 'decision']) || !Number.isSafeInteger(body.revision) || body.revision < 0 || !/^[a-f0-9]{64}$/.test(body.review_digest) || !['approve', 'deny'].includes(body.decision)) throw new ProtectedError('invalid_argument', 400);
+    // Spec 209 FR-034: optional client-asserted confirmation method, audited by the Border, never authorization.
+    if (!exact(body, ['revision', 'review_digest', 'decision', ...(object(body) && Object.hasOwn(body, 'confirmation_method') ? ['confirmation_method'] : [])]) || !confirmationMethod(body) || !Number.isSafeInteger(body.revision) || body.revision < 0 || !/^[a-f0-9]{64}$/.test(body.review_digest) || !['approve', 'deny'].includes(body.decision)) throw new ProtectedError('invalid_argument', 400);
     return { ...id, ...body };
   }));
   for (const method of ['reconcile', 'revoke']) router.post(`${OPERATIONS}/:id/${method}`, operation(method, req => {

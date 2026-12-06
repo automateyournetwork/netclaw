@@ -603,7 +603,8 @@ class PeerFederation:
                 return await self._send_relay(hit[0], 'status', {'operation_id': hit[1]}, principal)
             return await ops._route_core(action, params)
         hit = self._indexed(params, principal)
-        body = {k: v for k, v in params.items() if k != 'auth_context'}
+        # The confirmation method attests the local person; it is audited here and never relayed (spec 209 FR-034).
+        body = {k: v for k, v in params.items() if k not in ('auth_context', 'confirmation_method')}
         if hit:
             return await self._send_relay(hit[0], action, body, principal)
         try:

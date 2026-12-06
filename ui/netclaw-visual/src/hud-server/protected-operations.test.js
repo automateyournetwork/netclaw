@@ -260,3 +260,17 @@ test('spec 209 FR-003: phone-binding actions need named accounts only; other acc
   assert.equal((await single.request(route, 'POST', { action: 'device_list' })).status, 404);
   assert.equal((await named.request(route, 'POST', { action: 'device_list' }, { 'X-NetClaw-CSRF': 'unused' })).status, 403);
 });
+
+test('spec 209 FR-034: decide routes carry an optional confirmation method and refuse unknown values', async t => {
+  const decision = '/api/hud/operations/fixture-operation/decision', base = { revision: 1, review_digest: 'd'.repeat(64), decision: 'approve' };
+  const f = await fixture(t, { features: { named: true, resourceAuthorization: true } });
+  for (const method of ['biometric', 'passcode', 'none']) assert.equal((await f.request(decision, 'POST', { ...base, confirmation_method: method })).status, 200);
+  assert.deepEqual(f.calls.filter(c => c.method === 'decision').map(c => c.params.confirmation_method), ['biometric', 'passcode', 'none']);
+  for (const bad of ['face', '', null, 1]) assert.equal((await f.request(decision, 'POST', { ...base, confirmation_method: bad })).status, 400);
+  const access = '/api/hud/operator/access', decide = { action: 'decide', review_id: 'r', revision: 1, digest: 'd', decision: 'approve', confirmation: 'c' };
+  assert.equal((await f.request(access, 'POST', { ...decide, confirmation_method: 'biometric' })).status, 200);
+  assert.equal(f.calls.filter(c => c.method === 'owner.access').at(-1).params.request.confirmation_method, 'biometric');
+  const before = f.calls.filter(c => c.method === 'owner.access').length;
+  assert.equal((await f.request(access, 'POST', { ...decide, confirmation_method: 'face' })).status, 400);
+  assert.equal(f.calls.filter(c => c.method === 'owner.access').length, before, 'an unknown value never reaches the Border');
+});

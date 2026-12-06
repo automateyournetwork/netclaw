@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { ProtectedError } from './protected-client.js';
+import { confirmationMethod, ProtectedError } from './protected-client.js';
 
 const collection = 'knowledge:team';
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
@@ -263,7 +263,8 @@ export function createTeamKnowledge(store, embed) {
     async function request(body) {
       if (
         !Object.hasOwn(actions, body.action) ||
-        !exact(body, ['action', ...actions[body.action]]) ||
+        !exact(body, ['action', ...actions[body.action], ...(body.action === 'knowledge_decide' && Object.hasOwn(body, 'confirmation_method') ? ['confirmation_method'] : [])]) ||
+        !confirmationMethod(body) ||
         ('id' in body &&
           (!isId(body.id) || typeof body.digest !== 'string' || !digestPattern.test(body.digest))) ||
         ('memoryId' in body && (!isId(body.memoryId) || !isId(body.memoryRevision)))
@@ -339,7 +340,8 @@ export function createTeamKnowledge(store, embed) {
         };
       }
       if (!['approve', 'reject'].includes(body.decision)) fail('invalid_argument', 400);
-      return rpc('decide', { id: body.id, digest: body.digest, decision: body.decision });
+      return rpc('decide', { id: body.id, digest: body.digest, decision: body.decision,
+        ...(Object.hasOwn(body, 'confirmation_method') ? { confirmation_method: body.confirmation_method } : {}) });
     }
     return {
       request,

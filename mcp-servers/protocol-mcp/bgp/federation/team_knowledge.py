@@ -8,6 +8,7 @@ from . import named_reviews, resource_policy
 from .local_accounts import digest
 from .protected_contract import (
     ProtectedError,
+    confirmation_method,
     decode,
     digest_field,
     encode,
@@ -116,11 +117,12 @@ def review_record(row, scope):
     }
 
 
-def record_event(tx, who, row, scope, event):
+def record_event(tx, who, row, scope, event, method=None):
     head = named_reviews.audit_head(tx)
     named_reviews.append_payload(
         tx,
         {
+            **({'confirmation_method': method} if method is not None else {}),
             'audience': tx.audience,
             'sequence': head['sequence'] + 1,
             'previous': head['hash'],
@@ -528,7 +530,7 @@ class Request:
             tx.put(seen, {})
             catalog = self.directory(tx)
             tx.put(INDEX, dict(catalog, revision=catalog['revision'] + 1))
-            record_event(tx, decision['subject'], updated, scope, terminal)
+            record_event(tx, decision['subject'], updated, scope, terminal, self.req.get('confirmation_method'))
             return {'id': row['id'], 'state': terminal}
 
         return self.tx(finish, keys=[key, seen, *([previous] if previous else [])], origin=key)
@@ -551,7 +553,10 @@ def handle(service, params):
         'invalid_team_request',
     )
     op = req['op']
-    exact(req, 'op collection placement ' + FIELDS[op])
+    if op == 'decide':
+        confirmation_method(req, 'op collection placement ' + FIELDS[op])
+    else:
+        exact(req, 'op collection placement ' + FIELDS[op])
     require(req['collection'] == COLLECTION, 'team_placement_refused', 403)
     digest_field(req['placement'])
     try:

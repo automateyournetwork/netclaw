@@ -5,7 +5,7 @@ import hmac
 import re
 import secrets
 
-from .protected_contract import (ProtectedError, decode, digest_field, encode, exact, require, sha256,
+from .protected_contract import (ProtectedError, confirmation_method, decode, digest_field, encode, exact, require, sha256,
                                  timestamp, uuid_field)
 from .resource_policy import DIMENSIONS
 
@@ -21,7 +21,8 @@ DAY = 86_400_000
 
 AUDIT_FIELDS = frozenset(('event','hash','actor','approver','requester','at_ms','review_id','revision','digest','action',
                           'targets','summary','change_ref','state','reason','member','tool','command_template','parameters_sha256',
-                          'baseline_sha256','rollback_sha256','inventory_revision','evidence_sha256','children'))
+                          'baseline_sha256','rollback_sha256','inventory_revision','evidence_sha256','children',
+                          'confirmation_method'))
 PRIVATE_AUDIT_FIELDS = frozenset(('previous','audience','resources','sequence','expires_ms'))
 
 
@@ -132,7 +133,7 @@ def confirmation(tx, row, who):
     return hmac.new(key(tx), encode(body), hashlib.sha256).hexdigest()
 
 
-def append_event(tx, event, row, actor, *, reason=None):
+def append_event(tx, event, row, actor, *, reason=None, confirmation_method=None):
     last = audit_head(tx)
     seq = last['sequence'] + 1
     view = projection(row, tx.now, include_detail=False) if row else {}
@@ -142,6 +143,8 @@ def append_event(tx, event, row, actor, *, reason=None):
     if reason is not None:
         require(isinstance(reason, str) and re.fullmatch('[a-z_]{1,64}', reason))
         payload['reason'] = reason
+    if confirmation_method is not None:
+        payload['confirmation_method'] = confirmation_method   # client-asserted attestation (FR-034)
     if row:
         plan = row['plan']
         for field in ('member','tool','command_template','parameters_sha256','baseline_sha256',
@@ -251,7 +254,10 @@ def review(tx, hashed, request):
     if action == 'audit-page':
         return query_page(tx, hashed, request)
     require(action in ('review', 'decide', 'status'), 'invalid_review_action')
-    exact(request, 'action review_id' if action != 'decide' else 'action review_id revision digest decision confirmation')
+    if action == 'decide':
+        method = confirmation_method(request, 'action review_id revision digest decision confirmation')
+    else:
+        exact(request, 'action review_id')
     row = tx.get(item(request['review_id']))
     require(row is not None, 'review_not_found', 404)
     try:
@@ -290,7 +296,7 @@ def review(tx, hashed, request):
     pending = dict(tx.get(PENDING) or {})
     pending.pop(request['review_id'], None)
     tx.put(PENDING, pending)
-    row['decision_sequence'] = append_event(tx, terminal, row, who)
+    row['decision_sequence'] = append_event(tx, terminal, row, who, confirmation_method=method)
     tx.put(item(request['review_id']), row)
     return projection(row, tx.now)
 

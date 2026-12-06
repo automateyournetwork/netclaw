@@ -32,6 +32,7 @@ function fixture(t) {
   };
   let reader = true,
     valid = true;
+  const decided = [];
   function bind(subject, sourceMemory = memory) {
     async function call(q) {
       const p = rows.get(q.id);
@@ -56,6 +57,7 @@ function fixture(t) {
         };
       if (q.op === 'inspect' && reader && p) return p;
       if (q.op === 'decide' && subject === 'reviewer') {
+        decided.push(q);
         p.state = 'approved';
         p.reviewer = subject;
         p.reviewed = 200;
@@ -88,6 +90,7 @@ function fixture(t) {
     drift: () => {
       valid = false;
     },
+    decided: () => decided,
   };
 }
 
@@ -180,4 +183,22 @@ test('at six weeks the approved projection survives the purge of its private 30-
   assert.equal(hit.id, id);
   assert(!JSON.stringify(hit).includes('Private source detail.'));
   assert.equal(hit.sourceAt, src.created);
+});
+
+test('spec 209 FR-034: knowledge_decide forwards an optional confirmation method and refuses unknown values', async (t) => {
+  const f = fixture(t),
+    author = f.bind('alice');
+  const args = { memoryId: f.src.id, memoryRevision: f.src.revision, entry: f.entry };
+  const { id, digest } = await author({ action: 'knowledge_preview', ...args });
+  await author({ action: 'knowledge_confirm', ...args, id, digest });
+  const review = f.bind('reviewer');
+  await assert.rejects(review({ action: 'knowledge_decide', id, digest, decision: 'approve', confirmation_method: 'face' }), {
+    code: 'invalid_argument',
+  });
+  await assert.rejects(review({ action: 'knowledge_inbox', confirmation_method: 'biometric' }), { code: 'invalid_argument' });
+  assert.equal(
+    (await review({ action: 'knowledge_decide', id, digest, decision: 'approve', confirmation_method: 'passcode' })).state,
+    'approved',
+  );
+  assert.equal(f.decided().at(-1).confirmation_method, 'passcode');
 });

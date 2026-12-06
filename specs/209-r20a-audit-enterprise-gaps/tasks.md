@@ -172,7 +172,7 @@
   - the "Bind this phone" flow.
   
   Flutter tests cover all of these — FR-003, FR-009, FR-034.
-- [ ] T024a [US2] [US7] Border side of the confirmation method:
+- [x] T024a [US2] [US7] Border side of the confirmation method:
   - the named-review and team-knowledge decide contracts (`F/named_reviews.py`, `F/team_knowledge.py`, HA equivalents) accept an optional `confirmation_method` in `{biometric, passcode, none}`;
   - all three HTTPS decide routes carry it: resource access through `owner.access` (`protected-operations.js:151-158`, whole body already forwarded); the `team-knowledge.js` `knowledge_decide` schema (`:38`, `:266`) gains the optional field, with `team_knowledge_panel.dart:304` sending it; and the legacy `/api/hud/operations/:id/decision` schema (`protected-operations.js:238`) accepts it too, so single-owner Mobile approvals from `owner_client.dart` `decide()` keep working;
   - a HUD test per route shows the field accepted, forwarded and an unknown value refused;
@@ -180,7 +180,11 @@
   - unknown values are refused.
 
   Tests in `tests/n2n/test_confirmation_method_209.py` — FR-034, CLI-03.
-- [ ] T025 [P] [US2] CLI `scripts/sso-client.mjs`: pending-revoke record on logout — FR-009.
+
+  *As built:* `protected_contract.confirmation_method()` is the one validator (`invalid_confirmation_method`). It covers the named-review and team-knowledge decide contracts (shared by standalone and HA), the legacy decision (`protected_service`, HA `_local_decision`) and both edge decision field maps. The named audit carries `confirmation_method` (now in `AUDIT_FIELDS`). The legacy and HA GAIT records carry it as an extra field. Cross-group HA relays drop it, because it attests only the local person. The HUD validates it on all three routes through `protected-client.confirmationMethod`. An unknown value never reaches the Border.
+- [x] T025 [P] [US2] CLI `scripts/sso-client.mjs`: pending-revoke record on logout — FR-009.
+
+  *As built:* logout always clears the local file. When the Border is unreachable or refuses the DELETE, it keeps `<key>.pending-revoke.json` (0600, cookie and expiry, no CSRF). Every later run for that Border retries it first, and it is dropped at expiry or on 401. `scripts/lib/sso-client.test.mjs` runs the real CLI against a local HTTPS fixture. It is not yet in CI (add it to the R20B CI isolation suite with `sso-device.test.mjs`).
 
 ## Phase 5: US4 — bounded growth, availability and retention (P2), TG3b and TG4
 

@@ -2149,7 +2149,8 @@ class FederationService:
                 fields = {'combined_prepare': 'client_nonce children', 'combined_cancel': 'parent_id',
                           'combined_status': 'parent_id' if isinstance(params, dict) and 'parent_id' in params else 'client_nonce',
                           'catalog': '', 'prepare': 'client_nonce catalog_revision member_id model_profile_id tool arguments',
-                          'decision': 'operation_id revision review_digest decision', 'reconcile': 'operation_id',
+                          # Spec 209 FR-034: an optional client-asserted confirmation method, validated by `decision`.
+                          'decision': 'operation_id revision review_digest decision' + (' confirmation_method' if isinstance(params, dict) and 'confirmation_method' in params else ''), 'reconcile': 'operation_id',
                           'status': 'operation_id' if isinstance(params, dict) and 'operation_id' in params else 'client_nonce'}
                 exact(params, 'installation_id' + (' ' + fields[action] if fields[action] else ''))
                 require(params['installation_id'] == self.runtime.installation, 'installation_changed', 409)

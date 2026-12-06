@@ -44,6 +44,16 @@ async function run() {
   const key = createHash('sha256').update(origin + '\n' + installation).digest('hex');
   const file = path.join(root, key + '.json');
   const saved = await readProfile(file);
+  // Spec 209 CLI-08: a sign-out the Border did not confirm is kept here and retried on the next run.
+  const pendingFile = path.join(root, key + '.pending-revoke.json');
+  const readPending = async () => {
+    const value = await readProfile(pendingFile).catch(() => null);
+    return value && token(value.cookie) && Number.isSafeInteger(value.expires_ms) ? value : null;
+  };
+  const writePending = async record => {
+    const handle = await fs.open(pendingFile, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW, 0o600);
+    try { await handle.writeFile(JSON.stringify(record)); await handle.sync(); } finally { await handle.close(); }
+  };
   const store = replacement => {
     const helper = fileURLToPath(new URL('./lib/sso-session-store.py',import.meta.url));
     const result = spawnSync('python3',['-I','-B',helper,file],{
@@ -53,7 +63,7 @@ async function run() {
   };
   if (saved && (saved.origin !== origin || saved.installation !== installation || !token(saved.cookie))) invalid('Invalid saved Border session.');
   const cookieName = '__Host-nc_owner_' + installation;
-  let pin, csrf, cookie = saved?.cookie;
+  let pin, csrf, expires, cookie = saved?.cookie;
   const request = async (route, body, signal, method = body ? 'POST' : 'GET') => {
     const bootstrap = route === '/api/hud/sso/device' && !body?.renew || route === '/api/hud/sso/token';
     const headers = {Accept:'application/json', 'X-NetClaw-Installation':installation};
@@ -91,7 +101,17 @@ async function run() {
     } else if (cookies.length && !(route === '/api/hud/owner/session' && method === 'DELETE')) invalid('Unexpected Border session cookie.');
     return value;
   };
-  const runtime = await request('/api/runtime');
+  // Spec 209 CLI-08: sign-out always clears this computer; an unconfirmed server revocation is kept to retry.
+  async function signOutLocally() {
+    await writePending({cookie:saved.cookie, expires_ms:expires ?? Date.now() + 12 * 60 * 60_000});
+    store(null);
+    console.log('Signed out on this computer. The Border did not confirm the server session ended; it stays valid until ' +
+      new Date(expires ?? Date.now() + 12 * 60 * 60_000).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) +
+      '. NetClaw retries the revocation the next time you run netclaw sso for this Border.');
+  }
+  let runtime;
+  try { runtime = await request('/api/runtime'); }
+  catch (error) { if (action === 'logout' && saved) return signOutLocally(); throw error; }
   if (runtime.installationId !== installation || runtime.kind !== 'openclaw' || runtime.role !== 'border' ||
       runtime.capabilities?.protectedProfile !== true || runtime.capabilities?.protectedProduction !== true ||
       runtime.capabilities?.identityAdministration?.schema !== 1 || runtime.capabilities?.sso?.schema !== 1) invalid('The selected endpoint does not advertise named Border SSO.');
@@ -105,9 +125,23 @@ async function run() {
         !Number.isSafeInteger(value.expires_ms) || value.expires_ms <= Date.now() || p?.issuer !== 'local' ||
         typeof p.subject !== 'string' || p.subject !== value.reference_subject || typeof p.display_name !== 'string' ||
         p.roles?.length !== 1 || !['operator','owner'].includes(p.roles[0])) invalid('Invalid named Border session.');
-    csrf = value.csrf_token;
+    csrf = value.csrf_token; expires = value.expires_ms;
     return p;
   };
+  // Retry a pending revocation with its own cookie; the saved session is untouched.
+  const pending = await readPending();
+  if (pending) {
+    const current = cookie;
+    try {
+      if (pending.expires_ms > Date.now()) {
+        cookie = pending.cookie;
+        try { session(await request('/api/hud/owner/session')); await request('/api/hud/owner/session',{},undefined,'DELETE'); }
+        catch (error) { if (error.status !== 401) throw error; }
+      }
+      await fs.unlink(pendingFile).catch(() => {});
+    } catch { /* retried on the next run until it expires */ }
+    finally { cookie = current; csrf = undefined; expires = undefined; }
+  }
   const renewal = action === 'renew';
   if (action === 'providers' || action === 'login' || renewal) {
     const providers = ssoProviders(await request('/api/hud/sso/providers'));
@@ -144,11 +178,14 @@ async function run() {
   try { principal = session(await request('/api/hud/owner/session')); }
   catch (error) {
     if (error.status === 401) { store(null); if (action === 'logout') { console.log('Signed out.'); return; } }
+    if (action === 'logout') return signOutLocally();
     throw error;
   }
   if (action === 'status') { console.log('Signed in as', safe(principal.display_name), safe(principal.subject)); return; }
   if (action === 'logout') {
-    await request('/api/hud/owner/session',{},undefined,'DELETE'); store(null); console.log('Signed out.'); return;
+    try { await request('/api/hud/owner/session',{},undefined,'DELETE'); }
+    catch (error) { if (error.status !== 401) return signOutLocally(); }
+    store(null); console.log('Signed out.'); return;
   }
   if (principal.roles[0] !== 'owner' || !opts.name || !opts.issuer || !opts.subject) invalid('Identity administration requires a named administrator, --name, --issuer and --subject.');
   const result = await request('/api/hud/sso/link',{action,name:opts.name,issuer:opts.issuer,subject:opts.subject});
