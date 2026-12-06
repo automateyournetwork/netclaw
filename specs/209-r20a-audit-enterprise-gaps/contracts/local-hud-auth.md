@@ -12,3 +12,4 @@
 - **`/ws` upgrade:** requires the cookie, and each `terminal:connect` re-checks it.
 - **`PUT /api/env`:** accepts only keys in `ENV_MAP`. Client-supplied `assistant` turns are refused.
 - **CLI:** `netclaw hud open` mints and opens a fresh URL.
+- **Dated exception:** `NETCLAW_HUD_LEGACY_LOCAL=1` (off by default) accepts the pre-2.0 cookie flow with a logged deprecation warning on every use. It is removed in R20B before 2.0 ships. The route sweep (T009b) runs in both flag states, and the flag-off state is authoritative.

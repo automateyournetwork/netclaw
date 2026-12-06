@@ -1,6 +1,6 @@
 # Contract: retention configuration and behavior (FR-016 to FR-022)
 
-- **File:** `<home>/netclaw-federation/retention.json` (mode 0600). A missing file means every store defaults to 90 days. An invalid file means no prune, the `retention_config_invalid` alarm is raised, and sign-in is unaffected.
+- **File:** `<home>/netclaw-federation/retention.json` (mode 0600). `audit.export` is `directory` (default) or `none`. `none` is valid and only turns off audit pruning. Invalid means a schema or bounds failure, or an unsafe export directory. A missing file means every store defaults to 90 days. An invalid file means no prune, the `retention_config_invalid` alarm is raised, and sign-in is unaffected.
 - **Stores and their clocks:**
 
 | Store | Clock |

@@ -40,7 +40,7 @@
   - `tests/n2n/test_route_inventory_209.py` enumerates every daemon `handle_http` route by driving the dispatcher with the route table extracted from the source;
   - `ui/netclaw-visual/src/security/route-inventory.test.js` enumerates every Express route and WebSocket path of `server.js` and the protected server at runtime (`app._router.stack`).
   
-  It also covers the Border edge WebSocket upgrade and every edge RPC method, including the new `n2n/edge/operations/bind`. Each route or method is classified as public, local-key, named-session, device-bound or admin. The tests assert that a forged, cross-origin, no-key or wrong-role request is refused for every route that is not public, and **fail on any route with no classification**. The classifications are seeded from the inventories in audit/hud.md and audit/border.md.
+  It also covers the Border edge WebSocket upgrade and every edge RPC method, including the new `n2n/edge/operations/bind`. Each route or method is classified as public, local-key, named-session, device-bound or admin. The tests assert that a forged, cross-origin, no-key or wrong-role request is refused for every route that is not public, and **fail on any route with no classification**. The sweep runs with `NETCLAW_HUD_LEGACY_LOCAL` off (authoritative) and on (only legacy cookie minting is relaxed). The classifications are seeded from the inventories in audit/hud.md and audit/border.md.
 
 **TG3a: store primitives and the CRITICAL identity database fix**
 
@@ -117,12 +117,18 @@
 - [ ] T024 [P] [US2] [US7] Mobile:
   - logout with pending revocation in `owner_client.dart`;
   - "Remove this device" calls `device_revoke` (CLI-04);
-  - the real confirmation method is recorded, and every protected approval is gated the same way (CLI-03, CLI-06, CLI-19);
+  - the real confirmation method is recorded on both the edge path and the HTTPS named-session path, and every protected approval is gated the same way (CLI-03, CLI-06, CLI-19). The HTTPS decide calls in `cloud/resource_review.dart` and `cloud/owner_client.dart` send `confirmation_method: biometric|passcode`;
   - confirm before acting on a deep link (CLI-02);
   - hide legacy operations in named mode;
   - the "Bind this phone" flow.
   
   Flutter tests cover all of these — FR-003, FR-009, FR-034.
+- [ ] T024a [US2] [US7] Border side of the confirmation method:
+  - the named-review and team-knowledge decide contracts (`F/named_reviews.py`, `F/team_knowledge.py`, HA equivalents, HUD `protected-operations.js` pass-through) accept an optional `confirmation_method` in `{biometric, passcode, none}`;
+  - it is recorded in the decision's audit event as a **client-asserted** attestation, never used for authorization;
+  - unknown values are refused.
+
+  Tests in `tests/n2n/test_confirmation_method_209.py` — FR-034, CLI-03.
 - [ ] T025 [P] [US2] CLI `scripts/sso-client.mjs`: pending-revoke record on logout — FR-009.
 
 ## Phase 5: US4 — bounded growth, availability and retention (P2), TG3b and TG4
@@ -249,10 +255,10 @@
   The full admin and user guides are R20B.
 - [ ] T072 Remove the OPT-19 dead code (`team_knowledge_facts.classify`, `named_change_adapter.capture_artifacts`, `named_change.read_lab_change` once tests no longer need it), then run the full suites: federation, HUD, VS Code (`check` and tests), Flutter (`analyze` and tests), `python3 scripts/reconcile-mcp.py`, `scripts/verify-catalog-coverage.py`, `scripts/verify-spec-artifacts.py`.
 - [ ] T073 [US7] Run the affected VS Code flows in an actual extension host against a T2 Border: SSO device flow with approval page, current user, a transient-error keep, sign-out revocation, and the local HUD key — G12.
-- [ ] T074 Write `verification.md`, mapping every audit finding (A-01 to A-18 and the selected MEDIUM items), FR, SC, spec edge case, matrix cell, the G12/G13 rows and the G10 per-platform status rows (HUD Chat and Canvas, gateway, skills/MCPs, Zoom, Mobile, VS Code; per transport, qualified, retained or unqualified) to evidence or to UNQUALIFIED/FIXTURE-ONLY.
+- [ ] T074 Write `verification.md`, mapping every audit finding (A-01 to A-18 and the selected MEDIUM items), FR, SC, spec edge case, matrix cell, the G12/G13 rows (naming the edge-only Mobile paths as physical-UNQUALIFIED and open), and the G10 per-platform status rows (HUD Chat and Canvas, gateway, skills/MCPs, Zoom, Mobile, VS Code; per transport, qualified, retained or unqualified) to evidence or to UNQUALIFIED/FIXTURE-ONLY.
 - [ ] T075 Run the Artifact Coherence Checklist (Constitution XI) and record the result in verification.md.
 - [ ] T076 Remove every cloud and IdP resource and record proof that none remain. Update the memory notes.
-- [ ] T077 Constitution XVII: draft, but do not publish, the R20A milestone blog post (what was built, why, key decisions, lessons) in `specs/209-r20a-audit-enterprise-gaps/milestone-draft.md`. Present it to the owner, and note the milestone in the session log.
+- [ ] T077 Constitution XVII: draft, but do not publish, the R20A milestone blog post (what was built, why, key decisions, lessons) in `specs/209-r20a-audit-enterprise-gaps/milestone-draft.md`. Present it to the owner together with the Constitution IV audit-archive decision (spec Clarifications), and note the milestone in the session log.
 
 ## Dependencies
 

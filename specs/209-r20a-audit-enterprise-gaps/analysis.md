@@ -50,3 +50,17 @@ See below.
 ## Pass 3
 
 See below.
+
+**Result: CRITICAL 0 · HIGH 1 · MEDIUM 3 · LOW 4.** All 15 pass-2 resolutions are applied consistently, and the leftover sweep is clean.
+
+| ID | Sev | Finding | Resolution |
+|---|---|---|---|
+| H-A | HIGH | The HTTPS named-session path sends no confirmation method, so iPhone journey 3 couldn't be observed | Option (b): T024 adds `confirmation_method` to the HTTPS decide calls, and the new T024a has the Border record it as a client-asserted attestation in the decision audit. Quickstart journey 3 is updated. |
+| M-A | MED | The `NETCLAW_HUD_LEGACY_LOCAL` exception wasn't in FR-004 or the contract | Added as a dated exception (removed in R20B before 2.0). SC-002 is measured with the flag off, and the T009b sweep covers both states. |
+| M-B | MED | `export:none` could be read as an invalid config, which would stop every prune | `none` is valid and turns off only audit pruning. Invalid means schema or bounds failure, or an unsafe export directory. |
+| M-C | MED | G13 overclaimed physical qualification of the edge-only paths | spec.md, quickstart and T074 name device binding, edge method recording and edge Remove-device revocation as physical-UNQUALIFIED and open. |
+| L-A to L-D | LOW | Quickstart order, §5 test list, location of `forward`, T077 owner note | Applied. |
+
+## Pass 4
+
+See below.

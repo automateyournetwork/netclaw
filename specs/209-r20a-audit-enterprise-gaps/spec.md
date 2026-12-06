@@ -179,7 +179,7 @@ VS Code and Mobile users see the corrected session behavior:
 - **FR-001**: The Border's local management API MUST require a per-install secret that only the Border's owning OS user can read. It MUST refuse browser-originated requests: any Origin header, non-JSON content types and unexpected Host values.
 - **FR-002**: Every approval path (legacy protected operations and R17 named reviews) MUST enforce R17 resource policy, and MUST enforce requester/approver separation where the R17 policy requires it.
 - **FR-003**: In named or SSO mode, enrolled-device principals MUST act only as the named account they are bound to, with that account's R17 permissions. Unbound devices MUST have no authority.
-- **FR-004**: The local single-user HUD MUST require a per-install secret for state-changing routes, terminals and agent use. It MUST refuse requests from other OS users and from processes that do not hold the secret.
+- **FR-004**: The local single-user HUD MUST require a per-install secret for state-changing routes, terminals and agent use. It MUST refuse requests from other OS users and from processes that do not hold the secret. One dated exception applies: `NETCLAW_HUD_LEGACY_LOCAL=1` (off by default) accepts the pre-2.0 cookie flow with a logged deprecation warning, so that released VS Code 1.6.2 keeps working until the R20B release. It is removed in R20B before 2.0 ships, and SC-002 is measured with the flag off.
 - **FR-005**: Open-lab mode MUST be mutually exclusive with named and SSO modes. It MUST allow protected execution only for tools classified read-only, and only when the operator explicitly opts in. It MUST display a persistent unauthenticated-deployment warning.
 
 **Identity lifecycle (gap 3, audit A-06)**
@@ -273,7 +273,7 @@ VS Code and Mobile users see the corrected session behavior:
   - Device-key authority changes (FR-003).
   - Approval confirmation labeling and gating change (FR-034).
   - Remove-device revocation changes (FR-009).
-  - Implementation, Flutter tests and physical-iPhone qualification of the affected flows are in this feature (gap 6). Android stays UNQUALIFIED.
+  - Implementation and Flutter tests for every affected flow are in this feature. Physical-iPhone qualification covers the HTTPS named-session flows (gap 6). The edge-only paths stay physical-UNQUALIFIED and open, with the reason that protected named Borders issue no new edge enrollments: device binding, edge confirmation-method recording, and "Remove this device" edge revocation. Android stays UNQUALIFIED.
 
 ## Assumptions
 

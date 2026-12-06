@@ -57,18 +57,21 @@ Each group-based cell needs a test account that is in the mapped Google group or
 
 The owner completes Authenticator MFA for each test user.
 
-**Physical iPhone.** Tether the iPhone to the Mac and unlock it. The affected journeys run against the T3b Border (Azure, publicly resolvable name; the T2 loopback names resolve only in the Mac's Chrome):
+**Physical iPhone.** All journeys use the Border's HTTPS named-session path through the T3b load balancer on 443 (owner client). Protected Borders in named mode issue no new edge enrollments (`owner_issuance_unqualified`), so the edge WebSocket is not used.
 
-All journeys use the Border's HTTPS named-session path through the T3b load balancer on 443 (owner client). Protected Borders in named mode issue no new edge enrollments (`owner_issuance_unqualified`), so the edge WebSocket is not used.
+Tether the iPhone to the Mac and unlock it. The affected journeys run against the T3b Border (Azure, publicly resolvable name; the T2 loopback names resolve only in the Mac's Chrome):
 
 1. Sign-in (local, then SSO), with the current user and role shown.
 2. Personal vs shared views.
-3. Approval confirmed with Face ID, recorded as biometric. A passcode approval is recorded as passcode. Every protected approval kind is gated the same way.
+3. An approval confirmed with Face ID is recorded in the decision audit as client-asserted `biometric`. A passcode approval is recorded as `passcode`. Every protected approval kind is gated the same way (T024, T024a).
 4. Personal memory and team knowledge, read and erase.
 5. Reconnect after airplane mode and after the phone has been locked.
 6. Sign-out and Remove connection revoke the server session.
 
-Device binding (FR-003) applies only to phones edge-enrolled before named mode. It is qualified by deterministic and Flutter tests (T019, T024), and is UNQUALIFIED on a physical device, with that reason.
+The edge-only affected paths are qualified by deterministic and Flutter tests and stay **UNQUALIFIED and open on a physical device** (G13), because they need an edge enrollment that a protected named Border does not issue:
+- device binding (FR-003);
+- edge-path confirmation-method recording;
+- "Remove this device" edge-membership revocation (FR-034, CLI-04).
 
 The phone must reach T3b from a network allowed by the load balancer and NSG: the owner's current /32, re-checked at the start of the sitting.
 

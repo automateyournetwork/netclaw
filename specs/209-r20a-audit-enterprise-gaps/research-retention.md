@@ -22,7 +22,7 @@ The file is `<home>/netclaw-federation/retention.json`, mode 0600, owned by the 
  "audit":{"export":"directory","directory":"<home>/netclaw-federation/audit-archive"}}
 ```
 
-**Defaults:** `audit.export` defaults to `directory` (0700 archive under the runtime home) (D-3, Constitution IV). There is no setting that allows an audit prune without a verified export. Setting `export:none` disables local audit pruning entirely. A config that asks for an audit prune without an export is `retention_config_invalid`. `forward` adds HEC or OTLP sinks to the watermark.
+**Defaults:** `audit.export` defaults to `directory` (0700 archive under the runtime home) (D-3, Constitution IV). There is no setting that allows an audit prune without a verified export. `export:none` is valid: it turns off audit pruning only, and conversations, memory and knowledge are still pruned. A config is `retention_config_invalid` only when it fails schema or bounds checks, or names an export directory that is not a private 0700 directory owned by the service user. An invalid config stops every prune and raises an alarm. HEC and OTLP forwarders are separate sinks in `identity-notifications.json` (§6), and their cursors also feed the watermark.
 
 **Parsing rules:**
 - Each value is an integer from 1 to 3650 days. Audit has a 7-day floor.
@@ -194,7 +194,11 @@ Changes in `F/ha/identity.py` (lines 82-87, 242, 419-421 and 817) and `F/ha/iden
 - `named_head` works after a prune;
 - prune refuses unsealed, retained and above-watermark segments;
 - segment 0's `git rev-list` is unchanged;
-- `workspace-audit` makes no `git log` call.
+- `workspace-audit` makes no `git log` call;
+- the default config writes bundles to the 0700 archive;
+- `export:none` never prunes audit, but other stores still prune;
+- archive bundles are never deleted;
+- an unsafe export directory gives `retention_config_invalid`.
 
 Extend `test_protected_audit_171.py` and `test_named_reviews_206.py`.
 
