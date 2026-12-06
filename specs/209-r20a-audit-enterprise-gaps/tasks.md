@@ -163,7 +163,7 @@
 - [x] T023 [P] [US2] [US7] VS Code: pending revocation on sign-out (CLI-08), keeping the session on transient errors (CLI-01), clearing secrets on Remove connection (CLI-09), and a persistent current-user and role indicator (CLI-10). Changes go in `extensions/netclaw-vscode/src/client/owner.ts`, `extensions/netclaw-vscode/src/views/owner.ts` and `extensions/netclaw-vscode/src/setup/connections.ts`, with tests in `test/owner.test.mjs` — FR-009, FR-033.
 
   *As built:* the derived keys moved to `sessionKeys()` in `src/connection/connect.ts`, not `setup/connections.ts`. Sign-out returns `{revoked:false, pending}` when the Border does not confirm. The pending record (cookie and expiry only; the CSRF token is never persisted) is kept as `pending-revoke.<hash>`. It is retried on connect through a dedicated client and dropped at expiry. A 401 counts as revoked. Remove connection signs out and deletes the `owner-session.`, `pending-revoke.` and `session.` keys. The tree and status bar show "Name · Administrator/Operator · via provider" with the expiry, and only the sign-in or sign-out action that applies.
-- [ ] T024 [P] [US2] [US7] Mobile:
+- [x] T024 [P] [US2] [US7] Mobile:
   - logout with pending revocation in `owner_client.dart`;
   - "Remove this device" calls `device_revoke` (CLI-04);
   - the real confirmation method is recorded on both the edge path and the HTTPS named-session path, and every protected approval is gated the same way (CLI-03, CLI-06, CLI-19). The HTTPS decide calls in `cloud/resource_review.dart` and `cloud/owner_client.dart` send `confirmation_method: biometric|passcode`;
@@ -172,6 +172,17 @@
   - the "Bind this phone" flow.
   
   Flutter tests cover all of these — FR-003, FR-009, FR-034.
+
+  *As built:*
+  - **One gate:** every protected approval goes through `PersonConfirmer` (`lib/ncfed/person_confirmation.dart`). It reports `biometric` when an enrolled biometric confirmed the person, or `passcode` on a phone with no enrolled biometric. A cancelled biometric never falls back to the passcode. This covers edge approvals, single-owner and combined decides, named-review decides and team-knowledge decides; `CloudOwnerClient.confirmPerson` keeps the session through the system prompt.
+  - **Edge approvals:** the Border now accepts only `biometric`, `passcode` or `watch_passcode` (CLI-03).
+  - **Pending revocation:** logout keeps `pending-revoke.<profile>` (cookie and expiry, no CSRF) and retries it on the next `initialize` with a direct transport call that never touches the saved session.
+  - **Remove this device** (Settings) calls the new edge RPC `n2n/edge/operations/unbind` (standalone and HA, idempotent, audited `device_revoked` with detail `by_device`; best effort, 5 s). It then clears chat, feed and every `netclaw.cloud.v1.*` key, and warns when the Border was unreachable. The signed-in "Phones on this account" panel lists, binds ("Bind a phone" issues the 60 s code) and removes phones through `device_list`, `device_bind_ticket` and `device_revoke`.
+  - **Bind this phone:** on the device screen it presents the code over the edge channel.
+  - **Deep links:** OS-delivered device links and QR scans ask before running a turn; links arriving while a confirmation is open are dropped.
+  - **Named mode:** `named_review_required` on the catalog sets `namedReviewRequired`, which hides legacy operations instead of failing the connection.
+  - **CLI-10:** the role is shown as "Name · Administrator/Operator · via provider".
+  - **Deferred:** deleting the device identity key on removal (CLI-04's last item) is a re-enrollment concern, left with the CLI-04 follow-up in verification.md.
 - [x] T024a [US2] [US7] Border side of the confirmation method:
   - the named-review and team-knowledge decide contracts (`F/named_reviews.py`, `F/team_knowledge.py`, HA equivalents) accept an optional `confirmation_method` in `{biometric, passcode, none}`;
   - all three HTTPS decide routes carry it: resource access through `owner.access` (`protected-operations.js:151-158`, whole body already forwarded); the `team-knowledge.js` `knowledge_decide` schema (`:38`, `:266`) gains the optional field, with `team_knowledge_panel.dart:304` sending it; and the legacy `/api/hud/operations/:id/decision` schema (`protected-operations.js:238`) accepts it too, so single-owner Mobile approvals from `owner_client.dart` `decide()` keep working;

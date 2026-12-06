@@ -131,6 +131,13 @@ class DeviceDeepLinkListener {
   // log so this is at minimum visible during development even if the
   // owner doesn't wire a UI-visible handler.
   final void Function(Object error) onError;
+
+  /// Spec 209 CLI-02: an OS-delivered device link (any web page, QR code or
+  /// app can open one) asks the person before it runs an agent turn. Without
+  /// this callback device links are ignored. One confirmation at a time;
+  /// links arriving while one is open are dropped.
+  final Future<bool> Function(String deviceId)? confirmDeviceRequest;
+  bool _confirming = false;
   final AppLinks _appLinks;
   StreamSubscription<Uri>? _subscription;
   bool _disposed = false;
@@ -142,6 +149,7 @@ class DeviceDeepLinkListener {
     this.onOpenChatTask,
     this.onOpenDashboard,
     this.onOpenChat,
+    this.confirmDeviceRequest,
     void Function(Object error)? onError,
     AppLinks? appLinks,
   }) : onError = onError ?? ((e) => debugPrint('device deep link failed: $e')),
@@ -160,6 +168,9 @@ class DeviceDeepLinkListener {
     _disposed = true;
     _subscription?.cancel();
   }
+
+  @visibleForTesting
+  Future<void> handleUri(Uri uri) => _handleUri(uri);
 
   Future<void> _handleUri(Uri uri) async {
     if (_disposed) return;
@@ -182,7 +193,18 @@ class DeviceDeepLinkListener {
       return;
     }
     final deviceId = parseDeviceDeepLink(raw);
-    if (deviceId == null) return;
+    if (deviceId == null || confirmDeviceRequest == null || _confirming) return;
+    _confirming = true;
+    final bool confirmed;
+    try {
+      confirmed = await confirmDeviceRequest!(deviceId);
+    } catch (e) {
+      if (!_disposed) onError(e);
+      return;
+    } finally {
+      _confirming = false;
+    }
+    if (!confirmed || _disposed) return;
     final text = deviceStatusRequestText(deviceId);
     try {
       final taskId = await handler.askClient.ask(text);

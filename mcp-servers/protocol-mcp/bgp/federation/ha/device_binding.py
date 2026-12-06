@@ -151,6 +151,27 @@ class GroupDeviceBindingMethods:
                                           key=lambda d: d['bound_ms'])}, None
         return self._run([bucket], read, joins=joins)
 
+    def unbind_device(self, member_id, fingerprint, generation):
+        """Spec 209 CLI-04: the proven phone ends its own binding. Idempotent."""
+        member_field(member_id, fingerprint, generation)
+        binding_key = BINDINGS + member_key(member_id)
+
+        def joins(rows):
+            found = rows.get(binding_key)
+            return [found['account']] if found else []
+
+        def unbind(rows):
+            found = rows.get(binding_key)
+            if not (found and found['key_fingerprint'] == fingerprint
+                    and found['enrollment_generation'] == generation):
+                return {}, {'revoked': False}, None
+            writes = {binding_key: DELETE}
+            owner = rows.get(found['account'])
+            if owner is not None:
+                writes[found['account']] = dict(owner, devices=[k for k in owner.get('devices') or [] if k != binding_key])
+            return writes, {'revoked': True}, ('device_revoked', found['subject'], 'by_device', member_key(member_id))
+        return self._run([binding_key], unbind, joins=joins, audit=True)
+
     def device_revoke(self, cookie, member_id):
         check(isinstance(member_id, str) and 0 < len(member_id) <= 128, 'invalid_device_binding')
         hashed = digest(cookie)

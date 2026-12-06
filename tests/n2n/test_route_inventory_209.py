@@ -37,7 +37,7 @@ EDGE_CLASSES = {
        if method not in ("in2n/enroll", "in2n/hello")},
 }
 # FR-003 adds `n2n/edge/operations/bind`; it must be classified here when it lands.
-EDGE_PENDING = {"n2n/edge/operations/bind": "device-bound"}
+EDGE_PENDING = {"n2n/edge/operations/bind": "device-bound", "n2n/edge/operations/unbind": "device-bound"}
 
 
 def daemon_routes():

@@ -33,7 +33,7 @@ void main() {
         subject: stage == 'self' ? 'user-a' : 'user-b',
         reviewed: reviewed,
         decision: 'approve',
-        authenticate: () async => stage != 'cancel',
+        authenticate: () async => stage == 'cancel' ? null : 'passcode',
         now: () =>
             DateTime.fromMillisecondsSinceEpoch(stage == 'expired' ? 301 : 100),
         call: (body) async {
@@ -49,6 +49,7 @@ void main() {
           }
           expect(claimed, isTrue);
           expect(body['confirmation'], row['confirmation']);
+          expect(body['confirmation_method'], 'passcode'); // spec 209 FR-034
           if (stage == 'lost_reply') throw StateError('Unknown');
           return {'state': 'approved'};
         },

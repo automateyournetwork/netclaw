@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'cloud/owner_client.dart' show clearCloudSessions;
 import 'ncfed/app_lock.dart';
 import 'ncfed/approval_client.dart';
 // ignore: unused_import
@@ -784,6 +785,15 @@ class _HomeShellState extends State<HomeShell> {
         onOpenChat: () {
           if (mounted) _selectTab(1);
         },
+        // Spec 209 CLI-02: a link from outside the app never runs a turn by itself.
+        confirmDeviceRequest: (deviceId) async {
+          if (!mounted) return false;
+          return await _confirm(
+            'Ask the Border about $deviceId?',
+            'A link asked NetClaw to check the status of $deviceId. Nothing is sent unless you choose Ask.',
+            'Ask',
+          );
+        },
       );
       _deepLinkListener!.start();
       _wireReconnect();
@@ -1150,10 +1160,42 @@ class _HomeShellState extends State<HomeShell> {
   /// triggered from Settings and entirely local
   /// (no Border round trip of any kind, so it works even if the Border is
   /// unreachable).
+  ///
+  /// Spec 209 CLI-04: also ends this phone's named-account binding at the
+  /// Border when it is reachable (best effort, 5 s), and clears the previous
+  /// user's chat, feed and saved cloud sessions so a handed-over or
+  /// re-enrolled phone keeps nothing of theirs.
   Future<void> _handleRemoveDevice() async {
+    var unbound = false;
+    final installation = widget.stored?.installationId;
+    if (installation != null && !widget.client.isClosed) {
+      try {
+        await widget.client.call(
+          'n2n/edge/operations/unbind',
+          {'installation_id': installation},
+          timeout: const Duration(seconds: 5),
+        );
+        unbound = true;
+      } catch (_) {
+        // Unreachable, or a Border without named accounts: removal proceeds locally.
+      }
+    }
+    await _conversationStore?.clear(includeInProgress: true);
+    await _feedStore?.clear();
+    await clearCloudSessions();
     final dir = await getApplicationDocumentsDirectory();
     await EnrollmentStore(dir).clear();
     if (!mounted) return;
+    if (!unbound && installation != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Removed from this phone. The Border could not be reached; ask an administrator to remove this phone there.',
+          ),
+          duration: Duration(seconds: 8),
+        ),
+      );
+    }
     Navigator.of(context).pushReplacement(
       // 109/FR-009: same reasoning as _handleRevoked above.
       MaterialPageRoute(builder: (_) => AppLockGate(child: EnrollmentGate())),

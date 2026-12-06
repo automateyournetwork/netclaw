@@ -242,3 +242,27 @@ def test_open_lab_and_single_owner_borders_do_not_bind(border):
     asyncio.run(run())
     # Single-owner (not named): the phone keeps its own device principal.
     assert DeviceAuthority(border.fed, phone).principal()['issuer'] == 'device-key'
+
+
+def test_the_phone_can_end_its_own_binding(border):
+    """Spec 209 CLI-04: Settings > Remove this device revokes the binding at the Border."""
+    phone, other = border.enroll('test/phone1'), border.enroll('test/phone2')
+    _admin, engineer = named(border)
+
+    async def run():
+        assert await border.call('unbind', phone) == {'revoked': False}   # nothing bound yet
+        ticket = border.owner.local.device_bind_ticket(engineer['cookie'])['ticket']
+        await border.call('bind', phone, ticket=ticket)
+        ticket = border.owner.local.device_bind_ticket(engineer['cookie'])['ticket']
+        await border.call('bind', other, ticket=ticket)
+        assert await border.call('unbind', phone) == {'revoked': True}
+        with pytest.raises(ProtectedError, match='device_unbound'):
+            DeviceAuthority(border.fed, phone).principal()
+        # Only its own binding: the other phone is untouched.
+        assert DeviceAuthority(border.fed, other).principal() == engineer['principal']
+        assert await border.call('unbind', phone) == {'revoked': False}
+        with refused('invalid_contract'):
+            handler = border.fed._edge_border_handlers['n2n/edge/operations/unbind']
+            await handler(phone, {'installation_id': border.fed.runtime.installation, 'member_id': 'test/phone2'})
+    asyncio.run(run())
+    assert [detail for _actor, _target, detail in events(border.owner, 'device_revoked')] == ['by_device']

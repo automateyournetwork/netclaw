@@ -9,7 +9,11 @@ class CombinedOperationsPanel extends StatefulWidget {
   final CloudOwnerClient client;
   final bool busy;
   final Future<void> Function(Future<void> Function()) run;
+
+  /// Spec 209 FR-034: confirms the person; defaults to the client's confirmer.
+  final Future<String?> Function(String reason)? confirm;
   const CombinedOperationsPanel({
+    this.confirm,
     super.key,
     required this.client,
     required this.busy,
@@ -24,6 +28,21 @@ class _CombinedOperationsPanelState extends State<CombinedOperationsPanel> {
   final Map<int, int> selected = {4: 0, 6: 0};
   final Map<int, String> reviewed = {};
   Timer? expiry;
+
+  Future<void> _decide(Map c, String decision) async {
+    final client = widget.client;
+    final method = await (widget.confirm ?? client.confirmPerson)(
+      '${decision == 'approve' ? 'Approve' : 'Deny'} IPv${c['family']} once',
+    );
+    if (method == null) return;
+    await client.decideCombined(
+      c['index'],
+      decision,
+      revision: c['revision'],
+      reviewDigest: c['review_digest'],
+      confirmationMethod: method,
+    );
+  }
   @override
   void didUpdateWidget(covariant CombinedOperationsPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -169,23 +188,13 @@ class _CombinedOperationsPanelState extends State<CombinedOperationsPanel> {
               'Approve IPv${c['family']} once',
               reviewed[c['index']] == c['review_digest'] &&
                       client.canDecideCombined(c['index'], 'approve')
-                  ? () => client.decideCombined(
-                      c['index'],
-                      'approve',
-                      revision: c['revision'],
-                      reviewDigest: c['review_digest'],
-                    )
+                  ? () => _decide(c, 'approve')
                   : null,
             ),
             button(
               'Deny IPv${c['family']}',
               client.canDecideCombined(c['index'], 'deny')
-                  ? () => client.decideCombined(
-                      c['index'],
-                      'deny',
-                      revision: c['revision'],
-                      reviewDigest: c['review_digest'],
-                    )
+                  ? () => _decide(c, 'deny')
                   : null,
             ),
             if (c['result'] != null) ...[

@@ -88,6 +88,42 @@ class _ProtectedDeviceScreenState extends State<ProtectedDeviceScreen> {
     }
   }
 
+  /// Spec 209 FR-003: present a single-use code from the signed-in account
+  /// ("Phones on this account" > "Bind a phone") over this phone's device-key channel.
+  Future<void> _bind() async {
+    final controller = TextEditingController();
+    final code = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Bind this phone'),
+        content: TextField(
+          key: const ValueKey('bind-code'),
+          controller: controller,
+          autocorrect: false,
+          decoration: const InputDecoration(
+            labelText: 'Binding code',
+            helperText: 'From "Bind a phone" in your signed-in account. It works once, for 60 seconds.',
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx, controller.text.trim()), child: const Text('Bind')),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (code == null || code.isEmpty || code.length > 128) return;
+    try {
+      await _ensureConnected();
+      await bindThisPhone(widget.edge, _retained.installationId!, code);
+    } catch (error) {
+      if (mounted) setState(() => _error = error is CloudOwnerError ? error.toString() : recoveryFailureMessage(error));
+      return;
+    }
+    if (mounted) setState(() => _starting = true);
+    await _start();
+  }
+
   Future<void> _start() async {
     try {
       await _ensureConnected();
@@ -102,7 +138,7 @@ class _ProtectedDeviceScreenState extends State<ProtectedDeviceScreen> {
       if (mounted) {
         setState(() {
           _starting = false;
-          _error = recoveryFailureMessage(error);
+          _error = error is CloudOwnerError ? error.toString() : recoveryFailureMessage(error);
         });
       }
     }
@@ -152,6 +188,12 @@ class _ProtectedDeviceScreenState extends State<ProtectedDeviceScreen> {
                 onPressed: _start,
                 child: const Text('Reconnect device'),
               ),
+              if (_retained.installationId != null)
+                TextButton(
+                  key: const ValueKey('bind-this-phone'),
+                  onPressed: _bind,
+                  child: const Text('Bind this phone'),
+                ),
               TextButton(
                 onPressed: _recoverConnection,
                 child: Text(

@@ -136,6 +136,20 @@ def capabilities(service, channel):
     return result
 
 
+async def unbind_request(service, channel):
+    """Spec 209 CLI-04: this proven phone ends its own binding (HA)."""
+    ops = service.protected_operations
+    check(not getattr(ops, 'open_lab', True) and getattr(ops, 'owner', None) is not None
+          and hasattr(ops.owner, 'unbind_device'), 'device_binding_unavailable', 404)
+    authority = ClusterDeviceAuthority(service, channel)
+    node = service.ha_runtime.node
+    await node.current(node.node_id)
+    await authority.refresh()
+    binding = channel.ha_binding
+    return await asyncio.to_thread(ops.owner.unbind_device, binding['member_id'],
+                                   binding['key_fingerprint'], binding['enrollment_generation'])
+
+
 async def bind_request(service, channel, ticket):
     """Spec 209 FR-003: bind this proven phone to the ticket's named account (HA)."""
     ops = service.protected_operations

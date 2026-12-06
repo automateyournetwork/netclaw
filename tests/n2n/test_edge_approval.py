@@ -276,3 +276,32 @@ async def _edge_approval_resolve_first_time(tmp_path):
     finally:
         server.close()
     border.manager.close()
+
+
+def test_edge_approval_records_passcode_and_refuses_unknown_methods(tmp_path):
+    """Spec 209 CLI-03: the phone reports the method actually used; unknown values are refused."""
+    asyncio.run(_edge_approval_methods(tmp_path))
+
+
+async def _edge_approval_methods(tmp_path):
+    border = _border(tmp_path / "border")
+    server, port = await _serve(border)
+    try:
+        phone = await _enroll(border, port)
+        _, approval_id = _make_pending_approval(border)
+        with pytest.raises(Exception):
+            await phone.call("n2n/edge/approval_resolve",
+                             {"approval_id": approval_id, "action": "approve", "confirmation_method": "face"})
+        row = border.manager._conn.execute(
+            "SELECT status FROM approval_request WHERE id=?", (approval_id,)).fetchone()
+        assert row["status"] == "pending"
+        resp = await phone.call("n2n/edge/approval_resolve",
+                                {"approval_id": approval_id, "action": "approve", "confirmation_method": "passcode"})
+        assert resp["resolved"] is True
+        row = border.manager._conn.execute(
+            "SELECT resolved_via FROM approval_request WHERE id=?", (approval_id,)).fetchone()
+        assert row["resolved_via"] == "passcode"
+        await phone.close()
+    finally:
+        server.close()
+    border.manager.close()

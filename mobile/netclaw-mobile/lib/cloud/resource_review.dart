@@ -53,7 +53,7 @@ Future<Json?> confirmNamedDecision({
   required String subject,
   required Json reviewed,
   required String decision,
-  required Future<bool> Function() authenticate,
+  required Future<String?> Function() authenticate,
   required Future<Json> Function(Json) call,
   required Future<void> Function(String, int) markSent,
   required DateTime Function() now,
@@ -62,7 +62,8 @@ Future<Json?> confirmNamedDecision({
       !['approve', 'reject'].contains(decision)) {
     throw const CloudOwnerError('request_refused');
   }
-  if (!await authenticate()) return null;
+  final method = await authenticate();
+  if (method == null) return null;
   if (!resourceActions(
     await call({'action': 'capabilities'}),
   ).contains('decide')) {
@@ -86,6 +87,7 @@ Future<Json?> confirmNamedDecision({
     'digest': fresh['digest'],
     'confirmation': fresh['confirmation'],
     'decision': decision,
+    'confirmation_method': method,
   });
 }
 

@@ -307,6 +307,7 @@ class FederationService:
                 self._edge_border_handlers[method] = self._edge_protected_handler(method.rsplit('/', 1)[1])
             # Spec 209 FR-003: a phone binds itself to a named account with a person's ticket.
             self._edge_border_handlers['n2n/edge/operations/bind'] = self._edge_bind_handler
+            self._edge_border_handlers['n2n/edge/operations/unbind'] = self._edge_unbind_handler
             for name in ('handle_tools_call', 'handle_task_submit', 'handle_knowledge_query',
                          'handle_replicate_manifest', 'handle_replicate_batch'):
                 setattr(self.invoker, name, self._protected_legacy_refusal)
@@ -2135,6 +2136,28 @@ class FederationService:
             raise EdgeRpcError(-32000, 'Protected device request refused',
                                {'code': exc.code, 'status': exc.status}) from None
 
+    async def _edge_unbind_handler(self, channel, params):
+        """Spec 209 CLI-04: this pinned phone ends its own binding (Remove this device)."""
+        from .protected_contract import ProtectedError, exact, require
+        from .edge import RpcError as EdgeRpcError
+        try:
+            exact(params, 'installation_id')
+            require(params['installation_id'] == self.runtime.installation, 'installation_changed', 409)
+            if getattr(self, 'ha_runtime', None):
+                from .ha.edge_service import unbind_request
+                return await unbind_request(self, channel)
+            from .protected_device import DeviceAuthority
+            authority = DeviceAuthority(self, channel)
+            _, member_id, fingerprint, generation = authority._binding
+            ops = self.protected_operations
+            local = getattr(getattr(ops, 'owner', None), 'local', None)
+            require(not getattr(ops, 'open_lab', False) and hasattr(local, 'unbind_device'),
+                    'device_binding_unavailable', 404)
+            return await asyncio.to_thread(local.unbind_device, member_id, fingerprint, generation)
+        except ProtectedError as exc:
+            raise EdgeRpcError(-32000, 'Protected device request refused',
+                               {'code': exc.code, 'status': exc.status}) from None
+
     def _edge_protected_handler(self, action):
         async def handle(channel, params):
             from .protected_contract import ProtectedError, exact, require
@@ -2240,6 +2263,9 @@ class FederationService:
         if approval_id is None or action not in ("approve", "deny"):
             raise RpcError(-32602, "approval_id and action ('approve'|'deny') required")
         confirmation_method = params.get("confirmation_method", "biometric")
+        # Spec 209 CLI-03: client-asserted and recorded as such; only known methods are accepted.
+        if confirmation_method not in ("biometric", "passcode", "watch_passcode"):
+            raise RpcError(-32602, "confirmation_method must be biometric, passcode or watch_passcode")
         result = self.authz.resolve_approval(int(approval_id), action, via=confirmation_method)
         if not result["resolved"]:
             raise RpcError(-32602, "approval expired or unknown; start a new invocation")

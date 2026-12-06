@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:app_links/app_links.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:netclaw_mobile/ncfed/device_deep_link.dart';
 import 'package:netclaw_mobile/ncfed/edge_ask_client.dart';
@@ -204,4 +207,61 @@ void main() {
       },
     );
   });
+
+  group('spec 209 CLI-02: OS-delivered device links', () {
+    DeviceDeepLinkListener listener(
+      _RecordingEdgeRpcSource rpc,
+      List<String> submitted, {
+      Future<bool> Function(String)? confirm,
+    }) => DeviceDeepLinkListener(
+      handler: DeviceDeepLinkHandler(EdgeAskClient(rpc)),
+      onSubmitted: (taskId, text) => submitted.add(taskId),
+      confirmDeviceRequest: confirm,
+      appLinks: _NoAppLinks(),
+    );
+
+    test('are ignored without a confirmation callback', () async {
+      final rpc = _RecordingEdgeRpcSource(), submitted = <String>[];
+      await listener(rpc, submitted).handleUri(Uri.parse('netclaw://device/core-sw1'));
+      expect(rpc.calls, isEmpty);
+      expect(submitted, isEmpty);
+    });
+
+    test('run only after the person confirms', () async {
+      final rpc = _RecordingEdgeRpcSource(), submitted = <String>[], asked = <String>[];
+      var answer = false;
+      final l = listener(rpc, submitted, confirm: (id) async {
+        asked.add(id);
+        return answer;
+      });
+      await l.handleUri(Uri.parse('netclaw://device/core-sw1'));
+      expect(rpc.calls, isEmpty);
+      answer = true;
+      await l.handleUri(Uri.parse('netclaw://device/core-sw1'));
+      expect(asked, ['core-sw1', 'core-sw1']);
+      expect(rpc.calls, hasLength(1));
+      expect(submitted, ['task-device-1']);
+    });
+
+    test('drop further links while a confirmation is open', () async {
+      final rpc = _RecordingEdgeRpcSource(), submitted = <String>[];
+      final gate = Completer<bool>();
+      var asked = 0;
+      final l = listener(rpc, submitted, confirm: (id) {
+        asked++;
+        return gate.future;
+      });
+      final first = l.handleUri(Uri.parse('netclaw://device/core-sw1'));
+      await l.handleUri(Uri.parse('netclaw://device/core-sw2'));
+      gate.complete(true);
+      await first;
+      expect(asked, 1);
+      expect(rpc.calls, hasLength(1));
+    });
+  });
+}
+
+class _NoAppLinks implements AppLinks {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

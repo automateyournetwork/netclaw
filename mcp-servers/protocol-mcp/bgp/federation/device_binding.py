@@ -160,6 +160,24 @@ class DeviceBindingMethods:
             self.event(db, 'device_revoked', principal['subject'], member_key(member_id))
             return {'revoked': True}
 
+    def unbind_device(self, member_id, fingerprint, generation):
+        """Spec 209 CLI-04: the proven phone ends its own binding (Settings > Remove this device).
+        Idempotent: a phone with no current binding gets `revoked: False`."""
+        from .local_accounts import transaction
+        member_field(member_id, fingerprint, generation)
+        with self.authority.locked() as db, transaction(db):
+            if not self.enabled(db):
+                return {'revoked': False}
+            self._device_tables(db)
+            row = db.execute('SELECT subject FROM device_binding WHERE member_id=? AND revoked_ms IS NULL '
+                             'AND key_fingerprint=? AND enrollment_generation=?',
+                             (member_id, fingerprint, generation)).fetchone()
+            if row is None:
+                return {'revoked': False}
+            db.execute('UPDATE device_binding SET revoked_ms=? WHERE member_id=?', (self.authority.now(), member_id))
+            self.event(db, 'device_revoked', row['subject'], member_key(member_id), 'by_device')
+            return {'revoked': True}
+
     def revoke_account_devices(self, db, subject, actor):
         """Offboarding: called inside the caller's transaction."""
         if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='device_binding'").fetchone():

@@ -153,3 +153,17 @@ Pre-existing failures outside these suites (identical on the base commit, not ca
   3. The sso-client CLI had no tests at all. The new test drives the real CLI over HTTPS. CI wiring is deferred to R20B.
 - **Verified:** `test_confirmation_method_209.py` 7 passed; federation 3458 passed / 14 skipped; HUD 635 tests, 0 failures; CLI 6 passed (sso-client 2 + sso-device 4).
 - **Result:** pass. Group closed in 1 iteration.
+
+## TG2-US2d: Mobile session, confirmation and phone binding (T024)
+
+### Iteration 1 (2026-12-06)
+
+- **Tried:** the shared confirmation gate, pending revocation, Remove this device (with a new Border `unbind` edge RPC), the phones panel, Bind this phone, deep-link confirmation, and hiding legacy operations in named mode.
+- **Found:**
+  1. In standalone named mode the R14 catalog refusal failed the whole phone connection. It now sets `namedReviewRequired` and hides legacy operations.
+  2. "Remove this device" had no Border path without an HTTPS session. Added `n2n/edge/operations/unbind`, proven by the device key.
+  3. The edge approval RPC accepted any `confirmation_method` string. It now accepts only known values.
+  4. The cloud-session wipe deleted keys while iterating the map (caught by its test). It now copies the keys first.
+  5. The widget test that taps "Approve once" needed an injected confirmer. A cancelled confirmation sends nothing, which a new test covers.
+- **Verified:** Flutter analyze clean, 564 tests passed; Border unbind tests (standalone and HA) and the edge approval method test pass.
+- **Result:** pass after in-iteration corrections. Group closed in 1 iteration.

@@ -141,3 +141,15 @@ def test_named_ha_phone_acts_as_its_bound_account(ha):
     ops.open_lab = True
     with ClusterBorderOperations._owner(ops, device) as principal:
         assert principal['issuer'] == 'device-key'
+
+
+def test_the_phone_can_end_its_own_binding_on_any_node(ha):
+    """Spec 209 CLI-04 (HA): an unbind on one node is seen on every node; a wrong key does nothing."""
+    bind(ha, ha.engineer)
+    assert ha.group[1].unbind_device(MEMBER, 'e' * 64, GENERATION) == {'revoked': False}
+    assert ha.group[1].unbind_device(MEMBER, FINGERPRINT, GENERATION) == {'revoked': True}
+    for node in ha.group:
+        with pytest.raises(ProtectedError, match='device_unbound'):
+            node.device_principal(MEMBER, FINGERPRINT, GENERATION)
+    assert ha.group[2].unbind_device(MEMBER, FINGERPRINT, GENERATION) == {'revoked': False}
+    assert ha.group[0].device_list(ha.engineer['cookie']) == {'devices': []}
