@@ -1,0 +1,101 @@
+{
+  "provider": "Microsoft Entra ID",
+  "date": "2026-12-06",
+  "evidence_tenant": {
+    "kind": "owner-administered personal dev tenant (Entra ID Free, security defaults on)",
+    "tenant_id": "<dev-tenant-id>",
+    "is_customer_directory": false,
+    "note": "Original single-tenant registration (<original-client-id>, tenant <original-tenant>) still awaits directory admin review; verification.md resumption criteria permit a different dev tenant if recorded."
+  },
+  "original_tenant_retry": {
+    "at": "2026-12-06T16:30:30Z",
+    "error": "access_denied",
+    "aadsts": "AADSTS65004",
+    "subcode": "cancel",
+    "returned_code": false,
+    "named_session": false
+  },
+  "private_archive": "~/.local/share/netclaw/spec205-entra-dev-92gitg7F",
+  "registration": {
+    "display_name": "NetClaw R16 Dev (temporary)",
+    "client_id": "<dev-client-id>",
+    "sign_in_audience": "AzureADMyOrg",
+    "client_auth": "private_key_jwt PS256 x5t#S256 (new 7-day certificate)",
+    "group_claims": "SecurityGroup",
+    "admin_consent": "AllPrincipals openid profile User.Read",
+    "registered_callback": "https://localhost:48205/auth/sso/callback/microsoft"
+  },
+  "border_policy": {
+    "jit": true,
+    "allow": {
+      "tenants": [
+        "<dev-tenant-id>"
+      ],
+      "groups": [
+        "<allowed-group-id>"
+      ]
+    },
+    "requested_scope": "openid profile https://graph.microsoft.com/User.Read"
+  },
+  "observations": [
+    {
+      "case": "denied_nonmember",
+      "at": "2026-12-06T16:34:37.798Z",
+      "account": "tenant administrator, not in allowed group",
+      "returned_code": true,
+      "border_status": 403,
+      "named_cookie": false,
+      "subsequent_session": 401,
+      "denial_identity_event": false
+    },
+    {
+      "case": "allowed_member_groups_claim",
+      "at": "2026-12-06T16:40:09.944Z",
+      "account": "ordinary test user, direct member of allowed group",
+      "id_token_groups": "allowed group present (direct token inspection)",
+      "callback_status": 303,
+      "named_cookie": true,
+      "subsequent_session": 200,
+      "identity_events": [
+        "sso_provision",
+        "sso_login"
+      ]
+    },
+    {
+      "case": "allowed_member_graph_overage",
+      "at": "2026-12-06T16:42:09.267Z",
+      "precondition": "member added to 201 additional security groups; direct token at 16:41:05Z carried _claim_names.groups and no groups claim",
+      "admission_path": "Graph /me/checkMemberGroups (only path that admits without a groups claim)",
+      "callback_status": 303,
+      "named_cookie": true,
+      "subsequent_session": 200,
+      "identity_events": [
+        "sso_login"
+      ]
+    }
+  ],
+  "independent_db_check": {
+    "active_sessions_matching_issuer_and_client": 2,
+    "distinct_subjects": 1,
+    "admin": 0,
+    "disabled": 0,
+    "local_accounts_total": 2,
+    "each_session_has_sso_login_event": true
+  },
+  "client_assertion_probe": "token endpoint accepted the Border assertion (PS256/RS256, x5t#S256/x5t) with HTTP 200",
+  "findings": [
+    "Denied callbacks write no identity_event; successful logins are audited.",
+    "Entra ID tokens arrive with iat about 301 s in the past; maxTokenAge 5m plus 30 s tolerance leaves about 29 s for code exchange."
+  ],
+  "hashes": {
+    "events_ndjson_sha256": "a954a4e1566dd54066ef2250dd837f0ee82b3af7938a6aa1cb796bb9fa28b395",
+    "signin_receipt_sha256": "588e08cc2180e5a0cf5ed42c9aa5cd6168b93dc1fb8a7a82302a40b60a663b46"
+  },
+  "teardown": {
+    "completed_at": "2026-12-06",
+    "entra": "consent grant, service principal, application, 202 security groups and both test users deleted, then purged from deleted items; follow-up directory queries returned zero",
+    "local": "Border, proxy, observer and dedicated browsers stopped; ports 48205/48207 released; dev signing key and test credentials deleted",
+    "owner_action": "remove the r16-member entry from Microsoft Authenticator"
+  },
+  "identifier_policy": "Directory, client and group identifiers are kept in the private archive, as in earlier receipts."
+}

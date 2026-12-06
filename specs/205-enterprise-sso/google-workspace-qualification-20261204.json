@@ -1,0 +1,85 @@
+{
+  "provider": "Google Cloud Identity Premium",
+  "campaign": "r16-gws-agkyzc7g",
+  "directory_setup": {
+    "observed_at": "2026-12-04T20:22:34.473863+00:00",
+    "google_admin_confirmed_primary_domain": "automateyournetwork.com",
+    "two_authoritative_nameservers_verified": true,
+    "prior_dns_preserved": true,
+    "managed_user_listed_as_direct_member": true,
+    "group_email": "netclaw-r16-sso-test@automateyournetwork.com",
+    "group_resource": "groups/01jlao462fvchiu",
+    "cloud_identity_api_enabled_in_registered_client_project": true,
+    "focused_sso_tests": {
+      "passed": 15,
+      "failed": 0
+    }
+  },
+  "setup_receipt_sha256": "6f719986f5a0941505c20e50b86cafdf8f13fa4f66d31563797a36c5f8dddcf0",
+  "managed_border_signin": "passed",
+  "live_group_check": "passed",
+  "named_operator_session_and_audit": "passed",
+  "federation_identity_regression": {
+    "passed": 14,
+    "failed": 0,
+    "log_sha256": "3b4a7d403665dbad5a7c4a06125590849a61a84062b6328463121d477043c447"
+  },
+  "oauth_testing_audience": {
+    "first_managed_authorization": "Google denied access to an unlisted tester (403)",
+    "managed_account_added_to_existing_testing_audience": true,
+    "initial_denial_receipt_sha256": "f51e425a8ecb572b12dac78e21152f0684946b3a67308a91f49ff7550c4e15b6"
+  },
+  "without_group_consent": {
+    "observed_at": "2026-12-04T20:27:47.104Z",
+    "valid_managed_identity": true,
+    "group_scope_granted": false,
+    "directory_http": 403,
+    "border_callback_http": 403,
+    "named_cookie_issued": false,
+    "next_session_http": 401
+  },
+  "live_acceptance": {
+    "verified_at": "2026-12-04T20:28:46.815504+00:00",
+    "provider": "Google Cloud Identity Premium",
+    "policy": {
+      "verified_hosted_domain_required": true,
+      "configured_directory_group_required": true
+    },
+    "provider_result": {
+      "verified_domain_matched": true,
+      "verified_test_email_matched": true,
+      "group_read_scope_granted": true,
+      "live_check_transitive_membership_http": 200,
+      "has_membership": true
+    },
+    "border_result": {
+      "authorization_code_callback_http": 303,
+      "named_operator_cookie_issued": true,
+      "protected_session_http": 200,
+      "local_role": "operator",
+      "issuer_client_subject_session_and_audit_join_verified": true
+    }
+  },
+  "local_retirement": {
+    "dedicated_chrome_stopped": true,
+    "border_and_hud_stopped": true,
+    "https_callback_and_proxy_ports_released": true
+  },
+  "private_evidence_sha256": {
+    "google-provider.json": "8a72d98ef65f0635e44d00cbc9080ee5f9438d96d7f8b935412c18ece1bf1232",
+    "directory-setup.json": "6f719986f5a0941505c20e50b86cafdf8f13fa4f66d31563797a36c5f8dddcf0",
+    "events.ndjson": "d50950f578b6efacc9c8e2ccb4fab40dbc09ca05ed9ec539bae8798618ddb9d4",
+    "upstream.ndjson": "eabda57ccd5d1a650e94016ebbc492e52716545002178e0117df50dfb73c2c98",
+    "initial-google-denial.json": "f51e425a8ecb572b12dac78e21152f0684946b3a67308a91f49ff7550c4e15b6",
+    "no-group-consent.json": "c3b9ddc5a045cb8020401f608d2342f00e0fd4775e80a762a7036434e6c7b719",
+    "google-managed-signin.json": "f80bb604cd449ea9768e5ef22762fa05e2333a2ff12b0fbefadfca074f260e3b",
+    "identity-regression.log": "3b4a7d403665dbad5a7c4a06125590849a61a84062b6328463121d477043c447",
+    "retired.json": "c79f26c9961b15adfac4d8f1fc309cdefab188255dc19290fda7970b17df59ea"
+  },
+  "setup_campaign": "r16-google-cGNwJb",
+  "setup_private_evidence_sha256": {
+    "dns-baseline.json": "cb25d83fa654b6f63f53eee2aa7cc94a0ea0a3eedf46044e902ef6b15b87ef80",
+    "dns-after.json": "004c038540a301fadd52260c79a654c4853ef6fbb4a48231a0bf8ac0b92e1199",
+    "focused-resumed.log": "d15f84a14655c60bea298ad5d37dc49fd411e8d08f4c000f63d84bf8d87a23ef"
+  }
+}

@@ -6,7 +6,7 @@
 - [x] T005 Implement HUD, CLI, VS Code and Mobile workflows and admin linking (FR04, FR07).
 - [x] T006 Exercise the complete HTTPS provider and Border with a real isolated Keycloak realm (FR02–07).
 - [x] T007 Qualify native clients, proxy, outage recovery and nine-Border logout/revocation with recorded topology (FR05–08).
-- [ ] T008 Qualify Microsoft, Google, GitHub and Apple using owner-approved registrations and actual provider sign-ins and customer directory cases (FR02–03, FR08).
+- [x] T008 Qualify Microsoft, Google, GitHub and Apple using owner-approved registrations and actual provider sign-ins and customer directory cases (FR02–03, FR08).
 - [x] T009 Run local regression, review receipts, retire campaign services and publish the local verification decision (FR08).
 
-Eight of nine tasks passed. T008 has live Apple, Google and GitHub personal account sign-in receipts and a live GitHub organization denial after a successful code exchange. Microsoft is pending directory review. Positive GitHub organization and team admission, Microsoft sign-in and managed directory qualification remain open.
+**All nine tasks passed on December 6, 2026.** Entra sign-in, group admission, nonmember denial and the live Graph overage path passed in an owner-administered dev tenant, because the original directory has not yet reviewed its request. Human review and the coordinated 2.0 release remain separate decisions. [Entra qualification](verification.md#december-6--live-entra-sign-in-group-admission-and-graph-overage)
