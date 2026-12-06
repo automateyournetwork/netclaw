@@ -1,7 +1,7 @@
 /** Display readiness is tied to the selected installation, never a nearby port. */
 export function federationEndpoint(environment = {}) {
   const url = new URL(environment.NETCLAW_BGP_API || `http://127.0.0.1:${environment.BGP_API_PORT || 8179}`);
-  if (url.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(url.hostname) || url.username || url.password || url.search || url.hash || url.pathname !== '/') throw Error('Selected federation must use its local control endpoint.');
+  if (url.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(url.hostname) || url.username || url.password || url.search || url.hash || url.pathname !== '/' || !url.port) throw Error('Selected federation must use its local control endpoint.');
   return url.origin;
 }
 export async function federationReadiness(installation, endpoint, fetcher = fetch) {

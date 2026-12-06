@@ -161,7 +161,8 @@ async def _daemon_get(path: str) -> Optional[dict]:
     """Query the running mesh daemon's HTTP API. None if daemon not running."""
     try:
         import httpx
-        async with httpx.AsyncClient(timeout=3.0) as client:
+        from bgp.federation.daemon_api_auth import headers as daemon_headers
+        async with httpx.AsyncClient(timeout=3.0, trust_env=False, headers=daemon_headers()) as client:
             resp = await client.get(f"{BGP_DAEMON_API}{path}")
             if resp.status_code == 200:
                 return resp.json()
@@ -174,7 +175,8 @@ async def _daemon_post(path: str, body: dict) -> Optional[dict]:
     """POST to the running mesh daemon's HTTP API. None if daemon not running."""
     try:
         import httpx
-        async with httpx.AsyncClient(timeout=5.0) as client:
+        from bgp.federation.daemon_api_auth import headers as daemon_headers
+        async with httpx.AsyncClient(timeout=5.0, trust_env=False, headers=daemon_headers()) as client:
             resp = await client.post(f"{BGP_DAEMON_API}{path}", json=body)
             if resp.status_code == 200:
                 return resp.json()

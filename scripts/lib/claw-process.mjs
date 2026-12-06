@@ -151,6 +151,21 @@ export async function ownedState(t, d) {
     record: r,
   };
 }
+/** Spec 209 FR-001: read the owner-private daemon API key; null when unsafe. */
+export function daemonApiKey(file) {
+  let fd;
+  try {
+    fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+    const info = fs.fstatSync(fd);
+    if (!info.isFile() || info.uid !== process.getuid() || info.mode & 0o077 || info.nlink !== 1 || info.size > 256) return null;
+    const match = /^NETCLAW_DAEMON_API_KEY=([A-Za-z0-9_-]{43,128})\n?$/.exec(fs.readFileSync(fd, "utf8"));
+    return match ? match[1] : null;
+  } catch {
+    return null;
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+}
 export async function healthy(d) {
   if (!d.health) return false;
   try {
@@ -161,9 +176,16 @@ export async function healthy(d) {
       u.protocol !== "http:"
     )
       return false;
+    const headers = {};
+    if (d.health.keyFile) {
+      const key = daemonApiKey(d.health.keyFile);
+      if (!key) return false;
+      headers["X-NetClaw-Daemon-Key"] = key;
+    }
     const r = await fetch(u, {
       signal: AbortSignal.timeout(1000),
       redirect: "error",
+      headers,
     });
     if (!r.ok) return false;
     const j = await r.json();

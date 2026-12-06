@@ -76,7 +76,8 @@ def qualified_servers(config, manifest=None, home=None):
             if endpoint!='${BGP_DAEMON_API:-http://127.0.0.1:8179}' and (not isinstance(endpoint,str) or not re.fullmatch(r'http://(?:127\.0\.0\.1|localhost):[0-9]{1,5}/?',endpoint)):
                 continue
             registration={**registration,'env':registered_env}
-        allowed_env={'NETCLAW_RUNTIME_ROOT':str(Path(home)/'python-runtimes'), 'NETCLAW_RUNTIME_ENV':str(Path(home)/'.env')} if home else {}
+        allowed_env={'NETCLAW_RUNTIME_ROOT':str(Path(home)/'python-runtimes'), 'NETCLAW_RUNTIME_ENV':str(Path(home)/'.env'),
+                     'NETCLAW_DAEMON_API_KEY_FILE':str(Path(home)/'netclaw-federation'/'daemon-api.env')} if home else {}
         if any(key not in allowed_env or value!=allowed_env[key] for key,value in registered_env.items()):continue
         if rule.get('argumentPolicy')=='federation-operator':
             # Discovery may expose schemas, but its process is never an execution

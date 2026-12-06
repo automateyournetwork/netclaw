@@ -1,0 +1,6 @@
+{
+  "schemaVersion": 1,
+  "spec": "209-r20a-audit-enterprise-gaps",
+  "note": "Sanitized receipts only. Raw evidence stays in private archives under ~/.local/share/netclaw/r20a-<run>/; no tenant, client or group IDs, emails, keys or credentials are committed.",
+  "receipts": []
+}

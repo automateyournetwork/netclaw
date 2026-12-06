@@ -14,7 +14,7 @@ This is the design input for task groups TG1, TG2 and TG5 in [tasks.md](tasks.md
 **Gate** (`F/daemon_api_auth.py`, called first in `handle_http`):
 1. Lower-case the headers. Duplicate `host`, `origin`, `content-type`, `content-length` or `x-netclaw-daemon-key` → 400. Any `transfer-encoding` → 400.
 2. `Host` must be exactly `127.0.0.1:<port>` or `localhost:<port>`, else 421 (blocks DNS rebinding).
-3. Any `Origin`, `Sec-Fetch-*` or `Cookie` → 403 `browser_refused`.
+3. Any `Origin`, `Cookie`, `Sec-Fetch-Site`, `Sec-Fetch-Dest` or `Sec-Fetch-User` → 403 `browser_refused`. `Sec-Fetch-Mode` alone is allowed, because Node's `fetch` always sends it (verified on Node 24.19.0); browsers always add `Sec-Fetch-Site`/`Sec-Fetch-Dest`.
 4. `X-NetClaw-Daemon-Key` must be ASCII and bounded, compared with `secrets.compare_digest`, else 401.
 5. A body requires `Content-Type: application/json` (optional charset), else 415. Bodies over 4 MiB → 413.
 6. Invalid JSON or a non-object body → 400. Today a parse failure silently becomes `{}` (`:1440`).
@@ -41,6 +41,8 @@ There are no exemptions, not even `GET /status`. A custom header was chosen over
 | Labs | `labs/ha/r09_prepare.py:37,269`, `labs/ha/real_runtime.py:401`, `labs/ha/r09_member.py:931`, `labs/cloud/gcp/r06/render_host.py:93` |
 
 Tests that call `handle_n2n` directly are unaffected.
+
+**Open-lab workspace backend.** Its `installation.home` is the conversation home, so it locates the key from its launch environment (`NETCLAW_DAEMON_API_KEY_FILE`, else `OPENCLAW_STATE_DIR`, the Border control home). Where it runs as a separate OS user (R09 HA labs) it cannot read the key, and its federation views fail closed as `federation_unavailable`; the protected Border HUD serves them instead.
 
 **Tests:**
 - `tests/n2n/test_daemon_api_auth_209.py`:

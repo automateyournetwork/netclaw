@@ -123,7 +123,11 @@ def test_start_requires_owned_current_listener_evidence(tmp_path, registry_data,
     monkeypatch.setattr(control, '_process', lambda pid: {
         'started':'foreign' if failure == 'process' else 'fixture-start',
         'command':str(ROOT/'mcp-servers/protocol-mcp/bgp-daemon-v2.py')})
-    def response(url, **kwargs):
+    (runtime.state/'daemon-api.env').write_text('NETCLAW_DAEMON_API_KEY='+'k'*43+'\n'); (runtime.state/'daemon-api.env').chmod(0o600)
+    def response(request, **kwargs):
+        # Spec 209 FR-001: every daemon read carries the key.
+        assert request.get_header('X-netclaw-daemon-key') == 'k'*43
+        url = request.full_url
         value = {'pid':12346 if failure == 'pid' else 12345, 'installation_id':'ready', 'harness_type':'openclaw'}
         if url.endswith('/n2n/status'):
             projection = registry.status()
@@ -131,7 +135,10 @@ def test_start_requires_owned_current_listener_evidence(tmp_path, registry_data,
             for entry in projection['services']: entry['listener_ready'] = failure != 'listener'
             value = {'endpoint_registry':projection}
         return io.BytesIO(json.dumps(value).encode())
-    monkeypatch.setattr(control.urllib.request, 'urlopen', response)
+    class _Opener:
+        def open(self, request, **kwargs): return response(request, **kwargs)
+    import urllib.request
+    monkeypatch.setattr(urllib.request, 'build_opener', lambda *handlers: _Opener())
     controller = control.Controller(runtime)
     if failure:
         def forbidden(*args, **kwargs): raise AssertionError('activation before readiness')

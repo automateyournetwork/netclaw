@@ -6,12 +6,14 @@ Applies to every request to `127.0.0.1:${BGP_API_PORT:-8179}`, with no exemption
 |---|---|
 | Duplicate `host`, `origin`, `content-type`, `content-length` or `x-netclaw-daemon-key`; any `transfer-encoding` | 400 `bad_request` |
 | `Host` ∉ {`127.0.0.1:<port>`, `localhost:<port>`} | 421 `host_refused` |
-| Any `Origin`, `Sec-Fetch-*` or `Cookie` header | 403 `browser_refused` |
+| Any `Origin`, `Cookie`, `Sec-Fetch-Site`, `Sec-Fetch-Dest` or `Sec-Fetch-User` header | 403 `browser_refused` |
 | Missing, non-ASCII, over-long or mismatched `X-NetClaw-Daemon-Key` (constant-time compare) | 401 `daemon_unauthorized` |
 | Body present and `Content-Type` is not `application/json` (optional `;charset=utf-8`) | 415 `unsupported_media_type` |
 | Body larger than 4 MiB | 413 |
 | Body is not a JSON object | 400 `invalid_json` |
 | `OPTIONS` | 405 |
+
+`Sec-Fetch-Mode` alone is allowed: Node's built-in `fetch` (undici) always sends `sec-fetch-mode: cors`, while browsers always add `Sec-Fetch-Site` and `Sec-Fetch-Dest`.
 
 On a refusal the route handler is never invoked and no state changes.
 

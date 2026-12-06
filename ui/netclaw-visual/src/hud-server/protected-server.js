@@ -7,6 +7,7 @@ import { boundedFile, noSymlink, loadProtectedAssets } from './protected-assets.
 import { strictJson, readProtectedDescriptor, createProtectedClient, ProtectedError } from './protected-client.js';
 import { identityCapabilities, mountProtectedOperations, PRIVATE_WORKSPACE, RESOURCE_ACCESS } from './protected-operations.js';
 import { mountMobileEnrollment, createLocalEnrollmentClient } from './mobile-enrollment.js';
+import { daemonFetcher, daemonKeySource } from './runtime/daemon-key.js';
 import { readCloudFederationConfig, ordinaryFederationCapability } from './cloud-federation.js';
 import { readRemoteHudConfig, remoteHudRoute, createRemoteHud } from './remote-hud.js';
 
@@ -126,7 +127,7 @@ export function readProtectedServerConfig(file) {
   return { ...config, sso, ...(config.access?.mode === 'open-lab' ? { access: openLabAccess(cluster?.cluster_id || config.installationId) } : {}), ...(cluster ? { cluster } : {}), authority: origin.host, installation, workspace, privateWorkspace, files: loadProtectedAssets({ ...config, workspace }) };
 }
 
-export function createProtectedServer(config, { client = config.mode === 'ordinary-federation' ? createLocalEnrollmentClient(config.installation, config.daemonUrl) : createProtectedClient(config.installation) } = {}) {
+export function createProtectedServer(config, { client = config.mode === 'ordinary-federation' ? createLocalEnrollmentClient(config.installation, config.daemonUrl, daemonFetcher(daemonKeySource({ home: config.home }))) : createProtectedClient(config.installation) } = {}) {
   const ordinary = config.mode === 'ordinary-federation';
   let clusterPin;
   const clusterInfo = async () => {

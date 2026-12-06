@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -28,8 +27,8 @@ import 'package:netclaw_mobile/ncfed/enrollment_flow.dart';
 ///
 /// Requires a throwaway Border reachable at `THROWAWAY_BORDER_HOST`
 /// (default `10.0.2.2`, the standard Android-emulator alias for the host
-/// loopback) with its HTTP API on `THROWAWAY_BORDER_API_PORT` (default
-/// `28179`) and its edge WebSocket listener on `THROWAWAY_BORDER_WS_PORT`
+/// loopback), an `ENROLLMENT_TOKEN` issued on that host (see below), and its
+/// edge WebSocket listener on `THROWAWAY_BORDER_WS_PORT`
 /// (default `28443`), started with `N2N_CLAW_DOMAIN` set to that same host
 /// value and a host credential whose SAN actually covers it (a plain
 /// `N2N_CLAW_DOMAIN=10.0.2.2` self-signed cert has no such SAN by default —
@@ -41,27 +40,19 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   const borderHost = String.fromEnvironment('THROWAWAY_BORDER_HOST', defaultValue: '10.0.2.2');
-  const apiPort = int.fromEnvironment('THROWAWAY_BORDER_API_PORT', defaultValue: 28179);
   const wsPort = int.fromEnvironment('THROWAWAY_BORDER_WS_PORT', defaultValue: 28443);
-  // Set when the Border's own control API isn't reachable from the device
-  // (e.g. it's bound to 127.0.0.1 on the host only, as production Borders
-  // are) -- issue the token on the host side instead and pass it straight
-  // through here, skipping this file's own HTTP fetch entirely.
+  // Spec 209 FR-001: the Border's daemon API is loopback-only and requires its
+  // owner-private key, so the device can never issue a token itself. Issue it
+  // on the Border host and pass it in:
+  //   netclaw daemon-api POST /n2n/enroll/token '{"label":"integration-test"}'
+  //   flutter test integration_test --dart-define=ENROLLMENT_TOKEN=<token>
   const presetToken = String.fromEnvironment('ENROLLMENT_TOKEN');
 
   Future<String> issueEnrollmentToken() async {
-    if (presetToken.isNotEmpty) return presetToken;
-    final client = HttpClient();
-    try {
-      final request = await client.postUrl(Uri.parse('http://$borderHost:$apiPort/n2n/enroll/token'));
-      request.headers.contentType = ContentType.json;
-      request.write(jsonEncode({'label': 'integration-test'}));
-      final response = await request.close();
-      final body = jsonDecode(await response.transform(utf8.decoder).join()) as Map<String, dynamic>;
-      return body['token'] as String;
-    } finally {
-      client.close();
+    if (presetToken.isEmpty) {
+      fail('ENROLLMENT_TOKEN is required: issue it on the Border host with netclaw daemon-api.');
     }
+    return presetToken;
   }
 
   testWidgets('real enrollment against a Border, then a real ask round-trip',

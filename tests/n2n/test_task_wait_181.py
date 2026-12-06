@@ -237,9 +237,18 @@ def test_error_beside_an_open_state_keeps_waiting(n2n, monkeypatch):
 
 def _mock_daemon(module, monkeypatch, status, body):
     real_client = httpx.AsyncClient
+    # Spec 209 FR-001: the client must send the owner-private daemon API key.
+    import tempfile
+    key_dir = Path(tempfile.mkdtemp())
+    key = "k" * 43
+    key_file = key_dir / "daemon-api.env"
+    key_file.write_text(f"NETCLAW_DAEMON_API_KEY={key}\n")
+    key_file.chmod(0o600)
+    monkeypatch.setenv("NETCLAW_DAEMON_API_KEY_FILE", str(key_file))
 
     def handler(request):
         assert request.url.path == "/n2n/tasks/t"
+        assert request.headers["x-netclaw-daemon-key"] == key
         if body is None:
             return httpx.Response(status, text="<html>bad gateway</html>")
         return httpx.Response(status, json=body)

@@ -1392,9 +1392,23 @@ async def _in2n_member_dialer(fed, host, port, token):
         await asyncio.sleep(10 if fed.border_channel is not None else backoff)
 
 
+_daemon_key = None  # spec 209: set at startup; None refuses every request
+
+
+async def _write_refusal(writer, refusal):
+    payload = json.dumps({"error": refusal.code})
+    writer.write((f"HTTP/1.1 {refusal.status} Refused\r\nContent-Type: application/json\r\n"
+                  f"Content-Length: {len(payload)}\r\nConnection: close\r\n\r\n{payload}").encode())
+    await writer.drain()
+    writer.close()
+
+
 # ---- Asyncio HTTP server ----
 
 async def handle_http(reader, writer):
+    # Spec 209 FR-001 (A-03): every request passes the daemon API gate before
+    # any route runs. Refusals are written here and never reach a handler.
+    from bgp.federation import daemon_api_auth as _auth
     try:
         # Read the full request: headers first (until CRLFCRLF), then the body
         # per Content-Length. A single read(4096) races TCP segmentation — httpx
@@ -1402,6 +1416,9 @@ async def handle_http(reader, writer):
         # dropped the JSON body and surfaced as "missing required field 'peer'".
         buf = b""
         while b"\r\n\r\n" not in buf:
+            if len(buf) > _auth.MAX_HEADER_BYTES:
+                await _write_refusal(writer, _auth.Refusal(431, 'headers_too_large'))
+                return
             chunk = await reader.read(65536)
             if not chunk:
                 break
@@ -1413,38 +1430,32 @@ async def handle_http(reader, writer):
             writer.close()
             return
 
-        method, path, *_ = lines[0].split(" ")
+        try:
+            method, path, *_ = lines[0].split(" ")
+            content_length = _auth.check_headers(
+                method, _auth.parse_headers(lines[1:]), port=API_PORT, key=_daemon_key)
+            body_bytes = rest
+            while len(body_bytes) < content_length:
+                chunk = await reader.read(65536)
+                if not chunk:
+                    break
+                body_bytes += chunk
+            if len(body_bytes) != content_length:
+                raise _auth.Refusal(400, 'bad_request')
+            body = _auth.parse_body(body_bytes)
+        except _auth.Refusal as refusal:
+            await _write_refusal(writer, refusal)
+            return
+        except ValueError:
+            await _write_refusal(writer, _auth.Refusal(400, 'bad_request'))
+            return
+
         # Route on the bare path — clients (n2n-mcp) pass GET parameters as a
         # query string, which must not defeat the exact-match routing below.
         # Query params are merged into `body` (JSON body wins) since handlers
         # read GET options from there.
         path, _, _query = path.partition("?")
         _query_params = {k: v[-1] for k, v in urllib.parse.parse_qs(_query).items()}
-
-        # Determine Content-Length and read the remainder of the body
-        content_length = 0
-        for h in lines[1:]:
-            if h.lower().startswith("content-length:"):
-                try:
-                    content_length = int(h.split(":", 1)[1].strip())
-                except ValueError:
-                    content_length = 0
-                break
-        body_bytes = rest
-        while len(body_bytes) < content_length:
-            chunk = await reader.read(65536)
-            if not chunk:
-                break
-            body_bytes += chunk
-
-        # Parse JSON body for POST
-        body = {}
-        raw_body = body_bytes.decode(errors="replace").strip()
-        if raw_body:
-            try:
-                body = json.loads(raw_body)
-            except Exception as e:
-                logger.warning("Bad JSON body on %s %s: %s", method, path, e)
         for k, v in _query_params.items():
             body.setdefault(k, v)
 
@@ -1828,7 +1839,15 @@ async def main():
             logger.info("Added peer %s AS%s port=%s passive=%s hostname=%s",
                         peer["ip"], peer["as"], peer_port, peer_passive, is_hostname)
 
-    # Start HTTP API
+    # Start HTTP API (spec 209 FR-001: the key file must be safe before we listen)
+    global _daemon_key
+    from bgp.federation import daemon_api_auth as _auth
+    from bgp.federation.runtime import selected as _selected_runtime
+    try:
+        _daemon_key = _auth.DaemonKey(_auth.default_path(_selected_runtime()))
+    except (OSError, ValueError) as error:
+        logger.critical("Daemon API key unavailable, refusing to start: %s", error)
+        raise SystemExit(2)
     http_server = await asyncio.start_server(handle_http, "127.0.0.1", API_PORT)
     logger.info("HTTP API listening on 127.0.0.1:%d", API_PORT)
 

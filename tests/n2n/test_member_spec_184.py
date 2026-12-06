@@ -577,7 +577,9 @@ def test_migrate_stages_spec_member_and_command_works(tmp_path, staging):
     assert argv[-2:] == ['--member-env', str(envfile)]
     runbook = (tmp_path / staging / 'RUNBOOK.md').read_text()
     assert command in runbook
-    body = json.loads(re.search(r"-d '(\{\"name\":\"alert-investigator\".*?\})'", runbook).group(1))
+    # Spec 209 FR-001: the runbook uses the key-bearing `netclaw daemon-api`, never raw curl.
+    body = json.loads(re.search(r"^  '(\{\"name\":\"alert-investigator\".*?\})'", runbook, re.M).group(1))
+    assert 'netclaw daemon-api POST /n2n/members/add' in runbook and '127.0.0.1:8179' not in runbook
     assert body['profile'] == 'custom' and body['specialty'] == ['pyats-health-check']
     assert body['on_demand'] is False
     run = subprocess.run([sys.executable, *argv[1:]], env=clean_env(tmp_path),

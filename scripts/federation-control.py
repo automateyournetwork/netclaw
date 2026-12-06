@@ -16,6 +16,7 @@ import urllib.request
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'mcp-servers/protocol-mcp'))
 from bgp.federation.runtime import selected,read_private,write_private
+from bgp.federation import daemon_api_auth
 
 
 def environment(runtime):
@@ -38,6 +39,17 @@ def api_url(runtime):
     return url.rstrip('/')
 
 
+def daemon_get(runtime,route,env=None,limit=65536):
+    """Spec 209 FR-001: key-bearing, proxy-free GET to the selected daemon API."""
+    env=environment(runtime) if env is None else env
+    request=urllib.request.Request(api_url(runtime)+route,headers=daemon_api_auth.headers(runtime,env))
+    opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with opener.open(request,timeout=2) as response:
+        raw=response.read(limit+1)
+    if len(raw)>limit:raise ValueError('daemon response exceeds bound')
+    return raw
+
+
 def status(runtime):
     env=environment(runtime)
     if (env.get('N2N_ENDPOINT_REGISTRY') or (runtime.state/'ha-required.json').exists()) and env.get('N2N_ROLE')=='member':
@@ -47,8 +59,7 @@ def status(runtime):
                 or stamp(owner['pid'])!=owner.get('started') or time.time()-result.get('observed_at',0)>10):
             raise ValueError('strict member daemon status is stale or foreign')
     else:
-        with urllib.request.urlopen(api_url(runtime)+'/status',timeout=2) as response:
-            result=json.loads(response.read(65536))
+        result=json.loads(daemon_get(runtime,'/status',env))
     if not runtime.installation or result.get('installation_id')!=runtime.installation or result.get('harness_type')!=runtime.kind:
         raise ValueError('foreign or legacy daemon: selected installation identity does not match')
     return result
@@ -92,11 +103,16 @@ def main():
     runtime=selected(initialize=action in ('start','restart','run'))
     if action=='env':
         env=environment(runtime)
-        fields={'NETCLAW_RUNTIME':runtime.kind,'RUNTIME_HOME':str(runtime.home),'BGP_API':api_url(runtime)}
+        fields={'NETCLAW_RUNTIME':runtime.kind,'RUNTIME_HOME':str(runtime.home),'BGP_API':api_url(runtime),
+                'NETCLAW_DAEMON_API_KEY_FILE':str(daemon_api_auth.default_path(runtime,env))}
         fields.update({k:env[k] for k in ('HERMES_HOME','OPENCLAW_HOME','OPENCLAW_STATE_DIR','OPENCLAW_CONFIG_PATH','N2N_BASE_DIR') if k in env})
         for key,value in fields.items():print('export '+key+'='+shlex.quote(value))
         return
     if action=='status':print(json.dumps(status(runtime)));return
+    if action=='rotate-api-key':
+        # Spec 209 FR-001: the running daemon re-reads the file by inode/mtime.
+        daemon_api_auth.rotate(daemon_api_auth.default_path(runtime,environment(runtime)))
+        print(json.dumps({'rotated':True}));return
     if action=='stop':stop(runtime);return
     if action=='restart':stop(runtime);action='start'
     if action=='start':
@@ -133,7 +149,7 @@ def main():
         claim(runtime)
         isolated = ['-I', '-B'] if env.get('NETCLAW_PROTECTED_ROLE_CONTRACT') else []
         os.execve(sys.executable,[sys.executable,*isolated,str(ROOT/'mcp-servers/protocol-mcp/bgp-daemon-v2.py')],dict(os.environ))
-    raise ValueError('expected env, start, restart, stop, status or run')
+    raise ValueError('expected env, start, restart, stop, status, rotate-api-key or run')
 
 if __name__=='__main__':
     try:main()

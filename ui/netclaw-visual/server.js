@@ -8,6 +8,7 @@ import { managementDiscovery } from './src/hud-server/management.js';
 import { ENV_MAP } from './env-map.js';
 import { mountMcpConfiguration } from './mcp-configuration.js';
 import { federationEndpoint, federationReadiness } from './src/hud-server/runtime/federation.js';
+import { daemonFetcher, daemonKeySource } from './src/hud-server/runtime/daemon-key.js';
 import { mountHermesIntent } from './src/hud-server/runtime/intent.js';
 import { resolveRuntime } from './src/hud-server/runtime/selection.js';
 import { createHermesRuntime } from './src/hud-server/runtime/hermes.js';
@@ -86,6 +87,11 @@ const workspaceBinding = process.env.NETCLAW_OPEN_LAB_WORKSPACE_CONFIG ? resolve
 const selected = workspaceBinding?.installation || resolveRuntime();
 requireHumanEntry(selected.home);
 const installation = selected.installationId ? Object.freeze(selected) : Object.freeze(resolveRuntime({initialize:true}));
+// Spec 209 FR-001: every daemon API call carries the owner-private daemon key.
+// An open-lab workspace backend's installation.home is the conversation home; the
+// daemon key belongs to the Border control home given by the launch environment
+// (NETCLAW_DAEMON_API_KEY_FILE or OPENCLAW_STATE_DIR). Unreadable keys fail closed.
+const daemonFetch = daemonFetcher(daemonKeySource(workspaceBinding ? { env: { ...process.env } } : { home: installation.home }));
 const openLabWorkspace = workspaceBinding?.workspace || null;
 const conversationHome = openLabWorkspace?.conversationHome || installation.home;
 if (openLabWorkspace) requireHumanEntry(conversationHome);
@@ -124,7 +130,7 @@ const protectedEnvironment = { ...parseEnvData(readText(installation.envPath) ||
 const protectedProfile = !openLabWorkspace && protectedEnvironment.N2N_PROTECTED_OPERATIONS === '1';
 const protectedOperations = mountProtectedOperations(app, { installation, config: openLabWorkspace ? { enabled: false } : protectedHudConfig(protectedEnvironment) });
 const mobileEnrollment = mountMobileEnrollment(app, { installation,
-  client: createLocalEnrollmentClient(installation, () => federationEndpoint({...parseEnvFile(),...process.env})),
+  client: createLocalEnrollmentClient(installation, () => federationEndpoint({...parseEnvFile(),...process.env}), daemonFetch),
   config: { enabled: !openLabWorkspace && !protectedProfile, reason: protectedProfile ? 'owner_issuance_unqualified' : 'enrollment_unavailable',
     origins: [ports.api, ports.ui].flatMap(port => ['127.0.0.1','localhost','[::1]'].flatMap(host => ['http:','https:'].map(scheme => `${scheme}//${host}:${port}`))) } });
 app.use(protectedLegacyBoundary(protectedProfile));
@@ -175,7 +181,7 @@ app.get('/api/runtime', async (_req, res) => {
   let readiness = { ready: false, code: 'runtime_stopped' };
   if (hermesRuntime) { try { readiness = await hermesRuntime.call('status'); } catch(error) {readiness.code=error.code || 'runtime_unavailable';} }
   else readiness = { ready: fs.existsSync(installation.configPath), executionVerified: false };
-  res.set('Cache-Control', 'no-store').json({ kind: installation.kind, installationId: installation.installationId, label: installation.kind === 'hermes' ? 'Hermes' : 'OpenClaw', readiness, capabilities: { mobileEnrollment: {schema:1}, protectedOperations: protectedOperations.enabled, convergence: convergenceEnabled({ ...parseEnvFile(), ...process.env }), attachments: !hermesRuntime, modelSelection: !hermesRuntime, effort: !hermesRuntime, federation: !hermesRuntime || (await federationReadiness(installation,BGP_API)).ready, hostedAvatar: !hermesRuntime, writes: !hermesRuntime } });
+  res.set('Cache-Control', 'no-store').json({ kind: installation.kind, installationId: installation.installationId, label: installation.kind === 'hermes' ? 'Hermes' : 'OpenClaw', readiness, capabilities: { mobileEnrollment: {schema:1}, protectedOperations: protectedOperations.enabled, convergence: convergenceEnabled({ ...parseEnvFile(), ...process.env }), attachments: !hermesRuntime, modelSelection: !hermesRuntime, effort: !hermesRuntime, federation: !hermesRuntime || (await federationReadiness(installation,BGP_API,daemonFetch)).ready, hostedAvatar: !hermesRuntime, writes: !hermesRuntime } });
 });
 app.get('/api/hud/management', async (req, res) => {
   try { hudBindings.read(cookieFrom(req)); } catch { return res.status(401).json({error:'An owned HUD session is required.'}); }
@@ -183,7 +189,7 @@ app.get('/api/hud/management', async (req, res) => {
   catch { return res.status(409).json({error:'Native management discovery is unavailable. Verify this installation’s source checkout and native runtime executable.'}); }
 });
 if (openLabWorkspace) app.use(['/api/n2n', '/api/bgp'], async (_req, res, next) => {
-  const state = await federationReadiness(installation, BGP_API);
+  const state = await federationReadiness(installation, BGP_API, daemonFetch);
   return state.ready ? next() : res.status(503).json({ available: false, ...state, error: 'The current Border federation is unavailable or its installation binding changed.' });
 });
 if (hermesRuntime) {
@@ -191,7 +197,7 @@ if (hermesRuntime) {
   mountHermesIntent(app, {runtime:hermesRuntime,bindings:hudBindings});
   app.use('/api/pal', (req,res,next) => req.path.startsWith('/local/') ? next() : res.status(409).json({code:'capability_unsupported',error:'Hosted Pal is unavailable for Hermes. Use the local Avatar.'}));
   app.use(['/api/n2n', '/api/bgp'], async (_req,res,next) => {
-    const state=await federationReadiness(installation,BGP_API);
+    const state=await federationReadiness(installation,BGP_API,daemonFetch);
     return state.ready ? next() : res.status(503).json({available:false,...state,error:'Selected Hermes federation is unavailable. Start its installation with netclaw peering up.'});
   });
   app.use(['/api/budget', '/api/terminal/intent'], (_req,res) => res.status(409).json({available:false,code:'capability_unsupported',error:'This operation requires independently qualified Hermes execution policy.'}));
@@ -776,9 +782,9 @@ const BGP_API = federationEndpoint({...parseEnvFile(),...process.env});
 async function fetchBGPState() {
   try {
     const [peersRes, ribRes, statusRes] = await Promise.all([
-      fetch(`${BGP_API}/peers`, { signal: AbortSignal.timeout(3000) }),
-      fetch(`${BGP_API}/rib`, { signal: AbortSignal.timeout(3000) }),
-      fetch(`${BGP_API}/status`, { signal: AbortSignal.timeout(3000) }),
+      daemonFetch(`${BGP_API}/peers`, { signal: AbortSignal.timeout(3000) }),
+      daemonFetch(`${BGP_API}/rib`, { signal: AbortSignal.timeout(3000) }),
+      daemonFetch(`${BGP_API}/status`, { signal: AbortSignal.timeout(3000) }),
     ]);
     const peers = await peersRes.json();
     const rib = await ribRes.json();
@@ -859,7 +865,7 @@ app.get('/api/bgp', async (req, res) => {
 async function fetchN2NState() {
   const advisors = readScienceOfficers();
   try {
-    const statusRes = await fetch(`${BGP_API}/n2n/status`, { signal: AbortSignal.timeout(3000) });
+    const statusRes = await daemonFetch(`${BGP_API}/n2n/status`, { signal: AbortSignal.timeout(3000) });
     if (!statusRes.ok) return { available: false, peers: [], advisors };
     const status = await statusRes.json();
     if (!status || status.enabled === false) return { available: false, peers: [], advisors };
@@ -869,7 +875,7 @@ async function fetchN2NState() {
       let inventory = null;
       if (p.state === 'federated' && p.inventory_version != null) {
         try {
-          const invRes = await fetch(`${BGP_API}/n2n/peers/${encodeURIComponent(p.identity)}/inventory`,
+          const invRes = await daemonFetch(`${BGP_API}/n2n/peers/${encodeURIComponent(p.identity)}/inventory`,
             { signal: AbortSignal.timeout(3000) });
           if (invRes.ok) inventory = await invRes.json();
         } catch { /* peer inventory optional */ }
@@ -879,13 +885,13 @@ async function fetchN2NState() {
 
     let approvals = [];
     try {
-      const aRes = await fetch(`${BGP_API}/n2n/approvals`, { signal: AbortSignal.timeout(3000) });
+      const aRes = await daemonFetch(`${BGP_API}/n2n/approvals`, { signal: AbortSignal.timeout(3000) });
       if (aRes.ok) approvals = (await aRes.json()).pending || [];
     } catch { /* approvals optional */ }
 
     // 053 US6: fold per-peer channel health + in-flight tasks into each peer
     try {
-      const hRes = await fetch(`${BGP_API}/n2n/health`, { signal: AbortSignal.timeout(3000) });
+      const hRes = await daemonFetch(`${BGP_API}/n2n/health`, { signal: AbortSignal.timeout(3000) });
       if (hRes.ok) {
         const health = (await hRes.json()).peers || [];
         const byId = Object.fromEntries(health.map((h) => [h.identity, h]));
@@ -907,24 +913,24 @@ async function fetchN2NState() {
     let members = [];
     let posture = null;
     try {
-      const rRes = await fetch(`${BGP_API}/n2n/risk`, { signal: AbortSignal.timeout(3000) });
+      const rRes = await daemonFetch(`${BGP_API}/n2n/risk`, { signal: AbortSignal.timeout(3000) });
       if (rRes.ok) risk = await rRes.json();
       if (risk && risk.role === 'border') {
-        const mRes = await fetch(`${BGP_API}/n2n/members`, { signal: AbortSignal.timeout(3000) });
+        const mRes = await daemonFetch(`${BGP_API}/n2n/members`, { signal: AbortSignal.timeout(3000) });
         if (mRes.ok) members = (await mRes.json()).members || [];
       }
     } catch { /* iN2N optional (standalone/pre-056 daemon) */ }
 
     // 057: production posture (enforced/degraded/testing) for the risk panel.
     try {
-      const pRes = await fetch(`${BGP_API}/n2n/posture`, { signal: AbortSignal.timeout(3000) });
+      const pRes = await daemonFetch(`${BGP_API}/n2n/posture`, { signal: AbortSignal.timeout(3000) });
       if (pRes.ok) posture = await pRes.json();
     } catch { /* posture optional (pre-057 daemon) */ }
 
     // 057: GAIT immutable audit trail (recent federation events) for the risk panel.
     let gait = [];
     try {
-      const gRes = await fetch(`${BGP_API}/n2n/gait`, { signal: AbortSignal.timeout(3000) });
+      const gRes = await daemonFetch(`${BGP_API}/n2n/gait`, { signal: AbortSignal.timeout(3000) });
       if (gRes.ok) gait = (await gRes.json()).events || [];
     } catch { /* gait optional (pre-057 daemon) */ }
 
@@ -934,7 +940,7 @@ async function fetchN2NState() {
     // filtered to this feature's target_type.
     let replicationJobs = [];
     try {
-      const tRes = await fetch(`${BGP_API}/n2n/tasks`, { signal: AbortSignal.timeout(3000) });
+      const tRes = await daemonFetch(`${BGP_API}/n2n/tasks`, { signal: AbortSignal.timeout(3000) });
       if (tRes.ok) {
         const tasks = (await tRes.json()).tasks || [];
         replicationJobs = tasks.filter((t) => t.target_type === 'knowledge_replicate');
@@ -948,7 +954,7 @@ async function fetchN2NState() {
     const edgeNodes = members.filter((m) => m.node_type === 'edge');
     let recentPushes = [];
     try {
-      const aRes = await fetch(`${BGP_API}/n2n/audit`, { signal: AbortSignal.timeout(3000) });
+      const aRes = await daemonFetch(`${BGP_API}/n2n/audit`, { signal: AbortSignal.timeout(3000) });
       if (aRes.ok) {
         const records = (await aRes.json()).records || [];
         recentPushes = records.filter((r) => r.target_type === 'edge_push');
@@ -976,7 +982,7 @@ app.post('/api/n2n/chat', async (req, res) => {
   try { body = peerChatBody(req.body); }
   catch { return res.status(400).json({ error: 'Expected a peer identity, bounded text and optional session_id.' }); }
   try {
-    const r = await fetch(`${BGP_API}/n2n/chat/send`, {
+    const r = await daemonFetch(`${BGP_API}/n2n/chat/send`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(310000),

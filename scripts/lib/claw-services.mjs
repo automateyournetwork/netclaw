@@ -728,6 +728,10 @@ function federationHealth(t, env) {
     throw Error("Federation endpoint is not installation-local.");
   return {
     url: u.origin + "/status",
+    // Spec 209 FR-001: the daemon API requires its owner-private key.
+    keyFile:
+      env.NETCLAW_DAEMON_API_KEY_FILE ||
+      path.join(t.home, "netclaw-federation", "daemon-api.env"),
     installationId: t.installationId,
     kind: t.kind,
     identityKey: "installation_id",

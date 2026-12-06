@@ -28,6 +28,37 @@ from fastmcp import FastMCP
 
 BGP_DAEMON_API = os.environ.get("BGP_DAEMON_API", "http://127.0.0.1:8179")
 
+
+def _daemon_headers() -> dict:
+    """Spec 209 FR-001: the daemon API requires its owner-private key.
+
+    The key file is found through NETCLAW_DAEMON_API_KEY_FILE or the selected
+    runtime home; it is never read from argv, .env or openclaw.json.
+    """
+    import re
+    import stat
+    from pathlib import Path
+    explicit = os.environ.get("NETCLAW_DAEMON_API_KEY_FILE")
+    home = os.environ.get("HERMES_HOME") or os.environ.get("OPENCLAW_STATE_DIR") or str(Path.home() / ".openclaw")
+    path = explicit or os.path.join(home, "netclaw-federation", "daemon-api.env")
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    try:
+        info = os.fstat(fd)
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077
+                or info.st_nlink != 1 or info.st_size > 256):
+            raise PermissionError("daemon_key_unsafe")
+        match = re.fullmatch(rb"NETCLAW_DAEMON_API_KEY=([A-Za-z0-9_-]{43,128})\n?", os.read(fd, 257))
+    finally:
+        os.close(fd)
+    if not match:
+        raise PermissionError("daemon_key_unsafe")
+    return {"X-NetClaw-Daemon-Key": match.group(1).decode("ascii")}
+
+
+def _daemon_client(timeout: float) -> httpx.AsyncClient:
+    return httpx.AsyncClient(base_url=BGP_DAEMON_API, timeout=timeout, trust_env=False,
+                             headers=_daemon_headers())
+
 mcp = FastMCP("n2n-mcp")
 
 # Stored terminal states in bgp/federation/tasks.py. `submitted` and `working`
@@ -112,7 +143,7 @@ async def _scoped(method,path,body):
 
 async def _get(path: str, params: Optional[dict] = None) -> dict:
     if os.environ.get('NETCLAW_FEDERATION_SCOPED')=='1':return await _scoped('GET',path,params)
-    async with httpx.AsyncClient(base_url=BGP_DAEMON_API, timeout=30) as c:
+    async with _daemon_client(timeout=30) as c:
         r = await c.get(path, params=params)
         return r.json()
 
@@ -133,7 +164,7 @@ async def _get_with_status(path: str):
             except ValueError:
                 body = None
             return exc.response.status_code, body
-    async with httpx.AsyncClient(base_url=BGP_DAEMON_API, timeout=30) as c:
+    async with _daemon_client(timeout=30) as c:
         r = await c.get(path)
         try:
             body = r.json()
@@ -149,14 +180,14 @@ async def _post(path: str, body: Optional[dict] = None) -> dict:
     # A 120s client timeout was dropping federated chat/skill replies before they
     # arrived — e.g. a peer's Nautobot/CML answer never reached the Slack agent.
     # (Credit: Nick spotted the 120s<300s mismatch.)
-    async with httpx.AsyncClient(base_url=BGP_DAEMON_API, timeout=610) as c:
+    async with _daemon_client(timeout=610) as c:
         r = await c.post(path, json=body or {})
         return r.json()
 
 
 async def _delete(path: str) -> dict:
     if os.environ.get('NETCLAW_FEDERATION_SCOPED')=='1':raise ValueError('Administrative effects are not qualified')
-    async with httpx.AsyncClient(base_url=BGP_DAEMON_API, timeout=30) as c:
+    async with _daemon_client(timeout=30) as c:
         r = await c.delete(path)
         return r.json()
 

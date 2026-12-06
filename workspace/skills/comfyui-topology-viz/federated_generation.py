@@ -34,6 +34,29 @@ logger = logging.getLogger("comfyui-topology-viz.federated_generation")
 # Matches mcp-servers/n2n-mcp/server.py's BGP_DAEMON_API default exactly (research.md R4a).
 _DAEMON_API = "http://127.0.0.1:8179"
 
+
+def _daemon_headers() -> dict:
+    """Spec 209 FR-001: the daemon API requires its owner-private key, found via
+    NETCLAW_DAEMON_API_KEY_FILE or the selected runtime home."""
+    import os
+    import re
+    import stat
+    from pathlib import Path
+    home = os.environ.get("HERMES_HOME") or os.environ.get("OPENCLAW_STATE_DIR") or str(Path.home() / ".openclaw")
+    path = os.environ.get("NETCLAW_DAEMON_API_KEY_FILE") or os.path.join(home, "netclaw-federation", "daemon-api.env")
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    try:
+        info = os.fstat(fd)
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077
+                or info.st_nlink != 1 or info.st_size > 256):
+            raise PermissionError("daemon_key_unsafe")
+        match = re.fullmatch(rb"NETCLAW_DAEMON_API_KEY=([A-Za-z0-9_-]{43,128})\n?", os.read(fd, 257))
+    finally:
+        os.close(fd)
+    if not match:
+        raise PermissionError("daemon_key_unsafe")
+    return {"X-NetClaw-Daemon-Key": match.group(1).decode("ascii")}
+
 # research.md R5: both stages run on the same, already-live member.
 STRUCTURAL_MEMBER = "johns-risk/viz"
 STYLING_MEMBER = "johns-risk/viz"
@@ -68,7 +91,7 @@ def _member_reachable(member_id: str) -> bool:
     """FR-009/FR-011 routing check — same reachability surface the HUD/CLI already use
     (research.md R4), just called from Python instead of an operator command."""
     try:
-        response = httpx.get(f"{_DAEMON_API}/n2n/members/health", timeout=15.0)
+        response = httpx.get(f"{_DAEMON_API}/n2n/members/health", headers=_daemon_headers(), timeout=15.0, trust_env=False)
         response.raise_for_status()
         data = response.json()
     except Exception as exc:
@@ -93,7 +116,7 @@ def _invoke_tool(peer: str, target_name: str, arguments: dict) -> dict:
         # 1830s to outlast N2N_TOOL_TIMEOUT_S=1800 (research.md R7, raised live during the FR-015
         # spike after a cold GGUF model load + real diffusion pass genuinely exceeded 600s) — the
         # client must never give up before the daemon's own timeout could.
-        response = httpx.post(f"{_DAEMON_API}/n2n/invoke", json=body, timeout=1830.0)
+        response = httpx.post(f"{_DAEMON_API}/n2n/invoke", json=body, headers=_daemon_headers(), timeout=1830.0, trust_env=False)
         response.raise_for_status()
         envelope = response.json()
     except Exception as exc:
