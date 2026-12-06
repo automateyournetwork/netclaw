@@ -4,6 +4,7 @@ import re
 
 from . import named_reviews as reviews, policy_management, resource_policy
 from .protected_contract import ProtectedError, decode, encode, exact, require, sha256, uuid_field
+from .ha.config import DELETE
 
 
 def query_lifetime(policy, now, session_expiry):
@@ -137,10 +138,16 @@ class GroupView:
         self.event = None
 
     def get(self, key):
-        return self.writes[key] if key in self.writes else self.rows[key]
+        if key in self.writes:
+            return None if self.writes[key] is DELETE else self.writes[key]
+        return self.rows[key]
 
     def put(self, key, value):
         self.writes[key] = value
+
+    def delete(self, key):
+        """Remove `key` in this transaction (spec 209 A-09); it must be in the snapshot."""
+        self.writes[key] = DELETE
 
     def session(self, hashed):
         from .ha.identity import _bucket

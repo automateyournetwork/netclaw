@@ -13,14 +13,30 @@ from urllib.parse import urlsplit
 import httpx
 
 from ..protected_contract import decode, encode, ProtectedError
-from .config import HAError, check
+from .config import DELETE, HAError, check  # noqa: F401  (DELETE re-exported)
 
 MAX_VALUE = 64 * 1024
 MAX_RESPONSE = 4 * 1024 * 1024
 
 
+MAX_RANGE_LIMIT = 1024
+
+
+
+
 def b64(value):
     return base64.b64encode(value).decode('ascii')
+
+
+def prefix_end(key):
+    """etcd range_end covering every key that starts with `key`."""
+    raw = bytearray(key)
+    while raw:
+        if raw[-1] < 0xff:
+            raw[-1] += 1
+            return bytes(raw)
+        raw.pop()
+    return b'\x00'
 
 
 class EtcdStore:
@@ -138,6 +154,50 @@ class EtcdStore:
         except (ProtectedError, ValueError, KeyError, TypeError):
             raise HAError('invalid_etcd_response', 503) from None
 
+    def range_keys(self, prefix, *, after=None, limit=256, revision=None):
+        """Page the keys under `prefix` (spec 209 A-09), names and mod_revisions only.
+
+        `after` resumes after a key from the previous page; `revision` pins every
+        page to the first page's revision, so a paged sweep or snapshot sees one
+        consistent state (it must finish inside the compaction window). Returns
+        `{'keys': [(key, mod_revision)], 'revision': int, 'more': bool}`.
+        """
+        check(isinstance(prefix, str) and prefix.endswith('/'), 'invalid_etcd_key')
+        self._key(prefix[:-1])
+        check(type(limit) is int and 1 <= limit <= MAX_RANGE_LIMIT, 'invalid_range_limit')
+        full = (self.prefix + prefix).encode()
+        if after is not None:
+            check(isinstance(after, str) and after.startswith(prefix), 'invalid_etcd_key')
+            self._key(after)
+            start = (self.prefix + after).encode() + b'\x00'
+        else:
+            start = full
+        body = {'key': b64(start), 'range_end': b64(prefix_end(full)), 'limit': str(limit),
+                'keys_only': True, 'serializable': False}
+        if revision is not None:
+            check(type(revision) is int and 0 < revision <= 2**53 - 1, 'invalid_revision')
+            body['revision'] = str(revision)
+        reply = self._request('/v3/kv/range', body, read_only=True)
+        try:
+            rows = reply.get('kvs', [])
+            check(isinstance(rows, list) and len(rows) <= limit, 'invalid_etcd_response', 503)
+            keys = []
+            for row in rows:
+                name = base64.b64decode(row['key'], validate=True).decode('utf-8')
+                check(name.startswith(self.prefix + prefix), 'invalid_etcd_response', 503)
+                mod = int(row['mod_revision'])
+                check(0 < mod <= 2**53 - 1, 'invalid_etcd_response', 503)
+                keys.append((name[len(self.prefix):], mod))
+            current = int(reply['header']['revision'])
+            check(0 < current <= 2**53 - 1, 'invalid_etcd_response', 503)
+            more = reply.get('more', False)
+            check(type(more) is bool, 'invalid_etcd_response', 503)
+            return {'keys': keys, 'revision': revision or current, 'more': more}
+        except HAError:
+            raise
+        except (KeyError, ValueError, TypeError, UnicodeDecodeError):
+            raise HAError('invalid_etcd_response', 503) from None
+
     def read(self, key):
         return self._range(self._request('/v3/kv/range',
                                         {'key': self._key(key), 'serializable': False}, read_only=True))
@@ -179,6 +239,10 @@ class EtcdStore:
         for key, value, lease in writes:
             check(key not in seen, 'duplicate_transaction_key')
             seen.add(key)
+            if value is DELETE:
+                check(lease is None, 'invalid_lease')
+                success.append({'request_delete_range': {'key': self._key(key)}})
+                continue
             raw = encode(value)
             check(len(raw) <= MAX_VALUE, 'state_capacity', 503)
             put = {'key': self._key(key), 'value': b64(raw)}

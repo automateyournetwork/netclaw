@@ -52,6 +52,18 @@ def _head(rows):
     return rows.get(HEAD) or {'last': 0, 'first': 1, 'sinks': {}}
 
 
+def _once(make):
+    """Compute `make()` at most once, on first use. Work functions passed to `_run`
+    may retry up to 12 times; scrypt must not (spec 209 OPT-10), and it must not run
+    before the caller is authorized."""
+    box = []
+    def get():
+        if not box:
+            box.append(make())
+        return box[0]
+    return get
+
+
 def _new_password(password):
     salt = secrets.token_bytes(16)
     return {'salt': salt.hex(), 'verifier': verifier(password_bytes(password, 15), salt).hex()}
@@ -224,12 +236,15 @@ class GroupIdentity(NamedReviewMethods):
         cookie = secrets.token_urlsafe(32)
         hashed = digest(cookie)
         bucket = _bucket('sessions', hashed)
+        hashes = {}  # salt -> verifier, so CAS retries never repeat scrypt (spec 209 OPT-10)
         def login(rows):
             policy = self._policy(rows)
             account = rows[key]
             now = self.now()
             salt = bytes.fromhex(account['salt']) if account else bytes(16)
-            matched = hmac.compare_digest(verifier(secret, salt).hex(), account['verifier'] if account else '0' * 64)
+            if salt not in hashes:
+                hashes[salt] = verifier(secret, salt).hex()
+            matched = hmac.compare_digest(hashes[salt], account['verifier'] if account else '0' * 64)
             subject = account['principal']['subject'] if account else 'unknown'
             recovered = (account and account['principal']['roles'] == ['owner'] and account['restored_policy'] == policy['epoch']
                          and account['restored_from'] <= now < account['restored_until'])
@@ -636,7 +651,9 @@ class GroupIdentity(NamedReviewMethods):
             check(action in ('restrict', 'allow'), 'invalid_action')
         if action == 'disable' or action == 'update' and not admin:
             keys.append(policy_management.KEY)
-        new_account = _new_account(display, password, admin) if action == 'add' else None
+        new_account = _once(lambda: _new_account(display, password, admin))
+        new_password = _once(lambda: _new_password(password))
+        proofs = {}
         factor = secrets.token_urlsafe(32) if action in ('enroll-custodian', 'rotate-custodian') else None
         def change(rows):
             actor, session = self._active(rows, bucket, hashed)
@@ -649,10 +666,11 @@ class GroupIdentity(NamedReviewMethods):
                 check(policy['accounts'] < MAX_ACCOUNTS, 'identity_account_capacity', 409)
                 policy['accounts'] += 1
                 policy['admins'] += int(admin)
-                new_account['name'] = name
-                writes[key] = new_account
-                _index_account(rows, writes, name, new_account)
-                result = new_account['principal']
+                account = new_account()
+                account['name'] = name
+                writes[key] = account
+                _index_account(rows, writes, name, account)
+                result = account['principal']
             elif action in ACCOUNT_CHANGES:
                 target_key = key or session['account']
                 check(action != 'change-password' or target_key == session['account'], 'self_only', 403)
@@ -669,7 +687,9 @@ class GroupIdentity(NamedReviewMethods):
                           'external_only_account', 403)
                 if prove:
                     check(isinstance(current_password, str) and current_password, 'current_password_required', 403)
-                    check_hash = verifier(password_bytes(current_password), bytes.fromhex(target['salt'])).hex()
+                    if target['salt'] not in proofs:
+                        proofs[target['salt']] = verifier(password_bytes(current_password), bytes.fromhex(target['salt'])).hex()
+                    check_hash = proofs[target['salt']]
                     now = self.now()
                     if now < target['retry_ms'] or not hmac.compare_digest(check_hash, target['verifier']):
                         if now >= target['retry_ms']:
@@ -685,7 +705,7 @@ class GroupIdentity(NamedReviewMethods):
                 elif action in ('enable', 'disable'):
                     target['disabled'] = action == 'disable'
                 elif action in ('reset-password', 'change-password'):
-                    target.update(**_new_password(password), failures=0, retry_ms=0)
+                    target.update(**new_password(), failures=0, retry_ms=0)
                 after = target['principal']['roles'] == ['owner'] and not target['disabled']
                 policy['admins'] += int(after) - int(before)
                 check(policy['admins'] >= 1, 'last_administrator', 409)
@@ -750,7 +770,8 @@ class GroupIdentity(NamedReviewMethods):
     def restore(self, grant, name, password):
         try:
             account_key = _account(name)
-            replacement = _new_password(password)
+            password_bytes(password, 15)
+            replacement = _once(lambda: _new_password(password))
         except ProtectedError as exc:
             return self._invalid_recovery('restore_refused', exc)
         hashed = digest(grant) if isinstance(grant, str) and re.fullmatch('[A-Za-z0-9_-]{43}', grant) else '0' * 64
@@ -771,7 +792,7 @@ class GroupIdentity(NamedReviewMethods):
                 return {}, HAError('recovery_refused', 403), ('restore_refused', actor, name if target else 'unknown', '')
             custodian['grant'] = None
             policy['admins'] += int(target['disabled'])
-            target.update(**replacement, disabled=False, failures=0, retry_ms=0, epoch=target['epoch'] + 1,
+            target.update(**replacement(), disabled=False, failures=0, retry_ms=0, epoch=target['epoch'] + 1,
                           restored_policy=policy['epoch'], restored_from=now, restored_until=now + RECOVERY_MS)
             # Retain the bounded spent grant until expiry for attributable denial of replay.
             writes = {account_key: target, _custodian(actor): custodian, POLICY: policy}

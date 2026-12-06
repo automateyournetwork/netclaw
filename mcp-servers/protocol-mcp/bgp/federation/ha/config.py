@@ -253,3 +253,23 @@ def require_ha(home, manifest, *, adapter_ready=False):
     check(marker == {'schema_version': 1, **manifest.audience}, 'cluster_changed', 409)
     check(adapter_ready, 'ha_runtime_unqualified', 503)
     return True
+
+
+class _Delete:
+    """Write value meaning "remove this key" (spec 209 A-09): `txn(..., [(key, DELETE, None)])`."""
+    __slots__ = ()
+
+    def __repr__(self):
+        return 'DELETE'
+
+    def __copy__(self):
+        return self
+
+    def __deepcopy__(self, _memo):
+        return self
+
+    def __reduce__(self):
+        return 'DELETE'
+
+
+DELETE = _Delete()

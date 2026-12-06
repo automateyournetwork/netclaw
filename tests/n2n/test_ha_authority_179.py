@@ -6,6 +6,7 @@ import pytest
 
 from bgp.federation.ha.config import HAError, Manifest
 from bgp.federation.ha.authority import Authority
+from bgp.federation.ha.store import DELETE
 from test_ha_contract_179 import manifest_fixture
 
 
@@ -36,11 +37,24 @@ class MemoryStore:
                     return False, max(self.revision, 1)
             self.revision += 1
             for key, value, lease in writes:
+                if value is DELETE:
+                    self.rows.pop(key, None)
+                    continue
                 self.rows[key] = (copy.deepcopy(value), self.revision)
             if self.lose_reply:
                 self.lose_reply = False
                 raise HAError('commit_unknown', 503)
             return True, self.revision
+
+    def range_keys(self, prefix, *, after=None, limit=256, revision=None):
+        # No MVCC here: `revision` is echoed, not enforced (the etcd test pins it).
+        if not self.available:
+            raise HAError('no_quorum', 503)
+        with self.lock:
+            names = sorted(k for k in self.rows if k.startswith(prefix) and (after is None or k > after))
+            page = names[:limit]
+            return {'keys': [(k, self.rows[k][1]) for k in page],
+                    'revision': revision or max(self.revision, 1), 'more': len(names) > limit}
 
     def lease(self, ttl):
         return '123'

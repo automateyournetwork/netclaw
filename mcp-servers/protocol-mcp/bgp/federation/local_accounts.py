@@ -43,6 +43,16 @@ def verifier(value, salt):
     return hashlib.scrypt(value, salt=salt, n=2**15, r=8, p=1, maxmem=64*1024*1024, dklen=32)
 
 
+def new_credential(password):
+    """(salt, verifier) for a new password; callers compute it before taking the identity lock."""
+    salt = secrets.token_bytes(16)
+    return salt, verifier(password_bytes(password, 15), salt)
+
+
+DUMMY_SALT = bytes(16)
+REFUSAL_WINDOW_MS = 60 * 1000
+
+
 def digest(value):
     require(isinstance(value, str) and re.fullmatch('[A-Za-z0-9_-]{43}', value), 'invalid_credential', 401)
     return hashlib.sha256(value.encode('ascii')).hexdigest()
@@ -123,13 +133,14 @@ class LocalAccounts(NamedReviewMethods):
         require(row is not None, 'invalid_session', 401)
         return self.principal(row)
 
-    def insert(self, db, name, display, password, subject, admin, *, external=False):
+    def insert(self, db, name, display, credential, subject, admin, *, external=False):
+        """`credential` is `new_credential(password)`, computed before the lock (spec 209 OPT-10)."""
         login_name(name)
         require(type(admin) is bool, 'invalid_role')
         require(db.execute('SELECT count(*) FROM local_account').fetchone()[0] < MAX_ACCOUNTS, 'identity_account_capacity', 409)
-        salt = secrets.token_bytes(16)
-        require(not external or (password is None and not admin), 'invalid_external_account')
-        hashed = b'' if external else verifier(password_bytes(password, 15), salt)
+        require(not external or (credential is None and not admin), 'invalid_external_account')
+        require(external or (isinstance(credential, tuple) and len(credential) == 2), 'invalid_credential', 400)
+        salt, hashed = (secrets.token_bytes(16), b'') if external else credential
         principal = {'issuer':'local','subject':subject,'display_name':display,'roles':['owner' if admin else 'operator']}
         validate_principal(principal)
         try:
@@ -142,6 +153,8 @@ class LocalAccounts(NamedReviewMethods):
 
     def bootstrap(self, name, display, password, legacy_ticket=None):
         a = self.authority
+        login_name(name)
+        credential = new_credential(password)
         with a.locked(initialize=True) as db:
             db.executescript(SCHEMA)
             with transaction(db):
@@ -155,7 +168,7 @@ class LocalAccounts(NamedReviewMethods):
                             and ticket['expires_ms']-600000 <= a.now() < ticket['expires_ms'], 'invalid_ticket', 401)
                     original = decode(meta['principal_json'])
                     subject, display = original['subject'], original['display_name']
-                principal = self.insert(db, name, display, password, subject, True)
+                principal = self.insert(db, name, display, credential, subject, True)
                 if old:
                     db.execute('UPDATE owner_meta SET generation=generation+1 WHERE id=1')
                     db.execute('UPDATE owner_session SET revoked_ms=? WHERE revoked_ms IS NULL', (a.now(),))
@@ -166,22 +179,45 @@ class LocalAccounts(NamedReviewMethods):
                 self.event(db, 'owner_claimed' if old else 'owner_created', subject)
         return principal
 
+    def refusal(self, db, action, subject, now):
+        """Record at most one `action` event per subject per minute (spec 209 A-01).
+
+        Further refusals in the same window are counted, and the count is
+        carried on the next window's event as `suppressed=N`."""
+        db.execute('CREATE TABLE IF NOT EXISTS identity_refusal(subject TEXT PRIMARY KEY, window_ms INTEGER NOT NULL, count INTEGER NOT NULL)')
+        window = now - now % REFUSAL_WINDOW_MS
+        key = action + ':' + subject
+        row = db.execute('SELECT window_ms, count FROM identity_refusal WHERE subject=?', (key,)).fetchone()
+        if row and row[0] == window:
+            db.execute('UPDATE identity_refusal SET count=count+1 WHERE subject=?', (key,))
+            return
+        db.execute('INSERT OR REPLACE INTO identity_refusal VALUES(?,?,1)', (key, window))
+        self.event(db, action, subject, detail=f'suppressed={row[1] - 1}' if row and row[1] > 1 else '')
+
     def authenticate(self, name, password):
         login_name(name)
         secret = password_bytes(password)
         a = self.authority
+        # scrypt runs outside the identity lock (spec 209 OPT-10, BDR-18): read
+        # the salt, hash unlocked, then verify under the lock against the same salt.
+        with a.locked() as db:
+            a._meta(db)
+            require(self.enabled(db), 'login_refused', 401)
+            row = db.execute('SELECT salt FROM local_account WHERE name=?', (name,)).fetchone()
+            salt = bytes(row['salt']) if row else DUMMY_SALT
+        hashed = verifier(secret, salt)
         with a.locked() as db:
             meta = a._meta(db)
             require(self.enabled(db), 'login_refused', 401)
             with transaction(db):
                 now = a.now()
                 row = db.execute('SELECT * FROM local_account WHERE name=?', (name,)).fetchone()
-                hashed = verifier(secret, row['salt'] if row else bytes(16))
+                current = (bytes(row['salt']) if row else DUMMY_SALT) == salt
                 allowed = db.execute('SELECT allow_login FROM local_policy WHERE id=1').fetchone()[0]
                 recovery_login = not allowed
                 if row and row['admin'] and not allowed:
                     allowed = db.execute('SELECT 1 FROM restored_login WHERE subject=? AND expires_ms>?', (row['subject'],now)).fetchone()
-                valid = row and hmac.compare_digest(hashed, row['verifier']) and not row['disabled'] and allowed and now >= row['retry_ms']
+                valid = row and current and hmac.compare_digest(hashed, row['verifier']) and not row['disabled'] and allowed and now >= row['retry_ms']
                 if valid:
                     db.execute('UPDATE local_account SET failures=0,retry_ms=0 WHERE name=?', (name,))
                     result = a.issue_session(db, meta, now, row['subject'])
@@ -190,11 +226,12 @@ class LocalAccounts(NamedReviewMethods):
                         db.execute('INSERT INTO recovery_session VALUES(?)', (result['session_hash'],))
                     self.event(db, 'login', row['subject'])
                 else:
-                    if row and now >= row['retry_ms']:
+                    # A password changed between the hash and the check is refused without a strike.
+                    if row and current and now >= row['retry_ms']:
                         failures = row['failures'] + 1
                         db.execute('UPDATE local_account SET failures=?,retry_ms=? WHERE name=?',
                                    (failures, now+60000 if failures >= 5 else 0, name))
-                    self.event(db, 'login_refused', row['subject'] if row else 'unknown')
+                    self.refusal(db, 'login_refused', row['subject'] if row else 'unknown', now)
             require(valid, 'login_refused', 401)
             return result
 
@@ -461,7 +498,9 @@ class LocalAccounts(NamedReviewMethods):
         return (row['admin'] or row['subject'] == original or
                 db.execute('SELECT 1 FROM identity_admin_subject WHERE subject=?', (row['subject'],)).fetchone())
 
-    def _change(self, db, principal, action, name, display, admin, password, current_password):
+    def _change(self, db, principal, action, name, display, admin, credential, proof):
+        """`credential` is `new_credential(password)` and `proof` is `(salt, verifier(current_password, salt))`,
+        both computed before the lock by `administer` (spec 209 OPT-10)."""
         if action == 'change-password':
             row = db.execute('SELECT * FROM local_account WHERE subject=?', (principal['subject'],)).fetchone()
             require(row and (not name or name == row['name']), 'self_only', 403)
@@ -475,10 +514,10 @@ class LocalAccounts(NamedReviewMethods):
             require(action not in ('change-password', 'reset-password') and not (action == 'update' and admin),
                     'external_only_account', 403)
         if reauthenticate:
-            require(isinstance(current_password, str) and current_password, 'current_password_required', 403)
-            proof = verifier(password_bytes(current_password), row['salt'])
+            require(proof is not None, 'current_password_required', 403)
+            require(proof[0] == bytes(row['salt']), 'credential_changed', 409)
             now = self.authority.now()
-            if now < row['retry_ms'] or not hmac.compare_digest(proof, row['verifier']):
+            if now < row['retry_ms'] or not hmac.compare_digest(proof[1], row['verifier']):
                 if now >= row['retry_ms']:
                     count = min(5, row['failures'] + 1)
                     db.execute('UPDATE local_account SET failures=?,retry_ms=? WHERE subject=?',
@@ -498,8 +537,8 @@ class LocalAccounts(NamedReviewMethods):
         elif action in ('disable', 'enable'):
             db.execute('UPDATE local_account SET disabled=? WHERE subject=?', (int(action == 'disable'), row['subject']))
         elif action in ('reset-password', 'change-password'):
-            salt = secrets.token_bytes(16)
-            hashed = verifier(password_bytes(password, 15), salt)
+            require(credential is not None, 'invalid_credential', 400)
+            salt, hashed = credential
             db.execute('UPDATE local_account SET salt=?,verifier=?,failures=0,retry_ms=0 WHERE subject=?', (salt, hashed, row['subject']))
         if action == 'disable' or action == 'reset-password' or action == 'update' and not admin:
             db.execute('DELETE FROM restored_login WHERE subject=?', (row['subject'],))
@@ -507,17 +546,43 @@ class LocalAccounts(NamedReviewMethods):
         self.event(db, action, principal['subject'], row['name'])
         return {'revoked': True} if action in ('disable', 'revoke') else {'updated': True}
 
+    def _preflight(self, cookie, action, name):
+        """Authorize under a short lock before any hashing, and return the salt a
+        current-password proof is hashed with (None when there is none)."""
+        with self.authority.locked() as db:
+            require(self.enabled(db), 'named_authority_required', 403)
+            principal = self.authority._active(db, digest(cookie), refresh=False)['principal']
+            require(action == 'change-password' or principal['roles'] == ['owner'], 'administrator_required', 403)
+            if action not in ACCOUNT_CHANGES:
+                return None
+            if action == 'change-password':
+                row = db.execute('SELECT salt FROM local_account WHERE subject=?', (principal['subject'],)).fetchone()
+            else:
+                row = db.execute('SELECT salt FROM local_account WHERE name=?', (login_name(name),)).fetchone()
+            return bytes(row['salt']) if row and row['salt'] else None
+
     def administer(self, cookie, action, *, name='', display='', password='', admin=False, current_password=''):
         a = self.authority
+        # Authorize, then hash outside the lock (spec 209 OPT-10, BDR-18); the
+        # locked transaction below re-checks everything.
+        credential = proof = None
+        hashing = action in ('add', 'reset-password', 'change-password') or (
+            action in ACCOUNT_CHANGES and isinstance(current_password, str) and bool(current_password))
+        if hashing:
+            salt = self._preflight(cookie, action, name)
+            if action in ('add', 'reset-password', 'change-password'):
+                credential = new_credential(password)
+            if salt is not None and isinstance(current_password, str) and current_password:
+                proof = (salt, verifier(password_bytes(current_password), salt))
         with a.locked() as db, transaction(db):
             require(self.enabled(db), 'named_authority_required', 403)
             principal = a._active(db, digest(cookie))['principal']
             require(action == 'change-password' or principal['roles'] == ['owner'], 'administrator_required', 403)
             actor = principal['subject']
             if action in ACCOUNT_CHANGES:
-                result = self._change(db, principal, action, name, display, admin, password, current_password)
+                result = self._change(db, principal, action, name, display, admin, credential, proof)
             elif action == 'add':
-                result = self.insert(db, name, display, password, str(uuid.uuid4()), admin)
+                result = self.insert(db, name, display, credential, str(uuid.uuid4()), admin)
             elif action in ('restrict', 'allow'):
                 require(action != 'restrict' or db.execute('SELECT 1 FROM recovery_custodian WHERE factor_hash IS NOT NULL').fetchone(), 'custodian_required', 409)
                 db.execute('UPDATE local_policy SET allow_login=?', (int(action == 'allow'),))
@@ -577,16 +642,23 @@ class LocalAccounts(NamedReviewMethods):
             self.record_invalid_recovery('restore_refused')
             raise
         a = self.authority
+        # Hash outside the lock (spec 209 BDR-18), but only for a grant that is
+        # usable now; the locked transaction below re-checks it.
+        grant_hash = digest(grant) if isinstance(grant,str) and re.fullmatch('[A-Za-z0-9_-]{43}',grant) else ''
+        with a.locked() as db:
+            g = db.execute('SELECT used, created_ms, expires_ms FROM recovery_grant WHERE grant_hash=?',(grant_hash,)).fetchone() if self.enabled(db) else None
+            usable = g is not None and not g['used'] and g['created_ms'] <= a.now() < g['expires_ms']
+        salt = secrets.token_bytes(16)
+        hashed = verifier(secret, salt) if usable else b''
         with a.locked() as db, transaction(db):
             a._meta(db)
             require(self.enabled(db), 'recovery_unavailable', 403)
             grant_hash = digest(grant) if isinstance(grant,str) and re.fullmatch('[A-Za-z0-9_-]{43}',grant) else ''
             g = db.execute('SELECT * FROM recovery_grant WHERE grant_hash=?',(grant_hash,)).fetchone()
             row = db.execute('SELECT * FROM local_account WHERE name=? AND admin=1',(name,)).fetchone()
-            valid = g and not g['used'] and g['created_ms'] <= a.now() < g['expires_ms'] and row
+            valid = usable and g and not g['used'] and g['created_ms'] <= a.now() < g['expires_ms'] and row
             if valid:
-                salt = secrets.token_bytes(16)
-                db.execute('UPDATE local_account SET verifier=?,salt=?,disabled=0,failures=0,retry_ms=0 WHERE name=?',(verifier(secret,salt),salt,name))
+                db.execute('UPDATE local_account SET verifier=?,salt=?,disabled=0,failures=0,retry_ms=0 WHERE name=?',(hashed,salt,name))
                 db.execute('UPDATE recovery_grant SET used=1 WHERE grant_hash=?',(grant_hash,))
                 self.invalidate(db,row['subject'])
                 db.execute('INSERT OR REPLACE INTO restored_login VALUES(?,?)',(row['subject'],a.now()+300000))

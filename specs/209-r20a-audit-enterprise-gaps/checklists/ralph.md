@@ -42,3 +42,21 @@ Pre-existing failures outside these suites (identical on the base commit, not ca
 - **Found:** `app._router.stack` cannot see routers mounted inside closures (protected operations, mobile enrollment), so the first protected run saw 1 route. The preload now wraps `Router.prototype.route`. An array mount path (`['/api/sessions','/api/session']`) compiles to an alternation, which the mount check now splits. No route was found unauthenticated.
 - **Verified:** `tests/n2n/test_route_inventory_209.py` (92) and `src/security/route-inventory.test.js` (4). The mutation (strict sweep with the legacy flag on) fails. HUD suite: 626 passed, 1 skipped.
 - **Result:** pass. Group closed in 1 iteration.
+
+## TG3a: store primitives and the identity database (T010–T012)
+
+### Iteration 1 (2026-12-06)
+
+- **Tried:**
+  - `private_database()` replaces the 64 MiB full read of `protected-owner.sqlite`.
+  - The session touch is coarsened to 60 s.
+  - scrypt moved outside the identity lock in `authenticate`, `insert` (precomputed credential), `_change` (precomputed proof and credential) and `restore`.
+  - `identity_refusal` coalesces `login_refused` rows.
+  - Added `DELETE` and `range_keys` to the HA store, with the `MemoryStore` mirror and `GroupView.delete`.
+- **Found:**
+  - Hashing before the lock would have let an unauthenticated caller trigger scrypt for `administer` and `restore`, so both now authorize under a short lock first.
+  - A symlinked database surfaced as a raw `OSError(ELOOP)` and is now `unsafe_private_file`.
+  - Importing the sentinel from `ha/store.py` would have pulled httpx into the standalone path.
+  - HA hashed inside the retried work function and before authorization.
+- **Verified:** `test_identity_retention_209.py` (12: zero content reads, a 100 MiB database, symlink/hard-link/0644/sidecar/foreign-owner/swap refusals, coalescing, no scrypt under the lock or before authorization, a racing password change, 60 s touch) and `test_ha_store_primitives_209.py` (7). Federation suite: 3389 passed, 14 skipped.
+- **Result:** pass. Group closed in 1 iteration.

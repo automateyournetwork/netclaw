@@ -52,15 +52,22 @@
 
 **TG3a: store primitives and the CRITICAL identity database fix**
 
-- [ ] T010 [US4] Change `F/protected_owner.py`:
+- [x] T010 [US4] Change `F/protected_owner.py`:
   - add `private_database()` (safe open with no content read, plus a size alarm);
   - refresh `last_seen` at most once per 60 s;
   - run scrypt outside the lock in `authenticate`, `_change` and `insert` (`local_accounts.py`);
   - coalesce refusals through `identity_refusal`.
   
   Closes A-01, OPT-10 and BDR-18.
-- [ ] T011 [US4] `tests/n2n/test_identity_retention_209.py`, part 1: zero content bytes read; sign-in works on a 100 MiB database; refusal of symlinked, hard-linked, 0644 and foreign-owned files; refusal coalescing; scrypt runs outside the lock; no write within 60 s — A-01.
-- [ ] T012 [US4] `F/ha/store.py`: add the `DELETE` sentinel and `range_keys`. Mirror them in both `MemoryStore` test doubles (`tests/n2n/test_ha_authority_179.py` and `tests/n2n/test_ha_recovery_179.py`), and add `tx.delete` in `GroupIdentity`/`GroupView` — prerequisite for A-09.
+- [x] T011 [US4] `tests/n2n/test_identity_retention_209.py`, part 1: zero content bytes read; sign-in works on a 100 MiB database; refusal of symlinked, hard-linked, 0644 and foreign-owned files; refusal coalescing; scrypt runs outside the lock; no write within 60 s — A-01.
+- [x] T012 [US4] `F/ha/store.py`: add the `DELETE` sentinel and `range_keys`. Mirror them in both `MemoryStore` test doubles (`tests/n2n/test_ha_authority_179.py` and `tests/n2n/test_ha_recovery_179.py`), and add `tx.delete` in `GroupIdentity`/`GroupView` — prerequisite for A-09.
+
+  *As built (2026-12-06), TG3a:*
+  - `private_database()` also checks `-journal`, `-wal` and `-shm` sidecars and refuses a swap between check and connect by inode. The size alarm fires once per process.
+  - `administer` and `restore` run a short locked authorization preflight before hashing, so an unauthenticated caller cannot buy scrypt CPU.
+  - A password changed between the hash and the locked check is refused without a lockout strike.
+  - HA: scrypt is memoized per salt across `_run` retries and deferred past the authorization check (`_once`).
+  - The `DELETE` sentinel lives in `ha/config.py` (re-exported by `ha/store.py`), so the standalone path never imports httpx. The 198 admission-latency double keeps its own `txn`; it never deletes.
 
 **Checkpoint:** keys and safe-open have landed, and the full suites are green again.
 
