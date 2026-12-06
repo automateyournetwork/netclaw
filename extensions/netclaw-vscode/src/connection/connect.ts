@@ -2,7 +2,7 @@ import * as vscode from "vscode";
 import { createHash } from "node:crypto";
 import { HudClient, Runtime, Json } from "../client/hud";
 import { ConnectionProfile, hostContext } from "../state/profiles";
-import { OwnerClient, OwnerError, cloudExecutionMode, ownerCanonical } from "../client/owner";
+import { OwnerClient, OwnerError, cloudExecutionMode, ownerCanonical, pendingRevoke, transientOwnerError } from "../client/owner";
 import type { ClusterBinding } from "../client/cluster";
 import { remoteHudFeatures } from "../client/remote-hud";
 export type Identity = Runtime & { harness: { type: "openclaw" | "hermes" } };
@@ -20,6 +20,18 @@ export async function selectConnectionProfile(
     active.url === profile.url && active.installationId === profile.installationId && active.harness === profile.harness && active.access === profile.access;
   if (!sameCloud) await connect(profile);
   if (profile.mode === "remote-border") await openCloud();
+}
+
+/** SecretStorage keys derived for one profile: the cloud session, its pending revocation and the local session. */
+export function sessionKeys(profile: ConnectionProfile) {
+  const scope = [profile.context, profile.url, profile.installationId || ""];
+  if (profile.access === "named-local" && profile.cluster) scope.push(profile.cluster.pin.cluster_id, profile.cluster.pin.generation, profile.cluster.pin.anchor_key_id);
+  const digest = createHash("sha256").update(scope.join("|")).digest("hex");
+  return {
+    owner: "owner-session." + digest,
+    pendingRevoke: "pending-revoke." + digest,
+    local: "session." + createHash("sha256").update(`${profile.context}|${profile.url}|${profile.installationId || ""}`).digest("hex"),
+  };
 }
 
 export class Connection implements vscode.Disposable {
@@ -53,9 +65,7 @@ export class Connection implements vscode.Disposable {
     const generation = this.serial;
     if (profile.mode === "remote-border") {
       if (!profile.installationId || profile.harness !== "openclaw") throw Error("The expected cloud Border identity is required.");
-      const sessionScope = [profile.context, profile.url, profile.installationId];
-      if (profile.access === "named-local" && profile.cluster) sessionScope.push(profile.cluster.pin.cluster_id, profile.cluster.pin.generation, profile.cluster.pin.anchor_key_id);
-      const key = "owner-session." + createHash("sha256").update(sessionScope.join("|")).digest("hex");
+      const keys = sessionKeys(profile), key = keys.owner;
       const client = new OwnerClient(profile.url, profile.installationId, async cookie => {
         if (cookie) await this.secrets.store(key, cookie); else await this.secrets.delete(key);
       }, () => this.changed.fire(), profile.access, profile.cluster, async cluster => {
@@ -74,8 +84,10 @@ export class Connection implements vscode.Disposable {
           await hud.connect();
         }
         if (!client.openLab) {
+          await this.retryPendingRevoke(profile, keys.pendingRevoke);
           const cookie = await this.secrets.get(key);
-          if (cookie) { client.restoreCookie(cookie); try { await client.inspectSession(); } catch (error) { if (!(error instanceof OwnerError && error.status === 401)) throw error; } }
+          // Spec 209 CLI-01: stay connected when the session check fails transiently; the cookie is kept.
+          if (cookie) { client.restoreCookie(cookie); try { await client.inspectSession(); } catch (error) { if (!(error instanceof OwnerError && (error.status === 401 || transientOwnerError(error)))) throw error; } }
         }
         if (this.serial !== generation || !vscode.workspace.isTrusted) throw Error("Connection cancelled.");
         this.owner = client; this.client = hud; this.profile = profile;
@@ -84,13 +96,7 @@ export class Connection implements vscode.Disposable {
       } catch (error) { hud?.close(); client.close(); throw error; }
     }
     if (profile.mode !== undefined && profile.mode !== "local") throw Error("Unsupported connection mode.");
-    const key =
-      "session." +
-      createHash("sha256")
-        .update(
-          `${profile.context}|${profile.url}|${profile.installationId || ""}`,
-        )
-        .digest("hex");
+    const key = sessionKeys(profile).local;
     const client = new HudClient(
       profile.url,
       profile.installationId,
@@ -158,6 +164,37 @@ export class Connection implements vscode.Disposable {
   ): Promise<T> {
     const b = this.bound();
     return b.run(() => b.client.request<T>(method, route, body, timeout));
+  }
+  /** Spec 209 CLI-08: sign out locally; keep an unconfirmed server revocation to retry on connect. */
+  async signOut(): Promise<{ revoked: boolean; until?: number }> {
+    const owner = this.owner, profile = this.profile;
+    if (!owner || !profile) throw Error("Connect to a cloud Border first.");
+    const result = await owner.logout();
+    if (result.revoked) return { revoked: true };
+    if (result.pending.expires_ms > Date.now()) await this.secrets.store(sessionKeys(profile).pendingRevoke, JSON.stringify(result.pending));
+    return { revoked: false, until: result.pending.expires_ms };
+  }
+  private async retryPendingRevoke(profile: ConnectionProfile, key: string) {
+    const saved = await this.secrets.get(key);
+    if (saved === undefined) return;
+    const record = pendingRevoke(saved);
+    if (!record || record.expires_ms <= Date.now()) { await this.secrets.delete(key); return; }
+    // A dedicated client: its refusals must never touch the current saved session. Best effort only.
+    try {
+      const revoker = new OwnerClient(profile.url, profile.installationId!, async () => {}, () => {}, profile.access, profile.cluster);
+      if (await revoker.revokeSaved(record.cookie)) await this.secrets.delete(key);
+    } catch { /* retried on the next connect until it expires */ }
+  }
+  /** Spec 209 CLI-09: Remove connection revokes when connected and deletes every derived secret. */
+  async forgetProfile(profile: ConnectionProfile) {
+    if (this.profile?.id === profile.id) {
+      if (this.owner && !this.owner.openLab && (this.owner.sessionState || this.owner.sessionUnconfirmed)) {
+        try { await this.owner.logout(); } catch { /* local removal proceeds */ }
+      }
+      this.disconnect();
+    }
+    const keys = sessionKeys(profile);
+    for (const k of [keys.owner, keys.pendingRevoke, keys.local]) await this.secrets.delete(k);
   }
   disconnect() {
     this.serial++;

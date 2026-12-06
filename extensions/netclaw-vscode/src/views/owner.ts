@@ -1,7 +1,7 @@
 import { openResourceAccess } from "./resource-access";
 import { openNamedWorkspace } from "./named-workspace";
 import { manageBorderAccounts } from "./accounts";
-import { cloudAccessMode, identityAdministration } from "../client/owner";
+import { cloudAccessMode, identityAdministration, transientOwnerError } from "../client/owner";
 import { clusterStatus, clusterNodeRegion, clusterFailoverNotice } from "../client/cluster";
 import { operationEvidence, presentOperationDocument } from "../client/evidence";
 import * as vscode from "vscode";
@@ -131,12 +131,23 @@ export class OwnerWorkflow implements vscode.Disposable {
   }); }
   async manageAccounts() { return this.exclusive(async () => { const b = this.scope(); try { await b.run(() => manageBorderAccounts(b.client,b.current)); } finally { this.connection.changed.fire(); } }); }
   async signIn() { return this.exclusive(() => this.signInBound(this.scope())); }
-  async signOut() { return this.exclusive(async () => { const b = this.scope(); if (b.client.openLab) throw Error("This lab Border does not use sign-in."); await b.run(() => b.client.logout()); this.clear(); this.connection.changed.fire(); }); }
+  async signOut() { return this.exclusive(async () => {
+    const b = this.scope(); if (b.client.openLab) throw Error("This lab Border does not use sign-in.");
+    b.current();
+    try {
+      const result = await this.connection.signOut();
+      if (!result.revoked) void vscode.window.showWarningMessage(`Signed out in this editor. The Border did not confirm the server session ended; it remains valid until ${new Date(result.until!).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}. NetClaw retries the revocation the next time you connect.`);
+    } finally { this.clear(); this.connection.changed.fire(); }
+  }); }
   private async ensureReady(b: ReturnType<OwnerWorkflow["scope"]>) {
     if (b.client.openLab) {
       await b.run(() => b.client.inspectAccess());
       if (unauthenticated(b.client.runtime)) void vscode.window.showWarningMessage(UNAUTHENTICATED_WARNING);
       return true;
+    }
+    if (!b.client.sessionState && b.client.sessionUnconfirmed) {
+      // Spec 209 CLI-01: re-check a session the last transient failure left unconfirmed before asking to sign in.
+      try { await b.run(() => b.client.inspectSession()); return true; } catch (error) { if (transientOwnerError(error)) throw error; }
     }
     if (!b.client.sessionState && !await this.signInBound(b)) return false;
     await b.run(() => b.client.inspectSession()); return true;

@@ -348,7 +348,7 @@ test('invalid TLS is rejected by the native transport without reaching HTTP', as
 async function nativeModules() {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'netclaw-owner-native-'));
   const file = path.join(directory, 'native.mjs');
-  await build({ stdin: { contents: "export {Profiles,hostContext} from './src/state/profiles'; export {Connection,selectConnectionProfile} from './src/connection/connect'; export {Management} from './src/state/management'; export {assertCloudCommand,ownerDecisionDetail} from './src/views/owner';", resolveDir: process.cwd() }, outfile: file, bundle: true, platform: 'node', format: 'esm', target: 'node22', logLevel: 'silent', plugins: [{ name: 'vscode-fixture', setup(b) {
+  await build({ stdin: { contents: "export {Profiles,hostContext} from './src/state/profiles'; export {Connection,selectConnectionProfile,sessionKeys} from './src/connection/connect'; export {Management} from './src/state/management'; export {assertCloudCommand,ownerDecisionDetail} from './src/views/owner';", resolveDir: process.cwd() }, outfile: file, bundle: true, platform: 'node', format: 'esm', target: 'node22', logLevel: 'silent', plugins: [{ name: 'vscode-fixture', setup(b) {
     b.onResolve({ filter: /^vscode$/ }, () => ({ path: 'vscode', namespace: 'fixture' }));
     b.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ contents: "export const env={remoteName:undefined}; export const workspace={isTrusted:true}; export class EventEmitter {event=()=>({dispose(){}});fire(){}dispose(){}};", loader: 'js' }));
   } }] });
@@ -717,4 +717,65 @@ test('spec 209 BDR-29: resource access comes from the signed-in session; the run
   assert.deepEqual(await client.resourceSession().call({action:'capabilities'}),{schema:1,actions:[]});
   await client.connect();
   assert.ok(f.calls.filter(c=>c.route==='/api/runtime').every(c=>c.headers.Cookie===undefined));
+});
+
+// ---- Spec 209 T023: CLI-01, CLI-08, CLI-09, CLI-10 --------------------------------------
+const unavailable = json => json({ code: 'upstream_unavailable' }, 503);
+test('CLI-01: a transient session-check failure keeps the saved session; a 401 ends it', async t => {
+  const f = fixture(t); await f.client.login(ticket);
+  f.state.hook = (call, json) => call.route === '/api/hud/owner/session' && call.method === 'GET' ? unavailable(json) : undefined;
+  await assert.rejects(f.client.inspectSession(), e => e.status === 503);
+  assert.deepEqual(f.saved, [cookie]); assert.ok(f.client.sessionState);
+  f.state.hook = (call, json) => call.route === '/api/hud/owner/session' && call.method === 'GET' ? Promise.reject(new TypeError('socket hang up')) : undefined;
+  await assert.rejects(f.client.inspectSession(), e => e.status === 0);
+  assert.deepEqual(f.saved, [cookie]);
+  f.state.hook = undefined; f.state.authenticated = false;
+  await assert.rejects(f.client.inspectSession(), e => e.status === 401);
+  assert.equal(f.saved.at(-1), ''); assert.equal(f.client.sessionState, undefined); assert.equal(f.client.sessionUnconfirmed, false);
+});
+test('CLI-08: sign-out always clears locally and reports an unconfirmed server revocation without persisting CSRF', async t => {
+  const f = fixture(t); const session = await f.client.login(ticket);
+  f.state.hook = (call, json) => call.method === 'DELETE' ? unavailable(json) : undefined;
+  const result = await f.client.logout();
+  assert.equal(result.revoked, false); assert.deepEqual(result.pending, { cookie, expires_ms: session.expires_ms });
+  assert.ok(!JSON.stringify(result).includes(csrf)); assert.equal(f.saved.at(-1), ''); assert.equal(f.client.sessionState, undefined);
+  await f.client.login(ticket); f.state.hook = undefined; f.state.authenticated = false;
+  assert.deepEqual(await f.client.logout(), { revoked: true }, 'an expired server session counts as revoked');
+});
+test('CLI-08/CLI-09: the pending revocation is retried on connect, and Remove connection deletes every saved session', async t => {
+  const { Connection, Profiles, sessionKeys } = await nativeModules();
+  const f = fixture(t), secrets = new Map();
+  const connection = new Connection({ get: async k => secrets.get(k), store: async (k, v) => secrets.set(k, v), delete: async k => secrets.delete(k) });
+  t.after(() => connection.dispose());
+  const profile = await new Profiles(storage()).save({ label: 'Cloud', url: ORIGIN, mode: 'remote-border', installationId: ID, harness: 'openclaw' }), keys = sessionKeys(profile);
+  await connection.connect(profile); await connection.owner.login(ticket);
+  assert.equal(secrets.get(keys.owner), cookie);
+  f.state.hook = (call, json) => call.method === 'DELETE' ? unavailable(json) : undefined;
+  const out = await connection.signOut();
+  assert.equal(out.revoked, false); assert.ok(out.until > Date.now());
+  assert.equal(secrets.has(keys.owner), false); assert.equal(JSON.parse(secrets.get(keys.pendingRevoke)).cookie, cookie);
+  // Border unreachable at the next connect: the record stays; the connection still succeeds.
+  f.state.hook = (call, json) => call.route === '/api/hud/owner/session' ? unavailable(json) : undefined;
+  await connection.connect(profile); assert.ok(secrets.has(keys.pendingRevoke));
+  f.state.hook = undefined; const deletes = f.calls.length;
+  await connection.connect(profile);
+  assert.ok(f.calls.slice(deletes).some(c => c.method === 'DELETE' && c.route === '/api/hud/owner/session'));
+  assert.equal(secrets.has(keys.pendingRevoke), false);
+  // A saved session the Border could not confirm keeps the connection and the cookie.
+  await connection.owner.login(ticket);
+  f.state.hook = (call, json) => call.route === '/api/hud/owner/session' && call.method === 'GET' ? unavailable(json) : undefined;
+  await connection.connect(profile);
+  assert.equal(connection.ready, true); assert.equal(connection.owner.sessionUnconfirmed, true); assert.equal(secrets.get(keys.owner), cookie);
+  f.state.hook = undefined; secrets.set(keys.local, 'stale'); secrets.set(keys.pendingRevoke, JSON.stringify({ cookie, expires_ms: Date.now() + 1000 }));
+  const before = f.calls.length;
+  await connection.forgetProfile(profile);
+  assert.ok(f.calls.slice(before).some(c => c.method === 'DELETE'), 'Remove connection revokes the signed-in session');
+  for (const k of Object.values(keys)) assert.equal(secrets.has(k), false);
+  assert.equal(connection.ready, false);
+});
+test('CLI-10: the session label names the person, role and provider, and strips markup', async () => {
+  const { sessionLabel } = await load('src/client/owner.ts');
+  assert.equal(sessionLabel(undefined), undefined);
+  assert.equal(sessionLabel({ principal: { ...principal, roles: ['owner'] }, expires_ms: 1 }), 'Owner · Administrator');
+  assert.equal(sessionLabel({ principal: { ...principal, display_name: 'Ana $(alert)\u0007', roles: ['operator'] }, sso_provider: 'entra', expires_ms: 1 }), 'Ana $ (alert) · Operator · via entra');
 });
