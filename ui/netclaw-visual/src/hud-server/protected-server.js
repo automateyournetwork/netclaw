@@ -17,6 +17,7 @@ import { workspaceAuditProjector } from './workspace-audit.js';
 import { createTeamKnowledge } from './team-knowledge.js';
 import { localEncoder } from './team-embedding.js';
 import { createPrivateWorkspace } from './private-workspace.js';
+import { readRetention, purgeRetention } from './retention-config.js';
 import { readWorkspaceCohort } from './workspace-cohort.js';
 import { readWorkspaceRuntime } from './workspace-runtime.js';
 
@@ -81,6 +82,8 @@ export function readProtectedServerConfig(file) {
   }
   if ('memoryRetentionDays' in config && (!config.privateWorkspace || !Number.isInteger(config.memoryRetentionDays) ||
       config.memoryRetentionDays < 1 || config.memoryRetentionDays > 3650)) throw Error('invalid_memory_retention');
+  // Spec 209 T026: one retention policy shared with the Border; `memoryRetentionDays` is a deprecated alias.
+  const retention = readRetention(config.home, 'memoryRetentionDays' in config ? { alias: config.memoryRetentionDays } : {});
   let teamKnowledge;
   if ('teamKnowledge' in config) {
     const opt = config.teamKnowledge;
@@ -97,7 +100,7 @@ export function readProtectedServerConfig(file) {
           typeof file === 'string' && path.isAbsolute(file))) throw Error('invalid_private_workspace');
       const cohort = readWorkspaceCohort(opt.cohortFile,installation,cluster);
       const runtime = readWorkspaceRuntime(opt.runtimeFile,{...installation,authority:cohort.namespace,approvedLocations:cohort.approvedLocations});
-      return createPrivateWorkspace(cohort,runtime,{retentionDays:config.memoryRetentionDays,teamKnowledge});
+      return createPrivateWorkspace(cohort,runtime,{retentionDays:retention.captureDays.memory,teamKnowledge});
     };
     const opt=config.privateWorkspace;
     if (exact(opt,['cohorts'])) {
@@ -129,7 +132,7 @@ export function readProtectedServerConfig(file) {
   readProtectedDescriptor(installation); // Existing private binding is required, never initialized.
   if ('sso' in config && config.access?.mode === 'open-lab') throw Error('invalid_sso_profile');
   const sso = 'sso' in config ? readSsoConfig(config.sso,installation,cluster,config.origin) : undefined;
-  return { ...config, sso, ...(config.access?.mode === 'open-lab' ? { access: openLabAccess(cluster?.cluster_id || config.installationId), labReadOnlyExecution: config.access.protected_execution === 'read-only' } : {}), ...(cluster ? { cluster } : {}), authority: origin.host, installation, workspace, privateWorkspace, files: loadProtectedAssets({ ...config, workspace }) };
+  return { ...config, sso, ...(config.access?.mode === 'open-lab' ? { access: openLabAccess(cluster?.cluster_id || config.installationId), labReadOnlyExecution: config.access.protected_execution === 'read-only' } : {}), ...(cluster ? { cluster } : {}), authority: origin.host, installation, workspace, privateWorkspace, retention, files: loadProtectedAssets({ ...config, workspace }) };
 }
 
 export function createProtectedServer(config, { client = config.mode === 'ordinary-federation' ? createLocalEnrollmentClient(config.installation, config.daemonUrl, daemonFetcher(daemonKeySource({ home: config.home }))) : createProtectedClient(config.installation) } = {}) {
@@ -204,16 +207,11 @@ export function createProtectedServer(config, { client = config.mode === 'ordina
   app.use((_error, _req, res, _next) => { if (!res.headersSent) res.status(503).json({ code: 'protected_service_unavailable' }); else res.destroy(); });
   const server = http.createServer({ maxHeaderSize: 16 * 1024, headersTimeout: 10000, requestTimeout: 30000, keepAliveTimeout: 5000, connectionsCheckingInterval: 1000 }, app);
   if (config.privateWorkspace?.purgeMemories) {
-    let timer, active = false;
-    async function purge() {
-      if (active) return;
-      active = true;
-      try { await config.privateWorkspace.purgeMemories(); }
-      catch { /* Access also checks the expiry deadline on every read. */ }
-      finally { active = false; }
-    }
-    server.on('listening', () => { void purge(); timer = setInterval(purge, 60_000); timer.unref(); });
-    server.on('close', () => clearInterval(timer));
+    // Spec 209 T026: the single HUD purge timer. An invalid retention file purges nothing
+    // (readers still check each row's expiry deadline).
+    const purge = purgeRetention(() => config.privateWorkspace.purgeMemories(), { enabled: config.retention?.purge !== false });
+    server.on('listening', () => purge.start());
+    server.on('close', () => purge.stop());
   }
   if (config.privateWorkspace?.flushAudit) {
     const project = workspaceAuditProjector(config.installation);

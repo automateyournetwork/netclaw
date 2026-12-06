@@ -34,6 +34,7 @@ class ClusterBorderOperations:
         self.open_lab = self.manifest.value.get('identity_policy') != 'named-local-v1'
         self.owner = None
         self.identity_forwarder = None
+        self.retention, self.retention_task = None, None   # spec 209 T026
         self.bridge, self.mobile_enrollment = None, None
         self.lab_read_only = False   # spec 209 FR-005: set by ha/factory.py from the profile opt-in
         self.federation = None   # spec 198: PeerFederation, set by ha/factory.py only when a peer file is configured
@@ -394,8 +395,25 @@ class ClusterBorderOperations:
         if self.owner is not None:
             from .identity_delivery import forward_pending
             self.identity_forwarder = asyncio.create_task(forward_pending(self.owner, sink))
+            if self.retention_task is None:
+                from ..retention import group_sweep
+                self.retention = self.retention or group_sweep(self.state, self._retention_leader)
+                self.retention_task = asyncio.create_task(self.retention.run())
+
+    def _retention_leader(self):
+        # Spec 209 T026: only the elected leader sweeps (research-retention.md §0).
+        try:
+            leader, epoch = self.node.authority.current()
+            return (leader == self.node.authority.leader and leader['node_id'] == self.node.node_id
+                    and epoch == self.node.authority.epoch)
+        except Exception:  # noqa: BLE001 - an unreadable authority is simply not the leader
+            return False
 
     async def close(self):
+        if self.retention_task is not None:
+            self.retention_task.cancel()
+            await asyncio.gather(self.retention_task, return_exceptions=True)
+            self.retention_task = None
         if self.identity_forwarder is not None:
             self.identity_forwarder.cancel()
             await asyncio.gather(self.identity_forwarder, return_exceptions=True)

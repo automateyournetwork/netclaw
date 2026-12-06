@@ -111,6 +111,7 @@ class ProtectedOperations:
         self.failure_recovery_lock = asyncio.Lock()
         self.bridge = None
         self.identity_forwarder = None
+        self.retention, self.retention_task = None, None   # spec 209 T026
         from .protected_calculator import CombinedCoordinator
         self.combined = CombinedCoordinator(self)
 
@@ -734,8 +735,16 @@ class ProtectedOperations:
         if isinstance(self.owner, OwnerAuthority) and (self.owner.directory/'identity-notifications.json').is_file() and self.identity_forwarder is None:
             from .local_audit_delivery import forward_pending
             self.identity_forwarder = asyncio.create_task(forward_pending(self.owner))
+        if isinstance(self.owner, OwnerAuthority) and self.retention_task is None:
+            from .retention import standalone_sweep
+            self.retention = self.retention or standalone_sweep(self.owner)
+            self.retention_task = asyncio.create_task(self.retention.run())
 
     async def close(self):
+        if self.retention_task:
+            self.retention_task.cancel()
+            await asyncio.gather(self.retention_task, return_exceptions=True)
+            self.retention_task = None
         if self.identity_forwarder:
             self.identity_forwarder.cancel()
             await asyncio.gather(self.identity_forwarder,return_exceptions=True)
@@ -822,6 +831,14 @@ class OperatorBridge:
                 result = await asyncio.to_thread(account_request, self.service.owner, method, params)
             elif method in ('owner.features', 'owner.accounts', 'owner.manage', 'owner.workspace_placement'):
                 result = await asyncio.to_thread(account_request, self.service.owner, method, params)
+            elif method == 'owner.retention_status':
+                # Spec 209 T026: administrators only; the policy, last purge per store, watermark and alarms.
+                exact(params, 'cookie')
+                require(self.service.role == 'border' and self.service.owner is not None, 'method_refused', 404)
+                await asyncio.to_thread(self.service.owner.local.require_administrator, params['cookie'])
+                retention = getattr(self.service, 'retention', None)
+                require(retention is not None, 'retention_unavailable', 503)
+                result = await asyncio.to_thread(retention.report)
             elif method == 'owner.login':
                 if 'ticket' in params:
                     exact(params, 'ticket')

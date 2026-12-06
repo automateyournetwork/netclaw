@@ -652,6 +652,16 @@ class GroupIdentity(GroupDeviceBindingMethods, NamedReviewMethods):
             return {bucket: rows[bucket]}, {'revoked': True}, ('logout', account['principal']['subject'], '', '')
         return self._run([bucket], end, joins=lambda rows: self._session_join(rows, bucket, hashed), audit=True)
 
+    def require_administrator(self, cookie):
+        """Spec 209 T026: admin-only reads such as `owner.retention_status`."""
+        hashed = digest(cookie)
+        bucket = _bucket('sessions', hashed)
+        def admin(rows):
+            account, _ = self._active(rows, bucket, hashed)
+            check(account['principal']['roles'] == ['owner'], 'administrator_required', 403)
+            return {}, account['principal'], None
+        return self._run([HEAD, bucket, DIRECTORY], admin, joins=lambda rows: self._session_join(rows, bucket, hashed))
+
     def list_accounts(self, cookie):
         hashed = digest(cookie)
         bucket = _bucket('sessions', hashed)

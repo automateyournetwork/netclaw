@@ -181,7 +181,7 @@ For **detailed infrastructure notes on specific MCP servers/skills** (GitLab, Ch
 
 ## Protected Border personal memory
 
-R18 stores personal notes and their search data together in the owner’s approved workspace cohort. The protected HUD server setting `memoryRetentionDays` defaults to 30. Source chat, user exports and backups have separate retention. The [operator guide](specs/207-personal-memory/quickstart.md) covers expiry, recovery and the three clients.
+R18 stores personal notes and their search data together in the owner’s approved workspace cohort. Retention comes from the shared `netclaw-federation/retention.json` policy (90 days by default, `scripts/retention-config.py`). The older HUD setting `memoryRetentionDays` remains a deprecated alias: if it disagrees with the file, the shorter value applies and `retention_conflict` is raised. Source chat, user exports and backups have separate retention. The [operator guide](specs/207-personal-memory/quickstart.md) covers expiry, recovery and the three clients.
 
 R19 uses an explicitly designated team cohort, a local MiniLM encoder and an independently configured named authority. Review and search use current R17 grants. Installed NetBox and ISE profiles provide fresh evidence. [Team knowledge operator guide](specs/208-shared-knowledge/quickstart.md)
 

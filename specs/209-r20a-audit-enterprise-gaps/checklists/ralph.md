@@ -167,3 +167,15 @@ Pre-existing failures outside these suites (identical on the base commit, not ca
   5. The widget test that taps "Approve once" needed an injected confirmer. A cancelled confirmation sends nothing, which a new test covers.
 - **Verified:** Flutter analyze clean, 564 tests passed; Border unbind tests (standalone and HA) and the edge approval method test pass.
 - **Result:** pass after in-iteration corrections. Group closed in 1 iteration.
+
+## TG3-US4a: Shared retention config (T026, T027)
+
+### Iteration 1 (2026-12-06)
+
+- **Tried:** one policy file read by both the Border and the HUD, a bounded scheduler with per-store sweep registration, an admin-only status RPC, the HUD alias rules, and an installer writer that reuses the Border's validator.
+- **Found:**
+  1. A reviver-based duplicate-key check in the HUD could never fire, because `JSON.parse` merges duplicates before the reviver runs. Switched to the shared `strictJson`.
+  2. HA sessions are bound to the issuing node's installation, so the admin check has to run on that node. The fixture was corrected; the behaviour is as designed.
+  3. The HA policy read needs the directory key in the transaction, as `list_accounts` already does.
+- **Verified:** `test_retention_config_209.py` 29 passed; `retention-config.test.js` 18 passed; HUD 653 tests, 0 failures; ruff clean on new files, unchanged on touched files.
+- **Result:** pass. Group closed in 1 iteration.

@@ -199,8 +199,21 @@
 
 ## Phase 5: US4 — bounded growth, availability and retention (P2), TG3b and TG4
 
-- [ ] T026 [US4] Shared retention config: `F/retention.py` (`load`, `cutoffs`, `standalone_sweep`, `group_sweep`, the 15-minute scheduler, `owner.retention_status`), `H/retention-config.js`, the `memoryRetentionDays` alias, a single `purgeRetention` timer, and the installer writer — FR-017, A-15.
-- [ ] T027 [US4] `tests/n2n/test_retention_config_209.py` and `H/retention-config.test.js`.
+- [x] T026 [US4] Shared retention config: `F/retention.py` (`load`, `cutoffs`, `standalone_sweep`, `group_sweep`, the 15-minute scheduler, `owner.retention_status`), `H/retention-config.js`, the `memoryRetentionDays` alias, a single `purgeRetention` timer, and the installer writer — FR-017, A-15.
+
+  *As built:*
+  - **Border:** `retention.Sweeper` runs registered per-store sweeps in batches of 2,000 (at most 50 per store per pass), and a failing store never stops the others.
+    - An invalid file prunes nothing and records `retention_config_invalid` against every store. `export:none` skips only the audit sweep (`audit_export_disabled`).
+    - Standalone status goes in the owner database's `retention_state` table. `group_sweep` runs only on the elected leader; its etcd status and the per-store compaction arrive with T030.
+    - The scheduler starts in `ProtectedOperations.start()` and `ClusterBorderOperations.start()`. No store sweeps are registered yet: T028, T030, T034, T038 and T041 register them.
+  - **`owner.retention_status`:** exact `{cookie}`, administrators only, through the new `require_administrator` (standalone and HA).
+  - **HUD:** `readRetention(home, {alias})` uses the same rules as the Border.
+    - Without a file, the alias applies. When the alias and the file disagree, the shorter value applies and `retention_conflict` is raised.
+    - An invalid file disables the single `purgeRetention` timer (15 minutes, single-flight), and new captures use the alias, or 90 days.
+  - **Installer writer:** `scripts/retention-config.py write|show`, using the Border's validator. The installer skill gains a retention step, and TOOLS.md is updated.
+- [x] T027 [US4] `tests/n2n/test_retention_config_209.py` and `H/retention-config.test.js`.
+
+  *As built:* 29 Python tests (parsing, bounds, unsafe file and directory, writer and script, scheduler, standalone status, the admin-only RPC over the real bridge, the HA admin check) and 18 HUD tests (the same parsing cases, alias rules, timer).
 - [ ] T028 [US4] Standalone drain and sweep:
   - `local_audit_delivery.drain_all`, so every event is delivered (OPT-13);
   - the cursor is keyed by endpoint hash, and stale cursors are pruned;

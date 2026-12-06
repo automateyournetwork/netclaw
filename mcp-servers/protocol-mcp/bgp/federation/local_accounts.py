@@ -573,6 +573,14 @@ class LocalAccounts(DeviceBindingMethods, NamedReviewMethods):
         require(not mismatch, 'workspace_residency_refused', 403)
         return {'placement': placement}
 
+    def require_administrator(self, cookie):
+        """Spec 209 T026: admin-only reads such as `owner.retention_status`."""
+        with self.authority.locked() as db:
+            require(self.enabled(db), 'named_authority_required', 403)
+            principal = self.authority._active(db, digest(cookie))['principal']
+            require(principal['roles'] == ['owner'], 'administrator_required', 403)
+            return principal
+
     def list_accounts(self, cookie):
         with self.authority.locked() as db:
             require(self.enabled(db), 'named_authority_required', 403)
