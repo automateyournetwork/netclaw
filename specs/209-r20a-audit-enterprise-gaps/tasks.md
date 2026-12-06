@@ -342,7 +342,7 @@
 - [x] T040 [US4] `tests/n2n/test_team_knowledge_scale_209.py`, plus `H/team-knowledge.test.js` (10,000 entries in under 30 s, one embed call), `H/team-embedding.test.js` and `H/workspace-cohort.test.js` — A-12.
 
   *As built:* `test_team_knowledge_scale_209.py`, 7 tests × standalone and group (sharding, quotas, legacy migration, one evaluation per scope, `inspect_many`, delete and the purged feed, expiry by state). HUD: 5 new team-knowledge tests (10,000 entries in about 0.35 s with one embed call), `team-embedding.test.js` (4) and one new cohort test (socket reuse, leader cache, wrong pin refused).
-- [ ] T041 [US4] HUD purges:
+- [x] T041 [US4] HUD purges:
   - `purgeRetention` for conversation trees and workspace audit (with a cursor table and indexes);
   - "expired" returned to readers mid-purge;
   - D-5 memory reconciliation;
@@ -350,10 +350,33 @@
   - default 90 days.
   
   Update the 30-day assertions in `private-workspace.test.js:355` and `labs/ha/personal_memory/*`. Closes A-15, FR-022, HUD-03, BDR-13.
-- [ ] T042 [US4] `H/retention.test.js` — A-15.
-- [ ] T043 [US4] Secret screen: `F/identity_policy.screen_free_text` and `recovery_reason`, used on the standalone and HA recovery paths and for display names. `H/secret-screen.js` applies it to memory and knowledge text. Add the read-only `audit-secrets` report — closes A-13, FR-021.
-- [ ] T044 [US4] `tests/n2n/test_recovery_screening_209.py` — A-13.
-- [ ] T045 [US4] IdP lookups in `H/sso-providers.js`: a per-login deadline, a single membership resolution, concurrency limit of 4, and throttling reported as `sso_upstream_throttled` — FR-032, OPT-11.
+- [x] T042 [US4] `H/retention.test.js` — A-15.
+
+  *As built (T041/T042, parallel fork, reviewed):*
+  - **`private-workspace.js`:** a 90-day default and `conversationDays`. New indexes, and a per-destination audit cursor table that replaces the anti-join (seeded from the legacy delivery table).
+  - **`purgeRetention`:** conversation trees whose newest item is past the cutoff and that have nothing `admitted` or `running` go with their command, revision, knowledge-use, redaction and import rows, in batches of 500 with one `retention_purge` row each. Workspace audit rows go only when delivered (cursor), past the cutoff, at or below the Border's verified watermark (`readExportWatermark`), and never the highest rowid.
+  - **Expired trees:** `read` of an item in an expired tree is 410 `workspace_expired`.
+  - **`personal-memory.js` (D-5):** only a shorter retention reaches existing rows, with a `memory_retention_changed` row; one batched DELETE.
+  - **D-6:** `memory_erase` adds `nc_workspace_redaction` and a `memory_source_redacted` row in the same transaction. `history()` excludes redacted messages and the results that reply to them, and the user's own read shows `erasedFromMemory`.
+  - **Tests:** the lab 30-day assertions are now 90 (labs not run). `retention.test.js` has 8 tests.
+  - **Assumption:** `list` may still show an expired tree until the next purge, but `read` refuses it.
+- [x] T043 [US4] Secret screen: `F/identity_policy.screen_free_text` and `recovery_reason`, used on the standalone and HA recovery paths and for display names. `H/secret-screen.js` applies it to memory and knowledge text. Add the read-only `audit-secrets` report — closes A-13, FR-021.
+- [x] T044 [US4] `tests/n2n/test_recovery_screening_209.py` — A-13.
+
+  *As built (T043/T044):*
+  - **`F/identity_policy.py`:** `screen`, `screen_free_text`, `recovery_reason` (the old format plus the screen, with the factor treated as known), and `display_name`.
+  - **Recovery:** standalone and HA now refuse the same inputs, and refusals are recorded as `invalid_input` / `invalid_request` without echoing the text. Administrator-entered display names (bootstrap, add, change) are screened; IdP-supplied names are not.
+  - **`audit-secrets`:** `audit_secrets(accounts, cookie)` is exposed as the administrator bridge method `owner.audit_secrets`. It reports sequence, event and rule (never the text), and points to `rotate-custodian` for recovery rows. Audit rows are never rewritten.
+  - **HUD (fork):** `secret-screen.js` uses the same rules. Memory corrections and team-knowledge text are refused with 400 `secret_in_text`; automatic memory capture silently skips screened text.
+  - **Fixture:** both languages assert `tests/fixtures/secret-screen-209.json`. The T002 cases are kept, and extra cases are appended in the same schema.
+- [x] T045 [US4] IdP lookups in `H/sso-providers.js`: a per-login deadline, a single membership resolution, concurrency limit of 4, and throttling reported as `sso_upstream_throttled` — FR-032, OPT-11.
+
+  *As built:*
+  - **Deadline:** one 20 s `AbortSignal` per login, combined with each call's 8 s limit.
+  - **One resolution:** bearer lookups are memoized per login (method, URL and body), so admission and entitlements share every directory call.
+  - **Concurrency:** Google group checks run at most 4 at a time. Admission stops at the first match; entitlements wait for complete evidence.
+  - **Throttling:** `readJson` classifies 429, a 503 with `Retry-After`, and a GitHub 403 with `x-ratelimit-remaining: 0` as `UpstreamThrottled`. A `Retry-After` under 2 s that fits the deadline is retried once. The route answers 503 `sso_upstream_throttled` with `Retry-After` (default 30 s, capped at 3600) and records no refusal.
+  - **Tests:** 4 new provider tests and 1 new route test.
 - [ ] T046 [US4] Growth harness: `tests/n2n/growth_209.py`, `test_growth_standalone_209.py`, `test_growth_ha_209.py`, `H/retention-growth.test.js` — SC-005.
 
 ## Phase 6: US5 — credentials stay at the member (P2), plus the MEDIUM fixes (TG5)

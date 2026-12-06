@@ -839,6 +839,12 @@ class OperatorBridge:
                 retention = getattr(self.service, 'retention', None)
                 require(retention is not None, 'retention_unavailable', 503)
                 result = await asyncio.to_thread(retention.report)
+            elif method == 'owner.audit_secrets':
+                # Spec 209 T043: read-only; administrators only (enforced by `events`).
+                exact(params, 'cookie')
+                require(self.service.role == 'border' and self.service.owner is not None, 'method_refused', 404)
+                from .identity_policy import audit_secrets
+                result = await asyncio.to_thread(audit_secrets, self.service.owner.local, params['cookie'])
             elif method == 'owner.login':
                 if 'ticket' in params:
                     exact(params, 'ticket')

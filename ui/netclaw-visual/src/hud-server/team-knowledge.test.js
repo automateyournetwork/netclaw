@@ -173,7 +173,7 @@ test('at six weeks the approved projection survives the purge of its private 30-
       verifySubject: async () => ({ operation: 'message', route: 'a'.repeat(64) }),
       dispatch: async () => ({ state: 'completed', content: 'Acknowledged.' }),
     },
-    { now: () => clock },
+    { now: () => clock, retentionDays: 30 },   // spec 209: the default is now 90; this test keeps a 30-day source
   );
   const create = (kind, parent, content) =>
     privateWorkspace.request(

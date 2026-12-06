@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { confirmationMethod, ProtectedError } from './protected-client.js';
+import { screenFreeText } from './secret-screen.js';
 
 const collection = 'knowledge:team';
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
@@ -86,6 +87,9 @@ function normalized(e) {
     (e.supersedes !== null && !isId(e.supersedes))
   )
     fail('invalid_argument', 400);
+  // Spec 209 T043: shared team text never carries a credential. The text is not echoed.
+  if ([e.title, e.summary, e.recommendation, ...e.technologies].some((t) => screenFreeText(t) !== null))
+    fail('secret_in_text', 400);
   return Object.fromEntries(fields.map((key) => [key, e[key]]));
 }
 const statement = `CREATE TABLE IF NOT EXISTS nc_team_knowledge (

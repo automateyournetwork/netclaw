@@ -188,3 +188,17 @@ test('spec 209 FR-007: a verified person refused by policy is sent to the Border
     [{issuer:provider.issuer,client_id:provider.client_id,subject:'verified-subject'}]);
   assert.equal(calls.filter(m=>m==='owner.sso_login').length,0);
 });
+
+test('spec 209 T045: a throttled identity provider gives 503 with Retry-After and no audit refusal',async t=>{
+  const {send,post,sso,seen}=await fixture(t);
+  const provider=sso.providers.get('company');
+  sso.providers.set('company',{...provider,async exchange() {throw Object.assign(Error('sso_upstream_throttled'),{retryAfter:12});}});
+  const start=await post('start',{provider:'company'});
+  const launch=await send(start.value.authorizationUrl,{headers:{Cookie:start.cookie}});
+  const auth=await send(launch.location,{headers:{'Sec-Fetch-Site':'cross-site'}});
+  const callback=canonical+'/auth/sso/callback/company?code=example-code&state='+new URL(auth.location).searchParams.get('state');
+  const throttled=await send(callback,{headers:{Cookie:auth.cookie,'Sec-Fetch-Site':'cross-site'}});
+  assert.equal(throttled.status,503);
+  assert.equal(throttled.headers['retry-after'],'12');
+  assert.equal(seen.filter(c=>c.method==='owner.sso_denied').length,0);
+});

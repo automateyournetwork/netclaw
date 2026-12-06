@@ -352,7 +352,7 @@ test('corrections are revision checked, and erasure cannot be reversed by an old
   await request('alice', msg);
   const [entry] = (await request('alice', {action:'memory_export'})).memories;
   assert.equal(entry.conversation, id);
-  assert.equal(entry.expires - entry.created, 30 * 86400000);
+  assert.equal(entry.expires - entry.created, 90 * 86400000);   // spec 209: 90-day default
   const edit = {action: 'memory_correct', id: entry.id, revision: entry.revision, content: 'The Atlas uplink uses the violet optic.'};
   const edits = await Promise.allSettled([request('alice', edit), request('alice', edit)]);
   assert.deepEqual(edits.map(value => value.status).sort(), ['fulfilled','rejected']);

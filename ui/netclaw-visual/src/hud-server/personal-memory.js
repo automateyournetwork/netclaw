@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { ProtectedError } from './protected-client.js';
+import { screenFreeText } from './secret-screen.js';
 
 const day = 86_400_000;
 const maxBytes = 2048;
@@ -53,7 +54,8 @@ function vector(text) {
 
 // Capture declarative, user-authored observations. Never mine old transcripts or worker output.
 function capturedText(text) {
-  if (typeof text !== 'string' || /\b(?:do not|don['’]t|never) (?:remember|save|store)\b/i.test(text) || /(?:```|-----BEGIN |\b(?:password|passphrase|access[_ -]?token|api[_ -]?key|client[_ -]?secret)\s*[:=]|\bBearer\s+\S+)/i.test(text)) return '';
+  // Spec 209 T043: automatic capture silently skips text the shared secret screen refuses.
+  if (typeof text !== 'string' || screenFreeText(text) !== null || /\b(?:do not|don['’]t|never) (?:remember|save|store)\b/i.test(text) || /(?:```|-----BEGIN |\b(?:password|passphrase|access[_ -]?token|api[_ -]?key|client[_ -]?secret)\s*[:=]|\bBearer\s+\S+)/i.test(text)) return '';
   const parts = text.split(/\n+|(?<=[.!?])\s+/u);
   const saved = [];
   for (const raw of parts) {
@@ -129,6 +131,8 @@ export function createPersonalMemory(store, now, retentionDays) {
       const memories = await records(subject, body.query, null, 32);
       return action === 'memory_export' ? {schemaVersion: 1, memories} : {memories};
     }
+    // Spec 209 T043: a user-supplied correction is refused outright; the text is never echoed.
+    if (action === 'memory_correct' && screenFreeText(body.content) !== null) throw new ProtectedError('secret_in_text', 400);
     const name = ownerCollection(ns, subject);
     if (!await exists(name)) throw new ProtectedError('workspace_not_found', 404);
     await authorize();
@@ -138,9 +142,19 @@ export function createPersonalMemory(store, now, retentionDays) {
     const write = action === 'memory_erase' ? [`DELETE FROM ${name} WHERE ${match}`, ...args] :
       [`UPDATE ${name} SET content=?,vector=?,revision=? WHERE ${match}`,
         body.content, JSON.stringify(vector(body.content)), randomUUID(), ...args];
-    const [result] = await store.execute([write,
+    const statements = [write,
       [`INSERT INTO nc_workspace_audit(event,ns,subject,action,resource,outcome,at)
-        SELECT ?,?,?,?,?,?,? WHERE changes()=1`, randomUUID(), ns, subject, action, body.id, 'committed', at]]);
+        SELECT ?,?,?,?,?,?,? WHERE changes()=1`, randomUUID(), ns, subject, action, body.id, 'committed', at]];
+    if (action === 'memory_erase') {
+      // Spec 209 D-6 / FR-022: the source message, and the replies to it, leave model history in
+      // the same transaction. Each statement runs only when the previous one changed a row.
+      statements.push(
+        [`INSERT OR IGNORE INTO nc_workspace_redaction(ns,subject,item,at) SELECT ?,?,?,? WHERE changes()=1`,
+          ns, subject, body.id, at],
+        [`INSERT INTO nc_workspace_audit(event,ns,subject,action,resource,outcome,at)
+          SELECT ?,?,?,'memory_source_redacted',?,'redacted',? WHERE changes()=1`, randomUUID(), ns, subject, body.id, at]);
+    }
+    const [result] = await store.execute(statements);
     if (result.rows_affected !== 1) {
       const active = await store.query(`SELECT id FROM ${name} WHERE id=? AND expires>?`, [body.id, now()]);
       if (!active.length) throw new ProtectedError('workspace_not_found', 404);
@@ -149,8 +163,15 @@ export function createPersonalMemory(store, now, retentionDays) {
     return {id: body.id};
   }
 
+  /**
+   * Spec 209 D-5: existing memories keep the expiry they were captured with, except that a
+   * shorter configured retention is applied to them (the privacy direction). A longer one
+   * only affects new captures. Expired rows then go in one batched DELETE per collection,
+   * with no per-collection read first: at most 4 statements x 32 collections = 128 per execute.
+   */
   async function purge() {
     let cursor = '';
+    const limit = retentionDays * day;
     for (;;) {
       const batch = await store.query('SELECT name FROM nc_memory_collection WHERE ns=? AND name>? ORDER BY name LIMIT 32', [ns, cursor]);
       if (!batch.length) return;
@@ -158,13 +179,15 @@ export function createPersonalMemory(store, now, retentionDays) {
       const statements = [];
       for (const {name} of batch) {
         if (!collectionPattern.test(name)) throw new Error('invalid_memory_collection');
-        const expired = await store.query(`SELECT id FROM ${name} WHERE expires<=? LIMIT 1`, [at]);
-        if (!expired.length) continue;
-        statements.push([`DELETE FROM ${name} WHERE expires<=?`, at],
+        statements.push(
+          [`UPDATE ${name} SET expires=created+? WHERE expires>created+?`, limit, limit],
+          [`INSERT INTO nc_workspace_audit(event,ns,subject,action,resource,outcome,at)
+            SELECT ?,?,'system-retention','memory_retention_changed',NULL,'shortened',? WHERE changes()>0`, randomUUID(), ns, at],
+          [`DELETE FROM ${name} WHERE expires<=?`, at],
           [`INSERT INTO nc_workspace_audit(event,ns,subject,action,resource,outcome,at)
             SELECT ?,?,'system-retention','memory_expire',NULL,'purged',? WHERE changes()>0`, randomUUID(), ns, at]);
       }
-      if (statements.length) await store.execute(statements);
+      await store.execute(statements);
       cursor = batch.at(-1).name;
       if (batch.length < 32) return;
     }

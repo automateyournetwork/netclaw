@@ -260,3 +260,15 @@ Pre-existing failures outside these suites (identical on the base commit, not ca
   4. Not done: scope storage dedup. Recorded in tasks.md with the capacity reasoning.
 - **Verified:** `test_team_knowledge_scale_209.py` 14 passed; `test_team_knowledge_208.py` unchanged and passing; full federation suite 3559 passed / 14 skipped; HUD 663 tests, 662 pass, 1 existing skip, 0 failures (I re-ran the fork's suite myself).
 - **Result:** pass. Group closed in 1 iteration.
+
+## TG3-US4h: HUD purges, secret screen and IdP lookups (T041-T045)
+
+### Iteration 1 (2026-12-06)
+
+- **Tried:** a fork did the HUD purges, D-5, D-6 and the JS secret screen. Here: the Border secret screen (both recovery paths, display names, the `audit-secrets` report) and the IdP lookup limits.
+- **Found:**
+  1. I created `tests/fixtures/secret-screen-209.json` without checking for it, and overwrote the T002 fixture, which had a different schema. I restored its cases and schema, appended the new cases in the same format, and pointed both language tests at it. Both agree on every case, including the empty and Unicode accepts.
+  2. My first throttling test sent every canned reply through the retry path (a 1 s `Retry-After` is retried by design). It now calls the HTTPS reader directly.
+  3. The fork kept automatic memory capture permissive: screened text is skipped rather than refused, so a chat message is never blocked. Corrections and team-knowledge text are refused.
+- **Verified:** `test_recovery_screening_209.py` 41 passed; full federation suite 3587 passed / 14 skipped; HUD 677 tests, 676 pass, 1 existing skip, 0 failures.
+- **Result:** pass after in-iteration corrections. Group closed in 1 iteration.

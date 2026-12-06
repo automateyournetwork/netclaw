@@ -101,6 +101,25 @@ export function readRetention(home, { alias } = {}) {
   return { policy, captureDays: { memory: policy.days.memory }, purge: true, alarms };
 }
 
+/**
+ * Spec 209 T041: the Border's verified GAIT export watermark
+ * (`netclaw-federation/audit-export-state.json`). Null when absent or not verified: then no
+ * workspace audit row is pruned.
+ */
+export function readExportWatermark(home) {
+  let raw;
+  try { raw = readPrivate(path.join(home, 'netclaw-federation', 'audit-export-state.json')); }
+  catch { return null; }
+  if (raw === null) return null;
+  let value;
+  try { value = strictJson(raw); } catch { return null; }
+  const keys = value && typeof value === 'object' && !Array.isArray(value) ? Object.keys(value) : [];
+  if (!keys.every(k => ['schemaVersion', 'exported_through_ms', 'segment', 'verified'].includes(k)) ||
+      value.schemaVersion !== 1 || value.verified !== true || !Number.isSafeInteger(value.exported_through_ms) ||
+      value.exported_through_ms < 0) return null;
+  return value.exported_through_ms;
+}
+
 /** Rows older than the cutoff are expired. Audit has no cutoff when export is off. */
 export function retentionCutoffs(policy, now = Date.now()) {
   return Object.fromEntries(STORES.map(s => [s, s === 'audit' && policy.export === 'none' ? null : now - policy.days[s] * 86_400_000]));

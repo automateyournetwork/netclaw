@@ -115,6 +115,9 @@ def _new_password(password):
 
 
 def _new_account(display, password, admin, *, external=False):
+    if not external:
+        from ..identity_policy import display_name   # spec 209 T043
+        display_name(display)
     check(type(admin) is bool)
     principal = {'issuer': 'local', 'subject': str(uuid.uuid4()), 'display_name': display,
                  'roles': ['owner' if admin else 'operator']}
@@ -928,8 +931,8 @@ class GroupIdentity(GroupDeviceBindingMethods, NamedReviewMethods):
     def open_recovery(self, name, factor, reason):
         try:
             key = _custodian(name)
-            check(isinstance(reason, str) and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9 ._/#-]{2,119}', reason)
-                  and not (isinstance(factor, str) and factor and factor in reason), 'recovery_reason_required')
+            from ..identity_policy import recovery_reason   # spec 209 T043: same screen as standalone
+            recovery_reason(reason, factor)
         except ProtectedError as exc:
             return self._invalid_recovery('recovery_refused', exc)
         supplied = digest(factor) if isinstance(factor, str) and re.fullmatch('[A-Za-z0-9_-]{43}', factor) else None

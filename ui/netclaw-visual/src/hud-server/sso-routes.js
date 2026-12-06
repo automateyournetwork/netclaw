@@ -261,7 +261,10 @@ export function mountSso(app,{sso,origin,installation,cluster,client,namedAvaila
   });
   router.use((error,req,res,_next)=>{
     const status=error instanceof ProtectedError ? error.status : error.message==='sso_grant_spent' ? 403 : 503;
-    const code=error instanceof ProtectedError ? error.code : status===403 ? 'sso_refused' : 'sso_unavailable';
+    const throttled=error?.message==='sso_upstream_throttled';
+    const code=error instanceof ProtectedError ? error.code : throttled ? 'sso_upstream_throttled' : status===403 ? 'sso_refused' : 'sso_unavailable';
+    // Spec 209 T045: a throttled identity provider gets a 503 with Retry-After (default 30 s).
+    if (throttled) res.set('Retry-After', String(Number.isSafeInteger(error.retryAfter) && error.retryAfter > 0 ? Math.min(error.retryAfter, 3600) : 30));
     if (req.path.startsWith(WEB+'backchannel/')) {
       if (status===400) return res.status(400).json({error:'invalid_request'});
     } else if (req.path.startsWith(WEB)) {

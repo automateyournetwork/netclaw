@@ -17,7 +17,7 @@ import { workspaceAuditProjector } from './workspace-audit.js';
 import { createTeamKnowledge } from './team-knowledge.js';
 import { localEncoder } from './team-embedding.js';
 import { createPrivateWorkspace } from './private-workspace.js';
-import { readRetention, purgeRetention } from './retention-config.js';
+import { readRetention, purgeRetention, readExportWatermark, retentionCutoffs } from './retention-config.js';
 import { readWorkspaceCohort } from './workspace-cohort.js';
 import { readWorkspaceRuntime } from './workspace-runtime.js';
 
@@ -100,7 +100,7 @@ export function readProtectedServerConfig(file) {
           typeof file === 'string' && path.isAbsolute(file))) throw Error('invalid_private_workspace');
       const cohort = readWorkspaceCohort(opt.cohortFile,installation,cluster);
       const runtime = readWorkspaceRuntime(opt.runtimeFile,{...installation,authority:cohort.namespace,approvedLocations:cohort.approvedLocations});
-      return createPrivateWorkspace(cohort,runtime,{retentionDays:retention.captureDays.memory,teamKnowledge});
+      return createPrivateWorkspace(cohort,runtime,{retentionDays:retention.captureDays.memory,conversationDays:retention.policy?.days.conversations ?? null,teamKnowledge});
     };
     const opt=config.privateWorkspace;
     if (exact(opt,['cohorts'])) {
@@ -123,6 +123,7 @@ export function readProtectedServerConfig(file) {
       };
       privateWorkspace={select:selected, ready:()=>Promise.any(services.map(s=>s.ready())),
         purgeMemories:()=>Promise.allSettled(services.map(s=>s.purgeMemories())),
+        purgeRetention:(...args)=>Promise.allSettled(services.map(s=>s.purgeRetention(...args))),
         flushAudit:(...args)=>Promise.allSettled(services.map(s=>s.flushAudit(...args)))};
     } else {
       const service=load(opt);
@@ -209,7 +210,17 @@ export function createProtectedServer(config, { client = config.mode === 'ordina
   if (config.privateWorkspace?.purgeMemories) {
     // Spec 209 T026: the single HUD purge timer. An invalid retention file purges nothing
     // (readers still check each row's expiry deadline).
-    const purge = purgeRetention(() => config.privateWorkspace.purgeMemories(), { enabled: config.retention?.purge !== false });
+    // Spec 209 T041: memories, then conversation trees and workspace audit, on the same timer.
+    const run = async () => {
+      await config.privateWorkspace.purgeMemories();
+      const policy = config.retention?.policy;
+      if (policy && config.privateWorkspace.purgeRetention) {
+        const cutoffs = retentionCutoffs(policy);
+        await config.privateWorkspace.purgeRetention({ conversationCutoff: cutoffs.conversations, auditCutoff: cutoffs.audit,
+          watermarkMs: readExportWatermark(config.home), destination: config.installation.installationId });
+      }
+    };
+    const purge = purgeRetention(run, { enabled: config.retention?.purge !== false });
     server.on('listening', () => purge.start());
     server.on('close', () => purge.stop());
   }

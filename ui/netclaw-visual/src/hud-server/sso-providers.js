@@ -16,6 +16,33 @@ const SIGNING_ALGORITHMS = ['RS256', 'ES256', 'PS256'];
 class UpstreamUnavailable extends Error {
   constructor() { super('sso_upstream_unavailable'); }
 }
+// Spec 209 T045 (FR-032, OPT-11): the provider asked us to slow down. `retryAfter` is in seconds.
+export class UpstreamThrottled extends Error {
+  constructor(retryAfter) { super('sso_upstream_throttled'); this.retryAfter = retryAfter; }
+}
+export const LOGIN_DEADLINE_MS = 20_000;
+export const LOOKUP_CONCURRENCY = 4;
+const RETRY_WITHIN_S = 2;
+function retryAfterSeconds(value) {
+  if (typeof value !== 'string' || !value) return null;
+  if (/^\d{1,6}$/.test(value)) return Number(value);
+  const at = Date.parse(value);
+  return Number.isFinite(at) ? Math.max(0, Math.ceil((at - Date.now()) / 1000)) : null;
+}
+// Run `work` over `items` with at most `limit` in flight; `stop(result)` ends early (admission).
+async function bounded(items, limit, work, stop = () => false) {
+  const results = new Array(items.length);
+  let next = 0, done = false;
+  async function lane() {
+    while (!done && next < items.length) {
+      const index = next++;
+      results[index] = await work(items[index]);
+      if (stop(results[index])) done = true;
+    }
+  }
+  await Promise.all(Array.from({length: Math.min(limit, items.length)}, lane));
+  return results;
+}
 const deny = () => { throw Error('sso_provider_denied'); };
 // Spec 209 FR-007: an explicit "this person is not allowed" decision, made only after the
 // token or profile has been verified. The exchange attaches the verified subject.
@@ -78,14 +105,21 @@ function privateText(file, limit = 32_768) {
   return boundedFile(file, limit, true).toString('utf8').trimEnd();
 }
 
-function readJson(url, { method = 'GET', headers = {}, body, ca } = {}) {
+function readJson(url, { method = 'GET', headers = {}, body, ca, signal } = {}) {
   return new Promise((resolve, reject) => {
+    const limit = AbortSignal.timeout(8000);
     const req = https.request(url, {
       method, headers: { Accept: 'application/json', 'User-Agent': 'NetClaw-Border-SSO', ...headers },
-      minVersion: 'TLSv1.2', rejectUnauthorized: true, ca, signal: AbortSignal.timeout(8000),
+      minVersion: 'TLSv1.2', rejectUnauthorized: true, ca, signal: signal ? AbortSignal.any([limit, signal]) : limit,
     }, res => {
       if (res.statusCode !== 200) {
         res.destroy();
+        const retry = retryAfterSeconds(res.headers['retry-after']);
+        if (res.statusCode === 429 || res.statusCode === 503 && retry !== null
+            || res.statusCode === 403 && res.headers['x-ratelimit-remaining'] === '0') {
+          reject(new UpstreamThrottled(retry));
+          return;
+        }
         const transient = res.statusCode >= 500 || res.statusCode === 408 || res.statusCode === 429;
         reject(transient ? new UpstreamUnavailable() : Error('sso_invalid_response'));
         return;
@@ -175,6 +209,12 @@ async function githubIdentity(issuer, allow, bearer) {
   return { sub: subject, name: profile.name || profile.login };
 }
 
+function googleMembership(group, email) {
+  const url = new URL('https://cloudidentity.googleapis.com/v1/' + group + '/memberships:checkTransitiveMembership');
+  url.searchParams.set('query', "member_key_id == '" + email + "'");
+  return url.href;
+}
+
 async function admitGroups(kind, allow, claims, groupPath, bearer) {
   if (allow.domains && !allow.domains.includes(claims.hd)) policyDeny();
   if (allow.roles && !anyMatch(allow.roles, claims.roles)) policyDeny();
@@ -183,11 +223,9 @@ async function admitGroups(kind, allow, claims, groupPath, bearer) {
     // The signed Workspace email is only the member key for Google's directory lookup.
     if (!textValue(claims.hd, 253) || claims.email_verified !== true
         || !textValue(claims.email, 254) || !/^[A-Za-z\d._%+-]+@[A-Za-z\d.-]+$/.test(claims.email)) deny();
-    for (const group of allow.groups) {
-      const url = new URL('https://cloudidentity.googleapis.com/v1/' + group + '/memberships:checkTransitiveMembership');
-      url.searchParams.set('query', "member_key_id == '" + claims.email + "'");
-      if ((await bearer(url.href)).hasMembership === true) return;
-    }
+    const found = await bounded(allow.groups, LOOKUP_CONCURRENCY,
+      async group => (await bearer(googleMembership(group, claims.email))).hasMembership === true, hit => hit);
+    if (found.some(Boolean)) return;
     policyDeny();
   }
   if (kind === 'entra' && (claims.hasgroups === true || Object.hasOwn(claims._claim_names ?? {}, 'groups'))) {
@@ -217,13 +255,12 @@ async function resourceMembership(kind, mapping, claims, groupPath, bearer, issu
   if (mapping.groups && kind === 'google') {
     if (!textValue(claims.hd, 253) || claims.email_verified !== true ||
         !/^[A-Za-z\d._%+-]+@[A-Za-z\d.-]+$/.test(claims.email || '')) deny();
-    for (const id of mapping.groups) {
-      const url = new URL('https://cloudidentity.googleapis.com/v1/' + id + '/memberships:checkTransitiveMembership');
-      url.searchParams.set('query', "member_key_id == '" + claims.email + "'");
-      const reply = await bearer(url.href);
-      if (typeof reply?.hasMembership !== 'boolean') deny();
-      record('group', id, reply.hasMembership);
-    }
+    // Entitlements need complete evidence: every configured group, at most 4 lookups in flight.
+    const replies = await bounded(mapping.groups, LOOKUP_CONCURRENCY, id => bearer(googleMembership(id, claims.email)));
+    mapping.groups.forEach((id, index) => {
+      if (typeof replies[index]?.hasMembership !== 'boolean') deny();
+      record('group', id, replies[index].hasMembership);
+    });
   } else if (mapping.groups && kind === 'entra' && (claims.hasgroups === true || Object.hasOwn(claims._claim_names ?? {}, 'groups'))) {
     for (let i = 0; i < mapping.groups.length; i += 20) {
       const ids = mapping.groups.slice(i, i + 20);
@@ -434,20 +471,39 @@ export function createSsoProvider(config, { redirectUri, request = readJson }) {
 
   async function exchange({ code, nonce, verifier }) {
     if (!textValue(code, 8192) || !binding(nonce) || !binding(verifier)) deny();
+    // Spec 209 T045: one deadline for the whole login, on top of each call's own 8 s limit.
+    const deadlineAt = Date.now() + LOGIN_DEADLINE_MS;
+    const signal = AbortSignal.timeout(LOGIN_DEADLINE_MS);
+    const lookups = new Map();   // one resolution per URL and body, shared by admission and entitlements
+    async function call(url, opts = {}) {
+      if (Date.now() >= deadlineAt) throw new UpstreamUnavailable();
+      try { return await get(url, { ...opts, signal }); }
+      catch (error) {
+        if (!(error instanceof UpstreamThrottled)) throw error;
+        const wait = error.retryAfter;
+        if (wait === null || wait >= RETRY_WITHIN_S || Date.now() + wait * 1000 >= deadlineAt) throw error;
+        await new Promise(resolve => setTimeout(resolve, wait * 1000));
+        return get(url, { ...opts, signal });   // retried once
+      }
+    }
     const { token, basic } = await endpoints();
     const form = new URLSearchParams({grant_type: 'authorization_code', code, client_id: clientId, redirect_uri: redirectUri});
     if (kind !== 'apple') form.set('code_verifier', verifier);
     const authorization = await authenticate(form, token, basic);
     const headers = { 'Content-Type': 'application/x-www-form-urlencoded' };
     if (authorization) headers.Authorization = authorization;
-    const tokens = await get(token, { method: 'POST', headers,
-      body: form.toString() });
+    const tokens = await call(token, { method: 'POST', headers, body: form.toString() });
     if (tokens?.error === 'temporarily_unavailable' || tokens?.error === 'server_error') throw new UpstreamUnavailable();
     if (!object(tokens) || tokens.error) deny();
     const bearer = (url, opts = {}) => {
       if (String(tokens.token_type).toLowerCase() !== 'bearer' || !textValue(tokens.access_token, 32768)
           || !/^[A-Za-z\d._~+/=-]+$/.test(tokens.access_token)) deny();
-      return get(url, { ...opts, headers: { ...opts.headers, Authorization: 'Bearer ' + tokens.access_token } });
+      const key = (opts.method || 'GET') + ' ' + url + ' ' + (opts.body || '');
+      if (!lookups.has(key)) {
+        lookups.set(key, call(url, { ...opts, headers: { ...opts.headers, Authorization: 'Bearer ' + tokens.access_token } }));
+        lookups.get(key).catch(() => {});
+      }
+      return lookups.get(key);
     };
     let claims;
     let issuedAtMs = Date.now();
@@ -490,7 +546,7 @@ export function createSsoProvider(config, { redirectUri, request = readJson }) {
   async function safe(action, input) {
     try { return await action(input); }
     catch (error) {
-      if (error instanceof UpstreamUnavailable) throw error;
+      if (error instanceof UpstreamUnavailable || error instanceof UpstreamThrottled) throw error;
       // Spec 209 FR-007: a verified person's refusal keeps only its subject; nothing else crosses.
       if (error.message === 'sso_policy_denied' && typeof error.subject === 'string' && error.subject.length <= 255)
         throw Object.assign(Error('sso_policy_denied'), {subject: error.subject});
@@ -502,3 +558,6 @@ export function createSsoProvider(config, { redirectUri, request = readJson }) {
     verifyLogoutToken: input => safe(verifyLogoutToken, input), endSessionUrl: () => safe(endSessionUrl),
   });
 }
+
+// Exposed for tests only: the real HTTPS reader, so status classification can be exercised.
+export const readJsonForTest = readJson;

@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { CompactSign, exportJWK, jwtVerify, SignJWT } from 'jose';
-import { createSsoProvider } from './sso-providers.js';
+import { createSsoProvider, LOOKUP_CONCURRENCY, UpstreamThrottled } from './sso-providers.js';
 
 const directory = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'netclaw-provider-test-')));
 const secretFile = path.join(directory, 'client-secret');
@@ -371,4 +371,72 @@ test('spec 209 FR-007: only an explicit refusal of a verified person carries the
   fresh.claims = {groups:['staff'], iat};
   const admitted = await fresh.exchange();
   assert.ok(admitted.validUntilMs <= iat * 1000 + 300_000);
+});
+
+test('spec 209 T045: one membership resolution, at most four lookups in flight, one login deadline', async () => {
+  const groups = Array.from({length: 10}, (_, i) => 'groups/team' + i);
+  const f = fakeOidc('google', google, {domains:['example.test'], groups}, {resourceEntitlements:{groups}});
+  f.claims = {hd:'example.test', email:'alice@example.test', email_verified:true};
+  let inFlight = 0, peak = 0, calls = 0;
+  const signals = new Set();
+  f.api = async (url, opts) => {
+    calls++; inFlight++; peak = Math.max(peak, inFlight);
+    signals.add(opts.signal);
+    await new Promise(resolve => setTimeout(resolve, 5));
+    inFlight--;
+    return {hasMembership: url.includes('team9')};
+  };
+  const identity = await f.exchange();
+  assert.equal(identity.entitlements.filter(e => e.present).length, 1);
+  assert.equal(calls, groups.length);                 // admission and entitlements share every lookup
+  assert.ok(peak <= LOOKUP_CONCURRENCY && peak > 1, 'peak ' + peak);
+  const tokenCall = f.calls.find(c => c.url === f.metadata.token_endpoint);
+  assert.ok(tokenCall.signal instanceof AbortSignal && signals.has(tokenCall.signal));   // one deadline per login
+});
+
+test('spec 209 T045: admission stops at the first match', async () => {
+  const groups = Array.from({length: 12}, (_, i) => 'groups/team' + i);
+  const f = fakeOidc('google', google, {domains:['example.test'], groups});
+  f.claims = {hd:'example.test', email:'alice@example.test', email_verified:true};
+  let calls = 0;
+  f.api = async url => { calls++; return {hasMembership: url.includes('team0')}; };
+  await f.exchange();
+  assert.ok(calls <= LOOKUP_CONCURRENCY, 'calls ' + calls);
+});
+
+test('spec 209 T045: a short Retry-After is retried once; otherwise the login reports sso_upstream_throttled', async () => {
+  const f = fakeOidc('google', google, {domains:['example.test'], groups:['groups/teamA']});
+  f.claims = {hd:'example.test', email:'alice@example.test', email_verified:true};
+  let attempts = 0;
+  f.api = async () => { attempts++; if (attempts === 1) throw new UpstreamThrottled(0); return {hasMembership:true}; };
+  assert.equal((await f.exchange()).subject, subject);
+  assert.equal(attempts, 2);
+  attempts = 0;
+  f.api = async () => { attempts++; throw new UpstreamThrottled(30); };
+  await assert.rejects(f.exchange(), error => error.message === 'sso_upstream_throttled' && error.retryAfter === 30);
+  assert.equal(attempts, 1);
+  attempts = 0;
+  f.api = async () => { attempts++; throw new UpstreamThrottled(0); };
+  await assert.rejects(f.exchange(), /sso_upstream_throttled/);
+  assert.equal(attempts, 2);                           // retried once only
+});
+
+test('spec 209 T045: readJson classifies 429, 503 with Retry-After and the GitHub rate limit as throttled', async t => {
+  const { readJsonForTest } = await import('./sso-providers.js');
+  const key = fs.readFileSync(keyFile), cert = fs.readFileSync(caFile);
+  const replies = [[429, {'retry-after':'1'}], [503, {'retry-after':'5'}], [403, {'x-ratelimit-remaining':'0'}], [503, {}], [403, {}]];
+  const server = https.createServer({key, cert}, (req, res) => {
+    const [status, headers] = replies.shift();
+    res.writeHead(status, headers); res.end('{}');
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const url = 'https://localhost:' + server.address().port + '/x';
+  const seen = [];
+  for (let i = 0; i < 5; i++) {
+    try { await readJsonForTest(url, {ca: cert, signal: AbortSignal.timeout(5000)}); seen.push('ok'); }
+    catch (error) { seen.push(error.message + ':' + (error.retryAfter ?? '')); }
+  }
+  assert.deepEqual(seen, ['sso_upstream_throttled:1', 'sso_upstream_throttled:5', 'sso_upstream_throttled:',
+    'sso_upstream_unavailable:', 'sso_invalid_response:']);
 });

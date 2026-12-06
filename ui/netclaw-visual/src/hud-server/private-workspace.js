@@ -43,7 +43,22 @@ const ddl = [
   `CREATE TABLE IF NOT EXISTS nc_workspace_audit (
     event TEXT PRIMARY KEY, ns TEXT NOT NULL, subject TEXT NOT NULL, action TEXT NOT NULL,
     resource TEXT, outcome TEXT NOT NULL, at INTEGER NOT NULL)`,
+  // Spec 209 T041: purge indexes, the audit delivery cursor and D-6 redactions.
+  `CREATE INDEX IF NOT EXISTS nc_workspace_item_created ON nc_workspace_item(ns,created)`,
+  `CREATE INDEX IF NOT EXISTS nc_workspace_audit_at ON nc_workspace_audit(ns,at)`,
+  `CREATE TABLE IF NOT EXISTS nc_workspace_audit_cursor (
+    ns TEXT NOT NULL, destination TEXT NOT NULL, seq INTEGER NOT NULL, PRIMARY KEY(ns,destination))`,
+  `CREATE TABLE IF NOT EXISTS nc_workspace_redaction (
+    ns TEXT NOT NULL, subject TEXT NOT NULL, item TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(ns,subject,item))`,
 ];
+const DAY_MS = 86_400_000;
+const PURGE_BATCH = 500;
+const IN_FLIGHT = ['admitted', 'running'];
+// Every item of a conversation tree, with the tree's last activity and whether work is in flight.
+const TREES = `WITH RECURSIVE tree(root,subject,id) AS (
+    SELECT id,subject,id FROM nc_workspace_item WHERE ns=?1 AND kind='conversation' AND parent IS NULL
+    UNION ALL SELECT tree.root,tree.subject,i.id FROM nc_workspace_item i
+      JOIN tree ON i.ns=?1 AND i.subject=tree.subject AND i.parent=tree.id)`;
 
 function validate(body) {
   if (exact(body, ['action', 'id']) && body.action === 'read' && uuid(body.id)) return ['read', body.id];
@@ -109,7 +124,9 @@ function validate(body) {
   throw invalid;
 }
 
-export function createPrivateWorkspace(store, runtime, { limits = LIMITS, now = Date.now, retentionDays = 30, teamKnowledge } = {}) {
+export function createPrivateWorkspace(store, runtime, { limits = LIMITS, now = Date.now, retentionDays = 90, conversationDays = null, teamKnowledge } = {}) {
+  if (conversationDays !== null && (!Number.isInteger(conversationDays) || conversationDays < 1 || conversationDays > 3650))
+    throw new Error('invalid_conversation_retention');
   const ns = store.namespace;
   const memory = createPersonalMemory(store, now, retentionDays);
   let setup;
@@ -293,7 +310,9 @@ export function createPrivateWorkspace(store, runtime, { limits = LIMITS, now = 
         ON source.ns=i.ns AND source.subject=i.subject AND source.id=i.parent
       WHERE i.ns=? AND i.subject=? AND i.id<>?
       AND NOT EXISTS (SELECT 1 FROM nc_workspace_knowledge_use k WHERE k.ns=i.ns AND k.subject=i.subject
-        AND i.kind='result' AND k.job=i.parent) AND
+        AND i.kind='result' AND k.job=i.parent)
+      AND NOT EXISTS (SELECT 1 FROM nc_workspace_redaction r WHERE r.ns=i.ns AND r.subject=i.subject
+        AND (r.item=i.id OR (i.kind='result' AND r.item=i.parent))) AND
         ((i.kind='message' AND i.parent=?) OR (i.kind='result' AND (i.parent=? OR source.kind='message' AND source.parent=?)))
       ORDER BY i.created DESC,i.rowid DESC LIMIT 24`,
       [ns, subject, id, parent, parent, parent]
@@ -641,7 +660,11 @@ export function createPrivateWorkspace(store, runtime, { limits = LIMITS, now = 
       } else if (action === 'read') {
         const item = await owns(subject, ref);
         if (!item) fail('workspace_not_found', 404);
+        if (await expiredTree(subject, ref)) fail('workspace_expired', 410);
         const current = await reconcile(subject, item, authorize);
+        if (item.kind === 'message' && (await store.query(
+          'SELECT 1 FROM nc_workspace_redaction WHERE ns=? AND subject=? AND item=?', [ns, subject, ref])).length)
+          current.erasedFromMemory = true;   // D-6: the user still sees their own text
         if (!current.encoding) delete current.encoding;
         if (!current.revision) delete current.revision;
         result = { item: current };
@@ -828,35 +851,113 @@ export function createPrivateWorkspace(store, runtime, { limits = LIMITS, now = 
     return accepted(await receipt());
   }
   let flushing;
+  // Spec 209 T041: delivery advances a per-destination cursor (rowid) instead of an anti-join
+  // against every delivered event. Rows are never deleted at the highest rowid, so a rowid is
+  // never reused below the cursor.
+  async function cursor(destination) {
+    const [row] = await store.query('SELECT seq FROM nc_workspace_audit_cursor WHERE ns=? AND destination=?', [ns, destination]);
+    if (row) return row.seq;
+    // First run after an upgrade: start just before the oldest row the legacy table never delivered.
+    const [first] = await store.query(
+      `SELECT COALESCE(MIN(a.rowid)-1,(SELECT COALESCE(MAX(rowid),0) FROM nc_workspace_audit WHERE ns=?)) AS seq
+       FROM nc_workspace_audit a LEFT JOIN nc_workspace_audit_delivery d ON d.event=a.event AND d.destination=?
+       WHERE a.ns=? AND d.event IS NULL`, [ns, destination, ns]);
+    const seq = first?.seq ?? 0;
+    await store.execute([['INSERT OR IGNORE INTO nc_workspace_audit_cursor(ns,destination,seq) VALUES(?,?,?)', ns, destination, seq]]);
+    return seq;
+  }
   function flushAudit(destination, project) {
     if (flushing) return flushing;
     flushing = (async () => {
       await ready();
+      const after = await cursor(destination);
       const rows = await store.query(
-        `SELECT a.* FROM nc_workspace_audit a
-        LEFT JOIN nc_workspace_audit_delivery d ON d.event=a.event AND d.destination=?
-        WHERE a.ns=? AND d.event IS NULL ORDER BY a.rowid LIMIT 16`,
-        [destination, ns]
-      );
+        `SELECT rowid AS seq,event,ns,subject,action,resource,outcome,at FROM nc_workspace_audit
+         WHERE ns=? AND rowid>? ORDER BY rowid LIMIT 16`, [ns, after]);
       if (rows.length === 0) return 0;
-      const receipts = await project(rows);
-      await store.execute(
-        receipts.map((r) => [
-          'INSERT OR IGNORE INTO nc_workspace_audit_delivery(destination,event,receipt) VALUES(?,?,?)',
-          destination,
-          r.event,
-          r.commit,
-        ])
-      );
+      const receipts = await project(rows.map(({ seq, ...row }) => row));
+      const confirmed = new Set(receipts.map(r => r.event));
+      let through = after;
+      for (const row of rows) { if (!confirmed.has(row.event)) break; through = row.seq; }
+      if (through > after)
+        await store.execute([['UPDATE nc_workspace_audit_cursor SET seq=max(seq,?) WHERE ns=? AND destination=?', through, ns, destination]]);
       return receipts.length;
     })().finally(() => {
       flushing = undefined;
     });
     return flushing;
   }
+  async function expiredTree(subject, id) {
+    if (conversationDays === null) return false;
+    const cutoff = now() - conversationDays * DAY_MS;
+    const [row] = await store.query(`${TREES}
+      SELECT 1 AS expired FROM tree t JOIN nc_workspace_item i ON i.ns=?1 AND i.subject=t.subject AND i.id=t.id
+      WHERE t.root=(SELECT root FROM tree WHERE subject=?2 AND id=?3)
+      GROUP BY t.root HAVING MAX(i.created)<?4 AND SUM(i.state IN ('admitted','running'))=0`, [ns, subject, id, cutoff]);
+    return Boolean(row);
+  }
   async function purgeMemories() {
     await ready();
     await memory.purge();
   }
-  return { request, ready, flushAudit, importHistory, purgeMemories, placementDigest: store.placementDigest };
+  /**
+   * Spec 209 T041 (A-15, FR-022): delete whole conversation trees whose last activity is older
+   * than the cutoff and that have no work in flight, with their command, revision, knowledge-use,
+   * import and redaction rows. A tree fits one transaction (limits.items per subject), so a reader
+   * never sees a partial tree. Then delete workspace audit rows that were delivered, are past the
+   * audit cutoff and at or below the verified export watermark, and are not the highest rowid.
+   * Batches of up to 500 items, one `retention_purge` audit row per batch.
+   */
+  async function purgeRetention({ conversationCutoff = null, auditCutoff = null, watermarkMs = null, destination = null } = {}) {
+    await ready();
+    const removed = { trees: 0, items: 0, audit: 0 };
+    if (conversationCutoff !== null) {
+      for (let pass = 0; pass < 64; pass++) {
+        const trees = await store.query(`${TREES}
+          SELECT t.root AS root, t.subject AS subject, json_group_array(t.id) AS ids, COUNT(*) AS n
+          FROM tree t JOIN nc_workspace_item i ON i.ns=?1 AND i.subject=t.subject AND i.id=t.id
+          GROUP BY t.subject,t.root HAVING MAX(i.created)<?2 AND SUM(i.state IN (${IN_FLIGHT.map(s => `'${s}'`).join(',')}))=0
+          ORDER BY MAX(i.created) LIMIT 64`, [ns, conversationCutoff]);
+        if (!trees.length) break;
+        const batch = [];
+        let size = 0;
+        for (const tree of trees) {
+          if (batch.length && size + tree.n > PURGE_BATCH) break;
+          batch.push(tree); size += tree.n;
+        }
+        const statements = [];
+        for (const { subject, root, ids } of batch) {
+          const each = 'IN (SELECT value FROM json_each(?))';
+          statements.push(
+            [`DELETE FROM nc_workspace_item WHERE ns=? AND subject=? AND id ${each}`, ns, subject, ids],
+            [`DELETE FROM nc_workspace_command WHERE ns=? AND subject=? AND id ${each}`, ns, subject, ids],
+            [`DELETE FROM nc_workspace_revision WHERE ns=? AND subject=? AND id ${each}`, ns, subject, ids],
+            [`DELETE FROM nc_workspace_knowledge_use WHERE ns=? AND subject=? AND job ${each}`, ns, subject, ids],
+            [`DELETE FROM nc_workspace_redaction WHERE ns=? AND subject=? AND item ${each}`, ns, subject, ids],
+            ['DELETE FROM nc_workspace_import WHERE ns=? AND subject=? AND root=?', ns, subject, root]);
+        }
+        statements.push(audit('system-retention', 'retention_purge', null, 'conversations'));
+        for (let i = 0; i < statements.length; i += 128) await store.execute(statements.slice(i, i + 128));
+        removed.trees += batch.length; removed.items += size;
+        if (trees.length < 64 && batch.length === trees.length) break;
+      }
+    }
+    if (auditCutoff !== null && watermarkMs !== null && destination !== null) {
+      const delivered = await cursor(destination);
+      for (let pass = 0; pass < 64; pass++) {
+        const [result] = await store.execute([
+          [`DELETE FROM nc_workspace_audit WHERE rowid IN (SELECT rowid FROM nc_workspace_audit
+            WHERE ns=? AND rowid<=? AND at<? AND at<=? AND rowid<(SELECT MAX(rowid) FROM nc_workspace_audit)
+            ORDER BY rowid LIMIT ?)`, ns, delivered, auditCutoff, watermarkMs, PURGE_BATCH],
+          [`DELETE FROM nc_workspace_audit_delivery WHERE destination=? AND event NOT IN
+            (SELECT event FROM nc_workspace_audit)`, destination],
+        ]);
+        removed.audit += result.rows_affected;
+        if (result.rows_affected) await store.execute([audit('system-retention', 'retention_purge', null, 'audit')]);
+        if (result.rows_affected < PURGE_BATCH) break;
+      }
+    }
+    return removed;
+  }
+  return { request, ready, flushAudit, importHistory, purgeMemories, purgeRetention, placementDigest: store.placementDigest };
 }

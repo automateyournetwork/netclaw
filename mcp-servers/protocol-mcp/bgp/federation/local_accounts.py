@@ -79,6 +79,8 @@ def bounded_directory(accounts):
 
 def changed_principal(target, display, admin):
     require(type(admin) is bool, 'invalid_role')
+    from .identity_policy import display_name
+    display_name(display)
     principal = dict(target, display_name=display, roles=['owner' if admin else 'operator'])
     validate_principal(principal)
     return principal
@@ -137,6 +139,9 @@ class LocalAccounts(DeviceBindingMethods, NamedReviewMethods):
 
     def insert(self, db, name, display, credential, subject, admin, *, external=False):
         """`credential` is `new_credential(password)`, computed before the lock (spec 209 OPT-10)."""
+        if not external:
+            from .identity_policy import display_name   # spec 209 T043
+            display_name(display)
         login_name(name)
         require(type(admin) is bool, 'invalid_role')
         require(db.execute('SELECT count(*) FROM local_account').fetchone()[0] < MAX_ACCOUNTS, 'identity_account_capacity', 409)
@@ -724,7 +729,8 @@ class LocalAccounts(DeviceBindingMethods, NamedReviewMethods):
     def open_recovery(self, name, factor, reason):
         try:
             login_name(name)
-            require(isinstance(reason, str) and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9 ._/#-]{2,119}',reason), 'recovery_reason_required')
+            from .identity_policy import recovery_reason   # spec 209 T043: same screen as HA
+            recovery_reason(reason, factor)
         except ProtectedError:
             self.record_invalid_recovery('recovery_refused')
             raise

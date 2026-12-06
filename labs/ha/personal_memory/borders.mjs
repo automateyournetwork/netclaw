@@ -32,7 +32,7 @@ if (row.teamKnowledge) {
   const team = readWorkspaceCohort(row.teamKnowledge.cohortFile, installation, cluster);
   teamKnowledge = createTeamKnowledge(team, localEncoder(row.teamKnowledge.python, row.teamKnowledge.modelDirectory));
 }
-const workspace = createPrivateWorkspace(cohort, runtime, { now, retentionDays: 30, teamKnowledge });
+const workspace = createPrivateWorkspace(cohort, runtime, { now, retentionDays: 90, teamKnowledge });   // spec 209: 90-day default
 const client = {
   async call(method, params) {
     const res = await fetch(config.identityURL, {
