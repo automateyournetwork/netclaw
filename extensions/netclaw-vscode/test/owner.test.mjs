@@ -672,7 +672,7 @@ test('editor device sign-in exchanges the browser grant and uses the standard na
         assert.equal(call.headers['X-NetClaw-Owner-Bootstrap'],'1');
       }
        challenge = call.body.challenge;
-      return json({deviceCode:'d'.repeat(43),userCode:'ABCD-EFGH',verificationUri:ORIGIN+'/auth/sso/verify',expiresIn:60,interval:1});
+      return json({deviceCode:'d'.repeat(43),userCode:'ABCD-EFGH',verificationUri:ORIGIN+'/auth/sso/verify',expiresIn:60,interval:1,...(call.body.renew ? {startedAt:'2026-12-06T12:34:56Z'} : {})});
     }
     if (call.route === '/api/hud/sso/token') {
       assert.equal(createHash('sha256').update(call.body.verifier).digest('base64url'),challenge);
@@ -695,7 +695,10 @@ test('editor device sign-in exchanges the browser grant and uses the standard na
   assert.equal(links,1);
   const restored = await f.client.inspectSession();
   assert.equal(restored.principal.subject,principal.subject);
-  await f.client.signInDevice('oidc',async()=>{},new AbortController().signal,true);
+  // Spec 209 T052: the Border's start time reaches the editor prompt.
+  let renewGrant;
+  await f.client.signInDevice('oidc',async grant=>{ renewGrant=grant; },new AbortController().signal,true);
+  assert.equal(renewGrant.startedAt,'2026-12-06T12:34:56Z');
   assert.equal(renew,true);
 });
 

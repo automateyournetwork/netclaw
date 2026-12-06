@@ -1,5 +1,6 @@
 """R16 authority contracts across SQLite and the HA identity transaction."""
 from concurrent.futures import ThreadPoolExecutor
+import hashlib
 import uuid
 
 import pytest
@@ -31,8 +32,13 @@ def admission(node, clock, subject=EXTERNAL, issuer=ISSUER, jit=False, cookie=No
     payload = dict(issuer=issuer, subject=subject, display_name='Same Name', jit=jit,
                    fresh_until_ms=clock[0] + FRESH_MS)
     if cookie is not None:
-        return account_request(node, 'owner.sso_refresh', dict(payload, cookie=cookie))
+        return account_request(node, 'owner.sso_refresh', dict(payload, session_hash=old_hash(cookie)))
     return account_request(node, 'owner.sso_login', payload)
+
+
+def old_hash(cookie):
+    # Spec 209 FR-030: the HUD renews with the old session's hash, never its cookie.
+    return hashlib.sha256(cookie.encode()).hexdigest()
 
 
 def link(node, owner, name, action='link', subject=EXTERNAL, issuer=ISSUER):
@@ -157,7 +163,7 @@ def test_private_bridge_only_accepts_verified_projection(authority):
         with pytest.raises(ProtectedError):
             account_request(node, 'owner.sso_login', dict(data, **extra))
     with pytest.raises(ProtectedError, match='invalid_session'):
-        account_request(node, 'owner.sso_refresh', dict(data, cookie=None))
+        account_request(node, 'owner.sso_refresh', dict(data, session_hash=None))
 
 
 def test_quorum_and_lost_reply():
@@ -220,7 +226,7 @@ def test_provider_logout_scope_replay_and_pending_exchange(authority):
                     fresh_until_ms=clock[0] + FRESH_MS, client_id=client, sid=sid,
                     proof_issued_at_ms=t if issued is None else issued)
         if cookie is not None:
-            return account_request(second, 'owner.sso_refresh', dict(data, cookie=cookie))
+            return account_request(second, 'owner.sso_refresh', dict(data, session_hash=old_hash(cookie)))
         return account_request(second, 'owner.sso_login', data)
 
     owner_sso = sign_in()

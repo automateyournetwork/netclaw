@@ -2,6 +2,7 @@ import express from 'express';
 import crypto from 'node:crypto';
 import { mountSso } from './sso-routes.js';
 import { confirmationMethod, createProtectedClient, ProtectedError, strictJson } from './protected-client.js';
+import { clientAddress, createRateLimiter, retryAfterHeader } from './rate-limit.js';
 
 const SESSION = '/api/hud/owner/session', OPERATIONS = '/api/hud/operations';
 const ACCOUNTS = '/api/hud/owner/accounts';
@@ -125,16 +126,18 @@ export function mountProtectedOperations(app, { installation, config = protected
   };
   const noQuery = req => { if (Object.keys(req.query).length) throw new ProtectedError('invalid_argument', 400); };
   const setCookie = (res, value, expires) => res.set('Set-Cookie', `${cookieName}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${Math.max(0, Math.floor((expires - now()) / 1000))}${config.secure ? '; Secure' : ''}`);
-  // This small process-local limiter complements the durable, one-use backend ticket.
-  let loginWindow = 0, loginAttempts = 0;
+  // Spec 209 FR-027: per username+address, per address and global buckets, with a break-glass
+  // allowance for a direct request on the Border host. The Border keeps per-account lockout.
+  const trustedHeader = config.trustedClientAddressHeader === true;
+  const loginLimiter = config.loginLimiter || createRateLimiter({ code: 'bootstrap_rate_limited', now });
   router.post(SESSION, wrap(async (req, res) => {
     noQuery(req);
     cookiePairs(req);
     const named = exact(req.body, ['username','password']) && typeof req.body.username === 'string' && /^[a-z][a-z0-9._-]{0,63}$/.test(req.body.username) && typeof req.body.password === 'string' && req.body.password.length > 0 && req.body.password.length <= 256;
     const ticket = exact(req.body, ['ticket']) && token(req.body.ticket);
     if (!headerOnce(req, 'X-NetClaw-Owner-Bootstrap') || req.headers['x-netclaw-owner-bootstrap'] !== '1' || !(named || ticket && config.access?.mode !== 'named-local')) throw new ProtectedError('invalid_bootstrap', 400);
-    if (now() - loginWindow >= 60000) { loginWindow = now(); loginAttempts = 0; }
-    if (++loginAttempts > 10) throw new ProtectedError('bootstrap_rate_limited', 429);
+    const caller = clientAddress(req, { trustedHeader });
+    loginLimiter.take({ ...caller, identity: named ? 'user:' + req.body.username : 'ticket' });
     const login = await client.call('owner.login', req.body);
     if (!token(login?.cookie)) throw new ProtectedError('invalid_session', 401);
     const state = await session(login.cookie); setCookie(res, login.cookie, state.expires_ms); res.json(await publicSession(state, login.cookie));
@@ -254,6 +257,7 @@ export function mountProtectedOperations(app, { installation, config = protected
   router.use((error, req, res, _next) => {
     const status = error?.type === 'entity.too.large' ? 413 : error instanceof ProtectedError ? error.status : 503;
     const code = error?.type === 'entity.too.large' ? 'payload_too_large' : error instanceof ProtectedError ? error.code : 'protected_operations_unavailable';
+    retryAfterHeader(res, error);
     const notSubmitted = req.method === 'POST' && [OPERATIONS, `${OPERATIONS}/combined`].includes(req.path) && !req[prepareForwarded];
     res.status(status).json({ code, ...(notSubmitted || req.path === PRIVATE_WORKSPACE && error instanceof ProtectedError && error.admission === 'not_submitted' ? { admission: 'not_submitted' } : {}), error: status === 401 ? 'Owner session expired or is unavailable. Sign in again.' : status === 503 ? 'Status is unavailable. The operation may have been accepted; check the same operation before continuing.' : 'The protected request was refused.' });
   });
@@ -262,7 +266,7 @@ export function mountProtectedOperations(app, { installation, config = protected
   if (config.enabled && config.secure && config.sso && !openLab) {
     ssoRoutes = mountSso(app,{sso:config.sso,origin:config.origins[0],installation,cluster:config.cluster,
       client,namedAvailable:async()=>Boolean((await identityCapabilities(client)).identityAdministration),
-      session,authenticate,setCookie,publicSession,headerOnce});
+      session,authenticate,setCookie,publicSession,headerOnce,trustedHeader,limiter:config.ssoLimiter});
   }
   const ownerCookie = req => { try { const value = cookiePairs(req); return token(value) ? value : undefined; } catch { return undefined; } };
   return { enabled: config.enabled, cookieName, ownerCookie, identityCapabilities: req => identityCapabilities(client, req ? ownerCookie(req) : undefined) };

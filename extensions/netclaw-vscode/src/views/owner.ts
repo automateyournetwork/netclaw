@@ -1,7 +1,7 @@
 import { openResourceAccess } from "./resource-access";
 import { openNamedWorkspace } from "./named-workspace";
 import { manageBorderAccounts } from "./accounts";
-import { cloudAccessMode, identityAdministration, transientOwnerError } from "../client/owner";
+import { cloudAccessMode, identityAdministration, startedAtNotice, transientOwnerError } from "../client/owner";
 import { clusterStatus, clusterNodeRegion, clusterFailoverNotice } from "../client/cluster";
 import { operationEvidence, presentOperationDocument } from "../client/evidence";
 import * as vscode from "vscode";
@@ -91,9 +91,9 @@ export class OwnerWorkflow implements vscode.Disposable {
           try {
             await bound.run(() => bound.client.signInDevice(selection.provider, async grant => {
               bound.current();
-              progress.report({ message: `Enter ${grant.userCode} at ${grant.verificationUri}` });
+              progress.report({ message: `Enter ${grant.userCode} at ${grant.verificationUri}${grant.startedAt ? ` (started ${grant.startedAt} UTC)` : ""}` });
               const choice = await vscode.window.showInformationMessage("Authorize this VS Code sign-in", {
-                modal: true, detail: `Open ${grant.verificationUri} and enter ${grant.userCode}.`
+                modal: true, detail: `Open ${grant.verificationUri} and enter ${grant.userCode}.${grant.startedAt ? " " + startedAtNotice(grant.startedAt) : ""}`
               }, "Open browser", "Use another browser");
               if (!choice) { abort.abort(); return; }
               if (choice === "Open browser" && !await vscode.env.openExternal(vscode.Uri.parse(grant.verificationUri))) throw Error("Unable to open the verification page.");

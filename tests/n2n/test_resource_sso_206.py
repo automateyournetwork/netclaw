@@ -1,5 +1,6 @@
 """Resource decisions exercise the same registration admission used by the private SSO bridge."""
 
+import hashlib
 import pytest
 from bgp.federation.protected_contract import ProtectedError
 from bgp.federation.protected_service import account_request
@@ -43,7 +44,7 @@ def test_linked_and_jit_membership_refresh_and_registration_isolation(authority)
         return account_request(
             ingress,
             'owner.sso_refresh' if previous else 'owner.sso_login',
-            dict(payload, cookie=previous) if previous else payload,
+            dict(payload, session_hash=hashlib.sha256(previous.encode()).hexdigest()) if previous else payload,
         )
 
     memberships = [

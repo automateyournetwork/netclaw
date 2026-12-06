@@ -2,14 +2,18 @@ import { createHash, randomUUID } from "node:crypto";
 import type { Runtime, Json } from "./hud";
 import { ClusterBinding, verifyClusterRuntime, clusterReferencesKey, clusterReviewMatches, clusterCanAdmit, clusterCanDecide, clusterError, verifyFederatedOperation } from "./cluster";
 
-const { deviceLogin, ssoProviders } = require("../../../../scripts/lib/sso-device.mjs") as {
+const { deviceLogin, ssoProviders, startedAtNotice } = require("../../../../scripts/lib/sso-device.mjs") as {
   ssoProviders(value: Json): { id: string; label: string }[];
+  startedAtNotice(startedAt?: string): string;
   deviceLogin(options: {
     origin: string; provider: string; client: string; signal: AbortSignal; renew?: boolean;
-    present(grant: { verificationUri: string; userCode: string }): Promise<void>;
+    present(grant: DeviceGrant): Promise<void>;
     request(path: string, body: Json, signal: AbortSignal): Promise<Json>
   }): Promise<Json>
 };
+/** Spec 209 FR-028: `startedAt` (UTC, from the Border) is shown so the person can compare it with the approval page. */
+export type DeviceGrant = { verificationUri: string; userCode: string; startedAt?: string };
+export { startedAtNotice };
 const ssoRoutes = ["/api/hud/sso/providers", "/api/hud/sso/device", "/api/hud/sso/token", "/api/hud/sso/link"];
 
 export const ownerIdentifier = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0-9_.:-]{1,200}$/.test(v);
@@ -219,7 +223,7 @@ export class OwnerClient {
     if (!this.ssoAvailable) throw new OwnerError("Single sign-on is unavailable on this Border.");
     return ssoProviders(await this.request("/api/hud/sso/providers"));
   }
-  async signInDevice(provider: string, present: (grant: { verificationUri: string; userCode: string }) => Promise<void>, signal: AbortSignal, renew = false) {
+  async signInDevice(provider: string, present: (grant: DeviceGrant) => Promise<void>, signal: AbortSignal, renew = false) {
     const previous = this.sessionState, oldCookie = this.cookie;
     if (!this.ssoAvailable || (renew ? !previous || previous.sso_provider !== provider : !!previous)) throw new OwnerError("Start SSO from a signed-out Border connection.");
     try {

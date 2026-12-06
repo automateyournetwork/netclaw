@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { deviceLogin, ssoProviders } from './sso-device.mjs';
+import { deviceLogin, ssoProviders, startedAtNotice } from './sso-device.mjs';
 const origin = 'https://border.example.test';
 function fixture(statuses = [], extra = {}) {
   const controller = new AbortController();
@@ -54,4 +54,24 @@ test('concurrent CLI credentials cannot overwrite or clear the replacement sessi
   assert.equal((statSync(file).mode&0o777),0o600);
   assert.deepEqual(JSON.parse(readFileSync(file)),{cookie:'second'});
   assert.equal(write('second',null),0);
+});
+
+// Spec 209 T052 (FR-028, CLI-05): the client shows the Border's start time to compare with the approval page.
+test('the Border start time reaches the prompt, malformed start times are refused and older Borders still work',async()=>{
+  const startedAt = '2026-12-06T12:34:56Z';
+  const shown = fixture([], {startedAt});
+  let grant;
+  shown.args.present = async value => { grant = value; };
+  await deviceLogin(shown.args);
+  assert.deepEqual(grant,{verificationUri:origin+'/auth/sso/verify',userCode:'QWER-TYUI',startedAt});
+  assert.equal(startedAtNotice(startedAt),'This sign-in started at 2026-12-06T12:34:56Z (UTC). Approve it only if the Border page shows the same start time.');
+  assert.equal(startedAtNotice(undefined),'');
+  for (const bad of ['2026-12-06 12:34:56','2026-13-06T12:34:56Z','2026-12-06T12:34:56.123Z',1765024496000,'<b>now</b>']) {
+    const f = fixture([], {startedAt:bad});
+    await assert.rejects(deviceLogin(f.args),/Invalid Border device authorization/); assert.equal(f.polls(),0);
+  }
+  const older = fixture();
+  older.args.present = async value => { grant = value; };
+  await deviceLogin(older.args);
+  assert.equal(Object.hasOwn(grant,'startedAt'),false);
 });

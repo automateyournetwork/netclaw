@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from 'node:crypto';
 import { boundedFile, noSymlink } from './protected-assets.js';
 import { strictJson } from './protected-client.js';
 import { readWorkspaceCohort } from './workspace-cohort.js';
@@ -10,6 +10,9 @@ import { createSsoProvider } from './sso-providers.js';
 export const secret = () => randomBytes(32).toString('base64url');
 export const hash = value => createHash('sha256').update(value).digest('base64url');
 export const grantLifetime = 300_000;
+// Spec 209 FR-027: live grant reservations per namespace.
+export const GRANT_LIMITS = Object.freeze({ total: 256, device: 64, perAddress: 8 });
+const DEVICE_KINDS = "('cli','editor')";
 const invalid = () => { throw Error('sso_configuration_invalid'); };
 const fields = (v, names) => v && typeof v === 'object' && !Array.isArray(v) &&
   Object.keys(v).length === names.length && names.every(n => Object.hasOwn(v, n));
@@ -28,6 +31,8 @@ function privateLocalStore(home) {
   } finally { fs.closeSync(fd); }
   const db = new DatabaseSync(file);
   db.exec('PRAGMA busy_timeout=2500');
+  // Spec 209 FR-030: deleted grant pages are overwritten, not left in free pages.
+  db.exec('PRAGMA secure_delete=ON');
   return {
     query: async (sql, args) => db.prepare(sql).all(...args),
     async execute(statements) {
@@ -44,8 +49,12 @@ function privateLocalStore(home) {
 
 export function createGrantStore(db, namespace, key, now = Date.now) {
   let initialized;
-  const table = 'CREATE TABLE IF NOT EXISTS nc_sso_grants (scope TEXT NOT NULL, id TEXT NOT NULL, stage TEXT NOT NULL, expiry INTEGER NOT NULL, device TEXT, human TEXT, upstream TEXT, data TEXT NOT NULL, PRIMARY KEY(scope,id), UNIQUE(scope,device), UNIQUE(scope,human), UNIQUE(scope,upstream))';
-  const ready = () => initialized ??= db.execute([[table]]).catch(error => { initialized = undefined; throw error; });
+  // Spec 209 FR-030: the v1 table could hold a renewing session's raw cookie. It is dropped on
+  // upgrade (grants live 5 minutes); v2 rows hold only the old session's hash. FR-027 adds the
+  // grant kind and a keyed digest of the source address for reservations.
+  const table = 'CREATE TABLE IF NOT EXISTS nc_sso_grants_v2 (scope TEXT NOT NULL, id TEXT NOT NULL, stage TEXT NOT NULL, expiry INTEGER NOT NULL, device TEXT, human TEXT, upstream TEXT, kind TEXT, source TEXT, data TEXT NOT NULL, PRIMARY KEY(scope,id), UNIQUE(scope,device), UNIQUE(scope,human), UNIQUE(scope,upstream))';
+  const ready = () => initialized ??= db.execute([['DROP TABLE IF EXISTS nc_sso_grants'],[table]]).catch(error => { initialized = undefined; throw error; });
+  const source = address => typeof address === 'string' ? createHmac('sha256', key).update('sso-source\u0000'+namespace+'\u0000'+address).digest('base64url') : null;
   function encrypt(id, stage, value) {
     const iv = randomBytes(12), cipher = createCipheriv('aes-256-gcm', key, iv);
     cipher.setAAD(Buffer.from(JSON.stringify([namespace,id,stage])));
@@ -63,26 +72,38 @@ export function createGrantStore(db, namespace, key, now = Date.now) {
     close: () => db.close?.(),
     async purge() {
       await ready();
-      await db.execute([['DELETE FROM nc_sso_grants WHERE scope=? AND expiry<=?',namespace,now()]]);
+      await db.execute([['DELETE FROM nc_sso_grants_v2 WHERE scope=? AND expiry<=?',namespace,now()]]);
     },
-    async create(request, value, deviceCode, userCode) {
+    async create(request, value, deviceCode, userCode, {address} = {}) {
       await ready();
-      const id = hash(request), at = now(), stage = 'created';
+      const id = hash(request), at = now(), stage = 'created', kind = typeof value?.kind === 'string' ? value.kind : null, from = source(address);
+      const device = ['cli','editor'].includes(kind);
+      const count = (where, ...args) => ['(SELECT COUNT(*) FROM nc_sso_grants_v2 WHERE scope=?'+where+')', namespace, ...args];
+      const total = count(''), devices = count(' AND kind IN '+DEVICE_KINDS), sourced = count(' AND source=?', from);
+      const conditions = [total, ...(device ? [devices] : []), ...(from ? [sourced] : [])];
+      const limits = [GRANT_LIMITS.total, ...(device ? [GRANT_LIMITS.device] : []), ...(from ? [GRANT_LIMITS.perAddress] : [])];
       const results = await db.execute([
-        ['DELETE FROM nc_sso_grants WHERE scope=? AND expiry<=?',namespace,at],
-        ['INSERT INTO nc_sso_grants (scope,id,stage,expiry,device,human,data) SELECT ?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM nc_sso_grants WHERE scope=?)<256',
-          namespace,id,stage,at+grantLifetime,deviceCode ? hash(deviceCode) : null,userCode ? hash(userCode) : null,encrypt(id,stage,value),namespace]
+        ['DELETE FROM nc_sso_grants_v2 WHERE scope=? AND expiry<=?',namespace,at],
+        ['INSERT INTO nc_sso_grants_v2 (scope,id,stage,expiry,device,human,kind,source,data) SELECT ?,?,?,?,?,?,?,?,? WHERE '+conditions.map(c=>c[0]+'<?').join(' AND '),
+          namespace,id,stage,at+grantLifetime,deviceCode ? hash(deviceCode) : null,userCode ? hash(userCode) : null,kind,from,encrypt(id,stage,value),
+          ...conditions.flatMap((c,i)=>[...c.slice(1),limits[i]])]
       ]);
-      if (results[1].rows_affected !== 1) throw Error('sso_capacity');
+      if (results[1].rows_affected === 1) return;
+      // Name the reservation that was full: the caller's own bucket first.
+      const [row] = await db.query('SELECT '+[sourced, devices].map(c=>c[0]).join(',')+' ',[...sourced.slice(1),...devices.slice(1)]).catch(() => [null]);
+      const values = row ? Object.values(row) : [];
+      if (from && values[0] >= GRANT_LIMITS.perAddress) throw Error('sso_address_capacity');
+      if (device && values[1] >= GRANT_LIMITS.device) throw Error('sso_device_capacity');
+      throw Error('sso_capacity');
     },
     async get(column, token) {
       if (!['id','upstream','device','human'].includes(column)) throw Error('invalid_grant');
       await ready();
-      const rows = await db.query('SELECT id,stage,data FROM nc_sso_grants WHERE scope=? AND '+column+'=? AND expiry>?',[namespace,hash(token),now()]);
+      const rows = await db.query('SELECT id,stage,data FROM nc_sso_grants_v2 WHERE scope=? AND '+column+'=? AND expiry>?',[namespace,hash(token),now()]);
       return rows.length === 1 ? decrypt(rows[0]) : null;
     },
     async move(row, stage, data, upstream = null, completion = null) {
-      const result = await db.execute([['UPDATE nc_sso_grants SET stage=?,data=?,upstream=?,device=COALESCE(?,device) WHERE scope=? AND id=? AND stage=? AND expiry>?',
+      const result = await db.execute([['UPDATE nc_sso_grants_v2 SET stage=?,data=?,upstream=?,device=COALESCE(?,device) WHERE scope=? AND id=? AND stage=? AND expiry>?',
         stage,encrypt(row.id,stage,data),upstream ? hash(upstream) : null,completion ? hash(completion) : null,namespace,row.id,row.stage,now()]]);
       if (result[0].rows_affected !== 1) throw Error('sso_grant_spent');
     },

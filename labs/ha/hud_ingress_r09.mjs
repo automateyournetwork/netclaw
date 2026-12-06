@@ -354,10 +354,12 @@ export function proxyRequest(req,res,config,upstreamPort) {
   const headers={};
   for(let i=0;i<req.rawHeaders.length;i+=2){
     const name=req.rawHeaders[i].toLowerCase(),value=req.rawHeaders[i+1];
-    if(HOP_BY_HOP.has(name)||name==='host')continue;
+    if(HOP_BY_HOP.has(name)||name==='host'||name==='x-netclaw-client-address')continue;
     headers[name]=name in headers?headers[name]+', '+value:value;
   }
   headers.host=new URL(config.origin).host;
+  // Spec 209 FR-027: the front reports the caller's address; a client-supplied value is never forwarded.
+  headers['x-netclaw-client-address']=String(req.socket.remoteAddress||'').replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/i,'');
   headers.connection='close';
   const upstream=http.request({host:'127.0.0.1',port:upstreamPort,method:req.method,path:req.url,headers,agent:false,timeout:frontTimeout(req.method,req.url),maxHeaderSize:16384});
   const fail=()=>{upstream.destroy();refuse(res,502,'protected_service_unavailable');};

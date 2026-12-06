@@ -26,13 +26,14 @@ def account_request(owner, method, params):
     if method in ('owner.sso_login', 'owner.sso_refresh'):
         renewal = method == 'owner.sso_refresh'
         optional = ''.join(' ' + k for k in ('client_id', 'sid', 'proof_issued_at_ms', 'entitlements') if k in params)
-        exact(params, 'issuer subject display_name jit fresh_until_ms' + (' cookie' if renewal else '') + optional)
+        # Spec 209 FR-030: a renewal names the old session by its hash; the raw cookie never leaves the HUD.
+        exact(params, 'issuer subject display_name jit fresh_until_ms' + (' session_hash' if renewal else '') + optional)
         require(('client_id' in params) == ('proof_issued_at_ms' in params) and ('sid' not in params or 'client_id' in params),
                 'invalid_provider_session')
         if 'client_id' in params:
             require(isinstance(params['client_id'], str), 'invalid_provider_session')
         if renewal:
-            require(isinstance(params['cookie'], str), 'invalid_session', 401)
+            require(isinstance(params['session_hash'], str) and len(params['session_hash']) == 64, 'invalid_session', 401)
         return owner.local.sso_admit(**params)
     if method == 'owner.sso_denied':
         # Spec 209 FR-007: `subject` is present only after the HUD verified the provider's token.

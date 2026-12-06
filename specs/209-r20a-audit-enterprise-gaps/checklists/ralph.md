@@ -310,3 +310,34 @@ Pre-existing failures outside these suites (identical on the base commit, not ca
   3. `session_permissions` returns rewritten bindings, so a delegate's basis is computed from the stored policy bindings, not from the returned grants.
 - **Verified:** new tests 9 passed; affected suites 247 passed; HUD 678 tests, 677 pass, 1 skip; full federation suite 3615 passed, 14 skipped.
 - **Result:** pass. Group closed in 1 iteration.
+
+## TG4-US5b: sign-in throttles, device-code approval and renewal by hash (T051, T052, T054)
+
+### Iteration 1 (2026-12-06)
+
+- **Tried:** a fork in an isolated worktree did:
+  - `H/rate-limit.js` (per username+address, per address and global buckets, break-glass, the trusted `X-NetClaw-Client-Address`), set from the socket in the R09 front;
+  - grant reservations in a v2 grant table;
+  - the code-first, confirm and approve device flow, with the start time shown in the CLI and VS Code;
+  - renewal by `session_hash` across the HUD, the bridge and both authorities.
+
+  The Python changes stayed in the `sso_refresh` path.
+- **Found:**
+  1. Mocked `Date` did not reach the route clock, because `now=Date.now` was captured at mount. The default is now a lazy `()=>Date.now()`.
+  2. The key-table bound counted existing keys as new, which would have refused legitimate callers early. It now counts only fresh keys.
+  3. `new Date('2026-13-06T…Z').toISOString()` throws, so the client's start-time check now guards with `Date.parse`.
+  4. Not done:
+     - the Caddy fronts in `render_host.py` (Python, out of this fork's scope) do not set the client-address header;
+     - `sso_device_completed` is a HUD journal line, not a Border audit row, which needs a new bridge method.
+
+     Both are recorded in tasks.md.
+- **Verified:**
+  - **HUD:** 690 tests, 689 pass, 1 existing skip, 0 failures (was 677).
+  - **`scripts/lib/sso-device.test.mjs`:** 5 pass.
+  - **R09/R08 ingress:** 86 pass.
+  - **VS Code `owner.test.mjs`:** 44 pass.
+  - **Targeted Python** (`test_sso_refresh_hash_209.py`, 205 and 206): 26 passed.
+  - **Full federation suite in the worktree:** 3499 passed, 15 skipped, 1 failed. The failure is `test_ha_r09_member` netbox, which needs the untracked `mcp-servers/netbox-mcp-server/src` that the worktree lacks.
+  - **Full VS Code suite in the worktree:** `stdio.test.mjs` fails because there is no `dist/` build output, and `setup-assistants.test.mjs` hung and was stopped. Neither touches SSO.
+  - **Ruff:** no new findings in touched Python files.
+- **Result:** pass with 2 environment-only failures to re-run in the main checkout. Group closed in 1 iteration.

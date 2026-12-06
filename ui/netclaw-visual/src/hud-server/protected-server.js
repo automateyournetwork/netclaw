@@ -42,7 +42,7 @@ export function readProtectedServerConfig(file) {
     requireHumanEntry(config.home);
     return { ...ordinary, access: openLabAccess(config.installationId) };
   }
-  if (!exact(config, ['schemaVersion', 'installationId', 'home', 'kind', 'origin', 'host', 'port', 'dist', 'manifest', 'manifestSha256', ...('access' in config ? ['access'] : []), ...('sso' in config ? ['sso'] : []), ...('workspace' in config ? ['workspace'] : []), ...('privateWorkspace' in config ? ['privateWorkspace'] : []), ...('teamKnowledge' in config ? ['teamKnowledge'] : []), ...('memoryRetentionDays' in config ? ['memoryRetentionDays'] : [])]) || config.schemaVersion !== 1 || config.kind !== 'openclaw' || config.host !== '127.0.0.1' || !Number.isSafeInteger(config.port) || config.port < 1 || config.port > 65535 || !/^[a-f0-9-]{36}$/.test(config.installationId)) throw Error('invalid_configuration');
+  if (!exact(config, ['schemaVersion', 'installationId', 'home', 'kind', 'origin', 'host', 'port', 'dist', 'manifest', 'manifestSha256', ...('access' in config ? ['access'] : []), ...('sso' in config ? ['sso'] : []), ...('workspace' in config ? ['workspace'] : []), ...('privateWorkspace' in config ? ['privateWorkspace'] : []), ...('teamKnowledge' in config ? ['teamKnowledge'] : []), ...('memoryRetentionDays' in config ? ['memoryRetentionDays'] : []), ...('trustedClientAddressHeader' in config ? ['trustedClientAddressHeader'] : [])]) || config.schemaVersion !== 1 || config.kind !== 'openclaw' || config.host !== '127.0.0.1' || !Number.isSafeInteger(config.port) || config.port < 1 || config.port > 65535 || !/^[a-f0-9-]{36}$/.test(config.installationId)) throw Error('invalid_configuration');
   // Spec 209 FR-005: open-lab may carry the explicit read-only execution opt-in; nothing else may.
   if ('access' in config && !(exact(config.access, ['mode']) && ['open-lab','named-local'].includes(config.access.mode) ||
       exact(config.access, ['mode', 'protected_execution']) && config.access.mode === 'open-lab' && config.access.protected_execution === 'read-only')) throw Error('invalid_access');
@@ -80,6 +80,8 @@ export function readProtectedServerConfig(file) {
     workspace = readRemoteHudConfig(config.workspace.path, installation, config.workspace.sha256);
     if (new URL(workspace.upstream).port === String(config.port)) throw Error('workspace_loop');
   }
+  // Spec 209 FR-027: the loopback front sets X-NetClaw-Client-Address; it is believed only when this is true.
+  if ('trustedClientAddressHeader' in config && config.trustedClientAddressHeader !== true) throw Error('invalid_client_address_header');
   if ('memoryRetentionDays' in config && (!config.privateWorkspace || !Number.isInteger(config.memoryRetentionDays) ||
       config.memoryRetentionDays < 1 || config.memoryRetentionDays > 3650)) throw Error('invalid_memory_retention');
   // Spec 209 T026: one retention policy shared with the Border; `memoryRetentionDays` is a deprecated alias.
@@ -159,7 +161,7 @@ export function createProtectedServer(config, { client = config.mode === 'ordina
     const sso = config.sso && !ordinary && config.access?.mode !== 'open-lab' ? config.sso : null;
     const canonical = sso && ssoCanonicalRoute(sso,req.method,req.path) && req.headers.host === new URL(sso.loginOrigin).host;
     const returnNavigation = sso && req.method === 'GET' && req.headers.host === config.authority &&
-      ['/auth/sso/finish','/auth/sso/launch','/auth/sso/verify'].includes(req.path);
+      ['/auth/sso/finish','/auth/sso/launch','/auth/sso/verify','/auth/sso/approve'].includes(req.path);
     if (!LOOPBACK.has(req.socket.remoteAddress) || !once(req, 'host') || req.headers.host !== config.authority && !canonical ||
         req.headers.origin !== undefined && (!once(req, 'origin') || req.headers.origin !== config.origin) ||
         req.headers['sec-fetch-site'] === 'cross-site' && !canonical && !returnNavigation) return res.status(403).json({ code: 'ingress_refused' });
@@ -194,7 +196,7 @@ export function createProtectedServer(config, { client = config.mode === 'ordina
     }
     res.json({ ...(cluster ? { cluster } : {}), ...(config.access ? { access: config.access } : {}), installationId: config.installation.installationId, kind: 'openclaw', role: 'border', label: remote ? 'NetClaw Border' : 'Control-only Border', readiness: { ready: true, executionVerified: false }, capabilities: { ...(!ordinary && config.access?.mode === 'open-lab' ? { unauthenticatedDeployment: true } : {}), ...identity, ...(config.sso && identity.identityAdministration ? {sso:{schema:1}} : {}), ...privateCapability, mobileEnrollment: { schema: 1 }, ...(ordinary ? { externalFederation: ordinaryFederationCapability } : { protectedProfile: true, protectedOperations: config.access?.mode !== 'named-local', protectedProduction: true }), ...(remote ? { remoteHud: { schema: 1, features: config.workspace.features } } : {}), convergence: false, attachments: Boolean(remote), modelSelection: Boolean(remote), effort: Boolean(remote), federation: true, hostedAvatar: false, writes: false } });
   });
-  if (!ordinary) protectedOps = mountProtectedOperations(app, { installation: config.installation, config: { enabled: true, secure: true, exactRoutes: true, sso: config.sso, privateWorkspace: config.privateWorkspace, access: config.access, cluster: config.cluster, contentSecurityPolicy: csp, origins: [config.origin] }, client });
+  if (!ordinary) protectedOps = mountProtectedOperations(app, { installation: config.installation, config: { enabled: true, secure: true, exactRoutes: true, sso: config.sso, privateWorkspace: config.privateWorkspace, access: config.access, cluster: config.cluster, contentSecurityPolicy: csp, origins: [config.origin], trustedClientAddressHeader: config.trustedClientAddressHeader === true }, client });
   mountMobileEnrollment(app, { installation: config.installation, client,
     config: { enabled: config.access?.mode === 'open-lab' && config.labReadOnlyExecution === true, origins: [config.origin], ...(config.cluster ? { cluster: config.cluster } : {}),
               access: ordinary ? undefined : config.access, reason: 'owner_issuance_unqualified' } });

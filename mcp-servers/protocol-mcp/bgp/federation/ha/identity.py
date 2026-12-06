@@ -508,7 +508,7 @@ class GroupIdentity(GroupDeviceBindingMethods, NamedReviewMethods):
                 self._run([], record, audit=True)
             raise
 
-    def _sso_admit(self, issuer, subject, display_name, jit, fresh_until_ms, *, cookie=None, client_id=None, sid=None, proof_issued_at_ms=None, entitlements=None):
+    def _sso_admit(self, issuer, subject, display_name, jit, fresh_until_ms, *, session_hash=None, client_id=None, sid=None, proof_issued_at_ms=None, entitlements=None):
         evidence = sso.verified_memberships(issuer, client_id, entitlements) if entitlements is not None else {}
         binding = sso.link_digest(issuer, subject)
         proof = sso.provider_scope(issuer, subject, client_id, sid)
@@ -519,15 +519,17 @@ class GroupIdentity(GroupDeviceBindingMethods, NamedReviewMethods):
         name = 'sso-' + uuid.uuid4().hex
         jit_key = _account(name)
         keys = [link, bucket, DIRECTORY, *self._provider_buckets(proof)]
-        if cookie is not None:
-            old_hash = digest(cookie)
+        if session_hash is not None:
+            # Spec 209 FR-030: the HUD passes only the old session's hash, never the raw value.
+            check(isinstance(session_hash, str) and re.fullmatch('[0-9a-f]{64}', session_hash) is not None, 'invalid_session', 401)
+            old_hash = session_hash
             old_bucket = _bucket('sessions', old_hash)
             keys.append(old_bucket)
 
         def joins(rows):
             old = rows[link]
             joined = [old['account'] if old else jit_key]
-            if cookie is not None:
+            if session_hash is not None:
                 old_session = (rows[old_bucket] or {}).get(old_hash)
                 if old_session:
                     check(old_session.get('sso_binding') == binding and
@@ -545,12 +547,12 @@ class GroupIdentity(GroupDeviceBindingMethods, NamedReviewMethods):
                 check(self._provider_allowed(rows, proof, proof_issued_at_ms, now), 'sso_provider_logged_out', 401)
             absolute = now + HARD_MS
             writes = {}
-            if cookie is not None:
+            if session_hash is not None:
                 _, previous = self._active(rows, old_bucket, old_hash)
                 check(previous.get('sso_binding') == binding, 'sso_session_mismatch', 403)
                 absolute = previous['absolute']
             old = rows[link]
-            if old is None and jit and cookie is None:
+            if old is None and jit and session_hash is None:
                 check(policy['accounts'] < MAX_ACCOUNTS and rows[jit_key] is None, 'identity_account_capacity', 409)
                 self._allocate_link(policy)
                 policy['accounts'] += 1
@@ -562,7 +564,7 @@ class GroupIdentity(GroupDeviceBindingMethods, NamedReviewMethods):
             elif old and old['active'] and rows[old['account']] and not rows[old['account']]['disabled']:
                 target_key = old['account']
                 account = rows[target_key]
-                event = 'sso_refresh' if cookie is not None else 'sso_login'
+                event = 'sso_refresh' if session_hash is not None else 'sso_login'
             else:
                 return {}, HAError('sso_refused', 403), ('sso_refused', 'unknown', '', binding)
             # Spec 209 FR-006: the provider's latest admission bounds password fallback and phones.
@@ -570,7 +572,7 @@ class GroupIdentity(GroupDeviceBindingMethods, NamedReviewMethods):
             account = dict(account, sso_links=dict(account.get('sso_links') or {}, **{link: issuer}), sso_state=state)
             writes[target_key] = account
             writes[link] = dict(writes.get(link) or rows[link], issuer=issuer, client=client_id, last_admitted_ms=now)
-            if cookie is not None:
+            if session_hash is not None:
                 del rows[old_bucket][old_hash]
                 writes[old_bucket] = rows[old_bucket]
             entries = {h: rec for h, rec in (rows[bucket] or {}).items()

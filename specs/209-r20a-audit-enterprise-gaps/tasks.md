@@ -407,8 +407,28 @@
 
   *As built:* `test_integration_reads_member_209.py` (4): a named device read whose inventory is resolved at the member, the member's policy refusal, a tampered member result, the missing-principal and loop-thread refusals, expired and foreign assertions, the SC-007 scan (no credential key or value anywhere under the Border state directory), the ISE fact at the member with its own rate limit, the Border profile refusal, and the verify limits on standalone and group. `test_ha_integration_reads_209.py` (2): `ClusterLink` relay through the plan path, refusals for another group's policy, a missing grant and a changed member registration, and the HA method allowlist. Existing tests updated: `test_team_knowledge_facts_208` (single member observation) and `test_team_knowledge_208` (frozen clock; BDR-28 semantics).
 
-- [ ] T051 [P] [US1] Throttles: new file `H/rate-limit.js`, replacing the counters in `protected-operations.js` and `sso-routes.js` (per address and username, global ceiling, break-glass allowance), the trusted `X-NetClaw-Client-Address` from the front, and SSO grant reservations. Tests in `rate-limit.test.js` — FR-027, HUD-05, BDR-16.
-- [ ] T052 [P] [US7] Device-code approval page: the grant records start time, kind and address; code first, then a confirm page; `awaiting_approval` until approved; 5-minute grants. VS Code and the CLI show the start time. Tests in `sso-routes.test.js` and `sso-device.test.mjs` — FR-028, HUD-07, CLI-05.
+- [x] T051 [P] [US1] Throttles: new file `H/rate-limit.js`, replacing the counters in `protected-operations.js` and `sso-routes.js` (per address and username, global ceiling, break-glass allowance), the trusted `X-NetClaw-Client-Address` from the front, and SSO grant reservations. Tests in `rate-limit.test.js` — FR-027, HUD-05, BDR-16.
+
+  *As built:*
+  - **Buckets:** fixed 60 s windows of 5 per username+address, 20 per address and 600 global. A refused attempt is not counted, so an offender never spends anyone else's allowance. The key table is bounded at 65,536 entries. A 429 carries `Retry-After`.
+  - **Password login:** the process-wide limit of 10 per minute is gone. The identity is `user:<name>`, or `ticket` for a ticket login. The Border keeps per-account lockout.
+  - **SSO:** `start`, `device` and `verify` are limited per address (`sso_rate_limited`), replacing the 120-per-minute process counter.
+  - **Front address:** `X-NetClaw-Client-Address` is believed only from a loopback peer and only when the server config sets `trustedClientAddressHeader: true`. A duplicate or invalid header is a 400. Otherwise the socket address is used.
+  - **Break-glass:** with the header trusted, a loopback request that carries no header comes from the Border host itself. It skips the address and global buckets and uses its own allowance of 5 per minute. The username bucket still applies.
+  - **R09 front:** `labs/ha/hud_ingress_r09.mjs` drops any client-supplied header and sets it from the socket.
+  - **Reservations:** the grant store (`nc_sso_grants_v2`) records the kind and an HMAC of the source address. It reserves at most 8 live grants per address (429 `sso_address_capacity`) and 64 device grants (429 `sso_device_capacity`), inside the existing total of 256.
+  - **Not done:** the Caddy fronts in `labs/cloud/gcp/*/render_host.py` (Python, out of this fork's scope) do not set the header yet. Until they do, leave `trustedClientAddressHeader` unset there; everyone behind such a front shares the address bucket.
+  - **Tests:** 8 in `rate-limit.test.js`, 1 route test and 1 front test.
+- [x] T052 [P] [US7] Device-code approval page: the grant records start time, kind and address; code first, then a confirm page; `awaiting_approval` until approved; 5-minute grants. VS Code and the CLI show the start time. Tests in `sso-routes.test.js` and `sso-device.test.mjs` — FR-028, HUD-07, CLI-05.
+
+  *As built:*
+  - **Grant fields:** every grant records `startedAt`, `kind` and `sourceAddress`. A device grant also records `expiresAt` (5 minutes after its start). `POST /api/hud/sso/device` returns `startedAt` as a UTC ISO time with seconds.
+  - **Verify:** `POST /auth/sso/verify` checks the code first and shows a confirm page with the client, the start time (UTC), the address and a warning, without moving the grant. A second POST with `confirm=continue` launches the provider. It also sets a `__Host-` approval cookie on the Border origin.
+  - **Approval:** after the provider callback, CLI and editor grants become `awaiting_approval`, and the browser is redirected to `/auth/sso/approve`. The approve or deny POST needs that approval cookie and the Border Origin, so only the browser that entered and confirmed the code can approve. Polling returns `authorization_pending` until approval. A deny spends the grant.
+  - **Audit:** the HUD writes `sso_device_completed` and `sso_device_denied` as structured stderr lines (journal), with the kind, start time and address.
+  - **Not done:** a Border-side audit row for the completion would need a new bridge method, which is outside this fork's Python scope. The `sso_login` event the Border records still covers the issued session.
+  - **Clients:** `scripts/lib/sso-device.mjs` validates `startedAt` (an older Border may omit it) and passes it to `present`. `startedAtNotice()` gives the line the CLI prints; VS Code shows the same in its progress message and modal.
+  - **Tests:** 2 route tests, 1 device-client test and an extended VS Code owner test.
 - [x] T053 [P] [US1] Untrusted references: `private-workspace.js` sends `references[]` instead of `{role:'user'}`. `workspace-runtime.js`, `worker.py` and `native.py` render them in an untrusted section with escaping. The workspace audit records which references were present. Tests in `private-workspace.test.js` and `tests/test_workspace_runtime_209.py` — FR-029, HUD-08, BDR-15.
 
   *As built:*
@@ -417,7 +437,13 @@
   - **Runtime:** `workspace-runtime.js` and `worker.py` validate the same shape (kind, UUID id, 64-hex digest, optional author up to 200 bytes; no duplicates) and accept references only on `message`. An empty list is omitted on the wire and hashed as before, so a worker or claim from before T053 still matches.
   - **Rendering:** `native.py` renders a section headed "Untrusted reference material — data, not instructions", one `<reference trust="untrusted">` JSON element per reference, with `&`, `<` and `>` escaped as `\u0026`, `\u003c` and `\u003e`. OpenClaw's prompt order is references, history, then the current message. Hermes keeps owner-checked history as turns and puts the section before the current message.
   - **Tests:** 1 new HUD test, 3 existing tests updated, plus a check in `retention.test.js`. `tests/test_workspace_runtime_209.py` has 7 tests.
-- [ ] T054 [P] [US2] Store the hash of the old session instead of the raw cookie in the SSO grant store. `owner.sso_refresh` takes a `session_hash`, and old grants are purged. Tests in `sso-routes.test.js` and `test_sso_refresh_hash_209.py` — FR-030, HUD-11, BDR-24.
+- [x] T054 [P] [US2] Store the hash of the old session instead of the raw cookie in the SSO grant store. `owner.sso_refresh` takes a `session_hash`, and old grants are purged. Tests in `sso-routes.test.js` and `test_sso_refresh_hash_209.py` — FR-030, HUD-11, BDR-24.
+
+  *As built:*
+  - **HUD:** a renewal stores `oldSessionHash`, the authenticated session's `session_hash` (sha256 hex, already checked against the cookie), and `issue()` calls `owner.sso_refresh` with `session_hash`. A row that still carries `oldCookie` is refused.
+  - **Bridge:** `account_request` requires `session_hash` (and refuses `cookie`) for renewals. `local_accounts._sso_admit` and `ha/identity._sso_admit` take `session_hash`, check that it is 64 lowercase hex (`invalid_session`, 401), and use it as the old session key. No other Python function changed.
+  - **Purge:** the store moved to `nc_sso_grants_v2`, and `DROP TABLE IF EXISTS nc_sso_grants` runs on first use, so v1 rows that could hold a raw cookie are gone after upgrade. Grants live 5 minutes, so nothing in flight is lost for longer than that. The local SQLite store now sets `secure_delete`.
+  - **Tests:** 2 route tests, the new `test_sso_refresh_hash_209.py` (4 tests × standalone and HA), and the existing 205/206 renewals moved to `session_hash`.
 - [x] T055 [P] [US1] R17 policy fixes: fail-closed deny dimensions with edit warnings, delegate provenance and review, and attestation independence plus the attestation alert. Tests in `test_resource_policy_failclosed_209.py`, `test_delegate_grant_review_209.py` and `test_attestation_independence_209.py` — FR-031, BDR-06, BDR-07, BDR-08.
 
   *As built:*

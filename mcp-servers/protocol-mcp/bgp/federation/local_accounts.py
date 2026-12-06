@@ -401,7 +401,7 @@ class LocalAccounts(DeviceBindingMethods, NamedReviewMethods):
                         self.event(db, 'sso_admission_refused', 'provider', detail=exc.code)
             raise
 
-    def _sso_admit(self, issuer, subject, display_name, jit, fresh_until_ms, *, cookie=None, client_id=None, sid=None, proof_issued_at_ms=None, entitlements=None):
+    def _sso_admit(self, issuer, subject, display_name, jit, fresh_until_ms, *, session_hash=None, client_id=None, sid=None, proof_issued_at_ms=None, entitlements=None):
         evidence = sso.verified_memberships(issuer, client_id, entitlements) if entitlements is not None else {}
         binding = sso.link_digest(issuer, subject)
         proof = sso.provider_scope(issuer, subject, client_id, sid)
@@ -419,8 +419,10 @@ class LocalAccounts(DeviceBindingMethods, NamedReviewMethods):
                                      (proof['subject'], proof['sid'], proof['subject'], proof_issued_at_ms, now)).fetchone()
                 require(not blocked, 'sso_provider_logged_out', 401)
             absolute = now + sso.HARD_MS
-            if cookie is not None:
-                old_hash = digest(cookie)
+            if session_hash is not None:
+                # Spec 209 FR-030: the HUD passes only the old session's hash, never the raw value.
+                require(isinstance(session_hash, str) and re.fullmatch('[0-9a-f]{64}', session_hash), 'invalid_session', 401)
+                old_hash = session_hash
                 a._active(db, old_hash, refresh=False)
                 previous = db.execute('SELECT * FROM identity_sso_session WHERE session_hash=?', (old_hash,)).fetchone()
                 require(previous and previous['binding'] == binding, 'sso_session_mismatch', 403)
@@ -429,7 +431,7 @@ class LocalAccounts(DeviceBindingMethods, NamedReviewMethods):
                 absolute = previous['absolute_ms']
             linked = db.execute('SELECT a.*, l.active FROM identity_sso_link l JOIN local_account a USING(subject) '
                                 'WHERE l.binding=?', (binding,)).fetchone()
-            if linked is None and jit and cookie is None:
+            if linked is None and jit and session_hash is None:
                 name = 'sso-' + uuid.uuid4().hex
                 target = self.insert(db, name, display_name, None, str(uuid.uuid4()), False, external=True)['subject']
                 self._insert_link(db, binding, target)
@@ -440,7 +442,7 @@ class LocalAccounts(DeviceBindingMethods, NamedReviewMethods):
                 self.event(db, 'sso_refused', 'unknown', detail=binding)
                 target = None
             if target is not None:
-                if cookie is not None:
+                if session_hash is not None:
                     db.execute('UPDATE owner_session SET revoked_ms=? WHERE session_hash=?', (now, old_hash))
                 expired = ('SELECT o.session_hash FROM owner_session o JOIN identity_sso_session s USING(session_hash) '
                            'WHERE o.revoked_ms IS NOT NULL OR o.expires_ms<=?')
@@ -465,7 +467,7 @@ class LocalAccounts(DeviceBindingMethods, NamedReviewMethods):
                 db.execute('INSERT INTO identity_sso_link_state VALUES(?,?,?,?,NULL) ON CONFLICT(binding) DO UPDATE SET '
                            'issuer=excluded.issuer, client=excluded.client, last_admitted_ms=excluded.last_admitted_ms',
                            (binding, issuer, client_id, now))
-                self.event(db, 'sso_refresh' if cookie is not None else 'sso_login', target, detail=binding)
+                self.event(db, 'sso_refresh' if session_hash is not None else 'sso_login', target, detail=binding)
         require(target is not None, 'sso_refused', 403)
         return result
 

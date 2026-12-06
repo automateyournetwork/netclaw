@@ -5,7 +5,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { deviceLogin, ssoProviders } from './lib/sso-device.mjs';
+import { deviceLogin, ssoProviders, startedAtNotice } from './lib/sso-device.mjs';
 import { verifyClusterRuntime } from '../ui/netclaw-visual/src/shared/cluster-binding.js';
 
 const help = `netclaw sso providers|login|renew|status|logout --origin HTTPS_ORIGIN --installation UUID
@@ -161,7 +161,10 @@ async function run() {
     process.once('SIGINT',cancel);
     try {
       const p = session(await deviceLogin({origin, provider:opts.provider, client:'cli', request, signal:abort.signal, renew:renewal,
-        present:async ({verificationUri,userCode}) => console.log('Open', verificationUri, 'and enter', userCode)}));
+        present:async ({verificationUri,userCode,startedAt}) => {
+          console.log('Open', verificationUri, 'and enter', userCode);
+          if (startedAt) console.log(startedAtNotice(startedAt));
+        }}));
       try {
         if (previous && p.subject !== previous.subject) invalid('The renewed account identity changed.');
         store({origin,installation,pin,cookie});
