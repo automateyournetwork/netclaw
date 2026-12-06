@@ -37,11 +37,18 @@
   - *As built:* the "open native UI" command opens the gateway's own Control UI (its own token), not the HUD, and no webview embeds the HUD, so no minted URL is needed there. The key is read from the owner-private file for each session instead of being copied into SecretStorage (a second copy only widens exposure). Custom homes are found through `NETCLAW_LOCAL_HUD_HOMES`. A 401 `local_auth_required` re-establishes the session once. Tests are in `test/local-key.test.mjs`.
   
   G12, FR-004.
-- [ ] T009b [US1] Route-inventory authorization sweep (SC-002):
+- [x] T009b [US1] Route-inventory authorization sweep (SC-002):
   - `tests/n2n/test_route_inventory_209.py` enumerates every daemon `handle_http` route by driving the dispatcher with the route table extracted from the source;
   - `ui/netclaw-visual/src/security/route-inventory.test.js` enumerates every Express route and WebSocket path of `server.js` and the protected server at runtime (`app._router.stack`).
   
   It also covers the Border edge WebSocket upgrade and every edge RPC method, including the new `n2n/edge/operations/bind`. Each route or method is classified as public, local-key, named-session, device-bound or admin. The tests assert that a forged, cross-origin, no-key or wrong-role request is refused for every route that is not public, and **fail on any route with no classification**. The sweep runs with `NETCLAW_HUD_LEGACY_LOCAL` off (authoritative) and on (only legacy cookie minting is relaxed). The classifications are seeded from the inventories in audit/hud.md and audit/border.md.
+
+  *As built (2026-12-06):*
+  - The HUD routes are recorded by a test-only preload, `src/security/fixtures/route-dump.preload.cjs`, which wraps Express `Router.prototype.route`. `app._router.stack` alone misses the routers mounted inside closures (protected operations, mobile enrollment).
+  - The sweep drives 115 local routes plus `/ws`, and every protected route.
+  - The protected server has two pre-authentication exceptions: `GET /api/hud/mobile/enrollment` (it reports `available:false` while issuance is disabled) and the `owner.features` capability probe.
+  - Wrong-role coverage at the HUD is limited to the account directory. Admin changes are forwarded to `owner.manage` and enforced on the Border (`local_accounts.py`).
+  - A mutation run (strict sweep started with the legacy flag on) fails as intended.
 
 **TG3a: store primitives and the CRITICAL identity database fix**
 

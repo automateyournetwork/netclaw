@@ -33,3 +33,12 @@ Pre-existing failures outside these suites (identical on the base commit, not ca
   3. `Start-NetClaw.ps1` is not in the repository (only the `.cmd` stub; native Windows is a read-only WSL gate), so there was nothing to update.
 - **Verified:** `local-auth.test.js` (7: the real server refuses unauthenticated `/api` and `/ws`, the link works once, replay and missing `Sec-Fetch-Site` are refused, legacy upgrade keeps conversations, a 0644 key stops startup, the legacy flag logs a deprecation), `server-access.test.js` (HUD-12 forged assistant turn not forwarded), VS Code `local-key.test.mjs`, and the real-HUD VS Code fixtures.
 - **Result:** pass. Group closed in 1 iteration.
+
+## TG1c: route-inventory sweep (T009b)
+
+### Iteration 1 (2026-12-06)
+
+- **Tried:** The daemon routes are extracted from the `handle_http` source and driven through the real dispatcher, with poisoned handler state. Every `EdgeChannel` method goes through an untrusted channel. The HUD routes are recorded at runtime by a test-only preload and driven with no key, a forged key, a forged cookie, a foreign origin, `Sec-Fetch-Site: cross-site` and a rebinding Host, both with `NETCLAW_HUD_LEGACY_LOCAL` off and on. The protected server is swept in-process.
+- **Found:** `app._router.stack` cannot see routers mounted inside closures (protected operations, mobile enrollment), so the first protected run saw 1 route. The preload now wraps `Router.prototype.route`. An array mount path (`['/api/sessions','/api/session']`) compiles to an alternation, which the mount check now splits. No route was found unauthenticated.
+- **Verified:** `tests/n2n/test_route_inventory_209.py` (92) and `src/security/route-inventory.test.js` (4). The mutation (strict sweep with the legacy flag on) fails. HUD suite: 626 passed, 1 skipped.
+- **Result:** pass. Group closed in 1 iteration.
