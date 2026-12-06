@@ -247,3 +247,16 @@ Pre-existing failures outside these suites (identical on the base commit, not ca
   3. The fake OTLP collector matched only `/v1/logs`, not a base path; the forwarder correctly appends to the endpoint's path. Test corrected.
 - **Verified:** `test_audit_forwarding_209.py` 6 passed; full federation suite 3545 passed / 14 skipped.
 - **Result:** pass. Group closed in 1 iteration.
+
+## TG3-US4g: team knowledge at scale (T038, T039, T040)
+
+### Iteration 1 (2026-12-06)
+
+- **Tried:** the Border authority here (sharded directory, active-only capacity with per-author quotas, cached policy evaluation, `inspect_many`, delete, purged feed, D-4 expiry). In parallel, a fork did the HUD (vector cache, authority-first confirm, batched inspection, delete, purge loop, pinned keep-alive cohort agent, persistent embedding worker) against a fixed contract.
+- **Found:**
+  1. HA refused the write when the open shard was full, because the next shard was not in the snapshot (`unobserved_identity_write`). The plan now declares the open shard and the next one.
+  2. The HUD fork noted that a 512-entry `purged` page could split entries that share a timestamp. The Border now extends the page through equal timestamps and returns the last `at` as `now` when the feed is truncated.
+  3. Contract deviation: `purged` is an op of `owner.team_knowledge`, not a separate bridge method, because the HUD's background loop has no session.
+  4. Not done: scope storage dedup. Recorded in tasks.md with the capacity reasoning.
+- **Verified:** `test_team_knowledge_scale_209.py` 14 passed; `test_team_knowledge_208.py` unchanged and passing; full federation suite 3559 passed / 14 skipped; HUD 663 tests, 662 pass, 1 existing skip, 0 failures (I re-ran the fork's suite myself).
+- **Result:** pass. Group closed in 1 iteration.

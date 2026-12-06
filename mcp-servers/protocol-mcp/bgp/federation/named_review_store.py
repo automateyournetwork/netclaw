@@ -33,6 +33,9 @@ class LocalView:
     def put(self, key, value):
         self.db.execute('INSERT OR REPLACE INTO named_review_data VALUES(?,?)', (key,encode(value)))
 
+    def delete(self, key):
+        self.db.execute('DELETE FROM named_review_data WHERE key=?', (key,))
+
     def subject(self, hashed):
         session, _, _, _ = self.accounts._resource_context(self.db, hashed)
         return session['principal']['subject']

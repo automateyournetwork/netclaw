@@ -318,7 +318,7 @@
 - [x] T037 [US4] `tests/n2n/test_audit_forwarding_209.py` with fake HEC and OTLP servers.
 
   *As built:* 6 tests against fake HTTPS collectors: HEC token, channel and indexer ack (and an unacknowledged event failing); OTLP records and partial-success rejection; strict sink configs (http, query strings, inline tokens, unknown kinds, unsafe token files, duplicate or too many sinks); per-sink cursors with the lowest holding the prune and the stall alarm; an overdue GAIT export; and an HA sink list with audience binding.
-- [ ] T038 [US4] Team knowledge authority:
+- [x] T038 [US4] Team knowledge authority:
   - sharded index and scope dedup;
   - one grant evaluation per distinct scope;
   - capacity counts only active entries, with per-author quotas;
@@ -328,8 +328,20 @@
   - `inspect_many`.
   
   Closes A-12, A-14, BDR-14, BDR-25, BDR-26.
-- [ ] T039 [US4] Team knowledge HUD: authority-first confirm (HUD-06), a vector cache with top-32 hydration, a single `directory()` call, admin `knowledge_delete`, cap raised to 10,000, and the purge loop. `workspace-cohort.js` gets keep-alive connections with SPKI pinning and a leader cache. `team-embedding.js` and `team-knowledge-embed.py --serve` become a persistent worker — A-12, A-14.
-- [ ] T040 [US4] `tests/n2n/test_team_knowledge_scale_209.py`, plus `H/team-knowledge.test.js` (10,000 entries in under 30 s, one embed call), `H/team-embedding.test.js` and `H/workspace-cohort.test.js` — A-12.
+
+  *As built:*
+  - **Directory:** `ROOT+'directory/<n>'` shards of 250 ids; `INDEX` keeps `shards`, `open`, `revision` and `counts`. A pre-209 `entries` list migrates into shards on the next membership change. Pre-209 rows are not counted (the undercount is bounded by the old 1,024 cap).
+  - **Capacity:** 10,000 active (pending plus approved) entries (`team_knowledge_capacity`, 503); per author, 16 pending and 500 active (`team_knowledge_author_quota`, 429). Counts move on confirm, decide, supersede, delete and expiry.
+  - **Policy evaluation:** `decide_cached` evaluates `read` and `administer` once per distinct scope per request; the listing re-checks the policy revision at release. Standalone listings take 64 rows per transaction, HA 8.
+  - **New ops:** `inspect_many` (1-32 `{id,digest}`, read-only list projection plus an `unavailable` count), `delete` (needs `administer`; named audit event `team_knowledge_deleted`), and `purged {after}`. `purged` is an op on `owner.team_knowledge` rather than a separate bridge method, because the HUD has no session for a background call. It never splits entries that share a timestamp.
+  - **Expiry (D-4):** `expire_local` and `expire_group` run as the retention `knowledge` store. Pending entries expire after creation, rejected and superseded ones after review or supersession, approved ones after the later of review and the last successful verify (`verified_at`). Each removal deletes the item, its inspections and its shard row, appends to the 7-day purged feed (1,024 cap), and records `team_knowledge_expired` (digest only) in the identity audit.
+  - **Not done:** scope storage dedup (`scopes/<sha256>`). Entries stay capped at 8 KB. At typical sizes (under 4 KB) 10,000 entries fit the 128 MiB etcd quota, and the T030 quota alarm warns before then.
+- [x] T039 [US4] Team knowledge HUD: authority-first confirm (HUD-06), a vector cache with top-32 hydration, a single `directory()` call, admin `knowledge_delete`, cap raised to 10,000, and the purge loop. `workspace-cohort.js` gets keep-alive connections with SPKI pinning and a leader cache. `team-embedding.js` and `team-knowledge-embed.py --serve` become a persistent worker — A-12, A-14.
+
+  *As built (parallel fork, reviewed):* `team-knowledge.js` has a per-process vector cache (10,000) and document cache (1,024), fetches documents only for the top 32 results, makes one `directory()` call per search, re-checks the inbox with one `inspect_many`, confirms authority first (a retry completes a lost cohort write), adds admin `knowledge_delete`, raises the cohort cap to 10,000, and runs the purge loop at most once a minute, single-flight. `hydrate` returns an `unavailable` count. `workspace-cohort.js` has one keep-alive agent per voter, with the SPKI pin checked on every new socket and a 1 s leader cache. `team-embedding.js` keeps one persistent `--serve` child (queue of 16, then 429 `embedding_busy`; 15 s timeout; restart on crash). The dashboard shows a delete button where the projection allows export; the Border enforces `administer`.
+- [x] T040 [US4] `tests/n2n/test_team_knowledge_scale_209.py`, plus `H/team-knowledge.test.js` (10,000 entries in under 30 s, one embed call), `H/team-embedding.test.js` and `H/workspace-cohort.test.js` — A-12.
+
+  *As built:* `test_team_knowledge_scale_209.py`, 7 tests × standalone and group (sharding, quotas, legacy migration, one evaluation per scope, `inspect_many`, delete and the purged feed, expiry by state). HUD: 5 new team-knowledge tests (10,000 entries in about 0.35 s with one embed call), `team-embedding.test.js` (4) and one new cohort test (socket reuse, leader cache, wrong pin refused).
 - [ ] T041 [US4] HUD purges:
   - `purgeRetention` for conversation trees and workspace audit (with a cursor table and indexes);
   - "expired" returned to readers mid-purge;

@@ -402,7 +402,8 @@ class ClusterBorderOperations:
                 authority = self.node.authority
                 gait_dir = self.state.parent / 'n2n' / 'gait'
                 sweeps, housekeeping = group_sweeps(authority, gait_dir=gait_dir, state_dir=self.state,
-                                                    alarms=lambda: self.retention.alarms)
+                                                    alarms=lambda: self.retention.alarms,
+                                                    group=self.owner if hasattr(self.owner, '_run') else None)
                 self.retention = self.retention or group_sweep(self.state, self._retention_leader, sweeps)
                 self.retention.housekeeping.update(housekeeping)
                 self.retention.watermark = lambda: read_watermark(self.state)

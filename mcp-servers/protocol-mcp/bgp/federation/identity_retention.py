@@ -220,7 +220,10 @@ def standalone_sweeper(owner, *, deliver=None, clock_ms=None):
         if read_watermark(state) is not None:
             removed += local_sweep(owner, cutoff, max(0, limit - removed), now())
         return removed
-    sweeper = standalone_sweep(owner, {'audit': audit}, clock_ms=now)
+    def knowledge(cutoff, _policy, limit):
+        from .team_knowledge import expire_local   # spec 209 T038, D-4
+        return expire_local(owner, cutoff, limit)
+    sweeper = standalone_sweep(owner, {'audit': audit, 'knowledge': knowledge}, clock_ms=now)
     sweeper.housekeeping.update({'audit_drain': drain, 'identity': lambda now_ms, limit: housekeeping(owner, now_ms, limit),
                                  'export_health': lambda now_ms, _limit: export_health(
                                      state, gait_dir, lad.oldest_unsent(owner, lad.current_sink(owner) or ()), now_ms)})

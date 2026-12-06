@@ -141,7 +141,7 @@ def publish_status(authority, report, now_ms):
                          [(STATUS, value, None)]) else 0
 
 
-def group_sweeps(authority, *, gait_dir=None, state_dir=None, clock_ms=None, alarms=None):
+def group_sweeps(authority, *, gait_dir=None, state_dir=None, clock_ms=None, alarms=None, group=None):
     """The per-store sweeps and housekeeping the HA sweeper registers (leader only)."""
     import time
     from ..named_retention import group_floor
@@ -157,4 +157,8 @@ def group_sweeps(authority, *, gait_dir=None, state_dir=None, clock_ms=None, ala
                 if alarms is not None:
                     alarms().add('audit_export_stalled')
         return removed + group_floor(authority, cutoff, max(0, limit - removed), now())
-    return ({'audit': audit}, {'sso_links': lambda _now, limit: prune_sso_links(authority, limit)})
+    sweeps = {'audit': audit}
+    if group is not None:
+        from ..team_knowledge import expire_group   # spec 209 T038, D-4
+        sweeps['knowledge'] = lambda cutoff, _policy, limit: expire_group(group, cutoff, limit)
+    return (sweeps, {'sso_links': lambda _now, limit: prune_sso_links(authority, limit)})

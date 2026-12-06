@@ -183,3 +183,62 @@ test('three real voters preserve committed content and refuse stale minority and
   t.diagnostic('All campaign child processes exited and all six store ports closed.');
   t.diagnostic('Three voting stores, TLS and credential checks, refused foreign placement, transaction rollback, leader failover, minority refusal and majority recovery passed.');
 });
+
+test('spec 209 T039: keep-alive voter connections are pinned per socket and the leader is cached for 1 s', async t => {
+  const root = fs.realpathSync(os.tmpdir());
+  const dir = fs.mkdtempSync(path.join(root, 'nc209-cohort-'));
+  const ca = await issue(dir, 'api-ca');
+  const [server, other, client] = await Promise.all([issue(dir, 'api-0', ca), issue(dir, 'api-1', ca), issue(dir, 'border', ca)]);
+  const install = randomUUID(), cohort = randomUUID(), namespace = 'installation/' + install;
+  const counts = { tls: 0, nodes: 0, queries: 0 };
+  const fake = https.createServer({ key: fs.readFileSync(server.key), cert: fs.readFileSync(server.cert),
+    ca: fs.readFileSync(ca.cert), requestCert: true, rejectUnauthorized: true, minVersion: 'TLSv1.3' }, (req, res) => {
+    let raw = '';
+    req.on('data', chunk => raw += chunk);
+    req.on('end', () => {
+      let reply;
+      if (req.url.startsWith('/nodes')) {
+        counts.nodes++;
+        reply = { nodes: [{ id: 'node0', addr: '127.0.0.1:4002', voter: true, api_addr: origin, reachable: true, leader: true }] };
+      } else {
+        counts.queries++;
+        const [[sql]] = JSON.parse(raw);
+        reply = sql.includes('nc_workspace_cohort')
+          ? { results: [{ columns: ['cohort_id', 'namespace'], values: [[cohort, namespace]] }] }
+          : { results: [{ columns: ['n'], values: [[1]] }] };
+      }
+      const body = JSON.stringify(reply);
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) });
+      res.end(body);
+    });
+  });
+  fake.on('secureConnection', () => counts.tls++);
+  fake.listen(0, '127.0.0.1');
+  await once(fake, 'listening');
+  const origin = 'https://127.0.0.1:' + fake.address().port;
+  const pass = path.join(dir, 'border.password');
+  file(pass, randomBytes(16).toString('hex'));
+  const profileFile = path.join(dir, 'workspace-cohort.json');
+  const node = { id: 'node0', location: 'location-0', origin, raftAddress: '127.0.0.1:4002', spkiSha256: server.pin };
+  const use = pin => {
+    file(profileFile, JSON.stringify({ schemaVersion: 1, installationId: install, namespace, cohortId: cohort,
+      approvedLocations: ['location-0'], nodes: [{ ...node, spkiSha256: pin }], caFile: ca.cert, certFile: client.cert,
+      keyFile: client.key, username: 'border', passwordFile: pass }));
+    return readWorkspaceCohort(profileFile, install);
+  };
+  const db = use(server.pin);
+  const wrong = use(other.pin);
+  t.after(() => {
+    db.close(); wrong.close();
+    fake.closeAllConnections(); fake.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  for (let i = 0; i < 5; i++) assert.deepEqual(await db.query('SELECT 1 AS n'), [{ n: 1 }]);
+  assert.equal(counts.nodes, 1);       // one leader check within the second
+  assert.equal(counts.tls, 1);         // one pinned TLS connection, reused
+  await sleep(1100);
+  await db.query('SELECT 1 AS n');
+  assert.equal(counts.nodes, 2);       // the cached leader expired
+  // A voter presenting a key other than the pinned one is refused on its first socket.
+  await assert.rejects(wrong.query('SELECT 1 AS n'), /workspace_store_unavailable/);
+});
