@@ -52,6 +52,14 @@ See [Dynamic testbeds](DYNAMIC-TESTBEDS.md) for all source contracts, unavailabl
 reader gaps, restart behavior and feasible qualification. Existing runtimes require
 an explicit reviewed component upgrade; source selection alone does not install it.
 
+## Set up people on a protected enterprise Border
+
+On the enterprise feature branch, start at the trusted management console of the selected protected Border. Use the installation's federation Python and `scripts/protected-owner.py --home <border-home> bootstrap-local --name <admin-name> --display-name "<display name>"`. The command prompts privately for a password. On an upgrade it also requires the original owner's one-use claim ticket. A signed HA group shares one initial administrator across eligible Borders. Risk members accept machine traffic only. [First administrator and recovery](../specs/202-border-local-login/quickstart.md)
+
+In VS Code, select the verified Border and **NetClaw: Sign in to Cloud Border**. Sign in as the named administrator and choose **NetClaw: Manage Border Accounts** to add ordinary users or another administrator. On an administrator-managed SSO deployment, preprovision the account and link its verified provider identity. Each person then uses their own local credentials or a configured sign-in provider, subject to the Border's login policy. [SSO setup](../specs/205-enterprise-sso/quickstart.md)
+
+On the R17 feature branch, the setup wizard identifies the selected protected Border and opens its trusted first-administrator instructions. After sign-in, use **NetClaw: Manage Border Accounts** to add people. Use **NetClaw: Resource Access** for scoped operator actions and independent reviews. An administrator seeds resource policy from trusted Border management, then assigns explicit permissions. The coordinated 2.0 release remains held. [R17 operator journey](../specs/206-rbac-delegation-audit/quickstart.md)
+
 ## Deploying to GCP
 
 The installer, this wizard flow and the Claw Plan flow can place a Border or Member in your own GCP project

@@ -143,7 +143,12 @@ class EtcdStore:
                                         {'key': self._key(key), 'serializable': False}, read_only=True))
 
     def read_many(self, keys):
-        check(isinstance(keys, (list, tuple)) and 1 <= len(keys) <= 16
+        named_review = isinstance(keys, (list, tuple)) and all(isinstance(k, str) for k in keys) and (
+            any(k.startswith('identity/reviews/') for k in keys)
+            and sum(k.startswith('members/') for k in keys) <= 1
+            and all(k in ('control', 'leader') or k.startswith('identity/') or re.fullmatch(r'members/[0-9a-f]{64}', k)
+                    for k in keys))
+        check(isinstance(keys, (list, tuple)) and 1 <= len(keys) <= (32 if named_review else 16)
               and len(set(keys)) == len(keys), 'invalid_read_batch')
         response = self._request('/v3/kv/txn', {
             'compare': [], 'success': [{'request_range': {'key': self._key(k), 'serializable': False}}

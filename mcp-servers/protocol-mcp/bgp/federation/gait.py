@@ -31,7 +31,12 @@ logger = logging.getLogger("n2n.gait")
 
 TRAIL_FILE = "federation-events.jsonl"
 
-VALID_EVENTS = ("delegation", "enrollment", "removal", "quarantine", "protected_identity", "protected_workspace")
+VALID_EVENTS = ("delegation", "enrollment", "removal", "quarantine", "protected_identity", "protected_workspace",
+                "protected_named_dispatch", "protected_named_claim", "protected_named_result",
+                "protected_named_member_admission", "protected_named_member_result",
+                "protected_named_change_dispatch", "protected_named_change_member",
+                "protected_named_change_result", "protected_named_peer_check",
+                "protected_named_peer_forward", "protected_named_peer_member", "protected_named_peer_origin")
 
 _repo_ready: dict = {}   # gait_dir(str) -> (ready, detail), cached per process
 
@@ -166,7 +171,23 @@ def emit_protected(event, *, record, gait_dir=None):
     directory = Path(gait_dir) if gait_dir else default_gait_dir()
     require(isinstance(event, str) and event.startswith('protected_') and len(event) <= 80)
     principal = record['principal']
-    if event == 'protected_identity' and principal.get('issuer') == 'identity-audit':
+    if event in ('protected_named_peer_check','protected_named_peer_forward','protected_named_peer_member'):
+        exact(principal, 'issuer subject')
+        require(principal['issuer'] == 'peer-org' and record['action'] == 'diagnose')
+        if event == 'protected_named_peer_check':
+            require(record['phase'] == 'preflight')
+        uuid_field(principal['subject'])
+        uuid_field(record['operation_id'])
+        for name in ('cluster_id', 'generation'):
+            uuid_field(record['peer_cluster'][name])
+            uuid_field(record['cluster'][name])
+    elif event == 'protected_identity' and principal.get('issuer') == 'standalone-identity-audit':
+        exact(principal, 'issuer subject')
+        row = record['identity_event']
+        require(principal['subject'] == row['actor'] and type(row['seq']) is int and row['seq'] > 0)
+        uuid_field(record['operation_id'].rsplit('.',1)[0])
+        require(record['operation_id'].endswith('.' + str(row['seq'])) and 'named_audit' in record)
+    elif event == 'protected_identity' and principal.get('issuer') == 'identity-audit':
         # A refused login or a named custodian can be recorded without creating
         # an executable human principal. Bind the projection to its quorum row.
         exact(principal, 'issuer subject')
@@ -215,3 +236,46 @@ def recent(limit: int = 50, gait_dir: Optional[Path] = None) -> list:
     except Exception:
         return []
     return list(reversed(out))[:limit]
+
+
+def named_head(directory, audience, *, anchor=None):
+    """Verify the committed stream and require any retained checkpoint to occur in its history."""
+    from .named_reviews import ZERO, verify_event
+    from .protected_contract import ProtectedError, require
+    seen = {}
+    previous = ZERO
+    directory = Path(directory)
+    require((directory / '.git').is_dir(), 'named_audit_unavailable', 503)
+    with _audit_lock(directory):
+        # Reading committed bytes avoids blessing an uncommitted working-tree edit.
+        with subprocess.Popen(['git','-C',str(directory),'show','HEAD:'+TRAIL_FILE],
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
+            try:
+                for raw in proc.stdout:
+                    require(len(raw) <= 1024*1024, 'invalid_gait_event', 503)
+                    record = json.loads(raw).get('protected') or {}
+                    event = record.get('named_audit')
+                    if event is None or event.get('audience') != audience:
+                        continue
+                    verify_event(event)
+                    seq, digest = event['sequence'], event['hash']
+                    require(type(seq) is int and seq > 0 and
+                            record.get('identity_event', {}).get('detail') == f'{seq}.{digest}' and
+                            record['identity_event'].get('event') == 'named_' + event['event'],
+                            'named_audit_corrupt',503)
+                    if seq in seen:
+                        require(seen[seq] == digest, 'named_audit_fork', 503)
+                        continue
+                    require(seq == len(seen)+1 and event['previous'] == previous, 'named_audit_corrupt',503)
+                    seen[seq] = previous = digest
+            except (ValueError, AttributeError, KeyError, TypeError) as exc:
+                proc.kill()
+                if isinstance(exc, ProtectedError):
+                    raise
+                raise ProtectedError('named_audit_corrupt',503) from None
+            require(proc.wait() == 0, 'named_audit_unavailable',503)
+    if anchor is not None:
+        require(anchor['audience'] == audience and seen.get(anchor['sequence']) == anchor['hash'],
+                'named_audit_checkpoint_missing',503)
+    require(seen, 'named_audit_empty',404)
+    return {'schema':1, 'audience':audience, 'sequence':len(seen), 'hash':previous}

@@ -429,6 +429,11 @@
         "enablement": "isWorkspaceTrusted && netclaw.privateWorkspace"
       },
       {
+        "command": "netclaw.openResourceAccess",
+        "title": "Resource Access",
+        "category": "NetClaw"
+      },
+      {
         "command": "netclaw.manageBorderAccounts",
         "title": "Manage Border Accounts",
         "category": "NetClaw",
@@ -478,6 +483,10 @@
         {
           "command": "netclaw.openNamedWorkspace",
           "when": "netclaw.privateWorkspace"
+        },
+        {
+          "command": "netclaw.openResourceAccess",
+          "when": "netclaw.resourceAccess"
         },
         {
           "command": "netclaw.manageBorderAccounts",

@@ -343,3 +343,13 @@ test('verified back-channel proof binds the issuer, client, subject/session, eve
   assert.equal(await personal.provider.endSessionUrl(),null);
   await assert.rejects(personal.provider.verifyLogoutToken(await sign(payload)));
 });
+
+test('resource entitlement projection is limited to checked registered groups', async () => {
+  const f = fakeOidc('oidc', issuer, {subjects:[subject]}, {resourceEntitlements:{groups:['a','b']}});
+  f.claims = {groups:['a','unrelated']};
+  assert.deepEqual((await f.exchange()).entitlements, [
+    {kind:'group',id:'a',present:true}, {kind:'group',id:'b',present:false},
+  ]);
+  f.claims = {};
+  await assert.rejects(f.exchange(), /sso_provider_denied/);
+});

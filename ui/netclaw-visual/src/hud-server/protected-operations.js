@@ -5,6 +5,7 @@ import { createProtectedClient, ProtectedError, strictJson } from './protected-c
 
 const SESSION = '/api/hud/owner/session', OPERATIONS = '/api/hud/operations';
 const ACCOUNTS = '/api/hud/owner/accounts';
+export const RESOURCE_ACCESS = '/api/hud/operator/access';
 export const PRIVATE_WORKSPACE = '/api/hud/workspace';
 const token = value => typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value);
 const identifier = value => typeof value === 'string' && /^[A-Za-z0-9_.:-]{1,200}$/.test(value);
@@ -53,7 +54,8 @@ export function selectedEnvironmentFiles(installation, rootEnvironment, protecte
 export async function identityCapabilities(client) {
   try {
     const features = await client.call('owner.features', {});
-    return features?.named === true ? { identityAdministration: { schema: 1 } } : {};
+    return features?.named === true ? { identityAdministration: { schema: 1 },
+      ...(features.resourceAuthorization === true ? {resourceAuthorization:{schema:1}} : {}) } : {};
   } catch { return {}; }
 }
 
@@ -80,8 +82,8 @@ export function mountProtectedOperations(app, { installation, config = protected
   router.use((req, res, next) => {
     res.set({ 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY', 'Content-Security-Policy': config.contentSecurityPolicy || "frame-ancestors 'none'", 'X-Content-Type-Options': 'nosniff' });
     if (req.path === PRIVATE_WORKSPACE && (!config.privateWorkspace || openLab)) return res.status(404).json({ code: 'protected_route_unavailable' });
-    if (config.access?.mode === 'named-local' && ![SESSION, ACCOUNTS, PRIVATE_WORKSPACE].includes(req.path)) return res.status(404).json({ code: 'protected_route_unavailable' });
-    if (openLab && [SESSION, ACCOUNTS].includes(req.path)) return res.status(404).json({ code: 'protected_route_unavailable' });
+    if (config.access?.mode === 'named-local' && ![SESSION, ACCOUNTS, PRIVATE_WORKSPACE, RESOURCE_ACCESS].includes(req.path)) return res.status(404).json({ code: 'protected_route_unavailable' });
+    if (openLab && [SESSION, ACCOUNTS, RESOURCE_ACCESS].includes(req.path)) return res.status(404).json({ code: 'protected_route_unavailable' });
     if (!config.enabled) return res.status(404).json({ code: 'protected_operations_disabled', error: 'Protected operations are unavailable.' });
     if (!headerOnce(req, 'X-NetClaw-Installation') || req.headers['x-netclaw-installation'] !== installation.installationId) return res.status(409).json({ code: 'installation_changed', error: 'Reload the selected installation.' });
     if (!config.cluster && ('x-netclaw-cluster-id' in req.headers || 'x-netclaw-cluster-generation' in req.headers)) return res.status(409).json({ code: 'cluster_changed' });
@@ -145,6 +147,15 @@ export function mountProtectedOperations(app, { installation, config = protected
       throw new ProtectedError('account_directory_unavailable', 503);
     }
     res.json(directory);
+  }));
+  router.post(RESOURCE_ACCESS, wrap(async (req, res) => {
+    noQuery(req);
+    if (req.url !== RESOURCE_ACCESS || openLab || !(await identityCapabilities(client)).resourceAuthorization)
+      throw new ProtectedError('protected_route_unavailable', 404);
+    const auth = await authenticate(req);
+    if (!object(req.body) || typeof req.body.action !== 'string') throw new ProtectedError('invalid_access_request', 400);
+    const result = await client.call('owner.access', {cookie:auth.raw, csrf_token:auth.state.csrf_token, request:req.body});
+    res.json(result);
   }));
   router.post(ACCOUNTS, wrap(async (req, res) => {
     noQuery(req);
@@ -237,7 +248,7 @@ export function mountProtectedOperations(app, { installation, config = protected
     res.status(status).json({ code, ...(notSubmitted || req.path === PRIVATE_WORKSPACE && error instanceof ProtectedError && error.admission === 'not_submitted' ? { admission: 'not_submitted' } : {}), error: status === 401 ? 'Owner session expired or is unavailable. Sign in again.' : status === 503 ? 'Status is unavailable. The operation may have been accepted; check the same operation before continuing.' : 'The protected request was refused.' });
   });
   // Must precede express.json and the legacy conversation cookie rewrite.
-  app.use((req, res, next) => ['/api/hud/cluster', SESSION, ACCOUNTS, OPERATIONS, PRIVATE_WORKSPACE].includes(req.path) || req.path.startsWith(OPERATIONS + '/') ? router(req, res, next) : next());
+  app.use((req, res, next) => ['/api/hud/cluster', SESSION, ACCOUNTS, OPERATIONS, PRIVATE_WORKSPACE, RESOURCE_ACCESS].includes(req.path) || req.path.startsWith(OPERATIONS + '/') ? router(req, res, next) : next());
   if (config.enabled && config.secure && config.sso && !openLab) {
     ssoRoutes = mountSso(app,{sso:config.sso,origin:config.origins[0],installation,cluster:config.cluster,
       client,namedAvailable:async()=>Boolean((await identityCapabilities(client)).identityAdministration),

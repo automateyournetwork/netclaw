@@ -206,6 +206,30 @@ class ClusterBorderOperations:
         await self.node.member_current(member)
         return response
 
+    def named_read_enabled(self):
+        from .named_internal import enabled
+        return enabled(self)
+
+    async def named_read(self, params):
+        from .named_internal import start
+        return await start(self,params)
+
+    async def named_read_status(self, params):
+        from .named_internal import start
+        return await start(self,params,status=True)
+
+    def named_peer_check_enabled(self):
+        from .named_peer import enabled
+        return enabled(self)
+
+    async def named_peer_diagnose(self, params, *, status=False):
+        from .named_external import start
+        return await start(self, params, status=status)
+
+    async def named_peer_check(self, params):
+        from .named_peer import check_peer
+        return await check_peer(self, params)
+
     async def _local_catalog(self, params):
         c.exact(params, 'auth_context')
         async def one(channel):

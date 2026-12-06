@@ -9,18 +9,20 @@ export function isOpenLabAccess(access) {
     && /^[a-f0-9]{8}-[a-f0-9]{4}-5[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(p.subject)
     && Array.isArray(p.roles) && p.roles.length === 1 && p.roles[0] === 'lab-operator';
 }
-export function createProtectedOperationsApi(installationId, onSessionLost = () => {}, access, initialCluster) {
+export function createProtectedOperationsApi(installationId, onSessionLost = () => {}, access, initialCluster, resourceAuthorization = false) {
   let cluster = initialCluster;
   if (access !== undefined && !isOpenLabAccess(access)) throw Error('Unsupported protected access mode.');
   const openLab = isOpenLabAccess(access);
   let csrf = null, sessionPrincipal = null, epoch = 0;
   const identityRoutes = ['/api/hud/owner/session', '/api/hud/owner/accounts', '/api/hud/sso/providers', '/api/hud/sso/start', '/api/hud/sso/link'];
   const request = async (path, method = 'GET', body, bootstrap = false) => {
+    const resource = path === '/api/hud/operator/access';
     const workspace = path === '/api/hud/workspace', started = epoch, bound = csrf;
+    if (resource && (!resourceAuthorization || openLab || !bound || sessionPrincipal?.issuer !== 'local')) throw Error('Named resource authorization is unavailable.');
     if (workspace && (openLab || !bound || sessionPrincipal?.issuer !== 'local')) throw Error('Sign in to your private workspace.');
     const headers = { 'X-NetClaw-Installation': installationId, ...(cluster ? { 'X-NetClaw-Cluster-ID': cluster.cluster_id, 'X-NetClaw-Cluster-Generation': cluster.generation } : {}) };
-    if (cluster?.manifest?.manifest?.identity_policy === 'named-local-v1' && !workspace && !identityRoutes.includes(path)) throw Error('This group connection supports account access only.');
-    if (cluster && !workspace && !identityRoutes.includes(path) && method !== 'GET' && !path.endsWith('/reconcile') && !clusterCanAdmit(cluster)) throw Object.assign(Error(clusterErrorMessage('no_quorum')), { code: 'no_quorum' });
+    if (cluster?.manifest?.manifest?.identity_policy === 'named-local-v1' && !workspace && !resource && !identityRoutes.includes(path)) throw Error('This group connection supports account access only.');
+    if (cluster && !workspace && !resource && !identityRoutes.includes(path) && method !== 'GET' && !path.endsWith('/reconcile') && !clusterCanAdmit(cluster)) throw Object.assign(Error(clusterErrorMessage('no_quorum')), { code: 'no_quorum' });
     if (cluster && path.includes('/combined')) throw Error('Combined execution is unavailable for this cluster.');
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     if (openLab && path === '/api/hud/owner/session') throw Error('Owner sessions are unavailable in this open lab.');
@@ -34,9 +36,9 @@ export function createProtectedOperationsApi(installationId, onSessionLost = () 
     } catch {
       throw Object.assign(Error('The response was not confirmed. Check this operation’s status; nothing was resent.'), { uncertain: true });
     }
-    if (workspace && (started !== epoch || csrf !== bound)) throw Error('Workspace session changed.');
+    if ((workspace || resource) && (started !== epoch || csrf !== bound)) throw Error('Workspace session changed.');
     if (!response.ok) {
-      if (workspace && response.status === 403 && value.code === 'csrf_refused') { epoch++; csrf = null; sessionPrincipal = null; onSessionLost(); }
+      if ((workspace || resource) && response.status === 403 && value.code === 'csrf_refused') { epoch++; csrf = null; sessionPrincipal = null; onSessionLost(); }
       if (response.status === 401 || response.status === 409 && value.code === 'installation_changed') { csrf = null; sessionPrincipal = null; onSessionLost(); }
       const prepareNotSubmitted = ['/api/hud/operations', '/api/hud/operations/combined'].includes(path) && method === 'POST' && value.admission === 'not_submitted';
       const message = (workspace && value.code === 'workspace_revision_changed' ? 'This item has changed. Reopen it before editing again.' : null) || clusterErrorMessage(value.code) || (prepareNotSubmitted ? 'The review was rejected before submission. Nothing was executed.' : response.status === 401 && !openLab ? 'Your owner session expired. Sign in again to recover this operation.' : response.status === 403 ? 'The request was refused. Check the configured HUD origin and access mode.' : response.status === 404 ? 'No owned operation was found. Nothing was resent.' : response.status === 429 ? 'Too many sign-in attempts. Wait one minute before trying again.' : 'The request was not confirmed. Check the same operation’s status before continuing.');
@@ -52,6 +54,10 @@ export function createProtectedOperationsApi(installationId, onSessionLost = () 
     return publicState;
   };
   return {
+    access: (subject, command) => {
+      if (!csrf || sessionPrincipal?.subject !== subject) throw Error('Border session changed.');
+      return request('/api/hud/operator/access', 'POST', command);
+    },
     workspace: (subject, command) => {
       if (!csrf || sessionPrincipal?.subject !== subject) throw Error('Workspace session changed.');
       return request('/api/hud/workspace', command ? 'POST' : 'GET', command);

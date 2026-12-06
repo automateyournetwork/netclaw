@@ -180,3 +180,39 @@ class Auditor:
                              gait_dir=self.gait_dir)
         except Exception:
             return None
+
+
+def named_checkpoint(directory, audience, key_pem):
+    """Seal the verified GAIT head with a separately controlled P-256 witness key."""
+    import base64
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from .gait import named_head
+    from .protected_contract import encode, require
+    head = named_head(directory, audience)
+    key = serialization.load_pem_private_key(key_pem, password=None)
+    require(isinstance(key, ec.EllipticCurvePrivateKey) and isinstance(key.curve, ec.SECP256R1))
+    signature = key.sign(b'netclaw.named-audit.witness.v1\0'+encode(head), ec.ECDSA(hashes.SHA256()))
+    return {'head':head, 'signature':base64.b64encode(signature).decode('ascii')}
+
+
+def verify_named_checkpoint(directory, audience, checkpoint, certificate):
+    import base64
+    from cryptography import x509
+    from cryptography.exceptions import InvalidSignature
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from .gait import named_head
+    from .protected_contract import ProtectedError, encode, exact, require
+    exact(checkpoint, 'head signature')
+    head = checkpoint['head']
+    exact(head, 'schema audience sequence hash')
+    require(head['schema'] == 1 and head['audience'] == audience and type(head['sequence']) is int and head['sequence'] > 0)
+    key = x509.load_pem_x509_certificate(certificate).public_key()
+    require(isinstance(key, ec.EllipticCurvePublicKey) and isinstance(key.curve, ec.SECP256R1))
+    try:
+        key.verify(base64.b64decode(checkpoint['signature'], validate=True),
+                   b'netclaw.named-audit.witness.v1\0'+encode(head), ec.ECDSA(hashes.SHA256()))
+    except (ValueError, TypeError, InvalidSignature):
+        raise ProtectedError('untrusted_audit_checkpoint',403) from None
+    return named_head(directory, audience, anchor=head)

@@ -35,7 +35,9 @@ from .signatures import sign, verify
 HELLO = 'n2n/peer/hello'
 RELAY = 'n2n/peer/relay'
 CATALOG = 'n2n/peer/catalog'
-METHODS = frozenset({RELAY, CATALOG})
+NAMED_CHECK = 'n2n/peer/named-check'
+NAMED_READ = 'n2n/peer/named-read'
+METHODS = frozenset({RELAY, CATALOG, NAMED_CHECK, NAMED_READ})
 RELAY_ACTIONS = ('prepare', 'decision', 'status', 'reconcile', 'revoke')
 ACTIONS = ('catalog',) + RELAY_ACTIONS
 OPERATION_ACTIONS = ('decision', 'status', 'reconcile', 'revoke')
@@ -69,7 +71,7 @@ def _ident_list(value, *, allow_star=True):
 def validate_grant(grant):
     c.exact(grant, 'actions members tools')
     actions = _ident_list(grant['actions'], allow_star=False)
-    check(set(actions) <= set(ACTIONS), 'invalid_peer_grant')
+    check(set(actions) <= set(ACTIONS) | {'named_diagnose'}, 'invalid_peer_grant')
     _ident_list(grant['members']); _ident_list(grant['tools'])
     return grant
 
@@ -91,7 +93,11 @@ def validate_peer_config(value):
     check(isinstance(value['peers'], list) and 1 <= len(value['peers']) <= MAX_PEERS, 'invalid_peer_config')
     seen = set()
     for peer in value['peers']:
-        c.exact(peer, 'label cluster_id generation manifest_file anchor_certificate_file anchor_key_id transport_ca_file grant')
+        fields = 'label cluster_id generation manifest_file anchor_certificate_file anchor_key_id transport_ca_file grant'
+        c.exact(peer, fields + (' named_export' if 'named_export' in peer else ''))
+        if 'named_export' in peer:
+            validate_grant(peer['named_export'])
+            check(peer['named_export']['actions'] == ['named_diagnose'], 'invalid_named_export')
         c.ident(peer['label']); c.uuid_field(peer['cluster_id']); c.uuid_field(peer['generation'])
         c.digest_field(peer['anchor_key_id'])
         for key in ('manifest_file', 'anchor_certificate_file', 'transport_ca_file'):
@@ -105,8 +111,9 @@ def validate_peer_config(value):
 
 
 class Peer:
-    def __init__(self, label, manifest, grant, ca_file):
+    def __init__(self, label, manifest, grant, ca_file, *, named_export=None):
         self.label, self.manifest, self.grant, self.ca_file = label, manifest, grant, ca_file
+        self.named_export = named_export
         self.revoked = False
 
     @property
@@ -157,7 +164,7 @@ def load_peer_config(path, local_manifest, *, reader=read_private):
         manifest = verify_manifest(envelope, anchor, expected_key_id=item['anchor_key_id'])
         check(manifest.cluster_id == item['cluster_id'] and manifest.generation == item['generation'], 'peer_audience_mismatch', 403)
         reader(item['transport_ca_file'])
-        peers.append(Peer(item['label'], manifest, item['grant'], item['transport_ca_file']))
+        peers.append(Peer(item['label'], manifest, item['grant'], item['transport_ca_file'], named_export=item.get('named_export')))
         files.update((item['manifest_file'], item['anchor_certificate_file'], item['transport_ca_file']))
     for key in ('transport_certificate_file', 'private_key_file', 'peer_ca_bundle_file'):
         reader(config[key])
@@ -672,6 +679,14 @@ class PeerFederation:
         result = await self.node.route('n2n/cluster/forward', forwarded)
         return self._sign_response('peer-relay', payload, result, await self._epoch())
 
+    async def handle_named_read(self, channel, params):
+        from .named_external import receive
+        return await receive(self, channel, params)
+
+    async def handle_named_check(self, channel, params):
+        from .named_peer import receive
+        return await receive(self, channel, params)
+
     async def handle_catalog(self, channel, params):
         c.exact(params, 'relay')
         payload, peer = self.guard.verify(params['relay'], kind='peer-catalog',
@@ -718,7 +733,7 @@ class PeerFederation:
             check(peer.cluster_id < self.ops.manifest.cluster_id, 'peer_direction', 403)
             channel = await attach_peer(reader, writer, local_manifest=self.ops.manifest, local_node_id=self.node.node_id,
                 peer=peer, peer_node_id=node['node_id'], private_key=self.node.private_key, current=self._current,
-                handlers={RELAY: self.handle_relay, CATALOG: self.handle_catalog}, is_initiator=False)
+                handlers={RELAY: self.handle_relay, CATALOG: self.handle_catalog, NAMED_CHECK: self.handle_named_check, NAMED_READ: self.handle_named_read}, is_initiator=False)
             self._register(channel)
         except BaseException:
             if channel:
@@ -751,7 +766,7 @@ class PeerFederation:
                         cert_file=self.config['transport_certificate_file'], key_file=self.config['private_key_file'])
                     channel = await attach_peer(reader, writer, local_manifest=self.ops.manifest, local_node_id=self.node.node_id,
                         peer=peer, peer_node_id=node['node_id'], private_key=self.node.private_key, current=self._current,
-                        handlers={RELAY: self.handle_relay, CATALOG: self.handle_catalog}, is_initiator=True)
+                        handlers={RELAY: self.handle_relay, CATALOG: self.handle_catalog, NAMED_CHECK: self.handle_named_check, NAMED_READ: self.handle_named_read}, is_initiator=True)
                     self._register(channel)
                 except asyncio.CancelledError:
                     if writer: writer.close()

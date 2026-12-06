@@ -196,6 +196,7 @@ export function mountSso(app,{sso,origin,installation,cluster,client,namedAvaila
     if (v.origin!==origin || v.installation!==installation.installationId || v.identity?.issuer!==p.issuer || !(v.identity.validUntilMs>Date.now())) refuse();
     await store.move(row,'spent',{});
     const args={issuer:p.issuer,subject:v.identity.subject,display_name:v.identity.displayName,jit:p.jit,fresh_until_ms:v.identity.validUntilMs,
+      ...(v.identity.entitlements ? {entitlements:v.identity.entitlements} : {}),
       ...(v.identity.client_id ? {client_id:v.identity.client_id,proof_issued_at_ms:v.identity.issuedAtMs} : {}),...(v.identity.sid ? {sid:v.identity.sid} : {})};
     const result=v.oldCookie ? await client.call('owner.sso_refresh',{...args,cookie:v.oldCookie}) : await client.call('owner.sso_login',args);
     if (!token(result?.cookie)) refuse(503);

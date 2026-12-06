@@ -1,5 +1,9 @@
 # NetClaw Operating Instructions
 
+## Spec206 · R17 enterprise authorization · 2026-12-03
+
+Spec206 implements fine-grained grants, machine delegation, independent change review and attributable audit on the separate `206-rbac-delegation-audit` branch from R16 `b0d24fc6`. Trusted Border management establishes the first named administrator. Further users can sign in locally or through a linked SSO provider. The [operator walkthrough](specs/206-rbac-delegation-audit/quickstart.md), [engineering verification](specs/206-rbac-delegation-audit/verification.md) and [task ledger](specs/206-rbac-delegation-audit/tasks.md) record the supported operations and qualification boundaries. Risk members remain machine-only. Preserve all original unknowns. R16 T008, human review and the coordinated 2.0 release hold continue.
+
 ## Spec205 · R16 closeout — 2026-12-06
 
 All nine R16 tasks passed. Apple, Google, GitHub, Microsoft Entra and customer-hosted Keycloak sign-ins passed, including Google managed-group, GitHub organization/team and Entra group admission with live Graph overage. The Entra evidence comes from an owner-administered dev tenant that has since been torn down. The original directory's consent request is still pending. See the [Entra qualification](specs/205-enterprise-sso/verification.md#december-6--live-entra-sign-in-group-admission-and-graph-overage) and [tasks](specs/205-enterprise-sso/tasks.md). The R17, R18 and R19 branches (`206`, `207`, `208`) have local evidence for every engineering task and await human review. The coordinated 2.0 release hold continues.
@@ -290,6 +294,8 @@ When unsure about severity or approach: escalate. Say "I'd recommend verifying t
 - Private0700 campaign directory;0600 packets, ledgers, consistent SQLite exports and credentials; secret-free source examples. (199-aws-multicloud-ha)
 - Existing isolated Python 3.12 federation runtime, Python 3.10+ installer and supported HUD, VS Code and Flutter clients. + Existing authenticated NCFED/iN2N channels, HA admission and enrollment, selected installer and native client recovery surfaces. (201-enterprise-border-authority)
 - Existing private member status file and operation ledger, plus private acceptance receipts outside installation homes. (201-enterprise-border-authority)
+- Existing isolated Python 3.12 federation, supported HUD Node/React, TypeScript VS Code extension and Flutter/Dart Mobile. + Existing NCFED, FastMCP, cryptography, SQLite, HA authority, NetBox inventory, ServiceNow and GAIT. The recommended evaluator adds no policy service. (206-rbac-delegation-audit)
+- Private standalone SQLite or signed group quorum state for policy, revisions, approvals and claims, plus private GAIT evidence and independent checkpoints. (206-rbac-delegation-audit)
 
 - Spec 148 implementation: JavaScript ESM/Express/React HUD; HUD Node >=24.19 <25 or >=26.1; isolated bridge/tool Python 3.12 and companion Python 3.14; official MCP Node client 2.3.1 and isolated FastMCP 4.0.11/MCP Python SDK 2.3.0. General OpenClaw installer Node policy remains >=24.16 <25 or >=26.1.
 - Qualified Hermes baseline: v0.21.6, source 818c13be1dc4fd28987e1e881a9408224afd4535. Private MCP bridge/protected companion, schema-2 owned HUD bindings, SQLite admission/evidence records and installation-scoped browser storage. Mac and Ubuntu 26.04 WSL live/browser qualification is recorded in specs/148-hermes-hud-integration/closure.md; broader tool and platform qualification is not implied.

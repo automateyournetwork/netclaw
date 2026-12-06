@@ -1,14 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import ResourceAccess from './ResourceAccess.jsx';
 import NamedWorkspace from './NamedWorkspace.jsx';
 import AccountManagement from './AccountManagement.jsx';
 import { createProtectedOperationsApi } from '../shared/protected-operations-client.js';
 
-export default function OwnerSessionGate({ enabled, installationId, cluster, sso, identityAdministration, privateWorkspace, children }) {
+export default function OwnerSessionGate({ enabled, installationId, cluster, sso, identityAdministration, privateWorkspace, resourceAuthorization, children }) {
   const [username, setUsername] = useState(''), [named, setNamed] = useState(true);
   const framed = window.top !== window.self;
   const [session, setSession] = useState(null), [ticket, setTicket] = useState(''), [busy, setBusy] = useState(true), [error, setError] = useState('');
   const lost = useCallback(() => setSession(null), []);
-  const api = useMemo(() => createProtectedOperationsApi(installationId, lost, undefined, cluster), [installationId, lost, cluster]);
+  const api = useMemo(() => createProtectedOperationsApi(installationId, lost, undefined, cluster, resourceAuthorization), [installationId, lost, cluster, resourceAuthorization]);
   useEffect(() => {
     let active = true; setSession(null); setTicket(''); setError(''); setBusy(true);
     if (!enabled || framed) { setBusy(false); return; }
@@ -28,12 +29,12 @@ export default function OwnerSessionGate({ enabled, installationId, cluster, sso
   }, [sso, enabled, framed, api]);
   const changes = useRef(null);
   useEffect(() => {
-    if (!privateWorkspace || typeof BroadcastChannel === 'undefined') return;
+    if (!(privateWorkspace || resourceAuthorization) || typeof BroadcastChannel === 'undefined') return;
     const channel = new BroadcastChannel('netclaw.session.' + installationId);
     changes.current = channel;
     channel.onmessage = () => { api.forget(); lost(); };
     return () => { changes.current = null; channel.close(); };
-  }, [privateWorkspace, installationId, api, lost]);
+  }, [privateWorkspace, resourceAuthorization, installationId, api, lost]);
   useEffect(() => {
     if (!session) return;
     let timer;
@@ -64,7 +65,7 @@ export default function OwnerSessionGate({ enabled, installationId, cluster, sso
         const destination = new URL(result.providerLogoutUrl);
         if (destination.protocol === 'https:' && destination.origin === window.location.origin && !destination.username && !destination.password && !destination.hash) setProviderLogout(destination.href);
       }
-    } catch (failure) { setError(failure.message); } }}>Sign out</button>{providers.filter(p => p.id === session.sso_provider).map(p => <button key={p.id} disabled={busy} onClick={() => enterProvider(p.id,true)}>Renew with {p.label}</button>)}</div>{identityAdministration && <AccountManagement sso={sso} key={session.principal.subject} api={api} principal={session.principal} onChangePassword={lost} />}{privateWorkspace && identityAdministration && <NamedWorkspace key={session.principal.subject} api={api} subject={session.principal.subject} />}{children({ api, session })}</> : <section className="panel"><h2>Sign in to the Border</h2>
+    } catch (failure) { setError(failure.message); } }}>Sign out</button>{providers.filter(p => p.id === session.sso_provider).map(p => <button key={p.id} disabled={busy} onClick={() => enterProvider(p.id,true)}>Renew with {p.label}</button>)}</div>{identityAdministration && <AccountManagement sso={sso} key={session.principal.subject} api={api} principal={session.principal} onChangePassword={lost} />}{resourceAuthorization && identityAdministration && session.principal.issuer === 'local' && <ResourceAccess key={"access."+session.principal.subject} api={api} subject={session.principal.subject} />}{privateWorkspace && identityAdministration && <NamedWorkspace key={session.principal.subject} api={api} subject={session.principal.subject} />}{children({ api, session })}</> : <section className="panel"><h2>Sign in to the Border</h2>
       {providerLogout && <p><a href={providerLogout} referrerPolicy="no-referrer">Also sign out of the identity provider</a></p>}
       {providers.map(provider => <button type="button" key={provider.id} disabled={busy} onClick={() => enterProvider(provider.id)}>Sign in with {provider.label}</button>)}
       {!cluster && <label>Sign-in method<select value={named ? 'named' : 'ticket'} onChange={event => {setNamed(event.target.value === 'named'); setTicket('');}}>

@@ -12,7 +12,9 @@ from ..local_accounts import (
     ACCOUNT_CHANGES, MAX_ACCOUNTS, account_summary, bounded_directory, changed_principal,
     digest, login_name, password_bytes, validate_account_change, verifier,
 )
+from ..named_review_store import NamedReviewMethods, group_run, group_attest
 from ..protected_contract import ProtectedError, exact, validate_principal
+from .. import policy_management, resource_policy, resource_catalog
 from .. import sso_identity as sso
 from .config import HAError, check
 
@@ -84,7 +86,7 @@ def _audit_available(head):
     return bool(cursors) and min(cursors) >= head['first'] + PAGE_SIZE - 1
 
 
-class GroupIdentity:
+class GroupIdentity(NamedReviewMethods):
     """Reads and mutations require a linearizable observation of an active group leader.
 
     Each eligible ingress may commit *identity-only* transactions under that exact
@@ -93,16 +95,20 @@ class GroupIdentity:
     separate. Compare every join used to authorize a write, including audit pages.
     """
 
-    def __init__(self, authority, installation_id, *, current, clock_ms=None):
+    def __init__(self, authority, installation_id, *, current, clock_ms=None, state_dir=None):
         self.authority = authority
         self.manifest = authority.manifest
         self.installation_id = installation_id
+        self.state_dir = state_dir
         self.current = current
         self.now = clock_ms or (lambda: int(time.time() * 1000))
         self.local = self
         check(self.manifest.anchor_key_id and self.manifest.value.get('identity_policy') == 'named-local-v1',
               'signed_identity_policy_required', 403)
         check(self.manifest.node(authority.node_id)['installation_id'] == installation_id, 'identity_mismatch', 403)
+
+    _named_tx = group_run
+    attest_person = group_attest
 
     def _snapshot(self, keys):
         self.current()
@@ -239,6 +245,8 @@ class GroupIdentity:
             check(len(entries) < 16, 'identity_session_capacity', 503)
             record = {'account': key, 'epoch': account['epoch'], 'policy_epoch': policy['epoch'],
                       'installation': self.installation_id, 'created': now, 'seen': now, 'expires': now + HARD_MS}
+            if not policy['allow']:
+                record['recovery'] = True
             entries[hashed] = record
             account.update(failures=0, retry_ms=0, name=name)
             writes = {bucket: entries, key: account}
@@ -324,7 +332,8 @@ class GroupIdentity:
             return {}, {'recorded': True}, ('sso_admission_refused', 'provider', '', detail)
         return self._run([], record, audit=True)
 
-    def sso_admit(self, issuer, subject, display_name, jit, fresh_until_ms, *, cookie=None, client_id=None, sid=None, proof_issued_at_ms=None):
+    def sso_admit(self, issuer, subject, display_name, jit, fresh_until_ms, *, cookie=None, client_id=None, sid=None, proof_issued_at_ms=None, entitlements=None):
+        evidence = sso.verified_memberships(issuer, client_id, entitlements) if entitlements is not None else {}
         binding = sso.link_digest(issuer, subject)
         proof = sso.provider_scope(issuer, subject, client_id, sid)
         link = 'identity/sso-links/' + binding
@@ -388,6 +397,8 @@ class GroupIdentity:
             record = {'account': target_key, 'epoch': account['epoch'], 'policy_epoch': policy['epoch'],
                       'group': self.manifest.audience, 'sso_binding': binding, 'created': now, 'seen': now,
                       'absolute': absolute, 'expires': min(absolute, fresh_until_ms)}
+            if evidence:
+                record['entitlements'] = evidence
             if proof:
                 record.update(provider=proof, issued=proof_issued_at_ms)
             entries[hashed] = record
@@ -435,6 +446,89 @@ class GroupIdentity:
                 result['csrf_token'] = self._csrf(cookie, group_session='sso_binding' in record)
             return writes, result, None
         return self._run([bucket, HEAD], view, joins=lambda rows: self._session_join(rows, bucket, hashed))
+
+    def _resource_context(self, rows, bucket, hashed):
+        account, session = self._active(rows, bucket, hashed)
+        check(not session.get('recovery'), 'recovery_session_restricted', 403)
+        proof = session.get('provider')
+        check('sso_binding' not in session or proof, 'sso_registration_required', 403)
+        registration = (proof['issuer'], proof['client']) if proof else None
+        return account['principal'], session, rows[policy_management.KEY], registration, session.get('entitlements', {})
+
+    def resource_decision_rows(self, rows, bucket, hashed, action, resources):
+        principal, session, policy, registration, evidence = self._resource_context(rows, bucket, hashed)
+        return resource_policy.decision(policy, principal['subject'], registration, evidence, action, resources,
+                                        self.now(), session['expires'])
+
+    def resource_decision_hash(self, hashed, action, resources):
+        check(isinstance(hashed, str) and re.fullmatch('[0-9a-f]{64}', hashed), 'invalid_session', 401)
+        bucket = _bucket('sessions', hashed)
+        def decide(rows):
+            return {}, self.resource_decision_rows(rows, bucket, hashed, action, resources), None
+        return self._run([bucket, HEAD, policy_management.KEY], decide, joins=lambda rows: self._session_join(rows, bucket, hashed))
+
+    def resource_decision(self, cookie, action, resources):
+        return self.resource_decision_hash(digest(cookie), action, resources)
+
+    def resource_capabilities(self, cookie):
+        hashed = digest(cookie)
+        bucket = _bucket('sessions', hashed)
+        def read(rows):
+            principal, _, policy, registration, evidence = self._resource_context(rows, bucket, hashed)
+            return {}, resource_policy.capabilities(policy, principal, registration, evidence, self.now()), None
+        return self._run([bucket, HEAD, policy_management.KEY], read, joins=lambda rows: self._session_join(rows, bucket, hashed))
+
+    def publish_catalog(self, cookie, name, template, revision):
+        hashed = digest(cookie)
+        bucket = _bucket('sessions', hashed)
+        def update(rows):
+            principal, _, policy, _, _ = self._resource_context(rows, bucket, hashed)
+            updated = resource_catalog.publish(rows[resource_catalog.KEY], principal, policy, name, template, revision)
+            return {resource_catalog.KEY: updated}, {'revision': updated['revision']}, (
+                'resource_catalog_changed', principal['subject'], '', str(updated['revision']))
+        return self._run([bucket, policy_management.KEY, resource_catalog.KEY], update,
+                         joins=lambda rows: self._session_join(rows, bucket, hashed), audit=True)
+
+    def catalog_plan_hash(self, hashed, name, nonce, *, include_intent=False):
+        check(isinstance(hashed, str) and re.fullmatch('[0-9a-f]{64}', hashed), 'invalid_session', 401)
+        bucket = _bucket('sessions', hashed)
+        def read(rows):
+            principal, _, policy, registration, evidence = self._resource_context(rows, bucket, hashed)
+            caps = resource_policy.capabilities(policy, principal, registration, evidence, self.now())
+            check('prepare' in caps['actions'], 'unknown_plan', 404)
+            return {}, (rows[resource_catalog.KEY], principal['subject']), None
+        document, subject = self._run([bucket, HEAD, policy_management.KEY, resource_catalog.KEY], read,
+                                      joins=lambda rows: self._session_join(rows, bucket, hashed))
+        check(self.state_dir is not None, 'inventory_unavailable', 503)
+        plan = resource_catalog.resolve(document, name, nonce, subject, self.state_dir, self.now())
+        check(self.resource_decision_hash(hashed, 'prepare', plan['resources'])['allowed'], 'unknown_plan', 404)
+        return (plan, document['plans'][name]['parameters_sha256']) if include_intent else plan
+
+    def catalog_plan(self, cookie, name, nonce):
+        return self.catalog_plan_hash(digest(cookie), name, nonce)
+
+    def resource_enabled(self):
+        return self._snapshot({policy_management.KEY})[policy_management.KEY][0] is not None
+
+    def resource_policy(self, cookie, request):
+        hashed = digest(cookie)
+        bucket = _bucket('sessions', hashed)
+        keys = [bucket, policy_management.KEY]
+        nominate = isinstance(request, dict) and request.get('action') == 'nominate'
+        if nominate:
+            keys.append(DIRECTORY)
+        def apply(rows):
+            principal, _, current, registration, evidence = self._resource_context(rows, bucket, hashed)
+            target_admin = nominate and any(entry['subject'] == request.get('target') and entry['admin']
+                                            and not entry['disabled'] for entry in (rows[DIRECTORY] or {}).values())
+            updated, response = policy_management.edit(current, principal, registration, evidence, self.now(),
+                                                       request, target_is_admin=target_admin)
+            if request['action'] == 'read':
+                return {}, response, None
+            event = ('resource_policy_' + request['action'], principal['subject'],
+                     request.get('target', ''), str(updated['revision']))
+            return {policy_management.KEY: updated}, response, event
+        return self._run(keys, apply, joins=lambda rows: self._session_join(rows, bucket, hashed), audit=True)
 
     def workspace_placement(self, cookie, placement):
         check(isinstance(placement, str) and re.fullmatch(r'[0-9a-f]{64}', placement),
@@ -540,6 +634,8 @@ class GroupIdentity:
             keys.append(key)
         else:
             check(action in ('restrict', 'allow'), 'invalid_action')
+        if action == 'disable' or action == 'update' and not admin:
+            keys.append(policy_management.KEY)
         new_account = _new_account(display, password, admin) if action == 'add' else None
         factor = secrets.token_urlsafe(32) if action in ('enroll-custodian', 'rotate-custodian') else None
         def change(rows):
@@ -580,6 +676,8 @@ class GroupIdentity:
                             target['failures'] = min(5, target['failures'] + 1)
                             target['retry_ms'] = now + 60_000 if target['failures'] >= 5 else 0
                         return {target_key: target}, HAError('current_password_refused', 403), ('current_password_refused', actor['principal']['subject'], target_name, '')
+                if action == 'disable' or action == 'update' and not admin:
+                    policy_management.before_account_loss(rows[policy_management.KEY], previous['subject'])
                 before = was_admin and not target['disabled']
                 if action == 'update':
                     target['principal'] = changed_principal(previous, display, admin)
@@ -677,9 +775,12 @@ class GroupIdentity:
                           restored_policy=policy['epoch'], restored_from=now, restored_until=now + RECOVERY_MS)
             # Retain the bounded spent grant until expiry for attributable denial of replay.
             writes = {account_key: target, _custodian(actor): custodian, POLICY: policy}
+            updated = policy_management.suspend(rows[policy_management.KEY], target['principal']['subject'])
+            if updated is not None:
+                writes[policy_management.KEY] = updated
             _index_account(rows, writes, name, target)
             return writes, {'restored': name}, ('administrator_restored', actor, name, '')
-        return self._run([account_key, bucket, DIRECTORY], recover, joins=custodian_keys, audit=True)
+        return self._run([account_key, bucket, DIRECTORY, policy_management.KEY], recover, joins=custodian_keys, audit=True)
 
     def _events(self, cookie, after, limit, sink=None):
         check(type(limit) is int and 1 <= limit <= 100 and type(after) is int and after >= 0, 'invalid_audit_range')
@@ -719,7 +820,14 @@ class GroupIdentity:
         return self._run(keys, read, joins=joins)
 
     def events(self, cookie, after=0, limit=100):
-        return self._events(cookie, after, limit)
+        result = []
+        while len(result) < limit:
+            batch = self._events(cookie, after, limit - len(result))
+            if not batch:
+                break
+            result.extend(event for event in batch if not event['event'].startswith('named_'))
+            after = batch[-1]['seq']
+        return result
 
     @staticmethod
     def _sink(value):

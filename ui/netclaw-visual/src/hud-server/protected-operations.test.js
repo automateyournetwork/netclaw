@@ -19,6 +19,11 @@ async function fixture(t, options = {}) {
   const projection = () => ({ principal: PRINCIPAL, auth_generation: 1, session_hash: SESSION_HASH, csrf_token: CSRF, expires_ms: Date.now() + 3600000, installation_id: ID });
   const client = { async call(method, params) {
     calls.push({ method, params });
+    if (method === 'owner.features') return options.features || {named:false};
+    if (method === 'owner.access') {
+      if (!state.active || params.cookie !== COOKIE || params.csrf_token !== CSRF) throw new ProtectedError('invalid_session',401);
+      return {schema:1, actions:[]};
+    }
     if (method === 'owner.login') {
       state.loginCalls++;
       if (state.consumed || params.ticket !== TICKET) throw new ProtectedError('invalid_ticket', 401);
@@ -211,4 +216,19 @@ test('combined endpoints are fixed authenticated routes with exactly two ordered
   assert.deepEqual(f.calls.filter(c=>!c.method.startsWith('owner.')).map(c=>c.method),['combined_prepare','combined_status','combined_status','combined_cancel']);
   f.state.hook=()=>{throw new ProtectedError('invalid_argument',400);};
   const response=await f.request(route,'POST',body);assert.equal((await response.json()).admission,undefined);
+});
+
+test('named access requires negotiated feature, exact origin, session, CSRF and the fixed POST path', async t => {
+  const route='/api/hud/operator/access', body={action:'capabilities'};
+  const closed=await fixture(t);
+  assert.equal((await closed.request(route,'POST',body)).status,404);
+  const f=await fixture(t,{features:{named:true,resourceAuthorization:true}});
+  assert.equal((await f.request(route,'POST',body)).status,200);
+  for(const changes of [{Origin:'https://elsewhere.test'}, {'X-NetClaw-CSRF':'unused'}, {Cookie:''}]) {
+    assert.ok([401,403].includes((await f.request(route,'POST',body,changes)).status));
+  }
+  for(const [suffix,method] of [['','GET'],['?unexpected=1','POST'],['/','POST']]) {
+    assert.ok([400,404].includes((await f.request(route+suffix,method,method==='GET'?undefined:body)).status));
+  }
+  assert.equal(f.calls.filter(c=>c.method==='owner.access').length,1);
 });

@@ -6,7 +6,9 @@ import re
 import secrets
 import sqlite3
 import uuid
+from .named_review_store import NamedReviewMethods, local_run, local_attest
 from .protected_contract import ProtectedError, decode, encode, require, validate_principal
+from . import policy_management, resource_policy, resource_catalog
 from . import sso_identity as sso
 
 SCHEMA = '''
@@ -94,9 +96,12 @@ def transaction(db):
         raise
 
 
-class LocalAccounts:
+class LocalAccounts(NamedReviewMethods):
     def __init__(self, authority):
         self.authority = authority
+
+    _named_tx = local_run
+    attest_person = local_attest
 
     def enabled(self, db):
         table = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='local_policy'").fetchone()
@@ -173,12 +178,16 @@ class LocalAccounts:
                 row = db.execute('SELECT * FROM local_account WHERE name=?', (name,)).fetchone()
                 hashed = verifier(secret, row['salt'] if row else bytes(16))
                 allowed = db.execute('SELECT allow_login FROM local_policy WHERE id=1').fetchone()[0]
+                recovery_login = not allowed
                 if row and row['admin'] and not allowed:
                     allowed = db.execute('SELECT 1 FROM restored_login WHERE subject=? AND expires_ms>?', (row['subject'],now)).fetchone()
                 valid = row and hmac.compare_digest(hashed, row['verifier']) and not row['disabled'] and allowed and now >= row['retry_ms']
                 if valid:
                     db.execute('UPDATE local_account SET failures=0,retry_ms=0 WHERE name=?', (name,))
                     result = a.issue_session(db, meta, now, row['subject'])
+                    if recovery_login:
+                        db.execute('CREATE TABLE IF NOT EXISTS recovery_session(session_hash TEXT PRIMARY KEY)')
+                        db.execute('INSERT INTO recovery_session VALUES(?)', (result['session_hash'],))
                     self.event(db, 'login', row['subject'])
                 else:
                     if row and now >= row['retry_ms']:
@@ -269,7 +278,8 @@ class LocalAccounts:
                 'sso_binding_capacity', 409)
         db.execute('INSERT INTO identity_sso_link VALUES(?,?,1)', (binding, subject))
 
-    def sso_admit(self, issuer, subject, display_name, jit, fresh_until_ms, *, cookie=None, client_id=None, sid=None, proof_issued_at_ms=None):
+    def sso_admit(self, issuer, subject, display_name, jit, fresh_until_ms, *, cookie=None, client_id=None, sid=None, proof_issued_at_ms=None, entitlements=None):
+        evidence = sso.verified_memberships(issuer, client_id, entitlements) if entitlements is not None else {}
         binding = sso.link_digest(issuer, subject)
         proof = sso.provider_scope(issuer, subject, client_id, sid)
         a = self.authority
@@ -316,8 +326,12 @@ class LocalAccounts:
                            '(SELECT 1 FROM owner_session o WHERE o.session_hash=identity_sso_session.session_hash)')
                 db.execute('DELETE FROM identity_sso_provider WHERE NOT EXISTS '
                            '(SELECT 1 FROM owner_session o WHERE o.session_hash=identity_sso_provider.session_hash)')
+                db.execute('CREATE TABLE IF NOT EXISTS resource_entitlement(session_hash TEXT PRIMARY KEY, evidence BLOB NOT NULL)')
+                db.execute('DELETE FROM resource_entitlement WHERE session_hash NOT IN (SELECT session_hash FROM identity_sso_session)')
                 result = a.issue_session(db, meta, now, target, expires_ms=min(absolute, fresh_until_ms))
                 db.execute('INSERT INTO identity_sso_session VALUES(?,?,?)', (result['session_hash'], binding, absolute))
+                if evidence:
+                    db.execute('INSERT INTO resource_entitlement VALUES(?,?)', (result['session_hash'], encode(evidence)))
                 result['reference_subject'] = target
                 if proof:
                     db.execute('INSERT INTO identity_sso_provider VALUES(?,?,?,?,?,?)',
@@ -328,12 +342,92 @@ class LocalAccounts:
         return result
 
     def invalidate(self, db, subject):
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='named_person'").fetchone():
+            db.execute('UPDATE named_person SET active=0 WHERE subject=?', (subject,))
         db.execute('UPDATE owner_session SET revoked_ms=? WHERE revoked_ms IS NULL AND session_hash IN '
                    '(SELECT session_hash FROM local_session WHERE subject=?)', (self.authority.now(), subject))
 
     def _directory(self, db):
         rows = db.execute('SELECT name,subject,display,admin,disabled FROM local_account ORDER BY name LIMIT ?', (MAX_ACCOUNTS + 1,))
         return bounded_directory([account_summary(row['name'], self.principal(row), row['disabled']) for row in rows])
+
+    def _resource_context(self, db, hashed):
+        require(self.enabled(db), 'named_authority_required', 403)
+        session = self.authority._active(db, hashed, refresh=False)
+        recovery = db.execute("SELECT 1 FROM sqlite_master WHERE name='recovery_session'").fetchone()
+        require(not recovery or not db.execute('SELECT 1 FROM recovery_session WHERE session_hash=?',
+                (hashed,)).fetchone(), 'recovery_session_restricted', 403)
+        registered = self.provider_projection(db, hashed)
+        registration = (registered['sso_issuer'], registered['sso_client_id']) if 'sso_client_id' in registered else None
+        require('reference_subject' not in registered or registration, 'sso_registration_required', 403)
+        evidence = {}
+        if registration and db.execute("SELECT 1 FROM sqlite_master WHERE name='resource_entitlement'").fetchone():
+            row = db.execute('SELECT evidence FROM resource_entitlement WHERE session_hash=?',(hashed,)).fetchone()
+            if row:
+                evidence = decode(row[0])
+        return session, policy_management.read_local(db), registration, evidence
+
+    def resource_decision_db(self, db, hashed, action, resources):
+        session, policy, registration, evidence = self._resource_context(db, hashed)
+        return resource_policy.decision(policy, session['principal']['subject'], registration, evidence, action,
+                                        resources, self.authority.now(), session['expires_ms'])
+
+    def resource_decision_hash(self, hashed, action, resources):
+        with self.authority.locked() as db, transaction(db):
+            return self.resource_decision_db(db, hashed, action, resources)
+
+    def resource_decision(self, cookie, action, resources):
+        return self.resource_decision_hash(digest(cookie), action, resources)
+
+    def resource_capabilities(self, cookie):
+        with self.authority.locked() as db, transaction(db):
+            session, policy, registration, evidence = self._resource_context(db, digest(cookie))
+            return resource_policy.capabilities(policy, session['principal'], registration, evidence, self.authority.now())
+
+    def publish_catalog(self, cookie, name, template, revision):
+        with self.authority.locked() as db, transaction(db):
+            session, policy, _, _ = self._resource_context(db, digest(cookie))
+            principal = session['principal']
+            updated = resource_catalog.publish(resource_catalog.read_local(db), principal, policy, name, template, revision)
+            resource_catalog.write_local(db, updated)
+            self.event(db, 'resource_catalog_changed', principal['subject'], detail=str(updated['revision']))
+            return {'revision': updated['revision']}
+
+    def catalog_plan_hash(self, hashed, name, nonce, *, include_intent=False):
+        with self.authority.locked() as db, transaction(db):
+            session, policy, registration, evidence = self._resource_context(db, hashed)
+            principal = session['principal']
+            caps = resource_policy.capabilities(policy, principal, registration, evidence, self.authority.now())
+            require('prepare' in caps['actions'], 'unknown_plan', 404)
+            document = resource_catalog.read_local(db)
+        plan = resource_catalog.resolve(document, name, nonce, principal['subject'], self.authority.directory, self.authority.now())
+        require(self.resource_decision_hash(hashed, 'prepare', plan['resources'])['allowed'], 'unknown_plan', 404)
+        return (plan, document['plans'][name]['parameters_sha256']) if include_intent else plan
+
+    def catalog_plan(self, cookie, name, nonce):
+        return self.catalog_plan_hash(digest(cookie), name, nonce)
+
+    def resource_enabled(self):
+        with self.authority.locked() as db:
+            return self.enabled(db) and policy_management.read_local(db) is not None
+
+    def resource_policy(self, cookie, request):
+        with self.authority.locked() as db, transaction(db):
+            session, current, registration, evidence = self._resource_context(db, digest(cookie))
+            principal = session['principal']
+            target_admin = False
+            if isinstance(request, dict) and request.get('action') == 'nominate':
+                from .protected_contract import uuid_field
+                uuid_field(request.get('target'))
+                target_admin = bool(db.execute('SELECT 1 FROM local_account WHERE subject=? AND admin=1 AND disabled=0',
+                                               (request['target'],)).fetchone())
+            updated, response = policy_management.edit(current, principal, registration, evidence,
+                                                       self.authority.now(), request, target_is_admin=target_admin)
+            if request['action'] != 'read':
+                policy_management.write_local(db, updated)
+                self.event(db, 'resource_policy_' + request['action'], principal['subject'],
+                           request.get('target', ''), str(updated['revision']))
+            return response
 
     def workspace_placement(self, cookie, placement):
         """Bind a named subject to its installation-approved content cohort once."""
@@ -392,6 +486,7 @@ class LocalAccounts:
                 self.event(db, 'current_password_refused', principal['subject'], row['name'])
                 return ProtectedError('current_password_refused', 403)
         if (action == 'disable' or action == 'update' and not admin) and row['admin'] and not row['disabled']:
+            policy_management.before_account_loss(policy_management.read_local(db), row['subject'])
             others = db.execute('SELECT 1 FROM local_account WHERE admin=1 AND disabled=0 AND subject<>? LIMIT 1', (row['subject'],)).fetchone()
             require(others, 'last_administrator', 409)
         if action == 'update':
@@ -499,6 +594,10 @@ class LocalAccounts:
             if not valid:
                 reason = ('unknown_grant' if not g else 'already_used' if g['used'] else
                           'grant_expired' if not g['created_ms'] <= a.now() < g['expires_ms'] else 'invalid_target')
+            if valid:
+                updated = policy_management.suspend(policy_management.read_local(db), row['subject'])
+                if updated is not None:
+                    policy_management.write_local(db, updated)
             self.event(db,'administrator_restored' if valid else 'restore_refused',g['custodian'] if g else 'unknown',name,reason)
         require(valid, 'recovery_refused', 403)
         return {'restored':name}
@@ -507,4 +606,4 @@ class LocalAccounts:
         with self.authority.locked() as db:
             principal = self.authority._active(db,digest(cookie))['principal']
             require(self.enabled(db) and principal['roles'] == ['owner'], 'administrator_required',403)
-            return [dict(row) for row in db.execute('SELECT * FROM identity_event WHERE seq>? ORDER BY seq LIMIT ?', (after,min(max(limit,1),100)))]
+            return [dict(row) for row in db.execute("SELECT * FROM identity_event WHERE seq>? AND event NOT GLOB 'named_*' ORDER BY seq LIMIT ?", (after,min(max(limit,1),100)))]

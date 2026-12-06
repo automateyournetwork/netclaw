@@ -263,6 +263,18 @@ def validate_review(review, *, cluster=False):
 
 
 def validate_payload(schema, p):
+    from . import named_change_wire, named_device
+    if schema in named_device.SCHEMAS:
+        return named_device.validate(schema, p)
+    if isinstance(schema,str) and schema.startswith('netclaw.ha.named.change'):
+        from .ha import named_change
+        require(schema in named_change.SCHEMAS,'unsupported_schema')
+        return named_change.validate(schema,p)
+    if schema in named_change_wire.SCHEMAS:
+        return named_change_wire.validate(schema, p)
+    from .named_delegation import NAMED_SCHEMAS, validate_wire
+    if schema in NAMED_SCHEMAS:
+        return validate_wire(schema, p)
     cluster = schema in HA_SCHEMAS
     schema = HA_SCHEMAS.get(schema, schema)
     extra = ' cluster' if cluster else ''

@@ -1,3 +1,4 @@
+import { openResourceAccess } from "./resource-access";
 import { openNamedWorkspace } from "./named-workspace";
 import { manageBorderAccounts } from "./accounts";
 import { cloudAccessMode, identityAdministration } from "../client/owner";
@@ -12,8 +13,9 @@ import { CombinedOwnerOperations, combinedCatalogChoices } from "../client/combi
 import type { Json, Runtime } from "../client/hud";
 import { remoteHudFeatures, remoteDomainFeature, remoteCommandFeature } from "../client/remote-hud";
 
-const allowed = new Set(["addConnection", "selectConnection", "disconnect", "renameConnection", "replaceCloudEndpoint", "removeConnection", "manageBorderAccounts", "openNamedWorkspace", "ownerSignIn", "ownerSignOut", "ownerPrepare", "ownerRecover", "refresh", "help"]);
+const allowed = new Set(["addConnection", "selectConnection", "disconnect", "renameConnection", "replaceCloudEndpoint", "removeConnection", "openResourceAccess", "manageBorderAccounts", "openNamedWorkspace", "ownerSignIn", "ownerSignOut", "ownerPrepare", "ownerRecover", "refresh", "help"]);
 export function assertCloudCommand(name: string, remote: boolean, args: unknown[] = [], runtime?: Runtime) {
+  if (remote && name === "openResourceAccess" && (!identityAdministration(runtime) || runtime?.capabilities.resourceAuthorization?.schema !== 1)) throw Error("Named resource access is unavailable.");
   if (remote && name === "openNamedWorkspace" && (!identityAdministration(runtime) || runtime?.capabilities.privateWorkspace?.schema !== 1)) throw Error("Private workspace is unavailable on this Border.");
   if (remote && name === "manageBorderAccounts" && !identityAdministration(runtime)) throw Error("Named account administration is unavailable on this Border.");
   if (remote && runtime?.capabilities.externalFederation && ["ownerSignIn","ownerSignOut","ownerPrepare","ownerRecover"].includes(name)) throw Error("Protected operations are unavailable on this ordinary federation Border.");
@@ -37,6 +39,7 @@ export function ownerDecisionDetail(origin: string, installation: string, operat
 export class OwnerWorkflow implements vscode.Disposable {
   private busy = false;
   private workspaceOpen = false;
+  private resourceViewer?: string;
   private text = "";
   private uri?: vscode.Uri;
   private events = new vscode.EventEmitter<vscode.Uri>();
@@ -49,10 +52,11 @@ export class OwnerWorkflow implements vscode.Disposable {
       onDidChange: this.events.event,
       provideTextDocumentContent: uri => uri.toString() === this.uri?.toString() ? this.text : "This owner view is no longer available.",
     }), connection.changed.event(() => {
-      if (this.generation !== connection.generation || !connection.owner?.operationsReady) this.clear();
+      const resourceLost = this.resourceViewer && (!connection.owner?.resourceAccess || connection.owner.principal?.subject !== this.resourceViewer);
+      if (this.generation !== connection.generation || resourceLost || !this.resourceViewer && !connection.owner?.operationsReady) this.clear();
     })];
   }
-  private clear() { this.text = "Owner view cleared. Reconnect and recover the same operation."; if (this.uri) this.events.fire(this.uri); }
+  private clear() { this.resourceViewer = undefined; this.text = "Owner view cleared. Reconnect and recover the same operation."; if (this.uri) this.events.fire(this.uri); }
   private scope() {
     const bound = this.connection.ownerBound();
     if (!this.operations || this.generation !== this.connection.generation) {
@@ -113,6 +117,13 @@ export class OwnerWorkflow implements vscode.Disposable {
     try { await openNamedWorkspace(b.client, this.local, b.current, this.connection.changed.event); }
     finally { this.workspaceOpen = false; }
   }
+  async resourceAccess() { return this.exclusive(async () => {
+    const bound = this.scope();
+    this.resourceViewer = bound.client.resourceSession().subject;
+    try {
+      await openResourceAccess(bound.client, this.local, bound.current, (value,title) => this.document(value,title,bound.current));
+    } catch (error) { this.clear(); throw error; }
+  }); }
   async manageAccounts() { return this.exclusive(async () => { const b = this.scope(); try { await b.run(() => manageBorderAccounts(b.client,b.current)); } finally { this.connection.changed.fire(); } }); }
   async signIn() { return this.exclusive(() => this.signInBound(this.scope())); }
   async signOut() { return this.exclusive(async () => { const b = this.scope(); if (b.client.openLab) throw Error("This lab Border does not use sign-in."); await b.run(() => b.client.logout()); this.clear(); this.connection.changed.fire(); }); }

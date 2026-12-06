@@ -8,6 +8,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import '../cloud/owner_client.dart';
 import 'border_accounts_panel.dart';
+import 'resource_access_panel.dart';
 import 'named_workspace_panel.dart';
 import '../ncfed/edge_client.dart';
 import '../ncfed/endpoint_recovery.dart';
@@ -48,6 +49,7 @@ class _CloudOwnerScreenState extends State<CloudOwnerScreen>
       _ticket = TextEditingController(),
       _username = TextEditingController();
   bool _named = true;
+  bool _confirmingResource = false;
   List<CloudProfile> _profiles = [];
   bool _busy = false, _covered = false, _reviewed = false;
   String? _error;
@@ -80,6 +82,10 @@ class _CloudOwnerScreenState extends State<CloudOwnerScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // A foreground system biometric prompt briefly makes the app inactive.
+    // A true background transition always drops the session and review.
+    if (_confirmingResource && state == AppLifecycleState.inactive) return;
+    if (_confirmingResource && state == AppLifecycleState.resumed && !_covered) return;
     if (state != AppLifecycleState.resumed) {
       _foreground ??= Completer<void>();
       _client?.suspend();
@@ -574,6 +580,14 @@ class _CloudOwnerScreenState extends State<CloudOwnerScreen>
                           ),
                           busy: _busy,
                           run: _run,
+                        ),
+                      if (client.resourceAccess)
+                        ResourceAccessPanel(
+                          key: ValueKey('resource.${client.profile.key}.${client.principal!['subject']}'),
+                          client: client,
+                          busy: _busy,
+                          run: _run,
+                          onConfirming:(active) => _confirmingResource=active,
                         ),
                       if (client.accountAccess)
                         BorderAccountsPanel(

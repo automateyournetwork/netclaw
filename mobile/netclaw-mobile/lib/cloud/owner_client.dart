@@ -401,7 +401,7 @@ class CloudOwnerClient {
   bool get _tokenless => openLab || deviceKey;
   bool get namedGroup => _humanCluster != null;
   bool _advertisedAccounts = false, _advertisedWorkspace = false;
-  bool _advertisedSso = false;
+  bool _advertisedSso = false, _advertisedResourceAccess = false;
   NativeSsoAttempt? _pendingSso;
   void cancelSso(NativeSsoAttempt attempt) {
     if (identical(_pendingSso, attempt)) {
@@ -411,6 +411,17 @@ class CloudOwnerClient {
 
   bool get ssoAvailable =>
       _verified && !_tokenless && _advertisedAccounts && _advertisedSso;
+  bool get resourceAccess => accountAccess && _advertisedResourceAccess &&
+      principal?['issuer'] == 'local';
+  String resourceKey(String subject) => 'resource.${_workspaceKey(subject)}';
+  String newDiagnosticReference() => _workspaceNonce();
+  Future<Json> resourceCall(String subject, Json command) async {
+    if (!resourceAccess || principal?['subject'] != subject) throw const CloudOwnerError('session_required');
+    final cookie = _cookie;
+    final response = await _request('/api/hud/operator/access', method:'POST', body:command);
+    if (!resourceAccess || principal?['subject'] != subject || cookie != _cookie) throw const CloudOwnerError('session_required');
+    return response.body;
+  }
   bool get workspaceAccess => accountAccess && _advertisedWorkspace;
   int get workspaceGeneration => _generation;
   bool Function() workspaceSessionFence(String subject) {
@@ -725,6 +736,7 @@ class CloudOwnerClient {
               '/api/hud/sso/link',
             ].contains(path)) &&
         !(path == '/api/hud/workspace' && workspaceAccess) &&
+        !(path == '/api/hud/operator/access' && resourceAccess) &&
         !['/api/hud/owner/session', '/api/hud/owner/accounts'].contains(path)) {
       throw const CloudOwnerError('request_refused');
     }
@@ -864,6 +876,7 @@ class CloudOwnerClient {
     final generation = _generation;
     _verified = false;
     _advertisedAccounts = false;
+    _advertisedResourceAccess = false;
     _advertisedWorkspace = false;
     _labPrincipal = null;
     _devicePrincipal = null;
@@ -929,6 +942,8 @@ class CloudOwnerClient {
         capability is Json &&
         capability.length == 1 &&
         capability['schema'] == 1;
+    final resource = runtime['capabilities']?['resourceAuthorization'];
+    _advertisedResourceAccess = resource is Json && resource.length == 1 && resource['schema'] == 1;
     final sso = runtime['capabilities']?['sso'];
     _advertisedSso = sso is Json && sso.length == 1 && sso['schema'] == 1;
     final workspace = runtime['capabilities']?['privateWorkspace'];
@@ -967,6 +982,7 @@ class CloudOwnerClient {
     _generation++;
     _verified = false;
     _advertisedAccounts = false;
+    _advertisedResourceAccess = false;
     _advertisedWorkspace = false;
     _labPrincipal = null;
     _devicePrincipal = null;
