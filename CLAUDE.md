@@ -190,6 +190,7 @@ cd src [ONLY COMMANDS FOR ACTIVE TECHNOLOGIES][ONLY COMMANDS FOR ACTIVE TECHNOLO
 Python 3.10+: Follow standard conventions
 
 ## Recent Changes
+- 209-r20a-audit-enterprise-gaps: Python 3.10+ federation, Node 24 HUD/VS Code, Dart/Flutter Mobile; no new runtime packages (Keycloak 26 container and playwright-core are test/lab tooling only); new per-install key files (`netclaw-federation/daemon-api.env`, `netclaw-hud/local-access.json`) and `netclaw-federation/retention.json` (90-day defaults)
 - 198-azure-multicloud-ha: Added Bash (driver + deploy glue, matches `scripts/ha-r09-*.sh`), Python 3.10+ (preflight, spend ledger, evidence; stdlib only, matches `labs/ha/r09_*.py`); isolated Python3.12 Border with measured admission and signed federation changes + Azure CLI (`az`, already installed) with no new Python packages; existing lego (ACME DNS-01), etcd 3.6.16 container image, GoDaddy DNS API, existing `r09_prepare.py` / `r09_member.py` / `r09_vm_*.py`
 - 188-skill-load-limits: Added Python 3.10+, stdlib only + none new
 - 204-navigator-integration: Added Python 3.10+ (stdlib only), Bash wrapper; external navigator-mcp (installed by its own installer, not by NetClaw)

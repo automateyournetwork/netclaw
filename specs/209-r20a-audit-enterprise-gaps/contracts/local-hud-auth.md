@@ -1,0 +1,14 @@
+# Contract: local single-user HUD authentication (FR-004)
+
+- **Key file:** `<home>/netclaw-hud/local-access.json` (mode 0600). A file at any looser mode stops startup.
+- **Browser bootstrap:** `GET /api/hud/local/open?c=<nonce>.<exp>.<mac>`.
+  - `mac = HMAC-SHA256(key, "netclaw-hud-open-v1|"+installationId+"|"+nonce+"|"+exp)`.
+  - `exp ≤ now+120 s`, and each nonce works once.
+  - `Sec-Fetch-Site` must be `none` or `same-origin`.
+  - On success: `303 /`, the `nc_hud_<installation>` cookie (HttpOnly; SameSite=Strict; Path=/), `Referrer-Policy: no-referrer`, `Cache-Control: no-store`.
+  - Any other request gets 401.
+- **Non-browser sessions:** `POST /api/hud/session` requires `X-NetClaw-Local-Key: <key>`.
+- **Every other `/api/*` route:** requires an authenticated binding cookie or the key header, else 401 `local_auth_required`. Exempt: `GET /api/runtime`, the open route, and documentation GETs.
+- **`/ws` upgrade:** requires the cookie, and each `terminal:connect` re-checks it.
+- **`PUT /api/env`:** accepts only keys in `ENV_MAP`. Client-supplied `assistant` turns are refused.
+- **CLI:** `netclaw hud open` mints and opens a fresh URL.
