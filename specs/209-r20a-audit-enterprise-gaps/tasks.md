@@ -7,8 +7,8 @@
 ## Phase 1: Setup
 
 - [x] T001 Create `checklists/ralph.md`, `receipts/` and `receipts/receipt-index.json`. Record the baseline suite counts from audit.md (federation 3212/14, HUD 613/1, VS Code 238/3, Flutter 550).
-- [ ] T002 [P] Add the `growth` and `keycloak` pytest markers in `tests/n2n/conftest.py` (or `pytest.ini`), and the profile switch `NETCLAW_GROWTH_PROFILE`.
-- [ ] T003 [P] Add `tests/fixtures/secret-screen-209.json`, shared positive and negative cases for the Python and JS secret screens.
+- [x] T002 [P] Add the `growth` and `keycloak` pytest markers in `tests/n2n/conftest.py` (or `pytest.ini`), and the profile switch `NETCLAW_GROWTH_PROFILE`.
+- [x] T003 [P] Add `tests/fixtures/secret-screen-209.json`, shared positive and negative cases for the Python and JS secret screens.
 
 ## Phase 2: Foundational (blocks everything else)
 
@@ -28,12 +28,13 @@
   - hermes-hud-mcp `policy.py`
   - documentation text, including removing the cloudflared `--port 8179` example
 - [x] T007 [P] [US1] Update the tests, fixtures and labs that call the daemon (list in research-authz.md §1), and add `tests/n2n/test_daemon_api_callers_209.py` plus `H/runtime/daemon-key.test.js`.
-- [ ] T008 [US1] Add the local HUD key, the open URL, the global middleware, the `/ws` check, the `ENV_MAP` restriction and the refusal of client `assistant` turns in `ui/netclaw-visual/server.js` and `src/security/*`. Update `scripts/hud-launch.mjs`, add `netclaw hud open`, update `Start-NetClaw.ps1`, and remove `HUD_API_KEY` from `setup_effects.py`. Add the time-limited `NETCLAW_HUD_LEGACY_LOCAL=1` deprecation path for released clients (plan XV), off by default — closes A-08, FR-004, HUD-12.
-- [ ] T009 [US1] `ui/netclaw-visual/src/security/local-auth.test.js`; update the HUD and Hermes HUD fixtures and the VS Code `real-hud-fixture.mjs` and `claw-hud-launch.test.mjs` — A-08.
-- [ ] T009a [US1] [US7] VS Code production client for the local HUD key:
+- [x] T008 [US1] Add the local HUD key, the open URL, the global middleware, the `/ws` check, the `ENV_MAP` restriction and the refusal of client `assistant` turns in `ui/netclaw-visual/server.js` and `src/security/*`. Update `scripts/hud-launch.mjs`, add `netclaw hud open`, update `Start-NetClaw.ps1`, and remove `HUD_API_KEY` from `setup_effects.py`. Add the time-limited `NETCLAW_HUD_LEGACY_LOCAL=1` deprecation path for released clients (plan XV), off by default — closes A-08, FR-004, HUD-12.
+- [x] T009 [US1] `ui/netclaw-visual/src/security/local-auth.test.js`; update the HUD and Hermes HUD fixtures and the VS Code `real-hud-fixture.mjs` and `claw-hud-launch.test.mjs` — A-08.
+- [x] T009a [US1] [US7] VS Code production client for the local HUD key:
   - `extensions/netclaw-vscode/src/client/hud.ts` reads `<home>/netclaw-hud/local-access.json` for the discovered target, caches it in SecretStorage per installation, and sends `X-NetClaw-Local-Key` on `POST /api/hud/session`;
   - the "open native UI" command (`src/extension.ts:508-517`) opens a freshly minted `/api/hud/local/open` URL instead of the bare HUD URL;
   - tests in `test/client.test.mjs` and `test/hud-open.test.mjs`.
+  - *As built:* the "open native UI" command opens the gateway's own Control UI (its own token), not the HUD, and no webview embeds the HUD, so no minted URL is needed there. The key is read from the owner-private file for each session instead of being copied into SecretStorage (a second copy only widens exposure). Custom homes are found through `NETCLAW_LOCAL_HUD_HOMES`. A 401 `local_auth_required` re-establishes the session once. Tests are in `test/local-key.test.mjs`.
   
   G12, FR-004.
 - [ ] T009b [US1] Route-inventory authorization sweep (SC-002):

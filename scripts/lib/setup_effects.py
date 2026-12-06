@@ -92,7 +92,7 @@ class EffectRunner:
                 else:values[key]=value
         values.update(NETCLAW_RUNTIME=claw['harness'],NETCLAW_RUNTIME_ROOT=str(home/'python-runtimes'),
             NETCLAW_RUNTIME_ENV=str(home/'.env'),NETCLAW_DIR=str(deploy.source),
-            HUD_API_KEY=values.get('HUD_API_KEY') or secrets.token_hex(32),HUD_HOST='127.0.0.1',HUD_PORT=str(claw['endpoints']['hudPort']),
+            HUD_HOST='127.0.0.1',HUD_PORT=str(claw['endpoints']['hudPort']),
             HUD_UI_PORT=str(claw['endpoints']['hudUiPort']),N2N_PORT=str(claw['endpoints']['federationPort']),
             MCP_CALL=str(deploy.source/'scripts/mcp-call.py'))
         installation=loads(guarded_read(home/'netclaw-hud/installation.json'))['installationId']

@@ -51,6 +51,7 @@ import { requireHumanEntry } from '../../scripts/lib/human-entry.mjs';
 import { execFile } from 'child_process';
 import { fileURLToPath } from 'url';
 import { hudPorts, createLocalAccess, localAccessMiddleware } from './src/security/local-access.js';
+import { createLocalAuth, ensureLocalAccess, envKeysAllowed } from './src/security/local-auth.js';
 import { createRagUpload, cleanupRagUpload } from './src/security/rag-upload.js';
 import { mcpCommand } from './src/security/command.js';
 import { scienceOfficer } from './src/orgchart/science-officer.js';
@@ -128,6 +129,15 @@ app.use(localAccessMiddleware(allowedLocalRequest));
 if (openLabWorkspace) app.use(remoteHudBackendBoundary(openLabWorkspace, installation));
 const protectedEnvironment = { ...parseEnvData(readText(installation.envPath) || ''), ...process.env };
 const protectedProfile = !openLabWorkspace && protectedEnvironment.N2N_PROTECTED_OPERATIONS === '1';
+// Spec 209 FR-004 (A-08): the local single-user HUD authenticates every /api
+// route with the private key in <home>/netclaw-hud/local-access.json (an
+// unsafe file stops startup). Open-lab and protected profiles have their own
+// boundaries. NETCLAW_HUD_LEGACY_LOCAL=1 is a dated pre-2.0 exception.
+const localAuth = !openLabWorkspace && !protectedProfile
+  ? createLocalAuth({ key: ensureLocalAccess(installation.home, installation.installationId), installation,
+      bindings: () => hudBindings, legacy: process.env.NETCLAW_HUD_LEGACY_LOCAL === '1' })
+  : null;
+if (localAuth) { app.use(localAuth.middleware); localAuth.mount(app); }
 const protectedOperations = mountProtectedOperations(app, { installation, config: openLabWorkspace ? { enabled: false } : protectedHudConfig(protectedEnvironment) });
 const mobileEnrollment = mountMobileEnrollment(app, { installation,
   client: createLocalEnrollmentClient(installation, () => federationEndpoint({...parseEnvFile(),...process.env}), daemonFetch),
@@ -222,7 +232,11 @@ registerIntentExecutionRoutes(app, { getGatewayConfig, listDevices: listTerminal
 const server = http.createServer(app);
 const wss = new WebSocketServer({
   server, path: '/ws', maxPayload: 64 * 1024,
-  verifyClient: ({ req }, done) => done(!openLabWorkspace && !protectedProfile && allowedLocalRequest(req), 403, 'Forbidden'),
+  verifyClient: ({ req }, done) => {
+    if (openLabWorkspace || protectedProfile || !allowedLocalRequest(req)) return done(false, 403, 'Forbidden');
+    // Spec 209 FR-004: the upgrade needs the owner's authenticated binding.
+    return localAuth?.wsAllowed(req) ? done(true) : done(false, 401, 'Unauthorized');
+  },
 });
 
 const SKILLS_DIR = installation.kind === 'hermes' || fs.existsSync(installation.skillsPath) ? installation.skillsPath : path.join(ROOT, 'workspace/skills');
@@ -391,6 +405,7 @@ function cleanTerraText(value, limit) {
 
 const TERMINAL_INPUT_LIMIT = 64 * 1024;
 
+const undeclaredEnvKeys = envKeysAllowed(ENV_MAP, () => Object.keys(parseEnvFile()));
 function writeEnvFile(updates) {
   const targetFile = installation.kind === 'hermes' || fs.existsSync(OPENCLAW_ENV) ? OPENCLAW_ENV : ROOT_ENV;
   updateEnvironment(targetFile, updates);
@@ -1253,6 +1268,9 @@ app.put('/api/env', (req, res) => {
   if (!updates || typeof updates !== 'object') {
     return res.status(400).json({ error: 'Expected { updates: { KEY: "value", ... } }' });
   }
+  // HUD-02: only catalog-declared settings; never arbitrary process environment.
+  const undeclared = undeclaredEnvKeys(updates);
+  if (undeclared.length) return res.status(400).json({ code: 'env_key_not_declared', error: 'Only settings declared by an integration can be written here.', keys: undeclared.slice(0, 20) });
 
   try {
     writeEnvFile(updates);
@@ -1698,7 +1716,16 @@ app.post('/api/chat', async (req, res) => {
     } catch { return res.status(409).json({ error: 'Authenticated chat thread unavailable or busy. Reload and retry.' }); }
   }
   res.set('Cache-Control', 'no-store');
-  const contextMessages = normalizeChatContext(messages);
+  // HUD-12: on an existing owned thread the gateway transcript is authoritative,
+  // so client history (including any assistant turn) is not forwarded; only the
+  // newest user turn is. A brand-new thread (a canvas branch) may carry its seed.
+  // Without an owned thread only user turns are accepted.
+  const clientContext = normalizeChatContext(messages);
+  const userTurns = clientContext ? clientContext.filter((entry) => entry.role === 'user') : [];
+  const contextMessages = !clientContext ? null
+    : hudTask?.newlyCreated ? clientContext
+    : hudTask ? userTurns.slice(-1)
+    : (userTurns.length ? userTurns : null);
   const latestContextMessage = contextMessages
     ? [...contextMessages].reverse().find((entry) => entry.role === 'user')
     : null;
@@ -2388,6 +2415,8 @@ function startTerminalSession(socket, request, payload = {}) {
 function handleTerminalMessage(socket, request, message) {
   const payload = message?.payload || {};
   if (message?.type === 'terminal:connect') {
+    // Spec 209 FR-004: every terminal session re-checks the owner binding.
+    if (!localAuth?.wsAllowed(request)) { terminalStatus(socket, 'error', { message: 'This HUD needs a fresh sign-in link. Run `netclaw hud open`.' }); socket.close(4401, 'local_auth_required'); return; }
     startTerminalSession(socket, request, payload);
     return;
   }

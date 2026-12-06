@@ -77,7 +77,9 @@ class SecretTests(unittest.TestCase):
             self.assertEqual(runner.credentials(effect,context,deploy)['state'],'verified')
             after=read_owned_environment(deploy.root/'.env',revision(deploy.root/'.env'))
             self.assertEqual(after['ANTHROPIC_API_KEY'],'new-private-canary')
-            self.assertEqual(before['HUD_API_KEY'],after['HUD_API_KEY'])
+            # Spec 209 FR-004: the unused HUD_API_KEY is no longer written to .env;
+            # the local HUD key lives in <home>/netclaw-hud/local-access.json.
+            self.assertNotIn('HUD_API_KEY',after)
             self.assertEqual(before['OPENCLAW_GATEWAY_TOKEN'],after['OPENCLAW_GATEWAY_TOKEN'])
             self.assertNotIn('new-private-canary',json.dumps(effect))
 

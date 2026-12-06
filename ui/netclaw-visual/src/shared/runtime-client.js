@@ -12,15 +12,39 @@ export async function ensureConversationContext() {
     await verifyRuntime(); return;
   }
   const response = await workspaceFetch('/api/hud/session', { method: 'POST', credentials: 'same-origin' });
+  if (response.status === 401) throw Error(LOCAL_AUTH_MESSAGE);
   if (!response.ok) throw Error('HUD conversation storage is unavailable.');
 }
 export const runtimeInfo = () => current;
+// Spec 209 FR-004: the local HUD answers 401 local_auth_required until the
+// browser arrives through a fresh one-time link.
+export const LOCAL_AUTH_MESSAGE = 'This HUD needs a fresh sign-in link. Run `netclaw hud open` in a terminal on this computer.';
+export function showLocalAuthNotice(doc = globalThis.document) {
+  if (!doc?.body || doc.getElementById('netclaw-local-auth')) return;
+  const notice = doc.createElement('div');
+  notice.id = 'netclaw-local-auth'; notice.setAttribute('role', 'alert');
+  notice.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:2147483647;padding:10px 16px;background:#3a1d1d;color:#ffd7d7;font:14px system-ui,sans-serif;text-align:center';
+  notice.textContent = LOCAL_AUTH_MESSAGE;
+  doc.body.appendChild(notice);
+}
+export function watchLocalAuth(target = globalThis) {
+  if (!target?.fetch || target.fetch.netclawLocalAuth) return;
+  const original = target.fetch.bind(target);
+  const watched = async (...args) => {
+    const response = await original(...args);
+    if (response.status === 401) response.clone().json().then(value => { if (value?.code === 'local_auth_required') showLocalAuthNotice(); }).catch(() => {});
+    return response;
+  };
+  watched.netclawLocalAuth = true;
+  target.fetch = watched;
+}
 export async function bootstrapRuntime() {
   const response = await workspaceFetch('/api/runtime', { credentials:'omit', cache:'no-store', signal:AbortSignal.timeout(15000) });
   if (!response.ok) throw Error('Runtime selection is unavailable. Check the HUD server and reload.');
   const value = await response.json();
   if (!['openclaw','hermes'].includes(value.kind) || !/^[a-f0-9-]{36}$/.test(value.installationId)) throw Error('Runtime identity is unavailable.');
   current = Object.freeze(value);
+  if (current.access?.mode !== 'open-lab' && typeof window !== 'undefined') watchLocalAuth(window);
   return current;
 }
 export const runtimeKey = key => current ? `netclaw.${current.kind}.${current.installationId}.${key}` : key;

@@ -1,4 +1,7 @@
 import { randomUUID } from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { ownerOrigin, installationIdentifier, cloudExecutionMode } from "./owner";
 import { remoteHudFeatures, remoteHudRoute } from "./remote-hud";
 
@@ -71,6 +74,38 @@ export class HudError extends Error {
   }
 }
 
+/**
+ * Spec 209 FR-004: the local HUD admits a session only with its private key,
+ * <home>/netclaw-hud/local-access.json. Candidate homes are the selected
+ * runtime and the standard OpenClaw/Hermes homes; the file must be owner-only
+ * and name the expected installation. Works the same under Remote-SSH and WSL,
+ * where the extension host runs beside the HUD.
+ */
+export function readLocalHudKey(installationId?: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  if (!installationId) return undefined;
+  const homes = new Set<string>();
+  try {
+    const selection = path.join(env.XDG_CONFIG_HOME || path.join(env.HOME || os.homedir(), ".config"), "netclaw", "runtime.json");
+    const home = JSON.parse(fs.readFileSync(selection, "utf8"))?.home;
+    if (typeof home === "string") homes.add(home);
+  } catch { /* no saved selection */ }
+  // Custom homes (`netclaw hud --home PATH`) are listed in NETCLAW_LOCAL_HUD_HOMES.
+  for (const value of (env.NETCLAW_LOCAL_HUD_HOMES || "").split(path.delimiter)) if (value) homes.add(value);
+  for (const value of [env.OPENCLAW_STATE_DIR, env.HERMES_HOME, path.join(env.HOME || os.homedir(), ".openclaw"), path.join(env.HOME || os.homedir(), ".hermes")]) if (value) homes.add(value);
+  for (const home of homes) {
+    const file = path.join(home, "netclaw-hud", "local-access.json");
+    let fd: number | undefined;
+    try {
+      fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
+      const info = fs.fstatSync(fd);
+      if (!info.isFile() || info.size > 4096 || (process.platform !== "win32" && (info.mode & 0o077 || info.uid !== process.getuid?.() || info.nlink !== 1))) continue;
+      const value = JSON.parse(fs.readFileSync(fd, "utf8"));
+      if (value?.schemaVersion === 1 && value.installationId === installationId && /^[a-f0-9]{64}$/.test(value.key)) return value.key;
+    } catch { /* not this home */ } finally { if (fd !== undefined) fs.closeSync(fd); }
+  }
+  return undefined;
+}
+
 /** A client of existing HUD routes. No service, config writer or authority store. */
 export class HudClient {
   readonly base: string;
@@ -84,6 +119,7 @@ export class HudClient {
     readonly expectedId?: string,
     private saveCookie?: (cookie: string) => Promise<void>,
     readonly transport: "local" | "remote-hud" = "local",
+    private localKey: () => Promise<string | undefined> = async () => readLocalHudKey(expectedId),
   ) {
     this.base = transport === "remote-hud" ? ownerOrigin(url) : endpoint(url);
     if (transport === "remote-hud" && !installationIdentifier(expectedId)) throw Error("The cloud installation must be pinned before opening its HUD.");
@@ -135,7 +171,8 @@ export class HudClient {
     if (!this.sessionPending)
       this.sessionPending = (async () => {
         await this.verifyIdentity();
-        await this.request("POST", "/api/hud/session", {});
+        const key = await this.localKey();
+        await this.request("POST", "/api/hud/session", {}, 15000, key ? { "X-NetClaw-Local-Key": key } : {});
         if (!this.cookie)
           throw Error("NetClaw did not establish an owned session.");
       })();
@@ -153,11 +190,34 @@ export class HudClient {
       await this.saveCookie?.("");
     }
   }
+  /**
+   * Spec 209 FR-004: a local request refused as `local_auth_required` (no
+   * session yet, or a pre-2.0 cookie) re-establishes the session with the
+   * private key once and retries. A request body that is a stream is never
+   * replayed; FormData and JSON bodies are rebuilt from the same value.
+   */
   async request<T = Json>(
     method: string,
     route: string,
     body?: unknown,
     timeout = 15000,
+    extraHeaders: Record<string, string> = {},
+  ): Promise<T> {
+    try {
+      return await this.requestOnce<T>(method, route, body, timeout, extraHeaders);
+    } catch (error) {
+      if (this.transport !== "local" || route.startsWith("/api/hud/session") || !(error instanceof HudError) ||
+          error.status !== 401 || error.data?.code !== "local_auth_required" || !(await this.localKey())) throw error;
+      await this.session();
+      return await this.requestOnce<T>(method, route, body, timeout, extraHeaders);
+    }
+  }
+  private async requestOnce<T = Json>(
+    method: string,
+    route: string,
+    body?: unknown,
+    timeout = 15000,
+    extraHeaders: Record<string, string> = {},
   ): Promise<T> {
     if (this.closed) throw Error("Connection closed.");
     if (
@@ -171,7 +231,7 @@ export class HudClient {
     this.pending.add(ctrl);
     const timer = setTimeout(() => ctrl.abort(), timeout);
     try {
-      const headers: Record<string, string> = { Accept: "application/json" };
+      const headers: Record<string, string> = { Accept: "application/json", ...(this.transport === "local" ? extraHeaders : {}) };
       const identity = this.runtime?.installationId || this.expectedId;
       if (identity) headers[this.transport === "remote-hud" ? "X-NetClaw-Installation" : "x-netclaw-installation"] = identity;
       if ((this.transport === "remote-hud" || route.startsWith("/api/hud/mobile/enrollment")) && method !== "GET") headers.Origin = this.base;

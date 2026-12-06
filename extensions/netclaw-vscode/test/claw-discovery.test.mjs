@@ -80,7 +80,7 @@ for (const kind of ["openclaw", "hermes"])
     const f = await serviceFixture(kind, { realHud: true });
     try {
       assert.equal((await fetch(f.url + "/api/hud/management")).status, 401);
-      const { HudClient } = await load(
+      const { HudClient, readLocalHudKey } = await load(
         new URL("../src/client/hud.ts", import.meta.url).pathname,
       );
       const client = new HudClient(f.url, f.target.installationId);
@@ -97,7 +97,8 @@ for (const kind of ["openclaw", "hermes"])
       assert.equal(
         (
           await fetch(f.url + "/api/hud/management", {
-            headers: { "x-netclaw-installation": "wrong" },
+            // Spec 209 FR-004: authenticated, so the installation check is what refuses it.
+            headers: { "x-netclaw-installation": "wrong", "X-NetClaw-Local-Key": readLocalHudKey(f.target.installationId) },
           })
         ).status,
         409,

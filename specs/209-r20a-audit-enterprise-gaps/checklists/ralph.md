@@ -21,3 +21,15 @@ Pre-existing failures outside these suites (identical on the base commit, not ca
 - **Found:** Node's `fetch` (undici) always sends `sec-fetch-mode: cors`, so refusing every `Sec-Fetch-*` header would have refused the HUD itself. The contract was narrowed to `Origin`, `Cookie`, `Sec-Fetch-Site`, `Sec-Fetch-Dest` and `Sec-Fetch-User`, which browsers always send and Node never does. An open-lab workspace backend's `installation.home` is the conversation home, so it resolves the key from its launch environment.
 - **Verified:** `test_daemon_api_auth_209.py` (44), `test_daemon_api_callers_209.py` (21: real callers end to end against the real gate, plus a static sweep), HUD `daemon-key.test.js`, the VS Code real-daemon fixture (daemon creates its key and `federation-control.py status` authenticates).
 - **Result:** pass. Group closed in 1 iteration.
+
+## TG1b: local HUD key (T008, T009, T009a)
+
+### Iteration 1 (2026-12-06)
+
+- **Tried:** `src/security/local-auth.js` (key file, HMAC open link, `/api` gate, session and open routes, the legacy flag) wired into `server.js` before any feature route. Added the `/ws` and `terminal:connect` checks, the `PUT /api/env` allowlist, the HUD-12 chat rule, `netclaw hud open`, a minted link at `netclaw hud` start, removal of `HUD_API_KEY`, and the VS Code `HudClient` key.
+- **Found:**
+  1. Canvas branches seed a new thread with the parent's history, so refusing every client assistant turn would break branching. The rule is now: on an existing owned thread only the newest user turn is forwarded; a new thread may carry its seed.
+  2. The configuration inventory exposes existing env-file keys, so the env allowlist is the catalog plus existing keys, minus a fixed process-control deny list.
+  3. `Start-NetClaw.ps1` is not in the repository (only the `.cmd` stub; native Windows is a read-only WSL gate), so there was nothing to update.
+- **Verified:** `local-auth.test.js` (7: the real server refuses unauthenticated `/api` and `/ws`, the link works once, replay and missing `Sec-Fetch-Site` are refused, legacy upgrade keeps conversations, a 0644 key stops startup, the legacy flag logs a deprecation), `server-access.test.js` (HUD-12 forged assistant turn not forwarded), VS Code `local-key.test.mjs`, and the real-HUD VS Code fixtures.
+- **Result:** pass. Group closed in 1 iteration.

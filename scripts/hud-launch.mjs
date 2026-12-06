@@ -14,6 +14,7 @@ import net from 'node:net';
 import { resolveRuntime, selectRuntime, readPrivate, writePrivate } from './runtime-selection.mjs';
 import { parseEnvData } from '../ui/netclaw-visual/src/security/private-files.js';
 import { hudPorts, hudHost } from '../ui/netclaw-visual/src/security/local-access.js';
+import { ensureLocalAccess, readLocalAccess, openUrl } from '../ui/netclaw-visual/src/security/local-auth.js';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const args=process.argv.slice(2), env={...process.env};
 for (const [flag,key] of [['--runtime','NETCLAW_RUNTIME'],['--home','HUD_HOME']]) {
@@ -28,7 +29,22 @@ const stop=()=>{ for(const child of children) { try { process.kill(-child.pid,'S
 process.once('SIGINT',stop); process.once('SIGTERM',stop);
 try {
   const mode=args[0] || 'start';
-  if (mode==='select') {
+  if (mode==='open') {
+    // Spec 209 FR-004: mint a single-use, 120-second sign-in link for the
+    // running local HUD from its private key. The key never leaves this host.
+    const selected=resolveRuntime({env});
+    if(!selected.installationId) throw Error('Start the HUD once before opening it: netclaw hud');
+    let key;
+    try { key=readLocalAccess(selected.home,selected.installationId); }
+    catch(error) { throw Error(error.code==='ENOENT'?'Start the HUD first: netclaw hud':'The HUD access key is unsafe. Fix its permissions (0600, owned by you) or remove it and restart the HUD.'); }
+    const url=openUrl(`http://localhost:${hudPorts(env).ui}`,key,selected.installationId);
+    if(args.includes('--print')) console.log(url);
+    else {
+      const [command,argv]=process.platform==='darwin'?['open',[url]]:process.platform==='win32'?['cmd',['/c','start','""',url]]:['xdg-open',[url]];
+      const child=spawn(command,argv,{stdio:'ignore',detached:true}); child.on('error',()=>console.log(url)); child.unref();
+      console.log('Opened a one-time HUD sign-in link (valid for 2 minutes).');
+    }
+  } else if (mode==='select') {
     const selected=selectRuntime(args[1] || env.NETCLAW_RUNTIME,args[2] || env.HUD_HOME,env);
     console.log(`Selected ${selected.kind}: ${selected.home}`);
   } else {
@@ -37,7 +53,7 @@ try {
       requireHumanEntry(selected.home, env);
       if (mode==='start' && !selected.installationId) selected=resolveRuntime({env,initialize:true});
     }
-    if(!['start','managed','status','--dry-run'].includes(mode)) throw Error('Usage: netclaw hud [start|managed|status|select KIND HOME] [--runtime KIND --home PATH] [--dry-run]');
+    if(!['start','managed','status','--dry-run'].includes(mode)) throw Error('Usage: netclaw hud [start|managed|status|open [--print]|select KIND HOME] [--runtime KIND --home PATH] [--dry-run]');
     if(mode==='status' || args.includes('--dry-run')) {
       let readiness={ready:false,code:'runtime_stopped',executionVerified:false};
       if(selected.kind==='hermes' && mode==='status') {
@@ -106,9 +122,12 @@ try {
         }
         if(!ready)throw Error('Hermes companion readiness failed. Verify the pinned source, selected configuration and installed tool runtimes.');
       }
+      // Spec 209 FR-004: the private local key exists before server.js starts.
+      const localKey=ensureLocalAccess(selected.home,selected.installationId);
       launch(process.execPath,['server.js'],ui);
       launch(process.execPath,['node_modules/vite/bin/vite.js'],ui);
-      console.log(`${selected.kind} HUD: http://localhost:${env.HUD_UI_PORT || 3000}/ · Ctrl+C stops these HUD processes.`);
+      console.log(`${selected.kind} HUD sign-in (one use, 2 minutes): ${openUrl(`http://localhost:${ports.ui}`,localKey,selected.installationId)}`);
+      console.log('Later sign-ins: netclaw hud open · Ctrl+C stops these HUD processes.');
     }
   }
 } catch(error) { stop(); console.error(error.message); process.exitCode=1; }

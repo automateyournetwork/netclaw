@@ -39,6 +39,8 @@ test("bundled official MCP transport against source HUD; no approval/apply surfa
         registration,
       ],
       stderr: "pipe",
+      // Spec 209 FR-004: the assistant finds this fixture home's private local key.
+      env: { PATH: process.env.PATH, HOME: process.env.HOME, NETCLAW_LOCAL_HUD_HOMES: f.home },
     });
   t.after(() => client.close());
   await client.connect(transport);
