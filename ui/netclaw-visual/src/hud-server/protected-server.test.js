@@ -167,6 +167,36 @@ test('lab opt-in must be exact and bound in both private server and Border profi
   }
   f.write('hud.json', f.config); assert.throws(() => readProtectedServerConfig(f.configFile), /access_mismatch/);
 });
+test('spec 209 FR-005: open-lab is exclusive, its execution opt-in is exact, and it is shown as unauthenticated', async t => {
+  const f = files(t);
+  const lab = access => {
+    f.write('hud.json', { ...f.config, access });
+    f.write('home/netclaw-federation/protected-profile.json', { schemaVersion: 1, role: 'border', identity: { installation_id: ID }, access });
+  };
+  lab({ mode: 'open-lab', protected_execution: 'read-only' });
+  assert.equal(readProtectedServerConfig(f.configFile).access.readOnlyExecution, true);
+  for (const access of [{ mode: 'open-lab', protected_execution: 'read-write' }, { mode: 'named-local', protected_execution: 'read-only' }, { mode: 'open-lab', protected_execution: 'read-only', extra: 1 }]) {
+    lab(access); assert.throws(() => readProtectedServerConfig(f.configFile), /invalid_access/);
+  }
+  lab({ mode: 'open-lab' });
+  assert.equal(readProtectedServerConfig(f.configFile).access.readOnlyExecution, undefined);
+  const database = f.write('home/netclaw-federation/protected-owner.sqlite', '');
+  assert.throws(() => readProtectedServerConfig(f.configFile), /open_lab_conflict/);
+  fs.rmSync(database);
+  for (const extra of [{ sso: {} }, { privateWorkspace: {} }, { teamKnowledge: {} }]) {
+    f.write('hud.json', { ...f.config, access: { mode: 'open-lab' }, ...extra });
+    assert.throws(() => readProtectedServerConfig(f.configFile), /open_lab_conflict/);
+  }
+  // Runtime warning and phone enrollment: only open-lab warns; only the opt-in enrolls phones.
+  const plain = await fixture(t, { lab: true });
+  const runtime = JSON.parse((await plain.request('/api/runtime')).body);
+  assert.equal(runtime.capabilities.unauthenticatedDeployment, true);
+  assert.equal(JSON.parse((await plain.request('/api/hud/mobile/enrollment')).body).available, false);
+  assert.equal((await plain.request('/api/hud/mobile/enrollment', 'POST', { client_nonce: 'n'.repeat(32), replace_client_nonce: null })).status, 404);
+  const owner = await fixture(t);
+  assert.equal(JSON.parse((await owner.request('/api/runtime')).body).capabilities.unauthenticatedDeployment, undefined);
+});
+
 test('full lab workspace preserves identity and protected catalog while normal writes require exact Origin and installation', async t => {
   const f=files(t), forwarded=[], features=['chat','canvas','operations'];
   const backend=http.createServer(async(req,res)=>{let body='';for await(const c of req)body+=c;forwarded.push({url:req.url,headers:req.headers,body});res.setHeader('Content-Type','application/json');res.end(JSON.stringify(req.url==='/api/runtime'?{installationId:ID,kind:'openclaw',remoteHudBackend:{schema:1,features}}:{response:'fixture chat',fromGateway:true}));});

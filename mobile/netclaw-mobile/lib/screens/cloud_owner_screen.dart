@@ -607,6 +607,20 @@ class _CloudOwnerScreenState extends State<CloudOwnerScreen>
                         ),
                         _button('Sign out', () => _run(client.logout)),
                       ],
+                      if (client.unauthenticatedDeployment)
+                        Container(
+                          key: const ValueKey('unauthenticated-deployment'),
+                          color: const Color(0xFF7A1F1F),
+                          padding: const EdgeInsets.all(12),
+                          margin: const EdgeInsets.only(bottom: 12),
+                          child: const Text(
+                            'UNAUTHENTICATED DEPLOYMENT · Anyone who can reach this Border can use it. Not for production or customer networks.',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
                       if (ready) ...[
                         Text(
                           client.openLab || client.deviceKey

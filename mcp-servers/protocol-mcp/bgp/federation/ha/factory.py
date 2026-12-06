@@ -156,8 +156,9 @@ class HAServiceRuntime:
 
 def check_group_policy(profile, manifest):
     named = manifest.value.get('identity_policy') == 'named-local-v1'
-    expected = {'mode': 'named-local' if named else 'open-lab'}
-    check(profile.get('access') == expected, 'ha_access_unqualified', 403)
+    allowed = ([{'mode': 'named-local'}] if named else
+               [{'mode': 'open-lab'}, {'mode': 'open-lab', 'protected_execution': 'read-only'}])
+    check(profile.get('access') in allowed, 'ha_access_unqualified', 403)
 
 
 def profile_context(state, profile):
@@ -240,6 +241,10 @@ def from_service(service, profile):
         adapter.node.local_current = current
         operations = ClusterBorderOperations(adapter.node, state_dir=state, member_channels=service.member_channels,
                                              audit_writer=service.audit.protected, current=current)
+        if profile['access']['mode'] == 'open-lab':
+            from ..protected_access import read_only_execution, require_no_identity_store
+            require_no_identity_store(state)
+            operations.lab_read_only = read_only_execution(profile['access'])
         if profile['access']['mode'] == 'named-local':
             from ..human_entry import installation_role
             from .identity import GroupIdentity

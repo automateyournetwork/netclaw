@@ -166,6 +166,15 @@ NETBOX_FIELDS = {
 }
 
 
+# Spec 209 FR-005: the only tools an open-lab Border may execute, and only with
+# the `protected_execution:'read-only'` opt-in. A fixed source constant, never the
+# editable tool_classification table (the daemon API or MCP annotations could
+# rewrite that). subnet_calculator_v6 is the pure IPv6 calculator used by the
+# combined summary.
+READ_ONLY_TOOLS = frozenset({'pyats_run_show_command', 'netbox_get_object_by_id',
+                             'subnet_calculator', 'subnet_calculator_v6'})
+
+
 def validate_tool_arguments(tool, args, *, summary=False):
     if summary:
         from .protected_calculator import summary_network

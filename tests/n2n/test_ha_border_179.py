@@ -37,6 +37,7 @@ async def test_reconcile_reports_original_unknown_without_second_dispatch(tmp_pa
     node.ledger.enroll_member(payload['member'], member['cert_pem'])
     operations = ClusterBorderOperations(node, state_dir=tmp_path/'private',
         member_channels={payload['member']['member_id']: Channel()}, audit_writer=lambda *args: 'controlled-audit')
+    operations.lab_read_only = True  # spec 209 FR-005 opt-in
     context = {'access_mode': 'open-lab', 'installation_id': operations.identity['installation_id'], **manifest.audience}
     cat = await operations.catalog({'auth_context': context})
     prepared = await operations.prepare({'auth_context': context, 'client_nonce': 'nonce-fixture',

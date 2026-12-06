@@ -74,6 +74,7 @@ def group(tmp_path, tag, *, with_member):
     def writer(event, record):
         audit.append((event, record)); return 'audit-%s-%d' % (tag, len(audit))
     ops = ClusterBorderOperations(node, state_dir=tmp_path / tag, member_channels=channels, audit_writer=writer)
+    ops.lab_read_only = True  # spec 209 FR-005 opt-in
     ops.context = dict(lab(manifest), installation_id=ops.identity['installation_id'])
     return types.SimpleNamespace(store=store, manifest=manifest, authorities=authorities, keys=keys, node=node,
                                  ops=ops, audit=audit, stub=stub)

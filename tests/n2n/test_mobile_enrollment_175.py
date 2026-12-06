@@ -157,7 +157,7 @@ def test_device_operation_full_signed_flow_recovery_isolation_and_revocation(tmp
         pair = OperationPair(tmp_path / 'execution')
         fed.runtime = replace(fed.runtime, installation=pair.border.identity['installation_id'])
         fed.protected_operations = pair.border
-        pair.border.owner = OpenLabAccess(fed.runtime.installation)
+        pair.border.owner = OpenLabAccess(fed.runtime.installation, read_only_execution=True)
         def enroll(label):
             record = issue(fed)
             cert, _ = certs.create_self_signed(label)

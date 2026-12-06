@@ -111,7 +111,7 @@ export async function prepare(root) {
   const assetsSha=hash(canonical(assets)),endpoints=[];
   for(let i=0;i<3;i++) {
     const home=path.join(root,'homes','border'+i),profile=json(path.join(home,'netclaw-federation/protected-profile.json'));
-    const config={schemaVersion:1,installationId:profile.identity.installation_id,home,kind:'openclaw',origin:'https://localhost:'+plan.ports.https[i],host:'127.0.0.1',port:plan.ports.https[i],dist:path.join(source,'ui/netclaw-visual/dist'),manifest:path.join(directory,'assets.json'),manifestSha256:assetsSha,access:{mode:'open-lab'}};
+    const config={schemaVersion:1,installationId:profile.identity.installation_id,home,kind:'openclaw',origin:'https://localhost:'+plan.ports.https[i],host:'127.0.0.1',port:plan.ports.https[i],dist:path.join(source,'ui/netclaw-visual/dist'),manifest:path.join(directory,'assets.json'),manifestSha256:assetsSha,access:{mode:'open-lab',protected_execution:'read-only'}};
     writeNew(path.join(directory,'border'+i+'.json'),config);
     endpoints.push({hud_sha256:hash(canonical(config)),contract_sha256:hash(boundedFile(path.join(root,'contracts','border'+i+'.json'),128*1024,true)),certificate_sha256:hash(boundedFile(path.join(root,'https-pki','border'+i+'.crt'),16384,true)),key_sha256:hash(boundedFile(path.join(root,'https-pki','border'+i+'.key'),16384,true))});
   }

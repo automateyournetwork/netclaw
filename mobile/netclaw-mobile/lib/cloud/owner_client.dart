@@ -397,6 +397,9 @@ class CloudOwnerClient {
   bool get busy => _busy;
   bool get identityVerified => _verified;
   bool get openLab => _verified && _labPrincipal != null;
+
+  /// The Border advertised `capabilities.unauthenticatedDeployment` (spec 209 FR-005).
+  bool unauthenticatedDeployment = false;
   bool get deviceKey => _verified && _devicePrincipal != null;
   bool get _tokenless => openLab || deviceKey;
   bool get namedGroup => _humanCluster != null;
@@ -931,6 +934,9 @@ class CloudOwnerClient {
     } else {
       _devicePrincipal = accessPrincipal;
     }
+    // Spec 209 FR-005: an open-lab Border is shown as unauthenticated.
+    unauthenticatedDeployment =
+        runtime['capabilities']?['unauthenticatedDeployment'] == true;
     final capability = runtime['capabilities']?['identityAdministration'];
     _advertisedAccounts =
         expectedDevicePrincipal == null &&

@@ -176,7 +176,7 @@ export function verifyTls(certRaw,keyRaw,chainRaw,hostname,now=Date.now()) {
 async function production(config) {return import(pathToFileURL(path.join(config.source_root,'ui/netclaw-visual/src/hud-server/protected-server.js')).href);}
 
 function hudConfig(input,assets,workspace=null) {
-  return {schemaVersion:1,installationId:input.installation_id,home:input.home,kind:'openclaw',origin:input.origin,host:'127.0.0.1',port:input.port,dist:input.dist,manifest:assets.path,manifestSha256:assets.sha256,access:{mode:'open-lab'},...(workspace?{workspace:{path:workspace.path,sha256:workspace.sha256}}:{})};
+  return {schemaVersion:1,installationId:input.installation_id,home:input.home,kind:'openclaw',origin:input.origin,host:'127.0.0.1',port:input.port,dist:input.dist,manifest:assets.path,manifestSha256:assets.sha256,access:{mode:'open-lab',protected_execution:'read-only'},...(workspace?{workspace:{path:workspace.path,sha256:workspace.sha256}}:{})};
 }
 
 /** Load and verify one Border's complete private binding. Starts nothing. */

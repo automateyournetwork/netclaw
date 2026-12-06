@@ -73,15 +73,24 @@
 
 ## Phase 3: US1 — every protected surface needs an authorized identity (P1), TG1b
 
-- [ ] T013 [US1] Open-lab:
+- [x] T013 [US1] Open-lab:
   - exclusion with named or SSO mode in `protected_service.from_service`, `scripts/lib/protected_role.py` and the HUD `readProtectedServerConfig` (`open_lab_conflict`);
   - the `protected_execution:'read-only'` opt-in in `protected_access.py`, `ha/factory.py check_group_policy` and the HUD;
   - `READ_ONLY_TOOLS` in `protected_contract.py`, enforced in prepare, combined_prepare and decision;
   - phone enrollment only with the opt-in.
   
   Closes A-02, FR-005.
-- [ ] T014 [US1] Show the persistent unauthenticated-deployment warning: `capabilities.unauthenticatedDeployment` in `/api/runtime` (`protected-server.js`, `server.js`), the Dashboard banner, VS Code `extensions/netclaw-vscode/src/views/owner.ts`, Mobile `owner_client.dart`, and DEGRADED in `posture.py` — FR-005.
-- [ ] T015 [US1] `tests/n2n/test_open_lab_exclusion_209.py` and `protected-server.test.js` additions — A-02.
+- [x] T014 [US1] Show the persistent unauthenticated-deployment warning: `capabilities.unauthenticatedDeployment` in `/api/runtime` (`protected-server.js`, `server.js`), the Dashboard banner, VS Code `extensions/netclaw-vscode/src/views/owner.ts`, Mobile `owner_client.dart`, and DEGRADED in `posture.py` — FR-005.
+- [x] T015 [US1] `tests/n2n/test_open_lab_exclusion_209.py` and `protected-server.test.js` additions — A-02.
+
+  *As built (2026-12-06), T013–T015:*
+  - The exclusion rule is "no owner identity database exists" (`protected-owner.sqlite`), applied identically by the standalone factory, the HA factory, `protected_role.py` and the HUD. It is stricter than checking for named, SSO or session rows, and the HUD needs no SQLite reader. The HUD also refuses open-lab with `sso`, `privateWorkspace` or `teamKnowledge` (`open_lab_conflict`).
+  - `READ_ONLY_TOOLS` adds `subnet_calculator_v6`, the pure IPv6 calculator the combined summary uses.
+  - The gate applies to every principal on an open-lab Border, phones included.
+  - HA re-checks the opt-in, not the tool, on `decision(approve)`, because HA rows can only be prepared through the tool check.
+  - Posture adds `authenticated-access` (kind `identity`): state DEGRADED. Delegation is allowed and flagged `unauthenticated-lab`, and refused under strict-all. This fixes a latent `IndexError` in the strict-all branch.
+  - `unauthenticatedDeployment` is not advertised for the ordinary-federation HUD (no protected operations). The local `server.js` advertises it only under `NETCLAW_HUD_LEGACY_LOCAL=1`.
+  - The R09 lab writers (`labs/ha/*`) and the open-lab test fixtures now carry the opt-in. The 174 posture test now expects DEGRADED. Documented in `docs/SECURITY-MODES.md`.
 - [ ] T016 [US1] Legacy R14 path:
   - add `ProtectedOperations._named()`;
   - in named mode, refuse catalog, prepare, combined_prepare and approve with `named_review_required`;

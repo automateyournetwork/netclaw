@@ -8,7 +8,7 @@ from test_protected_failure_recovery_174 import failed_pair
 
 
 def select_lab(pair):
-    pair.border.owner = module('protected_access').OpenLabAccess(pair.border.identity['installation_id'])
+    pair.border.owner = module('protected_access').OpenLabAccess(pair.border.identity['installation_id'], read_only_execution=True)
     pair.auth = {'access_mode': 'open-lab', 'installation_id': pair.border.identity['installation_id']}
     # No owner session, ticket, authority DB or cookie may be consulted.
     pair.owner.authorize = lambda *_: pytest.fail('owner authority must not be used')
@@ -163,15 +163,17 @@ def test_lab_posture_is_truthful_and_never_probes_owner_database(control_only):
     op = service.protected_operations
     op.config['access'] = {'mode': 'open-lab'}
     module('protected_owner').write_private(service.runtime.state / 'protected-profile.json', json.dumps(op.config).encode())
-    op.owner = module('protected_access').OpenLabAccess(op.identity['installation_id'])
+    op.owner = module('protected_access').OpenLabAccess(op.identity['installation_id'], read_only_execution=True)
     result = asyncio.run(module('posture').compute_posture(service))
-    assert result['state'] == 'enforced' and result['missing'] == []
+    # Spec 209 FR-005: an open-lab Border is a persistent, visible degradation.
+    assert result['state'] == 'degraded' and result['missing'] == ['authenticated-access']
     controls = {row['name']: row for row in result['controls']}
     assert 'owner-authority' not in controls
     assert controls['lab-attribution']['available']
     assert 'unauthenticated' in controls['lab-attribution']['detail']
+    assert controls['authenticated-access']['kind'] == 'identity'
     op.bridge.server = None
-    assert asyncio.run(module('posture').compute_posture(service))['state'] == 'degraded'
+    assert asyncio.run(module('posture').compute_posture(service))['missing'] == ['lab-attribution', 'authenticated-access']
     sandbox.assert_not_called(); guard.assert_not_called()
 
 

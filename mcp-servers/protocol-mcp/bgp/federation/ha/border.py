@@ -35,6 +35,7 @@ class ClusterBorderOperations:
         self.owner = None
         self.identity_forwarder = None
         self.bridge, self.mobile_enrollment = None, None
+        self.lab_read_only = False   # spec 209 FR-005: set by ha/factory.py from the profile opt-in
         self.federation = None   # spec 198: PeerFederation, set by ha/factory.py only when a peer file is configured
         node.dispatch = self._local
 
@@ -69,9 +70,25 @@ class ClusterBorderOperations:
 
     async def _route(self, action, params):
         self._check_work_context(params)
+        self._check_lab_execution(action, params)
         if self.federation is None:
             return await self._route_core(action, params)
         return await self.federation.route(self, action, params)
+
+    def _check_lab_execution(self, action, params):
+        """Open-lab execution needs the read-only opt-in and read-only tools (spec 209 FR-005)."""
+        if not self.open_lab:
+            return
+        from ..protected_access import require_lab_execution
+        from ..protected_calculator import TOOLS
+        if action == 'prepare':
+            require_lab_execution(self.lab_read_only, [params.get('tool') if isinstance(params, dict) else None])
+        elif action == 'combined_prepare':
+            require_lab_execution(self.lab_read_only, TOOLS.values())
+        elif action == 'decision' and isinstance(params, dict) and params.get('decision') == 'approve':
+            # Rows can only have been prepared through the check above; the
+            # opt-in is re-checked so removing it stops pending approvals.
+            require_lab_execution(self.lab_read_only, [])
 
     def _check_work_context(self, params):
         if not self.open_lab:

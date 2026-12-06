@@ -60,3 +60,18 @@ Pre-existing failures outside these suites (identical on the base commit, not ca
   - HA hashed inside the retried work function and before authorization.
 - **Verified:** `test_identity_retention_209.py` (12: zero content reads, a 100 MiB database, symlink/hard-link/0644/sidecar/foreign-owner/swap refusals, coalescing, no scrypt under the lock or before authorization, a racing password change, 60 s touch) and `test_ha_store_primitives_209.py` (7). Federation suite: 3389 passed, 14 skipped.
 - **Result:** pass. Group closed in 1 iteration.
+
+## TG1b-US1a: open-lab (T013–T015)
+
+### Iteration 1 (2026-12-06)
+
+- **Tried:**
+  - An open-lab exclusion (`open_lab_conflict`) in the standalone and HA factories, the deployment validator and the HUD.
+  - The `protected_execution:'read-only'` opt-in with a fixed `READ_ONLY_TOOLS`, enforced at prepare, combined prepare and approve (standalone), and in `ClusterBorderOperations._route` (HA). Phone enrollment only with the opt-in.
+  - `unauthenticatedDeployment` in both runtime endpoints, a Dashboard banner, a VS Code warning and title, a Mobile banner, and posture DEGRADED.
+- **Found:**
+  1. The strict-all branch of `posture_ok_for_delegation` indexed `audit_gaps[0]` and would crash on any non-audit, non-containment gap. It now handles identity gaps explicitly.
+  2. Existing open-lab fixtures and the R09 lab writers executed without an opt-in, so they were updated, as the design required.
+  3. The combined summary uses `subnet_calculator_v6`, which the design's tool list omitted.
+- **Verified:** `test_open_lab_exclusion_209.py` (17), HUD `protected-server.test.js` (18, including the new FR-005 test), federation 3406 passed / 14 skipped, HUD 628, VS Code 240, Flutter analyze clean.
+- **Result:** pass. Group closed in 1 iteration.

@@ -389,7 +389,7 @@ class Rehearsal:
                                   (self.plan['proxy_ports']['etcd'][i] if proxied else voter['ports'])],
                     'ca_file': str(pki / 'client-ca.crt'), 'certificate_file': str(pki / f'border{i}.crt'),
                     'private_key_file': str(pki / f'border{i}.key'), 'username': name, 'password_file': str(state / 'etcd-password')})
-                profile = {'schemaVersion': 2, 'role': role, 'identity': binding, 'access': {'mode': 'open-lab'}}
+                profile = {'schemaVersion': 2, 'role': role, 'identity': binding, 'access': {'mode': 'open-lab', 'protected_execution': 'read-only'}}
                 write_new(home / 'openclaw.json', {'netclaw': {'controlOnly': True}})
                 write_new(state / 'protected-operator.env',
                           ('NETCLAW_PROTECTED_OPERATOR_TOKEN=' + secrets.token_urlsafe(32) + '\n').encode())

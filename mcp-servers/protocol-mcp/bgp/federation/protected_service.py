@@ -12,7 +12,8 @@ from .protected_contract import (APPROVAL, RESULT, ACK, MAX_OUTPUT, ProtectedErr
     sign, validate_binding, validate_model, validate_review, validate_tool, verify, uuid_field, digest_field,
     validate_catalog_entry)
 from .protected_store import ProtectedStore
-from .protected_access import OpenLabAccess, validate_access
+from .protected_access import (OpenLabAccess, read_only_execution, require_lab_execution,
+                               require_no_identity_store, validate_access)
 from .protected_owner import OwnerAuthority, private_file, write_private
 
 
@@ -203,7 +204,13 @@ class ProtectedOperations:
         result = {'revision': sha256(members), 'members': members, 'capabilities': ['calculator_combined_v1']}
         with self._owner(params['auth_context']): return result
 
+    def _lab_execution(self, tools):
+        if self.open_lab:
+            require_lab_execution(self.owner.read_only_execution, tools)
+
     async def combined_prepare(self, params):
+        from .protected_calculator import TOOLS
+        self._lab_execution(TOOLS.values())
         return await self.combined.prepare(params)
 
     async def combined_status(self, params):
@@ -215,6 +222,7 @@ class ProtectedOperations:
     async def prepare(self, params):
         exact(params, 'auth_context client_nonce catalog_revision member_id model_profile_id tool arguments')
         ident(params['client_nonce'])
+        self._lab_execution([params['tool']])
         with self._owner(params['auth_context']) as principal:
             old = self._by_nonce(params['client_nonce'], principal)
         candidate = {key: params[key] for key in ('catalog_revision', 'member_id', 'model_profile_id', 'tool', 'arguments')}
@@ -258,6 +266,7 @@ class ProtectedOperations:
                 return self._dto(row)
             require(type(params['revision']) is int and row['revision'] == params['revision'], 'revision_conflict', 409)
         if params['decision'] == 'approve':
+            self._lab_execution([row['review']['tool_call']['tool']])
             require(self.now() < row['review']['limits']['expires_at_ms'], 'approval_expired', 403)
         if params['decision'] == 'approve' and self.store.combined_for_child(row['operation_id']):
             current = await self.catalog({'auth_context': params['auth_context']})
@@ -761,7 +770,10 @@ class OperatorBridge:
                 require(hasattr(self.service, 'cluster_info'), 'cluster_unavailable', 404)
                 result = await self.service.cluster_info(params)
             elif method in ('mobile.enrollment.info', 'mobile.enrollment.issue', 'mobile.enrollment.status'):
-                require(self.service.open_lab, 'owner_issuance_unqualified', 403)
+                # Spec 209 FR-005: phones enroll only on an open-lab Border with the read-only opt-in.
+                lab_opt_in = (getattr(self.service.owner, 'read_only_execution', False)
+                              or getattr(self.service, 'lab_read_only', False))
+                require(self.service.open_lab and lab_opt_in, 'owner_issuance_unqualified', 403)
                 require('auth_context' in params, 'lab_context_refused', 403)
                 with self.service._owner(params['auth_context']):
                     args = {key: value for key, value in params.items() if key != 'auth_context'}
@@ -935,7 +947,10 @@ def from_service(service):
         installation_role(runtime.home, installation=runtime.installation, require_owner=True)
         current_profile()
 
-    owner = (OpenLabAccess(runtime.installation) if 'access' in config else
+    if 'access' in config and role == 'border':
+        require_no_identity_store(runtime.state)
+    owner = (OpenLabAccess(runtime.installation, read_only_execution=read_only_execution(config.get('access')))
+             if 'access' in config else
              OwnerAuthority(runtime.state, runtime.installation, check_role=check_owner_role)) if role == 'border' else None
     executor = None
     if role == 'member':

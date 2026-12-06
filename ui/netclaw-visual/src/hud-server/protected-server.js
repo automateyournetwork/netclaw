@@ -42,7 +42,12 @@ export function readProtectedServerConfig(file) {
     return { ...ordinary, access: openLabAccess(config.installationId) };
   }
   if (!exact(config, ['schemaVersion', 'installationId', 'home', 'kind', 'origin', 'host', 'port', 'dist', 'manifest', 'manifestSha256', ...('access' in config ? ['access'] : []), ...('sso' in config ? ['sso'] : []), ...('workspace' in config ? ['workspace'] : []), ...('privateWorkspace' in config ? ['privateWorkspace'] : []), ...('teamKnowledge' in config ? ['teamKnowledge'] : []), ...('memoryRetentionDays' in config ? ['memoryRetentionDays'] : [])]) || config.schemaVersion !== 1 || config.kind !== 'openclaw' || config.host !== '127.0.0.1' || !Number.isSafeInteger(config.port) || config.port < 1 || config.port > 65535 || !/^[a-f0-9-]{36}$/.test(config.installationId)) throw Error('invalid_configuration');
-  if ('access' in config && (!exact(config.access, ['mode']) || !['open-lab','named-local'].includes(config.access.mode))) throw Error('invalid_access');
+  // Spec 209 FR-005: open-lab may carry the explicit read-only execution opt-in; nothing else may.
+  if ('access' in config && !(exact(config.access, ['mode']) && ['open-lab','named-local'].includes(config.access.mode) ||
+      exact(config.access, ['mode', 'protected_execution']) && config.access.mode === 'open-lab' && config.access.protected_execution === 'read-only')) throw Error('invalid_access');
+  // Open-lab is exclusive with SSO, private workspaces, team knowledge and any owner identity store.
+  if (config.access?.mode === 'open-lab' && ('sso' in config || 'privateWorkspace' in config || 'teamKnowledge' in config ||
+      fs.existsSync(path.join(config.home, 'netclaw-federation/protected-owner.sqlite')))) throw Error('open_lab_conflict');
   const origin = new URL(config.origin);
   if (origin.protocol !== 'https:' || origin.origin !== config.origin || origin.username || origin.password) throw Error('invalid_origin');
   noSymlink(config.home);
@@ -124,7 +129,7 @@ export function readProtectedServerConfig(file) {
   readProtectedDescriptor(installation); // Existing private binding is required, never initialized.
   if ('sso' in config && config.access?.mode === 'open-lab') throw Error('invalid_sso_profile');
   const sso = 'sso' in config ? readSsoConfig(config.sso,installation,cluster,config.origin) : undefined;
-  return { ...config, sso, ...(config.access?.mode === 'open-lab' ? { access: openLabAccess(cluster?.cluster_id || config.installationId) } : {}), ...(cluster ? { cluster } : {}), authority: origin.host, installation, workspace, privateWorkspace, files: loadProtectedAssets({ ...config, workspace }) };
+  return { ...config, sso, ...(config.access?.mode === 'open-lab' ? { access: { ...openLabAccess(cluster?.cluster_id || config.installationId), ...(config.access.protected_execution === 'read-only' ? { readOnlyExecution: true } : {}) } } : {}), ...(cluster ? { cluster } : {}), authority: origin.host, installation, workspace, privateWorkspace, files: loadProtectedAssets({ ...config, workspace }) };
 }
 
 export function createProtectedServer(config, { client = config.mode === 'ordinary-federation' ? createLocalEnrollmentClient(config.installation, config.daemonUrl, daemonFetcher(daemonKeySource({ home: config.home }))) : createProtectedClient(config.installation) } = {}) {
@@ -182,11 +187,11 @@ export function createProtectedServer(config, { client = config.mode === 'ordina
       try { await config.privateWorkspace.ready(); privateCapability = { privateWorkspace: { schema: 1 } }; }
       catch { /* Identity administration remains reachable during a storage outage. */ }
     }
-    res.json({ ...(cluster ? { cluster } : {}), ...(config.access ? { access: config.access } : {}), installationId: config.installation.installationId, kind: 'openclaw', role: 'border', label: remote ? 'NetClaw Border' : 'Control-only Border', readiness: { ready: true, executionVerified: false }, capabilities: { ...identity, ...(config.sso && identity.identityAdministration ? {sso:{schema:1}} : {}), ...privateCapability, mobileEnrollment: { schema: 1 }, ...(ordinary ? { externalFederation: ordinaryFederationCapability } : { protectedProfile: true, protectedOperations: config.access?.mode !== 'named-local', protectedProduction: true }), ...(remote ? { remoteHud: { schema: 1, features: config.workspace.features } } : {}), convergence: false, attachments: Boolean(remote), modelSelection: Boolean(remote), effort: Boolean(remote), federation: true, hostedAvatar: false, writes: false } });
+    res.json({ ...(cluster ? { cluster } : {}), ...(config.access ? { access: config.access } : {}), installationId: config.installation.installationId, kind: 'openclaw', role: 'border', label: remote ? 'NetClaw Border' : 'Control-only Border', readiness: { ready: true, executionVerified: false }, capabilities: { ...(!ordinary && config.access?.mode === 'open-lab' ? { unauthenticatedDeployment: true } : {}), ...identity, ...(config.sso && identity.identityAdministration ? {sso:{schema:1}} : {}), ...privateCapability, mobileEnrollment: { schema: 1 }, ...(ordinary ? { externalFederation: ordinaryFederationCapability } : { protectedProfile: true, protectedOperations: config.access?.mode !== 'named-local', protectedProduction: true }), ...(remote ? { remoteHud: { schema: 1, features: config.workspace.features } } : {}), convergence: false, attachments: Boolean(remote), modelSelection: Boolean(remote), effort: Boolean(remote), federation: true, hostedAvatar: false, writes: false } });
   });
   if (!ordinary) mountProtectedOperations(app, { installation: config.installation, config: { enabled: true, secure: true, exactRoutes: true, sso: config.sso, privateWorkspace: config.privateWorkspace, access: config.access, cluster: config.cluster, contentSecurityPolicy: csp, origins: [config.origin] }, client });
   mountMobileEnrollment(app, { installation: config.installation, client,
-    config: { enabled: config.access?.mode === 'open-lab', origins: [config.origin], ...(config.cluster ? { cluster: config.cluster } : {}),
+    config: { enabled: config.access?.mode === 'open-lab' && config.access.readOnlyExecution === true, origins: [config.origin], ...(config.cluster ? { cluster: config.cluster } : {}),
               access: ordinary ? undefined : config.access, reason: 'owner_issuance_unqualified' } });
   if (remote) app.use(async (req, res, next) => { if (!await remote.handle(req, res)) next(); });
   app.use((req, res) => {

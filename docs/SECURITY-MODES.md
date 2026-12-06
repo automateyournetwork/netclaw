@@ -27,6 +27,33 @@ configuration workflow, review the impact, apply the intended settings and verif
 running daemon's posture afterward. This HUD work does not enable LAB mode, change
 production policy, restart services or install security components.
 
+## Open-lab Borders (unauthenticated)
+
+A protected Border profile with `"access": {"mode": "open-lab"}` has no sign-in.
+Anyone who can reach its address can use the shared conversation workspace. From
+NetClaw 2.0 (spec 209, FR-005), open-lab works like this:
+
+- **It is exclusive.** An open-lab Border refuses to start (`open_lab_conflict`) if the
+  installation has any owner identity database (`netclaw-federation/protected-owner.sqlite`),
+  or if the HUD configuration also enables SSO, a private workspace or team knowledge.
+  Archive the identity database before switching an installation to open-lab.
+- **Protected execution is opt-in.** Without the opt-in, `prepare`, combined prepare and
+  `approve` are refused with `open_lab_execution_disabled`, and phones cannot enroll. To
+  allow the read-only catalogued reads (`show version`, the NetBox summary and the subnet
+  calculators), add the opt-in to both the Border profile and the HUD configuration:
+
+  ```json
+  "access": {"mode": "open-lab", "protected_execution": "read-only"}
+  ```
+
+  Any other tool is refused with `open_lab_tool_refused`. Existing labs that prepared
+  operations before 2.0 must add this field. Removing it stops pending approvals; denial,
+  status and reconcile keep working.
+- **It is always visible.** `/api/runtime` reports `capabilities.unauthenticatedDeployment`.
+  The HUD, VS Code and Mobile show a warning that can't be dismissed, and posture reports
+  DEGRADED (`authenticated-access`, kind `identity`). Delegation is still allowed and is
+  flagged `unauthenticated-lab`, except under strict-all, where it is refused.
+
 ## DefenseClaw
 
 - Security mode belongs in `~/.openclaw/config/openclaw.json`, under `security.mode`
