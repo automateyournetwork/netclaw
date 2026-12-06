@@ -22,6 +22,24 @@ async def maybe_await(value):
 
 def account_request(owner, method, params):
     """The private bridge accepts only the human account-management contract."""
+    if method in ('owner.sso_login', 'owner.sso_refresh'):
+        renewal = method == 'owner.sso_refresh'
+        optional = ''.join(' ' + k for k in ('client_id', 'sid', 'proof_issued_at_ms') if k in params)
+        exact(params, 'issuer subject display_name jit fresh_until_ms' + (' cookie' if renewal else '') + optional)
+        require(('client_id' in params) == ('proof_issued_at_ms' in params) and ('sid' not in params or 'client_id' in params),
+                'invalid_provider_session')
+        if 'client_id' in params:
+            require(isinstance(params['client_id'], str), 'invalid_provider_session')
+        if renewal:
+            require(isinstance(params['cookie'], str), 'invalid_session', 401)
+        return owner.local.sso_admit(**params)
+    if method == 'owner.sso_denied':
+        exact(params, 'issuer client_id')
+        return owner.local.sso_denied(params['issuer'], params['client_id'])
+    if method == 'owner.sso_logout_event':
+        optional = ''.join(' ' + k for k in ('subject', 'sid') if k in params)
+        exact(params, 'issuer client_id jti issued_at_ms' + optional)
+        return owner.local.sso_logout_event(**params)
     if method == 'owner.features':
         exact(params, '')
         if isinstance(owner, OwnerAuthority):
@@ -35,11 +53,14 @@ def account_request(owner, method, params):
     if method == 'owner.accounts':
         exact(params, 'cookie')
         return owner.local.list_accounts(params['cookie'])
-    exact(params, 'cookie csrf_token change')
+    linking = method == 'owner.sso_link'
+    exact(params, 'cookie csrf_token name issuer subject action' if linking else 'cookie csrf_token change')
     state = owner.session(params['cookie'])
     csrf = params['csrf_token']
     require(isinstance(csrf, str) and csrf.isascii() and hmac.compare_digest(csrf, state['csrf_token']),
             'csrf_refused', 403)
+    if linking:
+        return owner.local.sso_link(params['cookie'], params['name'], params['issuer'], params['subject'], params['action'])
     change = params['change']
     require(isinstance(change, dict) and isinstance(change.get('action'), str), 'invalid_account_change')
     action = change['action']
@@ -692,6 +713,9 @@ class OperatorBridge:
                     args = {key: value for key, value in params.items() if key != 'auth_context'}
                     issuer = self.service.mobile_enrollment
                     result = await maybe_await(getattr(issuer, method.rsplit('.', 1)[1])(args))
+            elif method in ('owner.sso_login', 'owner.sso_refresh', 'owner.sso_link', 'owner.sso_logout_event', 'owner.sso_denied'):
+                require(self.service.role == 'border' and self.service.owner is not None, 'method_refused', 404)
+                result = await asyncio.to_thread(account_request, self.service.owner, method, params)
             elif method in ('owner.features', 'owner.accounts', 'owner.manage', 'owner.workspace_placement'):
                 result = await asyncio.to_thread(account_request, self.service.owner, method, params)
             elif method == 'owner.login':

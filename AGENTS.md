@@ -1,5 +1,9 @@
 # NetClaw Operating Instructions
 
+## Spec205 · R16 closeout — 2026-12-06
+
+All nine R16 tasks passed. Apple, Google, GitHub, Microsoft Entra and customer-hosted Keycloak sign-ins passed, including Google managed-group, GitHub organization/team and Entra group admission with live Graph overage. The Entra evidence comes from an owner-administered dev tenant that has since been torn down. The original directory's consent request is still pending. See the [Entra qualification](specs/205-enterprise-sso/verification.md#december-6--live-entra-sign-in-group-admission-and-graph-overage) and [tasks](specs/205-enterprise-sso/tasks.md). The R17, R18 and R19 branches (`206`, `207`, `208`) have local evidence for every engineering task and await human review. The coordinated 2.0 release hold continues.
+
 ## R14 and R15 source integration — 2026-11-30
 
 The owner authorized merging the completed R14, R15a and R15b source into `main`. When selecting Spec201, use its full directory name. [Enterprise Border authority](specs/201-enterprise-border-authority/spec.md) and [NerdGram](specs/201-nerdgram-skill/spec.md) have distinct qualification records. R16 is the next enterprise roadmap item. The coordinated 2.0 release hold continues.

@@ -2,6 +2,7 @@ import * as vscode from "vscode";
 import type { AccountChange, AccountSummary, OwnerClient } from "../client/owner";
 
 const labels = {
+  link: "Link external identity", unlink: "Unlink external identity",
   add: "Add account", update: "Edit account", enable: "Enable account", disable: "Disable account",
   revoke: "Revoke sessions", "reset-password": "Reset password", "change-password": "Change my password",
 } as const;
@@ -28,6 +29,13 @@ async function edit(action: Action, subject: string, row?: AccountSummary): Prom
   const name = row?.name || await vscode.window.showInputBox({title:"New Border username",ignoreFocusOut:true,
     validateInput: value => /^[a-z][a-z0-9._-]{0,63}$/.test(value) ? undefined : "Start with a lowercase letter. Use up to 64 lowercase letters, digits, dots, hyphens or underscores."});
   if (!name) return;
+  if (action === "link" || action === "unlink") {
+    const issuer = await vscode.window.showInputBox({title:"External issuer", ignoreFocusOut:true});
+    if (!issuer) return;
+    const external = await vscode.window.showInputBox({title:"Immutable external subject", ignoreFocusOut:true});
+    if (external) return {action,name,issuer,subject:external};
+    return;
+  }
   if (action === "add" || action === "update") {
     const display = await vscode.window.showInputBox({title:"Display name for " + name,value:row?.display_name || "",ignoreFocusOut:true,
       validateInput: value => value.trim() && Array.from(value).length <= 200 ? undefined : "Enter a display name of up to 200 characters."});
@@ -72,6 +80,7 @@ export async function manageBorderAccounts(client: OwnerClient, current: () => v
     row = selected.row;
     if (row) {
       const actions: Action[] = ["update",row.disabled?"enable":"disable","revoke"];
+      if (client.ssoAvailable) actions.push("link","unlink");
       if (!row.admin && row.subject !== subject) actions.push("reset-password");
       const choice = await vscode.window.showQuickPick(actions.map(value=>({label:labels[value],action:value})),{title:"Manage " + row.name});
       if (!choice) return;
@@ -83,6 +92,7 @@ export async function manageBorderAccounts(client: OwnerClient, current: () => v
   if (!change) return;
   const target = "name" in change ? change.name : session.principal.display_name;
   const details = [client.base, target];
+  if ("issuer" in change) details.push("External issuer: " + change.issuer,"External subject: " + change.subject);
   if ("admin" in change) details.push(change.display,change.admin ? "Administrator" : "Operator");
   if (action === "reset-password") details.push("Only accounts that have never held administrator access are eligible.");
   if (["update","revoke","disable","reset-password","change-password"].includes(action)) details.push("Existing sessions for this account will be revoked.");

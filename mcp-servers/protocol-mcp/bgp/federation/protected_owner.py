@@ -11,7 +11,7 @@ import stat
 import threading
 import time
 import uuid
-from .local_accounts import LocalAccounts
+from .local_accounts import LocalAccounts, transaction
 from .protected_contract import ProtectedError, decode, encode, exact, require, validate_principal
 
 SCHEMA = '''
@@ -148,10 +148,11 @@ class OwnerAuthority:
                 'session_hash': row['session_hash'], 'csrf_token': row['csrf_token'],
                 'expires_ms': row['expires_ms'], 'installation_id': self.installation_id}
 
-    def issue_session(self, conn, meta, now, subject=None):
+    def issue_session(self, conn, meta, now, subject=None, *, expires_ms=None):
         cookie, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
         session_hash = token_hash(cookie)
-        conn.execute('INSERT INTO owner_session VALUES(?,?,?,?,?,?,NULL)', (session_hash, meta['generation'], csrf, now, now + 8 * 60 * 60 * 1000, now))
+        expires = expires_ms if expires_ms is not None else now + 8 * 60 * 60 * 1000
+        conn.execute('INSERT INTO owner_session VALUES(?,?,?,?,?,?,NULL)', (session_hash, meta['generation'], csrf, now, expires, now))
         row = conn.execute('SELECT * FROM owner_session WHERE session_hash=?', (session_hash,)).fetchone()
         if subject is not None:
             conn.execute('INSERT INTO local_session VALUES(?,?)', (session_hash,subject))
@@ -183,13 +184,16 @@ class OwnerAuthority:
 
     def session(self, cookie):
         with self.locked() as conn:
-            return self._active(conn, token_hash(cookie))
+            hashed = token_hash(cookie)
+            return dict(self._active(conn, hashed), **self.local.provider_projection(conn, hashed))
 
     def logout(self, cookie, csrf_token):
-        with self.locked() as conn:
+        with self.locked() as conn, transaction(conn):
             current = self._active(conn, token_hash(cookie), refresh=False)
             require(isinstance(csrf_token, str) and hmac.compare_digest(current['csrf_token'], csrf_token), 'csrf_refused', 403)
             conn.execute('UPDATE owner_session SET revoked_ms=? WHERE session_hash=?', (self.now(), current['session_hash']))
+            if self.local.enabled(conn):
+                self.local.event(conn, 'logout', current['principal']['subject'])
         return {'revoked': True}
 
     def authority_expiry(self, context):

@@ -1,0 +1,2 @@
+# Cross-artifact analysis
+FR01–03 map to T002/T004/T006/T008. FR04–05 map to T003/T005/T007. FR06–08 map to T004–T009. Requirements, contracts and tasks agree on a single group audience, installation-pinned client exchange and separate external evidence. The roadmap's nine physical ingresses span three independent identity groups. Each group must demonstrate its own committed logout and revocation and deny sessions belonging to another group. Provider registration and evidence of actual customer group policy remain external acceptance gates.

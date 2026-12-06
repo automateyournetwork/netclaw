@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../cloud/owner_client.dart';
 
 const _labels = {
+  'link': 'Link external identity',
+  'unlink': 'Unlink external identity',
   'add': 'Add account',
   'update': 'Edit account',
   'enable': 'Enable account',
@@ -118,6 +120,7 @@ class _BorderAccountsPanelState extends State<BorderAccountsPanel> {
               onSelected: (action) => _edit(action, account),
               itemBuilder: (context) => [
                 for (final action in [
+                  if (client.ssoAvailable) ...['link', 'unlink'],
                   'update',
                   account['disabled'] ? 'enable' : 'disable',
                   'revoke',
@@ -150,6 +153,8 @@ class _AccountDialog extends StatefulWidget {
 class _AccountDialogState extends State<_AccountDialog>
     with WidgetsBindingObserver {
   final _form = GlobalKey<FormState>(),
+      _issuer = TextEditingController(),
+      _external = TextEditingController(),
       _name = TextEditingController(),
       _display = TextEditingController(),
       _current = TextEditingController(),
@@ -195,7 +200,14 @@ class _AccountDialogState extends State<_AccountDialog>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    for (final c in [_name, _display, _current, _password]) {
+    for (final c in [
+      _name,
+      _display,
+      _current,
+      _password,
+      _issuer,
+      _external,
+    ]) {
       c.clear();
       c.dispose();
     }
@@ -228,6 +240,10 @@ class _AccountDialogState extends State<_AccountDialog>
     final result = <String, dynamic>{
       'action': action,
       if (action != 'change-password') 'name': _name.text,
+      if (['link', 'unlink'].contains(action)) ...{
+        'issuer': _issuer.text,
+        'subject': _external.text,
+      },
       if (['add', 'update'].contains(action)) ...{
         'display': _display.text,
         'admin': _admin,
@@ -283,6 +299,25 @@ class _AccountDialogState extends State<_AccountDialog>
                           _admin = value;
                           _current.clear();
                         }),
+                ),
+              ],
+              if (['link', 'unlink'].contains(action)) ...[
+                TextFormField(
+                  controller: _issuer,
+                  decoration: const InputDecoration(
+                    labelText: 'External issuer',
+                  ),
+                  validator: (v) =>
+                      v == null || v.isEmpty ? 'Enter the issuer.' : null,
+                ),
+                TextFormField(
+                  controller: _external,
+                  decoration: const InputDecoration(
+                    labelText: 'Immutable external subject',
+                  ),
+                  validator: (v) => v == null || v.isEmpty
+                      ? 'Enter the external subject.'
+                      : null,
                 ),
               ],
               if (action == 'reset-password')

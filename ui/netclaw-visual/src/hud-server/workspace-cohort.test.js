@@ -12,6 +12,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { createHash, X509Certificate, randomBytes, randomUUID } from 'node:crypto';
 import { readWorkspaceCohort } from './workspace-cohort.js';
 
+import { createGrantStore } from './sso-store.js';
+
 const run = promisify(execFile);
 const file = (p, bytes) => fs.writeFileSync(p, bytes, { mode: 0o600 });
 async function until(fn) {
@@ -136,14 +138,24 @@ test('three real voters preserve committed content and refuse stale minority and
   await assert.rejects(use({...profile,nodes:nodes.map((n,i)=>i===1?{...n,id:'foreign'}:n)}).verify(),/workspace_residency_refused/);
   const badPins = nodes.map((n,i) => ({...n, spkiSha256: (i+1).toString().padStart(64,'0')}));
   await assert.rejects(use({...profile,nodes:badPins}).verify(),/workspace_store_unavailable/);
+  const grantKey = randomBytes(32), request = randomBytes(32).toString('base64url');
+  const issuingBorder = createGrantStore(db,namespace,grantKey);
+  const receivingBorder = createGrantStore(use(),namespace,grantKey);
+  await issuingBorder.create(request,{kind:'browser',request});
+  const pendingGrant = await receivingBorder.get('id',request);
+  assert.equal(pendingGrant.value.request,request);
   const leader = (await roster(0)).nodes.find(n=>n.leader);
   const leaderIndex = nodes.findIndex(n=>n.id===leader.id);
   await stop(leaderIndex);
   await until(() => db.verify());
   assert.deepEqual(await db.query('SELECT value FROM proof WHERE id=?',[1]), [{ value:'private case A' }]);
   await db.execute([['INSERT INTO proof VALUES(2,?)','after approved-location failover']]);
+  const claims = await Promise.allSettled([issuingBorder,receivingBorder].map(border => border.move(pendingGrant,'spent',{})));
+  assert.equal(claims.filter(result=>result.status==='fulfilled').length,1);
+  assert.equal((await receivingBorder.get('id',request)).stage,'spent');
   const remaining = [...processes.keys()];
   await stop(remaining[0]);
+  await assert.rejects(receivingBorder.get('id',request),/workspace_store_unavailable/);
   await assert.rejects(db.query('SELECT value FROM proof WHERE id=?',[1]),/workspace_store_unavailable/);
   await assert.rejects(db.execute([['INSERT INTO proof VALUES(3,?)','must not commit']]),/workspace_store_unavailable/);
   start(remaining[0],false);

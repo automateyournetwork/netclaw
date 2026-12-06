@@ -7,6 +7,7 @@ import secrets
 import sqlite3
 import uuid
 from .protected_contract import ProtectedError, decode, encode, require, validate_principal
+from . import sso_identity as sso
 
 SCHEMA = '''
 CREATE TABLE IF NOT EXISTS local_policy(id INTEGER PRIMARY KEY CHECK(id=1), allow_login INTEGER NOT NULL);
@@ -117,12 +118,13 @@ class LocalAccounts:
         require(row is not None, 'invalid_session', 401)
         return self.principal(row)
 
-    def insert(self, db, name, display, password, subject, admin):
+    def insert(self, db, name, display, password, subject, admin, *, external=False):
         login_name(name)
         require(type(admin) is bool, 'invalid_role')
         require(db.execute('SELECT count(*) FROM local_account').fetchone()[0] < MAX_ACCOUNTS, 'identity_account_capacity', 409)
         salt = secrets.token_bytes(16)
-        hashed = verifier(password_bytes(password, 15), salt)
+        require(not external or (password is None and not admin), 'invalid_external_account')
+        hashed = b'' if external else verifier(password_bytes(password, 15), salt)
         principal = {'issuer':'local','subject':subject,'display_name':display,'roles':['owner' if admin else 'operator']}
         validate_principal(principal)
         try:
@@ -187,6 +189,144 @@ class LocalAccounts:
             require(valid, 'login_refused', 401)
             return result
 
+    @staticmethod
+    def _sso_tables(db):
+        # DDL stays within the caller's transaction on an existing R15a installation.
+        db.execute('CREATE TABLE IF NOT EXISTS identity_sso_link(binding TEXT PRIMARY KEY, subject TEXT NOT NULL, active INTEGER NOT NULL)')
+        db.execute('CREATE TABLE IF NOT EXISTS identity_sso_session(session_hash TEXT PRIMARY KEY, binding TEXT NOT NULL, absolute_ms INTEGER NOT NULL)')
+        db.execute('CREATE TABLE IF NOT EXISTS identity_sso_provider(session_hash TEXT PRIMARY KEY, issuer TEXT NOT NULL, '
+                   'client TEXT NOT NULL, subject_scope TEXT NOT NULL, sid_scope TEXT, issued_ms INTEGER NOT NULL)')
+        db.execute('CREATE TABLE IF NOT EXISTS identity_sso_logout(jti TEXT PRIMARY KEY, scope TEXT NOT NULL, '
+                   'subject_scope TEXT, cutoff_ms INTEGER NOT NULL, expires_ms INTEGER NOT NULL)')
+        db.execute('CREATE INDEX IF NOT EXISTS identity_sso_logout_scope ON identity_sso_logout(scope)')
+
+    def provider_projection(self, db, hashed):
+        exists = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='identity_sso_provider'").fetchone()
+        if not exists:
+            return {}
+        row = db.execute('SELECT n.subject,p.issuer,p.client FROM identity_sso_session s JOIN local_session n USING(session_hash) '
+                         'LEFT JOIN identity_sso_provider p USING(session_hash) WHERE s.session_hash=?', (hashed,)).fetchone()
+        if row is None:
+            return {}
+        return dict(reference_subject=row['subject'], **(sso.registration_fields(row) if row['client'] else {}))
+
+    def sso_logout_event(self, issuer, client_id, jti, issued_at_ms, *, subject=None, sid=None):
+        with self.authority.locked() as db, transaction(db):
+            require(self.enabled(db), 'named_authority_required', 403)
+            now = self.authority.now()
+            event = sso.logout_event(issuer, client_id, sid, subject, jti, issued_at_ms, now)
+            self._sso_tables(db)
+            db.execute('DELETE FROM identity_sso_logout WHERE expires_ms<=?', (now,))
+            if db.execute('SELECT 1 FROM identity_sso_logout WHERE jti=?', (event['jti'],)).fetchone():
+                return {'revoked': True}
+            require(db.execute('SELECT count(*) FROM identity_sso_logout').fetchone()[0] < 16384, 'sso_logout_capacity', 503)
+            db.execute('INSERT INTO identity_sso_logout VALUES(?,?,?,?,?)', (event['jti'], event['scope'], event['subject'],
+                                                                              event['cutoff'], event['until']))
+            db.execute('UPDATE owner_session SET revoked_ms=? WHERE revoked_ms IS NULL AND '
+                       'session_hash IN (SELECT session_hash FROM identity_sso_provider WHERE issued_ms<=? AND '
+                       '(sid_scope=? OR subject_scope=?) AND (? IS NULL OR subject_scope=?))',
+                       (now, event['cutoff'], event['scope'], event['scope'], event['subject'], event['subject']))
+            self.event(db, 'sso_provider_logout', 'provider', detail=event['scope'])
+            return {'revoked': True}
+
+    def sso_denied(self, issuer, client_id):
+        detail = sso.refusal_detail(issuer, client_id)
+        with self.authority.locked() as db, transaction(db):
+            require(self.enabled(db), 'named_authority_required', 403)
+            self.event(db, 'sso_admission_refused', 'provider', detail=detail)
+            return {'recorded': True}
+
+    def sso_link(self, cookie, name, issuer, subject, action):
+        name = login_name(name)
+        binding = sso.link_digest(issuer, subject)
+        a = self.authority
+        with a.locked() as db, transaction(db):
+            require(self.enabled(db), 'named_authority_required', 403)
+            actor = a._active(db, digest(cookie))['principal']
+            require(actor['roles'] == ['owner'], 'administrator_required', 403)
+            row = db.execute('SELECT * FROM local_account WHERE name=?', (name,)).fetchone()
+            require(row is not None, 'unknown_account', 404)
+            target = self.principal(row)
+            protected = self._credential_owner(db, row)
+            sso.validate_link(actor, target, action, protected)
+            self._sso_tables(db)
+            old = db.execute('SELECT * FROM identity_sso_link WHERE binding=?', (binding,)).fetchone()
+            require(old is None or old['subject'] == target['subject'], 'sso_link_conflict', 409)
+            require(action != 'unlink' or old is not None, 'sso_link_missing', 404)
+            if old is None:
+                self._insert_link(db, binding, target['subject'])
+            elif bool(old['active']) == (action == 'link'):
+                return {'updated': True}
+            else:
+                db.execute('UPDATE identity_sso_link SET active=? WHERE binding=?', (int(action == 'link'), binding))
+            self.invalidate(db, target['subject'])
+            self.event(db, 'sso_' + action, actor['subject'], target['subject'], binding)
+            return {'updated': True}
+
+    @staticmethod
+    def _insert_link(db, binding, subject):
+        require(db.execute('SELECT count(*) FROM identity_sso_link').fetchone()[0] < sso.MAX_LINKS,
+                'sso_binding_capacity', 409)
+        db.execute('INSERT INTO identity_sso_link VALUES(?,?,1)', (binding, subject))
+
+    def sso_admit(self, issuer, subject, display_name, jit, fresh_until_ms, *, cookie=None, client_id=None, sid=None, proof_issued_at_ms=None):
+        binding = sso.link_digest(issuer, subject)
+        proof = sso.provider_scope(issuer, subject, client_id, sid)
+        a = self.authority
+        with a.locked() as db, transaction(db):
+            require(self.enabled(db), 'named_authority_required', 403)
+            meta, now = a._meta(db), a.now()
+            sso.validate_admission(display_name, jit, fresh_until_ms, now)
+            self._sso_tables(db)
+            if proof:
+                sso.validate_proof_time(proof_issued_at_ms, now)
+                blocked = db.execute('SELECT 1 FROM identity_sso_logout WHERE scope IN (?,?) AND '
+                                     '(subject_scope IS NULL OR subject_scope=?) AND cutoff_ms>=? AND expires_ms>? LIMIT 1',
+                                     (proof['subject'], proof['sid'], proof['subject'], proof_issued_at_ms, now)).fetchone()
+                require(not blocked, 'sso_provider_logged_out', 401)
+            absolute = now + sso.HARD_MS
+            if cookie is not None:
+                old_hash = digest(cookie)
+                a._active(db, old_hash, refresh=False)
+                previous = db.execute('SELECT * FROM identity_sso_session WHERE session_hash=?', (old_hash,)).fetchone()
+                require(previous and previous['binding'] == binding, 'sso_session_mismatch', 403)
+                registration = self.provider_projection(db, old_hash)
+                require(registration.get('sso_client_id') == client_id, 'sso_session_mismatch', 403)
+                absolute = previous['absolute_ms']
+            linked = db.execute('SELECT a.*, l.active FROM identity_sso_link l JOIN local_account a USING(subject) '
+                                'WHERE l.binding=?', (binding,)).fetchone()
+            if linked is None and jit and cookie is None:
+                name = 'sso-' + uuid.uuid4().hex
+                target = self.insert(db, name, display_name, None, str(uuid.uuid4()), False, external=True)['subject']
+                self._insert_link(db, binding, target)
+                self.event(db, 'sso_provision', target, target, binding)
+            elif linked and linked['active'] and not linked['disabled']:
+                target = linked['subject']
+            else:
+                self.event(db, 'sso_refused', 'unknown', detail=binding)
+                target = None
+            if target is not None:
+                if cookie is not None:
+                    db.execute('UPDATE owner_session SET revoked_ms=? WHERE session_hash=?', (now, old_hash))
+                expired = ('SELECT o.session_hash FROM owner_session o JOIN identity_sso_session s USING(session_hash) '
+                           'WHERE o.revoked_ms IS NOT NULL OR o.expires_ms<=?')
+                db.execute('DELETE FROM local_session WHERE session_hash IN (' + expired + ')', (now,))
+                db.execute('DELETE FROM owner_session WHERE session_hash IN (' + expired + ')', (now,))
+                db.execute('DELETE FROM identity_sso_session WHERE NOT EXISTS '
+                           '(SELECT 1 FROM owner_session o WHERE o.session_hash=identity_sso_session.session_hash)')
+                db.execute('DELETE FROM identity_sso_provider WHERE NOT EXISTS '
+                           '(SELECT 1 FROM owner_session o WHERE o.session_hash=identity_sso_provider.session_hash)')
+                result = a.issue_session(db, meta, now, target, expires_ms=min(absolute, fresh_until_ms))
+                db.execute('INSERT INTO identity_sso_session VALUES(?,?,?)', (result['session_hash'], binding, absolute))
+                result['reference_subject'] = target
+                if proof:
+                    db.execute('INSERT INTO identity_sso_provider VALUES(?,?,?,?,?,?)',
+                               (result['session_hash'], issuer, client_id, proof['subject'], proof['sid'], proof_issued_at_ms))
+                    result.update(sso.registration_fields(proof))
+                self.event(db, 'sso_refresh' if cookie is not None else 'sso_login', target, detail=binding)
+        require(target is not None, 'sso_refused', 403)
+        return result
+
     def invalidate(self, db, subject):
         db.execute('UPDATE owner_session SET revoked_ms=? WHERE revoked_ms IS NULL AND session_hash IN '
                    '(SELECT session_hash FROM local_session WHERE subject=?)', (self.authority.now(), subject))
@@ -220,6 +360,13 @@ class LocalAccounts:
             require(principal['roles'] == ['owner'], 'administrator_required', 403)
             return self._directory(db)
 
+    def _credential_owner(self, db, row):
+        # Older named databases predate the sticky credential-ownership record.
+        db.execute('CREATE TABLE IF NOT EXISTS identity_admin_subject(subject TEXT PRIMARY KEY)')
+        original = decode(self.authority._meta(db)['principal_json'])['subject']
+        return (row['admin'] or row['subject'] == original or
+                db.execute('SELECT 1 FROM identity_admin_subject WHERE subject=?', (row['subject'],)).fetchone())
+
     def _change(self, db, principal, action, name, display, admin, password, current_password):
         if action == 'change-password':
             row = db.execute('SELECT * FROM local_account WHERE subject=?', (principal['subject'],)).fetchone()
@@ -228,12 +375,11 @@ class LocalAccounts:
             row = db.execute('SELECT * FROM local_account WHERE name=?', (login_name(name),)).fetchone()
         require(row is not None, 'unknown_account', 404)
         target = self.principal(row)
-        # Existing named deployments may predate this sticky credential-ownership record.
-        # Record an administrator before any demotion to prevent a later peer reset.
-        db.execute('CREATE TABLE IF NOT EXISTS identity_admin_subject(subject TEXT PRIMARY KEY)')
-        original = decode(self.authority._meta(db)['principal_json'])['subject']
-        protected = row['subject'] == original or db.execute('SELECT 1 FROM identity_admin_subject WHERE subject=?', (row['subject'],)).fetchone()
+        protected = self._credential_owner(db, row)
         reauthenticate = validate_account_change(action, principal, target, admin=admin, protected=protected)
+        if not row['verifier']:
+            require(action not in ('change-password', 'reset-password') and not (action == 'update' and admin),
+                    'external_only_account', 403)
         if reauthenticate:
             require(isinstance(current_password, str) and current_password, 'current_password_required', 403)
             proof = verifier(password_bytes(current_password), row['salt'])

@@ -14,15 +14,17 @@ export function createProtectedOperationsApi(installationId, onSessionLost = () 
   if (access !== undefined && !isOpenLabAccess(access)) throw Error('Unsupported protected access mode.');
   const openLab = isOpenLabAccess(access);
   let csrf = null, sessionPrincipal = null, epoch = 0;
+  const identityRoutes = ['/api/hud/owner/session', '/api/hud/owner/accounts', '/api/hud/sso/providers', '/api/hud/sso/start', '/api/hud/sso/link'];
   const request = async (path, method = 'GET', body, bootstrap = false) => {
     const workspace = path === '/api/hud/workspace', started = epoch, bound = csrf;
     if (workspace && (openLab || !bound || sessionPrincipal?.issuer !== 'local')) throw Error('Sign in to your private workspace.');
     const headers = { 'X-NetClaw-Installation': installationId, ...(cluster ? { 'X-NetClaw-Cluster-ID': cluster.cluster_id, 'X-NetClaw-Cluster-Generation': cluster.generation } : {}) };
-    if (cluster?.manifest?.manifest?.identity_policy === 'named-local-v1' && !workspace && !['/api/hud/owner/session','/api/hud/owner/accounts'].includes(path)) throw Error('This group connection supports account access only.');
-    if (cluster && !workspace && !['/api/hud/owner/session','/api/hud/owner/accounts'].includes(path) && method !== 'GET' && !path.endsWith('/reconcile') && !clusterCanAdmit(cluster)) throw Object.assign(Error(clusterErrorMessage('no_quorum')), { code: 'no_quorum' });
+    if (cluster?.manifest?.manifest?.identity_policy === 'named-local-v1' && !workspace && !identityRoutes.includes(path)) throw Error('This group connection supports account access only.');
+    if (cluster && !workspace && !identityRoutes.includes(path) && method !== 'GET' && !path.endsWith('/reconcile') && !clusterCanAdmit(cluster)) throw Object.assign(Error(clusterErrorMessage('no_quorum')), { code: 'no_quorum' });
     if (cluster && path.includes('/combined')) throw Error('Combined execution is unavailable for this cluster.');
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     if (openLab && path === '/api/hud/owner/session') throw Error('Owner sessions are unavailable in this open lab.');
+    if (path === '/api/hud/owner/session' && method === 'DELETE') headers['X-NetClaw-Provider-Logout-Option'] = '1';
     if (bootstrap) headers['X-NetClaw-Owner-Bootstrap'] = '1';
     else if (!openLab && (workspace || method !== 'GET')) headers['X-NetClaw-CSRF'] = csrf || '';
     let response, value;
@@ -54,8 +56,22 @@ export function createProtectedOperationsApi(installationId, onSessionLost = () 
       if (!csrf || sessionPrincipal?.subject !== subject) throw Error('Workspace session changed.');
       return request('/api/hud/workspace', command ? 'POST' : 'GET', command);
     },
+    ssoProviders: async () => {
+      if (openLab) throw Error('This Border does not use SSO.');
+      const { providers } = await request('/api/hud/sso/providers');
+      if (!Array.isArray(providers) || providers.length > 64 || providers.some(p => !p || typeof p.id !== 'string' || !/^[A-Za-z0-9_.-]{1,64}$/.test(p.id) || typeof p.label !== 'string' || !p.label.trim() || p.label.length > 128)) throw Error('Invalid Border provider list.');
+      return providers;
+    },
+    ssoStart: async (provider, renew = false) => {
+      if (openLab) throw Error('This Border does not use SSO.');
+      const started = epoch;
+      const { authorizationUrl } = await request('/api/hud/sso/start', 'POST', renew ? { provider, renew: true } : { provider }, !renew);
+      const destination = new URL(authorizationUrl);
+      if (epoch !== started || destination.protocol !== 'https:' || destination.origin !== window.location.origin || destination.username || destination.password || destination.hash) throw Error('Invalid Border sign-in destination.');
+      return destination.href;
+    },
     accounts: () => request('/api/hud/owner/accounts'),
-    changeAccount: change => request('/api/hud/owner/accounts', 'POST', change),
+    changeAccount: change => request(['link','unlink'].includes(change.action) ? '/api/hud/sso/link' : '/api/hud/owner/accounts', 'POST', change),
     get clusterBinding() { return cluster; },
     get referenceAudience() { return cluster ? clusterAudience(cluster, access?.principal || sessionPrincipal) : installationId; },
     setCluster(value) { if (!cluster || value.cluster_id !== cluster.cluster_id || value.generation !== cluster.generation || value.anchor_key_id !== cluster.anchor_key_id || value.manifest_revision < cluster.manifest_revision) throw Error('Cluster identity changed.'); cluster = value; },

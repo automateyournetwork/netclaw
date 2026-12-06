@@ -652,3 +652,49 @@ test('workspace directory, receipt lookup and late delivery are scoped to one na
   await assert.rejects(late,/session changed/);
   await assert.rejects(client.workspace(scope),/session changed/);
 });
+
+test('editor device sign-in exchanges the browser grant and uses the standard named session and admin link', async t => {
+  const f = fixture(t);
+  let challenge, links = 0, renew = false;
+  f.state.hook = (call, json) => {
+    if (call.route === '/api/runtime') return json({installationId:ID,kind:'openclaw',role:'border',capabilities:{
+      protectedProfile:true,protectedOperations:true,protectedProduction:true,identityAdministration:{schema:1},sso:{schema:1}}});
+    if (call.route === '/api/hud/sso/providers') return json({providers:[{id:'oidc',label:'Company'}]});
+    if (call.route === '/api/hud/sso/device') {
+      assert.equal(call.body.client,'editor');
+      if (call.body.renew) {
+        renew = true;
+        assert.equal(call.headers.Cookie,cookie);
+        assert.equal(call.headers['X-NetClaw-CSRF'],csrf);
+        assert.equal(call.headers['X-NetClaw-Owner-Bootstrap'],undefined);
+      } else {
+        assert.equal(call.headers.Cookie,undefined);
+        assert.equal(call.headers['X-NetClaw-Owner-Bootstrap'],'1');
+      }
+       challenge = call.body.challenge;
+      return json({deviceCode:'d'.repeat(43),userCode:'ABCD-EFGH',verificationUri:ORIGIN+'/auth/sso/verify',expiresIn:60,interval:1});
+    }
+    if (call.route === '/api/hud/sso/token') {
+      assert.equal(createHash('sha256').update(call.body.verifier).digest('base64url'),challenge);
+      return json({...f.session(),reference_subject:principal.subject,sso_provider:'oidc'},200,{'Set-Cookie':cookie+'; Path=/; HttpOnly; Secure; SameSite=Strict'});
+    }
+    if (call.route === '/api/hud/owner/session') return json({...f.session(),reference_subject:principal.subject,sso_provider:'oidc'});
+    if (call.route === '/api/hud/sso/link') {
+      assert.equal(call.headers.Cookie,cookie); assert.equal(call.headers['X-NetClaw-CSRF'],csrf);
+      assert.equal(call.body.action,'link'); links++; return json({updated:true});
+    }
+  };
+  assert.deepEqual(await f.client.signInProviders(),[{id:'oidc',label:'Company'}]);
+  const result = await f.client.signInDevice('oidc', async grant => {
+    assert.deepEqual(grant,{userCode:'ABCD-EFGH',verificationUri:ORIGIN+'/auth/sso/verify'});
+  },new AbortController().signal);
+  assert.equal(result.reference_subject,principal.subject);
+  assert.deepEqual(f.saved,[cookie]);
+  await assert.rejects(f.client.signInDevice('oidc',async()=>{},new AbortController().signal),/signed-out/);
+  await f.client.changeAccount(principal.subject,{action:'link',name:'engineer',issuer:'https://id.example.test',subject:'external-7'});
+  assert.equal(links,1);
+  const restored = await f.client.inspectSession();
+  assert.equal(restored.principal.subject,principal.subject);
+  await f.client.signInDevice('oidc',async()=>{},new AbortController().signal,true);
+  assert.equal(renew,true);
+});

@@ -1,4 +1,6 @@
 import 'operation_evidence.dart';
+import 'package:app_links/app_links.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -51,6 +53,9 @@ class _CloudOwnerScreenState extends State<CloudOwnerScreen>
   String? _error;
   int _member = 0, _model = 0, _tool = 0;
   Timer? _expiry;
+  Completer<Uri?>? _ssoResult;
+  Completer<void>? _foreground;
+
   @override
   void initState() {
     super.initState();
@@ -76,6 +81,7 @@ class _CloudOwnerScreenState extends State<CloudOwnerScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) {
+      _foreground ??= Completer<void>();
       _client?.suspend();
       widget.onSuspend?.call();
       _ticket.clear();
@@ -89,6 +95,8 @@ class _CloudOwnerScreenState extends State<CloudOwnerScreen>
       if (mounted) setState(() => _covered = false);
       final client = _client;
       if (client != null) _resuming = _resume(client);
+      _foreground?.complete();
+      _foreground = null;
     }
   }
 
@@ -232,6 +240,68 @@ class _CloudOwnerScreenState extends State<CloudOwnerScreen>
     }
   }
 
+  Future<void> _sso(CloudOwnerClient client, {bool renew = false}) => _run(
+    () async {
+      final rows = await client.ssoProviders();
+      if (!mounted) return;
+      final provider = await showDialog<String>(
+        context: context,
+        builder: (context) => SimpleDialog(
+          title: const Text('Choose a sign-in provider'),
+          children: [
+            for (final row in rows.where(
+              (p) => !renew || p['id'] == client.session?['sso_provider'],
+            ))
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(context, row['id']),
+                child: Text(row['label']),
+              ),
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+          ],
+        ),
+      );
+      if (provider == null || !mounted || client != _client) return;
+      final attempt = await client.startSso(provider, renew: renew);
+      if (!mounted || client != _client) return;
+      final result = Completer<Uri?>();
+      final subscription = AppLinks().uriLinkStream.listen(
+        (uri) {
+          if (!result.isCompleted && attempt.matches(uri)) result.complete(uri);
+        },
+        onError: (Object _) {
+          if (!result.isCompleted) result.complete(null);
+        },
+      );
+      setState(() => _ssoResult = result);
+      final remaining = attempt.expires.difference(client.now());
+      final timer = Timer(remaining, () {
+        if (!result.isCompleted) result.complete(null);
+      });
+      try {
+        if (!await launchUrl(
+          attempt.destination,
+          mode: LaunchMode.externalApplication,
+        )) {
+          throw const CloudOwnerError('request_refused');
+        }
+        final callback = await result.future;
+        if (callback == null) return;
+        await _foreground?.future;
+        await _resuming;
+        if (!mounted || _covered || _client != client) return;
+        await client.finishSso(attempt, callback);
+      } finally {
+        client.cancelSso(attempt);
+        timer.cancel();
+        await subscription.cancel();
+        if (mounted) setState(() => _ssoResult = null);
+      }
+    },
+  );
+
   Future<void> _connect() => _run(() async {
     final profile = CloudProfile(
       _origin.text.trim(),
@@ -253,6 +323,9 @@ class _CloudOwnerScreenState extends State<CloudOwnerScreen>
   });
   @override
   void dispose() {
+    if (_ssoResult?.isCompleted == false) _ssoResult!.complete(null);
+    _foreground?.complete();
+    _foreground = null;
     WidgetsBinding.instance.removeObserver(this);
     _client?.suspend();
     _expiry?.cancel();
@@ -412,10 +485,21 @@ class _CloudOwnerScreenState extends State<CloudOwnerScreen>
                         key: const ValueKey('cloud-identity'),
                       ),
                       const SizedBox(height: 12),
+                      if (_ssoResult != null)
+                        TextButton(
+                          onPressed: () {
+                            if (!_ssoResult!.isCompleted) {
+                              _ssoResult!.complete(null);
+                            }
+                          },
+                          child: const Text('Cancel browser sign-in'),
+                        ),
                       if (!widget.deviceMode &&
                           !ready &&
                           !client.authenticated &&
                           client.identityVerified) ...[
+                        if (client.ssoAvailable)
+                          _button('Sign in with SSO', () => _sso(client)),
                         if (!client.namedSignIn)
                           SwitchListTile(
                             title: const Text('Named account'),
@@ -466,6 +550,13 @@ class _CloudOwnerScreenState extends State<CloudOwnerScreen>
                           },
                         ),
                       ],
+                      if (client.ssoAvailable &&
+                          client.authenticated &&
+                          client.session?['sso_provider'] != null)
+                        _button(
+                          'Renew SSO session',
+                          () => _sso(client, renew: true),
+                        ),
                       if (client.workspaceAccess)
                         NamedWorkspacePanel(
                           key: ValueKey(

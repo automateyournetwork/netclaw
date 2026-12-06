@@ -1,0 +1,45 @@
+{
+  "provider": "GitHub.com",
+  "organization_campaign": "spec205-github-cf_hfc5h",
+  "personal_campaign": "spec205-github-personal-t0jx1e35",
+  "organization_denial": {
+    "policy": "numeric account and active organization",
+    "verified_at": "2026-12-03T18:12:24.607Z",
+    "real_github_authorization_issuer_matched": true,
+    "real_code_exchange_succeeded": true,
+    "read_org_granted": true,
+    "numeric_account_matched": true,
+    "memberships_returned": 0,
+    "callback_status": 403,
+    "issued_named_session": false,
+    "audit_login_events": 0
+  },
+  "organization_denial_sha256": "e4a4422a804067a7a41d4c2d668bf7e13821c22a3ad2de931e0ccb7b25ef9ef8",
+  "personal_signin": "passed",
+  "positive_organization_membership": "pending",
+  "positive_team_membership": "pending",
+  "personal_result": {
+    "verified_at": "2026-12-03T18:16:40.349416+00:00",
+    "provider": "GitHub",
+    "callback": "https://localhost:48215/auth/sso/callback/github",
+    "provider_returned_code": true,
+    "issued_named_cookie": true,
+    "session_http_status": 200,
+    "matched_numeric_account_and_client": true,
+    "local_role": "operator",
+    "audited_login": true,
+    "active_organization_required": false
+  },
+  "personal_result_sha256": "b7128090bf8daa0520e81ea74bb8ac597c00d3dfd458f2fdbfb278b2905686e5",
+  "independent_account_session_and_login_audit_join_verified": true,
+  "local_retirement": {
+    "organization": {
+      "sha256": "9c974b8e9fee35c874fc44e31c716da5e94194fe95a13031e58e6f8ffb59d48a",
+      "verified": true
+    },
+    "personal": {
+      "sha256": "a8f744b9860d9215a42100a36ea596255eed03571efe215e4de51c5223ecf203",
+      "verified": true
+    }
+  }
+}

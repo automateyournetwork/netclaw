@@ -1,5 +1,6 @@
 import express from 'express';
 import crypto from 'node:crypto';
+import { mountSso } from './sso-routes.js';
 import { createProtectedClient, ProtectedError, strictJson } from './protected-client.js';
 
 const SESSION = '/api/hud/owner/session', OPERATIONS = '/api/hud/operations';
@@ -106,7 +107,8 @@ export function mountProtectedOperations(app, { installation, config = protected
     if ('reference_subject' in value && value.reference_subject !== principal.subject) throw new ProtectedError('invalid_session', 401);
     return value;
   };
-  const publicSession = value => ({ authenticated: true, ...(value.reference_subject ? {reference_subject:value.reference_subject} : {}), principal: value.principal, csrf_token: value.csrf_token, expires_ms: value.expires_ms, installation_id: value.installation_id });
+  let ssoRoutes;
+  const publicSession = value => ({ authenticated: true, ...(ssoRoutes?.sessionProvider(value) ? {sso_provider:ssoRoutes.sessionProvider(value).id} : {}), ...(value.reference_subject ? {reference_subject:value.reference_subject} : {}), principal: value.principal, csrf_token: value.csrf_token, expires_ms: value.expires_ms, installation_id: value.installation_id });
   const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res)).catch(next);
   const authenticate = async req => {
     const raw = cookie(req), state = await session(raw);
@@ -173,7 +175,13 @@ export function mountProtectedOperations(app, { installation, config = protected
   router.delete(SESSION, wrap(async (req, res) => {
     noQuery(req); if (!exact(req.body, [])) throw new ProtectedError('invalid_argument', 400);
     const auth = await authenticate(req); await client.call('owner.logout', { cookie: auth.raw, csrf_token: auth.state.csrf_token });
-    setCookie(res, '', 0); res.json({ authenticated: false });
+    setCookie(res, '', 0);
+    let continuation = {};
+    if (ssoRoutes && headerOnce(req,'X-NetClaw-Provider-Logout-Option') && req.get('X-NetClaw-Provider-Logout-Option')==='1') {
+      try { continuation = await ssoRoutes.logoutContinuation(req,res,auth.state); }
+      catch { /* Local logout is already committed. */ }
+    }
+    res.json({ authenticated: false, ...continuation });
   }));
   const operation = (method, parameters) => wrap(async (req, res) => {
     if (config.cluster && method.startsWith('combined_')) throw new ProtectedError('cluster_combined_unavailable', 403);
@@ -230,5 +238,10 @@ export function mountProtectedOperations(app, { installation, config = protected
   });
   // Must precede express.json and the legacy conversation cookie rewrite.
   app.use((req, res, next) => ['/api/hud/cluster', SESSION, ACCOUNTS, OPERATIONS, PRIVATE_WORKSPACE].includes(req.path) || req.path.startsWith(OPERATIONS + '/') ? router(req, res, next) : next());
+  if (config.enabled && config.secure && config.sso && !openLab) {
+    ssoRoutes = mountSso(app,{sso:config.sso,origin:config.origins[0],installation,cluster:config.cluster,
+      client,namedAvailable:async()=>Boolean((await identityCapabilities(client)).identityAdministration),
+      session,authenticate,setCookie,publicSession,headerOnce});
+  }
   return { enabled: config.enabled, cookieName, identityCapabilities: () => identityCapabilities(client) };
 }

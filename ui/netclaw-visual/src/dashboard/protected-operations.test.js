@@ -13,10 +13,10 @@ const args = { device_name: 'fixture-router', command: 'show version', timeout: 
 const catalog = { revision: 'catalog-1', members: [{ member: { member_id: 'onprem-fixture', key_id: 'member-key', installation_id: ID }, model_profiles: [{ profile_id: 'sonnet-fixture', provider: 'anthropic', model: 'fixture-model' }], tools: [{ tool: 'pyats_run_show_command', arguments: args, device_ref: 'fixture-router' }] }] };
 function operation(nonce, changes = {}) { return { operation_id: 'operation-171', client_nonce: nonce, revision: 1, state: 'review_pending', review_digest: 'd'.repeat(64), attempt_count: 0, may_have_executed: false, reconciliation_required: false, review: { principal, border: { identity: 'fixture-border', installation_id: ID }, member: catalog.members[0].member, model_profile: catalog.members[0].model_profiles[0], tool_call: { tool: 'pyats_run_show_command', arguments: args, arguments_sha256: 'a'.repeat(64) }, limits: { expires_at_ms: Date.now() + 600000, max_tool_calls: 1, max_inference_calls: 2 } }, allowed_actions: ['approve', 'deny'], ...changes }; }
 async function until(predicate) { const end = Date.now() + 3000; while (!predicate()) { if (Date.now() > end) assert.fail('UI condition did not become ready'); await new Promise(resolve => setTimeout(resolve, 5)); } }
-async function setup(t, handler = () => {}, { enabled = true, authenticated = true, saved, retainMultiple = false, privateWorkspace = false, identityAdministration = false, access, cluster, installationId = ID, origin = 'http://localhost:3000' } = {}) {
+async function setup(t, handler = () => {}, { enabled = true, authenticated = true, saved, retainMultiple = false, privateWorkspace = false, identityAdministration = false, sso = false, access, cluster, installationId = ID, origin = 'http://localhost:3000' } = {}) {
   const dom = new JSDOM('<div id="root"></div>', { url: origin, runScripts: 'outside-only', pretendToBeVisual: true }), w = dom.window, calls = [];
   Object.defineProperty(w,'crypto',{value:webcrypto}); w.TextEncoder=TextEncoder; w.TextDecoder=TextDecoder; w.structuredClone=structuredClone;
-  const props = { enabled, installationId, retainMultiple, privateWorkspace, identityAdministration, access, cluster }; let signedIn = authenticated;
+  const props = { enabled, installationId, retainMultiple, privateWorkspace, identityAdministration, sso, access, cluster }; let signedIn = authenticated;
   if (saved) w.sessionStorage.setItem(`netclaw.protected.${ID}.${Array.isArray(saved) ? 'operations.v2' : 'operation'}`, JSON.stringify(saved));
   const session = () => ({ authenticated: true, principal, csrf_token: 'csrf-private-fixture', expires_ms: Date.now() + 3600000, installation_id: ID });
   w.fetch = async (url, options = {}) => {
@@ -555,4 +555,19 @@ test('verified named HA workspace sends a node-bound session and group pin for l
   assert.equal(f.calls.length,0);f.button('Trust cluster').click();
   await until(()=>f.button(row.title));f.button(row.title).click();
   await until(()=>f.body().includes('My group investigation'));
+});
+
+test('HUD shows configured SSO providers and refuses an off-Border authorization URL', async t => {
+  const f = await setup(t, (url, options) => {
+    if (url === '/api/hud/sso/providers') return {providers:[{id:'company',label:'Company'}]};
+    if (url === '/api/hud/sso/start') {
+      assert.deepEqual(options.body,{provider:'company'});
+      assert.equal(options.headers['X-NetClaw-Owner-Bootstrap'],'1');
+      return {authorizationUrl:'https://other.example.test/auth/sso/go'};
+    }
+  }, {enabled:true,authenticated:false,identityAdministration:true,sso:true,origin:'https://border.example.test'});
+  await until(() => f.button('Sign in with Company'));
+  f.button('Sign in with Company').click();
+  await until(() => f.body().includes('Invalid Border sign-in destination.'));
+  assert.equal(f.w.sessionStorage.length,0);
 });

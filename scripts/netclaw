@@ -2,6 +2,7 @@
 # netclaw — top-level NetClaw command.
 #
 #   netclaw                 interactive menu (TUI launcher, installer, peering)
+#   netclaw sso --help      named sign-in and account linking on a Border
 #   netclaw tui             open the NetClaw chat TUI (openclaw tui)
 #   netclaw install [...]   run the component installer (flags pass through)
 #   netclaw peering [status|bgp|n2n|ngrok]    protocol peering status (non-interactive)
@@ -33,6 +34,11 @@ SCRIPT_PATH="$(readlink -f "${BASH_SOURCE[0]}")"
 NETCLAW_ROOT="$(cd "$(dirname "$SCRIPT_PATH")/.." && pwd)"
 # shellcheck source=lib/tui.sh
 source "$NETCLAW_ROOT/scripts/lib/tui.sh"
+
+if [ "${1:-}" = "sso" ]; then
+    shift
+    exec node "$NETCLAW_ROOT/scripts/sso-client.mjs" "$@"
+fi
 
 if [ "${1:-}" = "hud" ]; then
     shift

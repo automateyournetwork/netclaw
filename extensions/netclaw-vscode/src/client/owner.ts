@@ -2,6 +2,16 @@ import { createHash, randomUUID } from "node:crypto";
 import type { Runtime, Json } from "./hud";
 import { ClusterBinding, verifyClusterRuntime, clusterReferencesKey, clusterReviewMatches, clusterCanAdmit, clusterCanDecide, clusterError, verifyFederatedOperation } from "./cluster";
 
+const { deviceLogin, ssoProviders } = require("../../../../scripts/lib/sso-device.mjs") as {
+  ssoProviders(value: Json): { id: string; label: string }[];
+  deviceLogin(options: {
+    origin: string; provider: string; client: string; signal: AbortSignal; renew?: boolean;
+    present(grant: { verificationUri: string; userCode: string }): Promise<void>;
+    request(path: string, body: Json, signal: AbortSignal): Promise<Json>
+  }): Promise<Json>
+};
+const ssoRoutes = ["/api/hud/sso/providers", "/api/hud/sso/device", "/api/hud/sso/token", "/api/hud/sso/link"];
+
 export const ownerIdentifier = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0-9_.:-]{1,200}$/.test(v);
 export const installationIdentifier = (v: unknown): v is string => typeof v === "string" && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(v);
 const object = (v: any): v is Json => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -22,7 +32,7 @@ export function ownerOrigin(value: string): string {
 }
 /** The URL input may include the ordinary root slash; stored origins stay exact. */
 export function cloudInputOrigin(value: string): string { return ownerOrigin(value.endsWith("/") ? value.slice(0, -1) : value); }
-export type OwnerSession = { reference_subject?: string; authenticated: true; installation_id: string; principal: Json; expires_ms: number };
+export type OwnerSession = { sso_provider?: string; reference_subject?: string; authenticated: true; installation_id: string; principal: Json; expires_ms: number };
 export type LabAccess = { mode: "open-lab"; principal: Json };
 export function labAccess(value: unknown): LabAccess {
   const a = value as Json, p = a?.principal;
@@ -48,6 +58,7 @@ export type AccountChange =
   | {action:"update";name:string;display:string;admin:boolean;current_password?:string}
   | {action:"enable"|"disable"|"revoke";name:string}
   | {action:"reset-password";name:string;password:string}
+  | {action:"link"|"unlink";name:string;issuer:string;subject:string}
   | {action:"change-password";current_password:string;password:string};
 export function cloudExecutionMode(r: Json): "ordinary" | "protected" {
   const keys = ["protectedProfile", "protectedOperations", "protectedProduction"], capabilities = r.capabilities || {}, external = capabilities.externalFederation;
@@ -157,7 +168,7 @@ export class OwnerClient {
       throw Error("The Border did not return a valid unexpired owner session.");
     if ("reference_subject" in value && value.reference_subject !== p.subject) throw Error("The Border returned an invalid history identity.");
     this.csrf = value.csrf_token;
-    this.sessionState = { ...(value.reference_subject ? {reference_subject:p.subject} : {}), authenticated: true, installation_id: this.expectedId, principal: p, expires_ms: value.expires_ms };
+    this.sessionState = { ...(typeof value.sso_provider === "string" ? {sso_provider:value.sso_provider} : {}), ...(value.reference_subject ? {reference_subject:p.subject} : {}), authenticated: true, installation_id: this.expectedId, principal: p, expires_ms: value.expires_ms };
     return this.sessionState;
   }
   async inspectSession(): Promise<OwnerSession> {
@@ -178,6 +189,24 @@ export class OwnerClient {
       if (!this.cookie) throw Error("No owner session was established.");
       return this.acceptSession(value);
     } catch (error) { await this.forget(); throw error; }
+  }
+  get ssoAvailable() { return identityAdministration(this.runtime) && this.runtime?.capabilities.sso?.schema === 1; }
+  async signInProviders() {
+    await this.connect();
+    if (!this.ssoAvailable) throw new OwnerError("Single sign-on is unavailable on this Border.");
+    return ssoProviders(await this.request("/api/hud/sso/providers"));
+  }
+  async signInDevice(provider: string, present: (grant: { verificationUri: string; userCode: string }) => Promise<void>, signal: AbortSignal, renew = false) {
+    const previous = this.sessionState, oldCookie = this.cookie;
+    if (!this.ssoAvailable || (renew ? !previous || previous.sso_provider !== provider : !!previous)) throw new OwnerError("Start SSO from a signed-out Border connection.");
+    try {
+      const value = await deviceLogin({ origin: this.base, provider, client: "editor", present, signal, renew,
+        request: (path, body, abort) => this.request(path, "POST", body, !body.renew, abort) });
+      signal.throwIfAborted();
+      if (renew && previous?.principal.subject !== value.principal?.subject) throw new OwnerError("The authenticated account changed.");
+      if (!this.cookie || !value.reference_subject || value.reference_subject !== value.principal?.subject) throw new OwnerError("No named Border session was established.");
+      return this.acceptSession(value);
+    } catch (error) { if (!renew || this.cookie !== oldCookie) await this.forget(); throw error; }
   }
   async logout() {
     try { await this.inspectSession(); await this.request("/api/hud/owner/session", "DELETE", {}); }
@@ -219,7 +248,9 @@ export class OwnerClient {
   }
   async changeAccount(subject: string, change: AccountChange, targetSubject?: string) {
     await this.requireAccount(subject, change.action !== "change-password");
-    const data = await this.request("/api/hud/owner/accounts","POST",change);
+    const linking = change.action === "link" || change.action === "unlink";
+    if (linking && !this.ssoAvailable) throw new OwnerError("Single sign-on is unavailable on this Border.");
+    const data = await this.request(linking ? "/api/hud/sso/link" : "/api/hud/owner/accounts","POST",change);
     if (data.updated !== true) throw new OwnerError("The account change was not confirmed. Inspect the account before retrying.");
     if (change.action === "change-password" || targetSubject === subject && change.action !== "enable") await this.forget();
   }
@@ -247,26 +278,28 @@ export class OwnerClient {
     if (!ownerIdentifier(id)) throw Error("Operation identity is unavailable.");
     await this.inspectAccess(); return this.request("/api/hud/operations/" + id + "/reconcile", "POST", {});
   }
-  private async request(route: string, method = "GET", body?: Json, bootstrap = false): Promise<Json> {
+  private async request(route: string, method = "GET", body?: Json, bootstrap = false, abort?: AbortSignal): Promise<Json> {
     this.current();
+    abort?.throwIfAborted();
+    const sso = this.ssoAvailable && ssoRoutes.includes(route);
     const startCookie = this.cookie;
     const workspace = route === "/api/hud/workspace" && this.workspaceAccess;
-    if (this.runtime && namedGroup(this.runtime) && !workspace && !["/api/runtime", "/api/hud/owner/session", "/api/hud/owner/accounts"].includes(route)) throw new OwnerError("This group connection supports account access only.");
+    if (this.runtime && namedGroup(this.runtime) && !workspace && !sso && !["/api/runtime", "/api/hud/owner/session", "/api/hud/owner/accounts"].includes(route)) throw new OwnerError("This group connection supports account access only.");
     if (this.cluster && route.includes("/operations/combined")) throw new OwnerError("Combined operations are unavailable for this HA cluster.");
-    if (this.cluster && !workspace && !route.startsWith("/api/hud/owner/") && method !== "GET" && !route.endsWith("/reconcile") && !clusterCanAdmit(this.cluster.descriptor)) throw new OwnerError("Quorum or execution authority is unavailable. Recover the same operation; nothing was sent.");
+    if (this.cluster && !workspace && !sso && !route.startsWith("/api/hud/owner/") && method !== "GET" && !route.endsWith("/reconcile") && !clusterCanAdmit(this.cluster.descriptor)) throw new OwnerError("Quorum or execution authority is unavailable. Recover the same operation; nothing was sent.");
     const controller = new AbortController(); this.pending.add(controller);
     const timer = setTimeout(() => controller.abort(), 35000);
     try {
       const headers: Record<string, string> = { Accept: "application/json", "X-NetClaw-Installation": this.expectedId };
       if (this.cluster) { headers["X-NetClaw-Cluster-ID"] = this.cluster.pin.cluster_id; headers["X-NetClaw-Cluster-Generation"] = this.cluster.pin.generation; }
-      if (!this.openLab && this.cookie && route !== "/api/runtime") headers.Cookie = this.cookie;
+      if (!this.openLab && this.cookie && (!sso || route === "/api/hud/sso/link" || route === "/api/hud/sso/device" && body?.renew === true) && route !== "/api/runtime") headers.Cookie = this.cookie;
       if (workspace) headers["X-NetClaw-CSRF"] = this.csrf;
       if (method !== "GET") {
         headers.Origin = this.base; headers["Content-Type"] = "application/json";
         if (bootstrap) headers["X-NetClaw-Owner-Bootstrap"] = "1";
         else if (!this.openLab) headers["X-NetClaw-CSRF"] = this.csrf;
       }
-      const response = await fetch(this.base + route, { method, headers, redirect: "error", cache: "no-store", signal: controller.signal,
+      const response = await fetch(this.base + route, { method, headers, redirect: "error", cache: "no-store", signal: abort ? AbortSignal.any([controller.signal, abort]) : controller.signal,
         ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
       this.current();
       if (!response.headers.get("content-type")?.includes("application/json")) throw Error("Invalid response");
@@ -283,7 +316,11 @@ export class OwnerClient {
       this.current();
       if (workspace && startCookie !== this.cookie) throw new OwnerError("Workspace session changed.");
       if (!object(data)) throw Error("Invalid response");
+      abort?.throwIfAborted();
       if (!response.ok) {
+        if (route === "/api/hud/sso/token" && response.status === 400 && ["authorization_pending", "slow_down"].includes(data.code)) {
+          throw Object.assign(new OwnerError("Waiting for browser authorization.", 400), {code: data.code});
+        }
         if (response.status === 401 || response.status === 409 && data.code === "installation_changed") await this.forget();
         if (route === "/api/hud/owner/accounts") {
           const reasons: Record<string,string> = {last_administrator:"Keep at least one enabled administrator.",credential_self_service_required:"This administrator credential or role can only be changed by its holder.",account_already_exists:"That username already exists.",current_password_required:"Enter your current password.",administrator_required:"An administrator session is required.",invalid_credential:"The Border refused the supplied credential.",account_not_found:"The selected account could not be found."};
@@ -298,9 +335,10 @@ export class OwnerClient {
           `The Border refused this request (HTTP ${response.status}). Check the same operation before continuing; nothing was resent.`), response.status, notSubmitted);
       }
       const cookies = response.headers.getSetCookie();
+      if (route === "/api/hud/sso/token" && cookies.length !== 1) throw new OwnerError("Invalid Border session cookie.");
       if (cookies.length) {
         if (this.openLab) throw Error("Unexpected open-lab cookie");
-        if (route !== "/api/hud/owner/session" || !["POST", "DELETE"].includes(method) || cookies.length !== 1) throw Error("Unexpected cookie");
+        if (!(route === "/api/hud/owner/session" && ["POST", "DELETE"].includes(method) || sso && route === "/api/hud/sso/token" && method === "POST") || cookies.length !== 1) throw Error("Unexpected cookie");
         const pair = cookies[0]!.split(";")[0]!;
         const attrs = cookies[0]!.split(";").slice(1).map(v => v.trim().toLowerCase());
         if (!attrs.includes("secure") || !attrs.includes("httponly") || !attrs.includes("path=/") || !attrs.includes("samesite=strict") || attrs.some(v => v.startsWith("domain="))) throw Error("Invalid cookie scope");

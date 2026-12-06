@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
 
 const labels = {
+  link: 'Link external identity', unlink: 'Unlink external identity',
   add: 'Create account', update: 'Save account', disable: 'Disable account',
   enable: 'Enable account', revoke: 'Revoke sessions', 'reset-password': 'Reset password',
   'change-password': 'Change my password',
 };
 
-export default function AccountManagement({ api, principal, onChangePassword }) {
+export default function AccountManagement({ api, principal, onChangePassword, sso = false }) {
   const administrator = principal.roles.includes('owner');
   const [open, setOpen] = useState(false), [rows, setRows] = useState([]);
   const [action, setAction] = useState(''), [selected, setSelected] = useState(null);
@@ -26,6 +27,10 @@ export default function AccountManagement({ api, principal, onChangePassword }) 
     const form = event.currentTarget, values = new FormData(form);
     const change = { action };
     if (action !== 'change-password') change.name = selected?.name ?? values.get('name');
+    if (['link', 'unlink'].includes(action)) {
+      change.issuer = values.get('issuer');
+      change.subject = values.get('subject');
+    }
     if (['add', 'update'].includes(action)) {
       change.display = values.get('display');
       change.admin = values.get('role') === 'admin';
@@ -33,7 +38,8 @@ export default function AccountManagement({ api, principal, onChangePassword }) 
     if (['add', 'reset-password', 'change-password'].includes(action)) change.password = values.get('password');
     if (values.get('current_password')) change.current_password = values.get('current_password');
     const target = change.name || principal.display_name;
-    if (!window.confirm(labels[action] + ' for ' + target + '?')) return;
+    const identity = change.issuer ? '\nIssuer: ' + change.issuer + '\nSubject: ' + change.subject : '';
+    if (!window.confirm(labels[action] + ' for ' + target + '?' + identity)) return;
     setBusy(true); setNotice('');
     form.reset();
     try {
@@ -68,7 +74,7 @@ export default function AccountManagement({ api, principal, onChangePassword }) 
       <table><thead><tr><th>Username</th><th>Display name</th><th>Role</th><th>Status</th><th>Actions</th></tr></thead>
         <tbody>{rows.map(row => <tr key={row.subject}><th scope="row">{row.name}</th><td>{row.display_name}</td>
           <td>{row.admin ? 'Identity administrator' : 'Operator'}</td><td>{row.disabled ? 'Disabled' : 'Enabled'}</td>
-          <td>{['update', row.disabled ? 'enable' : 'disable', 'revoke', ...(row.admin ? [] : ['reset-password'])].map(op =>
+          <td>{['update', row.disabled ? 'enable' : 'disable', 'revoke', ...(sso ? ['link', 'unlink'] : []), ...(row.admin ? [] : ['reset-password'])].map(op =>
             <button key={op} disabled={busy} aria-label={(op === 'update' ? 'Edit account' : labels[op]) + ' ' + row.name}
               onClick={() => choose(op, row)}>{op === 'update' ? 'Edit' : labels[op]}</button>)}</td>
         </tr>)}</tbody></table>
@@ -76,6 +82,10 @@ export default function AccountManagement({ api, principal, onChangePassword }) 
     {action && <form key={action + (selected?.subject || '')} onSubmit={submit} aria-label={labels[action]}>
       <h3>{labels[action]}{selected ? ' · ' + selected.name : ''}</h3>
       {action === 'add' && <label>Username<input name="name" pattern="[a-z][a-z0-9._\-]{0,63}" maxLength={64} autoComplete="off" required/></label>}
+      {['link','unlink'].includes(action) && <>
+        <label>External issuer<input name="issuer" required maxLength={2048} autoComplete="off" /></label>
+        <label>External subject<input name="subject" required maxLength={255} autoComplete="off" /></label>
+      </>}
       {editing && <><label>Display name<input name="display" defaultValue={selected?.display_name || ''} maxLength={200} required/></label>
         <label>Account role<select name="role" defaultValue={selected?.admin ? 'admin' : 'operator'}><option value="operator">Operator</option><option value="admin">Identity administrator</option></select></label></>}
       {(action === 'change-password' || (action === 'update' && selected?.admin && selected.subject === principal.subject)) &&

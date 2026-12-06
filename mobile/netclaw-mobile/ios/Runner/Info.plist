@@ -26,6 +26,8 @@
 		<string>$(FLUTTER_BUILD_NUMBER)</string>
 		<key>LSRequiresIPhoneOS</key>
 		<true/>
+		<key>FlutterDeepLinkingEnabled</key>
+		<false/>
 		<key>UIApplicationSceneManifest</key>
 		<dict>
 			<key>UIApplicationSupportsMultipleScenes</key>
@@ -104,6 +106,7 @@
 				<key>CFBundleURLSchemes</key>
 				<array>
 					<string>netclaw</string>
+					<string>ca.automateyournetwork.netclaw.mobile</string>
 				</array>
 			</dict>
 		</array>
