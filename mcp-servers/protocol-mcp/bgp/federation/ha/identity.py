@@ -23,6 +23,7 @@ POLICY = 'identity/policy'
 HEAD = 'identity/audit/head'
 DIRECTORY = 'identity/directory'
 IDLE_MS = 30 * 60_000
+TOUCH_MS = 60_000   # spec 209 A-09: idle timeout is 30 min +/- 60 s
 HARD_MS = 8 * 60 * 60_000
 RECOVERY_MS = 5 * 60_000
 PAGE_SIZE = 32
@@ -513,7 +514,7 @@ class GroupIdentity(GroupDeviceBindingMethods, NamedReviewMethods):
             account, record = self._active(rows, bucket, hashed)
             now = self.now()
             writes = {}
-            if touch and now > record['seen']:
+            if touch and now - record['seen'] >= TOUCH_MS:
                 record['seen'] = now
                 writes[bucket] = rows[bucket]
             result = self._projection(account, record, hashed)

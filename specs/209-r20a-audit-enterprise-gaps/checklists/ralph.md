@@ -194,3 +194,16 @@ Pre-existing failures outside these suites (identical on the base commit, not ca
   6. The full run caught `sink_key` failing on an endpoint-less stub config (`test_border_login_202`). It now returns a stable key; the sender still validates the full config.
 - **Verified:** `test_identity_retention_209.py` 23 passed; full federation suite 3500 passed / 14 skipped, plus the one corrected test (38 passed in the affected files).
 - **Result:** pass. Group closed in 1 iteration.
+
+## TG3-US4c: HA retention, compaction and snapshot paging (T030, T031)
+
+### Iteration 1 (2026-12-06)
+
+- **Tried:** coarse HA session touch, a paged and pinned snapshot export (schema 2, new limits), a compaction-aware store refusal, a quota alarm, a 10-minute etcd compaction window, and leader-only guarded compaction of review items and inactive SSO links.
+- **Found:**
+  1. The contract encoder caps dicts at 10,000 entries, so the old 16,384-key snapshot limit was never actually reachable. Added a byte-identical snapshot codec and moved every snapshot encode, hash and decode site to it (Border, scripts, labs).
+  2. `Authority.mutate` writes a decision record per call, which would have made compaction itself a growth source. Compaction uses guarded direct transactions on the keys deleted plus `control` and `leader`.
+  3. Test expectations: the fixture store holds one key; `int(Q * 0.8)` is just under 80%. Both tests were corrected; the code was right.
+  4. The legacy single-read export test asserted the old design. It was rewritten to assert pinned pages and a refused truncated reply.
+- **Verified:** `test_ha_retention_209.py` 15 passed; full federation suite 3516 passed / 14 skipped; scripts and labs compile.
+- **Result:** pass. Group closed in 1 iteration.

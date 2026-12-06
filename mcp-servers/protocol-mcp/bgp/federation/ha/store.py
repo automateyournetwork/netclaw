@@ -20,6 +20,16 @@ MAX_RESPONSE = 4 * 1024 * 1024
 
 
 MAX_RANGE_LIMIT = 1024
+QUOTA_BYTES = 134217728   # --quota-backend-bytes in scripts/ha-r09*-*.sh
+
+
+def quota_alarm(size, quota_bytes=QUOTA_BYTES):
+    """Spec 209 A-09: warn at 50% and alarm at 80% of the backend quota."""
+    if size * 5 >= quota_bytes * 4:
+        return 'etcd_quota_critical'
+    if size * 2 >= quota_bytes:
+        return 'etcd_quota_warning'
+    return None
 
 
 
@@ -115,6 +125,10 @@ class EtcdStore:
                         if attempt + 1 == len(self.endpoints):
                             raise HAError('no_quorum', 503)
                         continue
+                    if response.status_code != 200 and read_only:
+                        # Spec 209 A-09: a paged export pinned to a compacted revision restarts.
+                        detail = response.read()[:4096]
+                        check(b'compacted' not in detail, 'etcd_revision_compacted', 503)
                     check(response.status_code == 200, 'etcd_request_refused', 503)
                     raw = bytearray()
                     for chunk in response.iter_bytes():
@@ -153,6 +167,50 @@ class EtcdStore:
             raise
         except (ProtectedError, ValueError, KeyError, TypeError):
             raise HAError('invalid_etcd_response', 503) from None
+
+    def range_values(self, *, after=None, limit=256, revision=None):
+        """Page every key and value in this cluster's scope (spec 209 A-09 snapshot export).
+
+        Returns `{'rows': [(key, raw_value_bytes, mod_revision)], 'revision': int, 'more': bool}`.
+        """
+        check(type(limit) is int and 1 <= limit <= MAX_RANGE_LIMIT, 'invalid_range_limit')
+        full = self.prefix.encode()
+        start = full if after is None else (self.prefix + after).encode() + b'\x00'
+        if after is not None:
+            self._key(after)
+        body = {'key': b64(start), 'range_end': b64(prefix_end(full)), 'limit': str(limit), 'serializable': False}
+        if revision is not None:
+            check(type(revision) is int and 0 < revision <= 2**53 - 1, 'invalid_revision')
+            body['revision'] = str(revision)
+        reply = self._request('/v3/kv/range', body, read_only=True)
+        try:
+            rows = []
+            for row in reply.get('kvs', []):
+                name = base64.b64decode(row['key'], validate=True).decode('utf-8')
+                check(name.startswith(self.prefix), 'snapshot_scope_mismatch', 503)
+                rows.append((name[len(self.prefix):], base64.b64decode(row['value'], validate=True),
+                             int(row['mod_revision'])))
+            check(len(rows) <= limit, 'invalid_etcd_response', 503)
+            current = int(reply['header']['revision'])
+            more = reply.get('more', False)
+            check(type(more) is bool and 0 < current <= 2**53 - 1, 'invalid_etcd_response', 503)
+            return {'rows': rows, 'revision': revision or current, 'more': more}
+        except HAError:
+            raise
+        except (KeyError, ValueError, TypeError, UnicodeDecodeError):
+            raise HAError('invalid_etcd_response', 503) from None
+
+    def status(self, *, quota_bytes=QUOTA_BYTES):
+        """Database size against the configured backend quota (spec 209 A-09).
+        `alarm` is None, `etcd_quota_warning` (50%) or `etcd_quota_critical` (80%)."""
+        reply = self._request('/v3/maintenance/status', {}, read_only=True)
+        try:
+            size = int(reply.get('dbSize', 0))
+            in_use = int(reply.get('dbSizeInUse', size))
+        except (TypeError, ValueError):
+            raise HAError('invalid_etcd_response', 503) from None
+        return {'db_size': size, 'db_size_in_use': in_use, 'quota_bytes': quota_bytes,
+                'alarm': quota_alarm(size, quota_bytes)}
 
     def range_keys(self, prefix, *, after=None, limit=256, revision=None):
         """Page the keys under `prefix` (spec 209 A-09), names and mod_revisions only.

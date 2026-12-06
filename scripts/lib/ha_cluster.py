@@ -16,7 +16,8 @@ import uuid
 
 from bgp.federation import protected_contract as c
 from bgp.federation.ha.config import HAError, check, read_private
-from bgp.federation.ha.recovery import isolation_message, validate_snapshot, _new_generation
+from bgp.federation.ha.recovery import (isolation_message, validate_snapshot, _new_generation, decode_snapshot,
+                                        snapshot_sha256, MAX_SNAPSHOT_BYTES)
 from bgp.federation.protected_runtime import private_directory
 
 
@@ -168,8 +169,8 @@ class HostIsolation:
         # objects as if they had been captured while the old authority was live.
         baseline = c.decode(read_private(self.root / 'owned-baseline.json', 4 * 1024 * 1024), 4 * 1024 * 1024)
         check(isinstance(baseline, list) and len(baseline) == len(inventory['subjects']), 'owned_baseline_missing')
-        raw = read_private(snapshot_file, 4 * 1024 * 1024)
-        snapshot = validate_snapshot(c.decode(raw, 4 * 1024 * 1024), old_manifest)
+        raw = read_private(snapshot_file, MAX_SNAPSHOT_BYTES)
+        snapshot = validate_snapshot(decode_snapshot(raw), old_manifest)
         enrolled_count = snapshot['records']['control']['value'].get('member_count', 0)
         check(type(enrolled_count) is int and enrolled_count <= sum(
             subject['role'] == 'executor' for subject in inventory['subjects']), 'incomplete_owned_inventory')
@@ -192,7 +193,7 @@ class HostIsolation:
         check(snapshot['created_at_ms'] <= observed_at, 'snapshot_after_isolation')
         observations = self._observe(inventory, isolated=True)
         payload = {'schema_version': 1, 'receipt_id': str(uuid.uuid4()), **old_manifest.audience,
-                   'new_generation': new_manifest.generation, 'snapshot_sha256': c.sha256(snapshot),
+                   'new_generation': new_manifest.generation, 'snapshot_sha256': snapshot_sha256(snapshot),
                    'inventory_sha256': c.sha256(inventory), 'export_sha256': hashlib.sha256(export_raw).hexdigest(),
                    'observed_at_ms': observed_at, 'method': 'owned-host-isolation-v1',
                    'nodes': sorted(n['node_id'] for n in old_manifest.nodes), 'voter_count': 3,

@@ -1,0 +1,73 @@
+# Retention and bounded growth
+
+NetClaw 2.0 keeps conversations, personal memory, audit and team knowledge for **90 days by default**. Every protected Border and its HUD read one policy file. This page covers the policy, what happens to each store, and the maintenance an HA cluster needs (spec 209, FR-016 to FR-022).
+
+## The policy file
+
+`<home>/netclaw-federation/retention.json`. It must be owned by the service user, mode `0600`, and must not be a symlink.
+
+```json
+{
+  "schemaVersion": 1,
+  "days": {"conversations": 90, "memory": 90, "audit": 90, "knowledge": 90},
+  "audit": {"export": "directory", "directory": "/home/netclaw/.openclaw/netclaw-federation/audit-archive"}
+}
+```
+
+- **Values:** each is a whole number of days, from 1 to 3650. Audit must be at least 7.
+- **No file:** every store keeps data for 90 days, and audit is exported to `netclaw-federation/audit-archive` before it is pruned.
+- **Invalid file** (schema, bounds, an unsafe file or an unsafe export directory): nothing is pruned at all and `retention_config_invalid` is raised. Sign-in is never affected.
+- **`"audit": {"export": "none"}`:** valid. Audit is never pruned locally. The other stores are still pruned.
+- **The export directory:** must be a private `0700` directory owned by the service user. If it does not exist, it is created at the first export. NetClaw never deletes archive bundles.
+
+Write or show the policy with the same validation the Border uses:
+
+```bash
+python3 scripts/retention-config.py show
+python3 scripts/retention-config.py write --days 90 --audit 365
+python3 scripts/retention-config.py write --audit-export none
+```
+
+**Upgrading from `memoryRetentionDays`:** the old HUD setting still works as a deprecated alias. Without a policy file it sets memory retention. When it disagrees with the file, the shorter value applies and `retention_conflict` is raised. Remove the alias once the file is in place.
+
+**Keeping audit longer:** export it or forward it to your SIEM. The local copy follows `days.audit`.
+
+## How pruning works
+
+A sweep runs every 15 minutes in bounded batches. In an HA cluster, only the elected leader sweeps. Administrators can read the result with `owner.retention_status`: the effective policy, the last purge per store, the export watermark and any alarms.
+
+| Store | Removed when |
+|---|---|
+| Sessions, tickets, recovery grants | 24 hours after they end (revoked, expired, idle or used). This does not depend on the policy. |
+| Identity audit (standalone) | Delivered to the GAIT trail, older than `days.audit`, at or below the verified export watermark, confirmed by the notification sink, and never the newest event. Event numbers are never reused. |
+| Named-review items (HA) | Terminal or expired, and older than `days.audit`. The named audit chain is pruned only below its checkpointed floor. |
+| Inactive SSO links (HA) | The linked account no longer exists or is disabled. |
+
+Every identity event is delivered to the GAIT trail. Until a verified export exists (the watermark in `netclaw-federation/audit-export-state.json`), no audit row is pruned.
+
+**Disk space (standalone):** freed pages are returned incrementally. Databases created by 2.0 already use `auto_vacuum=INCREMENTAL`. Databases from earlier releases need a one-time switch during a maintenance window, with the Border stopped:
+
+```bash
+sqlite3 ~/.openclaw/netclaw-federation/protected-owner.sqlite 'PRAGMA auto_vacuum=INCREMENTAL; VACUUM;'
+```
+
+## HA cluster maintenance (etcd)
+
+- **Compaction:** etcd keeps 10 minutes of history (`--auto-compaction-retention 10m`), so a paged snapshot export can finish at one revision. If etcd compacts that revision mid-export, the export restarts once and then fails with `snapshot_compacted`.
+- **Snapshots:** exports are paged at a pinned revision, up to 262,144 keys and 256 MiB (schema 2). Older schema 1 snapshots still restore.
+- **Session checks:** each one writes to the quorum at most once a minute, so the idle timeout is 30 minutes ± 60 seconds.
+- **Quota:** the backend quota is 128 MiB (`--quota-backend-bytes`). `EtcdStore.status()` reports `etcd_quota_warning` at 50% and `etcd_quota_critical` at 80%.
+
+### Defragmenting etcd
+
+Compaction frees revisions but not file space. When the quota alarm is raised, or after a large prune, defragment one voter at a time:
+
+1. Check health and size on every voter:
+   `etcdctl --endpoints=<voter> endpoint status -w table`
+2. Defragment **one** voter and wait for it to report healthy again:
+   `etcdctl --endpoints=<voter> defrag`
+3. Repeat for the next voter. Never defragment every voter at once: a voter blocks while it defragments.
+4. If etcd raised `NOSPACE`, clear the alarm after the defrag:
+   `etcdctl alarm disarm`
+
+Use the same client certificate and credentials as the cluster's admin configuration. Run this during a quiet window. Sessions and approvals continue on the remaining voters.

@@ -54,6 +54,7 @@ def main(argv=None):
             from bgp.federation.ha.factory import load_configuration
             from bgp.federation.ha.store import EtcdStore
             from labs.ha.restore_verify import verify_restore
+            from bgp.federation.ha.recovery import decode_snapshot, MAX_SNAPSHOT_BYTES
             from ha_cluster import write_new
             check(args.config_file and args.config_sha256 and args.manifest_file and args.snapshot_file and args.out, 'restore_inputs_required')
             config = load_configuration({'config_file': args.config_file, 'config_sha256': args.config_sha256}, role='border')
@@ -66,7 +67,7 @@ def main(argv=None):
                 ca=etcd['ca_file'], certificate=etcd['certificate_file'], private_key=etcd['private_key_file'],
                 username=etcd['username'], password=read_private(etcd['password_file'], 256).decode().strip())
             try:
-                result = verify_restore(store, c.decode(read_private(args.snapshot_file, 4*1024*1024), 4*1024*1024),
+                result = verify_restore(store, decode_snapshot(read_private(args.snapshot_file, MAX_SNAPSHOT_BYTES)),
                                         old, new, config['node_id'])
                 write_new(args.out, c.encode(result))
             finally: store.close()

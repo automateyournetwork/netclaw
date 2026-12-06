@@ -235,7 +235,7 @@
 - [x] T029 [US4] `test_identity_retention_209.py`, part 2: per-table pruning, no sequence reuse, undelivered or unexported rows survive.
 
   *As built:* 11 tests appended to the T011 file (23 in total).
-- [ ] T030 [US4] HA:
+- [x] T030 [US4] HA:
   - coarse session touch;
   - `group_sweep` compaction for reviews, receipts, audit, knowledge and SSO links;
   - paged snapshot export pinned to a revision, with schema v2 and new limits in `ha/recovery.py`;
@@ -244,7 +244,24 @@
   - quota alarm.
   
   Closes A-09.
-- [ ] T031 [US4] `tests/n2n/test_ha_retention_209.py`, including the edge case "quorum lost mid-revocation": no new protected execution, and the revocation applies before any new session is admitted on recovery — A-09.
+
+  *As built:*
+  - **Session touch:** an HA session check writes at most once per `TOUCH_MS` (60 s).
+  - **Snapshot export:**
+    - Paged at one pinned revision (`EtcdStore.range_values`), starting at 256 per page and halving on `etcd_response_capacity`.
+    - On `etcd_revision_compacted` (a new store refusal), the export retries once, then fails with `snapshot_compacted`.
+    - Schema 2, with limits of 262,144 keys and 256 MiB; schema 1 still validates.
+  - **Snapshot codec:** the contract encoder caps any dict at 10,000 entries, so the old 16,384-key limit could never actually be reached. New `snapshot_bytes`, `snapshot_sha256` and `decode_snapshot` are byte-identical to the contract encoder wherever it applies, so existing receipts and hashes are unchanged.
+    - Used in `recovery.py`, `scripts/ha-cluster.py`, `scripts/lib/ha_cluster.py`, `labs/ha/matrix.py`, `labs/ha/real_restore.py` and `labs/ha/recovery_lab.py`.
+  - **Operations:** etcd auto-compaction is raised to 10 minutes in both scripts. `EtcdStore.status()` reports `quota_alarm` (50% and 80%). There is a defrag runbook in `docs/RETENTION.md`.
+  - **`ha/retention.py`:** leader-only, guarded direct transactions. Each compares the mod_revision of every deleted key plus `control` and `leader`, and never calls `mutate`, which would add a decision record per call.
+    - `compact_reviews`: terminal or expired items older than `days.audit`, at most 15 per transaction.
+    - `prune_sso_links`: inactive links whose account is gone or disabled; frees `policy.sso_bindings`.
+    - Registered on the HA sweeper by `ClusterBorderOperations.start()`.
+  - **Moved:** receipts, audit pages and the audit floor go to T034; team-knowledge expiry and the daily export counter to T038; publishing HA status at `identity/retention/status` and the policy digest to T032, with the audit ring.
+- [x] T031 [US4] `tests/n2n/test_ha_retention_209.py`, including the edge case "quorum lost mid-revocation": no new protected execution, and the revocation applies before any new session is admitted on recovery — A-09.
+
+  *As built:* 15 tests (touch, paging at 40,000 keys and more than 20 MiB, halving, compaction retry, capacity, schema 1 hash compatibility, quota, scripts, review compaction, the leader-only guard, the concurrent-write cancel, link pruning, sweeper wiring). The last is the "quorum lost mid-revocation" case: without quorum, no session check, authorization or login succeeds. On recovery, the retried disable commits (with a lost reply reconciled by the witness) before anything is admitted for the account.
 - [ ] T032 [US4] HA audit ring: separate required and optional sinks, evict lagging sinks with an alarm, sessions never blocked by audit capacity, overflow pages for security-reducing events, coalesced refusals, alarms exposed. Changes in `ha/identity.py` and `ha/identity_delivery.py` — closes A-10, FR-019, BDR-10.
 - [ ] T033 [US4] `tests/n2n/test_ha_audit_ring_209.py` — A-10.
 - [ ] T034 [US4] GAIT:
