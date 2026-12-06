@@ -4,7 +4,6 @@ import logging
 from http.client import HTTPException
 
 from ..gait import emit_protected
-from ..local_audit_delivery import send_notification
 from ..protected_contract import ProtectedError, decode, exact, require, sha256
 from ..protected_owner import private_file
 
@@ -57,22 +56,58 @@ def flush_gait(group, cookie, home):
     return {'delivered': count, 'more_pending': more}
 
 
-def forward_batch(group, path, *, send=send_notification):
-    config = decode(private_file(path, 16384))
-    exact(config, 'schemaVersion cluster_id generation endpoint ca_file certificate_file key_file')
+def configured_sinks(group, raw):
+    """`(cursor, sink)` pairs from a group sink file: one R16 sink or a `sinks` list (spec 209 T036)."""
+    from ..audit_forwarders import kind, sinks
     audience = group.authority.manifest.audience
-    require(config['schemaVersion'] == 1 and all(config[k] == value for k, value in audience.items()),
-            'notification_audience_mismatch', 403)
-    sink = {key: config[key] for key in ('schemaVersion', 'endpoint', 'ca_file', 'certificate_file', 'key_file')}
-    sink['installation_id'] = audience['cluster_id']
-    cursor = 'https-' + sha256(config['endpoint'])
-    rows = group.pending_events(cursor, limit=32)
-    for row in rows:
-        require(decode(private_file(path, 16384)) == config, 'notification_sink_changed', 503)
-        if not row['event'].startswith('named_'):
-            require(send(sink, event_record(group, row)), 'notification_unconfirmed', 503)
-        group.ack_event(cursor, row['seq'])
-    return len(rows)
+    out = []
+    for config in sinks(raw, audience_fields=('cluster_id', 'generation')):
+        require(isinstance(config, dict) and config.get('schemaVersion') == 1 and
+                all(config.get(k) == value for k, value in audience.items()), 'notification_audience_mismatch', 403)
+        if kind(config) == 'mtls-json':
+            exact({k: v for k, v in config.items() if k != 'kind'},
+                  'schemaVersion cluster_id generation endpoint ca_file certificate_file key_file')
+        sink = {k: v for k, v in config.items() if k not in ('cluster_id', 'generation')}
+        sink['installation_id'] = audience['cluster_id']
+        out.append(('https-' + sha256(config['endpoint']), sink))
+    return out
+
+
+def _send(sink, event):
+    from ..audit_forwarders import send
+    return send(sink, event)
+
+
+def forward_batch(group, path, *, send=_send):
+    """Forward up to 32 events to each configured sink; each sink keeps its own cursor."""
+    raw = decode(private_file(path, 16384))
+    total, failure = 0, None
+    for cursor, sink in configured_sinks(group, raw):
+        try:
+            rows = group.pending_events(cursor, limit=32)
+            for row in rows:
+                require(decode(private_file(path, 16384)) == raw, 'notification_sink_changed', 503)
+                if not row['event'].startswith('named_'):
+                    require(send(sink, event_record(group, row)), 'notification_unconfirmed', 503)
+                group.ack_event(cursor, row['seq'])
+                total += 1
+        except Exception as exc:  # noqa: BLE001 - re-raised after the other sinks had their turn
+            failure = failure or exc
+    if failure is not None and not total:
+        raise failure
+    return total
+
+
+def oldest_unsent(group, path):
+    """The time of the oldest event a configured sink has not confirmed (spec 209 T036)."""
+    if not path.exists():
+        return None
+    oldest = None
+    for cursor, _ in configured_sinks(group, decode(private_file(path, 16384))):
+        rows = group.pending_events(cursor, limit=1)
+        if rows:
+            oldest = rows[0]['at_ms'] if oldest is None else min(oldest, rows[0]['at_ms'])
+    return oldest
 
 
 async def forward_pending(group, path):
@@ -81,7 +116,7 @@ async def forward_pending(group, path):
             count = await asyncio.to_thread(drain_gait, group, path.parent.parent)
             configured = []
             if path.exists():
-                configured = ['https-' + sha256(decode(private_file(path, 16384))['endpoint'])]
+                configured = [cursor for cursor, _ in configured_sinks(group, decode(private_file(path, 16384)))]
             if hasattr(group, 'retain_sinks'):
                 # Spec 209 T032: a sink that is no longer configured stops holding a cursor.
                 await asyncio.to_thread(group.retain_sinks, configured)

@@ -133,12 +133,17 @@ def housekeeping(authority, now_ms, limit):
 
 
 def sink_floor(db, current_sink):
-    """The highest sequence every configured notification sink has confirmed.
-    No configured sink means GAIT is the only consumer (no extra floor)."""
+    """The highest sequence every configured notification sink has confirmed (the lowest
+    cursor, spec 209 T036). No configured sink means GAIT is the only consumer (no extra floor)."""
     if current_sink is None:
         return None
-    row = db.execute('SELECT seq FROM identity_forward_cursor WHERE sink=?', (current_sink,)).fetchone()
-    return row[0] if row else 0
+    keys = (current_sink,) if isinstance(current_sink, str) else tuple(current_sink)
+    floor = None
+    for key in keys:
+        row = db.execute('SELECT seq FROM identity_forward_cursor WHERE sink=?', (key,)).fetchone()
+        seq = row[0] if row else 0
+        floor = seq if floor is None else min(floor, seq)
+    return 0 if floor is None else floor
 
 
 def sweep_audit(authority, cutoff_ms, limit, *, watermark_ms, current_sink=None, now_ms):
@@ -164,6 +169,25 @@ def sweep_audit(authority, cutoff_ms, limit, *, watermark_ms, current_sink=None,
         return removed
 
 
+STALLED = 'audit_export_stalled'
+
+
+def export_health(state_dir, gait_dir, oldest_unsent_ms, now_ms):
+    """Spec 209 T036: raise `audit_export_stalled` when a sink has held an event for over an
+    hour, or a sealed GAIT segment has waited over a day for its export."""
+    from . import audit_forwarders as forwarders
+    from .gait_segments import export_overdue
+    from .protected_contract import ProtectedError
+    from .retention import evaluate
+    if forwarders.stalled(oldest_unsent_ms, now_ms):
+        raise ProtectedError(STALLED, 503)
+    policy, _ = evaluate(state_dir)
+    if (policy is not None and policy.export == 'directory' and (Path(gait_dir) / '.git').is_dir()
+            and export_overdue(gait_dir, now_ms, forwarders.EXPORT_STALL_MS)):
+        raise ProtectedError(STALLED, 503)
+    return 0
+
+
 def standalone_sweeper(owner, *, deliver=None, clock_ms=None):
     """The standalone Border's retention sweeper (registered in ProtectedOperations.start).
 
@@ -187,13 +211,18 @@ def standalone_sweeper(owner, *, deliver=None, clock_ms=None):
         from .gait_segments import audit_sweep
         from .named_retention import local_sweep
         if (gait_dir / '.git').is_dir():
-            audit_sweep(gait_dir, state, policy, cutoff)
+            try:
+                audit_sweep(gait_dir, state, policy, cutoff)
+            except Exception:  # noqa: BLE001 - exported rows may still go; the failure is an alarm
+                sweeper.alarms.add(STALLED)
         removed = sweep_audit(owner, cutoff, limit, watermark_ms=read_watermark(state),
                               current_sink=lad.current_sink(owner), now_ms=now())
         if read_watermark(state) is not None:
             removed += local_sweep(owner, cutoff, max(0, limit - removed), now())
         return removed
     sweeper = standalone_sweep(owner, {'audit': audit}, clock_ms=now)
-    sweeper.housekeeping.update({'audit_drain': drain, 'identity': lambda now_ms, limit: housekeeping(owner, now_ms, limit)})
+    sweeper.housekeeping.update({'audit_drain': drain, 'identity': lambda now_ms, limit: housekeeping(owner, now_ms, limit),
+                                 'export_health': lambda now_ms, _limit: export_health(
+                                     state, gait_dir, lad.oldest_unsent(owner, lad.current_sink(owner) or ()), now_ms)})
     sweeper.watermark = lambda: read_watermark(state)
     return sweeper

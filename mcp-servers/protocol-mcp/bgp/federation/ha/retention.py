@@ -141,7 +141,7 @@ def publish_status(authority, report, now_ms):
                          [(STATUS, value, None)]) else 0
 
 
-def group_sweeps(authority, *, gait_dir=None, state_dir=None, clock_ms=None):
+def group_sweeps(authority, *, gait_dir=None, state_dir=None, clock_ms=None, alarms=None):
     """The per-store sweeps and housekeeping the HA sweeper registers (leader only)."""
     import time
     from ..named_retention import group_floor
@@ -151,6 +151,10 @@ def group_sweeps(authority, *, gait_dir=None, state_dir=None, clock_ms=None):
         removed = compact_reviews(authority, cutoff, limit)
         if gait_dir is not None and state_dir is not None and (gait_dir / '.git').is_dir():
             from ..gait_segments import audit_sweep
-            audit_sweep(gait_dir, state_dir, policy, cutoff)
+            try:
+                audit_sweep(gait_dir, state_dir, policy, cutoff)
+            except Exception:  # noqa: BLE001 - the floor still advances; the failure is an alarm
+                if alarms is not None:
+                    alarms().add('audit_export_stalled')
         return removed + group_floor(authority, cutoff, max(0, limit - removed), now())
     return ({'audit': audit}, {'sso_links': lambda _now, limit: prune_sso_links(authority, limit)})

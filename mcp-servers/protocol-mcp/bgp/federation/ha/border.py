@@ -400,11 +400,17 @@ class ClusterBorderOperations:
                 from ..identity_retention import read_watermark
                 from .retention import group_sweeps, publish_status
                 authority = self.node.authority
-                sweeps, housekeeping = group_sweeps(authority, gait_dir=self.state.parent / 'n2n' / 'gait',
-                                                    state_dir=self.state)
+                gait_dir = self.state.parent / 'n2n' / 'gait'
+                sweeps, housekeeping = group_sweeps(authority, gait_dir=gait_dir, state_dir=self.state,
+                                                    alarms=lambda: self.retention.alarms)
                 self.retention = self.retention or group_sweep(self.state, self._retention_leader, sweeps)
                 self.retention.housekeeping.update(housekeeping)
                 self.retention.watermark = lambda: read_watermark(self.state)
+                from ..identity_retention import export_health
+                from .identity_delivery import oldest_unsent
+                owner = self.owner
+                self.retention.housekeeping['export_health'] = (
+                    lambda now, _limit: export_health(self.state, gait_dir, oldest_unsent(owner, sink), now))
                 self.retention.housekeeping['status'] = (
                     lambda now, _limit: publish_status(authority, self.retention.report(), now))
                 if hasattr(self.owner, 'audit_status'):

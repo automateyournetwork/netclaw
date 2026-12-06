@@ -235,3 +235,15 @@ Pre-existing failures outside these suites (identical on the base commit, not ca
   5. A test used a cutoff far in the future and so expired its own live review; corrected to a realistic cutoff.
 - **Verified:** `test_gait_segments_209.py` 11 passed; additions to `test_protected_audit_171.py` and `test_named_reviews_206.py` pass for both standalone and group; full federation suite 3539 passed / 14 skipped.
 - **Result:** pass after in-iteration corrections. Group closed in 1 iteration.
+
+## TG3-US4f: audit forwarders (T036, T037)
+
+### Iteration 1 (2026-12-06)
+
+- **Tried:** a multi-sink notification file with Splunk HEC, OTLP/HTTP and the existing mTLS JSON sink, one cursor per sink, the lowest cursor as the prune floor, and an `audit_export_stalled` alarm.
+- **Found:**
+  1. The standalone cursor adoption deleted every cursor but the configured one, which would have reset all but one sink each pass. It now keeps the cursors of every configured sink and adopts a legacy whole-config cursor only for a single sink.
+  2. A GAIT export failure inside the audit sweep would have aborted pruning of rows that were already exported. The failure is now an alarm and the sweep continues.
+  3. The fake OTLP collector matched only `/v1/logs`, not a base path; the forwarder correctly appends to the endpoint's path. Test corrected.
+- **Verified:** `test_audit_forwarding_209.py` 6 passed; full federation suite 3545 passed / 14 skipped.
+- **Result:** pass. Group closed in 1 iteration.

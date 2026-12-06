@@ -116,41 +116,66 @@ def sink_key(config):
 
 
 def current_sink(authority):
-    """The configured sink's cursor key, or None when no sink is configured. An unreadable
-    or invalid sink file yields a key that has no cursor, so the audit sweep keeps everything."""
+    """The configured sinks' cursor keys (a tuple), or None when no sink is configured. An
+    unreadable or invalid sink file yields a key that has no cursor, so the audit sweep keeps
+    everything (spec 209 T028, T036)."""
+    from .audit_forwarders import sinks
     from .protected_contract import ProtectedError, decode
     from .protected_owner import private_file
     path = authority.directory / 'identity-notifications.json'
     if not path.exists() and not path.is_symlink():
         return None
     try:
-        config = decode(private_file(path, 16384))
-        return sink_key(config)
+        return tuple(sink_key(config) for config in sinks(decode(private_file(path, 16384))))
     except (ProtectedError, OSError, ValueError, KeyError, TypeError):
-        return 'unreadable-sink'
+        return ('unreadable-sink',)
 
 
-def _adopt_cursor(db, key, legacy):
-    """Carry a pre-209 whole-config cursor over to the endpoint key; drop stale cursors."""
-    row = db.execute('SELECT seq FROM identity_forward_cursor WHERE sink=?', (key,)).fetchone()
-    if row is None:
+def _adopt_cursors(db, keys, legacy):
+    """Carry a pre-209 whole-config cursor over to the endpoint key of a single sink, and
+    drop cursors of sinks that are no longer configured."""
+    if len(keys) == 1:
+        row = db.execute('SELECT seq FROM identity_forward_cursor WHERE sink=?', (keys[0],)).fetchone()
         old = db.execute('SELECT seq FROM identity_forward_cursor WHERE sink=?', (legacy,)).fetchone()
-        if old is not None:
-            db.execute('INSERT INTO identity_forward_cursor VALUES(?,?)', (key, old[0]))
-    db.execute('DELETE FROM identity_forward_cursor WHERE sink != ?', (key,))
+        if row is None and old is not None:
+            db.execute('INSERT INTO identity_forward_cursor VALUES(?,?)', (keys[0], old[0]))
+    marks = ','.join('?' * len(keys))
+    db.execute(f'DELETE FROM identity_forward_cursor WHERE sink NOT IN ({marks})', tuple(keys))
 
 
-def forward_batch(authority, *, send=send_notification):
-    """Copy under the authority lock, perform I/O outside it and acknowledge by CAS."""
+def _default_send(config, event):
+    from .audit_forwarders import send
+    return send(config, event)
+
+
+def forward_batch(authority, *, send=_default_send):
+    """Copy under the authority lock, perform I/O outside it and acknowledge by CAS.
+    Every configured sink advances its own cursor; one failing sink does not hold the others."""
+    from .audit_forwarders import sinks
     from .protected_contract import decode, sha256
     from .protected_owner import private_file
     path = authority.directory / 'identity-notifications.json'
-    config = decode(private_file(path,16384))
-    config_hash = sha256(config)
-    key = sink_key(config)
+    raw = decode(private_file(path,16384))
+    configured = sinks(raw)
+    config_hash = sha256(raw)
+    keys = [sink_key(config) for config in configured]
     with authority.locked() as db:
         authority._meta(db)
-        _adopt_cursor(db, key, config_hash)
+        _adopt_cursors(db, keys, config_hash)
+    sent, failure = 0, None
+    for config, key in zip(configured, keys):
+        try:
+            sent += _forward_sink(authority, path, config_hash, config, key, send)
+        except Exception as exc:  # noqa: BLE001 - re-raised after the other sinks had their turn
+            failure = failure or exc
+    if failure is not None and not sent:
+        raise failure
+    return sent
+
+
+def _forward_sink(authority, path, config_hash, config, key, send):
+    from .protected_contract import decode, sha256
+    from .protected_owner import private_file
     sent = 0
     for _ in range(32):
         with authority.locked() as db:
@@ -172,6 +197,18 @@ def forward_batch(authority, *, send=send_notification):
                        (key,row['seq']))
         sent += 1
     return sent
+
+
+def oldest_unsent(authority, keys):
+    """The time of the oldest event some configured sink has not confirmed (spec 209 T036)."""
+    with authority.locked() as db:
+        oldest = None
+        for key in keys:
+            row = db.execute('SELECT seq FROM identity_forward_cursor WHERE sink=?', (key,)).fetchone()
+            found = db.execute('SELECT min(at_ms) FROM identity_event WHERE seq>?', (row[0] if row else 0,)).fetchone()[0]
+            if found is not None:
+                oldest = found if oldest is None else min(oldest, found)
+        return oldest
 
 
 async def forward_pending(authority):

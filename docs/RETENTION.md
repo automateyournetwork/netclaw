@@ -30,7 +30,7 @@ python3 scripts/retention-config.py write --audit-export none
 
 **Upgrading from `memoryRetentionDays`:** the old HUD setting still works as a deprecated alias. Without a policy file it sets memory retention. When it disagrees with the file, the shorter value applies and `retention_conflict` is raised. Remove the alias once the file is in place.
 
-**Keeping audit longer:** export it or forward it to your SIEM. The local copy follows `days.audit`.
+**Keeping audit longer:** export it or [forward it to your SIEM](#forwarding-audit-to-a-siem). The local copy follows `days.audit`.
 
 ## How pruning works
 
@@ -62,6 +62,36 @@ In an HA cluster, the leader also publishes `identity/retention/status` (the pol
 ```bash
 sqlite3 ~/.openclaw/netclaw-federation/protected-owner.sqlite 'PRAGMA auto_vacuum=INCREMENTAL; VACUUM;'
 ```
+
+## Forwarding audit to a SIEM
+
+To keep audit longer than `days.audit`, forward it. Identity and named-review events go to every sink listed in the notification sink file: `netclaw-federation/identity-notifications.json` (standalone) or `group-identity-notifications.json` in the Border state directory (HA). The file must be `0600` and owned by the service user. An R16 file with one mTLS sink still works.
+
+```json
+{
+  "schemaVersion": 1,
+  "installation_id": "<installation id>",
+  "sinks": [
+    {"kind": "splunk-hec", "endpoint": "https://splunk.example.net:8088",
+     "token_file": "/home/netclaw/.openclaw/netclaw-federation/hec.token",
+     "channel": "<a UUID for indexer acknowledgement>", "ca_file": "/etc/ssl/certs/corp-ca.pem"},
+    {"kind": "otlp-http", "endpoint": "https://otel.example.net:4318",
+     "header_name": "X-Api-Key", "header_file": "/home/netclaw/.openclaw/netclaw-federation/otlp.key"},
+    {"kind": "mtls-json", "endpoint": "https://audit.example.net/events",
+     "ca_file": "...", "certificate_file": "...", "key_file": "..."}
+  ]
+}
+```
+
+In HA, use `cluster_id` and `generation` instead of `installation_id`.
+
+- **Kinds:** `splunk-hec` posts to `/services/collector/event` with `Authorization: Splunk <token>`. If indexer acknowledgement is on, an event counts only once acknowledged. `otlp-http` posts OTLP/HTTP JSON log records to `<endpoint>/v1/logs`; a partial-success rejection counts as a failure. `mtls-json` is the R16 receiver, which must answer `{"accepted": <event_id>}`.
+- **Secrets:** tokens and header values are never in this file. `token_file` and `header_file` are absolute paths to private (`0600`) files. Every endpoint must be `https`. `ca_file`, and for OTLP an optional `certificate_file` and `key_file` pair (mTLS), are also absolute paths.
+- **Limits:** up to 4 sinks, each with a different endpoint.
+- **Cursors:** each sink keeps its own cursor, keyed by its endpoint, so rotating a token or certificate never re-sends history. Removing a sink drops its cursor. Local audit is never pruned past the lowest cursor.
+- **Stalls:** `audit_export_stalled` is raised when a sink has held an event for over an hour, when a sealed GAIT segment has waited over a day for export, or when an export fails. It shows in `owner.retention_status`.
+
+DefenseClaw forwards its own security events separately; see [DefenseClaw: SIEM integration](DEFENSECLAW.md#siem-integration).
 
 ## HA cluster maintenance (etcd)
 

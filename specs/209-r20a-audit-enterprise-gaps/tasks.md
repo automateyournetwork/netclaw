@@ -306,8 +306,18 @@
 - [x] T035 [US4] `tests/n2n/test_gait_segments_209.py` covers the default config writing bundles to the 0700 archive, prune only at or below the verified watermark, `export:none` meaning no prune, archive bundles never deleted, an unsafe export directory or a schema/bounds failure giving `retention_config_invalid`, and `export:none` with an audit retention value accepted (audit simply not pruned). Also add to `test_protected_audit_171.py` and `test_named_reviews_206.py` — A-11, Constitution IV.
 
   *As built:* 11 tests in `test_gait_segments_209.py` (rotation, chain tamper, index rebuild, export then prune, cutoff and watermark, unsafe archive and existing bundle, `export:none`, `named_head` across a pruned gap, and the floor keeping live receipts, for standalone and group). Plus a rotation-race test in `test_protected_audit_171.py` and a forged-floor test in `test_named_reviews_206.py`. The config-invalid cases are covered by `test_retention_config_209.py`.
-- [ ] T036 [US4] Audit forwarders in `F/audit_forwarders.py` (Splunk HEC, OTLP/HTTP, mTLS JSON). Each sink's cursor feeds the watermark, and a stalled export raises an alarm. Document the DefenseClaw pairing — FR-018.
-- [ ] T037 [US4] `tests/n2n/test_audit_forwarding_209.py` with fake HEC and OTLP servers.
+- [x] T036 [US4] Audit forwarders in `F/audit_forwarders.py` (Splunk HEC, OTLP/HTTP, mTLS JSON). Each sink's cursor feeds the watermark, and a stalled export raises an alarm. Document the DefenseClaw pairing — FR-018.
+
+  *As built:*
+  - **Sink file:** the R16 single-sink format still works; a new `{"schemaVersion":1, <audience>, "sinks":[...]}` lists up to 4 sinks with distinct endpoints, each with `kind` (`mtls-json` default, `splunk-hec`, `otlp-http`). HA uses `cluster_id` and `generation` as the audience.
+  - **HEC:** `/services/collector/event`, `Authorization: Splunk <token>` from a private `token_file`, a required `channel`; when the reply carries `ackId`, it polls `/services/collector/ack` (5 tries) and counts the event only once acknowledged.
+  - **OTLP/HTTP:** JSON log records at `<endpoint>/v1/logs`, an optional header whose value comes from a private file, optional mTLS; a partial-success rejection is a failure.
+  - **Cursors:** one per sink, keyed by endpoint (standalone `identity_forward_cursor`, HA `https-<sha256(endpoint)>`). One failing sink does not stop the others. `sink_floor` is the lowest cursor; removed sinks lose their cursor.
+  - **`audit_export_stalled`:** raised by a new `export_health` housekeeping step (a sink holding an event over 1 h, or a sealed GAIT segment unexported over 24 h when export is on) and by an export failure during the audit sweep, which still prunes what is already exported.
+  - **Docs:** `docs/RETENTION.md` (forwarding section) and `docs/DEFENSECLAW.md` (pairing note).
+- [x] T037 [US4] `tests/n2n/test_audit_forwarding_209.py` with fake HEC and OTLP servers.
+
+  *As built:* 6 tests against fake HTTPS collectors: HEC token, channel and indexer ack (and an unacknowledged event failing); OTLP records and partial-success rejection; strict sink configs (http, query strings, inline tokens, unknown kinds, unsafe token files, duplicate or too many sinks); per-sink cursors with the lowest holding the prune and the stall alarm; an overdue GAIT export; and an HA sink list with audience binding.
 - [ ] T038 [US4] Team knowledge authority:
   - sharded index and scope dedup;
   - one grant evaluation per distinct scope;

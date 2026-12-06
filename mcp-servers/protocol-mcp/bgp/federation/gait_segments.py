@@ -440,6 +440,14 @@ def prune_sealed(gait_dir, cutoff_ms):
     return removed
 
 
+def export_overdue(gait_dir, now, max_age_ms):
+    """True when a sealed segment has waited longer than `max_age_ms` for its export."""
+    with index(gait_dir) as db:
+        done = {row[0] for row in db.execute('SELECT segment FROM exports')}
+    return any(record['segment'] not in done and now - record['sealed_at'] > max_age_ms
+               for record in checkpoints(gait_dir))
+
+
 def audit_sweep(gait_dir, state_dir, policy, cutoff_ms):
     """Export (when configured), then prune. Returns segments pruned."""
     if policy.export != 'directory':
