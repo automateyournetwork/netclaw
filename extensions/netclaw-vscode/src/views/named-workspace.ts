@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
 import path from "node:path";
+import { openPersonalMemory } from "./personal-memory";
 import { randomUUID } from "node:crypto";
 import {
   OwnerClient,
@@ -200,7 +201,7 @@ export async function openNamedWorkspace(
     return result.id;
   }
   try {
-    const { items } = await client.workspace(scope);
+    const { items, personalMemory } = await client.workspace(scope);
     if (
       !Array.isArray(items) ||
       items.some(
@@ -216,6 +217,7 @@ export async function openNamedWorkspace(
     const saved = references();
     const pick = await vscode.window.showQuickPick(
       [
+        ...(personalMemory?.schema === 1 ? [{ label: "Personal memory", id: "memory" }] : []),
         ...(saved.length < 16
           ? [{ label: "Create workspace item", id: "create" }]
           : []),
@@ -235,6 +237,7 @@ export async function openNamedWorkspace(
     );
     check();
     if (!pick) return;
+    if (pick.id === "memory") return await openPersonalMemory(client, scope, token.token, check);
     if (pick.id.startsWith("lookup/")) {
       const nonce = pick.id.slice(7),
         draft = client.workspaceDrafts.get(nonce);

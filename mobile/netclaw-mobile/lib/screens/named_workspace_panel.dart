@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:share_plus/share_plus.dart';
 import 'package:flutter/material.dart';
 import '../cloud/owner_client.dart';
+import 'personal_memory_panel.dart';
 
 const _kinds = ['conversation', 'message', 'file', 'canvas', 'job', 'terminal'];
 final _id = RegExp(r'^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$');
@@ -33,6 +34,7 @@ class _NamedWorkspaceState extends State<NamedWorkspacePanel> {
   late final String subject = widget.client.principal!['subject'];
   List<String> pending = [];
   List<Json> rows = [];
+  bool personalMemory = false;
   Json? selected;
   String kind = 'conversation';
   String? parent;
@@ -56,6 +58,7 @@ class _NamedWorkspaceState extends State<NamedWorkspacePanel> {
     timer?.cancel();
     setState(() {
       rows = [];
+      personalMemory = false;
       selected = null;
       pending = [];
       _title.clear();
@@ -80,6 +83,7 @@ class _NamedWorkspaceState extends State<NamedWorkspacePanel> {
         setState(() {
           pending = refs;
           rows = [];
+          personalMemory = false;
           selected = null;
         });
       }
@@ -106,6 +110,8 @@ class _NamedWorkspaceState extends State<NamedWorkspacePanel> {
     if (current) {
       setState(() {
         rows = entries.cast<Json>();
+        final capability = result['personalMemory'];
+        personalMemory = capability is Json && capability['schema'] == 1;
         pending = saved;
         if (!rows.any((r) => r['id'] == parent)) parent = null;
       });
@@ -225,6 +231,13 @@ class _NamedWorkspaceState extends State<NamedWorkspacePanel> {
           onPressed: busy ? null : () => _work(_refresh),
           child: const Text('Refresh workspace'),
         ),
+        if (personalMemory)
+          PersonalMemoryPanel(
+            client: widget.client,
+            subject: subject,
+            busy: busy,
+            run: widget.run,
+          ),
         for (final nonce in pending) ...[
           Text('Request ${nonce.substring(0, 8)} awaits confirmation.'),
           TextButton(

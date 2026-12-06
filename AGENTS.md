@@ -1,5 +1,9 @@
 # NetClaw Operating Instructions
 
+## Spec207 · R18 personal memory · 2026-12-04
+
+R18 engineering and local qualification are complete on `207-personal-memory`. Named users own their memories with a configurable 30-day default and no administrative or legal-hold access. See the [qualification and limits](specs/207-personal-memory/verification.md) and [operator guide](specs/207-personal-memory/quickstart.md). R16 T008 still needs live Entra qualification. R17 retains its separate human gate. R18 human review precedes R19. The coordinated 2.0 release remains held.
+
 ## Spec206 · R17 enterprise authorization · 2026-12-03
 
 Spec206 implements fine-grained grants, machine delegation, independent change review and attributable audit on the separate `206-rbac-delegation-audit` branch from R16 `b0d24fc6`. Trusted Border management establishes the first named administrator. Further users can sign in locally or through a linked SSO provider. The [operator walkthrough](specs/206-rbac-delegation-audit/quickstart.md), [engineering verification](specs/206-rbac-delegation-audit/verification.md) and [task ledger](specs/206-rbac-delegation-audit/tasks.md) record the supported operations and qualification boundaries. Risk members remain machine-only. Preserve all original unknowns. R16 T008, human review and the coordinated 2.0 release hold continue.
@@ -296,6 +300,8 @@ When unsure about severity or approach: escalate. Say "I'd recommend verifying t
 - Existing private member status file and operation ledger, plus private acceptance receipts outside installation homes. (201-enterprise-border-authority)
 - Existing isolated Python 3.12 federation, supported HUD Node/React, TypeScript VS Code extension and Flutter/Dart Mobile. + Existing NCFED, FastMCP, cryptography, SQLite, HA authority, NetBox inventory, ServiceNow and GAIT. The recommended evaluator adds no policy service. (206-rbac-delegation-audit)
 - Private standalone SQLite or signed group quorum state for policy, revisions, approvals and claims, plus private GAIT evidence and independent checkpoints. (206-rbac-delegation-audit)
+- Repository-supported Node 24.19 and React 18, TypeScript 5.9, existing Flutter/Dart and Python worker runtimes. + Existing protected workspace SQL cohort, authenticated native clients, OpenClaw and Hermes private workspace workers. (207-personal-memory)
+- The approved rqlite cohort contains owner-specific memory collections and their searchable representations. Access uses the existing linearizable read and atomic write adapters. (207-personal-memory)
 
 - Spec 148 implementation: JavaScript ESM/Express/React HUD; HUD Node >=24.19 <25 or >=26.1; isolated bridge/tool Python 3.12 and companion Python 3.14; official MCP Node client 2.3.1 and isolated FastMCP 4.0.11/MCP Python SDK 2.3.0. General OpenClaw installer Node policy remains >=24.16 <25 or >=26.1.
 - Qualified Hermes baseline: v0.21.6, source 818c13be1dc4fd28987e1e881a9408224afd4535. Private MCP bridge/protected companion, schema-2 owned HUD bindings, SQLite admission/evidence records and installation-scoped browser storage. Mac and Ubuntu 26.04 WSL live/browser qualification is recorded in specs/148-hermes-hud-integration/closure.md; broader tool and platform qualification is not implied.

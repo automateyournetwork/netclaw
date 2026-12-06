@@ -475,3 +475,7 @@ Spec200 current authority (2026-11-23): owner says start5×10 loops now; full120
 service, ~US$12.10 video, US$25 soft stop / US$50 hard stop supersede US$10/world.
 Source foundation is tested; remaining runtime work may proceed inside source
 passes without falsely marking live/member qualification. See world-suite/BUDGET.md.
+
+## R18 personal memory policy · 2026-12-04
+
+The owner selected a configurable 30-day retention period from capture and owner-only access with no legal-hold exception. R18 can proceed while Entra qualification is pending. [R18 verification](specs/207-personal-memory/verification.md)

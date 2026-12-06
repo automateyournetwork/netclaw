@@ -1,0 +1,3 @@
+# Memory data model
+
+The server derives a SQL collection name from the workspace namespace and authenticated immutable subject. A private collection catalog supports expiry sweeps. Each memory row stores the source message identity, conversation identity, capture time, absolute expiry, revision, owner-visible text and its local retrieval vector. An original command's successful admission creates at most one row. Concurrent retries cannot recreate a deleted or expired memory. A revision match and live deadline are required to change the row. All mutation and projection operations use the existing audit and quorum boundary.

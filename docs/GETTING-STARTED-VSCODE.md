@@ -60,6 +60,8 @@ In VS Code, select the verified Border and **NetClaw: Sign in to Cloud Border**.
 
 On the R17 feature branch, the setup wizard identifies the selected protected Border and opens its trusted first-administrator instructions. After sign-in, use **NetClaw: Manage Border Accounts** to add people. Use **NetClaw: Resource Access** for scoped operator actions and independent reviews. An administrator seeds resource policy from trusted Border management, then assigns explicit permissions. The coordinated 2.0 release remains held. [R17 operator journey](../specs/206-rbac-delegation-audit/quickstart.md)
 
+On the R18 feature branch, open your named private workspace and select **Personal memory** to inspect a saved finding, search, correct, erase or export. The picker appears when the Border advertises personal memory. [Operator guide](../specs/207-personal-memory/quickstart.md)
+
 ## Deploying to GCP
 
 The installer, this wizard flow and the Claw Plan flow can place a Border or Member in your own GCP project

@@ -74,6 +74,8 @@ Try: *“Using our uploaded design guide, explain the intended BGP policy and ci
 
 [Setup, formats and retrieval pipeline](mcp-servers/rag-mcp/README.md) · [Consented knowledge sharing between peers](N2N-PEERING-NETCLAWS.md)
 
+On the R18 feature branch, named users on protected Borders can carry personal findings into a fresh conversation. Owners can inspect, correct, export and erase those memories in HUD, VS Code and Mobile. The default retention is 30 days from capture. [Personal memory setup and qualification](specs/207-personal-memory/quickstart.md)
+
 ## GCF — compact network evidence
 
 GCF gives participating MCP integrations a compact representation of structured tool results: tabular encoding for repeated records, graph encoding for topology, and optional session references and deltas for repeated queries. This reduces repetitive payload text so more useful network evidence can fit into a model's context. The serializer retains source data and falls back to JSON when encoding fails.

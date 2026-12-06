@@ -179,6 +179,10 @@ For **detailed infrastructure notes on specific MCP servers/skills** (GitLab, Ch
 - Lab    → Non-production test environment (relaxed change control)
 ```
 
+## Protected Border personal memory
+
+R18 stores personal notes and their search data together in the owner’s approved workspace cohort. The protected HUD server setting `memoryRetentionDays` defaults to 30. Source chat, user exports and backups have separate retention. The [operator guide](specs/207-personal-memory/quickstart.md) covers expiry, recovery and the three clients.
+
 ## Memory MCP Server (NetClaw Native)
 
 10 MCP tools for hybrid persistent memory combining structured storage, semantic search, and entity graphs:

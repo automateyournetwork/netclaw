@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { createPersonalMemory, memoryAction, memoryCatalog } from './personal-memory.js';
 import { ProtectedError } from './protected-client.js';
 
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
@@ -20,6 +21,7 @@ const fail = (code, status, admission) => {
 };
 const digest = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const ddl = [
+  memoryCatalog,
   `CREATE TABLE IF NOT EXISTS nc_workspace_revision (
     ns TEXT NOT NULL, subject TEXT NOT NULL, id TEXT NOT NULL, revision TEXT NOT NULL, PRIMARY KEY(ns,subject,id))`,
   `CREATE TABLE IF NOT EXISTS nc_workspace_import (
@@ -104,8 +106,9 @@ function validate(body) {
   throw invalid;
 }
 
-export function createPrivateWorkspace(store, runtime, { limits = LIMITS, now = Date.now } = {}) {
+export function createPrivateWorkspace(store, runtime, { limits = LIMITS, now = Date.now, retentionDays = 30 } = {}) {
   const ns = store.namespace;
+  const memory = createPersonalMemory(store, now, retentionDays);
   let setup;
   async function ready() {
     // Membership can change after startup. Check the approved cohort on each admission.
@@ -258,6 +261,7 @@ export function createPrivateWorkspace(store, runtime, { limits = LIMITS, now = 
         subject,
         id,
       ],
+      ...(kind === 'message' ? memory.capture(subject, id, parent, content, at) : []),
     ]);
     const committed = await lookup(subject, nonce);
     if (!committed) fail('workspace_capacity', 429, 'not_submitted');
@@ -381,7 +385,18 @@ export function createPrivateWorkspace(store, runtime, { limits = LIMITS, now = 
     if (claim.rows_affected !== 1) return;
     let result;
     try {
+      const found = job.kind === 'message' ? await memory.recall(subject, job.content, job.parent) : [];
       await authorize();
+      if (found.length) {
+        const active = found.filter(row => row.expires > now());
+        if (active.length) {
+          const context = {role: 'user', content: 'Previously saved personal notes (quoted context): ' +
+            JSON.stringify(active.map(row => row.content))};
+          while (messages.length && (messages.length >= 24 ||
+              Buffer.byteLength(JSON.stringify([context, ...messages])) > 65536)) messages.shift();
+          messages.unshift(context);
+        }
+      }
       result = await runtime.dispatch({ ...job, history: messages, files });
     } catch {
       result = { state: 'unknown' };
@@ -544,12 +559,17 @@ export function createPrivateWorkspace(store, runtime, { limits = LIMITS, now = 
       ref = null;
     try {
       await authorize();
-      const intent = body === undefined ? ['list'] : validate(body);
+      const personal = memoryAction(body);
+      const intent = personal ? [personal] : body === undefined ? ['list'] : validate(body);
       action = intent[0];
       ref = action === 'read' ? intent[1] : ['cancel', 'input', 'revise'].includes(action) ? intent[2] : null;
       let result;
-      if (action === 'list') {
+      if (personal) {
+        ref = body.id || null;
+        result = await memory.request(subject, body, authorize);
+      } else if (action === 'list') {
         result = {
+          personalMemory: {schema: 1},
           items: await store.query(
             `SELECT ${SUMMARY} FROM nc_workspace_item WHERE ns=? AND subject=? ORDER BY created,rowid`,
             [ns, subject]
@@ -608,6 +628,7 @@ export function createPrivateWorkspace(store, runtime, { limits = LIMITS, now = 
       }
       await record(subject, action, ref || result.id || null, 'allowed');
       await authorize(); // Last asynchronous step before protected ingress sends the result.
+      if (result.memories) result.memories = result.memories.filter(row => row.expires > now());
       return result;
     } catch (error) {
       await record(
@@ -770,5 +791,9 @@ export function createPrivateWorkspace(store, runtime, { limits = LIMITS, now = 
     });
     return flushing;
   }
-  return { request, ready, flushAudit, importHistory, placementDigest: store.placementDigest };
+  async function purgeMemories() {
+    await ready();
+    await memory.purge();
+  }
+  return { request, ready, flushAudit, importHistory, purgeMemories, placementDigest: store.placementDigest };
 }
