@@ -125,16 +125,20 @@ def session_permissions(policy, subject, registration, evidence, now):
     Absence from an incomplete directory projection cannot erase a group deny.
     Local password sessions are scoped only to their direct account assignments.
     """
-    from .sso_identity import scope_key
+    from .sso_identity import LINKED_ISSUERS, scope_key
+    # Spec 209 FR-007: for a provider the account is linked to but this session did not
+    # come from, membership is unknown: its denies apply and its allows do not.
+    linked = evidence.get(LINKED_ISSUERS, ()) if isinstance(evidence, dict) else ()
     result = []
     for binding in (policy or {}).get('bindings', []):
         who = binding['subject']
         if 'account' in who:
             if who['account'] != subject:
                 continue
-        else:
-            if registration is None or (who['issuer'], who['client']) != registration:
+        elif registration is None or (who['issuer'], who['client']) != registration:
+            if binding['effect'] != 'deny' or who['issuer'] not in linked:
                 continue
+        else:
             key = scope_key(who['issuer'], who['client'], who['kind'], who['id'])
             membership = evidence.get(key) if isinstance(evidence, dict) else None
             if membership is False or binding['effect'] == 'allow' and membership is not True:

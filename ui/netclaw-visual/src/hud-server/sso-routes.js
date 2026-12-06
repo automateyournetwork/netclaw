@@ -175,7 +175,13 @@ export function mountSso(app,{sso,origin,installation,cluster,client,namedAvaila
     let identity;
     try { identity=await provider.exchange({code,nonce:v.nonce,verifier:v.pkce}); }
     catch (error) {
-      if (error.message==='sso_provider_denied') {
+      if (error.message==='sso_policy_denied' && typeof error.subject==='string') {
+        // Spec 209 FR-007: the provider verified this person and refused them, so the Border
+        // suspends a linked account at once. A failed write still refuses this sign-in.
+        await client.call('owner.sso_denied',{issuer:provider.issuer,client_id:provider.client_id,subject:error.subject}).catch(()=>{});
+        refuse(403,'sso_admission_refused');
+      }
+      if (error.message==='sso_provider_denied' || error.message==='sso_policy_denied') {
         // Audit the refusal without an unverified subject. A failed audit write still refuses.
         await client.call('owner.sso_denied',{issuer:provider.issuer,client_id:provider.client_id}).catch(()=>{});
         refuse(403,'sso_admission_refused');

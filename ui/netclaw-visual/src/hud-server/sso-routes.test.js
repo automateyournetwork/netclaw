@@ -174,3 +174,17 @@ test('device authorization enforces pins, explicit verification and polling inte
   assert.equal((await post('token',args)).value.code,'slow_down');
   assert.equal((await post('link',{action:'link',name:'alex',issuer,subject:'other'})).status,401);
 });
+
+test('spec 209 FR-007: a verified person refused by policy is sent to the Border with the subject and still returns 403',async t=>{
+  const {send,post,calls,sso,seen}=await fixture(t);
+  const provider=sso.providers.get('company');
+  sso.providers.set('company',{...provider,async exchange() {throw Object.assign(Error('sso_policy_denied'),{subject:'verified-subject'});}});
+  const start=await post('start',{provider:'company'});
+  const launch=await send(start.value.authorizationUrl,{headers:{Cookie:start.cookie}});
+  const auth=await send(launch.location,{headers:{'Sec-Fetch-Site':'cross-site'}});
+  const callback=canonical+'/auth/sso/callback/company?code=example-code&state='+new URL(auth.location).searchParams.get('state');
+  assert.equal((await send(callback,{headers:{Cookie:auth.cookie,'Sec-Fetch-Site':'cross-site'}})).status,403);
+  assert.deepEqual(seen.filter(c=>c.method==='owner.sso_denied').map(c=>c.args),
+    [{issuer:provider.issuer,client_id:provider.client_id,subject:'verified-subject'}]);
+  assert.equal(calls.filter(m=>m==='owner.sso_login').length,0);
+});

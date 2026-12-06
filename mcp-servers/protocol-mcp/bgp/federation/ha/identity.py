@@ -9,7 +9,7 @@ import time
 import uuid
 
 from ..local_accounts import (
-    ACCOUNT_CHANGES, MAX_ACCOUNTS, account_summary, bounded_directory, changed_principal,
+    ACCOUNT_CHANGES, FALLBACK_CHANGES, MAX_ACCOUNTS, account_summary, bounded_directory, changed_principal,
     digest, login_name, password_bytes, validate_account_change, verifier,
 )
 from ..named_review_store import NamedReviewMethods, group_run, group_attest
@@ -249,7 +249,18 @@ class GroupIdentity(GroupDeviceBindingMethods, NamedReviewMethods):
             subject = account['principal']['subject'] if account else 'unknown'
             recovered = (account and account['principal']['roles'] == ['owner'] and account['restored_policy'] == policy['epoch']
                          and account['restored_from'] <= now < account['restored_until'])
-            if not (matched and account and not account['disabled'] and now >= account['retry_ms'] and (policy['allow'] or recovered)):
+            valid = matched and account and not account['disabled'] and now >= account['retry_ms'] and (policy['allow'] or recovered)
+            expires = now + HARD_MS
+            if valid and account.get('sso_links'):
+                # Spec 209 FR-006 (D-9): a provider-linked account signs in through its provider,
+                # unless a manager opted it into a fallback valid 8 h from its last admission.
+                state = account.get('sso_state') or {}
+                if not (account.get('password_fallback')
+                        and sso.admitted_recently(state.get('last_admitted_ms'), state.get('refused_ms'), now)):
+                    account.update(failures=0, retry_ms=0)
+                    return {key: account}, HAError('sso_password_disabled', 403), ('sso_password_disabled', subject, '', '')
+                expires = sso.fallback_expiry(state['last_admitted_ms'], expires)
+            if not valid:
                 writes = {}
                 if account and now >= account['retry_ms']:
                     account['failures'] = min(5, account['failures'] + 1)
@@ -260,7 +271,7 @@ class GroupIdentity(GroupDeviceBindingMethods, NamedReviewMethods):
                        if now < rec['expires'] and now - rec['seen'] < IDLE_MS}
             check(len(entries) < 16, 'identity_session_capacity', 503)
             record = {'account': key, 'epoch': account['epoch'], 'policy_epoch': policy['epoch'],
-                      'installation': self.installation_id, 'created': now, 'seen': now, 'expires': now + HARD_MS}
+                      'installation': self.installation_id, 'created': now, 'seen': now, 'expires': expires}
             if not policy['allow']:
                 record['recovery'] = True
             entries[hashed] = record
@@ -300,8 +311,13 @@ class GroupIdentity(GroupDeviceBindingMethods, NamedReviewMethods):
             active = action == 'link'
             if old and old['active'] == active:
                 return {}, {'updated': True}, None
-            writes = {link: {'account': target_key, 'active': active},
-                      target_key: dict(target, epoch=target['epoch'] + 1)}
+            links = dict(target.get('sso_links') or {})
+            if active:
+                links[link] = issuer
+            else:
+                links.pop(link, None)
+            writes = {link: dict(old or {}, account=target_key, active=active, issuer=issuer),
+                      target_key: dict(target, epoch=target['epoch'] + 1, sso_links=links)}
             if old is None:
                 self._allocate_link(policy)
                 writes[POLICY] = policy
@@ -340,15 +356,52 @@ class GroupIdentity(GroupDeviceBindingMethods, NamedReviewMethods):
             return {bucket: entries}, {'revoked': True}, ('sso_provider_logout', 'provider', '', event['scope'])
         return self._run([bucket], revoke, audit=True)
 
-    def sso_denied(self, issuer, client_id):
-        detail = sso.refusal_detail(issuer, client_id)
+    def sso_denied(self, issuer, client_id, subject=None):
+        """A provider refusal. With the verified subject (spec 209 FR-007), suspend the linked
+        account at once: the epoch moves (sessions and phones end), the fallback is cleared,
+        and an account the provider provisioned is disabled."""
+        if subject is None:
+            detail = sso.refusal_detail(issuer, client_id)
 
-        def record(rows):
+            def record(rows):
+                self._policy(rows)
+                return {}, {'recorded': True}, ('sso_admission_refused', 'provider', '', detail)
+            return self._run([], record, audit=True)
+        binding = sso.denied_detail(issuer, client_id, subject)
+        link = 'identity/sso-links/' + binding
+
+        def suspend(rows):
             self._policy(rows)
-            return {}, {'recorded': True}, ('sso_admission_refused', 'provider', '', detail)
-        return self._run([], record, audit=True)
+            found = rows[link]
+            account = rows[found['account']] if found else None
+            if account is None:
+                return {}, {'recorded': True}, ('sso_admission_refused', 'provider', '', binding)
+            now = self.now()
+            jit = not account['verifier']
+            state = dict(account.get('sso_state') or {}, refused_ms=now)
+            changed = dict(account, epoch=account['epoch'] + 1, password_fallback=False, sso_state=state,
+                           disabled=account['disabled'] or jit)
+            writes = {found['account']: changed, link: dict(found, refused_ms=now)}
+            if changed.get('name'):
+                _index_account(rows, writes, changed['name'], changed)
+            return writes, {'recorded': True, 'suspended': True}, (
+                'sso_suspended', 'provider', account['principal']['subject'], binding + (' jit' if jit else ''))
+        return self._run([link, DIRECTORY], suspend, joins=lambda rows: [rows[link]['account']] if rows[link] else [],
+                         audit=True)
 
-    def sso_admit(self, issuer, subject, display_name, jit, fresh_until_ms, *, cookie=None, client_id=None, sid=None, proof_issued_at_ms=None, entitlements=None):
+    def sso_admit(self, issuer, subject, display_name, jit, fresh_until_ms, **kwargs):
+        try:
+            return self._sso_admit(issuer, subject, display_name, jit, fresh_until_ms, **kwargs)
+        except ProtectedError as exc:
+            if exc.code in ('stale_provider_proof', 'stale_sso_membership'):
+                # Spec 209: a proof outside the clock tolerance is refused and audited.
+                def record(rows):
+                    self._policy(rows)
+                    return {}, None, ('sso_admission_refused', 'provider', '', exc.code)
+                self._run([], record, audit=True)
+            raise
+
+    def _sso_admit(self, issuer, subject, display_name, jit, fresh_until_ms, *, cookie=None, client_id=None, sid=None, proof_issued_at_ms=None, entitlements=None):
         evidence = sso.verified_memberships(issuer, client_id, entitlements) if entitlements is not None else {}
         binding = sso.link_digest(issuer, subject)
         proof = sso.provider_scope(issuer, subject, client_id, sid)
@@ -381,6 +434,7 @@ class GroupIdentity(GroupDeviceBindingMethods, NamedReviewMethods):
             sso.validate_admission(display_name, jit, fresh_until_ms, now)
             if proof:
                 sso.validate_proof_time(proof_issued_at_ms, now)
+                sso.validate_proof_bound(fresh_until_ms, proof_issued_at_ms)
                 check(self._provider_allowed(rows, proof, proof_issued_at_ms, now), 'sso_provider_logged_out', 401)
             absolute = now + HARD_MS
             writes = {}
@@ -404,6 +458,11 @@ class GroupIdentity(GroupDeviceBindingMethods, NamedReviewMethods):
                 event = 'sso_refresh' if cookie is not None else 'sso_login'
             else:
                 return {}, HAError('sso_refused', 403), ('sso_refused', 'unknown', '', binding)
+            # Spec 209 FR-006: the provider's latest admission bounds password fallback and phones.
+            state = dict(account.get('sso_state') or {}, last_admitted_ms=now)
+            account = dict(account, sso_links=dict(account.get('sso_links') or {}, **{link: issuer}), sso_state=state)
+            writes[target_key] = account
+            writes[link] = dict(writes.get(link) or rows[link], issuer=issuer, client=client_id, last_admitted_ms=now)
             if cookie is not None:
                 del rows[old_bucket][old_hash]
                 writes[old_bucket] = rows[old_bucket]
@@ -469,7 +528,11 @@ class GroupIdentity(GroupDeviceBindingMethods, NamedReviewMethods):
         proof = session.get('provider')
         check('sso_binding' not in session or proof, 'sso_registration_required', 403)
         registration = (proof['issuer'], proof['client']) if proof else None
-        return account['principal'], session, rows[policy_management.KEY], registration, session.get('entitlements', {})
+        evidence = session.get('entitlements', {})
+        linked = sorted(set((account.get('sso_links') or {}).values()) - {None})
+        if linked:
+            evidence = dict(evidence, **{sso.LINKED_ISSUERS: linked})   # spec 209 FR-007
+        return account['principal'], session, rows[policy_management.KEY], registration, evidence
 
     def resource_decision_rows(self, rows, bucket, hashed, action, resources):
         principal, session, policy, registration, evidence = self._resource_context(rows, bucket, hashed)
@@ -705,6 +768,10 @@ class GroupIdentity(GroupDeviceBindingMethods, NamedReviewMethods):
                     target['was_admin'] = bool(protected or was_admin or admin)
                 elif action in ('enable', 'disable'):
                     target['disabled'] = action == 'disable'
+                elif action in FALLBACK_CHANGES:
+                    # Spec 209 FR-006 (D-9): opt-in, audited, never for a provider-provisioned account.
+                    check(target['verifier'], 'external_only_account', 403)
+                    target['password_fallback'] = action == 'allow-password-fallback'
                 elif action in ('reset-password', 'change-password'):
                     target.update(**new_password(), failures=0, retry_ms=0)
                 after = target['principal']['roles'] == ['owner'] and not target['disabled']
@@ -712,7 +779,8 @@ class GroupIdentity(GroupDeviceBindingMethods, NamedReviewMethods):
                 check(policy['admins'] >= 1, 'last_administrator', 409)
                 if action == 'disable' or action == 'reset-password' or action == 'update' and not admin:
                     target.update(restored_from=0, restored_until=0)
-                target.update(epoch=target['epoch'] + 1, name=target_name)
+                # Granting a fallback ends nothing; every other change ends the account's sessions.
+                target.update(epoch=target['epoch'] + int(action != 'allow-password-fallback'), name=target_name)
                 writes[target_key] = target
                 _index_account(rows, writes, target_name, target)
                 result = {'revoked': True} if action in ('disable', 'revoke') else {'updated': True}

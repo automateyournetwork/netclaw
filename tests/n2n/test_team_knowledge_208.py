@@ -324,6 +324,10 @@ def test_directory_backed_consent_never_downgrades_to_a_password_grant(team):
     with pytest.raises(ProtectedError):
         t.call('reviewer', 'decide', **ref, decision='approve')
 
+    # Spec 209 D-9: a linked account signs in with its password only through an explicit fallback.
+    with pytest.raises(ProtectedError, match='sso_password_disabled'):
+        first.local.authenticate('author', ENGINEER)
+    t.local.administer(t.root, 'allow-password-fallback', name='author')
     t.accounts['author'] = first.local.authenticate('author', ENGINEER)
     submission = dict(ref, profile='', baseline='', supersedes=None)
     with pytest.raises(ProtectedError, match='requester_changed'):

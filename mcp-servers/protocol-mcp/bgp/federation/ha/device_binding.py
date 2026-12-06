@@ -13,6 +13,7 @@ import secrets
 from ..device_binding import MAX_DEVICES, MAX_PENDING_TICKETS, TICKET_MS, member_field, member_key, ticket_hash
 from ..local_accounts import digest
 from ..protected_contract import ProtectedError
+from ..sso_identity import admitted_recently
 from .config import DELETE, HAError, check
 
 BINDINGS = 'identity/device-bindings/'
@@ -125,6 +126,11 @@ class GroupDeviceBindingMethods:
             account = rows.get(found['account'])
             check(account and not account['disabled'] and account['epoch'] == found['account_epoch'],
                   'device_unbound', 403)
+            if account.get('sso_links'):
+                # Spec 209 D-9 3a: a phone on a provider-linked account needs an admission within 8 h.
+                state = account.get('sso_state') or {}
+                check(admitted_recently(state.get('last_admitted_ms'), state.get('refused_ms'), self.now()),
+                      'device_reauth_required', 403)
             return {}, dict(account['principal'], roles=list(account['principal']['roles'])), None
         return self._run([binding_key], read, joins=joins)
 

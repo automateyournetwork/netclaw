@@ -136,10 +136,12 @@ test('OIDC checks issuer, signature, audience, azp, nonce, expiry, freshness, ac
   const now = Math.floor(Date.now()/1000);
   for (const fields of [{iss:'https://other.test'}, {aud:'another-client'}, {aud:[profile.clientId,'other-client']},
     {azp:'other-client'}, {nonce:bind()}, {exp:now-31}, {iat:now-400}, {iat:now+60}, {sub:''},
-    {at_hash:'wrong'}, {groups:['visitors']}]) {
+    {at_hash:'wrong'}]) {
     f.claims = {groups:['staff'], ...fields};
     await assert.rejects(f.exchange(), /sso_provider_denied/);
   }
+  f.claims = {groups:['visitors']};   // spec 209 FR-007: verified, then refused by membership
+  await assert.rejects(f.exchange(), /sso_policy_denied/);
   const untrustedKey = signer();
   f.signing = {...untrustedKey, kid: signing.kid};
   f.claims = {groups:['staff']};
@@ -154,7 +156,7 @@ test('generic OIDC can use exact namespaced claim keys containing dots and slash
   f.claims = {[name]:{'cognito:groups':['staff']}};
   assert.equal((await f.exchange()).subject, subject);
   f.claims = {groups:['staff']};
-  await assert.rejects(f.exchange(), /sso_provider_denied/);
+  await assert.rejects(f.exchange(), /sso_policy_denied/);   // spec 209 FR-007: a verified person, not in the group
 });
 
 test('discovery pins every upstream endpoint and requires exact configured issuer', async () => {
@@ -352,4 +354,21 @@ test('resource entitlement projection is limited to checked registered groups', 
   ]);
   f.claims = {};
   await assert.rejects(f.exchange(), /sso_provider_denied/);
+});
+
+test('spec 209 FR-007: only an explicit refusal of a verified person carries the subject', async () => {
+  const f = fakeOidc('oidc', issuer, {groups:['staff']});
+  f.claims = {groups:['visitors']};
+  await assert.rejects(f.exchange(), error => error.message === 'sso_policy_denied' && error.subject === subject);
+  f.claims = {groups:['staff'], nonce: bind()};
+  await assert.rejects(f.exchange(), error => error.message === 'sso_provider_denied' && error.subject === undefined);
+  const listed = fakeOidc('oidc', issuer, {subjects:['someone-else']});
+  listed.claims = {};
+  await assert.rejects(listed.exchange(), error => error.message === 'sso_policy_denied' && error.subject === subject);
+  // BDR-20: freshness never outlives the token's own issue time.
+  const fresh = fakeOidc('oidc', issuer, {groups:['staff']});
+  const iat = Math.floor(Date.now()/1000) - 120;
+  fresh.claims = {groups:['staff'], iat};
+  const admitted = await fresh.exchange();
+  assert.ok(admitted.validUntilMs <= iat * 1000 + 300_000);
 });

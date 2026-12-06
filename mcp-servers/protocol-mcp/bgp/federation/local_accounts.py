@@ -61,7 +61,8 @@ def digest(value):
 
 MAX_ACCOUNTS = 256
 DIRECTORY_BYTES = 48 * 1024
-ACCOUNT_CHANGES = ('update', 'disable', 'enable', 'revoke', 'reset-password', 'change-password')
+FALLBACK_CHANGES = ('allow-password-fallback', 'revoke-password-fallback')
+ACCOUNT_CHANGES = ('update', 'disable', 'enable', 'revoke', 'reset-password', 'change-password') + FALLBACK_CHANGES
 
 
 def account_summary(name, principal, disabled):
@@ -221,20 +222,33 @@ class LocalAccounts(DeviceBindingMethods, NamedReviewMethods):
                 if row and row['admin'] and not allowed:
                     allowed = db.execute('SELECT 1 FROM restored_login WHERE subject=? AND expires_ms>?', (row['subject'],now)).fetchone()
                 valid = row and current and hmac.compare_digest(hashed, row['verifier']) and not row['disabled'] and allowed and now >= row['retry_ms']
+                linked_refusal, expires = False, None
+                if valid:
+                    # Spec 209 FR-006 (D-9): a provider-linked account signs in through its provider,
+                    # unless a manager opted it into a fallback valid 8 h from its last admission.
+                    linked, last, refused_at, _ = self.link_state(db, row['subject'])
+                    if linked:
+                        if self.has_fallback(db, row['subject']) and sso.admitted_recently(last, refused_at, now):
+                            expires = sso.fallback_expiry(last, now + sso.HARD_MS)
+                        else:
+                            valid, linked_refusal = False, True
+                            db.execute('UPDATE local_account SET failures=0,retry_ms=0 WHERE name=?', (name,))
+                            self.event(db, 'sso_password_disabled', row['subject'])
                 if valid:
                     db.execute('UPDATE local_account SET failures=0,retry_ms=0 WHERE name=?', (name,))
-                    result = a.issue_session(db, meta, now, row['subject'])
+                    result = a.issue_session(db, meta, now, row['subject'], expires_ms=expires)
                     if recovery_login:
                         db.execute('CREATE TABLE IF NOT EXISTS recovery_session(session_hash TEXT PRIMARY KEY)')
                         db.execute('INSERT INTO recovery_session VALUES(?)', (result['session_hash'],))
                     self.event(db, 'login', row['subject'])
-                else:
+                elif not linked_refusal:
                     # A password changed between the hash and the check is refused without a strike.
                     if row and current and now >= row['retry_ms']:
                         failures = row['failures'] + 1
                         db.execute('UPDATE local_account SET failures=?,retry_ms=? WHERE name=?',
                                    (failures, now+60000 if failures >= 5 else 0, name))
                     self.refusal(db, 'login_refused', row['subject'] if row else 'unknown', now)
+            require(not linked_refusal, 'sso_password_disabled', 403)
             require(valid, 'login_refused', 401)
             return result
 
@@ -248,6 +262,33 @@ class LocalAccounts(DeviceBindingMethods, NamedReviewMethods):
         db.execute('CREATE TABLE IF NOT EXISTS identity_sso_logout(jti TEXT PRIMARY KEY, scope TEXT NOT NULL, '
                    'subject_scope TEXT, cutoff_ms INTEGER NOT NULL, expires_ms INTEGER NOT NULL)')
         db.execute('CREATE INDEX IF NOT EXISTS identity_sso_logout_scope ON identity_sso_logout(scope)')
+        # Spec 209 FR-006/FR-007 (D-9).
+        db.execute('CREATE TABLE IF NOT EXISTS identity_sso_link_state(binding TEXT PRIMARY KEY, issuer TEXT, client TEXT, '
+                   'last_admitted_ms INTEGER, refused_ms INTEGER)')
+        db.execute('CREATE TABLE IF NOT EXISTS local_password_fallback(subject TEXT PRIMARY KEY, granted_by TEXT NOT NULL, '
+                   'granted_ms INTEGER NOT NULL)')
+
+    @staticmethod
+    def link_state(db, subject):
+        """(linked, last_admitted_ms, refused_ms, issuers) over the account's active provider links."""
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='identity_sso_link'").fetchone():
+            return False, None, None, []
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='identity_sso_link_state'").fetchone():
+            rows = db.execute('SELECT s.issuer, s.last_admitted_ms, s.refused_ms FROM identity_sso_link l LEFT JOIN '
+                              'identity_sso_link_state s USING(binding) WHERE l.subject=? AND l.active=1', (subject,)).fetchall()
+        else:   # an installation linked before spec 209 and not admitted since
+            rows = [{'issuer': None, 'last_admitted_ms': None, 'refused_ms': None}
+                    for _ in db.execute('SELECT 1 FROM identity_sso_link WHERE subject=? AND active=1', (subject,))]
+        if not rows:
+            return False, None, None, []
+        admitted = [r['last_admitted_ms'] for r in rows if r['last_admitted_ms'] is not None]
+        refused = [r['refused_ms'] for r in rows if r['refused_ms'] is not None]
+        return True, max(admitted, default=None), max(refused, default=None), sorted({r['issuer'] for r in rows if r['issuer']})
+
+    @staticmethod
+    def has_fallback(db, subject):
+        table = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='local_password_fallback'").fetchone()
+        return bool(table and db.execute('SELECT 1 FROM local_password_fallback WHERE subject=?', (subject,)).fetchone())
 
     def provider_projection(self, db, hashed):
         exists = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='identity_sso_provider'").fetchone()
@@ -278,12 +319,35 @@ class LocalAccounts(DeviceBindingMethods, NamedReviewMethods):
             self.event(db, 'sso_provider_logout', 'provider', detail=event['scope'])
             return {'revoked': True}
 
-    def sso_denied(self, issuer, client_id):
-        detail = sso.refusal_detail(issuer, client_id)
+    def sso_denied(self, issuer, client_id, subject=None):
+        """A provider refusal. With the verified subject (spec 209 FR-007), suspend the linked
+        account at once: sessions, phones and password fallback end; a JIT account is disabled."""
+        if subject is None:
+            detail = sso.refusal_detail(issuer, client_id)
+            with self.authority.locked() as db, transaction(db):
+                require(self.enabled(db), 'named_authority_required', 403)
+                self.event(db, 'sso_admission_refused', 'provider', detail=detail)
+                return {'recorded': True}
+        binding = sso.denied_detail(issuer, client_id, subject)
         with self.authority.locked() as db, transaction(db):
             require(self.enabled(db), 'named_authority_required', 403)
-            self.event(db, 'sso_admission_refused', 'provider', detail=detail)
-            return {'recorded': True}
+            self._sso_tables(db)
+            now = self.authority.now()
+            row = db.execute('SELECT a.* FROM identity_sso_link l JOIN local_account a USING(subject) WHERE l.binding=?',
+                             (binding,)).fetchone()
+            if row is None:
+                self.event(db, 'sso_admission_refused', 'provider', detail=binding)
+                return {'recorded': True}
+            db.execute('INSERT INTO identity_sso_link_state(binding, issuer, client, refused_ms) VALUES(?,?,?,?) '
+                       'ON CONFLICT(binding) DO UPDATE SET refused_ms=excluded.refused_ms', (binding, issuer, client_id, now))
+            db.execute('DELETE FROM local_password_fallback WHERE subject=?', (row['subject'],))
+            jit = not row['verifier']
+            if jit:
+                db.execute('UPDATE local_account SET disabled=1 WHERE subject=?', (row['subject'],))
+            self.invalidate(db, row['subject'])
+            self.revoke_account_devices(db, row['subject'], 'provider')
+            self.event(db, 'sso_suspended', 'provider', row['subject'], binding + (' jit' if jit else ''))
+            return {'recorded': True, 'suspended': True}
 
     def sso_link(self, cookie, name, issuer, subject, action):
         name = login_name(name)
@@ -304,6 +368,9 @@ class LocalAccounts(DeviceBindingMethods, NamedReviewMethods):
             require(action != 'unlink' or old is not None, 'sso_link_missing', 404)
             if old is None:
                 self._insert_link(db, binding, target['subject'])
+            db.execute('INSERT OR IGNORE INTO identity_sso_link_state(binding, issuer) VALUES(?,?)', (binding, issuer))
+            if old is None:
+                pass
             elif bool(old['active']) == (action == 'link'):
                 return {'updated': True}
             else:
@@ -318,7 +385,18 @@ class LocalAccounts(DeviceBindingMethods, NamedReviewMethods):
                 'sso_binding_capacity', 409)
         db.execute('INSERT INTO identity_sso_link VALUES(?,?,1)', (binding, subject))
 
-    def sso_admit(self, issuer, subject, display_name, jit, fresh_until_ms, *, cookie=None, client_id=None, sid=None, proof_issued_at_ms=None, entitlements=None):
+    def sso_admit(self, issuer, subject, display_name, jit, fresh_until_ms, **kwargs):
+        try:
+            return self._sso_admit(issuer, subject, display_name, jit, fresh_until_ms, **kwargs)
+        except ProtectedError as exc:
+            if exc.code in ('stale_provider_proof', 'stale_sso_membership'):
+                # Spec 209: a proof outside the clock tolerance is refused and audited.
+                with self.authority.locked() as db, transaction(db):
+                    if self.enabled(db):
+                        self.event(db, 'sso_admission_refused', 'provider', detail=exc.code)
+            raise
+
+    def _sso_admit(self, issuer, subject, display_name, jit, fresh_until_ms, *, cookie=None, client_id=None, sid=None, proof_issued_at_ms=None, entitlements=None):
         evidence = sso.verified_memberships(issuer, client_id, entitlements) if entitlements is not None else {}
         binding = sso.link_digest(issuer, subject)
         proof = sso.provider_scope(issuer, subject, client_id, sid)
@@ -330,6 +408,7 @@ class LocalAccounts(DeviceBindingMethods, NamedReviewMethods):
             self._sso_tables(db)
             if proof:
                 sso.validate_proof_time(proof_issued_at_ms, now)
+                sso.validate_proof_bound(fresh_until_ms, proof_issued_at_ms)
                 blocked = db.execute('SELECT 1 FROM identity_sso_logout WHERE scope IN (?,?) AND '
                                      '(subject_scope IS NULL OR subject_scope=?) AND cutoff_ms>=? AND expires_ms>? LIMIT 1',
                                      (proof['subject'], proof['sid'], proof['subject'], proof_issued_at_ms, now)).fetchone()
@@ -377,6 +456,10 @@ class LocalAccounts(DeviceBindingMethods, NamedReviewMethods):
                     db.execute('INSERT INTO identity_sso_provider VALUES(?,?,?,?,?,?)',
                                (result['session_hash'], issuer, client_id, proof['subject'], proof['sid'], proof_issued_at_ms))
                     result.update(sso.registration_fields(proof))
+                # Spec 209 FR-006: the provider's latest admission bounds password fallback and phones.
+                db.execute('INSERT INTO identity_sso_link_state VALUES(?,?,?,?,NULL) ON CONFLICT(binding) DO UPDATE SET '
+                           'issuer=excluded.issuer, client=excluded.client, last_admitted_ms=excluded.last_admitted_ms',
+                           (binding, issuer, client_id, now))
                 self.event(db, 'sso_refresh' if cookie is not None else 'sso_login', target, detail=binding)
         require(target is not None, 'sso_refused', 403)
         return result
@@ -405,6 +488,9 @@ class LocalAccounts(DeviceBindingMethods, NamedReviewMethods):
             row = db.execute('SELECT evidence FROM resource_entitlement WHERE session_hash=?',(hashed,)).fetchone()
             if row:
                 evidence = decode(row[0])
+        linked = self.link_state(db, session['principal']['subject'])[3]
+        if linked:
+            evidence = dict(evidence, **{sso.LINKED_ISSUERS: linked})   # spec 209 FR-007
         return session, policy_management.read_local(db), registration, evidence
 
     def resource_decision_db(self, db, hashed, action, resources):
@@ -539,6 +625,16 @@ class LocalAccounts(DeviceBindingMethods, NamedReviewMethods):
             self._directory(db)
         elif action in ('disable', 'enable'):
             db.execute('UPDATE local_account SET disabled=? WHERE subject=?', (int(action == 'disable'), row['subject']))
+        elif action in FALLBACK_CHANGES:
+            # Spec 209 FR-006 (D-9): opt-in, audited, and never for an account provisioned by a provider.
+            require(row['verifier'], 'external_only_account', 403)
+            self._sso_tables(db)
+            if action == 'allow-password-fallback':
+                db.execute('INSERT OR REPLACE INTO local_password_fallback VALUES(?,?,?)',
+                           (row['subject'], principal['subject'], self.authority.now()))
+                self.event(db, action, principal['subject'], row['name'])
+                return {'updated': True}
+            db.execute('DELETE FROM local_password_fallback WHERE subject=?', (row['subject'],))
         elif action in ('reset-password', 'change-password'):
             require(credential is not None, 'invalid_credential', 400)
             salt, hashed = credential

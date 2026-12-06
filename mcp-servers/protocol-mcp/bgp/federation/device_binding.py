@@ -124,6 +124,11 @@ class DeviceBindingMethods:
                 'AND b.revoked_ms IS NULL AND b.key_fingerprint=? AND b.enrollment_generation=? AND a.disabled=0',
                 (member_id, fingerprint, generation)).fetchone()
             require(row, 'device_unbound', 403)
+            # Spec 209 D-9 3a: a phone on a provider-linked account needs an admission within 8 h.
+            linked, last, refused_at, _ = self.link_state(db, row['subject'])
+            if linked:
+                from .sso_identity import admitted_recently
+                require(admitted_recently(last, refused_at, self.authority.now()), 'device_reauth_required', 403)
             return self.principal(row)
 
     def device_list(self, cookie):

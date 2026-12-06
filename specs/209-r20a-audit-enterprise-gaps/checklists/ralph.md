@@ -109,3 +109,32 @@ Pre-existing failures outside these suites (identical on the base commit, not ca
   6. The bootstrap audit row changed the audit-forwarding test's event count.
 - **Verified:** federation 3429 passed / 14 skipped, HUD 630 (`protected-operations` 18), ruff clean on new files.
 - **Result:** pass. Group closed in 1 iteration.
+
+## TG2-US2a: linked-account lifecycle (T020–T022)
+
+### Iteration 1 (2026-12-06)
+
+- **Tried:**
+  - Standalone link state and fallback tables, plus HA account fields.
+  - `sso_password_disabled`, the 8 h fallback window, suspension on `sso_denied`, and `device_reauth_required` for linked phones.
+  - Linked-issuer evidence in `session_permissions`, and the BDR-20 bound.
+  - HUD `sso_policy_denied` carrying the verified subject, forwarded to `owner.sso_denied`.
+- **Found:**
+  1. The first BDR-20 check ran before the proof-time check and ignored clock skew. The HUD's freshness was not bound to `iat`. The check moved after `validate_proof_time` with skew, and the HUD clamps.
+  2. `safe()` in `sso-providers.js` swallowed the policy refusal. It now passes it through with the subject.
+  3. The 8 h boundary was inclusive (off by one). The comparison is now strict.
+  4. HA refuses a stale re-admission with either `stale_provider_proof` or `stale_sso_membership`, depending on which bound is crossed first. The test accepts both.
+  5. `test_team_knowledge_208` relied on password sign-in for a linked account. It now grants the explicit fallback and asserts the refusal without it.
+- **Verified:** lifecycle tests 19 + HA 3; federation 3449 passed / 14 skipped (after the 208 update: 40/40 in the affected files); HUD 633 tests, 0 failures.
+- **Result:** pass after in-iteration corrections. Group closed in 1 iteration.
+
+## TG2-US2b: VS Code session lifecycle (T023)
+
+### Iteration 1 (2026-12-06)
+
+- **Tried:** CLI-01 transient-error retention, CLI-08 pending revocation, CLI-09 secret removal, CLI-10 identity indicator.
+- **Found:**
+  1. `tsc` reported a narrowing error and a pre-existing index-access error (T017's `refused` map). Both fixed.
+  2. A `saveCloud` profile without a runtime is open-lab, so the Connection test uses a named profile.
+- **Verified:** `tsc --noEmit` clean; VS Code 248 tests, 0 failures (4 new).
+- **Result:** pass. Group closed in 1 iteration.

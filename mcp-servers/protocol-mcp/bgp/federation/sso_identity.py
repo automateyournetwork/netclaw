@@ -29,6 +29,32 @@ def validate_admission(display, jit, fresh_until_ms, now):
             'stale_sso_membership', 401)
 
 
+def validate_proof_bound(fresh_until_ms, proof_issued_at_ms):
+    """BDR-20: freshness never outlives the provider proof it came from (after `validate_proof_time`)."""
+    require(fresh_until_ms <= proof_issued_at_ms + FRESH_MS + CLOCK_SKEW_MS, 'stale_sso_membership', 401)
+
+
+# Spec 209 FR-006/FR-007 (D-9): the lifecycle of an account linked to a provider.
+FALLBACK_MS = HARD_MS
+LINKED_ISSUERS = 'linked_issuers'   # reserved evidence entry: providers whose membership is unknown
+
+
+def admitted_recently(last_admitted_ms, refused_ms, now):
+    """A linked account's provider admitted it within 8 h and has not refused it since."""
+    return (type(last_admitted_ms) is int and now - FALLBACK_MS < last_admitted_ms <= now
+            and (refused_ms is None or refused_ms < last_admitted_ms))
+
+
+def fallback_expiry(last_admitted_ms, normal_expiry):
+    return min(normal_expiry, last_admitted_ms + FALLBACK_MS)
+
+
+def denied_detail(issuer, client_id, subject):
+    require(bounded_text(issuer, 2048) and bounded_text(client_id, 255) and bounded_text(subject, 255),
+            'invalid_provider_session')
+    return link_digest(issuer, subject)
+
+
 def validate_link(actor, target, action, protected):
     require(actor['roles'] == ['owner'], 'administrator_required', 403)
     require(action in ('link', 'unlink'), 'invalid_sso_link')

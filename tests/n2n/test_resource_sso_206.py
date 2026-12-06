@@ -59,7 +59,9 @@ def test_linked_and_jit_membership_refresh_and_registration_isolation(authority)
     assert allowed(signin(memberships, subject='new-jit'))
     assert not allowed(signin(memberships, client='another-registration'))
     assert not allowed(signin(memberships[:1]))
-    assert not allowed(ingress.local.authenticate('engineer', PASSWORD))
+    # Spec 209 D-9: a linked account does not sign in with its password at all.
+    with pytest.raises(ProtectedError, match='sso_password_disabled'):
+        ingress.local.authenticate('engineer', PASSWORD)
     refreshed = signin([dict(memberships[0], present=False), memberships[1]], previous=linked['cookie'])
     assert not allowed(refreshed)
     with pytest.raises(ProtectedError):

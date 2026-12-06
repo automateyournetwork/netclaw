@@ -17,6 +17,13 @@ class UpstreamUnavailable extends Error {
   constructor() { super('sso_upstream_unavailable'); }
 }
 const deny = () => { throw Error('sso_provider_denied'); };
+// Spec 209 FR-007: an explicit "this person is not allowed" decision, made only after the
+// token or profile has been verified. The exchange attaches the verified subject.
+const policyDeny = () => { throw Error('sso_policy_denied'); };
+async function withSubject(subject, work) {
+  try { return await work(); }
+  catch (error) { throw error.message === 'sso_policy_denied' ? Object.assign(Error('sso_policy_denied'), {subject}) : error; }
+}
 // Entra stamps ID-token iat and nbf five minutes before issuance. Undo that fixed offset so token age
 // and the proof time handed to the Border measure from the real issuance, never from the future.
 const ENTRA_IAT_BACKDATE_MS = 5 * 60_000;
@@ -149,25 +156,28 @@ async function githubIdentity(issuer, allow, bearer) {
   const api = issuer === 'https://github.com' ? 'https://api.github.com' : issuer + '/api/v3';
   const profile = await bearer(api + '/user');
   const subject = githubId(profile.id);
-  if (!subject || allow.subjects && !allow.subjects.includes(subject)) deny();
+  if (!subject) deny();
   async function membership(path, wanted, id) {
     for (let page = 1; page <= 20; page++) {
       const rows = await bearer(api + path + 'per_page=100&page=' + page);
       if (!Array.isArray(rows) || rows.length > 100) deny();
       if (rows.some(row => wanted.includes(id(row)))) return;
-      if (rows.length < 100) break;
+      if (rows.length < 100) return policyDeny();
     }
     deny();
   }
-  if (allow.organizations) await membership('/user/memberships/orgs?state=active&', allow.organizations,
-    row => row?.state === 'active' && githubId(row.organization?.id));
-  if (allow.teams) await membership('/user/teams?', allow.teams, row => githubId(row?.id));
+  await withSubject(subject, async () => {
+    if (allow.subjects && !allow.subjects.includes(subject)) policyDeny();
+    if (allow.organizations) await membership('/user/memberships/orgs?state=active&', allow.organizations,
+      row => row?.state === 'active' && githubId(row.organization?.id));
+    if (allow.teams) await membership('/user/teams?', allow.teams, row => githubId(row?.id));
+  });
   return { sub: subject, name: profile.name || profile.login };
 }
 
 async function admitGroups(kind, allow, claims, groupPath, bearer) {
-  if (allow.domains && !allow.domains.includes(claims.hd)) deny();
-  if (allow.roles && !anyMatch(allow.roles, claims.roles)) deny();
+  if (allow.domains && !allow.domains.includes(claims.hd)) policyDeny();
+  if (allow.roles && !anyMatch(allow.roles, claims.roles)) policyDeny();
   if (!allow.groups) return;
   if (kind === 'google') {
     // The signed Workspace email is only the member key for Google's directory lookup.
@@ -178,7 +188,7 @@ async function admitGroups(kind, allow, claims, groupPath, bearer) {
       url.searchParams.set('query', "member_key_id == '" + claims.email + "'");
       if ((await bearer(url.href)).hasMembership === true) return;
     }
-    deny();
+    policyDeny();
   }
   if (kind === 'entra' && (claims.hasgroups === true || Object.hasOwn(claims._claim_names ?? {}, 'groups'))) {
     for (let i = 0; i < allow.groups.length; i += 20) {
@@ -188,10 +198,10 @@ async function admitGroups(kind, allow, claims, groupPath, bearer) {
       });
       if (anyMatch(groupIds, reply.value)) return;
     }
-    deny();
+    policyDeny();
   }
   const groups = groupPath.reduce((node, key) => object(node) && Object.hasOwn(node, key) ? node[key] : null, claims);
-  if (!anyMatch(allow.groups, groups)) deny();
+  if (!anyMatch(allow.groups, groups)) policyDeny();
 }
 
 // Resolve exactly the configured authorization attributes. A partial lookup cannot
@@ -462,14 +472,17 @@ export function createSsoProvider(config, { redirectUri, request = readJson }) {
       if (kind === 'entra') issuedAtMs = Math.min(issuedAtMs + ENTRA_IAT_BACKDATE_MS, Date.now());
       checkAudience(claims, clientId);
       if (!equal(claims.nonce, nonce) || claims.events !== undefined || claims.sid !== undefined && !textValue(claims.sid, 255)) deny();
-      if (!textValue(claims.sub, 255) || allow.subjects && !allow.subjects.includes(claims.sub)
-          || kind === 'entra' && claims.tid !== tenant) deny();
+      if (!textValue(claims.sub, 255) || kind === 'entra' && claims.tid !== tenant) deny();
       if (claims.at_hash !== undefined && (!textValue(tokens.access_token, 32768)
           || !equal(claims.at_hash, digest(tokens.access_token).subarray(0,16).toString('base64url')))) deny();
-      await admitGroups(kind, allow, claims, groupPath, bearer);
+      await withSubject(claims.sub, async () => {
+        if (allow.subjects && !allow.subjects.includes(claims.sub)) policyDeny();
+        await admitGroups(kind, allow, claims, groupPath, bearer);
+      });
       validUntilMs = Math.min(validUntilMs, claims.exp * 1000);
     }
     const entitlements = mapped ? await resourceMembership(kind, mapped, claims, groupPath, bearer, issuer) : null;
+    validUntilMs = Math.min(validUntilMs, issuedAtMs + TTL); // spec 209 BDR-20: freshness is bounded by the proof's issue time
     if (validUntilMs <= Date.now()) deny();
     return { issuer, client_id: clientId, issuedAtMs, ...(entitlements ? {entitlements} : {}), ...(claims.sid === undefined ? {} : {sid:claims.sid}), subject: claims.sub, displayName: textValue(claims.name, 96) ? claims.name : label, validUntilMs };
   }
@@ -478,6 +491,9 @@ export function createSsoProvider(config, { redirectUri, request = readJson }) {
     try { return await action(input); }
     catch (error) {
       if (error instanceof UpstreamUnavailable) throw error;
+      // Spec 209 FR-007: a verified person's refusal keeps only its subject; nothing else crosses.
+      if (error.message === 'sso_policy_denied' && typeof error.subject === 'string' && error.subject.length <= 255)
+        throw Object.assign(Error('sso_policy_denied'), {subject: error.subject});
       deny();
     }
   }

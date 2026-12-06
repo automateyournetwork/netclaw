@@ -35,8 +35,9 @@ def account_request(owner, method, params):
             require(isinstance(params['cookie'], str), 'invalid_session', 401)
         return owner.local.sso_admit(**params)
     if method == 'owner.sso_denied':
-        exact(params, 'issuer client_id')
-        return owner.local.sso_denied(params['issuer'], params['client_id'])
+        # Spec 209 FR-007: `subject` is present only after the HUD verified the provider's token.
+        exact(params, 'issuer client_id' + (' subject' if 'subject' in params else ''))
+        return owner.local.sso_denied(params['issuer'], params['client_id'], params.get('subject'))
     if method == 'owner.sso_logout_event':
         optional = ''.join(' ' + k for k in ('subject', 'sid') if k in params)
         exact(params, 'issuer client_id jti issued_at_ms' + optional)
@@ -81,7 +82,8 @@ def account_request(owner, method, params):
     action = change['action']
     fields = {'add': 'name display password admin', 'update': 'name display admin', 'disable': 'name',
               'enable': 'name', 'revoke': 'name', 'reset-password': 'name password',
-              'change-password': 'current_password password'}
+              'change-password': 'current_password password',
+              'allow-password-fallback': 'name', 'revoke-password-fallback': 'name'}
     require(action in fields, 'invalid_account_change')
     extra = ' current_password' if action == 'update' and 'current_password' in change else ''
     exact(change, 'action ' + fields[action] + extra)

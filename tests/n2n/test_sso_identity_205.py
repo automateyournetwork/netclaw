@@ -209,8 +209,9 @@ def test_provider_logout_scope_replay_and_pending_exchange(authority):
     nodes, clock = authority
     first, second = nodes[:2]
     admin = first.local.authenticate('owner', PASSWORD)
+    # Spec 209 D-9: a linked account's password session is an opted-in fallback after an admission.
+    first.local.administer(admin['cookie'], 'allow-password-fallback', name='owner')
     link(first, admin, 'owner')
-    local_session = first.local.authenticate('owner', PASSWORD)
     registration = 'border-client'
     t = clock[0]
 
@@ -223,6 +224,7 @@ def test_provider_logout_scope_replay_and_pending_exchange(authority):
         return account_request(second, 'owner.sso_login', data)
 
     owner_sso = sign_in()
+    local_session = first.local.authenticate('owner', PASSWORD)
     assert owner_sso['reference_subject'] == admin['principal']['subject']
     assert first.session(owner_sso['cookie'])['reference_subject'] == admin['principal']['subject']
     assert first.session(owner_sso['cookie'])['sso_issuer'] == ISSUER
@@ -282,8 +284,11 @@ def test_refused_provider_callback_is_audited_without_a_subject(authority):
     assert len(refused) == 1
     assert refused[0]['actor'] == 'provider' and refused[0]['target'] == ''
     assert json.loads(refused[0]['detail']) == [ISSUER, 'border-client']
-    for bad in (dict(issuer=ISSUER), dict(issuer=ISSUER, client_id='c', subject=EXTERNAL),
+    for bad in (dict(issuer=ISSUER), dict(issuer=ISSUER, client_id='c', subject=''),
                 dict(issuer='', client_id='c'), dict(issuer=ISSUER, client_id='x' * 256)):
         with pytest.raises(ProtectedError):
             account_request(second, 'owner.sso_denied', bad)
     assert len([e for e in first.local.events(admin['cookie']) if e['event'] == 'sso_admission_refused']) == 1
+    # Spec 209 FR-007: a verified subject with no linked account is recorded, nothing suspended.
+    assert account_request(second, 'owner.sso_denied', dict(issuer=ISSUER, client_id='c', subject=EXTERNAL)) == {'recorded': True}
+    assert len([e for e in first.local.events(admin['cookie']) if e['event'] == 'sso_admission_refused']) == 2

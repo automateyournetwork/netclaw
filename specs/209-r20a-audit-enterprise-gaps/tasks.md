@@ -134,7 +134,7 @@
 
 ## Phase 4: US2 — identity changes end access within a stated bound (P1), TG2
 
-- [ ] T020 [US2] Linked-account lifecycle (includes the bound-phone rule: device-key authority for an SSO-linked account requires `last_admitted_ms ≥ now−8 h`, otherwise `device_reauth_required`):
+- [x] T020 [US2] Linked-account lifecycle (includes the bound-phone rule: device-key authority for an SSO-linked account requires `last_admitted_ms ≥ now−8 h`, otherwise `device_reauth_required`):
   - `identity_sso_link_state`, `local_password_fallback` and HA link and account fields;
   - `authenticate` refuses `sso_password_disabled`;
   - fallback window;
@@ -144,8 +144,10 @@
   - BDR-20 `fresh_until_ms` check in `sso_identity.py`.
   
   Closes A-06, FR-006, FR-007, OPT-09, BDR-20.
-- [ ] T021 [US2] In `H/sso-providers.js` and `sso-routes.js`, split `deny()` into an invalid-token case and `policy_denied`, which carries the verified subject, and call `owner.sso_denied` — FR-007.
-- [ ] T022 [US2] `tests/n2n/test_sso_password_lifecycle_209.py` and `tests/n2n/test_ha_sso_password_lifecycle_209.py` cover:
+
+  *As built:* the fallback is granted and revoked with the account changes `allow-password-fallback` and `revoke-password-fallback`. External (JIT) accounts never get it. A fallback session expires at `min(normal, last_admitted + 8 h)`. Linked issuers reach the policy as the reserved evidence entry `linked_issuers`: their denies apply and their allows do not. HA keeps the same state on the account record as aggregated `sso_state` and `sso_links`. HA accounts linked before 209 are indexed at their next link change or admission. Admin `enable` does not clear `refused_ms`; the next admission supersedes it. BDR-20 runs after `validate_proof_time`, with the clock-skew allowance. Stale proofs are audited as `sso_admission_refused` with the refusal code as detail.
+- [x] T021 [US2] In `H/sso-providers.js` and `sso-routes.js`, split `deny()` into an invalid-token case and `policy_denied`, which carries the verified subject, and call `owner.sso_denied` — FR-007.
+- [x] T022 [US2] `tests/n2n/test_sso_password_lifecycle_209.py` and `tests/n2n/test_ha_sso_password_lifecycle_209.py` cover:
   - linked password refused;
   - fallback window of 8 h;
   - bound-phone authority refused with `device_reauth_required` 8 h after the last admission;
@@ -156,7 +158,11 @@
   - removing the last owner-role account is refused.
 
   Also add to HUD `sso-providers.test.js` and `sso-routes.test.js`. Closes A-06, H1.
-- [ ] T023 [P] [US2] [US7] VS Code: pending revocation on sign-out (CLI-08), keeping the session on transient errors (CLI-01), clearing secrets on Remove connection (CLI-09), and a persistent current-user and role indicator (CLI-10). Changes go in `extensions/netclaw-vscode/src/client/owner.ts`, `extensions/netclaw-vscode/src/views/owner.ts` and `extensions/netclaw-vscode/src/setup/connections.ts`, with tests in `test/owner.test.mjs` — FR-009, FR-033.
+
+  *As built (T021/T022):* explicit policy refusals throw `sso_policy_denied` with the verified subject. These cover allowlists, domains, roles, groups and GitHub membership. A token that fails validation stays an anonymous refusal. The HUD clamps `validUntilMs` to the proof's `iat` + TTL. `test_team_knowledge_208` now grants the fallback explicitly before its password sign-in.
+- [x] T023 [P] [US2] [US7] VS Code: pending revocation on sign-out (CLI-08), keeping the session on transient errors (CLI-01), clearing secrets on Remove connection (CLI-09), and a persistent current-user and role indicator (CLI-10). Changes go in `extensions/netclaw-vscode/src/client/owner.ts`, `extensions/netclaw-vscode/src/views/owner.ts` and `extensions/netclaw-vscode/src/setup/connections.ts`, with tests in `test/owner.test.mjs` — FR-009, FR-033.
+
+  *As built:* the derived keys moved to `sessionKeys()` in `src/connection/connect.ts`, not `setup/connections.ts`. Sign-out returns `{revoked:false, pending}` when the Border does not confirm. The pending record (cookie and expiry only; the CSRF token is never persisted) is kept as `pending-revoke.<hash>`. It is retried on connect through a dedicated client and dropped at expiry. A 401 counts as revoked. Remove connection signs out and deletes the `owner-session.`, `pending-revoke.` and `session.` keys. The tree and status bar show "Name · Administrator/Operator · via provider" with the expiry, and only the sign-in or sign-out action that applies.
 - [ ] T024 [P] [US2] [US7] Mobile:
   - logout with pending revocation in `owner_client.dart`;
   - "Remove this device" calls `device_revoke` (CLI-04);
