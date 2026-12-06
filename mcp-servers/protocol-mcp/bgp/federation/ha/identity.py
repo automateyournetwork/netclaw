@@ -50,6 +50,49 @@ def _page(seq):
     return 'identity/audit/pages/' + str(((seq - 1) // PAGE_SIZE) % PAGES)
 
 
+# Spec 209 T032 / A-10, FR-019: the audit ring raises alarms instead of freezing sessions.
+REQUIRED_SINK = 'group-gait'
+REQUIRED_KEY = _hash(REQUIRED_SINK)
+
+
+def _ring():
+    return PAGE_SIZE * PAGES
+
+
+def _lag_limit():
+    return _ring() * 3 // 4        # an optional sink further behind than this is evicted
+
+STALE_MS = 24 * 60 * 60_000        # ... as is one that has not moved for a day while behind
+OVERFLOW = 'identity/audit/overflow/'
+OVERFLOW_PAGES = 8
+OVERFLOW_BASE = 2 ** 40            # overflow events have their own sequence space above this
+REFUSAL_WINDOW_MS = 60_000
+SECURITY_REDUCING = frozenset({'logout', 'disable', 'revoke', 'sso_provider_logout', 'sso_account_suspended',
+                               'sso_unlink', 'device_revoked', 'revoke-password-fallback'})
+
+
+def _overflow_page(n):
+    return OVERFLOW + str(((n - 1) // PAGE_SIZE) % OVERFLOW_PAGES)
+
+
+def _wrap_due(head):
+    """The next event starts a ring page that already holds events."""
+    return head['last'] >= _ring() and head['last'] % PAGE_SIZE == 0
+
+
+def audit_alarms(head, now):
+    alarms = []
+    cursor = head['sinks'].get(REQUIRED_KEY, head['first'] - 1)
+    if head['last'] - cursor >= _ring() // 2:
+        alarms.append('identity_audit_fill')
+    if head.get('lagged'):
+        alarms.append('audit_sink_lagged')
+    overflow = head.get('overflow') or {}
+    if overflow.get('last', 0) > overflow.get('acked', 0):
+        alarms.append('identity_audit_overflow')
+    return alarms
+
+
 def _head(rows):
     return rows.get(HEAD) or {'last': 0, 'first': 1, 'sinks': {}}
 
@@ -94,10 +137,37 @@ def _index_account(rows, writes, name, account):
 
 
 def _audit_available(head):
-    if head['last'] < PAGE_SIZE * PAGES or head['last'] % PAGE_SIZE:
+    """Only the required GAIT sink holds the ring (spec 209 T032); optional sinks are evicted."""
+    if head['last'] < _ring() or head['last'] % PAGE_SIZE:
         return True
-    cursors = head['sinks'].values()
-    return bool(cursors) and min(cursors) >= head['first'] + PAGE_SIZE - 1
+    cursor = head['sinks'].get(REQUIRED_KEY)
+    return cursor is not None and cursor >= head['first'] + PAGE_SIZE - 1
+
+
+def _initial_cursor(head, sink):
+    """Where a newly registered sink starts: the required sink takes the whole backlog,
+    an optional one starts within the lag limit so it is not evicted at once."""
+    start = head['first'] - 1
+    if sink != REQUIRED_KEY and head['last'] - start > max(0, _lag_limit() - PAGE_SIZE):
+        start = head['last'] - max(0, _lag_limit() - PAGE_SIZE)
+    return start
+
+
+def _evict_lagging(head, overwriting, now):
+    """Evict optional sinks that would lose events, lag too far, or are stale; record the gap."""
+    moved = head.setdefault('moved', {})
+    for key, cursor in list(head['sinks'].items()):
+        if key == REQUIRED_KEY:
+            continue
+        behind = head['last'] - cursor
+        stale = behind > 0 and now - moved.get(key, now) >= STALE_MS
+        if cursor < overwriting or behind > _lag_limit() or stale:
+            del head['sinks'][key]
+            moved.pop(key, None)
+            lagged = head.setdefault('lagged', {})
+            lagged[key] = {'gap_from': cursor + 1, 'gap_to': max(overwriting, cursor + 1), 'at_ms': now}
+            while len(lagged) > 16:
+                lagged.pop(next(iter(lagged)))
 
 
 class GroupIdentity(GroupDeviceBindingMethods, NamedReviewMethods):
@@ -154,7 +224,10 @@ class GroupIdentity(GroupDeviceBindingMethods, NamedReviewMethods):
             values = {key: value for key, (value, _) in rows.items()}
             needed = base | set(joins(values) if joins else ())
             if audit:
-                needed.add(_page(_head(values)['last'] + 1))
+                head = _head(values)
+                needed.add(_page(head['last'] + 1))
+                if _wrap_due(head):
+                    needed.add(_overflow_page((head.get('overflow') or {}).get('last', 0) + 1))
             if needed != selected:
                 selected = needed
                 continue
@@ -185,19 +258,40 @@ class GroupIdentity(GroupDeviceBindingMethods, NamedReviewMethods):
 
     def _append(self, rows, writes, event):
         head = _head(rows)
+        now = self.now()
         seq = head['last'] + 1
         key = _page(seq)
         entries = rows[key] or []
+        action, actor, target, detail = event
+        overwriting = 0
         if (seq - 1) % PAGE_SIZE == 0:
             if entries:
-                # Unacknowledged audit is never overwritten, even under load.
-                check(_audit_available(head), 'identity_audit_capacity', 503)
-                head['first'] = entries[-1]['seq'] + 1
+                if not _audit_available(head):
+                    # The required sink is stalled. Unacknowledged audit is never overwritten:
+                    # security-reducing events go to the reserved overflow pages instead, and
+                    # anything else is refused at this hard limit.
+                    check(action in SECURITY_REDUCING, 'identity_audit_capacity', 503)
+                    return self._append_overflow(rows, writes, head, event, now)
+                overwriting = entries[-1]['seq']
+                head['first'] = overwriting + 1
             entries = []
-        action, actor, target, detail = event
-        entries.append({'seq': seq, 'at_ms': self.now(), 'event': action, 'actor': actor,
+        _evict_lagging(head, overwriting, now)
+        entries.append({'seq': seq, 'at_ms': now, 'event': action, 'actor': actor,
                         'target': target, 'detail': detail, 'delivered': False})
         head['last'] = seq
+        writes.update({HEAD: head, key: entries})
+
+    def _append_overflow(self, rows, writes, head, event, now):
+        overflow = dict(head.get('overflow') or {'last': 0, 'acked': 0})
+        n = overflow['last'] + 1
+        check(n - overflow['acked'] <= OVERFLOW_PAGES * PAGE_SIZE, 'identity_audit_capacity', 503)
+        key = _overflow_page(n)
+        entries = [] if (n - 1) % PAGE_SIZE == 0 else list(rows.get(key) or [])
+        action, actor, target, detail = event
+        entries.append({'seq': OVERFLOW_BASE + n, 'at_ms': now, 'event': action, 'actor': actor,
+                        'target': target, 'detail': detail, 'delivered': False, 'overflow': True})
+        overflow['last'] = n
+        head['overflow'] = overflow
         writes.update({HEAD: head, key: entries})
 
     def bootstrap(self, name, display, password, legacy_ticket=None):
@@ -267,6 +361,15 @@ class GroupIdentity(GroupDeviceBindingMethods, NamedReviewMethods):
                     account['failures'] = min(5, account['failures'] + 1)
                     account['retry_ms'] = now + 60_000 if account['failures'] >= 5 else 0
                     writes[key] = account
+                # Spec 209 T032: at most one login_refused event per subject per minute.
+                head = rows.get(HEAD)
+                if head is not None:
+                    refused = head.setdefault('refused', {})
+                    if now - refused.get(subject, -REFUSAL_WINDOW_MS) < REFUSAL_WINDOW_MS:
+                        return writes, HAError('login_refused', 401), None
+                    refused[subject] = now
+                    for old in sorted(refused, key=refused.get)[:max(0, len(refused) - 64)]:
+                        del refused[old]
                 return writes, HAError('login_refused', 401), ('login_refused', subject, '', '')
             entries = {h: rec for h, rec in (rows[bucket] or {}).items()
                        if now < rec['expires'] and now - rec['seen'] < IDLE_MS}
@@ -493,8 +596,9 @@ class GroupIdentity(GroupDeviceBindingMethods, NamedReviewMethods):
         policy = self._policy(rows)
         # Deny ordinary authority when a corresponding revocation could not be audited.
         # Trusted delivery cursors still advance to release the backlog.
-        if not auditing_only:
-            check(_audit_available(_head(rows)), 'identity_audit_capacity', 503)
+        # Spec 209 T032: session checks never consult audit capacity. A revocation that the
+        # ring cannot take goes to the overflow pages, so authority is never left unrevoked.
+        del auditing_only
         record = (rows[bucket] or {}).get(hashed)
         now = self.now()
         same_scope = record and (record.get('group') == self.manifest.audience if 'sso_binding' in record
@@ -891,7 +995,7 @@ class GroupIdentity(GroupDeviceBindingMethods, NamedReviewMethods):
             bucket = _bucket('sessions', hashed)
             keys.append(bucket)
         def start(head):
-            cursor = head['sinks'].get(sink, head['first'] - 1) if sink else after
+            cursor = (head['sinks'][sink] if sink in head['sinks'] else _initial_cursor(head, sink)) if sink else after
             return max(cursor + 1, head['first'])
         def joins(rows):
             head = _head(rows)
@@ -915,7 +1019,12 @@ class GroupIdentity(GroupDeviceBindingMethods, NamedReviewMethods):
             writes = {}
             if sink is not None and sink not in head['sinks']:
                 check(len(head['sinks']) < 16, 'audit_sink_capacity', 503)
-                head['sinks'][sink] = head['first'] - 1
+                start_at = _initial_cursor(head, sink)
+                if start_at > head['first'] - 1:
+                    # An optional sink starts within the lag limit; the skipped backlog is a recorded gap.
+                    head.setdefault('lagged', {})[sink] = {'gap_from': head['first'], 'gap_to': start_at, 'at_ms': self.now()}
+                head['sinks'][sink] = start_at
+                head.setdefault('moved', {})[sink] = self.now()
                 writes[HEAD] = head
             return writes, result, None
         return self._run(keys, read, joins=joins)
@@ -938,6 +1047,66 @@ class GroupIdentity(GroupDeviceBindingMethods, NamedReviewMethods):
     def pending_events(self, sink, limit=32):
         return self._events(None, 0, limit, self._sink(sink))
 
+    def audit_status(self):
+        """Ring fill, alarms, lagged sinks and pending overflow (owner.retention_status)."""
+        def read(rows):
+            self._policy(rows)
+            head = _head(rows)
+            cursor = head['sinks'].get(REQUIRED_KEY, head['first'] - 1)
+            overflow = head.get('overflow') or {}
+            return {}, {'fill': round((head['last'] - cursor) / _ring(), 4), 'alarms': audit_alarms(head, self.now()),
+                        'lagged': sorted(head.get('lagged', {}).values(), key=lambda r: r['at_ms']),
+                        'overflow_pending': overflow.get('last', 0) - overflow.get('acked', 0)}, None
+        return self._run([HEAD], read)
+
+    def retain_sinks(self, names):
+        """Deregister optional sink cursors that are no longer configured. The required sink stays."""
+        keep = {REQUIRED_KEY} | {self._sink(name) for name in names}
+        def prune(rows):
+            self._policy(rows)
+            head = _head(rows)
+            stale = [k for k in head['sinks'] if k not in keep]
+            if not stale:
+                return {}, 0, None
+            for k in stale:
+                del head['sinks'][k]
+                head.get('moved', {}).pop(k, None)
+            return {HEAD: head}, len(stale), None
+        return self._run([HEAD], prune)
+
+    def pending_overflow(self, limit=32):
+        def read(rows):
+            self._policy(rows)
+            overflow = _head(rows).get('overflow') or {}
+            first, last = overflow.get('acked', 0) + 1, overflow.get('last', 0)
+            return {}, (first, min(last, first + limit - 1)), None
+        first, last = self._run([HEAD], read)
+        if last < first:
+            return []
+        pages = sorted({_overflow_page(n) for n in range(first, last + 1)})
+        def collect(rows):
+            out = []
+            for n in range(first, last + 1):
+                event = next(e for e in rows[_overflow_page(n)] or [] if e['seq'] == OVERFLOW_BASE + n)
+                out.append(dict(event))
+            return {}, out, None
+        return self._run(pages, collect)
+
+    def ack_overflow(self, seq):
+        check(type(seq) is int and seq > OVERFLOW_BASE, 'invalid_audit_cursor')
+        def ack(rows):
+            self._policy(rows)
+            head = _head(rows)
+            overflow = dict(head.get('overflow') or {'last': 0, 'acked': 0})
+            n = seq - OVERFLOW_BASE
+            check(n <= overflow['last'] and n <= overflow['acked'] + 1, 'audit_cursor_changed', 409)
+            if n <= overflow['acked']:
+                return {}, None, None
+            overflow['acked'] = n
+            head['overflow'] = overflow
+            return {HEAD: head}, None, None
+        self._run([HEAD], ack)
+
     def ack_event(self, sink, seq):
         sink_key = self._sink(sink)
         check(type(seq) is int and seq > 0, 'invalid_audit_cursor')
@@ -949,5 +1118,6 @@ class GroupIdentity(GroupDeviceBindingMethods, NamedReviewMethods):
             if seq <= cursor:
                 return {}, None, None
             head['sinks'][sink_key] = seq
+            head.setdefault('moved', {})[sink_key] = self.now()
             return {HEAD: head}, None, None
         self._run([HEAD], ack)

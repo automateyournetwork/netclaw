@@ -401,6 +401,8 @@ class ClusterBorderOperations:
                 sweeps, housekeeping = group_sweeps(self.node.authority)
                 self.retention = self.retention or group_sweep(self.state, self._retention_leader, sweeps)
                 self.retention.housekeeping.update(housekeeping)
+                if hasattr(self.owner, 'audit_status'):
+                    self.retention.extra = self.owner.audit_status
                 self.retention_task = asyncio.create_task(self.retention.run())
 
     def _retention_leader(self):

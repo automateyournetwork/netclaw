@@ -15,8 +15,22 @@ def event_record(group, row):
     return dict(row, **audience, event_id=event_id, installation_id=audience['cluster_id'])
 
 
+def drain_overflow(group, home, *, deliver=emit_protected):
+    """Spec 209 T032: security-reducing events written to the overflow pages while the ring
+    was full go to GAIT first, in their own sequence space."""
+    rows = group.pending_overflow(limit=32) if hasattr(group, 'pending_overflow') else []
+    for row in rows:
+        event = event_record(group, row)
+        record = {'operation_id': event['event_id'], 'principal': {'issuer': 'identity-audit', 'subject': row['actor']},
+                  'identity_event': event}
+        require(deliver('protected_identity', record=record, gait_dir=home / 'n2n/gait'), 'audit_unavailable', 503)
+        group.ack_overflow(row['seq'])
+    return len(rows)
+
+
 def drain_gait(group, home, *, deliver=emit_protected):
     cursor = 'group-gait'
+    drain_overflow(group, home, deliver=deliver)
     rows = group.pending_events(cursor, limit=32)
     for row in rows:
         event = event_record(group, row)
@@ -65,6 +79,12 @@ async def forward_pending(group, path):
     while True:
         try:
             count = await asyncio.to_thread(drain_gait, group, path.parent.parent)
+            configured = []
+            if path.exists():
+                configured = ['https-' + sha256(decode(private_file(path, 16384))['endpoint'])]
+            if hasattr(group, 'retain_sinks'):
+                # Spec 209 T032: a sink that is no longer configured stops holding a cursor.
+                await asyncio.to_thread(group.retain_sinks, configured)
             if path.exists():
                 count = max(count, await asyncio.to_thread(forward_batch, group, path))
         except (OSError, ValueError, TypeError, KeyError, RuntimeError, ProtectedError, HTTPException) as exc:

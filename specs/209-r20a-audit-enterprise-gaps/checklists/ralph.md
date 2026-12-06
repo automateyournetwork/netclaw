@@ -207,3 +207,17 @@ Pre-existing failures outside these suites (identical on the base commit, not ca
   4. The legacy single-read export test asserted the old design. It was rewritten to assert pinned pages and a refused truncated reply.
 - **Verified:** `test_ha_retention_209.py` 15 passed; full federation suite 3516 passed / 14 skipped; scripts and labs compile.
 - **Result:** pass. Group closed in 1 iteration.
+
+## TG3-US4d: HA audit ring (T032, T033)
+
+### Iteration 1 (2026-12-06)
+
+- **Tried:** a required-only ring hold, optional-sink eviction with gaps, sessions free of audit capacity, overflow pages for security-reducing events, refusal coalescing, sink deregistration, and status alarms.
+- **Found:**
+  1. A newly registered optional sink could start behind the lag limit and be evicted at once, over and over. It now starts within the limit and records the skipped backlog as a gap.
+  2. The page join and the registration computed different start points (the result would have mixed backlog and cursor). Both now use one helper, `_initial_cursor`.
+  3. Eviction ran only at a wrap or mid-page, never when an event started an empty page (caught by the stale-sink test). It now runs on every append.
+  4. Ring constants computed at import ignored the tests' smaller ring. They are now computed at call time.
+  5. The R16 freeze test encoded the defect. Replaced, and recorded as a deliberate behaviour change.
+- **Verified:** `test_ha_audit_ring_209.py` 9 passed; `test_ha_group_identity_202.py` 8 passed; full federation suite 3525 passed / 14 skipped.
+- **Result:** pass after in-iteration corrections. Group closed in 1 iteration.

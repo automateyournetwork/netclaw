@@ -189,20 +189,37 @@ def test_concurrent_custodian_consumption_grants_once_and_generation_restore_is_
             operation()
 
 
-def test_audit_backpressure_blocks_session_use_until_durable_delivery(monkeypatch):
+def test_audit_backpressure_never_blocks_sessions_and_revocations_overflow(monkeypatch):
+    # Spec 209 T032 / A-10 (replaces the R16 freeze): a stalled required sink refuses ordinary
+    # logins at the hard limit, but sessions keep working, revocations go to the reserved
+    # overflow pages, and a lagging optional sink is evicted with its gap recorded.
     from bgp.federation.ha import identity
     monkeypatch.setattr(identity, 'PAGES', 1)
     monkeypatch.setattr(identity, 'PAGE_SIZE', 4)
-    _, _, group, _, owner, _ = configured()
+    _, _, group, clock, owner, _ = configured()
+    group[0].pending_events('group-gait')
     group[0].pending_events('private-audit')
-    group[2].authenticate('reader', ENGINEER)
-    with pytest.raises(HAError, match='identity_audit_capacity'):
-        group[0].session(owner['cookie'])
-    before = group[1].pending_events('private-audit')
-    for event in before:
-        group[2].ack_event('private-audit', event['seq'])
+    refused = None
+    for _ in range(20):
+        clock[0] += 61_000
+        try:
+            group[2].authenticate('reader', ENGINEER)
+        except HAError as exc:
+            refused = exc.code
+            break
+    assert refused == 'identity_audit_capacity'
+    assert group[0].session(owner['cookie'])['principal']['roles'] == ['owner']
     group[0].administer(owner['cookie'], 'disable', name='reader')
-    assert [e['event'] for e in group[0].pending_events('private-audit')] == ['disable']
+    status = group[0].audit_status()
+    assert status['overflow_pending'] == 1
+    assert {'identity_audit_overflow', 'identity_audit_fill', 'audit_sink_lagged'} <= set(status['alarms'])
+    assert [e['event'] for e in group[1].pending_overflow()] == ['disable']
+    group[1].ack_overflow(group[1].pending_overflow()[0]['seq'])
+    for event in group[1].pending_events('group-gait'):
+        group[2].ack_event('group-gait', event['seq'])
+    assert group[0].audit_status()['overflow_pending'] == 0
+    clock[0] += 61_000
+    group[0].authenticate('owner', OWNER)   # ordinary logins resume once GAIT caught up
 
 
 def test_malformed_recovery_requests_record_secret_free_denials():

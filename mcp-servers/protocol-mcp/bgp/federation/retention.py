@@ -253,6 +253,8 @@ class Sweeper:
     # Policy-independent cleanup (ended sessions, used tickets): ``fn(now_ms, limit) -> removed``.
     # It runs even when the policy file is invalid, because it removes no retained data.
     housekeeping: dict = field(default_factory=dict)
+    # Extra status merged into the report (HA: the audit ring's fill, alarms and lagged sinks).
+    extra: object = None
 
     def now(self):
         return self.clock_ms() if self.clock_ms else int(time.time() * 1000)
@@ -306,9 +308,18 @@ class Sweeper:
         policy, alarms = evaluate(self.state_dir)
         stores = self.status.read()
         every = set(alarms) | set(self.alarms) | {row['alarm'] for row in stores.values() if row.get('alarm')}
+        report = {'policy': policy.as_dict() if policy else None, 'stores': stores,
+                  'watermark': self.watermark() if self.watermark else None}
+        if self.extra is not None:
+            try:
+                extra = self.extra()
+                report['audit'] = extra
+                every |= set(extra.get('alarms', ()))
+            except Exception as error:  # noqa: BLE001 - status must still report the rest
+                every.add(getattr(error, 'code', None) or 'audit_status_unavailable')
         every.discard(None)
-        return {'policy': policy.as_dict() if policy else None, 'stores': stores,
-                'watermark': self.watermark() if self.watermark else None, 'alarms': sorted(every)}
+        report['alarms'] = sorted(every)
+        return report
 
 
 def standalone_sweep(owner, sweeps=None, clock_ms=None):

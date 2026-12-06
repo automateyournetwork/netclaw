@@ -262,8 +262,26 @@
 - [x] T031 [US4] `tests/n2n/test_ha_retention_209.py`, including the edge case "quorum lost mid-revocation": no new protected execution, and the revocation applies before any new session is admitted on recovery — A-09.
 
   *As built:* 15 tests (touch, paging at 40,000 keys and more than 20 MiB, halving, compaction retry, capacity, schema 1 hash compatibility, quota, scripts, review compaction, the leader-only guard, the concurrent-write cancel, link pruning, sweeper wiring). The last is the "quorum lost mid-revocation" case: without quorum, no session check, authorization or login succeeds. On recovery, the retried disable commits (with a lost reply reconciled by the witness) before anything is admitted for the account.
-- [ ] T032 [US4] HA audit ring: separate required and optional sinks, evict lagging sinks with an alarm, sessions never blocked by audit capacity, overflow pages for security-reducing events, coalesced refusals, alarms exposed. Changes in `ha/identity.py` and `ha/identity_delivery.py` — closes A-10, FR-019, BDR-10.
-- [ ] T033 [US4] `tests/n2n/test_ha_audit_ring_209.py` — A-10.
+- [x] T032 [US4] HA audit ring: separate required and optional sinks, evict lagging sinks with an alarm, sessions never blocked by audit capacity, overflow pages for security-reducing events, coalesced refusals, alarms exposed. Changes in `ha/identity.py` and `ha/identity_delivery.py` — closes A-10, FR-019, BDR-10.
+
+  *As built:*
+  - **Sinks:** only `group-gait` (`REQUIRED_KEY`) holds the ring.
+    - An optional sink is evicted on any append when it would lose overwritten events, lags more than 75% of the ring, or has not moved for 24 h while behind. The gap range goes in `head.lagged` (bounded to 16), which raises `audit_sink_lagged`.
+    - A newly registered optional sink starts within the lag limit, and any skipped backlog is recorded as a gap. The required sink still takes the whole backlog.
+  - **Session checks** (`_active`) no longer consult audit capacity.
+  - **Overflow:** when the required sink is stalled at a wrap, `logout`, `disable`, `revoke`, `sso_provider_logout`, `sso_account_suspended`, `sso_unlink`, `device_revoked` and `revoke-password-fallback` go to `identity/audit/overflow/<n>`.
+    - At most 8 pages, in a separate sequence space above 2^40, so event ids stay integer and unique.
+    - Every other event is refused at this hard limit with `identity_audit_capacity`.
+    - `drain_gait` delivers overflow first (`pending_overflow` and `ack_overflow`).
+  - **Refusals:** at most one `login_refused` per subject per minute, tracked in the head (64 entries).
+  - **`forward_pending`** deregisters unconfigured optional cursors (`retain_sinks`).
+  - **`audit_status()`** reports fill, alarms (`identity_audit_fill` at 50%, `audit_sink_lagged`, `identity_audit_overflow`), lagged gaps and overflow pending. HA `owner.retention_status` includes it under `audit`, through the new `Sweeper.extra`.
+  - **Ring sizes** are computed at call time, so tests can shrink the ring.
+  - **Exposure:** status goes through `owner.retention_status` only (administrators). `owner.features` stays limited to what a client needs before or at sign-in (BDR-29).
+  - **Test change:** R16's `test_audit_backpressure_blocks_session_use_until_durable_delivery` asserted the freeze this task removes. It is replaced by `test_audit_backpressure_never_blocks_sessions_and_revocations_overflow`.
+- [x] T033 [US4] `tests/n2n/test_ha_audit_ring_209.py` — A-10.
+
+  *As built:* 9 tests: eviction with a gap, stale eviction, a late optional sink, sessions working with revocations overflowing, the overflow hard limit, refusal coalescing, deregistration, GAIT draining overflow first, and the ring alarms in the retention report.
 - [ ] T034 [US4] GAIT:
   - segment repositories and the checkpoint chain;
   - `index.sqlite`, with `lookup`, `recent` and `iter_records`;
