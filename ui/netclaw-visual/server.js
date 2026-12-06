@@ -172,7 +172,7 @@ app.use((req,_res,next) => {
   next();
 });
 const hermesRuntime = installation.kind === 'hermes' ? createHermesRuntime(installation, ROOT) : null;
-app.get('/api/runtime', async (_req, res) => {
+app.get('/api/runtime', async (req, res) => {
   if (openLabWorkspace) return res.set('Cache-Control', 'no-store').json({ installationId: installation.installationId, kind: installation.kind, remoteHudBackend: { schema: 1, features: openLabWorkspace.features, ...(openLabWorkspace.mode ? { mode: openLabWorkspace.mode } : {}) } });
   if (protectedProfile) {
     let role = 'unknown';
@@ -184,7 +184,7 @@ app.get('/api/runtime', async (_req, res) => {
     installationId: installation.installationId, role,
     label: role === 'border' ? 'Protected Border' : role === 'member' ? 'Protected Member' : 'Protected NetClaw',
     readiness: { ready: protectedOperations.enabled, executionVerified: false },
-    capabilities: { ...(role === 'border' && protectedOperations.enabled ? await protectedOperations.identityCapabilities() : {}), protectedProfile: true, protectedOperations: protectedOperations.enabled,
+    capabilities: { ...(role === 'border' && protectedOperations.enabled ? await protectedOperations.identityCapabilities(req) : {}), protectedProfile: true, protectedOperations: protectedOperations.enabled,
       convergence: false, attachments: false, modelSelection: false, effort: false,
       federation: true, hostedAvatar: false, writes: false } });
   }

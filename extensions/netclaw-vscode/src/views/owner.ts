@@ -15,7 +15,8 @@ import { remoteHudFeatures, remoteDomainFeature, remoteCommandFeature } from "..
 
 const allowed = new Set(["addConnection", "selectConnection", "disconnect", "renameConnection", "replaceCloudEndpoint", "removeConnection", "openResourceAccess", "manageBorderAccounts", "openNamedWorkspace", "ownerSignIn", "ownerSignOut", "ownerPrepare", "ownerRecover", "refresh", "help"]);
 export function assertCloudCommand(name: string, remote: boolean, args: unknown[] = [], runtime?: Runtime) {
-  if (remote && name === "openResourceAccess" && (!identityAdministration(runtime) || runtime?.capabilities.resourceAuthorization?.schema !== 1)) throw Error("Named resource access is unavailable.");
+  // Spec 209 BDR-29: the resource capability arrives with the session; OwnerClient.resourceSession() enforces it.
+  if (remote && name === "openResourceAccess" && !identityAdministration(runtime)) throw Error("Named resource access is unavailable.");
   if (remote && name === "openNamedWorkspace" && (!identityAdministration(runtime) || runtime?.capabilities.privateWorkspace?.schema !== 1)) throw Error("Private workspace is unavailable on this Border.");
   if (remote && name === "manageBorderAccounts" && !identityAdministration(runtime)) throw Error("Named account administration is unavailable on this Border.");
   if (remote && runtime?.capabilities.externalFederation && ["ownerSignIn","ownerSignOut","ownerPrepare","ownerRecover"].includes(name)) throw Error("Protected operations are unavailable on this ordinary federation Border.");

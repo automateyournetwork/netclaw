@@ -91,7 +91,7 @@
   - Posture adds `authenticated-access` (kind `identity`): state DEGRADED. Delegation is allowed and flagged `unauthenticated-lab`, and refused under strict-all. This fixes a latent `IndexError` in the strict-all branch.
   - `unauthenticatedDeployment` is not advertised for the ordinary-federation HUD (no protected operations). The local `server.js` advertises it only under `NETCLAW_HUD_LEGACY_LOCAL=1`.
   - The R09 lab writers (`labs/ha/*`) and the open-lab test fixtures now carry the opt-in. The 174 posture test now expects DEGRADED. Documented in `docs/SECURITY-MODES.md`.
-- [ ] T016 [US1] Legacy R14 path:
+- [x] T016 [US1] Legacy R14 path:
   - add `ProtectedOperations._named()`;
   - in named mode, refuse catalog, prepare, combined_prepare and approve with `named_review_required`;
   - refuse `bind_approval` and `effect_authority` in named mode;
@@ -99,7 +99,15 @@
   - HUD `ApprovedOperationsView` hides the legacy view when `identityAdministration` is set.
   
   Closes A-04, FR-002, BDR-29.
-- [ ] T017 [US1] `tests/n2n/test_legacy_path_named_209.py` (with HA parity), plus HUD `protected-operations.test.js` — A-04.
+
+  *As built (2026-12-06):*
+  - `owner.features` returns only `{named}` without a valid session; `resourceAuthorization` needs one. The sign-in form still needs `named` before anyone signs in, so that one bit stays public.
+  - The HUD asks `owner.features` with the caller's own cookie and adds `resource_authorization: true` to the authenticated session response. VS Code and Mobile read it from the session. The public `/api/runtime` probe still never carries a cookie, as before. Older Borders that advertise the capability in `/api/runtime` keep working.
+  - `effect_authorize` re-checks named mode, so an R14 approval issued before named accounts were turned on never takes effect.
+  - The HUD lab opt-in moved to a boolean `labReadOnlyExecution` on the HUD config, because the HUD's `access` shape is pinned to `{mode, principal}`.
+  - The VS Code and Mobile clients show messages for `named_review_required`, `open_lab_execution_disabled` and `open_lab_tool_refused`.
+- [x] T017 [US1] `tests/n2n/test_legacy_path_named_209.py` (with HA parity), plus HUD `protected-operations.test.js` — A-04.
+  *As built:* 7 federation tests, 1 HUD test, 1 VS Code test.
 - [ ] T018 [US1] Device binding:
   - the `device_binding` and `device_bind_ticket` tables and the HA `identity/device-bindings/*` records;
   - the `device_bind_ticket` action in `owner.access`;

@@ -252,17 +252,15 @@ def test_named_engineer_cannot_claim_original_owner_operation(tmp_path):
             with pytest.raises(Error) as refused:
                 await pair.border.status({**args,'auth_context':context(engineer)})
             assert refused.value.status == 404
-            pair.auth = context(engineer)
-            fresh = await pair.prepare(nonce='new-named-engineer')
-            assert fresh['review']['principal']['subject'] == engineer['principal']['subject']
-            with pytest.raises(Error, match='protected_execution_unavailable'):
-                await pair.decide(fresh)
-            assert pair.border.store.get('border', fresh['operation_id'])['state'] == 'review_pending'
-            a.bind_approval(context(session), original['review_digest'])
-            with a.effect_authority(original['review_digest']):
-                pass
-            a.local.administer(session['cookie'], 'revoke', name='owner')
-            with pytest.raises(Error, match='invalid_session'), a.effect_authority(original['review_digest']):
+            # Spec 209 D-8 (A-04): in named mode the legacy R14 path is refused for
+            # everyone, the claimed owner included; existing rows stay readable.
+            for who in (engineer, session):
+                pair.auth = context(who)
+                with pytest.raises(Error, match='named_review_required'):
+                    await pair.prepare(nonce='new-named-' + who['principal']['subject'][:8])
+            with pytest.raises(Error, match='named_review_required'):
+                a.bind_approval(context(session), original['review_digest'])
+            with pytest.raises(Error, match='named_review_required'), a.effect_authority(original['review_digest']):
                 pass
         finally:
             await pair.border.close()

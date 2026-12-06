@@ -203,7 +203,7 @@ export function mountSso(app,{sso,origin,installation,cluster,client,namedAvaila
     const state=await session(result.cookie);
     if (!state.reference_subject) refuse();
     setCookie(res,result.cookie,state.expires_ms);
-    if (!browser) return res.json(publicSession(state));
+    if (!browser) return res.json(await publicSession(state,result.cookie));
     bindCookie(res,cookieKey('return',v.request),'',0);
     // A fresh same-origin document ends the provider's cross-site redirect chain.
     res.type('html').send('<!doctype html><meta charset=utf-8><meta http-equiv="refresh" content="0;url=/"><title>Signed in to NetClaw</title><a href="/">Continue to the Border</a>');

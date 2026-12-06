@@ -32,7 +32,7 @@ export function ownerOrigin(value: string): string {
 }
 /** The URL input may include the ordinary root slash; stored origins stay exact. */
 export function cloudInputOrigin(value: string): string { return ownerOrigin(value.endsWith("/") ? value.slice(0, -1) : value); }
-export type OwnerSession = { sso_provider?: string; reference_subject?: string; authenticated: true; installation_id: string; principal: Json; expires_ms: number };
+export type OwnerSession = { resource_authorization?: true; sso_provider?: string; reference_subject?: string; authenticated: true; installation_id: string; principal: Json; expires_ms: number };
 export type LabAccess = { mode: "open-lab"; principal: Json };
 export function labAccess(value: unknown): LabAccess {
   const a = value as Json, p = a?.principal;
@@ -168,7 +168,7 @@ export class OwnerClient {
       throw Error("The Border did not return a valid unexpired owner session.");
     if ("reference_subject" in value && value.reference_subject !== p.subject) throw Error("The Border returned an invalid history identity.");
     this.csrf = value.csrf_token;
-    this.sessionState = { ...(typeof value.sso_provider === "string" ? {sso_provider:value.sso_provider} : {}), ...(value.reference_subject ? {reference_subject:p.subject} : {}), authenticated: true, installation_id: this.expectedId, principal: p, expires_ms: value.expires_ms };
+    this.sessionState = { ...(value.resource_authorization === true ? {resource_authorization:true} : {}), ...(typeof value.sso_provider === "string" ? {sso_provider:value.sso_provider} : {}), ...(value.reference_subject ? {reference_subject:p.subject} : {}), authenticated: true, installation_id: this.expectedId, principal: p, expires_ms: value.expires_ms };
     return this.sessionState;
   }
   async inspectSession(): Promise<OwnerSession> {
@@ -215,7 +215,9 @@ export class OwnerClient {
   get accountAccess() { return identityAdministration(this.runtime) && !!this.sessionState && !this.openLab; }
   get resourceAccess() {
     const cap = this.runtime?.capabilities?.resourceAuthorization;
-    return this.accountAccess && object(cap) && Object.keys(cap).length === 1 && cap.schema === 1 &&
+    // Spec 209 BDR-29: current Borders report this in the authenticated session; older ones advertised it publicly.
+    const advertised = object(cap) && Object.keys(cap).length === 1 && cap.schema === 1;
+    return this.accountAccess && (advertised || this.sessionState?.resource_authorization === true) &&
       this.principal?.issuer === "local";
   }
   resourceSession() {
@@ -349,6 +351,9 @@ export class OwnerClient {
         }
         const notSubmitted = (workspace || ["/api/hud/operations", "/api/hud/operations/combined"].includes(route)) && method === "POST" && data.admission === "not_submitted";
         if (workspace && data.code === "workspace_revision_changed") throw new OwnerError("This item has changed. Reopen it before editing again.", response.status, notSubmitted);
+        // Spec 209: named mode refuses the legacy path; open-lab execution is opt-in.
+        const refused: Record<string,string> = {named_review_required:"Named access is on for this Border. Use Named access (R17) reviews.",open_lab_execution_disabled:"This lab Border does not run protected operations.",open_lab_tool_refused:"This lab Border runs only read-only operations."};
+        if (Object.hasOwn(refused, data.code)) throw new OwnerError(refused[data.code], response.status, notSubmitted);
         throw new OwnerError(clusterError(data.code) || (response.status === 401 ? (this.openLab ? "The lab Border refused this request. Check its server mode and recover the same operation." : "Owner session expired or was revoked. Sign in again to recover existing work.") :
           response.status === 409 && data.code === "installation_changed" ? "Border identity changed. Disconnect and review the destination." :
           notSubmitted ? "The review was rejected before submission. Nothing executed." :

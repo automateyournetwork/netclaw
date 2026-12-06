@@ -610,13 +610,13 @@ class _CloudOwnerScreenState extends State<CloudOwnerScreen>
                       if (client.unauthenticatedDeployment)
                         Container(
                           key: const ValueKey('unauthenticated-deployment'),
-                          color: const Color(0xFF7A1F1F),
+                          color: Theme.of(context).colorScheme.error,
                           padding: const EdgeInsets.all(12),
                           margin: const EdgeInsets.only(bottom: 12),
-                          child: const Text(
+                          child: Text(
                             'UNAUTHENTICATED DEPLOYMENT · Anyone who can reach this Border can use it. Not for production or customer networks.',
                             style: TextStyle(
-                              color: Colors.white,
+                              color: Theme.of(context).colorScheme.onError,
                               fontWeight: FontWeight.w600,
                             ),
                           ),

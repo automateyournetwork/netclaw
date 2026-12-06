@@ -232,3 +232,21 @@ test('named access requires negotiated feature, exact origin, session, CSRF and 
   }
   assert.equal(f.calls.filter(c=>c.method==='owner.access').length,1);
 });
+
+test('spec 209 BDR-29: features are asked with the caller cookie and resource access rides on the session', async t => {
+  // A Border that, like the real one, returns resourceAuthorization only with a valid session.
+  const features = { named: true };
+  const f = await fixture(t, { features });
+  const seen = () => f.calls.filter(c => c.method === 'owner.features').map(c => c.params);
+  const plain = await (await f.request('/api/hud/owner/session')).json();
+  assert.equal(plain.resource_authorization, undefined);
+  assert.deepEqual(seen().at(-1), { cookie: COOKIE });
+  features.resourceAuthorization = true;
+  const signed = await (await f.request('/api/hud/owner/session')).json();
+  assert.equal(signed.resource_authorization, true);
+  assert.equal(signed.csrf_token, CSRF);
+  // A non-token cookie is never forwarded to the Border.
+  const before = seen().length;
+  assert.equal((await f.request('/api/hud/operator/access', 'POST', { action: 'capabilities' }, { Cookie: '' })).status, 401);
+  assert.ok(seen().slice(before).every(p => !('cookie' in p)));
+});

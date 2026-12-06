@@ -61,6 +61,12 @@ class CloudOwnerError implements Exception {
   @override
   String toString() => switch (code) {
     'last_administrator' => 'Keep at least one enabled administrator.',
+    'named_review_required' =>
+      'Named access is on for this Border. Use Named access (R17) reviews.',
+    'open_lab_execution_disabled' =>
+      'This lab Border does not run protected operations.',
+    'open_lab_tool_refused' =>
+      'This lab Border runs only read-only operations.',
     'credential_self_service_required' =>
       'This administrator credential or role can only be changed by its holder.',
     'account_already_exists' => 'That username already exists.',
@@ -414,17 +420,33 @@ class CloudOwnerClient {
 
   bool get ssoAvailable =>
       _verified && !_tokenless && _advertisedAccounts && _advertisedSso;
-  bool get resourceAccess => accountAccess && _advertisedResourceAccess &&
+  // Spec 209 BDR-29: current Borders report this in the authenticated session;
+  // older ones advertised it publicly in /api/runtime.
+  bool get resourceAccess =>
+      accountAccess &&
+      (_advertisedResourceAccess ||
+          session?['resource_authorization'] == true) &&
       principal?['issuer'] == 'local';
   String resourceKey(String subject) => 'resource.${_workspaceKey(subject)}';
   String newDiagnosticReference() => _workspaceNonce();
   Future<Json> resourceCall(String subject, Json command) async {
-    if (!resourceAccess || principal?['subject'] != subject) throw const CloudOwnerError('session_required');
+    if (!resourceAccess || principal?['subject'] != subject) {
+      throw const CloudOwnerError('session_required');
+    }
     final cookie = _cookie;
-    final response = await _request('/api/hud/operator/access', method:'POST', body:command);
-    if (!resourceAccess || principal?['subject'] != subject || cookie != _cookie) throw const CloudOwnerError('session_required');
+    final response = await _request(
+      '/api/hud/operator/access',
+      method: 'POST',
+      body: command,
+    );
+    if (!resourceAccess ||
+        principal?['subject'] != subject ||
+        cookie != _cookie) {
+      throw const CloudOwnerError('session_required');
+    }
     return response.body;
   }
+
   bool get workspaceAccess => accountAccess && _advertisedWorkspace;
   int get workspaceGeneration => _generation;
   bool Function() workspaceSessionFence(String subject) {
@@ -844,6 +866,14 @@ class CloudOwnerClient {
           ].contains(result.body['code'])) {
         throw CloudOwnerError(result.body['code']);
       }
+      // Spec 209: named mode refuses the legacy path; open-lab execution is opt-in.
+      if (const [
+        'named_review_required',
+        'open_lab_execution_disabled',
+        'open_lab_tool_refused',
+      ].contains(result.body['code'])) {
+        throw CloudOwnerError(result.body['code']);
+      }
       throw const CloudOwnerError('request_refused');
     }
     return result;
@@ -949,7 +979,8 @@ class CloudOwnerClient {
         capability.length == 1 &&
         capability['schema'] == 1;
     final resource = runtime['capabilities']?['resourceAuthorization'];
-    _advertisedResourceAccess = resource is Json && resource.length == 1 && resource['schema'] == 1;
+    _advertisedResourceAccess =
+        resource is Json && resource.length == 1 && resource['schema'] == 1;
     final sso = runtime['capabilities']?['sso'];
     _advertisedSso = sso is Json && sso.length == 1 && sso['schema'] == 1;
     final workspace = runtime['capabilities']?['privateWorkspace'];

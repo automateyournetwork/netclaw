@@ -267,23 +267,14 @@ class OwnerAuthority:
     def effect_authority(self, approval_digest):
         """Revocation and effect admission share the identity authority lock."""
         with self.locked() as conn:
-            if self.local.enabled(conn):
-                row = conn.execute('SELECT session_hash FROM named_approval WHERE approval_digest=?',
-                                   (approval_digest,)).fetchone()
-                require(row is not None, 'named_approval_required', 403)
-                current = self._active(conn, row['session_hash'], refresh=False)
-                require(current['principal']['roles'] == ['owner'] and 'reference_subject' not in current,
-                        'protected_execution_unavailable', 403)
+            # Spec 209 D-8, A-04: the legacy R14 path is refused in named mode.
+            require(not self.local.enabled(conn), 'named_review_required', 403)
             yield
 
     def bind_approval(self, context, approval_digest):
         with self.locked() as conn:
-            if self.local.enabled(conn):
-                current = self._active(conn, context['session_hash'])
-                require(current['principal'] == context['principal'] and current['auth_generation'] == context['auth_generation']
-                        and current['principal']['roles'] == ['owner'] and 'reference_subject' not in current,
-                        'protected_execution_unavailable', 403)
-                conn.execute('INSERT INTO named_approval VALUES(?,?)', (approval_digest, current['session_hash']))
+            # Spec 209 D-8, A-04: no new R14 approval is bound in named mode.
+            require(not self.local.enabled(conn), 'named_review_required', 403)
 
     @contextmanager
     def authorize(self, context):

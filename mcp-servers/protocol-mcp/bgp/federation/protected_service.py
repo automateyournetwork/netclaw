@@ -42,14 +42,26 @@ def account_request(owner, method, params):
         exact(params, 'issuer client_id jti issued_at_ms' + optional)
         return owner.local.sso_logout_event(**params)
     if method == 'owner.features':
-        exact(params, '')
+        # Spec 209 BDR-29: without a session only `named` is returned (the HUD must
+        # choose the sign-in form before anyone signs in). Everything else,
+        # including resourceAuthorization, needs a current session.
+        exact(params, 'cookie' if 'cookie' in params else '')
+        signed_in = False
+        if 'cookie' in params:
+            try:
+                owner.session(params['cookie'])
+                signed_in = True
+            except ProtectedError:
+                signed_in = False
         if isinstance(owner, OwnerAuthority):
             with owner.locked() as db:
                 owner._meta(db)
                 from .policy_management import read_local
                 named = owner.local.enabled(db)
-                return {'named':named, **({'resourceAuthorization':True} if named and read_local(db) is not None else {})}
-        return {'named':True, **({'resourceAuthorization':True} if hasattr(owner.local, 'resource_enabled') and owner.local.resource_enabled() else {})}
+                resource = named and read_local(db) is not None
+        else:
+            named, resource = True, hasattr(owner.local, 'resource_enabled') and owner.local.resource_enabled()
+        return {'named': named, **({'resourceAuthorization': True} if signed_in and resource else {})}
     if method == 'owner.workspace_placement':
         exact(params, 'cookie placement')
         return owner.local.workspace_placement(params['cookie'], params['placement'])
@@ -124,6 +136,16 @@ class ProtectedOperations:
     def open_lab(self):
         return isinstance(self.owner, OpenLabAccess)
 
+    def _named(self):
+        """Standalone named mode (spec 209 D-8, A-04): the legacy R14 path is refused."""
+        if self.open_lab or not hasattr(self.owner, 'local') or not hasattr(self.owner, 'locked'):
+            return False
+        with self.owner.locked() as db:
+            return self.owner.local.enabled(db)
+
+    def _legacy_allowed(self):
+        require(not self._named(), 'named_review_required', 403)
+
     def _owned(self, operation_id, principal, *, historical=False):
         row = self.store.get('border', operation_id)
         current = row is not None and (row['review']['principal'] == principal if self.open_lab
@@ -194,6 +216,7 @@ class ProtectedOperations:
     async def catalog(self, params):
         exact(params, 'auth_context')
         with self._owner(params['auth_context']): pass
+        self._legacy_allowed()
         members = await maybe_await(self.catalog_provider())
         members = members if isinstance(members, list) else [members]
         for entry in members:
@@ -210,6 +233,7 @@ class ProtectedOperations:
 
     async def combined_prepare(self, params):
         from .protected_calculator import TOOLS
+        self._legacy_allowed()
         self._lab_execution(TOOLS.values())
         return await self.combined.prepare(params)
 
@@ -222,6 +246,7 @@ class ProtectedOperations:
     async def prepare(self, params):
         exact(params, 'auth_context client_nonce catalog_revision member_id model_profile_id tool arguments')
         ident(params['client_nonce'])
+        self._legacy_allowed()
         self._lab_execution([params['tool']])
         with self._owner(params['auth_context']) as principal:
             old = self._by_nonce(params['client_nonce'], principal)
@@ -266,6 +291,7 @@ class ProtectedOperations:
                 return self._dto(row)
             require(type(params['revision']) is int and row['revision'] == params['revision'], 'revision_conflict', 409)
         if params['decision'] == 'approve':
+            self._legacy_allowed()
             self._lab_execution([row['review']['tool_call']['tool']])
             require(self.now() < row['review']['limits']['expires_at_ms'], 'approval_expired', 403)
         if params['decision'] == 'approve' and self.store.combined_for_child(row['operation_id']):
@@ -583,6 +609,9 @@ class ProtectedOperations:
         require(row['approval_digest'] == params['approval_digest'] and sha256(row['review']['tool_call']) == params['tool_call_digest'], 'effect_binding_mismatch', 409)
         require(row['attempt_id'] in (None, params['attempt_id']), 'attempt_conflict', 409)
         require(row['approval']['payload']['issued_at_ms'] <= self.now() < row['review']['limits']['expires_at_ms'], 'approval_expired', 403)
+        # Spec 209 A-04: an R14 approval (owner or phone) never takes effect in named mode,
+        # including one issued before named mode was turned on.
+        self._legacy_allowed()
         # Revocation and authorization compete in the same SQLite transaction.
         if isinstance(self.owner, OwnerAuthority) and row['review']['principal']['issuer'] == 'local':
             with self.owner.effect_authority(row['approval_digest']):

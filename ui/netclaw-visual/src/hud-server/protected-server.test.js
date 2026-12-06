@@ -174,12 +174,12 @@ test('spec 209 FR-005: open-lab is exclusive, its execution opt-in is exact, and
     f.write('home/netclaw-federation/protected-profile.json', { schemaVersion: 1, role: 'border', identity: { installation_id: ID }, access });
   };
   lab({ mode: 'open-lab', protected_execution: 'read-only' });
-  assert.equal(readProtectedServerConfig(f.configFile).access.readOnlyExecution, true);
+  assert.equal(readProtectedServerConfig(f.configFile).labReadOnlyExecution, true);
   for (const access of [{ mode: 'open-lab', protected_execution: 'read-write' }, { mode: 'named-local', protected_execution: 'read-only' }, { mode: 'open-lab', protected_execution: 'read-only', extra: 1 }]) {
     lab(access); assert.throws(() => readProtectedServerConfig(f.configFile), /invalid_access/);
   }
   lab({ mode: 'open-lab' });
-  assert.equal(readProtectedServerConfig(f.configFile).access.readOnlyExecution, undefined);
+  assert.equal(readProtectedServerConfig(f.configFile).labReadOnlyExecution, false);
   const database = f.write('home/netclaw-federation/protected-owner.sqlite', '');
   assert.throws(() => readProtectedServerConfig(f.configFile), /open_lab_conflict/);
   fs.rmSync(database);
@@ -292,7 +292,7 @@ test('named HA discovery verifies the signed policy and advertises account admin
   assert.equal((await request('/api/hud/owner/session',{username:'engineer',password:'fixture-password'},{'X-NetClaw-Cluster-Generation':'other'})).status,409);
   assert.equal((await request('/api/hud/operations/catalog')).status,404);
   assert.equal((await request('/api/hud/owner/session',{username:'engineer',password:'fixture-password'})).value.principal.roles[0],'operator');
-  assert.deepEqual(calls,['cluster.discovery','owner.features','owner.login','owner.session']);
+  assert.deepEqual(calls,['cluster.discovery','owner.features','owner.login','owner.session','owner.features']); // spec 209 BDR-29: the session response asks for session-scoped features
   descriptor.manifest.manifest.identity_policy='invalid';
   assert.equal((await request('/api/runtime')).status,503);
 });

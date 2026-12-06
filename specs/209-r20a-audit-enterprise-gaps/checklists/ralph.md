@@ -75,3 +75,19 @@ Pre-existing failures outside these suites (identical on the base commit, not ca
   3. The combined summary uses `subnet_calculator_v6`, which the design's tool list omitted.
 - **Verified:** `test_open_lab_exclusion_209.py` (17), HUD `protected-server.test.js` (18, including the new FR-005 test), federation 3406 passed / 14 skipped, HUD 628, VS Code 240, Flutter analyze clean.
 - **Result:** pass. Group closed in 1 iteration.
+
+## TG1b-US1b: legacy path in named mode (T016–T017)
+
+### Iteration 1 (2026-12-06)
+
+- **Tried:**
+  - `ProtectedOperations._named()` and `_legacy_allowed()` in catalog, prepare, combined prepare, approve and `effect_authorize`. `bind_approval` and `effect_authority` refuse in named mode.
+  - `owner.features` is session-scoped beyond `named`.
+  - First approach: clients sent the session cookie on `/api/runtime` so the runtime could report the capability.
+- **Found:**
+  1. The VS Code suite rejected the first approach: the public identity probe must never disclose a saved session (an existing invariant). The capability now rides on the authenticated session response instead.
+  2. The new HUD test caught `publicSession` comparing `{schema:1}` to `true`, which never matched.
+  3. Mobile's `no_hardcoded_colors` test caught the T015 banner's `Colors.white`; the banner now uses theme error colours.
+  4. The fixture executor counts `run()` before its effect gate, so the pre-upgrade approval test asserts no effect rather than no `run()` call.
+- **Verified:** `test_legacy_path_named_209.py` (7), federation 3413 passed / 14 skipped, HUD 629, VS Code 241, Flutter analyze clean and 550 tests passed.
+- **Result:** pass after one in-iteration correction. Group closed in 1 iteration.

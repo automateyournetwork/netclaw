@@ -698,3 +698,23 @@ test('editor device sign-in exchanges the browser grant and uses the standard na
   await f.client.signInDevice('oidc',async()=>{},new AbortController().signal,true);
   assert.equal(renew,true);
 });
+
+test('spec 209 BDR-29: resource access comes from the signed-in session; the runtime probe never carries the cookie', async t => {
+  const f = fixture(t);
+  const runtime = {installationId:ID,kind:'openclaw',role:'border',capabilities:{protectedProfile:true,protectedProduction:true,protectedOperations:true,identityAdministration:{schema:1}}};
+  let resource = false;
+  f.state.hook = async (req,json) => {
+    if(req.route === '/api/runtime') { assert.equal(req.headers.Cookie, undefined); return json(runtime); }
+    if(req.route === '/api/hud/owner/session') return json({...f.session(),principal,...(resource?{resource_authorization:true}:{})},200,req.method==='POST'?{'Set-Cookie':cookie+'; Secure; SameSite=Strict; HttpOnly; Path=/'}:{});
+    if(req.route === '/api/hud/operator/access') { assert.equal(req.headers.Cookie,cookie); return json({schema:1,actions:[]}); }
+  };
+  const client = f.client; await client.connect();
+  await client.login('named-example-password','alice');
+  assert.equal(client.resourceAccess,false);
+  assert.throws(()=>client.resourceSession(),/unavailable/);
+  resource = true; await client.inspectSession();
+  assert.equal(client.resourceAccess,true);
+  assert.deepEqual(await client.resourceSession().call({action:'capabilities'}),{schema:1,actions:[]});
+  await client.connect();
+  assert.ok(f.calls.filter(c=>c.route==='/api/runtime').every(c=>c.headers.Cookie===undefined));
+});
