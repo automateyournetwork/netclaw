@@ -32,6 +32,10 @@ async function fixture(t, registration={}, server={}) {
     calls.push(method);seen.push({method,args});
     if (method==='owner.features') return {named:true};
     if (method==='owner.sso_denied') return {recorded:true};
+    if (method==='owner.sso_device_event') {
+      if (client.deviceEventFails) throw Error('audit unavailable');
+      return {recorded:true};
+    }
     if (method==='owner.sso_login' || method==='owner.sso_refresh') {
       assert.equal(args.issuer,row.issuer);
       const cookie=secret();
@@ -73,7 +77,7 @@ async function fixture(t, registration={}, server={}) {
     assert.equal((await send(callback,{headers:{Cookie:auth.cookie}})).status,403);
     return result;
   }
-  return {post,send,upstream,calls,sso,seen,sessions};
+  return {post,send,upstream,calls,sso,seen,sessions,client};
 }
 
 test('browser login binds initiating browser, canonical origin and one-use finish across an HTTPS proxy',async t=>{
@@ -261,6 +265,9 @@ test('spec 209 T052: a device grant records start, kind and address and shows th
   assert.match(approved.text,/Return to your NetClaw CLI window/);
   assert.equal((await decide({Origin:origin,Cookie:flow.approveCookie})).status,403);
   assert.deepEqual(audit.map(a=>a.audit),['sso_device_completed']);
+  const recorded=f.seen.filter(e=>e.method==='owner.sso_device_event').map(e=>e.args);
+  assert.equal(recorded.length,1); assert.equal(recorded[0].outcome,'completed'); assert.equal(recorded[0].kind,'cli');
+  assert.equal(recorded[0].source_address,'127.0.0.1'); assert.equal(typeof recorded[0].client_id,'string');
   assert.equal(audit[0].kind,'cli'); assert.equal(audit[0].source_address,'127.0.0.1');
   assert.equal(Math.floor(audit[0].started_at_ms/1000)*1000,Date.parse(startedAt));
   const session=await f.post('token',flow.args);
@@ -278,11 +285,24 @@ test('spec 209 T052: a denied, expired or editor grant cannot be redeemed withou
   assert.equal(refused.status,200);
   assert.equal((await f.post('token',denied.args)).status,403);
   assert.deepEqual(audit.map(a=>a.audit),['sso_device_denied']);
+  assert.deepEqual(f.seen.filter(e=>e.method==='owner.sso_device_event').map(e=>[e.args.outcome,e.args.kind]),[['denied','editor']]);
   assert.equal(f.calls.filter(m=>m==='owner.sso_login').length,0);
   // A code entered after its 5 minutes is refused at the first step.
   const late=await f.post('device',{provider:'company',client:'cli',challenge:hash(secret())});
   t.mock.timers.enable({apis:['Date'],now:Date.now()+300_001});
   assert.equal((await f.send('/auth/sso/verify',{method:'POST',form:{userCode:late.value.userCode},headers:{Origin:origin}})).status,403);
+});
+
+test('spec 209 FR-028: an approval the Border cannot record is refused and its grant is spent',async t=>{
+  const f=await fixture(t), audit=captureAudit(t);
+  const flow=await deviceToApproval(f);
+  f.client.deviceEventFails=true;
+  const refused=await f.send('/auth/sso/approve',{method:'POST',form:{request:flow.request,decision:'approve'},headers:{Origin:origin,Cookie:flow.approveCookie}});
+  assert.equal(refused.status,503); assert.match(refused.text,/sign-in could not be recorded/);
+  assert.deepEqual(audit.map(a=>a.audit),[]);
+  f.client.deviceEventFails=false;
+  assert.notEqual((await f.post('token',flow.args)).status,200);
+  assert.equal(f.calls.filter(m=>m==='owner.sso_login').length,0);
 });
 
 test('spec 209 T054: a renewal stores the old session hash, never its cookie, and refreshes by hash',async t=>{

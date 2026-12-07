@@ -253,11 +253,17 @@ export function mountSso(app,{sso,origin,installation,cluster,client,namedAvaila
     const row=await approval(req,b.request), {approveHash:_binder,...v}=row.value;
     bindCookie(res,cookieKey('approve',v.request),'',0);
     const detail={kind:v.kind,started_at_ms:v.startedAt,source_address:v.sourceAddress};
+    // Spec 209 FR-028: the Border records the approval or denial; an approval it cannot record is refused.
+    const p=providerFor(row);
+    const border=outcome=>client.call('owner.sso_device_event',{issuer:p.issuer,client_id:p.client_id,outcome,...detail});
     if (b.decision==='deny') {
       await store.move(row,'spent',{});
       audit('sso_device_denied',detail);
+      await border('denied').catch(()=>{});
       return html(res,'NetClaw sign-in denied','<p>The client was not signed in. You can close this page.</p>');
     }
+    try { await border('completed'); }
+    catch { await store.move(row,'spent',{}); return res.status(503).type('text/plain').send('sign-in could not be recorded'); }
     await store.move(row,'ready',{...v,approvedAt:now()});
     audit('sso_device_completed',{...detail,issuer:v.identity?.issuer});
     html(res,'NetClaw sign-in approved','<p>Return to your '+escape(clientLabel(v.kind))+' window to finish.</p>');

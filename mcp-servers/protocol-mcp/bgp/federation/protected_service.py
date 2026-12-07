@@ -39,6 +39,10 @@ def account_request(owner, method, params):
         # Spec 209 FR-007: `subject` is present only after the HUD verified the provider's token.
         exact(params, 'issuer client_id' + (' subject' if 'subject' in params else ''))
         return owner.local.sso_denied(params['issuer'], params['client_id'], params.get('subject'))
+    if method == 'owner.sso_device_event':
+        # Spec 209 FR-028: the Border audits each CLI/editor device sign-in approval or denial.
+        exact(params, 'issuer client_id outcome kind started_at_ms source_address')
+        return owner.local.sso_device_event(**params)
     if method == 'owner.sso_logout_event':
         optional = ''.join(' ' + k for k in ('subject', 'sid') if k in params)
         exact(params, 'issuer client_id jti issued_at_ms' + optional)
@@ -835,7 +839,8 @@ class OperatorBridge:
             elif method == 'owner.access':
                 from .named_access import handle_access
                 result = await handle_access(self.service, params)
-            elif method in ('owner.sso_login', 'owner.sso_refresh', 'owner.sso_link', 'owner.sso_logout_event', 'owner.sso_denied'):
+            elif method in ('owner.sso_login', 'owner.sso_refresh', 'owner.sso_link', 'owner.sso_logout_event', 'owner.sso_denied',
+                            'owner.sso_device_event'):
                 require(self.service.role == 'border' and self.service.owner is not None, 'method_refused', 404)
                 result = await asyncio.to_thread(account_request, self.service.owner, method, params)
             elif method in ('owner.features', 'owner.accounts', 'owner.manage', 'owner.workspace_placement'):

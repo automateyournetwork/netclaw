@@ -324,6 +324,13 @@ class LocalAccounts(DeviceBindingMethods, NamedReviewMethods):
             self.event(db, 'sso_provider_logout', 'provider', detail=event['scope'])
             return {'revoked': True}
 
+    def sso_device_event(self, issuer, client_id, outcome, kind, started_at_ms, source_address):
+        event, detail = sso.device_event(issuer, client_id, outcome, kind, started_at_ms, source_address)
+        with self.authority.locked() as db, transaction(db):
+            require(self.enabled(db), 'named_authority_required', 403)
+            self.event(db, event, 'provider', kind, detail)
+            return {'recorded': True}
+
     def sso_denied(self, issuer, client_id, subject=None):
         """A provider refusal. With the verified subject (spec 209 FR-007), suspend the linked
         account at once: sessions, phones and password fallback end; a JIT account is disabled."""

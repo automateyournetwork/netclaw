@@ -270,7 +270,8 @@ class HostTests(unittest.TestCase):
         value = host.render(HOST)['Caddyfile']
         for item in ('admin off', 'persist_config off', 'protocols h1 h2', 'strict_sni_host on',
                      'max_header_size 16KiB', 'max_size 72KiB', 'header_up -Forwarded',
-                     'header_up -X-Forwarded-*', 'header_up -X-Goog-*', 'reverse_proxy 127.0.0.1:13003'):
+                     'header_up -X-Forwarded-*', 'header_up -X-Goog-*', 'reverse_proxy 127.0.0.1:13003',
+                     'header_up X-NetClaw-Client-Address {remote_host}'):
             self.assertIn(item, value)
         self.assertNotIn('header_up Host', value)
         self.assertNotIn('trusted_proxies', value)

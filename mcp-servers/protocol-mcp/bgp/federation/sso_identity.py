@@ -92,6 +92,15 @@ def logout_event(issuer, client_id, sid, subject, jti, issued_at_ms, now):
             'until': max(now, issued_at_ms) + FRESH_MS + CLOCK_SKEW_MS + 1000}
 
 
+def device_event(issuer, client_id, outcome, kind, started_at_ms, source_address):
+    """Spec 209 FR-028: the audit name and detail for a device sign-in approval or denial."""
+    require(outcome in ('completed', 'denied') and kind in ('cli', 'editor')
+            and type(started_at_ms) is int and 0 < started_at_ms < 2**53
+            and isinstance(source_address, str) and 0 < len(source_address) <= 64
+            and all(32 < ord(c) < 127 for c in source_address), 'invalid_device_event')
+    return 'sso_device_' + outcome, f'{kind}|{started_at_ms}|{source_address}|{refusal_detail(issuer, client_id)}'
+
+
 def refusal_detail(issuer, client_id):
     """Audit detail for a refused provider callback. The caller has no verified subject to record."""
     require(bounded_text(issuer, 2048) and bounded_text(client_id, 255), 'invalid_provider_session')

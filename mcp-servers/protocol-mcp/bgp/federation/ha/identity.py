@@ -463,6 +463,14 @@ class GroupIdentity(GroupDeviceBindingMethods, NamedReviewMethods):
             return {bucket: entries}, {'revoked': True}, ('sso_provider_logout', 'provider', '', event['scope'])
         return self._run([bucket], revoke, audit=True)
 
+    def sso_device_event(self, issuer, client_id, outcome, kind, started_at_ms, source_address):
+        event, detail = sso.device_event(issuer, client_id, outcome, kind, started_at_ms, source_address)
+
+        def record(rows):
+            self._policy(rows)
+            return {}, {'recorded': True}, (event, 'provider', kind, detail)
+        return self._run([], record, audit=True)
+
     def sso_denied(self, issuer, client_id, subject=None):
         """A provider refusal. With the verified subject (spec 209 FR-007), suspend the linked
         account at once: the epoch moves (sessions and phones end), the fallback is cleared,
@@ -500,11 +508,12 @@ class GroupIdentity(GroupDeviceBindingMethods, NamedReviewMethods):
         try:
             return self._sso_admit(issuer, subject, display_name, jit, fresh_until_ms, **kwargs)
         except ProtectedError as exc:
-            if exc.code in ('stale_provider_proof', 'stale_sso_membership'):
+            code = exc.code
+            if code in ('stale_provider_proof', 'stale_sso_membership'):
                 # Spec 209: a proof outside the clock tolerance is refused and audited.
                 def record(rows):
                     self._policy(rows)
-                    return {}, None, ('sso_admission_refused', 'provider', '', exc.code)
+                    return {}, None, ('sso_admission_refused', 'provider', '', code)
                 self._run([], record, audit=True)
             raise
 

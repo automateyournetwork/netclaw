@@ -293,6 +293,8 @@ https://HOSTNAME {
         header_up -X-Goog-*
         header_up -X-Remote-User
         header_up -X-Auth-Request-*
+        # Spec 209 FR-027: the HUD's per-address limits trust this only from loopback; set it from the socket.
+        header_up X-NetClaw-Client-Address {remote_host}
         transport http {
             dial_timeout 5s
             response_header_timeout 30s

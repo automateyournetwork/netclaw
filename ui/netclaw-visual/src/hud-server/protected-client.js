@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
 
-const METHODS = new Set(['cluster.discovery', 'cluster.info', 'owner.login', 'owner.sso_login', 'owner.sso_logout_event', 'owner.sso_denied', 'owner.sso_link', 'owner.sso_refresh', 'owner.features', 'owner.access', 'owner.team_knowledge', 'owner.workspace_placement', 'owner.accounts', 'owner.manage', 'owner.retention_status', 'owner.audit_secrets', 'owner.session', 'owner.logout', 'catalog', 'prepare', 'combined_prepare', 'combined_status', 'combined_cancel', 'decision', 'status', 'reconcile', 'revoke', 'mobile.enrollment.info', 'mobile.enrollment.issue', 'mobile.enrollment.status']);
+const METHODS = new Set(['cluster.discovery', 'cluster.info', 'owner.login', 'owner.sso_login', 'owner.sso_logout_event', 'owner.sso_device_event', 'owner.sso_denied', 'owner.sso_link', 'owner.sso_refresh', 'owner.features', 'owner.access', 'owner.team_knowledge', 'owner.workspace_placement', 'owner.accounts', 'owner.manage', 'owner.retention_status', 'owner.audit_secrets', 'owner.session', 'owner.logout', 'catalog', 'prepare', 'combined_prepare', 'combined_status', 'combined_cancel', 'decision', 'status', 'reconcile', 'revoke', 'mobile.enrollment.info', 'mobile.enrollment.issue', 'mobile.enrollment.status']);
 export const CONFIRMATION_METHODS = new Set(['biometric', 'passcode', 'none']);
 // Absent, or one of the known methods (spec 209 FR-034, CLI-03).
 export const confirmationMethod = body => !Object.hasOwn(body, 'confirmation_method') || CONFIRMATION_METHODS.has(body.confirmation_method);
