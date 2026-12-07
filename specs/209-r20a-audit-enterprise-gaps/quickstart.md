@@ -36,7 +36,7 @@ scripts/r20a-run-fini.sh <window>          # refuses until every cloud reports z
 Everything else is prepared without the owner.
 
 1. **AWS:** run `aws sso login` (or refresh the profile) so `teardown.py --inventory` can verify AWS and W1 can start. As of 2026-12-06 no AWS session is active.
-2. **Google console:** one Web client with the two callbacks listed below. Add the authorized domain and the test users: one in the mapped Workspace group and one not in it. Put the client secret file under `~/.local/share/netclaw/r20a-<run>/providers/` (0600).
+2. **Google console:** one Web client with the two callbacks listed below. Add the authorized domain and the test users: one in the mapped Workspace group and one not in it. Put the client secret file under `~/.local/share/netclaw/r20a-providers/` (0600).
 3. **GitHub:** two OAuth Apps, one per host (below), and a test account in the mapped org team plus one outside it. Put the secrets as private files.
 4. **Apple:** a Services ID with the domains `r20a-local.<base>` and `r20a-gcp.<base>` and the two return URLs below, plus a **new** .p8 key. No earlier key was kept. Record the key file path privately.
 5. **Entra:** no console work. The app, groups and test users were registered with `az` on 2026-12-06. In sitting B the owner completes Authenticator MFA registration for `r20a-member`, `r20a-nonmember` and `r20a-overage`. Their passwords are in `~/.local/share/netclaw/r20a-entra/test-users.json`.
@@ -45,16 +45,16 @@ Everything else is prepared without the owner.
 
 ## Owner sitting A: provider console callbacks, then Google, GitHub and Apple sign-ins (about 60 min)
 
-**Console checklist.** Complete it once, before W1. Base: `lobsternet.automateyournetwork.com`.
+**Console checklist.** Complete it once, before W1. Base: `lobsternet.automateyournetwork.com`. The local T1 edge listens on loopback port 48461 (an unprivileged process cannot bind 443 on macOS loopback), so the local callbacks carry that port; re-stage T1 with `--login https://r20a-local.<zone>:48461`.
 
 | Provider | What to add |
 |---|---|
-| Google (one Web client, authorized domain `lobsternet.automateyournetwork.com`, test users added) | `https://r20a-local.lobsternet.automateyournetwork.com/auth/sso/callback/google`<br>`https://r20a-gcp.lobsternet.automateyournetwork.com/auth/sso/callback/google` |
-| GitHub, OAuth App "NetClaw R20A local" | `https://r20a-local.lobsternet.automateyournetwork.com/auth/sso/callback/github` |
+| Google (one Web client, authorized domain `lobsternet.automateyournetwork.com`, test users added) | `https://r20a-local.lobsternet.automateyournetwork.com:48461/auth/sso/callback/google`<br>`https://r20a-gcp.lobsternet.automateyournetwork.com/auth/sso/callback/google` |
+| GitHub, OAuth App "NetClaw R20A local" | `https://r20a-local.lobsternet.automateyournetwork.com:48461/auth/sso/callback/github` |
 | GitHub, OAuth App "NetClaw R20A AWS" | `https://r20a-aws.lobsternet.automateyournetwork.com/auth/sso/callback/github` |
-| Apple (Services ID of the owner's choosing, domains `r20a-local.…` and `r20a-gcp.…`, .p8 key) | `https://r20a-local.lobsternet.automateyournetwork.com/auth/sso/callback/apple`<br>`https://r20a-gcp.lobsternet.automateyournetwork.com/auth/sso/callback/apple` |
+| Apple (Services ID of the owner's choosing, domains `r20a-local.…` and `r20a-gcp.…`, .p8 key) | `https://r20a-local.lobsternet.automateyournetwork.com:48461/auth/sso/callback/apple`<br>`https://r20a-gcp.lobsternet.automateyournetwork.com/auth/sso/callback/apple` |
 
-Client secrets and the Apple .p8 key go into private files under `~/.local/share/netclaw/r20a-<run>/providers/` (mode 0600), never into the repo or chat.
+Client secrets and the Apple .p8 key go into private files under `~/.local/share/netclaw/r20a-providers/` (directory 0700, files 0600), never into the repo or chat.
 
 **Sign-ins, with headed Chrome pre-staged.** Each cell needs a sign-in, then the allowed and denied checks (automatic):
 - T1 (local): Google, GitHub, Apple
