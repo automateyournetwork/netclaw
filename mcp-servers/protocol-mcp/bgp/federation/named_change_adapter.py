@@ -199,18 +199,6 @@ def capture_description(state_dir, member, device, interface, after):
         raise c.ProtectedError('change_read_unavailable', 503) from None
 
 
-def capture_artifacts(state_dir, member, intent):
-    """Trusted preparation before publishing a template. Only GET is used."""
-    validate_intent(intent)
-    try:
-        cfg, endpoint = _device(Path(state_dir), member, intent)
-        return _baseline(cfg, endpoint, intent)
-    except c.ProtectedError:
-        raise
-    except NETWORK_ERRORS:
-        raise c.ProtectedError('change_read_unavailable', 503) from None
-
-
 class MemberChange:
     def __init__(self, state_dir, frozen_plan, intent_sha256):
         from .named_reviews import frozen

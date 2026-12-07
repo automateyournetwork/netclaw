@@ -127,10 +127,6 @@ def classify_version(service, profile):
         raise c.ProtectedError('knowledge_facts_unavailable', 503) from None
 
 
-def classify(service, profile):
-    return classify_version(service, profile)[0]
-
-
 def trust_roots(ca_file):
     # Anchor ordering and per-installation filenames do not identify a logical data source.
     context = ssl.create_default_context(cadata=private_file(ca_file, MAX_BODY).decode('ascii'))

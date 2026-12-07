@@ -126,7 +126,7 @@ def test_exact_authorized_reads_and_changes(tmp_path):
         with pytest.raises(c.ProtectedError):
             facts.resolve(service, 'ise-auth-case', lambda rows: False)
         assert not state['counts']
-        classified = facts.classify(service, 'ise-auth-case')
+        classified = facts.classify_version(service, 'ise-auth-case')[0]
         assert state['counts'] == {'inventory': 1}
         rows, fingerprint, matched = run()
         assert rows == classified and matched

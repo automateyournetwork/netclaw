@@ -546,6 +546,7 @@
   
   The full admin and user guides are R20B.
 - [ ] T072 Remove the OPT-19 dead code (`team_knowledge_facts.classify`, `named_change_adapter.capture_artifacts`, `named_change.read_lab_change` once tests no longer need it), then run the full suites: federation, HUD, VS Code (`check` and tests), Flutter (`analyze` and tests), `python3 scripts/reconcile-mcp.py`, `scripts/verify-catalog-coverage.py`, `scripts/verify-spec-artifacts.py`.
+  - Progress 2026-12-06: `capture_artifacts` and `team_knowledge_facts.classify` deleted (one test now uses `classify_version`). `read_lab_change` and `artifact_digest` moved into `tests/n2n/test_named_change_control_206.py`: they were only ever test inputs. Federation 3736 passed, 17 skipped. The full-suite run across all clients is part of the final verification.
 - [ ] T073 [US7] Run the affected VS Code flows in an actual extension host against a T2 Border: SSO device flow with approval page, current user, a transient-error keep, sign-out revocation, and the local HUD key — G12.
 - [ ] T074 Write `verification.md`, mapping every audit finding (A-01 to A-18 and the selected MEDIUM items), FR, SC, spec edge case, matrix cell, the G12/G13 rows (naming the edge-only Mobile paths as physical-UNQUALIFIED and open), and the G10 per-platform status rows (HUD Chat and Canvas, gateway, skills/MCPs, Zoom, Mobile, VS Code; per transport, qualified, retained or unqualified) to evidence or to UNQUALIFIED/FIXTURE-ONLY.
 - [ ] T075 Run the Artifact Coherence Checklist (Constitution XI) and record the result in verification.md.
