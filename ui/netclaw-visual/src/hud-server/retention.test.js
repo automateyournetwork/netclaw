@@ -101,6 +101,18 @@ test('T046: the expired-tree check reads only the named tree, so a read never sc
   }
 });
 
+test('T046: a corrupted parent cycle ends the expired-tree walk instead of hanging the request', async t => {
+  const { db, clock, request } = fixture(t, { workspace: { conversationDays: 1 } });
+  const root = await request('alice', command());
+  const message = await request('alice', command('message', root.id, 'The Atlas uplink uses the orange optic.'));
+  // Point the conversation at its own message: up() would otherwise recurse forever.
+  db.prepare('UPDATE nc_workspace_item SET parent=? WHERE id=?').run(message.id, root.id);
+  clock.ms += 2 * DAY;
+  // No root is reachable, so the tree is not expired-by-retention; the read completes either way.
+  const outcome = await request('alice', { action: 'read', id: message.id }).then(() => 'read', e => e.code);
+  assert.ok(['read', 'workspace_expired', 'workspace_not_found'].includes(outcome), outcome);
+});
+
 test('workspace audit is pruned only when delivered, past the cutoff, at or below the watermark, and never the highest row', async t => {
   const { db, clock, service, request } = fixture(t);
   for (let i = 0; i < 3; i++) await request('alice', command());

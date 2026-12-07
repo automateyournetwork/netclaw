@@ -908,9 +908,10 @@ export function createPrivateWorkspace(store, runtime, { limits = LIMITS, now = 
     const cutoff = now() - conversationDays * DAY_MS;
     // Spec 209 T046 (SC-005): walk only this item's own tree, within its subject. Building every
     // conversation tree in the namespace here made each request cost O(all workspace items).
+    // `up` uses UNION so a corrupted parent cycle ends instead of recursing forever.
     const [row] = await store.query(`WITH RECURSIVE up(id,parent) AS (
         SELECT id,parent FROM nc_workspace_item WHERE ns=?1 AND subject=?2 AND id=?3
-        UNION ALL SELECT i.id,i.parent FROM up CROSS JOIN nc_workspace_item i ON i.ns=?1 AND i.subject=?2 AND i.id=up.parent),
+        UNION SELECT i.id,i.parent FROM up CROSS JOIN nc_workspace_item i ON i.ns=?1 AND i.subject=?2 AND i.id=up.parent),
       root(id) AS (SELECT id FROM up WHERE parent IS NULL),
       down(id) AS (SELECT id FROM root
         UNION ALL SELECT i.id FROM down CROSS JOIN nc_workspace_item i ON i.ns=?1 AND i.subject=?2 AND i.parent=down.id)
