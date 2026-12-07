@@ -11,7 +11,12 @@ python3 scripts/run-contract-tests.py --suite n2n --prepare      # federation, i
 python3 scripts/reconcile-mcp.py
 ```
 
-**Containerized Keycloak fixture:** `labs/cloud/r20a/keycloak/kc.sh up`, then `pytest -m keycloak tests/n2n`. It writes nothing outside the scratch directory and is torn down with `kc.sh down`.
+**Keycloak fixture:**
+1. Run `labs/cloud/r20a/keycloak/kc.sh up`. It uses Docker when Docker is running. Otherwise it runs a Keycloak 26.8.2 distribution natively: set `NETCLAW_KC_DIST` and `NETCLAW_KC_JAVA` (JDK 21).
+2. Run `set -a; . ~/.local/share/netclaw/r20a-keycloak/env; set +a` and then `pytest -m keycloak tests/n2n`.
+3. Stop it with `kc.sh down`, which keeps its private state. `kc.sh purge` deletes that state.
+
+Its private state (secrets, TLS, realm, database) lives only in `~/.local/share/netclaw/r20a-keycloak` (mode 0700). The repository holds only the template.
 
 **Growth harness:** `NETCLAW_GROWTH_PROFILE=pr` (every PR) or `NETCLAW_GROWTH_PROFILE=nightly` (R20B nightly).
 

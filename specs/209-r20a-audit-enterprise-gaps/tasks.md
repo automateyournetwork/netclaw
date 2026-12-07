@@ -482,8 +482,17 @@
   
   Every resource is tagged `roadmap=R20A` with an expiry.
 - [ ] T058 [US3] Dry-run the tooling: `--plan` output reviewed, unit tests for tag, expiry and ledger enforcement, and `teardown.py` against empty accounts — FR-015, SC-009.
-- [ ] T059 [US3] Register the Entra app in the dev tenant with `az` (certificate, group claims, app roles, test groups and users). Store the private material under `~/.local/share/netclaw/r20a-<run>/`. Purge it after the campaign.
+- [x] T059 [US3] Register the Entra app in the dev tenant with `az` (certificate, group claims, app roles, test groups and users). Store the private material under `~/.local/share/netclaw/r20a-<run>/`. Purge it after the campaign.
+  - Done 2026-12-06 with `labs/cloud/r20a/entra.py`. It refuses to run unless `az` is in the dev tenant recorded privately.
+    - Created: the app `r20a-netclaw-matrix` (certificate credential, `SecurityGroup` claims, `NetClaw.Operator` and `NetClaw.Restricted` roles, 10 callback and sign-out URIs on five hosts, tags `roadmap=R20A`/run-id/14-day expiry), its service principal, admin consent for `openid profile email offline_access User.Read GroupMember.Read.All`, 202 groups and 3 users. `member` is in operators with the Operator role, `nonmember` is in excluded with the Restricted role, and `overage` is in 201 groups.
+    - Private material is in `~/.local/share/netclaw/r20a-entra` (0700, files 0600). The HUD's `createSsoProvider` accepts the generated provider config.
+    - **Purge after the campaign:** `entra.py purge` deletes the objects, purges deleted items and verifies zero.
 - [ ] T059a [US3] Provider prerequisite check before sitting A: Google Workspace with the Cloud Identity groups scope; GitHub org with at least one team; Apple Services ID and key present. A missing prerequisite marks those cells UNQUALIFIED in advance, with the reason — M5.
+  - Check 2026-12-06:
+    - R16/spec 205 private archives show Workspace directory groups, a GitHub org team and Apple qualified before, so the accounts exist.
+    - Still needed from the owner in sitting A: the new console registrations listed in quickstart.md, and a new Apple .p8 key (none was kept).
+    - Entra and Keycloak are ready.
+    - Final check: when sitting A starts, any provider whose private files are missing is marked UNQUALIFIED.
 - [ ] T060 [US3] W0 (local, $0): run the T1 and T2 Keycloak cells and the local-account cells unattended. Stage headed Chrome for sitting A and sitting B.
 - [ ] T061 [US3] **[HUMAN] Sitting A:** the owner completes the provider console checklist in quickstart.md, then the Google, GitHub and Apple sign-ins on T1, T3a and T3c.
 - [ ] T062 [US3] W1 (GCP and AWS): T3a and T4a (with a Keycloak VM), T3c and T4c. Run the load-balancer cells, then revocation propagation, the local-account cells and the FR-007 password-suspension case on each topology. Check that the load-balancer TCP health check discloses no identity data. Teardown with verified zero.
