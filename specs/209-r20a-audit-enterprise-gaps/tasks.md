@@ -474,7 +474,7 @@
     - `labs/cloud/r20a/keycloak/`: `kc.sh` (Docker, or native from a pinned 26.8.2 distribution and JDK 21; private state in `~/.local/share/netclaw/r20a-keycloak`, mode 0700; the bootstrap admin only through a 0600 env file; `down` waits for the JVM; `up` refuses a port that already answers), `admin.py` (stdlib; render, group, enable/disable, logout, rotate-key, provider-config in the HUD's registration shape, probe tokens), `realm.template.json` (placeholders only; emails rendered as `@matrix.invalid`).
     - `tests/n2n/test_keycloak_matrix_209.py`: 24 deterministic cases on standalone and loopback HA (all nine identity/authorization pairs, GitHub org-only, team and hidden-team deny, Apple prelinked, back-channel logout, explicit refusal revoking a bound phone and fallback, the FRESH_MS cap behind the 330 s bound) and 3 `-m keycloak` cases, which passed against a real native Keycloak 26.8.2.
     - Found while building: copied distributions carry their own database, so the fixture starts from an empty `data/`; and Python 3.13+ strict X.509 needs key identifiers in the fixture CA and server certificate.
-- [ ] T057 [US3] Campaign tooling:
+- [x] T057 [US3] Campaign tooling:
   - `labs/cloud/r20a/campaign.py` (`R20A_GO` gate, ledgers, $20 stop), `bundle.py`, `site.py` and the systemd units, `edge.mjs` (TLS 1.3 minimum, sets `X-NetClaw-Client-Address`), `dns.py`;
   - `cell.mjs`, `teardown.py` (verified zero), `watchdog.py`, `matrix.py`;
   - `scripts/r20a-cloud{,-gcp,-azure,-aws}.sh`, `scripts/r20a-run-{init,fini}.sh`, `scripts/r20a-budget.sh`.
