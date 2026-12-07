@@ -75,6 +75,32 @@ test('a tree past its retention reads as expired, never as a partial tree', asyn
     await assert.rejects(request('alice', { action: 'read', id }), { code: 'workspace_expired', status: 410 });
 });
 
+test('T046: the expired-tree check reads only the named tree, so a read never scans the whole workspace', async t => {
+  const { db, clock, request } = fixture(t, { workspace: { conversationDays: 1 } });
+  const plans = [];
+  const query = db.prepare.bind(db);
+  db.prepare = sql => {
+    if (sql.includes('RECURSIVE up(')) plans.push(query('EXPLAIN QUERY PLAN ' + sql).all(...new Array(4).fill(null)));
+    return query(sql);
+  };
+  t.after(() => { db.prepare = query; });
+  // Another subject's history is not this tree's activity.
+  const bob = await request('bob', command());
+  const alice = await request('alice', command());
+  const message = await request('alice', command('message', alice.id, 'The Atlas uplink uses the orange optic.'));
+  clock.ms += 2 * DAY;
+  await request('bob', command('message', bob.id, 'The Pulsar uplink uses the blue optic.'));
+  await assert.rejects(request('alice', { action: 'read', id: message.id }), { code: 'workspace_expired', status: 410 });
+  assert.equal((await request('bob', { action: 'read', id: bob.id })).item.id, bob.id);
+  assert.ok(plans.length >= 2);
+  // Every access to the item table is bounded to this subject (the old check walked the whole namespace).
+  for (const plan of plans) {
+    const items = plan.filter(step => /^(SCAN|SEARCH) (i|r|nc_workspace_item)\b/.test(step.detail));
+    assert.ok(items.length && items.every(step => step.detail.startsWith('SEARCH') && step.detail.includes('subject=?')),
+      JSON.stringify(plan.map(step => step.detail)));
+  }
+});
+
 test('workspace audit is pruned only when delivered, past the cutoff, at or below the watermark, and never the highest row', async t => {
   const { db, clock, service, request } = fixture(t);
   for (let i = 0; i < 3; i++) await request('alice', command());

@@ -341,3 +341,15 @@ Pre-existing failures outside these suites (identical on the base commit, not ca
   - **Full VS Code suite in the worktree:** `stdio.test.mjs` fails because there is no `dist/` build output, and `setup-assistants.test.mjs` hung and was stopped. Neither touches SSO.
   - **Ruff:** no new findings in touched Python files.
 - **Result:** pass with 2 environment-only failures to re-run in the main checkout. Group closed in 1 iteration.
+
+## TG4-US4g: growth harness (T046)
+
+### Iteration 1 (2026-12-06)
+
+- **Tried:** the SC-005 harness for standalone, HA and the HUD, with events bulk-written into production tables and the real sweeps, sign-in and measurements.
+- **Found:**
+  1. The first HUD bound used week 0's audit volume, before memory recall adds `reference_memory` dispatch rows. The oldest retained row was exactly 90 days old, so this was a bound error, not a retention bug. The bound now uses the busiest week, and the test also asserts that no row or tree older than the cutoff survives each purge.
+  2. Real bug (T041): the HUD expired-tree check and the purge's recursive step each scanned the whole namespace, making 100 subjects × 3 years quadratic (264 s). Both are now scoped and indexed (22 s), with a query-plan regression test.
+  3. Python standalone and HA bounds held on the first run; no source change was needed there.
+- **Verified:** `pr` standalone 39 s and HA 30 s; `nightly` 312 s, both passing; HUD 680 tests, 679 pass, 1 existing skip (before: 678). Full federation suite in the worktree: 3606 passed, 15 skipped, 1 failed. The failure is `test_ha_r09_member::test_netbox_flavor_full_offline...`, which needs the untracked `mcp-servers/netbox-mcp-server` clone; that clone exists only in the main checkout, where the test passes.
+- **Result:** pass. Group closed in 1 iteration.

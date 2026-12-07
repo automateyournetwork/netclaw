@@ -46,6 +46,7 @@ const ddl = [
   // Spec 209 T041: purge indexes, the audit delivery cursor and D-6 redactions.
   `CREATE INDEX IF NOT EXISTS nc_workspace_item_created ON nc_workspace_item(ns,created)`,
   `CREATE INDEX IF NOT EXISTS nc_workspace_audit_at ON nc_workspace_audit(ns,at)`,
+  `CREATE INDEX IF NOT EXISTS nc_workspace_item_parent ON nc_workspace_item(ns,subject,parent)`,
   `CREATE TABLE IF NOT EXISTS nc_workspace_audit_cursor (
     ns TEXT NOT NULL, destination TEXT NOT NULL, seq INTEGER NOT NULL, PRIMARY KEY(ns,destination))`,
   `CREATE TABLE IF NOT EXISTS nc_workspace_redaction (
@@ -55,10 +56,12 @@ const DAY_MS = 86_400_000;
 const PURGE_BATCH = 500;
 const IN_FLIGHT = ['admitted', 'running'];
 // Every item of a conversation tree, with the tree's last activity and whether work is in flight.
+// CROSS JOIN keeps the recursive row outside so each step probes nc_workspace_item_parent; with the
+// item table outside, SQLite scanned the whole namespace once per tree row (spec 209 T046).
 const TREES = `WITH RECURSIVE tree(root,subject,id) AS (
     SELECT id,subject,id FROM nc_workspace_item WHERE ns=?1 AND kind='conversation' AND parent IS NULL
-    UNION ALL SELECT tree.root,tree.subject,i.id FROM nc_workspace_item i
-      JOIN tree ON i.ns=?1 AND i.subject=tree.subject AND i.parent=tree.id)`;
+    UNION ALL SELECT tree.root,tree.subject,i.id FROM tree
+      CROSS JOIN nc_workspace_item i ON i.ns=?1 AND i.subject=tree.subject AND i.parent=tree.id)`;
 
 function validate(body) {
   if (exact(body, ['action', 'id']) && body.action === 'read' && uuid(body.id)) return ['read', body.id];
@@ -903,10 +906,20 @@ export function createPrivateWorkspace(store, runtime, { limits = LIMITS, now = 
   async function expiredTree(subject, id) {
     if (conversationDays === null) return false;
     const cutoff = now() - conversationDays * DAY_MS;
-    const [row] = await store.query(`${TREES}
-      SELECT 1 AS expired FROM tree t JOIN nc_workspace_item i ON i.ns=?1 AND i.subject=t.subject AND i.id=t.id
-      WHERE t.root=(SELECT root FROM tree WHERE subject=?2 AND id=?3)
-      GROUP BY t.root HAVING MAX(i.created)<?4 AND SUM(i.state IN ('admitted','running'))=0`, [ns, subject, id, cutoff]);
+    // Spec 209 T046 (SC-005): walk only this item's own tree, within its subject. Building every
+    // conversation tree in the namespace here made each request cost O(all workspace items).
+    const [row] = await store.query(`WITH RECURSIVE up(id,parent) AS (
+        SELECT id,parent FROM nc_workspace_item WHERE ns=?1 AND subject=?2 AND id=?3
+        UNION ALL SELECT i.id,i.parent FROM up CROSS JOIN nc_workspace_item i ON i.ns=?1 AND i.subject=?2 AND i.id=up.parent),
+      root(id) AS (SELECT id FROM up WHERE parent IS NULL),
+      down(id) AS (SELECT id FROM root
+        UNION ALL SELECT i.id FROM down CROSS JOIN nc_workspace_item i ON i.ns=?1 AND i.subject=?2 AND i.parent=down.id)
+      SELECT 1 AS expired FROM (
+        SELECT COUNT(*) AS n, MAX(i.created) AS last, SUM(i.state IN ('admitted','running')) AS busy
+        FROM down d CROSS JOIN nc_workspace_item i ON i.ns=?1 AND i.subject=?2 AND i.id=d.id
+        WHERE EXISTS (SELECT 1 FROM nc_workspace_item r WHERE r.ns=?1 AND r.subject=?2 AND r.id=(SELECT id FROM root)
+                      AND r.kind='conversation'))
+      WHERE n>0 AND last<?4 AND busy=0`, [ns, subject, id, cutoff]);
     return Boolean(row);
   }
   async function purgeMemories() {

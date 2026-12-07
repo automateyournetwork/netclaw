@@ -377,7 +377,20 @@
   - **Concurrency:** Google group checks run at most 4 at a time. Admission stops at the first match; entitlements wait for complete evidence.
   - **Throttling:** `readJson` classifies 429, a 503 with `Retry-After`, and a GitHub 403 with `x-ratelimit-remaining: 0` as `UpstreamThrottled`. A `Retry-After` under 2 s that fits the deadline is retried once. The route answers 503 `sso_upstream_throttled` with `Retry-After` (default 30 s, capped at 3600) and records no refusal.
   - **Tests:** 4 new provider tests and 1 new route test.
-- [ ] T046 [US4] Growth harness: `tests/n2n/growth_209.py`, `test_growth_standalone_209.py`, `test_growth_ha_209.py`, `H/retention-growth.test.js` — SC-005.
+- [x] T046 [US4] Growth harness: `tests/n2n/growth_209.py`, `test_growth_standalone_209.py`, `test_growth_ha_209.py`, `H/retention-growth.test.js` — SC-005.
+
+  *As built:*
+  - **Harness:** `growth_209.py` uses a fixed clock from 2027-01-01, `random.Random(209)` and `NETCLAW_GROWTH_PROFILE` (`pr`: 12 refreshes per user per day; `nightly`: 96). Events are bulk-written into the production tables. Sweeps, sign-in and every measurement use the real code. Both Python tests carry the existing `growth` marker (registered in `tests/n2n/conftest.py` by T002).
+  - **Standalone** (`test_growth_standalone_209.py`): 100 accounts, 1,095 days, refreshes (a rotated session plus an `sso_refreshed` event) and 1,000 refused logins a day. `identity_retention.standalone_sweeper` runs daily against a daily verified export watermark with the 90-day defaults. Asserts:
+    - `identity_event` holds between 89 and 92 days of volume; sessions stay within 3 days of volume;
+    - the database file stays within 1.15 × its day-120 size plus 1 MiB;
+    - a sign-in runs the same number of SQL statements on day 1,095 as on day 0 (22);
+    - a sign-in opens only the identity database, its lock and sidecars;
+    - median sign-in time ≤ 1.2 × day 0 + 10 ms.
+  - **HA** (`test_growth_ha_209.py`): a MemoryStore group over 157 weeks with weekly sign-ins and refused logins, a weekly terminal named review, and 12,000 team-knowledge submissions (30% rejected) written through `add_member`/`adjust` in guarded group transactions. The leader's `group_sweep` (review compaction, named audit floor, `expire_group`, SSO links) runs weekly and the required GAIT sink drains the ring. Asserts: the paged `export_snapshot` (`PagedEtcd`) succeeds; reviews, items, shards, the purged feed and receipts stay bounded; no sweeper or ring alarm ever; 100 session checks make zero store writes; sign-in time ≤ 1.2 × day 0 + 10 ms.
+  - **HUD** (`retention-growth.test.js`): 100 subjects × 157 weeks of real `request()` calls (a conversation and a message each), weekly `flushAudit`, `purgeRetention` and `purgeMemories` with 90 days. Asserts: no audit row or conversation tree older than the cutoff survives a purge; items, audit and memories stay within 14 weeks of peak weekly volume; recent trees are whole and no tree is partial.
+  - **Bug found and fixed (HUD, from T041):** `expiredTree()` ran on every item request and built every conversation tree in the namespace before filtering to one. The weekly purge's recursive step scanned the whole namespace once per tree row. Together they made the 100-subject run quadratic (264 s). `expiredTree()` now walks up from the item and back down within its subject, and both recursive steps put the recursive row outside (`CROSS JOIN`) to probe the new `nc_workspace_item_parent(ns,subject,parent)` index. The same run takes 22 s. The regression test is `T046: the expired-tree check reads only the named tree...` in `retention.test.js`: it checks the query plan and fails on the old query.
+  - **Timings** (this machine): `pr` standalone 39 s, HA 30 s; `nightly` standalone + HA 312 s; HUD 22 s.
 
 ## Phase 6: US5 — credentials stay at the member (P2), plus the MEDIUM fixes (TG5)
 
