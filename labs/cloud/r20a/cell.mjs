@@ -178,7 +178,13 @@ export async function runCell(args) {
         await page.locator('input[name=password]').fill(secrets.passwords[args.keycloakUser]);
         await page.locator('input[type=submit],button[type=submit]').first().click();
       }
-      await page.getByText('Signed in as', { exact: false }).waitFor({ timeout: args.headed ? 600_000 : 30_000 });
+      // Wait to be back on the Border first: a provider's own page can also say "Signed in as" (Apple's
+      // continue screen). A prelinked account's page shows the phrase twice (banner and card): take the first.
+      const wait = args.headed ? 600_000 : 30_000;
+      // A provider sign-in leaves the Border (to /auth/sso/… and the provider) before it returns.
+      if (!args.localAccount) await page.waitForURL(u => u.origin !== args.login || u.pathname.startsWith('/auth/'), { timeout: wait });
+      await page.waitForURL(u => u.origin === args.login && !u.pathname.startsWith('/auth/'), { timeout: wait });
+      await page.getByText('Signed in as', { exact: false }).first().waitFor({ timeout: wait });
       signed = new URL(page.url()).origin === args.login;
     } catch (error) { detail.signinError = String(error.message).slice(0, 300); }
     record('signin', signed);

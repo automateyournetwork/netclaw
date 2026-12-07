@@ -1,0 +1,39 @@
+{
+ "cell": "T3c/github/github-team",
+ "topology": "T3c",
+ "identity": "github",
+ "authz": "github-team",
+ "status": "live",
+ "run_id": "r20a-20261207-1e16",
+ "at": "2026-12-07T18:22:17.261Z",
+ "observations": [
+  {
+   "case": "signin",
+   "at": "2026-12-07T18:22:17.261Z",
+   "status": "pass",
+   "elapsed_ms": 131842
+  },
+  {
+   "case": "current_user",
+   "at": "2026-12-07T18:22:17.340Z",
+   "status": "pass",
+   "elapsed_ms": 131919
+  },
+  {
+   "case": "allowed",
+   "at": "2026-12-07T18:22:17.742Z",
+   "status": "pass",
+   "elapsed_ms": 132321
+  },
+  {
+   "case": "denied",
+   "at": "2026-12-07T18:22:18.130Z",
+   "status": "pass",
+   "elapsed_ms": 132709
+  }
+ ],
+ "border": "native protected Border; the TLS edge is R20A lab tooling (TLS 1.3 minimum); the sandboxed execution stack is qualified separately (specs 185, 198, 199)",
+ "ingress": "aws-instance-direct",
+ "private_archive": "~/.local/share/netclaw/r20a-20261207-1e16/archive/T3c__github__github-team.private.json",
+ "sha256": "1002225ea1fee2f5c92f3ef52b992b2abbdfc92adef706d6dfbbdd91c9f8e57a"
+}

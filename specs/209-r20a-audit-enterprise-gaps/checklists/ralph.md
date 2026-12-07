@@ -528,3 +528,13 @@ Pre-existing failures outside these suites (identical on the base commit, not ca
 - **Staged for sitting A (not run):** T1 Google/GitHub/Apple, T3a Google/Apple, T3c GitHub; the GitHub cells include the outsider case with a throwaway account outside the organization. Commands and owner prerequisites (Google group resource name, Apple prelink) are kept privately in the run directory.
 - **Teardown:** T4a and T4c deleted after their cells (inventory shows only the Keycloak VM, T3a with its LB, and T3c). Kept up for sitting A until the watchdog.
 - **Result:** pass in 5 iterations; no blocker reached the 5-iteration limit.
+
+### TG7-US3f Sitting A (T061), 2026-12-07, run r20a-20261207-1e16
+
+1. GitHub T1: first window timed out unseen (no owner yet); kept privately as attempt 1. Headed windows open behind other apps: raise them with System Events after launch.
+2. GitHub outsider: GitHub's anti-automation ("Access is temporarily restricted") blocked a new throwaway account in the Playwright window. Not circumvented. Member cells rerun without the outsider window: T1 and T3c github-team PASS. Outsider case recorded in the notes, not as a cell failure (matrix.py refuses hidden failures, correctly).
+3. Google: the Workspace member's sign-in was refused twice ("someone else might be trying to access your account"), including with the admin's 10-minute login-challenge override. Not circumvented. T1/T3a google-groups UNQUALIFIED with the reason. Group lookup needed a quota project (temporary serviceUsageConsumer for the Workspace admin, revoked the same hour).
+4. Apple: the staged "prelink" step was wrong (it sent the owner through sign-in). Prelinking is an owner action (`/api/hud/sso/link` with the provider subject). The owner's Apple subject was captured once with a window that intercepts the registered callback before the Border sees it, exchanged with the R20A key, kept privately; `r20a-engineer` linked on T1 and T3a.
+5. cell.mjs bugs: `getByText('Signed in as')` hit a strict-mode violation on a prelinked page (two matches) and also matched Apple's own continue screen. Now waits to leave for /auth/… and return to the Border origin, then takes the first match. T1 and T3a apple/prelinked PASS.
+
+Result: PASS for the cells the providers allowed (GitHub team ×2, Apple ×2); Google and GitHub outsider/org UNQUALIFIED with reasons. Matrix: live 16, fixture 47, deferred 9, unqualified 18.
