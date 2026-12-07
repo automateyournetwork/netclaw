@@ -2,13 +2,15 @@
 // Spec 209 T057: run one live matrix cell (contracts/matrix-cell.md) and write its receipt.
 //
 //   node cell.mjs --cell T1/keycloak/oidc-groups --run r20a-<run> --login https://HOST[:PORT]
-//                 --installation <uuid> [--cluster <cluster_id>:<generation>]
+//                 --installation <uuid> [--cluster <cluster_id>:<generation> --cluster-anchor <key id>]
 //                 [--poll https://ORIGIN=<installation uuid>]...   every Border origin of the group
 //                 --ingress loopback|gcp-passthrough-nlb|azure-standard-lb|aws-nlb
 //                 --trust <pem>...      certificates Chrome must accept (pinned by SPKI)
 //                 [--ca <pem>]...       CAs for the revocation poll (Node HTTPS)
 //                 [--provider-label "Keycloak (R20A matrix)"] [--keycloak-user engineer]
 //                 [--headed --profile <dir>]    owner MFA: headed Chrome, isolated profile
+//                 [--local-account <name> --local-password-file <file>]   sign in with a named local account
+//                 [--resolve <host>=<ip>]...   resolve these names only for Chrome and the poll (no DNS records)
 //                 [--revocation none|group|logout] [--revocation-group staff]
 //                 [--allowed-action audit] --receipts <dir> --archive <dir under ~/.local/share/netclaw/r20a-*>
 //
@@ -35,9 +37,9 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const INGRESS = ['loopback', 'gcp-passthrough-nlb', 'azure-standard-lb', 'aws-nlb'];
 
 export function parseArgs(argv) {
-  const many = new Set(['--poll', '--trust', '--ca']);
+  const many = new Set(['--poll', '--trust', '--ca', '--resolve']);
   const flags = new Set(['--headed']);
-  const out = { poll: [], trust: [], ca: [] };
+  const out = { poll: [], trust: [], ca: [], resolve: [] };
   for (let i = 0; i < argv.length; i++) {
     const key = argv[i];
     if (!key.startsWith('--')) throw Error('unexpected argument ' + key);
@@ -59,6 +61,17 @@ export function parseArgs(argv) {
   out.allowedAction ??= 'audit';
   out.providerLabel ??= 'Keycloak (R20A matrix)';
   out.keycloakUser ??= 'engineer';
+  // A group HUD asks the person to trust its enrollment anchor before anything else (ClusterTrustGate);
+  // the cell accepts it only when the page shows the anchor the bundle recorded.
+  if (!!out.cluster !== !!out.clusterAnchor) throw Error('--cluster and --cluster-anchor go together');
+  if (out.clusterAnchor && !/^[a-f0-9]{64}$/.test(out.clusterAnchor)) throw Error('--cluster-anchor is a sha256 key id');
+  if (!!out.localAccount !== !!out.localPasswordFile) throw Error('--local-account and --local-password-file go together');
+  if (out.localAccount && out.revocation !== 'none') throw Error('provider revocation needs a provider sign-in');
+  out.resolve = Object.fromEntries(out.resolve.map(v => {
+    const [host, ip] = v.split('=');
+    if (!/^[a-z0-9.-]+$/i.test(host || '') || !/^\d{1,3}(\.\d{1,3}){3}$/.test(ip || '')) throw Error('--resolve is host=ipv4');
+    return [host.toLowerCase(), ip];
+  }));
   out.login = new URL(out.login).origin;
   out.poll = out.poll.map(v => { const [origin, installation] = v.split('='); return { origin: new URL(origin).origin, installation }; });
   if (!out.poll.length) out.poll = [{ origin: out.login, installation: out.installation }];
@@ -89,15 +102,21 @@ export function buildReceipt(args, observations, archiveFile, archiveSha) {
     border: BORDER_LABEL, ingress: args.ingress, private_archive: tilde(archiveFile), sha256: archiveSha };
 }
 
-function poll(origin, installation, cookieName, cookieValue, ca, cluster) {
+export function resolverRules(resolve) {
+  const rules = Object.entries(resolve).map(([host, ip]) => `MAP ${host} ${ip}`);
+  return rules.length ? ['--host-resolver-rules=' + rules.join(',') + ',EXCLUDE localhost'] : [];
+}
+
+export function poll(origin, installation, cookieName, cookieValue, ca, cluster, hosts = {}) {
   return new Promise(resolve => {
     const headers = { 'X-NetClaw-Installation': installation, Cookie: `${cookieName.replace(/_[a-f0-9-]{36}$/, '_' + installation)}=${cookieValue}` };
     if (cluster) Object.assign(headers, { 'X-NetClaw-Cluster-ID': cluster[0], 'X-NetClaw-Cluster-Generation': cluster[1] });
     const u = new URL('/api/hud/owner/session', origin);
-    const req = https.request({ host: u.hostname, port: u.port || 443, path: u.pathname, headers, ca, agent: false,
+    const req = https.request({ host: hosts[u.hostname] || u.hostname, servername: u.hostname, port: u.port || 443,
+      path: u.pathname, headers: { Host: u.host, ...headers }, ca, agent: false,
       timeout: 10_000 }, res => { res.resume(); resolve(res.statusCode); });
     req.on('timeout', () => req.destroy(Error('timeout')));
-    req.on('error', () => resolve(0));
+    req.on('error', error => resolve('error:' + (error.code || error.message)));   // kept in the private archive
     req.end();
   });
 }
@@ -111,9 +130,10 @@ export async function runCell(args) {
     path.join(os.homedir(), '.local/share/netclaw/spec155-native-tests/helper-package-v2/node_modules/playwright-core'), 'package.json'));
   const { chromium } = requireFrom('./index.js');
   const chrome = process.env.NETCLAW_CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-  const chromeArgs = ['--no-first-run', '--ignore-certificate-errors-spki-list=' + args.trust.map(spki).join(',')];
+  const chromeArgs = ['--no-first-run', '--ignore-certificate-errors-spki-list=' + args.trust.map(spki).join(','), ...resolverRules(args.resolve)];
   const cluster = args.cluster ? args.cluster.split(':') : null;
-  const ca = args.ca.map(f => fs.readFileSync(f));
+  // No --ca: the system roots (a publicly trusted edge). An empty list would replace them with none.
+  const ca = args.ca.length ? args.ca.map(f => fs.readFileSync(f)) : undefined;
   const observations = [], detail = { cell: args.cell, run: args.run, cases: {} };
   const t0 = Date.now();
   const record = (name, ok, extra = {}) => {
@@ -134,8 +154,20 @@ export async function runCell(args) {
     let signed = false;
     try {
       await page.goto(args.login);
-      await page.getByRole('button', { name: 'Sign in with ' + args.providerLabel }).click({ timeout: 30_000 });
-      if (!args.headed) {
+      if (args.clusterAnchor) {
+        const review = page.getByRole('region', { name: 'Cluster trust review' });
+        await review.getByText(args.clusterAnchor, { exact: true }).waitFor({ timeout: 30_000 });
+        await review.getByRole('button', { name: 'Trust cluster' }).click();
+        detail.clusterTrust = 'anchor matched';
+      }
+      if (args.localAccount) {
+        await page.getByLabel('Username').fill(args.localAccount, { timeout: 30_000 });
+        await page.getByLabel('Password').fill(fs.readFileSync(args.localPasswordFile, 'utf8').trim());
+        await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+      } else {
+        await page.getByRole('button', { name: 'Sign in with ' + args.providerLabel }).click({ timeout: 30_000 });
+      }
+      if (!args.headed && !args.localAccount) {
         const secrets = JSON.parse(fs.readFileSync(path.join(process.env.NETCLAW_KC_STATE ||
           path.join(os.homedir(), '.local/share/netclaw/r20a-keycloak'), 'secrets.json'), 'utf8'));
         await page.locator('input[name=username]').fill(args.keycloakUser);
@@ -179,6 +211,12 @@ export async function runCell(args) {
     // revocation
     if (args.revocation !== 'none') {
       const cookie = (await context.cookies(args.login)).find(c => c.name.startsWith('__Host-nc_owner_'));
+      // Baseline: every Border accepts the session before the provider acts, so a refusal that
+      // follows is the revocation, not a session the Border never honoured.
+      const baseline = [];
+      for (const border of args.poll) {
+        baseline.push(cookie ? await poll(border.origin, border.installation, cookie.name, cookie.value, ca, cluster, args.resolve) : 'no-session-cookie');
+      }
       const started = Date.now();
       if (args.revocation === 'group') admin('group', 'remove', args.keycloakUser, args.revocationGroup);
       else admin('logout', args.keycloakUser);
@@ -187,7 +225,7 @@ export async function runCell(args) {
         while (Date.now() - started <= BOUND_MS && refused.size < args.poll.length) {
           for (const border of args.poll) {
             if (refused.has(border.origin)) continue;
-            const status = cookie ? await poll(border.origin, border.installation, cookie.name, cookie.value, ca, cluster) : 0;
+            const status = cookie ? await poll(border.origin, border.installation, cookie.name, cookie.value, ca, cluster, args.resolve) : 0;
             if (status === 401 || status === 403) refused.set(border.origin, Date.now() - started);
           }
           if (refused.size < args.poll.length) await new Promise(r => setTimeout(r, 5_000));
@@ -196,8 +234,8 @@ export async function runCell(args) {
         if (args.revocation === 'group') admin('group', 'add', args.keycloakUser, args.revocationGroup);
       }
       const elapsed = Math.max(0, ...refused.values());
-      const ok = !!cookie && refused.size === args.poll.length && elapsed <= BOUND_MS;
-      record('revocation', ok, { mode: args.revocation, borders: args.poll.length, per_border_ms: [...refused.values()] });
+      const ok = !!cookie && baseline.every(status => status === 200) && refused.size === args.poll.length && elapsed <= BOUND_MS;
+      record('revocation', ok, { mode: args.revocation, borders: args.poll.length, baseline, per_border_ms: [...refused.values()] });
       observations.at(-1).elapsed_ms = ok ? elapsed : Date.now() - started;
       detail.cases.revocation.elapsed_ms = observations.at(-1).elapsed_ms;
     }

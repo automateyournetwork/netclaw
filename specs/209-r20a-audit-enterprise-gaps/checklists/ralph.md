@@ -450,3 +450,48 @@ Pre-existing failures outside these suites (identical on the base commit, not ca
 - **Iteration 2:** headless cell for T1/keycloak/oidc-groups: signin, current_user, allowed and denied pass in under 1.2 s; revocation by group removal passed at 302 s (bound 330 s). The receipt passed `matrix.check_receipt` with no leaks.
 - **Verified:** `test_r20a_bundle_209.py` 4 pass; `node --test` edge 4 + cell 2 pass; ruff clean on new Python.
 - **Result:** pass in 2 iterations. Every local process stopped, my Keycloak state purged, and the private run directory removed.
+
+## TG7-US3d W0 — T060 local cells (run r20a-20261207-ddca, $0)
+
+- **Setup:**
+  - `campaign.py init W0`.
+  - One Let's Encrypt certificate (DNS-01, transient TXT records only) for r20a-local, r20a-ha and r20a-ha1..3. The names map to 127.0.0.1 only in Chrome (`--host-resolver-rules`) and in the poll.
+  - The run's own native Keycloak (state in the run dir, port 48421). A Java hosts file lets it reach the back-channel URL.
+  - **W0 recipe:**
+    1. `bundle.py standalone` (T1) and `bundle.py group --nodes 3 --address 127.0.0.1 ×3` (T2).
+    2. `site.py start etcd store` on each node.
+    3. `site.py bootstrap`. It stops at the owner step until a leader exists.
+    4. `start border` on each node.
+    5. `bootstrap` again.
+    6. A non-admin local account `engineer`, bound to Viewer and Auditor (`protected-owner.py add`, then `resource-policy replace` at revision 2).
+    7. `start hud`, `edge-config --host 127.0.0.1`, `start edge`.
+    8. A loopback `edge.mjs` on the login origin, forwarding to node 0, standing in for the load balancer.
+- **Iteration 1:**
+  - T2 `bootstrap` refused `cluster_uninitialized`: the quorum authority was never created.
+  - It could not be rerun past its one-shot etcd and rqlite writes.
+- **Iteration 2:**
+  - T1 local and T1 Keycloak passed.
+  - T2 HUDs answered `cluster_unavailable`. The manifest https endpoint lacked the loopback edge port that the HUD compares with its origin.
+  - Fix in `bundle.py`. T2 was rebuilt as site `t2b`.
+- **Iteration 3:** T2 local timed out at sign-in. The group HUD first shows "Trust this HA cluster". `cell.mjs --cluster-anchor` now accepts the prompt only when the bundle's anchor is displayed.
+- **Iteration 4:**
+  - T2 local passed.
+  - T2 Keycloak failed its revocation case: the baseline was 0, 0, 0. The poll's host map was shadowed by the promise's `resolve`, so every poll went to public DNS.
+  - This was a tooling bug, found because of the new baseline check. The archive is kept as `attempt1-poll-host-map.*`.
+- **Iteration 5:** T2 Keycloak passed every case. Back-channel logout revoked the session on all three nodes in 206, 216 and 236 ms; the baseline was 200 on each.
+- **Found (all tooling, no product change):**
+  1. `site.py`: no authority bootstrap, and no resume.
+  2. `bundle.py`: the endpoint port was missing.
+  3. `cell.mjs`: the cluster trust prompt was not handled.
+  4. `cell.mjs`: the poll host map was shadowed.
+  5. `cell.mjs`: an empty `--ca` list replaced the system roots.
+  6. `cell.mjs`: a session the Border never honoured could look revoked (baseline added).
+  - The product behaved as specified throughout: cluster trust gate, origin-bound manifest, `policy_manager_required` for a Viewer, and back-channel revocation across the group.
+- **Verified:**
+  - `test_r20a_bundle_209.py`: 5 pass.
+  - `node --test cell.test.mjs`: 5 pass.
+  - `matrix.py --check`: exit 0, also with the run's private deny list. Totals: live 4, fixture 47, deferred 9, unqualified 30.
+  - ruff is not installed on this host; `py_compile` is clean.
+- **Result:** pass in 5 iterations.
+  - Every process was stopped and `kc.sh purge` was run on the run's Keycloak state. The shared `r20a-keycloak` state was left untouched.
+  - The certificates are kept in `<run>/certs`. No cloud resources and no DNS A records were created.

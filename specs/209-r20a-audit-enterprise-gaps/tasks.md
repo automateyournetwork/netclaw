@@ -510,7 +510,24 @@
     - Still needed from the owner in sitting A: the new console registrations listed in quickstart.md, and a new Apple .p8 key (none was kept).
     - Entra and Keycloak are ready.
     - Final check: when sitting A starts, any provider whose private files are missing is marked UNQUALIFIED.
-- [ ] T060 [US3] W0 (local, $0): run the T1 and T2 Keycloak cells and the local-account cells unattended. Stage headed Chrome for sitting A and sitting B.
+- [x] T060 [US3] W0 (local, $0): run the T1 and T2 Keycloak cells and the local-account cells unattended. Stage headed Chrome for sitting A and sitting B.
+  - Done 2026-12-06, run `r20a-20261207-ddca` (private archives under `~/.local/share/netclaw/r20a-20261207-ddca/`). All four W0 cells have live receipts:
+    - `T1/local/local-roles` and `T1/keycloak/oidc-groups`: every case passed in under 1.3 s.
+    - `T2/local/local-roles`: every case passed in under 1.3 s.
+    - `T2/keycloak/oidc-groups`: every case passed. Revocation by provider logout was refused on all three nodes in 206, 216 and 236 ms (bound 330 s).
+  - **Setup.** The names are the real lab names under the lab DNS zone. They map to 127.0.0.1 only inside Chrome and the poll, through `--resolve`; no A record was created.
+    - One Let's Encrypt certificate covers all five names. It was issued by DNS-01; the only DNS writes were the transient TXT records.
+    - T2 is a three-node named-local group on loopback (etcd, rqlite, Border, HUD and edge per node). A loopback edge stands in for the load balancer: the login origin forwards to node 0, and Keycloak's back-channel logout reaches it there.
+    - The local-account cells sign in as a non-admin local account bound to Viewer and Auditor, not as the owner. An administrator would pass the denied case for the wrong reason.
+  - **Fixed in the tooling (regression tests added):**
+    - `site.py bootstrap` never created the quorum authority. It now does, and it resumes after its last finished step.
+    - The manifest's https and wss endpoints dropped the loopback edge port. The HUD then answered `cluster_unavailable`.
+    - `cell.mjs` gained `--resolve`, local-account sign-in and `--cluster-anchor`, which accepts the group's trust prompt only when the bundle's anchor is shown. The revocation case now requires a 200 baseline on every Border first.
+    - The poll's host map was shadowed by the promise's `resolve`. The first T2 Keycloak run failed its revocation case for that reason; its archive is kept as `attempt1-poll-host-map.*`.
+  - `receipts/unqualified.json` holds reasons for the other 30 live-planned cells: owner sittings A and B, and the W1 and W2 cloud windows. T066 replaces those reasons with receipts. `matrix.py --check` exits 0, also with the run's private deny list.
+  - **Staging for sittings A and B (headed Chrome, owner MFA).** Re-stage with the W0 recipe in `checklists/ralph.md` (TG7-US3d), using the provider's private config file as `--provider`. Then run one cell per sign-in:
+    `node labs/cloud/r20a/cell.mjs --cell T1/<identity>/<authz> --run r20a-<run> --login https://r20a-local.<zone>:<port> --installation <t1 installation> --ingress loopback --trust <run>/certs/lego/certificates/r20a-local.<zone>.crt --resolve r20a-local.<zone>=127.0.0.1 --provider-label "<label>" --headed --profile <run>/chrome-<identity> --receipts specs/209-r20a-audit-enterprise-gaps/receipts --archive <run>/archive`
+    For T2 cells, add `--cluster <id>:<generation> --cluster-anchor <anchor key id> --poll <node origin>=<installation>` (×3), with `--resolve` for r20a-ha and r20a-ha1..3. The owner completes the provider sign-in and MFA in the window; the cell waits up to 10 minutes.
 - [ ] T061 [US3] **[HUMAN] Sitting A:** the owner completes the provider console checklist in quickstart.md, then the Google, GitHub and Apple sign-ins on T1, T3a and T3c.
 - [ ] T062 [US3] W1 (GCP and AWS): T3a and T4a (with a Keycloak VM), T3c and T4c. Run the load-balancer cells, then revocation propagation, the local-account cells and the FR-007 password-suspension case on each topology. Check that the load-balancer TCP health check discloses no identity data. Teardown with verified zero.
 - [ ] T063 [US3] **[HUMAN] Sitting B, cloud part:** Entra sign-ins on T1, T2, T3b, T4b and T5. T1 and T2 are re-staged locally (W0 tooling, $0) at the start of the sitting.

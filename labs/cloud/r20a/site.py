@@ -6,8 +6,13 @@
   site.py --node DIR stop COMPONENT...      verified owner, waits for exit
   site.py --node DIR run COMPONENT          exec in the foreground (systemd units use this)
   site.py --node DIR units --out DIR [--user USER]   write systemd units for this node
-  site.py --node DIR bootstrap              group node 0 only: etcd RBAC, rqlite cohort row,
-                                            owner account, R17 policy; then deletes the material
+  site.py --node DIR bootstrap              group node 0 only: etcd RBAC, rqlite cohort row, the
+                                            quorum authority, owner account, R17 policy; then deletes
+                                            the material. It resumes after its last finished step.
+                                            Order (W0, 2026-12-06): etcd and store on every node;
+                                            bootstrap (creates the authority, then stops at the owner
+                                            step with authority_unavailable: no leader yet); border on
+                                            every node; bootstrap again
   site.py --node DIR ready [--timeout S]    wait until the loopback HUD answers
 
 Components: etcd, store (group only), border, hud, edge. Binaries come from <node>/bin or
@@ -216,20 +221,51 @@ class Node:
         if not self.group or self.site['index'] != 0 or not boot.is_dir():
             raise SystemExit('bootstrap runs once, on group node 0, while secrets/bootstrap exists')
         creds = json.loads((boot / 'credentials.json').read_text())
-        self._etcd_rbac(boot, creds)
-        self._cohort(boot, creds)
         home, pw = str(self.home), str(boot / 'owner.pw')
         owner = [sys.executable, '-B', str(REPO / 'scripts/protected-owner.py'), '--home', home]
-        steps = [['bootstrap-local', '--name', 'owner', '--display-name', 'R20A owner', '--password-file', pw],
-                 ['resource-policy', 'seed', '--administrator', 'owner', '--admin-password-file', pw, '--revision', '0'],
-                 ['resource-policy', 'replace', '--administrator', 'owner', '--admin-password-file', pw,
-                  '--revision', '1', '--bindings-file', str(boot / 'bindings.json')]]
-        for step in steps:
+
+        def owner_step(*step):
             out = subprocess.run([*owner, *step], capture_output=True, timeout=120, check=False)
             if out.returncode:
                 raise SystemExit(f'{step[0]} failed: {out.stderr.decode()[-300:]}')
+        steps = [('etcd-rbac', lambda: self._etcd_rbac(boot, creds)),
+                 ('cohort', lambda: self._cohort(boot, creds)),
+                 # The quorum authority's control record (the R09 bootstrap's second half). Without it
+                 # every named-local operation, bootstrap-local first, refuses cluster_uninitialized.
+                 ('authority', lambda: self._authority(creds)),
+                 ('owner', lambda: owner_step('bootstrap-local', '--name', 'owner', '--display-name', 'R20A owner',
+                                              '--password-file', pw)),
+                 ('policy-seed', lambda: owner_step('resource-policy', 'seed', '--administrator', 'owner',
+                                                    '--admin-password-file', pw, '--revision', '0')),
+                 ('policy', lambda: owner_step('resource-policy', 'replace', '--administrator', 'owner',
+                                               '--admin-password-file', pw, '--revision', '1',
+                                               '--bindings-file', str(boot / 'bindings.json')))]
+        # Each finished step is recorded, so a bootstrap stopped part way resumes after it instead of
+        # repeating one-shot writes (etcd users, the cohort row) that would now be refused.
+        for name, step in steps:
+            marker = boot / f'done-{name}'
+            if not marker.exists():
+                step()
+                marker.write_text('')
         shutil.rmtree(boot)
         print(json.dumps({'bootstrap': 'complete'}))
+
+    def _authority(self, creds):
+        sys.path[:0] = [str(REPO / 'mcp-servers/protocol-mcp')]
+        from bgp.federation.ha.authority import Authority
+        from bgp.federation.ha.config import verify_manifest
+        from bgp.federation.ha.store import EtcdStore
+        config = json.loads((self.home / 'netclaw-federation/ha-config.json').read_text())
+        manifest = verify_manifest((self.secrets / 'manifest.json').read_bytes(),
+                                   (self.secrets / 'anchor.crt').read_text(), expected_key_id=config['anchor_key_id'])
+        etcd = config['etcd']
+        store = EtcdStore([f'https://127.0.0.1:{self.ports["etcdClient"]}'], prefix=self.site['cluster']['prefix'],
+                          ca=etcd['ca_file'], certificate=etcd['certificate_file'], private_key=etcd['private_key_file'],
+                          username=etcd['username'], password=creds['borders'][etcd['username']])
+        try:
+            Authority(store, manifest, config['node_id']).bootstrap(create=True)
+        finally:
+            store.close()
 
     def _etcd_rbac(self, boot, creds):
         ctx = ssl.create_default_context(cafile=str(self.secrets / 'etcd-ca.crt'))

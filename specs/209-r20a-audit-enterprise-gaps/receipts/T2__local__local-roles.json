@@ -1,0 +1,39 @@
+{
+ "cell": "T2/local/local-roles",
+ "topology": "T2",
+ "identity": "local",
+ "authz": "local-roles",
+ "status": "live",
+ "run_id": "r20a-20261207-ddca",
+ "at": "2026-12-07T01:04:02.359Z",
+ "observations": [
+  {
+   "case": "signin",
+   "at": "2026-12-07T01:04:02.359Z",
+   "status": "pass",
+   "elapsed_ms": 976
+  },
+  {
+   "case": "current_user",
+   "at": "2026-12-07T01:04:02.414Z",
+   "status": "pass",
+   "elapsed_ms": 1031
+  },
+  {
+   "case": "allowed",
+   "at": "2026-12-07T01:04:02.537Z",
+   "status": "pass",
+   "elapsed_ms": 1154
+  },
+  {
+   "case": "denied",
+   "at": "2026-12-07T01:04:02.651Z",
+   "status": "pass",
+   "elapsed_ms": 1268
+  }
+ ],
+ "border": "native protected Border; the TLS edge is R20A lab tooling (TLS 1.3 minimum); the sandboxed execution stack is qualified separately (specs 185, 198, 199)",
+ "ingress": "loopback",
+ "private_archive": "~/.local/share/netclaw/r20a-20261207-ddca/archive/T2__local__local-roles.private.json",
+ "sha256": "036b141f5d69ccee10c32084f9fc7ef36208ac32e557e198a9d436f91b7d0759"
+}

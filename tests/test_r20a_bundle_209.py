@@ -76,6 +76,10 @@ def test_group_bundle_is_signed_named_local_and_private(provider):
         installations.add(node['installation_id'])
         site_doc = json.loads((d / 'site.json').read_text())
         assert site_doc['hudOrigin'].startswith(f'https://r20a-ha{i + 1}.example.test:')   # loopback: own edge port
+        # W0 (2026-12-06): the HUD compares the manifest's https endpoint with its origin, port
+        # included; without the port every loopback node answered cluster_unavailable.
+        assert node['endpoints']['https'] == site_doc['hudOrigin']
+        assert node['endpoints']['wss'] == site_doc['hudOrigin'].replace('https://', 'wss://') + '/mobile/ws'
     assert len(installations) == 3
     # Loopback nodes get distinct ports.
     ports = [json.loads((root / f'node{i}/site.json').read_text())['ports'] for i in range(3)]
@@ -93,7 +97,9 @@ def test_separate_vms_use_fixed_ports_and_the_remote_base(provider):
     doc = json.loads((root / 'node0/site.json').read_text())
     assert doc['ports']['etcdClient'] == 12379 and doc['ports']['edge'] == 443
     assert doc['hudOrigin'] == 'https://r20a-ha1.example.test'
-    ha = json.loads((root / 'node0/home/netclaw-federation/ha-config.json').read_text())
+    envelope = json.loads((root / 'coordinator/manifest.json').read_text())
+    assert envelope['manifest']['nodes'][0]['endpoints']['https'] == 'https://r20a-ha1.example.test'
+    ha =json.loads((root / 'node0/home/netclaw-federation/ha-config.json').read_text())
     assert ha['manifest_file'] == '/opt/netclaw-r20a/secrets/manifest.json'
     assert json.loads((root / 'node0/sso.json').read_text())['keyFile'] == '/opt/netclaw-r20a/secrets/grants.key'
 
@@ -141,3 +147,31 @@ def test_site_units_and_edge_config(provider, tmp_path, monkeypatch):
         standalone.bootstrap()
     with pytest.raises(SystemExit, match='only in a group'):
         standalone.command('etcd')
+
+
+def test_group_bootstrap_creates_the_authority_and_resumes(provider, monkeypatch):
+    # W0 (2026-12-06): the first loopback T2 bootstrap refused cluster_uninitialized (the authority's
+    # control record was never created) and could not be rerun past its one-shot etcd and rqlite writes.
+    root = group(provider, nodes=1, addresses=('127.0.0.1',))
+    node = site.Node(root / 'node0')
+    boot = root / 'node0/secrets/bootstrap'
+    calls = []
+    monkeypatch.setattr(node, '_etcd_rbac', lambda *_: calls.append('etcd-rbac'))
+    monkeypatch.setattr(node, '_cohort', lambda *_: calls.append('cohort'))
+    monkeypatch.setattr(node, '_authority', lambda *_: calls.append('authority'))
+    fail_once = {'resource-policy'}
+
+    def run(argv, **_):
+        step = argv[argv.index('--home') + 2]
+        if step in fail_once:   # no elected leader yet
+            fail_once.discard(step)
+            return type('Failed', (), {'returncode': 1, 'stderr': b'{"error": "authority_unavailable"}'})()
+        calls.append(step)
+        return type('Done', (), {'returncode': 0, 'stderr': b''})()
+    monkeypatch.setattr(site.subprocess, 'run', run)
+    with pytest.raises(SystemExit, match='authority_unavailable'):
+        node.bootstrap()
+    assert calls == ['etcd-rbac', 'cohort', 'authority', 'bootstrap-local'] and boot.is_dir()
+    calls.clear()
+    node.bootstrap()
+    assert calls == ['resource-policy', 'resource-policy'] and not boot.exists()

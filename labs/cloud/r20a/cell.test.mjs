@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { parseArgs, buildReceipt, receiptName, tilde, BORDER_LABEL } from './cell.mjs';
+import { parseArgs, buildReceipt, receiptName, tilde, resolverRules, poll, BORDER_LABEL } from './cell.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const archive = path.join(os.homedir(), '.local/share/netclaw/r20a-unit/archive');
@@ -47,4 +47,55 @@ assert m.leaks(sys.argv[2])==[],m.leaks(sys.argv[2])
 m.check_receipt(r['cell'],cells[r['cell']],r);print('ok')`;
   const out = execFileSync('python3', ['-I', '-c', check, path.join(HERE, 'matrix.py'), JSON.stringify(receipt)]).toString().trim();
   assert.equal(out, 'ok');
+});
+
+test('names resolve only inside the run, and a local account signs in without a provider', () => {
+  const args = parseArgs([...base, '--resolve', 'r20a-ha1.example.test=127.0.0.1', '--resolve', 'R20A-HA2.example.test=127.0.0.1',
+    '--local-account', 'engineer', '--local-password-file', '/tmp/pw']);
+  assert.deepEqual(args.resolve, { 'r20a-ha1.example.test': '127.0.0.1', 'r20a-ha2.example.test': '127.0.0.1' });
+  assert.deepEqual(resolverRules(args.resolve),
+    ['--host-resolver-rules=MAP r20a-ha1.example.test 127.0.0.1,MAP r20a-ha2.example.test 127.0.0.1,EXCLUDE localhost']);
+  assert.deepEqual(resolverRules(parseArgs(base).resolve), []);
+  assert.throws(() => parseArgs([...base, '--resolve', 'host-only']), /host=ipv4/);
+  assert.throws(() => parseArgs([...base, '--local-account', 'engineer']), /go together/);
+  assert.throws(() => parseArgs([...base, '--local-account', 'e', '--local-password-file', '/tmp/pw', '--revocation', 'logout']), /provider sign-in/);
+});
+
+test('a group cell names the enrollment anchor it will accept', () => {
+  const anchor = 'ab'.repeat(32);
+  const args = parseArgs([...base, '--cluster', 'c:g', '--cluster-anchor', anchor]);
+  assert.equal(args.clusterAnchor, anchor);
+  assert.throws(() => parseArgs([...base, '--cluster', 'c:g']), /go together/);
+  assert.throws(() => parseArgs([...base, '--cluster', 'c:g', '--cluster-anchor', 'short']), /sha256/);
+});
+
+test('the revocation poll reaches a mapped name with SNI, Host and the renamed session cookie', async () => {
+  // W0 (2026-12-06): the host map was shadowed by the promise's resolve(), so every poll of a
+  // name without a public record failed and the revocation case could not pass.
+  const fs = await import('node:fs');
+  const https = await import('node:https');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'r20a-poll-'));
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256', '-nodes', '-days', '1',
+    '-subj', '/CN=r20a-ha1.example.test', '-addext', 'subjectAltName=DNS:r20a-ha1.example.test',
+    '-keyout', path.join(dir, 'k.pem'), '-out', path.join(dir, 'c.pem')], { stdio: 'ignore' });
+  const cert = fs.readFileSync(path.join(dir, 'c.pem'));
+  let seen;
+  const server = https.createServer({ cert, key: fs.readFileSync(path.join(dir, 'k.pem')) }, (req, res) => {
+    seen = { host: req.headers.host, cookie: req.headers.cookie, cluster: req.headers['x-netclaw-cluster-id'], sni: req.socket.servername };
+    res.writeHead(401).end();
+  });
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  const { port } = server.address();
+  try {
+    const inst = '22222222-2222-4333-8444-555555555555';
+    const status = await poll(`https://r20a-ha1.example.test:${port}`, inst, '__Host-nc_owner_11111111-2222-4333-8444-555555555555',
+      'v', [cert], ['c', 'g'], { 'r20a-ha1.example.test': '127.0.0.1' });
+    assert.equal(status, 401);
+    assert.deepEqual(seen, { host: `r20a-ha1.example.test:${port}`, cookie: `__Host-nc_owner_${inst}=v`, cluster: 'c', sni: 'r20a-ha1.example.test' });
+    const unmapped = await poll(`https://r20a-ha1.example.test:${port}`, inst, '__Host-nc_owner_x', 'v', [cert], null, {});
+    assert.match(String(unmapped), /^error:/);
+  } finally {
+    server.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

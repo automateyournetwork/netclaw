@@ -231,13 +231,16 @@ def group(args):
         cert, key = create_self_signed(name, days=14)
         keys.append((cert, key))
         server = args.host[i]
+        # The HUD verifies the manifest's https endpoint against its own origin, port included:
+        # nodes sharing one address (T2 on loopback) serve their edge on a free port.
+        public = server + ('' if node_ports[i]['edge'] == 443 else f':{node_ports[i]["edge"]}')
         nodes.append({'node_id': str(uuid.uuid4()), 'installation_id': str(uuid.uuid4()), 'identity': name,
                       'key_id': c.key_id(cert), 'certificate': cert, 'role': 'border',
                       'endpoints': {'cluster': {'host': args.address[i], 'port': node_ports[i]['cluster'],
                                                 'server_name': server},
                                     'in2n': {'host': args.address[i], 'port': node_ports[i]['in2n'],
                                              'server_name': server},
-                                    'https': f'https://{server}', 'wss': f'wss://{server}/mobile/ws'}})
+                                    'https': f'https://{public}', 'wss': f'wss://{public}/mobile/ws'}})
     manifest = {'schema_version': 1, 'cluster_id': cluster_id, 'generation': generation, 'organization': 'r20a',
                 'revision': 1, 'identity_policy': 'named-local-v1', 'nodes': nodes,
                 'limits': {'leader_lease_s': 12, 'renewal_s': 3, 'admission_ms': 3000,
