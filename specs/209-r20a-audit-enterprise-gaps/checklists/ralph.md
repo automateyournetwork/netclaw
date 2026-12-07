@@ -353,3 +353,40 @@ Pre-existing failures outside these suites (identical on the base commit, not ca
   3. Python standalone and HA bounds held on the first run; no source change was needed there.
 - **Verified:** `pr` standalone 39 s and HA 30 s; `nightly` 312 s, both passing; HUD 680 tests, 679 pass, 1 existing skip (before: 678). Full federation suite in the worktree: 3606 passed, 15 skipped, 1 failed. The failure is `test_ha_r09_member::test_netbox_flavor_full_offline...`, which needs the untracked `mcp-servers/netbox-mcp-server` clone; that clone exists only in the main checkout, where the test passes.
 - **Result:** pass. Group closed in 1 iteration.
+
+## TG5-US5b-followup: Border audit for device sign-in decisions (T051, T052 loose ends)
+
+- **Iteration 1:** added `owner.sso_device_event` (standalone and HA), its HUD call on approve and deny, and `X-NetClaw-Client-Address` in the R03/R04/R06 Caddy fronts.
+- **Found:**
+  1. An approval the Border cannot record must not complete. It is now refused with 503, and its grant is spent.
+  2. `ha/identity.sso_admit` read `exc` inside a closure. That was safe only because the closure ran before the `except` block ended. The code is now captured first.
+- **Verified:**
+  - **Federation:** 3645 passed, 14 skipped.
+  - **VS Code:** 245 pass, 3 skipped.
+  - **HUD SSO routes:** 14 pass, including the 503 refusal.
+  - **`test_sso_device_event_209.py`:** 22 cases on both authorities.
+- **Result:** pass in 1 iteration. Three unrelated HUD tests failed only under three parallel suites. They passed twice in isolation and are recorded as load flakes.
+
+## TG4-US4g review: T046 cherry-pick
+
+- **Review:** the purge fix keeps the original meaning (walk up to the root, require a conversation, walk down).
+- **Found:** the new upward walk used `UNION ALL`. A corrupted parent cycle made a read recurse forever, and the synchronous SQLite call would stall the HUD. Shown by a new test, which times out at 25 s with `UNION ALL`. The walk now uses `UNION`.
+- **Result:** pass in 1 iteration.
+
+## TG7-US3a: canonical cells, Keycloak fixture, matrix builder (T055a, T056, T057 part)
+
+- **Iteration 1:** wrote 90 canonical cells, `kc.sh`/`admin.py`/`realm.template.json`, `test_keycloak_matrix_209.py`, `matrix.py` and its tests.
+- **Found:**
+  1. My bound check `FRESH_MS + CLOCK_SKEW_MS <= 330 s` was wrong. The Border caps a session at `now + FRESH_MS` by its own clock; skew only widens which proofs are accepted. The test now checks the real cap.
+  2. Rules used invented role names and a `change` action. They now use R17's fixed roles (Viewer, Engineer) and actions.
+  3. A GitHub team deny applies to everyone of the registration, because GitHub never reports non-membership. This is conservative by design and now asserted explicitly.
+  4. The first hidden-team test was vacuous, because no allow covered the denied site. The allow scope was widened.
+- **Iteration 2 (real Keycloak):**
+  1. A copied distribution kept its database, so the bootstrap admin was ignored. The fixture now starts from an empty `data/`.
+  2. `down` returned before the JVM exited. It now waits and escalates, and `up` refuses a port that already answers.
+  3. Python 3.14's strict X.509 refused the fixture certificates (no AKI). Key identifiers were added.
+- **Verified:**
+  - **`test_keycloak_matrix_209.py`:** 24 deterministic pass; 3 `-m keycloak` pass against native Keycloak 26.8.2.
+  - **`admin.py`:** every command works under Python 3.14.
+  - **`test_r20a_matrix_209.py`:** 19 pass.
+- **Result:** pass in 2 iterations. Keycloak stopped, with state kept for W0.

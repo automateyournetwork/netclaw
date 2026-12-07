@@ -430,7 +430,7 @@
   - **Break-glass:** with the header trusted, a loopback request that carries no header comes from the Border host itself. It skips the address and global buckets and uses its own allowance of 5 per minute. The username bucket still applies.
   - **R09 front:** `labs/ha/hud_ingress_r09.mjs` drops any client-supplied header and sets it from the socket.
   - **Reservations:** the grant store (`nc_sso_grants_v2`) records the kind and an HMAC of the source address. It reserves at most 8 live grants per address (429 `sso_address_capacity`) and 64 device grants (429 `sso_device_capacity`), inside the existing total of 256.
-  - **Not done:** the Caddy fronts in `labs/cloud/gcp/*/render_host.py` (Python, out of this fork's scope) do not set the header yet. Until they do, leave `trustedClientAddressHeader` unset there; everyone behind such a front shares the address bucket.
+  - **Caddy fronts:** `labs/cloud/gcp/r03`, `r04` and `r06` `render_host.py` now set `header_up X-NetClaw-Client-Address {remote_host}` (after the fork). The HUD still uses it only when its config sets `trustedClientAddressHeader: true`.
   - **Tests:** 8 in `rate-limit.test.js`, 1 route test and 1 front test.
 - [x] T052 [P] [US7] Device-code approval page: the grant records start time, kind and address; code first, then a confirm page; `awaiting_approval` until approved; 5-minute grants. VS Code and the CLI show the start time. Tests in `sso-routes.test.js` and `sso-device.test.mjs` — FR-028, HUD-07, CLI-05.
 
@@ -467,9 +467,15 @@
 
 ## Phase 7: US3 — live identity × topology × authorization matrix (P1), TG6
 
-- [ ] T055a [US3] Put the canonical matrix cell list in `contracts/matrix-cell.md`: every topology × identity × authorization cell with its planned status (live, fixture or deferred) and a reason for each non-live cell. `matrix.py` fails if any listed cell has no receipt or test reference — M2, SC-004.
-- [ ] T056 [US3] Keycloak fixture `labs/cloud/r20a/keycloak/` (`realm.template.json`, `kc.sh`, `admin.py`), shared by pytest `-m keycloak` and the cloud cells. Add deterministic `tests/n2n/test_keycloak_matrix_209.py` for standalone and loopback HA: sign-in, R17 allow and deny, removal within the bound, back-channel logout, explicit refusal revoking a bound phone and a fallback password, and the GitHub org-only and team mapping cases through protocol fakes.
+- [x] T055a [US3] Put the canonical matrix cell list in `contracts/matrix-cell.md`: every topology × identity × authorization cell with its planned status (live, fixture or deferred) and a reason for each non-live cell. `matrix.py` fails if any listed cell has no receipt or test reference — M2, SC-004.
+  - Done: 90 cells (10 topologies × 9 identity/authorization pairs): 34 live, 47 fixture, 9 deferred (T4d). Fixture rows cite their test and the Clarifications reason. The `matrix.py` checks land with T057.
+- [x] T056 [US3] Keycloak fixture `labs/cloud/r20a/keycloak/` (`realm.template.json`, `kc.sh`, `admin.py`), shared by pytest `-m keycloak` and the cloud cells. Add deterministic `tests/n2n/test_keycloak_matrix_209.py` for standalone and loopback HA: sign-in, R17 allow and deny, removal within the bound, back-channel logout, explicit refusal revoking a bound phone and a fallback password, and the GitHub org-only and team mapping cases through protocol fakes.
+  - Done:
+    - `labs/cloud/r20a/keycloak/`: `kc.sh` (Docker, or native from a pinned 26.8.2 distribution and JDK 21; private state in `~/.local/share/netclaw/r20a-keycloak`, mode 0700; the bootstrap admin only through a 0600 env file; `down` waits for the JVM; `up` refuses a port that already answers), `admin.py` (stdlib; render, group, enable/disable, logout, rotate-key, provider-config in the HUD's registration shape, probe tokens), `realm.template.json` (placeholders only; emails rendered as `@matrix.invalid`).
+    - `tests/n2n/test_keycloak_matrix_209.py`: 24 deterministic cases on standalone and loopback HA (all nine identity/authorization pairs, GitHub org-only, team and hidden-team deny, Apple prelinked, back-channel logout, explicit refusal revoking a bound phone and fallback, the FRESH_MS cap behind the 330 s bound) and 3 `-m keycloak` cases, which passed against a real native Keycloak 26.8.2.
+    - Found while building: copied distributions carry their own database, so the fixture starts from an empty `data/`; and Python 3.13+ strict X.509 needs key identifiers in the fixture CA and server certificate.
 - [ ] T057 [US3] Campaign tooling:
+  - Progress: `matrix.py` is done with `tests/test_r20a_matrix_209.py` (19 cases: canonical table, receipt schema, scheduled cases, the 330 s bound, failures never hidden as unqualified, load-balancer ingress for cloud cells, sanitization). The rest is open.
   - `labs/cloud/r20a/campaign.py` (`R20A_GO` gate, ledgers, $20 stop), `bundle.py`, `site.py` and the systemd units, `edge.mjs` (TLS 1.3 minimum, sets `X-NetClaw-Client-Address`), `dns.py`;
   - `cell.mjs`, `teardown.py` (verified zero), `watchdog.py`, `matrix.py`;
   - `scripts/r20a-cloud{,-gcp,-azure,-aws}.sh`, `scripts/r20a-run-{init,fini}.sh`, `scripts/r20a-budget.sh`.

@@ -1,0 +1,120 @@
+{
+  "realm": "netclaw-r20a",
+  "displayName": "NetClaw R20A matrix (synthetic)",
+  "enabled": true,
+  "sslRequired": "all",
+  "registrationAllowed": false,
+  "resetPasswordAllowed": false,
+  "rememberMe": false,
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 28800,
+  "groups": [
+    {"name": "staff"},
+    {"name": "contractors"},
+    {"name": "readers"}
+  ],
+  "clients": [
+    {
+      "clientId": "netclaw-border",
+      "name": "NetClaw Border (R20A matrix)",
+      "protocol": "openid-connect",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "__CLIENT_SECRET__",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": false,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": false,
+      "redirectUris": "__REDIRECT_URIS__",
+      "webOrigins": [],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "backchannel.logout.url": "__BACKCHANNEL_LOGOUT_URL__",
+        "backchannel.logout.session.required": "true",
+        "backchannel.logout.revoke.offline.tokens": "true"
+      },
+      "protocolMappers": [
+        {
+          "name": "netclaw-group-membership",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "consentRequired": false,
+          "config": {
+            "full.path": "false",
+            "id.token.claim": "true",
+            "access.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "claim.name": "groups"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "netclaw-matrix-probe",
+      "name": "Fixture probe for pytest -m keycloak only (never registered with a Border)",
+      "protocol": "openid-connect",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "__PROBE_SECRET__",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "redirectUris": [],
+      "webOrigins": [],
+      "protocolMappers": [
+        {
+          "name": "netclaw-group-membership",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "consentRequired": false,
+          "config": {
+            "full.path": "false",
+            "id.token.claim": "true",
+            "access.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "claim.name": "groups"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "engineer",
+      "firstName": "Engineer",
+      "lastName": "Matrix",
+      "email": "__EMAIL_ENGINEER__",
+      "emailVerified": true,
+      "enabled": true,
+      "groups": ["/staff"],
+      "credentials": [{"type": "password", "value": "__PASSWORD_ENGINEER__", "temporary": false}]
+    },
+    {
+      "username": "held",
+      "firstName": "Held",
+      "lastName": "Matrix",
+      "email": "__EMAIL_HELD__",
+      "emailVerified": true,
+      "enabled": true,
+      "groups": ["/staff", "/contractors"],
+      "credentials": [{"type": "password", "value": "__PASSWORD_HELD__", "temporary": false}]
+    },
+    {
+      "username": "visitor",
+      "firstName": "Visitor",
+      "lastName": "Matrix",
+      "email": "__EMAIL_VISITOR__",
+      "emailVerified": true,
+      "enabled": true,
+      "groups": [],
+      "credentials": [{"type": "password", "value": "__PASSWORD_VISITOR__", "temporary": false}]
+    }
+  ]
+}
