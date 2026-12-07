@@ -413,3 +413,10 @@ Pre-existing failures outside these suites (identical on the base commit, not ca
   - **`verify-catalog-coverage`:** PASS.
   - **`reconcile-mcp`:** the docs check passes. Its startup check fails in this worktree environment (25 modules missing, unrelated to docs).
 - **Result:** pass in 1 iteration.
+
+## TG7a-US6 review (coordinator)
+
+- **Reviewed:** cherry-picked Fork E's `4b2ca2e8`. The amendments are additive and dated, and none of the original text was removed.
+- **Open, for the owner:** the GCP project ID is in 39 tracked files, among them script defaults (`scripts/ha-*.sh`), tests and spec records. `198/closure-20261124.md` also records leader UUIDs, which are internal node IDs, not identities.
+  - Removing the project ID from scripts would change how they run, and history would still contain it.
+  - This is recorded as a sanitization decision for the owner in R20B. Neither the files nor the history were rewritten.
