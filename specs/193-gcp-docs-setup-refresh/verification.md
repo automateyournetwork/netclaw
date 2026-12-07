@@ -1,5 +1,8 @@
 # Verification: Spec 193 (R09C)
 
+> **Amendment 2026-12-06 (spec 209 R20A audit, [A-17](../209-r20a-audit-enterprise-gaps/audit.md); EVD-04).** Where this document calls R09 "proven", read it as corrected. R09 (spec 182) ran real operations through three GCP regions, but that is a **prose record; receipts not retained**. SC-002 (single-region loss) **did not pass**: work entered during isolation ended `unknown`. The three-way partition, clock and fenced-restore rows are **UNQUALIFIED**. See the amendment in `specs/182-multi-region-ha-borders/spec.md`. The text below is unchanged.
+
+
 Date: 2026-11-12. Honest scope: **fake-runner tested, plus real GCP deploy and teardown of all three infrastructure shapes (single Border with bootstrap, HA, distributed), all clean.** HA substrate (3-voter etcd election, failover, quorum loss, recovery) was exercised live; the NetClaw Border authority/Risk layer on installer-provisioned nodes was not.
 
 | Item | Evidence | Status |

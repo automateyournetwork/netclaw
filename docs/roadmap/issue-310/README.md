@@ -2,19 +2,51 @@
 
 ## Enterprise 2.0 direction · 2026-11-29
 
-NetClaw 2.0 targets organizations that run Borders on premises, in the cloud, or across both. An on-prem Border is a supported deployment target in this program. The earlier cloud-only topology below describes the original campaign. Its [three-cloud acceptance](../../../specs/199-aws-multicloud-ha/closure-20261126.md) covers three cloud authorities and 27 signed paths. GCP and Azure each used three regions. AWS used three availability zones in Ohio. AWS cross-region qualification remains deferred.
+NetClaw 2.0 targets organizations that run Borders on premises, in the cloud, or across both. An on-prem Border is a supported deployment target in this program. The earlier cloud-only topology below describes the original campaign. Its [three-cloud acceptance](../../../specs/199-aws-multicloud-ha/closure-20261126.md) covers three cloud authorities and 27 signed paths. GCP and Azure each used three regions. AWS used three availability zones in Ohio. AWS cross-region qualification remains deferred. ([corrected 2026-12-06](#evidence-corrections--2026-12-06))
 
 | Delivery order | Scope of the individual spec | Evidence a reviewer should be able to inspect |
 |---|---|---|
 | R14 enterprise Border authority · [Spec201](../../../specs/201-enterprise-border-authority/spec.md) | Qualified GCP and standalone on-prem Borders, same-enterprise routing in both directions, external grant withdrawal, and single-provider cold/restoration behavior. The earlier [global-cluster topology](briefs/R14-multi-cloud-stitch.md) retains its separate qualification gate. | [Actual outage timings, original signed receipts and native client recovery](../../../specs/201-enterprise-border-authority/verification.md). Spec202 carries R15a identity and recovery. |
-| R15a · [Named Border login and administration](../../../specs/202-border-local-login/spec.md) | Named accounts, trusted custodian recovery and user management in HUD, VS Code and Mobile on a standalone Border or quorum-backed HA group. Risk members accept machine work only. | [Placement, native client and outage evidence](../../../specs/202-border-local-login/verification.md). |
-| R15b · [Spec203 · Multi-user isolation](../../../specs/203-multi-user-isolation/spec.md) | Private chats, Canvas, files, terminals, background jobs and quotas per named user. Both OpenClaw and Hermes support isolated workers. | Two equal-display-name accounts exercised private work and original-owner upgrades. After GCP stopped, Azure resumed the original history and accepted new work. [Client and runtime verification](../../../specs/203-multi-user-isolation/verification.md) · [Provider failover](../../../specs/203-multi-user-isolation/cloud-verification.md) |
-| R16 · [Bring-your-own SSO](briefs/R16-byo-sso.md) | [Spec205 implementation and qualification](../../../specs/205-enterprise-sso/spec.md) covers Microsoft, Google, GitHub, Apple and customer-hosted OIDC. | Live Keycloak, client sign-in, HA revocation, custodian recovery and actual public-provider registration and membership checks. |
+| R15a · [Named Border login and administration](../../../specs/202-border-local-login/spec.md) | Named accounts, trusted custodian recovery and user management in HUD, VS Code and Mobile on a standalone Border or quorum-backed HA group. Risk members accept machine work only. ([corrected 2026-12-06](#evidence-corrections--2026-12-06)) | [Placement, native client and outage evidence](../../../specs/202-border-local-login/verification.md). |
+| R15b · [Spec203 · Multi-user isolation](../../../specs/203-multi-user-isolation/spec.md) | Private chats, Canvas, files, terminals, background jobs and quotas per named user. Both OpenClaw and Hermes support isolated workers. | Two equal-display-name accounts exercised private work and original-owner upgrades. After GCP stopped, Azure resumed the original history and accepted new work ([corrected 2026-12-06](#evidence-corrections--2026-12-06)). [Client and runtime verification](../../../specs/203-multi-user-isolation/verification.md) · [Provider failover](../../../specs/203-multi-user-isolation/cloud-verification.md) |
+| R16 · [Bring-your-own SSO](briefs/R16-byo-sso.md) | [Spec205 implementation and qualification](../../../specs/205-enterprise-sso/spec.md) covers Microsoft, Google, GitHub, Apple and customer-hosted OIDC. | Live Keycloak, client sign-in, HA revocation, custodian recovery and actual public-provider registration and membership checks ([corrected 2026-12-06](#evidence-corrections--2026-12-06)). |
 | R17a · [Spec206 · Roles and fine-grained permissions](../../../specs/206-rbac-delegation-audit/spec.md) | Map users and groups to actions on scoped resources. Cover device, site, member, Border, tool, integration and workflow. Enforce the effective permissions at request and execution time. | An engineer can diagnose devices in site A, cannot change them or access site B, and loses access when the grant is revoked. Test direct and delegated requests as well as the UI. |
 | R17b · [Spec206 · Delegated approvals and audit](../../../specs/206-rbac-delegation-audit/contracts/authorization.md) | Carry the initiating principal, target, action and conditions to the executing member. Separate requester and approver, enforce production change control and record the result. | A named engineer prepares a scoped change, a second authorized person approves, and an auditor can reconstruct the outcome. Revoked, expired and self-approved requests are refused before execution. |
 | R18 · [Spec207 · Personal memory](../../../specs/207-personal-memory/spec.md) | Automatically recall owner-scoped findings in new conversations. Let the owner inspect, correct, export and erase them. Default retention is 30 days from capture. | A second user cannot retrieve the first user's memory. Erasure is verified against indexes and replicas. |
 | R19 · [Spec208 · Shared knowledge](../../../specs/208-shared-knowledge/spec.md) | Publish a personal finding with author consent, review, attribution and a freshness check. | A second engineer can find the approved entry and verify its applicability. Unpublished material stays private. |
 | R20 · [2.0 release qualification](briefs/R20-issue-310-closure.md) | Trace every supported deployment and user journey to versioned evidence. Document upgrade, recovery, limits and the operator experience in HUD, VS Code and Mobile. | Rehearse upgrade from a supported 1.x install, recovery and rollback with retained history. Exercise concurrent engineers, revocation, protected operations and audit across the supported clients. Record the release decision separately. |
+
+
+## Evidence corrections · 2026-12-06
+
+The R20A audit ([spec 209 audit](../../../specs/209-r20a-audit-enterprise-gaps/audit.md), findings A-16 to A-18, with details in the [evidence audit](../../../specs/209-r20a-audit-enterprise-gaps/audit/evidence.md)) found claims on this page that say more than their evidence shows. Following Constitution G7, the original text above and below is kept unchanged. Each affected line carries a "corrected 2026-12-06" marker pointing here.
+
+- **Three-cloud acceptance (line 5).**
+  - 18 of the 27 signed paths ran on Mac execution members. The Azure and GCP receiving groups each used a Mac member, and physical Azure and GCP member qualification is not claimed (`specs/199-aws-multicloud-ha/closure-20261126.md`).
+  - The "leader change" in specs 198 and 199 was a staged Border-process pause (SIGSTOP), not an AZ or region outage.
+- **R08 (spec 179).**
+  - The status line "R08 implementation is not started" is stale: R08 was accepted with limits on 2026-11-08.
+  - Its private receipts were deleted at the owner's request on 2026-11-08, so its "REAL" rows are a prose record. Several rows are FIXTURE-ONLY or UNQUALIFIED; see the amendment in `specs/179-border-ha-authority/evidence-matrix.md`.
+  - The owner sign-off in its `acceptance.md` was written by the implementing agent.
+- **R09 (spec 182).**
+  - The live claims are a prose record; receipts not retained.
+  - "Single-region loss preserves service" (SC-002) **did not pass**: work entered during isolation ended `unknown`.
+  - The three-way partition, clock and fenced-restore rows are UNQUALIFIED. The spec is still Draft, with 19/77 tasks done.
+- **R09A (spec 185).** SC-003, "refused and recorded", is UNQUALIFIED. The refusal is inferred from an absent success marker, and the refusal records are empty.
+- **R09B (spec 192).** The survey is a draft for owner review with open questions, not complete.
+- **R11 (Azure multi-region).** Three-region Azure *execution* is evidenced in spec 198. The R11 brief's region-loss drills and member-to-member refusal were neither delivered nor deferred, so they are UNQUALIFIED.
+- **R13 (AWS multi-region).** It was re-scoped to three AZs in Ohio, because an AWS Organizations SCP denies 16 of the 17 enabled regions (spec 199 research and plan). It was not an owner choice. AWS cross-region remains DEFERRED.
+- **R15a (spec 202).**
+  - "Mobile" was the iOS simulator plus `flutter test`; physical handsets are unqualified.
+  - The "quorum-backed HA group" was three processes on one Mac.
+- **R15b (spec 203).**
+  - "Azure resumed the original history and accepted new work" was a Node HTTPS client writing data, with no compute workers in that campaign.
+  - "Original-owner upgrades" was the importer run over in-campaign histories, not an upgrade of an installed release.
+- **R16 (spec 205).**
+  - "HA revocation" used *synthetic* provider projections on one Mac.
+  - Every public-provider sign-in used a standalone loopback Border.
+  - The Entra evidence is the owner's personal dev tenant, not a customer directory.
+- **Cloud guides.** The GCP and Azure guides said "no authentication (R15–R17)". Named accounts, SSO and RBAC now exist (specs 202, 205 and 206). Only named local accounts were qualified on a cloud topology (a standalone GCP Border). The scripted cloud deployments still run open-lab. The R20A identity × topology × authorization matrix covers SSO and RBAC on cloud topologies.
 
 Each delivery starts with a numbered Spec Kit feature. R15a and R15b have separate specs. At the owner’s request on December 3, Spec206 covers R17a and R17b as two milestones in one standalone feature based on R16 commit `b0d24fc6`. Its first journey covers trusted first-administrator setup, administrator-managed users and scoped grants after local or SSO sign-in. R16 T008 and the 2.0 release hold remain open. Each feature goes through specification, clarification, research and design, contracts, dependency-ordered tasks, consistency analysis, implementation, verification and review. The first accepted login or SSO flow alone cannot enable multi-user protected execution. The existing R17 authorization gate and coordinated release hold apply. The [R17 engineering ledger](../../../specs/206-rbac-delegation-audit/verification.md) records real local identity, enforcement, independent change approval, native clients and qualification limits for the review.
 
@@ -40,7 +72,7 @@ including the measured operator recovery targets. See its
 [source-integration record](../../../specs/178-recovery-gate/source-integration.md).
 The owner requested commit/PR/merge, completed-branch cleanup, return to main and
 joint evaluation of R08. The [R08 discussion packet](R08-review.md) records the
-recommended scope and decisions to review. R08 implementation is not started. Versions, publication
+recommended scope and decisions to review. R08 implementation is not started ([corrected 2026-12-06](#evidence-corrections--2026-12-06): superseded). Versions, publication
 hold and retained R05/R06/original Border deadlines remain unchanged.
 
 ## R06 accepted; source integration authorized — 2026-11-06
@@ -85,9 +117,9 @@ The next milestones remain unchanged:
 | [R06](briefs/R06-external-en2n-border.md) | Independent external Border, one explicitly exported capability over eN2N/NCFED, bilateral consent and no internal member access |
 | [R07](briefs/R07-recovery-gate.md) | Safe restart/outage/revocation/lost-reply/duplicate recovery without replay; required before multi-region work |
 | [R08](briefs/R08-border-ha-authority.md) | Exactly one execution authority, stale-leader refusal and no new protected execution without quorum; fixture and real-runtime evidence |
-| [R09](briefs/R09-gcp-multi-region.md) | Three-region GCP mesh across Americas/Europe/Asia-Pacific; four members attach to all three; single-region loss preserves service without replay |
+| [R09](briefs/R09-gcp-multi-region.md) | Three-region GCP mesh across Americas/Europe/Asia-Pacific; four members attach to all three; single-region loss preserves service without replay ([corrected 2026-12-06](#evidence-corrections--2026-12-06): not passed) |
 | [R09A](briefs/R09A-gcp-openshell-defenseclaw.md) | GCP Borders and HA mesh run inside OpenShell sandboxes with DefenseClaw guardrails; two Borders in one region is an acceptable validation topology (spec 185) |
-| [R09B](briefs/R09B-gcp-completeness-survey.md) | **Complete** (kept as a reference for any future GCP revisit): [survey](../../../specs/192-gcp-completeness-survey/survey.md) of load balancing, edge protection, secrets, logging, identity, networking with an adopt/defer/reject decision each |
+| [R09B](briefs/R09B-gcp-completeness-survey.md) | **Complete** ([corrected 2026-12-06](#evidence-corrections--2026-12-06): draft for owner review) (kept as a reference for any future GCP revisit): [survey](../../../specs/192-gcp-completeness-survey/survey.md) of load balancing, edge protection, secrets, logging, identity, networking with an adopt/defer/reject decision each |
 | [R09C](briefs/R09C-gcp-setup-docs.md) | Closes GCP: Borders and Members deployable in GCP from `install.sh`, the VS Code wizard and the Claw Plan flow; separate [NetClaw in GCP](../../NETCLAW-IN-GCP.md) guide; repeated no-authentication warning (spec 193) |
 | [R10](briefs/R10-azure-single-region.md) | Azure Border, hosted-model NetBox and Ollama workloads with on-prem attachments, isolation, recovery, cost and teardown evidence |
 
@@ -432,12 +464,12 @@ personal memory and shared knowledge work in R15–R20.
 | R08 | Border HA authority and protected quorum transport | prerequisite for 4 | R07 |
 | R09 | GCP multi-region: three meshed Borders | 4 | R08 |
 | R09A | GCP Borders and HA mesh inside OpenShell and DefenseClaw (substep 1 of 2 before Azure) | 4 | R09 |
-| R09B | GCP completeness survey: load balancers, edge protection and other GCP services (**complete**, reference) | 4 | R09A |
+| R09B | GCP completeness survey: load balancers, edge protection and other GCP services (**complete**, reference; [corrected 2026-12-06](#evidence-corrections--2026-12-06)) | 4 | R09A |
 | R09C | GCP setup, installer and documentation refresh: deploy Borders/Members in GCP from the real install paths (closes GCP) | 4 | R09B |
 | R10 | Azure single region | 5 | R09C |
-| R11 | Azure multi-region | 5 | R10 |
+| R11 | Azure multi-region ([corrected 2026-12-06](#evidence-corrections--2026-12-06)) | 5 | R10 |
 | R12 | AWS single region | 6 | R09 (may run beside R10) |
-| R13 | AWS multi-region | 6 | R12 |
+| R13 | AWS multi-region ([corrected 2026-12-06](#evidence-corrections--2026-12-06)) | 6 | R12 |
 | R14 | Multi-cloud: nine Borders, three providers | 7 | R11, R13 |
 | R15 | Multi-user foundation | 8 | R14 |
 | R16 | Bring-your-own SSO | 9 | R15 |

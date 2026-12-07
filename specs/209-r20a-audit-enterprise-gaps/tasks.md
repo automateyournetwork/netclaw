@@ -503,10 +503,17 @@
 
 ## Phase 8: US6 — evidence says what was proven (P2), TG7a
 
-- [ ] T067 [P] [US6] R08 (`specs/179-*`): add a dated amendment that relabels rows according to research.md "Evidence-correction design" — A-16.
-- [ ] T068 [P] [US6] R09 (`specs/182-*`), plus the "proven" wording in `specs/185-*`, `193-*` and `198-*` — A-17.
-- [ ] T069 [P] [US6] R09A SC-003 (`specs/185-*`) — A-18.
-- [ ] T070 [P] [US6] Correct the README roadmap rows and the GCP and Azure guide wording, per [audit/evidence.md](audit/evidence.md) — FR-026.
+- [x] T067 [P] [US6] R08 (`specs/179-*`): add a dated amendment that relabels rows according to research.md "Evidence-correction design" — A-16.
+  - Done: dated amendment (2026-12-06, linked to audit.md A-16) at the top of `specs/179-border-ha-authority/{verification,acceptance,evidence-matrix}.md`. It says the private evidence was deleted at the owner's request on 2026-11-08 (root absence re-verified), so the rows are a prose record. It withdraws 18/18 and relabels: clock backward/monotonic/suspend FIXTURE-ONLY; member death after an effect claim FIXTURE-ONLY; partitions etcd-only; stale-leader refusal indirect; HUD cold recovery and fenced-restore phase 2 UNQUALIFIED; Mobile SIM. It supersedes `verification.md`'s "retained, not deleted" line. Short pointer amendments were added in `measurements.md` and `fixture-gate.md`.
+- [x] T068 [P] [US6] R09 (`specs/182-*`), plus the "proven" wording in `specs/185-*`, `193-*` and `198-*` — A-17.
+  - Done: A-17 amendment in `specs/182-multi-region-ha-borders/{spec,live-evidence,verification}.md` (prose record, receipts not retained; SC-002 not passed; T060 clock, T062 three-way partition and T064 fenced restore UNQUALIFIED; 19/77 tasks, Draft). The corrected "proven" amendment was added to `specs/185-*/spec.md`, `specs/193-*/{spec,verification}.md` and `specs/198-*/spec.md`. The 193 amendment also corrects "R09B complete".
+- [x] T069 [P] [US6] R09A SC-003 (`specs/185-*`) — A-18.
+  - Done: A-18 amendment in `specs/185-openshell-defenseclaw-gcp/{spec,verification}.md`. SC-003 is UNQUALIFIED as recorded: all 18 cases have `log_evidence: []` with "no success marker", and `ocsf_net_denied: 0`. These facts were re-verified from the JSON.
+- [x] T070 [P] [US6] Correct the README roadmap rows and the GCP and Azure guide wording, per [audit/evidence.md](audit/evidence.md) — FR-026.
+  - Done:
+    - The audit's "README" is `docs/roadmap/issue-310/README.md`; the repository root README has no roadmap rows. It gains a dated "Evidence corrections · 2026-12-06" section covering every evidence.md README item: 18/27 paths on Mac members and staged leader pauses, R08 status and sign-off, R09, R09A SC-003, R09B, R11, R13 (SCP cause), R15a Mobile and HA, R15b Azure and upgrade, R16 synthetic HA, dev tenant, and the guides. Each affected line gets an additive marker; the `test_docs_parity` pins (`R09B … **Complete**`, R10 and R15 rows) are preserved.
+    - `docs/NETCLAW-IN-GCP.md`, `NETCLAW-IN-AZURE.md` and `NETCLAW-MULTICLOUD-MESH.md` gain an amendment after the verbatim warning block, which is unchanged because it is pinned to `scripts/lib/*_warning.txt`.
+    - The spec-198 line in the project instructions is not called out by evidence.md and is unchanged.
 
 ## Phase 9: Polish, verification and coherence (TG7b)
 

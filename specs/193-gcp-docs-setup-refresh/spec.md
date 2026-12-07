@@ -1,5 +1,10 @@
 # Feature Specification: GCP Deployment Setup, Guides and Documentation Refresh (R09C)
 
+> **Amendment 2026-12-06 (spec 209 R20A audit, [A-17](../209-r20a-audit-enterprise-gaps/audit.md); EVD-04).** Where this document calls R09 "proven", read it as corrected. R09 (spec 182) ran real operations through three GCP regions, but that is a **prose record; receipts not retained**. SC-002 (single-region loss) **did not pass**: work entered during isolation ended `unknown`. The three-way partition, clock and fenced-restore rows are **UNQUALIFIED**. See the amendment in `specs/182-multi-region-ha-borders/spec.md`. The text below is unchanged.
+
+> **Amendment 2026-12-06 (spec 209 audit, EVD-08).** The R09B survey is not "complete". `specs/192-gcp-completeness-survey/survey.md` is a draft for owner review with open questions.
+
+
 **Feature Branch**: `193-gcp-docs-setup-refresh`
 **Created**: 2026-11-12
 **Status**: Draft

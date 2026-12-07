@@ -1,5 +1,8 @@
 # Feature Specification: R10 Azure Multi-Cloud (Border, 3-Region HA, GCP↔Azure Mesh)
 
+> **Amendment 2026-12-06 (spec 209 R20A audit, [A-17](../209-r20a-audit-enterprise-gaps/audit.md); EVD-04).** Where this document calls R09 "proven", read it as corrected. R09 (spec 182) ran real operations through three GCP regions, but that is a **prose record; receipts not retained**. SC-002 (single-region loss) **did not pass**: work entered during isolation ended `unknown`. The three-way partition, clock and fenced-restore rows are **UNQUALIFIED**. See the amendment in `specs/182-multi-region-ha-borders/spec.md`. The text below is unchanged.
+
+
 **Feature Branch**: `198-azure-multicloud-ha`
 **Created**: 2026-11-14
 **Status**: Verified live acceptance and owned cleanup complete, 2026-11-24; merged in [PR #368](https://github.com/automateyournetwork/netclaw/pull/368), merge commit `88438918`. See [closure](closure-20261124.md) for original signed receipts, final cleanup, USD19.589 conservative ledger, retained limits and integration record.

@@ -390,3 +390,26 @@ Pre-existing failures outside these suites (identical on the base commit, not ca
   - **`admin.py`:** every command works under Python 3.14.
   - **`test_r20a_matrix_209.py`:** 19 pass.
 - **Result:** pass in 2 iterations. Keycloak stopped, with state kept for W0.
+
+## TG7a-US6: evidence corrections (T067–T070)
+
+- **Iteration 1:** every evidence.md claim was re-verified against the files before amending:
+  - the R08 root is absent;
+  - 182 `live-evidence.md:72-77`, with tasks at 19/77;
+  - 185 negative reports (18 empty `log_evidence`) and `ocsf_net_denied: 0`;
+  - 199 closure lines 13, 17 and 27 (Mac members, process pause);
+  - the 199 SCP denial;
+  - 203 `actual_compute_workers_in_this_campaign: false`;
+  - 205 synthetic `identity_evidence`.
+
+  Dated amendments were added without deleting the original text.
+- **Found:**
+  1. The audit's "README" means `docs/roadmap/issue-310/README.md`.
+  2. `tests/gcp/test_docs_parity.py` pins the `R09B … **Complete**` text and the R10 and R15 rows, so the README markers are additive.
+  3. The guides' warning blocks are pinned verbatim to `scripts/lib/*_warning.txt`, so the amendments go after them.
+- **Verified:**
+  - **GCP and Azure docs parity:** 8 + 8 passed.
+  - **`verify-spec-artifacts`:** PASS (201 specs).
+  - **`verify-catalog-coverage`:** PASS.
+  - **`reconcile-mcp`:** the docs check passes. Its startup check fails in this worktree environment (25 modules missing, unrelated to docs).
+- **Result:** pass in 1 iteration.

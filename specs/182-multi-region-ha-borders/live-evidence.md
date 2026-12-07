@@ -1,5 +1,13 @@
 # R09 live evidence (2026-11-09)
 
+> **Amendment 2026-12-06 (spec 209 R20A audit, [A-17](../209-r20a-audit-enterprise-gaps/audit.md); EVD-03, EVD-04).** This note corrects the record. It does not rewrite it; the text below is unchanged.
+>
+> - **Live claims are a prose record; receipts not retained.** All `~/.local/share/netclaw/r09-*` archives, including the gen1–gen4 evidence, were deleted at teardown on 2026-11-09. `live-evidence.md` is the only record. The G2 screenshot, `evidence-matrix.md`, the release approvals and the acceptance file were never written. Tasks stand at 19/77, and the spec is still Draft.
+> - **SC-002 (service survives single-region loss): not passed.** During the Montreal isolation, an operation entering via Belgium ended `unknown`: the member's first model admission was recorded `unknown`, with the runner latch `uncertain`. `live-evidence.md` itself calls this "NOT an availability claim". A gen4 operation entering via Singapore ended `executor_failed`.
+> - **UNQUALIFIED:** the three-way partition (T062), the clock rows (T060) and fenced restore phase 2 (T064). None of them ran.
+> - Later specs show three-region GCP *execution* (198, 199). No receipt anywhere shows a region-*loss* drill with service preserved. Downstream references to R09 as "proven" are corrected by amendments in specs 185, 193 and 198.
+
+
 Deployment: 3 Borders (e2-medium) at nne1/ew1/ase1, `<code>-<id6>.automateyournetwork.com`, Let's Encrypt EC P-256 per host, etcd 3-voter
 (heartbeat 500 ms, election 5000 ms), manifest `admission_ms` 6000, lease 15 s / renewal 5 s. One Mac HA execution member (qwen3:0.6b,
 native subnet calculator) attached outbound to all three over iN2N (`attachments: 3`, authenticated).

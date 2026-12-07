@@ -1,5 +1,10 @@
 # Feature Specification: GCP Borders and HA Mesh inside OpenShell and DefenseClaw (R09A)
 
+> **Amendment 2026-12-06 (spec 209 R20A audit, [A-17](../209-r20a-audit-enterprise-gaps/audit.md); EVD-04).** Where this document calls R09 "proven", read it as corrected. R09 (spec 182) ran real operations through three GCP regions, but that is a **prose record; receipts not retained**. SC-002 (single-region loss) **did not pass**: work entered during isolation ended `unknown`. The three-way partition, clock and fenced-restore rows are **UNQUALIFIED**. See the amendment in `specs/182-multi-region-ha-borders/spec.md`. The text below is unchanged.
+
+> **Amendment 2026-12-06 (spec 209 R20A audit, [A-18](../209-r20a-audit-enterprise-gaps/audit.md); EVD-05).** SC-003 requires each isolation attempt to be "refused and recorded". As recorded, it is **UNQUALIFIED**: the refusal is inferred from an absent success marker, and the refusal records are empty. All 18 cases in `evidence/neg-a` and `evidence/neg-b` have `log_evidence: []` with the reason "no success marker", and `evidence/audit-export-summary.json` shows `ocsf_net_denied: 0`. "Zero successful escapes" stands. "Recorded" has no receipt. The text below is unchanged.
+
+
 **Feature Branch**: `185-openshell-defenseclaw-gcp` (stacked on `182-multi-region-ha-borders`, PR #340)
 **Created**: 2026-11-09
 **Status**: Draft

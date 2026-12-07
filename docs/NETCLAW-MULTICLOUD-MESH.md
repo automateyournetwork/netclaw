@@ -10,6 +10,8 @@ How NetClaw Borders in **GCP** and **Azure** form one mesh. Design source: `spec
 
 **Status.** The bounded November24 Spec198 qualification passed all twelve local/cross-group cells through all six Borders, an Azure-entered physical GCP NetBox read, an operation after actual GCP leader change, native HUD/VS Code approval and GET-only recovery, and a stopped-guard fail-closed test. Original signed results and durable ACKs were independently verified. See [actual closure and limits](../specs/198-azure-multicloud-ha/closure-20261124.md). This is owner-lab evidence; client publication remains held. Live URLs are retired after evidence export.
 
+> **Amendment 2026-12-06 ([spec 209 audit](../specs/209-r20a-audit-enterprise-gaps/audit.md), EVD-06, FR-026).** The "actual GCP leader change" was a staged Border-process pause (SIGSTOP), not a region outage. In the later three-cloud run (spec 199), 18 of the 27 signed paths executed on Mac members. "R15-R17" above is out of date: the mesh still runs open-lab, and SSO and RBAC are not qualified on it.
+
 ## Shape
 
 ```
