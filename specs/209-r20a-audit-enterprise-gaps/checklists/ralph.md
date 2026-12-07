@@ -420,3 +420,21 @@ Pre-existing failures outside these suites (identical on the base commit, not ca
 - **Open, for the owner:** the GCP project ID is in 39 tracked files, among them script defaults (`scripts/ha-*.sh`), tests and spec records. `198/closure-20261124.md` also records leader UUIDs, which are internal node IDs, not identities.
   - Removing the project ID from scripts would change how they run, and history would still contain it.
   - This is recorded as a sanitization decision for the owner in R20B. Neither the files nor the history were rewritten.
+
+## TG7-US3b: cloud and run-lifecycle tooling (T057 half, T058 dry run)
+
+- **Iteration 1:** wrote `campaign.py`, `clouds.py` (GCP, Azure and AWS drivers), `dns.py`, `teardown.py`, `watchdog.py`, the `scripts/r20a-*.sh` wrappers and `tests/test_r20a_campaign_209.py` with fake CLIs.
+- **Found:**
+  1. `labs/ha/matrix.py` shadowed the R20A `matrix.py` on `sys.path`. Modules now load by file path.
+  2. Each tool loaded its own copy of `campaign`, so `GateError` did not match across tools. Loads are now cached in `sys.modules` by name.
+  3. AWS describe parsing failed on an empty reply. It now tolerates missing keys.
+- **Iteration 2:** T058 dry run.
+  - The read-only `teardown.py --inventory --all` found one "local" R20A process. It belonged to another worktree's tooling, and `--apply` would have stopped it. Local matching is now limited to this checkout's `labs/cloud/r20a/` and the Keycloak fixture, with a regression test.
+  - Entra is read only through `entra.py status`. `purge` is called only by `--apply --entra`, and was not run.
+- **Verified:**
+  - **`test_r20a_campaign_209.py`:** 22 pass. **`test_r20a_matrix_209.py`:** 19 pass.
+  - **ruff:** clean. **`bash -n`:** clean on 7 scripts.
+  - **`--plan`:** with 3× reruns GCP $3.34, Azure $3.84 and AWS $2.65, all under the $20 stop.
+  - **Inventory:** GCP, Azure, DNS and local are 0. Entra is expected-present (1/1/202/3). AWS is unchecked because its SSO session expired.
+  - **`reconcile-mcp.py`:** every check passes except `startup` (missing local Python modules for unrelated servers; no MCP changed).
+- **Result:** pass in 2 iterations. Open: AWS inventory after `aws sso login`; the on-VM half (Fork D).

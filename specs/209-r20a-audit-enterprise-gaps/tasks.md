@@ -475,13 +475,29 @@
     - `tests/n2n/test_keycloak_matrix_209.py`: 24 deterministic cases on standalone and loopback HA (all nine identity/authorization pairs, GitHub org-only, team and hidden-team deny, Apple prelinked, back-channel logout, explicit refusal revoking a bound phone and fallback, the FRESH_MS cap behind the 330 s bound) and 3 `-m keycloak` cases, which passed against a real native Keycloak 26.8.2.
     - Found while building: copied distributions carry their own database, so the fixture starts from an empty `data/`; and Python 3.13+ strict X.509 needs key identifiers in the fixture CA and server certificate.
 - [ ] T057 [US3] Campaign tooling:
-  - Progress: `matrix.py` is done with `tests/test_r20a_matrix_209.py` (19 cases: canonical table, receipt schema, scheduled cases, the 330 s bound, failures never hidden as unqualified, load-balancer ingress for cloud cells, sanitization). The rest is open.
+  - Progress: `matrix.py` is done with `tests/test_r20a_matrix_209.py` (19 cases: canonical table, receipt schema, scheduled cases, the 330 s bound, failures never hidden as unqualified, load-balancer ingress for cloud cells, sanitization).
+  - Progress (cloud and run lifecycle half, done):
+    - `campaign.py`: run id, expiry, hostname map, cells by window from the canonical table, plan, `R20A_GO` gate, $20 projected stop wrapping `labs/ha/r10_ledger.py` per cloud.
+    - `clouds.py` (drivers behind `scripts/r20a-cloud{,-gcp,-azure,-aws}.sh`): up, lb, lb-down, down, inventory and budget for each cloud. Every resource is named with the run prefix and carries roadmap, run-id and expiry, plus provider-side VM expiry. Load balancers follow research-cloud.md.
+    - `dns.py`: only R20A names; writes need `R20A_GO`.
+    - `teardown.py`: verified zero across six surfaces with a counts-only receipt. Entra goes through `entra.py status` and `purge`. Local matching is limited to this checkout.
+    - `watchdog.py`, `scripts/r20a-run-{init,fini}.sh` and `scripts/r20a-budget.sh`.
+    - `tests/test_r20a_campaign_209.py`: 22 cases using fake CLIs.
+  - Open (Fork D): `bundle.py`, `site.py` and its systemd units, `edge.mjs`, `cell.mjs`.
   - `labs/cloud/r20a/campaign.py` (`R20A_GO` gate, ledgers, $20 stop), `bundle.py`, `site.py` and the systemd units, `edge.mjs` (TLS 1.3 minimum, sets `X-NetClaw-Client-Address`), `dns.py`;
   - `cell.mjs`, `teardown.py` (verified zero), `watchdog.py`, `matrix.py`;
   - `scripts/r20a-cloud{,-gcp,-azure,-aws}.sh`, `scripts/r20a-run-{init,fini}.sh`, `scripts/r20a-budget.sh`.
   
   Every resource is tagged `roadmap=R20A` with an expiry.
 - [ ] T058 [US3] Dry-run the tooling: `--plan` output reviewed, unit tests for tag, expiry and ledger enforcement, and `teardown.py` against empty accounts — FR-015, SC-009.
+  - Progress, 2026-12-06:
+    - **`--plan`:** about $1.11 for GCP, $1.28 for Azure and $0.88 for AWS. With the 3× rerun allowance that is $3.34, $3.84 and $2.65, all under the $20 stop. The 34 live cells split 12 in W0, 12 in W1 and 10 in W2.
+    - **Unit tests:** tag, expiry, gate, ledger and scoping tests pass.
+    - **Read-only `teardown.py --inventory --all`:**
+      - GCP, Azure, DNS and local processes show 0 R20A resources.
+      - Entra shows 1 app, 1 service principal, 202 groups and 3 users. These are the T059 registration, reported as expected-present.
+      - AWS is unchecked: no AWS CLI profile has a live SSO session. The owner must run `aws sso login` before W1.
+    - T058 closes once the AWS inventory is re-run and Fork D's on-VM dry run is reviewed.
 - [x] T059 [US3] Register the Entra app in the dev tenant with `az` (certificate, group claims, app roles, test groups and users). Store the private material under `~/.local/share/netclaw/r20a-<run>/`. Purge it after the campaign.
   - Done 2026-12-06 with `labs/cloud/r20a/entra.py`. It refuses to run unless `az` is in the dev tenant recorded privately.
     - Created: the app `r20a-netclaw-matrix` (certificate credential, `SecurityGroup` claims, `NetClaw.Operator` and `NetClaw.Restricted` roles, 10 callback and sign-out URIs on five hosts, tags `roadmap=R20A`/run-id/14-day expiry), its service principal, admin consent for `openid profile email offline_access User.Read GroupMember.Read.All`, 202 groups and 3 users. `member` is in operators with the Operator role, `nonmember` is in excluded with the Restricted role, and `overage` is in 201 groups.
