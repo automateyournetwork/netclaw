@@ -31,6 +31,18 @@ scripts/r20a-cloud.sh <cloud> down && python3 labs/cloud/r20a/teardown.py --veri
 scripts/r20a-run-fini.sh <window>          # refuses until every cloud reports zero
 ```
 
+## Before the sittings: owner checklist, all in one pass
+
+Everything else is prepared without the owner.
+
+1. **AWS:** run `aws sso login` (or refresh the profile) so `teardown.py --inventory` can verify AWS and W1 can start. As of 2026-12-06 no AWS session is active.
+2. **Google console:** one Web client with the two callbacks listed below. Add the authorized domain and the test users: one in the mapped Workspace group and one not in it. Put the client secret file under `~/.local/share/netclaw/r20a-<run>/providers/` (0600).
+3. **GitHub:** two OAuth Apps, one per host (below), and a test account in the mapped org team plus one outside it. Put the secrets as private files.
+4. **Apple:** a Services ID with the domains `r20a-local.<base>` and `r20a-gcp.<base>` and the two return URLs below, plus a **new** .p8 key. No earlier key was kept. Record the key file path privately.
+5. **Entra:** no console work. The app, groups and test users were registered with `az` on 2026-12-06. In sitting B the owner completes Authenticator MFA registration for `r20a-member`, `r20a-nonmember` and `r20a-overage`. Their passwords are in `~/.local/share/netclaw/r20a-entra/test-users.json`.
+6. **iPhone:** tethered, unlocked, on a network allowed by the T3b load balancer. The owner approves the debug-build install in sitting B.
+7. **Owner /32:** re-checked automatically at the start of each window.
+
 ## Owner sitting A: provider console callbacks, then Google, GitHub and Apple sign-ins (about 60 min)
 
 **Console checklist.** Complete it once, before W1. Base: `lobsternet.automateyournetwork.com`.
