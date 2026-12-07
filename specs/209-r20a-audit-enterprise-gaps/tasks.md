@@ -475,6 +475,11 @@
     - `tests/n2n/test_keycloak_matrix_209.py`: 24 deterministic cases on standalone and loopback HA (all nine identity/authorization pairs, GitHub org-only, team and hidden-team deny, Apple prelinked, back-channel logout, explicit refusal revoking a bound phone and fallback, the FRESH_MS cap behind the 330 s bound) and 3 `-m keycloak` cases, which passed against a real native Keycloak 26.8.2.
     - Found while building: copied distributions carry their own database, so the fixture starts from an empty `data/`; and Python 3.13+ strict X.509 needs key identifiers in the fixture CA and server certificate.
 - [ ] T057 [US3] Campaign tooling:
+  - `labs/cloud/r20a/campaign.py` (`R20A_GO` gate, ledgers, $20 stop), `bundle.py`, `site.py` and the systemd units, `edge.mjs` (TLS 1.3 minimum, sets `X-NetClaw-Client-Address`), `dns.py`;
+  - `cell.mjs`, `teardown.py` (verified zero), `watchdog.py`, `matrix.py`;
+  - `scripts/r20a-cloud{,-gcp,-azure,-aws}.sh`, `scripts/r20a-run-{init,fini}.sh`, `scripts/r20a-budget.sh`.
+  
+  Every resource is tagged `roadmap=R20A` with an expiry.
   - Progress: `matrix.py` is done with `tests/test_r20a_matrix_209.py` (19 cases: canonical table, receipt schema, scheduled cases, the 330 s bound, failures never hidden as unqualified, load-balancer ingress for cloud cells, sanitization).
   - Progress (cloud and run lifecycle half, done):
     - `campaign.py`: run id, expiry, hostname map, cells by window from the canonical table, plan, `R20A_GO` gate, $20 projected stop wrapping `labs/ha/r10_ledger.py` per cloud.
@@ -483,12 +488,8 @@
     - `teardown.py`: verified zero across six surfaces with a counts-only receipt. Entra goes through `entra.py status` and `purge`. Local matching is limited to this checkout.
     - `watchdog.py`, `scripts/r20a-run-{init,fini}.sh` and `scripts/r20a-budget.sh`.
     - `tests/test_r20a_campaign_209.py`: 22 cases using fake CLIs.
-  - Open (Fork D): `bundle.py`, `site.py` and its systemd units, `edge.mjs`, `cell.mjs`.
-  - `labs/cloud/r20a/campaign.py` (`R20A_GO` gate, ledgers, $20 stop), `bundle.py`, `site.py` and the systemd units, `edge.mjs` (TLS 1.3 minimum, sets `X-NetClaw-Client-Address`), `dns.py`;
-  - `cell.mjs`, `teardown.py` (verified zero), `watchdog.py`, `matrix.py`;
-  - `scripts/r20a-cloud{,-gcp,-azure,-aws}.sh`, `scripts/r20a-run-{init,fini}.sh`, `scripts/r20a-budget.sh`.
-  
-  Every resource is tagged `roadmap=R20A` with an expiry.
+  - Progress (on-VM and cell half, TG7-US3c): `bundle.py` (standalone and 1- or 3-node named-local signed bundles, etcd/rqlite PKI, cohort, SSO with secret files, grants key, seeded policy), `site.py` (process runner, bootstrap, systemd units), `hud.mjs`, `edge.mjs` and `cell.mjs` are written, with `tests/test_r20a_bundle_209.py` (4), `edge.test.mjs` (4) and `cell.test.mjs` (2). A local $0 T1/keycloak/oidc-groups cell ran headless through `edge.mjs` against the real Keycloak fixture: all five cases passed, revocation after group removal in 302 s, and the receipt passed `matrix.check_receipt`. Still open: the cloud half (`campaign.py`, `dns.py`, `teardown.py`, `watchdog.py`, scripts) and a live group/HA run.
+  - Open: live 3-node group path; logout revocation through a cloud edge; LB vs node sign-in address for HA cells. Risk: group-removal revocation measured 302 s against the 330 s bound (removal takes effect at the 5-minute session cap), so polling plus LB latency must stay under ~28 s.
 - [ ] T058 [US3] Dry-run the tooling: `--plan` output reviewed, unit tests for tag, expiry and ledger enforcement, and `teardown.py` against empty accounts — FR-015, SC-009.
   - Progress, 2026-12-06:
     - **`--plan`:** about $1.11 for GCP, $1.28 for Azure and $0.88 for AWS. With the 3× rerun allowance that is $3.34, $3.84 and $2.65, all under the $20 stop. The 34 live cells split 12 in W0, 12 in W1 and 10 in W2.

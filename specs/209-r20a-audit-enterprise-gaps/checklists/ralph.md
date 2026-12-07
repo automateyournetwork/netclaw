@@ -438,3 +438,15 @@ Pre-existing failures outside these suites (identical on the base commit, not ca
   - **Inventory:** GCP, Azure, DNS and local are 0. Entra is expected-present (1/1/202/3). AWS is unchecked because its SSO session expired.
   - **`reconcile-mcp.py`:** every check passes except `startup` (missing local Python modules for unrelated servers; no MCP changed).
 - **Result:** pass in 2 iterations. Open: AWS inventory after `aws sso login`; the on-VM half (Fork D).
+
+## TG7-US3c — T057 on-VM and cell tooling (local $0 proof)
+
+- **Iteration 1:** wrote `bundle.py`, `site.py`, `hud.mjs`, `edge.mjs`, `cell.mjs` and their tests; brought up a T1 standalone Border and HUD on loopback behind `edge.mjs`, with the native Keycloak fixture.
+- **Found (tooling, not product):**
+  1. A standalone Border identity must be `<risk>/border`; `border-0` was refused with `identity_mismatch`.
+  2. The readiness probe treated HTTP 4xx as down; any HTTP answer now counts as up.
+  3. On a bare Border the capability list correctly drops `diagnose` (no members) and `knowledge_search` (no knowledge), so the cell's allowed case uses `audit` under an Auditor grant.
+  4. A cell test overwrote argv[0] for a flag not in its base list.
+- **Iteration 2:** headless cell for T1/keycloak/oidc-groups: signin, current_user, allowed and denied pass in under 1.2 s; revocation by group removal passed at 302 s (bound 330 s). The receipt passed `matrix.check_receipt` with no leaks.
+- **Verified:** `test_r20a_bundle_209.py` 4 pass; `node --test` edge 4 + cell 2 pass; ruff clean on new Python.
+- **Result:** pass in 2 iterations. Every local process stopped, my Keycloak state purged, and the private run directory removed.
