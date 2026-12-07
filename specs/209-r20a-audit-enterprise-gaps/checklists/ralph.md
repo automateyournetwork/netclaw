@@ -495,3 +495,36 @@ Pre-existing failures outside these suites (identical on the base commit, not ca
 - **Result:** pass in 5 iterations.
   - Every process was stopped and `kc.sh purge` was run on the run's Keycloak state. The shared `r20a-keycloak` state was left untouched.
   - The certificates are kept in `<run>/certs`. No cloud resources and no DNS A records were created.
+
+## TG7-US3e W1 — T062 unattended cells (run r20a-20261207-1e16, GCP + AWS)
+
+- **Scope:** fork G, unattended part of W1. GCP project as configured in the run dir; AWS project "Lift Off Soon" in us-east-2 (us-east-1 is denied by SCP). Every resource tagged `roadmap=R20A` with the run's expiry; the launchd watchdog tears the run down at 2026-12-07T20:52Z.
+- **Recipe:**
+  1. `campaign.py reserve` per cloud; billing budgets with alerts.
+  2. A run VPC `r20a-<hex4>-net` (the GCP project has no default network), firewalls for SSH and Keycloak from the owner /32 and the Border IPs, and the cluster ports inside the VPC only.
+  3. The Keycloak VM (native fixture, port 8443, its own CA) with a DNS A record.
+  4. T3a (one GCP VM behind a passthrough NLB), T3c (one AWS VM), T4a (three GCP zones/regions) and T4c (three AWS AZs), each from the W0 bundle recipe, with Let's Encrypt certificates (DNS-01).
+  5. A non-admin local account `r20a-engineer` bound to Viewer + Auditor on every site.
+  6. Cells via `cell.mjs` with Keycloak and local accounts; revocation on T4 (Keycloak back-channel logout, retargeted per cell with `admin.py backchannel`).
+  7. FR-007 (`fr007.mjs`): owner password sign-in → link to Keycloak → password refused `sso_password_disabled` → unlink → password accepted again.
+  8. LB health-check disclosure on GCP (TCP:443 health check, empty request and response).
+- **Iteration 1:** GCP `instances create` failed: the project has no `default` network. `clouds.py` gained `R20A_GCP_NETWORK` and deletes `networks` last. Test added.
+- **Iteration 2:** Keycloak `wait_ready` used the public name before its A record existed. Fixed in the run (hosts entry on the VM, then the record); no repo change.
+- **Iteration 3:** AWS `CreateLoadBalancer` refused with `OperationNotPermitted` ("This AWS account currently does not support creating load balancers"). T3c and T4c run with the instance's public IP and the R20A TLS edge; new ingress value `aws-instance-direct` in `matrix.py` and `cell.mjs` (tests added). The load-balancer part of the AWS cells is **not claimed**. The partial target group was removed.
+- **Iteration 4:** the first T4a Keycloak cell timed out at the trust gate. On a group, the login name serves only the SSO routes (authorize, callback, back-channel, signed-out) and refuses everything else with `ingress_refused`; the page is node 0's own origin. The cell used node 0's origin; pass. The failed attempt is archived as `attempt1-login-origin.*`.
+- **Iteration 5:** FR-007 on T3a first hit a link conflict (the Keycloak engineer was already JIT-bound to another account) — the case now links the `visitor` subject — then a 429 on its last step; the retry passed. The rate-limited archive is kept.
+- **Found:**
+  1. `clouds.py`: no network choice for a project without a default VPC (fixed, tested).
+  2. `keycloak/admin.py`: no way to point the realm client's single back-channel URL at the Border under test (`backchannel` subcommand, tested).
+  3. `matrix.py`/`cell.mjs`: no ingress value for an AWS account that cannot create load balancers (fixed, tested).
+  4. `cell.mjs`: no outsider case for a provider sign-in; `--outsider-profile` adds `outsider_refused` (a second headed profile; 403 and no owner cookie). Tested for its argument rules; exercised at sitting A.
+  - Product behaved as specified: login-name route restriction, the cluster trust gate, `sso_password_disabled` after link, back-channel revocation across three regions/AZs.
+- **Results:**
+  - Live, all pass: T3a, T3c, T4a and T4c with Keycloak (`oidc-groups`) and local accounts (`local-roles`).
+  - Revocation: T4a 1267/1529/1798 ms, T4c 1128/1246/1371 ms, baseline 200 on every node.
+  - FR-007: pass on T3a, T3c, T4a and T4c.
+  - GCP LB health check: TCP:443, 0 bytes exchanged, all backends HEALTHY; an anonymous request is refused 403 with no identity markers. AWS: no load balancer, not claimed.
+  - `matrix.py --check`: exit 0. Totals: live 12, fixture 47, deferred 9, unqualified 22.
+- **Staged for sitting A (not run):** T1 Google/GitHub/Apple, T3a Google/Apple, T3c GitHub; the GitHub cells include the outsider case with a throwaway account outside the organization. Commands and owner prerequisites (Google group resource name, Apple prelink) are kept privately in the run directory.
+- **Teardown:** T4a and T4c deleted after their cells (inventory shows only the Keycloak VM, T3a with its LB, and T3c). Kept up for sitting A until the watchdog.
+- **Result:** pass in 5 iterations; no blocker reached the 5-iteration limit.
