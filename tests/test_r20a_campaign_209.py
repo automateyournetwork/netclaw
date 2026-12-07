@@ -190,6 +190,7 @@ def test_gcp_up_and_lb_carry_labels_expiry_and_the_research_shape(env, monkeypat
     create = next(c for c in env.calls() if c[2:4] == ['instances', 'create'])
     assert '--instance-termination-action=DELETE' in create and any(a.startswith('--max-run-duration=') for a in create)
     assert create[create.index('--labels') + 1].startswith(f'roadmap=r20a,run-id={run},expiry=')
+    assert create[create.index('--network') + 1] == 'default'
     assert clouds.main(['gcp', 'lb', '--run', run, '--cell', 'T3a', '--region', 'us-central1', '--zone', 'us-central1-a',
                         '--member', f'{p}-b1', '--allow', '198.51.100.7/32']) == 0
     calls = [' '.join(c) for c in env.calls()]
@@ -427,3 +428,25 @@ def test_watchdog_waits_then_tears_down_once(env):
     assert watchdog.tick(manifest, now=later, teardown=lambda a: calls.append(a) or 0) == 'torn-down'
     assert watchdog.tick(manifest, now=later, teardown=lambda a: calls.append(a) or 0) == 'done'
     assert len(calls) == 2 and calls[0][:3] == ['--apply', '--run', run] and 'entra' not in calls[0][-3]
+
+
+def test_gcp_down_deletes_the_runs_network_last_and_up_uses_it(env, monkeypatch):
+    # W1 2026-12-07: the project had no VPC at all, so the run brings its own (r20a-<hex4>-net).
+    run = new_run()
+    p = campaign.prefix(run)
+    monkeypatch.setenv('R20A_GO', 'W1')
+    monkeypatch.setenv('R20A_GCP_NETWORK', f'{p}-net')
+    key = env.home / 'key.pub'
+    key.write_text('ssh-ed25519 AAAAfixture')
+    assert clouds.main(['gcp', 'up', '--run', run, '--name', f'{p}-b1', '--region', 'us-east1',
+                        '--zone', 'us-east1-b', '--ssh-key', str(key)]) == 0
+    create = next(c for c in env.calls() if c[2:4] == ['instances', 'create'])
+    assert create[create.index('--network') + 1] == f'{p}-net'
+    env.respond({
+        'gcloud compute instances list': [{'name': f'{p}-b1', 'zone': 'zones/us-east1-b', 'labels': {'roadmap': 'r20a', 'run-id': run}}],
+        'gcloud compute firewall-rules list': [{'name': f'{p}-ssh'}],
+        'gcloud compute networks list': [{'name': f'{p}-net'}, {'name': 'default'}, {'name': 'r20a-ffff-net'}],
+    })
+    assert clouds.main(['gcp', 'down', '--run', run]) == 0
+    deleted = [c[2:c.index('delete') + 2] for c in env.calls() if 'delete' in c]
+    assert [d[-1] for d in deleted] == [f'{p}-b1', f'{p}-ssh', f'{p}-net']

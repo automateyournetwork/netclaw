@@ -25,7 +25,9 @@ from pathlib import Path
 SPEC = Path(__file__).resolve().parents[3] / 'specs/209-r20a-audit-enterprise-gaps'
 STATUSES = ('live', 'fixture', 'deferred')
 CASES = ('signin', 'current_user', 'allowed', 'denied')
-INGRESS = ('gcp-passthrough-nlb', 'azure-standard-lb', 'aws-nlb', 'loopback')
+# aws-instance-direct: the instance's own public IP with the R20A TLS edge, used when the AWS account cannot
+# create load balancers (W1 2026-12-07: OperationNotPermitted). The load-balancer part of that cell is not claimed.
+INGRESS = ('gcp-passthrough-nlb', 'azure-standard-lb', 'aws-nlb', 'aws-instance-direct', 'loopback')
 LOCAL = ('T1', 'T2')
 ROW = re.compile(r'^\| `(?P<cell>T[1-5][a-d]?/[a-z]+/[a-z-]+)` \| (?P<planned>[a-z]+) \| (?P<evidence>.+) \|$')
 # Sanitization: no GUIDs (tenant, client, object or group IDs), email addresses, JWTs,

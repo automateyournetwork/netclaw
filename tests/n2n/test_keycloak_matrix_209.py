@@ -277,3 +277,25 @@ def test_real_user_logout_invalidates_the_refresh_token():
     token = kc_admin('probe-token', 'engineer', '--keep-refresh')
     kc_admin('logout', 'engineer')
     assert kc_admin('probe-refresh', token['refresh_file'])['refused'] is True
+
+
+def test_backchannel_points_the_border_client_at_one_login_origin(monkeypatch):
+    # W1 2026-12-07: one realm serves several cloud cells; each revocation cell retargets it.
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('r20a_kc_admin', REPO / 'labs/cloud/r20a/keycloak/admin.py')
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    calls = []
+
+    def fake(method, path, **kw):
+        calls.append((method, path, kw.get('body')))
+        return [{'id': 'c1', 'clientId': CLIENT, 'attributes': {'backchannel.logout.session.required': 'true'}}] \
+            if method == 'GET' else None
+    monkeypatch.setattr(mod, 'admin', fake)
+    url = 'https://r20a-gcp-mr.lobsternet.automateyournetwork.com/auth/sso/backchannel/keycloak'
+    mod.main(['backchannel', url])
+    assert calls[-1][0:2] == ('PUT', '/clients/c1')
+    assert calls[-1][2]['attributes'] == {'backchannel.logout.session.required': 'true', 'backchannel.logout.url': url}
+    for bad in ('http://x/auth/sso/backchannel/keycloak', 'https://x/auth/sso/callback/keycloak'):
+        with pytest.raises(SystemExit):
+            mod.main(['backchannel', bad])

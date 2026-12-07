@@ -4,11 +4,13 @@
 //   node cell.mjs --cell T1/keycloak/oidc-groups --run r20a-<run> --login https://HOST[:PORT]
 //                 --installation <uuid> [--cluster <cluster_id>:<generation> --cluster-anchor <key id>]
 //                 [--poll https://ORIGIN=<installation uuid>]...   every Border origin of the group
-//                 --ingress loopback|gcp-passthrough-nlb|azure-standard-lb|aws-nlb
+//                 --ingress loopback|gcp-passthrough-nlb|azure-standard-lb|aws-nlb|aws-instance-direct
 //                 --trust <pem>...      certificates Chrome must accept (pinned by SPKI)
 //                 [--ca <pem>]...       CAs for the revocation poll (Node HTTPS)
 //                 [--provider-label "Keycloak (R20A matrix)"] [--keycloak-user engineer]
 //                 [--headed --profile <dir>]    owner MFA: headed Chrome, isolated profile
+//                 [--outsider-profile <dir>]    then a second profile where the owner signs in as a person
+//                                               the policy does not admit: case outsider_refused (403, no session)
 //                 [--local-account <name> --local-password-file <file>]   sign in with a named local account
 //                 [--resolve <host>=<ip>]...   resolve these names only for Chrome and the poll (no DNS records)
 //                 [--revocation none|group|logout] [--revocation-group staff]
@@ -34,7 +36,7 @@ export const BOUND_MS = 330_000;
 export const BORDER_LABEL = 'native protected Border; the TLS edge is R20A lab tooling (TLS 1.3 minimum); '
   + 'the sandboxed execution stack is qualified separately (specs 185, 198, 199)';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const INGRESS = ['loopback', 'gcp-passthrough-nlb', 'azure-standard-lb', 'aws-nlb'];
+const INGRESS = ['loopback', 'gcp-passthrough-nlb', 'azure-standard-lb', 'aws-nlb', 'aws-instance-direct'];
 
 export function parseArgs(argv) {
   const many = new Set(['--poll', '--trust', '--ca', '--resolve']);
@@ -67,6 +69,8 @@ export function parseArgs(argv) {
   if (out.clusterAnchor && !/^[a-f0-9]{64}$/.test(out.clusterAnchor)) throw Error('--cluster-anchor is a sha256 key id');
   if (!!out.localAccount !== !!out.localPasswordFile) throw Error('--local-account and --local-password-file go together');
   if (out.localAccount && out.revocation !== 'none') throw Error('provider revocation needs a provider sign-in');
+  if (out.outsiderProfile && (!out.headed || out.localAccount || path.resolve(out.outsiderProfile) === path.resolve(out.profile || '')))
+    throw Error('--outsider-profile needs --headed, a provider sign-in and its own profile directory');
   out.resolve = Object.fromEntries(out.resolve.map(v => {
     const [host, ip] = v.split('=');
     if (!/^[a-z0-9.-]+$/i.test(host || '') || !/^\d{1,3}(\.\d{1,3}){3}$/.test(ip || '')) throw Error('--resolve is host=ipv4');
@@ -208,6 +212,31 @@ export async function runCell(args) {
     record('denied', [401, 403].includes(denied.status) && after.status === 200 &&
       JSON.stringify(after.body?.actions) === JSON.stringify(capabilities.body?.actions),
     { status: denied.status, code: denied.body?.code });
+    // outsider_refused (opt-in): a person the provider verifies but the Border's policy does not admit
+    // (e.g. a GitHub account outside the team) is refused at the callback and gets no session.
+    if (args.outsiderProfile) {
+      const outsider = await chromium.launchPersistentContext(path.resolve(args.outsiderProfile),
+        { executablePath: chrome, headless: false, args: chromeArgs });
+      try {
+        const o = outsider.pages()[0] || await outsider.newPage();
+        const callback = o.waitForResponse(r => new URL(r.url()).pathname.startsWith('/auth/sso/callback/'),
+          { timeout: 600_000 });
+        await o.goto(args.login);
+        if (args.clusterAnchor) {
+          const review = o.getByRole('region', { name: 'Cluster trust review' });
+          await review.getByText(args.clusterAnchor, { exact: true }).waitFor({ timeout: 30_000 });
+          await review.getByRole('button', { name: 'Trust cluster' }).click();
+        }
+        await o.getByRole('button', { name: 'Sign in with ' + args.providerLabel }).click({ timeout: 30_000 });
+        const response = await callback;
+        const session = (await outsider.cookies(args.login)).some(c => c.name.startsWith('__Host-nc_owner_'));
+        record('outsider_refused', response.status() === 403 && !session, { status: response.status(), session });
+      } catch (error) {
+        record('outsider_refused', false, { error: String(error.message).slice(0, 200) });
+      } finally {
+        await outsider.close();
+      }
+    }
     // revocation
     if (args.revocation !== 'none') {
       const cookie = (await context.cookies(args.login)).find(c => c.name.startsWith('__Host-nc_owner_'));

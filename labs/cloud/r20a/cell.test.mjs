@@ -69,6 +69,19 @@ test('a group cell names the enrollment anchor it will accept', () => {
   assert.throws(() => parseArgs([...base, '--cluster', 'c:g', '--cluster-anchor', 'short']), /sha256/);
 });
 
+test('the outsider case needs a headed provider sign-in in its own profile, and an aws cell may be direct', () => {
+  // W1 2026-12-07: GitHub's denied person is a real outsider account; AWS refused load balancers.
+  const headed = [...base, '--headed', '--profile', '/tmp/r20a-member'];
+  assert.equal(parseArgs([...headed, '--outsider-profile', '/tmp/r20a-outsider']).outsiderProfile, '/tmp/r20a-outsider');
+  assert.throws(() => parseArgs([...base, '--outsider-profile', '/tmp/r20a-outsider']), /outsider-profile/);
+  assert.throws(() => parseArgs([...headed, '--outsider-profile', '/tmp/r20a-member']), /own profile/);
+  assert.throws(() => parseArgs([...headed, '--outsider-profile', '/tmp/o', '--local-account', 'e', '--local-password-file', '/tmp/p']),
+    /outsider-profile/);
+  const direct = [...base];
+  direct[direct.indexOf('--ingress') + 1] = 'aws-instance-direct';
+  assert.equal(parseArgs(direct).ingress, 'aws-instance-direct');
+});
+
 test('the revocation poll reaches a mapped name with SNI, Host and the renamed session cookie', async () => {
   // W0 (2026-12-06): the host map was shadowed by the promise's resolve(), so every poll of a
   // name without a public record failed and the revocation case could not pass.

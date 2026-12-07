@@ -194,6 +194,18 @@ def cmd_logout(args):
     admin('POST', f'/users/{user_id(args.user)}/logout')
 
 
+def cmd_backchannel(args):
+    """Point the border client's back-channel logout at one login origin (one cell at a time)."""
+    if not args.url.startswith('https://') or not args.url.endswith('/auth/sso/backchannel/keycloak'):
+        sys.exit('back-channel URL must be https://<login origin>/auth/sso/backchannel/keycloak')
+    rows = admin('GET', '/clients?clientId=netclaw-border')
+    if len(rows) != 1:
+        sys.exit('netclaw-border client missing')
+    client = rows[0]
+    client.setdefault('attributes', {})['backchannel.logout.url'] = args.url
+    admin('PUT', f'/clients/{client["id"]}', body=client)
+
+
 def cmd_rotate_key(_args):
     realm = admin('GET', '')
     admin('POST', '/components', body={
@@ -245,6 +257,7 @@ def main(argv=None):
     for name in ('enable', 'disable', 'logout'):
         sub.add_parser(name).add_argument('user', choices=USERS)
     sub.add_parser('rotate-key')
+    sub.add_parser('backchannel').add_argument('url')
     t = sub.add_parser('probe-token')
     t.add_argument('user', choices=USERS)
     t.add_argument('--keep-refresh', action='store_true')
@@ -253,7 +266,7 @@ def main(argv=None):
     {'init-secrets': cmd_init_secrets, 'render': cmd_render, 'discovery': cmd_discovery,
      'provider-config': cmd_provider_config, 'group': cmd_group,
      'enable': lambda a: cmd_enable(a, True), 'disable': lambda a: cmd_enable(a, False),
-     'logout': cmd_logout, 'rotate-key': cmd_rotate_key, 'probe-token': cmd_probe_token,
+     'logout': cmd_logout, 'rotate-key': cmd_rotate_key, 'backchannel': cmd_backchannel, 'probe-token': cmd_probe_token,
      'probe-refresh': cmd_probe_refresh}[args.cmd](args)
 
 

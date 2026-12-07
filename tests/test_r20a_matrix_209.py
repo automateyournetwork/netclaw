@@ -83,6 +83,15 @@ def test_a_passing_receipt_makes_the_cell_live(spec):
     assert rows[cell]['status'] == 'live' and rows[cell]['ingress'] == 'gcp-passthrough-nlb'
 
 
+def test_an_aws_cell_without_a_load_balancer_records_direct_instance_ingress(spec):
+    # W1 2026-12-07: the AWS account refused CreateLoadBalancer; the cell is live, the LB is not claimed.
+    cell = 'T3c/keycloak/oidc-groups'
+    unqualify_all(spec, but=[cell])
+    write(spec, receipt(cell, ingress='aws-instance-direct'))
+    rows = {r['cell']: r for r in matrix.build(spec / 'contracts/matrix-cell.md', spec / 'receipts')}
+    assert rows[cell]['status'] == 'live' and rows[cell]['ingress'] == 'aws-instance-direct'
+
+
 @pytest.mark.parametrize('change, error', [
     ({'observations': [{'case': c, 'status': 'pass', 'elapsed_ms': 1} for c in matrix.CASES]}, 'scheduled cases missing'),
     ({'ingress': 'loopback'}, 'load balancer'),

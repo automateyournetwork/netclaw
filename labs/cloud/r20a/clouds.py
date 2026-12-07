@@ -131,6 +131,7 @@ class GCP:
         return self.g('instances', 'create', name, '--zone', zone, '--machine-type=e2-medium',
                       '--image-family=ubuntu-2404-lts-amd64', '--image-project=ubuntu-os-cloud',
                       '--boot-disk-type=pd-balanced', '--boot-disk-size=20GB', '--boot-disk-auto-delete',
+                      '--network', os.environ.get('R20A_GCP_NETWORK', 'default'),
                       '--labels', labels, '--tags', campaign.prefix(run),
                       f'--max-run-duration={deadline_hours(data)}h', '--instance-termination-action=DELETE',
                       '--no-service-account', '--no-scopes',
@@ -174,8 +175,9 @@ class GCP:
                      ('firewall-rules', 'delete', f'{base}-fw')):
             self.g(*args, check=False)
 
+    # Networks last: a run-scoped VPC (r20a-<hex4>-net) can only go once nothing uses it.
     KINDS = ('forwarding-rules', 'backend-services', 'health-checks', 'instance-groups', 'instances',
-             'addresses', 'firewall-rules', 'disks', 'target-pools')
+             'addresses', 'firewall-rules', 'disks', 'target-pools', 'networks')
 
     def inventory(self, run=None):
         """Every R20A object: labelled roadmap=r20a, or named r20a-* (kinds that take no labels)."""
