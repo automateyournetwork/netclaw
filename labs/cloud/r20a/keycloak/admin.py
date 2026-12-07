@@ -139,7 +139,7 @@ def cmd_init_secrets(_args):
     path = STATE / 'secrets.json'
     if path.exists():
         return
-    token = lambda: secrets.token_urlsafe(32)  # noqa: E731
+    token = lambda: secrets.token_urlsafe(32)
     data = {'admin_username': 'r20a-admin', 'admin_password': token(), 'client_secret': token(),
             'probe_secret': token(), 'passwords': {u: token() for u in USERS}}
     private_write(path, json.dumps(data, indent=1))

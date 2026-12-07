@@ -55,7 +55,7 @@ def az(*args, body=None):
     try:
         if body is not None:
             cmd += ['--body', '@' + tmp.name, '--headers', 'Content-Type=application/json']
-        run = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+        run = subprocess.run(cmd, capture_output=True, text=True, timeout=120, check=False)
     finally:
         os.unlink(tmp.name)
     if run.returncode != 0:
@@ -97,7 +97,7 @@ def guard():
     if not expected:
         raise EntraError('no expected tenant recorded; run init-tenant FILE first')
     current = subprocess.run(['az', 'account', 'show', '--query', 'tenantId', '-o', 'tsv'],
-                             capture_output=True, text=True).stdout.strip()
+                             capture_output=True, text=True, check=False).stdout.strip()
     if current != expected:
         raise EntraError('az is not signed in to the recorded dev tenant; refusing')
     return expected
