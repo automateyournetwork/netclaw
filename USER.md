@@ -478,4 +478,4 @@ passes without falsely marking live/member qualification. See world-suite/BUDGET
 
 ## R18 personal memory policy · 2026-12-04
 
-The owner selected a configurable 30-day retention period from capture and owner-only access with no legal-hold exception. R18 can proceed while Entra qualification is pending. [R18 verification](specs/207-personal-memory/verification.md)
+The owner selected a configurable 30-day retention period from capture and owner-only access with no legal-hold exception. *(Superseded 2026-12-06: the owner set a 90-day default for conversations, memory, audit and knowledge, configurable per deployment, with longer audit retention through export or SIEM; spec 209.)* R18 can proceed while Entra qualification is pending. [R18 verification](specs/207-personal-memory/verification.md)

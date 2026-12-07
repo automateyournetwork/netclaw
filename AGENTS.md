@@ -6,7 +6,7 @@ A named Border can publish an explicitly confirmed personal finding after indepe
 
 ## Spec207 · R18 personal memory · 2026-12-04
 
-R18 engineering and local qualification are complete on `207-personal-memory`. Named users own their memories with a configurable 30-day default and no administrative or legal-hold access. See the [qualification and limits](specs/207-personal-memory/verification.md) and [operator guide](specs/207-personal-memory/quickstart.md). R16 T008 still needs live Entra qualification. R17 retains its separate human gate. R18 human review precedes R19. The coordinated 2.0 release remains held.
+R18 engineering and local qualification are complete on `207-personal-memory`. Named users own their memories with a configurable 30-day default and no administrative or legal-hold access. *(Updated 2026-12-06, spec 209: the default is now 90 days from the shared `retention.json` policy; see [docs/RETENTION.md](docs/RETENTION.md).)* See the [qualification and limits](specs/207-personal-memory/verification.md) and [operator guide](specs/207-personal-memory/quickstart.md). R16 T008 still needs live Entra qualification. R17 retains its separate human gate. R18 human review precedes R19. The coordinated 2.0 release remains held.
 
 ## Spec206 · R17 enterprise authorization · 2026-12-03
 

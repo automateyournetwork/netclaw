@@ -534,7 +534,7 @@
 
 ## Phase 9: Polish, verification and coherence (TG7b)
 
-- [ ] T071 Docs:
+- [x] T071 Docs:
   - key files, `netclaw hud open` and `netclaw daemon-api`, retention, lifecycle bounds and the open-lab warning;
   - `.env.example` (`NETCLAW_DAEMON_API_KEY_FILE`);
   - `TOOLS.md:184`, `AGENTS.md:9`, `README.md:77`, `USER.md:481`;
@@ -545,6 +545,7 @@
   - the audit archive (default export, operator-owned lifetime, Constitution IV).
   
   The full admin and user guides are R20B.
+  - Done 2026-12-06: new `docs/LOCAL-ACCESS-KEYS.md`; `docs/RETENTION.md` gains the deleted-data (HUD-04) and audit-archive ownership sections; `.env.example`, `docs/HUD-ACCESS.md`, the installer skill, `AGENTS.md`, `README.md`, `USER.md` and the 207/208 quickstarts updated.
 - [ ] T072 Remove the OPT-19 dead code (`team_knowledge_facts.classify`, `named_change_adapter.capture_artifacts`, `named_change.read_lab_change` once tests no longer need it), then run the full suites: federation, HUD, VS Code (`check` and tests), Flutter (`analyze` and tests), `python3 scripts/reconcile-mcp.py`, `scripts/verify-catalog-coverage.py`, `scripts/verify-spec-artifacts.py`.
   - Progress 2026-12-06: `capture_artifacts` and `team_knowledge_facts.classify` deleted (one test now uses `classify_version`). `read_lab_change` and `artifact_digest` moved into `tests/n2n/test_named_change_control_206.py`: they were only ever test inputs. Federation 3736 passed, 17 skipped. The full-suite run across all clients is part of the final verification.
 - [ ] T073 [US7] Run the affected VS Code flows in an actual extension host against a T2 Border: SSO device flow with approval page, current user, a transient-error keep, sign-out revocation, and the local HUD key — G12.

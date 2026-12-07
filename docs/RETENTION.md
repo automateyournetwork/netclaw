@@ -93,6 +93,20 @@ In HA, use `cluster_id` and `generation` instead of `installation_id`.
 
 DefenseClaw forwards its own security events separately; see [DefenseClaw: SIEM integration](DEFENSECLAW.md#siem-integration).
 
+## Deleted data and storage residue (HUD-04)
+
+Pruning removes rows from the serving data. Copies can linger in storage layers below it until they are compacted:
+
+- **SQLite free pages.** The HUD's SSO grant store runs with `PRAGMA secure_delete=ON`, so deleted grants are overwritten. The Border's identity database returns freed pages with `auto_vacuum=INCREMENTAL` (see above). For other local SQLite files, run `VACUUM` in a maintenance window after a large prune.
+- **rqlite Raft log and snapshots (workspace and team-knowledge cohorts).** A deleted row stays in the Raft log until rqlite takes a snapshot and truncates the log. Snapshots hold only current data. To shorten that window, start every voter with a lower snapshot threshold. rqlite 10 defaults to `-raft-snap 8192` (outstanding log entries), `-raft-snap-int 5s` (check interval) and `-raft-snap-wal-size 4194304`. For cohorts holding personal memory, `-raft-snap 1024` is a reasonable setting. Use the same values on every voter.
+- **Backups** keep whatever existed when they were taken. Their lifetime is your backup policy, not NetClaw's.
+
+Erasure is therefore immediate in the serving data and bounded, but not instant, in storage below it. Per-subject envelope encryption with crypto-shredding is the planned complete fix, tracked for R20B.
+
+## The audit archive and who owns it
+
+By default audit is exported before it is pruned: segment bundles go to `netclaw-federation/audit-archive`. NetClaw writes and verifies the bundles, but it **never deletes them**. Their lifetime belongs to the operator, who keeps, moves, ships to cold storage or deletes them under their own compliance policy. This is how audit stays complete under the constitution's Principle IV (Immutable Audit Trail) while the live trail stays bounded. To keep no local archive, set `"export": "none"`: then local audit is never pruned. You can also [forward to a SIEM](#forwarding-audit-to-a-siem) and manage retention there.
+
 ## HA cluster maintenance (etcd)
 
 - **Compaction:** etcd keeps 10 minutes of history (`--auto-compaction-retention 10m`), so a paged snapshot export can finish at one revision. If etcd compacts that revision mid-export, the export restarts once and then fails with `snapshot_compacted`.

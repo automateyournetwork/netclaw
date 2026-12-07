@@ -74,7 +74,7 @@ Try: *“Using our uploaded design guide, explain the intended BGP policy and ci
 
 [Setup, formats and retrieval pipeline](mcp-servers/rag-mcp/README.md) · [Consented knowledge sharing between peers](N2N-PEERING-NETCLAWS.md)
 
-On the R18 feature branch, named users on protected Borders can carry personal findings into a fresh conversation. Owners can inspect, correct, export and erase those memories in HUD, VS Code and Mobile. The default retention is 30 days from capture. [Personal memory setup and qualification](specs/207-personal-memory/quickstart.md)
+On the R18 feature branch, named users on protected Borders can carry personal findings into a fresh conversation. Owners can inspect, correct, export and erase those memories in HUD, VS Code and Mobile. The default retention is 90 days from capture, set by the shared retention policy ([docs/RETENTION.md](docs/RETENTION.md)). [Personal memory setup and qualification](specs/207-personal-memory/quickstart.md)
 
 ## GCF — compact network evidence
 
