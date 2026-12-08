@@ -152,6 +152,30 @@ def test_up_and_lb_without_go_create_nothing(env, cloud):
     assert env.creates() == []
 
 
+@pytest.mark.parametrize('cloud,marker', [('gcp', 'budgets'), ('azure', 'put'), ('aws', 'create-budget')])
+def test_budget_create_reaches_the_cloud(env, monkeypatch, cloud, marker):
+    # W1 (2026-12-07): `budget create` printed {"created": true} and never called the cloud.
+    monkeypatch.setenv('R20A_GO', 'W2')
+    monkeypatch.setenv('R20A_GCP_BILLING_ACCOUNT', '000000-000000-000000')
+    monkeypatch.setenv('R20A_ALERT_EMAIL', 'alerts@example.invalid')
+    env.respond({'az account show': 'sub-fixture', 'aws sts get-caller-identity': {'Account': '000000000000'}})
+    assert clouds.main([cloud, 'budget', 'create']) == 0
+    assert any(marker in call and ('create' in call or 'put' in call or 'create-budget' in call) for call in env.calls())
+    monkeypatch.delenv('R20A_GO')
+    before = len(env.calls())
+    assert clouds.main([cloud, 'budget', 'create']) == 3
+    assert len(env.calls()) == before
+
+
+def test_gcp_budget_uses_the_billing_accounts_currency(env, monkeypatch):
+    monkeypatch.setenv('R20A_GO', 'W2')
+    monkeypatch.setenv('R20A_GCP_BILLING_ACCOUNT', '000000-000000-000000')
+    env.respond({'gcloud billing accounts describe': {'currencyCode': 'CAD'}})
+    assert clouds.main(['gcp', 'budget', 'create']) == 0
+    create = [c for c in env.calls() if 'create' in c and 'budgets' in c][0]
+    assert '--budget-amount=34CAD' in create
+
+
 def test_a_run_for_another_window_or_past_its_deadline_is_refused(env, monkeypatch):
     run = new_run('W1')
     monkeypatch.setenv('R20A_GO', 'W2')

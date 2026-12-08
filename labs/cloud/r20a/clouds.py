@@ -52,6 +52,10 @@ class CloudError(RuntimeError):
     pass
 
 
+# Conservative USD conversion for budget amounts in an account's own currency (cap stays $25 USD).
+USD_TO = {'USD': 1.0, 'CAD': 1.37, 'EUR': 0.93, 'GBP': 0.80}
+
+
 class Runner:
     """Runs a CLI and returns parsed JSON. Errors never echo stdout (it can carry identifiers)."""
 
@@ -207,8 +211,11 @@ class GCP:
         if action == 'check':
             rows = self.r(['gcloud', 'billing', 'budgets', 'list', '--billing-account', account, '--format=json']) or []
             return [b for b in rows if b.get('displayName') == 'r20a-budget-gcp']
+        # The amount must be in the billing account's own currency (a CAD account refuses USD).
+        currency = (self.r(['gcloud', 'billing', 'accounts', 'describe', account, '--format=json']) or {}).get('currencyCode') or 'USD'
+        local = amount * USD_TO.get(currency, 1.0)
         return self.r(['gcloud', 'billing', 'budgets', 'create', '--billing-account', account,
-                       '--display-name', 'r20a-budget-gcp', f'--budget-amount={amount:.0f}USD',
+                       '--display-name', 'r20a-budget-gcp', f'--budget-amount={local:.0f}{currency}',
                        '--threshold-rule=percent=0.5', '--threshold-rule=percent=0.8',
                        f'--filter-projects=projects/{self.project}', '--format=json'])
 
@@ -509,8 +516,9 @@ def main(argv=None, runner=None):
             # Budgets are writes: allowed only inside an authorized window.
             if a.action == 'create' and os.environ.get('R20A_GO') not in ('W1', 'W2'):
                 raise campaign.GateError('refused: budget create needs R20A_GO=W1 or W2')
-            print(json.dumps({'budgets': len(d.budget(a.action or 'check') or [])}
-                             if (a.action or 'check') == 'check' else {'created': True}))
+            # The create must reach the cloud: an earlier version printed {'created': True} without calling it.
+            result = d.budget(a.action or 'check')
+            print(json.dumps({'budgets': len(result or [])} if (a.action or 'check') == 'check' else {'created': True}))
     except (CloudError, campaign.GateError, ValueError, FileNotFoundError) as err:
         print(f'clouds: {err}', file=sys.stderr)
         return 3
