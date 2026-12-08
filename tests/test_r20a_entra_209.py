@@ -68,5 +68,31 @@ def test_redirects_fails_when_the_tenant_did_not_take_them(entra, monkeypatch):
     assert entra.main(['redirects']) == 1
 
 
+def test_membership_is_tenant_guarded(entra, monkeypatch):
+    monkeypatch.setattr(entra.subprocess, 'run', lambda cmd, **kw:
+                        type('R', (), {'stdout': 'another-tenant\n', 'returncode': 0, 'stderr': ''})())
+    entra.private(entra.STATE / 'tenant', 'x' * 36 + '\n')
+    assert entra.main(['membership', 'remove', 'member', 'r20a-operators']) == 1
+
+
+def test_membership_remove_and_add_use_the_stored_ids(entra, monkeypatch, capsys):
+    monkeypatch.setattr(entra, 'guard', lambda: 't')
+    entra.private(entra.STATE / 'ids.json', {'users': {'member': 'u1'}, 'groups': {'r20a-operators': 'g1'}})
+    seen = []
+    monkeypatch.setattr(entra, 'graph', lambda method, path, body=None, retries=1: seen.append((method, path, body)))
+    assert entra.main(['membership', 'remove', 'member', 'r20a-operators']) == 0
+    assert entra.main(['membership', 'add', 'member', 'r20a-operators']) == 0
+    assert seen[0][:2] == ('DELETE', '/groups/g1/members/u1/$ref')
+    assert seen[1][0] == 'POST' and seen[1][2]['@odata.id'].endswith('/directoryObjects/u1')
+    assert 'u1' not in capsys.readouterr().out and 'g1' not in capsys.readouterr().out
+
+
+def test_membership_refuses_objects_outside_r20a(entra, monkeypatch):
+    monkeypatch.setattr(entra, 'guard', lambda: 't')
+    entra.private(entra.STATE / 'ids.json', {'users': {'member': 'u1'}, 'groups': {'r20a-operators': 'g1'}})
+    monkeypatch.setattr(entra, 'graph', lambda *a, **k: pytest.fail('no Graph call for an unknown group'))
+    assert entra.main(['membership', 'remove', 'member', 'some-real-group']) == 1
+
+
 if __name__ == '__main__':
     sys.exit(pytest.main([__file__, '-q']))

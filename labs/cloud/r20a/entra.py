@@ -287,6 +287,24 @@ def r20a_objects():
             'users': [u['id'] for u in users]}
 
 
+def membership(args):
+    """Add or remove one R20A test user in one R20A group (the Entra revocation case). Tenant-guarded."""
+    guard()
+    ids = json.loads((STATE / 'ids.json').read_text())
+    if args.user not in ids.get('users', {}) or args.group not in ids.get('groups', {}):
+        raise EntraError('unknown R20A user or group')
+    user, gid = ids['users'][args.user], ids['groups'][args.group]
+    if args.action == 'remove':
+        graph('DELETE', f'/groups/{gid}/members/{user}/$ref', retries=3)
+    else:
+        try:
+            graph('POST', f'/groups/{gid}/members/$ref', {'@odata.id': f'{GRAPH}/directoryObjects/{user}'}, retries=3)
+        except EntraError as err:
+            if 'already exist' not in str(err):
+                raise
+    print(json.dumps({'membership': args.action, 'user': args.user, 'group': args.group}))
+
+
 def status(_args):
     guard()
     print(json.dumps({k: len(v) for k, v in r20a_objects().items()}))
@@ -333,12 +351,16 @@ def main(argv=None):
     r.add_argument('--run-id', default='r20a-entra-' + dt.datetime.now(dt.timezone.utc).strftime('%Y%m%d'))
     sub.add_parser('provider-config')
     sub.add_parser('redirects')
+    m = sub.add_parser('membership')
+    m.add_argument('action', choices=('add', 'remove'))
+    m.add_argument('user', choices=USERS)
+    m.add_argument('group')
     sub.add_parser('status')
     sub.add_parser('purge')
     args = p.parse_args(argv)
     try:
         {'init-tenant': init_tenant, 'plan': plan, 'register': register, 'provider-config': provider_config,
-         'redirects': redirects,
+         'redirects': redirects, 'membership': membership,
          'status': status, 'purge': purge}[args.cmd](args)
     except EntraError as err:
         print(f'entra: {err}', file=sys.stderr)

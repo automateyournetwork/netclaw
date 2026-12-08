@@ -112,3 +112,10 @@ test('the revocation poll reaches a mapped name with SNI, Host and the renamed s
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('entra-group is an accepted revocation mode and still needs a provider sign-in', () => {
+  const base = ['--cell', 'T2/entra/entra-groups', '--run', 'r20a-20261208-f70f', '--login', 'https://r20a-ha.example:48462',
+    '--installation', '7cc6e96e-e0bf-4fdf-881e-58873ff391ee', '--ingress', 'loopback', '--receipts', '/tmp/r', '--archive', os.homedir() + '/.local/share/netclaw/r20a-x/a'];
+  assert.equal(parseArgs([...base, '--revocation', 'entra-group', '--revocation-group', 'r20a-operators']).revocation, 'entra-group');
+  assert.throws(() => parseArgs([...base, '--revocation', 'entra-group', '--local-account', 'e', '--local-password-file', '/tmp/p']));
+});

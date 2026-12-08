@@ -13,7 +13,9 @@
 //                                               the policy does not admit: case outsider_refused (403, no session)
 //                 [--local-account <name> --local-password-file <file>]   sign in with a named local account
 //                 [--resolve <host>=<ip>]...   resolve these names only for Chrome and the poll (no DNS records)
-//                 [--revocation none|group|logout] [--revocation-group staff]
+//                 [--revocation none|group|logout|entra-group] [--revocation-group staff]
+//                 entra-group: remove r20a-member from the mapped Entra group via entra.py (Entra sends no
+//                 back-channel logout; the Border's re-admission must refuse within the bound), then re-add.
 //                 [--allowed-action audit] --receipts <dir> --archive <dir under ~/.local/share/netclaw/r20a-*>
 //
 // Cases, in order, each timestamped: signin, current_user, allowed, denied, revocation (when asked).
@@ -58,7 +60,7 @@ export function parseArgs(argv) {
   if (!INGRESS.includes(out.ingress)) throw Error('unknown ingress');
   if (!/^[a-f0-9-]{36}$/.test(out.installation)) throw Error('invalid installation id');
   out.revocation ??= 'none';
-  if (!['none', 'group', 'logout'].includes(out.revocation)) throw Error('unknown revocation mode');
+  if (!['none', 'group', 'logout', 'entra-group'].includes(out.revocation)) throw Error('unknown revocation mode');
   out.revocationGroup ??= 'staff';
   out.allowedAction ??= 'audit';
   out.providerLabel ??= 'Keycloak (R20A matrix)';
@@ -123,6 +125,10 @@ export function poll(origin, installation, cookieName, cookieValue, ca, cluster,
     req.on('error', error => resolve('error:' + (error.code || error.message)));   // kept in the private archive
     req.end();
   });
+}
+
+function entra(...args) {
+  return execFileSync('python3', ['-I', path.join(HERE, 'entra.py'), ...args], { timeout: 120_000 }).toString();
 }
 
 function admin(...args) {
@@ -253,7 +259,8 @@ export async function runCell(args) {
         baseline.push(cookie ? await poll(border.origin, border.installation, cookie.name, cookie.value, ca, cluster, args.resolve) : 'no-session-cookie');
       }
       const started = Date.now();
-      if (args.revocation === 'group') admin('group', 'remove', args.keycloakUser, args.revocationGroup);
+      if (args.revocation === 'entra-group') entra('membership', 'remove', 'member', args.revocationGroup);
+      else if (args.revocation === 'group') admin('group', 'remove', args.keycloakUser, args.revocationGroup);
       else admin('logout', args.keycloakUser);
       const refused = new Map();
       try {
@@ -266,7 +273,8 @@ export async function runCell(args) {
           if (refused.size < args.poll.length) await new Promise(r => setTimeout(r, 5_000));
         }
       } finally {
-        if (args.revocation === 'group') admin('group', 'add', args.keycloakUser, args.revocationGroup);
+        if (args.revocation === 'entra-group') entra('membership', 'add', 'member', args.revocationGroup);
+        else if (args.revocation === 'group') admin('group', 'add', args.keycloakUser, args.revocationGroup);
       }
       const elapsed = Math.max(0, ...refused.values());
       const ok = !!cookie && baseline.every(status => status === 200) && refused.size === args.poll.length && elapsed <= BOUND_MS;
