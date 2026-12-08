@@ -6,6 +6,7 @@
   entra.py register           app (certificate credential, group claims, two app roles,
                               redirect URIs), service principal, admin consent, groups
                               (operators, excluded, 200 overage groups) and three test users
+  entra.py redirects          set the app's redirect URIs to redirect_uris() (adds the local ports)
   entra.py provider-config    write the HUD provider registration (kind entra) privately
   entra.py status             counts of R20A objects in the tenant (no identifiers printed)
   entra.py purge              delete and permanently purge every R20A object; verify zero
@@ -35,6 +36,9 @@ GRAPH = 'https://graph.microsoft.com/v1.0'
 GRAPH_APP = '00000003-0000-0000-c000-000000000000'   # Microsoft Graph's well-known application id
 BASE = 'lobsternet.automateyournetwork.com'
 HOSTS = ('r20a-local', 'r20a-ha', 'r20a-az', 'r20a-az-mr', 'r20a-mc')
+# The local topologies serve their login origin on a loopback port (an unprivileged process cannot bind 443 on
+# macOS): T1 on 48461, T2's login edge on 48462 (W0 tooling). Entra matches redirect URIs exactly, port included.
+PORTS = {'r20a-local': 48461, 'r20a-ha': 48462}
 SCOPES = 'openid profile email offline_access User.Read GroupMember.Read.All'
 PREFIX = 'r20a-'
 OVERAGE = 200        # plus the operators group: 201 memberships, past the ID token's 200-group limit
@@ -109,7 +113,23 @@ def tags(run_id):
 
 
 def redirect_uris():
-    return sorted(f'https://{h}.{BASE}/auth/sso/{p}' for h in HOSTS for p in ('callback/entra', 'signed-out'))
+    origins = [f'https://{h}.{BASE}' for h in HOSTS] + [f'https://{h}.{BASE}:{port}' for h, port in PORTS.items()]
+    return sorted(f'{o}/auth/sso/{p}' for o in origins for p in ('callback/entra', 'signed-out'))
+
+
+def redirects(_args):
+    """Bring a registered app's redirect URIs up to redirect_uris(), keeping the rest of its web settings."""
+    guard()
+    app = json.loads((STATE / 'ids.json').read_text())['app_object']
+    web = (graph('GET', f'/applications/{app}?$select=web') or {}).get('web') or {}
+    wanted = redirect_uris()
+    graph('PATCH', f'/applications/{app}', {'web': {**web, 'redirectUris': wanted}})
+    now = set(((graph('GET', f'/applications/{app}?$select=web') or {}).get('web') or {}).get('redirectUris') or [])
+    missing = [u for u in wanted if u not in now]
+    print(json.dumps({'redirect_uris': len(wanted), 'missing': len(missing),
+                      'ports': sorted({u.split('/auth/')[0].rsplit(':', 1)[1] for u in wanted if u.count(':') == 2})}))
+    if missing:
+        raise EntraError(f'{len(missing)} redirect URIs did not apply')
 
 
 def certificate():
@@ -312,11 +332,13 @@ def main(argv=None):
     r = sub.add_parser('register')
     r.add_argument('--run-id', default='r20a-entra-' + dt.datetime.now(dt.timezone.utc).strftime('%Y%m%d'))
     sub.add_parser('provider-config')
+    sub.add_parser('redirects')
     sub.add_parser('status')
     sub.add_parser('purge')
     args = p.parse_args(argv)
     try:
         {'init-tenant': init_tenant, 'plan': plan, 'register': register, 'provider-config': provider_config,
+         'redirects': redirects,
          'status': status, 'purge': purge}[args.cmd](args)
     except EntraError as err:
         print(f'entra: {err}', file=sys.stderr)

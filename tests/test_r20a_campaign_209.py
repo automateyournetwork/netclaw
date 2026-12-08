@@ -247,6 +247,51 @@ def test_azure_up_and_lb_carry_tags_auto_shutdown_and_source_ip(env, monkeypatch
     assert '--load-distribution SourceIP' in rule and '--disable-outbound-snat true' in rule and '--floating-ip false' in rule
     lb = next(c for c in env.calls() if c[1:4] == ['network', 'lb', 'create'])
     assert '--sku' in lb and lb[lb.index('--sku') + 1] == 'Standard' and 'roadmap=R20A' in lb
+    # The health probe's service tag and the allow list are separate rules: Azure refuses them mixed.
+    rules = [c for c in env.calls() if c[1:5] == ['network', 'nsg', 'rule', 'create']]
+    sources = [c[c.index('--source-address-prefixes') + 1:c.index('--destination-port-ranges')] for c in rules]
+    assert sources == [['198.51.100.7/32'], ['AzureLoadBalancer']]
+
+
+def test_azure_group_is_created_once_and_vms_go_to_other_regions(env, monkeypatch):
+    run = new_run('W2')
+    monkeypatch.setenv('R20A_GO', 'W2')
+    key = env.home / 'key.pub'
+    key.write_text('ssh-ed25519 AAAAfixture')
+    env.respond({'az group exists': True})
+    assert clouds.main(['azure', 'up', '--run', run, '--name', f'{campaign.prefix(run)}-b2', '--region', 'centralus',
+                        '--ssh-key', str(key)]) == 0
+    assert not [c for c in env.calls() if c[1:3] == ['group', 'create']]
+    vm = next(c for c in env.calls() if c[1:3] == ['vm', 'create'])
+    assert vm[vm.index('-l') + 1] == 'centralus'
+    # The shutdown schedule lives in the VM's region, not the group's.
+    stop = next(c for c in env.calls() if c[1:3] == ['vm', 'auto-shutdown'])
+    assert stop[stop.index('--location') + 1] == 'centralus'
+
+
+FAMILY = {'Standard_B2s': 'standardBSFamily', 'Standard_B2als_v2': 'standardBasv2Family',
+          'Standard_D2als_v7': 'StandardDalsv7Family', 'Standard_D2s_v7': 'StandardDsv7Family',
+          'Standard_B2pls_v2': 'standardBplsv2Family'}
+
+
+@pytest.mark.parametrize('usable,zero,size,nvme', [
+    ([], (), 'Standard_B2s', False),
+    (['Standard_B2s', 'Standard_D2als_v7'], (), 'Standard_B2s', False),
+    (['Standard_D2s_v7', 'Standard_D2als_v7', 'Standard_B2pls_v2'], (), 'Standard_D2als_v7', True),
+    # Offered but no quota (centralus 2026-12-08: standardBasv2Family limit 0): skip to the next size.
+    (['Standard_B2als_v2', 'Standard_D2als_v7'], ('standardBasv2Family',), 'Standard_D2als_v7', True)])
+def test_azure_takes_the_smallest_size_the_subscription_may_use(env, monkeypatch, usable, zero, size, nvme):
+    run = new_run('W2')
+    monkeypatch.setenv('R20A_GO', 'W2')
+    key = env.home / 'key.pub'
+    key.write_text('ssh-ed25519 AAAAfixture')
+    usage = [{'name': {'value': f}, 'currentValue': 0, 'limit': 0 if f in zero else 10} for f in FAMILY.values()]
+    env.respond({'az vm list-skus': [{'name': n, 'family': FAMILY[n]} for n in usable], 'az vm list-usage': usage}
+                if usable else {})
+    assert clouds.main(['azure', 'up', '--run', run, '--name', f'{campaign.prefix(run)}-b1', '--region', 'canadacentral',
+                        '--ssh-key', str(key)]) == 0
+    vm = next(c for c in env.calls() if c[1:3] == ['vm', 'create'])
+    assert vm[vm.index('--size') + 1] == size and ('NVMe' in vm) is nvme
 
 
 def test_aws_up_terminates_at_the_deadline_and_lb_is_sticky(env, monkeypatch):

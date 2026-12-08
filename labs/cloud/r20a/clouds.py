@@ -52,6 +52,9 @@ class CloudError(RuntimeError):
     pass
 
 
+# Azure sizes, smallest first: 2 vCPU, x64 (the kit's binaries are amd64), at least 4 GB.
+AZURE_SIZES = ('Standard_B2s', 'Standard_B2als_v2', 'Standard_B2ls_v2', 'Standard_B2s_v2', 'Standard_D2als_v6',
+               'Standard_D2als_v7', 'Standard_D2ls_v7')
 # Conservative USD conversion for budget amounts in an account's own currency (cap stays $25 USD).
 USD_TO = {'USD': 1.0, 'CAD': 1.37, 'EUR': 0.93, 'GBP': 0.80}
 
@@ -237,15 +240,30 @@ class Azure:
         check_name(name, run)
         tags = campaign.azure_tags(run, data['deadline_epoch'])
         rg = self.group(run)
-        self.a('group', 'create', '-n', rg, '-l', region, '--tags', *tags)
-        vm = self.a('vm', 'create', '-g', rg, '-n', name, '-l', region, '--size', 'Standard_B2s', '--image', 'Ubuntu2404',
+        # One group holds every region's VMs: a group's location is fixed at creation, so create it only once.
+        if self.a('group', 'exists', '-n', rg) is not True:
+            self.a('group', 'create', '-n', rg, '-l', region, '--tags', *tags)
+        size = self.size(region)
+        vm = self.a('vm', 'create', '-g', rg, '-n', name, '-l', region, '--size', size, '--image', 'Ubuntu2404',
                     '--admin-username', 'ncqa', '--authentication-type', 'ssh', '--ssh-key-values', ssh_key,
                     '--os-disk-size-gb', '30', '--storage-sku', 'StandardSSD_LRS', '--public-ip-sku', 'Standard',
                     '--nsg-rule', 'NONE', '--os-disk-delete-option', 'Delete', '--nic-delete-option', 'Delete',
+                    *(['--disk-controller-type', 'NVMe'] if size.endswith(('_v6', '_v7')) else []),
                     '--tags', *tags)
         expiry = campaign.expiry_iso(data['deadline_epoch'])          # UTC, e.g. 2026-12-07T18:00Z
-        self.a('vm', 'auto-shutdown', '-g', rg, '-n', name, '--time', expiry[11:13] + expiry[14:16])
+        self.a('vm', 'auto-shutdown', '-g', rg, '-n', name, '--location', region, '--time', expiry[11:13] + expiry[14:16])
         return {'public_ip': (vm or {}).get('publicIpAddress')}
+
+    def size(self, region):
+        """The smallest x64 two-vCPU size this subscription may use in REGION (W2 2026-12-08: Standard_B2s is
+        NotAvailableForSubscription in canadacentral and eastus2, which offer only v7 sizes)."""
+        skus = self.a('vm', 'list-skus', '-l', region, '--resource-type', 'virtualMachines',
+                      '--query', '[?length(restrictions)==`0`].{name:name,family:family}', check=False) or []
+        # A size is usable only with two free vCPUs of its family's quota (centralus: standardBasv2Family is 0).
+        usage = {(u.get('name') or {}).get('value', '').lower(): int(u.get('limit', 0)) - int(u.get('currentValue', 0))
+                 for u in (self.a('vm', 'list-usage', '-l', region, check=False) or []) if isinstance(u, dict)}
+        free = {k['name'] for k in skus if isinstance(k, dict) and usage.get(str(k.get('family')).lower(), 0) >= 2}
+        return next((s for s in AZURE_SIZES if s in free), AZURE_SIZES[0])
 
     def lb(self, run, cell, region, zone, members, allow):
         data = gated(run)
@@ -266,9 +284,11 @@ class Azure:
             check_name(m, run)
             self.a('network', 'nic', 'ip-config', 'address-pool', 'add', '-g', rg, '--nic-name', f'{m}VMNic',
                    '--ip-config-name', f'ipconfig{m}', '--lb-name', f'{base}-lb', '--address-pool', 'be')
-            self.a('network', 'nsg', 'rule', 'create', '-g', rg, '--nsg-name', f'{m}NSG', '-n', 'https-443',
-                   '--priority', '100', '--access', 'Allow', '--protocol', 'Tcp', '--direction', 'Inbound',
-                   '--source-address-prefixes', *allow, 'AzureLoadBalancer', '--destination-port-ranges', '443')
+            # A service tag cannot share a rule with address prefixes (W2 2026-12-08), so the probe gets its own rule.
+            for rule, priority, sources in (('https-443', '100', allow), ('https-443-probe', '101', ['AzureLoadBalancer'])):
+                self.a('network', 'nsg', 'rule', 'create', '-g', rg, '--nsg-name', f'{m}NSG', '-n', rule,
+                       '--priority', priority, '--access', 'Allow', '--protocol', 'Tcp', '--direction', 'Inbound',
+                       '--source-address-prefixes', *sources, '--destination-port-ranges', '443')
         ip = self.a('network', 'public-ip', 'show', '-g', rg, '-n', f'{base}-ip')
         return {'lb_ip': (ip or {}).get('ipAddress')}
 

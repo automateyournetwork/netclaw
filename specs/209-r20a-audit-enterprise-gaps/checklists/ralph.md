@@ -538,3 +538,44 @@ Pre-existing failures outside these suites (identical on the base commit, not ca
 5. cell.mjs bugs: `getByText('Signed in as')` hit a strict-mode violation on a prelinked page (two matches) and also matched Apple's own continue screen. Now waits to leave for /auth/… and return to the Border origin, then takes the first match. T1 and T3a apple/prelinked PASS.
 
 Result: PASS for the cells the providers allowed (GitHub team ×2, Apple ×2); Google and GitHub outsider/org UNQUALIFIED with reasons. Matrix: live 16, fixture 47, deferred 9, unqualified 18.
+
+## TG7-US3g W2 — T064 unattended cells and sitting-B staging (run r20a-20261208-f70f, Azure + GCP + AWS)
+
+- **Scope:** fork H, the unattended part of W2 and the staging of sitting B (T063, T065). Azure, GCP and AWS (us-east-2 only). Every resource is tagged `roadmap=R20A` with the run's expiry. The watchdog tears the run down at 2026-12-08T19:58Z.
+- **Recipe:**
+  - W1's recipe (TG7-US3e), with Azure in place of GCP for T3b and T4b, and the Keycloak VM on Azure.
+  - T5 is a three-cloud group: node 0 on Azure eastus2 behind a Standard LB, a GCP us-east1 member behind a passthrough NLB, and an AWS us-east-2 member using `aws-instance-direct`.
+  - T1 and T2 are re-staged locally with the W0 recipe and the Entra provider.
+- **Iteration 1 (budgets):** `clouds.py budget create` printed `created` without calling the cloud, so W1 also ran without budgets. GCP then refused the USD amount: the billing account is in CAD.
+  - Fixed: the create now reaches the cloud, and the amount is converted to the account's currency. Tests added.
+- **Iteration 2 (Azure bring-up):** three faults.
+  - The run's resource group could not be "created" again in a second region.
+  - `Standard_B2s` is `NotAvailableForSubscription` in canadacentral and eastus2, which offer only v7 sizes. In centralus the B-series v2 family quota is 0.
+  - `vm auto-shutdown` needs the VM's own location.
+  - Fixed: the group is created once. The size is the first entry of an x64 2-vCPU preference list that is both offered and within the family's free quota (v6/v7 sizes get the NVMe controller). The shutdown schedule carries `--location`. Tests added.
+- **Iteration 3 (Azure LB):** Azure refuses an NSG rule that mixes the `AzureLoadBalancer` service tag with address prefixes. Fixed: the probe gets its own rule, `https-443-probe`. Test added.
+- **Iteration 4 (cross-region and cross-cloud groups):**
+  - T4b spans three Azure regions with overlapping default VNets, and T5 spans three clouds. The peers must therefore use public addresses.
+  - The public address is NAT'd: it is not on the NIC, so etcd and rqlite cannot bind it.
+  - Run tooling only, no repository change: on each member, the public address goes on `lo` and an iptables DNAT sends the inbound peer ports (12379, 12380, 4001, 4002, 7443) to it. Each cloud's firewall opens those ports to the other members' /32s.
+  - Follow-up, not done: a listen/advertise split in `site.py` (etcd `--listen-*` on 0.0.0.0, rqlite `-http-adv-addr` and `-raft-adv-addr`) would remove the DNAT.
+- **Iteration 5 (cells):**
+  - T3b `local-roles` first failed its `allowed` case: the engineer's binding was not in force. Rebinding with the revision-probing binder fixed it.
+  - The first T5 Keycloak revocation passed only by expiry, in 297.6 s, because the realm's single back-channel URL still pointed at T4b. After `admin.py backchannel` was retargeted to `r20a-mc`, it passed in 1181 ms. The first attempt's receipt is archived privately.
+  - Local T2 failed with `workspace_store_config_invalid`: the three loopback nodes shared one approved location, which the HUD's cohort check rejects as a duplicate. The fix is in the run tooling: `local-1`, `local-2`, `local-3`.
+- **Found:**
+  1. `clouds.py`: four bugs (budget create, group location, size and quota, auto-shutdown location), plus the NSG tag mixing. All are fixed and tested.
+  2. `entra.py`: the redirect URIs lacked the local loopback ports. Entra matches URIs exactly, port included.
+     - `PORTS` now holds T1 on 48461 and T2's login edge on 48462.
+     - The new `redirects` command patches the app behind the tenant guard. It keeps the other web settings and verifies that nothing is missing.
+     - Applied: 14 URIs, 0 missing. Tests in `tests/test_r20a_entra_209.py`.
+  3. Open: `cell.mjs` drives revocation only through the Keycloak admin. Entra sends the Border no back-channel logout, so the "revocation case scheduled" Entra rows (T2, T4b, T5) have no driver. This needs an owner decision.
+  - The product behaved as specified throughout: the login name serves only SSO routes, the cluster trust gate held, `sso_password_disabled` applied after linking, back-channel revocation worked across three regions and three clouds, and the health probe saw nothing.
+- **Results (all pass):**
+  - T3b, T4b and T5 pass with Keycloak and with local accounts.
+  - Revocation: T4b in 1650 ms, T5 in 1181 ms.
+  - FR-007 passes on T3b, T4b and T5.
+  - Azure LB probe (T3b and T4b-1..3): TCP:443 with no request path. A bare connect returns 0 bytes. An anonymous request returns 403 with no identity markers.
+  - `matrix.py --check`: exit 0. Totals: live 22, fixture 47, deferred 9, unqualified 12.
+- **Staged for sitting B (not run):** the Entra provider and its bindings are on T1, T2, T3b, T4b and T5. Users: r20a-member for groups and roles, r20a-overage on T1, r20a-nonmember on T1 into a private receipts folder. The commands and the iPhone (T065) prerequisites against T3b are kept privately in the run directory. Nothing was installed on the iPhone.
+- **Result:** the unattended part passes in 5 iterations, and no blocker reached the limit. Open items: sitting B, Entra revocation (finding 3), and teardown with verified zero.
