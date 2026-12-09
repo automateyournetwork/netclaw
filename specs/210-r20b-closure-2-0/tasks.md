@@ -8,42 +8,53 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 Create `specs/210-r20b-closure-2-0/checklists/ralph.md` (iteration log header) and `specs/210-r20b-closure-2-0/release/` with placeholder README stating "drafts; owner publishes"
-- [ ] T002 Record baselines in `specs/210-r20b-closure-2-0/checklists/ralph.md`:
+- [x] T001 Create `specs/210-r20b-closure-2-0/checklists/ralph.md` (iteration log header) and `specs/210-r20b-closure-2-0/release/` with placeholder README stating "drafts; owner publishes"
+  - *As built:* Done (`specs/210-r20b-closure-2-0/release/README.md`, `checklists/ralph.md`).
+- [x] T002 Record baselines in `specs/210-r20b-closure-2-0/checklists/ralph.md`:
   - federation suite (`.contract-test-envs/n2n/bin/python -m pytest tests/n2n tests/test_*.py`)
   - HUD `npm test`
   - extension `npm test`
   - `flutter test`
   - the pre-existing env-only failures, by name
+  - *As built:* Done. Federation: 4044 pass, 28 env-only failures identical to R20A (ralph TG0).
 
 ## Phase 2: Foundational (blocking)
 
-- [ ] T003 Create the `tests/isolation/considerations.json` skeleton with the 12 fixed consideration ids and titles from data-model.md, with empty `tests[]`
-- [ ] T004 Implement the `scripts/isolation-suite.py` runner per contracts/isolation-manifest.md:
+- [x] T003 Create the `tests/isolation/considerations.json` skeleton with the 12 fixed consideration ids and titles from data-model.md, with empty `tests[]`
+  - *As built:* Done. `tests/isolation/considerations.json`.
+- [x] T004 Implement the `scripts/isolation-suite.py` runner per contracts/isolation-manifest.md:
   - manifest validation (exit 2)
   - pytest, node and vscode runner adapters, with `select`
   - treat a skip as a fail
   - `--no-keycloak` (exit 3, UNQUALIFIED)
   - `--only`
   - JSON and Markdown reports
-- [ ] T005 [P] Unit tests for the runner (manifest errors, skip → fail, exit codes, report shape) in `tests/test_isolation_suite_210.py`
+  - *As built:* Done. `scripts/isolation-suite.py`, exit codes 0/1/2/3, JSON and Markdown report, `--mutate`, `--runtime`, `--check`.
+- [x] T005 [P] Unit tests for the runner (manifest errors, skip → fail, exit codes, report shape) in `tests/test_isolation_suite_210.py`
+  - *As built:* Done. `tests/test_isolation_suite_210.py`, 23 pass.
 
 ## Phase 3: User Story 1 — Isolation gate on every PR (P1) 🎯 MVP
 
 **Goal**: every #310 consideration maps to passing tests that block merge.
 **Independent test**: a seeded leak in each category turns the gate red. Removing it turns the gate green.
 
-- [ ] T006 [US1] Populate `tests/isolation/considerations.json` with the test refs from research.md R1 (Python, HUD, extension), each with its `select` filter. Link the R20A `live_receipts` from `specs/209-r20a-audit-enterprise-gaps/receipts/`. Tag each ref with `topology` (standalone or ha) and, for `sso-session-lifecycle`, with `provider`. The runner fails the manifest unless that consideration has fake-provider tests for entra, google, github, apple and oidc, and unless every consideration marked `ha_applicable` has an HA ref (FR-002)
-- [ ] T007 [US1] Add `scripts/lib/sso-client.test.mjs` and `scripts/lib/sso-device.test.mjs` to the manifest under `sso-session-lifecycle` and `credentials-tokens` (FR-006). Fix any test that fails outside the developer machine
-- [ ] T008 [US1] Fill coverage gaps the manifest exposes. Every consideration needs at least one cross-user assertion: user B cannot read, act on or observe user A's item. Include "role revoked while a Canvas or terminal is open: the next action is refused". New tests go in `tests/n2n/test_isolation_gaps_210.py` and `ui/netclaw-visual/src/hud-server/isolation-gaps.test.js`
-- [ ] T009 [US1] Create `.github/workflows/isolation-ci.yml`:
+- [x] T006 [US1] Populate `tests/isolation/considerations.json` with the test refs from research.md R1 (Python, HUD, extension), each with its `select` filter. Link the R20A `live_receipts` from `specs/209-r20a-audit-enterprise-gaps/receipts/`. Tag each ref with `topology` (standalone or ha) and, for `sso-session-lifecycle`, with `provider`. The runner fails the manifest unless that consideration has fake-provider tests for entra, google, github, apple and oidc, and unless every consideration marked `ha_applicable` has an HA ref (FR-002)
+  - *As built:* Done. 71 refs, each tagged with topology and provider; every R20A receipt it links exists.
+- [x] T007 [US1] Add `scripts/lib/sso-client.test.mjs` and `scripts/lib/sso-device.test.mjs` to the manifest under `sso-session-lifecycle` and `credentials-tokens` (FR-006). Fix any test that fails outside the developer machine
+  - *As built:* Done. Both SSO client test files are in the manifest and pass, so they now run in CI through the gate (FR-006).
+- [x] T008 [US1] Fill coverage gaps the manifest exposes. Every consideration needs at least one cross-user assertion: user B cannot read, act on or observe user A's item. Include "role revoked while a Canvas or terminal is open: the next action is refused". New tests go in `tests/n2n/test_isolation_gaps_210.py` and `ui/netclaw-visual/src/hud-server/isolation-gaps.test.js`
+  - *As built:* Done. A revoked-role test was added to `private-workspace.test.js` instead of a new file, because it reuses that file's fixture. The WebSocket note is in the manifest.
+- [x] T009 [US1] Create `.github/workflows/isolation-ci.yml`:
   - triggers on every `pull_request` and on `push` to main, with no path filter
   - Keycloak 26 service in dev mode with the R20A realm import, and `NETCLAW_KEYCLOAK_URL` set
   - Python 3.12 with the n2n requirements
   - Node 24 with the HUD and scripts/lib dependencies
   - runs `scripts/isolation-suite.py` and uploads the reports
-- [ ] T010 [US1] Add a CI-usable Keycloak realm import (no secrets, fixture users only) under `labs/cloud/r20a/keycloak/realm-ci.json`. Make `tests/n2n/test_keycloak_matrix_209.py` keycloak cases pass against it locally (`kc.sh up`)
-- [ ] T011 [US1] Write mutations in `tests/isolation/mutations/<id>.patch`, one canonical leak per consideration. Implement `--mutate` in `scripts/isolation-suite.py` (temporary worktree) and record caught/missed for all 12 in `specs/210-r20b-closure-2-0/checklists/ralph.md`
+  - *As built:* Done. `.github/workflows/isolation-ci.yml`.
+- [x] T010 [US1] Add a CI-usable Keycloak realm import (no secrets, fixture users only) under `labs/cloud/r20a/keycloak/realm-ci.json`. Make `tests/n2n/test_keycloak_matrix_209.py` keycloak cases pass against it locally (`kc.sh up`)
+  - *As built:* Done differently: no `realm-ci.json`. CI runs `labs/cloud/r20a/keycloak/kc.sh up`, which generates TLS, secrets and the realm on the runner. All Keycloak cases pass locally.
+- [x] T011 [US1] Write mutations in `tests/isolation/mutations/<id>.patch`, one canonical leak per consideration. Implement `--mutate` in `scripts/isolation-suite.py` (temporary worktree) and record caught/missed for all 12 in `specs/210-r20b-closure-2-0/checklists/ralph.md`
+  - *As built:* Done. 12/12 caught (ralph TG1 iteration 3).
 - [ ] T012 [US1] Run the full gate 3× consecutively, locally with Keycloak up, and confirm identical results (SC-002). Push the branch and confirm `isolation-ci` is green on the PR. Record run URLs
 
 ## Phase 4: User Story 2 — Guided install and upgrade (P1)
