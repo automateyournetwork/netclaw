@@ -124,13 +124,17 @@
 **Goal**: user and role are visible, personal and shared items are labelled, and controls are hidden by capability.
 **Independent test**: as a Viewer and as an Engineer in the HUD and in VS Code, a Viewer is offered no action they cannot perform.
 
-- [ ] T021 [P] [US3] HUD identity bar showing name, role and provider on every protected view, in `ui/netclaw-visual/src/dashboard/IdentityBar.jsx`, mounted from `OwnerSessionGate.jsx` and `NamedWorkspace.jsx`
-- [ ] T022 [P] [US3] HUD `Personal`/`Shared` badges on Chat, Canvas, terminal, memory and knowledge items in `ui/netclaw-visual/src/dashboard/NamedWorkspace.jsx`, `TeamKnowledge.jsx` and `personal-memory` views, driven by the server `scope` fields
-- [ ] T023 [US3] Hide HUD controls by role from the `capabilities` result in Chat, Canvas and terminal (`NamedWorkspace.jsx`, `ResourceAccess.jsx`). Tests go in `ui/netclaw-visual/src/dashboard/role-visibility.test.js` (the Viewer case)
-- [ ] T024 [US3] Remove `NETCLAW_HUD_LEGACY_LOCAL` (FR-015):
+- [x] T021 [P] [US3] HUD identity bar showing name, role and provider on every protected view, in `ui/netclaw-visual/src/dashboard/IdentityBar.jsx`, mounted from `OwnerSessionGate.jsx` and `NamedWorkspace.jsx`
+  - As-built (Fork H, 98ff2aaa): `IdentityBar.jsx` + `identity-model.js` show name · account role (Identity administrator / Operator) · R17 resource roles inferred from `capabilities` · sign-in method (provider label or local account). The raw subject is no longer shown. Mounted once in `OwnerSessionGate.jsx`, which wraps `NamedWorkspace`, so it is on every protected view without a second mount.
+- [x] T022 [P] [US3] HUD `Personal`/`Shared` badges on Chat, Canvas, terminal, memory and knowledge items in `ui/netclaw-visual/src/dashboard/NamedWorkspace.jsx`, `TeamKnowledge.jsx` and `personal-memory` views, driven by the server `scope` fields
+  - As-built (Fork H, 98ff2aaa): `ScopeBadge` on workspace items (Chat, Canvas, terminal and notes are all workspace kinds), the workspace heading, personal memory, and team knowledge (approved and suggestions = Shared). Deviation: workspace items and memory carry no server `scope` field. They are subject-scoped by construction, so the badge is derived from the store the item comes from (`scopeBadge(source)`).
+- [x] T023 [US3] Hide HUD controls by role from the `capabilities` result in Chat, Canvas and terminal (`NamedWorkspace.jsx`, `ResourceAccess.jsx`). Tests go in `ui/netclaw-visual/src/dashboard/role-visibility.test.js` (the Viewer case)
+  - As-built (Fork H, 98ff2aaa): R17 controls in `ResourceAccess.jsx` were already capability-gated. `role-visibility.test.js` (6 tests) proves a Viewer sees no review/approve/execute/prepare/policy/audit control, an Engineer does see prepare, and admin screens never render for an operator. Workspace Chat/Canvas/terminal have no role gate on the Border (they are the signed-in account's own items, ownership-checked), so nothing there is hidden by role.
+- [x] T024 [US3] Remove `NETCLAW_HUD_LEGACY_LOCAL` (FR-015):
   - delete the legacy branch in `ui/netclaw-visual/server.js` and `src/security/local-auth.js`
   - refuse with `legacy_local_removed`
   - update `local-auth.test.js`, `route-inventory.test.js` and `docs/LOCAL-ACCESS-KEYS.md`
+  - As-built (Fork H, 7db7db38): `server.js` exits with `legacy_local_removed` when `NETCLAW_HUD_LEGACY_LOCAL` is set at all. The legacy branch, `legacy`/`warn` params and fallthrough are gone from `local-auth.js`; tests and `docs/LOCAL-ACCESS-KEYS.md` are updated.
 - [ ] T025 [P] [US3] VS Code `Personal`/`Shared` labels in Chat and Canvas, and role-hidden actions, in `extensions/netclaw-vscode/src/views/chat.ts`, `canvas.ts` and `named-workspace.ts`. Tests go in `extensions/netclaw-vscode/test/scope-labels.test.mjs`
 - [ ] T026 [US3] Extend `extensions/netclaw-vscode/test/editor-r20a-t2.cjs` and `scripts/editor-r20a.mjs` with `approval_decide`, `memory_save_correct_erase`, `knowledge_publish_review` and `scope_labels_role_hidden`. Run against a local W0 three-node group ($0) and record the results in `specs/210-r20b-closure-2-0/evidence/vscode-host.md`
 - [ ] T027 [P] [US3] Mobile CLI-04: add `deleteKeyPair` to `mobile/netclaw-mobile/ios/Runner/EdgeIdentityPlugin.swift` and the Android `MainActivity.kt`, add it to `lib/ncfed/edge_identity.dart`, and call it from `_handleRemoveDevice` in `lib/main.dart`. Flutter test with a platform-channel fake in `test/remove_device_key_test.dart`
@@ -144,16 +148,20 @@
 **Goal**: admin screens for accounts and links, roles, audit, retention and recovery status. Each is refused and audited for non-admins.
 **Independent test**: quickstart step 4.
 
-- [ ] T029 [US4] Make `account_summary` return a `links[]` array (provider id, issuer host, display name, linked_at, fallback state; no raw subject) in `mcp-servers/protocol-mcp/bgp/federation/local_accounts.py` and its HA counterpart. Tests in `tests/n2n/test_account_links_210.py`
-- [ ] T030 [US4] Add the operator actions `retention_read`, `retention_write` (admin, CSRF, audited, CLI validator) and `recovery_status` (admin, read-only), and audit filters plus `scope: workspace`, in `ui/netclaw-visual/src/hud-server/protected-operations.js` and the daemon handlers. Tests in `protected-operations.test.js`, covering the non-admin 403 and the audit record
-- [ ] T031 [P] [US4] Admin screens in `ui/netclaw-visual/src/dashboard/`:
+- [x] T029 [US4] Make `account_summary` return a `links[]` array (provider id, issuer host, display name, linked_at, fallback state; no raw subject) in `mcp-servers/protocol-mcp/bgp/federation/local_accounts.py` and its HA counterpart. Tests in `tests/n2n/test_account_links_210.py`
+  - As-built (Fork H, 7db7db38): served by a separate admin action `account_links` (standalone `LocalAccounts.account_links`, HA `GroupIdentity.account_links`) rather than inside GET `/accounts`, so the strict directory validator is untouched. Each link has issuer host, issuer, last admitted time and state (active/refused), plus per-account `password_fallback`; never the provider subject. Deviation: no `display_name`/`linked_at` (not stored); the HUD shows the issuer host. 9 tests in `tests/n2n/test_account_links_210.py`.
+- [x] T030 [US4] Add the operator actions `retention_read`, `retention_write` (admin, CSRF, audited, CLI validator) and `recovery_status` (admin, read-only), and audit filters plus `scope: workspace`, in `ui/netclaw-visual/src/hud-server/protected-operations.js` and the daemon handlers. Tests in `protected-operations.test.js`, covering the non-admin 403 and the audit record
+  - As-built (Fork H, 7db7db38): new daemon method `owner.admin` (`admin_actions.py`) with `account_links`, `identity_audit` (actor/event/outcome/since/until filters, paging), `retention_read`, `retention_write` and `recovery_status`. `retention_write` is validated by `retention.write` with its digest audited, and is refused with `retention_write_group_unsupported` on HA groups because each Border keeps its own file. `recovery_status` is read-only (`actions: host_cli_only`). Every call is admin-gated and CSRF-checked, and refusals are audited as `admin_refused`. The HUD routes these through `/api/hud/operator/access` under `identityAdministration`. Deviation: `scope: workspace` (cross-user workspace audit) is NOT implemented, because it needs a cross-user read design. Filters apply to the identity audit; the R17 named audit keeps its hash-chained time window.
+- [x] T031 [P] [US4] Admin screens in `ui/netclaw-visual/src/dashboard/`:
   - Linked accounts inside `AccountManagement.jsx`, with fallback allow/revoke
   - `AuditView.jsx` (paged, filtered table)
   - `RetentionSettings.jsx`
   - `RecoveryStatus.jsx` (status plus host CLI instructions)
 
   Mount them by capability in `OwnerSessionGate.jsx`
-- [ ] T032 [US4] Run the admin journey live on local W0: grant and revoke a role, see both in Audit, change retention, view recovery status, and run a CLI recovery drill (`protected-owner.py open-recovery`/`restore-admin`) that then shows in the HUD. Record it in `specs/210-r20b-closure-2-0/evidence/hud-admin.md`
+  - As-built (Fork H, 98ff2aaa): one `AdminScreens.jsx` holds the Audit, Retention and Recovery views (not three files) and mounts only for an identity administrator. The linked sign-in column and fallback allow/revoke are in `AccountManagement.jsx`. Break-glass actions stay host-CLI; the Recovery view shows status plus the exact CLI commands.
+- [x] T032 [US4] Run the admin journey live on local W0: grant and revoke a role, see both in Audit, change retention, view recovery status, and run a CLI recovery drill (`protected-owner.py open-recovery`/`restore-admin`) that then shows in the HUD. Record it in `specs/210-r20b-closure-2-0/evidence/hud-admin.md`
+  - As-built (Fork H): run `r20a-20261209-55e6` (W0, $0). 17/17 steps pass on site `t1admin3` via `labs/cloud/r20a/admin-journey.mjs`; torn down, verified zero. Evidence: `evidence/hud-admin.md`.
 
 ## Phase 7: User Story 5 — Runtimes (P2)
 

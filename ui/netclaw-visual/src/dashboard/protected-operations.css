@@ -7,3 +7,9 @@
 .protected-actions, .owner-session { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
 .protected-actions button:disabled { opacity: .5; cursor: not-allowed; }
 .protected-operations [role=alert] { border-left: 3px solid #e9a54b; padding: .7rem; }
+
+/* Spec 210 T021/T022: identity bar and Personal/Shared badges. */
+.identity-bar { margin: 0 0 0.5rem; }
+.scope-badge { display: inline-block; font-size: 0.75em; padding: 0 0.45em; border-radius: 0.6em; border: 1px solid currentColor; vertical-align: middle; font-weight: 600; }
+.scope-personal { color: #6fd08c; }
+.scope-shared { color: #e9a54b; }

@@ -70,6 +70,20 @@ def account_summary(name, principal, disabled):
             'admin': principal['roles'] == ['owner'], 'disabled': bool(disabled)}
 
 
+def link_summary(issuer, last_admitted_ms, refused_ms):
+    """Spec 210 T029: what an administrator sees of one provider link."""
+    from urllib.parse import urlsplit
+    host = None
+    if isinstance(issuer, str):
+        try:
+            host = urlsplit(issuer).hostname
+        except ValueError:
+            host = None
+    refused = refused_ms is not None and (last_admitted_ms is None or refused_ms >= last_admitted_ms)
+    return {'issuer_host': host, 'issuer': issuer if isinstance(issuer, str) and len(issuer) <= 2048 else None,
+            'last_admitted_ms': last_admitted_ms, 'state': 'refused' if refused else 'active'}
+
+
 def bounded_directory(accounts):
     require(len(accounts) <= MAX_ACCOUNTS, 'identity_account_capacity', 409)
     result = {'accounts': sorted(accounts, key=lambda entry: entry['name'])}
@@ -594,6 +608,53 @@ class LocalAccounts(DeviceBindingMethods, NamedReviewMethods):
             principal = self.authority._active(db, digest(cookie))['principal']
             require(principal['roles'] == ['owner'], 'administrator_required', 403)
             return principal
+
+    # Spec 210 T029/T030: administrator gate for HUD admin screens. A refusal is itself audited.
+    def admin_gate(self, cookie, action):
+        a, refused = self.authority, False
+        with a.locked() as db, transaction(db):
+            require(self.enabled(db), 'named_authority_required', 403)
+            principal = a._active(db, digest(cookie))['principal']
+            if principal['roles'] != ['owner']:
+                self.event(db, 'admin_refused', principal['subject'], action)
+                refused = True
+        require(not refused, 'administrator_required', 403)
+        return principal
+
+    def admin_record(self, cookie, event, detail=''):
+        a = self.authority
+        with a.locked() as db, transaction(db):
+            require(self.enabled(db), 'named_authority_required', 403)
+            principal = a._active(db, digest(cookie))['principal']
+            require(principal['roles'] == ['owner'], 'administrator_required', 403)
+            self.event(db, event, principal['subject'], detail=detail)
+
+    def custodian_counts(self, cookie):
+        self.admin_gate(cookie, 'recovery_status')
+        with self.authority.locked() as db:
+            total, armed = db.execute('SELECT count(*), count(factor_hash) FROM recovery_custodian').fetchone()
+            return {'custodians': total, 'armed': armed}
+
+    def account_links(self, cookie):
+        """Spec 210 T029: per account, active provider links (issuer, admission state) and the
+        password-fallback state. No raw provider subject or binding is returned."""
+        with self.authority.locked() as db:
+            require(self.enabled(db), 'named_authority_required', 403)
+            principal = self.authority._active(db, digest(cookie))['principal']
+            require(principal['roles'] == ['owner'], 'administrator_required', 403)
+            names = {row['subject']: row['name'] for row in
+                     db.execute('SELECT name, subject FROM local_account ORDER BY name LIMIT ?', (MAX_ACCOUNTS,))}
+            result = {name: {'links': [], 'password_fallback': bool(self.has_fallback(db, subject))}
+                      for subject, name in names.items()}
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='identity_sso_link'").fetchone():
+                state = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='identity_sso_link_state'").fetchone()
+                query = ('SELECT l.subject, s.issuer, s.last_admitted_ms, s.refused_ms FROM identity_sso_link l LEFT JOIN '
+                         'identity_sso_link_state s USING(binding) WHERE l.active=1' if state else
+                         'SELECT subject, NULL AS issuer, NULL AS last_admitted_ms, NULL AS refused_ms FROM identity_sso_link WHERE active=1')
+                for row in db.execute(query):
+                    if row['subject'] in names:
+                        result[names[row['subject']]]['links'].append(link_summary(row['issuer'], row['last_admitted_ms'], row['refused_ms']))
+            return {'accounts': result}
 
     def list_accounts(self, cookie):
         with self.authority.locked() as db:
