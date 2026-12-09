@@ -201,7 +201,10 @@
 
 ## Phase 10: User Story 7 — Closure and release kit (P3) — ends at the release gate
 
-- [ ] T046 [P] [US7] `specs/210-r20b-closure-2-0/release/closing-comment-draft.md`: answers to the five maintainer questions from issue #310, each linking evidence. Not posted
+- [x] T046 [P] [US7] `specs/210-r20b-closure-2-0/release/closing-comment-draft.md`: answers to the five maintainer questions from issue #310, each linking evidence. Not posted
+- [x] T047 [P] [US7] `specs/210-r20b-closure-2-0/release/blog-draft.md`: the 2.0 post (Constitution XVII), DRAFT
+- [x] T048 [US7] `scripts/prepare-release.py`, `scripts/test-prepare-release.py` and `.github/workflows/release-metadata.yml` accept `2.x.y` (tag pattern `v[12].*.*`), with tests
+  - *As built:* Done. `VERSION_RE` accepts `[12].x.y`, and a new `--bump major` allows only 1.x → 2.0.0. The `release-metadata.yml` tag pattern is `v[12].*.*`. Tests: 7 pass (new: major bump, 2.x patch and minor, refusal of 3.x, rejection of `3.0.0`, `0.9.0` and `2.0.0-rc1`). `--check` on the tree passes.
 - [ ] T047 [P] [US7] `specs/210-r20b-closure-2-0/release/blog-draft.md`: the 2.0 post (Constitution XVII), DRAFT
 - [ ] T048 [US7] `scripts/prepare-release.py`, `scripts/test-prepare-release.py` and `.github/workflows/release-metadata.yml` accept `2.x.y` (tag pattern `v[12].*.*`), with tests
 - [ ] T049 [US7] Coordinated bumps to 2.0.0 in `VERSION`, `ui/netclaw-visual/package.json` (+lock), `extensions/netclaw-vscode/package.json` (+lock, README) and `mobile/netclaw-mobile/pubspec.yaml` (`2.0.0+8`). Add changelog entries (root `CHANGELOG.md`, `extensions/netclaw-vscode/CHANGELOG.md`, new HUD and Mobile changelogs) and `docs/releases/2.0.0.md`

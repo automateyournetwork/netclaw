@@ -67,7 +67,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(before, self.snapshot())
 
     def test_rejects_version_or_changelog_mismatch(self):
-        for value in ("2.0.0", "1.01.0", "1.0.0-rc1"):
+        for value in ("3.0.0", "0.9.0", "1.01.0", "1.0.0-rc1", "2.0.0-rc1"):
             (self.root / "VERSION").write_text(value)
             with self.assertRaises(ValueError):
                 release.check(self.root)
@@ -76,6 +76,19 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "CHANGELOG"):
             release.check(self.root)
 
+    def test_major_bump_to_2_0_0_then_2_x_patch_and_no_3_x(self):
+        """Spec 210 T048: 1.x -> 2.0.0, then 2.x releases; no 3.x bump."""
+        self.assertEqual(release.prepare(self.root, "major", "130", True), "2.0.0")
+        self.assertEqual((self.root / "VERSION").read_text(), "2.0.0\n")
+        notes = self.root / "docs/releases/2.0.0.md"
+        notes.write_text(notes.read_text().replace("RELEASE_TODO", "Done"))
+        self.assertEqual(release.check(self.root), "2.0.0")
+        self.assertEqual(release.prepare(self.root, "patch", "130"), "2.0.1")
+        self.assertEqual(release.prepare(self.root, "minor", "130"), "2.1.0")
+        before = self.snapshot()
+        with self.assertRaisesRegex(ValueError, "major"):
+            release.prepare(self.root, "major", "130", True)
+        self.assertEqual(before, self.snapshot())
 
 if __name__ == "__main__":
     unittest.main()

@@ -69,7 +69,7 @@ NetClaw 2.0 answers [issue #310](https://github.com/automateyournetwork/netclaw/
 | UX: sign-in, current user, personal vs shared, role-aware visibility | R15–R20 | [HUD journey](specs/210-r20b-closure-2-0/evidence/hud-admin.md) · [User guide](docs/USER-GUIDE.md) · [spec 209](specs/209-r20a-audit-enterprise-gaps/verification.md) |
 | Actual VS Code cloud Border connectivity and affected client workflows (owner amendment) | R04a, G12 | [spec 174](specs/174-cloud-client-integration/verification.md) · [spec 210 evidence](specs/210-r20b-closure-2-0/evidence/) |
 | Mobile cloud-contract impact assessment and affected-flow qualification (owner amendment) | R04a, G13 | [spec 175](specs/175-cloud-mobile-enrollment/verification.md) · [spec 209](specs/209-r20a-audit-enterprise-gaps/verification.md) (physical iPhone) · [Mobile limits](docs/MOBILE-PLATFORM-LIMITS.md) |
-| Answers to the maintainers' questions; closing the issue | R20 | [R20B release kit](specs/210-r20b-closure-2-0/release/README.md) |
+| Answers to the maintainers' questions; closing the issue | R20 | [closing comment draft](specs/210-r20b-closure-2-0/release/closing-comment-draft.md) |
 
 </details>
 
