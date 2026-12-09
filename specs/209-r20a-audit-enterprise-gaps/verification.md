@@ -1,8 +1,8 @@
 # Verification: R20A — audit remediation and enterprise identity gaps (spec 209)
 
-**Status:** DRAFT for T074. T075 (the coherence checklist) has not run yet. Rows marked `PENDING (…)` wait on work that is still running: T065 (physical iPhone), T073 (VS Code extension host), T066 (final matrix), T072 (final suite counts) and T076 (final teardown).
+**Status:** FINAL for T074 and T075 (2026-12-09). The only rows still marked `PENDING (T076)` are the campaign teardown items: the Entra purge, the final verified zero across every surface and the final SC-009 spend.
 
-**Branch:** `209-r20a-audit-enterprise-gaps` · **Audited base:** `fd4f42e7` · **Draft written at:** `2f132b0d` (2026-12-09)
+**Branch:** `209-r20a-audit-enterprise-gaps` · **Audited base:** `fd4f42e7` · **Draft written at:** `2f132b0d`; **finalised at:** `15bcf1c9` (2026-12-09)
 
 **Status vocabulary**
 - **CLOSED:** fixed, with a regression test in the deterministic suite (cited).
@@ -18,13 +18,13 @@ Every cited file was checked to exist at the draft commit. A test is cited as `f
 
 | Suite | Baseline (audit.md, `fd4f42e7`) | Last recorded run (`4846f215`, tasks.md T072) | Final |
 |---|---|---|---|
-| Federation (`tests/n2n` and the docs-parity extras) | 3212 passed, 14 skipped | 3779 passed, 17 skipped | PENDING (T072 suite counts) |
-| HUD (`ui/netclaw-visual`) | 613 passed, 1 skipped | 694 passed, 1 skipped | PENDING (T072 suite counts) |
-| VS Code (`check` + tests) | 238 passed, 3 skipped | check clean, 245 passed, 3 skipped | PENDING (T072 suite counts) |
-| Flutter (`analyze` + tests) | analyze clean, 550 passed | analyze clean, 564 passed | PENDING (T072 suite counts) |
-| `scripts/verify-catalog-coverage.py` | — | PASS | PENDING (T072 suite counts) |
-| `scripts/verify-spec-artifacts.py` | — | PASS (201 specs) | PENDING (T072 suite counts) |
-| `scripts/reconcile-mcp.py` | fails locally on environment rows | fails locally on the same two environment-only rows (`startup`, `dependencies`), as main does | PENDING (T072 suite counts) |
+| Federation (`tests/n2n` and the docs-parity extras) | 3212 passed, 14 skipped | 4030 passed, 59 skipped, 28 failed (all environment-only, pre-existing) | CLOSED: 18 failures need the uninstalled `gcf` package (`test_gcf_serializer`, `test_bpp_tabular`); 10 are setup tests that fail identically on origin/main. T050a adds 14 tests; its affected files pass (52) in the main checkout (tasks.md T072) |
+| HUD (`ui/netclaw-visual`) | 613 passed, 1 skipped | 696 tests; 1 timing-sensitive failure under parallel load | CLOSED: `src/dashboard/pal-avatar.test.js` passes 3/3 when run alone; the LB-probe regression (`5041bace`) adds 1 test (tasks.md T072) |
+| VS Code (`check` + tests) | 238 passed, 3 skipped | check clean, 248 passed | CLOSED (tasks.md T072); the actual extension host is §7 (T073) |
+| Flutter (`analyze` + tests) | analyze clean, 550 passed | analyze clean, 564 passed | CLOSED (tasks.md T072) |
+| `scripts/verify-catalog-coverage.py` | — | PASS | CLOSED |
+| `scripts/verify-spec-artifacts.py` | — | PASS | CLOSED |
+| `scripts/reconcile-mcp.py` | fails locally on environment rows | fails locally only on `startup` and `dependencies` (the gitignored humanrail clone's unbounded `mcp` pin), as on main | CLOSED (environment-only; CI runs it on a clean checkout) |
 
 ## 2. Audit findings (SC-001)
 
@@ -36,8 +36,8 @@ Every cited file was checked to exist at the draft commit. A test is cited as `f
 | A-04 | Legacy R14 path bypasses R17 and separation | CLOSED | T016/T017 (`6cd7c4bc`): `tests/n2n/test_legacy_path_named_209.py::test_named_mode_refuses_new_legacy_work_and_writes_nothing`, `::test_an_approval_issued_before_the_upgrade_fails_at_effect_time` |
 | A-05 | Enrolled phone is owner-equivalent | CLOSED (deterministic); physical device UNQUALIFIED (edge-only, §7) | T018/T019 (`7b26b714`): `tests/n2n/test_device_binding_209.py::test_named_mode_suspends_every_phone_until_it_is_bound`, `tests/n2n/test_ha_device_binding_209.py` |
 | A-06 | Linked local password survives IdP removal | CLOSED + LIVE | T020–T022 (`18bb5b92`): `tests/n2n/test_sso_password_lifecycle_209.py`, `tests/n2n/test_ha_sso_password_lifecycle_209.py`; `ui/netclaw-visual/src/hud-server/sso-routes.test.js` "spec 209 FR-007: a verified person refused by policy…". Live FR-007 (private run-tooling script, not in the repository) on T3a, T3c, T4a and T4c (ralph TG7-US3e) and T3b, T4b and T5 (TG7-US3g) |
-| A-07 | Border holds ISE/NetBox credentials | CLOSED for NetBox and ISE; **GAP** for ServiceNow | T047–T050 (`3c97df0a`): `tests/n2n/test_integration_reads_member_209.py` (SC-007 scan), `tests/n2n/test_ha_integration_reads_209.py`. The Border's ServiceNow change-permit read (`named-servicenow.json`) still uses a Border token (tasks.md T047 "Not covered"); see §9 |
-| A-08 | Local HUD authenticates only by loopback and Origin | CLOSED (deterministic); VS Code live PENDING (T073) | T008/T009/T009a (`de52172f`): `ui/netclaw-visual/src/security/local-auth.test.js`, `ui/netclaw-visual/src/security/server-access.test.js`, `extensions/netclaw-vscode/test/local-key.test.mjs`; `docs/LOCAL-ACCESS-KEYS.md`. The `NETCLAW_HUD_LEGACY_LOCAL=1` path is still present by design (FR-004) and is removed in R20B |
+| A-07 | Border holds ISE/NetBox credentials | CLOSED (NetBox, ISE and ServiceNow) | T047–T050 (`3c97df0a`): `tests/n2n/test_integration_reads_member_209.py` (SC-007 scan), `tests/n2n/test_ha_integration_reads_209.py`. ServiceNow: T050a (`4fe2daac`): the member signs its own change-record read (`netclaw.named.change-control.v1`); the Border holds only `{origin}` and refuses a token, CA or credential file with `integration_secret_on_border`; `tests/n2n/test_servicenow_member_read_209.py` (14) plus the updated 206 change tests; `docs/INTEGRATION-CREDENTIALS.md` |
+| A-08 | Local HUD authenticates only by loopback and Origin | CLOSED (deterministic) + LIVE in VS Code (T073) | T008/T009/T009a (`de52172f`): `ui/netclaw-visual/src/security/local-auth.test.js`, `ui/netclaw-visual/src/security/server-access.test.js`, `extensions/netclaw-vscode/test/local-key.test.mjs`; `docs/LOCAL-ACCESS-KEYS.md`. The `NETCLAW_HUD_LEGACY_LOCAL=1` path is still present by design (FR-004) and is removed in R20B |
 | A-09 | HA keys grow forever; snapshot export limit | CLOSED | T012, T030/T031 (`20896710`): `tests/n2n/test_ha_store_primitives_209.py`, `tests/n2n/test_ha_retention_209.py` (paging past 40,000 keys and 20 MiB); growth `tests/n2n/test_growth_ha_209.py` |
 | A-10 | HA audit ring freezes the identity plane | CLOSED | T032/T033 (`12887433`): `tests/n2n/test_ha_audit_ring_209.py::test_sessions_keep_working_and_revocations_overflow_while_gait_is_stalled` |
 | A-11 | GAIT append is O(N); audit greps the full history | CLOSED | T034/T035 (`77643f7f`): `tests/n2n/test_gait_segments_209.py` (11 tests), plus additions to `tests/n2n/test_protected_audit_171.py` and `tests/n2n/test_named_reviews_206.py` |
@@ -54,15 +54,15 @@ Every cited file was checked to exist at the draft commit. A test is cited as `f
 | Source | Status | Evidence |
 |---|---|---|
 | HUD-05, BDR-16 (global throttles) | CLOSED | T051 (`69265329`): `ui/netclaw-visual/src/hud-server/rate-limit.test.js` (8 tests), `ui/netclaw-visual/src/hud-server/sso-routes.test.js` "spec 209 T051: one address flooding SSO starts…" |
-| HUD-07, CLI-05 (device-code phishing) | CLOSED (deterministic); VS Code live PENDING (T073) | T052 (`69265329`, `95a40573`): `ui/netclaw-visual/src/hud-server/sso-routes.test.js` "spec 209 T052…" (2) and "spec 209 FR-028…", `scripts/lib/sso-device.test.mjs`, `tests/n2n/test_sso_device_event_209.py`. The Border-side audit that T052 lists as not done was added in `95a40573` |
+| HUD-07, CLI-05 (device-code phishing) | CLOSED (deterministic) + LIVE in VS Code (T073) | T052 (`69265329`, `95a40573`): `ui/netclaw-visual/src/hud-server/sso-routes.test.js` "spec 209 T052…" (2) and "spec 209 FR-028…", `scripts/lib/sso-device.test.mjs`, `tests/n2n/test_sso_device_event_209.py`. The Border-side audit that T052 lists as not done was added in `95a40573` |
 | HUD-08, BDR-15 (knowledge injected as `role:user`) | CLOSED | T053 (`758ad442`): `ui/netclaw-visual/src/hud-server/private-workspace.test.js`, `tests/test_workspace_runtime_209.py` (7) |
 | HUD-11, BDR-24 (raw cookie in the replicated grant store) | CLOSED | T054: `ui/netclaw-visual/src/hud-server/sso-routes.test.js` "spec 209 T054…" (2), `tests/n2n/test_sso_refresh_hash_209.py` |
 | BDR-06 (deny on an unfilled dimension) | CLOSED | T055 (`3f7a3abf`): `tests/n2n/test_resource_policy_failclosed_209.py` |
 | BDR-07 (one manager creates sock-puppets) | CLOSED | T055: `tests/n2n/test_attestation_independence_209.py` |
 | BDR-08 (delegate grants outlive the role) | CLOSED | T055: `tests/n2n/test_delegate_grant_review_209.py` |
-| CLI-01 (VS Code drops the session on a transient error) | CLOSED (deterministic); live PENDING (T073) | T023 (`62de0667`): `extensions/netclaw-vscode/test/owner.test.mjs` "CLI-01: a transient session-check failure keeps the saved session; a 401 ends it" |
-| CLI-03, CLI-06, CLI-19 (Mobile biometric labeling and gating) | CLOSED (deterministic); physical PENDING (T065) | T024/T024a (`eeef4dfd`, `43503c6a`): `mobile/netclaw-mobile/test/approval_confirmation_test.dart` "spec 209 CLI-03…" (2), `tests/n2n/test_confirmation_method_209.py` |
-| CLI-04, CLI-08, CLI-09 (sign-out and remove do not revoke) | CLOSED (deterministic); live PENDING (T073, T065) | T023–T025: `extensions/netclaw-vscode/test/owner.test.mjs` "CLI-08/CLI-09…", `mobile/netclaw-mobile/test/phone_binding_209_test.dart` "Remove this device deletes every saved cloud session and nothing else", `scripts/lib/sso-client.test.mjs`. CLI-04's last item (deleting the device identity key on removal) is deferred to the CLI-04 follow-up (tasks.md T024) |
+| CLI-01 (VS Code drops the session on a transient error) | CLOSED (deterministic) + LIVE in VS Code (T073) | T023 (`62de0667`): `extensions/netclaw-vscode/test/owner.test.mjs` "CLI-01: a transient session-check failure keeps the saved session; a 401 ends it" |
+| CLI-03, CLI-06, CLI-19 (Mobile biometric labeling and gating) | CLOSED (deterministic); physical UNQUALIFIED by owner decision (T065) | T024/T024a (`eeef4dfd`, `43503c6a`): `mobile/netclaw-mobile/test/approval_confirmation_test.dart` "spec 209 CLI-03…" (2), `tests/n2n/test_confirmation_method_209.py` |
+| CLI-04, CLI-08, CLI-09 (sign-out and remove do not revoke) | CLOSED (deterministic) + LIVE in VS Code (T073) and iPhone sign-out (T065); iPhone Remove connection UNQUALIFIED by owner decision | T023–T025: `extensions/netclaw-vscode/test/owner.test.mjs` "CLI-08/CLI-09…", `mobile/netclaw-mobile/test/phone_binding_209_test.dart` "Remove this device deletes every saved cloud session and nothing else", `scripts/lib/sso-client.test.mjs`. CLI-04's last item (deleting the device identity key on removal) is deferred to the CLI-04 follow-up (tasks.md T024) |
 | OPT-11 (sequential IdP calls; 429 becomes 503) | CLOSED | T045: `ui/netclaw-visual/src/hud-server/sso-providers.test.js` (4 new), `ui/netclaw-visual/src/hud-server/sso-routes.test.js` "spec 209 T045: a throttled identity provider gives 503…" |
 | OPT-12 (5-minute SSO sessions renewed by full redirect) | CLOSED by decision | Clarifications: the 5-minute re-check and 8-hour absolute limit are kept, and renewal stays a provider round trip. No code change |
 
@@ -73,16 +73,16 @@ Every cited file was checked to exist at the draft commit. A test is cited as `f
 | FR-001 | CLOSED | A-03 row |
 | FR-002 | CLOSED | A-04 row; R17 separation `tests/n2n/test_attestation_independence_209.py` |
 | FR-003 | CLOSED (deterministic); physical UNQUALIFIED (edge-only) | A-05 row; §7 |
-| FR-004 | CLOSED; the legacy flag's removal is an R20B obligation; VS Code live PENDING (T073) | A-08 row. The SC-002 sweep runs with the flag off and on: `ui/netclaw-visual/src/security/route-inventory.test.js` |
+| FR-004 | CLOSED + LIVE in VS Code (T073); the legacy flag's removal is an R20B obligation | A-08 row. The SC-002 sweep runs with the flag off and on: `ui/netclaw-visual/src/security/route-inventory.test.js` |
 | FR-005 | CLOSED | A-02 row; warning in `/api/runtime`, Dashboard, VS Code and Mobile (T014) |
 | FR-006 | CLOSED + LIVE | `tests/n2n/test_sso_password_lifecycle_209.py`, `tests/n2n/test_keycloak_matrix_209.py::test_the_revocation_bound_fits_the_matrix_contract`, `::test_explicit_refusal_ends_sessions_a_bound_phone_and_the_fallback_password`. Live revocation in receipts: Keycloak back-channel on T2, T4a, T4b, T4c and T5 (0.2–1.8 s); Entra group removal on T2, T4b and T5 (about 298–301 s, bound 330 s) |
 | FR-007 | CLOSED + LIVE | A-06 row |
 | FR-008 | CLOSED + LIVE | `tests/n2n/test_keycloak_matrix_209.py::test_back_channel_logout_ends_the_session_on_every_border`; live on T2 (3 nodes), T4a/T4b/T4c (3 regions or AZs) and T5 (3 clouds) (ralph TG7-US3d, TG7-US3e, TG7-US3g) |
-| FR-009 | CLOSED (deterministic); live PENDING (T073, T065) | CLI-04/08/09 row; `scripts/lib/sso-client.test.mjs` (not yet in CI; R20B isolation suite) |
-| FR-010 | **GAP** | No admin document states the refresh- and TTL-based revocation bound or that SCIM is out of scope. "SCIM" does not appear in `docs/`, and T071's commit `4846f215` added no lifecycle-bounds section. See §9 |
-| FR-011 | LIVE, FIXTURE, DEFERRED or UNQUALIFIED per cell; final PENDING (T066 final matrix) | §6; `contracts/matrix-cell.md` (90 cells); `labs/cloud/r20a/matrix.py`; `tests/test_r20a_matrix_209.py` |
-| FR-012 | PARTIAL: **GAP** for Google groups and GitHub org | Entra app roles LIVE (`receipts/T1__entra__app-roles.json`, `receipts/T3b__entra__app-roles.json`); GitHub team LIVE (`receipts/T1__github__github-team.json`, `receipts/T3c__github__github-team.json`); Google groups UNQUALIFIED (provider anti-automation); GitHub org UNQUALIFIED (not run). Deterministic only: `tests/n2n/test_keycloak_matrix_209.py::test_github_hidden_team_keeps_its_deny_and_org_only_grants_nothing_more`, `ui/netclaw-visual/src/hud-server/sso-providers.test.js` |
-| FR-013 | PARTIAL: **GAP** on AWS | GCP passthrough NLB (T3a, T4a) and Azure Standard LB (T3b, T4b, T5 node 0) LIVE. The AWS account refuses load balancers (`OperationNotPermitted`), so T3c and T4c run as `aws-instance-direct` and claim no load balancer (ralph TG7-US3e iteration 3). TLS terminates in NetClaw on every cell (G2) |
+| FR-009 | CLOSED + LIVE: VS Code sign-out refused on all 3 T2 nodes and a pending revocation retried on reconnect (T073); iPhone sign-out logged out server-side (T065) | CLI-04/08/09 row; `extensions/netclaw-vscode/test/editor-r20a-t2.cjs`; `scripts/lib/sso-client.test.mjs` (not yet in CI; R20B isolation suite) |
+| FR-010 | CLOSED | `docs/IDENTITY-LIFECYCLE.md` (`f89df61b`): the FR-006/FR-008 bounds, the measured Keycloak and Entra revocation times, and SCIM out of scope for 2.0; linked from `docs/HUD-ACCESS.md` |
+| FR-011 | CLOSED: every cell is LIVE, FIXTURE, DEFERRED or UNQUALIFIED | [matrix.md](matrix.md) (live 31, fixture 47, deferred 9, unqualified 3); `contracts/matrix-cell.md` (90 cells); `labs/cloud/r20a/matrix.py`; `tests/test_r20a_matrix_209.py` |
+| FR-012 | PARTIAL: Google groups UNQUALIFIED (waived, §9) | Entra app roles LIVE (`receipts/T1__entra__app-roles.json`, `receipts/T3b__entra__app-roles.json`); GitHub team LIVE (`receipts/T1__github__github-team.json`, `receipts/T3c__github__github-team.json`); GitHub org LIVE on T1 (`receipts/T1__github__github-org.json`, run r20a-20261209-b57b, role only from the `org:` binding; `a9537693`); Google groups UNQUALIFIED (provider anti-automation; Workspace cancelled). Deterministic: `tests/n2n/test_keycloak_matrix_209.py::test_github_hidden_team_keeps_its_deny_and_org_only_grants_nothing_more`, `ui/netclaw-visual/src/hud-server/sso-providers.test.js` |
+| FR-013 | PARTIAL: no AWS load balancer (waived, §9) | GCP passthrough NLB (T3a, T4a) and Azure Standard LB (T3b, T4b, T5 node 0) LIVE. The AWS account refuses load balancers (`OperationNotPermitted`), so T3c and T4c run as `aws-instance-direct` and claim no load balancer (ralph TG7-US3e iteration 3). TLS terminates in NetClaw on every cell (G2) |
 | FR-014 | DEFERRED | The 9 `T4d/*` cells (§6) |
 | FR-015 | CLOSED | `matrix.py` refuses a live row without a real receipt and never hides a failure as unqualified: `tests/test_r20a_matrix_209.py`; reasons in `receipts/unqualified.json` |
 | FR-016 | CLOSED | A-01, A-09, A-10 and A-11 rows; growth `tests/n2n/test_growth_standalone_209.py`, `tests/n2n/test_growth_ha_209.py` |
@@ -92,33 +92,33 @@ Every cited file was checked to exist at the draft commit. A test is cited as `f
 | FR-020 | CLOSED | A-12 and A-14 rows |
 | FR-021 | CLOSED | A-13 row |
 | FR-022 | CLOSED | `ui/netclaw-visual/src/hud-server/retention.test.js` "D-6: an erased memory and the replies to it leave model history; the user still sees their text" |
-| FR-023 | PARTIAL: **GAP** for ServiceNow | A-07 row |
+| FR-023 | CLOSED | A-07 row (T050a, `4fe2daac`) |
 | FR-024 | CLOSED | T049: `tests/n2n/test_integration_reads_member_209.py` (verify limits, standalone and group) |
 | FR-025 | CLOSED | A-16 to A-18 rows |
 | FR-026 | CLOSED | T070: `docs/roadmap/issue-310/README.md` "Evidence corrections · 2026-12-06"; amendments in `docs/NETCLAW-IN-GCP.md`, `docs/NETCLAW-IN-AZURE.md` and `docs/NETCLAW-MULTICLOUD-MESH.md` |
 | FR-027 | CLOSED | HUD-05 row |
-| FR-028 | CLOSED; VS Code live PENDING (T073) | HUD-07 row |
+| FR-028 | CLOSED + LIVE in VS Code (T073: code checked first; the start time on the Border page matches VS Code's) | HUD-07 row |
 | FR-029 | CLOSED | HUD-08 row |
 | FR-030 | CLOSED | HUD-11 row |
 | FR-031 | CLOSED | BDR-06, BDR-07 and BDR-08 rows |
 | FR-032 | CLOSED | OPT-11 row |
-| FR-033 | CLOSED (deterministic); live PENDING (T073) | T023: `extensions/netclaw-vscode/test/owner.test.mjs` "CLI-01…", "CLI-08/CLI-09…" and "CLI-10: the session label names the person, role and provider…" |
-| FR-034 | CLOSED (deterministic); HTTPS path physical PENDING (T065); edge parts UNQUALIFIED | T024/T024a: `mobile/netclaw-mobile/test/approval_confirmation_test.dart`, `phone_binding_209_test.dart`, `device_deep_link_test.dart` "run only after the person confirms"; `tests/n2n/test_confirmation_method_209.py` |
+| FR-033 | CLOSED + LIVE in VS Code (T073) and on the iPhone (T065: current user and role shown) | T023: `extensions/netclaw-vscode/test/owner.test.mjs` "CLI-01…", "CLI-08/CLI-09…" and "CLI-10: the session label names the person, role and provider…" |
+| FR-034 | CLOSED (deterministic); HTTPS path on a physical device UNQUALIFIED by owner decision (T065); edge parts UNQUALIFIED | T024/T024a: `mobile/netclaw-mobile/test/approval_confirmation_test.dart`, `phone_binding_209_test.dart`, `device_deep_link_test.dart` "run only after the person confirms"; `tests/n2n/test_confirmation_method_209.py` |
 
 ## 4. Success criteria
 
 | SC | Status | Evidence |
 |---|---|---|
-| SC-001 | CLOSED except the ServiceNow part of A-07 (GAP) | §2 |
+| SC-001 | CLOSED | §2 (A-07 closed for ServiceNow by T050a) |
 | SC-002 | CLOSED | `tests/n2n/test_route_inventory_209.py` (92: every daemon route and edge method classified; an unclassified route fails), `ui/netclaw-visual/src/security/route-inventory.test.js` (115 local routes plus `/ws`, and every protected route, with the flag off and on) |
 | SC-003 | CLOSED + LIVE | FR-006 row. Keycloak live on T1, T2 and T3a–T5; a public provider live: Entra group removal on T2, T4b and T5. Explicit-refusal immediacy is deterministic (`tests/n2n/test_keycloak_matrix_209.py`) and ran against a real Keycloak (`-m keycloak`, `::test_real_group_removal_is_visible_in_the_next_signed_token`) |
-| SC-004 | PARTIAL: **GAP**; final PENDING (T066 final matrix) | Every cell has a status (90/90). A live cloud cell behind a load balancer exists for Keycloak, Entra and Apple. **GitHub** is live in the cloud only on T3c (`aws-instance-direct`, no LB). **Google** has no live cell. Each cloud has a live SSO cell (GCP T3a, Azure T3b, AWS T3c, the last without an LB). Live revocation propagation: multi-region T4a/T4b/T4c, multi-cloud T5 |
+| SC-004 | PARTIAL (waived, §9) | [matrix.md](matrix.md): every cell has a status (90/90). A live cloud cell behind a load balancer exists for Keycloak, Entra and Apple. **GitHub** is live in the cloud only on T3c (`aws-instance-direct`, no LB) and locally on T1 (team and org). **Google** has no live cell. Each cloud has a live SSO cell (GCP T3a, Azure T3b, AWS T3c, the last without an LB). Live revocation propagation: multi-region T4a/T4b/T4c, multi-cloud T5 |
 | SC-005 | CLOSED | `tests/n2n/test_growth_standalone_209.py`, `tests/n2n/test_growth_ha_209.py`, `ui/netclaw-visual/src/hud-server/retention-growth.test.js` (timings in tasks.md T046) |
 | SC-006 | CLOSED | 15-minute sweep (`docs/RETENTION.md`; `tests/n2n/test_retention_config_209.py::test_the_scheduler_loop_survives_a_failing_pass`); expiry with indexes `ui/netclaw-visual/src/hud-server/retention.test.js`, `tests/n2n/test_team_knowledge_scale_209.py` |
-| SC-007 | CLOSED for NetBox and ISE | `tests/n2n/test_integration_reads_member_209.py` (scan of the Border state directory). ServiceNow is outside that scan's configuration (GAP, §9) |
+| SC-007 | CLOSED | `tests/n2n/test_integration_reads_member_209.py` (scan of the Border state directory, NetBox and ISE); `tests/n2n/test_servicenow_member_read_209.py` (a ServiceNow secret in `named-servicenow.json` refuses startup) |
 | SC-008 | CLOSED | A-16 to A-18 rows |
-| SC-009 | Within the cap; final PENDING (T076) | Conservative wall-clock ledger estimates at draft time: GCP about $9.38, AWS about $7.77, Azure about $8.39 with one run still open (the T065 window). All are under the $25 cap and the $20 projected stop. Every closed run ended with verified zero (tasks.md T058, T062, T064). W1 ran without budget alerts (`11f34aaf`); the $20 projected stop still applied |
-| SC-010 | PENDING (T065) | Android UNQUALIFIED by declaration |
+| SC-009 | Within the cap; final PENDING (T076) | Conservative wall-clock ledger estimates before T076: from `campaign.py status` after every run closed: GCP $9.38, AWS $7.77, Azure $8.70 (including the T065 window, r20a-20261209-a2ec); burn rate 0 on all three. All are under the $25 cap and the $20 projected stop. Every closed run ended with verified zero (tasks.md T058, T062, T064, T065). W1 ran without budget alerts (`11f34aaf`); the $20 projected stop still applied |
+| SC-010 | PARTIAL (owner decision, §9) | Tethered iPhone 13 (iOS 27.2.1), release build of the native app against T3b over HTTPS (tasks.md T065): sign-in with user and role, personal vs shared views, reconnect after airplane mode, Wi-Fi loss and lock, and sign-out revoked server-side. Face ID vs passcode approvals, memory and knowledge read and erase, and Remove connection are UNQUALIFIED on a physical device by owner decision (Flutter and Border tests T024/T024a). Entra SSO on the iPhone was shown in the web client. Android UNQUALIFIED by declaration |
 
 ## 5. Edge cases (spec)
 
@@ -131,128 +131,35 @@ Every cited file was checked to exist at the draft commit. A test is cited as `f
 | Audit export destination down when retention is due | CLOSED | `tests/n2n/test_gait_segments_209.py::test_prune_respects_cutoff_and_watermark`; `tests/n2n/test_audit_forwarding_209.py::test_an_overdue_gait_export_raises_the_alarm` |
 | Removing the last owner-role account | CLOSED | `tests/n2n/test_sso_password_lifecycle_209.py::test_the_last_administrator_cannot_be_disabled` |
 | Lost phone revoked server-side | CLOSED (deterministic); physical UNQUALIFIED (edge-only) | `tests/n2n/test_device_binding_209.py::test_device_list_and_revoke_through_owner_access` |
-| Load-balancer health check reaches the HUD | LIVE on GCP and Azure; AWS not applicable (no LB) | ralph TG7-US3e (GCP TCP:443 check: 0 bytes exchanged; an anonymous request gets 403 with no identity markers) and TG7-US3g (Azure Standard LB probe, same result). There is no deterministic test (§9) |
+| Load-balancer health check reaches the HUD | CLOSED + LIVE on GCP and Azure; AWS not applicable (no LB) | `ui/netclaw-visual/src/hud-server/protected-server.test.js` "load-balancer health probe: a bare connect gets no bytes…" (`5041bace`); live: ralph TG7-US3e (GCP TCP:443 check, 0 bytes; anonymous request 403 with no identity markers) and TG7-US3g (Azure Standard LB probe, same result) |
 
 ## 6. Identity × topology × authorization matrix
 
-PENDING (T066 final matrix): this table is generated from `labs/cloud/r20a/matrix.py` at the draft commit. T066 writes `matrix.md` and `receipts/receipt-index.json`, and this section then links to them.
+The generated matrix is [matrix.md](matrix.md), with receipts indexed in [receipts/receipt-index.json](receipts/receipt-index.json) (T066, `15bcf1c9`). `matrix.py --check` exits 0, also with the campaign-wide private deny list.
 
-Totals at draft time: **live 30, fixture 47, deferred 9, unqualified 4** (90 cells). Topologies:
+Totals: **live 31, fixture 47, deferred 9, unqualified 3** (90 cells). Topologies:
 - T1 standalone (local).
 - T2 HA group (local, 3 nodes).
 - T3a GCP, T3b Azure and T3c AWS (single region).
-- T4a GCP and T4b Azure (3 regions); T4c AWS (3 AZs); T4d AWS cross-region (deferred).
+- T4a GCP and T4b Azure (3 regions); T4c AWS (3 AZs); T4d AWS cross-region (deferred, FR-014).
 - T5 multi-cloud (Azure, GCP and AWS).
 
-The fixture rows for `google/google-groups` and `github/github-org` cite the Clarifications reason "provider protocol path is … live-proven elsewhere". For those two authorization sources that reason no longer holds, because their only live-planned cells are UNQUALIFIED (§9 item 6).
-
-| Cell | Status | Evidence or reason |
-|---|---|---|
-| `T1/local/local-roles` | live | `receipts/T1__local__local-roles.json` (r20a-20261207-ddca, loopback) |
-| `T2/local/local-roles` | live | `receipts/T2__local__local-roles.json` (r20a-20261207-ddca, loopback) |
-| `T3a/local/local-roles` | live | `receipts/T3a__local__local-roles.json` (r20a-20261207-1e16, gcp-passthrough-nlb) |
-| `T3b/local/local-roles` | live | `receipts/T3b__local__local-roles.json` (r20a-20261208-f70f, azure-standard-lb) |
-| `T3c/local/local-roles` | live | `receipts/T3c__local__local-roles.json` (r20a-20261207-1e16, aws-instance-direct) |
-| `T4a/local/local-roles` | live | `receipts/T4a__local__local-roles.json` (r20a-20261207-1e16, gcp-passthrough-nlb) |
-| `T4b/local/local-roles` | live | `receipts/T4b__local__local-roles.json` (r20a-20261208-f70f, azure-standard-lb) |
-| `T4c/local/local-roles` | live | `receipts/T4c__local__local-roles.json` (r20a-20261207-1e16, aws-instance-direct) |
-| `T4d/local/local-roles` | deferred | DEFERRED: FR-014, AWS cross-region |
-| `T5/local/local-roles` | live | `receipts/T5__local__local-roles.json` (r20a-20261208-f70f, azure-standard-lb) |
-| `T1/keycloak/oidc-groups` | live | `receipts/T1__keycloak__oidc-groups.json` (r20a-20261207-ddca, loopback) |
-| `T2/keycloak/oidc-groups` | live | `receipts/T2__keycloak__oidc-groups.json` (r20a-20261207-ddca, loopback) |
-| `T3a/keycloak/oidc-groups` | live | `receipts/T3a__keycloak__oidc-groups.json` (r20a-20261207-1e16, gcp-passthrough-nlb) |
-| `T3b/keycloak/oidc-groups` | live | `receipts/T3b__keycloak__oidc-groups.json` (r20a-20261208-f70f, azure-standard-lb) |
-| `T3c/keycloak/oidc-groups` | live | `receipts/T3c__keycloak__oidc-groups.json` (r20a-20261207-1e16, aws-instance-direct) |
-| `T4a/keycloak/oidc-groups` | live | `receipts/T4a__keycloak__oidc-groups.json` (r20a-20261207-1e16, gcp-passthrough-nlb) |
-| `T4b/keycloak/oidc-groups` | live | `receipts/T4b__keycloak__oidc-groups.json` (r20a-20261208-f70f, azure-standard-lb) |
-| `T4c/keycloak/oidc-groups` | live | `receipts/T4c__keycloak__oidc-groups.json` (r20a-20261207-1e16, aws-instance-direct) |
-| `T4d/keycloak/oidc-groups` | deferred | DEFERRED: FR-014, AWS cross-region |
-| `T5/keycloak/oidc-groups` | live | `receipts/T5__keycloak__oidc-groups.json` (r20a-20261208-f70f, azure-standard-lb) |
-| `T1/entra/entra-groups` | live | `receipts/T1__entra__entra-groups.json` (r20a-20261209-2f79, loopback) |
-| `T2/entra/entra-groups` | live | `receipts/T2__entra__entra-groups.json` (r20a-20261209-2f79, loopback) |
-| `T3a/entra/entra-groups` | fixture | FIXTURE-ONLY: sso-providers.test.js "Microsoft uses signed tenant/roles, direct groups and Graph overage…" |
-| `T3b/entra/entra-groups` | live | `receipts/T3b__entra__entra-groups.json` (r20a-20261208-f70f, azure-standard-lb) |
-| `T3c/entra/entra-groups` | fixture | FIXTURE-ONLY: sso-providers.test.js "Microsoft uses signed tenant/roles, direct groups and Graph overage…" |
-| `T4a/entra/entra-groups` | fixture | FIXTURE-ONLY: sso-providers.test.js "Microsoft uses signed tenant/roles, direct groups and Graph overage…" |
-| `T4b/entra/entra-groups` | live | `receipts/T4b__entra__entra-groups.json` (r20a-20261208-f70f, azure-standard-lb) |
-| `T4c/entra/entra-groups` | fixture | FIXTURE-ONLY: sso-providers.test.js "Microsoft uses signed tenant/roles, direct groups and Graph overage…" |
-| `T4d/entra/entra-groups` | deferred | DEFERRED: FR-014, AWS cross-region |
-| `T5/entra/entra-groups` | live | `receipts/T5__entra__entra-groups.json` (r20a-20261209-2f79, azure-standard-lb) |
-| `T1/entra/graph-overage` | live | `receipts/T1__entra__graph-overage.json` (r20a-20261209-2f79, loopback) |
-| `T2/entra/graph-overage` | fixture | FIXTURE-ONLY: sso-providers.test.js "Microsoft uses signed tenant/roles, direct groups and Graph overage…" |
-| `T3a/entra/graph-overage` | fixture | FIXTURE-ONLY: sso-providers.test.js "Microsoft uses signed tenant/roles, direct groups and Graph overage…" |
-| `T3b/entra/graph-overage` | fixture | FIXTURE-ONLY: sso-providers.test.js "Microsoft uses signed tenant/roles, direct groups and Graph overage…" |
-| `T3c/entra/graph-overage` | fixture | FIXTURE-ONLY: sso-providers.test.js "Microsoft uses signed tenant/roles, direct groups and Graph overage…" |
-| `T4a/entra/graph-overage` | fixture | FIXTURE-ONLY: sso-providers.test.js "Microsoft uses signed tenant/roles, direct groups and Graph overage…" |
-| `T4b/entra/graph-overage` | fixture | FIXTURE-ONLY: sso-providers.test.js "Microsoft uses signed tenant/roles, direct groups and Graph overage…" |
-| `T4c/entra/graph-overage` | fixture | FIXTURE-ONLY: sso-providers.test.js "Microsoft uses signed tenant/roles, direct groups and Graph overage…" |
-| `T4d/entra/graph-overage` | deferred | DEFERRED: FR-014, AWS cross-region |
-| `T5/entra/graph-overage` | fixture | FIXTURE-ONLY: sso-providers.test.js "Microsoft uses signed tenant/roles, direct groups and Graph overage…" |
-| `T1/entra/app-roles` | live | `receipts/T1__entra__app-roles.json` (r20a-20261209-2f79, loopback) |
-| `T2/entra/app-roles` | fixture | FIXTURE-ONLY: sso-providers.test.js "Microsoft uses signed tenant/roles…"; tests/n2n/test_resource_sso_206.py |
-| `T3a/entra/app-roles` | fixture | FIXTURE-ONLY: sso-providers.test.js "Microsoft uses signed tenant/roles…"; tests/n2n/test_resource_sso_206.py |
-| `T3b/entra/app-roles` | live | `receipts/T3b__entra__app-roles.json` (r20a-20261209-2f79, azure-standard-lb) |
-| `T3c/entra/app-roles` | fixture | FIXTURE-ONLY: sso-providers.test.js "Microsoft uses signed tenant/roles…"; tests/n2n/test_resource_sso_206.py |
-| `T4a/entra/app-roles` | fixture | FIXTURE-ONLY: sso-providers.test.js "Microsoft uses signed tenant/roles…"; tests/n2n/test_resource_sso_206.py |
-| `T4b/entra/app-roles` | fixture | FIXTURE-ONLY: sso-providers.test.js "Microsoft uses signed tenant/roles…"; tests/n2n/test_resource_sso_206.py |
-| `T4c/entra/app-roles` | fixture | FIXTURE-ONLY: sso-providers.test.js "Microsoft uses signed tenant/roles…"; tests/n2n/test_resource_sso_206.py |
-| `T4d/entra/app-roles` | deferred | DEFERRED: FR-014, AWS cross-region |
-| `T5/entra/app-roles` | fixture | FIXTURE-ONLY: sso-providers.test.js "Microsoft uses signed tenant/roles…"; tests/n2n/test_resource_sso_206.py |
-| `T1/google/google-groups` | unqualified | UNQUALIFIED: Google refused the test user's sign-in in the automated browser (provider anti-automation, not circumvented); Workspace trial cancelled 2026-12-08 |
-| `T2/google/google-groups` | fixture | FIXTURE-ONLY: sso-providers.test.js "Google admits Workspace using signed hd…"; tests/n2n/test_resource_sso_206.py |
-| `T3a/google/google-groups` | unqualified | UNQUALIFIED: same as T1/google/google-groups |
-| `T3b/google/google-groups` | fixture | FIXTURE-ONLY: sso-providers.test.js "Google admits Workspace using signed hd…"; tests/n2n/test_resource_sso_206.py |
-| `T3c/google/google-groups` | fixture | FIXTURE-ONLY: sso-providers.test.js "Google admits Workspace using signed hd…"; tests/n2n/test_resource_sso_206.py |
-| `T4a/google/google-groups` | fixture | FIXTURE-ONLY: sso-providers.test.js "Google admits Workspace using signed hd…"; tests/n2n/test_resource_sso_206.py |
-| `T4b/google/google-groups` | fixture | FIXTURE-ONLY: sso-providers.test.js "Google admits Workspace using signed hd…"; tests/n2n/test_resource_sso_206.py |
-| `T4c/google/google-groups` | fixture | FIXTURE-ONLY: sso-providers.test.js "Google admits Workspace using signed hd…"; tests/n2n/test_resource_sso_206.py |
-| `T4d/google/google-groups` | deferred | DEFERRED: FR-014, AWS cross-region |
-| `T5/google/google-groups` | fixture | FIXTURE-ONLY: sso-providers.test.js "Google admits Workspace using signed hd…"; tests/n2n/test_resource_sso_206.py |
-| `T1/github/github-org` | unqualified | UNQUALIFIED: not run in sitting A; GitHub refused a throwaway outsider account in the automated browser (not circumvented). Team binding live on this topology |
-| `T2/github/github-org` | fixture | FIXTURE-ONLY: sso-providers.test.js "GitHub and GHES retain numeric ID…"; tests/n2n/test_keycloak_matrix_209.py (protocol fake) |
-| `T3a/github/github-org` | fixture | FIXTURE-ONLY: sso-providers.test.js "GitHub and GHES retain numeric ID…"; tests/n2n/test_keycloak_matrix_209.py (protocol fake) |
-| `T3b/github/github-org` | fixture | FIXTURE-ONLY: sso-providers.test.js "GitHub and GHES retain numeric ID…"; tests/n2n/test_keycloak_matrix_209.py (protocol fake) |
-| `T3c/github/github-org` | unqualified | UNQUALIFIED: same as T1/github/github-org; team binding live on this topology |
-| `T4a/github/github-org` | fixture | FIXTURE-ONLY: sso-providers.test.js "GitHub and GHES retain numeric ID…"; tests/n2n/test_keycloak_matrix_209.py (protocol fake) |
-| `T4b/github/github-org` | fixture | FIXTURE-ONLY: sso-providers.test.js "GitHub and GHES retain numeric ID…"; tests/n2n/test_keycloak_matrix_209.py (protocol fake) |
-| `T4c/github/github-org` | fixture | FIXTURE-ONLY: sso-providers.test.js "GitHub and GHES retain numeric ID…"; tests/n2n/test_keycloak_matrix_209.py (protocol fake) |
-| `T4d/github/github-org` | deferred | DEFERRED: FR-014, AWS cross-region |
-| `T5/github/github-org` | fixture | FIXTURE-ONLY: sso-providers.test.js "GitHub and GHES retain numeric ID…"; tests/n2n/test_keycloak_matrix_209.py (protocol fake) |
-| `T1/github/github-team` | live | `receipts/T1__github__github-team.json` (r20a-20261207-1e16, loopback) |
-| `T2/github/github-team` | fixture | FIXTURE-ONLY: sso-providers.test.js "GitHub and GHES retain numeric ID…"; tests/n2n/test_keycloak_matrix_209.py (protocol fake) |
-| `T3a/github/github-team` | fixture | FIXTURE-ONLY: sso-providers.test.js "GitHub and GHES retain numeric ID…"; tests/n2n/test_keycloak_matrix_209.py (protocol fake) |
-| `T3b/github/github-team` | fixture | FIXTURE-ONLY: sso-providers.test.js "GitHub and GHES retain numeric ID…"; tests/n2n/test_keycloak_matrix_209.py (protocol fake) |
-| `T3c/github/github-team` | live | `receipts/T3c__github__github-team.json` (r20a-20261207-1e16, aws-instance-direct) |
-| `T4a/github/github-team` | fixture | FIXTURE-ONLY: sso-providers.test.js "GitHub and GHES retain numeric ID…"; tests/n2n/test_keycloak_matrix_209.py (protocol fake) |
-| `T4b/github/github-team` | fixture | FIXTURE-ONLY: sso-providers.test.js "GitHub and GHES retain numeric ID…"; tests/n2n/test_keycloak_matrix_209.py (protocol fake) |
-| `T4c/github/github-team` | fixture | FIXTURE-ONLY: sso-providers.test.js "GitHub and GHES retain numeric ID…"; tests/n2n/test_keycloak_matrix_209.py (protocol fake) |
-| `T4d/github/github-team` | deferred | DEFERRED: FR-014, AWS cross-region |
-| `T5/github/github-team` | fixture | FIXTURE-ONLY: sso-providers.test.js "GitHub and GHES retain numeric ID…"; tests/n2n/test_keycloak_matrix_209.py (protocol fake) |
-| `T1/apple/prelinked` | live | `receipts/T1__apple__prelinked.json` (r20a-20261207-1e16, loopback) |
-| `T2/apple/prelinked` | fixture | FIXTURE-ONLY: sso-providers.test.js "Sign in with Apple verifies nonce and subject…" |
-| `T3a/apple/prelinked` | live | `receipts/T3a__apple__prelinked.json` (r20a-20261207-1e16, gcp-passthrough-nlb) |
-| `T3b/apple/prelinked` | fixture | FIXTURE-ONLY: sso-providers.test.js "Sign in with Apple verifies nonce and subject…" |
-| `T3c/apple/prelinked` | fixture | FIXTURE-ONLY: sso-providers.test.js "Sign in with Apple verifies nonce and subject…" |
-| `T4a/apple/prelinked` | fixture | FIXTURE-ONLY: sso-providers.test.js "Sign in with Apple verifies nonce and subject…" |
-| `T4b/apple/prelinked` | fixture | FIXTURE-ONLY: sso-providers.test.js "Sign in with Apple verifies nonce and subject…" |
-| `T4c/apple/prelinked` | fixture | FIXTURE-ONLY: sso-providers.test.js "Sign in with Apple verifies nonce and subject…" |
-| `T4d/apple/prelinked` | deferred | DEFERRED: FR-014, AWS cross-region |
-| `T5/apple/prelinked` | fixture | FIXTURE-ONLY: sso-providers.test.js "Sign in with Apple verifies nonce and subject…" |
+Unqualified cells: T1 and T3a `google/google-groups` (Google refused the automated sign-in, not circumvented; the Workspace trial was cancelled) and T3c `github/github-org` (not run; the org binding is live on T1 and the team binding is live on T3c). The Google fixture rows now state that no live Google cell exists and that they rest on the deterministic test only (`f89df61b`). The GitHub org fixture reason holds again now that T1/github-org is live.
 
 ## 7. G12 / G13
 
 | Client | Path | Impact | Implementation | Qualification |
 |---|---|---|---|---|
-| VS Code (G12) | Local HUD key (FR-004) | Affected | T009a (`extensions/netclaw-vscode/test/local-key.test.mjs`) | PENDING (T073) |
-| VS Code (G12) | SSO device flow with the approval page (FR-028) | Affected | T052 (`owner.test.mjs`, `scripts/lib/sso-device.test.mjs`) | PENDING (T073) |
-| VS Code (G12) | Current user and role (FR-033, CLI-10) | Affected | T023 (`owner.test.mjs` "CLI-10…") | PENDING (T073) |
-| VS Code (G12) | Session kept through a transient error (CLI-01) | Affected | T023 (`owner.test.mjs` "CLI-01…") | PENDING (T073) |
-| VS Code (G12) | Sign-out revocation and Remove connection (FR-009, CLI-08, CLI-09) | Affected | T023 (`owner.test.mjs` "CLI-08/CLI-09…") | PENDING (T073) |
-| Mobile (G13) | HTTPS named session: sign-in (local, then SSO), current user and role | Affected | T024; `mobile/netclaw-mobile/test/cloud_owner_test.dart` | PENDING (T065), tethered iPhone against T3b |
-| Mobile (G13) | Personal vs shared views; memory and knowledge read and erase | Affected | T024 and the R18/R19 views | PENDING (T065) |
-| Mobile (G13) | Approval confirmed with Face ID recorded as `biometric`, passcode as `passcode` (HTTPS) | Affected | T024/T024a (`approval_confirmation_test.dart`, `tests/n2n/test_confirmation_method_209.py`) | PENDING (T065); the decision audit is read on T3b after the sitting |
-| Mobile (G13) | Reconnect after airplane mode and after the phone is locked | Affected | existing reconnection paths | PENDING (T065) |
-| Mobile (G13) | Sign-out and Remove connection revoke the server session (HTTPS) | Affected | T024 (`phone_binding_209_test.dart`) | PENDING (T065) |
+| VS Code (G12) | Local HUD key (FR-004) | Affected | T009a (`extensions/netclaw-vscode/test/local-key.test.mjs`) | LIVE (T073, `73778ecd`): actual extension host, VS Code 1.141.0, against the local 3-node T2 with Keycloak; `extensions/netclaw-vscode/test/editor-r20a-t2.cjs`, ralph TG8-US7 |
+| VS Code (G12) | SSO device flow with the approval page (FR-028) | Affected | T052 (`owner.test.mjs`, `scripts/lib/sso-device.test.mjs`) | LIVE (T073, `73778ecd`): actual extension host, VS Code 1.141.0, against the local 3-node T2 with Keycloak; `extensions/netclaw-vscode/test/editor-r20a-t2.cjs`, ralph TG8-US7 |
+| VS Code (G12) | Current user and role (FR-033, CLI-10) | Affected | T023 (`owner.test.mjs` "CLI-10…") | LIVE (T073, `73778ecd`): actual extension host, VS Code 1.141.0, against the local 3-node T2 with Keycloak; `extensions/netclaw-vscode/test/editor-r20a-t2.cjs`, ralph TG8-US7 |
+| VS Code (G12) | Session kept through a transient error (CLI-01) | Affected | T023 (`owner.test.mjs` "CLI-01…") | LIVE (T073, `73778ecd`): actual extension host, VS Code 1.141.0, against the local 3-node T2 with Keycloak; `extensions/netclaw-vscode/test/editor-r20a-t2.cjs`, ralph TG8-US7 |
+| VS Code (G12) | Sign-out revocation and Remove connection (FR-009, CLI-08, CLI-09) | Affected | T023 (`owner.test.mjs` "CLI-08/CLI-09…") | LIVE (T073, `73778ecd`): actual extension host, VS Code 1.141.0, against the local 3-node T2 with Keycloak; `extensions/netclaw-vscode/test/editor-r20a-t2.cjs`, ralph TG8-US7 |
+| Mobile (G13) | HTTPS named session: sign-in (local, then SSO), current user and role | Affected | T024; `mobile/netclaw-mobile/test/cloud_owner_test.dart` | LIVE on the tethered iPhone for local sign-in with user and role (T065); Entra SSO shown in the iPhone web client, not the app |
+| Mobile (G13) | Personal vs shared views; memory and knowledge read and erase | Affected | T024 and the R18/R19 views | Views LIVE (T065); memory and knowledge read and erase UNQUALIFIED on a physical device by owner decision |
+| Mobile (G13) | Approval confirmed with Face ID recorded as `biometric`, passcode as `passcode` (HTTPS) | Affected | T024/T024a (`approval_confirmation_test.dart`, `tests/n2n/test_confirmation_method_209.py`) | UNQUALIFIED on a physical device by owner decision (T065, 2026-12-09) |
+| Mobile (G13) | Reconnect after airplane mode and after the phone is locked | Affected | existing reconnection paths | LIVE (T065: airplane mode, Wi-Fi loss and lock) |
+| Mobile (G13) | Sign-out and Remove connection revoke the server session (HTTPS) | Affected | T024 (`phone_binding_209_test.dart`) | Sign-out LIVE (server-side logout in the Border audit, T065); Remove connection UNQUALIFIED by owner decision |
 | Mobile (G13) | **Device binding (FR-003)**, edge-only | Affected | T018/T024 (`tests/n2n/test_device_binding_209.py`, `phone_binding_209_test.dart`) | **UNQUALIFIED and open on a physical device**: a protected named Border issues no new edge enrollment (`owner_issuance_unqualified`) |
 | Mobile (G13) | **Edge-path confirmation-method recording**, edge-only | Affected | T024a (edge decision field maps) | **UNQUALIFIED and open on a physical device** (same reason) |
 | Mobile (G13) | **"Remove this device" edge-membership revocation (FR-009, FR-034, CLI-04)**, edge-only | Affected | T024 (`n2n/edge/operations/unbind`) | **UNQUALIFIED and open on a physical device** (same reason) |
@@ -269,48 +176,69 @@ The fixture rows for `google/google-groups` and `github/github-org` cite the Cla
 | Skills/MCPs | Daemon API callers (n2n-mcp, protocol-mcp, comfyui skill, hermes-hud-mcp) | Send the daemon API key | Qualified (deterministic) | `tests/n2n/test_daemon_api_callers_209.py` (real callers against the real gate, plus a static sweep) |
 | Skills/MCPs | All others | No change | Retained | R20A changed no other skill or MCP |
 | Zoom | Zoom RTMS MCP and channel | No change | Retained | No R20A diff touches a Zoom path |
-| Mobile | HTTPS named session | Confirmation method, pending revocation, Remove this device | Qualified (Flutter tests); physical PENDING (T065) | §7 |
+| Mobile | HTTPS named session | Confirmation method, pending revocation, Remove this device | Qualified (Flutter tests); physical: sign-in, views, reconnect and sign-out LIVE, the rest UNQUALIFIED by owner decision (T065) | §7 |
 | Mobile | Edge WebSocket | Device binding and unbind | Qualified (deterministic); physical UNQUALIFIED | §7 |
 | Mobile | Android | — | Unqualified | SC-010 declaration |
-| VS Code | Local HUD and protected Border | Local key, session lifecycle, device-code start time | Qualified (extension tests); actual extension host PENDING (T073) | §7 |
+| VS Code | Local HUD and protected Border | Local key, session lifecycle, device-code start time | Qualified (extension tests) + LIVE in an actual extension host (T073) | §7 |
 | CLI SSO client | HTTPS | Pending revocation, device-code start time | Qualified (deterministic) | `scripts/lib/sso-client.test.mjs`, `scripts/lib/sso-device.test.mjs` (not yet in CI; R20B) |
 
-## 9. Gaps and open items (no evidence; close or waive before release)
+## 9. Gaps and open items
 
-1. **FR-010, admin documentation.** No document states the refresh- and TTL-based revocation bounds (SSO 5 min + 30 s; explicit refusal immediate; fallback password and bound phone 8 h; local disable immediate), or that SCIM is out of scope for 2.0. T071 lists "lifecycle bounds", but its commit added none.
-2. **FR-023, A-07 and SC-007, ServiceNow.** The Border's change-permit read (`named-servicenow.json`) still holds a Border token. D-10 scoped the move to NetBox and ISE, so FR-023 ("the Border MUST hold no integration secret") is not met for ServiceNow.
-3. **FR-012.** Google groups and GitHub org R17 mapping are not live-qualified. Google refused the automated sign-in (not circumvented) and the Workspace trial was cancelled; GitHub org was not run.
-4. **FR-013 and SC-004, AWS.** The AWS account cannot create load balancers, so no AWS cell signs in through one, and GitHub's only cloud cell (T3c) has no load balancer.
-5. **SC-004, Google.** There is no live Google cell on any topology.
-6. **Matrix fixture reason.** The 16 fixture rows for `google/google-groups` and `github/github-org` cite "live-proven elsewhere", which no longer holds. Either the reason names only the deterministic tests, or the cells read UNQUALIFIED.
-7. **Load-balancer health-check edge case.** It is proven live only; there is no deterministic regression test.
-8. **Carried to R20B by design (not gaps in R20A scope):**
+**Closed during finalisation (2026-12-09)**
+1. FR-010, admin documentation: `docs/IDENTITY-LIFECYCLE.md` (`f89df61b`).
+2. FR-023, A-07 and SC-007, ServiceNow: the member reads and signs the change record; the Border holds no ServiceNow secret (T050a, `4fe2daac`).
+3. FR-012, GitHub org: live on T1 (`receipts/T1__github__github-org.json`, `a9537693`).
+4. Matrix fixture reason: the Google fixture rows now say there is no live Google cell (`f89df61b`); the GitHub org reason holds again.
+5. Load-balancer health-check edge case: deterministic regression added (`5041bace`).
+6. Teardown tooling: a run-scoped teardown finds a run's components started from an agent worktree, and never touches the campaign-wide Keycloak or another run (`ee6f3071`, `a9537693`).
+
+**Open, owner decision recorded**
+7. **SC-010 / G13, physical iPhone journeys** (T065, owner decision 2026-12-09): Face ID vs passcode approval recording, memory and knowledge read and erase, and Remove connection are UNQUALIFIED on a physical device. They are covered by the Flutter and Border tests (T024/T024a). Native-app Entra SSO is not separately evidenced (shown in the iPhone web client).
+
+**Open, waiver proposed to the owner (T077)**
+8. **FR-012 and SC-004, Google groups:** no live Google cell on any topology. Google refused the automated sign-in (not circumvented) and the Workspace trial was cancelled. Deterministic tests only.
+9. **FR-013 and SC-004, AWS load balancer:** the AWS account cannot create load balancers, so AWS cells run `aws-instance-direct` and claim no LB. T3c `github/github-org` stays UNQUALIFIED (the org binding is live on T1).
+
+**Open by design (not R20A defects)**
+10. Edge-only Mobile paths (device binding FR-003, edge confirmation recording, "Remove this device"): UNQUALIFIED on a physical device because a protected named Border issues no edge enrollment (§7). Android UNQUALIFIED by declaration.
+11. **Carried to R20B:**
    - removing `NETCLAW_HUD_LEGACY_LOCAL` (FR-004);
    - `sso-client.test.mjs` and `sso-device.test.mjs` in CI;
    - CLI-04's device-key deletion;
    - team-knowledge scope storage dedup (T038 "Not done");
-   - the `site.py` listen/advertise split (ralph TG7-US3g, iteration 4).
-9. **Pending at draft time:**
-   - T065, T066, T072 and T073;
-   - T076: the Entra purge, the final verified zero, and the final SC-009 figures.
+   - the `site.py` listen/advertise split (ralph TG7-US3g, iteration 4);
+   - the R20A lab bundle's missing workspace runtime and team-knowledge provisioning, found in T065 (tasks.md T065; `hud.mjs` team-knowledge pass-through landed in `58afe3dd`).
+
+**Pending T076**
+12. The Entra purge, the final verified zero across every surface (cloud, DNS, Entra, local), and the final SC-009 figures.
 
 ## 10. Artifact Coherence Checklist (Constitution XI)
 
-Not yet run (T075). Items from `.specify/memory/constitution.md`:
+Run 2026-12-09 (T075). R20A adds no new MCP server, skill or installer component; it hardens existing ones. Items from `.specify/memory/constitution.md`:
 
 ```
-[ ] README.md updated (description, architecture, counts)
-[ ] scripts/lib/catalog.sh updated (new component entry)
-[ ] scripts/lib/install-steps.sh updated (new component_install_<id>())
-[ ] scripts/verify-catalog-coverage.py passes (zero unexplained gaps)
-[ ] ui/netclaw-visual/ updated (new HUD node or panel)
-[ ] SOUL.md updated (skill definition, capability summary)
-[ ] workspace/skills/<name>/SKILL.md created (full documentation)
-[ ] .env.example updated (new variables with descriptions)
-[ ] TOOLS.md updated (infrastructure reference)
-[ ] config/openclaw.json updated (MCP server registration)
-[ ] mcp-servers/<name>/README.md created (if new MCP server)
-[ ] GAIT session log recorded
-[ ] Existing skills verified unbroken
-[ ] WordPress blog post drafted (for significant milestones)
+[x] README.md updated: 90-day retention text (T071); doc links for identity lifecycle, local access keys, integration credentials and retention (T075)
+[-] scripts/lib/catalog.sh: not applicable (no new component)
+[-] scripts/lib/install-steps.sh: not applicable (no new component; the installer skill documents the local access keys, T071)
+[x] scripts/verify-catalog-coverage.py passes (exit 0)
+[x] ui/netclaw-visual/ updated (local HUD key, retention, throttles, device-code page, team-knowledge scale, LB-probe regression)
+[-] SOUL.md: not applicable (no skill or capability change)
+[-] workspace/skills/<name>/SKILL.md: not applicable (no new skill); comfyui federated_generation sends the daemon API key (T053)
+[x] .env.example updated (retention, T071)
+[x] TOOLS.md updated (T071)
+[-] config/openclaw.json: not applicable (no new MCP registration)
+[-] mcp-servers/<name>/README.md: not applicable (no new MCP server)
+[ ] GAIT session log recorded: the per-task commits are the trail; the session-end GAIT summary commit lands with T077
+[x] Existing skills verified unbroken: reconcile-mcp portability, packages, docs and skill-limits pass; startup and dependencies fail only on the local environment rows, as on main
+[x] WordPress blog post drafted: milestone-draft.md (T077, not published)
 ```
+
+**Cross-artifact consistency (spec, plan, tasks, data-model, contracts, quickstart, research, matrix, verification, docs)**
+- tasks.md: every task except T076 and T077 is checked, each with an *As built* note. T050a (ServiceNow) was added as a closing task for the A-07 open risk.
+- `contracts/matrix-cell.md`, `matrix.md` and `receipts/`: `matrix.py --check` exits 0 (live 31, fixture 47, deferred 9, unqualified 3); the Google fixture reasons were corrected (`f89df61b`).
+- quickstart.md: the iPhone install step now reflects T065 (release build with `devicectl`; workspace runtime, team knowledge and a reviewer account are prerequisites).
+- docs: `IDENTITY-LIFECYCLE.md` (FR-010) is linked from `HUD-ACCESS.md` and the README; `INTEGRATION-CREDENTIALS.md` (T047–T050a) and `LOCAL-ACCESS-KEYS.md` (T071) are now linked from the README and from each other.
+- spec.md: FR-010 says SCIM is out of scope and the bounds are documented, which `IDENTITY-LIFECYCLE.md` now does. FR-023 is met for every integration. No requirement text changed; the open items are listed in §9 with their decisions.
+- `scripts/verify-spec-artifacts.py` exits 0.
+
+Result: coherent. One item stays open (the GAIT session summary, at T077).

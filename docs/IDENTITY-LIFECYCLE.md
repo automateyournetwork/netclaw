@@ -34,3 +34,4 @@ For providers without a back-channel logout (Entra, Google, GitHub, Apple), plan
 - [HUD access](HUD-ACCESS.md)
 - [Local access keys](LOCAL-ACCESS-KEYS.md)
 - [Retention](RETENTION.md)
+- [Integration credentials](INTEGRATION-CREDENTIALS.md)

@@ -515,7 +515,8 @@ security modes and Canvas storage; it does not pull Git or restart services.
 
 [HUD guide](docs/HUD-FUNCTION-FIRST.md) · [Logging guide](docs/LOGGING-GUIDE.md) · [Security modes](docs/SECURITY-MODES.md) ·
 [CLI/interface reference](docs/reference/CLI-REFERENCE.md) · [HUD OpenAPI](docs/reference/hud-openapi.json) ·
-[Setup and legacy utilities](ui/netclaw-visual/README.md)
+[Setup and legacy utilities](ui/netclaw-visual/README.md) ·
+[Identity lifecycle](docs/IDENTITY-LIFECYCLE.md) · [Local access keys](docs/LOCAL-ACCESS-KEYS.md) · [Integration credentials](docs/INTEGRATION-CREDENTIALS.md) · [Retention](docs/RETENTION.md)
 
 ---
 

@@ -92,7 +92,7 @@ The edge-only affected paths are qualified by deterministic and Flutter tests an
 
 The phone must reach T3b from a network allowed by the load balancer and NSG: the owner's current /32, re-checked at the start of the sitting.
 
-The debug build is installed with `flutter run -d <device>` only after the owner approves it in the sitting. No other device writes happen.
+The app is installed only after the owner approves it in the sitting. On iOS 27 a debug build stalls on the splash screen without an attached debugger (and Flutter may choose the wireless path even when the phone is cabled), so build a release build (`flutter build ios --release` or `flutter run --release`) and install it with `xcrun devicectl device install app --device <udid> build/ios/iphoneos/Runner.app`, then `xcrun devicectl device process launch`. The Border must have a workspace runtime binding and, for the team-knowledge approvals, a team-knowledge configuration and a separate reviewer account (T065 findings). No other device writes happen.
 
 ## Teardown evidence
 
