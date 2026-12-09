@@ -33,9 +33,9 @@
 **Goal**: every #310 consideration maps to passing tests that block merge.
 **Independent test**: a seeded leak in each category turns the gate red. Removing it turns the gate green.
 
-- [ ] T006 [US1] Populate `tests/isolation/considerations.json` with the test refs from research.md R1 (Python, HUD, extension), each with its `select` filter. Link the R20A `live_receipts` from `specs/209-r20a-audit-enterprise-gaps/receipts/`
+- [ ] T006 [US1] Populate `tests/isolation/considerations.json` with the test refs from research.md R1 (Python, HUD, extension), each with its `select` filter. Link the R20A `live_receipts` from `specs/209-r20a-audit-enterprise-gaps/receipts/`. Tag each ref with `topology` (standalone or ha) and, for `sso-session-lifecycle`, with `provider`. The runner fails the manifest unless that consideration has fake-provider tests for entra, google, github, apple and oidc, and unless every consideration marked `ha_applicable` has an HA ref (FR-002)
 - [ ] T007 [US1] Add `scripts/lib/sso-client.test.mjs` and `scripts/lib/sso-device.test.mjs` to the manifest under `sso-session-lifecycle` and `credentials-tokens` (FR-006). Fix any test that fails outside the developer machine
-- [ ] T008 [US1] Fill coverage gaps the manifest exposes. Every consideration needs at least one cross-user assertion: user B cannot read, act on or observe user A's item. New tests go in `tests/n2n/test_isolation_gaps_210.py` and `ui/netclaw-visual/src/hud-server/isolation-gaps.test.js`
+- [ ] T008 [US1] Fill coverage gaps the manifest exposes. Every consideration needs at least one cross-user assertion: user B cannot read, act on or observe user A's item. Include "role revoked while a Canvas or terminal is open: the next action is refused". New tests go in `tests/n2n/test_isolation_gaps_210.py` and `ui/netclaw-visual/src/hud-server/isolation-gaps.test.js`
 - [ ] T009 [US1] Create `.github/workflows/isolation-ci.yml`:
   - triggers on every `pull_request` and on `push` to main, with no path filter
   - Keycloak 26 service in dev mode with the R20A realm import, and `NETCLAW_KEYCLOAK_URL` set
@@ -157,7 +157,7 @@
 - [ ] T047 [P] [US7] `specs/210-r20b-closure-2-0/release/blog-draft.md`: the 2.0 post (Constitution XVII), DRAFT
 - [ ] T048 [US7] `scripts/prepare-release.py`, `scripts/test-prepare-release.py` and `.github/workflows/release-metadata.yml` accept `2.x.y` (tag pattern `v[12].*.*`), with tests
 - [ ] T049 [US7] Coordinated bumps to 2.0.0 in `VERSION`, `ui/netclaw-visual/package.json` (+lock), `extensions/netclaw-vscode/package.json` (+lock, README) and `mobile/netclaw-mobile/pubspec.yaml` (`2.0.0+8`). Add changelog entries (root `CHANGELOG.md`, `extensions/netclaw-vscode/CHANGELOG.md`, new HUD and Mobile changelogs) and `docs/releases/2.0.0.md`
-- [ ] T050 [US7] Build the artifacts locally (`.vsix`, HUD dist, iOS simulator app, Android debug APK) and run `specs/210-r20b-closure-2-0/release/reverify-checklist.md` against them
+- [ ] T050 [US7] Build the artifacts locally (`.vsix`, HUD dist, iOS simulator app, Android debug APK) and run `specs/210-r20b-closure-2-0/release/reverify-checklist.md` against them, including "a 1.x client against a 2.0 Border works within the compatibility statement or shows a clear upgrade message"
 - [ ] T051 [US7] Write `specs/210-r20b-closure-2-0/verification.md`, mapping every FR and SC and the brief's acceptance rows to evidence or an explicit UNQUALIFIED or FIXTURE-ONLY. Run the Artifact Coherence Checklist (Constitution XI) and `scripts/reconcile-mcp.py`
 - [ ] T052 [US7] Append the GAIT session summary to `specs/210-r20b-closure-2-0/gait-session-log.md`, push the branch and open a PR (not merged). **STOP: report to the owner. Do not tag, publish, upload or announce. R21 follows.**
 

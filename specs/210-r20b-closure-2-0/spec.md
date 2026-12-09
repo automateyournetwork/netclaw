@@ -101,7 +101,7 @@ An administrator uses HUD admin screens to manage users, linked accounts, roles 
 
 1. **Given** an administrator, **When** they grant and then revoke a role, **Then** both actions take effect and appear in the audit view with who, what and when.
 2. **Given** a non-administrator, **When** they try to open an admin screen or call its operation, **Then** it is refused, and the refusal is audited.
-3. **Given** a lost administrator credential, **When** break-glass recovery is used under its documented controls, **Then** an administrator is restored and the recovery is audited.
+3. **Given** a lost administrator credential, **When** break-glass recovery is run on the host under its documented controls, **Then** an administrator is restored, the recovery is audited, and the HUD recovery screen shows it.
 
 ---
 
@@ -115,7 +115,7 @@ An operator runs NetClaw with OpenClaw or Hermes as the Border or member runtime
 
 **Acceptance Scenarios**:
 
-1. **Given** OpenClaw and Hermes deployments, **When** the isolation and role checks run, **Then** both pass the same cases.
+1. **Given** OpenClaw and Hermes Borders, **When** the isolation and role checks run, **Then** both pass the same cases. Hermes members pass them or have a documented limit (FR-017).
 2. **Given** the raw harness, **When** a user runs a NetClaw skill and an MCP server directly, **Then** they work, and the documentation states that this mode makes no multi-user claim.
 
 ---
@@ -186,14 +186,14 @@ Work stops at the release gate.
 
 **Client experience (US3, US4)**
 - **FR-011**: The HUD MUST show the signed-in user and role, label personal and shared items, and show only permitted actions, consistently across Chat, Canvas and terminals.
-- **FR-012**: The HUD MUST provide administrator screens for users, linked accounts, roles and grants, audit, retention and break-glass recovery. Every operation MUST be refused and audited for non-administrators.
+- **FR-012**: The HUD MUST provide administrator screens for users, linked accounts, roles and grants, audit and retention, plus a break-glass recovery screen showing recovery status and instructions. Recovery actions (opening recovery, restoring an administrator) stay on the host command line by design, because the browser may be the compromised factor. Every operation MUST be refused and audited for non-administrators.
 - **FR-013**: The VS Code extension MUST provide local and SSO device-flow sign-in, current user, personal and shared views, role-aware actions, approvals, memory and knowledge, verified in an actual extension host (G12).
 - **FR-014**: Mobile MUST have an explicit impact decision for each affected flow (G13): qualified on a device, qualified on a simulator, or declared, with the platform limits stated.
 - **FR-015**: The legacy local-HUD switch kept in R20A for transition MUST be removed, with a migration note (R20A carry-over).
 - **FR-016**: Mobile "Remove this device" MUST also delete the device identity key from the platform keystore (iOS Keychain/Secure Enclave, Android Keystore), completing R20A client-audit finding CLI-04.
 
 **Runtimes (US5)**
-- **FR-017**: OpenClaw and Hermes, as Border and as member, MUST pass the same isolation and role-enforcement cases.
+- **FR-017**: OpenClaw and Hermes as a multi-user Border MUST pass the same isolation and role-enforcement cases. Hermes as a multi-user member MUST either pass the same cases or end with a documented 2.0 limit backed by evidence (the bounded attempt and the reason), stated in the Admin guide.
 - **FR-018**: The raw harness (NetClaw skills and MCP servers used directly from a coding-agent CLI with no gateway) MUST keep working, and MUST be documented as single-user mode with no multi-user claim (G8).
 
 **Documentation and traceability (US6)**
