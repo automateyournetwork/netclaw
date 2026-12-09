@@ -5,7 +5,6 @@ import os
 from .. import protected_contract as c, named_change as gates, named_change_wire as wire, named_reviews, resource_policy
 from ..certs import time_valid
 from ..local_accounts import digest as session_hash
-from ..named_change_adapter import read_current_cr
 from ..protected_owner import private_file
 from .identity import GroupIdentity
 from .identity_delivery import drain_gait
@@ -278,7 +277,7 @@ async def status(ops, cookie, rid):
 
 async def origin_permit(ops, channel, request):
     c.require(available(ops,'border'),'method_refused',404)
-    c.exact(request,'operation_id assertion_sha256 stage challenge observation')
+    c.exact(request,'operation_id assertion_sha256 stage challenge observation control')
     rid, stage = request['operation_id'],request['stage']
     c.uuid_field(rid)
     c.uuid_field(request['challenge'])
@@ -301,7 +300,8 @@ async def origin_permit(ops, channel, request):
         decision = issuer.resource_decision_hash(record['actor_session'],'execute',packet['plan']['resources'])
         c.require(decision['allowed'] and decision['subject']==packet['subject'],'change_refused',403)
         _drain(issuer)
-        checks = {'read_change':lambda ref:read_current_cr(issuer.state_dir,ref),'observe_artifacts':lambda _:observed,
+        control = wire.verified_control(issuer.state_dir,request,packet,record['member_certificate'],issuer.now())
+        checks = {'read_change':lambda ref:control,'observe_artifacts':lambda _:observed,
                   'clock_ms':issuer.now}
         if stage=='claim':
             until = gates.claim_change(issuer,rid,packet['digest'],member['member_id'],**checks)['expires_ms']

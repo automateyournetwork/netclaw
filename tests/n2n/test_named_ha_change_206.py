@@ -62,6 +62,9 @@ async def exercise(root, manifest, authorities, keys, transport, *, real=False, 
                 install_endpoints(state,origin,device['ca_file'],device['device_token'],device['itsm_token'],nb,member_id)
                 private(state/'resource-netbox.json',(root/'resource-netbox.json').read_bytes())
                 private(state/'named-group-change.json',{'schema':1,'group':group.domain(manifest)})
+                if state != mstate:   # Spec 209 FR-023: a Border node holds no ServiceNow token.
+                    (state/'named-servicenow.json').unlink()
+                    private(state/'named-servicenow.json',{'origin':origin})
             servers,ops=[],[]
             blocked_audit=[False]
             authorities[0].bootstrap(create=True)

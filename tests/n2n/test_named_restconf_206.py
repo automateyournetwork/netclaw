@@ -128,6 +128,21 @@ def install_endpoints(directory, origin, ca_file, device_token, itsm_token, inve
     private(directory/'named-servicenow.json',dict(ep, token_file=str(directory/'itsm-token')))
 
 
+def border_servicenow_only(border_dir, member_dir):
+    """Spec 209 FR-023: the member keeps the ServiceNow token; the Border keeps only the origin."""
+    member_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    for path in border_dir.glob('*.json'):
+        private(member_dir/path.name, path.read_bytes())
+    cfg = json.loads((border_dir/'named-servicenow.json').read_text())
+    private(member_dir/'itsm-token', (border_dir/'itsm-token').read_bytes())
+    (border_dir/'itsm-token').unlink()
+    (member_dir/'named-servicenow.json').unlink()
+    private(member_dir/'named-servicenow.json', dict(cfg, token_file=str(member_dir/'itsm-token')))
+    (border_dir/'named-servicenow.json').unlink()
+    private(border_dir/'named-servicenow.json', {'origin': cfg['origin']})
+    return member_dir
+
+
 @pytest.fixture
 def devices(tmp_path):
     owner = OwnerAuthority(tmp_path/'border', str(uuid.uuid4()))

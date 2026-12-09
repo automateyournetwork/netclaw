@@ -13,11 +13,16 @@ from .protected_owner import private_file
 CHANGE = 'netclaw.named.change.v1'
 PERMIT = 'netclaw.named.change-permit.v1'
 RESULT = 'netclaw.named.change-result.v1'
-SCHEMAS = (CHANGE, PERMIT, RESULT)
+# Spec 209 FR-023: the member's signed change-record read; the Border holds no ServiceNow token.
+CONTROL = 'netclaw.named.change-control.v1'
+SCHEMAS = (CHANGE, PERMIT, RESULT, CONTROL)
 TERMINAL = ('verified_success','verified_failure','unknown','refused')
 TOOL = 'restconf-interface-description'
 WINDOW = 60_000
 SEND_WINDOW = 5_000
+# Largest member/Border clock difference accepted for a change-control read time.
+CONTROL_SKEW = 30_000
+CONTROL_FIELDS = 'mode number change_type ci_ids approval state from_ms until_ms'
 
 
 def validate(schema, value):
@@ -38,6 +43,22 @@ def validate(schema, value):
                   value['intent_sha256'] == intent_sha256(plan['description_change']) and
                   value['revision'] > 0 and 0 < value['expires_ms'] - value['issued_ms'] <= WINDOW and
                   value['expires_ms'] <= plan['expires_ms'])
+    elif schema == CONTROL:
+        c.exact(value, 'operation_id digest assertion_sha256 stage challenge origin ca_roots_sha256 control observed_ms')
+        c.digest_field(value['assertion_sha256'])
+        c.digest_field(value['ca_roots_sha256'])
+        c.uuid_field(value['challenge'])
+        c.require(value['stage'] in ('claim','send'))
+        c.require(isinstance(value['origin'], str) and 0 < len(value['origin']) <= 256)
+        c.timestamp(value['observed_ms'])
+        control = value['control']
+        c.exact(control, CONTROL_FIELDS)
+        c.require(control['mode'] == 'production' and isinstance(control['ci_ids'], list) and len(control['ci_ids']) == 1
+                  and all(isinstance(control[k], str) and len(control[k]) <= 64
+                          for k in ('number','change_type','approval','state'))
+                  and isinstance(control['ci_ids'][0], str) and len(control['ci_ids'][0]) <= 64)
+        c.timestamp(control['from_ms'])
+        c.timestamp(control['until_ms'])
     elif schema == PERMIT:
         c.exact(value, 'operation_id digest assertion_sha256 stage challenge expires_ms')
         c.digest_field(value['assertion_sha256'])
@@ -262,10 +283,32 @@ async def status(ops, cookie, rid):
     return {'review_id':rid,'state':'unknown'}
 
 
+def border_servicenow(state_dir):
+    """The Border's credential-free ServiceNow binding: only the origin the member must read from."""
+    from . import resource_catalog
+    cfg = c.decode(private_file(state_dir/'named-servicenow.json', 8192))
+    c.require(isinstance(cfg, dict) and not set(cfg) & resource_catalog.SECRET_FIELDS,
+              'integration_secret_on_border', 503)
+    c.exact(cfg, 'origin')
+    resource_catalog._origin(cfg['origin'])
+    return cfg['origin']
+
+
+def verified_control(state_dir, request, packet, certificate, now):
+    """Verify the member-signed change control against the permit request and this Border's origin."""
+    c.require(c.key_id(certificate) == packet['member']['key_id'], 'change_control_mismatch', 403)
+    proof = c.verify(request['control'], certificate, CONTROL)
+    c.require(proof['operation_id'] == packet['operation_id'] and proof['digest'] == packet['digest'] and
+              proof['assertion_sha256'] == request['assertion_sha256'] and proof['stage'] == request['stage'] and
+              proof['challenge'] == request['challenge'], 'change_control_mismatch', 403)
+    c.require(proof['origin'] == border_servicenow(state_dir), 'change_control_origin', 403)
+    c.require(abs(now - proof['observed_ms']) <= CONTROL_SKEW, 'change_control_stale', 403)
+    return proof['control']
+
+
 def origin_permit(ops, channel, request):
-    from .named_change_adapter import read_current_cr
     c.require(available(ops,'border'),'method_refused',404)
-    c.exact(request,'operation_id assertion_sha256 stage challenge observation')
+    c.exact(request,'operation_id assertion_sha256 stage challenge observation control')
     rid, stage = request['operation_id'],request['stage']
     c.uuid_field(rid)
     c.uuid_field(request['challenge'])
@@ -282,7 +325,8 @@ def origin_permit(ops, channel, request):
     c.exact(observed,'baseline_sha256 rollback_sha256')
     c.require(all(observed[key] == packet['plan'][key] for key in observed),'change_baseline_changed',409)
     local, member = ops.owner.local,packet['member']['member_id']
-    checks = {'read_change':lambda ref:read_current_cr(ops.named_state_dir,ref),
+    control = verified_control(ops.named_state_dir, request, packet, ops._trust(packet['member']), ops.now())
+    checks = {'read_change':lambda ref:control,
               'observe_artifacts':lambda plan:observed,'clock_ms':ops.now,'executing_session':row['actor_session']}
     drain_named(ops.owner)
     if stage == 'claim':
@@ -351,7 +395,7 @@ def ensure_result_audited(ops, rid, result, record):
 
 
 async def member_apply(ops, channel, request, *, clustered=False):
-    from .named_change_adapter import MemberChange, read_current_cr
+    from .named_change_adapter import MemberChange, read_current_cr_bound
     if clustered:
         from .ha import named_change as group
     else:
@@ -389,7 +433,7 @@ async def member_apply(ops, channel, request, *, clustered=False):
             actual = await asyncio.to_thread(lambda:adapter.resources)
             policy(ops,packet,actual)
             ref = plan['change_ref']
-            control = await asyncio.to_thread(read_current_cr,ops.named_state_dir,ref)
+            control, servicenow = await asyncio.to_thread(read_current_cr_bound,ops.named_state_dir,ref)
             now = ops.now()
             c.require(control.get('mode') == 'production' and control.get('state') in ('-1','implement') and
                       control.get('approval') == 'approved' and control.get('number') == ref['number'] and
@@ -405,8 +449,12 @@ async def member_apply(ops, channel, request, *, clustered=False):
                 # A lost send permit reply may follow the origin's irreversible marker.
                 possibly_sent = True
             method = 'execution/named-group-change-permit' if group else 'execution/named-change-permit'
-            proof = await channel.call(method,
-                                       dict(lookup,stage=stage,challenge=challenge,observation=observation))
+            # The Border holds no ServiceNow token: it admits on this member-signed read (FR-023).
+            signed_control = ops.signer(CONTROL, {'operation_id':rid,'digest':packet['digest'],'assertion_sha256':dg,
+                                                  'stage':stage,'challenge':challenge,**servicenow,
+                                                  'control':control,'observed_ms':ops.now()})
+            proof = await channel.call(method, dict(lookup,stage=stage,challenge=challenge,observation=observation,
+                                                    control=signed_control))
             verdict = c.verify(proof,ops._trust(border),group.PERMIT if group else PERMIT)
             if group:
                 c.require(verdict['group'] == packet['group'], 'change_group_mismatch',403)

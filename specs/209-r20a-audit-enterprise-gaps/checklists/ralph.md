@@ -299,6 +299,16 @@ Pre-existing failures outside these suites (identical on the base commit, not ca
 - **Verified:** new files 6 passed; full federation suite 3606 passed, 14 skipped (before: 3587).
 - **Result:** pass. Group closed in 1 iteration. Open risk: the ServiceNow change-permit read still uses a Border token.
 
+## TG5-US5c: ServiceNow change-record read at the member (T050a)
+
+### Iteration 1 (2026-12-09)
+
+- **Scope:** close the open risk above (FR-023, A-07, SC-007) the way T047–T050 moved NetBox and ISE.
+- **Design:** the member already reads the change record in the permit gate, so it signs that read into the existing permit request (`netclaw.named.change-control.v1`). No new protocol method or negotiation change. The Border verifies and binds it, then runs its unchanged window admission on it.
+- **Found:** the 206 change fixtures shared one state directory between Border and member, which hid that the Border read ServiceNow with the member's token file. They now split it (`border_servicenow_only`); the Border directory holds only `{origin}`.
+- **Verified:** see the commit for counts.
+- **Result:** pass in 1 iteration.
+
 ## TG5-US1d: R17 policy fixes (T055)
 
 ### Iteration 1 (2026-12-06)

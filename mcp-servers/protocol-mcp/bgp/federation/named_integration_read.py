@@ -29,7 +29,7 @@ TTL = 60000
 WAIT_S = 20
 MAX_DEVICES = 128
 # Border configuration files that name an integration. None may carry a credential reference.
-BORDER_FILES = ('resource-netbox.json', 'team-knowledge-profiles.json')
+BORDER_FILES = ('resource-netbox.json', 'team-knowledge-profiles.json', 'named-servicenow.json')
 
 
 def _secret_paths(value, path=''):

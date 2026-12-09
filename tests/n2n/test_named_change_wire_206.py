@@ -6,7 +6,7 @@ import uuid
 import pytest
 from bgp.federation import protected_contract as c, named_change_wire as wire
 from bgp.federation.protected_owner import write_private
-from test_named_restconf_206 import devices, DEVICE
+from test_named_restconf_206 import devices, DEVICE, border_servicenow_only
 from test_named_reviews_206 import decide
 from test_ha_group_identity_202 import OWNER, ENGINEER
 from protected_support_171 import OperationPair
@@ -25,7 +25,8 @@ def test_frozen_change_final_guard_and_original_after_unconfirmed_audit(devices,
     b,m=pair.border,pair.member
     b.owner=owner
     b.named_state_dir=owner.directory
-    m.named_state_dir=owner.directory  # One destination fixture with separate authorities in this test.
+    # One destination fixture with separate authorities; the ServiceNow token is the member's only (FR-023).
+    m.named_state_dir=border_servicenow_only(owner.directory,tmp_path/'member-state')
     monkeypatch.setenv('NETCLAW_R17_NAMED_EXECUTION','1')
     for s,cert in ((b,pair.border_signer),(m,pair.member_signer)):
         s.named_launch_opt_in=True
