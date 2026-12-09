@@ -35,6 +35,17 @@ from pathlib import Path
 REPO = Path(os.environ.get('NETCLAW_R20A_REPO', Path(__file__).resolve().parents[3]))
 COMPONENTS = ('etcd', 'store', 'border', 'hud', 'edge')
 MARKERS = {'etcd': '--data-dir', 'store': 'rqlited', 'border': 'bgp-daemon-v2.py', 'hud': 'hud.mjs', 'edge': 'edge.mjs'}
+WORKSPACE_MARKER = 'workspace-runtime/worker.py'   # components workspace0, workspace1, ... (spec 210 T045)
+
+
+def component(value):
+    if value in COMPONENTS or (value.startswith('workspace') and value[9:].isdigit()):
+        return value
+    raise argparse.ArgumentTypeError(f'unknown component {value}')
+
+
+def marker(name):
+    return WORKSPACE_MARKER if name.startswith('workspace') else MARKERS[name]
 
 
 class Node:
@@ -71,18 +82,34 @@ class Node:
                    N2N_INVENTORY_REFRESH_S='0', PYTHONDONTWRITEBYTECODE='1')
         return env
 
+    def listen(self):
+        """Spec 210 T044: the address this node binds. Peers advertise `address` (on NAT'd clouds the
+        public address, which is not on the NIC); the node listens on `listen` (its private address or
+        0.0.0.0). Without `listen` both are `address`, as before."""
+        me = self.site['peers'][self.site['index']]
+        return me.get('listen', me['address'])
+
+    def local_address(self):
+        """How processes on this node reach its own services without hairpinning through NAT."""
+        me = self.site['peers'][self.site['index']]
+        listen = self.listen()
+        if listen == me['address']:
+            return listen
+        return '127.0.0.1' if listen in ('0.0.0.0', '::') else listen
+
     def etcd_args(self):
         i, s = self.site['index'], self.secrets
         me = self.site['peers'][i]
         url = lambda addr, port: f'https://{addr}:{port}'
-        clients = sorted({url(me['address'], self.ports['etcdClient']), url('127.0.0.1', self.ports['etcdClient'])})
+        listen = self.listen()
+        clients = sorted({url(listen, self.ports['etcdClient']), url('127.0.0.1', self.ports['etcdClient'])})
         return [self.bin('etcd'), '--name', f'v{i}', '--data-dir', str(self.dir / 'data/identity'),
                 '--initial-cluster', ','.join(f'v{j}=' + url(p['address'], p['ports']['etcdPeer'])
                                               for j, p in enumerate(self.site['peers'])),
                 '--initial-cluster-token', self.site['cluster']['cluster_id'], '--initial-cluster-state', 'new',
                 '--listen-client-urls', ','.join(clients),
                 '--advertise-client-urls', url(me['address'], self.ports['etcdClient']),
-                '--listen-peer-urls', url(me['address'], self.ports['etcdPeer']),
+                '--listen-peer-urls', url(listen, self.ports['etcdPeer']),
                 '--initial-advertise-peer-urls', url(me['address'], self.ports['etcdPeer']),
                 '--cert-file', str(s / 'etcd-server.crt'), '--key-file', str(s / 'etcd-server.key'),
                 '--trusted-ca-file', str(s / 'etcd-ca.crt'), '--client-cert-auth',
@@ -94,9 +121,12 @@ class Node:
     def store_args(self):
         i, s = self.site['index'], self.secrets
         me = self.site['peers'][i]
+        listen = self.listen()
         args = [self.bin('rqlited'), '-node-id', f'data{i}',
-                '-http-addr', f'{me["address"]}:{self.ports["rqApi"]}',
-                '-raft-addr', f'{me["address"]}:{self.ports["rqRaft"]}',
+                '-http-addr', f'{listen}:{self.ports["rqApi"]}',
+                '-raft-addr', f'{listen}:{self.ports["rqRaft"]}',
+                *(['-http-adv-addr', f'{me["address"]}:{self.ports["rqApi"]}',
+                   '-raft-adv-addr', f'{me["address"]}:{self.ports["rqRaft"]}'] if listen != me['address'] else []),
                 '-http-ca-cert', str(s / 'store-api-ca.crt'), '-http-cert', str(s / 'store-api.crt'),
                 '-http-key', str(s / 'store-api.key'), '-http-verify-client',
                 '-node-ca-cert', str(s / 'store-peer-ca.crt'), '-node-cert', str(s / 'store-peer.crt'),
@@ -125,6 +155,12 @@ class Node:
             if not (self.dir / 'edge.json').exists():
                 raise SystemExit('run edge-config first')
             return [self.node_bin(), str(here / 'edge.mjs'), '--config', str(self.dir / 'edge.json')], None
+        if name.startswith('workspace') and name[9:].isdigit():
+            config = self.dir / 'workspace' / f'w{int(name[9:])}' / 'worker.json'
+            if not config.is_file():
+                raise SystemExit(f'{name}: the bundle provisioned no such workspace worker')
+            env = {k: v for k, v in os.environ.items() if k in ('PATH', 'LANG', 'TMPDIR')}
+            return [sys.executable, '-B', str(REPO / 'scripts/workspace-runtime/worker.py'), '--config', str(config)], env
         raise SystemExit(f'unknown component {name}')
 
     # -- local process control --
@@ -150,7 +186,7 @@ class Node:
         number = int(pid.read_text())
         ps = subprocess.run(['ps', '-o', 'command=', '-p', str(number)], capture_output=True, check=False)
         if ps.returncode == 0:
-            if MARKERS[name] not in ps.stdout.decode():
+            if marker(name) not in ps.stdout.decode():
                 raise SystemExit(f'{name}: pid {number} is not ours; refusing to signal it')
             os.kill(number, signal.SIGTERM)
             for _ in range(150):
@@ -171,8 +207,9 @@ class Node:
         out = Path(out)
         out.mkdir(parents=True, exist_ok=True)
         names = ['etcd', 'store'] if self.group else []
-        names += ['border', 'hud', 'edge']
-        after = {'border': ['etcd'] if self.group else [], 'hud': ['border'], 'edge': ['hud']}
+        workers = [f'workspace{k}' for k in range(self.site.get('workspaces', 0))]
+        names += ['border', *workers, 'hud', 'edge']
+        after = {'border': ['etcd'] if self.group else [], 'hud': ['border', *workers], 'edge': ['hud']}
         written = []
         for name in names:
             deps = ' '.join(f'r20a-{d}.service' for d in after.get(name, []))
@@ -306,13 +343,12 @@ class Node:
         cohort = json.loads((boot / 'cohort.json').read_text())
         ctx = ssl.create_default_context(cafile=str(self.secrets / 'store-api-ca.crt'))
         ctx.load_cert_chain(boot / 'rq-operator.crt', boot / 'rq-operator.key')
-        me = self.site['peers'][0]
         token = base64.b64encode(b'operator:' + creds['rq_admin'].encode()).decode()
         table = ('CREATE TABLE IF NOT EXISTS nc_workspace_cohort(singleton INTEGER PRIMARY KEY CHECK(singleton=1),'
                  'cohort_id TEXT NOT NULL,namespace TEXT NOT NULL)')
         body = [[table],
                 ['INSERT INTO nc_workspace_cohort VALUES(1,?,?)', cohort['cohortId'], cohort['namespace']]]
-        req = urllib.request.Request(f'https://{me["address"]}:{self.ports["rqApi"]}/db/execute?transaction',
+        req = urllib.request.Request(f'https://{self.local_address()}:{self.ports["rqApi"]}/db/execute?transaction',
                                      data=json.dumps(body).encode(),
                                      headers={'Content-Type': 'application/json', 'Authorization': 'Basic ' + token})
         deadline = time.monotonic() + 60
@@ -334,8 +370,8 @@ def main(argv=None):
     p.add_argument('--node', required=True)
     sub = p.add_subparsers(dest='cmd', required=True)
     for name in ('start', 'stop'):
-        sub.add_parser(name).add_argument('components', nargs='+', choices=COMPONENTS)
-    sub.add_parser('run').add_argument('component', choices=COMPONENTS)
+        sub.add_parser(name).add_argument('components', nargs='+', type=component)
+    sub.add_parser('run').add_argument('component', type=component)
     u = sub.add_parser('units')
     u.add_argument('--out', required=True)
     u.add_argument('--user', default='netclaw')
