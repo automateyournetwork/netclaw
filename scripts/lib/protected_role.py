@@ -300,8 +300,10 @@ def validate(contract_path):
         need(type(cfg['schemaVersion']) is int and cfg['schemaVersion'] == 1, 'role_schema_invalid')
         need(cfg['role'] == 'border', 'cloud_member_activation_unqualified')
     need(cfg['control_only'] is (not member), 'control_only_required')
+    # Owner decision 2026-12-09: named member execution is ON by default in 2.0.
+    # Absent means on; '0' is the per-installation off-switch.
     named_hermes = (ha and member and cfg['runtime_kind'] == 'hermes' and
-                    isinstance(cfg['environment'], dict) and cfg['environment'].get('NETCLAW_R17_NAMED_EXECUTION') == '1')
+                    isinstance(cfg['environment'], dict) and cfg['environment'].get('NETCLAW_R17_NAMED_EXECUTION', '1') == '1')
     # Spec 210 T033: a protected Border is control-only (it never runs the harness), so a
     # Hermes Border is runtime-neutral. Hermes members stay limited to the named diagnostic profile.
     hermes_border = cfg['runtime_kind'] == 'hermes' and cfg['role'] == 'border' and cfg['control_only'] is True
@@ -384,9 +386,13 @@ def validate(contract_path):
         need(re.fullmatch('[A-Za-z0-9_-]{43}', guard_token), 'member_guard_capability_invalid')
     env = cfg['environment']; need(isinstance(env, dict) and set(env) <= _OPTIONAL, 'environment_refused')
     need(all(isinstance(v, str) and 0 < len(v) <= 200 and not re.search('[\x00-\x1f\x7f]', v) for v in env.values()), 'environment_invalid')
-    if 'NETCLAW_R17_NAMED_EXECUTION' in env:
-        need(env['NETCLAW_R17_NAMED_EXECUTION'] == '1' and (member or 'access' not in profile or profile.get('access') == {'mode':'named-local'}),
-             'named_execution_profile_refused')
+    named_value = env.get('NETCLAW_R17_NAMED_EXECUTION', '1')
+    need(named_value in ('0', '1'), 'named_execution_profile_refused')
+    named_eligible = member or 'access' not in profile or profile.get('access') == {'mode':'named-local'}
+    if env.get('NETCLAW_R17_NAMED_EXECUTION') == '1':
+        # An explicit opt-in on a profile that cannot carry it is still refused.
+        need(named_eligible, 'named_execution_profile_refused')
+    named_on = named_value == '1' and named_eligible
     if 'N2N_EDGE_WS_PORT' in env:
         need(cfg['role'] == 'border', 'member_listener_refused')
     for key in ('BGP_API_PORT', 'BGP_LISTEN_PORT', 'N2N_EDGE_WS_PORT'):
@@ -407,6 +413,7 @@ def validate(contract_path):
                    'N2N_BASE_DIR': str(home / 'n2n'), 'N2N_ROLE': cfg['role'], 'N2N_RISK_NAME': row[1],
                    'N2N_ENABLED_STACKS': 'in2n',
                    'N2N_GAIT_DIR': str(home / 'n2n/gait'), 'NETCLAW_PROTECTED_ROLE_CONTRACT': str(contract_path)}
+    environment['NETCLAW_R17_NAMED_EXECUTION'] = '1' if named_on else '0'
     if not ha: environment['N2N_ENDPOINT_REGISTRY'] = str(registry_path)
     if cfg['role'] == 'border' and ha:
         border_harness_check(home, cfg['runtime_kind'], ha=True)

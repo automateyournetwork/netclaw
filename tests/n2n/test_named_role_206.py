@@ -57,11 +57,19 @@ def test_scoped_hermes_launch_environment(hermes,monkeypatch):
     assert not {'OPENCLAW_HOME','ANTHROPIC_API_KEY','N2N_EDGE_WS_PORT'} & env.keys()
 
 
-@pytest.mark.parametrize('fault', ['absent','wrong_flag','open_group','model','command','mcp','call','guard','listen'])
+def test_named_execution_defaults_on_when_contract_omits_it(hermes):
+    # Owner decision 2026-12-09: named member execution is on by default in 2.0.
+    file,cfg,_,_,_,persist = hermes
+    cfg['environment'].clear(); persist()
+    _, env = role.validate(file)
+    assert env['NETCLAW_R17_NAMED_EXECUTION'] == '1'
+
+
+@pytest.mark.parametrize('fault', ['disabled','wrong_flag','open_group','model','command','mcp','call','guard','listen'])
 def test_hermes_opt_in_does_not_open_other_roles_or_effects(hermes,monkeypatch,fault):
     file,cfg,profile,manifest,key,persist = hermes
     monkeypatch.setenv('NETCLAW_R17_NAMED_EXECUTION','1')
-    if fault=='absent': cfg['environment'].clear()
+    if fault=='disabled': cfg['environment']['NETCLAW_R17_NAMED_EXECUTION']='0'
     if fault=='wrong_flag': cfg['environment']['NETCLAW_R17_NAMED_EXECUTION']='true'
     if fault=='open_group':
         manifest.pop('identity_policy')

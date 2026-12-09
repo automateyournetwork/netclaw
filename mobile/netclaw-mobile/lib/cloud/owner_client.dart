@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'native_sso.dart';
+import 'client_version.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -62,6 +63,8 @@ class CloudOwnerError implements Exception {
   const CloudOwnerError(this.code, {this.notSubmitted = false});
   @override
   String toString() => switch (code) {
+    'client_outdated' =>
+      'This Border needs a newer NetClaw app. Update NetClaw, then reconnect.',
     'last_administrator' => 'Keep at least one enabled administrator.',
     'named_review_required' =>
       'Named access is on for this Border. Use Named access (R17) reviews.',
@@ -440,6 +443,9 @@ class CloudOwnerClient {
 
   /// The Border advertised `capabilities.unauthenticatedDeployment` (spec 209 FR-005).
   bool unauthenticatedDeployment = false;
+
+  /// Set when the Border is older than this app (owner decision 2026-12-09).
+  String? borderVersionNotice;
   bool get deviceKey => _verified && _devicePrincipal != null;
   bool get _tokenless => openLab || deviceKey;
   bool get namedGroup => _humanCluster != null;
@@ -966,6 +972,9 @@ class CloudOwnerClient {
     notSubmitted = false;
     uncertain = false;
     final runtime = (await _request('/api/runtime', discovery: true)).body;
+    final version = borderVersionGate(runtime);
+    if (version.clientOutdated) throw const CloudOwnerError('client_outdated');
+    borderVersionNotice = version.notice;
     _humanCluster = null;
     if (expectedDevicePrincipal == null) {
       if (runtime['access']?['mode'] == 'named-local') {

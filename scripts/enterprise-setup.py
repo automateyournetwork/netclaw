@@ -365,8 +365,8 @@ def summary(home):
                      f'Start the HUD: node {ROOT}/ui/netclaw-visual/protected-server.mjs --config {hud}',
                      'Register each callback above at its provider (exactly as shown).',
                      f'Grant roles: python3 {ROOT}/scripts/protected-owner.py --home {home} resource-policy ...',
-                     'Optional: members running device tools on behalf of a signed-in person (named execution) '
-                     'is off by default in 2.0; to enable it, see docs/ADMIN-GUIDE.md section 7.']}
+                     'Members run device tools on behalf of the signed-in person (named execution) by default in 2.0; '
+                     'to turn it off for an installation, see docs/ADMIN-GUIDE.md section 7.']}
 
 
 # ---------------------------------------------------------------- non-interactive run

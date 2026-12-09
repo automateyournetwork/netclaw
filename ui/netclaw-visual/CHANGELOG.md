@@ -2,6 +2,7 @@
 
 ## 2.0.0 — NetClaw 2.0 multi-user (prepared, not published; release gate applies)
 
+- `/api/runtime` now reports `netclaw: { version, minimumClient }` for the 2.0 client version check. 1.x clients ignore it.
 - An identity bar on every screen: who is signed in, their role, resource roles and sign-in method.
 - Personal and Shared labels; role-aware visibility.
 - Administrator screens: accounts and linked identities, resource roles and grants, audit (paged, filtered), retention (90-day defaults) and recovery status. Recovery actions stay host-only. Each screen is refused and audited for non-administrators.

@@ -2,6 +2,7 @@
 
 ## 2.0.0 — NetClaw 2.0 multi-user (prepared, not published; release gate applies)
 
+- **Version check:** on connect, the extension compares its version with the Border's `netclaw.minimumClient`. If it is too old, it stops and offers **Update NetClaw**. A 1.x Border still connects, with an upgrade notice.
 - **Personal and Shared labels** on Chat, Canvas, the Private workspace, Personal memory, Team knowledge and suggestions (spec 210 T025).
 - Named sign-in (local accounts and SSO device flow), the current user and role, role-aware actions, the reviewer inbox, memory and team knowledge for 2.0 Borders (specs 202–209).
 - The test driver now fails a run when the editor exits without writing a report.

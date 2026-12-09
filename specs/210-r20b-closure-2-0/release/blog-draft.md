@@ -43,7 +43,8 @@ Multi-user is a security feature first. Three things give us confidence:
 - Some physical-iPhone journeys are covered by tests only.
 - AWS cells run without a load balancer.
 - SCIM provisioning is out of scope.
-- Named member execution is an explicit per-site opt-in.
+- Named member execution is on by default, with a per-site off-switch.
+- 2.0 clients check the Border's version and offer an update when they are too old.
 
 Each limit is listed in the guides, not hidden in fine print.
 

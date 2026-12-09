@@ -1,3 +1,4 @@
+import { borderVersionGate, ClientOutdatedError } from "./version";
 import { createHash, randomUUID } from "node:crypto";
 import type { Runtime, Json } from "./hud";
 import { ClusterBinding, verifyClusterRuntime, clusterReferencesKey, clusterReviewMatches, clusterCanAdmit, clusterCanDecide, clusterError, verifyFederatedOperation } from "./cluster";
@@ -87,11 +88,15 @@ export async function discoverCloudBorder(origin: string, clusterPin?: Json): Pr
     while (true) { const { done, value } = await reader.read(); if (done) break; bytes += value.length; if (bytes > 4 * 1024 * 1024) { await reader.cancel(); throw Error(); } chunks.push(value); }
     const r = JSON.parse(Buffer.concat(chunks).toString("utf8"));
     if (!object(r) || !installationIdentifier(r.installationId)) throw Error();
+    borderVersionGate(r);
     cloudRuntime(r, r.installationId); if (cloudAccessMode(r) !== "named-local") labAccess(r.access);
     if (r.cluster) await verifyClusterRuntime(r, { origin: base, ...(clusterPin ? {pin:clusterPin} : {acceptedAnchor:r.cluster.anchor_key_id}) });
     else if (clusterPin) throw Error("Cluster discovery missing");
     return r as Runtime;
-  } catch { throw new OwnerError("This HTTPS address did not advertise an verified cloud Border. Check the address and server mode."); }
+  } catch (error) {
+    if (error instanceof ClientOutdatedError) throw error;
+    throw new OwnerError("This HTTPS address did not advertise an verified cloud Border. Check the address and server mode.");
+  }
   finally { clearTimeout(timer); }
 }
 export class OwnerError extends Error {
@@ -163,6 +168,7 @@ export class OwnerClient {
     const r = await this.request("/api/runtime");
     this.current();
     try {
+      borderVersionGate(r);
       cloudRuntime(r, this.expectedId);
       if (r.cluster || this.cluster) {
         if (!this.cluster) throw Error("Explicitly trust the cluster enrollment anchor in a new connection before proceeding.");

@@ -26,8 +26,8 @@
 
 ## Agent defaults raised for owner confirmation
 
-- **Named member execution** stays a per-installation opt-in in 2.0 (spec Clarifications, T053, Admin guide §7).
-- **1.x clients cannot sign in to a multi-user 2.0 Border, and they show no upgrade message.** This was found by T050. The docs were corrected; no product code changed.
+- **Named member execution:** the agent default was a per-installation opt-in. **The owner decided on 2026-12-09: on by default** (T054).
+- **1.x clients cannot sign in to a multi-user 2.0 Border, and they show no upgrade message.** This was found by T050, and the docs were corrected. **The owner decided on 2026-12-09: add a version check with an update option** (T055: Border `netclaw.minimumClient`; VS Code and Mobile **Update NetClaw**).
 
 ## Work summary
 

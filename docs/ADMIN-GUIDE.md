@@ -12,7 +12,7 @@ Each section gives the steps and links to the detailed reference. Where 2.0 has 
 4. [People and accounts](#4-people-and-accounts)
 5. [Resource roles and grants](#5-resource-roles-and-grants)
 6. [Approvals and managed changes](#6-approvals-and-managed-changes)
-7. [Named member execution (opt-in)](#7-named-member-execution-opt-in)
+7. [Named member execution](#7-named-member-execution)
 8. [Audit](#8-audit)
 9. [Retention](#9-retention)
 10. [Break-glass recovery](#10-break-glass-recovery)
@@ -148,18 +148,16 @@ On Mobile, an approval is confirmed with Face ID, Touch ID or the device passcod
 
 **Reference:** [R17 walkthrough](../specs/206-rbac-delegation-audit/quickstart.md#establish-resource-authority)
 
-## 7. Named member execution (opt-in)
+## 7. Named member execution
 
-In 2.0, **a member running device tools on behalf of a signed-in person** is a deliberate per-installation opt-in. It is off unless you turn it on. Everything else in multi-user NetClaw is on when multi-user is on: sign-in, private workspaces, personal memory, team knowledge, and role decisions.
+In 2.0, **a member running device tools on behalf of a signed-in person** is **on by default** wherever a qualified protected role contract allows it. The work runs under that person's identity and roles, so every grant, approval and audit record names them. It sits alongside the rest of multi-user NetClaw: sign-in, private workspaces, personal memory, team knowledge, and role decisions.
 
-To turn it on for a Border and its members:
-1. Use a qualified protected role contract for each installation. The cloud and HA tooling produce these.
-2. Add `"NETCLAW_R17_NAMED_EXECUTION": "1"` to the contract's `environment`.
-3. Set the same variable in the service environment.
+The protected launcher decides the value for each installation and writes it into the service environment:
+- With no setting in the contract's `environment`, named execution is on. This applies to members, and to Borders whose profile has no access mode or uses `named-local`.
+- `"NETCLAW_R17_NAMED_EXECUTION": "0"` turns it off for that installation.
+- An explicit `"1"` on a profile that cannot carry named execution is refused at launch.
 
-Both are required, and each installation needs its own contract.
-
-To stop all new named execution at once, remove the variable and restart. Records, claims and signatures are kept, and status lookups of earlier operations still work. This makes the setting an emergency off-switch.
+**Emergency off-switch:** set `"NETCLAW_R17_NAMED_EXECUTION": "0"` in the contract's `environment` and restart. No new named execution starts. Records, claims and signatures are kept, and status lookups of earlier operations still work.
 
 ## 8. Audit
 
@@ -259,7 +257,7 @@ SCIM provisioning is not part of 2.0.
 
 ## 14. Limits in 2.0
 
-- **Named member execution** is an opt-in ([§7](#7-named-member-execution-opt-in)).
+- **Named member execution** is on by default; `NETCLAW_R17_NAMED_EXECUTION=0` turns it off per installation ([§7](#7-named-member-execution)).
 - **Google groups** have no live qualification, because Google refused automated test sign-ins. Deterministic tests cover them.
 - **AWS cloud cells** run without a load balancer, because the test account cannot create one. AWS cross-region is deferred; AWS spans three availability zones.
 - **Workspace audit** (each person's own workspace actions) is recorded and exported, but the HUD Audit screen shows Border and identity audit only.

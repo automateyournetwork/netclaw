@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import '../cloud/owner_client.dart';
+import '../cloud/client_version.dart';
 import 'border_accounts_panel.dart';
 import 'resource_access_panel.dart';
 import 'named_workspace_panel.dart';
@@ -457,6 +458,12 @@ class _CloudOwnerScreenState extends State<CloudOwnerScreen>
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         child: Text(_notice!, key: const ValueKey('cloud-notice')),
                       ),
+                    if (client?.borderVersionNotice != null)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        child: Text(client!.borderVersionNotice!,
+                            key: const ValueKey('cloud-version-notice')),
+                      ),
                     if (_error != null)
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 12),
@@ -468,6 +475,11 @@ class _CloudOwnerScreenState extends State<CloudOwnerScreen>
                           ),
                         ),
                       ),
+                    if (_error == const CloudOwnerError('client_outdated').toString())
+                      _button('Update NetClaw', () async {
+                        await launchUrl(storeUpdateUrl(),
+                            mode: LaunchMode.externalApplication);
+                      }),
                     if (widget.deviceMode &&
                         client != null &&
                         !client.identityVerified)
