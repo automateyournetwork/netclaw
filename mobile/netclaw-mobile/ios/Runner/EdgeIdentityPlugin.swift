@@ -50,6 +50,17 @@ public class EdgeIdentityPlugin: NSObject, FlutterPlugin {
                 let der = Data(X509SelfSigned.subjectPublicKeyInfo(publicKeyPoint: point))
                 result(SHA256.hash(data: der).map { String(format: "%02x", $0) }.joined())
             } catch { result(FlutterError(code: "EDGE_IDENTITY_ERROR", message: "Unable to read public fingerprint", details: nil)) }
+        case "deleteKeyPair":
+            // Spec 210 T027 (R20A CLI-04): "Remove this device" deletes the enrollment key.
+            // Idempotent: a missing key is success.
+            let query: [String: Any] = [
+                kSecClass as String: kSecClassKey,
+                kSecAttrApplicationTag as String: keyTag,
+                kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
+            ]
+            let status = SecItemDelete(query as CFDictionary)
+            if status == errSecSuccess || status == errSecItemNotFound { result(true) }
+            else { result(FlutterError(code: "EDGE_IDENTITY_ERROR", message: "SecItemDelete failed (\(status))", details: nil)) }
         case "sign":
             guard let args = call.arguments as? [String: Any],
                   let typed = args["data"] as? FlutterStandardTypedData else {

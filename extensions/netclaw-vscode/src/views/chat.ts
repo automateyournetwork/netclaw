@@ -4,6 +4,7 @@ import { Connection } from "../connection/connect";
 import { Conversation, terminalStates, Json } from "../client/hud";
 import { LocalState } from "../state/local";
 import { panel } from "../webview/panel";
+import { scopeOf, scopeBadgeHtml, scopedTitle } from "./scope-labels";
 const active = new Map<
   string,
   { view: vscode.WebviewPanel; avatar: boolean; busy: () => boolean }
@@ -78,8 +79,8 @@ export function openChat(
     context,
     connection,
     avatar ? "avatar" : "chat",
-    avatar ? "NetClaw Avatar" : "NetClaw Chat",
-    `
+    scopedTitle(avatar ? "NetClaw Avatar" : "NetClaw Chat", scopeOf("chat", connection)),
+    scopeBadgeHtml(scopeOf("chat", connection)) + `
     <div class="toolbar"><button id="refresh">Check status</button><button id="new">New conversation</button><button id="history">Owned history</button><button id="settings">New with model settings</button><button id="cancel">Request stop</button></div>
     <p id="status" role="status" aria-live="polite">Loading owned conversation…</p><div class="${avatar ? "avatar-layout" : "chat-layout"}">${avatar ? '<div id="avatar" data-assets="{{AVATAR_ASSETS}}"></div>' : ""}<div class="conversation">
     <section id="transcript" aria-label="Conversation"></section><form id="composer"><label for="prompt">Message to NetClaw</label><textarea id="prompt" rows="5" maxlength="65536" placeholder="Ask your selected NetClaw…"></textarea><fieldset id="context"><legend>Explicitly staged context</legend><div id="contexts"></div></fieldset><label><input id="retain" type="checkbox"> Keep this draft on this editor host</label><p class="hint">Requests use this installation’s existing provider, tools and approval rules. Selected context is sent only when you submit. Closing this view does not cancel work.</p><button id="send" type="submit">Send to NetClaw</button></form></div></div>`,

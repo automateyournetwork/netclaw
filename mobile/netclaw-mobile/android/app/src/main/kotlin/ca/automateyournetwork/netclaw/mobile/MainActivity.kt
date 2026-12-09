@@ -67,6 +67,13 @@ class MainActivity : FlutterFragmentActivity() {
                                 .digest(ks.getCertificate(alias).publicKey.encoded)
                             result.success(digest.joinToString("") { "%02x".format(it.toInt() and 0xff) })
                         }
+                        "deleteKeyPair" -> {
+                            // Spec 210 T027 (R20A CLI-04): idempotent removal of the enrollment key.
+                            val ks = KeyStore.getInstance(KEYSTORE_PROVIDER)
+                            ks.load(null)
+                            if (ks.containsAlias(alias)) ks.deleteEntry(alias)
+                            result.success(true)
+                        }
                         "sign" -> {
                             val data = call.argument<ByteArray>("data")
                             if (data == null) {

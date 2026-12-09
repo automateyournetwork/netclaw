@@ -5,6 +5,7 @@ import { Conversation, terminalStates, Json } from "../client/hud";
 import { LocalState } from "../state/local";
 import { panel } from "../webview/panel";
 import { selectedContext } from "./chat";
+import { scopeOf, scopeBadgeHtml, scopedTitle } from "./scope-labels";
 export function validateCanvas(value: Json) {
   if (
     value?.v !== 1 ||
@@ -51,8 +52,8 @@ export function openCanvas(
     context,
     connection,
     "canvas",
-    "Canvas investigations",
-    `<p>Branch a conversation using its selected ancestor context.</p><div class="toolbar"><button id="save">Save investigation</button><button id="open">Open saved</button><button id="import">Import HUD Canvas v1</button><button id="export">Export reviewed copy</button><button id="refresh">Check requests</button></div><p id="status" role="status" aria-live="polite">Loading…</p><div id="lanes" class="canvas-lanes"></div>`,
+    scopedTitle("Canvas investigations", scopeOf("canvas", connection)),
+    scopeBadgeHtml(scopeOf("canvas", connection)) + `<p>Branch a conversation using its selected ancestor context.</p><div class="toolbar"><button id="save">Save investigation</button><button id="open">Open saved</button><button id="import">Import HUD Canvas v1</button><button id="export">Export reviewed copy</button><button id="refresh">Check requests</button></div><p id="status" role="status" aria-live="polite">Loading…</p><div id="lanes" class="canvas-lanes"></div>`,
     ["dist/canvas.js"],
   );
   const persist = async () => {

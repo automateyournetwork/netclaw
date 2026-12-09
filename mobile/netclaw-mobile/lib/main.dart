@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'cloud/owner_client.dart' show clearCloudSessions;
+import 'ncfed/remove_device.dart';
 import 'ncfed/app_lock.dart';
 import 'ncfed/approval_client.dart';
 // ignore: unused_import
@@ -1164,7 +1165,8 @@ class _HomeShellState extends State<HomeShell> {
   /// Spec 209 CLI-04: also ends this phone's named-account binding at the
   /// Border when it is reachable (best effort, 5 s), and clears the previous
   /// user's chat, feed and saved cloud sessions so a handed-over or
-  /// re-enrolled phone keeps nothing of theirs.
+  /// re-enrolled phone keeps nothing of theirs. Spec 210 T027 also deletes
+  /// the device identity key from the platform keystore.
   Future<void> _handleRemoveDevice() async {
     var unbound = false;
     final installation = widget.stored?.installationId;
@@ -1180,13 +1182,27 @@ class _HomeShellState extends State<HomeShell> {
         // Unreachable, or a Border without named accounts: removal proceeds locally.
       }
     }
-    await _conversationStore?.clear(includeInProgress: true);
-    await _feedStore?.clear();
-    await clearCloudSessions();
-    final dir = await getApplicationDocumentsDirectory();
-    await EnrollmentStore(dir).clear();
+    // Spec 210 T027: the device identity key is deleted too (CLI-04).
+    final keyDeleted = await removeDeviceLocalState(
+      clearStores: [
+        () async => _conversationStore?.clear(includeInProgress: true),
+        () async => _feedStore?.clear(),
+        clearCloudSessions,
+        () async =>
+            EnrollmentStore(await getApplicationDocumentsDirectory()).clear(),
+      ],
+    );
     if (!mounted) return;
-    if (!unbound && installation != null) {
+    if (!keyDeleted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Removed from this phone, but its device key could not be deleted. Reinstall the app to remove it.',
+          ),
+          duration: Duration(seconds: 8),
+        ),
+      );
+    } else if (!unbound && installation != null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
