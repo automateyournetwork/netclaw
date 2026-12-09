@@ -64,3 +64,5 @@ Export HUD_CHAT_TIMEOUT_MS in both API and Vite processes to override it
 (1000 through 3600000 milliseconds). Restart both processes after changing it.
 A timeout cancels the HTTP request; inspect any tool actions before retrying.
 The GUI does not automatically replay an uncertain request.
+
+Administrators: see [Identity lifecycle and revocation bounds](IDENTITY-LIFECYCLE.md) for how quickly SSO, fallback, phone and local access ends after a removal, and why SCIM is out of scope for 2.0.
