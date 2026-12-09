@@ -9,7 +9,8 @@
 type Json = Record<string, any>;
 export type Version = [number, number, number];
 
-let clientVersion = "0.0.0";
+// Unknown until activate() records the packaged version; an unknown version never blocks.
+let clientVersion = "";
 export function setClientVersion(version: string) { if (parseVersion(version)) clientVersion = version; }
 export function currentClientVersion() { return clientVersion; }
 

@@ -450,9 +450,8 @@ Member to GCP**, or `python3 scripts/netclaw-gcp.py`. Full guide: **[NetClaw in 
 > A NetClaw deployment in GCP has NO sign-in, NO users and NO access control today.
 > Anyone who can reach a Border or Member endpoint URL can use it.
 > Keep every URL and IP address private. Do not publish, paste or share them.
-> The scripted GCP deployment still runs open-lab. NetClaw 2.0's sign-in, SSO and roles are set up with the
-> [guided multi-user setup](docs/ADMIN-GUIDE.md); protected Borders on cloud topologies are qualified in the
-> [R20A matrix](specs/209-r20a-audit-enterprise-gaps/matrix.md), not by this guide.
+> The scripted GCP deployment still runs open-lab. For NetClaw 2.0 sign-in, SSO and roles, use the guided multi-user setup in docs/ADMIN-GUIDE.md.
+> Protected Borders on cloud topologies are qualified in the [R20A matrix](specs/209-r20a-audit-enterprise-gaps/matrix.md), not by this guide.
 > Experiment freely (GCP, on-prem or a mix, HA Risk, distributed Risk) with this limit in mind.
 
 ## NetClaw in Azure
@@ -467,9 +466,8 @@ and watchdog) built on the same sandboxed Border (OpenShell + DefenseClaw) prove
 > A NetClaw deployment in Azure has NO sign-in, NO users and NO access control today.
 > Anyone who can reach a Border endpoint URL can use it.
 > Keep every URL and IP address private. Do not publish, paste or share them.
-> The scripted Azure deployment still runs open-lab. NetClaw 2.0's sign-in, SSO and roles are set up with the
-> [guided multi-user setup](docs/ADMIN-GUIDE.md); protected Borders on cloud topologies are qualified in the
-> [R20A matrix](specs/209-r20a-audit-enterprise-gaps/matrix.md), not by this guide.
+> The scripted Azure deployment still runs open-lab. For NetClaw 2.0 sign-in, SSO and roles, use the guided multi-user setup in docs/ADMIN-GUIDE.md.
+> Protected Borders on cloud topologies are qualified in the [R20A matrix](specs/209-r20a-audit-enterprise-gaps/matrix.md), not by this guide.
 > Experiment freely (Azure, GCP, on-prem or a mix, HA Risk) with this limit in mind.
 
 ## Enterprise Security (DefenseClaw + OpenShell)

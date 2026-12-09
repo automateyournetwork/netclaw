@@ -6,7 +6,7 @@ How NetClaw Borders in **GCP** and **Azure** form one mesh. Design source: `spec
 
 > ## !! NOT BEHIND ANY AUTHENTICATION !!
 > Every Border in this mesh has NO sign-in, NO users and NO access control today. Keep every URL and IP address private.
-> Users, SSO and RBAC are a much later roadmap phase (R15-R17).
+> The scripted cloud deployments still run open-lab. For NetClaw 2.0 sign-in, SSO and roles, use the guided multi-user setup in docs/ADMIN-GUIDE.md.
 
 **Status.** The bounded November24 Spec198 qualification passed all twelve local/cross-group cells through all six Borders, an Azure-entered physical GCP NetBox read, an operation after actual GCP leader change, native HUD/VS Code approval and GET-only recovery, and a stopped-guard fail-closed test. Original signed results and durable ACKs were independently verified. See [actual closure and limits](../specs/198-azure-multicloud-ha/closure-20261124.md). This is owner-lab evidence; client publication remains held. Live URLs are retired after evidence export.
 

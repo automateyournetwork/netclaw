@@ -7,7 +7,7 @@ Run NetClaw **Borders** in Microsoft Azure, alone or as a three-region **HA grou
 > A NetClaw deployment in Azure has NO sign-in, NO users and NO access control today.
 > Anyone who can reach a Border endpoint URL can use it.
 > Keep every URL and IP address private. Do not publish, paste or share them.
-> Users, SSO and RBAC are a much later roadmap phase (R15-R17).
+> The scripted Azure deployment still runs open-lab. For NetClaw 2.0 sign-in, SSO and roles, use the guided multi-user setup in docs/ADMIN-GUIDE.md.
 > Experiment freely (Azure, GCP, on-prem or a mix, HA Risk) with this limit in mind.
 
 (The text above is `scripts/lib/azure_warning.txt`, shown identically by the installer step, this guide and the README.)

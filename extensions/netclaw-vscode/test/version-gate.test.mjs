@@ -24,3 +24,7 @@ test('version comparison is numeric', () => {
   assert.equal(compareVersions(parseVersion('2.10.0'), parseVersion('2.9.9')), 1);
   assert.equal(parseVersion('2.0.0-rc1'), undefined);
 });
+test('an unknown client version never blocks or warns', () => {
+  assert.deepEqual(borderVersionGate({ netclaw: { version: '9.0.0', minimumClient: '9.0.0' } }, ''), { border: '9.0.0', minimumClient: '9.0.0' });
+  assert.equal(borderVersionGate({ kind: 'openclaw' }).notice, undefined);
+});
