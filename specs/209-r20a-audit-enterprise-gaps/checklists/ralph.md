@@ -579,3 +579,19 @@ Result: PASS for the cells the providers allowed (GitHub team ×2, Apple ×2); G
   - `matrix.py --check`: exit 0. Totals: live 22, fixture 47, deferred 9, unqualified 12.
 - **Staged for sitting B (not run):** the Entra provider and its bindings are on T1, T2, T3b, T4b and T5. Users: r20a-member for groups and roles, r20a-overage on T1, r20a-nonmember on T1 into a private receipts folder. The commands and the iPhone (T065) prerequisites against T3b are kept privately in the run directory. Nothing was installed on the iPhone.
 - **Result:** the unattended part passes in 5 iterations, and no blocker reached the limit. Open items: sitting B, Entra revocation (finding 3), and teardown with verified zero.
+
+## TG8-US7 T073 — VS Code in an actual extension host against T2 (run r20a-20261209-b096, $0)
+
+- **Setup:** W0 recipe for a three-node T2 group on loopback (locations local-1..3), with the run's own Keycloak (Docker, port 48421). VS Code 1.141.0 used an isolated profile. `scripts/editor-r20a.mjs` launches a normal development window with an observer extension that runs `test/editor-r20a-t2.cjs`. It also starts a real local HUD (`real-hud-fixture.mjs`).
+- **Iteration 1:** the native "Trust cluster" prompt never appeared: VS Code refuses dialogs under `extensionTestsPath` ("DialogService: refused to show dialog in tests"). Switched to the observer pattern that `scripts/editor.mjs` uses for native review.
+- **Iteration 2:** the HUDs did not start because the worktree had no `ui/netclaw-visual/node_modules` (run tooling; linked, not committed). Two suite bugs, both fixed:
+  - The node poll kept node 0's cookie name. The name carries each node's installation, as in `cell.mjs`'s poll, so nodes 1 and 2 answered 401.
+  - The start-time check also matched an over-strict client label.
+- **Iteration 3:** UI timing in the workbench:
+  - Quick-pick rows and dialog buttons animate. The suite now filters with Enter, waits for each input's title, and settles before clicking dialog buttons.
+  - The pending-revocation case stopped only node 0's edge and did not yield a pending revocation, so it now stops every node's edge.
+  - The local-key case read only `/api/runtime`, which is exempt, so it now makes a protected request.
+- **Iteration 4:** every flow passes: cluster trust, SSO device flow with the approval page and matching start time, current-user indicator, transient-error keep, sign-out revocation on 3/3 nodes, pending revocation retried on connect (3/3 nodes 401), and the local HUD key.
+- **Found:** no product defects. Tooling only: the dialog refusal under `extensionTestsPath`, and the per-node cookie name for polls.
+- **Teardown:** the edges, HUDs, Borders, rqlite and etcd on all three nodes, the login edge and the run's Keycloak (`kc.sh purge`) were stopped. `teardown.py --inventory --run … --surfaces local` reports zero processes and containers. No launchd watchdog was created (`R20A_NO_LAUNCHD=1`).
+- **Result:** pass in 4 iterations.
