@@ -9,7 +9,7 @@ import time
 import uuid
 
 from ..local_accounts import (
-    ACCOUNT_CHANGES, FALLBACK_CHANGES, MAX_ACCOUNTS, account_summary, bounded_directory, changed_principal,
+    ACCOUNT_CHANGES, FALLBACK_CHANGES, MAX_ACCOUNTS, account_summary, link_summary, bounded_directory, changed_principal,
     digest, login_name, password_bytes, validate_account_change, verifier,
 )
 from ..named_review_store import NamedReviewMethods, group_run, group_attest
@@ -780,6 +780,54 @@ class GroupIdentity(GroupDeviceBindingMethods, NamedReviewMethods):
             check(account['principal']['roles'] == ['owner'], 'administrator_required', 403)
             return {}, account['principal'], None
         return self._run([HEAD, bucket, DIRECTORY], admin, joins=lambda rows: self._session_join(rows, bucket, hashed))
+
+    # Spec 210 T029/T030: administrator gate for HUD admin screens. A refusal is itself audited.
+    def admin_gate(self, cookie, action):
+        hashed = digest(cookie)
+        bucket = _bucket('sessions', hashed)
+        def gate(rows):
+            account, _ = self._active(rows, bucket, hashed)
+            principal = account['principal']
+            if principal['roles'] != ['owner']:
+                return {}, HAError('administrator_required', 403), ('admin_refused', principal['subject'], action, '')
+            return {}, principal, None
+        return self._run([bucket], gate, joins=lambda rows: self._session_join(rows, bucket, hashed), audit=True)
+
+    def admin_record(self, cookie, event, detail=''):
+        hashed = digest(cookie)
+        bucket = _bucket('sessions', hashed)
+        def record(rows):
+            account, _ = self._active(rows, bucket, hashed)
+            principal = account['principal']
+            check(principal['roles'] == ['owner'], 'administrator_required', 403)
+            return {}, None, (event, principal['subject'], '', detail)
+        return self._run([bucket], record, joins=lambda rows: self._session_join(rows, bucket, hashed), audit=True)
+
+    def custodian_counts(self, cookie):
+        self.admin_gate(cookie, 'recovery_status')
+        def read(rows):
+            policy = self._policy(rows)
+            return {}, {'custodians': policy.get('custodians', 0), 'armed': policy.get('factors', 0)}, None
+        return self._run([], read)
+
+    def account_links(self, cookie):
+        """Spec 210 T029: per account, active provider links and the password-fallback state."""
+        hashed = digest(cookie)
+        bucket = _bucket('sessions', hashed)
+        def joins(rows):
+            return [*self._session_join(rows, bucket, hashed), *(_account(name) for name in (rows[DIRECTORY] or {}))]
+        def read(rows):
+            account, _ = self._active(rows, bucket, hashed)
+            check(account['principal']['roles'] == ['owner'], 'administrator_required', 403)
+            result = {}
+            for name in sorted(rows[DIRECTORY] or {})[:MAX_ACCOUNTS]:
+                target = rows.get(_account(name)) or {}
+                state = target.get('sso_state') or {}
+                result[name] = {'password_fallback': bool(target.get('password_fallback')),
+                                'links': [link_summary(issuer, state.get('last_admitted_ms'), state.get('refused_ms'))
+                                          for issuer in (target.get('sso_links') or {}).values()]}
+            return {}, {'accounts': result}, None
+        return self._run([bucket, DIRECTORY], read, joins=joins)
 
     def list_accounts(self, cookie):
         hashed = digest(cookie)

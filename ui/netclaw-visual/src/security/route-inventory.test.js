@@ -129,25 +129,9 @@ test('local HUD: every route is classified and every non-public route refuses un
   assert.equal(await upgrade(port, { 'X-NetClaw-Local-Key': key }), 101, 'the key opens /ws (positive control)');
 });
 
-test('local HUD with NETCLAW_HUD_LEGACY_LOCAL=1 still refuses cross-origin and rebinding on every route', async t => {
-  const { port, key, table, output } = await startLocal(t, { NETCLAW_HUD_LEGACY_LOCAL: '1' });
-  const failures = [];
-  for (const route of table.routes) {
-    const target = sample(route.path);
-    const all = attacks(port, key);
-    for (const name of ['cross_origin', 'cross_site_fetch', 'rebinding']) {
-      const status = await send(port, route.method, target, all[name]);
-      if (status !== 403) failures.push(`${name} ${route.method} ${target} -> ${status}`);
-    }
-  }
-  for (const name of ['cross_origin', 'cross_site_fetch', 'rebinding']) {
-    const status = await upgrade(port, attacks(port, key)[name]);
-    if (status !== 403) failures.push(`${name} UPGRADE /ws -> ${status}`);
-  }
-  assert.deepEqual(failures, []);
-  // The legacy exception admits keyless loopback calls, loudly.
-  assert.notEqual(await send(port, 'GET', '/api/graph'), 401);
-  assert.match(output(), /DEPRECATED: NETCLAW_HUD_LEGACY_LOCAL=1/);
+test('spec 210 FR-015: the removed legacy switch can no longer open any route', async t => {
+  // The server refuses to start, so no route (and no /ws) is ever served keyless.
+  await assert.rejects(startLocal(t, { NETCLAW_HUD_LEGACY_LOCAL: '1' }), /legacy_local_removed|exit|null/);
 });
 
 // ---- protected (named-session) server ------------------------------------------

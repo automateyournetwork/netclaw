@@ -132,10 +132,15 @@ const protectedProfile = !openLabWorkspace && protectedEnvironment.N2N_PROTECTED
 // Spec 209 FR-004 (A-08): the local single-user HUD authenticates every /api
 // route with the private key in <home>/netclaw-hud/local-access.json (an
 // unsafe file stops startup). Open-lab and protected profiles have their own
-// boundaries. NETCLAW_HUD_LEGACY_LOCAL=1 is a dated pre-2.0 exception.
+// boundaries. Spec 210 FR-015: the pre-2.0 NETCLAW_HUD_LEGACY_LOCAL exception is removed;
+// setting it now stops startup instead of silently admitting unauthenticated calls.
+if (Object.hasOwn(process.env, 'NETCLAW_HUD_LEGACY_LOCAL')) {
+  console.error('[netclaw-hud] legacy_local_removed: NETCLAW_HUD_LEGACY_LOCAL was removed in NetClaw 2.0. Unset it and run `netclaw hud open` (docs/LOCAL-ACCESS-KEYS.md).');
+  process.exit(1);
+}
 const localAuth = !openLabWorkspace && !protectedProfile
   ? createLocalAuth({ key: ensureLocalAccess(installation.home, installation.installationId), installation,
-      bindings: () => hudBindings, legacy: process.env.NETCLAW_HUD_LEGACY_LOCAL === '1' })
+      bindings: () => hudBindings })
   : null;
 if (localAuth) { app.use(localAuth.middleware); localAuth.mount(app); }
 const protectedOperations = mountProtectedOperations(app, { installation, config: openLabWorkspace ? { enabled: false } : protectedHudConfig(protectedEnvironment) });
@@ -191,7 +196,7 @@ app.get('/api/runtime', async (req, res) => {
   let readiness = { ready: false, code: 'runtime_stopped' };
   if (hermesRuntime) { try { readiness = await hermesRuntime.call('status'); } catch(error) {readiness.code=error.code || 'runtime_unavailable';} }
   else readiness = { ready: fs.existsSync(installation.configPath), executionVerified: false };
-  res.set('Cache-Control', 'no-store').json({ kind: installation.kind, installationId: installation.installationId, label: installation.kind === 'hermes' ? 'Hermes' : 'OpenClaw', readiness, capabilities: { ...(process.env.NETCLAW_HUD_LEGACY_LOCAL === '1' && !openLabWorkspace ? { unauthenticatedDeployment: true } : {}), mobileEnrollment: {schema:1}, protectedOperations: protectedOperations.enabled, convergence: convergenceEnabled({ ...parseEnvFile(), ...process.env }), attachments: !hermesRuntime, modelSelection: !hermesRuntime, effort: !hermesRuntime, federation: !hermesRuntime || (await federationReadiness(installation,BGP_API,daemonFetch)).ready, hostedAvatar: !hermesRuntime, writes: !hermesRuntime } });
+  res.set('Cache-Control', 'no-store').json({ kind: installation.kind, installationId: installation.installationId, label: installation.kind === 'hermes' ? 'Hermes' : 'OpenClaw', readiness, capabilities: { mobileEnrollment: {schema:1}, protectedOperations: protectedOperations.enabled, convergence: convergenceEnabled({ ...parseEnvFile(), ...process.env }), attachments: !hermesRuntime, modelSelection: !hermesRuntime, effort: !hermesRuntime, federation: !hermesRuntime || (await federationReadiness(installation,BGP_API,daemonFetch)).ready, hostedAvatar: !hermesRuntime, writes: !hermesRuntime } });
 });
 app.get('/api/hud/management', async (req, res) => {
   try { hudBindings.read(cookieFrom(req)); } catch { return res.status(401).json({error:'An owned HUD session is required.'}); }

@@ -37,7 +37,7 @@ Every `/api` route of the local HUD needs one of these:
 
 `netclaw hud open` mints a **single-use link that is valid for 2 minutes** and opens it in the default browser. Use `netclaw hud open --print` to print the link instead. The HUD prints one link at start-up. Later sign-ins use `netclaw hud open` again.
 
-`NETCLAW_HUD_LEGACY_LOCAL=1` temporarily restores the old key-less behaviour for released clients that are not yet updated. It is off by default, logs a deprecation warning, and is removed in a later release.
+`NETCLAW_HUD_LEGACY_LOCAL`, the pre-2.0 switch that restored key-less access, was **removed in NetClaw 2.0**. If it is still set, the HUD refuses to start with `legacy_local_removed`. Unset it, update older clients (the VS Code extension reads the key file itself), and use `netclaw hud open` to sign a browser in.
 
 ## Open-lab
 

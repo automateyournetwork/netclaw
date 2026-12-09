@@ -8,6 +8,9 @@ const SESSION = '/api/hud/owner/session', OPERATIONS = '/api/hud/operations';
 const ACCOUNTS = '/api/hud/owner/accounts';
 export const RESOURCE_ACCESS = '/api/hud/operator/access';
 const DEVICE_ACTIONS = new Set(['device_bind_ticket', 'device_list', 'device_revoke']);
+// Spec 210 FR-012: administrator screens. The Border requires an identity administrator for each and
+// audits refusals; break-glass actions (open recovery, restore) are deliberately absent (host CLI only).
+export const ADMIN_ACTIONS = new Set(['account_links', 'identity_audit', 'retention_read', 'retention_write', 'recovery_status']);
 export const PRIVATE_WORKSPACE = '/api/hud/workspace';
 const token = value => typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value);
 const identifier = value => typeof value === 'string' && /^[A-Za-z0-9_.:-]{1,200}$/.test(value);
@@ -164,8 +167,9 @@ export function mountProtectedOperations(app, { installation, config = protected
     if (!object(req.body) || typeof req.body.action !== 'string' || !confirmationMethod(req.body)) throw new ProtectedError('invalid_access_request', 400);
     // Spec 209 FR-003: phone binding needs named accounts only, not an R17 resource policy.
     const capabilities = await identityCapabilities(client, auth.raw);
-    if (!(DEVICE_ACTIONS.has(req.body.action) ? capabilities.identityAdministration : capabilities.resourceAuthorization)) throw new ProtectedError('protected_route_unavailable', 404);
-    const result = await client.call('owner.access', {cookie:auth.raw, csrf_token:auth.state.csrf_token, request:req.body});
+    const admin = ADMIN_ACTIONS.has(req.body.action);
+    if (!(DEVICE_ACTIONS.has(req.body.action) || admin ? capabilities.identityAdministration : capabilities.resourceAuthorization)) throw new ProtectedError('protected_route_unavailable', 404);
+    const result = await client.call(admin ? 'owner.admin' : 'owner.access', {cookie:auth.raw, csrf_token:auth.state.csrf_token, request:req.body});
     res.json(result);
   }));
   router.post(ACCOUNTS, wrap(async (req, res) => {

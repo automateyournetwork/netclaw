@@ -90,9 +90,8 @@ function cookieValue(req, names) {
  * @param {string} options.key            the private local key
  * @param {{installationId:string, kind:string}} options.installation
  * @param {() => import('../hud-server/bindings.js').Bindings} options.bindings  lazy, the HUD's binding store
- * @param {boolean} [options.legacy]      NETCLAW_HUD_LEGACY_LOCAL=1 (dated R20B removal)
  */
-export function createLocalAuth({ key, installation, bindings, legacy = false, now = Date.now, warn = message => console.warn(message) }) {
+export function createLocalAuth({ key, installation, bindings, now = Date.now }) {
   if (!KEY.test(key || '')) throw new LocalAuthError('local_access_unsafe');
   const used = new Map();
   const cookieNames = () => {
@@ -109,8 +108,6 @@ export function createLocalAuth({ key, installation, bindings, legacy = false, n
     try { return bindings().read(cookie).localAuth === 2 ? cookie : null; } catch { return null; }
   };
   const authenticatedRequest = req => keyOk(req) || Boolean(authenticatedCookie(req));
-  const deprecated = req => { warn(`[netclaw-hud] DEPRECATED: NETCLAW_HUD_LEGACY_LOCAL=1 admitted an unauthenticated ${req.method} ${req.path || req.url}; this exception is removed before NetClaw 2.0. Use \`netclaw hud open\`.`); return true; };
-  const legacyAllowed = req => legacy && deprecated(req);
 
   /** Mark (or create) the binding as authenticated by the key; preserves an existing legacy binding. */
   const issue = (req, res) => {
@@ -138,7 +135,7 @@ export function createLocalAuth({ key, installation, bindings, legacy = false, n
     const route = req.path;
     if (!route.startsWith('/api/') && route !== '/api') return next();
     if (req.method === 'GET' && (EXEMPT_GET.has(route) || route.startsWith('/api/hud/documentation/'))) return next();
-    if (authenticatedRequest(req) || legacyAllowed(req)) return next();
+    if (authenticatedRequest(req)) return next();
     res.set('Cache-Control', 'no-store').status(401).json({ code: 'local_auth_required', error: 'This HUD needs a fresh sign-in link. Run `netclaw hud open`.' });
   };
 
@@ -161,13 +158,11 @@ export function createLocalAuth({ key, installation, bindings, legacy = false, n
         res.set('Set-Cookie', `${bindings().cookieName || 'nc_hud'}=${cookie}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000`);
         return res.json({ authenticated: true });
       }
-      // Legacy flow only: fall through to the pre-2.0 cookie route.
-      if (legacy) return next();
       return res.status(401).json({ code: 'local_auth_required', error: 'This HUD needs a fresh sign-in link. Run `netclaw hud open`.' });
     });
   };
 
-  const wsAllowed = req => authenticatedRequest(req) || legacyAllowed({ method: 'UPGRADE', path: '/ws' });
+  const wsAllowed = req => authenticatedRequest(req);
 
   return { middleware, mount, authenticatedRequest, wsAllowed, verifyOpen };
 }
