@@ -311,6 +311,11 @@ def group_run(group, hashed, command, args, work):
         head = rows[reviews.AUDIT_HEAD] or {'sequence':0}
         needed = {reviews.audit_page(head['sequence']+1)}
         sessions = {hashed} if hashed else set()
+        if command == 'team-knowledge':
+            # Spec 210 T043: an entry's shared scope documents join its snapshot.
+            from .team_knowledge import stored_refs
+            for key in args['team_keys']:
+                needed.update(stored_refs(rows.get(key)))
         if command == 'team-knowledge' and args.get('origin_key'):
             entry = rows[args['origin_key']]
             if entry:
