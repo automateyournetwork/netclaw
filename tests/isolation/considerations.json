@@ -72,7 +72,8 @@
      "runner": "pytest",
      "path": "tests/n2n/test_route_inventory_209.py::test_edge_channel_refuses_methods_outside_the_table"
     }
-   ]
+   ],
+   "note": "A protected (multi-user) HUD accepts no WebSocket upgrade at all (server.js verifyClient refuses when protectedProfile is set), so per-user WebSocket isolation holds by construction; the tests prove hostile, unauthenticated and cross-origin upgrades are refused on the local HUD and the edge channel."
   },
   {
    "id": "cross-user-retrieval",
@@ -129,7 +130,7 @@
      "runner": "node",
      "cwd": "ui/netclaw-visual",
      "path": "src/hud-server/private-workspace.test.js",
-     "name": "approved text and binary attachments|terminal input requires its original owner|file and Canvas edits"
+     "name": "approved text and binary attachments|terminal input requires its original owner|file and Canvas edits|spec 210 T008"
     },
     {
      "runner": "pytest",

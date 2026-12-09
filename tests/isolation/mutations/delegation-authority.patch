@@ -1,0 +1,13 @@
+diff --git a/mcp-servers/protocol-mcp/bgp/federation/resource_policy.py b/mcp-servers/protocol-mcp/bgp/federation/resource_policy.py
+index 3fc07858..4eac9397 100644
+--- a/mcp-servers/protocol-mcp/bgp/federation/resource_policy.py
++++ b/mcp-servers/protocol-mcp/bgp/federation/resource_policy.py
+@@ -154,7 +154,7 @@ def session_permissions(policy, subject, registration, evidence, now):
+     # Spec 209 FR-007: for a provider the account is linked to but this session did not
+     # come from, membership is unknown: its denies apply and its allows do not.
+     linked = evidence.get(LINKED_ISSUERS, ()) if isinstance(evidence, dict) else ()
+-    inactive = delegated_inactive(policy, now)
++    inactive = {}  # delegated grants stay active whatever happens to the delegate
+     result = []
+     for binding in (policy or {}).get('bindings', []):
+         if inactive and binding['effect'] == 'allow' and binding_id(binding) in inactive:

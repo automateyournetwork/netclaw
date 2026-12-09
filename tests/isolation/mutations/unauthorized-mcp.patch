@@ -1,0 +1,13 @@
+diff --git a/mcp-servers/protocol-mcp/bgp/federation/protected_contract.py b/mcp-servers/protocol-mcp/bgp/federation/protected_contract.py
+index 3a144cd0..827c6697 100644
+--- a/mcp-servers/protocol-mcp/bgp/federation/protected_contract.py
++++ b/mcp-servers/protocol-mcp/bgp/federation/protected_contract.py
+@@ -213,7 +213,7 @@ def validate_tool_arguments(tool, args, *, summary=False):
+         except (ValueError, TypeError):
+             raise ProtectedError('unsupported_subnet') from None
+     else:
+-        raise ProtectedError('unsupported_tool')
++        return  # any other tool passes unchecked
+ 
+ 
+ def validate_limits(value):

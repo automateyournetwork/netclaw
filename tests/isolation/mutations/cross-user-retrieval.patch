@@ -1,0 +1,13 @@
+diff --git a/ui/netclaw-visual/src/hud-server/personal-memory.js b/ui/netclaw-visual/src/hud-server/personal-memory.js
+index 7370df52..ed30c05c 100644
+--- a/ui/netclaw-visual/src/hud-server/personal-memory.js
++++ b/ui/netclaw-visual/src/hud-server/personal-memory.js
+@@ -21,7 +21,7 @@ export const memoryCatalog = `CREATE TABLE IF NOT EXISTS nc_memory_collection (
+   ns TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY(ns,name))`;
+ 
+ function ownerCollection(ns, subject) {
+-  return 'nc_memory_' + createHash('sha256').update(JSON.stringify([ns, subject])).digest('hex');
++  return 'nc_memory_' + createHash('sha256').update(JSON.stringify([ns])).digest('hex');
+ }
+ 
+ function validText(text, max) {

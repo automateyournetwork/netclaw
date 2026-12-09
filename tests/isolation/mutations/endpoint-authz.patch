@@ -1,0 +1,13 @@
+diff --git a/mcp-servers/protocol-mcp/bgp/federation/daemon_api_auth.py b/mcp-servers/protocol-mcp/bgp/federation/daemon_api_auth.py
+index 7c688974..eaf6c3d4 100644
+--- a/mcp-servers/protocol-mcp/bgp/federation/daemon_api_auth.py
++++ b/mcp-servers/protocol-mcp/bgp/federation/daemon_api_auth.py
+@@ -149,7 +149,7 @@ def check_headers(method, headers, *, port, key):
+         raise Refusal(403, 'browser_refused')
+     supplied = values.get(HEADER, '')
+     expected = key.current() if key is not None else None
+-    if (expected is None or not supplied or len(supplied) > _MAX_KEY or not supplied.isascii()
++    if supplied and (expected is None or len(supplied) > _MAX_KEY or not supplied.isascii()
+             or not secrets.compare_digest(supplied.encode('ascii'), expected.encode('ascii'))):
+         raise Refusal(401, 'daemon_unauthorized')
+     raw_length = values.get('content-length', '0')

@@ -1,0 +1,18 @@
+diff --git a/scripts/workspace-runtime/native.py b/scripts/workspace-runtime/native.py
+index dea50912..0f83247f 100644
+--- a/scripts/workspace-runtime/native.py
++++ b/scripts/workspace-runtime/native.py
+@@ -71,12 +71,7 @@ def untrusted_references(refs):
+         return ""
+     rows = []
+     for ref in refs:
+-        body = (
+-            json.dumps(ref, ensure_ascii=False, sort_keys=True)
+-            .replace("&", "\\u0026")
+-            .replace("<", "\\u003c")
+-            .replace(">", "\\u003e")
+-        )
++        body = ref.get("text", "")  # raw text: a reference can close its element
+         rows.append('<reference trust="untrusted">' + body + "</reference>")
+     return (
+         UNTRUSTED_HEADING

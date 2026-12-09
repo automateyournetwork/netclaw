@@ -1,0 +1,16 @@
+diff --git a/mcp-servers/protocol-mcp/bgp/federation/local_accounts.py b/mcp-servers/protocol-mcp/bgp/federation/local_accounts.py
+index 39453888..012c03eb 100644
+--- a/mcp-servers/protocol-mcp/bgp/federation/local_accounts.py
++++ b/mcp-servers/protocol-mcp/bgp/federation/local_accounts.py
+@@ -317,10 +317,7 @@ class LocalAccounts(DeviceBindingMethods, NamedReviewMethods):
+             require(db.execute('SELECT count(*) FROM identity_sso_logout').fetchone()[0] < 16384, 'sso_logout_capacity', 503)
+             db.execute('INSERT INTO identity_sso_logout VALUES(?,?,?,?,?)', (event['jti'], event['scope'], event['subject'],
+                                                                               event['cutoff'], event['until']))
+-            db.execute('UPDATE owner_session SET revoked_ms=? WHERE revoked_ms IS NULL AND '
+-                       'session_hash IN (SELECT session_hash FROM identity_sso_provider WHERE issued_ms<=? AND '
+-                       '(sid_scope=? OR subject_scope=?) AND (? IS NULL OR subject_scope=?))',
+-                       (now, event['cutoff'], event['scope'], event['scope'], event['subject'], event['subject']))
++            # live sessions are left running after a provider logout
+             self.event(db, 'sso_provider_logout', 'provider', detail=event['scope'])
+             return {'revoked': True}
+ 

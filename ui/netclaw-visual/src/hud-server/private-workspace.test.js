@@ -281,6 +281,24 @@ test('terminal input requires its original owner and keeps the approved worker r
   assert.equal((await request('a', { action: 'read', id: input.id })).item.parent, terminal.id);
 });
 
+test('spec 210 T008: a role revoked while a terminal and a Canvas are open refuses the next action and changes nothing', async (t) => {
+  const { request, calls } = fixture(t);
+  const { id: root } = await request('a', command());
+  const terminal = await request('a', command('terminal', root, 'pwd'));
+  const { id: canvas } = await request('a', command('canvas', root, 'original'));
+  const { item } = await request('a', { action: 'read', id: canvas });
+  const dispatched = calls.length;
+  // The role is revoked: the session authority now refuses every check.
+  const revoked = async () => { throw new ProtectedError('role_revoked', 403); };
+  const input = { action: 'input', id: terminal.id, nonce: randomUUID(), content: 'ls' };
+  await assert.rejects(request('a', input, revoked), { code: 'role_revoked' });
+  const edit = { action: 'revise', id: canvas, nonce: randomUUID(), revision: item.revision, content: 'after revocation' };
+  await assert.rejects(request('a', edit, revoked), { code: 'role_revoked' });
+  await assert.rejects(request('a', { action: 'read', id: canvas }, revoked), { code: 'role_revoked' });
+  assert.equal(calls.length, dispatched, 'no command reached the worker after revocation');
+  assert.equal((await request('a', { action: 'read', id: canvas })).item.content, 'original');
+});
+
 test('unprovisioned worker produces a confirmed pre-admission refusal', async (t) => {
   const runtime = {
     async verifySubject() {
