@@ -30,6 +30,49 @@ Discovery, saved configuration, authentication, connection and delivery are sepa
 
 **Reference:** [Architecture](#architecture) · [MCP servers](#mcp-servers-184) · [Skills](#skills-244) · [Workflows](#standard-workflows) · [Safety](#safety)
 
+## NetClaw 2.0 — one NetClaw for the whole team
+
+NetClaw 2.0 answers [issue #310](https://github.com/automateyournetwork/netclaw/issues/310): many engineers share one NetClaw, each with their own sign-in, private workspace and memory, team knowledge, role-based permissions, approvals and a complete audit trail.
+
+| Deployment | For | Guide |
+|---|---|---|
+| **Single-user** | One engineer, unchanged from 1.x (also Claude Code / Codex running skills and MCPs directly) | [Quick Install](#quick-install) · [Raw harness](docs/RAW-HARNESS.md) |
+| **Standalone Border** | A team on one host | [Admin guide](docs/ADMIN-GUIDE.md) |
+| **HA Border group** | Survive host or region loss | [Admin guide §11](docs/ADMIN-GUIDE.md#11-high-availability) |
+
+**Enterprise features:** sign-in with local accounts or Entra ID, Google, GitHub, Apple and any OIDC provider (Keycloak) · private Chat, Canvas, terminals and personal memory · reviewed team knowledge · roles from provider groups, enforced on the Border · approvals for high-impact changes by a different person · full audit exported to GAIT and your SIEM · 90-day retention by default · host-only break-glass recovery. The cross-user isolation suite runs on every pull request.
+
+**Guides:** [Admin guide](docs/ADMIN-GUIDE.md) · [User guide](docs/USER-GUIDE.md) · [Upgrading to 2.0](docs/UPGRADE-2.0.md) · [Mobile platform limits](docs/MOBILE-PLATFORM-LIMITS.md)
+
+<details>
+<summary><b>Issue #310 traceability</b>: every requirement linked to its verification evidence</summary>
+
+| Requirement (issue or comment) | Roadmap | Evidence |
+|---|---|---|
+| Entra ID via OIDC; extensible to other providers; BYO (owner comment) | R16 | [spec 205](specs/205-enterprise-sso/verification.md) · Entra live T1–T5 [receipt](specs/209-r20a-audit-enterprise-gaps/receipts/T5__entra__entra-groups.json) |
+| Google, GitHub and generic OIDC providers | R16 | [spec 205](specs/205-enterprise-sso/verification.md) · GitHub [receipt](specs/209-r20a-audit-enterprise-gaps/receipts/T1__github__github-org.json) · Keycloak [receipt](specs/209-r20a-audit-enterprise-gaps/receipts/T4b__keycloak__oidc-groups.json) · Google: deterministic only ([waiver](specs/209-r20a-audit-enterprise-gaps/verification.md)) |
+| Server-side identity; isolated, persistent, resumable sessions; Chat and Canvas | R15 | [spec 202](specs/202-border-local-login/verification.md) · [spec 203](specs/203-multi-user-isolation/verification.md) |
+| No reliance on browser storage or client-supplied session IDs | R15 | [spec 203](specs/203-multi-user-isolation/verification.md) · [isolation report](specs/210-r20b-closure-2-0/evidence/isolation-report.md) |
+| Shared agent with per-user runtime state, files, terminals, background tasks | R15 | [spec 203](specs/203-multi-user-isolation/verification.md) · [isolation report](specs/210-r20b-closure-2-0/evidence/isolation-report.md) (temp files and terminals) |
+| Personal memory: retrieve, inspect, correct, delete | R18 | [spec 207](specs/207-personal-memory/verification.md) · [isolation report](specs/210-r20b-closure-2-0/evidence/isolation-report.md) (cross-user retrieval) |
+| Shared KB: publish with confirmation, review, provenance, freshness, dedup, search | R19 | [spec 208](specs/208-shared-knowledge/verification.md) |
+| Validate current environment before reusing a past solution | R19 | [spec 208](specs/208-shared-knowledge/verification.md) |
+| RBAC from IdP groups, enforced server-side for MCP, SSH, API, workflows | R17 | [spec 206](specs/206-rbac-delegation-audit/verification.md) · [R20A matrix](specs/209-r20a-audit-enterprise-gaps/matrix.md) |
+| Approval requirements for high-impact operations | R17 | [spec 206](specs/206-rbac-delegation-audit/verification.md) |
+| Audit: who, devices, tools, commands, approvals, outcome; secrets excluded | R15, R17 | [spec 202](specs/202-border-local-login/verification.md) · [spec 206](specs/206-rbac-delegation-audit/verification.md) · [HUD audit journey](specs/210-r20b-closure-2-0/evidence/hud-admin.md) |
+| Carry user authority through every delegation (byrn-baker) | R17 | [spec 206](specs/206-rbac-delegation-audit/verification.md) · [isolation report](specs/210-r20b-closure-2-0/evidence/isolation-report.md) (delegation authority) |
+| Integration credentials stay at the executing member (byrn-baker) | G4, R02 | [spec 171](specs/171-execution-parity/verification.md) · [Integration credentials](docs/INTEGRATION-CREDENTIALS.md) · [isolation report](specs/210-r20b-closure-2-0/evidence/isolation-report.md) (credentials and tokens) |
+| Classify remote claws: iN2N internal, eN2N independent (byrn-baker) | G1, R06, R08 | [spec 177](specs/177-external-en2n-federation/verification.md) · [spec 179](specs/179-border-ha-authority/verification.md) · [spec 201](specs/201-enterprise-border-authority/verification.md) |
+| Border access never implies administrator access (byrn-baker) | R15, R17 | [spec 202](specs/202-border-local-login/verification.md) · [isolation report](specs/210-r20b-closure-2-0/evidence/isolation-report.md) (border-not-admin) · [HUD admin journey](specs/210-r20b-closure-2-0/evidence/hud-admin.md) |
+| Authorization and audit in phase one, not later (byrn-baker) | R15, R17 | [spec 202](specs/202-border-local-login/verification.md) · [spec 206](specs/206-rbac-delegation-audit/verification.md) |
+| Security considerations list (WebSocket, cross-user retrieval, indirect tool access, retention) | R15–R20 | [isolation report](specs/210-r20b-closure-2-0/evidence/isolation-report.md): all 12 considerations, gated on every PR · [Retention](docs/RETENTION.md) |
+| UX: sign-in, current user, personal vs shared, role-aware visibility | R15–R20 | [HUD journey](specs/210-r20b-closure-2-0/evidence/hud-admin.md) · [User guide](docs/USER-GUIDE.md) · [spec 209](specs/209-r20a-audit-enterprise-gaps/verification.md) |
+| Actual VS Code cloud Border connectivity and affected client workflows (owner amendment) | R04a, G12 | [spec 174](specs/174-cloud-client-integration/verification.md) · [spec 210 evidence](specs/210-r20b-closure-2-0/evidence/) |
+| Mobile cloud-contract impact assessment and affected-flow qualification (owner amendment) | R04a, G13 | [spec 175](specs/175-cloud-mobile-enrollment/verification.md) · [spec 209](specs/209-r20a-audit-enterprise-gaps/verification.md) (physical iPhone) · [Mobile limits](docs/MOBILE-PLATFORM-LIMITS.md) |
+| Answers to the maintainers' questions; closing the issue | R20 | [R20B release kit](specs/210-r20b-closure-2-0/release/README.md) |
+
+</details>
+
 ## Hermes or OpenClaw?
 
 Choose the agent runtime during installation. Both can use the shared NetClaw HUD for
@@ -407,10 +450,10 @@ Member to GCP**, or `python3 scripts/netclaw-gcp.py`. Full guide: **[NetClaw in 
 > A NetClaw deployment in GCP has NO sign-in, NO users and NO access control today.
 > Anyone who can reach a Border or Member endpoint URL can use it.
 > Keep every URL and IP address private. Do not publish, paste or share them.
-> Users, SSO and RBAC are a much later roadmap phase (R15-R17).
+> The scripted GCP deployment still runs open-lab. NetClaw 2.0's sign-in, SSO and roles are set up with the
+> [guided multi-user setup](docs/ADMIN-GUIDE.md); protected Borders on cloud topologies are qualified in the
+> [R20A matrix](specs/209-r20a-audit-enterprise-gaps/matrix.md), not by this guide.
 > Experiment freely (GCP, on-prem or a mix, HA Risk, distributed Risk) with this limit in mind.
->
-> Roadmap: users, SSO and RBAC arrive in R15-R17, after the Azure and AWS stages.
 
 ## NetClaw in Azure
 
@@ -424,7 +467,9 @@ and watchdog) built on the same sandboxed Border (OpenShell + DefenseClaw) prove
 > A NetClaw deployment in Azure has NO sign-in, NO users and NO access control today.
 > Anyone who can reach a Border endpoint URL can use it.
 > Keep every URL and IP address private. Do not publish, paste or share them.
-> Users, SSO and RBAC are a much later roadmap phase (R15-R17).
+> The scripted Azure deployment still runs open-lab. NetClaw 2.0's sign-in, SSO and roles are set up with the
+> [guided multi-user setup](docs/ADMIN-GUIDE.md); protected Borders on cloud topologies are qualified in the
+> [R20A matrix](specs/209-r20a-audit-enterprise-gaps/matrix.md), not by this guide.
 > Experiment freely (Azure, GCP, on-prem or a mix, HA Risk) with this limit in mind.
 
 ## Enterprise Security (DefenseClaw + OpenShell)
@@ -592,41 +637,6 @@ NetClaw is an autonomous network engineering agent powered by Claude that can:
 
 ---
 
-## Enterprise Security
-
-NetClaw includes **DefenseClaw** from Cisco AI Defense as the recommended enterprise security layer:
-
-| Feature | Description |
-|---------|-------------|
-| **OpenShell Sandbox** | Kernel-level isolation (Landlock, seccomp, network namespaces) |
-| **Component Scanning** | Skills, MCPs, and plugins scanned before execution |
-| **CodeGuard Analysis** | Detect hardcoded credentials, eval, shell commands, SQL injection |
-| **Runtime Guardrails** | LLM inspection + tool call inspection with 6 rule categories |
-| **Audit Logging** | SQLite database with SIEM export (Splunk HEC, OTLP) |
-
-### Enable DefenseClaw
-
-```bash
-# During installation
-./scripts/install.sh
-# Answer "y" to "Enable DefenseClaw (recommended)?"
-
-# Or enable later
-./scripts/defenseclaw-enable.sh
-```
-
-### Key Commands
-
-```bash
-defenseclaw --version              # Check installation
-defenseclaw skill scan <name>      # Scan a skill before use
-defenseclaw tool block <tool>      # Block a dangerous tool
-defenseclaw alerts                 # View security alerts
-```
-
-**Full documentation:** [docs/DEFENSECLAW.md](docs/DEFENSECLAW.md) | [Security Principles](docs/SOUL-DEFENSE.md) | [Upgrade Guide](docs/UPGRADE-TO-DEFENSECLAW.md)
-
----
 
 ## Check Point Security Integration
 

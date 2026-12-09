@@ -185,10 +185,12 @@
   Link the deep docs rather than copying them
 - [ ] T039 [P] [US6] `docs/USER-GUIDE.md`: sign-in, conversations, memory, knowledge and approvals for the HUD, VS Code and Mobile
 - [ ] T040 [P] [US6] `docs/MOBILE-PLATFORM-LIMITS.md` (simulator vs physical, iOS vs Android, the T065 UNQUALIFIED journeys) and `docs/UPGRADE-2.0.md` (migration notes, the legacy switch removal, the 1.12 floor)
-- [ ] T041 [US6] README.md rewrite:
+- [x] T041 [US6] README.md rewrite:
   - a top section covering what NetClaw 2.0 is, the deployment shapes, the enterprise features and the guide links
   - remove duplicate sections and the stale "R15-R17 later" lines (:410, :413, :427)
   - keep the integration catalog below
+- [x] T042 [US6] Add the #310 traceability table to README.md, copying the rows from `docs/roadmap/issue-310/README.md` "Issue #310 traceability". Link every row to evidence (spec verification.md anchors, R20A receipts, the isolation report). Check that every link resolves (`tests/test_readme_traceability_210.py`)
+  - *As built:* Done. The 21-row table, in a collapsible block under the 2.0 section, links each row to its spec verification, R20A receipts, the committed isolation report (`evidence/isolation-report.md`) or the HUD journey. `tests/test_readme_traceability_210.py` (3 pass) checks row parity with the roadmap, that every row has evidence, and that every link resolves. The last row links the release kit until the T046 closing-comment draft lands.
 - [ ] T042 [US6] Add the #310 traceability table to README.md, copying the rows from `docs/roadmap/issue-310/README.md` "Issue #310 traceability". Link every row to evidence (spec verification.md anchors, R20A receipts, the isolation report). Check that every link resolves (`tests/test_readme_traceability_210.py`)
 
 ## Phase 9: Carry-overs (hygiene, FR-028–FR-030)

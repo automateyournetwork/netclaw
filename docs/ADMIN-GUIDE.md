@@ -28,7 +28,7 @@ Each section gives the steps and links to the detailed reference. Where 2.0 has 
 | **Single-user** (`install.sh`, or the [raw harness](RAW-HARNESS.md)) | One engineer on their own machine | No. 1.x behaviour; nothing in this guide applies |
 | **Standalone Border** | A team on one host | Yes. Named accounts, optional SSO, roles, audit |
 | **HA Border group** | Teams that need the Border to survive a host or region loss | Yes. Accounts, roles and audit belong to the group ([§11](#11-high-availability)) |
-| **Cloud Borders** (GCP, Azure, AWS; multi-region; multi-cloud) | Distributed organisations | Yes. See [NetClaw in GCP](NETCLAW-IN-GCP.md), [Azure](NETCLAW-IN-AZURE.md), [multi-cloud mesh](NETCLAW-MULTICLOUD-MESH.md) |
+| **Cloud Borders** (GCP, Azure, AWS; multi-region; multi-cloud) | Distributed organisations | The scripted cloud guides ([GCP](NETCLAW-IN-GCP.md), [Azure](NETCLAW-IN-AZURE.md), [multi-cloud mesh](NETCLAW-MULTICLOUD-MESH.md)) still deploy **open-lab, with no sign-in**: keep those URLs private. Protected multi-user Borders on cloud topologies were qualified in the [R20A matrix](../specs/209-r20a-audit-enterprise-gaps/matrix.md), but the guided cloud tooling does not yet provision them |
 
 The **Border** is where people sign in and where policy is decided. It runs no agent itself (it is *control-only*). **Members** are enrolled NetClaw installations that run tools against your network on the Border's instruction. Credentials for devices and integrations stay on the member that uses them, never on the Border ([integration credentials](INTEGRATION-CREDENTIALS.md)).
 
