@@ -177,9 +177,10 @@
 
 ## Phase 8: User Story 6 — Docs and traceability (P2)
 
-- [ ] T038 [P] [US6] `docs/ADMIN-GUIDE.md`:
+- [x] T038 [P] [US6] `docs/ADMIN-GUIDE.md`:
   - providers: Entra, Google, GitHub, Apple and OIDC/Keycloak, each with registration, callback and secret steps
   - roles and grants, approvals, audit, retention, break-glass, HA, upgrade and rollback, recovery, limits (including R20A waivers and Hermes)
+  - *As built:* Done. `docs/ADMIN-GUIDE.md`, 14 sections, linking the deep references. Every relative link resolves once T036/T039/T040 land.
 
   Link the deep docs rather than copying them
 - [ ] T039 [P] [US6] `docs/USER-GUIDE.md`: sign-in, conversations, memory, knowledge and approvals for the HUD, VS Code and Mobile
@@ -208,7 +209,8 @@
 
 ## Added during implementation
 
-- [ ] T053 [US6] Document R17 named member execution as the 2.0 per-installation opt-in in `docs/ADMIN-GUIDE.md`: what it enables, how to set `NETCLAW_R17_NAMED_EXECUTION=1` in a qualified role contract, and how to use it as an emergency off-switch. Make the guided setup summary (`scripts/enterprise-setup.py`) print that step when the role is Border with members planned. Raise the default in the milestone report for the owner to confirm.
+- [x] T053 [US6] Document R17 named member execution as the 2.0 per-installation opt-in in `docs/ADMIN-GUIDE.md`: what it enables, how to set `NETCLAW_R17_NAMED_EXECUTION=1` in a qualified role contract, and how to use it as an emergency off-switch. Make the guided setup summary (`scripts/enterprise-setup.py`) print that step when the role is Border with members planned. Raise the default in the milestone report for the owner to confirm.
+  - *As built:* Done. `docs/ADMIN-GUIDE.md` §7 documents the opt-in and the emergency off-switch. The `enterprise-setup.py` summary prints the step, asserted in `tests/test_setup_enterprise_210.py`. It is raised for the owner in the milestone report.
 
 ## Dependencies
 

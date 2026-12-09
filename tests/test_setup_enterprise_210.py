@@ -88,6 +88,8 @@ def test_answers_run_builds_a_border_with_provider_admin_and_retention(scratch):
     result = json.loads(out.stdout)
     assert result['summary']['callbacks'] == {
         'keycloak': 'https://netclaw.example.test:9443/auth/sso/callback/keycloak'}
+    # Spec 210 T053: the summary names the named-execution opt-in and where it is documented.
+    assert any('named execution' in step and 'ADMIN-GUIDE.md' in step for step in result['summary']['next'])
     retention = json.loads((border / 'netclaw-federation/retention.json').read_text())
     assert set(retention['days'].values()) == {90}
     record = json.loads((runtime / 'netclaw-install.json').read_text())
