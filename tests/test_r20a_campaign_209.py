@@ -508,8 +508,21 @@ def test_local_processes_find_a_runs_components_started_from_another_checkout(tm
     ps.write_text(f'#!/bin/sh\ncat {data}\n')
     ps.chmod(0o755)
     monkeypatch.setenv('PATH', f'{tmp_path}{os.pathsep}{os.environ["PATH"]}')
+    lines.append('206 java -cp /home/u/.local/share/netclaw/r20a-keycloak/dist/lib/x.jar')
+    lines.append(f'207 node {LAB}/edge.mjs --config {home}/{other_run}/t1/node0/edge.json')
+    data.write_text('\n'.join(lines) + '\n')
     assert sorted(pid for pid, _ in teardown.local_processes(run)) == [201, 202]
-    assert sorted(pid for pid, _ in teardown.local_processes()) == [201, 202, 203, 205]
+    assert sorted(pid for pid, _ in teardown.local_processes()) == [201, 202, 203, 205, 206, 207]
+
+
+def test_run_scoped_stop_leaves_the_campaign_keycloak_running(monkeypatch):
+    calls = []
+    monkeypatch.setattr(teardown, 'quiet', lambda argv, timeout=60: calls.append(argv) or 0)
+    monkeypatch.setattr(teardown, 'local_processes', lambda scope_run=None: [])
+    teardown.stop_local('r20a-20261209-aaaa')
+    assert calls == []
+    teardown.stop_local()
+    assert any('kc.sh' in ' '.join(a) for a in calls)
 
 
 # ------------------------------------------------------------------------------ watchdog

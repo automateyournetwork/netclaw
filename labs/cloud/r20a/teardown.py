@@ -116,8 +116,9 @@ def local_processes(scope_run=None):
         pid, _, command = line.strip().partition(' ')
         if not pid.isdigit() or int(pid) == os.getpid() or 'teardown.py' in command or 'watchdog.py' in command:
             continue
-        if any(p in command for p in LOCAL_PATTERNS) or run_home in command \
-                or (int(pid) in pidfiles and any(m in command for m in PID_MARKERS)):
+        owned = run_home in command or (int(pid) in pidfiles and any(m in command for m in PID_MARKERS))
+        # A run scope never reaches the campaign-wide Keycloak or another run started from this checkout.
+        if owned or (not scope_run and any(p in command for p in LOCAL_PATTERNS)):
             rows.append((int(pid), command))
     return rows
 
@@ -137,7 +138,8 @@ def run_pidfiles(scope_run=None):
 def local_inventory(scope_run=None):
     agents = Path.home() / 'Library/LaunchAgents'
     containers = 0
-    if shutil.which('docker') and quiet(['docker', 'info']) == 0:
+    # R20A containers (the Keycloak fixture) are campaign-wide, like Keycloak itself: not part of a run scope.
+    if not scope_run and shutil.which('docker') and quiet(['docker', 'info']) == 0:
         res = subprocess.run(['docker', 'ps', '-q', '--filter', 'label=roadmap=R20A'], capture_output=True, text=True, timeout=60, check=False)
         containers = len(res.stdout.split())
     return {'processes': len(local_processes(scope_run)), 'containers': containers,
@@ -232,7 +234,7 @@ def sweep(d, runner):
 
 def stop_local(scope_run=None):
     kc = HERE / 'keycloak' / 'kc.sh'
-    if kc.exists():
+    if kc.exists() and not scope_run:
         quiet(['bash', str(kc), 'down'], timeout=120)
     for pid, _command in local_processes(scope_run):
         try:
