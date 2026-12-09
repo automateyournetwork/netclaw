@@ -89,7 +89,7 @@ export default function AdminScreens({ api, principal, identityAdministration })
     finally { setBusy(false); }
   };
   return <section className="panel" aria-label="Administration"><h2>Administration</h2>
-    <nav>{screens.map(name => <button key={name} aria-pressed={open === name} onClick={() => { setOpen(open === name ? '' : name); setError(''); setMessage(''); }}>{name}</button>)}</nav>
+    <div className="protected-actions" role="toolbar" aria-label="Administration screens">{screens.map(name => <button key={name} aria-pressed={open === name} onClick={() => { setOpen(open === name ? '' : name); setError(''); setMessage(''); }}>{name}</button>)}</div>
     {error && <p role="alert">{error}</p>}
     {message && <p role="status">{message}</p>}
     {open === 'Audit' && <AuditView call={call} busy={busy} run={run}/>}
