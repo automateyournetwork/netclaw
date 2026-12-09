@@ -95,13 +95,22 @@
   - delete the legacy branch in `ui/netclaw-visual/server.js` and `src/security/local-auth.js`
   - refuse with `legacy_local_removed`
   - update `local-auth.test.js`, `route-inventory.test.js` and `docs/LOCAL-ACCESS-KEYS.md`
-- [ ] T025 [P] [US3] VS Code `Personal`/`Shared` labels in Chat and Canvas, and role-hidden actions, in `extensions/netclaw-vscode/src/views/chat.ts`, `canvas.ts` and `named-workspace.ts`. Tests go in `extensions/netclaw-vscode/test/scope-labels.test.mjs`
-- [ ] T026 [US3] Extend `extensions/netclaw-vscode/test/editor-r20a-t2.cjs` and `scripts/editor-r20a.mjs` with `approval_decide`, `memory_save_correct_erase`, `knowledge_publish_review` and `scope_labels_role_hidden`. Run against a local W0 three-node group ($0) and record the results in `specs/210-r20b-closure-2-0/evidence/vscode-host.md`
-- [ ] T027 [P] [US3] Mobile CLI-04: add `deleteKeyPair` to `mobile/netclaw-mobile/ios/Runner/EdgeIdentityPlugin.swift` and the Android `MainActivity.kt`, add it to `lib/ncfed/edge_identity.dart`, and call it from `_handleRemoveDevice` in `lib/main.dart`. Flutter test with a platform-channel fake in `test/remove_device_key_test.dart`
-- [ ] T028 [US3] G12/G13 decisions with evidence in `specs/210-r20b-closure-2-0/evidence/g12-g13.md`:
+- [x] T025 [P] [US3] VS Code `Personal`/`Shared` labels in Chat and Canvas, and role-hidden actions, in `extensions/netclaw-vscode/src/views/chat.ts`, `canvas.ts` and `named-workspace.ts`. Tests go in `extensions/netclaw-vscode/test/scope-labels.test.mjs`
+  - As-built: `src/views/scope-labels.ts` (`scopeOf`, `scopeBadgeHtml`, `scopedTitle`, `scopeDescription`) labels Chat, Canvas, the Private workspace, Personal memory, Team knowledge and suggestions. Role gating is unchanged and is asserted by the tests. Results: `scope-labels.test.mjs` 6/6; affected extension suites 58/58 on Node 24; `tsc` clean.
+- [x] T026 [US3] Extend `extensions/netclaw-vscode/test/editor-r20a-t2.cjs` and `scripts/editor-r20a.mjs` with `approval_decide`, `memory_save_correct_erase`, `knowledge_publish_review` and `scope_labels_role_hidden`. Run against a local W0 three-node group ($0) and record the results in `specs/210-r20b-closure-2-0/evidence/vscode-host.md`
+  - As-built: `test/editor-r20b-t026.cjs` and `R20A_T2_SUITE` in `scripts/editor-r20a.mjs`. The driver now refuses a run without a report. Ran on W0 `r20a-20261209-d6c6`; torn down, verified zero.
+    - Proven in the extension host: connect, trust, named sign-in, scope labels, memory capture and memory correction.
+    - Proven live through the HUD edge: knowledge publish and review, and the independent approval.
+    - UNQUALIFIED in the host (Ralph bound reached): memory erase, the knowledge, approval and account-role steps.
+    - Fixed a spec 209 Border regression: the `inspect_many` reviewer inbox and its receipt. Regression test added.
+    - Details: `evidence/vscode-host.md`.
+- [x] T027 [P] [US3] Mobile CLI-04: add `deleteKeyPair` to `mobile/netclaw-mobile/ios/Runner/EdgeIdentityPlugin.swift` and the Android `MainActivity.kt`, add it to `lib/ncfed/edge_identity.dart`, and call it from `_handleRemoveDevice` in `lib/main.dart`. Flutter test with a platform-channel fake in `test/remove_device_key_test.dart`
+  - As-built: `deleteKeyPair` on iOS (`SecItemDelete`) and Android (`KeyStore.deleteEntry`); `EdgeIdentity.deleteKeyPair`; `lib/ncfed/remove_device.dart`, called from `_handleRemoveDevice`. Results: flutter analyze clean; flutter test 568 pass; iOS simulator build pass. Android and the physical device are UNQUALIFIED.
+- [x] T028 [US3] G12/G13 decisions with evidence in `specs/210-r20b-closure-2-0/evidence/g12-g13.md`:
   - VS Code is affected (T025, T026)
   - Mobile is affected (T027), with no change to other flows and a reason
   - simulator vs physical device, and the Android declaration
+  - As-built: `evidence/g12-g13.md`. G12 and G13 are both AFFECTED. The physical iPhone and Android are UNQUALIFIED.
 
 ## Phase 6: User Story 4 — HUD administration (P2)
 
