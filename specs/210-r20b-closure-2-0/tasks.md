@@ -1,0 +1,179 @@
+# Tasks: R20B — Issue #310 closure and NetClaw 2.0 release preparation
+
+**Input**: Design documents from `specs/210-r20b-closure-2-0/` (plan.md, spec.md, research.md, data-model.md, contracts/, quickstart.md)
+**Tests**: Required. The spec makes the isolation suite itself a deliverable, and every change ships with tests (Constitution VIII).
+**Loops**: Each phase runs bounded Ralph loops (≤5 iterations), logged in `checklists/ralph.md`.
+
+## Format: `[ID] [P?] [Story] Description`
+
+## Phase 1: Setup
+
+- [ ] T001 Create `specs/210-r20b-closure-2-0/checklists/ralph.md` (iteration log header) and `specs/210-r20b-closure-2-0/release/` with placeholder README stating "drafts; owner publishes"
+- [ ] T002 Record baselines in `specs/210-r20b-closure-2-0/checklists/ralph.md`:
+  - federation suite (`.contract-test-envs/n2n/bin/python -m pytest tests/n2n tests/test_*.py`)
+  - HUD `npm test`
+  - extension `npm test`
+  - `flutter test`
+  - the pre-existing env-only failures, by name
+
+## Phase 2: Foundational (blocking)
+
+- [ ] T003 Create the `tests/isolation/considerations.json` skeleton with the 12 fixed consideration ids and titles from data-model.md, with empty `tests[]`
+- [ ] T004 Implement the `scripts/isolation-suite.py` runner per contracts/isolation-manifest.md:
+  - manifest validation (exit 2)
+  - pytest, node and vscode runner adapters, with `select`
+  - treat a skip as a fail
+  - `--no-keycloak` (exit 3, UNQUALIFIED)
+  - `--only`
+  - JSON and Markdown reports
+- [ ] T005 [P] Unit tests for the runner (manifest errors, skip → fail, exit codes, report shape) in `tests/test_isolation_suite_210.py`
+
+## Phase 3: User Story 1 — Isolation gate on every PR (P1) 🎯 MVP
+
+**Goal**: every #310 consideration maps to passing tests that block merge.
+**Independent test**: a seeded leak in each category turns the gate red. Removing it turns the gate green.
+
+- [ ] T006 [US1] Populate `tests/isolation/considerations.json` with the test refs from research.md R1 (Python, HUD, extension), each with its `select` filter. Link the R20A `live_receipts` from `specs/209-r20a-audit-enterprise-gaps/receipts/`
+- [ ] T007 [US1] Add `scripts/lib/sso-client.test.mjs` and `scripts/lib/sso-device.test.mjs` to the manifest under `sso-session-lifecycle` and `credentials-tokens` (FR-006). Fix any test that fails outside the developer machine
+- [ ] T008 [US1] Fill coverage gaps the manifest exposes. Every consideration needs at least one cross-user assertion: user B cannot read, act on or observe user A's item. New tests go in `tests/n2n/test_isolation_gaps_210.py` and `ui/netclaw-visual/src/hud-server/isolation-gaps.test.js`
+- [ ] T009 [US1] Create `.github/workflows/isolation-ci.yml`:
+  - triggers on every `pull_request` and on `push` to main, with no path filter
+  - Keycloak 26 service in dev mode with the R20A realm import, and `NETCLAW_KEYCLOAK_URL` set
+  - Python 3.12 with the n2n requirements
+  - Node 24 with the HUD and scripts/lib dependencies
+  - runs `scripts/isolation-suite.py` and uploads the reports
+- [ ] T010 [US1] Add a CI-usable Keycloak realm import (no secrets, fixture users only) under `labs/cloud/r20a/keycloak/realm-ci.json`. Make `tests/n2n/test_keycloak_matrix_209.py` keycloak cases pass against it locally (`kc.sh up`)
+- [ ] T011 [US1] Write mutations in `tests/isolation/mutations/<id>.patch`, one canonical leak per consideration. Implement `--mutate` in `scripts/isolation-suite.py` (temporary worktree) and record caught/missed for all 12 in `specs/210-r20b-closure-2-0/checklists/ralph.md`
+- [ ] T012 [US1] Run the full gate 3× consecutively, locally with Keycloak up, and confirm identical results (SC-002). Push the branch and confirm `isolation-ci` is green on the PR. Record run URLs
+
+## Phase 4: User Story 2 — Guided install and upgrade (P1)
+
+**Goal**: a fresh guided enterprise install, and a 1.x→2.0 upgrade with rollback.
+**Independent test**: quickstart steps 2–3.
+
+- [ ] T013 [P] [US2] Implement the `scripts/lib/setup-enterprise.sh` steps 1–7 from contracts/setup-enterprise.md:
+  - use the `scripts/lib/tui.sh` menus
+  - take each secret with `read -rs`, trim it, and write it 0600 to `<home>/netclaw-hud/sso/<id>.secret`; config stores the path only
+  - show the per-provider registration steps and the callback URL
+  - call `protected-owner.py bootstrap-local`, `retention-config.py write` and `defenseclaw-enable.sh`
+- [ ] T014 [US2] Wire a menu entry "NetClaw 2.0: multi-user and SSO" and `--enterprise --answers FILE` into `scripts/setup.sh`
+- [ ] T015 [P] [US2] Tests for the guided setup in `tests/test_setup_enterprise_210.py`:
+  - answers-file run produces a valid protected config and provider file
+  - no secret appears in stdout or the log
+  - empty or malformed secret refused
+  - re-run is idempotent
+  - open-lab conflict refused
+- [ ] T016 [P] [US2] Implement `scripts/netclaw-upgrade.py` per contracts/install-record.md:
+  - commands `status`, `plan`, `upgrade`, `resume`, `rollback`
+  - install record `netclaw-install.json` (data-model.md)
+  - snapshot with a sha256 manifest
+  - journal checkpoints
+  - refusals
+  - count-verify step
+- [ ] T017 [P] [US2] Tests for the upgrade tool in `tests/test_netclaw_upgrade_210.py`:
+  - refuse below 1.12.0
+  - interruption at each step, then resume, and then rollback
+  - sha256 mismatch on restore refused
+  - counts decrease → fail
+  - permissions
+- [ ] T018 [US2] Rehearse from v1.12.0:
+  - make a `git worktree` of `v1.12.0` in a scratch HOME and seed data through that tree's own code paths
+  - upgrade to the branch, verify, roll back and verify
+  - store the evidence in `specs/210-r20b-closure-2-0/evidence/upgrade-1.12.0.md`
+- [ ] T019 [US2] Repeat the rehearsal from 1.27.1 (`fd4f42e7`, main before R20A) and store it in `specs/210-r20b-closure-2-0/evidence/upgrade-1.27.1.md`
+- [ ] T020 [US2] Time a fresh guided install in a scratch HOME with local Keycloak, through to a signed-in admin with SSO (SC-004). Record it in `specs/210-r20b-closure-2-0/evidence/fresh-install.md`
+
+## Phase 5: User Story 3 — Identity, labels and role-aware actions in every client (P1)
+
+**Goal**: user and role are visible, personal and shared items are labelled, and controls are hidden by capability.
+**Independent test**: as a Viewer and as an Engineer in the HUD and in VS Code, a Viewer is offered no action they cannot perform.
+
+- [ ] T021 [P] [US3] HUD identity bar showing name, role and provider on every protected view, in `ui/netclaw-visual/src/dashboard/IdentityBar.jsx`, mounted from `OwnerSessionGate.jsx` and `NamedWorkspace.jsx`
+- [ ] T022 [P] [US3] HUD `Personal`/`Shared` badges on Chat, Canvas, terminal, memory and knowledge items in `ui/netclaw-visual/src/dashboard/NamedWorkspace.jsx`, `TeamKnowledge.jsx` and `personal-memory` views, driven by the server `scope` fields
+- [ ] T023 [US3] Hide HUD controls by role from the `capabilities` result in Chat, Canvas and terminal (`NamedWorkspace.jsx`, `ResourceAccess.jsx`). Tests go in `ui/netclaw-visual/src/dashboard/role-visibility.test.js` (the Viewer case)
+- [ ] T024 [US3] Remove `NETCLAW_HUD_LEGACY_LOCAL` (FR-015):
+  - delete the legacy branch in `ui/netclaw-visual/server.js` and `src/security/local-auth.js`
+  - refuse with `legacy_local_removed`
+  - update `local-auth.test.js`, `route-inventory.test.js` and `docs/LOCAL-ACCESS-KEYS.md`
+- [ ] T025 [P] [US3] VS Code `Personal`/`Shared` labels in Chat and Canvas, and role-hidden actions, in `extensions/netclaw-vscode/src/views/chat.ts`, `canvas.ts` and `named-workspace.ts`. Tests go in `extensions/netclaw-vscode/test/scope-labels.test.mjs`
+- [ ] T026 [US3] Extend `extensions/netclaw-vscode/test/editor-r20a-t2.cjs` and `scripts/editor-r20a.mjs` with `approval_decide`, `memory_save_correct_erase`, `knowledge_publish_review` and `scope_labels_role_hidden`. Run against a local W0 three-node group ($0) and record the results in `specs/210-r20b-closure-2-0/evidence/vscode-host.md`
+- [ ] T027 [P] [US3] Mobile CLI-04: add `deleteKeyPair` to `mobile/netclaw-mobile/ios/Runner/EdgeIdentityPlugin.swift` and the Android `MainActivity.kt`, add it to `lib/ncfed/edge_identity.dart`, and call it from `_handleRemoveDevice` in `lib/main.dart`. Flutter test with a platform-channel fake in `test/remove_device_key_test.dart`
+- [ ] T028 [US3] G12/G13 decisions with evidence in `specs/210-r20b-closure-2-0/evidence/g12-g13.md`:
+  - VS Code is affected (T025, T026)
+  - Mobile is affected (T027), with no change to other flows and a reason
+  - simulator vs physical device, and the Android declaration
+
+## Phase 6: User Story 4 — HUD administration (P2)
+
+**Goal**: admin screens for accounts and links, roles, audit, retention and recovery status. Each is refused and audited for non-admins.
+**Independent test**: quickstart step 4.
+
+- [ ] T029 [US4] Make `account_summary` return a `links[]` array (provider id, issuer host, display name, linked_at, fallback state; no raw subject) in `mcp-servers/protocol-mcp/bgp/federation/local_accounts.py` and its HA counterpart. Tests in `tests/n2n/test_account_links_210.py`
+- [ ] T030 [US4] Add the operator actions `retention_read`, `retention_write` (admin, CSRF, audited, CLI validator) and `recovery_status` (admin, read-only), and audit filters plus `scope: workspace`, in `ui/netclaw-visual/src/hud-server/protected-operations.js` and the daemon handlers. Tests in `protected-operations.test.js`, covering the non-admin 403 and the audit record
+- [ ] T031 [P] [US4] Admin screens in `ui/netclaw-visual/src/dashboard/`:
+  - Linked accounts inside `AccountManagement.jsx`, with fallback allow/revoke
+  - `AuditView.jsx` (paged, filtered table)
+  - `RetentionSettings.jsx`
+  - `RecoveryStatus.jsx` (status plus host CLI instructions)
+
+  Mount them by capability in `OwnerSessionGate.jsx`
+- [ ] T032 [US4] Run the admin journey live on local W0: grant and revoke a role, see both in Audit, change retention, view recovery status, and run a CLI recovery drill (`protected-owner.py open-recovery`/`restore-admin`) that then shows in the HUD. Record it in `specs/210-r20b-closure-2-0/evidence/hud-admin.md`
+
+## Phase 7: User Story 5 — Runtimes (P2)
+
+**Goal**: OpenClaw and Hermes pass the same isolation cases; the raw harness works and is documented as single-user.
+**Independent test**: quickstart step 6.
+
+- [ ] T033 [US5] Allow `runtime_kind: hermes` for a control-only protected Border in `scripts/lib/protected_role.py` (border path) and in `ui/netclaw-visual/src/hud-server/protected-server.js` (`kind` in `openclaw|hermes`). Verify that the private workspace worker does not depend on the Border's runtime kind, with tests in `tests/n2n/test_hermes_border_210.py`
+- [ ] T034 [US5] Parametrize the Border-side considerations by `runtimes` in `tests/isolation/considerations.json`, add `--runtime` to the runner, and run both runtimes in `isolation-ci.yml`
+- [ ] T035 [US5] Bounded loop (≤5) for Hermes member named-execution parity beyond the diagnostic profile. If parity is not shown, record the declared 2.0 limit in `specs/210-r20b-closure-2-0/evidence/runtimes.md` and the Admin guide
+- [ ] T036 [P] [US5] Write `docs/RAW-HARNESS.md`: Claude Code and Codex, a `.mcp.json` example, the skills path, and the single-user statement (no multi-user, RBAC or attribution claims)
+- [ ] T037 [US5] Verify the raw harness with `claude -p`, running one skill and one stdio MCP tool, and add an import/stdio smoke test to CI in `tests/test_raw_harness_210.py`. Record in `specs/210-r20b-closure-2-0/evidence/runtimes.md`
+
+## Phase 8: User Story 6 — Docs and traceability (P2)
+
+- [ ] T038 [P] [US6] `docs/ADMIN-GUIDE.md`:
+  - providers: Entra, Google, GitHub, Apple and OIDC/Keycloak, each with registration, callback and secret steps
+  - roles and grants, approvals, audit, retention, break-glass, HA, upgrade and rollback, recovery, limits (including R20A waivers and Hermes)
+
+  Link the deep docs rather than copying them
+- [ ] T039 [P] [US6] `docs/USER-GUIDE.md`: sign-in, conversations, memory, knowledge and approvals for the HUD, VS Code and Mobile
+- [ ] T040 [P] [US6] `docs/MOBILE-PLATFORM-LIMITS.md` (simulator vs physical, iOS vs Android, the T065 UNQUALIFIED journeys) and `docs/UPGRADE-2.0.md` (migration notes, the legacy switch removal, the 1.12 floor)
+- [ ] T041 [US6] README.md rewrite:
+  - a top section covering what NetClaw 2.0 is, the deployment shapes, the enterprise features and the guide links
+  - remove duplicate sections and the stale "R15-R17 later" lines (:410, :413, :427)
+  - keep the integration catalog below
+- [ ] T042 [US6] Add the #310 traceability table to README.md, copying the rows from `docs/roadmap/issue-310/README.md` "Issue #310 traceability". Link every row to evidence (spec verification.md anchors, R20A receipts, the isolation report). Check that every link resolves (`tests/test_readme_traceability_210.py`)
+
+## Phase 9: Carry-overs (hygiene, FR-028–FR-030)
+
+- [ ] T043 [P] Team-knowledge scope storage dedup (`scopes/<sha256>` content-addressed, rows reference by hash) in `mcp-servers/protocol-mcp/bgp/federation/team_knowledge.py` and its HA counterpart, with migration of existing inline scopes. Tests in `tests/n2n/test_team_knowledge_dedup_210.py`
+- [ ] T044 [P] Listen/advertise split in `labs/cloud/r20a/site.py`: etcd and rqlite listen on `0.0.0.0` or the private address and advertise the public address, so the `lo`/DNAT rewrite is no longer needed. Tests in `tests/test_r20a_campaign_209.py`
+- [ ] T045 [P] `labs/cloud/r20a/bundle.py` provisions `secrets/runtime.json` worker bindings and an optional `site.teamKnowledge`. Tests in `tests/test_r20a_campaign_209.py`
+
+## Phase 10: User Story 7 — Closure and release kit (P3) — ends at the release gate
+
+- [ ] T046 [P] [US7] `specs/210-r20b-closure-2-0/release/closing-comment-draft.md`: answers to the five maintainer questions from issue #310, each linking evidence. Not posted
+- [ ] T047 [P] [US7] `specs/210-r20b-closure-2-0/release/blog-draft.md`: the 2.0 post (Constitution XVII), DRAFT
+- [ ] T048 [US7] `scripts/prepare-release.py`, `scripts/test-prepare-release.py` and `.github/workflows/release-metadata.yml` accept `2.x.y` (tag pattern `v[12].*.*`), with tests
+- [ ] T049 [US7] Coordinated bumps to 2.0.0 in `VERSION`, `ui/netclaw-visual/package.json` (+lock), `extensions/netclaw-vscode/package.json` (+lock, README) and `mobile/netclaw-mobile/pubspec.yaml` (`2.0.0+8`). Add changelog entries (root `CHANGELOG.md`, `extensions/netclaw-vscode/CHANGELOG.md`, new HUD and Mobile changelogs) and `docs/releases/2.0.0.md`
+- [ ] T050 [US7] Build the artifacts locally (`.vsix`, HUD dist, iOS simulator app, Android debug APK) and run `specs/210-r20b-closure-2-0/release/reverify-checklist.md` against them
+- [ ] T051 [US7] Write `specs/210-r20b-closure-2-0/verification.md`, mapping every FR and SC and the brief's acceptance rows to evidence or an explicit UNQUALIFIED or FIXTURE-ONLY. Run the Artifact Coherence Checklist (Constitution XI) and `scripts/reconcile-mcp.py`
+- [ ] T052 [US7] Append the GAIT session summary to `specs/210-r20b-closure-2-0/gait-session-log.md`, push the branch and open a PR (not merged). **STOP: report to the owner. Do not tag, publish, upload or announce. R21 follows.**
+
+## Dependencies
+
+- Phase 2 blocks US1 (T006–T012).
+- T034 depends on T033 and T009.
+- T042 depends on T012, T018–T020, T026, T032 and T037 (the evidence to link).
+- T046–T052 depend on all earlier phases.
+- US2, US3, US4, US5 and Phase 9 are independent of each other after Phase 2.
+
+## Parallel examples
+
+- After Phase 2: T013/T016 (installer), T021/T022/T025/T027 (clients), T029 (links), T036 (doc), and T043/T044/T045 (carry-overs) touch disjoint files.
+- Docs: T038, T039 and T040 together.
+
+## Implementation strategy
+
+MVP = Phases 1–3 (the isolation gate green on the PR). Then US2 and US3 (P1), then US4–US6 and the carry-overs, then US7 up to the release gate.
