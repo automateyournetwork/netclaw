@@ -37,6 +37,16 @@ class EdgeIdentity {
     return value;
   }
 
+  /// Deletes the enrollment key from the platform keystore (spec 210 T027,
+  /// R20A finding CLI-04). Idempotent: a missing key is success. After this
+  /// the next enrollment generates a new key and a new fingerprint.
+  Future<void> deleteKeyPair() async {
+    final ok = await _channel.invokeMethod<bool>('deleteKeyPair');
+    if (ok != true) {
+      throw StateError('platform did not delete the enrollment identity');
+    }
+  }
+
   /// Signs `data` (the Border-issued nonce, optionally with a
   /// channel-binding suffix already appended by the caller) with the
   /// platform-secure private key. Returns a DER-encoded ECDSA signature.

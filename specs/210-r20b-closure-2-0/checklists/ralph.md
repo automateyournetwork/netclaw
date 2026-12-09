@@ -106,3 +106,20 @@ Each task group runs at most 5 iterations. Each entry records the discrepancy, t
 - Iteration 5, T043: scope dedup with refcounts and legacy migration. HA parity through the review-store joins. 10/10 passed. Result: PASS.
 - Iteration 6, T044: listen/advertise split, reusing the existing private HA `listen` override, with loopback for the node's own etcd and rqlite. Result: PASS.
 - Iteration 7, T045: workspace workers, runtime bindings and team knowledge provisioned by the bundle. Validation was moved before the site directory is created, so a refused option leaves no partial bundle. Result: PASS.
+
+## Fork C (T025–T028, clients)
+
+Each loop was bounded at 5 iterations.
+
+- **T025/T027 unit loop, 1 iteration:**
+  - The first role-gating regex missed `accounts.ts`; fixed.
+  - Result: flutter analyze clean, flutter test 568 pass, iOS simulator build pass, scope-labels 6/6.
+- **T026 live loop on W0 `r20a-20261209-d6c6`, 5 of 5 iterations used:**
+  1. The login origin refused ingress, so the suite now connects to node 0's origin.
+  2. The `Code` launcher detached and the run exited 0 with no report (a false pass). Fixed in the driver.
+  3. A message create failed silently. Added status and code capture.
+  4. `workspace_capacity`: the earlier smoke messages were unreconciled. Reconciled them with reads.
+  5. Capture and correction passed. The open memory picker then blocked the next step, and the bound was reached.
+  - **Side loop on the API path:** the reviewer inbox was empty, then decide returned `knowledge_review_required`. Both came from a spec 209 `inspect_many` regression, now fixed in the Border with a regression test. Live approve and search then passed.
+  - **Teardown:** verified zero; fini done.
+- **T028:** decisions recorded in `evidence/g12-g13.md`.

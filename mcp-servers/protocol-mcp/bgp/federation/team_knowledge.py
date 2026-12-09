@@ -709,6 +709,11 @@ class Request:
         """`list`, `inbox` or (with `wanted`, id -> digest) `inspect_many`."""
         purpose = 'list' if wanted is not None else self.req['op']
 
+        def row_purpose(row):
+            # Spec 210 T026: the HUD re-checks its reviewer inbox with inspect_many, so a pending
+            # row is judged by the reviewer gate (as in `inbox`) and a published row by `read`.
+            return 'inbox' if wanted is not None and row['state'] == 'pending' else purpose
+
         def snapshot(tx):
             policy, expiry = tx.query_lifetime(self.hashed)
             return (self.directory(tx), policy, tx.identity_revision()), expiry
@@ -716,6 +721,7 @@ class Request:
         stamp, deadline = self.tx(snapshot)
         entries = []
         ids = list(wanted) if wanted is not None else self.ids(stamp[0])
+        ident_of = {item(ident): ident for ident in ids} if wanted is not None else {}
         # Stay inside HA's bounded snapshot, even for a federated caller with provider joins.
         # Classify an inventory profile only after permission on its original scope is established.
         step = 8 if hasattr(self.local, 'manifest') else 64
@@ -726,21 +732,20 @@ class Request:
                 eligible = {}
                 for key in keys:
                     row = tx.get(key)
-                    if row is None or (
-                        (row['state'] != 'pending')
-                        if purpose == 'inbox'
-                        else row['state'] not in ('approved', 'superseded')
-                    ):
+                    if row is None:
+                        continue
+                    kind = row_purpose(row)
+                    if (row['state'] != 'pending') if kind == 'inbox' else row['state'] not in ('approved', 'superseded'):
                         continue
                     if wanted is not None and wanted[row['id']] != row['digest']:
                         continue
                     try:
                         scope = access_scope(row, row['inventory'], self.border)
-                        if purpose == 'inbox':
+                        if kind == 'inbox':
                             grant(tx, self.hashed, 'approve', scope)
                         else:
                             self.decide_cached(tx, 'read', scope)
-                        if purpose == 'inbox':
+                        if kind == 'inbox':
                             named_reviews.reviewer(tx, self.hashed, review_record(row, scope))
                     except ProtectedError as exc:
                         if exc.status in (403, 404):
@@ -757,7 +762,13 @@ class Request:
                 for key in selected:
                     rows, revision = classified[key]
                     try:
-                        row, _, scope, expiry = self.authorized_row(tx, key, rows, purpose)
+                        current = tx.get(key)
+                        row, decision, scope, expiry = self.authorized_row(
+                            tx, key, rows, row_purpose(current) if current else purpose)
+                        if wanted is not None and row['state'] == 'pending':
+                            # Spec 210 T026: as spec 208's per-row inspect did, showing a pending row to its
+                            # reviewer records the inspection receipt that `decide` requires.
+                            self.record_inspection(tx, row, decision, scope, expiry)
                     except ProtectedError as exc:
                         if exc.status in (401, 403, 404):
                             continue
@@ -765,12 +776,15 @@ class Request:
                     visible.append((self.projection(tx, row, scope, rows, revision), expiry))
                 return visible
 
-            if purpose == 'inbox':
-                # Each pending author has separate account/session joins, including provider logout state.
+            if purpose == 'inbox' or wanted is not None:
+                # Each pending author has separate account/session joins, including provider logout state
+                # (inspect_many may hold pending rows: at most MANY keys, one transaction each).
                 visible = [
                     entry
                     for key in profiles
-                    for entry in self.tx(lambda tx: authorized(tx, [key]), keys=[key], origin=key)
+                    for entry in self.tx(lambda tx: authorized(tx, [key]),
+                                         keys=[key, *([inspection(ident_of[key])] if wanted is not None else [])],
+                                         origin=key)
                 ]
             else:
                 visible = self.tx(lambda tx: authorized(tx, profiles), keys=profiles) if profiles else []
@@ -816,6 +830,24 @@ class Request:
             return {'id': row['id'], 'deleted': True}
 
         return self.tx(remove, keys=[key, inspection(req['id']), PURGED, *shards])
+
+    def record_inspection(self, tx, row, decision, scope, deadline):
+        """The reviewer's receipt that `decide` requires: this session saw this digest under this policy."""
+        seen = inspection(row['id'])
+        inspections = {
+            session: receipt
+            for session, receipt in (tx.get(seen) or {}).items()
+            if receipt['expires'] > tx.now
+        }
+        require(self.hashed in inspections or len(inspections) < 32, 'knowledge_review_capacity', 429)
+        inspections[self.hashed] = {
+            'digest': row['digest'],
+            'scope': sha256(scope),
+            'revision': decision['revision'],
+            'consent_revision': row.get('consent_revision', 1),
+            'expires': min(tx.now + 300_000, deadline),
+        }
+        tx.put(seen, inspections)
 
     def detail(self):
         req, purpose = self.req, self.req['op']
@@ -869,22 +901,7 @@ class Request:
                 return self.projection(tx, row, scope, rows, revision)
             if purpose == 'inspect':
                 if row['state'] == 'pending':
-                    inspections = {
-                        session: receipt
-                        for session, receipt in (tx.get(seen) or {}).items()
-                        if receipt['expires'] > tx.now
-                    }
-                    require(
-                        self.hashed in inspections or len(inspections) < 32, 'knowledge_review_capacity', 429
-                    )
-                    inspections[self.hashed] = {
-                        'digest': row['digest'],
-                        'scope': sha256(scope),
-                        'revision': decision['revision'],
-                        'consent_revision': row.get('consent_revision', 1),
-                        'expires': min(tx.now + 300_000, deadline),
-                    }
-                    tx.put(seen, inspections)
+                    self.record_inspection(tx, row, decision, scope, deadline)
                 return self.projection(tx, row, scope, rows, revision)
             terminal = 'approved' if req['decision'] == 'approve' else 'rejected'
             if row['state'] != 'pending':

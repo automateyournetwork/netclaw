@@ -10,6 +10,7 @@ import {
 } from "../client/owner";
 import { LocalState } from "../state/local";
 import type { Json } from "../client/hud";
+import { scopeOf, scopeBadgeHtml, scopedTitle, scopeDescription } from "./scope-labels";
 
 const kinds = ["conversation", "message", "file", "canvas", "job", "terminal"];
 const escaped = (value: string) =>
@@ -148,12 +149,14 @@ export async function openNamedWorkspace(
     }
     panel = vscode.window.createWebviewPanel(
       "netclaw.privateWorkspace",
-      "Private workspace",
+      scopedTitle("Private workspace", scopeOf("workspace")),
       vscode.ViewColumn.Active,
       { enableScripts: false, localResourceRoots: [] },
     );
     panel.webview.html =
-      '<!doctype html><html><head><meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'"></head><body><h1>' +
+      '<!doctype html><html><head><meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'"></head><body>' +
+      scopeBadgeHtml(scopeOf("workspace")) +
+      "<h1>" +
       escaped(item.title) +
       "</h1><pre>" +
       escaped(
@@ -222,10 +225,10 @@ export async function openNamedWorkspace(
       [
         ...(teamKnowledge?.schema === 1 ? [{
           label: "Team knowledge", id: "knowledge",
-          description: Number.isSafeInteger(teamKnowledge.suggestionCount) && teamKnowledge.suggestionCount > 0
-            ? teamKnowledge.suggestionCount + " private suggestion" + (teamKnowledge.suggestionCount === 1 ? "" : "s") : undefined,
+          description: scopeDescription(scopeOf("knowledge"), Number.isSafeInteger(teamKnowledge.suggestionCount) && teamKnowledge.suggestionCount > 0
+            ? teamKnowledge.suggestionCount + " private suggestion" + (teamKnowledge.suggestionCount === 1 ? "" : "s") : undefined),
         }] : []),
-        ...(personalMemory?.schema === 1 ? [{ label: "Personal memory", id: "memory" }] : []),
+        ...(personalMemory?.schema === 1 ? [{ label: "Personal memory", id: "memory", description: scopeDescription(scopeOf("memory")) }] : []),
         ...(saved.length < 16
           ? [{ label: "Create workspace item", id: "create" }]
           : []),
@@ -236,11 +239,11 @@ export async function openNamedWorkspace(
         })),
         ...items.map((row: Json) => ({
           label: row.title as string,
-          description: row.kind + " · " + row.state,
+          description: scopeDescription(scopeOf("workspace"), row.kind + " · " + row.state),
           id: row.id as string,
         })),
       ],
-      { title: "Private workspace", ignoreFocusOut: false },
+      { title: "Private workspace (Personal; team knowledge is Shared)", ignoreFocusOut: false },
       token.token,
     );
     check();
