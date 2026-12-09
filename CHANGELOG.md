@@ -1,6 +1,11 @@
 # Changelog
 
-NetClaw source releases use `1.x.y`. Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
+NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
+
+## [2.0.0] - 2026-12-09
+
+NetClaw 2.0: one NetClaw for the whole team (issue #310). Named sign-in with local accounts and bring-your-own SSO (Entra ID, Google, GitHub, Apple, OIDC/Keycloak). Private workspaces and personal memory, reviewed team knowledge, roles from provider groups enforced on the Border, approvals by a different person, and full audit exported to GAIT with 90-day retention defaults. Also: a guided multi-user setup, `netclaw-upgrade.py` with snapshot and rollback, HUD administrator screens, and a cross-user isolation gate on every PR. The HUD, VS Code extension and Mobile all move to 2.0.0. `NETCLAW_HUD_LEGACY_LOCAL` is removed.
+Specs [202](specs/202-border-local-login/spec.md), [203](specs/203-multi-user-isolation/spec.md), [205](specs/205-enterprise-sso/spec.md), [206](specs/206-rbac-delegation-audit/spec.md), [207](specs/207-personal-memory/spec.md), [208](specs/208-shared-knowledge/spec.md), [209](specs/209-r20a-audit-enterprise-gaps/spec.md), [210](specs/210-r20b-closure-2-0/spec.md) · [Release notes](docs/releases/2.0.0.md) · [Upgrading to 2.0](docs/UPGRADE-2.0.md)
 
 ## [1.27.1] - 2026-12-01
 

@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased (not published; no version bump, release gate applies)
+## 2.0.0 — NetClaw 2.0 multi-user (prepared, not published; release gate applies)
+
+- **Personal and Shared labels** on Chat, Canvas, the Private workspace, Personal memory, Team knowledge and suggestions (spec 210 T025).
+- Named sign-in (local accounts and SSO device flow), the current user and role, role-aware actions, the reviewer inbox, memory and team knowledge for 2.0 Borders (specs 202–209).
+- The test driver now fails a run when the editor exits without writing a report.
 
 - **Manage connections from the side bar.** Each saved connection row under **Connections** now shows inline **Rename** (pencil) and **Remove** (trash) icons and the same two actions on right-click. **Remove connection** asks for confirmation first, and states that it only forgets the saved connection and its local workspace binding in this editor; it never stops or changes the NetClaw, the Border or the cloud resources behind it. The palette commands accept the clicked row and still ask which connection when run from the palette. The cloud-Border connection list also gains a Remove entry.
 - Documents Azure (spec 198) and the multi-cloud mesh next to GCP: one connection per Border, compare the cluster anchor fingerprint before trusting it.
