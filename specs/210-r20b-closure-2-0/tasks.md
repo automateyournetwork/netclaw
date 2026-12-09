@@ -169,11 +169,15 @@
 **Goal**: OpenClaw and Hermes pass the same isolation cases; the raw harness works and is documented as single-user.
 **Independent test**: quickstart step 6.
 
-- [ ] T033 [US5] Allow `runtime_kind: hermes` for a control-only protected Border in `scripts/lib/protected_role.py` (border path) and in `ui/netclaw-visual/src/hud-server/protected-server.js` (`kind` in `openclaw|hermes`). Verify that the private workspace worker does not depend on the Border's runtime kind, with tests in `tests/n2n/test_hermes_border_210.py`
+- [x] T033 [US5] Allow `runtime_kind: hermes` for a control-only protected Border in `scripts/lib/protected_role.py` (border path) and in `ui/netclaw-visual/src/hud-server/protected-server.js` (`kind` in `openclaw|hermes`). Verify that the private workspace worker does not depend on the Border's runtime kind, with tests in `tests/n2n/test_hermes_border_210.py`
+  - As-built (Fork R, 39ba0257): `border_harness_check` in `scripts/lib/protected_role.py` accepts a control-only Hermes Border (no `config.yaml`/`config.yml`; an `openclaw.json`, if present, must be the control-only marker). A Hermes member stays limited to the named diagnostic profile (`cloud_harness_unqualified` otherwise). The HUD accepts `kind: hermes`; the private workspace binds openclaw|hermes per binding and never depends on the Border's kind (`workspace-runtime.js`). T034 hook: `NETCLAW_ISOLATION_RUNTIME=openclaw|hermes` in `protected-server.test.js` and `tests/n2n/test_hermes_border_210.py::test_isolation_runtime_border_validates`.
 - [ ] T034 [US5] Parametrize the Border-side considerations by `runtimes` in `tests/isolation/considerations.json`, add `--runtime` to the runner, and run both runtimes in `isolation-ci.yml`
-- [ ] T035 [US5] Bounded loop (≤5) for Hermes member named-execution parity beyond the diagnostic profile. If parity is not shown, record the declared 2.0 limit in `specs/210-r20b-closure-2-0/evidence/runtimes.md` and the Admin guide
-- [ ] T036 [P] [US5] Write `docs/RAW-HARNESS.md`: Claude Code and Codex, a `.mcp.json` example, the skills path, and the single-user statement (no multi-user, RBAC or attribution claims)
-- [ ] T037 [US5] Verify the raw harness with `claude -p`, running one skill and one stdio MCP tool, and add an import/stdio smoke test to CI in `tests/test_raw_harness_210.py`. Record in `specs/210-r20b-closure-2-0/evidence/runtimes.md`
+- [x] T035 [US5] Bounded loop (≤5) for Hermes member named-execution parity beyond the diagnostic profile. If parity is not shown, record the declared 2.0 limit in `specs/210-r20b-closure-2-0/evidence/runtimes.md` and the Admin guide
+  - As-built (Fork R, ecbdcbec): parity not shown after two iterations. It needs a qualified Hermes agent image, pinned Hermes hosted/ollama adapters and a live sandbox qualification. Recorded as the DECLARED 2.0 LIMIT in `evidence/runtimes.md`. The Admin-guide sentence lands with T038, because `docs/ADMIN-GUIDE.md` does not exist yet.
+- [x] T036 [P] [US5] Write `docs/RAW-HARNESS.md`: Claude Code and Codex, a `.mcp.json` example, the skills path, and the single-user statement (no multi-user, RBAC or attribution claims)
+  - As-built (Fork R, ecbdcbec): `docs/RAW-HARNESS.md`.
+- [x] T037 [US5] Verify the raw harness with `claude -p`, running one skill and one stdio MCP tool, and add an import/stdio smoke test to CI in `tests/test_raw_harness_210.py`. Record in `specs/210-r20b-closure-2-0/evidence/runtimes.md`
+  - As-built (Fork R, ecbdcbec): `claude -p` ran one skill and one stdio MCP tool (Claude Code 2.1.340; see `evidence/runtimes.md`). The smoke test is `tests/unit/test_raw_harness_210.py`, because CI collects `tests/unit` and not top-level tests. Codex is documented only and stays UNQUALIFIED.
 
 ## Phase 8: User Story 6 — Docs and traceability (P2)
 
@@ -195,9 +199,22 @@
 
 ## Phase 9: Carry-overs (hygiene, FR-028–FR-030)
 
-- [ ] T043 [P] Team-knowledge scope storage dedup (`scopes/<sha256>` content-addressed, rows reference by hash) in `mcp-servers/protocol-mcp/bgp/federation/team_knowledge.py` and its HA counterpart, with migration of existing inline scopes. Tests in `tests/n2n/test_team_knowledge_dedup_210.py`
-- [ ] T044 [P] Listen/advertise split in `labs/cloud/r20a/site.py`: etcd and rqlite listen on `0.0.0.0` or the private address and advertise the public address, so the `lo`/DNAT rewrite is no longer needed. Tests in `tests/test_r20a_campaign_209.py`
-- [ ] T045 [P] `labs/cloud/r20a/bundle.py` provisions `secrets/runtime.json` worker bindings and an optional `site.teamKnowledge`. Tests in `tests/test_r20a_campaign_209.py`
+- [x] T043 [P] Team-knowledge scope storage dedup (`scopes/<sha256>` content-addressed, rows reference by hash) in `mcp-servers/protocol-mcp/bgp/federation/team_knowledge.py` and its HA counterpart, with migration of existing inline scopes. Tests in `tests/n2n/test_team_knowledge_dedup_210.py`
+  - As-built (Fork R, af699a87): each scope is stored once under `team-knowledge/scopes/<sha256>` with an exact refcount; it is created on the first reference and deleted at zero. Rows carry `_lineage_refs`. Legacy inline rows stay readable, and the expiry sweep migrates them. A missing scope fails closed with `knowledge_scope_missing`. HA parity comes from `named_review_store.group_run`, which joins on the referenced scope keys. 10 tests (standalone and group).
+- [x] T044 [P] Listen/advertise split in `labs/cloud/r20a/site.py`: etcd and rqlite listen on `0.0.0.0` or the private address and advertise the public address, so the `lo`/DNAT rewrite is no longer needed. Tests in `tests/test_r20a_campaign_209.py`
+  - As-built (Fork R): new option `bundle.py group --listen`, one IP literal per node.
+    - A split node binds etcd and rqlite on `listen` and advertises `--address` (`-http-adv-addr`/`-raft-adv-addr` and the etcd advertise URLs).
+    - Its Border gets the private HA `listen` override for `cluster` and `in2n`, and reaches its own etcd on 127.0.0.1. `_cohort` uses `local_address()`.
+    - The signed manifest is unchanged. A private bind address is added to the node's server certificate SANs. Without `--listen`, nothing changes.
+    - Remaining gap, not verified live (zero spend): the HUD dials its own data node at the advertised origin, because `workspace-cohort.js` checks it against rqlite's reported `api_addr`. A NAT'd node therefore still needs a cloud that hairpins to its own public address, or a local OUTPUT DNAT for that one origin.
+    - Tests are in `tests/test_r20a_bundle_209.py`, where the bundle tests live; the campaign file covers the cloud CLIs.
+- [x] T045 [P] `labs/cloud/r20a/bundle.py` provisions `secrets/runtime.json` worker bindings and an optional `site.teamKnowledge`. Tests in `tests/test_r20a_campaign_209.py`
+  - As-built (Fork R):
+    - `--workspace-subject` (repeatable) provisions one single-subject mTLS worker per subject on each node, at `workspace/w<k>/worker.json`, with its own CA and a loopback server certificate pinned by fingerprint. It also writes the matching `runtime.json` bindings.
+    - `site.py` runs the workers as `workspace<k>` components, started before the HUD.
+    - The default harness is `labs/cloud/r20a/runtime/openclaw-unavailable.mjs`: there is no model, and messages and memory are saved before dispatch.
+    - `--team-knowledge-python` and `--team-knowledge-model` write `site.teamKnowledge` and the Border's `team-knowledge.json`, which carries the HUD cohort's placement digest. The test checks that digest against the JS computation.
+    - Tests are in `tests/test_r20a_bundle_209.py`.
 
 ## Phase 10: User Story 7 — Closure and release kit (P3) — ends at the release gate
 

@@ -240,6 +240,22 @@ def validate_ha_profile(cfg, profile, home, root):
     return config
 
 
+def border_harness_check(home, kind, ha):
+    """A control-only Border carries no harness configuration that could hold a model,
+    provider, gateway or remote tool integration (spec 172; spec 210 T033 for Hermes)."""
+    config_path = home / 'openclaw.json'
+    marker = {'netclaw': {'controlOnly': True}}
+    if kind == 'openclaw':
+        if ha or config_path.exists():
+            need(config_path.exists() and document(config_path) == marker, 'border_harness_config_refused')
+        return
+    # Hermes keeps its models, providers and MCP servers in config.yaml; a control-only Border has none.
+    for name in ('config.yaml', 'config.yml'):
+        need(not (home / name).exists(), 'border_harness_config_refused')
+    if config_path.exists():
+        need(document(config_path) == marker, 'border_harness_config_refused')
+
+
 def named_hermes_guard(profile, config):
     """Check the diagnostic-only HA profile before giving the member its guard capability."""
     error = 'named_hermes_profile_refused'
@@ -286,7 +302,10 @@ def validate(contract_path):
     need(cfg['control_only'] is (not member), 'control_only_required')
     named_hermes = (ha and member and cfg['runtime_kind'] == 'hermes' and
                     isinstance(cfg['environment'], dict) and cfg['environment'].get('NETCLAW_R17_NAMED_EXECUTION') == '1')
-    need(cfg['runtime_kind'] == 'openclaw' or named_hermes, 'cloud_harness_unqualified')
+    # Spec 210 T033: a protected Border is control-only (it never runs the harness), so a
+    # Hermes Border is runtime-neutral. Hermes members stay limited to the named diagnostic profile.
+    hermes_border = cfg['runtime_kind'] == 'hermes' and cfg['role'] == 'border' and cfg['control_only'] is True
+    need(cfg['runtime_kind'] == 'openclaw' or named_hermes or hermes_border, 'cloud_harness_unqualified')
     try:
         need(str(uuid.UUID(cfg['installation_id'])) == cfg['installation_id'], 'installation_invalid')
     except (ValueError, TypeError, AttributeError):
@@ -347,9 +366,7 @@ def validate(contract_path):
              and cfg['origin'] == 'https://' + u.netloc and not u.port, 'exact_https_origin_required')
         # A deliberately empty harness configuration cannot contain a model,
         # provider, gateway or remote tool integration.
-        config_path = home / 'openclaw.json'
-        if config_path.exists():
-            need(document(config_path) == {'netclaw': {'controlOnly': True}}, 'border_harness_config_refused')
+        border_harness_check(home, cfg['runtime_kind'], ha=False)
     elif not ha:
         need(cfg['origin'] is None and len(entries) == 1 and entries[0].get('service') == 'in2n'
              and entries[0].get('direction') == 'dial' and entries[0].get('transport') == 'direct_tcp', 'member_outbound_only_required')
@@ -392,8 +409,7 @@ def validate(contract_path):
                    'N2N_GAIT_DIR': str(home / 'n2n/gait'), 'NETCLAW_PROTECTED_ROLE_CONTRACT': str(contract_path)}
     if not ha: environment['N2N_ENDPOINT_REGISTRY'] = str(registry_path)
     if cfg['role'] == 'border' and ha:
-        config_path = home / 'openclaw.json'
-        need(config_path.exists() and document(config_path) == {'netclaw': {'controlOnly': True}}, 'border_harness_config_refused')
+        border_harness_check(home, cfg['runtime_kind'], ha=True)
     if cfg['role'] == 'border' and 'N2N_EDGE_WS_PORT' in env:
         environment['NETCLAW_MOBILE_ORIGIN'] = cfg['origin']
     if cfg['role'] == 'member':
