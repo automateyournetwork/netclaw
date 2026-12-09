@@ -83,8 +83,25 @@ def test_membership_remove_and_add_use_the_stored_ids(entra, monkeypatch, capsys
     assert entra.main(['membership', 'remove', 'member', 'r20a-operators']) == 0
     assert entra.main(['membership', 'add', 'member', 'r20a-operators']) == 0
     assert seen[0][:2] == ('DELETE', '/groups/g1/members/u1/$ref')
-    assert seen[1][0] == 'POST' and seen[1][2]['@odata.id'].endswith('/directoryObjects/u1')
+    assert seen[1] == ('POST', '/directoryObjects/u1/checkMemberObjects', {'ids': ['g1']})
+    assert seen[2][0] == 'POST' and seen[2][2]['@odata.id'].endswith('/directoryObjects/u1')
     assert 'u1' not in capsys.readouterr().out and 'g1' not in capsys.readouterr().out
+
+
+def test_membership_add_is_idempotent_for_an_existing_member(entra, monkeypatch):
+    # Graph answers an existing membership with Request_BadRequest, which graph() reports only by code.
+    monkeypatch.setattr(entra, 'guard', lambda: 't')
+    entra.private(entra.STATE / 'ids.json', {'users': {'member': 'u1'}, 'groups': {'r20a-operators': 'g1'}})
+    seen = []
+
+    def graph(method, path, body=None, retries=1):
+        seen.append(path)
+        if path.endswith('checkMemberObjects'):
+            return {'value': ['g1']}
+        raise entra.EntraError('rest --method failed (Request_BadRequest)')
+    monkeypatch.setattr(entra, 'graph', graph)
+    assert entra.main(['membership', 'add', 'member', 'r20a-operators']) == 0
+    assert seen == ['/directoryObjects/u1/checkMemberObjects']
 
 
 def test_membership_refuses_objects_outside_r20a(entra, monkeypatch):

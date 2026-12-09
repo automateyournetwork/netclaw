@@ -297,11 +297,11 @@ def membership(args):
     if args.action == 'remove':
         graph('DELETE', f'/groups/{gid}/members/{user}/$ref', retries=3)
     else:
-        try:
+        # graph() reports only the error code, so an existing membership (Request_BadRequest) is
+        # recognised by asking the directory first rather than by matching the error text.
+        found = graph('POST', f'/directoryObjects/{user}/checkMemberObjects', {'ids': [gid]}, retries=3)
+        if gid not in (found or {}).get('value', []):
             graph('POST', f'/groups/{gid}/members/$ref', {'@odata.id': f'{GRAPH}/directoryObjects/{user}'}, retries=3)
-        except EntraError as err:
-            if 'already exist' not in str(err):
-                raise
     print(json.dumps({'membership': args.action, 'user': args.user, 'group': args.group}))
 
 

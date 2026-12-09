@@ -49,6 +49,9 @@ dns = _load('r20a_dns', HERE / 'dns.py')
 SURFACES = ('gcp', 'azure', 'aws', 'dns', 'entra', 'local')
 # This checkout's own R20A tooling only: another worktree's processes are never matched or stopped.
 LOCAL_PATTERNS = (str(HERE) + '/', 'r20a-keycloak/dist', 'netclaw-r20a-keycloak')
+# A run's site.py components started from another checkout (an agent worktree) are found by the run
+# directory in their arguments or by the pid files under it; other runs' processes are left alone.
+PID_MARKERS = ('--data-dir', 'rqlited', 'bgp-daemon-v2.py', 'federation-control.py', 'hud.mjs', 'edge.mjs')
 
 
 def quiet(argv, timeout=60):
@@ -102,26 +105,42 @@ def entra(command):
     return res.returncode, counts
 
 
-def local_processes():
+def local_processes(scope_run=None):
     if shutil.which('ps') is None:
         return []
     res = subprocess.run(['ps', '-axo', 'pid=,command='], capture_output=True, text=True, timeout=30, check=False)
+    run_home = str(campaign.run_dir(scope_run)) + '/' if scope_run else str(campaign.home()) + '/r20a-'
+    pidfiles = run_pidfiles(scope_run)
     rows = []
     for line in res.stdout.splitlines():
         pid, _, command = line.strip().partition(' ')
-        if pid.isdigit() and int(pid) != os.getpid() and 'teardown.py' not in command \
-                and any(p in command for p in LOCAL_PATTERNS):
+        if not pid.isdigit() or int(pid) == os.getpid() or 'teardown.py' in command or 'watchdog.py' in command:
+            continue
+        if any(p in command for p in LOCAL_PATTERNS) or run_home in command \
+                or (int(pid) in pidfiles and any(m in command for m in PID_MARKERS)):
             rows.append((int(pid), command))
     return rows
 
 
-def local_inventory():
+def run_pidfiles(scope_run=None):
+    """Pids recorded by site.py under the run's directory, or every R20A run's (<run>/**/run/<component>.pid)."""
+    pids = set()
+    paths = campaign.run_dir(scope_run).glob('**/run/*.pid') if scope_run else campaign.home().glob('r20a-*/**/run/*.pid')
+    for path in paths:
+        try:
+            pids.add(int(path.read_text().strip()))
+        except (OSError, ValueError):
+            pass
+    return pids
+
+
+def local_inventory(scope_run=None):
     agents = Path.home() / 'Library/LaunchAgents'
     containers = 0
     if shutil.which('docker') and quiet(['docker', 'info']) == 0:
         res = subprocess.run(['docker', 'ps', '-q', '--filter', 'label=roadmap=R20A'], capture_output=True, text=True, timeout=60, check=False)
         containers = len(res.stdout.split())
-    return {'processes': len(local_processes()), 'containers': containers,
+    return {'processes': len(local_processes(scope_run)), 'containers': containers,
             'watchdogs': len(list(agents.glob('com.netclaw.r20a-*.plist'))) if agents.exists() else 0}
 
 
@@ -154,7 +173,7 @@ def inventory(scope_run, surfaces, runner, verify_zero=False):
                     report[surface] = {'checked': True, 'counts': counts,
                                        'expected_present': not verify_zero and any(counts.values())}
             else:
-                counts = local_inventory()
+                counts = local_inventory(scope_run)
                 report[surface] = {'checked': True, 'counts': counts}
         except (clouds.CloudError, dns.DnsError, subprocess.TimeoutExpired, KeyError) as err:
             report[surface] = {'checked': False, 'error': type(err).__name__}
@@ -194,7 +213,7 @@ def apply(scope_run, surfaces, runner, include_entra):
         elif surface == 'entra' and include_entra:
             entra('purge')
         elif surface == 'local':
-            stop_local()
+            stop_local(scope_run)
 
 
 def sweep(d, runner):
@@ -211,11 +230,11 @@ def sweep(d, runner):
         d.down(run)
 
 
-def stop_local():
+def stop_local(scope_run=None):
     kc = HERE / 'keycloak' / 'kc.sh'
     if kc.exists():
         quiet(['bash', str(kc), 'down'], timeout=120)
-    for pid, _command in local_processes():
+    for pid, _command in local_processes(scope_run):
         try:
             os.kill(pid, 15)
         except ProcessLookupError:

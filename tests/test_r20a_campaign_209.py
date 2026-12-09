@@ -391,7 +391,7 @@ def test_azure_down_refuses_a_tagged_group_with_another_name(env):
 def fake_surfaces(monkeypatch, entra_counts, signed=True, dns_records=0):
     monkeypatch.setattr(teardown, 'signed_in', lambda s: signed if s != 'dns' else True)
     monkeypatch.setattr(teardown, 'entra', lambda cmd: (0, dict(entra_counts)))
-    monkeypatch.setattr(teardown, 'local_inventory', lambda: {'processes': 0, 'containers': 0, 'watchdogs': 1})
+    monkeypatch.setattr(teardown, 'local_inventory', lambda scope_run=None: {'processes': 0, 'containers': 0, 'watchdogs': 1})
     monkeypatch.setattr(teardown, 'gcp_project', lambda: 'fixture-project')
 
     class FakeDns:
@@ -429,11 +429,11 @@ def test_apply_with_entra_calls_entra_purge_never_a_reimplementation(env, monkey
     fake_surfaces(monkeypatch, {'applications': 0, 'servicePrincipals': 0, 'groups': 0, 'users': 0})
     seen = []
     monkeypatch.setattr(teardown, 'entra', lambda cmd: (seen.append(cmd), (0, {'applications': 0}))[1])
-    monkeypatch.setattr(teardown, 'stop_local', lambda: seen.append('local'))
+    monkeypatch.setattr(teardown, 'stop_local', lambda scope_run=None: seen.append(('local', scope_run)))
     assert teardown.main(['--apply', '--run', run, '--wait', '0']) == 0
     assert 'purge' not in seen                                         # Entra is campaign-wide
     assert teardown.main(['--apply', '--run', run, '--entra', '--wait', '0']) == 0
-    assert seen.count('purge') == 1
+    assert seen.count('purge') == 1 and ('local', run) in seen          # local stop is scoped to the run
 
 
 # ----------------------------------------------------------------------------------- DNS
@@ -483,6 +483,33 @@ def test_local_processes_match_only_this_checkout(tmp_path, monkeypatch):
     ps.chmod(0o755)
     monkeypatch.setenv('PATH', f'{tmp_path}{os.pathsep}{os.environ["PATH"]}')
     assert sorted(pid for pid, _ in teardown.local_processes()) == [102, 103]
+
+
+def test_local_processes_find_a_runs_components_started_from_another_checkout(tmp_path, monkeypatch):
+    # A Border started by site.py from an agent worktree carries no run path in its arguments; its
+    # pid file under the run directory identifies it. Another run's processes are left alone.
+    home = tmp_path / 'home'
+    monkeypatch.setenv('R20A_HOME', str(home))
+    run, other_run = 'r20a-20261209-aaaa', 'r20a-20261209-bbbb'
+    (home / run / 't2/node0/run').mkdir(parents=True)
+    (home / run / 't2/node0/run/border.pid').write_text('201')
+    (home / run / 't2/node0/run/stale.pid').write_text('204')
+    (home / other_run / 't2/node0/run').mkdir(parents=True)
+    (home / other_run / 't2/node0/run/border.pid').write_text('203')
+    wt = '/elsewhere/.claude/worktrees/agent-x'
+    lines = [f'201 python3 {wt}/mcp-servers/protocol-mcp/bgp-daemon-v2.py',
+             f'202 etcd --data-dir {home}/{run}/t2/node0/data/identity',
+             f'203 python3 {wt}/mcp-servers/protocol-mcp/bgp-daemon-v2.py',
+             '204 vim notes',
+             f'205 rqlited {home}/{other_run}/t2/node0/data/workspace']
+    data = tmp_path / 'ps.out'
+    data.write_text('\n'.join(lines) + '\n')
+    ps = tmp_path / 'ps'
+    ps.write_text(f'#!/bin/sh\ncat {data}\n')
+    ps.chmod(0o755)
+    monkeypatch.setenv('PATH', f'{tmp_path}{os.pathsep}{os.environ["PATH"]}')
+    assert sorted(pid for pid, _ in teardown.local_processes(run)) == [201, 202]
+    assert sorted(pid for pid, _ in teardown.local_processes()) == [201, 202, 203, 205]
 
 
 # ------------------------------------------------------------------------------ watchdog
