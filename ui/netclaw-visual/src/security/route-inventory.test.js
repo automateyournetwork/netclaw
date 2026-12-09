@@ -84,12 +84,15 @@ async function startLocal(t, extra = {}) {
     NETCLAW_TESTBED_FILE: path.join(root, 'testbed.yaml'), BGP_API_PORT: '9', NETCLAW_ROUTE_DUMP: dump, ...extra } });
   let output = ''; child.stdout.on('data', d => { output += d; }); child.stderr.on('data', d => { output += d; });
   t.after(async () => { if (child.exitCode === null) { child.kill('SIGTERM'); await once(child, 'exit'); } });
-  for (let n = 0; n < 200 && !fs.existsSync(dump); n++) {
+  // The dump may be observed mid-write under load: wait for a complete JSON document.
+  const complete = () => { try { return JSON.parse(fs.readFileSync(dump, 'utf8')); } catch { return null; } };
+  let table = null;
+  for (let n = 0; n < 200 && !(table = complete()); n++) {
     assert.equal(child.exitCode, null, output);
     await new Promise(r => setTimeout(r, 50));
   }
-  assert.ok(fs.existsSync(dump), `route dump missing:\n${output}`);
-  return { port, key, table: JSON.parse(fs.readFileSync(dump, 'utf8')), output: () => output };
+  assert.ok(table, `route dump missing:\n${output}`);
+  return { port, key, table, output: () => output };
 }
 
 const attacks = (port, key) => ({

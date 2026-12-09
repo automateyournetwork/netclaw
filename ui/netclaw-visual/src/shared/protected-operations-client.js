@@ -9,16 +9,21 @@ export function isOpenLabAccess(access) {
     && /^[a-f0-9]{8}-[a-f0-9]{4}-5[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(p.subject)
     && Array.isArray(p.roles) && p.roles.length === 1 && p.roles[0] === 'lab-operator';
 }
+// Spec 210 FR-012. Break-glass actions are deliberately absent: they stay on the Border host CLI.
+export const ADMIN_ACTIONS = Object.freeze(['account_links', 'identity_audit', 'retention_read', 'retention_write', 'recovery_status']);
+
 export function createProtectedOperationsApi(installationId, onSessionLost = () => {}, access, initialCluster, resourceAuthorization = false) {
   let cluster = initialCluster;
   if (access !== undefined && !isOpenLabAccess(access)) throw Error('Unsupported protected access mode.');
   const openLab = isOpenLabAccess(access);
   let csrf = null, sessionPrincipal = null, epoch = 0;
   const identityRoutes = ['/api/hud/owner/session', '/api/hud/owner/accounts', '/api/hud/sso/providers', '/api/hud/sso/start', '/api/hud/sso/link'];
-  const request = async (path, method = 'GET', body, bootstrap = false) => {
+  const request = async (path, method = 'GET', body, bootstrap = false, adminCall = false) => {
     const resource = path === '/api/hud/operator/access';
     const workspace = path === '/api/hud/workspace', started = epoch, bound = csrf;
-    if (resource && (!resourceAuthorization || openLab || !bound || sessionPrincipal?.issuer !== 'local')) throw Error('Named resource authorization is unavailable.');
+    if (resource && !adminCall && (!resourceAuthorization || openLab || !bound || sessionPrincipal?.issuer !== 'local')) throw Error('Named resource authorization is unavailable.');
+    // Spec 210 FR-012: administrator screens need named accounts, not an R17 resource policy.
+    if (adminCall && (openLab || !bound || sessionPrincipal?.issuer !== 'local')) throw Error('Sign in as an identity administrator.');
     if (workspace && (openLab || !bound || sessionPrincipal?.issuer !== 'local')) throw Error('Sign in to your private workspace.');
     const headers = { 'X-NetClaw-Installation': installationId, ...(cluster ? { 'X-NetClaw-Cluster-ID': cluster.cluster_id, 'X-NetClaw-Cluster-Generation': cluster.generation } : {}) };
     if (cluster?.manifest?.manifest?.identity_policy === 'named-local-v1' && !workspace && !resource && !identityRoutes.includes(path)) throw Error('This group connection supports account access only.');
@@ -57,6 +62,11 @@ export function createProtectedOperationsApi(installationId, onSessionLost = () 
     access: (subject, command) => {
       if (!csrf || sessionPrincipal?.subject !== subject) throw Error('Border session changed.');
       return request('/api/hud/operator/access', 'POST', command);
+    },
+    admin: (subject, command) => {
+      if (!csrf || sessionPrincipal?.subject !== subject) throw Error('Border session changed.');
+      if (!ADMIN_ACTIONS.includes(command?.action)) throw Error('Unknown administrator action.');
+      return request('/api/hud/operator/access', 'POST', command, false, true);
     },
     workspace: (subject, command) => {
       if (!csrf || sessionPrincipal?.subject !== subject) throw Error('Workspace session changed.');
