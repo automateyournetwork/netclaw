@@ -17,11 +17,21 @@ R01–R19 built multi-user NetClaw: server-side identity, SSO, RBAC, personal me
 
 It stops at the release gate. The order is R20B, then R21 (a security audit whose scope the owner supplies), then the 2.0 release, which needs the owner's explicit approval at that moment.
 
+## Clarifications
+
+### Session 2026-12-09
+
+- Q: How should the nightly live cloud/provider run work in R20B? → A: Owner: drop it ("forget it"). There is no nightly job. The per-PR deterministic suite is the only isolation gate, and the live evidence is R20A's recorded matrix receipts (spec 209 `matrix.md`). This replaces the earlier PR-vs-nightly split.
+- Default (recorded, not asked): supported 1.x upgrade sources are the 1.x installs that the spec-153 installer produced (installer source 1.12.x and later). Older installs are refused with a pointer to upgrade to 1.12 first. Reason: the spec-153 installer is the first with a machine-readable install record to migrate from.
+- Default: the HUD admin screens reuse the existing server-side admin operations (accounts, links, grants, audit, retention, break-glass). No new authority path is added. Reason: R15–R20A authorization is already audited; screens are presentation.
+- Default: the coordinated 2.0 version is 2.0.0 for the VS Code extension, HUD and Border/installer, and 2.0.0+<next build> for Mobile. Reason: one number tells users which clients match a 2.0 Border.
+- Default: the raw-harness verification uses Claude Code with a representative stdio MCP (pyATS or a fixture MCP) and one skill. Codex is covered by documentation only. Reason: Claude Code is available here; the harness contract is the same.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Cross-user isolation is proven on every change (Priority: P1)
 
-A maintainer opens a pull request. Before the change can merge, an automated isolation suite shows that one user cannot see, use or affect another user's data, sessions, tools or authority. Every security consideration in issue #310 is covered. Each night, a scheduled run repeats the identity checks against live providers and the cloud mesh wherever credentials exist. Any part that cannot run is reported UNQUALIFIED, never as a pass.
+A maintainer opens a pull request. Before the change can merge, an automated isolation suite shows that one user cannot see, use or affect another user's data, sessions, tools or authority. Every security consideration in issue #310 is covered. Live-provider and cloud evidence comes from R20A's recorded matrix, not from a scheduled job.
 
 **Why this priority**: Isolation is the core promise of multi-user NetClaw and the issue's central security ask. Without continuous proof, every later change could silently break it.
 
@@ -42,8 +52,7 @@ A maintainer opens a pull request. Before the change can merge, an automated iso
    - delegation carrying user authority;
    - Border access never implying administrator;
    - SSO session lifecycle.
-3. **Given** the nightly schedule, **When** credentials for a provider or cloud are absent, **Then** that part is reported UNQUALIFIED with the reason, and the run still records its result.
-4. **Given** the nightly run, **When** it completes at least once, **Then** its report is kept and linked from the verification evidence.
+3. **Given** the suite's report, **When** a consideration also has live evidence, **Then** the report links the R20A matrix receipt for it.
 
 ---
 
@@ -148,7 +157,6 @@ Work stops at the release gate.
 
 ### Edge Cases
 
-- **Nightly run with no credentials at all:** every live part reports UNQUALIFIED, the run is still recorded, and the job is not a failure that hides other results.
 - **Isolation test flakes under load:** the suite must be deterministic. A timing-dependent test is fixed or bounded, not retried until it passes.
 - **Upgrade from an unsupported 1.x version:** the setup tool refuses with the supported range and a pointer to the intermediate upgrade, and changes nothing.
 - **Upgrade interrupted mid-way:** a rerun resumes or rolls back safely; no data loss.
@@ -166,8 +174,8 @@ Work stops at the release gate.
 - **FR-001**: Every pull request MUST run a deterministic cross-user isolation suite that blocks merge on failure and needs no cloud or live-provider credential.
 - **FR-002**: The PR suite MUST cover a standalone Border and a loopback HA group, every supported identity provider through protocol fakes, and a containerized Keycloak.
 - **FR-003**: Every #310 security consideration (listed in US1 scenario 2) MUST map to at least one named test, and the suite's report MUST show that mapping.
-- **FR-004**: A nightly job MUST run the live provider and cloud-mesh checks wherever credentials exist. A part without credentials MUST be reported UNQUALIFIED with the reason and MUST NOT count as a pass.
-- **FR-005**: At least one nightly run MUST be completed and its report kept as evidence before release preparation is called complete.
+- **FR-004**: The suite's report MUST link, for each consideration that has it, the R20A live matrix receipt. No scheduled live job is in scope (owner decision 2026-12-09).
+- **FR-005**: (Removed by owner decision 2026-12-09: no nightly run.)
 - **FR-006**: The SSO client and device-flow tests that currently run only locally MUST run in CI (R20A carry-over).
 
 **Installer and upgrade (US2)**
@@ -209,7 +217,6 @@ Work stops at the release gate.
 ### Key Entities
 
 - **Isolation case**: a named test bound to one or more #310 security considerations; result pass, fail or UNQUALIFIED with a reason.
-- **Nightly run record**: date, environment parts attempted, per-part result, UNQUALIFIED reasons, report location.
 - **Installation profile**: role, multi-user state, providers, retention policy, security layer, version, and an upgrade checkpoint for resume and rollback.
 - **Release kit**: per-client version, changelog, release notes, migration notes, re-verification results.
 - **Traceability row**: a #310 requirement, the brief that delivered it, and links to evidence.
@@ -220,7 +227,7 @@ Work stops at the release gate.
 
 - **SC-001**: 100% of the #310 security considerations map to at least one isolation test that runs on every pull request. A deliberately introduced cross-user leak is caught by the PR suite in each consideration's category.
 - **SC-002**: The PR isolation suite completes without any cloud or provider credential, and gives the same result on three consecutive runs.
-- **SC-003**: At least one nightly live run is recorded. Every part without credentials appears as UNQUALIFIED, and none is counted as passed.
+- **SC-003**: Every #310 consideration in the suite report shows either a linked R20A live receipt or an explicit FIXTURE-ONLY label; none is described as live without a receipt.
 - **SC-004**: A fresh install reaches a signed-in administrator with an SSO provider configured in under 30 minutes, following only the setup tool and the Admin guide.
 - **SC-005**: An upgrade from each supported 1.x version keeps 100% of conversations, memory, knowledge and audit records, and a rehearsed rollback restores a working 1.x install.
 - **SC-006**: In each client, a Viewer is offered 0 actions they are not permitted to perform, and the current user and role are visible on every primary screen.
@@ -232,11 +239,11 @@ Work stops at the release gate.
 
 - **Owner decisions already made, carried as given:**
   - 90-day retention defaults;
-  - every PR runs the deterministic suite, nightly runs the live matrix where credentials exist, and missing credentials are UNQUALIFIED;
+  - every PR runs the deterministic suite (the nightly live run was dropped by the owner on 2026-12-09);
   - the Entra dev-tenant evidence is accepted;
   - the release needs separate explicit owner approval.
-- **Supported 1.x upgrade range:** the last two 1.x minor lines are supported. Older installs upgrade through an intermediate step, which the tool names.
-- **Nightly live runs** reuse the R20A cloud tooling and its standing cost controls. A nightly cloud run creates billable resources, so its schedule or scope is an owner decision. Until the owner decides, the nightly job runs the parts that cost nothing and reports the rest UNQUALIFIED.
+- **Supported 1.x upgrade range:** installs made by the spec-153 installer (source 1.12.x and later); older installs are refused with a pointer to 1.12 (see Clarifications).
+- **No cloud spend is planned in R20B.** Live evidence is R20A's. Any new cloud run would need a new owner authorization.
 - **Hermes** is the supported second runtime. No other runtime is in scope.
 - **Android** stays declared UNQUALIFIED unless the owner offers a device.
 - **Physical-device evidence** for Mobile carries over from R20A T065 where unchanged. A newly affected flow is qualified on a simulator, or declared.

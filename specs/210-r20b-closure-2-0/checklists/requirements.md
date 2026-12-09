@@ -32,4 +32,4 @@
 ## Notes
 
 - Named products (Keycloak, OpenClaw, Hermes, VS Code) are deployment shapes and scope boundaries the owner fixed, not implementation choices.
-- The nightly live-run cost question is recorded as an assumption (free parts run; billable parts UNQUALIFIED until the owner decides) and is raised in /speckit.clarify as the one [HUMAN] item.
+- Owner dropped the nightly live run at clarify (2026-12-09).
