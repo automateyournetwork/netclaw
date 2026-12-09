@@ -34,4 +34,4 @@ A protected Border issues no edge enrollment. Edge-only paths are therefore not 
 
 ## Versions
 
-Mobile ships as **2.0.0** with the 2.0 Border, HUD and VS Code extension. An older app shows an upgrade message where it cannot work with a 2.0 Border. App Store and TestFlight releases are made only with the owner's approval.
+Mobile ships as **2.0.0** with the 2.0 Border, HUD and VS Code extension. An app older than 2.0 (for example 1.0.4) cannot sign in to a multi-user Border: it shows "The cloud Border refused access" and no upgrade message. Update the app before signing in to a 2.0 multi-user Border. App Store and TestFlight releases are made only with the owner's approval.

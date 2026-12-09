@@ -35,10 +35,12 @@ Nothing was tagged, published, uploaded or announced. The private evidence (scre
 - Sign-in uses the same one-use ticket: `POST /api/hud/owner/session {ticket}`. The 403 maps to `access_refused`: "The cloud Border refused access. Check the same operation; nothing was resent."
 - No upgrade message.
 
-## Recommended fix (owner decides)
+## Fix applied (docs; reversible by the owner)
 
 The published 1.x clients cannot be changed, and their error text comes from client-side constants. A Border-side error code would not change what they show. The minimal fix is in the documentation. In `docs/UPGRADE-2.0.md`, `docs/releases/2.0.0.md` and `docs/MOBILE-PLATFORM-LIMITS.md`, replace "a client older than 2.0 shows an upgrade message where it cannot work with a 2.0 Border" with:
 
 > Clients older than 2.0 cannot sign in to a multi-user (named) Border, because named Borders do not issue one-use owner tickets. VS Code 1.6.x reports "did not advertise an available open-lab cloud Border" when you add the connection, or "The Border refused this request (HTTP 403)" when you sign in with a ticket. Mobile 1.0.x reports "The cloud Border refused access". Update every client to 2.0 before signing in to a multi-user Border. Open-lab Borders are unaffected (not re-verified).
 
 An optional product follow-up, for future clients only: give the 2.0 clients a version or contract check that names the required client version when a Border advertises a contract newer than the client knows.
+
+**Applied 2026-12-09 (coordinator):** the documentation fix above, in `docs/UPGRADE-2.0.md`, `docs/releases/2.0.0.md` and `docs/MOBILE-PLATFORM-LIMITS.md`. No product code changed. A client-side version check that names the required client version is a candidate for a later release.

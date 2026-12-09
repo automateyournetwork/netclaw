@@ -38,7 +38,7 @@ No cloud spend was made in R20B. Every live run was local W0 at $0 and was torn 
 | FR-022 Mobile platform limits | PASS | [MOBILE-PLATFORM-LIMITS.md](../../docs/MOBILE-PLATFORM-LIMITS.md) |
 | FR-023 Every traceability row links evidence | PASS | 21/21 rows; links resolve (`tests/test_readme_traceability_210.py`) |
 | FR-024 Draft closing comment, not posted | PASS | [closing-comment-draft](release/closing-comment-draft.md) |
-| FR-025 Coordinated bumps, changelog, notes, migration notes, client re-verification | See §3 | T049 bumps and changelogs; [release notes](../../docs/releases/2.0.0.md); [re-verification checklist](release/reverify-checklist.md) |
+| FR-025 Coordinated bumps, changelog, notes, migration notes, client re-verification | PASS (with recorded limits) | T049 bumps and changelogs; [release notes](../../docs/releases/2.0.0.md); [re-verification checklist](release/reverify-checklist.md), see §3 |
 | FR-026 Stop at the release gate | PASS | No tag, `vsce publish`, store upload, release push or announcement. `git tag --points-at HEAD` is empty |
 | FR-027 Blog draft, not published | PASS | [blog-draft](release/blog-draft.md) |
 | FR-028 Team-knowledge scope dedup | PASS | T043 (af699a87): `tests/n2n/test_team_knowledge_dedup_210.py` (10 pass); knowledge suites 79/79 on the merged branch |
@@ -57,7 +57,7 @@ No cloud spend was made in R20B. Every live run was local W0 at $0 and was torn 
 | SC-006 Viewer offered 0 unpermitted actions; user and role visible | PASS (HUD, VS Code) | `role-visibility.test.js`; `scope-labels.test.mjs`; HUD journey steps 13–15. Mobile: physical iPhone shows user and role (R20A T065) |
 | SC-007 Same case list on OpenClaw and Hermes; raw harness runs | PASS / DECLARED | Border-side cases on both runtimes (T034). Hermes member DECLARED. Raw harness: Claude Code |
 | SC-008 100% traceability rows linked; guide topics exist | PASS | `tests/test_readme_traceability_210.py`; the guides |
-| SC-009 Re-verification checklist passes or records reasons; zero tags or uploads | See §3 | [re-verification checklist](release/reverify-checklist.md) |
+| SC-009 Re-verification checklist passes or records reasons; zero tags or uploads | PASS | Every row passes or records its reason ([checklist](release/reverify-checklist.md)); no tags or uploads |
 
 ## 3. Release kit (T049–T050)
 
@@ -66,10 +66,12 @@ No cloud spend was made in R20B. Every live run was local W0 at $0 and was torn 
 | Version bumps (Border/installer, HUD, VS Code 2.0.0; Mobile 2.0.0+8) | PASS: `prepare-release.py --check` gives "Release metadata: PASS (2.0.0)" |
 | Changelogs (root, VS Code, new HUD, new Mobile), release notes, migration notes | PASS |
 | VSIX | Built with `npm run package` from clean commit b148371c: `netclaw-2.0.0.vsix`, sha256 `813b2a926b73a925ee33327e7bf685979b0d142bb1d08c32fa17bc70899c16b0` |
-| HUD dist | Built (`vite build`) |
-| iOS simulator app | Built: 2.0.0 (8) |
+| HUD dist | PASS: on a live W0 standalone Border, the owner signed in and the identity bar and administrator screens rendered (Chrome, built dist) |
+| iOS simulator app | PASS: installs, reports 2.0.0 (8) and reaches its first screen |
 | Android debug APK | UNQUALIFIED: no Android SDK on the build host |
-| Client re-verification | Pending T050: see the [checklist](release/reverify-checklist.md) |
+| VSIX install | PASS: installs as `netclaw.netclaw@2.0.0` in an isolated VS Code and activates in the real extension host (101 `netclaw.*` commands) |
+| 1.x clients against a 2.0 Border | **Corrected docs.** The real VS Code 1.6.2 client (live) and Mobile 1.0.4 (code reading) cannot sign in to a multi-user Border, and they show no upgrade message. Named Borders do not issue owner tickets (`ticket_disabled`). The earlier "shows an upgrade message" claim was false, and is replaced in UPGRADE-2.0, the release notes and Mobile limits with the exact messages and an "update clients first" instruction. A 1.x client against an open-lab 2.0 Border: UNQUALIFIED (the lab tooling builds protected Borders only) |
+| Teardown | W0 run verified zero; no run processes remain |
 
 ## 4. Test baselines on the merged branch
 
@@ -94,7 +96,7 @@ No cloud spend was made in R20B. Every live run was local W0 at $0 and was torn 
   - The Admin guide §7 opt-in matches `named_delegation.py`.
   - The upgrade doc matches `netclaw-upgrade.py` refusals.
   - The legacy-local removal matches the HUD.
-  - The 1.x-client statement in the release docs is checked in T050.
+  - The 1.x-client statement was checked in T050, found false, and corrected (§3).
 - **Every relative link resolves** in README, ADMIN-GUIDE, USER-GUIDE, UPGRADE-2.0, MOBILE-PLATFORM-LIMITS and RAW-HARNESS.
 - **`scripts/reconcile-mcp.py`:** see §7.
 - **No IDs or emails:** no tenant, client, subject or group IDs, emails or IPs appear in evidence or drafts.
@@ -110,6 +112,7 @@ No cloud spend was made in R20B. Every live run was local W0 at $0 and was torn 
 - **SC-004:** human timing of the fresh install is UNQUALIFIED.
 - **FR-013:** some extension-host flows are UNQUALIFIED (§1).
 - **Android:** no SDK and no device, so the APK is not built and Android is UNQUALIFIED.
+- **1.x clients:** they cannot sign in to a multi-user 2.0 Border, and they give no upgrade hint (docs corrected). A later client-side version check is optional.
 - **R20A console clean-up:** the GitHub team and 2 OAuth Apps, the Google OAuth client, the Apple key.
 - **PR #396** (R20A) is still open.
 - **R21:** the owner-supplied assessment files in `specs/211-security-audit/` are untouched and untracked.

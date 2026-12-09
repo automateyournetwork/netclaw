@@ -30,7 +30,7 @@ Rollback never deletes anything: your current home is set aside as `<home>.pre-r
 
 | Change | What you need to do |
 |---|---|
-| **Version numbers:** the Border/installer, the HUD and the VS Code extension are all 2.0.0, and Mobile is 2.0.0 | Update your clients together. A client older than 2.0 shows an upgrade message where it cannot work with a 2.0 Border |
+| **Version numbers:** the Border/installer, the HUD and the VS Code extension are all 2.0.0, and Mobile is 2.0.0 | Update your clients together. **Clients older than 2.0 cannot sign in to a multi-user (named) Border**, and they show no upgrade message. VS Code 1.6.2 says the address "did not advertise an available open-lab cloud Border", or that the Border refused the request (HTTP 403). Mobile 1.0.4 says "The cloud Border refused access". Update every client to 2.0 before you turn on multi-user. Open-lab Borders were not re-verified with 1.x clients. |
 | **`NETCLAW_HUD_LEGACY_LOCAL` removed:** the unauthenticated local HUD mode, kept in 1.x for transition, is gone. The HUD refuses to start if the variable is set (`legacy_local_removed`) | Remove the variable. Open the HUD with `netclaw hud open`, which uses the local HUD key ([LOCAL-ACCESS-KEYS.md](LOCAL-ACCESS-KEYS.md)) |
 | **Retention defaults are 90 days** for conversations, personal memory (previously 30), audit and shared knowledge | Nothing, unless you need a different value: `scripts/retention-config.py write` ([RETENTION.md](RETENTION.md)) |
 | **Audit is exported before it is pruned:** sealed GAIT segments go to a private archive as verified bundles, and NetClaw never deletes the archive | Decide how long to keep the archive. To keep everything locally instead, set `"export": "none"` |
