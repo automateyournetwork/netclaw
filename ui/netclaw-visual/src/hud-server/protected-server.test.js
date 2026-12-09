@@ -100,6 +100,15 @@ test('public authority cannot be supplied by forwarded headers; duplicate raw Ho
     const result = await new Promise((resolve, reject) => { const socket = net.connect(f.server.address().port, '127.0.0.1', () => socket.end(`GET /api/runtime HTTP/1.1\r\n${pair}\r\nConnection: close\r\n\r\n`)); let response = ''; socket.on('data', chunk => { response += chunk; }); socket.on('end', () => resolve(response)); socket.on('error', reject); }); assert.match(result, /HTTP\/1\.1 (?:400|403)/);
   }
 });
+test('load-balancer health probe: a bare connect gets no bytes; an anonymous bare-address request is refused without identity data', async t => {
+  const f = await fixture(t);
+  const port = f.server.address().port;
+  const bare = await new Promise((resolve, reject) => { let n = 0; const socket = net.connect(port, '127.0.0.1', () => setTimeout(() => socket.end(), 50)); socket.on('data', b => { n += b.length; }); socket.on('error', reject); socket.on('close', () => resolve(n)); });
+  assert.equal(bare, 0);
+  const probe = await new Promise((resolve, reject) => { const socket = net.connect(port, '127.0.0.1', () => socket.end(`GET / HTTP/1.1\r\nHost: 203.0.113.7\r\nConnection: close\r\n\r\n`)); let text = ''; socket.on('data', b => { text += b; }); socket.on('error', reject); socket.on('end', () => resolve(text)); });
+  assert.match(probe, /^HTTP\/1\.1 403/);
+  for (const marker of [ID, 'principal', 'subject', 'installation', 'set-cookie', '__Host-']) assert.ok(!probe.toLowerCase().includes(String(marker).toLowerCase()), marker);
+});
 test('real HTTP facade preserves owner cookie, strict mutations, server-derived identity and post-I/O revocation', async t => {
   const f = await fixture(t);
   const login = await f.request('/api/hud/owner/session', 'POST', { ticket: TICKET }, { 'X-NetClaw-Owner-Bootstrap': '1', Cookie: '' });
