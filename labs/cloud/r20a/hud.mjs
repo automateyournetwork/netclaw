@@ -28,6 +28,11 @@ export function hudConfig(site, files) {
     const secrets = path.join(site.base || files.node, 'secrets');
     config.access = { mode: 'named-local' };
     config.privateWorkspace = { cohortFile: path.join(secrets, 'cohort.json'), runtimeFile: path.join(secrets, 'runtime.json') };
+    // Optional team knowledge (spec 208): the site names the cohort, the encoder interpreter and the staged model.
+    if (site.teamKnowledge) {
+      const { cohortFile, embeddingPython, modelDirectory } = site.teamKnowledge;
+      config.teamKnowledge = { cohortFile, embeddingPython, modelDirectory };
+    }
   }
   return config;
 }
