@@ -55,7 +55,8 @@
   - *As built:* Done differently: no `realm-ci.json`. CI runs `labs/cloud/r20a/keycloak/kc.sh up`, which generates TLS, secrets and the realm on the runner. All Keycloak cases pass locally.
 - [x] T011 [US1] Write mutations in `tests/isolation/mutations/<id>.patch`, one canonical leak per consideration. Implement `--mutate` in `scripts/isolation-suite.py` (temporary worktree) and record caught/missed for all 12 in `specs/210-r20b-closure-2-0/checklists/ralph.md`
   - *As built:* Done. 12/12 caught (ralph TG1 iteration 3).
-- [ ] T012 [US1] Run the full gate 3× consecutively, locally with Keycloak up, and confirm identical results (SC-002). Push the branch and confirm `isolation-ci` is green on the PR. Record run URLs
+- [x] T012 [US1] Run the full gate 3× consecutively, locally with Keycloak up, and confirm identical results (SC-002). Push the branch and confirm `isolation-ci` is green on the PR. Record run URLs
+  - *As built:* 3 consecutive local runs gave identical results (exit 0). `isolation-ci` passed on draft PR #398 on its first CI run (Actions run 48385028856). It passed again locally after Fork I and Fork H were merged.
 
 ## Phase 4: User Story 2 — Guided install and upgrade (P1)
 
