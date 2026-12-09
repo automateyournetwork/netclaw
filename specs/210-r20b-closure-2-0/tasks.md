@@ -171,7 +171,8 @@
 
 - [x] T033 [US5] Allow `runtime_kind: hermes` for a control-only protected Border in `scripts/lib/protected_role.py` (border path) and in `ui/netclaw-visual/src/hud-server/protected-server.js` (`kind` in `openclaw|hermes`). Verify that the private workspace worker does not depend on the Border's runtime kind, with tests in `tests/n2n/test_hermes_border_210.py`
   - As-built (Fork R, 39ba0257): `border_harness_check` in `scripts/lib/protected_role.py` accepts a control-only Hermes Border (no `config.yaml`/`config.yml`; an `openclaw.json`, if present, must be the control-only marker). A Hermes member stays limited to the named diagnostic profile (`cloud_harness_unqualified` otherwise). The HUD accepts `kind: hermes`; the private workspace binds openclaw|hermes per binding and never depends on the Border's kind (`workspace-runtime.js`). T034 hook: `NETCLAW_ISOLATION_RUNTIME=openclaw|hermes` in `protected-server.test.js` and `tests/n2n/test_hermes_border_210.py::test_isolation_runtime_border_validates`.
-- [ ] T034 [US5] Parametrize the Border-side considerations by `runtimes` in `tests/isolation/considerations.json`, add `--runtime` to the runner, and run both runtimes in `isolation-ci.yml`
+- [x] T034 [US5] Parametrize the Border-side considerations by `runtimes` in `tests/isolation/considerations.json`, add `--runtime` to the runner, and run both runtimes in `isolation-ci.yml`
+  - *As built:* Done. `endpoint-authz` and `border-not-admin` declare `runtimes: [openclaw, hermes]`. Their runtime-reading refs (`protected-server.test.js`, filtered, and `tests/n2n/test_hermes_border_210.py`) carry `runtime_param`, so the runner runs each once per runtime: 4 runtime-specific runs in all. Without `--runtime` every declared runtime runs, so `isolation-ci.yml` covers both with no change. Guard test: `test_declared_runtimes_are_exercised_by_a_runtime_param_ref`. The full gate passes locally (74 refs).
 - [x] T035 [US5] Bounded loop (≤5) for Hermes member named-execution parity beyond the diagnostic profile. If parity is not shown, record the declared 2.0 limit in `specs/210-r20b-closure-2-0/evidence/runtimes.md` and the Admin guide
   - As-built (Fork R, ecbdcbec): parity not shown after two iterations. It needs a qualified Hermes agent image, pinned Hermes hosted/ollama adapters and a live sandbox qualification. Recorded as the DECLARED 2.0 LIMIT in `evidence/runtimes.md`. The Admin-guide sentence lands with T038, because `docs/ADMIN-GUIDE.md` does not exist yet.
 - [x] T036 [P] [US5] Write `docs/RAW-HARNESS.md`: Claude Code and Codex, a `.mcp.json` example, the skills path, and the single-user statement (no multi-user, RBAC or attribution claims)
@@ -184,18 +185,20 @@
 - [x] T038 [P] [US6] `docs/ADMIN-GUIDE.md`:
   - providers: Entra, Google, GitHub, Apple and OIDC/Keycloak, each with registration, callback and secret steps
   - roles and grants, approvals, audit, retention, break-glass, HA, upgrade and rollback, recovery, limits (including R20A waivers and Hermes)
-  - *As built:* Done. `docs/ADMIN-GUIDE.md`, 14 sections, linking the deep references. Every relative link resolves once T036/T039/T040 land.
 
   Link the deep docs rather than copying them
-- [ ] T039 [P] [US6] `docs/USER-GUIDE.md`: sign-in, conversations, memory, knowledge and approvals for the HUD, VS Code and Mobile
-- [ ] T040 [P] [US6] `docs/MOBILE-PLATFORM-LIMITS.md` (simulator vs physical, iOS vs Android, the T065 UNQUALIFIED journeys) and `docs/UPGRADE-2.0.md` (migration notes, the legacy switch removal, the 1.12 floor)
+  - *As built:* Done. `docs/ADMIN-GUIDE.md`, 14 sections, linking the deep references. Every relative link resolves once T036/T039/T040 land.
+- [x] T039 [P] [US6] `docs/USER-GUIDE.md`: sign-in, conversations, memory, knowledge and approvals for the HUD, VS Code and Mobile
+  - *As built:* Done. `docs/USER-GUIDE.md`: what is personal vs shared, sign-in and sign-out per client (HUD, VS Code, Mobile, CLI), workspace, memory, knowledge, approvals, Mobile notes, and single-user mode.
+- [x] T040 [P] [US6] `docs/MOBILE-PLATFORM-LIMITS.md` (simulator vs physical, iOS vs Android, the T065 UNQUALIFIED journeys) and `docs/UPGRADE-2.0.md` (migration notes, the legacy switch removal, the 1.12 floor)
+  - *As built:* Done. `docs/MOBILE-PLATFORM-LIMITS.md` (iOS physical vs simulator per journey; Android declared unqualified; edge-only paths do not apply to a protected Border) and `docs/UPGRADE-2.0.md` (upgrade, rollback, refusal below 1.12, what changes in 2.0).
 - [x] T041 [US6] README.md rewrite:
   - a top section covering what NetClaw 2.0 is, the deployment shapes, the enterprise features and the guide links
   - remove duplicate sections and the stale "R15-R17 later" lines (:410, :413, :427)
   - keep the integration catalog below
+  - *As built:* Done. A 2.0 top section (what it is, deployment shapes, enterprise features, guide links). The stale "R15-R17 later" lines in the GCP and Azure warnings now state accurately that the scripted cloud path is open-lab and that protected cloud Borders are qualified in the R20A matrix. The duplicate `## Enterprise Security` section is removed, and the integration catalog is unchanged. Admin guide §1 is corrected the same way.
 - [x] T042 [US6] Add the #310 traceability table to README.md, copying the rows from `docs/roadmap/issue-310/README.md` "Issue #310 traceability". Link every row to evidence (spec verification.md anchors, R20A receipts, the isolation report). Check that every link resolves (`tests/test_readme_traceability_210.py`)
   - *As built:* Done. The 21-row table, in a collapsible block under the 2.0 section, links each row to its spec verification, R20A receipts, the committed isolation report (`evidence/isolation-report.md`) or the HUD journey. `tests/test_readme_traceability_210.py` (3 pass) checks row parity with the roadmap, that every row has evidence, and that every link resolves. The last row links the release kit until the T046 closing-comment draft lands.
-- [ ] T042 [US6] Add the #310 traceability table to README.md, copying the rows from `docs/roadmap/issue-310/README.md` "Issue #310 traceability". Link every row to evidence (spec verification.md anchors, R20A receipts, the isolation report). Check that every link resolves (`tests/test_readme_traceability_210.py`)
 
 ## Phase 9: Carry-overs (hygiene, FR-028–FR-030)
 
@@ -219,11 +222,11 @@
 ## Phase 10: User Story 7 — Closure and release kit (P3) — ends at the release gate
 
 - [x] T046 [P] [US7] `specs/210-r20b-closure-2-0/release/closing-comment-draft.md`: answers to the five maintainer questions from issue #310, each linking evidence. Not posted
+  - *As built:* Done (draft, not posted). Each of the five #310 questions is answered with links to evidence. It is linked from the last README traceability row.
 - [x] T047 [P] [US7] `specs/210-r20b-closure-2-0/release/blog-draft.md`: the 2.0 post (Constitution XVII), DRAFT
+  - *As built:* Done (DRAFT). The Constitution XVII 2.0 post: features, how we know it holds, how to get it, limits. No IDs, emails or IPs.
 - [x] T048 [US7] `scripts/prepare-release.py`, `scripts/test-prepare-release.py` and `.github/workflows/release-metadata.yml` accept `2.x.y` (tag pattern `v[12].*.*`), with tests
   - *As built:* Done. `VERSION_RE` accepts `[12].x.y`, and a new `--bump major` allows only 1.x → 2.0.0. The `release-metadata.yml` tag pattern is `v[12].*.*`. Tests: 7 pass (new: major bump, 2.x patch and minor, refusal of 3.x, rejection of `3.0.0`, `0.9.0` and `2.0.0-rc1`). `--check` on the tree passes.
-- [ ] T047 [P] [US7] `specs/210-r20b-closure-2-0/release/blog-draft.md`: the 2.0 post (Constitution XVII), DRAFT
-- [ ] T048 [US7] `scripts/prepare-release.py`, `scripts/test-prepare-release.py` and `.github/workflows/release-metadata.yml` accept `2.x.y` (tag pattern `v[12].*.*`), with tests
 - [ ] T049 [US7] Coordinated bumps to 2.0.0 in `VERSION`, `ui/netclaw-visual/package.json` (+lock), `extensions/netclaw-vscode/package.json` (+lock, README) and `mobile/netclaw-mobile/pubspec.yaml` (`2.0.0+8`). Add changelog entries (root `CHANGELOG.md`, `extensions/netclaw-vscode/CHANGELOG.md`, new HUD and Mobile changelogs) and `docs/releases/2.0.0.md`
 - [ ] T050 [US7] Build the artifacts locally (`.vsix`, HUD dist, iOS simulator app, Android debug APK) and run `specs/210-r20b-closure-2-0/release/reverify-checklist.md` against them, including "a 1.x client against a 2.0 Border works within the compatibility statement or shows a clear upgrade message"
 - [ ] T051 [US7] Write `specs/210-r20b-closure-2-0/verification.md`, mapping every FR and SC and the brief's acceptance rows to evidence or an explicit UNQUALIFIED or FIXTURE-ONLY. Run the Artifact Coherence Checklist (Constitution XI) and `scripts/reconcile-mcp.py`

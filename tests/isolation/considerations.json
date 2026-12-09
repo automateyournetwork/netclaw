@@ -28,7 +28,8 @@
      "runner": "node",
      "cwd": "ui/netclaw-visual",
      "path": "src/hud-server/protected-server.test.js",
-     "name": "anonymous surface|public authority|load-balancer|standalone session endpoint|named workspace requires"
+     "name": "anonymous surface|public authority|load-balancer|standalone session endpoint|named workspace requires",
+     "runtime_param": true
     },
     {
      "runner": "pytest",
@@ -39,6 +40,11 @@
      "runner": "pytest",
      "path": "tests/n2n/test_ha_operations_179.py::test_member_cannot_enroll_using_border_identity",
      "topology": "ha"
+    },
+    {
+     "runner": "pytest",
+     "path": "tests/n2n/test_hermes_border_210.py",
+     "runtime_param": true
     }
    ],
    "live_receipts": [
@@ -370,6 +376,18 @@
      "runner": "pytest",
      "path": "tests/n2n/test_named_account_management_202.py::test_admin_password_reset_cannot_capture_original_or_former_admin_subject[ha]",
      "topology": "ha"
+    },
+    {
+     "runner": "node",
+     "cwd": "ui/netclaw-visual",
+     "path": "src/hud-server/protected-server.test.js",
+     "name": "startup requires explicit owned identity|server-derived identity|advertises account administration|control-only Hermes Border",
+     "runtime_param": true
+    },
+    {
+     "runner": "pytest",
+     "path": "tests/n2n/test_hermes_border_210.py",
+     "runtime_param": true
     }
    ],
    "live_receipts": [

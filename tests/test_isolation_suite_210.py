@@ -102,3 +102,14 @@ def test_runtime_parametrized_refs_run_once_per_runtime(tmp_path):
     report = iso.run(iso.load_manifest(path, tmp_path), tmp_path, {'endpoint-authz'}, False, None, tmp_path, log=lambda *_: None)
     rows = report['considerations'][0]['tests']
     assert [r['runtime'] for r in rows] == ['openclaw', 'hermes'] and all(r['outcome'] == 'pass' for r in rows)
+
+
+def test_declared_runtimes_are_exercised_by_a_runtime_param_ref():
+    """Spec 210 T034: a consideration that declares runtimes has refs that actually read the runtime."""
+    import json as _json
+    manifest = _json.loads((Path(__file__).resolve().parents[1] / 'tests/isolation/considerations.json').read_text())
+    declared = [c for c in manifest['considerations'] if c.get('runtimes')]
+    assert {c['id'] for c in declared} >= {'endpoint-authz', 'border-not-admin'}
+    for c in declared:
+        assert set(c['runtimes']) == {'openclaw', 'hermes'}
+        assert any(r.get('runtime_param') for r in c['tests']), c['id']

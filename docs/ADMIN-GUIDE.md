@@ -267,4 +267,5 @@ SCIM provisioning is not part of 2.0.
 - **Recovery actions** are host-only by design ([§10](#10-break-glass-recovery)).
 - **Mobile:** see [Mobile platform limits](MOBILE-PLATFORM-LIMITS.md). Android is declared unqualified.
 - **SCIM** is not included ([§13](#13-revocation-how-fast-access-ends)).
+- **Hermes:** a Hermes Border is supported, because the Border is control-only. A Hermes *member* in a multi-user deployment is limited to the diagnostic profile, which allows only the subnet calculator tool. Use OpenClaw members for named execution ([evidence](../specs/210-r20b-closure-2-0/evidence/runtimes.md)).
 - The **raw harness** is single-user only ([RAW-HARNESS.md](RAW-HARNESS.md)).
