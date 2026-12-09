@@ -8,6 +8,12 @@ integrations; they are not.
 
 Auth is token-only (research R9). Username/password adds session lifecycle for no
 capability gain, and both vendors' own documentation recommends tokens.
+
+The API key travels in an `Authorization: Bearer` header, never in the JSON-RPC
+`session` field. FortiManager/FortiAnalyzer (7.2.2+) treat a `session` value as a
+login session id; an API key placed there is an unknown session and the appliance
+answers `-11 No permission for the resource` — indistinguishable from a real
+permission problem, which is how this bug presented in the field.
 """
 
 from __future__ import annotations
@@ -67,7 +73,6 @@ class JsonRpcClient:
             "id": 1,
             "method": method,
             "params": [{"url": url, **params}],
-            "session": self._creds.token,
             "verbose": 1,
         }
 
@@ -75,7 +80,11 @@ class JsonRpcClient:
             async with httpx.AsyncClient(
                 verify=self._creds.verify_ssl, timeout=self._timeout
             ) as client:
-                response = await client.post(self._endpoint, json=payload)
+                response = await client.post(
+                    self._endpoint,
+                    json=payload,
+                    headers={"Authorization": f"Bearer {self._creds.token}"},
+                )
         except httpx.HTTPError as exc:
             # Connection-level failure. The caller turns this into
             # PLANE_UNREACHABLE — it must not be reported as "no data".
