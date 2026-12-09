@@ -251,7 +251,9 @@ async function resourceMembership(kind, mapping, claims, groupPath, bearer, issu
     if (!Array.isArray(observed) || !observed.every(v => textValue(v, 255))) deny();
     for (const id of wanted) record(type, id, observed.includes(id));
   };
-  if (mapping.roles) signed('role', mapping.roles, claims.roles);
+  // Entra omits the signed `roles` claim when the person holds no app role: in a verified Entra token,
+  // absence means none. Every other provider still needs the claim present (no unknown becomes a negative).
+  if (mapping.roles) signed('role', mapping.roles, kind === 'entra' && claims.roles === undefined ? [] : claims.roles);
   if (mapping.groups && kind === 'google') {
     if (!textValue(claims.hd, 253) || claims.email_verified !== true ||
         !/^[A-Za-z\d._%+-]+@[A-Za-z\d.-]+$/.test(claims.email || '')) deny();

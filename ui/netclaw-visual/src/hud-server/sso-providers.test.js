@@ -356,6 +356,14 @@ test('resource entitlement projection is limited to checked registered groups', 
   await assert.rejects(f.exchange(), /sso_provider_denied/);
 });
 
+test('spec 209 T063: an Entra token without a roles claim means no app roles, not a malformed token', async () => {
+  const f = fakeOidc('entra', entra(tenant), {tenants:[tenant]}, {resourceEntitlements:{roles:['operator']}});
+  f.claims = {tid:tenant};
+  assert.deepEqual((await f.exchange()).entitlements, [{kind:'role',id:'operator',present:false}]);
+  f.claims = {tid:tenant, roles:'operator'};
+  await assert.rejects(f.exchange(), /sso_provider_denied/);
+});
+
 test('spec 209 FR-007: only an explicit refusal of a verified person carries the subject', async () => {
   const f = fakeOidc('oidc', issuer, {groups:['staff']});
   f.claims = {groups:['visitors']};
