@@ -33,7 +33,7 @@ _ent_secret() {
 
 enterprise_add_provider() {
     local home="$1" origin="$2" kinds=(entra google github apple oidc) kind pid label client issuer="" tenant=""
-    local allow="" out secret keyfile keyid teamid
+    local allow="" out secret keyfile keyid teamid cafile=""
     tui_menu "Identity provider" "Microsoft Entra ID" "Google" "GitHub" "Sign in with Apple" "Generic OIDC (Keycloak, Okta, …)" || return 0
     kind="${kinds[$TUI_CHOICE]}"
     prompt pid "Short id for this provider (a-z, 0-9, - _)" "$kind"
@@ -52,7 +52,8 @@ enterprise_add_provider() {
                prompt allow "Allowed group object IDs, comma separated (blank: whole tenant)" "" ;;
         google) prompt allow "Allowed Google Workspace domains, comma separated" "" ;;
         github) prompt allow "Allowed GitHub organization ids (numeric), comma separated" "" ;;
-        oidc) prompt issuer "Issuer URL (https://…)"; prompt allow "Allowed groups, comma separated" "" ;;
+        oidc) prompt issuer "Issuer URL (https://…)"; prompt allow "Allowed groups, comma separated" ""
+              prompt cafile "CA certificate for a private issuer (blank: system roots)" "" ;;
     esac
     local allow_json=""
     if [ -n "$allow" ]; then
@@ -64,6 +65,7 @@ enterprise_add_provider() {
     local args=(add-provider --home "$home" --kind "$kind" --id "$pid" --label "$label" --client-id "$client")
     [ -n "$issuer" ] && args+=(--issuer "$issuer")
     [ -n "$tenant" ] && args+=(--tenant "$tenant")
+    [ -n "$cafile" ] && args+=(--ca-file "$cafile")
     [ -n "$allow_json" ] && args+=(--allow "$allow_json")
     if [ "$kind" = apple ]; then
         prompt keyid "Key ID (10 characters)"

@@ -296,6 +296,11 @@ def add_provider(home, registration, secret=None, key_bytes=None):
         if secret is None:
             fail('secret_empty')
         registration['clientSecretFile'] = str(private(sso_dir / f'{pid}.secret', clean_secret(secret)))
+    if registration.get('caFile'):   # keep the Border self-contained: copy the issuer CA into its home
+        ca = Path(registration['caFile']).read_bytes()
+        if b'BEGIN CERTIFICATE' not in ca or len(ca) > 65536:
+            fail('ca_file_invalid')
+        registration['caFile'] = str(private(sso_dir / f'{pid}.ca.pem', ca))
     keyfile = sso_dir / 'grants.key'
     if not keyfile.exists():
         private(keyfile, secrets.token_bytes(32))
@@ -320,7 +325,7 @@ def hud_config(home, dist=None, port=48207):
     """Write the protected HUD configuration and its pinned asset manifest. Needs a built HUD."""
     home = Path(home).expanduser().absolute()
     site = enterprise(home)
-    dist = Path(dist or ROOT / 'ui/netclaw-visual/dist').absolute()
+    dist = Path(dist or os.environ.get('NETCLAW_HUD_DIST') or ROOT / 'ui/netclaw-visual/dist').absolute()
     if not (dist / '.vite/manifest.json').is_file():
         return {'hud_config': None, 'reason': 'hud_not_built', 'build': 'cd ui/netclaw-visual && npm ci && npm run build'}
     node = shutil.which('node')

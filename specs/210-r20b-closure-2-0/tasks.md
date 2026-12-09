@@ -51,37 +51,62 @@
 **Goal**: a fresh guided enterprise install, and a 1.x→2.0 upgrade with rollback.
 **Independent test**: quickstart steps 2–3.
 
-- [ ] T013 [P] [US2] Implement the `scripts/lib/setup-enterprise.sh` steps 1–7 from contracts/setup-enterprise.md:
+- [x] T013 [P] [US2] Implement the `scripts/lib/setup-enterprise.sh` steps 1–7 from contracts/setup-enterprise.md:
   - use the `scripts/lib/tui.sh` menus
   - take each secret with `read -rs`, trim it, and write it 0600 to `<home>/netclaw-hud/sso/<id>.secret`; config stores the path only
   - show the per-provider registration steps and the callback URL
   - call `protected-owner.py bootstrap-local`, `retention-config.py write` and `defenseclaw-enable.sh`
-- [ ] T014 [US2] Wire a menu entry "NetClaw 2.0: multi-user and SSO" and `--enterprise --answers FILE` into `scripts/setup.sh`
-- [ ] T015 [P] [US2] Tests for the guided setup in `tests/test_setup_enterprise_210.py`:
+  - As built:
+    - Steps 1–7 live in `scripts/lib/setup-enterprise.sh`, on top of the new engine `scripts/enterprise-setup.py`.
+    - A protected Border is control-only, so it gets its own home (`~/.netclaw/border`). The engine provisions that home, keeps secrets 0600 and refers to them by path only, and copies a private-CA issuer's certificate into the home.
+    - The engine also writes `protected-hud.json` and the asset manifest, and `start-border` runs the daemon.
+    - Deviation: a standalone Border uses the local identity authority, so it has no `access` key. `named-local` is the HA form (contracts/setup-enterprise.md updated).
+- [x] T014 [US2] Wire a menu entry "NetClaw 2.0: multi-user and SSO" and `--enterprise --answers FILE` into `scripts/setup.sh`
+  - As built: the menu "What would you like to set up?" offers platforms, NetClaw 2.0 or both. Without a terminal it takes the first choice, so 1.x scripted runs are unchanged. `--enterprise` alone runs only the enterprise section, and `--enterprise --answers FILE` runs it non-interactively. The 10 pre-existing `tests/test_setup*.py` failures are identical on e2ed86a1.
+- [x] T015 [P] [US2] Tests for the guided setup in `tests/test_setup_enterprise_210.py`:
   - answers-file run produces a valid protected config and provider file
   - no secret appears in stdout or the log
   - empty or malformed secret refused
   - re-run is idempotent
   - open-lab conflict refused
-- [ ] T016 [P] [US2] Implement `scripts/netclaw-upgrade.py` per contracts/install-record.md:
+  - As built: 14 tests (13 run, plus 1 node-gated check that the HUD accepts the written `sso.json`, which passed against the HUD's own `createSsoProvider`). They also cover the private-secret-file rule, refusing a runtime home as a Border home, the exact callback for all 5 kinds, Entra tenant/issuer and Apple prelinked defaults, the `setup.sh` entry point, and that single-user changes nothing.
+- [x] T016 [P] [US2] Implement `scripts/netclaw-upgrade.py` per contracts/install-record.md:
   - commands `status`, `plan`, `upgrade`, `resume`, `rollback`
   - install record `netclaw-install.json` (data-model.md)
   - snapshot with a sha256 manifest
   - journal checkpoints
   - refusals
   - count-verify step
-- [ ] T017 [P] [US2] Tests for the upgrade tool in `tests/test_netclaw_upgrade_210.py`:
+  - As built:
+    - Steps: snapshot → switch_source → migrate → verify → finalize.
+    - Supports side-by-side and in-place (git pull and reflog) layouts.
+    - `record` was added for setup.
+    - Rollback sets the current home aside instead of deleting it.
+    - Test seam: `NETCLAW_UPGRADE_FAIL_AFTER` (contracts/install-record.md updated).
+- [x] T017 [P] [US2] Tests for the upgrade tool in `tests/test_netclaw_upgrade_210.py`:
   - refuse below 1.12.0
   - interruption at each step, then resume, and then rollback
   - sha256 mismatch on restore refused
   - counts decrease → fail
   - permissions
-- [ ] T018 [US2] Rehearse from v1.12.0:
+  - As built: 17 tests. They cover the 1.12.0 floor, plan writing nothing, a full upgrade then rollback, interruption after each of 4 steps then resume (4), the same then rollback (4), a corrupt snapshot, lost records, permissions, the need for `--yes`, in-place checkout rollback and status.
+- [x] T018 [US2] Rehearse from v1.12.0:
   - make a `git worktree` of `v1.12.0` in a scratch HOME and seed data through that tree's own code paths
   - upgrade to the branch, verify, roll back and verify
   - store the evidence in `specs/210-r20b-closure-2-0/evidence/upgrade-1.12.0.md`
-- [ ] T019 [US2] Repeat the rehearsal from 1.27.1 (`fd4f42e7`, main before R20A) and store it in `specs/210-r20b-closure-2-0/evidence/upgrade-1.27.1.md`
-- [ ] T020 [US2] Time a fresh guided install in a scratch HOME with local Keycloak, through to a signed-in admin with SSO (SC-004). Record it in `specs/210-r20b-closure-2-0/evidence/fresh-install.md`
+  - Done 2026-12-09: PASS (`evidence/upgrade-1.12.0.md`).
+    - Data was seeded through the 1.12.0 code: memory facts, RAG documents, federation audit plus GAIT, and session lines.
+    - The 1.12.0 daemon starts; the upgrade takes 1 s; the 2.0 daemon starts and every record reads back through 2.0 code.
+    - Rollback works; the 1.12.0 daemon starts again and every record reads back through 1.12.0 code.
+    - The target tree is the branch with `VERSION` 2.0.0 in the scratch copy only; the real bump is T049.
+- [x] T019 [US2] Repeat the rehearsal from 1.27.1 (`fd4f42e7`, main before R20A) and store it in `specs/210-r20b-closure-2-0/evidence/upgrade-1.27.1.md`
+  - Done 2026-12-09: PASS (`evidence/upgrade-1.27.1.md`), the same method and the same counts as T018.
+- [x] T020 [US2] Time a fresh guided install in a scratch HOME with local Keycloak, through to a signed-in admin with SSO (SC-004). Record it in `specs/210-r20b-closure-2-0/evidence/fresh-install.md`
+  - Done 2026-12-09 (`evidence/fresh-install.md`):
+    - `setup.sh --enterprise` was driven in a pseudo-terminal by `expect` against a separate local Keycloak fixture.
+    - Result: the admin signs in (owner), and the Keycloak `engineer` signs in over SSO (JIT, operator). `visitor` is refused by the allow policy.
+    - About 7 s of machine time over 19 prompts. No secret appears in the transcript.
+    - SC-004 human time (provider console plus typing) is UNQUALIFIED: no person has timed it.
 
 ## Phase 5: User Story 3 — Identity, labels and role-aware actions in every client (P1)
 
