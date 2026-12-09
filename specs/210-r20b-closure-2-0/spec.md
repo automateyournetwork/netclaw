@@ -190,7 +190,7 @@ Work stops at the release gate.
 - **FR-013**: The VS Code extension MUST provide local and SSO device-flow sign-in, current user, personal and shared views, role-aware actions, approvals, memory and knowledge, verified in an actual extension host (G12).
 - **FR-014**: Mobile MUST have an explicit impact decision for each affected flow (G13): qualified on a device, qualified on a simulator, or declared, with the platform limits stated.
 - **FR-015**: The legacy local-HUD switch kept in R20A for transition MUST be removed, with a migration note (R20A carry-over).
-- **FR-016**: Deleting the device key on sign-out or removal MUST be completed for the CLI path (R20A carry-over).
+- **FR-016**: Mobile "Remove this device" MUST also delete the device identity key from the platform keystore (iOS Keychain/Secure Enclave, Android Keystore), completing R20A client-audit finding CLI-04.
 
 **Runtimes (US5)**
 - **FR-017**: OpenClaw and Hermes, as Border and as member, MUST pass the same isolation and role-enforcement cases.
