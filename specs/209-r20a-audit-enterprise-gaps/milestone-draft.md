@@ -93,4 +93,6 @@ R20B finishes the pillars: the setup TUI, VS Code, HUD, OpenClaw/Hermes/raw-harn
 2. **Keep the implementation and add a clarifying amendment to Constitution IV.** For example: "A sealed GAIT segment MAY be removed from the local working store only after a verified export of that segment exists. Records are never modified, and exported archives are never deleted by NetClaw." *Pro:* the principle and the practice match exactly, and the mandatory watermark becomes a constitutional rule, not just an implementation choice. *Con:* it changes the constitution, which needs the owner's approval.
 3. **Never prune GAIT locally.** Keep the full local history forever; apply 90 days only to the other stores. *Pro:* the strictest reading of IV. *Con:* it contradicts the owner's 90-day audit decision, and long-lived installs carry unbounded local history. Segmentation bounds the append cost, but not the disk use.
 
+**Owner decision (2026-12-09): option 2, adopted as Constitution 1.3.0.**
+
 **Recommendation: option 2.** The behavior is already built and tested, and it never loses or edits a record. A short amendment makes the guarantee explicit and future-proof: removal only after a verified export, and archives never deleted by NetClaw. It also stops the question from being reopened at every audit.

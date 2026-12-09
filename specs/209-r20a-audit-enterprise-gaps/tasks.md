@@ -619,7 +619,7 @@
   - Done 2026-12-09. Every run closed with verified zero (2f79, b57b, a2ec this session; earlier runs in T058–T064). Campaign-wide `teardown.py --apply --all --entra --wait 600`, then an independent `--inventory --all --verify-zero`: GCP, Azure, AWS, DNS, Entra (app, service principal, 202 groups, 3 users) and local all 0. Final conservative spend: GCP $9.38, AWS $7.77, Azure $8.70, all under the $20 stop and the $25 authorization.
   - Also: the GCP serviceUsageConsumer grant was confirmed revoked and the Cloud Identity API disabled; the shared Keycloak was stopped; the ServiceNow fork's worktree was removed. Memory notes updated.
   - Owner console actions (outside the tooling): delete the GitHub team `netclaw-r20a-engineers` and the two R20A OAuth Apps, the Google OAuth client "NetClaw R20A", and revoke the R20A Apple key. The Workspace trial was cancelled on 2026-12-08.
-- [ ] T077 Constitution XVII: draft, but do not publish, the R20A milestone blog post (what was built, why, key decisions, lessons) in `specs/209-r20a-audit-enterprise-gaps/milestone-draft.md`. Present it to the owner together with the Constitution IV audit-archive decision (spec Clarifications), and note the milestone in the session log.
+- [x] T077 Constitution XVII: draft, but do not publish, the R20A milestone blog post (what was built, why, key decisions, lessons) in `specs/209-r20a-audit-enterprise-gaps/milestone-draft.md`. Present it to the owner together with the Constitution IV audit-archive decision (spec Clarifications), and note the milestone in the session log.
 
 ## Dependencies
 
@@ -652,3 +652,4 @@ T006/T007, T013–T019 versus T020–T025, T036/T043/T045, T051–T055 and T067�
 | CLI-16 (client-only separation hint) | No change: the server already repeats the check |
 | OPT-14, OPT-15, OPT-16, OPT-17, OPT-18, OPT-19, OPT-20, OPT-21 | OPT-15 and OPT-20 are covered by T039 and T030. OPT-19 dead code is removed in T072 cleanup. The rest is backlog |
 | EVD MEDIUM and LOW (labeling, counts) | Applied with T070 where they touch the README. The rest goes to the R20B traceability pass |
+  - Done 2026-12-09. `milestone-draft.md` presented to the owner; it stays a draft for manual publication. Owner decisions: Constitution IV option 2 (amended to 1.3.0); the Google and AWS-LB gaps waived as documented 2.0 limitations (`verification.md` §9, §11). The milestone is noted in `gait-session-log.md`, the session-end GAIT summary commit.

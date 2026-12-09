@@ -195,7 +195,7 @@ Unqualified cells: T1 and T3a `google/google-groups` (Google refused the automat
 **Open, owner decision recorded**
 7. **SC-010 / G13, physical iPhone journeys** (T065, owner decision 2026-12-09): Face ID vs passcode approval recording, memory and knowledge read and erase, and Remove connection are UNQUALIFIED on a physical device. They are covered by the Flutter and Border tests (T024/T024a). Native-app Entra SSO is not separately evidenced (shown in the iPhone web client).
 
-**Open, waiver proposed to the owner (T077)**
+**Waived by the owner (T077, 2026-12-09): documented 2.0 limitations**
 8. **FR-012 and SC-004, Google groups:** no live Google cell on any topology. Google refused the automated sign-in (not circumvented) and the Workspace trial was cancelled. Deterministic tests only.
 9. **FR-013 and SC-004, AWS load balancer:** the AWS account cannot create load balancers, so AWS cells run `aws-instance-direct` and claim no LB. T3c `github/github-org` stays UNQUALIFIED (the org binding is live on T1).
 
@@ -228,7 +228,7 @@ Run 2026-12-09 (T075). R20A adds no new MCP server, skill or installer component
 [x] TOOLS.md updated (T071)
 [-] config/openclaw.json: not applicable (no new MCP registration)
 [-] mcp-servers/<name>/README.md: not applicable (no new MCP server)
-[ ] GAIT session log recorded: the per-task commits are the trail; the session-end GAIT summary commit lands with T077
+[x] GAIT session log recorded: `gait-session-log.md` (append-only), committed with T077 as the session-end GAIT summary commit
 [x] Existing skills verified unbroken: reconcile-mcp portability, packages, docs and skill-limits pass; startup and dependencies fail only on the local environment rows, as on main
 [x] WordPress blog post drafted: milestone-draft.md (T077, not published)
 ```
@@ -242,3 +242,9 @@ Run 2026-12-09 (T075). R20A adds no new MCP server, skill or installer component
 - `scripts/verify-spec-artifacts.py` exits 0.
 
 Result: coherent. One item stays open (the GAIT session summary, at T077).
+
+## 11. Owner decisions at T077 (2026-12-09)
+
+- **Constitution IV:** option 2 adopted. The constitution goes from 1.2.1 to 1.3.0 with a retention clause: a sealed GAIT segment may leave the local store only below a verified export watermark and after its retention period; no record is edited; NetClaw never deletes an exported archive; with export off, nothing is removed. This matches the shipped behaviour in `docs/RETENTION.md`.
+- **Waivers:** §9 items 8 (no live Google cell) and 9 (no AWS load balancer) are accepted as documented 2.0 limitations.
+- **Milestone post:** `milestone-draft.md` stays a draft for the owner to publish manually (Constitution XVII; the WordPress MCP is not used in this shell).
