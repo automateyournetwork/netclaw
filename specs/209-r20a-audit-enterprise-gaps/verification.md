@@ -1,6 +1,6 @@
 # Verification: R20A — audit remediation and enterprise identity gaps (spec 209)
 
-**Status:** FINAL for T074 and T075 (2026-12-09). The only rows still marked `PENDING (T076)` are the campaign teardown items: the Entra purge, the final verified zero across every surface and the final SC-009 spend.
+**Status:** FINAL (2026-12-09). T076 reached campaign-wide verified zero on every surface, Entra included; the provider console deletions the owner holds (GitHub team and OAuth Apps, the Google OAuth client, the Apple key) are listed in §9 item 12.
 
 **Branch:** `209-r20a-audit-enterprise-gaps` · **Audited base:** `fd4f42e7` · **Draft written at:** `2f132b0d`; **finalised at:** `15bcf1c9` (2026-12-09)
 
@@ -117,7 +117,7 @@ Every cited file was checked to exist at the draft commit. A test is cited as `f
 | SC-006 | CLOSED | 15-minute sweep (`docs/RETENTION.md`; `tests/n2n/test_retention_config_209.py::test_the_scheduler_loop_survives_a_failing_pass`); expiry with indexes `ui/netclaw-visual/src/hud-server/retention.test.js`, `tests/n2n/test_team_knowledge_scale_209.py` |
 | SC-007 | CLOSED | `tests/n2n/test_integration_reads_member_209.py` (scan of the Border state directory, NetBox and ISE); `tests/n2n/test_servicenow_member_read_209.py` (a ServiceNow secret in `named-servicenow.json` refuses startup) |
 | SC-008 | CLOSED | A-16 to A-18 rows |
-| SC-009 | Within the cap; final PENDING (T076) | Conservative wall-clock ledger estimates before T076: from `campaign.py status` after every run closed: GCP $9.38, AWS $7.77, Azure $8.70 (including the T065 window, r20a-20261209-a2ec); burn rate 0 on all three. All are under the $25 cap and the $20 projected stop. Every closed run ended with verified zero (tasks.md T058, T062, T064, T065). W1 ran without budget alerts (`11f34aaf`); the $20 projected stop still applied |
+| SC-009 | MET (T076) | Final conservative wall-clock ledger totals, all 15 entries per cloud stopped: GCP $9.38, AWS $7.77, Azure $8.70 (including the T065 window, r20a-20261209-a2ec); burn rate 0 on all three. All are under the $25 cap and the $20 projected stop. Every closed run ended with verified zero (tasks.md T058, T062, T064, T065). W1 ran without budget alerts (`11f34aaf`); the $20 projected stop still applied |
 | SC-010 | PARTIAL (owner decision, §9) | Tethered iPhone 13 (iOS 27.2.1), release build of the native app against T3b over HTTPS (tasks.md T065): sign-in with user and role, personal vs shared views, reconnect after airplane mode, Wi-Fi loss and lock, and sign-out revoked server-side. Face ID vs passcode approvals, memory and knowledge read and erase, and Remove connection are UNQUALIFIED on a physical device by owner decision (Flutter and Border tests T024/T024a). Entra SSO on the iPhone was shown in the web client. Android UNQUALIFIED by declaration |
 
 ## 5. Edge cases (spec)
@@ -209,8 +209,8 @@ Unqualified cells: T1 and T3a `google/google-groups` (Google refused the automat
    - the `site.py` listen/advertise split (ralph TG7-US3g, iteration 4);
    - the R20A lab bundle's missing workspace runtime and team-knowledge provisioning, found in T065 (tasks.md T065; `hud.mjs` team-knowledge pass-through landed in `58afe3dd`).
 
-**Pending T076**
-12. The Entra purge, the final verified zero across every surface (cloud, DNS, Entra, local), and the final SC-009 figures.
+**T076 (done 2026-12-09)**
+12. `teardown.py --apply --all --entra` then `--inventory --all --verify-zero`: GCP, Azure, AWS, DNS, Entra (app, service principal, 202 groups, 3 users purged) and local (processes, containers, watchdogs) all 0; sanitized receipt in the private campaign directory. The GCP IAM grant was already revoked and `cloudidentity.googleapis.com` was disabled. Owner console actions outside the tooling: delete the GitHub team `netclaw-r20a-engineers` and the two R20A OAuth Apps (the agent's token lacks org-admin scope), the Google OAuth client "NetClaw R20A", and revoke the R20A Apple key.
 
 ## 10. Artifact Coherence Checklist (Constitution XI)
 
