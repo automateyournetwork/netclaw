@@ -205,6 +205,10 @@
 - [ ] T051 [US7] Write `specs/210-r20b-closure-2-0/verification.md`, mapping every FR and SC and the brief's acceptance rows to evidence or an explicit UNQUALIFIED or FIXTURE-ONLY. Run the Artifact Coherence Checklist (Constitution XI) and `scripts/reconcile-mcp.py`
 - [ ] T052 [US7] Append the GAIT session summary to `specs/210-r20b-closure-2-0/gait-session-log.md`, push the branch and open a PR (not merged). **STOP: report to the owner. Do not tag, publish, upload or announce. R21 follows.**
 
+## Added during implementation
+
+- [ ] T053 [US6] Document R17 named member execution as the 2.0 per-installation opt-in in `docs/ADMIN-GUIDE.md`: what it enables, how to set `NETCLAW_R17_NAMED_EXECUTION=1` in a qualified role contract, and how to use it as an emergency off-switch. Make the guided setup summary (`scripts/enterprise-setup.py`) print that step when the role is Border with members planned. Raise the default in the milestone report for the owner to confirm.
+
 ## Dependencies
 
 - Phase 2 blocks US1 (T006–T012).
