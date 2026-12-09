@@ -149,9 +149,9 @@ export function createWorkspaceCohort(config, installation, cluster = null) {
       throw denied('workspace_residency_refused');
     return active;
   }
-  async function select() {
+  async function select(fresh = false) {
     // A leader confirmed within the last second is reused; any failure forgets it.
-    if (leaderCache && Date.now() - leaderCache.at < LEADER_TTL_MS) return leaderCache.node;
+    if (!fresh && leaderCache && Date.now() - leaderCache.at < LEADER_TTL_MS) return leaderCache.node;
     leaderCache = null;
     for (let i = 0; i < nodes.length; i++) {
       const index = (preferred + i) % nodes.length;
@@ -171,11 +171,18 @@ export function createWorkspaceCohort(config, installation, cluster = null) {
     namespace, cohortId, placementDigest: createHash('sha256').update(JSON.stringify([
       namespace,cohortId,[...locations].sort(),nodes.map(n=>[n.id,n.location,n.spkiSha256]).sort((a,b)=>a[0].localeCompare(b[0],'en'))
     ])).digest('hex'), approvedLocations: Object.freeze([...locations]), preferredLocation: nodes[0].location,
-    async verify() { await select(); return true; },
+    // verify() always checks the live cohort; it never answers from the leader cache.
+    async verify() { await select(true); return true; },
     async query(sql, params = []) {
+      const cached = Boolean(leaderCache);
       const node = await select();
       try { return await queryAt(node, sql, params); }
-      catch (error) { leaderCache = null; throw error; }
+      catch (error) {
+        leaderCache = null;
+        // A read is safe to repeat: a stale cached leader gets one fresh selection.
+        if (!cached || error.code === 'workspace_residency_refused') throw error;
+        return queryAt(await select(true), sql, params);
+      }
     },
     close() { for (const agent of agents.values()) agent.destroy(); },
     async execute(statements) {
