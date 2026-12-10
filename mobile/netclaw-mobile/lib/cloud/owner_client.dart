@@ -7,6 +7,8 @@ import 'dart:math';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../ncfed/protected_device_descriptor.dart';
 import '../ncfed/cluster_trust.dart';
+import '../ncfed/person_confirmation.dart';
+export '../ncfed/person_confirmation.dart' show PersonConfirmer;
 
 typedef Json = Map<String, dynamic>;
 bool _id(dynamic value) =>
@@ -61,6 +63,17 @@ class CloudOwnerError implements Exception {
   @override
   String toString() => switch (code) {
     'last_administrator' => 'Keep at least one enabled administrator.',
+    'named_review_required' =>
+      'Named access is on for this Border. Use Named access (R17) reviews.',
+    'device_unbound' =>
+      'This phone is not bound to a named account. Bind it with a code from your signed-in account.',
+    'device_reauth_required' =>
+      'Sign in with your identity provider again to keep using this phone.',
+    'invalid_device_ticket' => 'That binding code is not valid. Ask for a new one.',
+    'open_lab_execution_disabled' =>
+      'This lab Border does not run protected operations.',
+    'open_lab_tool_refused' =>
+      'This lab Border runs only read-only operations.',
     'credential_self_service_required' =>
       'This administrator credential or role can only be changed by its holder.',
     'account_already_exists' => 'That username already exists.',
@@ -139,6 +152,15 @@ class CloudProfile {
       )
       .replaceAll('=', '');
   Json toJson() => {'origin': origin, 'installation_id': installationId};
+}
+
+/// Spec 209 CLI-04: delete every saved cloud session, pending revocation and
+/// operation reference (`netclaw.cloud.v1.*`), for "Remove this device".
+Future<void> clearCloudSessions({FlutterSecureStorage? storage}) async {
+  final store = storage ?? const FlutterSecureStorage();
+  for (final key in (await store.readAll()).keys.toList()) {
+    if (key.startsWith('netclaw.cloud.v1.')) await store.delete(key: key);
+  }
 }
 
 /// Sessions are stored only in native secure storage. Profile and operation
@@ -368,6 +390,9 @@ class CloudOwnerClient {
   final CloudOwnerStore store;
   final OwnerTransport transport;
   final DateTime Function() now;
+
+  /// Spec 209 FR-034: the one gate every protected approval goes through.
+  final PersonConfirmer confirmer;
   Json? session, catalog, operation, reference;
   Json? combined, combinedReference;
   bool combinedUncertain = false;
@@ -391,12 +416,30 @@ class CloudOwnerClient {
     this.expectedDevicePrincipal,
     this.acceptedAnchor,
     this.crypto = publicCrypto,
+    this.confirmer = const PersonConfirmer(),
   }) : store = store ?? CloudOwnerStore(),
        transport = transport ?? HttpsOwnerTransport(),
        now = now ?? DateTime.now;
   bool get busy => _busy;
+
+  /// True while the system confirmation prompt is up; the screen keeps the session through it.
+  bool confirming = false;
+
+  /// Spec 209 FR-034: confirm the person; returns the method used, or null (send nothing).
+  Future<String?> confirmPerson(String reason) async {
+    confirming = true;
+    try {
+      return await confirmer.confirm(reason);
+    } finally {
+      confirming = false;
+    }
+  }
+
   bool get identityVerified => _verified;
   bool get openLab => _verified && _labPrincipal != null;
+
+  /// The Border advertised `capabilities.unauthenticatedDeployment` (spec 209 FR-005).
+  bool unauthenticatedDeployment = false;
   bool get deviceKey => _verified && _devicePrincipal != null;
   bool get _tokenless => openLab || deviceKey;
   bool get namedGroup => _humanCluster != null;
@@ -411,17 +454,33 @@ class CloudOwnerClient {
 
   bool get ssoAvailable =>
       _verified && !_tokenless && _advertisedAccounts && _advertisedSso;
-  bool get resourceAccess => accountAccess && _advertisedResourceAccess &&
+  // Spec 209 BDR-29: current Borders report this in the authenticated session;
+  // older ones advertised it publicly in /api/runtime.
+  bool get resourceAccess =>
+      accountAccess &&
+      (_advertisedResourceAccess ||
+          session?['resource_authorization'] == true) &&
       principal?['issuer'] == 'local';
   String resourceKey(String subject) => 'resource.${_workspaceKey(subject)}';
   String newDiagnosticReference() => _workspaceNonce();
   Future<Json> resourceCall(String subject, Json command) async {
-    if (!resourceAccess || principal?['subject'] != subject) throw const CloudOwnerError('session_required');
+    if (!resourceAccess || principal?['subject'] != subject) {
+      throw const CloudOwnerError('session_required');
+    }
     final cookie = _cookie;
-    final response = await _request('/api/hud/operator/access', method:'POST', body:command);
-    if (!resourceAccess || principal?['subject'] != subject || cookie != _cookie) throw const CloudOwnerError('session_required');
+    final response = await _request(
+      '/api/hud/operator/access',
+      method: 'POST',
+      body: command,
+    );
+    if (!resourceAccess ||
+        principal?['subject'] != subject ||
+        cookie != _cookie) {
+      throw const CloudOwnerError('session_required');
+    }
     return response.body;
   }
+
   bool get workspaceAccess => accountAccess && _advertisedWorkspace;
   int get workspaceGeneration => _generation;
   bool Function() workspaceSessionFence(String subject) {
@@ -555,7 +614,11 @@ class CloudOwnerClient {
   bool get accountAccess => _advertisedAccounts && authenticated && !_tokenless;
   bool get administrator =>
       accountAccess && principal?['roles']?.single == 'owner';
-  bool get operationsReady => !namedGroup && (_tokenless || authenticated);
+  bool get operationsReady =>
+      !namedGroup && !namedReviewRequired && (_tokenless || authenticated);
+
+  /// Spec 209 D-8: this Border uses named access, so legacy (R14) operations are hidden.
+  bool namedReviewRequired = false;
   String get _sessionKey => namedGroup
       ? 'session.${profile.key}.${_humanCluster!.pin.clusterId}.${_humanCluster!.pin.generation}'
       : 'session.${profile.key}';
@@ -736,7 +799,7 @@ class CloudOwnerClient {
               '/api/hud/sso/link',
             ].contains(path)) &&
         !(path == '/api/hud/workspace' && workspaceAccess) &&
-        !(path == '/api/hud/operator/access' && resourceAccess) &&
+        !(path == '/api/hud/operator/access' && (resourceAccess || accountAccess)) &&
         !['/api/hud/owner/session', '/api/hud/owner/accounts'].contains(path)) {
       throw const CloudOwnerError('request_refused');
     }
@@ -841,6 +904,17 @@ class CloudOwnerClient {
           ].contains(result.body['code'])) {
         throw CloudOwnerError(result.body['code']);
       }
+      // Spec 209: named mode refuses the legacy path; open-lab execution is opt-in.
+      if (const [
+        'named_review_required',
+        'open_lab_execution_disabled',
+        'open_lab_tool_refused',
+        'device_unbound',
+        'device_reauth_required',
+        'invalid_device_ticket',
+      ].contains(result.body['code'])) {
+        throw CloudOwnerError(result.body['code']);
+      }
       throw const CloudOwnerError('request_refused');
     }
     return result;
@@ -931,6 +1005,9 @@ class CloudOwnerClient {
     } else {
       _devicePrincipal = accessPrincipal;
     }
+    // Spec 209 FR-005: an open-lab Border is shown as unauthenticated.
+    unauthenticatedDeployment =
+        runtime['capabilities']?['unauthenticatedDeployment'] == true;
     final capability = runtime['capabilities']?['identityAdministration'];
     _advertisedAccounts =
         expectedDevicePrincipal == null &&
@@ -943,7 +1020,8 @@ class CloudOwnerClient {
         capability.length == 1 &&
         capability['schema'] == 1;
     final resource = runtime['capabilities']?['resourceAuthorization'];
-    _advertisedResourceAccess = resource is Json && resource.length == 1 && resource['schema'] == 1;
+    _advertisedResourceAccess =
+        resource is Json && resource.length == 1 && resource['schema'] == 1;
     final sso = runtime['capabilities']?['sso'];
     _advertisedSso = sso is Json && sso.length == 1 && sso['schema'] == 1;
     final workspace = runtime['capabilities']?['privateWorkspace'];
@@ -963,6 +1041,8 @@ class CloudOwnerClient {
       await _loadOwned();
       return;
     }
+    await _retryPendingRevoke(generation);
+    _current(generation);
     final savedCookie = await store.read(_sessionKey);
     _current(generation);
     _cookie = savedCookie;
@@ -995,6 +1075,7 @@ class CloudOwnerClient {
     combined = null;
     combinedUncertain = combinedReference != null;
     notSubmitted = false;
+    namedReviewRequired = false;
     reference = null;
     uncertain = false;
   }
@@ -1116,21 +1197,91 @@ class CloudOwnerClient {
         await _acceptLogin(response, generation);
       });
 
+  /// Spec 209 CLI-08: when the last sign-out was not confirmed by the Border,
+  /// the time its server session stays valid (the revocation is retried on
+  /// the next connect). Null after a confirmed sign-out.
+  DateTime? revocationPendingUntil;
+
+  String get _pendingRevokeKey => 'pending-revoke.${_sessionKey.substring('session.'.length)}';
+
+  /// Always signs this phone out. The CSRF token is never persisted: a retry
+  /// re-reads it from the session.
   Future<void> logout() => _exclusive(() async {
     _pendingSso = null;
     if (_tokenless) {
       suspend();
       return;
     }
+    final cookie = _cookie, sessionKey = _sessionKey, pendingKey = _pendingRevokeKey;
+    final expires = session?['expires_ms'];
+    var revoked = cookie == null;
     try {
       if (authenticated) {
         await _request('/api/hud/owner/session', method: 'DELETE', body: {});
+        revoked = true;
       }
+    } on CloudOwnerError catch (error) {
+      if (error.code == 'session_required') revoked = true;
+    } catch (_) {
+      // Transport failure: keep the revocation to retry.
     } finally {
       suspend();
-      await store.write(_sessionKey, null);
+      await store.write(sessionKey, null);
+      if (!revoked && cookie != null) {
+        final until = expires is int
+            ? expires
+            : now().add(const Duration(hours: 12)).millisecondsSinceEpoch;
+        await store.write(pendingKey, jsonEncode({'cookie': cookie, 'expires_ms': until}));
+        revocationPendingUntil = DateTime.fromMillisecondsSinceEpoch(until);
+      } else {
+        revocationPendingUntil = null;
+      }
     }
   });
+
+  /// Retry a pending revocation with its own cookie. Never touches the saved session.
+  Future<void> _retryPendingRevoke(int generation) async {
+    final key = _pendingRevokeKey, saved = await store.read(key);
+    if (saved == null) return;
+    Json? record;
+    try {
+      record = _map(jsonDecode(saved));
+    } catch (_) {}
+    final cookie = record?['cookie'], until = record?['expires_ms'];
+    if (cookie is! String || !_token(cookie) || until is! int || until <= now().millisecondsSinceEpoch) {
+      await store.write(key, null);
+      return;
+    }
+    final headers = <String, String>{
+      'Accept': 'application/json',
+      'X-NetClaw-Installation': profile.installationId,
+      if (clusterMode) 'X-NetClaw-Cluster-ID': clusterBinding!.pin.clusterId,
+      if (clusterMode) 'X-NetClaw-Cluster-Generation': clusterBinding!.pin.generation,
+      'Cookie': '$_cookieName=$cookie',
+    };
+    final uri = Uri.parse('${profile.origin}/api/hud/owner/session');
+    try {
+      final current = await transport.send(uri, 'GET', headers, null);
+      _current(generation);
+      var done = current.status == 401;
+      final csrf = current.body['csrf_token'];
+      if (!done && current.status == 200 && csrf is String && _token(csrf)) {
+        final deleted = await transport.send(uri, 'DELETE', {
+          ...headers,
+          'Origin': profile.origin,
+          'Content-Type': 'application/json',
+          'X-NetClaw-CSRF': csrf,
+        }, {});
+        _current(generation);
+        done = deleted.status == 200 || deleted.status == 401;
+      }
+      if (done) await store.write(key, null);
+    } on CloudOwnerError {
+      rethrow;
+    } catch (_) {
+      // Retried on the next connect until it expires.
+    }
+  }
 
   String? get _referenceSubject => session?['reference_subject'] as String?;
 
@@ -1142,6 +1293,40 @@ class CloudOwnerClient {
     if (principal?['subject'] != subject || admin && !administrator) {
       throw const CloudOwnerError('access_refused');
     }
+  }
+
+  // ---- Spec 209 FR-003 / CLI-04: phones bound to the signed-in account ------------------
+
+  Future<Json> _deviceAccess(Json body) => _exclusive(() async {
+    if (!accountAccess) throw const CloudOwnerError('session_required');
+    return (await _request('/api/hud/operator/access', method: 'POST', body: body)).body;
+  });
+
+  /// A single-use code (60 s) that binds a phone to this account.
+  Future<({String ticket, DateTime expires})> deviceBindTicket() async {
+    final body = await _deviceAccess({'action': 'device_bind_ticket'});
+    final ticket = body['ticket'], expires = body['expires_ms'];
+    if (ticket is! String || ticket.isEmpty || ticket.length > 128 || expires is! int) {
+      throw const CloudOwnerError('invalid_response');
+    }
+    return (ticket: ticket, expires: DateTime.fromMillisecondsSinceEpoch(expires));
+  }
+
+  Future<List<Json>> boundDevices() async {
+    final rows = (await _deviceAccess({'action': 'device_list'}))['devices'];
+    if (rows is! List || rows.length > 64) throw const CloudOwnerError('invalid_response');
+    return [
+      for (final row in rows)
+        if (row is Json && row['member_id'] is String && row['bound_ms'] is int)
+          {'member_id': row['member_id'], 'bound_ms': row['bound_ms']}
+        else
+          throw const CloudOwnerError('invalid_response'),
+    ];
+  }
+
+  Future<void> revokeDevice(String memberId) async {
+    final body = await _deviceAccess({'action': 'device_revoke', 'member_id': memberId});
+    if (body['revoked'] != true) throw const CloudOwnerError('invalid_response');
   }
 
   Future<List<Json>> listAccounts(String subject) => _exclusive(() async {
@@ -1205,7 +1390,17 @@ class CloudOwnerClient {
     reference = saved;
     notSubmitted = reference?['not_submitted'] == true;
     uncertain = reference != null && !notSubmitted;
-    catalog = (await _request('/api/hud/operations/catalog')).body;
+    try {
+      catalog = (await _request('/api/hud/operations/catalog')).body;
+      namedReviewRequired = false;
+    } on CloudOwnerError catch (error) {
+      // Spec 209 D-8: named mode has no legacy path. Existing rows stay readable.
+      if (error.code != 'named_review_required') rethrow;
+      namedReviewRequired = true;
+      catalog = null;
+      if (reference != null && !notSubmitted) await _status();
+      return;
+    }
     if (clusterMode) {
       _retainAuthority(catalog!);
       if (jsonEncode(catalog!['capabilities']) != '["cluster_execution_v2"]') {
@@ -1433,6 +1628,7 @@ class CloudOwnerClient {
     String decision, {
     required int revision,
     required String reviewDigest,
+    String? confirmationMethod,
   }) async {
     if (!canDecide(decision) ||
         operation!['revision'] != revision ||
@@ -1454,6 +1650,7 @@ class CloudOwnerClient {
             'revision': revision,
             'review_digest': reviewDigest,
             'decision': decision,
+            'confirmation_method': ?confirmationMethod,
           },
         )).body,
       );
@@ -1789,6 +1986,7 @@ class CloudOwnerClient {
     String decision, {
     required int revision,
     required String reviewDigest,
+    String? confirmationMethod,
   }) async {
     if (!canDecideCombined(index, decision)) {
       throw const CloudOwnerError('review_unavailable');
@@ -1819,6 +2017,7 @@ class CloudOwnerClient {
           'revision': revision,
           'review_digest': reviewDigest,
           'decision': decision,
+          'confirmation_method': ?confirmationMethod,
         },
       );
       await _combinedStatus();

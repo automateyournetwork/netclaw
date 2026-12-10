@@ -8,11 +8,12 @@ import secrets
 import time
 import uuid
 from .protected_contract import (APPROVAL, RESULT, ACK, MAX_OUTPUT, ProtectedError, ProtectedOutcomeUnknown, canonical_bytes,
-    decode, digest, encode, exact, ident, key_id, require, review_from_payload, sha256,
+    confirmation_method, decode, digest, encode, exact, ident, key_id, require, review_from_payload, sha256,
     sign, validate_binding, validate_model, validate_review, validate_tool, verify, uuid_field, digest_field,
     validate_catalog_entry)
 from .protected_store import ProtectedStore
-from .protected_access import OpenLabAccess, validate_access
+from .protected_access import (OpenLabAccess, read_only_execution, require_lab_execution,
+                               require_no_identity_store, validate_access)
 from .protected_owner import OwnerAuthority, private_file, write_private
 
 
@@ -25,30 +26,48 @@ def account_request(owner, method, params):
     if method in ('owner.sso_login', 'owner.sso_refresh'):
         renewal = method == 'owner.sso_refresh'
         optional = ''.join(' ' + k for k in ('client_id', 'sid', 'proof_issued_at_ms', 'entitlements') if k in params)
-        exact(params, 'issuer subject display_name jit fresh_until_ms' + (' cookie' if renewal else '') + optional)
+        # Spec 209 FR-030: a renewal names the old session by its hash; the raw cookie never leaves the HUD.
+        exact(params, 'issuer subject display_name jit fresh_until_ms' + (' session_hash' if renewal else '') + optional)
         require(('client_id' in params) == ('proof_issued_at_ms' in params) and ('sid' not in params or 'client_id' in params),
                 'invalid_provider_session')
         if 'client_id' in params:
             require(isinstance(params['client_id'], str), 'invalid_provider_session')
         if renewal:
-            require(isinstance(params['cookie'], str), 'invalid_session', 401)
+            require(isinstance(params['session_hash'], str) and len(params['session_hash']) == 64, 'invalid_session', 401)
         return owner.local.sso_admit(**params)
     if method == 'owner.sso_denied':
-        exact(params, 'issuer client_id')
-        return owner.local.sso_denied(params['issuer'], params['client_id'])
+        # Spec 209 FR-007: `subject` is present only after the HUD verified the provider's token.
+        exact(params, 'issuer client_id' + (' subject' if 'subject' in params else ''))
+        return owner.local.sso_denied(params['issuer'], params['client_id'], params.get('subject'))
+    if method == 'owner.sso_device_event':
+        # Spec 209 FR-028: the Border audits each CLI/editor device sign-in approval or denial.
+        exact(params, 'issuer client_id outcome kind started_at_ms source_address')
+        return owner.local.sso_device_event(**params)
     if method == 'owner.sso_logout_event':
         optional = ''.join(' ' + k for k in ('subject', 'sid') if k in params)
         exact(params, 'issuer client_id jti issued_at_ms' + optional)
         return owner.local.sso_logout_event(**params)
     if method == 'owner.features':
-        exact(params, '')
+        # Spec 209 BDR-29: without a session only `named` is returned (the HUD must
+        # choose the sign-in form before anyone signs in). Everything else,
+        # including resourceAuthorization, needs a current session.
+        exact(params, 'cookie' if 'cookie' in params else '')
+        signed_in = False
+        if 'cookie' in params:
+            try:
+                owner.session(params['cookie'])
+                signed_in = True
+            except ProtectedError:
+                signed_in = False
         if isinstance(owner, OwnerAuthority):
             with owner.locked() as db:
                 owner._meta(db)
                 from .policy_management import read_local
                 named = owner.local.enabled(db)
-                return {'named':named, **({'resourceAuthorization':True} if named and read_local(db) is not None else {})}
-        return {'named':True, **({'resourceAuthorization':True} if hasattr(owner.local, 'resource_enabled') and owner.local.resource_enabled() else {})}
+                resource = named and read_local(db) is not None
+        else:
+            named, resource = True, hasattr(owner.local, 'resource_enabled') and owner.local.resource_enabled()
+        return {'named': named, **({'resourceAuthorization': True} if signed_in and resource else {})}
     if method == 'owner.workspace_placement':
         exact(params, 'cookie placement')
         return owner.local.workspace_placement(params['cookie'], params['placement'])
@@ -68,7 +87,8 @@ def account_request(owner, method, params):
     action = change['action']
     fields = {'add': 'name display password admin', 'update': 'name display admin', 'disable': 'name',
               'enable': 'name', 'revoke': 'name', 'reset-password': 'name password',
-              'change-password': 'current_password password'}
+              'change-password': 'current_password password',
+              'allow-password-fallback': 'name', 'revoke-password-fallback': 'name'}
     require(action in fields, 'invalid_account_change')
     extra = ' current_password' if action == 'update' and 'current_password' in change else ''
     exact(change, 'action ' + fields[action] + extra)
@@ -96,6 +116,7 @@ class ProtectedOperations:
         self.failure_recovery_lock = asyncio.Lock()
         self.bridge = None
         self.identity_forwarder = None
+        self.retention, self.retention_task = None, None   # spec 209 T026
         from .protected_calculator import CombinedCoordinator
         self.combined = CombinedCoordinator(self)
 
@@ -122,6 +143,16 @@ class ProtectedOperations:
     @property
     def open_lab(self):
         return isinstance(self.owner, OpenLabAccess)
+
+    def _named(self):
+        """Standalone named mode (spec 209 D-8, A-04): the legacy R14 path is refused."""
+        if self.open_lab or not hasattr(self.owner, 'local') or not hasattr(self.owner, 'locked'):
+            return False
+        with self.owner.locked() as db:
+            return self.owner.local.enabled(db)
+
+    def _legacy_allowed(self):
+        require(not self._named(), 'named_review_required', 403)
 
     def _owned(self, operation_id, principal, *, historical=False):
         row = self.store.get('border', operation_id)
@@ -193,6 +224,7 @@ class ProtectedOperations:
     async def catalog(self, params):
         exact(params, 'auth_context')
         with self._owner(params['auth_context']): pass
+        self._legacy_allowed()
         members = await maybe_await(self.catalog_provider())
         members = members if isinstance(members, list) else [members]
         for entry in members:
@@ -203,7 +235,14 @@ class ProtectedOperations:
         result = {'revision': sha256(members), 'members': members, 'capabilities': ['calculator_combined_v1']}
         with self._owner(params['auth_context']): return result
 
+    def _lab_execution(self, tools):
+        if self.open_lab:
+            require_lab_execution(self.owner.read_only_execution, tools)
+
     async def combined_prepare(self, params):
+        from .protected_calculator import TOOLS
+        self._legacy_allowed()
+        self._lab_execution(TOOLS.values())
         return await self.combined.prepare(params)
 
     async def combined_status(self, params):
@@ -215,6 +254,8 @@ class ProtectedOperations:
     async def prepare(self, params):
         exact(params, 'auth_context client_nonce catalog_revision member_id model_profile_id tool arguments')
         ident(params['client_nonce'])
+        self._legacy_allowed()
+        self._lab_execution([params['tool']])
         with self._owner(params['auth_context']) as principal:
             old = self._by_nonce(params['client_nonce'], principal)
         candidate = {key: params[key] for key in ('catalog_revision', 'member_id', 'model_profile_id', 'tool', 'arguments')}
@@ -248,7 +289,7 @@ class ProtectedOperations:
             return self._dto(row)
 
     async def decision(self, params):
-        exact(params, 'auth_context operation_id revision review_digest decision')
+        method = confirmation_method(params, 'auth_context operation_id revision review_digest decision')
         require(params['decision'] in ('approve', 'deny'))
         with self._owner(params['auth_context']) as principal:
             row = self._owned(params['operation_id'], principal)
@@ -258,6 +299,8 @@ class ProtectedOperations:
                 return self._dto(row)
             require(type(params['revision']) is int and row['revision'] == params['revision'], 'revision_conflict', 409)
         if params['decision'] == 'approve':
+            self._legacy_allowed()
+            self._lab_execution([row['review']['tool_call']['tool']])
             require(self.now() < row['review']['limits']['expires_at_ms'], 'approval_expired', 403)
         if params['decision'] == 'approve' and self.store.combined_for_child(row['operation_id']):
             current = await self.catalog({'auth_context': params['auth_context']})
@@ -273,7 +316,8 @@ class ProtectedOperations:
             audit_row = dict(row, approval_id=draft['approval_id'], approval_digest=digest(self.approval_schema, draft))
             if isinstance(self.owner, OwnerAuthority) and principal['issuer'] == 'local':
                 self.owner.bind_approval(params['auth_context'], audit_row['approval_digest'])
-        audit_ref = self._audit('protected_approval' if draft else 'protected_denial', audit_row)
+        audit_ref = self._audit('protected_approval' if draft else 'protected_denial', audit_row,
+                                **({'confirmation_method': method} if method is not None else {}))
         with self._owner(params['auth_context']) as principal:
             row = self._owned(params['operation_id'], principal)
             if row['state'] != 'review_pending':
@@ -416,6 +460,14 @@ class ProtectedOperations:
     async def named_device_result(self, channel, params):
         from .named_device import original
         return original(self, channel, params)
+
+    async def named_inventory_resolve(self, channel, params):
+        from .named_integration_read import member_resolve
+        return await asyncio.to_thread(member_resolve, self, channel, params)
+
+    async def named_knowledge_fact(self, channel, params):
+        from .named_integration_read import member_fact
+        return await asyncio.to_thread(member_fact, self, channel, params)
 
     async def named_device_claim(self, channel, params):
         from .named_device import claim
@@ -574,6 +626,9 @@ class ProtectedOperations:
         require(row['approval_digest'] == params['approval_digest'] and sha256(row['review']['tool_call']) == params['tool_call_digest'], 'effect_binding_mismatch', 409)
         require(row['attempt_id'] in (None, params['attempt_id']), 'attempt_conflict', 409)
         require(row['approval']['payload']['issued_at_ms'] <= self.now() < row['review']['limits']['expires_at_ms'], 'approval_expired', 403)
+        # Spec 209 A-04: an R14 approval (owner or phone) never takes effect in named mode,
+        # including one issued before named mode was turned on.
+        self._legacy_allowed()
         # Revocation and authorization compete in the same SQLite transaction.
         if isinstance(self.owner, OwnerAuthority) and row['review']['principal']['issuer'] == 'local':
             with self.owner.effect_authority(row['approval_digest']):
@@ -693,8 +748,16 @@ class ProtectedOperations:
         if isinstance(self.owner, OwnerAuthority) and (self.owner.directory/'identity-notifications.json').is_file() and self.identity_forwarder is None:
             from .local_audit_delivery import forward_pending
             self.identity_forwarder = asyncio.create_task(forward_pending(self.owner))
+        if isinstance(self.owner, OwnerAuthority) and self.retention_task is None:
+            from .identity_retention import standalone_sweeper
+            self.retention = self.retention or standalone_sweeper(self.owner)
+            self.retention_task = asyncio.create_task(self.retention.run())
 
     async def close(self):
+        if self.retention_task:
+            self.retention_task.cancel()
+            await asyncio.gather(self.retention_task, return_exceptions=True)
+            self.retention_task = None
         if self.identity_forwarder:
             self.identity_forwarder.cancel()
             await asyncio.gather(self.identity_forwarder,return_exceptions=True)
@@ -761,7 +824,10 @@ class OperatorBridge:
                 require(hasattr(self.service, 'cluster_info'), 'cluster_unavailable', 404)
                 result = await self.service.cluster_info(params)
             elif method in ('mobile.enrollment.info', 'mobile.enrollment.issue', 'mobile.enrollment.status'):
-                require(self.service.open_lab, 'owner_issuance_unqualified', 403)
+                # Spec 209 FR-005: phones enroll only on an open-lab Border with the read-only opt-in.
+                lab_opt_in = (getattr(self.service.owner, 'read_only_execution', False)
+                              or getattr(self.service, 'lab_read_only', False))
+                require(self.service.open_lab and lab_opt_in, 'owner_issuance_unqualified', 403)
                 require('auth_context' in params, 'lab_context_refused', 403)
                 with self.service._owner(params['auth_context']):
                     args = {key: value for key, value in params.items() if key != 'auth_context'}
@@ -773,11 +839,26 @@ class OperatorBridge:
             elif method == 'owner.access':
                 from .named_access import handle_access
                 result = await handle_access(self.service, params)
-            elif method in ('owner.sso_login', 'owner.sso_refresh', 'owner.sso_link', 'owner.sso_logout_event', 'owner.sso_denied'):
+            elif method in ('owner.sso_login', 'owner.sso_refresh', 'owner.sso_link', 'owner.sso_logout_event', 'owner.sso_denied',
+                            'owner.sso_device_event'):
                 require(self.service.role == 'border' and self.service.owner is not None, 'method_refused', 404)
                 result = await asyncio.to_thread(account_request, self.service.owner, method, params)
             elif method in ('owner.features', 'owner.accounts', 'owner.manage', 'owner.workspace_placement'):
                 result = await asyncio.to_thread(account_request, self.service.owner, method, params)
+            elif method == 'owner.retention_status':
+                # Spec 209 T026: administrators only; the policy, last purge per store, watermark and alarms.
+                exact(params, 'cookie')
+                require(self.service.role == 'border' and self.service.owner is not None, 'method_refused', 404)
+                await asyncio.to_thread(self.service.owner.local.require_administrator, params['cookie'])
+                retention = getattr(self.service, 'retention', None)
+                require(retention is not None, 'retention_unavailable', 503)
+                result = await asyncio.to_thread(retention.report)
+            elif method == 'owner.audit_secrets':
+                # Spec 209 T043: read-only; administrators only (enforced by `events`).
+                exact(params, 'cookie')
+                require(self.service.role == 'border' and self.service.owner is not None, 'method_refused', 404)
+                from .identity_policy import audit_secrets
+                result = await asyncio.to_thread(audit_secrets, self.service.owner.local, params['cookie'])
             elif method == 'owner.login':
                 if 'ticket' in params:
                     exact(params, 'ticket')
@@ -935,7 +1016,10 @@ def from_service(service):
         installation_role(runtime.home, installation=runtime.installation, require_owner=True)
         current_profile()
 
-    owner = (OpenLabAccess(runtime.installation) if 'access' in config else
+    if 'access' in config and role == 'border':
+        require_no_identity_store(runtime.state)
+    owner = (OpenLabAccess(runtime.installation, read_only_execution=read_only_execution(config.get('access')))
+             if 'access' in config else
              OwnerAuthority(runtime.state, runtime.installation, check_role=check_owner_role)) if role == 'border' else None
     executor = None
     if role == 'member':
@@ -955,6 +1039,10 @@ def from_service(service):
         audit_writer=service.audit.protected, transport=transport, channel_validator=validate_channel)
     operations.config = config
     operations.named_state_dir = runtime.state
+    if role == 'border' and 'access' not in config:
+        # Spec 209 FR-023: no integration credential on a Border; members read with their own.
+        from .named_integration_read import install
+        install(operations, runtime.state)
     if role == 'border':
         def member_binding(member_id):
             current_profile()

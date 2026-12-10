@@ -23,7 +23,7 @@ from bgp.federation.ha.authority import Authority, MAX_DECISIONS
 from bgp.federation.ha.config import HAError, verify_manifest
 from bgp.federation.ha.lifecycle import Lifecycle
 from bgp.federation.ha.node import ClusterNode
-from bgp.federation.ha.recovery import export_snapshot
+from bgp.federation.ha.recovery import export_snapshot, snapshot_bytes
 from bgp.federation.ha.store import EtcdStore
 from .etcd_lab import EtcdLab, private, command
 from .faults import ByteProxy, Evidence, source_digest, owned_call, failure_details, trace_store_requests, latency_outcome
@@ -598,7 +598,7 @@ class MatrixHarness:
         before = self.counters()
         snapshot = await asyncio.to_thread(export_snapshot, node.authority.store, self.manifest)
         snapshot_file = self.evidence.path / 'before-full-restart.snapshot.json'
-        private(snapshot_file, c.encode(snapshot))
+        private(snapshot_file, snapshot_bytes(snapshot))
         incarnations = [n.authority.incarnation for n in self.nodes]
         await asyncio.gather(*(n.close() for n in self.nodes))
         # Pending bounded authentication+read calls settle before client teardown.

@@ -1,0 +1,39 @@
+{
+ "cell": "T4c/local/local-roles",
+ "topology": "T4c",
+ "identity": "local",
+ "authz": "local-roles",
+ "status": "live",
+ "run_id": "r20a-20261207-1e16",
+ "at": "2026-12-07T17:23:10.545Z",
+ "observations": [
+  {
+   "case": "signin",
+   "at": "2026-12-07T17:23:10.545Z",
+   "status": "pass",
+   "elapsed_ms": 1395
+  },
+  {
+   "case": "current_user",
+   "at": "2026-12-07T17:23:10.719Z",
+   "status": "pass",
+   "elapsed_ms": 1568
+  },
+  {
+   "case": "allowed",
+   "at": "2026-12-07T17:23:11.155Z",
+   "status": "pass",
+   "elapsed_ms": 2004
+  },
+  {
+   "case": "denied",
+   "at": "2026-12-07T17:23:11.601Z",
+   "status": "pass",
+   "elapsed_ms": 2450
+  }
+ ],
+ "border": "native protected Border; the TLS edge is R20A lab tooling (TLS 1.3 minimum); the sandboxed execution stack is qualified separately (specs 185, 198, 199)",
+ "ingress": "aws-instance-direct",
+ "private_archive": "~/.local/share/netclaw/r20a-20261207-1e16/archive/T4c__local__local-roles.private.json",
+ "sha256": "a2eb062c1224c11434293fae93e7fba1ca44f8ee83e076693b650f4aac3d1873"
+}

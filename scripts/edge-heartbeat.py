@@ -31,11 +31,24 @@ import urllib.error
 import urllib.request
 
 DAEMON = os.environ.get("N2N_DAEMON_URL", "http://127.0.0.1:8179")
+
+
+def _daemon_headers(extra=None):
+    """Spec 209 FR-001: send the owner-private daemon API key."""
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "mcp-servers" / "protocol-mcp"))
+    from bgp.federation.daemon_api_auth import headers
+    return {**headers(), **(extra or {})}
+
+
+def _open(request):
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    return opener.open(request, timeout=TIMEOUT)
 TIMEOUT = 15
 
 
 def _get(path: str):
-    with urllib.request.urlopen(f"{DAEMON}{path}", timeout=TIMEOUT) as r:
+    with _open(urllib.request.Request(f"{DAEMON}{path}", headers=_daemon_headers())) as r:
         return json.load(r)
 
 
@@ -43,8 +56,8 @@ def _post(path: str, payload: dict):
     req = urllib.request.Request(
         f"{DAEMON}{path}", method="POST",
         data=json.dumps(payload).encode(),
-        headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+        headers=_daemon_headers({"Content-Type": "application/json"}))
+    with _open(req) as r:
         return json.load(r)
 
 

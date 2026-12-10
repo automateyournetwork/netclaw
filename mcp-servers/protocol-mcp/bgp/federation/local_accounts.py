@@ -6,6 +6,7 @@ import re
 import secrets
 import sqlite3
 import uuid
+from .device_binding import DeviceBindingMethods
 from .named_review_store import NamedReviewMethods, local_run, local_attest
 from .protected_contract import ProtectedError, decode, encode, require, validate_principal
 from . import policy_management, resource_policy, resource_catalog
@@ -43,6 +44,16 @@ def verifier(value, salt):
     return hashlib.scrypt(value, salt=salt, n=2**15, r=8, p=1, maxmem=64*1024*1024, dklen=32)
 
 
+def new_credential(password):
+    """(salt, verifier) for a new password; callers compute it before taking the identity lock."""
+    salt = secrets.token_bytes(16)
+    return salt, verifier(password_bytes(password, 15), salt)
+
+
+DUMMY_SALT = bytes(16)
+REFUSAL_WINDOW_MS = 60 * 1000
+
+
 def digest(value):
     require(isinstance(value, str) and re.fullmatch('[A-Za-z0-9_-]{43}', value), 'invalid_credential', 401)
     return hashlib.sha256(value.encode('ascii')).hexdigest()
@@ -50,7 +61,8 @@ def digest(value):
 
 MAX_ACCOUNTS = 256
 DIRECTORY_BYTES = 48 * 1024
-ACCOUNT_CHANGES = ('update', 'disable', 'enable', 'revoke', 'reset-password', 'change-password')
+FALLBACK_CHANGES = ('allow-password-fallback', 'revoke-password-fallback')
+ACCOUNT_CHANGES = ('update', 'disable', 'enable', 'revoke', 'reset-password', 'change-password') + FALLBACK_CHANGES
 
 
 def account_summary(name, principal, disabled):
@@ -67,6 +79,8 @@ def bounded_directory(accounts):
 
 def changed_principal(target, display, admin):
     require(type(admin) is bool, 'invalid_role')
+    from .identity_policy import display_name
+    display_name(display)
     principal = dict(target, display_name=display, roles=['owner' if admin else 'operator'])
     validate_principal(principal)
     return principal
@@ -96,7 +110,7 @@ def transaction(db):
         raise
 
 
-class LocalAccounts(NamedReviewMethods):
+class LocalAccounts(DeviceBindingMethods, NamedReviewMethods):
     def __init__(self, authority):
         self.authority = authority
 
@@ -123,13 +137,17 @@ class LocalAccounts(NamedReviewMethods):
         require(row is not None, 'invalid_session', 401)
         return self.principal(row)
 
-    def insert(self, db, name, display, password, subject, admin, *, external=False):
+    def insert(self, db, name, display, credential, subject, admin, *, external=False):
+        """`credential` is `new_credential(password)`, computed before the lock (spec 209 OPT-10)."""
+        if not external:
+            from .identity_policy import display_name   # spec 209 T043
+            display_name(display)
         login_name(name)
         require(type(admin) is bool, 'invalid_role')
         require(db.execute('SELECT count(*) FROM local_account').fetchone()[0] < MAX_ACCOUNTS, 'identity_account_capacity', 409)
-        salt = secrets.token_bytes(16)
-        require(not external or (password is None and not admin), 'invalid_external_account')
-        hashed = b'' if external else verifier(password_bytes(password, 15), salt)
+        require(not external or (credential is None and not admin), 'invalid_external_account')
+        require(external or (isinstance(credential, tuple) and len(credential) == 2), 'invalid_credential', 400)
+        salt, hashed = (secrets.token_bytes(16), b'') if external else credential
         principal = {'issuer':'local','subject':subject,'display_name':display,'roles':['owner' if admin else 'operator']}
         validate_principal(principal)
         try:
@@ -142,6 +160,8 @@ class LocalAccounts(NamedReviewMethods):
 
     def bootstrap(self, name, display, password, legacy_ticket=None):
         a = self.authority
+        login_name(name)
+        credential = new_credential(password)
         with a.locked(initialize=True) as db:
             db.executescript(SCHEMA)
             with transaction(db):
@@ -155,7 +175,7 @@ class LocalAccounts(NamedReviewMethods):
                             and ticket['expires_ms']-600000 <= a.now() < ticket['expires_ms'], 'invalid_ticket', 401)
                     original = decode(meta['principal_json'])
                     subject, display = original['subject'], original['display_name']
-                principal = self.insert(db, name, display, password, subject, True)
+                principal = self.insert(db, name, display, credential, subject, True)
                 if old:
                     db.execute('UPDATE owner_meta SET generation=generation+1 WHERE id=1')
                     db.execute('UPDATE owner_session SET revoked_ms=? WHERE revoked_ms IS NULL', (a.now(),))
@@ -164,37 +184,76 @@ class LocalAccounts(NamedReviewMethods):
                     db.execute('INSERT INTO owner_meta VALUES(1,?,?,?)', (a.installation_id, 1, encode(principal).decode()))
                 db.execute('INSERT INTO local_policy VALUES(1,1)')
                 self.event(db, 'owner_claimed' if old else 'owner_created', subject)
+                # Spec 209 FR-003: every enrolled phone loses its own authority until bound to an account.
+                self.event(db, 'device_authority_suspended', subject)
         return principal
+
+    def refusal(self, db, action, subject, now):
+        """Record at most one `action` event per subject per minute (spec 209 A-01).
+
+        Further refusals in the same window are counted, and the count is
+        carried on the next window's event as `suppressed=N`."""
+        db.execute('CREATE TABLE IF NOT EXISTS identity_refusal(subject TEXT PRIMARY KEY, window_ms INTEGER NOT NULL, count INTEGER NOT NULL)')
+        window = now - now % REFUSAL_WINDOW_MS
+        key = action + ':' + subject
+        row = db.execute('SELECT window_ms, count FROM identity_refusal WHERE subject=?', (key,)).fetchone()
+        if row and row[0] == window:
+            db.execute('UPDATE identity_refusal SET count=count+1 WHERE subject=?', (key,))
+            return
+        db.execute('INSERT OR REPLACE INTO identity_refusal VALUES(?,?,1)', (key, window))
+        self.event(db, action, subject, detail=f'suppressed={row[1] - 1}' if row and row[1] > 1 else '')
 
     def authenticate(self, name, password):
         login_name(name)
         secret = password_bytes(password)
         a = self.authority
+        # scrypt runs outside the identity lock (spec 209 OPT-10, BDR-18): read
+        # the salt, hash unlocked, then verify under the lock against the same salt.
+        with a.locked() as db:
+            a._meta(db)
+            require(self.enabled(db), 'login_refused', 401)
+            row = db.execute('SELECT salt FROM local_account WHERE name=?', (name,)).fetchone()
+            salt = bytes(row['salt']) if row else DUMMY_SALT
+        hashed = verifier(secret, salt)
         with a.locked() as db:
             meta = a._meta(db)
             require(self.enabled(db), 'login_refused', 401)
             with transaction(db):
                 now = a.now()
                 row = db.execute('SELECT * FROM local_account WHERE name=?', (name,)).fetchone()
-                hashed = verifier(secret, row['salt'] if row else bytes(16))
+                current = (bytes(row['salt']) if row else DUMMY_SALT) == salt
                 allowed = db.execute('SELECT allow_login FROM local_policy WHERE id=1').fetchone()[0]
                 recovery_login = not allowed
                 if row and row['admin'] and not allowed:
                     allowed = db.execute('SELECT 1 FROM restored_login WHERE subject=? AND expires_ms>?', (row['subject'],now)).fetchone()
-                valid = row and hmac.compare_digest(hashed, row['verifier']) and not row['disabled'] and allowed and now >= row['retry_ms']
+                valid = row and current and hmac.compare_digest(hashed, row['verifier']) and not row['disabled'] and allowed and now >= row['retry_ms']
+                linked_refusal, expires = False, None
+                if valid:
+                    # Spec 209 FR-006 (D-9): a provider-linked account signs in through its provider,
+                    # unless a manager opted it into a fallback valid 8 h from its last admission.
+                    linked, last, refused_at, _ = self.link_state(db, row['subject'])
+                    if linked:
+                        if self.has_fallback(db, row['subject']) and sso.admitted_recently(last, refused_at, now):
+                            expires = sso.fallback_expiry(last, now + sso.HARD_MS)
+                        else:
+                            valid, linked_refusal = False, True
+                            db.execute('UPDATE local_account SET failures=0,retry_ms=0 WHERE name=?', (name,))
+                            self.event(db, 'sso_password_disabled', row['subject'])
                 if valid:
                     db.execute('UPDATE local_account SET failures=0,retry_ms=0 WHERE name=?', (name,))
-                    result = a.issue_session(db, meta, now, row['subject'])
+                    result = a.issue_session(db, meta, now, row['subject'], expires_ms=expires)
                     if recovery_login:
                         db.execute('CREATE TABLE IF NOT EXISTS recovery_session(session_hash TEXT PRIMARY KEY)')
                         db.execute('INSERT INTO recovery_session VALUES(?)', (result['session_hash'],))
                     self.event(db, 'login', row['subject'])
-                else:
-                    if row and now >= row['retry_ms']:
+                elif not linked_refusal:
+                    # A password changed between the hash and the check is refused without a strike.
+                    if row and current and now >= row['retry_ms']:
                         failures = row['failures'] + 1
                         db.execute('UPDATE local_account SET failures=?,retry_ms=? WHERE name=?',
                                    (failures, now+60000 if failures >= 5 else 0, name))
-                    self.event(db, 'login_refused', row['subject'] if row else 'unknown')
+                    self.refusal(db, 'login_refused', row['subject'] if row else 'unknown', now)
+            require(not linked_refusal, 'sso_password_disabled', 403)
             require(valid, 'login_refused', 401)
             return result
 
@@ -208,6 +267,33 @@ class LocalAccounts(NamedReviewMethods):
         db.execute('CREATE TABLE IF NOT EXISTS identity_sso_logout(jti TEXT PRIMARY KEY, scope TEXT NOT NULL, '
                    'subject_scope TEXT, cutoff_ms INTEGER NOT NULL, expires_ms INTEGER NOT NULL)')
         db.execute('CREATE INDEX IF NOT EXISTS identity_sso_logout_scope ON identity_sso_logout(scope)')
+        # Spec 209 FR-006/FR-007 (D-9).
+        db.execute('CREATE TABLE IF NOT EXISTS identity_sso_link_state(binding TEXT PRIMARY KEY, issuer TEXT, client TEXT, '
+                   'last_admitted_ms INTEGER, refused_ms INTEGER)')
+        db.execute('CREATE TABLE IF NOT EXISTS local_password_fallback(subject TEXT PRIMARY KEY, granted_by TEXT NOT NULL, '
+                   'granted_ms INTEGER NOT NULL)')
+
+    @staticmethod
+    def link_state(db, subject):
+        """(linked, last_admitted_ms, refused_ms, issuers) over the account's active provider links."""
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='identity_sso_link'").fetchone():
+            return False, None, None, []
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='identity_sso_link_state'").fetchone():
+            rows = db.execute('SELECT s.issuer, s.last_admitted_ms, s.refused_ms FROM identity_sso_link l LEFT JOIN '
+                              'identity_sso_link_state s USING(binding) WHERE l.subject=? AND l.active=1', (subject,)).fetchall()
+        else:   # an installation linked before spec 209 and not admitted since
+            rows = [{'issuer': None, 'last_admitted_ms': None, 'refused_ms': None}
+                    for _ in db.execute('SELECT 1 FROM identity_sso_link WHERE subject=? AND active=1', (subject,))]
+        if not rows:
+            return False, None, None, []
+        admitted = [r['last_admitted_ms'] for r in rows if r['last_admitted_ms'] is not None]
+        refused = [r['refused_ms'] for r in rows if r['refused_ms'] is not None]
+        return True, max(admitted, default=None), max(refused, default=None), sorted({r['issuer'] for r in rows if r['issuer']})
+
+    @staticmethod
+    def has_fallback(db, subject):
+        table = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='local_password_fallback'").fetchone()
+        return bool(table and db.execute('SELECT 1 FROM local_password_fallback WHERE subject=?', (subject,)).fetchone())
 
     def provider_projection(self, db, hashed):
         exists = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='identity_sso_provider'").fetchone()
@@ -238,12 +324,42 @@ class LocalAccounts(NamedReviewMethods):
             self.event(db, 'sso_provider_logout', 'provider', detail=event['scope'])
             return {'revoked': True}
 
-    def sso_denied(self, issuer, client_id):
-        detail = sso.refusal_detail(issuer, client_id)
+    def sso_device_event(self, issuer, client_id, outcome, kind, started_at_ms, source_address):
+        event, detail = sso.device_event(issuer, client_id, outcome, kind, started_at_ms, source_address)
         with self.authority.locked() as db, transaction(db):
             require(self.enabled(db), 'named_authority_required', 403)
-            self.event(db, 'sso_admission_refused', 'provider', detail=detail)
+            self.event(db, event, 'provider', kind, detail)
             return {'recorded': True}
+
+    def sso_denied(self, issuer, client_id, subject=None):
+        """A provider refusal. With the verified subject (spec 209 FR-007), suspend the linked
+        account at once: sessions, phones and password fallback end; a JIT account is disabled."""
+        if subject is None:
+            detail = sso.refusal_detail(issuer, client_id)
+            with self.authority.locked() as db, transaction(db):
+                require(self.enabled(db), 'named_authority_required', 403)
+                self.event(db, 'sso_admission_refused', 'provider', detail=detail)
+                return {'recorded': True}
+        binding = sso.denied_detail(issuer, client_id, subject)
+        with self.authority.locked() as db, transaction(db):
+            require(self.enabled(db), 'named_authority_required', 403)
+            self._sso_tables(db)
+            now = self.authority.now()
+            row = db.execute('SELECT a.* FROM identity_sso_link l JOIN local_account a USING(subject) WHERE l.binding=?',
+                             (binding,)).fetchone()
+            if row is None:
+                self.event(db, 'sso_admission_refused', 'provider', detail=binding)
+                return {'recorded': True}
+            db.execute('INSERT INTO identity_sso_link_state(binding, issuer, client, refused_ms) VALUES(?,?,?,?) '
+                       'ON CONFLICT(binding) DO UPDATE SET refused_ms=excluded.refused_ms', (binding, issuer, client_id, now))
+            db.execute('DELETE FROM local_password_fallback WHERE subject=?', (row['subject'],))
+            jit = not row['verifier']
+            if jit:
+                db.execute('UPDATE local_account SET disabled=1 WHERE subject=?', (row['subject'],))
+            self.invalidate(db, row['subject'])
+            self.revoke_account_devices(db, row['subject'], 'provider')
+            self.event(db, 'sso_suspended', 'provider', row['subject'], binding + (' jit' if jit else ''))
+            return {'recorded': True, 'suspended': True}
 
     def sso_link(self, cookie, name, issuer, subject, action):
         name = login_name(name)
@@ -264,6 +380,9 @@ class LocalAccounts(NamedReviewMethods):
             require(action != 'unlink' or old is not None, 'sso_link_missing', 404)
             if old is None:
                 self._insert_link(db, binding, target['subject'])
+            db.execute('INSERT OR IGNORE INTO identity_sso_link_state(binding, issuer) VALUES(?,?)', (binding, issuer))
+            if old is None:
+                pass
             elif bool(old['active']) == (action == 'link'):
                 return {'updated': True}
             else:
@@ -278,7 +397,18 @@ class LocalAccounts(NamedReviewMethods):
                 'sso_binding_capacity', 409)
         db.execute('INSERT INTO identity_sso_link VALUES(?,?,1)', (binding, subject))
 
-    def sso_admit(self, issuer, subject, display_name, jit, fresh_until_ms, *, cookie=None, client_id=None, sid=None, proof_issued_at_ms=None, entitlements=None):
+    def sso_admit(self, issuer, subject, display_name, jit, fresh_until_ms, **kwargs):
+        try:
+            return self._sso_admit(issuer, subject, display_name, jit, fresh_until_ms, **kwargs)
+        except ProtectedError as exc:
+            if exc.code in ('stale_provider_proof', 'stale_sso_membership'):
+                # Spec 209: a proof outside the clock tolerance is refused and audited.
+                with self.authority.locked() as db, transaction(db):
+                    if self.enabled(db):
+                        self.event(db, 'sso_admission_refused', 'provider', detail=exc.code)
+            raise
+
+    def _sso_admit(self, issuer, subject, display_name, jit, fresh_until_ms, *, session_hash=None, client_id=None, sid=None, proof_issued_at_ms=None, entitlements=None):
         evidence = sso.verified_memberships(issuer, client_id, entitlements) if entitlements is not None else {}
         binding = sso.link_digest(issuer, subject)
         proof = sso.provider_scope(issuer, subject, client_id, sid)
@@ -290,13 +420,16 @@ class LocalAccounts(NamedReviewMethods):
             self._sso_tables(db)
             if proof:
                 sso.validate_proof_time(proof_issued_at_ms, now)
+                sso.validate_proof_bound(fresh_until_ms, proof_issued_at_ms)
                 blocked = db.execute('SELECT 1 FROM identity_sso_logout WHERE scope IN (?,?) AND '
                                      '(subject_scope IS NULL OR subject_scope=?) AND cutoff_ms>=? AND expires_ms>? LIMIT 1',
                                      (proof['subject'], proof['sid'], proof['subject'], proof_issued_at_ms, now)).fetchone()
                 require(not blocked, 'sso_provider_logged_out', 401)
             absolute = now + sso.HARD_MS
-            if cookie is not None:
-                old_hash = digest(cookie)
+            if session_hash is not None:
+                # Spec 209 FR-030: the HUD passes only the old session's hash, never the raw value.
+                require(isinstance(session_hash, str) and re.fullmatch('[0-9a-f]{64}', session_hash), 'invalid_session', 401)
+                old_hash = session_hash
                 a._active(db, old_hash, refresh=False)
                 previous = db.execute('SELECT * FROM identity_sso_session WHERE session_hash=?', (old_hash,)).fetchone()
                 require(previous and previous['binding'] == binding, 'sso_session_mismatch', 403)
@@ -305,7 +438,7 @@ class LocalAccounts(NamedReviewMethods):
                 absolute = previous['absolute_ms']
             linked = db.execute('SELECT a.*, l.active FROM identity_sso_link l JOIN local_account a USING(subject) '
                                 'WHERE l.binding=?', (binding,)).fetchone()
-            if linked is None and jit and cookie is None:
+            if linked is None and jit and session_hash is None:
                 name = 'sso-' + uuid.uuid4().hex
                 target = self.insert(db, name, display_name, None, str(uuid.uuid4()), False, external=True)['subject']
                 self._insert_link(db, binding, target)
@@ -316,7 +449,7 @@ class LocalAccounts(NamedReviewMethods):
                 self.event(db, 'sso_refused', 'unknown', detail=binding)
                 target = None
             if target is not None:
-                if cookie is not None:
+                if session_hash is not None:
                     db.execute('UPDATE owner_session SET revoked_ms=? WHERE session_hash=?', (now, old_hash))
                 expired = ('SELECT o.session_hash FROM owner_session o JOIN identity_sso_session s USING(session_hash) '
                            'WHERE o.revoked_ms IS NOT NULL OR o.expires_ms<=?')
@@ -337,7 +470,11 @@ class LocalAccounts(NamedReviewMethods):
                     db.execute('INSERT INTO identity_sso_provider VALUES(?,?,?,?,?,?)',
                                (result['session_hash'], issuer, client_id, proof['subject'], proof['sid'], proof_issued_at_ms))
                     result.update(sso.registration_fields(proof))
-                self.event(db, 'sso_refresh' if cookie is not None else 'sso_login', target, detail=binding)
+                # Spec 209 FR-006: the provider's latest admission bounds password fallback and phones.
+                db.execute('INSERT INTO identity_sso_link_state VALUES(?,?,?,?,NULL) ON CONFLICT(binding) DO UPDATE SET '
+                           'issuer=excluded.issuer, client=excluded.client, last_admitted_ms=excluded.last_admitted_ms',
+                           (binding, issuer, client_id, now))
+                self.event(db, 'sso_refresh' if session_hash is not None else 'sso_login', target, detail=binding)
         require(target is not None, 'sso_refused', 403)
         return result
 
@@ -365,6 +502,9 @@ class LocalAccounts(NamedReviewMethods):
             row = db.execute('SELECT evidence FROM resource_entitlement WHERE session_hash=?',(hashed,)).fetchone()
             if row:
                 evidence = decode(row[0])
+        linked = self.link_state(db, session['principal']['subject'])[3]
+        if linked:
+            evidence = dict(evidence, **{sso.LINKED_ISSUERS: linked})   # spec 209 FR-007
         return session, policy_management.read_local(db), registration, evidence
 
     def resource_decision_db(self, db, hashed, action, resources):
@@ -447,6 +587,14 @@ class LocalAccounts(NamedReviewMethods):
         require(not mismatch, 'workspace_residency_refused', 403)
         return {'placement': placement}
 
+    def require_administrator(self, cookie):
+        """Spec 209 T026: admin-only reads such as `owner.retention_status`."""
+        with self.authority.locked() as db:
+            require(self.enabled(db), 'named_authority_required', 403)
+            principal = self.authority._active(db, digest(cookie))['principal']
+            require(principal['roles'] == ['owner'], 'administrator_required', 403)
+            return principal
+
     def list_accounts(self, cookie):
         with self.authority.locked() as db:
             require(self.enabled(db), 'named_authority_required', 403)
@@ -461,7 +609,9 @@ class LocalAccounts(NamedReviewMethods):
         return (row['admin'] or row['subject'] == original or
                 db.execute('SELECT 1 FROM identity_admin_subject WHERE subject=?', (row['subject'],)).fetchone())
 
-    def _change(self, db, principal, action, name, display, admin, password, current_password):
+    def _change(self, db, principal, action, name, display, admin, credential, proof):
+        """`credential` is `new_credential(password)` and `proof` is `(salt, verifier(current_password, salt))`,
+        both computed before the lock by `administer` (spec 209 OPT-10)."""
         if action == 'change-password':
             row = db.execute('SELECT * FROM local_account WHERE subject=?', (principal['subject'],)).fetchone()
             require(row and (not name or name == row['name']), 'self_only', 403)
@@ -475,10 +625,10 @@ class LocalAccounts(NamedReviewMethods):
             require(action not in ('change-password', 'reset-password') and not (action == 'update' and admin),
                     'external_only_account', 403)
         if reauthenticate:
-            require(isinstance(current_password, str) and current_password, 'current_password_required', 403)
-            proof = verifier(password_bytes(current_password), row['salt'])
+            require(proof is not None, 'current_password_required', 403)
+            require(proof[0] == bytes(row['salt']), 'credential_changed', 409)
             now = self.authority.now()
-            if now < row['retry_ms'] or not hmac.compare_digest(proof, row['verifier']):
+            if now < row['retry_ms'] or not hmac.compare_digest(proof[1], row['verifier']):
                 if now >= row['retry_ms']:
                     count = min(5, row['failures'] + 1)
                     db.execute('UPDATE local_account SET failures=?,retry_ms=? WHERE subject=?',
@@ -497,27 +647,65 @@ class LocalAccounts(NamedReviewMethods):
             self._directory(db)
         elif action in ('disable', 'enable'):
             db.execute('UPDATE local_account SET disabled=? WHERE subject=?', (int(action == 'disable'), row['subject']))
+        elif action in FALLBACK_CHANGES:
+            # Spec 209 FR-006 (D-9): opt-in, audited, and never for an account provisioned by a provider.
+            require(row['verifier'], 'external_only_account', 403)
+            self._sso_tables(db)
+            if action == 'allow-password-fallback':
+                db.execute('INSERT OR REPLACE INTO local_password_fallback VALUES(?,?,?)',
+                           (row['subject'], principal['subject'], self.authority.now()))
+                self.event(db, action, principal['subject'], row['name'])
+                return {'updated': True}
+            db.execute('DELETE FROM local_password_fallback WHERE subject=?', (row['subject'],))
         elif action in ('reset-password', 'change-password'):
-            salt = secrets.token_bytes(16)
-            hashed = verifier(password_bytes(password, 15), salt)
+            require(credential is not None, 'invalid_credential', 400)
+            salt, hashed = credential
             db.execute('UPDATE local_account SET salt=?,verifier=?,failures=0,retry_ms=0 WHERE subject=?', (salt, hashed, row['subject']))
         if action == 'disable' or action == 'reset-password' or action == 'update' and not admin:
             db.execute('DELETE FROM restored_login WHERE subject=?', (row['subject'],))
         self.invalidate(db, row['subject'])
+        if action in ('disable', 'revoke'):
+            self.revoke_account_devices(db, row['subject'], principal['subject'])   # spec 209 FR-003 offboarding
         self.event(db, action, principal['subject'], row['name'])
         return {'revoked': True} if action in ('disable', 'revoke') else {'updated': True}
 
+    def _preflight(self, cookie, action, name):
+        """Authorize under a short lock before any hashing, and return the salt a
+        current-password proof is hashed with (None when there is none)."""
+        with self.authority.locked() as db:
+            require(self.enabled(db), 'named_authority_required', 403)
+            principal = self.authority._active(db, digest(cookie), refresh=False)['principal']
+            require(action == 'change-password' or principal['roles'] == ['owner'], 'administrator_required', 403)
+            if action not in ACCOUNT_CHANGES:
+                return None
+            if action == 'change-password':
+                row = db.execute('SELECT salt FROM local_account WHERE subject=?', (principal['subject'],)).fetchone()
+            else:
+                row = db.execute('SELECT salt FROM local_account WHERE name=?', (login_name(name),)).fetchone()
+            return bytes(row['salt']) if row and row['salt'] else None
+
     def administer(self, cookie, action, *, name='', display='', password='', admin=False, current_password=''):
         a = self.authority
+        # Authorize, then hash outside the lock (spec 209 OPT-10, BDR-18); the
+        # locked transaction below re-checks everything.
+        credential = proof = None
+        hashing = action in ('add', 'reset-password', 'change-password') or (
+            action in ACCOUNT_CHANGES and isinstance(current_password, str) and bool(current_password))
+        if hashing:
+            salt = self._preflight(cookie, action, name)
+            if action in ('add', 'reset-password', 'change-password'):
+                credential = new_credential(password)
+            if salt is not None and isinstance(current_password, str) and current_password:
+                proof = (salt, verifier(password_bytes(current_password), salt))
         with a.locked() as db, transaction(db):
             require(self.enabled(db), 'named_authority_required', 403)
             principal = a._active(db, digest(cookie))['principal']
             require(action == 'change-password' or principal['roles'] == ['owner'], 'administrator_required', 403)
             actor = principal['subject']
             if action in ACCOUNT_CHANGES:
-                result = self._change(db, principal, action, name, display, admin, password, current_password)
+                result = self._change(db, principal, action, name, display, admin, credential, proof)
             elif action == 'add':
-                result = self.insert(db, name, display, password, str(uuid.uuid4()), admin)
+                result = self.insert(db, name, display, credential, str(uuid.uuid4()), admin)
             elif action in ('restrict', 'allow'):
                 require(action != 'restrict' or db.execute('SELECT 1 FROM recovery_custodian WHERE factor_hash IS NOT NULL').fetchone(), 'custodian_required', 409)
                 db.execute('UPDATE local_policy SET allow_login=?', (int(action == 'allow'),))
@@ -550,7 +738,8 @@ class LocalAccounts(NamedReviewMethods):
     def open_recovery(self, name, factor, reason):
         try:
             login_name(name)
-            require(isinstance(reason, str) and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9 ._/#-]{2,119}',reason), 'recovery_reason_required')
+            from .identity_policy import recovery_reason   # spec 209 T043: same screen as HA
+            recovery_reason(reason, factor)
         except ProtectedError:
             self.record_invalid_recovery('recovery_refused')
             raise
@@ -577,16 +766,23 @@ class LocalAccounts(NamedReviewMethods):
             self.record_invalid_recovery('restore_refused')
             raise
         a = self.authority
+        # Hash outside the lock (spec 209 BDR-18), but only for a grant that is
+        # usable now; the locked transaction below re-checks it.
+        grant_hash = digest(grant) if isinstance(grant,str) and re.fullmatch('[A-Za-z0-9_-]{43}',grant) else ''
+        with a.locked() as db:
+            g = db.execute('SELECT used, created_ms, expires_ms FROM recovery_grant WHERE grant_hash=?',(grant_hash,)).fetchone() if self.enabled(db) else None
+            usable = g is not None and not g['used'] and g['created_ms'] <= a.now() < g['expires_ms']
+        salt = secrets.token_bytes(16)
+        hashed = verifier(secret, salt) if usable else b''
         with a.locked() as db, transaction(db):
             a._meta(db)
             require(self.enabled(db), 'recovery_unavailable', 403)
             grant_hash = digest(grant) if isinstance(grant,str) and re.fullmatch('[A-Za-z0-9_-]{43}',grant) else ''
             g = db.execute('SELECT * FROM recovery_grant WHERE grant_hash=?',(grant_hash,)).fetchone()
             row = db.execute('SELECT * FROM local_account WHERE name=? AND admin=1',(name,)).fetchone()
-            valid = g and not g['used'] and g['created_ms'] <= a.now() < g['expires_ms'] and row
+            valid = usable and g and not g['used'] and g['created_ms'] <= a.now() < g['expires_ms'] and row
             if valid:
-                salt = secrets.token_bytes(16)
-                db.execute('UPDATE local_account SET verifier=?,salt=?,disabled=0,failures=0,retry_ms=0 WHERE name=?',(verifier(secret,salt),salt,name))
+                db.execute('UPDATE local_account SET verifier=?,salt=?,disabled=0,failures=0,retry_ms=0 WHERE name=?',(hashed,salt,name))
                 db.execute('UPDATE recovery_grant SET used=1 WHERE grant_hash=?',(grant_hash,))
                 self.invalidate(db,row['subject'])
                 db.execute('INSERT OR REPLACE INTO restored_login VALUES(?,?)',(row['subject'],a.now()+300000))

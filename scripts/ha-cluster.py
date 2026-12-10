@@ -14,7 +14,8 @@ from bgp.federation import protected_contract as c
 from bgp.federation.ha.config import HAError, check, read_private, verify_manifest, install_marker
 from bgp.federation.ha.authority import Authority
 from bgp.federation.ha.lifecycle import Lifecycle, VoterChanges, EtcdMembership
-from bgp.federation.ha.recovery import export_snapshot, verify_isolation, install_restored, activate_restored
+from bgp.federation.ha.recovery import (export_snapshot, verify_isolation, install_restored, activate_restored,
+                                        decode_snapshot, snapshot_bytes, snapshot_sha256, MAX_SNAPSHOT_BYTES)
 from bgp.federation.ha.store import EtcdStore
 from ha_cluster import write_new
 
@@ -74,7 +75,7 @@ def execute(args):
             check(all(getattr(args, name) for name in required), 'restore_inputs_required')
             old = verify_manifest(c.decode(read_private(args.old_manifest_file)), anchor,
                                   expected_key_id=config['anchor_key_id'])
-            snapshot = c.decode(read_private(args.snapshot_file, 4 * 1024 * 1024), 4 * 1024 * 1024)
+            snapshot = decode_snapshot(read_private(args.snapshot_file, MAX_SNAPSHOT_BYTES))
             receipt = verify_isolation(c.decode(read_private(args.receipt_file)),
                 read_private(args.host_certificate_file).decode(), expected_key_id=args.host_key_id,
                 old_manifest=old, new_manifest=manifest, snapshot=snapshot)
@@ -86,9 +87,9 @@ def execute(args):
         if args.command == 'export':
             check(args.out is not None and Path(args.out).is_absolute(), 'export_path_required')
             snapshot = export_snapshot(store, manifest)
-            write_new(args.out, c.encode(snapshot))
+            write_new(args.out, snapshot_bytes(snapshot))
             return {'schema_version': 1, **manifest.audience, 'revision': snapshot['revision'],
-                    'snapshot_sha256': c.sha256(snapshot), 'records': len(snapshot['records'])}
+                    'snapshot_sha256': snapshot_sha256(snapshot), 'records': len(snapshot['records'])}
         check(args.acquire_authority, 'maintenance_authority_required', 403)
         check(authority.campaign(), 'authority_busy', 409)
         if args.command in ('drain', 'retire', 'resume'):

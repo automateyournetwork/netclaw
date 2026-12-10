@@ -115,12 +115,20 @@ def _date(value):
 
 def read_current_cr(state_dir, ref):
     """Read the current Implement record, exact affected CI set, window and active P1/P2 incidents."""
+    return read_current_cr_bound(state_dir, ref)[0]
+
+
+def read_current_cr_bound(state_dir, ref):
+    """Member side (spec 209 FR-023): the change record read with the member's own ServiceNow
+    token, and the origin and trust-root digest it was read from, for the signed change control."""
     try:
         c.exact(ref, 'mode number change_type ci_ids')
         c.require(ref['mode'] == 'production' and re.fullmatch(r'CHG[0-9]{1,18}', ref['number']) and
                   isinstance(ref['ci_ids'], list) and len(ref['ci_ids']) == 1, 'production_change_required', 403)
         ci = _sysid(ref['ci_ids'][0])
-        ep = _Endpoint(c.decode(private_file(Path(state_dir)/'named-servicenow.json', 8192)))
+        config = c.decode(private_file(Path(state_dir)/'named-servicenow.json', 8192))
+        ep = _Endpoint(config)
+        binding = {'origin': config['origin'], 'ca_roots_sha256': ep.trust}
         rows = _table(ep, 'change_request', 'number=' + ref['number'],
                       'sys_id,number,type,approval,state,start_date,end_date,cmdb_ci', 1)
         c.require(len(rows) == 1 and rows[0]['number'] == ref['number'], 'change_not_found', 403)
@@ -134,9 +142,9 @@ def read_current_cr(state_dir, ref):
         c.require(cis == {ci}, 'change_ci_mismatch', 403)
         incidents = _table(ep, 'incident', 'active=true^priorityIN1,2^cmdb_ci=' + ci, 'sys_id', 0)
         c.require(not incidents, 'change_incident_conflict', 403)
-        return {'mode':'production', 'number':row['number'], 'change_type':row['type'], 'ci_ids':[ci],
-                'approval':row['approval'], 'state':row['state'], 'from_ms':_date(row['start_date']),
-                'until_ms':_date(row['end_date'])}
+        return ({'mode':'production', 'number':row['number'], 'change_type':row['type'], 'ci_ids':[ci],
+                 'approval':row['approval'], 'state':row['state'], 'from_ms':_date(row['start_date']),
+                 'until_ms':_date(row['end_date'])}, binding)
     except c.ProtectedError:
         raise
     except NETWORK_ERRORS:
@@ -193,18 +201,6 @@ def capture_description(state_dir, member, device, interface, after):
         actual = validate_intent(dict(proposed,before=before,etag=etag))
         return {'description_change':actual, 'parameters_sha256':intent_sha256(actual),
                 **_artifacts(cfg, endpoint, actual, before, etag)}
-    except c.ProtectedError:
-        raise
-    except NETWORK_ERRORS:
-        raise c.ProtectedError('change_read_unavailable', 503) from None
-
-
-def capture_artifacts(state_dir, member, intent):
-    """Trusted preparation before publishing a template. Only GET is used."""
-    validate_intent(intent)
-    try:
-        cfg, endpoint = _device(Path(state_dir), member, intent)
-        return _baseline(cfg, endpoint, intent)
     except c.ProtectedError:
         raise
     except NETWORK_ERRORS:

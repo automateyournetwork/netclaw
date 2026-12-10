@@ -34,7 +34,9 @@ class ClusterBorderOperations:
         self.open_lab = self.manifest.value.get('identity_policy') != 'named-local-v1'
         self.owner = None
         self.identity_forwarder = None
+        self.retention, self.retention_task = None, None   # spec 209 T026
         self.bridge, self.mobile_enrollment = None, None
+        self.lab_read_only = False   # spec 209 FR-005: set by ha/factory.py from the profile opt-in
         self.federation = None   # spec 198: PeerFederation, set by ha/factory.py only when a peer file is configured
         node.dispatch = self._local
 
@@ -42,6 +44,11 @@ class ClusterBorderOperations:
     def _owner(self, context):
         if self.current: self.current()
         if isinstance(context, VerifiedClusterDevice):
+            if not self.open_lab and self.owner is not None and hasattr(self.owner, 'device_principal'):
+                # Spec 209 FR-003: in named mode the phone acts only as its bound account.
+                b = context.binding
+                yield self.owner.device_principal(b['member_id'], b['key_fingerprint'], b['enrollment_generation'])
+                return
             yield context.principal()
             return
         if not self.open_lab:
@@ -56,8 +63,8 @@ class ClusterBorderOperations:
               'cluster_context_refused', 403)
         yield dict(self.principal, roles=list(self.principal['roles']))
 
-    def _audit(self, event, row):
-        record = {'principal': row['review']['principal'], 'operation_id': row['operation_id'],
+    def _audit(self, event, row, **extra):
+        record = {**extra,'principal': row['review']['principal'], 'operation_id': row['operation_id'],
                   'approval_id': row.get('approval_id'), 'approval_digest': row.get('approval_digest'),
                   'attempt_id': row.get('attempt_id'), 'member': row['review']['member'],
                   'cluster': self.manifest.audience}
@@ -68,17 +75,38 @@ class ClusterBorderOperations:
         return reference
 
     async def _route(self, action, params):
-        self._check_work_context(params)
+        self._check_work_context(params, action)
+        self._check_lab_execution(action, params)
         if self.federation is None:
             return await self._route_core(action, params)
         return await self.federation.route(self, action, params)
 
-    def _check_work_context(self, params):
+    def _check_lab_execution(self, action, params):
+        """Open-lab execution needs the read-only opt-in and read-only tools (spec 209 FR-005)."""
+        if not self.open_lab:
+            return
+        from ..protected_access import require_lab_execution
+        from ..protected_calculator import TOOLS
+        if action == 'prepare':
+            require_lab_execution(self.lab_read_only, [params.get('tool') if isinstance(params, dict) else None])
+        elif action == 'combined_prepare':
+            require_lab_execution(self.lab_read_only, TOOLS.values())
+        elif action == 'decision' and isinstance(params, dict) and params.get('decision') == 'approve':
+            # Rows can only have been prepared through the check above; the
+            # opt-in is re-checked so removing it stops pending approvals.
+            require_lab_execution(self.lab_read_only, [])
+
+    def _check_work_context(self, params, action=None):
         if not self.open_lab:
             # No human operation may enter federation before R17 delegation.
             context = params.get('auth_context') if isinstance(params, dict) else None
             check(isinstance(context, VerifiedClusterDevice) or isinstance(context, dict)
                   and context.get('access_mode') == 'cluster-device-proof', 'human_execution_unavailable', 403)
+            # Spec 209 D-8 / A-05: in named mode a phone gets no R14 authority either;
+            # it may still read, reconcile, deny or cancel existing work.
+            new_work = action in ('catalog', 'prepare', 'combined_prepare') or (
+                action == 'decision' and isinstance(params, dict) and params.get('decision') == 'approve')
+            check(not new_work, 'named_review_required', 403)
 
     async def _route_core(self, action, params):
         check(isinstance(params, dict) and 'auth_context' in params, 'cluster_context_refused', 403)
@@ -277,7 +305,7 @@ class ClusterBorderOperations:
         return self._dto(row)
 
     async def _local_decision(self, params):
-        c.exact(params, 'auth_context operation_id revision review_digest decision')
+        method = c.confirmation_method(params, 'auth_context operation_id revision review_digest decision')
         check(params['decision'] in ('approve','deny'), 'invalid_decision')
         row = await self._row(params['operation_id'], params['auth_context'])
         check(row['review_digest'] == params['review_digest'], 'review_changed', 409)
@@ -287,7 +315,8 @@ class ClusterBorderOperations:
             return self._dto(row)
         check(row['review']['cluster']['authority_epoch'] == self.node.authority.epoch
               and row['review']['cluster']['issuer_node_id'] == self.node.node_id, 'stale_review', 409)
-        self._audit('protected_approval' if params['decision'] == 'approve' else 'protected_denial', row)
+        self._audit('protected_approval' if params['decision'] == 'approve' else 'protected_denial', row,
+                    **({'confirmation_method': method} if method is not None else {}))
         if params['decision'] == 'deny':
             return self._dto(await asyncio.to_thread(self.ledger.deny, row['operation_id'],
                 revision=params['revision'], review_digest=params['review_digest']))
@@ -366,8 +395,43 @@ class ClusterBorderOperations:
         if self.owner is not None:
             from .identity_delivery import forward_pending
             self.identity_forwarder = asyncio.create_task(forward_pending(self.owner, sink))
+            if self.retention_task is None:
+                from ..retention import group_sweep
+                from ..identity_retention import read_watermark
+                from .retention import group_sweeps, publish_status
+                authority = self.node.authority
+                gait_dir = self.state.parent / 'n2n' / 'gait'
+                sweeps, housekeeping = group_sweeps(authority, gait_dir=gait_dir, state_dir=self.state,
+                                                    alarms=lambda: self.retention.alarms,
+                                                    group=self.owner if hasattr(self.owner, '_run') else None)
+                self.retention = self.retention or group_sweep(self.state, self._retention_leader, sweeps)
+                self.retention.housekeeping.update(housekeeping)
+                self.retention.watermark = lambda: read_watermark(self.state)
+                from ..identity_retention import export_health
+                from .identity_delivery import oldest_unsent
+                owner = self.owner
+                self.retention.housekeeping['export_health'] = (
+                    lambda now, _limit: export_health(self.state, gait_dir, oldest_unsent(owner, sink), now))
+                self.retention.housekeeping['status'] = (
+                    lambda now, _limit: publish_status(authority, self.retention.report(), now))
+                if hasattr(self.owner, 'audit_status'):
+                    self.retention.extra = self.owner.audit_status
+                self.retention_task = asyncio.create_task(self.retention.run())
+
+    def _retention_leader(self):
+        # Spec 209 T026: only the elected leader sweeps (research-retention.md §0).
+        try:
+            leader, epoch = self.node.authority.current()
+            return (leader == self.node.authority.leader and leader['node_id'] == self.node.node_id
+                    and epoch == self.node.authority.epoch)
+        except Exception:  # noqa: BLE001 - an unreadable authority is simply not the leader
+            return False
 
     async def close(self):
+        if self.retention_task is not None:
+            self.retention_task.cancel()
+            await asyncio.gather(self.retention_task, return_exceptions=True)
+            self.retention_task = None
         if self.identity_forwarder is not None:
             self.identity_forwarder.cancel()
             await asyncio.gather(self.identity_forwarder, return_exceptions=True)

@@ -201,6 +201,8 @@ else process.exit(1);
     await close();
     throw e;
   }
+  // Spec 209 FR-004: let HudClient find this fixture home's private local key.
+  process.env.NETCLAW_LOCAL_HUD_HOMES = [process.env.NETCLAW_LOCAL_HUD_HOMES, home].filter(Boolean).join(path.delimiter);
   return {
     root,
     home,

@@ -95,6 +95,19 @@ def exact(value, fields):
     require(isinstance(value, dict) and set(value) == set(fields.split()))
 
 
+# Spec 209 FR-034 / CLI-03: how the person confirmed a decision on their device. Client-asserted:
+# recorded in the decision's audit event, never used for authorization.
+CONFIRMATION_METHODS = ('biometric', 'passcode', 'none')
+
+
+def confirmation_method(value, fields):
+    """`exact(value, fields)` plus an optional `confirmation_method`; returns it or None."""
+    optional = isinstance(value, dict) and 'confirmation_method' in value
+    exact(value, fields + (' confirmation_method' if optional else ''))
+    require(not optional or value['confirmation_method'] in CONFIRMATION_METHODS, 'invalid_confirmation_method')
+    return value['confirmation_method'] if optional else None
+
+
 def ident(value):
     require(isinstance(value, str) and 0 < len(value) <= 200 and not any(ord(c) < 32 for c in value))
 
@@ -164,6 +177,15 @@ NETBOX_FIELDS = {
     'dcim.device': ['id', 'name', 'status', 'site', 'device_type', 'last_updated'],
     'ipam.prefix': ['id', 'prefix', 'status', 'vrf', 'last_updated'],
 }
+
+
+# Spec 209 FR-005: the only tools an open-lab Border may execute, and only with
+# the `protected_execution:'read-only'` opt-in. A fixed source constant, never the
+# editable tool_classification table (the daemon API or MCP annotations could
+# rewrite that). subnet_calculator_v6 is the pure IPv6 calculator used by the
+# combined summary.
+READ_ONLY_TOOLS = frozenset({'pyats_run_show_command', 'netbox_get_object_by_id',
+                             'subnet_calculator', 'subnet_calculator_v6'})
 
 
 def validate_tool_arguments(tool, args, *, summary=False):
@@ -263,9 +285,11 @@ def validate_review(review, *, cluster=False):
 
 
 def validate_payload(schema, p):
-    from . import named_change_wire, named_device
+    from . import named_change_wire, named_device, named_integration_read
     if schema in named_device.SCHEMAS:
         return named_device.validate(schema, p)
+    if schema in named_integration_read.SCHEMAS:
+        return named_integration_read.validate(schema, p)
     if isinstance(schema,str) and schema.startswith('netclaw.ha.named.change'):
         from .ha import named_change
         require(schema in named_change.SCHEMAS,'unsupported_schema')

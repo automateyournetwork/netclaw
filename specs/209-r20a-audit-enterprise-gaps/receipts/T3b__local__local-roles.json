@@ -1,0 +1,39 @@
+{
+ "cell": "T3b/local/local-roles",
+ "topology": "T3b",
+ "identity": "local",
+ "authz": "local-roles",
+ "status": "live",
+ "run_id": "r20a-20261208-f70f",
+ "at": "2026-12-08T15:22:13.456Z",
+ "observations": [
+  {
+   "case": "signin",
+   "at": "2026-12-08T15:22:13.456Z",
+   "status": "pass",
+   "elapsed_ms": 1076
+  },
+  {
+   "case": "current_user",
+   "at": "2026-12-08T15:22:13.505Z",
+   "status": "pass",
+   "elapsed_ms": 1124
+  },
+  {
+   "case": "allowed",
+   "at": "2026-12-08T15:22:13.688Z",
+   "status": "pass",
+   "elapsed_ms": 1307
+  },
+  {
+   "case": "denied",
+   "at": "2026-12-08T15:22:13.915Z",
+   "status": "pass",
+   "elapsed_ms": 1534
+  }
+ ],
+ "border": "native protected Border; the TLS edge is R20A lab tooling (TLS 1.3 minimum); the sandboxed execution stack is qualified separately (specs 185, 198, 199)",
+ "ingress": "azure-standard-lb",
+ "private_archive": "~/.local/share/netclaw/r20a-20261208-f70f/archive/T3b__local__local-roles.private.json",
+ "sha256": "9bea500cfd6d9b51e07e96f0e91def7e287dcb5d6ca2a06bb4741da603b6c3e3"
+}

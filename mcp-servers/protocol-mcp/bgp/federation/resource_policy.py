@@ -93,12 +93,10 @@ def permits(bindings, subject, entitlements, action, resources, now):
             valid(all((values == [] and key in ('device_group','tag')) or
                       _strings(values) and (key in ('device_group','tag') or len(values) == 1)
                       for key, values in resource.items()))
-            # The inventory adapter supplies every inventory dimension, including
-            # known-empty tags/groups. Missing dimensions in a device-specific
-            # deny could hide that denial, so withhold admission in that case.
-            if 'device' in resource and any(rule['effect'] == 'deny' and
-                    (rule['scope'].keys() & {'site','device_role','tag','device_group'}) - resource.keys()
-                    for rule in active):
+            # Spec 209 FR-031 (BDR-06): a deny on a dimension this request does not fill in
+            # fails closed. The inventory adapter supplies known-empty tags and groups as [].
+            if any(rule['effect'] == 'deny' and (rule['scope'].keys() - {'other'}) - resource.keys()
+                   for rule in active):
                 return False
             effects = {rule['effect'] for rule in active if _matches(rule['scope'], resource)}
             if effects != {'allow'}:
@@ -119,22 +117,56 @@ def machine_permits(bindings, subject, action, resources, now):
     return permits(bindings, subject, [], action, resources, now)
 
 
+# Dimensions present on every request of the named surfaces; a deny naming anything else
+# refuses the requests that lack it, and editing such a deny returns a warning.
+ALWAYS_FILLED = frozenset(('member', 'tool'))
+
+
+def deny_warnings(bindings):
+    return [{'code': 'deny_fails_closed', 'binding': i,
+             'dimensions': sorted(rule['scope'].keys() - {'other'} - ALWAYS_FILLED)}
+            for i, rule in enumerate(bindings)
+            if rule['effect'] == 'deny' and rule['scope'].keys() - {'other'} - ALWAYS_FILLED]
+
+
+def binding_id(binding):
+    from .protected_contract import sha256
+    return sha256(['netclaw.policy-binding.v1', binding])
+
+
+def delegated_inactive(policy, now):
+    """Spec 209 FR-031 (BDR-08): delegated grants whose granting basis is no longer active."""
+    provenance = (policy or {}).get('provenance') or {}
+    if not provenance:
+        return {}
+    live = {binding_id(rule) for rule in policy['bindings'] if rule['effect'] == 'allow'
+            and 'administer' in rule['actions'] and rule['from_ms'] <= now < rule['until_ms']}
+    return {key: entry for key, entry in provenance.items() if not live.intersection(entry['basis'])}
+
+
 def session_permissions(policy, subject, registration, evidence, now):
     """Return the active grants and conservative denies for this authenticated session.
 
     Absence from an incomplete directory projection cannot erase a group deny.
     Local password sessions are scoped only to their direct account assignments.
     """
-    from .sso_identity import scope_key
+    from .sso_identity import LINKED_ISSUERS, scope_key
+    # Spec 209 FR-007: for a provider the account is linked to but this session did not
+    # come from, membership is unknown: its denies apply and its allows do not.
+    linked = evidence.get(LINKED_ISSUERS, ()) if isinstance(evidence, dict) else ()
+    inactive = delegated_inactive(policy, now)
     result = []
     for binding in (policy or {}).get('bindings', []):
+        if inactive and binding['effect'] == 'allow' and binding_id(binding) in inactive:
+            continue   # in the review queue until a root manager re-confirms or removes it
         who = binding['subject']
         if 'account' in who:
             if who['account'] != subject:
                 continue
-        else:
-            if registration is None or (who['issuer'], who['client']) != registration:
+        elif registration is None or (who['issuer'], who['client']) != registration:
+            if binding['effect'] != 'deny' or who['issuer'] not in linked:
                 continue
+        else:
             key = scope_key(who['issuer'], who['client'], who['kind'], who['id'])
             membership = evidence.get(key) if isinstance(evidence, dict) else None
             if membership is False or binding['effect'] == 'allow' and membership is not True:
@@ -178,4 +210,6 @@ def capabilities(policy, principal, registration, evidence, now):
     if subject not in policy['suspended'] and ('administer' in grants or
             subject in policy['managers'] and principal['roles'] == ['owner']):
         actions.update(('policy_read','policy_replace'))
+        if subject in policy['managers'] and principal['roles'] == ['owner']:
+            actions.add('policy_confirm')   # spec 209 FR-031: re-confirm a delegated grant
     return {'schema':1,'actions':sorted(actions)}

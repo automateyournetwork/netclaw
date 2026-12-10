@@ -411,6 +411,21 @@ export default function TeamKnowledge({ api, subject, suggestionCount }) {
                   Export metadata for a knowledge card
                 </button>
               )}
+              {row.canExport && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    void run(async () => {
+                      // Administrators only; the authority checks `administer` again (spec 209 T039).
+                      await call({ action: 'knowledge_delete', id: row.id, digest: row.digest });
+                      setMessage('Team finding deleted.');
+                      await listing(false);
+                    })
+                  }
+                >
+                  Delete this team finding
+                </button>
+              )}
               {verified?.id === row.id && (
                 <p role="status">
                   {verified.evidenceKind && <>{verified.evidenceKind} · </>}

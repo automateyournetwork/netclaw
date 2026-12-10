@@ -1,5 +1,6 @@
 """Named team publication pointers. Content lives exclusively in the approved team cohort."""
 
+import hashlib
 import hmac
 import re
 from pathlib import Path
@@ -8,6 +9,7 @@ from . import named_reviews, resource_policy
 from .local_accounts import digest
 from .protected_contract import (
     ProtectedError,
+    confirmation_method,
     decode,
     digest_field,
     encode,
@@ -23,6 +25,21 @@ COLLECTION = 'knowledge:team'
 TOOL = 'team-knowledge'
 ROOT = 'identity/reviews/team-knowledge/'
 INDEX = ROOT + 'directory'
+# Spec 209 T038 (A-12, A-14): the directory is sharded, capacity counts only active entries,
+# entries expire (D-4), administrators can delete, and purged digests feed the HUD.
+SHARD = ROOT + 'directory/'
+PURGED = ROOT + 'purged'
+# Spec 209 FR-024: verify triggers member-side integration reads, so it is rate limited per principal.
+RATE = ROOT + 'rate/'
+VERIFY_ENTRY_MS, VERIFY_WINDOW_MS, VERIFY_LIMIT = 60_000, 600_000, 20
+SHARD_SIZE = 250
+ACTIVE_LIMIT = 10_000
+AUTHOR_PENDING = 16
+AUTHOR_ACTIVE = 500
+PURGE_WINDOW_MS = 7 * 86_400_000
+PURGE_FEED_MAX = 1024
+PURGE_PAGE = 512
+MANY = 32
 PUBLIC = (
     'id',
     'digest',
@@ -45,12 +62,159 @@ FIELDS = {
     'export': 'id digest',
     'decide': 'id digest decision',
     'verify': 'id digest',
+    'inspect_many': 'items',
+    'delete': 'id digest',
+    'purged': 'after',
 }
 DEVICE_FIELDS = ('device', 'site', 'device_role', 'device_group', 'tag', 'member')
 
 
 def item(ident):
     return ROOT + 'items/' + ident
+
+
+def inspection(ident):
+    return ROOT + 'inspections/' + ident
+
+
+def shard_key(n):
+    return SHARD + str(n)
+
+
+# ---- sharded directory (spec 209 T038) --------------------------------------------------------
+
+def is_legacy(catalog):
+    return 'entries' in catalog
+
+
+def shard_numbers(catalog):
+    if is_legacy(catalog):
+        return list(range((len(catalog['entries']) + SHARD_SIZE - 1) // SHARD_SIZE))
+    return list(catalog.get('shards', []))
+
+
+def membership_keys(catalog, row=None):
+    """Shard keys a membership change must observe: the open shard (or the target row's
+    shard), plus every shard a legacy directory migrates into."""
+    if is_legacy(catalog):
+        return [shard_key(n) for n in shard_numbers(catalog)] + [shard_key(len(shard_numbers(catalog)))]
+    if row is not None:
+        if 'shard' in row:
+            return [shard_key(row['shard'])]
+        return [shard_key(n) for n in catalog.get('shards', []) if n < 5]   # pre-209 rows
+    number = catalog.get('open', 0)
+    # The open shard, and the next one in case the open shard is full.
+    return [shard_key(number), shard_key(max([*catalog.get('shards', []), number]) + 1)]
+
+
+def migrate(tx, catalog):
+    """Move a pre-209 `entries` list into shards (legacy rows are not counted)."""
+    if not is_legacy(catalog):
+        return catalog
+    ids = catalog['entries']
+    shards = []
+    for n, start in enumerate(range(0, len(ids), SHARD_SIZE)):
+        tx.put(shard_key(n), {'ids': ids[start:start + SHARD_SIZE]})
+        shards.append(n)
+    rest = {k: v for k, v in catalog.items() if k != 'entries'}
+    return dict(rest, shards=shards, open=shards[-1] if shards else 0, counts={'active': 0, 'authors': {}})
+
+
+def adjust(catalog, author, pending=0, active=0):
+    counts = catalog.get('counts') or {'active': 0, 'authors': {}}
+    authors = dict(counts['authors'])
+    mine = dict(authors.get(author) or {'pending': 0, 'active': 0})
+    mine = {'pending': max(0, mine['pending'] + pending), 'active': max(0, mine['active'] + active)}
+    if mine['pending'] or mine['active']:
+        authors[author] = mine
+    else:
+        authors.pop(author, None)
+    return dict(catalog, counts={'active': max(0, counts['active'] + active), 'authors': authors})
+
+
+def check_capacity(catalog, author):
+    counts = catalog.get('counts') or {'active': 0, 'authors': {}}
+    mine = counts['authors'].get(author) or {'pending': 0, 'active': 0}
+    require(counts['active'] < ACTIVE_LIMIT, 'team_knowledge_capacity', 503)
+    require(mine['pending'] < AUTHOR_PENDING and mine['active'] < AUTHOR_ACTIVE, 'team_knowledge_author_quota', 429)
+
+
+def add_member(tx, catalog, ident):
+    catalog = migrate(tx, catalog)
+    number = catalog.get('open', 0)
+    shard = tx.get(shard_key(number)) or {'ids': []}
+    if len(shard['ids']) >= SHARD_SIZE:
+        number = max([*catalog.get('shards', []), number]) + 1
+        shard = {'ids': []}
+    tx.put(shard_key(number), {'ids': [*shard['ids'], ident]})
+    shards = sorted({*catalog.get('shards', []), number})
+    return dict(catalog, shards=shards, open=number), number
+
+
+def drop_member(tx, catalog, row):
+    catalog = migrate(tx, catalog)
+    numbers = [row['shard']] if 'shard' in row else [n for n in catalog.get('shards', []) if n < 5]
+    shards = list(catalog.get('shards', []))
+    for number in numbers:
+        current = tx.get(shard_key(number))
+        if not current or row['id'] not in current['ids']:
+            continue
+        ids = [i for i in current['ids'] if i != row['id']]
+        if ids or number == catalog.get('open'):
+            tx.put(shard_key(number), {'ids': ids})
+        else:
+            tx.delete(shard_key(number))
+            shards.remove(number)
+    return dict(catalog, shards=shards)
+
+
+def remove_entry(tx, catalog, row, reason):
+    """Remove an entry, its inspection receipts and its shard row; record its digest in the
+    7-day purged feed. Returns the updated directory (already written)."""
+    catalog = drop_member(tx, catalog, row)
+    if row.get('counted'):
+        if row['state'] == 'pending':
+            catalog = adjust(catalog, row['author'], pending=-1, active=-1)
+        elif row['state'] == 'approved':
+            catalog = adjust(catalog, row['author'], active=-1)
+    tx.delete(item(row['id']))
+    tx.delete(inspection(row['id']))
+    feed = [e for e in (tx.get(PURGED) or []) if e['at'] > tx.now - PURGE_WINDOW_MS]
+    feed.append({'id': row['id'], 'digest': row['digest'], 'at': tx.now, 'reason': reason})
+    tx.put(PURGED, feed[-PURGE_FEED_MAX:])
+    catalog = dict(catalog, revision=catalog['revision'] + 1)
+    tx.put(INDEX, catalog)
+    return catalog
+
+
+def expires_at(row, days_ms):
+    """D-4: when an entry expires, or None when it never does."""
+    state = row.get('state')
+    if state == 'pending':
+        return row['created'] + days_ms
+    if state in ('rejected', 'superseded'):
+        return (row.get('superseded_at') or row.get('reviewed') or row['created']) + days_ms
+    if state == 'approved':
+        return max(row.get('reviewed') or 0, row.get('verified_at') or 0, row['created']) + days_ms
+    return None
+
+
+def rate_key(subject):
+    return RATE + hashlib.sha256(subject.encode()).hexdigest()[:2]
+
+
+def admit_verify(tx, subject, entry):
+    """At most 1 verify per principal per entry per 60 s and 20 per principal per 10 min."""
+    now, kept = tx.now, {}
+    for who, rec in (tx.get(rate_key(subject)) or {}).items():
+        times = [t for t in rec['times'] if now - t < VERIFY_WINDOW_MS]
+        if times:
+            kept[who] = {'times': times,
+                         'entries': {e: t for e, t in rec['entries'].items() if now - t < VERIFY_ENTRY_MS}}
+    rec = kept.get(subject, {'times': [], 'entries': {}})
+    require(entry not in rec['entries'] and len(rec['times']) < VERIFY_LIMIT, 'verify_rate_limited', 429)
+    kept[subject] = {'times': rec['times'] + [now], 'entries': dict(rec['entries'], **{entry: now})}
+    tx.put(rate_key(subject), kept)
 
 
 def found(ok):
@@ -116,11 +280,12 @@ def review_record(row, scope):
     }
 
 
-def record_event(tx, who, row, scope, event):
+def record_event(tx, who, row, scope, event, method=None):
     head = named_reviews.audit_head(tx)
     named_reviews.append_payload(
         tx,
         {
+            **({'confirmation_method': method} if method is not None else {}),
             'audience': tx.audience,
             'sequence': head['sequence'] + 1,
             'previous': head['hash'],
@@ -132,7 +297,8 @@ def record_event(tx, who, row, scope, event):
             'review_id': row['id'],
             'revision': row.get('consent_revision', 1),
             'digest': row['digest'],
-            'action': {'confirmed': 'prepare', 'exported': 'administer'}.get(event, 'approve'),
+            'action': {'confirmed': 'prepare', 'exported': 'administer', 'deleted': 'administer', 'verified': 'read',
+                       'verification_stale': 'read', 'verification_unconfirmed': 'read'}.get(event, 'approve'),
             'resources': scope,
             'targets': [COLLECTION],
             'summary': TOOL,
@@ -161,6 +327,25 @@ class Request:
         )
         return catalog
 
+    def ids(self, catalog):
+        """Every entry id in the directory, reading the shards in bounded transactions."""
+        if is_legacy(catalog):
+            return list(catalog['entries'])
+        keys = [shard_key(n) for n in catalog.get('shards', [])]
+        out = []
+        for start in range(0, len(keys), 8):
+            chunk = keys[start:start + 8]
+            out += self.tx(lambda tx, chunk=chunk: [i for k in chunk for i in (tx.get(k) or {'ids': []})['ids']],
+                           keys=chunk)
+        return out
+
+    def planned(self, row_key=None):
+        """The directory and the shard keys a membership change will touch."""
+        def read(tx):
+            return self.directory(tx), tx.get(row_key) if row_key else None
+        catalog, row = self.tx(read, keys=[row_key] if row_key else [])
+        return catalog, membership_keys(catalog, row)
+
     def tx(self, work, *, keys=(), origin=None):
         def run(view):
             self.directory(view)
@@ -177,8 +362,20 @@ class Request:
         from .team_knowledge_facts import classify_version
 
         if profile not in self.classifications:
-            self.classifications[profile] = classify_version(self.service, profile)
+            with self.acting():
+                self.classifications[profile] = classify_version(self.service, profile)
         return self.classifications[profile]
+
+    def acting(self):
+        """Spec 209 FR-023: delegated integration reads carry the requesting principal."""
+        from . import resource_catalog
+
+        return resource_catalog.acting(self.subject())
+
+    def subject(self):
+        if getattr(self, '_subject', None) is None:
+            self._subject = self.tx(lambda tx: tx.subject(self.hashed))
+        return self._subject
 
     def observations(self, profile, operation):
         if not profile:
@@ -193,7 +390,8 @@ class Request:
 
             self.tx(check)
 
-        result = resolve(self.service, profile, authorize, include_inventory=True)
+        with self.acting():
+            result = resolve(self.service, profile, authorize, include_inventory=True)
         authorize(result[0])
         return result
 
@@ -209,6 +407,7 @@ class Request:
         require(baseline == req['baseline'], 'knowledge_observation_changed', 409)
         key = item(req['id'])
         previous = item(req['supersedes']) if req['supersedes'] else None
+        planned, shards = self.planned()
 
         def commit(tx):
             who = grant(tx, self.hashed, 'prepare', scope)['subject']
@@ -267,7 +466,8 @@ class Request:
                 grant(tx, self.hashed, 'prepare', access_scope(prior, rows, self.border))
                 lineage = scope_union(prior['inventory'], prior.get('lineage_inventory', []))
             catalog = self.directory(tx)
-            require(len(catalog['entries']) < 1024, 'team_knowledge_capacity', 503)
+            require(catalog == planned, 'team_knowledge_busy', 409)
+            check_capacity(catalog, who)
             row = {
                 **{k: req[k] for k in ('id', 'digest', 'profile', 'baseline', 'supersedes')},
                 'state': 'pending',
@@ -286,15 +486,15 @@ class Request:
                 'request_attestor': list(tx.certifier(self.hashed)),
             }
             require(len(encode(row)) <= 8192, 'knowledge_scope_too_large', 400)
+            catalog, number = add_member(tx, catalog, row['id'])
+            row = dict(row, shard=number, counted=True)
+            catalog = adjust(catalog, who, pending=1, active=1)
             tx.put(key, row)
-            tx.put(
-                INDEX,
-                dict(catalog, revision=catalog['revision'] + 1, entries=[*catalog['entries'], row['id']]),
-            )
+            tx.put(INDEX, dict(catalog, revision=catalog['revision'] + 1))
             record_event(tx, who, row, scope, 'confirmed')
             return {'id': row['id'], 'state': row['state']}
 
-        return self.tx(commit, keys=[key, *([previous] if previous else [])])
+        return self.tx(commit, keys=[key, *shards, *([previous] if previous else [])])
 
     def author_grant(self, tx, row, scope):
         if row.get('consent'):
@@ -324,18 +524,36 @@ class Request:
             found(row['state'] == 'approved')
         elif purpose == 'inspect':
             found(pending or row['state'] in ('approved', 'superseded'))
+        if purpose == 'delete':
+            scope = access_scope(row, rows, self.border)
+            decision = self.decide_cached(tx, 'administer', scope)
+            return row, decision, scope, decision['expires_ms']
         if pending or purpose == 'decide':
             decision, scope, deadline = self.reviewer(tx, row, rows)
         else:
             scope = access_scope(row, rows, self.border)
-            decision = grant(tx, self.hashed, 'read', scope)
+            decision = self.decide_cached(tx, 'read', scope)
             if purpose == 'export':
                 grant(tx, self.hashed, 'administer', scope)
             deadline = decision['expires_ms']
         return row, decision, scope, deadline
 
+    def decide_cached(self, tx, action, scope):
+        """One policy evaluation per distinct scope within a request (spec 209 T038, BDR-14).
+        A listing re-checks the policy revision at release, so a cached result never outlives it."""
+        cache = self.__dict__.setdefault('decisions', {})
+        key = (action, encode(scope))
+        if key not in cache:
+            cache[key] = tx.decision(self.hashed, action, scope)
+        found(cache[key]['allowed'])
+        return cache[key]
+
     def projection(self, tx, row, scope, rows, revision):
-        can_export = row['state'] == 'approved' and tx.decision(self.hashed, 'administer', scope)['allowed']
+        cache = self.__dict__.setdefault('decisions', {})
+        key = ('administer', encode(scope))
+        if key not in cache:
+            cache[key] = tx.decision(self.hashed, 'administer', scope)
+        can_export = row['state'] == 'approved' and cache[key]['allowed']
         return fields(row, rows, revision, can_export)
 
     def candidate(self, ident, purpose):
@@ -351,8 +569,9 @@ class Request:
         rows, revision = self.current(saved['profile'])
         return saved, rows, revision
 
-    def listing(self):
-        purpose = self.req['op']
+    def listing(self, wanted=None):
+        """`list`, `inbox` or (with `wanted`, id -> digest) `inspect_many`."""
+        purpose = 'list' if wanted is not None else self.req['op']
 
         def snapshot(tx):
             policy, expiry = tx.query_lifetime(self.hashed)
@@ -360,11 +579,12 @@ class Request:
 
         stamp, deadline = self.tx(snapshot)
         entries = []
-        ids = stamp[0]['entries']
+        ids = list(wanted) if wanted is not None else self.ids(stamp[0])
         # Stay inside HA's bounded snapshot, even for a federated caller with provider joins.
         # Classify an inventory profile only after permission on its original scope is established.
-        for offset in range(0, len(ids), 8):
-            keys = [item(ident) for ident in ids[offset : offset + 8]]
+        step = 8 if hasattr(self.local, 'manifest') else 64
+        for offset in range(0, len(ids), step):
+            keys = [item(ident) for ident in ids[offset : offset + step]]
 
             def select(tx):
                 eligible = {}
@@ -376,10 +596,14 @@ class Request:
                         else row['state'] not in ('approved', 'superseded')
                     ):
                         continue
+                    if wanted is not None and wanted[row['id']] != row['digest']:
+                        continue
                     try:
-                        action = 'approve' if purpose == 'inbox' else 'read'
                         scope = access_scope(row, row['inventory'], self.border)
-                        grant(tx, self.hashed, action, scope)
+                        if purpose == 'inbox':
+                            grant(tx, self.hashed, 'approve', scope)
+                        else:
+                            self.decide_cached(tx, 'read', scope)
                         if purpose == 'inbox':
                             named_reviews.reviewer(tx, self.hashed, review_record(row, scope))
                     except ProtectedError as exc:
@@ -420,12 +644,48 @@ class Request:
 
         def release(tx):
             require(stamp == snapshot(tx)[0] and tx.now < deadline, 'knowledge_listing_changed', 409)
+            if wanted is not None:
+                return {'entries': entries, 'unavailable': len(wanted) - len(entries)}
             return {'entries': entries}
 
         return self.tx(release)
 
+    def purged(self):
+        """Digests of entries expired or deleted after `after` (7-day window, oldest first)."""
+        after = self.req['after']
+
+        def read(tx):
+            feed = [{'digest': e['digest'], 'at': e['at']} for e in (tx.get(PURGED) or []) if e['at'] > after]
+            page = feed[:PURGE_PAGE]
+            # Never split entries sharing a timestamp: the caller resumes after the last `at`.
+            page += [e for e in feed[PURGE_PAGE:] if page and e['at'] == page[-1]['at']]
+            return {'purged': page, 'now': tx.now if len(page) == len(feed) else page[-1]['at']}
+
+        return self.tx(read, keys=[PURGED])
+
+    def delete(self):
+        """Administrator removal of one entry (any state), with a named audit event."""
+        req = self.req
+        key = item(req['id'])
+        planned, shards = self.planned(key)
+
+        def remove(tx):
+            row = tx.get(key)
+            found(row and row['digest'] == req['digest'])
+            catalog = self.directory(tx)
+            require(catalog == planned, 'team_knowledge_busy', 409)
+            _, decision, scope, _ = self.authorized_row(tx, key, row['inventory'], 'delete')
+            record_event(tx, decision['subject'], row, scope, 'deleted')
+            remove_entry(tx, catalog, row, 'deleted')
+            return {'id': row['id'], 'deleted': True}
+
+        return self.tx(remove, keys=[key, inspection(req['id']), PURGED, *shards])
+
     def detail(self):
         req, purpose = self.req, self.req['op']
+        if purpose == 'verify':
+            subject = self.subject()
+            self.tx(lambda tx: admit_verify(tx, subject, item(req['id'])), keys=[rate_key(subject)])
         saved, rows, revision = self.candidate(req['id'], purpose)
         key = item(saved['id'])
         seen = ROOT + 'inspections/' + saved['id']
@@ -443,12 +703,12 @@ class Request:
                     grant(tx, self.hashed, 'diagnose', observed)
                 stale = bool(fingerprint and fingerprint != row['baseline'])
                 verified = bool(observed and matches and fingerprint and not stale)
-                prior_stale = bool(row.get('stale'))
-                current_stale = stale or (prior_stale and not verified)
-                if current_stale != prior_stale:
-                    tx.put(key, dict(row, stale=current_stale))
-                    catalog = self.directory(tx)
-                    tx.put(INDEX, dict(catalog, revision=catalog['revision'] + 1))
+                # BDR-28: staleness belongs to this verification (audited below), not to a flag on the
+                # shared row that one caller's view could flip for everyone. A legacy flag clears on success.
+                current_stale = stale or (bool(row.get('stale')) and not verified)
+                if verified:
+                    # D-4: a successful verify keeps an approved entry from expiring.
+                    tx.put(key, dict({k: v for k, v in row.items() if k != 'stale'}, verified_at=tx.now))
                 reason = (
                     'verified'
                     if verified
@@ -458,6 +718,9 @@ class Request:
                     if observed
                     else 'historical_only'
                 )
+                record_event(tx, decision['subject'], row, scope,
+                             'verified' if verified else 'verification_stale' if current_stale
+                             else 'verification_unconfirmed')
                 return {
                     'verified': verified,
                     'stale': current_stale,
@@ -516,7 +779,7 @@ class Request:
                 )
                 grant(tx, self.hashed, 'approve', access_scope(prior, rows, self.border))
                 self.author_grant(tx, row, access_scope(prior, rows, row['border']))
-                tx.put(previous, dict(prior, state='superseded'))
+                tx.put(previous, dict(prior, state='superseded', superseded_at=tx.now))
             updated = dict(
                 row,
                 state=terminal,
@@ -527,8 +790,12 @@ class Request:
             tx.put(key, updated)
             tx.put(seen, {})
             catalog = self.directory(tx)
+            if row.get('counted'):
+                catalog = adjust(catalog, row['author'], pending=-1, active=0 if terminal == 'approved' else -1)
+            if previous and terminal == 'approved' and prior.get('counted'):
+                catalog = adjust(catalog, prior['author'], active=-1)
             tx.put(INDEX, dict(catalog, revision=catalog['revision'] + 1))
-            record_event(tx, decision['subject'], updated, scope, terminal)
+            record_event(tx, decision['subject'], updated, scope, terminal, self.req.get('confirmation_method'))
             return {'id': row['id'], 'state': terminal}
 
         return self.tx(finish, keys=[key, seen, *([previous] if previous else [])], origin=key)
@@ -551,7 +818,10 @@ def handle(service, params):
         'invalid_team_request',
     )
     op = req['op']
-    exact(req, 'op collection placement ' + FIELDS[op])
+    if op == 'decide':
+        confirmation_method(req, 'op collection placement ' + FIELDS[op])
+    else:
+        exact(req, 'op collection placement ' + FIELDS[op])
     require(req['collection'] == COLLECTION, 'team_placement_refused', 403)
     digest_field(req['placement'])
     try:
@@ -582,10 +852,113 @@ def handle(service, params):
             require(req['supersedes'] != req['id'], 'invalid_supersession')
     if op == 'decide':
         require(req['decision'] in ('approve', 'reject'), 'invalid_review_decision')
+    if op == 'inspect_many':
+        items = req['items']
+        require(isinstance(items, list) and 1 <= len(items) <= MANY, 'invalid_team_request')
+        for entry in items:
+            exact(entry, 'id digest')
+            uuid_field(entry['id'])
+            digest_field(entry['digest'])
+        require(len({entry['id'] for entry in items}) == len(items), 'invalid_team_request')
+    if op == 'purged':
+        require(type(req['after']) is int and req['after'] >= 0, 'invalid_team_request')
     require(service.owner.local.resource_enabled(), 'resource_authority_required', 403)
     operation = Request(service, cookie, req)
     if op in ('preview', 'confirm'):
         return operation.submit()
     if op in ('list', 'inbox'):
         return operation.listing()
+    if op == 'inspect_many':
+        return operation.listing({entry['id']: entry['digest'] for entry in req['items']})
+    if op == 'purged':
+        return operation.purged()
+    if op == 'delete':
+        return operation.delete()
     return operation.detail()
+
+
+# ---- D-4 expiry (spec 209 T038), run by the retention sweeper as the `knowledge` store ---------
+
+class _SystemView:
+    """get/put/delete over a standalone identity database, or over an HA snapshot's values."""
+
+    def __init__(self, now, get, put, delete):
+        self.now, self.get, self.put, self.delete = now, get, put, delete
+
+
+def expire_local(owner, cutoff_ms, limit):
+    """Remove expired entries from a standalone Border. Returns the number removed."""
+    now = owner.now()
+    days_ms = now - cutoff_ms
+    with owner.locked() as db:
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='named_review_data'").fetchone():
+            return 0
+        db.execute('BEGIN IMMEDIATE')
+        try:
+            def get(key):
+                row = db.execute('SELECT value FROM named_review_data WHERE key=?', (key,)).fetchone()
+                return decode(row[0]) if row else None
+            view = _SystemView(now, get,
+                               lambda key, value: db.execute('INSERT OR REPLACE INTO named_review_data VALUES(?,?)',
+                                                             (key, encode(value))),
+                               lambda key: db.execute('DELETE FROM named_review_data WHERE key=?', (key,)))
+            catalog = get(INDEX)
+            removed = 0
+            if catalog is not None:
+                prefix = ROOT + 'items/'
+                rows = [decode(v) for (v,) in db.execute(
+                    'SELECT value FROM named_review_data WHERE key >= ? AND key < ?', (prefix, prefix + '￿'))]
+                for row in rows:
+                    if removed >= limit:
+                        break
+                    when = expires_at(row, days_ms)
+                    if when is not None and when <= now:
+                        catalog = remove_entry(view, catalog, row, 'expired')
+                        owner.local.event(db, 'team_knowledge_expired', 'retention', row['id'], row['digest'])
+                        removed += 1
+            db.execute('COMMIT')
+            return removed
+        except BaseException:
+            db.execute('ROLLBACK')
+            raise
+
+
+def expire_group(group, cutoff_ms, limit):
+    """Remove expired entries from an HA group, one guarded transaction each (leader only)."""
+    from .ha.config import DELETE
+    from .ha.retention import _pages
+    authority = group.authority
+    now = group.now()
+    days_ms = now - cutoff_ms
+    removed = 0
+    for keys in _pages(authority, ROOT + 'items/'):
+        for start in range(0, len(keys), 28):
+            rows = authority.snapshot(keys[start:start + 28])
+            for key in keys[start:start + 28]:
+                row = rows[key][0]
+                if removed >= limit:
+                    return removed
+                when = expires_at(row, days_ms) if isinstance(row, dict) else None
+                if when is None or when > now:
+                    continue
+                planned = authority.snapshot([INDEX, key])
+                catalog = planned[INDEX][0]
+                if catalog is None:
+                    return removed
+                touched = [INDEX, key, inspection(row['id']), PURGED, *membership_keys(catalog, planned[key][0])]
+
+                def work(values, catalog=catalog, key=key):
+                    current = values[key]
+                    if values[INDEX] != catalog or not isinstance(current, dict):
+                        return {}, 0, None
+                    writes = {}
+
+                    def get(k):
+                        if k in writes:
+                            return None if writes[k] is DELETE else writes[k]
+                        return values[k]
+                    view = _SystemView(group.now(), get, writes.__setitem__, lambda k: writes.__setitem__(k, DELETE))
+                    remove_entry(view, catalog, current, 'expired')
+                    return writes, 1, ('team_knowledge_expired', 'retention', current['id'], current['digest'])
+                removed += group._run(touched, work, audit=True) or 0
+    return removed

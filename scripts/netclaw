@@ -61,16 +61,34 @@ render_md() { python3 "$RENDER_MD"; }
 # `|| true`: a connection failure here (daemon/ngrok down) is an expected,
 # already-handled condition downstream — it must never trip `set -e` and
 # kill the whole TUI when called bare from a menu case (e.g. `peering_overview; pause`).
-api_get() { curl -s --max-time 3 "$BGP_API$1" 2>/dev/null || true; }
+# Spec 209 FR-001: daemon_curl adds the owner-private daemon API key.
+# shellcheck source=lib/daemon-api.sh
+source "$NETCLAW_ROOT/scripts/lib/daemon-api.sh"
+
+# `|| true`: a connection failure here (daemon/ngrok down) is an expected,
+# already-handled condition downstream — it must never trip `set -e` and
+# kill the whole TUI when called bare from a menu case (e.g. `peering_overview; pause`).
+api_get() { daemon_curl --max-time 3 "$BGP_API$1" 2>/dev/null || true; }
 # NB: do not inline the default as "${2:-{}}" — bash ends the expansion at the
 # first `}`, so that reads as ${2:-{} followed by a literal `}` and appends a
-# stray brace to every body. The daemon then fails to parse it, logs "Bad JSON
-# body", and silently falls back to {} — so every POST payload (enrollment
-# labels, route request_text, member params) was being discarded.
+# stray brace to every body. The daemon now refuses invalid JSON with 400
+# `invalid_json` (spec 209), where it used to fall back to {} silently.
 api_post() {
     local body="${2-}"
     [ -n "$body" ] || body='{}'
-    curl -s --max-time 30 -H 'Content-Type: application/json' -d "$body" "$BGP_API$1" 2>/dev/null || true
+    daemon_curl --max-time 30 -H 'Content-Type: application/json' -d "$body" "$BGP_API$1" 2>/dev/null || true
+}
+# `netclaw daemon-api METHOD PATH [JSON]`: the supported replacement for raw curl.
+daemon_api() {
+    local method="${1:-}" route="${2:-}" body="${3-}"
+    case "$method" in GET|POST|DELETE) ;; *) echo "Usage: netclaw daemon-api GET|POST|DELETE /path [json]"; return 1 ;; esac
+    case "$route" in /*) ;; *) echo "Path must start with /"; return 1 ;; esac
+    if [ -n "$body" ]; then
+        daemon_curl --max-time 30 -X "$method" -H 'Content-Type: application/json' -d "$body" "$BGP_API$route"
+    else
+        daemon_curl --max-time 30 -X "$method" "$BGP_API$route"
+    fi
+    echo
 }
 
 
@@ -1060,6 +1078,7 @@ case "${1:-}" in
             echo -e "  ${T_DIM}netclaw chats <id-prefix> to tail one${T_NC}"
         fi ;;
     link)      do_link ;;
+    daemon-api) shift; daemon_api "$@" ;;
     help|-h|--help)
         sed -n '2,12p' "$SCRIPT_PATH" | sed 's/^# \{0,3\}//' ;;
     *) echo "Unknown command: $1 (try: netclaw help)"; exit 1 ;;

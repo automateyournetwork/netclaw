@@ -699,6 +699,10 @@ defenseclaw config siem --type otlp \
   --endpoint https://otel-collector.example.com:4318
 ```
 
+### Pairing with NetClaw's identity audit
+
+DefenseClaw forwards **its own** events (scans, guardrail decisions, tool blocks). NetClaw's identity and named-review audit is forwarded separately, by the Border, from its notification sink file. Point both at the same collector to see them together. See [Retention: forwarding audit to a SIEM](RETENTION.md#forwarding-audit-to-a-siem) for the sink file. Forwarding is in addition to the local export archive: a forwarded event is not a substitute for the verified GAIT export that allows local pruning.
+
 ### Webhook Notifications
 
 ```bash

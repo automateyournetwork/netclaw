@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import net from 'node:net';
 import path from 'node:path';
+import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createHermesRuntime } from '../../ui/netclaw-visual/src/hud-server/runtime/hermes.js';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
@@ -10,7 +11,10 @@ const server=spawn(process.execPath,['server.js'],{cwd:path.join(root,'ui/netcla
 let log='';server.stderr.on('data',b=>{log+=b.toString();});
 const origin=`http://127.0.0.1:${port}`;
 let cookie;
-const call=(url,method='GET',body,owner=cookie)=>fetch(origin+url,{method,headers:{'Content-Type':'application/json',...(owner?{Cookie:owner}:{})},...(body?{body:JSON.stringify(body)}:{})});
+// Spec 209 FR-004: every local HUD /api call carries the owner's key.
+const localKey=()=>{try{return JSON.parse(fs.readFileSync(path.join(process.env.HERMES_HOME,'netclaw-hud','local-access.json'),'utf8')).key;}catch{return '';}};
+const keyed=()=>{const k=localKey();return k?{'X-NetClaw-Local-Key':k}:{};};
+const call=(url,method='GET',body,owner=cookie)=>fetch(origin+url,{method,headers:{'Content-Type':'application/json',...keyed(),...(owner?{Cookie:owner}:{})},...(body?{body:JSON.stringify(body)}:{})});
 try {
   const direct=createHermesRuntime({home:process.env.HERMES_HOME,installationId:'11111111-1111-4111-8111-111111111111'},root);
   try { await assert.rejects(direct.call('status',{unexpected:'refuse'})); await direct.call('conversation_open',{conversationId:'mcp-probe'}); }
@@ -26,7 +30,7 @@ try {
   assert.equal((await call('/api/n2n')).status,503); // selected federation is not running in this HUD-only fixture
   assert.equal((await call('/api/budget/config','PUT',{budget:1})).status,409);
   assert.equal((await call('/api/sessions')).status,404);
-  const switched=await fetch(origin+'/api/chat/requests',{method:'POST',headers:{'Content-Type':'application/json','X-NetClaw-Installation':'wrong',Cookie:cookie},body:JSON.stringify({hudThread:'wrong',message:'never'})});assert.equal(switched.status,409);
+  const switched=await fetch(origin+'/api/chat/requests',{method:'POST',headers:{'Content-Type':'application/json',...keyed(),'X-NetClaw-Installation':'wrong',Cookie:cookie},body:JSON.stringify({hudThread:'wrong',message:'never'})});assert.equal(switched.status,409);
   assert.equal((await call('/api/chat/requests','POST',{hudThread:'rejected',message:'text',chatModel:'unqualified'})).status,400);
   const admitted=await call('/api/chat/requests','POST',{hudThread:'node-owner',clientNonce:'node-nonce',message:'SUBNET'});
   assert.equal(admitted.status,202);const first=await admitted.json();assert.ok(first.requestId);

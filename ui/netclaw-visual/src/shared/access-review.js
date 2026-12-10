@@ -1,5 +1,5 @@
 const id = value => typeof value === 'string' && /^[A-Za-z0-9_.:-]{1,200}$/.test(value);
-const actions = new Set(['inbox','review','decide','status','audit','prepare','prepare_status','policy_read','policy_replace','diagnose','diagnose_status','peer_check','knowledge_search','device_diagnose','device_status','execute','execute_status','capabilities']);
+const actions = new Set(['inbox','review','decide','status','audit','prepare','prepare_status','policy_read','policy_replace','policy_confirm','diagnose','diagnose_status','peer_check','knowledge_search','device_diagnose','device_status','execute','execute_status','capabilities']);
 
 export function availableActions(value) {
   if (value?.schema !== 1 || !Array.isArray(value.actions) || value.actions.length > 64 ||

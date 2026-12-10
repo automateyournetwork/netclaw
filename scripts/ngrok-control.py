@@ -20,7 +20,6 @@ import stat
 import subprocess
 import sys
 import time
-import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/'mcp-servers/protocol-mcp'))
@@ -138,9 +137,7 @@ class Controller:
                 or not process or process['started'] != owner.get('started')
                 or str(ROOT/'mcp-servers/protocol-mcp/bgp-daemon-v2.py') not in shlex.split(process['command'])):
             raise ValueError('selected Border daemon process ownership is not verified')
-        with urllib.request.urlopen(module.api_url(self.runtime)+'/n2n/status', timeout=2) as response:
-            raw = response.read(65537)
-        if len(raw) > 65536: raise ValueError('Border status exceeds bound')
+        raw = module.daemon_get(self.runtime, '/n2n/status')  # spec 209: key-bearing
         projection = json.loads(raw).get('endpoint_registry') or {}
         registry = self.registry().load()
         expected = {e['id'] for e in registry['entries'] if e['direction'] == 'listen'}

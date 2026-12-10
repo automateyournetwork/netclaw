@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { ProtectedError } from './protected-client.js';
+import { confirmationMethod, ProtectedError } from './protected-client.js';
+import { screenFreeText } from './secret-screen.js';
 
 const collection = 'knowledge:team';
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
@@ -37,7 +38,19 @@ const actions = {
   knowledge_verify: ['id', 'digest'],
   knowledge_decide: ['id', 'digest', 'decision'],
   knowledge_card: ['id', 'digest'],
+  knowledge_delete: ['id', 'digest'],
 };
+// Spec 209 T039 (A-12, A-14): the authority admits up to 10,000 active entries.
+export const MAX_ENTRIES = 10000;
+const TOP = 32;
+const VECTOR_BATCH = 128;
+const DOCUMENT_CACHE = 1024;
+const PURGE_INTERVAL_MS = 60000;
+function remember(map, key, value, limit) {
+  map.delete(key);
+  map.set(key, value);
+  if (map.size > limit) map.delete(map.keys().next().value);
+}
 const exact = (obj, keys) =>
   obj &&
   !Array.isArray(obj) &&
@@ -74,6 +87,9 @@ function normalized(e) {
     (e.supersedes !== null && !isId(e.supersedes))
   )
     fail('invalid_argument', 400);
+  // Spec 209 T043: shared team text never carries a credential. The text is not echoed.
+  if ([e.title, e.summary, e.recommendation, ...e.technologies].some((t) => screenFreeText(t) !== null))
+    fail('secret_in_text', 400);
   return Object.fromEntries(fields.map((key) => [key, e[key]]));
 }
 const statement = `CREATE TABLE IF NOT EXISTS nc_team_knowledge (
@@ -81,9 +97,14 @@ const statement = `CREATE TABLE IF NOT EXISTS nc_team_knowledge (
   PRIMARY KEY(ns,digest))`;
 
 /** The cohort stores content. Only the named authority can make its digest visible. */
-export function createTeamKnowledge(store, embed) {
+export function createTeamKnowledge(store, embed, { now = Date.now } = {}) {
   const placement = store.placementDigest;
   const ns = store.namespace;
+  // Per-process caches (about 15 MB of vectors at 10,000 entries). Rows are immutable per
+  // digest, so a cached value is only ever invalidated by a delete or a purge.
+  const vectors = new Map();
+  const documents = new Map();
+  const purge = { after: 0, last: -Infinity, running: null };
   let setup;
   async function ready() {
     await store.verify();
@@ -102,37 +123,99 @@ export function createTeamKnowledge(store, embed) {
       digest.slice(20, 32),
     ].join('-');
   }
-  async function hydrate(pointers) {
-    if (!pointers.length) return [];
-    if (pointers.length > 1024 || pointers.some((p) => !digestPattern.test(p.digest) || !isId(p.id)))
+  function checked(pointers) {
+    if (pointers.length > MAX_ENTRIES || pointers.some((p) => !digestPattern.test(p?.digest) || !isId(p.id)))
       fail('knowledge_directory_invalid', 503);
-    // Fetch only the cohort rows the authority selected for this principal.
-    // Bound each rqlite response below the store transport limit.
-    const docs = new Map();
-    for (let i = 0; i < pointers.length; i += 32) {
-      const keys = pointers.slice(i, i + 32).map((p) => p.digest);
+    if (pointers.some((p) => p.id !== pointerId(p.digest))) fail('knowledge_revision_invalid', 503);
+  }
+  /** Vectors for the selected pointers. Content missing from the cohort is skipped and counted. */
+  async function loadVectors(pointers) {
+    checked(pointers);
+    const missing = [...new Set(pointers.map((p) => p.digest).filter((d) => !vectors.has(d)))];
+    for (let i = 0; i < missing.length; i += VECTOR_BATCH) {
+      const keys = missing.slice(i, i + VECTOR_BATCH);
       for (const row of await store.query(
-        `SELECT digest,document,embedding FROM nc_team_knowledge
+        `SELECT digest,embedding FROM nc_team_knowledge
         WHERE ns=? AND digest IN (SELECT value FROM json_each(?))`,
         [ns, JSON.stringify(keys)],
       )) {
-        const doc = JSON.parse(row.document),
-          vector = JSON.parse(row.embedding);
-        if (
-          hash(doc) !== row.digest ||
-          !Array.isArray(vector) ||
-          vector.length !== 384 ||
-          !vector.every(Number.isFinite)
-        )
+        const vector = JSON.parse(row.embedding);
+        if (!Array.isArray(vector) || vector.length !== 384 || !vector.every(Number.isFinite))
           fail('knowledge_revision_invalid', 503);
-        docs.set(row.digest, { doc, vector });
+        remember(vectors, row.digest, vector, MAX_ENTRIES);
       }
     }
-    return pointers.map((p) => {
-      const item = docs.get(p.digest);
-      if (!item || p.id !== pointerId(p.digest)) fail('knowledge_revision_invalid', 503);
-      return { ...item, p };
-    });
+    const rows = pointers.filter((p) => vectors.has(p.digest)).map((p) => ({ p, vector: vectors.get(p.digest) }));
+    return { rows, unavailable: pointers.length - rows.length };
+  }
+  /** Documents for at most a few rows (the top results), verified against their digest. */
+  async function loadDocuments(rows) {
+    const missing = [...new Set(rows.map((r) => r.p.digest).filter((d) => !documents.has(d)))];
+    for (let i = 0; i < missing.length; i += TOP) {
+      const keys = missing.slice(i, i + TOP);
+      for (const row of await store.query(
+        `SELECT digest,document FROM nc_team_knowledge
+        WHERE ns=? AND digest IN (SELECT value FROM json_each(?))`,
+        [ns, JSON.stringify(keys)],
+      )) {
+        const doc = JSON.parse(row.document);
+        if (hash(doc) !== row.digest) fail('knowledge_revision_invalid', 503);
+        remember(documents, row.digest, doc, DOCUMENT_CACHE);
+      }
+    }
+    const found = rows.filter((r) => documents.has(r.p.digest)).map((r) => ({ ...r, doc: documents.get(r.p.digest) }));
+    return { rows: found, unavailable: rows.length - found.length };
+  }
+  async function hydrate(pointers) {
+    const loaded = await loadVectors(pointers);
+    const full = await loadDocuments(loaded.rows);
+    return { rows: full.rows, unavailable: loaded.unavailable + full.unavailable };
+  }
+  async function one(pointer) {
+    const { rows } = await hydrate([pointer]);
+    if (!rows.length) fail('knowledge_content_unavailable', 503);
+    return rows[0];
+  }
+  function forget(digests) {
+    for (const digest of digests) {
+      vectors.delete(digest);
+      documents.delete(digest);
+    }
+  }
+  async function removeContent(digests) {
+    if (!digests.length) return;
+    for (let i = 0; i < digests.length; i += VECTOR_BATCH) {
+      await store.execute([
+        [
+          'DELETE FROM nc_team_knowledge WHERE ns=? AND digest IN (SELECT value FROM json_each(?))',
+          ns,
+          JSON.stringify(digests.slice(i, i + VECTOR_BATCH)),
+        ],
+      ]);
+    }
+    forget(digests);
+  }
+  /** Spec 209 T039: remove cohort content the authority expired or deleted. At most once a
+   * minute per process, single-flight; a failure never fails the caller's request. */
+  function purgeLoop(rpc) {
+    if (purge.running || now() - purge.last < PURGE_INTERVAL_MS) return purge.running ?? Promise.resolve();
+    purge.last = now();
+    purge.running = (async () => {
+      try {
+        const reply = await rpc('purged', { after: purge.after });
+        if (!Array.isArray(reply?.purged) || reply.purged.length > 512 || !Number.isSafeInteger(reply.now) ||
+            !reply.purged.every((e) => digestPattern.test(e?.digest) && Number.isSafeInteger(e.at)))
+          return;
+        await removeContent([...new Set(reply.purged.map((e) => e.digest))]);
+        purge.after = reply.purged.length === 512 ? reply.purged.at(-1).at : reply.now;
+        if (reply.purged.length === 512) purge.last = -Infinity;   // more remain: continue next request
+      } catch {
+        /* retried after the interval */
+      } finally {
+        purge.running = null;
+      }
+    })();
+    return purge.running;
   }
   function bind(call, subject, memory, authorize) {
     const rpc = (op, value = {}) => call({ op, collection, placement, ...value });
@@ -202,33 +285,37 @@ export function createTeamKnowledge(store, embed) {
       };
     }
     async function search(query, inbox = false) {
-      const rows = await hydrate(await directory(inbox));
-      const searchVector = query && rows.length ? await embed(query) : null;
-      const results = rows
+      // One directory() call per request; vectors come from the per-process cache.
+      const loaded = await loadVectors(await directory(inbox));
+      const searchVector = query && loaded.rows.length ? await embed(query) : null;
+      const ranked = loaded.rows
         .map((row) => ({ ...row, score: searchVector ? dot(searchVector, row.vector) : null }))
         .filter((row) => row.score === null || row.score >= 0.35)
         .sort(
           (a, b) =>
             (b.score ?? 0) - (a.score ?? 0) || b.p.created - a.p.created || a.p.id.localeCompare(b.p.id),
         )
-        .slice(0, 32);
-      const approved = inbox && results.length ? await hydrate(await directory(false)) : [];
-      if (inbox) {
-        for (const row of results) {
-          const checked = await rpc('inspect', { id: row.p.id, digest: row.p.digest });
-          if (!same(row.p, checked)) fail('knowledge_revision_changed', 409);
-        }
+        .slice(0, TOP);
+      let unavailable = loaded.unavailable;
+      let results = ranked;
+      let comparable = loaded.rows;
+      if (inbox && results.length) {
+        // Re-check the reviewed rows at the authority in one batched call.
+        const reply = await rpc('inspect_many', { items: results.map((r) => ({ id: r.p.id, digest: r.p.digest })) });
+        if (!Array.isArray(reply?.entries) || !Number.isSafeInteger(reply.unavailable))
+          fail('knowledge_directory_invalid', 503);
+        const current = new Map(reply.entries.map((e) => [e.id, e]));
+        results = results.filter((r) => current.has(r.p.id));
+        unavailable += ranked.length - results.length;
+        for (const row of results) if (!same(row.p, current.get(row.p.id))) fail('knowledge_revision_changed', 409);
+        results = results.map((r) => ({ ...r, p: current.get(r.p.id) }));
+        comparable = [...comparable, ...(await loadVectors(await directory(false))).rows];
       }
-      const current = await directory(inbox);
-      const visible = await (inbox && approved.length ? directory(false) : Promise.resolve(current));
-      const comparable = [
-        ...rows.filter((r) => current.some((p) => same(p, r.p))),
-        ...approved.filter((r) => visible.some((p) => same(p, r.p))),
-      ];
+      const withDocuments = await loadDocuments(results);
+      unavailable += withDocuments.unavailable;
       return {
-        entries: results
-          .filter((r) => current.some((p) => same(p, r.p)))
-          .map((r) => describe({ ...r, p: current.find((p) => same(p, r.p)) }, inbox, comparable)),
+        entries: withDocuments.rows.map((r) => describe(r, inbox, comparable)),
+        unavailable,
       };
     }
     async function verify(id, digest) {
@@ -241,7 +328,7 @@ export function createTeamKnowledge(store, embed) {
           checkedAt: Date.now(),
           reason: 'This revision is historical.',
         };
-      const [row] = await hydrate([pointer]);
+      const row = await one(pointer);
       const checked = await rpc('verify', ref);
       const current = await rpc('inspect', ref);
       if (!same(pointer, current)) fail('knowledge_revision_changed', 409);
@@ -263,13 +350,15 @@ export function createTeamKnowledge(store, embed) {
     async function request(body) {
       if (
         !Object.hasOwn(actions, body.action) ||
-        !exact(body, ['action', ...actions[body.action]]) ||
+        !exact(body, ['action', ...actions[body.action], ...(body.action === 'knowledge_decide' && Object.hasOwn(body, 'confirmation_method') ? ['confirmation_method'] : [])]) ||
+        !confirmationMethod(body) ||
         ('id' in body &&
           (!isId(body.id) || typeof body.digest !== 'string' || !digestPattern.test(body.digest))) ||
         ('memoryId' in body && (!isId(body.memoryId) || !isId(body.memoryRevision)))
       )
         fail('invalid_argument', 400);
       await ready();
+      await purgeLoop(rpc);
       if (body.action === 'knowledge_suggestions') {
         return { memories: await suggestions() };
       }
@@ -294,10 +383,19 @@ export function createTeamKnowledge(store, embed) {
         await authorize();
         if (!(await memory.source(subject, body.memoryId, body.memoryRevision)))
           fail('knowledge_source_changed', 409);
+        // Spec 209 T039 (HUD-06): the authority first. A retried confirm is idempotent there,
+        // and the cohort write below is idempotent too, so a retry completes a lost write.
+        const confirmed = await rpc('confirm', {
+          id,
+          digest,
+          profile: e.profile,
+          baseline: doc.baseline,
+          supersedes: e.supersedes,
+        });
         await store.execute([
           [
             `INSERT OR IGNORE INTO nc_team_knowledge(ns,digest,document,embedding)
-          SELECT ?,?,?,? WHERE (SELECT count(*) FROM nc_team_knowledge WHERE ns=?)<1024`,
+          SELECT ?,?,?,? WHERE (SELECT count(*) FROM nc_team_knowledge WHERE ns=?)<${MAX_ENTRIES}`,
             ns,
             digest,
             JSON.stringify(doc),
@@ -310,13 +408,7 @@ export function createTeamKnowledge(store, embed) {
           digest,
         ]);
         if (!stored) fail('knowledge_capacity', 429);
-        return rpc('confirm', {
-          id,
-          digest,
-          profile: e.profile,
-          baseline: doc.baseline,
-          supersedes: e.supersedes,
-        });
+        return confirmed;
       }
       if (body.action === 'knowledge_search') {
         if (body.query !== '' && !text(body.query, 1024)) fail('invalid_argument', 400);
@@ -324,11 +416,18 @@ export function createTeamKnowledge(store, embed) {
       }
       if (body.action === 'knowledge_inbox') return search('', true);
       if (body.action === 'knowledge_verify') return verify(body.id, body.digest);
+      if (body.action === 'knowledge_delete') {
+        // Administrators only: the authority requires `administer` on the entry's scope.
+        const reply = await rpc('delete', { id: body.id, digest: body.digest });
+        if (reply?.deleted !== true || reply.id !== body.id) fail('knowledge_directory_invalid', 503);
+        await removeContent([body.digest]);
+        return { id: body.id, deleted: true };
+      }
       if (body.action === 'knowledge_card') {
         const ref = { id: body.id, digest: body.digest };
         const ptr = await rpc('inspect', ref);
         if (ptr.state !== 'approved') fail('knowledge_revision_changed', 409);
-        const [{ doc }] = await hydrate([ptr]);
+        const { doc } = await one(ptr);
         if (!same(ptr, await rpc('export', ref))) fail('knowledge_revision_changed', 409);
         return {
           id: ptr.id,
@@ -339,21 +438,23 @@ export function createTeamKnowledge(store, embed) {
         };
       }
       if (!['approve', 'reject'].includes(body.decision)) fail('invalid_argument', 400);
-      return rpc('decide', { id: body.id, digest: body.digest, decision: body.decision });
+      return rpc('decide', { id: body.id, digest: body.digest, decision: body.decision,
+        ...(Object.hasOwn(body, 'confirmation_method') ? { confirmation_method: body.confirmation_method } : {}) });
     }
     return {
       request,
       suggestions,
       async match(query) {
         await ready();
+        await purgeLoop(rpc);
         const { entries } = await search(Buffer.from(query).subarray(0, 1024).toString('utf8'));
         const hit = entries.find((p) => p.state === 'approved') ?? entries[0];
         if (!hit) return null;
         const check = await verify(hit.id, hit.digest);
         const citation = `Team finding “${hit.title}” (${hit.id}), authored by ${hit.author}, reviewed by ${hit.reviewer}. ${hit.reason}. ${check.evidenceKind ?? 'Environment'} check for ${hit.devices.join(', ') || 'this reference'} at ${new Date(check.checkedAt).toISOString()}: ${check.reason}.`;
-        return { check, citation, id: hit.id, digest: hit.digest };
+        return { check, citation, id: hit.id, digest: hit.digest, ...(typeof hit.author === 'string' ? { author: hit.author } : {}) };
       },
     };
   }
-  return { bind, ready };
+  return { bind, ready, cacheSize: () => vectors.size };
 }

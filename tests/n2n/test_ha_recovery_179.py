@@ -282,25 +282,32 @@ def test_chunked_restore_preserves_all_decisions_and_completion_receipts():
     assert target.mutations == 4
 
 
-def test_export_uses_one_linearizable_bounded_prefix_read_and_refuses_truncation():
+def test_export_uses_linearizable_pinned_pages_and_refuses_a_truncated_reply():
+    # Spec 209 A-09: the export pages at one pinned revision (was one bounded prefix read).
     import base64
     from bgp.federation.ha.recovery import export_snapshot
+    from bgp.federation.ha.store import EtcdStore
     store, nodes = cluster()
     class ExportFixture:
         prefix = f'/netclaw/ha/{nodes[0].manifest.cluster_id}/{nodes[0].manifest.generation}/'
+        _key = EtcdStore._key
+        range_values = EtcdStore.range_values
         calls = 0
         truncated = False
         def _request(self, path, body, *, read_only):
             self.calls += 1
             assert path == '/v3/kv/range' and read_only and body['serializable'] is False
-            assert base64.b64decode(body['key']).decode() == self.prefix
-            return {'more': self.truncated, 'header': {'revision': str(store.revision)}, 'kvs': [
+            assert base64.b64decode(body['key']).decode().startswith(self.prefix)
+            assert 'revision' not in body or body['revision'] == str(store.revision)
+            if self.truncated:
+                return {'more': True, 'header': {'revision': str(store.revision)}, 'kvs': []}
+            return {'more': False, 'header': {'revision': str(store.revision)}, 'kvs': [
                 {'key': base64.b64encode((self.prefix + key).encode()).decode(),
                  'value': base64.b64encode(c.encode(value)).decode(), 'mod_revision': str(revision)}
-                for key, (value, revision) in store.rows.items()]}
+                for key, (value, revision) in sorted(store.rows.items())]}
     transport = ExportFixture()
     snapshot = export_snapshot(transport, nodes[0].manifest)
     assert snapshot['revision'] == store.revision and transport.calls == 1
     transport.truncated = True
-    with pytest.raises(HAError, match='snapshot_capacity'):
+    with pytest.raises(HAError, match='invalid_etcd_response'):
         export_snapshot(transport, nodes[0].manifest)

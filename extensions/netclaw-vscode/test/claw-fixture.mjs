@@ -76,6 +76,8 @@ export function fileFixture(kind = "openclaw") {
       `# ${name}\nSynthetic ${kind} fixture.\n`,
       { mode: 0o600 },
     );
+  // Spec 209 FR-004: let HudClient find this fixture home's private local key.
+  process.env.NETCLAW_LOCAL_HUD_HOMES = [process.env.NETCLAW_LOCAL_HUD_HOMES, home].filter(Boolean).join(path.delimiter);
   return { base, home, workspace, target };
 }
 

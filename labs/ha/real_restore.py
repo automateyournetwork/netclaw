@@ -286,7 +286,7 @@ class Restore:
     def phase_snapshot(self, first_claim_file):
         """After A's export-operation settled, before any review of B (a review writes an operations record)."""
         from bgp.federation import protected_contract as c
-        from bgp.federation.ha.recovery import export_snapshot
+        from bgp.federation.ha.recovery import export_snapshot, snapshot_bytes, snapshot_sha256
         claim = self.read_json(first_claim_file)
         budget = Budget(self.root).snapshot()
         need(len(budget['reservations']) == 1 and budget['reservations'][0]['claim'] == claim
@@ -301,8 +301,8 @@ class Restore:
         need(row.get('state') == 'completed' and row.get('ack') is not None, 'first_operation_not_completed')
         need(all(r['value']['state'] in TERMINAL for k, r in records.items() if k.startswith('operations/')), 'stale_snapshot_has_unresolved_operation')
         need(all(r['value']['state'] == 'released' for k, r in records.items() if k.startswith('resources/')), 'stale_snapshot_has_held_resources')
-        write_new(self.R / 'stale-snapshot.json', c.encode(snapshot))
-        return {'class': 'REAL', 'stale_revision': snapshot['revision'], 'snapshot_sha256': c.sha256(snapshot),
+        write_new(self.R / 'stale-snapshot.json', snapshot_bytes(snapshot))
+        return {'class': 'REAL', 'stale_revision': snapshot['revision'], 'snapshot_sha256': snapshot_sha256(snapshot),
                 'first_operation_id': claim['operation_id']}
 
     def phase_gap(self, first_claim_file, unknown_claim_file, later_evidence_file):
@@ -381,7 +381,8 @@ class Restore:
 
     def phase_install(self):
         from bgp.federation import protected_contract as c
-        from bgp.federation.ha.recovery import verify_isolation, install_restored, activate_restored, _require_empty_namespace
+        from bgp.federation.ha.recovery import (verify_isolation, install_restored, activate_restored, _require_empty_namespace,
+                                                decode_snapshot, MAX_SNAPSHOT_BYTES)
         from .restore_verify import verify_restore
         old, new = self.old_lab(), self.new_lab(); old_m, new_m = self.manifest(old), self.manifest(new)
         self.running([r['Id'] for r in self.voter_rows(new, running=True)])
@@ -391,7 +392,7 @@ class Restore:
         store = new.store(0)
         try:
             _require_empty_namespace(store)
-            snapshot_file = self.R / 'stale-snapshot.json'; snapshot = c.decode(read_private(snapshot_file, 4 * 1024 * 1024), 4 * 1024 * 1024)
+            snapshot_file = self.R / 'stale-snapshot.json'; snapshot = decode_snapshot(read_private(snapshot_file, MAX_SNAPSHOT_BYTES))
             gap = self.read_json(self.R / 'stale-gap.json')
             # Receipt only after the new voters are ready: it lives five minutes.
             proof = host.issue(old_m, new_m, snapshot_file, self.R / 'exports.json')

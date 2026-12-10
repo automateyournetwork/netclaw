@@ -4,11 +4,30 @@ import re
 
 from . import named_reviews as reviews, policy_management, resource_policy
 from .protected_contract import ProtectedError, decode, encode, exact, require, sha256, uuid_field
+from .ha.config import DELETE
 
 
 def query_lifetime(policy, now, session_expiry):
     ends = [t for r in policy['bindings'] for t in (r['from_ms'], r['until_ms']) if now < t]
     return policy['revision'], min([session_expiry, *ends])
+
+
+ATTESTATIONS = reviews.PREFIX + 'attestations'
+ATTEST_WINDOW_MS, ATTEST_ALERT_AFTER = 86400000, 3
+
+
+def attestation_event(tx, manager, subject):
+    """Spec 209 FR-031 (BDR-07): the attestation that takes one manager past 3 in 24 h is recorded
+    as person_attestation_alert (it still records the attestation), which the SIEM forwarders carry."""
+    now = tx.now
+    window = {who: [t for t in times if now - t < ATTEST_WINDOW_MS]
+              for who, times in (tx.get(ATTESTATIONS) or {}).items()}
+    times = window.get(manager, []) + [now]
+    window = {who: ts for who, ts in dict(window, **{manager: times[-64:]}).items() if ts}
+    tx.put(ATTESTATIONS, window)
+    if len(times) > ATTEST_ALERT_AFTER:
+        return ('person_attestation_alert', manager, subject, str(len(times)))
+    return ('named_person_attested', manager, subject, '')
 
 
 def attest(existing, audience, person_id):
@@ -31,6 +50,9 @@ class LocalView:
 
     def put(self, key, value):
         self.db.execute('INSERT OR REPLACE INTO named_review_data VALUES(?,?)', (key,encode(value)))
+
+    def delete(self, key):
+        self.db.execute('DELETE FROM named_review_data WHERE key=?', (key,))
 
     def subject(self, hashed):
         session, _, _, _ = self.accounts._resource_context(self.db, hashed)
@@ -123,7 +145,7 @@ def local_attest(accounts, cookie, name, person_id):
         manager_person = tx.person(hashed)
         require(manager != subject and manager_person != person, 'independent_attestor_required',403)
         tx.db.execute('INSERT OR REPLACE INTO named_person VALUES(?,?,1,?,?)', (subject, person, manager, manager_person))
-        tx.event = ('named_person_attested', tx.subject(hashed), subject, '')
+        tx.event = attestation_event(tx, manager, subject)
         return {'attested': True}
     return local_run(accounts, hashed, 'attest', {}, change)
 
@@ -137,10 +159,16 @@ class GroupView:
         self.event = None
 
     def get(self, key):
-        return self.writes[key] if key in self.writes else self.rows[key]
+        if key in self.writes:
+            return None if self.writes[key] is DELETE else self.writes[key]
+        return self.rows[key]
 
     def put(self, key, value):
         self.writes[key] = value
+
+    def delete(self, key):
+        """Remove `key` in this transaction (spec 209 A-09); it must be in the snapshot."""
+        self.writes[key] = DELETE
 
     def session(self, hashed):
         from .ha.identity import _bucket
@@ -234,7 +262,7 @@ def group_attest(group, cookie, name, person_id):
         require(manager != account['principal']['subject'] and manager_person != person, 'independent_attestor_required',403)
         tx.put(target_key, dict(account, named_person=person, person_epoch=account['epoch'],
                                 person_attestor=manager, attestor_person=manager_person))
-        tx.event = ('named_person_attested', tx.subject(hashed), account['principal']['subject'], '')
+        tx.event = attestation_event(tx, manager, account['principal']['subject'])
         return {'attested':True}
     return group_run(group, hashed, 'attest', {'target_key':target_key}, change)
 
@@ -272,8 +300,12 @@ def group_run(group, hashed, command, args, work):
         keys.update(args['team_keys'])
     if args.get('target_key'):
         keys.add(args['target_key'])
+    if command == 'audit-page':
+        keys.add(reviews.AUDIT_FLOOR)
     if command in ('prepare', 'claim', 'effect'):
         keys.add('identity/resource-catalog')
+    if command == 'attest':
+        keys.add(ATTESTATIONS)
 
     def joins(rows):
         head = rows[reviews.AUDIT_HEAD] or {'sequence':0}

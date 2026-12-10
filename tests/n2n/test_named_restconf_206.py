@@ -19,6 +19,7 @@ from bgp.federation.protected_owner import OwnerAuthority
 from test_resource_catalog_206 import inventory
 from test_named_reviews_206 import flush, decide
 from test_ha_group_identity_202 import OWNER, ENGINEER
+from attestors_209 import second_manager
 
 CI = 'a' * 32
 CR = 'b' * 32
@@ -127,6 +128,21 @@ def install_endpoints(directory, origin, ca_file, device_token, itsm_token, inve
     private(directory/'named-servicenow.json',dict(ep, token_file=str(directory/'itsm-token')))
 
 
+def border_servicenow_only(border_dir, member_dir):
+    """Spec 209 FR-023: the member keeps the ServiceNow token; the Border keeps only the origin."""
+    member_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    for path in border_dir.glob('*.json'):
+        private(member_dir/path.name, path.read_bytes())
+    cfg = json.loads((border_dir/'named-servicenow.json').read_text())
+    private(member_dir/'itsm-token', (border_dir/'itsm-token').read_bytes())
+    (border_dir/'itsm-token').unlink()
+    (member_dir/'named-servicenow.json').unlink()
+    private(member_dir/'named-servicenow.json', dict(cfg, token_file=str(member_dir/'itsm-token')))
+    (border_dir/'named-servicenow.json').unlink()
+    private(border_dir/'named-servicenow.json', {'origin': cfg['origin']})
+    return member_dir
+
+
 @pytest.fixture
 def devices(tmp_path):
     owner = OwnerAuthority(tmp_path/'border', str(uuid.uuid4()))
@@ -156,8 +172,9 @@ def test_real_read_approval_conditional_put_verify_and_independent_reversal(devi
         rules.append({'subject':{'account':account['subject']},'role':role,'actions':actions,'effect':'allow',
                       'from_ms':0,'until_ms':2**53-1,'scope':{'device':[DEVICE],'other':'*'}})
     local.resource_policy(admin,{'action':'replace','revision':1,'bindings':rules})
+    second = second_manager(local, admin, OWNER)   # FR-031: a different manager vouches for the approver
     for name in ('engineer','reviewer'):
-        local.attest_person(admin,name,str(uuid.uuid4()))
+        local.attest_person(second if name == 'reviewer' else admin,name,str(uuid.uuid4()))
     for idx, after in enumerate(('qualified change','original')):
         candidate = template(after)
         local.publish_catalog(admin,'interface-change',candidate,idx)

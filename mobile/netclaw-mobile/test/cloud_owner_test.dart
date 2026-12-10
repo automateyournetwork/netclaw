@@ -57,6 +57,10 @@ class FixtureTransport implements OwnerTransport {
   bool openLab = false, wrongReviewPrincipal = false;
   Json? accessOverride;
   bool refuseLab = false;
+  // Spec 209 T024 fixtures.
+  int deleteStatus = 200;
+  bool named = false, accounts = false;
+  final access = <Json>[];
   Completer<void>? pauseRuntime;
   Json get labPrincipal => {
     'issuer': 'open-lab',
@@ -97,7 +101,21 @@ class FixtureTransport implements OwnerTransport {
           'protectedProfile': true,
           'protectedOperations': true,
           'protectedProduction': true,
+          if (accounts) 'identityAdministration': {'schema': 1},
         },
+      });
+    }
+    if (uri.path == '/api/hud/operator/access') {
+      access.add(body!);
+      return OwnerResponse(200, switch (body['action']) {
+        'device_bind_ticket' => {'ticket': 'bind-code-1', 'expires_ms': 60000},
+        'device_list' => {
+          'devices': [
+            {'member_id': 'test/phone1', 'bound_ms': 1},
+          ],
+        },
+        'device_revoke' => {'revoked': true},
+        _ => {'code': 'unknown'},
       });
     }
     if (openLab && refuseLab) {
@@ -106,6 +124,9 @@ class FixtureTransport implements OwnerTransport {
     if (uri.path == '/api/hud/owner/session') {
       if (revoked) return OwnerResponse(401, {'code': 'invalid_session'});
       if (method == 'DELETE') {
+        if (deleteStatus != 200) {
+          return OwnerResponse(deleteStatus, {'code': 'unavailable'});
+        }
         return OwnerResponse(200, {'authenticated': false});
       }
       return OwnerResponse(
@@ -119,6 +140,7 @@ class FixtureTransport implements OwnerTransport {
       );
     }
     if (uri.path.endsWith('/catalog')) {
+      if (named) return OwnerResponse(403, {'code': 'named_review_required'});
       return OwnerResponse(200, {
         'revision': digest,
         'members': [
@@ -219,9 +241,15 @@ class FixtureTransport implements OwnerTransport {
 
 Future<CloudOwnerClient> connected(
   MemoryOwnerStore store,
-  FixtureTransport transport,
-) async {
-  final client = CloudOwnerClient(profile, store: store, transport: transport);
+  FixtureTransport transport, {
+  PersonConfirmer confirmer = const PersonConfirmer(),
+}) async {
+  final client = CloudOwnerClient(
+    profile,
+    store: store,
+    transport: transport,
+    confirmer: confirmer,
+  );
   await client.initialize();
   await client.login(token);
   return client;
@@ -821,7 +849,19 @@ void main() {
   testWidgets(
     'native UI presents complete review and requires explicit checkbox before approve once',
     (tester) async {
-      final client = await connected(MemoryOwnerStore(), FixtureTransport());
+      final reasons = <String>[];
+      final client = await connected(
+        MemoryOwnerStore(),
+        FixtureTransport(),
+        confirmer: PersonConfirmer(
+          hasBiometric: () async => true,
+          authenticate: (reason, biometricOnly) async {
+            reasons.add(reason);
+            expect(biometricOnly, isTrue);
+            return true;
+          },
+        ),
+      );
       await client.prepare(0, 0, 0);
       await tester.pumpWidget(
         MaterialApp(home: CloudOwnerScreen(initialClient: client)),
@@ -844,6 +884,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('cloud-receipt')), findsOneWidget);
       expect((client.transport as FixtureTransport).effects, 1);
+      // Spec 209 FR-034: the phone confirmed the person and sent the method used.
+      expect(reasons, ['Approve this cloud operation once']);
+      final decision = (client.transport as FixtureTransport).calls.lastWhere(
+        (call) => call.uri.path.endsWith('/decision'),
+      );
+      expect(decision.body?['confirmation_method'], 'biometric');
       expect(find.text('Chat'), findsNothing);
       await tester.pumpWidget(const SizedBox());
     },
@@ -1175,4 +1221,136 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  testWidgets(
+    'spec 209 FR-034: a cancelled confirmation sends no decision',
+    (tester) async {
+      final transport = FixtureTransport();
+      final client = await connected(
+        MemoryOwnerStore(),
+        transport,
+        confirmer: PersonConfirmer(
+          hasBiometric: () async => false,
+          deviceSupported: () async => true,
+          authenticate: (reason, biometricOnly) async => false,
+        ),
+      );
+      await client.prepare(0, 0, 0);
+      await tester.pumpWidget(
+        MaterialApp(home: CloudOwnerScreen(initialClient: client)),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('cloud-review-confirmation')),
+      );
+      await tester.tap(find.byKey(const ValueKey('cloud-review-confirmation')));
+      await tester.pump();
+      final button = find.widgetWithText(FilledButton, 'Approve once');
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(transport.calls.where((c) => c.uri.path.endsWith('/decision')), isEmpty);
+      expect(transport.effects, 0);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  test('spec 209 FR-034: the confirmer reports the method the person used', () async {
+    final asked = <bool>[];
+    Future<bool> yes(String reason, bool biometricOnly) async {
+      asked.add(biometricOnly);
+      return true;
+    }
+    expect(
+      await PersonConfirmer(hasBiometric: () async => true, authenticate: yes).confirm('r'),
+      'biometric',
+    );
+    expect(
+      await PersonConfirmer(
+        hasBiometric: () async => false,
+        deviceSupported: () async => true,
+        authenticate: yes,
+      ).confirm('r'),
+      'passcode',
+    );
+    expect(asked, [true, false]);
+    // A cancelled biometric never falls back to the passcode.
+    expect(
+      await PersonConfirmer(
+        hasBiometric: () async => true,
+        deviceSupported: () async => true,
+        authenticate: (r, only) async => !only,
+      ).confirm('r'),
+      isNull,
+    );
+    expect(
+      await PersonConfirmer(
+        hasBiometric: () async => false,
+        deviceSupported: () async => false,
+        authenticate: yes,
+      ).confirm('r'),
+      isNull,
+    );
+    expect(
+      await PersonConfirmer(hasBiometric: () async => throw StateError('x')).confirm('r'),
+      isNull,
+    );
+  });
+
+  group('spec 209 T024', () {
+    test('CLI-08: an unconfirmed sign-out keeps a pending revocation that the next connect retries', () async {
+      final store = MemoryOwnerStore(), transport = FixtureTransport();
+      final client = await connected(store, transport);
+      transport.deleteStatus = 503;
+      await client.logout();
+      expect(client.authenticated, isFalse);
+      expect(client.revocationPendingUntil, isNotNull);
+      expect(store.values['session.${profile.key}'], isNull);
+      final pending = store.values['pending-revoke.${profile.key}']!;
+      expect(jsonDecode(pending)['cookie'], token);
+      expect(jsonDecode(pending).keys.toSet(), {'cookie', 'expires_ms'});
+      transport.deleteStatus = 200;
+      final before = transport.calls.length;
+      final next = CloudOwnerClient(profile, store: store, transport: transport);
+      await next.initialize();
+      final retried = transport.calls.skip(before).where((c) => c.uri.path == '/api/hud/owner/session').toList();
+      expect(retried.map((c) => c.method), ['GET', 'DELETE']);
+      expect(retried.last.headers['X-NetClaw-CSRF'], token);
+      expect(store.values['pending-revoke.${profile.key}'], isNull);
+      expect(next.authenticated, isFalse);
+    });
+
+    test('CLI-08: an expired server session counts as revoked', () async {
+      final store = MemoryOwnerStore(), transport = FixtureTransport();
+      final client = await connected(store, transport);
+      transport.revoked = true;
+      await client.logout();
+      expect(client.revocationPendingUntil, isNull);
+      expect(store.values['pending-revoke.${profile.key}'], isNull);
+    });
+
+    test('D-8: named mode hides legacy operations instead of failing the connection', () async {
+      final transport = FixtureTransport()..named = true;
+      final client = await connected(MemoryOwnerStore(), transport);
+      expect(client.namedReviewRequired, isTrue);
+      expect(client.operationsReady, isFalse);
+      expect(client.catalog, isNull);
+      expect(client.authenticated, isTrue);
+    });
+
+    test('FR-003 / CLI-04: phones on this account can be listed, bound and removed', () async {
+      final transport = FixtureTransport()..accounts = true;
+      final client = CloudOwnerClient(profile, store: MemoryOwnerStore(), transport: transport);
+      await client.initialize();
+      await client.login('fixture password', username: 'owner');
+      expect(client.accountAccess, isTrue);
+      expect((await client.deviceBindTicket()).ticket, 'bind-code-1');
+      expect(await client.boundDevices(), [
+        {'member_id': 'test/phone1', 'bound_ms': 1},
+      ]);
+      await client.revokeDevice('test/phone1');
+      expect(transport.access.map((b) => b['action']), ['device_bind_ticket', 'device_list', 'device_revoke']);
+      expect(transport.access.last['member_id'], 'test/phone1');
+    });
+  });
 }

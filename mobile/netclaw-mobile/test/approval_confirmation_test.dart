@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:netclaw_mobile/ncfed/approval_client.dart';
 import 'package:netclaw_mobile/ncfed/approval_confirmation.dart';
 import 'package:netclaw_mobile/ncfed/edge_client.dart';
+import 'package:netclaw_mobile/ncfed/person_confirmation.dart';
 
 /// 099/FR-015/FR-016 (Story 6 verification, research.md R1): this is the ONE
 /// shared confirm-then-resolve path both the in-app Approve/Deny buttons and
@@ -140,5 +141,39 @@ void main() {
     );
 
     expect(source.calls.single.$2['confirmation_method'], 'watch_passcode');
+  });
+
+  test('spec 209 CLI-03: a passcode confirmation is reported as passcode, never biometric', () async {
+    final source = _RecordingEdgeRpcSource();
+    final client = seededClient(source);
+    await confirmAndResolve(
+      client: client,
+      approvalId: 42,
+      targetName: 'reboot-router',
+      action: 'approve',
+      confirmer: PersonConfirmer(
+        hasBiometric: () async => false,
+        deviceSupported: () async => true,
+        authenticate: (reason, biometricOnly) async => !biometricOnly,
+      ),
+    );
+    expect(source.calls.single.$2['confirmation_method'], 'passcode');
+  });
+
+  test('spec 209 CLI-03: a cancelled biometric sends nothing', () async {
+    final source = _RecordingEdgeRpcSource();
+    final client = seededClient(source);
+    final message = await confirmAndResolve(
+      client: client,
+      approvalId: 42,
+      targetName: 'reboot-router',
+      action: 'approve',
+      confirmer: PersonConfirmer(
+        hasBiometric: () async => true,
+        authenticate: (reason, biometricOnly) async => false,
+      ),
+    );
+    expect(message, isNull);
+    expect(source.calls, isEmpty);
   });
 }

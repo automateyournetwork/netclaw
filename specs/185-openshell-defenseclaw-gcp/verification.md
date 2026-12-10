@@ -1,5 +1,8 @@
 # R09A (spec 183) verification, 2026-11-10
 
+> **Amendment 2026-12-06 (spec 209 R20A audit, [A-18](../209-r20a-audit-enterprise-gaps/audit.md); EVD-05).** SC-003 requires each isolation attempt to be "refused and recorded". As recorded, it is **UNQUALIFIED**: the refusal is inferred from an absent success marker, and the refusal records are empty. All 18 cases in `evidence/neg-a` and `evidence/neg-b` have `log_evidence: []` with the reason "no success marker", and `evidence/audit-export-summary.json` shows `ocsf_net_denied: 0`. "Zero successful escapes" stands. "Recorded" has no receipt. The text below is unchanged.
+
+
 Two Border VMs plus one etcd witness in `northamerica-northeast1-c` (project `netclaw-506315`), each Border running the production Border role and HUD ingress inside an OpenShell 0.1.7 sandbox with DefenseClaw 1.0.4 and OpenClaw 2026.7.1-2. No fixture results are claimed here: everything below was observed live on those VMs. Nothing was published, pushed live or announced.
 
 ## What was verified (observed)

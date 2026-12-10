@@ -27,6 +27,9 @@ OPENCLAW_ENV="${OPENCLAW_ENV:-$RUNTIME_HOME/.env}"
 PROTOCOL_MCP_DIR="$NETCLAW_DIR/mcp-servers/protocol-mcp"
 BGP_DAEMON="$PROTOCOL_MCP_DIR/bgp-daemon-v2.py"
 DAEMON_OUT="$RUNTIME_HOME/netclaw-federation/daemon.log"
+# Spec 209 FR-001: daemon_curl adds the owner-private daemon API key.
+# shellcheck source=lib/daemon-api.sh
+source "$SCRIPT_DIR/lib/daemon-api.sh"
 
 # Read a value from ~/.openclaw/.env ('' if unset)
 env_get() {
@@ -77,14 +80,14 @@ daemon_status() {
     fi
     echo ""
     echo -e "${BOLD}  BGP sessions:${NC}"
-    curl -s "$BGP_API/status" | python3 -c '
+    daemon_curl --max-time 5 "$BGP_API/status" | python3 -c '
 import json, sys
 d = json.load(sys.stdin)
 for p in d.get("peers", []):
     print("    %-30s %s" % (p["peer"], p["state"]))'
     echo ""
     echo -e "${BOLD}  RIB (best routes):${NC}"
-    curl -s "$BGP_API/rib" | python3 -c '
+    daemon_curl --max-time 5 "$BGP_API/rib" | python3 -c '
 import json, sys
 d = json.load(sys.stdin)
 for pfx, r in d.get("loc_rib", {}).items():
@@ -92,7 +95,7 @@ for pfx, r in d.get("loc_rib", {}).items():
     print("    %-28s via %-22s as_path [%s] (%s)" % (pfx, r.get("peer_ip", "-"), path, r.get("source", "?")))'
     echo ""
     log_info "Add a peer at runtime:"
-    echo "    curl -X POST $BGP_API/add_peer -d '{\"ip\":\"N.tcp.ngrok.io\",\"as\":65001,\"port\":NNNNN,\"hostname\":true}'"
+    echo "    netclaw daemon-api POST /add_peer '{\"ip\":\"N.tcp.ngrok.io\",\"as\":65001,\"port\":NNNNN,\"hostname\":true}'"
 }
 
 daemon_stop() {
@@ -148,7 +151,7 @@ if [ "$ENABLE_MESH" = "y" ]; then
     echo ""
     echo "  Add remote NetClaw peers (private routed endpoints)."
     echo "  You can also add peers at runtime — no restart needed:"
-    echo "    curl -X POST $BGP_API/add_peer -d '{\"ip\":\"HOST\",\"as\":AS,\"port\":PORT,\"hostname\":true}'"
+    echo "    netclaw daemon-api POST /add_peer '{\"ip\":\"HOST\",\"as\":AS,\"port\":PORT,\"hostname\":true}'"
     echo ""
     MESH_REMOTE_COUNT=0
     ask_yn ADD_REMOTE "Add a remote NetClaw peer?" "n"

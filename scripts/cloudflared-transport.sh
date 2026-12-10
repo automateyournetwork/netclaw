@@ -84,8 +84,9 @@ Examples:
   # Check health:
   ${SCRIPT_NAME} status netclaw-byrnbaker
 
-  # Custom port (if eN2N listens on a non-default port):
-  ${SCRIPT_NAME} generate netclaw-byrnbaker --port 8179
+  # Custom port (if eN2N listens on a non-default port; never the
+  # loopback-only daemon API port, which must not be tunnelled):
+  ${SCRIPT_NAME} generate netclaw-byrnbaker --port 8443
 
 Prerequisites (run these once before using this script):
   cloudflared tunnel create <tunnel-name>

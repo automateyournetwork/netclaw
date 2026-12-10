@@ -13,6 +13,26 @@ const exact = (o, fields) =>
   !Array.isArray(o) &&
   Object.keys(o).length === fields.length &&
   fields.every((key) => Object.hasOwn(o, key));
+// Spec 209 T053 (FR-029): recalled notes and reviewed findings are untrusted references,
+// rendered by the runtime as data, never as caller turns.
+const referenceKinds = new Set(['memory', 'team_knowledge']);
+const references = (rows) =>
+  Array.isArray(rows) &&
+  rows.length <= 16 &&
+  new Set(rows.map((row) => row?.kind + ':' + row?.id)).size === rows.length &&
+  rows.every(
+    (row) =>
+      (exact(row, ['kind', 'id', 'digest', 'text']) ||
+        exact(row, ['kind', 'id', 'digest', 'author', 'text'])) &&
+      referenceKinds.has(row.kind) &&
+      uuid(row.id) &&
+      typeof row.digest === 'string' &&
+      /^[0-9a-f]{64}$/.test(row.digest) &&
+      (!Object.hasOwn(row, 'author') || (typeof row.author === 'string' && Buffer.byteLength(row.author) <= 200)) &&
+      typeof row.text === 'string' &&
+      Buffer.byteLength(row.text) <= 32768
+  ) &&
+  Buffer.byteLength(JSON.stringify(rows)) <= 65536;
 const secret = (file) => boundedFile(file, 32768, true);
 function refused(code, status = 503) {
   const error = new Error(code);
@@ -208,7 +228,7 @@ export function createWorkspaceRuntime(config, installation) {
       }
       throw refused('workspace_runtime_unavailable');
     },
-    dispatch({ subject, route, id, nonce, kind, parent, content, history = [], files = [] }) {
+    dispatch({ subject, route, id, nonce, kind, parent, content, history = [], files = [], references: refs = [] }) {
       if (
         !uuid(id) ||
         !uuid(nonce) ||
@@ -233,10 +253,15 @@ export function createWorkspaceRuntime(config, installation) {
             /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(row.name) &&
             typeof row.content === 'string'
         ) ||
-        Buffer.byteLength(JSON.stringify(files)) > 32768
+        Buffer.byteLength(JSON.stringify(files)) > 32768 ||
+        !references(refs) ||
+        (refs.length && kind !== 'message')
       )
         throw refused('workspace_runtime_input', 400);
-      return call(subject, route, 'dispatch', { id, nonce, kind, parent, content, history, files });
+      // An empty list is omitted so a worker from before T053 still accepts ordinary work.
+      return call(subject, route, 'dispatch', {
+        id, nonce, kind, parent, content, history, files, ...(refs.length ? { references: refs } : {}),
+      });
     },
     status({ subject, route, id, nonce }) {
       return original(subject, route, id, nonce, 'status');

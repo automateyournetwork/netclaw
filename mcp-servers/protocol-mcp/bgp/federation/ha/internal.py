@@ -19,7 +19,8 @@ EXECUTION = frozenset({'execution/catalog', 'execution/submit', 'execution/statu
                        'execution/admission-status', 'execution/named-catalog', 'execution/named-external-submit',
                        'execution/named-external-claim', 'execution/named-external-result', 'execution/named-ack',
                        'execution/named-group-change','execution/named-group-change-result','execution/named-group-change-permit',
-                       'execution/named-group-claim','execution/named-group-submit','execution/named-group-result'})
+                       'execution/named-group-claim','execution/named-group-submit','execution/named-group-result',
+                       'execution/named-inventory-resolve','execution/named-knowledge-fact'})
 MAX_MESSAGE = 1024 * 1024 + 65536
 
 

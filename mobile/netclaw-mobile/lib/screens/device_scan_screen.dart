@@ -28,6 +28,24 @@ class _DeviceScanScreenState extends State<DeviceScanScreen> {
       _busy = true;
       _errorText = null;
     });
+    // Spec 209 CLI-02: confirm before a scanned code runs an agent turn.
+    final deviceId = parseDeviceDeepLink(raw);
+    if (deviceId != null) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text('Ask the Border about $deviceId?'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Ask')),
+          ],
+        ),
+      );
+      if (ok != true) {
+        if (mounted) setState(() => _busy = false);
+        return;
+      }
+    }
     String? taskId;
     try {
       taskId = await widget.handler.handle(raw);

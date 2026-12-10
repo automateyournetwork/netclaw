@@ -40,6 +40,6 @@ docker run -d --name nc182-etcd --restart unless-stopped --network host \
   --cert-file /pki/server.crt --key-file /pki/server.key --trusted-ca-file /pki/client-ca.crt --client-cert-auth=true \
   --peer-cert-file /pki/peer.crt --peer-key-file /pki/peer.key --peer-trusted-ca-file /pki/peer-ca.crt --peer-client-cert-auth=true \
   --tls-min-version=TLS1.3 --heartbeat-interval $hb --election-timeout $el \
-  --quota-backend-bytes 134217728 --auto-compaction-mode periodic --auto-compaction-retention 1m --log-level warn
+  --quota-backend-bytes 134217728 --auto-compaction-mode periodic --auto-compaction-retention 10m --log-level warn
 sleep 2
 docker ps --filter name=nc182-etcd --format '{{.Names}} {{.Status}}'

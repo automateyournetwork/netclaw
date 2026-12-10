@@ -15,6 +15,34 @@ REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(REPO, "mcp-servers", "protocol-mcp"))
 
 
+# Spec 209 T002: markers. `growth` tests size their workload from
+# NETCLAW_GROWTH_PROFILE (`pr` on every PR, `nightly` for the R20B nightly);
+# `keycloak` tests need the containerized fixture (labs/cloud/r20a/keycloak/kc.sh).
+GROWTH_PROFILES = {"pr": {"accounts": 2_000, "audit_rows": 20_000, "facts": 3_000},
+                   "nightly": {"accounts": 50_000, "audit_rows": 1_000_000, "facts": 60_000}}
+
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "growth: bounded-growth harness (NETCLAW_GROWTH_PROFILE=pr|nightly)")
+    config.addinivalue_line("markers", "keycloak: needs the containerized Keycloak fixture (kc.sh up)")
+
+
+def growth_profile():
+    name = os.environ.get("NETCLAW_GROWTH_PROFILE", "pr")
+    if name not in GROWTH_PROFILES:
+        raise ValueError(f"NETCLAW_GROWTH_PROFILE must be one of {sorted(GROWTH_PROFILES)}")
+    return name, GROWTH_PROFILES[name]
+
+
+def pytest_collection_modifyitems(config, items):
+    if os.environ.get("NETCLAW_KEYCLOAK_URL"):
+        return
+    skip = pytest.mark.skip(reason="keycloak fixture not running (labs/cloud/r20a/keycloak/kc.sh up)")
+    for item in items:
+        if "keycloak" in item.keywords:
+            item.add_marker(skip)
+
+
 @pytest.fixture
 def offline_docker_template(monkeypatch):
     """Give the offline member builder an owned socket path without starting a daemon."""

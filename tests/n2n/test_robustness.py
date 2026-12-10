@@ -83,10 +83,14 @@ async def _segmented_body(tmp_path):
     mod._federation = FederationService(local_as=65001, router_id="4.4.4.4",
                                         manager=FederationManager(base_dir=str(tmp_path)))
     mod._speaker = None
+    # Spec 209 FR-001: the daemon API now requires its key and a loopback Host.
+    from bgp.federation import daemon_api_auth as _auth
+    mod._daemon_key = _auth.DaemonKey(tmp_path / "fed" / _auth.FILE_NAME)
 
     import json as _json
     body = _json.dumps({"item_type": "skill", "item_name": "demo", "visibility": "hidden"})
-    headers = ("POST /n2n/visibility HTTP/1.1\r\nHost: x\r\n"
+    headers = (f"POST /n2n/visibility HTTP/1.1\r\nHost: 127.0.0.1:{mod.API_PORT}\r\n"
+               f"X-NetClaw-Daemon-Key: {mod._daemon_key.current()}\r\n"
                f"Content-Length: {len(body)}\r\nContent-Type: application/json\r\n\r\n")
 
     reader = asyncio.StreamReader()

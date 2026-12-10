@@ -1,6 +1,19 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {availableActions, reviewerInbox, reviewDetails, submitDecision, executeApproved, executionStatus, peerEligibility, knowledgeMatches} from '../shared/access-review.js';
 
+function PolicyReview({policy, busy, canConfirm, confirm}) {
+  // Spec 209 FR-031: deny dimensions that fail closed, and delegated grants waiting for a root manager.
+  const warnings = policy.warnings || [], queue = policy.needs_review || [];
+  if (!warnings.length && !queue.length) return null;
+  return <section>
+    {warnings.length > 0 && <><h4>Denies that refuse requests without a dimension</h4><ul>{warnings.map(w =>
+      <li key={w.binding}>Binding {w.binding} denies on {w.dimensions.join(', ')}. A request that does not carry {w.dimensions.length > 1 ? 'these dimensions' : 'this dimension'} is refused.</li>)}</ul></>}
+    {queue.length > 0 && <><h4>Delegated grants waiting for review</h4><ul>{queue.map(item =>
+      <li key={item.id}>Binding {item.binding}, granted by {item.granted_by} at {new Date(item.at_ms).toISOString()}, is inactive because the delegate no longer administers policy.
+        {canConfirm && <button disabled={busy} onClick={() => confirm(item.id)}>Confirm as root grant</button>}</li>)}</ul></>}
+  </section>;
+}
+
 function PolicyEditor({policy, busy, canWrite, save}) {
   const [draft, setDraft] = useState(JSON.stringify(policy.bindings, null, 2));
   const [preview, setPreview] = useState(null);
@@ -107,6 +120,8 @@ export default function ResourceAccess({api, subject}) {
       const data=await call({action:'prepare_status',...preparation});setPreparedId(data.review_id);setSelected(data.review_id);setResult(reviewDetails(data,data.review_id));
     })}>Recover original preparation</button>}
     {has('policy_read') && <button disabled={busy} onClick={() => run(async () => setPolicy(await call({action:'policy_read'})))}>View resource assignments</button>}
+    {policy && <PolicyReview policy={policy} busy={busy} canConfirm={has('policy_confirm')} confirm={binding => run(async () => {
+      await call({action:'policy_confirm',revision:policy.revision,binding});setPolicy(await call({action:'policy_read'}));})}/>}
     {policy && <PolicyEditor key={policy.revision} policy={policy} busy={busy} canWrite={has('policy_replace')} save={bindings => run(async () => setPolicy(await call({action:'policy_replace',revision:policy.revision,bindings})))}/>}
     {has('knowledge_search') && <fieldset disabled={busy}><legend>Search authorized knowledge</legend>
       <label>Collection ID<input value={collection} onChange={e=>setCollection(e.target.value)}/></label>

@@ -7,6 +7,7 @@ import { boundedFile, noSymlink, loadProtectedAssets } from './protected-assets.
 import { strictJson, readProtectedDescriptor, createProtectedClient, ProtectedError } from './protected-client.js';
 import { identityCapabilities, mountProtectedOperations, PRIVATE_WORKSPACE, RESOURCE_ACCESS } from './protected-operations.js';
 import { mountMobileEnrollment, createLocalEnrollmentClient } from './mobile-enrollment.js';
+import { daemonFetcher, daemonKeySource } from './runtime/daemon-key.js';
 import { readCloudFederationConfig, ordinaryFederationCapability } from './cloud-federation.js';
 import { readRemoteHudConfig, remoteHudRoute, createRemoteHud } from './remote-hud.js';
 
@@ -16,6 +17,7 @@ import { workspaceAuditProjector } from './workspace-audit.js';
 import { createTeamKnowledge } from './team-knowledge.js';
 import { localEncoder } from './team-embedding.js';
 import { createPrivateWorkspace } from './private-workspace.js';
+import { readRetention, purgeRetention, readExportWatermark, retentionCutoffs } from './retention-config.js';
 import { readWorkspaceCohort } from './workspace-cohort.js';
 import { readWorkspaceRuntime } from './workspace-runtime.js';
 
@@ -40,8 +42,13 @@ export function readProtectedServerConfig(file) {
     requireHumanEntry(config.home);
     return { ...ordinary, access: openLabAccess(config.installationId) };
   }
-  if (!exact(config, ['schemaVersion', 'installationId', 'home', 'kind', 'origin', 'host', 'port', 'dist', 'manifest', 'manifestSha256', ...('access' in config ? ['access'] : []), ...('sso' in config ? ['sso'] : []), ...('workspace' in config ? ['workspace'] : []), ...('privateWorkspace' in config ? ['privateWorkspace'] : []), ...('teamKnowledge' in config ? ['teamKnowledge'] : []), ...('memoryRetentionDays' in config ? ['memoryRetentionDays'] : [])]) || config.schemaVersion !== 1 || config.kind !== 'openclaw' || config.host !== '127.0.0.1' || !Number.isSafeInteger(config.port) || config.port < 1 || config.port > 65535 || !/^[a-f0-9-]{36}$/.test(config.installationId)) throw Error('invalid_configuration');
-  if ('access' in config && (!exact(config.access, ['mode']) || !['open-lab','named-local'].includes(config.access.mode))) throw Error('invalid_access');
+  if (!exact(config, ['schemaVersion', 'installationId', 'home', 'kind', 'origin', 'host', 'port', 'dist', 'manifest', 'manifestSha256', ...('access' in config ? ['access'] : []), ...('sso' in config ? ['sso'] : []), ...('workspace' in config ? ['workspace'] : []), ...('privateWorkspace' in config ? ['privateWorkspace'] : []), ...('teamKnowledge' in config ? ['teamKnowledge'] : []), ...('memoryRetentionDays' in config ? ['memoryRetentionDays'] : []), ...('trustedClientAddressHeader' in config ? ['trustedClientAddressHeader'] : [])]) || config.schemaVersion !== 1 || config.kind !== 'openclaw' || config.host !== '127.0.0.1' || !Number.isSafeInteger(config.port) || config.port < 1 || config.port > 65535 || !/^[a-f0-9-]{36}$/.test(config.installationId)) throw Error('invalid_configuration');
+  // Spec 209 FR-005: open-lab may carry the explicit read-only execution opt-in; nothing else may.
+  if ('access' in config && !(exact(config.access, ['mode']) && ['open-lab','named-local'].includes(config.access.mode) ||
+      exact(config.access, ['mode', 'protected_execution']) && config.access.mode === 'open-lab' && config.access.protected_execution === 'read-only')) throw Error('invalid_access');
+  // Open-lab is exclusive with SSO, private workspaces, team knowledge and any owner identity store.
+  if (config.access?.mode === 'open-lab' && ('sso' in config || 'privateWorkspace' in config || 'teamKnowledge' in config ||
+      fs.existsSync(path.join(config.home, 'netclaw-federation/protected-owner.sqlite')))) throw Error('open_lab_conflict');
   const origin = new URL(config.origin);
   if (origin.protocol !== 'https:' || origin.origin !== config.origin || origin.username || origin.password) throw Error('invalid_origin');
   noSymlink(config.home);
@@ -73,8 +80,12 @@ export function readProtectedServerConfig(file) {
     workspace = readRemoteHudConfig(config.workspace.path, installation, config.workspace.sha256);
     if (new URL(workspace.upstream).port === String(config.port)) throw Error('workspace_loop');
   }
+  // Spec 209 FR-027: the loopback front sets X-NetClaw-Client-Address; it is believed only when this is true.
+  if ('trustedClientAddressHeader' in config && config.trustedClientAddressHeader !== true) throw Error('invalid_client_address_header');
   if ('memoryRetentionDays' in config && (!config.privateWorkspace || !Number.isInteger(config.memoryRetentionDays) ||
       config.memoryRetentionDays < 1 || config.memoryRetentionDays > 3650)) throw Error('invalid_memory_retention');
+  // Spec 209 T026: one retention policy shared with the Border; `memoryRetentionDays` is a deprecated alias.
+  const retention = readRetention(config.home, 'memoryRetentionDays' in config ? { alias: config.memoryRetentionDays } : {});
   let teamKnowledge;
   if ('teamKnowledge' in config) {
     const opt = config.teamKnowledge;
@@ -91,7 +102,7 @@ export function readProtectedServerConfig(file) {
           typeof file === 'string' && path.isAbsolute(file))) throw Error('invalid_private_workspace');
       const cohort = readWorkspaceCohort(opt.cohortFile,installation,cluster);
       const runtime = readWorkspaceRuntime(opt.runtimeFile,{...installation,authority:cohort.namespace,approvedLocations:cohort.approvedLocations});
-      return createPrivateWorkspace(cohort,runtime,{retentionDays:config.memoryRetentionDays,teamKnowledge});
+      return createPrivateWorkspace(cohort,runtime,{retentionDays:retention.captureDays.memory,conversationDays:retention.policy?.days.conversations ?? null,teamKnowledge});
     };
     const opt=config.privateWorkspace;
     if (exact(opt,['cohorts'])) {
@@ -114,6 +125,7 @@ export function readProtectedServerConfig(file) {
       };
       privateWorkspace={select:selected, ready:()=>Promise.any(services.map(s=>s.ready())),
         purgeMemories:()=>Promise.allSettled(services.map(s=>s.purgeMemories())),
+        purgeRetention:(...args)=>Promise.allSettled(services.map(s=>s.purgeRetention(...args))),
         flushAudit:(...args)=>Promise.allSettled(services.map(s=>s.flushAudit(...args)))};
     } else {
       const service=load(opt);
@@ -123,10 +135,10 @@ export function readProtectedServerConfig(file) {
   readProtectedDescriptor(installation); // Existing private binding is required, never initialized.
   if ('sso' in config && config.access?.mode === 'open-lab') throw Error('invalid_sso_profile');
   const sso = 'sso' in config ? readSsoConfig(config.sso,installation,cluster,config.origin) : undefined;
-  return { ...config, sso, ...(config.access?.mode === 'open-lab' ? { access: openLabAccess(cluster?.cluster_id || config.installationId) } : {}), ...(cluster ? { cluster } : {}), authority: origin.host, installation, workspace, privateWorkspace, files: loadProtectedAssets({ ...config, workspace }) };
+  return { ...config, sso, ...(config.access?.mode === 'open-lab' ? { access: openLabAccess(cluster?.cluster_id || config.installationId), labReadOnlyExecution: config.access.protected_execution === 'read-only' } : {}), ...(cluster ? { cluster } : {}), authority: origin.host, installation, workspace, privateWorkspace, retention, files: loadProtectedAssets({ ...config, workspace }) };
 }
 
-export function createProtectedServer(config, { client = config.mode === 'ordinary-federation' ? createLocalEnrollmentClient(config.installation, config.daemonUrl) : createProtectedClient(config.installation) } = {}) {
+export function createProtectedServer(config, { client = config.mode === 'ordinary-federation' ? createLocalEnrollmentClient(config.installation, config.daemonUrl, daemonFetcher(daemonKeySource({ home: config.home }))) : createProtectedClient(config.installation) } = {}) {
   const ordinary = config.mode === 'ordinary-federation';
   let clusterPin;
   const clusterInfo = async () => {
@@ -149,7 +161,7 @@ export function createProtectedServer(config, { client = config.mode === 'ordina
     const sso = config.sso && !ordinary && config.access?.mode !== 'open-lab' ? config.sso : null;
     const canonical = sso && ssoCanonicalRoute(sso,req.method,req.path) && req.headers.host === new URL(sso.loginOrigin).host;
     const returnNavigation = sso && req.method === 'GET' && req.headers.host === config.authority &&
-      ['/auth/sso/finish','/auth/sso/launch','/auth/sso/verify'].includes(req.path);
+      ['/auth/sso/finish','/auth/sso/launch','/auth/sso/verify','/auth/sso/approve'].includes(req.path);
     if (!LOOPBACK.has(req.socket.remoteAddress) || !once(req, 'host') || req.headers.host !== config.authority && !canonical ||
         req.headers.origin !== undefined && (!once(req, 'origin') || req.headers.origin !== config.origin) ||
         req.headers['sec-fetch-site'] === 'cross-site' && !canonical && !returnNavigation) return res.status(403).json({ code: 'ingress_refused' });
@@ -171,21 +183,22 @@ export function createProtectedServer(config, { client = config.mode === 'ordina
     }
     next();
   });
+  let protectedOps = null;
   app.get('/api/runtime', async (req, res) => {
     if (req.url !== '/api/runtime') return res.status(400).json({ code: 'invalid_argument' });
     if (remote) { try { await remote.verify(); } catch { return res.status(503).json({ code: 'workspace_unavailable' }); } }
     let cluster; try { cluster = await clusterInfo(); } catch { return res.status(503).json({ code: 'cluster_unavailable' }); }
-    const identity = !ordinary && config.access?.mode !== 'open-lab' ? await identityCapabilities(client) : {};
+    const identity = !ordinary && config.access?.mode !== 'open-lab' ? await identityCapabilities(client, protectedOps?.ownerCookie(req)) : {};
     let privateCapability = {};
     if (config.privateWorkspace && identity.identityAdministration) {
       try { await config.privateWorkspace.ready(); privateCapability = { privateWorkspace: { schema: 1 } }; }
       catch { /* Identity administration remains reachable during a storage outage. */ }
     }
-    res.json({ ...(cluster ? { cluster } : {}), ...(config.access ? { access: config.access } : {}), installationId: config.installation.installationId, kind: 'openclaw', role: 'border', label: remote ? 'NetClaw Border' : 'Control-only Border', readiness: { ready: true, executionVerified: false }, capabilities: { ...identity, ...(config.sso && identity.identityAdministration ? {sso:{schema:1}} : {}), ...privateCapability, mobileEnrollment: { schema: 1 }, ...(ordinary ? { externalFederation: ordinaryFederationCapability } : { protectedProfile: true, protectedOperations: config.access?.mode !== 'named-local', protectedProduction: true }), ...(remote ? { remoteHud: { schema: 1, features: config.workspace.features } } : {}), convergence: false, attachments: Boolean(remote), modelSelection: Boolean(remote), effort: Boolean(remote), federation: true, hostedAvatar: false, writes: false } });
+    res.json({ ...(cluster ? { cluster } : {}), ...(config.access ? { access: config.access } : {}), installationId: config.installation.installationId, kind: 'openclaw', role: 'border', label: remote ? 'NetClaw Border' : 'Control-only Border', readiness: { ready: true, executionVerified: false }, capabilities: { ...(!ordinary && config.access?.mode === 'open-lab' ? { unauthenticatedDeployment: true } : {}), ...identity, ...(config.sso && identity.identityAdministration ? {sso:{schema:1}} : {}), ...privateCapability, mobileEnrollment: { schema: 1 }, ...(ordinary ? { externalFederation: ordinaryFederationCapability } : { protectedProfile: true, protectedOperations: config.access?.mode !== 'named-local', protectedProduction: true }), ...(remote ? { remoteHud: { schema: 1, features: config.workspace.features } } : {}), convergence: false, attachments: Boolean(remote), modelSelection: Boolean(remote), effort: Boolean(remote), federation: true, hostedAvatar: false, writes: false } });
   });
-  if (!ordinary) mountProtectedOperations(app, { installation: config.installation, config: { enabled: true, secure: true, exactRoutes: true, sso: config.sso, privateWorkspace: config.privateWorkspace, access: config.access, cluster: config.cluster, contentSecurityPolicy: csp, origins: [config.origin] }, client });
+  if (!ordinary) protectedOps = mountProtectedOperations(app, { installation: config.installation, config: { enabled: true, secure: true, exactRoutes: true, sso: config.sso, privateWorkspace: config.privateWorkspace, access: config.access, cluster: config.cluster, contentSecurityPolicy: csp, origins: [config.origin], trustedClientAddressHeader: config.trustedClientAddressHeader === true }, client });
   mountMobileEnrollment(app, { installation: config.installation, client,
-    config: { enabled: config.access?.mode === 'open-lab', origins: [config.origin], ...(config.cluster ? { cluster: config.cluster } : {}),
+    config: { enabled: config.access?.mode === 'open-lab' && config.labReadOnlyExecution === true, origins: [config.origin], ...(config.cluster ? { cluster: config.cluster } : {}),
               access: ordinary ? undefined : config.access, reason: 'owner_issuance_unqualified' } });
   if (remote) app.use(async (req, res, next) => { if (!await remote.handle(req, res)) next(); });
   app.use((req, res) => {
@@ -197,16 +210,21 @@ export function createProtectedServer(config, { client = config.mode === 'ordina
   app.use((_error, _req, res, _next) => { if (!res.headersSent) res.status(503).json({ code: 'protected_service_unavailable' }); else res.destroy(); });
   const server = http.createServer({ maxHeaderSize: 16 * 1024, headersTimeout: 10000, requestTimeout: 30000, keepAliveTimeout: 5000, connectionsCheckingInterval: 1000 }, app);
   if (config.privateWorkspace?.purgeMemories) {
-    let timer, active = false;
-    async function purge() {
-      if (active) return;
-      active = true;
-      try { await config.privateWorkspace.purgeMemories(); }
-      catch { /* Access also checks the expiry deadline on every read. */ }
-      finally { active = false; }
-    }
-    server.on('listening', () => { void purge(); timer = setInterval(purge, 60_000); timer.unref(); });
-    server.on('close', () => clearInterval(timer));
+    // Spec 209 T026: the single HUD purge timer. An invalid retention file purges nothing
+    // (readers still check each row's expiry deadline).
+    // Spec 209 T041: memories, then conversation trees and workspace audit, on the same timer.
+    const run = async () => {
+      await config.privateWorkspace.purgeMemories();
+      const policy = config.retention?.policy;
+      if (policy && config.privateWorkspace.purgeRetention) {
+        const cutoffs = retentionCutoffs(policy);
+        await config.privateWorkspace.purgeRetention({ conversationCutoff: cutoffs.conversations, auditCutoff: cutoffs.audit,
+          watermarkMs: readExportWatermark(config.home), destination: config.installation.installationId });
+      }
+    };
+    const purge = purgeRetention(run, { enabled: config.retention?.purge !== false });
+    server.on('listening', () => purge.start());
+    server.on('close', () => purge.stop());
   }
   if (config.privateWorkspace?.flushAudit) {
     const project = workspaceAuditProjector(config.installation);

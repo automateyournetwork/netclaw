@@ -1,11 +1,13 @@
 import express from 'express';
 import crypto from 'node:crypto';
 import { mountSso } from './sso-routes.js';
-import { createProtectedClient, ProtectedError, strictJson } from './protected-client.js';
+import { confirmationMethod, createProtectedClient, ProtectedError, strictJson } from './protected-client.js';
+import { clientAddress, createRateLimiter, retryAfterHeader } from './rate-limit.js';
 
 const SESSION = '/api/hud/owner/session', OPERATIONS = '/api/hud/operations';
 const ACCOUNTS = '/api/hud/owner/accounts';
 export const RESOURCE_ACCESS = '/api/hud/operator/access';
+const DEVICE_ACTIONS = new Set(['device_bind_ticket', 'device_list', 'device_revoke']);
 export const PRIVATE_WORKSPACE = '/api/hud/workspace';
 const token = value => typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value);
 const identifier = value => typeof value === 'string' && /^[A-Za-z0-9_.:-]{1,200}$/.test(value);
@@ -51,9 +53,12 @@ export function selectedEnvironmentFiles(installation, rootEnvironment, protecte
   return installation.kind === 'hermes' || protectedProfile ? [installation.envPath] : [installation.envPath, rootEnvironment];
 }
 
-export async function identityCapabilities(client) {
+// Spec 209 BDR-29: without a session the Border reveals only whether named
+// accounts are on (to choose the sign-in form); resource authorization and
+// anything else needs the caller's own owner session cookie.
+export async function identityCapabilities(client, cookie) {
   try {
-    const features = await client.call('owner.features', {});
+    const features = await client.call('owner.features', token(cookie) ? { cookie } : {});
     return features?.named === true ? { identityAdministration: { schema: 1 },
       ...(features.resourceAuthorization === true ? {resourceAuthorization:{schema:1}} : {}) } : {};
   } catch { return {}; }
@@ -110,7 +115,9 @@ export function mountProtectedOperations(app, { installation, config = protected
     return value;
   };
   let ssoRoutes;
-  const publicSession = value => ({ authenticated: true, ...(ssoRoutes?.sessionProvider(value) ? {sso_provider:ssoRoutes.sessionProvider(value).id} : {}), ...(value.reference_subject ? {reference_subject:value.reference_subject} : {}), principal: value.principal, csrf_token: value.csrf_token, expires_ms: value.expires_ms, installation_id: value.installation_id });
+  // Spec 209 BDR-29: the resource capability is session-scoped, so the authenticated
+  // session response carries it; the public runtime probe never needs a cookie.
+  const publicSession = async (value, raw) => ({ ...((await identityCapabilities(client, raw)).resourceAuthorization?.schema === 1 ? {resource_authorization:true} : {}), authenticated: true, ...(ssoRoutes?.sessionProvider(value) ? {sso_provider:ssoRoutes.sessionProvider(value).id} : {}), ...(value.reference_subject ? {reference_subject:value.reference_subject} : {}), principal: value.principal, csrf_token: value.csrf_token, expires_ms: value.expires_ms, installation_id: value.installation_id });
   const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res)).catch(next);
   const authenticate = async req => {
     const raw = cookie(req), state = await session(raw);
@@ -119,21 +126,23 @@ export function mountProtectedOperations(app, { installation, config = protected
   };
   const noQuery = req => { if (Object.keys(req.query).length) throw new ProtectedError('invalid_argument', 400); };
   const setCookie = (res, value, expires) => res.set('Set-Cookie', `${cookieName}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${Math.max(0, Math.floor((expires - now()) / 1000))}${config.secure ? '; Secure' : ''}`);
-  // This small process-local limiter complements the durable, one-use backend ticket.
-  let loginWindow = 0, loginAttempts = 0;
+  // Spec 209 FR-027: per username+address, per address and global buckets, with a break-glass
+  // allowance for a direct request on the Border host. The Border keeps per-account lockout.
+  const trustedHeader = config.trustedClientAddressHeader === true;
+  const loginLimiter = config.loginLimiter || createRateLimiter({ code: 'bootstrap_rate_limited', now });
   router.post(SESSION, wrap(async (req, res) => {
     noQuery(req);
     cookiePairs(req);
     const named = exact(req.body, ['username','password']) && typeof req.body.username === 'string' && /^[a-z][a-z0-9._-]{0,63}$/.test(req.body.username) && typeof req.body.password === 'string' && req.body.password.length > 0 && req.body.password.length <= 256;
     const ticket = exact(req.body, ['ticket']) && token(req.body.ticket);
     if (!headerOnce(req, 'X-NetClaw-Owner-Bootstrap') || req.headers['x-netclaw-owner-bootstrap'] !== '1' || !(named || ticket && config.access?.mode !== 'named-local')) throw new ProtectedError('invalid_bootstrap', 400);
-    if (now() - loginWindow >= 60000) { loginWindow = now(); loginAttempts = 0; }
-    if (++loginAttempts > 10) throw new ProtectedError('bootstrap_rate_limited', 429);
+    const caller = clientAddress(req, { trustedHeader });
+    loginLimiter.take({ ...caller, identity: named ? 'user:' + req.body.username : 'ticket' });
     const login = await client.call('owner.login', req.body);
     if (!token(login?.cookie)) throw new ProtectedError('invalid_session', 401);
-    const state = await session(login.cookie); setCookie(res, login.cookie, state.expires_ms); res.json(publicSession(state));
+    const state = await session(login.cookie); setCookie(res, login.cookie, state.expires_ms); res.json(await publicSession(state, login.cookie));
   }));
-  router.get(SESSION, wrap(async (req, res) => { noQuery(req); const auth = await authenticate(req); res.json(publicSession(auth.state)); }));
+  router.get(SESSION, wrap(async (req, res) => { noQuery(req); const auth = await authenticate(req); res.json(await publicSession(auth.state, auth.raw)); }));
   router.get(ACCOUNTS, wrap(async (req, res) => {
     noQuery(req);
     const auth = await authenticate(req);
@@ -150,10 +159,12 @@ export function mountProtectedOperations(app, { installation, config = protected
   }));
   router.post(RESOURCE_ACCESS, wrap(async (req, res) => {
     noQuery(req);
-    if (req.url !== RESOURCE_ACCESS || openLab || !(await identityCapabilities(client)).resourceAuthorization)
-      throw new ProtectedError('protected_route_unavailable', 404);
+    if (req.url !== RESOURCE_ACCESS || openLab) throw new ProtectedError('protected_route_unavailable', 404);
     const auth = await authenticate(req);
-    if (!object(req.body) || typeof req.body.action !== 'string') throw new ProtectedError('invalid_access_request', 400);
+    if (!object(req.body) || typeof req.body.action !== 'string' || !confirmationMethod(req.body)) throw new ProtectedError('invalid_access_request', 400);
+    // Spec 209 FR-003: phone binding needs named accounts only, not an R17 resource policy.
+    const capabilities = await identityCapabilities(client, auth.raw);
+    if (!(DEVICE_ACTIONS.has(req.body.action) ? capabilities.identityAdministration : capabilities.resourceAuthorization)) throw new ProtectedError('protected_route_unavailable', 404);
     const result = await client.call('owner.access', {cookie:auth.raw, csrf_token:auth.state.csrf_token, request:req.body});
     res.json(result);
   }));
@@ -235,7 +246,8 @@ export function mountProtectedOperations(app, { installation, config = protected
   router.get(`${OPERATIONS}/:id`, operation('status', operationId));
   router.post(`${OPERATIONS}/:id/decision`, operation('decision', req => {
     const id = operationId(req), body = req.body;
-    if (!exact(body, ['revision', 'review_digest', 'decision']) || !Number.isSafeInteger(body.revision) || body.revision < 0 || !/^[a-f0-9]{64}$/.test(body.review_digest) || !['approve', 'deny'].includes(body.decision)) throw new ProtectedError('invalid_argument', 400);
+    // Spec 209 FR-034: optional client-asserted confirmation method, audited by the Border, never authorization.
+    if (!exact(body, ['revision', 'review_digest', 'decision', ...(object(body) && Object.hasOwn(body, 'confirmation_method') ? ['confirmation_method'] : [])]) || !confirmationMethod(body) || !Number.isSafeInteger(body.revision) || body.revision < 0 || !/^[a-f0-9]{64}$/.test(body.review_digest) || !['approve', 'deny'].includes(body.decision)) throw new ProtectedError('invalid_argument', 400);
     return { ...id, ...body };
   }));
   for (const method of ['reconcile', 'revoke']) router.post(`${OPERATIONS}/:id/${method}`, operation(method, req => {
@@ -245,6 +257,7 @@ export function mountProtectedOperations(app, { installation, config = protected
   router.use((error, req, res, _next) => {
     const status = error?.type === 'entity.too.large' ? 413 : error instanceof ProtectedError ? error.status : 503;
     const code = error?.type === 'entity.too.large' ? 'payload_too_large' : error instanceof ProtectedError ? error.code : 'protected_operations_unavailable';
+    retryAfterHeader(res, error);
     const notSubmitted = req.method === 'POST' && [OPERATIONS, `${OPERATIONS}/combined`].includes(req.path) && !req[prepareForwarded];
     res.status(status).json({ code, ...(notSubmitted || req.path === PRIVATE_WORKSPACE && error instanceof ProtectedError && error.admission === 'not_submitted' ? { admission: 'not_submitted' } : {}), error: status === 401 ? 'Owner session expired or is unavailable. Sign in again.' : status === 503 ? 'Status is unavailable. The operation may have been accepted; check the same operation before continuing.' : 'The protected request was refused.' });
   });
@@ -253,7 +266,8 @@ export function mountProtectedOperations(app, { installation, config = protected
   if (config.enabled && config.secure && config.sso && !openLab) {
     ssoRoutes = mountSso(app,{sso:config.sso,origin:config.origins[0],installation,cluster:config.cluster,
       client,namedAvailable:async()=>Boolean((await identityCapabilities(client)).identityAdministration),
-      session,authenticate,setCookie,publicSession,headerOnce});
+      session,authenticate,setCookie,publicSession,headerOnce,trustedHeader,limiter:config.ssoLimiter});
   }
-  return { enabled: config.enabled, cookieName, identityCapabilities: () => identityCapabilities(client) };
+  const ownerCookie = req => { try { const value = cookiePairs(req); return token(value) ? value : undefined; } catch { return undefined; } };
+  return { enabled: config.enabled, cookieName, ownerCookie, identityCapabilities: req => identityCapabilities(client, req ? ownerCookie(req) : undefined) };
 }

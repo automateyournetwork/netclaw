@@ -499,7 +499,7 @@ class Exercise:
         self.event("independent_peer_records", {"unaffected_other_owners": 3})
         # Remove the last active rows through retention. Observe the idle group directly before using its memory routes.
         expiry = memories[2]["expires"]
-        assert expiry == self.start + 30 * 86400000
+        assert expiry == self.start + 90 * 86400000  # spec 209: 90-day default
         self.clock(expiry - 1)
         assert self.mem(6, "search", query="Pulsar")["memories"][0]["expires"] == expiry
         self.clock(expiry)
@@ -540,7 +540,7 @@ class Exercise:
         self.event(
             "expiry",
             {
-                "retention_days": 30,
+                "retention_days": 90,
                 "visible_one_ms_before_expiry": True,
                 "rejected_at_exact_deadline": True,
                 "idle_purge_three_direct_voters": True,

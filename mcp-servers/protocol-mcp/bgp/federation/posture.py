@@ -80,7 +80,7 @@ def _protected_controls(service) -> list:
         boundary = bool(op.role == 'border' and op.executor is None and current == op.config
                         and service.execution_broker is None and service.hermes_runtime is None
                         and not any(m.get('launch_cmd') for m in service.risk.list_members()))
-        lab = current.get('access') == {'mode': 'open-lab'}
+        lab = (current.get('access') or {}).get('mode') == 'open-lab'
         if lab:
             owner_ok = (isinstance(op.owner, OpenLabAccess)
                         and op.owner.principal == lab_principal(op.identity['installation_id']))
@@ -112,9 +112,12 @@ def _protected_controls(service) -> list:
         ('strict-transport', 'containment', transport_ok, 'strict iN2N and dormant external listener', 'required'),
         ('audit', 'audit', audit_ok, 'selected installation GAIT', 'required'),
     ]
+    if lab:
+        # Spec 209 FR-005: an open-lab Border is a persistent, visible degradation.
+        rows.append(('authenticated-access', 'identity', False, 'unauthenticated open-lab deployment', 'required'))
     return [{'name': name, 'kind': kind, 'available': bool(ok),
              'applicability': applicability if ok else 'required',
-             'detail': detail if ok else 'protected control unavailable', 'probed_at': now}
+             'detail': detail if ok or kind == 'identity' else 'protected control unavailable', 'probed_at': now}
             for name, kind, ok, detail, applicability in rows]
 
 
@@ -272,6 +275,7 @@ def posture_ok_for_delegation(posture: dict, *, strict_all: Optional[bool] = Non
     kinds = {c["name"]: c["kind"] for c in posture.get("controls", [])}
     containment_gaps = [m for m in missing if kinds.get(m, "containment") == "containment"]
     audit_gaps = [m for m in missing if kinds.get(m) == "audit"]
+    identity_gaps = [m for m in missing if kinds.get(m) == "identity"]
 
     if containment_gaps:
         ctrl = containment_gaps[0]
@@ -279,12 +283,16 @@ def posture_ok_for_delegation(posture: dict, *, strict_all: Optional[bool] = Non
                 "reason": f"production containment control unavailable: {ctrl} — "
                           f"delegation refused (fail-closed)"}
 
-    # Only audit gaps remain.
+    # Only audit and identity gaps remain (identity: an explicit open-lab
+    # deployment, spec 209 FR-005 -- visible, not fail-closed, unless strict-all).
     if strict_all:
-        ctrl = audit_gaps[0]
+        ctrl = (audit_gaps + identity_gaps)[0]
         return {"allow": False, "enforcement": f"refused:{ctrl}", "refused_control": ctrl,
                 "reason": f"strict-all: audit control unavailable ({ctrl}) — refused"}
 
+    if not audit_gaps:
+        return {"allow": True, "enforcement": "unauthenticated-lab", "refused_control": None,
+                "reason": "unauthenticated open-lab deployment — running but flagged degraded"}
     return {"allow": True, "enforcement": "audit-degraded", "refused_control": None,
             "reason": f"audit control unavailable ({', '.join(audit_gaps)}) — "
                       f"running but flagged audit-degraded"}

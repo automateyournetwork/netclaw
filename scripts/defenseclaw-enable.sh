@@ -530,7 +530,7 @@ echo "         --scanner-mode local --detection-strategy regex_only --non-intera
 echo "       openclaw gateway restart"
 echo ""
 echo "  5. On a Risk in production mode, check posture (n2n_posture, or"
-echo "       curl -s http://127.0.0.1:8179/n2n/posture )"
+echo "       netclaw daemon-api GET /n2n/posture )"
 echo ""
 echo "  Documentation: docs/DEFENSECLAW.md, docs/N2N-RISK.md"
 echo "  To disable:    ./scripts/defenseclaw-disable.sh"

@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { realHud } from "./real-hud-fixture.mjs";
 import { load } from "./load.mjs";
-const { HudClient } = await load("src/client/hud.ts");
+const { HudClient, readLocalHudKey } = await load("src/client/hud.ts");
 test("actual HUD strict document/config routes bind installation, preserve secrets and round-trip review/restore", async (t) => {
   const fixture = await realHud();
   t.after(() => fixture.close());
@@ -19,7 +19,9 @@ test("actual HUD strict document/config routes bind installation, preserve secre
   const s = await client.request("GET", "/api/testbed/document");
   assert.equal(s.devices[0].id, "fixture-router");
   assert.ok(!JSON.stringify(s).includes("hidden-151"));
-  const unbound = await fetch(fixture.url + "/api/testbed/document");
+  // Spec 209 FR-004: unauthenticated is refused first; authenticated but unbound is 409.
+  assert.equal((await fetch(fixture.url + "/api/testbed/document")).status, 401);
+  const unbound = await fetch(fixture.url + "/api/testbed/document", { headers: { "X-NetClaw-Local-Key": readLocalHudKey(fixture.installationId) } });
   assert.equal(unbound.status, 409);
   const request = {
     targetId: s.targetId,

@@ -244,7 +244,8 @@ async function mockProduct() {
   const seen=[];
   const server=http.createServer((req,res)=>{
     const loop=['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
-    const row={method:req.method,url:req.url,host:req.headers.host,origin:req.headers.origin,loop,bytes:0,connection:req.headers.connection};
+    const row={method:req.method,url:req.url,host:req.headers.host,origin:req.headers.origin,loop,bytes:0,connection:req.headers.connection,
+      clientAddress:req.rawHeaders.filter((_,i)=>i%2===0&&req.rawHeaders[i].toLowerCase()==='x-netclaw-client-address').length===1?req.headers['x-netclaw-client-address']:'duplicate'};
     seen.push(row);
     req.on('data',c=>{row.bytes+=c.length;});
     req.on('end',()=>{
@@ -298,6 +299,12 @@ test('a request through the public listener reaches the product handler as a loo
   assert.equal(seen.url,'/api/hud/operations?x=1');
   assert.equal(seen.method,'POST');
   assert.equal(seen.bytes,7);
+}));
+
+test('spec 209 FR-027: the front sets X-NetClaw-Client-Address from the socket and drops a client-supplied one',()=>withFront(async({product,port})=>{
+  assert.equal((await call(port,{url:'/api/runtime',headers:{'x-netclaw-client-address':'198.51.100.250'}})).status,201);
+  assert.equal((await call(port,{url:'/api/runtime'})).status,201);
+  assert.deepEqual(product.seen.map(s=>s.clientAddress),['127.0.0.1','127.0.0.1']);
 }));
 
 test('Origin is preserved only when present; a request without Origin stays without one',()=>withFront(async({product,port})=>{

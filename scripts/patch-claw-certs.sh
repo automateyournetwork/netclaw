@@ -126,7 +126,15 @@ if [ "$BEFORE" != "$AFTER" ]; then
 fi
 say "state preserved (peers/consent/grants/members/tasks/audit unchanged)"
 sleep 2
-if curl -s --max-time 3 http://127.0.0.1:8179/n2n/certs >/dev/null 2>&1; then
-  curl -s http://127.0.0.1:8179/n2n/certs | python3 -c "import json,sys; d=json.load(sys.stdin); print('  cert_mode:', d.get('cert_mode')); [print('  peer', p['identity'], p.get('trust_model'), p.get('verify_state')) for p in d.get('peers',[])]" 2>/dev/null || true
+# Spec 209 FR-001: the daemon API requires its key; it is passed to curl via a
+# process-substitution header file so it never appears in argv.
+KEY_FILE="${NETCLAW_DAEMON_API_KEY_FILE:-${OPENCLAW_STATE_DIR:-$HOME/.openclaw}/netclaw-federation/daemon-api.env}"
+daemon_key=""
+if [ -f "$KEY_FILE" ] && [ ! -L "$KEY_FILE" ] && [ -O "$KEY_FILE" ]; then
+  IFS= read -r daemon_key_line < "$KEY_FILE" || true
+  daemon_key="${daemon_key_line#NETCLAW_DAEMON_API_KEY=}"
+fi
+if [ -n "$daemon_key" ] && curl -s --noproxy '*' --max-time 3 -H @<(printf 'X-NetClaw-Daemon-Key: %s\n' "$daemon_key") http://127.0.0.1:${BGP_API_PORT:-8179}/n2n/certs >/dev/null 2>&1; then
+  curl -s --noproxy '*' -H @<(printf 'X-NetClaw-Daemon-Key: %s\n' "$daemon_key") http://127.0.0.1:${BGP_API_PORT:-8179}/n2n/certs | python3 -c "import json,sys; d=json.load(sys.stdin); print('  cert_mode:', d.get('cert_mode')); [print('  peer', p['identity'], p.get('trust_model'), p.get('verify_state')) for p in d.get('peers',[])]" 2>/dev/null || true
 fi
 say "done. Unpatched peers will be refused until they run this too."

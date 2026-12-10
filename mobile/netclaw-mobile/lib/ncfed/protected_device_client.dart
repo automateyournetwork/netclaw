@@ -215,3 +215,14 @@ CloudOwnerClient protectedDeviceClient(
     transport: ProtectedDeviceTransport(edge, descriptor),
   );
 }
+
+/// Spec 209 FR-003: bind this proven phone to the account that issued [ticket].
+/// Refusals surface as [CloudOwnerError] with the Border's code.
+Future<void> bindThisPhone(EdgeRpcSource edge, String installationId, String ticket) async {
+  try {
+    await edge.call('n2n/edge/operations/bind', {'installation_id': installationId, 'ticket': ticket});
+  } on EdgeClientException catch (error) {
+    final code = error.data?['code'];
+    throw CloudOwnerError(code is String ? code : 'request_refused');
+  }
+}

@@ -1,7 +1,20 @@
 <!--
   Sync Impact Report
   ==================
-  Version change: 1.2.0 → 1.2.1 (PATCH — canonical spec path correction)
+  Version change: 1.2.1 → 1.3.0 (MINOR — Principle IV retention clause)
+
+  2026-12-09 spec 209 amendment (owner decision at T077, option 2):
+  Principle IV gains a retention clause. Rationale: the 2.0 decision is
+  90-day local retention, and audit finding A-11 showed unbounded local
+  GAIT history eventually fails audit writes, which block named effects.
+  Impact: no record is ever edited; a sealed segment leaves the local
+  store only below a verified export watermark; exported archives are
+  never deleted by NetClaw. This matches the shipped behaviour (spec 209
+  research-retention.md, docs/RETENTION.md). No other principle changes.
+  Templates: plan, spec and tasks templates are compatible (no change).
+  Follow-up TODOs: None
+
+  Previous 1.2.1 change: PATCH — canonical spec path correction.
 
   2026-09-26 spec 124 amendment: Principle XVI now names specs/, matching
   the existing repository and SpecKit scripts. No safety principle changes.
@@ -77,6 +90,13 @@
   audit record.
 - GAIT logs MUST NOT be modified after creation. Corrections are
   recorded as new entries referencing the original.
+- Retention: a sealed GAIT segment MAY be removed from the local
+  working store only after a verified export of that segment exists
+  (the export watermark) and its retention period has passed. Records
+  MUST NOT be edited by sealing, export or removal, and NetClaw MUST
+  NOT delete an exported archive; how long the archive is kept is the
+  operator's compliance decision. With export disabled, nothing is
+  removed.
 - Every session MUST end with a GAIT summary commit.
 
 ### V. MCP-Native Integration
@@ -358,4 +378,4 @@ MUST verify:
 - Use `.specify/` templates and workflows for all runtime
   development guidance.
 
-**Version**: 1.2.1 | **Ratified**: 2026-03-26 | **Last Amended**: 2026-09-26
+**Version**: 1.3.0 | **Ratified**: 2026-03-26 | **Last Amended**: 2026-12-09

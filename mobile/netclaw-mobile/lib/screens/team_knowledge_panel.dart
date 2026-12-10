@@ -301,10 +301,16 @@ class _TeamKnowledgeState extends State<TeamKnowledgePanel> {
       setState(() => _clear('This assigned review changed. Reopen the inbox.'));
       return;
     }
+    // Spec 209 FR-034: every protected approval confirms the person first.
+    final method = await widget.client.confirmPerson(
+      '${decision == 'approve' ? 'Approve' : 'Reject'} this team knowledge entry',
+    );
+    if (method == null) return;
     final result = await _call('knowledge_decide', {
       'id': entry['id'],
       'digest': entry['digest'],
       'decision': decision,
+      'confirmation_method': method,
     });
     if (result['id'] != entry['id'] || result['state'] is! String) {
       throw const CloudOwnerError('invalid_response');

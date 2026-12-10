@@ -72,21 +72,29 @@ export function createWorkspaceCohort(config, installation, cluster = null) {
   const authorization = 'Basic ' + Buffer.from(config.username + ':' + password).toString('base64');
   const { namespace, cohortId } = config;
   let preferred = 0;
+  // Spec 209 T039 (A-14): one keep-alive agent per voter. The SPKI pin is checked by the
+  // agent on every new TLS socket; a reused socket was pinned when it was created.
+  const agents = new Map(nodes.map(node => [node.id, new https.Agent({
+    keepAlive: true, keepAliveMsecs: 1000, maxSockets: 8, maxFreeSockets: 2, timeout: 30000,
+    ca, cert, key, minVersion: 'TLSv1.3',
+    checkServerIdentity(hostname, peer) {
+      const hostnameError = tls.checkServerIdentity(hostname, peer);
+      if (hostnameError) return hostnameError;
+      const publicKey = new X509Certificate(peer.raw).publicKey.export({ type: 'spki', format: 'der' });
+      if (createHash('sha256').update(publicKey).digest('hex') !== node.spkiSha256) return denied();
+    },
+  })]));
+  const LEADER_TTL_MS = 1000;
+  let leaderCache = null;
 
   function request(node, route, payload) {
     const body = payload === undefined ? null : Buffer.from(JSON.stringify(payload));
     if (body && body.length > MAX_WIRE) throw denied('workspace_store_capacity');
     return new Promise((resolve, reject) => {
       const req = https.request(new URL(route, node.origin), {
-        method: body ? 'POST' : 'GET', agent: false, ca, cert, key, minVersion: 'TLSv1.3',
+        method: body ? 'POST' : 'GET', agent: agents.get(node.id),
         headers: { Authorization: authorization, Accept: 'application/json', ...(body ? {
           'Content-Type': 'application/json', 'Content-Length': body.length } : {}) },
-        checkServerIdentity(hostname, peer) {
-          const hostnameError = tls.checkServerIdentity(hostname, peer);
-          if (hostnameError) return hostnameError;
-          const publicKey = new X509Certificate(peer.raw).publicKey.export({ type: 'spki', format: 'der' });
-          if (createHash('sha256').update(publicKey).digest('hex') !== node.spkiSha256) return denied();
-        }
       }, res => {
         if (res.statusCode !== 200) { res.destroy(); reject(denied()); return; }
         const chunks = [];
@@ -141,12 +149,16 @@ export function createWorkspaceCohort(config, installation, cluster = null) {
       throw denied('workspace_residency_refused');
     return active;
   }
-  async function select() {
+  async function select(fresh = false) {
+    // A leader confirmed within the last second is reused; any failure forgets it.
+    if (!fresh && leaderCache && Date.now() - leaderCache.at < LEADER_TTL_MS) return leaderCache.node;
+    leaderCache = null;
     for (let i = 0; i < nodes.length; i++) {
       const index = (preferred + i) % nodes.length;
       try {
         const leader = await inspect(nodes[index]);
         preferred = nodes.indexOf(leader);
+        leaderCache = { node: leader, at: Date.now() };
         return leader;
       } catch (error) {
         if (error.code === 'workspace_residency_refused') throw error;
@@ -159,17 +171,28 @@ export function createWorkspaceCohort(config, installation, cluster = null) {
     namespace, cohortId, placementDigest: createHash('sha256').update(JSON.stringify([
       namespace,cohortId,[...locations].sort(),nodes.map(n=>[n.id,n.location,n.spkiSha256]).sort((a,b)=>a[0].localeCompare(b[0],'en'))
     ])).digest('hex'), approvedLocations: Object.freeze([...locations]), preferredLocation: nodes[0].location,
-    async verify() { await select(); return true; },
+    // verify() always checks the live cohort; it never answers from the leader cache.
+    async verify() { await select(true); return true; },
     async query(sql, params = []) {
+      const cached = Boolean(leaderCache);
       const node = await select();
-      return queryAt(node, sql, params);
+      try { return await queryAt(node, sql, params); }
+      catch (error) {
+        leaderCache = null;
+        // A read is safe to repeat: a stale cached leader gets one fresh selection.
+        if (!cached || error.code === 'workspace_residency_refused') throw error;
+        return queryAt(await select(true), sql, params);
+      }
     },
+    close() { for (const agent of agents.values()) agent.destroy(); },
     async execute(statements) {
       if (!Array.isArray(statements) || !statements.length || statements.length > 128 ||
           !statements.every(stmt => Array.isArray(stmt) && typeof stmt[0] === 'string')) throw denied();
       const node = await select();
       // Send once. A dropped reply may represent a committed transaction.
-      const reply = await request(node, '/db/execute?transaction', statements);
+      let reply;
+      try { reply = await request(node, '/db/execute?transaction', statements); }
+      catch (error) { leaderCache = null; throw error; }
       if (!Array.isArray(reply?.results) || reply.results.length !== statements.length ||
           reply.results.some(result => !result || typeof result !== 'object' || Object.hasOwn(result, 'error')))
         throw denied('workspace_store_statement_refused');

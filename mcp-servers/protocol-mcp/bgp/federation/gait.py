@@ -117,23 +117,38 @@ def _emit_unlocked(event: str, *, actor: str, subject: str, target: Optional[str
     }
     if structured is not None:
         record["protected"] = structured
+    from . import gait_segments as segments
     try:
-        trail = gait_dir / TRAIL_FILE
+        # Spec 209 T034: append to the active segment; rotate at 1 day, 8 MiB or 50,000 events.
+        n, directory = segments.open_segment(gait_dir, ensure_repo)
+        segments.reconcile(gait_dir, n)
+        at = segments.now_ms()
+        if segments.rotation_due(gait_dir, n, at):
+            segments.seal(gait_dir, n, ensure_repo, at)
+            n, directory = segments.open_segment(gait_dir, ensure_repo)
+        trail = directory / TRAIL_FILE
         with trail.open("a") as fh:
             fh.write(json.dumps(record) + "\n")
             fh.flush()
             os.fsync(fh.fileno())
-        rc, out = _git(gait_dir, "add", TRAIL_FILE)
+        rc, out = _git(directory, "add", TRAIL_FILE)
         if rc != 0:
             logger.warning("gait.emit git add failed: %s", out.strip()[:120])
             return None
         msg = f"gait: {event} {subject} by {actor} @ {record['ts']}"
-        rc, out = _git(gait_dir, "commit", "-m", msg)
+        rc, out = _git(directory, "commit", "-m", msg)
         if rc != 0:
             logger.warning("gait.emit git commit failed: %s", out.strip()[:120])
             return None
-        rc, sha = _git(gait_dir, "rev-parse", "HEAD")
-        return sha.strip() if rc == 0 else None
+        rc, sha = _git(directory, "rev-parse", "HEAD")
+        if rc != 0:
+            return None
+        sha = sha.strip()
+        try:
+            segments.record_append(gait_dir, n, subject, sha, at, trail.stat().st_size)
+        except Exception as e:  # noqa: BLE001 - the index is rebuilt from git by reconcile()
+            logger.warning("gait index lagging: %s", type(e).__name__)
+        return sha
     except Exception as e:  # pragma: no cover
         logger.warning("gait.emit error: %s", e)
         return None
@@ -186,7 +201,10 @@ def emit_protected(event, *, record, gait_dir=None):
         row = record['identity_event']
         require(principal['subject'] == row['actor'] and type(row['seq']) is int and row['seq'] > 0)
         uuid_field(record['operation_id'].rsplit('.',1)[0])
-        require(record['operation_id'].endswith('.' + str(row['seq'])) and 'named_audit' in record)
+        # Spec 209 OPT-13: every standalone identity event is delivered; only named
+        # decision events carry (and must carry) their named-audit chain entry.
+        named = row['event'].startswith('named_') and row['event'] != 'named_person_attested'
+        require(record['operation_id'].endswith('.' + str(row['seq'])) and ('named_audit' in record) == named)
     elif event == 'protected_identity' and principal.get('issuer') == 'identity-audit':
         # A refused login or a named custodian can be recorded without creating
         # an executable human principal. Bind the projection to its quorum row.
@@ -216,43 +234,61 @@ def emit_protected(event, *, record, gait_dir=None):
 
 
 def recent(limit: int = 50, gait_dir: Optional[Path] = None) -> list:
-    """Read-only: last N events from the trail (newest first) for review/HUD."""
+    """Read-only: last N events from the trail (newest first) for review/HUD. O(limit) across segments."""
+    from . import gait_segments as segments
     gait_dir = Path(gait_dir) if gait_dir else default_gait_dir()
     ready, _ = ensure_repo(gait_dir)
     if not ready:
         return []
-    trail = gait_dir / TRAIL_FILE
-    if not trail.exists():
-        return []
-    out = []
     try:
-        for line in trail.read_text().splitlines():
-            line = line.strip()
-            if line:
-                try:
-                    out.append(json.loads(line))
-                except ValueError:
-                    continue
+        return segments.recent(gait_dir, limit)
     except Exception:
         return []
-    return list(reversed(out))[:limit]
+
+
+def lookup(key, gait_dir: Optional[Path] = None) -> list:
+    """Indexed lookup of the records appended under `key` (spec 209 T034)."""
+    from . import gait_segments as segments
+    gait_dir = Path(gait_dir) if gait_dir else default_gait_dir()
+    for n in segments.retained(gait_dir):
+        segments.reconcile(gait_dir, n)
+    return segments.lookup(gait_dir, key)
+
+
+def iter_records(gait_dir: Optional[Path] = None, from_segment: int = 0):
+    from . import gait_segments as segments
+    return segments.iter_records(Path(gait_dir) if gait_dir else default_gait_dir(), from_segment)
 
 
 def named_head(directory, audience, *, anchor=None):
-    """Verify the committed stream and require any retained checkpoint to occur in its history."""
+    """Verify the committed named stream across retained segments and require any retained
+    checkpoint to occur in its history. Where sealed segments were pruned, the hash-chained
+    segment checkpoint carries the named head across the gap; an anchor that falls inside
+    a pruned range is reported as ``named_audit_checkpoint_pruned`` (spec 209 T034)."""
+    from . import gait_segments as segments
     from .named_reviews import ZERO, verify_event
     from .protected_contract import ProtectedError, require
-    seen = {}
-    previous = ZERO
+    seen, gaps = {}, []
+    previous, count = ZERO, 0
     directory = Path(directory)
     require((directory / '.git').is_dir(), 'named_audit_unavailable', 503)
+    audience_key = segments._audience_key(audience)
     with _audit_lock(directory):
-        # Reading committed bytes avoids blessing an uncommitted working-tree edit.
-        with subprocess.Popen(['git','-C',str(directory),'show','HEAD:'+TRAIL_FILE],
-                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
-            try:
-                for raw in proc.stdout:
-                    require(len(raw) <= 1024*1024, 'invalid_gait_event', 503)
+        try:
+            segments.verify_chain(directory)
+            chain = {record['segment']: record for record in segments.checkpoints(directory)}
+            expected = 0
+            for n in segments.retained(directory):
+                if n != expected:
+                    carried = chain[n - 1]['named_heads'].get(audience_key)
+                    if carried and carried['sequence'] > count:
+                        gaps.append((count, carried['sequence']))
+                        count, previous = carried['sequence'], carried['hash']
+                        seen[count] = previous
+                expected = n + 1
+                for raw in segments._committed_trail(segments.segment_dir(directory, n)).splitlines():
+                    if not raw.strip():
+                        continue
                     record = json.loads(raw).get('protected') or {}
                     event = record.get('named_audit')
                     if event is None or event.get('audience') != audience:
@@ -263,19 +299,20 @@ def named_head(directory, audience, *, anchor=None):
                             record.get('identity_event', {}).get('detail') == f'{seq}.{digest}' and
                             record['identity_event'].get('event') == 'named_' + event['event'],
                             'named_audit_corrupt',503)
-                    if seq in seen:
-                        require(seen[seq] == digest, 'named_audit_fork', 503)
+                    if seq in seen or seq <= count:
+                        require(seen.get(seq, digest) == digest, 'named_audit_fork', 503)
                         continue
-                    require(seq == len(seen)+1 and event['previous'] == previous, 'named_audit_corrupt',503)
+                    require(seq == count+1 and event['previous'] == previous, 'named_audit_corrupt',503)
                     seen[seq] = previous = digest
-            except (ValueError, AttributeError, KeyError, TypeError) as exc:
-                proc.kill()
-                if isinstance(exc, ProtectedError):
-                    raise
-                raise ProtectedError('named_audit_corrupt',503) from None
-            require(proc.wait() == 0, 'named_audit_unavailable',503)
+                    count = seq
+        except ProtectedError:
+            raise
+        except (ValueError, AttributeError, KeyError, TypeError):
+            raise ProtectedError('named_audit_corrupt',503) from None
     if anchor is not None:
-        require(anchor['audience'] == audience and seen.get(anchor['sequence']) == anchor['hash'],
-                'named_audit_checkpoint_missing',503)
-    require(seen, 'named_audit_empty',404)
-    return {'schema':1, 'audience':audience, 'sequence':len(seen), 'hash':previous}
+        require(anchor['audience'] == audience, 'named_audit_checkpoint_missing', 503)
+        if any(low < anchor['sequence'] < high for low, high in gaps):
+            raise ProtectedError('named_audit_checkpoint_pruned', 409)
+        require(seen.get(anchor['sequence']) == anchor['hash'], 'named_audit_checkpoint_missing',503)
+    require(count, 'named_audit_empty',404)
+    return {'schema':1, 'audience':audience, 'sequence':count, 'hash':previous}

@@ -100,6 +100,15 @@ test('public authority cannot be supplied by forwarded headers; duplicate raw Ho
     const result = await new Promise((resolve, reject) => { const socket = net.connect(f.server.address().port, '127.0.0.1', () => socket.end(`GET /api/runtime HTTP/1.1\r\n${pair}\r\nConnection: close\r\n\r\n`)); let response = ''; socket.on('data', chunk => { response += chunk; }); socket.on('end', () => resolve(response)); socket.on('error', reject); }); assert.match(result, /HTTP\/1\.1 (?:400|403)/);
   }
 });
+test('load-balancer health probe: a bare connect gets no bytes; an anonymous bare-address request is refused without identity data', async t => {
+  const f = await fixture(t);
+  const port = f.server.address().port;
+  const bare = await new Promise((resolve, reject) => { let n = 0; const socket = net.connect(port, '127.0.0.1', () => setTimeout(() => socket.end(), 50)); socket.on('data', b => { n += b.length; }); socket.on('error', reject); socket.on('close', () => resolve(n)); });
+  assert.equal(bare, 0);
+  const probe = await new Promise((resolve, reject) => { const socket = net.connect(port, '127.0.0.1', () => socket.end(`GET / HTTP/1.1\r\nHost: 203.0.113.7\r\nConnection: close\r\n\r\n`)); let text = ''; socket.on('data', b => { text += b; }); socket.on('error', reject); socket.on('end', () => resolve(text)); });
+  assert.match(probe, /^HTTP\/1\.1 403/);
+  for (const marker of [ID, 'principal', 'subject', 'installation', 'set-cookie', '__Host-']) assert.ok(!probe.toLowerCase().includes(String(marker).toLowerCase()), marker);
+});
 test('real HTTP facade preserves owner cookie, strict mutations, server-derived identity and post-I/O revocation', async t => {
   const f = await fixture(t);
   const login = await f.request('/api/hud/owner/session', 'POST', { ticket: TICKET }, { 'X-NetClaw-Owner-Bootstrap': '1', Cookie: '' });
@@ -167,6 +176,36 @@ test('lab opt-in must be exact and bound in both private server and Border profi
   }
   f.write('hud.json', f.config); assert.throws(() => readProtectedServerConfig(f.configFile), /access_mismatch/);
 });
+test('spec 209 FR-005: open-lab is exclusive, its execution opt-in is exact, and it is shown as unauthenticated', async t => {
+  const f = files(t);
+  const lab = access => {
+    f.write('hud.json', { ...f.config, access });
+    f.write('home/netclaw-federation/protected-profile.json', { schemaVersion: 1, role: 'border', identity: { installation_id: ID }, access });
+  };
+  lab({ mode: 'open-lab', protected_execution: 'read-only' });
+  assert.equal(readProtectedServerConfig(f.configFile).labReadOnlyExecution, true);
+  for (const access of [{ mode: 'open-lab', protected_execution: 'read-write' }, { mode: 'named-local', protected_execution: 'read-only' }, { mode: 'open-lab', protected_execution: 'read-only', extra: 1 }]) {
+    lab(access); assert.throws(() => readProtectedServerConfig(f.configFile), /invalid_access/);
+  }
+  lab({ mode: 'open-lab' });
+  assert.equal(readProtectedServerConfig(f.configFile).labReadOnlyExecution, false);
+  const database = f.write('home/netclaw-federation/protected-owner.sqlite', '');
+  assert.throws(() => readProtectedServerConfig(f.configFile), /open_lab_conflict/);
+  fs.rmSync(database);
+  for (const extra of [{ sso: {} }, { privateWorkspace: {} }, { teamKnowledge: {} }]) {
+    f.write('hud.json', { ...f.config, access: { mode: 'open-lab' }, ...extra });
+    assert.throws(() => readProtectedServerConfig(f.configFile), /open_lab_conflict/);
+  }
+  // Runtime warning and phone enrollment: only open-lab warns; only the opt-in enrolls phones.
+  const plain = await fixture(t, { lab: true });
+  const runtime = JSON.parse((await plain.request('/api/runtime')).body);
+  assert.equal(runtime.capabilities.unauthenticatedDeployment, true);
+  assert.equal(JSON.parse((await plain.request('/api/hud/mobile/enrollment')).body).available, false);
+  assert.equal((await plain.request('/api/hud/mobile/enrollment', 'POST', { client_nonce: 'n'.repeat(32), replace_client_nonce: null })).status, 404);
+  const owner = await fixture(t);
+  assert.equal(JSON.parse((await owner.request('/api/runtime')).body).capabilities.unauthenticatedDeployment, undefined);
+});
+
 test('full lab workspace preserves identity and protected catalog while normal writes require exact Origin and installation', async t => {
   const f=files(t), forwarded=[], features=['chat','canvas','operations'];
   const backend=http.createServer(async(req,res)=>{let body='';for await(const c of req)body+=c;forwarded.push({url:req.url,headers:req.headers,body});res.setHeader('Content-Type','application/json');res.end(JSON.stringify(req.url==='/api/runtime'?{installationId:ID,kind:'openclaw',remoteHudBackend:{schema:1,features}}:{response:'fixture chat',fromGateway:true}));});
@@ -262,7 +301,7 @@ test('named HA discovery verifies the signed policy and advertises account admin
   assert.equal((await request('/api/hud/owner/session',{username:'engineer',password:'fixture-password'},{'X-NetClaw-Cluster-Generation':'other'})).status,409);
   assert.equal((await request('/api/hud/operations/catalog')).status,404);
   assert.equal((await request('/api/hud/owner/session',{username:'engineer',password:'fixture-password'})).value.principal.roles[0],'operator');
-  assert.deepEqual(calls,['cluster.discovery','owner.features','owner.login','owner.session']);
+  assert.deepEqual(calls,['cluster.discovery','owner.features','owner.login','owner.session','owner.features']); // spec 209 BDR-29: the session response asks for session-scoped features
   descriptor.manifest.manifest.identity_policy='invalid';
   assert.equal((await request('/api/runtime')).status,503);
 });

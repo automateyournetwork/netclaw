@@ -16,10 +16,30 @@ def drain_named(authority):
     return _flush(authority, None, authority.directory.parent, emit_protected)
 
 
-def _flush(authority, cookie, home, deliver):
+def drain_all(authority, *, deliver=emit_protected, batches=50):
+    """Spec 209 OPT-13: every pending identity event reaches the GAIT trail, not only
+    named ones, so the audit sweep has delivered rows to prune. Bounded per call."""
+    total = 0
+    for _ in range(batches):
+        sent = _flush(authority, None, authority.directory.parent, deliver, everything=True)['delivered']
+        total += sent
+        if sent < 100:
+            break
+    return total
+
+
+def _named(event):
+    return event.startswith('named_') and event != 'named_person_attested'
+
+
+def _flush(authority, cookie, home, deliver, *, everything=False):
+    from .identity_retention import ensure_schema
     sent = 0
     with authority.locked() as db:
-        if cookie is None:
+        ensure_schema(db, authority.now())
+        if cookie is None and everything:
+            rows = db.execute('SELECT * FROM identity_event WHERE delivered=0 ORDER BY seq LIMIT 100').fetchall()
+        elif cookie is None:
             rows = db.execute("SELECT * FROM identity_event WHERE delivered=0 AND event GLOB 'named_*' "
                               "AND event != 'named_person_attested' ORDER BY seq LIMIT 100").fetchall()
         else:
@@ -31,8 +51,9 @@ def _flush(authority, cookie, home, deliver):
             # if a process stops after delivery but before the local receipt.
             event_id = f"{authority.installation_id}.{row['seq']}"
             principal = actor if cookie is not None else {'issuer':'standalone-identity-audit','subject':row['actor']}
-            record = {'operation_id':event_id,'principal':principal,'identity_event':dict(row)}
-            named = row['event'].startswith('named_') and row['event'] != 'named_person_attested'
+            record = {'operation_id':event_id,'principal':principal,
+                      'identity_event':{k: row[k] for k in row.keys() if k != 'delivered_ms'}}  # noqa: SIM118 - sqlite3.Row iterates values
+            named = _named(row['event'])
             if named:
                 seq, event_hash = row['detail'].split('.')
                 seq = int(seq)
@@ -50,7 +71,7 @@ def _flush(authority, cookie, home, deliver):
                         'invalid_gait_receipt',503)
                 db.execute('INSERT OR IGNORE INTO named_review_data VALUES(?,?)',
                            (named_reviews.PREFIX + 'receipts/' + str(seq), encode({'hash':event_hash, 'commit':receipt})))
-            db.execute('UPDATE identity_event SET delivered=1 WHERE seq=?',(row['seq'],))
+            db.execute('UPDATE identity_event SET delivered=1, delivered_ms=? WHERE seq=?',(authority.now(),row['seq']))
             sent += 1
         pending = db.execute('SELECT count(*) FROM identity_event WHERE delivered=0').fetchone()[0]
     return {'delivered':sent,'pending':pending}
@@ -86,20 +107,82 @@ def send_notification(config, event):
         connection.close()
 
 
-def forward_batch(authority, *, send=send_notification):
-    """Copy under the authority lock, perform I/O outside it and acknowledge by CAS."""
+def sink_key(config):
+    """Spec 209 T028: a sink's cursor is keyed by its endpoint, so rotating its client
+    certificate or CA never re-sends the history."""
+    from .protected_contract import sha256
+    # The sender validates the full config; an endpoint-less config still gets a stable key.
+    return sha256({'endpoint': config.get('endpoint') if isinstance(config, dict) else None})
+
+
+def current_sink(authority):
+    """The configured sinks' cursor keys (a tuple), or None when no sink is configured. An
+    unreadable or invalid sink file yields a key that has no cursor, so the audit sweep keeps
+    everything (spec 209 T028, T036)."""
+    from .audit_forwarders import sinks
+    from .protected_contract import ProtectedError, decode
+    from .protected_owner import private_file
+    path = authority.directory / 'identity-notifications.json'
+    if not path.exists() and not path.is_symlink():
+        return None
+    try:
+        return tuple(sink_key(config) for config in sinks(decode(private_file(path, 16384))))
+    except (ProtectedError, OSError, ValueError, KeyError, TypeError):
+        return ('unreadable-sink',)
+
+
+def _adopt_cursors(db, keys, legacy):
+    """Carry a pre-209 whole-config cursor over to the endpoint key of a single sink, and
+    drop cursors of sinks that are no longer configured."""
+    if len(keys) == 1:
+        row = db.execute('SELECT seq FROM identity_forward_cursor WHERE sink=?', (keys[0],)).fetchone()
+        old = db.execute('SELECT seq FROM identity_forward_cursor WHERE sink=?', (legacy,)).fetchone()
+        if row is None and old is not None:
+            db.execute('INSERT INTO identity_forward_cursor VALUES(?,?)', (keys[0], old[0]))
+    marks = ','.join('?' * len(keys))
+    db.execute(f'DELETE FROM identity_forward_cursor WHERE sink NOT IN ({marks})', tuple(keys))
+
+
+def _default_send(config, event):
+    from .audit_forwarders import send
+    return send(config, event)
+
+
+def forward_batch(authority, *, send=_default_send):
+    """Copy under the authority lock, perform I/O outside it and acknowledge by CAS.
+    Every configured sink advances its own cursor; one failing sink does not hold the others."""
+    from .audit_forwarders import sinks
     from .protected_contract import decode, sha256
     from .protected_owner import private_file
     path = authority.directory / 'identity-notifications.json'
-    config = decode(private_file(path,16384))
-    config_hash = sha256(config)
+    raw = decode(private_file(path,16384))
+    configured = sinks(raw)
+    config_hash = sha256(raw)
+    keys = [sink_key(config) for config in configured]
+    with authority.locked() as db:
+        authority._meta(db)
+        _adopt_cursors(db, keys, config_hash)
+    sent, failure = 0, None
+    for config, key in zip(configured, keys):
+        try:
+            sent += _forward_sink(authority, path, config_hash, config, key, send)
+        except Exception as exc:  # noqa: BLE001 - re-raised after the other sinks had their turn
+            failure = failure or exc
+    if failure is not None and not sent:
+        raise failure
+    return sent
+
+
+def _forward_sink(authority, path, config_hash, config, key, send):
+    from .protected_contract import decode, sha256
+    from .protected_owner import private_file
     sent = 0
     for _ in range(32):
         with authority.locked() as db:
             authority._meta(db)
             if not authority.local.enabled(db):
                 return sent
-            cursor = db.execute('SELECT seq FROM identity_forward_cursor WHERE sink=?',(config_hash,)).fetchone()
+            cursor = db.execute('SELECT seq FROM identity_forward_cursor WHERE sink=?',(key,)).fetchone()
             seq = cursor[0] if cursor else 0
             row = db.execute('SELECT seq,at_ms,event,actor,target,detail FROM identity_event WHERE seq>? ORDER BY seq LIMIT 1',(seq,)).fetchone()
             if not row:
@@ -111,9 +194,21 @@ def forward_batch(authority, *, send=send_notification):
         with authority.locked() as db:
             authority._meta(db)
             db.execute('INSERT INTO identity_forward_cursor VALUES(?,?) ON CONFLICT(sink) DO UPDATE SET seq=max(seq,excluded.seq)',
-                       (config_hash,row['seq']))
+                       (key,row['seq']))
         sent += 1
     return sent
+
+
+def oldest_unsent(authority, keys):
+    """The time of the oldest event some configured sink has not confirmed (spec 209 T036)."""
+    with authority.locked() as db:
+        oldest = None
+        for key in keys:
+            row = db.execute('SELECT seq FROM identity_forward_cursor WHERE sink=?', (key,)).fetchone()
+            found = db.execute('SELECT min(at_ms) FROM identity_event WHERE seq>?', (row[0] if row else 0,)).fetchone()[0]
+            if found is not None:
+                oldest = found if oldest is None else min(oldest, found)
+        return oldest
 
 
 async def forward_pending(authority):

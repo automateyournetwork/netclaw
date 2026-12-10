@@ -1,7 +1,7 @@
 import { openResourceAccess } from "./resource-access";
 import { openNamedWorkspace } from "./named-workspace";
 import { manageBorderAccounts } from "./accounts";
-import { cloudAccessMode, identityAdministration } from "../client/owner";
+import { cloudAccessMode, identityAdministration, startedAtNotice, transientOwnerError } from "../client/owner";
 import { clusterStatus, clusterNodeRegion, clusterFailoverNotice } from "../client/cluster";
 import { operationEvidence, presentOperationDocument } from "../client/evidence";
 import * as vscode from "vscode";
@@ -15,7 +15,8 @@ import { remoteHudFeatures, remoteDomainFeature, remoteCommandFeature } from "..
 
 const allowed = new Set(["addConnection", "selectConnection", "disconnect", "renameConnection", "replaceCloudEndpoint", "removeConnection", "openResourceAccess", "manageBorderAccounts", "openNamedWorkspace", "ownerSignIn", "ownerSignOut", "ownerPrepare", "ownerRecover", "refresh", "help"]);
 export function assertCloudCommand(name: string, remote: boolean, args: unknown[] = [], runtime?: Runtime) {
-  if (remote && name === "openResourceAccess" && (!identityAdministration(runtime) || runtime?.capabilities.resourceAuthorization?.schema !== 1)) throw Error("Named resource access is unavailable.");
+  // Spec 209 BDR-29: the resource capability arrives with the session; OwnerClient.resourceSession() enforces it.
+  if (remote && name === "openResourceAccess" && !identityAdministration(runtime)) throw Error("Named resource access is unavailable.");
   if (remote && name === "openNamedWorkspace" && (!identityAdministration(runtime) || runtime?.capabilities.privateWorkspace?.schema !== 1)) throw Error("Private workspace is unavailable on this Border.");
   if (remote && name === "manageBorderAccounts" && !identityAdministration(runtime)) throw Error("Named account administration is unavailable on this Border.");
   if (remote && runtime?.capabilities.externalFederation && ["ownerSignIn","ownerSignOut","ownerPrepare","ownerRecover"].includes(name)) throw Error("Protected operations are unavailable on this ordinary federation Border.");
@@ -36,6 +37,10 @@ export function ownerDecisionDetail(origin: string, installation: string, operat
 }
 
 /** Native input/review; virtual documents contain private output in memory only. */
+// Spec 209 FR-005: an open-lab Border is shown as unauthenticated wherever it is used.
+export const UNAUTHENTICATED_WARNING = "UNAUTHENTICATED DEPLOYMENT: anyone who can reach this Border can use it. Not for production or customer networks.";
+export const unauthenticated = (runtime: { capabilities?: { unauthenticatedDeployment?: boolean } } | undefined) => runtime?.capabilities?.unauthenticatedDeployment === true;
+
 export class OwnerWorkflow implements vscode.Disposable {
   private busy = false;
   private workspaceOpen = false;
@@ -86,9 +91,9 @@ export class OwnerWorkflow implements vscode.Disposable {
           try {
             await bound.run(() => bound.client.signInDevice(selection.provider, async grant => {
               bound.current();
-              progress.report({ message: `Enter ${grant.userCode} at ${grant.verificationUri}` });
+              progress.report({ message: `Enter ${grant.userCode} at ${grant.verificationUri}${grant.startedAt ? ` (started ${grant.startedAt} UTC)` : ""}` });
               const choice = await vscode.window.showInformationMessage("Authorize this VS Code sign-in", {
-                modal: true, detail: `Open ${grant.verificationUri} and enter ${grant.userCode}.`
+                modal: true, detail: `Open ${grant.verificationUri} and enter ${grant.userCode}.${grant.startedAt ? " " + startedAtNotice(grant.startedAt) : ""}`
               }, "Open browser", "Use another browser");
               if (!choice) { abort.abort(); return; }
               if (choice === "Open browser" && !await vscode.env.openExternal(vscode.Uri.parse(grant.verificationUri))) throw Error("Unable to open the verification page.");
@@ -126,9 +131,24 @@ export class OwnerWorkflow implements vscode.Disposable {
   }); }
   async manageAccounts() { return this.exclusive(async () => { const b = this.scope(); try { await b.run(() => manageBorderAccounts(b.client,b.current)); } finally { this.connection.changed.fire(); } }); }
   async signIn() { return this.exclusive(() => this.signInBound(this.scope())); }
-  async signOut() { return this.exclusive(async () => { const b = this.scope(); if (b.client.openLab) throw Error("This lab Border does not use sign-in."); await b.run(() => b.client.logout()); this.clear(); this.connection.changed.fire(); }); }
+  async signOut() { return this.exclusive(async () => {
+    const b = this.scope(); if (b.client.openLab) throw Error("This lab Border does not use sign-in.");
+    b.current();
+    try {
+      const result = await this.connection.signOut();
+      if (!result.revoked) void vscode.window.showWarningMessage(`Signed out in this editor. The Border did not confirm the server session ended; it remains valid until ${new Date(result.until!).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}. NetClaw retries the revocation the next time you connect.`);
+    } finally { this.clear(); this.connection.changed.fire(); }
+  }); }
   private async ensureReady(b: ReturnType<OwnerWorkflow["scope"]>) {
-    if (b.client.openLab) { await b.run(() => b.client.inspectAccess()); return true; }
+    if (b.client.openLab) {
+      await b.run(() => b.client.inspectAccess());
+      if (unauthenticated(b.client.runtime)) void vscode.window.showWarningMessage(UNAUTHENTICATED_WARNING);
+      return true;
+    }
+    if (!b.client.sessionState && b.client.sessionUnconfirmed) {
+      // Spec 209 CLI-01: re-check a session the last transient failure left unconfirmed before asking to sign in.
+      try { await b.run(() => b.client.inspectSession()); return true; } catch (error) { if (transientOwnerError(error)) throw error; }
+    }
     if (!b.client.sessionState && !await this.signInBound(b)) return false;
     await b.run(() => b.client.inspectSession()); return true;
   }
@@ -145,7 +165,7 @@ export class OwnerWorkflow implements vscode.Disposable {
   }
   async overview() {
     const b = this.scope(); await b.run(() => b.client.connect());
-    await this.document({ origin: b.client.base, installationId: b.client.expectedId, role: "border", ...(b.client.openLab ? { access: b.client.access } : { owner: b.client.sessionState || "Sign in to the Border" }), capabilities: b.client.runtime?.capabilities, cluster: b.client.cluster?.descriptor, authority_status: clusterStatus(b.client.cluster?.descriptor), serving_region: b.client.cluster ? clusterNodeRegion(b.client.cluster.descriptor, b.client.cluster.descriptor?.node_id) : undefined, failover_notice: clusterFailoverNotice(b.client.cluster?.descriptor),
+    await this.document({ ...(unauthenticated(b.client.runtime) ? { warning: UNAUTHENTICATED_WARNING } : {}), origin: b.client.base, installationId: b.client.expectedId, role: "border", ...(b.client.openLab ? { access: b.client.access } : { owner: b.client.sessionState || "Sign in to the Border" }), capabilities: b.client.runtime?.capabilities, cluster: b.client.cluster?.descriptor, authority_status: clusterStatus(b.client.cluster?.descriptor), serving_region: b.client.cluster ? clusterNodeRegion(b.client.cluster.descriptor, b.client.cluster.descriptor?.node_id) : undefined, failover_notice: clusterFailoverNotice(b.client.cluster?.descriptor),
       workflow: b.client.runtime?.access?.mode === "named-local" ? "Use Sign in and Sign out to manage this group session." : "Use Prepare cloud read or Recover cloud operation. Local lifecycle, legacy Chat, MCP and model controls are unavailable." }, "Cloud Border identity", b.current);
   }
   async open() {
@@ -162,7 +182,7 @@ export class OwnerWorkflow implements vscode.Disposable {
         { label: "Sign in to cloud Border", action: () => this.signIn() },
         { label: "Sign out of cloud Border", action: () => this.signOut() },
       ] : []),
-    ], { title: lab ? "Cloud operations" : "Protected cloud operations" });
+    ], { title: unauthenticated(client?.runtime) ? "Cloud operations · UNAUTHENTICATED DEPLOYMENT" : lab ? "Cloud operations" : "Protected cloud operations" });
     return selected?.action();
   }
   async prepare() {

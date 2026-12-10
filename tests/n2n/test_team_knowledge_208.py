@@ -9,6 +9,7 @@ from bgp.federation.protected_contract import ProtectedError
 from bgp.federation.protected_owner import OwnerAuthority, write_private
 from test_ha_group_identity_202 import cluster, ENGINEER, OWNER
 from bgp.federation.protected_service import account_request
+from attestors_209 import second_manager
 
 PLACEMENT = 'a' * 64
 BODY = 'b' * 64
@@ -57,9 +58,12 @@ def team(request, tmp_path, monkeypatch):
         session = auth.local.authenticate(name, ENGINEER)
         accounts[name] = session
     a.resource_policy(root, {'action': 'replace', 'revision': 1, 'bindings': rules})
+    # FR-031 (BDR-07): approvers are vouched for by a different manager than authors.
+    vouch = second_manager(a, root, OWNER)
     person = str(uuid.uuid4())
     for name in ('author', 'alias', 'reviewer', 'manager'):
-        a.attest_person(root, name, person if name in ('author', 'alias') else str(uuid.uuid4()))
+        a.attest_person(vouch if name in ('reviewer', 'manager') else root, name,
+                        person if name in ('author', 'alias') else str(uuid.uuid4()))
     state = tmp_path / 'state'
     write_private(
         state / 'team-knowledge.json',
@@ -196,8 +200,10 @@ def test_supersession_and_rejection_never_leak_pending(team):
     assert t.call('viewer', 'inspect', id=listed[1]['id'], digest=BODY)['supersedes'] == old['id']
 
 
-def test_current_grants_classification_and_sticky_freshness(team):
+def test_current_grants_classification_and_sticky_freshness(team, monkeypatch):
     t = team
+    # The fixture clock is frozen; the per-entry verify spacing (spec 209 FR-024) is tested elsewhere.
+    monkeypatch.setattr(knowledge, 'VERIFY_ENTRY_MS', 0)
     ref = t.confirm('ise-auth-case')
     t.call('reviewer', 'inspect', **ref)
     t.call('reviewer', 'decide', **ref, decision='approve')
@@ -206,7 +212,8 @@ def test_current_grants_classification_and_sticky_freshness(team):
     t.data['fingerprint'] = 'c' * 64
     assert t.call('viewer', 'verify', **ref)['stale']
     t.data['fingerprint'] = 'e' * 64
-    assert t.call('viewer', 'list')['entries'][0]['stale']
+    # BDR-28: a stale verification is recorded for that verification, not flipped on the shared row.
+    assert not t.call('viewer', 'list')['entries'][0]['stale']
     assert t.call('viewer', 'verify', **ref)['verified']
     assert not t.call('viewer', 'list')['entries'][0]['stale']
     t.data['inventory'] = 'v2'
@@ -220,7 +227,7 @@ def test_current_grants_classification_and_sticky_freshness(team):
         {'site': ['site-b'], 'other': '*'},
         'deny',
     )
-    t.local.resource_policy(t.root, {'action': 'replace', 'revision': 2, 'bindings': [*t.rules, rule]})
+    t.local.resource_policy(t.root, {'action': 'replace', 'revision': 4, 'bindings': [*t.rules, rule]})
     assert t.call('viewer', 'list') == {'entries': []}
     with pytest.raises(ProtectedError):
         t.call('viewer', 'inspect', **ref)
@@ -238,7 +245,7 @@ def test_open_review_is_fenced_by_revoke_placement_and_quorum(team):
         t.root,
         {
             'action': 'replace',
-            'revision': 2,
+            'revision': 4,
             'bindings': [b for b in t.rules if b['subject'] != {'account': sid}],
         },
     )
@@ -259,7 +266,7 @@ def test_export_requires_published_pointer_and_scoped_read_and_administer(team):
         sid, 'Administrator', ['read', 'administer'], {'integration': [knowledge.COLLECTION], 'other': '*'}
     )
     t.local.resource_policy(
-        t.root, {'action': 'replace', 'revision': 2, 'bindings': [*t.rules, administration]}
+        t.root, {'action': 'replace', 'revision': 4, 'bindings': [*t.rules, administration]}
     )
     with pytest.raises(ProtectedError):
         t.call('manager', 'export', **ref)
@@ -324,6 +331,10 @@ def test_directory_backed_consent_never_downgrades_to_a_password_grant(team):
     with pytest.raises(ProtectedError):
         t.call('reviewer', 'decide', **ref, decision='approve')
 
+    # Spec 209 D-9: a linked account signs in with its password only through an explicit fallback.
+    with pytest.raises(ProtectedError, match='sso_password_disabled'):
+        first.local.authenticate('author', ENGINEER)
+    t.local.administer(t.root, 'allow-password-fallback', name='author')
     t.accounts['author'] = first.local.authenticate('author', ENGINEER)
     submission = dict(ref, profile='', baseline='', supersedes=None)
     with pytest.raises(ProtectedError, match='requester_changed'):
@@ -348,7 +359,7 @@ def test_supersession_after_device_moves_preserves_predecessor_scope(team):
     sid = t.accounts['viewer']['principal']['subject']
     limited = [r for r in t.rules if r['subject'] != {'account': sid}]
     limited.append(t.binding(sid, 'Viewer', ['read'], {'site': ['site-b'], 'other': '*'}))
-    t.local.resource_policy(t.root, {'action': 'replace', 'revision': 2, 'bindings': limited})
+    t.local.resource_policy(t.root, {'action': 'replace', 'revision': 4, 'bindings': limited})
     assert t.call('viewer', 'list') == {'entries': []}
     with pytest.raises(ProtectedError):
         t.call('viewer', 'inspect', **successor)
@@ -368,7 +379,7 @@ def test_read_revoked_between_inventory_and_delivery_returns_no_entries(team, mo
             t.root,
             {
                 'action': 'replace',
-                'revision': 2,
+                'revision': 4,
                 'bindings': [r for r in t.rules if r['subject'] != {'account': sid}],
             },
         )

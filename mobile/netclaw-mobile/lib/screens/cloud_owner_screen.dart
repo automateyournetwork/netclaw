@@ -13,6 +13,7 @@ import 'named_workspace_panel.dart';
 import '../ncfed/edge_client.dart';
 import '../ncfed/endpoint_recovery.dart';
 import 'combined_operations_panel.dart';
+import 'phone_binding_panel.dart';
 
 /// Native cloud-owner workflow. It does not access EdgeClient, enrollment keys,
 /// headless Chat, local services or a gateway. Back returns to the existing profile.
@@ -53,6 +54,7 @@ class _CloudOwnerScreenState extends State<CloudOwnerScreen>
   List<CloudProfile> _profiles = [];
   bool _busy = false, _covered = false, _reviewed = false;
   String? _error;
+  String? _notice;
   int _member = 0, _model = 0, _tool = 0;
   Timer? _expiry;
   Completer<Uri?>? _ssoResult;
@@ -84,8 +86,9 @@ class _CloudOwnerScreenState extends State<CloudOwnerScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // A foreground system biometric prompt briefly makes the app inactive.
     // A true background transition always drops the session and review.
-    if (_confirmingResource && state == AppLifecycleState.inactive) return;
-    if (_confirmingResource && state == AppLifecycleState.resumed && !_covered) return;
+    final confirming = _confirmingResource || _client?.confirming == true;
+    if (confirming && state == AppLifecycleState.inactive) return;
+    if (confirming && state == AppLifecycleState.resumed && !_covered) return;
     if (state != AppLifecycleState.resumed) {
       _foreground ??= Completer<void>();
       _client?.suspend();
@@ -213,6 +216,44 @@ class _CloudOwnerScreenState extends State<CloudOwnerScreen>
       : error is EdgeClientException || error is FormatException
       ? recoveryFailureMessage(error)
       : const CloudOwnerError('request_refused').toString();
+  /// Spec 209 FR-034: confirm the person on this phone before any protected
+  /// approval; the method used travels with the decision. `null` sends nothing.
+  /// Spec 209 CLI-08: sign out always; say when the Border did not confirm it.
+  Future<void> _signOut(CloudOwnerClient client) => _run(() async {
+    await client.logout();
+    final until = client.revocationPendingUntil;
+    if (mounted) {
+      setState(
+        () => _notice = until == null
+            ? null
+            : 'Signed out on this phone. The Border did not confirm the server session ended; it stays valid until ${TimeOfDay.fromDateTime(until).format(context)}. NetClaw retries when you next connect.',
+      );
+    }
+  });
+
+  /// Spec 209 CLI-10: who is signed in, with their role.
+  static String _who(CloudOwnerClient client) {
+    final p = client.principal;
+    final role = p?['roles'] is List && (p!['roles'] as List).contains('owner')
+        ? 'Administrator'
+        : 'Operator';
+    final via = client.session?['sso_provider'];
+    return '${p?['display_name']} · $role${via is String ? ' · via $via' : ''}';
+  }
+
+  Future<void> _decide(CloudOwnerClient client, String decision, Json op) async {
+    final method = await client.confirmPerson(
+      '${decision == 'approve' ? 'Approve' : 'Deny'} this cloud operation once',
+    );
+    if (method == null) return;
+    await client.decide(
+      decision,
+      revision: op['revision'],
+      reviewDigest: op['review_digest'],
+      confirmationMethod: method,
+    );
+  }
+
   Future<void> _run(Future<void> Function() action) async {
     if (_busy) return;
     setState(() {
@@ -411,6 +452,11 @@ class _CloudOwnerScreenState extends State<CloudOwnerScreen>
                         widget.onRecoverConnection!,
                       ),
                     if (_busy) const LinearProgressIndicator(),
+                    if (_notice != null)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        child: Text(_notice!, key: const ValueKey('cloud-notice')),
+                      ),
                     if (_error != null)
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 12),
@@ -589,6 +635,21 @@ class _CloudOwnerScreenState extends State<CloudOwnerScreen>
                           run: _run,
                           onConfirming:(active) => _confirmingResource=active,
                         ),
+                      if (client.accountAccess && !widget.deviceMode)
+                        PhoneBindingPanel(
+                          key: ValueKey('phones.${client.profile.key}.${client.principal!['subject']}'),
+                          client: client,
+                          busy: _busy,
+                          run: _run,
+                        ),
+                      if (client.namedReviewRequired)
+                        const Padding(
+                          key: ValueKey('named-review-required'),
+                          padding: EdgeInsets.symmetric(vertical: 8),
+                          child: Text(
+                            'Named access is on for this Border. Legacy operations are hidden; use Resource access reviews.',
+                          ),
+                        ),
                       if (client.accountAccess)
                         BorderAccountsPanel(
                           key: ValueKey(
@@ -602,16 +663,28 @@ class _CloudOwnerScreenState extends State<CloudOwnerScreen>
                           run: _run,
                         ),
                       if (client.namedGroup && client.authenticated) ...[
-                        Text(
-                          'Signed in as ${client.principal?['display_name']}',
-                        ),
-                        _button('Sign out', () => _run(client.logout)),
+                        Text('Signed in as ${_who(client)}', key: const ValueKey('cloud-signed-in')),
+                        _button('Sign out', () => _signOut(client)),
                       ],
+                      if (client.unauthenticatedDeployment)
+                        Container(
+                          key: const ValueKey('unauthenticated-deployment'),
+                          color: Theme.of(context).colorScheme.error,
+                          padding: const EdgeInsets.all(12),
+                          margin: const EdgeInsets.only(bottom: 12),
+                          child: Text(
+                            'UNAUTHENTICATED DEPLOYMENT · Anyone who can reach this Border can use it. Not for production or customer networks.',
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.onError,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
                       if (ready) ...[
                         Text(
                           client.openLab || client.deviceKey
                               ? 'Connected: ${client.principal!['display_name']}'
-                              : 'Signed in: ${client.principal!['display_name']}',
+                              : 'Signed in: ${_who(client)}',
                           key: const ValueKey('cloud-owner'),
                         ),
                         const SizedBox(height: 12),
@@ -758,11 +831,7 @@ class _CloudOwnerScreenState extends State<CloudOwnerScreen>
                               'Approve once',
                               _reviewed && client.canDecide('approve')
                                   ? () => _run(
-                                      () => client.decide(
-                                        'approve',
-                                        revision: op['revision'],
-                                        reviewDigest: op['review_digest'],
-                                      ),
+                                      () => _decide(client, 'approve', op),
                                     )
                                   : null,
                             ),
@@ -770,11 +839,7 @@ class _CloudOwnerScreenState extends State<CloudOwnerScreen>
                               'Deny',
                               client.canDecide('deny')
                                   ? () => _run(
-                                      () => client.decide(
-                                        'deny',
-                                        revision: op['revision'],
-                                        reviewDigest: op['review_digest'],
-                                      ),
+                                      () => _decide(client, 'deny', op),
                                     )
                                   : null,
                             ),
@@ -808,7 +873,7 @@ class _CloudOwnerScreenState extends State<CloudOwnerScreen>
                         ),
                         if (!client.openLab)
                           if (!widget.deviceMode)
-                            _button('Sign out', () => _run(client.logout)),
+                            _button('Sign out', () => _signOut(client)),
                       ],
                       if (!widget.deviceMode)
                         TextButton(

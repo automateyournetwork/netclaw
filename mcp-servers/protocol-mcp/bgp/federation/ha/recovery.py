@@ -6,6 +6,8 @@ has deliberately no boolean, timer or operator override that clears that fence.
 """
 import base64
 import copy
+import hashlib
+import json
 from dataclasses import dataclass, field
 import re
 import time
@@ -14,8 +16,10 @@ from .. import protected_contract as c
 from ..certs import time_valid
 from .config import HAError, check
 
-MAX_SNAPSHOT_BYTES = 4 * 1024 * 1024
-MAX_SNAPSHOT_KEYS = 16384
+MAX_SNAPSHOT_BYTES = 256 * 1024 * 1024   # spec 209 A-09 (was 4 MiB)
+MAX_SNAPSHOT_KEYS = 262144              # spec 209 A-09 (was 16,384)
+SNAPSHOT_SCHEMAS = (1, 2)
+PAGE_LIMIT = 256
 MAX_RECEIPT_AGE_MS = 300000
 _RECEIPT = object()
 _DOMAIN = b'netclaw.ncfed.ha/owned-host-isolation/v1\0'
@@ -30,7 +34,49 @@ def _key(key):
         r'[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*', key), 'invalid_snapshot_key')
 
 
-def snapshot_document(manifest, rows, revision, *, now_ms=None):
+def snapshot_bytes(snapshot):
+    """Canonical bytes of a snapshot document (spec 209 A-09).
+
+    Byte-for-byte what `protected_contract.encode` produces for any document it
+    accepts, so existing snapshot hashes and receipts are unchanged. Unlike it,
+    the `records` container may hold more than 10,000 entries; every record is
+    still validated individually.
+    """
+    check(isinstance(snapshot, dict) and isinstance(snapshot.get('records'), dict), 'invalid_snapshot')
+    c.encode({k: v for k, v in snapshot.items() if k != 'records'})
+    check(len(snapshot['records']) <= MAX_SNAPSHOT_KEYS, 'snapshot_capacity')
+    for key, record in snapshot['records'].items():
+        _key(key)
+        c.encode(record)
+    return json.dumps(snapshot, ensure_ascii=False, sort_keys=True, separators=(',', ':'), allow_nan=False).encode('utf-8')
+
+
+def snapshot_sha256(snapshot):
+    return hashlib.sha256(snapshot_bytes(snapshot)).hexdigest()
+
+
+def decode_snapshot(raw):
+    """Strict JSON decode of a snapshot file: duplicate keys and non-finite numbers are refused."""
+    check(isinstance(raw, bytes) and len(raw) <= MAX_SNAPSHOT_BYTES, 'snapshot_capacity')
+
+    def pairs(items):
+        result = {}
+        for key, value in items:
+            check(key not in result, 'invalid_snapshot')
+            result[key] = value
+        return result
+
+    def constant(_):
+        raise HAError('invalid_snapshot')
+    try:
+        value = json.loads(raw.decode('utf-8', errors='strict'), object_pairs_hook=pairs, parse_constant=constant)
+    except (UnicodeError, ValueError):
+        raise HAError('invalid_snapshot') from None
+    snapshot_bytes(value)
+    return value
+
+
+def snapshot_document(manifest, rows, revision, *, now_ms=None, schema_version=2):
     check(type(revision) is int and 0 < revision <= 2**53 - 1, 'invalid_snapshot_revision')
     check(isinstance(rows, dict) and 1 <= len(rows) <= MAX_SNAPSHOT_KEYS, 'snapshot_capacity')
     records = {}
@@ -48,15 +94,16 @@ def snapshot_document(manifest, rows, revision, *, now_ms=None):
           and control.get('manifest_revision') == manifest.revision, 'snapshot_identity_mismatch')
     created = globals()['now_ms']() if now_ms is None else now_ms
     check(type(created) is int and created > 0, 'invalid_snapshot_time')
-    document = {'schema_version': 1, **manifest.audience, 'revision': revision,
+    check(schema_version in SNAPSHOT_SCHEMAS, 'snapshot_identity_mismatch')
+    document = {'schema_version': schema_version, **manifest.audience, 'revision': revision,
                 'created_at_ms': created, 'manifest_sha256': c.sha256(manifest.value), 'records': records}
-    check(len(c.encode(document)) <= MAX_SNAPSHOT_BYTES, 'snapshot_capacity')
+    check(len(snapshot_bytes(document)) <= MAX_SNAPSHOT_BYTES, 'snapshot_capacity')
     return document
 
 
 def validate_snapshot(snapshot, manifest):
     c.exact(snapshot, 'schema_version cluster_id generation revision created_at_ms manifest_sha256 records')
-    check(snapshot['schema_version'] == 1 and {k: snapshot[k] for k in manifest.audience} == manifest.audience
+    check(snapshot['schema_version'] in SNAPSHOT_SCHEMAS and {k: snapshot[k] for k in manifest.audience} == manifest.audience
           and snapshot['manifest_sha256'] == c.sha256(manifest.value), 'snapshot_identity_mismatch')
     rows = {}
     check(isinstance(snapshot['records'], dict), 'invalid_snapshot_record')
@@ -64,38 +111,58 @@ def validate_snapshot(snapshot, manifest):
         c.exact(record, 'value revision')
         check(key != 'leader', 'leased_authority_restore_refused')
         rows[key] = (record['value'], record['revision'])
-    check(snapshot_document(manifest, rows, snapshot['revision'], now_ms=snapshot['created_at_ms']) == snapshot,
+    check(snapshot_document(manifest, rows, snapshot['revision'], now_ms=snapshot['created_at_ms'],
+                            schema_version=snapshot['schema_version']) == snapshot,
           'invalid_snapshot')
     return snapshot
 
 
 def export_snapshot(store, manifest):
-    """Single linearizable prefix read. Truncation/capacity errors fail closed.
+    """Paged, linearizable export pinned to one revision (spec 209 A-09).
 
-    EtcdStore is used directly; members never receive its credentials. No paged
-    read can silently mix revisions. Raw provider/device output is not exported.
+    The first page fixes revision R and every later page reads at R, so no export
+    mixes revisions. The page size starts at 256 and halves when a reply would
+    exceed the response cap. If etcd compacts R mid-export, the export restarts
+    once at a new revision, then fails closed with `snapshot_compacted`.
+    EtcdStore is used directly; members never receive its credentials. Raw
+    provider/device output is not exported.
     """
-    prefix = store.prefix.encode()
-    end = prefix[:-1] + bytes([prefix[-1] + 1])
-    from .store import b64
-    response = store._request('/v3/kv/range', {'key': b64(prefix), 'range_end': b64(end),
-        'serializable': False, 'limit': MAX_SNAPSHOT_KEYS + 1}, read_only=True)
-    try:
-        check(not response.get('more', False), 'snapshot_capacity')
-        rows = response.get('kvs', [])
-        check(isinstance(rows, list) and 0 < len(rows) <= MAX_SNAPSHOT_KEYS, 'snapshot_capacity')
-        result = {}
-        for row in rows:
-            key = base64.b64decode(row['key'], validate=True).decode()
-            check(key.startswith(store.prefix), 'snapshot_scope_mismatch')
-            key = key[len(store.prefix):]
+    for attempt in range(2):
+        try:
+            result, revision = _paged_rows(store)
+            return snapshot_document(manifest, result, revision)
+        except HAError as exc:
+            if exc.code != 'etcd_revision_compacted':
+                raise
+            if attempt:
+                raise HAError('snapshot_compacted', 503) from None
+    raise HAError('snapshot_compacted', 503)
+
+
+def _paged_rows(store):
+    result, revision, after, limit, size = {}, None, None, PAGE_LIMIT, 0
+    while True:
+        try:
+            page = store.range_values(after=after, limit=limit, revision=revision)
+        except HAError as exc:
+            if exc.code == 'etcd_response_capacity' and limit > 1:
+                limit //= 2
+                continue
+            raise
+        revision = page['revision']
+        for key, raw, modified in page['rows']:
             check(key not in result, 'duplicate_snapshot_key')
-            result[key] = (c.decode(base64.b64decode(row['value'], validate=True), 65536), int(row['mod_revision']))
-        return snapshot_document(manifest, result, int(response['header']['revision']))
-    except HAError:
-        raise
-    except Exception:
-        raise HAError('invalid_snapshot', 503) from None
+            size += len(raw)
+            check(len(result) < MAX_SNAPSHOT_KEYS and size <= MAX_SNAPSHOT_BYTES, 'snapshot_capacity')
+            try:
+                result[key] = (c.decode(raw, 65536), modified)
+            except Exception:
+                raise HAError('invalid_snapshot', 503) from None
+            after = key
+        if not page['more']:
+            check(result, 'snapshot_capacity')
+            return result, revision
+        check(page['rows'], 'invalid_etcd_response', 503)
 
 
 def isolation_message(payload):
@@ -152,7 +219,7 @@ def verify_isolation(proof, certificate, *, expected_key_id, old_manifest, new_m
         check(payload['schema_version'] == 1 and payload['method'] == 'owned-host-isolation-v1', 'invalid_isolation_method')
         check({k: payload[k] for k in old_manifest.audience} == old_manifest.audience
               and payload['new_generation'] == new_manifest.generation
-              and payload['snapshot_sha256'] == c.sha256(snapshot), 'isolation_binding_mismatch', 403)
+              and payload['snapshot_sha256'] == snapshot_sha256(snapshot), 'isolation_binding_mismatch', 403)
         enrolled_count = snapshot['records']['control']['value'].get('member_count', 0)
         check(type(enrolled_count) is int and type(payload['executor_count']) is int
               and enrolled_count <= payload['executor_count'], 'incomplete_isolation', 403)
@@ -176,7 +243,7 @@ def _receipt(receipt, snapshot, old, new, at):
     check(type(at) is int and type(payload['observed_at_ms']) is int
           and 0 <= at - payload['observed_at_ms'] <= MAX_RECEIPT_AGE_MS, 'isolation_receipt_expired', 403)
     check(payload['observed_at_ms'] >= snapshot['created_at_ms'], 'snapshot_after_isolation')
-    check(payload['snapshot_sha256'] == c.sha256(snapshot)
+    check(payload['snapshot_sha256'] == snapshot_sha256(snapshot)
           and {k: payload[k] for k in old.audience} == old.audience
           and payload['new_generation'] == new.generation, 'isolation_binding_mismatch', 403)
 
@@ -193,7 +260,7 @@ def restore_records(snapshot, old_manifest, new_manifest):
                    revocation_revision=control['revocation_revision'] + 1,
                    recovery={'capacity_frozen': True, 'reason': 'snapshot_evidence_gap',
                              'source_generation': old_manifest.generation,
-                             'snapshot_sha256': c.sha256(snapshot), 'source_revision': snapshot['revision']})
+                             'snapshot_sha256': snapshot_sha256(snapshot), 'source_revision': snapshot['revision']})
     if old_manifest.value.get('identity_policy') or new_manifest.value.get('identity_policy'):
         # Snapshot contents cannot establish which people or custodians were
         # revoked later. Even first-admin bootstrap stays fenced after restore.
@@ -243,7 +310,7 @@ def install_restored(store, snapshot, old_manifest, new_manifest, receipt, *, no
     check(used_key not in records, 'isolation_receipt_spent', 409)
     ordered = sorted(k for k in records if k != 'control')
     expected = {'receipt_id': receipt.payload['receipt_id'], 'receipt_sha256': receipt.digest,
-                'snapshot_sha256': c.sha256(snapshot), 'manifest_sha256': c.sha256(new_manifest.value),
+                'snapshot_sha256': snapshot_sha256(snapshot), 'manifest_sha256': c.sha256(new_manifest.value),
                 'records_sha256': c.sha256(records), 'next_index': 0, 'complete': False, 'activated': False}
     rows = store.read_many(['control', 'leader', 'recovery/install'])
     existing = rows['recovery/install'][0]
@@ -282,7 +349,7 @@ def activate_restored(store, snapshot, old_manifest, new_manifest, receipt, *, n
     control, revision = rows['control']; progress, progress_revision = rows['recovery/install']
     check(isinstance(progress, dict) and progress.get('receipt_sha256') == receipt.digest
           and progress.get('manifest_sha256') == c.sha256(new_manifest.value)
-          and progress.get('snapshot_sha256') == c.sha256(snapshot), 'restore_binding_mismatch', 403)
+          and progress.get('snapshot_sha256') == snapshot_sha256(snapshot), 'restore_binding_mismatch', 403)
     check(not progress['activated'], 'restore_already_activated', 409)
     check(progress['complete'] and rows['leader'][0] is None and control['active'] is False
           and control.get('recovery', {}).get('capacity_frozen') is True, 'restore_incomplete', 409)

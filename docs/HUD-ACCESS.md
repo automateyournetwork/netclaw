@@ -2,6 +2,8 @@
 
 The HUD can read credentials, edit local configuration, and invoke your agent. It is a trusted local operator interface. Starting with spec 124, by default both the API and frontend bind to `127.0.0.1`. HTTP and WebSocket requests reject untrusted browser origins and hostnames. Native Windows is not a full NetClaw host; use WSL2. macOS and Linux are supported host paths.
 
+Since NetClaw 2.0 every local HUD `/api` route also needs the local key or a browser binding: open the HUD with `netclaw hud open`. See [Local access keys](LOCAL-ACCESS-KEYS.md), which also covers the daemon API key and protected HUDs behind a TLS front.
+
 After updating the checkout, from `ui/netclaw-visual`, run `npm ci` (required to adopt the patched lockfile), then `npm run dev`, then open <http://127.0.0.1:3000>. Adam Mason's context chat remains at `/canvas.html`. For a built frontend, run `npm run build`, `npm run server`, and `npm run preview` in the appropriate terminals.
 
 `HUD_PORT` configures the API port (default 3001), and `HUD_UI_PORT` configures the frontend port (default 3000). Export the same values in the API and frontend processes. Ports must differ; the frontend fails rather than silently moving to an untrusted port.
@@ -62,3 +64,5 @@ Export HUD_CHAT_TIMEOUT_MS in both API and Vite processes to override it
 (1000 through 3600000 milliseconds). Restart both processes after changing it.
 A timeout cancels the HTTP request; inspect any tool actions before retrying.
 The GUI does not automatically replay an uncertain request.
+
+Administrators: see [Identity lifecycle and revocation bounds](IDENTITY-LIFECYCLE.md) for how quickly SSO, fallback, phone and local access ends after a removal, and why SCIM is out of scope for 2.0.

@@ -2,6 +2,7 @@ import express from 'express';
 import { randomBytes } from 'node:crypto';
 import { ProtectedError, strictJson } from './protected-client.js';
 import { secret, hash, grantLifetime } from './sso-store.js';
+import { clientAddress, createRateLimiter, retryAfterHeader } from './rate-limit.js';
 
 const API = '/api/hud/sso/', WEB = '/auth/sso/';
 const token = v => typeof v === 'string' && /^[A-Za-z0-9_-]{43}$/.test(v);
@@ -11,6 +12,16 @@ const exact = (v,...keys) => v && typeof v === 'object' && !Array.isArray(v) &&
 const refuse = (status=403,code='sso_refused') => { throw new ProtectedError(code,status); };
 const html = (res,title,content) => res.type('html').send('<!doctype html><meta charset=utf-8><title>'+title+'</title><main><h1>'+title+'</h1>'+content+'</main>');
 const timing = grantLifetime/1000;
+// Spec 209 FR-028: a device grant (CLI or editor) lives 5 minutes from its start.
+export const deviceGrantLifetime = 300_000;
+const escape = v => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const clientLabel = kind => kind==='editor' ? 'NetClaw for VS Code' : 'NetClaw CLI';
+const utc = ms => new Date(ms).toISOString().replace(/\.\d{3}Z$/,'Z');
+const capacity = new Map([['sso_address_capacity',429],['sso_device_capacity',429]]);
+function defaultAudit(event,detail) {
+  // The HUD's own structured audit line (journal); the Border records the session it issues.
+  process.stderr.write(JSON.stringify({audit:event,at_ms:Date.now(),...detail})+'\n');
+}
 export function ssoApiRoute(method,path) {
   return method === 'GET' && path === API+'providers' || method === 'POST' && ['start','device','token','link'].some(p=>path===API+p);
 }
@@ -18,7 +29,8 @@ export function ssoCanonicalRoute(sso,method,path) {
   if (method==='POST' && path.startsWith(WEB+'backchannel/')) return sso.providers.has(path.slice((WEB+'backchannel/').length));
   return method==='GET' && (path===WEB+'authorize' || path===WEB+'signed-out' || path.startsWith(WEB+'callback/') && sso.providers.has(path.slice((WEB+'callback/').length)));
 }
-export function mountSso(app,{sso,origin,installation,cluster,client,namedAvailable,session,authenticate,setCookie,publicSession,headerOnce}) {
+export function mountSso(app,{sso,origin,installation,cluster,client,namedAvailable,session,authenticate,setCookie,publicSession,headerOnce,
+  trustedHeader=false,limiter,audit=defaultAudit,now=()=>Date.now()}) {
   const router = express.Router({caseSensitive:true,strict:true});
   const wrap = handler => (req,res,next) => Promise.resolve().then(()=>handler(req,res)).catch(next);
   const get = (path,handler) => router.get(path,wrap(handler));
@@ -64,10 +76,13 @@ export function mountSso(app,{sso,origin,installation,cluster,client,namedAvaila
     if (values.length!==1 || !values[0] || values[0].length>8192) refuse(400);
     return values[0];
   };
-  let windowStart=0, attempts=0;
-  function limit() {
-    if (Date.now()-windowStart>=60_000) {windowStart=Date.now();attempts=0;}
-    if (++attempts>120) refuse(429,'sso_rate_limited');
+  // Spec 209 FR-027: per address and global buckets replace the process-wide counter.
+  const throttle = limiter || createRateLimiter({code:'sso_rate_limited',now});
+  const limit = req => { const c=clientAddress(req,{trustedHeader}); throttle.take(c); return c.address; };
+  async function reserve(request,value,device,code,address) {
+    // Spec 209 FR-027: grant reservations (64 device grants, 8 live grants per address).
+    try { await store.create(request,value,device,code,{address}); }
+    catch (error) { if (capacity.has(error.message)) refuse(capacity.get(error.message),error.message); throw error; }
   }
   router.use((req,res,next)=>{
     if (!['GET','POST'].includes(req.method)) refuse(405,'method_refused');
@@ -100,30 +115,35 @@ export function mountSso(app,{sso,origin,installation,cluster,client,namedAvaila
     res.json({updated:true});
   });
   async function start(req,res,kind) {
-    limit();
+    const address=limit(req);
     if (!await namedAvailable()) refuse(503,'named_identity_unavailable');
-    const b=req.body, provider=select(b?.provider), request=secret();
-    const value={request,origin,installation:installation.installationId,kind,provider:provider.id,policyKey:provider.policyKey};
+    const b=req.body, provider=select(b?.provider), request=secret(), startedAt=now();
+    // Spec 209 FR-028: every grant records when and from where it started, and its kind.
+    const value={request,origin,installation:installation.installationId,kind,provider:provider.id,policyKey:provider.policyKey,startedAt,sourceAddress:address};
+    // Spec 209 FR-030: a renewal keeps only the old session's hash, never its cookie.
+    const renewal=async()=>{ value.oldSessionHash=(await authenticate(req)).state.session_hash; };
     if (kind==='browser') {
       if (!(exact(b,'provider') || exact(b,'provider','renew') && b.renew===true)) refuse(400);
-      if (b.renew) value.oldCookie=(await authenticate(req)).raw;
+      if (b.renew) await renewal();
       const binder=secret(); value.returnHash=hash(binder);
-      await store.create(request,value);
+      await reserve(request,value,null,null,address);
       bindCookie(res,cookieKey('return',request),binder);
     } else {
       const renewFields = b.renew === true ? ['renew'] : [];
       if (kind==='mobile' ? !exact(b,'provider','client','challenge','state',...renewFields) || !token(b.state)
           : !['cli','editor'].includes(kind) || !exact(b,'provider','client','challenge',...renewFields)) refuse(400);
       if (!token(b.challenge)) refuse(400);
-      if (b.renew) value.oldCookie=(await authenticate(req)).raw;
+      if (b.renew) await renewal();
       value.challenge=b.challenge;
       if (kind!=='mobile') {
         const device=secret(), code=randomBytes(6).toString('hex').toUpperCase();
-        await store.create(request,value,device,code);
-        return res.json({deviceCode:device,userCode:code.slice(0,6)+'-'+code.slice(6),verificationUri:origin+WEB+'verify',expiresIn:timing,interval:3});
+        value.expiresAt=startedAt+deviceGrantLifetime;
+        await reserve(request,value,device,code,address);
+        return res.json({deviceCode:device,userCode:code.slice(0,6)+'-'+code.slice(6),verificationUri:origin+WEB+'verify',
+          expiresIn:deviceGrantLifetime/1000,interval:3,startedAt:utc(startedAt)});
       }
       value.state=b.state;
-      await store.create(request,value);
+      await reserve(request,value,null,null,address);
     }
     res.json({authorizationUrl:origin+WEB+'launch?request='+request,expiresIn:timing});
   }
@@ -133,15 +153,28 @@ export function mountSso(app,{sso,origin,installation,cluster,client,namedAvaila
     if (!local(req)) refuse();
     // Browsers can send Origin: null on a form POST from a no-referrer document.
     res.set('Referrer-Policy','same-origin');
-    html(res,'Approve your NetClaw sign-in','<p>Enter the code displayed in your own NetClaw CLI or VS Code window to sign that client in.</p><form method="post"><label>Device code <input name="userCode" maxlength="13" required autocomplete="off"></label><button>Continue to sign in</button></form>');
+    html(res,'Approve your NetClaw sign-in','<p>Enter the code displayed in your own NetClaw CLI or VS Code window to sign that client in.</p><p><strong>Only continue if you started this sign-in yourself.</strong> Never enter a code that someone sent you.</p><form method="post"><label>Device code <input name="userCode" maxlength="13" required autocomplete="off"></label><button>Check this code</button></form>');
   });
-  post(WEB+'verify',express.urlencoded({extended:false,limit:'256b',parameterLimit:1}),async(req,res)=>{
-    limit();
-    if (!local(req) || !pin(req,'Origin',origin) || !exact(req.body,'userCode') || !/^[A-F0-9]{6}-?[A-F0-9]{6}$/.test(req.body.userCode)) refuse();
-    const row=await grant('human',req.body.userCode.replace('-',''),'created');
-    if (row.value.origin!==origin || !['cli','editor'].includes(row.value.kind)) refuse();
-    const ticket=secret();
-    await store.move(row,'launched',{...row.value,ticketHash:hash(ticket)});
+  const details = v => '<dl><dt>Client</dt><dd>'+escape(clientLabel(v.kind))+'</dd><dt>Started</dt><dd>'+escape(utc(v.startedAt))+
+    ' (UTC)</dd><dt>Started from</dt><dd>'+escape(v.sourceAddress)+'</dd></dl>';
+  // Spec 209 FR-028 (HUD-07, CLI-05): the code is checked first, then the person confirms the
+  // client, start time and address before the provider is reached.
+  post(WEB+'verify',express.urlencoded({extended:false,limit:'256b',parameterLimit:2}),async(req,res)=>{
+    limit(req);
+    const b=req.body;
+    if (!local(req) || !pin(req,'Origin',origin) || !(exact(b,'userCode') || exact(b,'userCode','confirm') && b.confirm==='continue') ||
+        !/^[A-F0-9]{6}-?[A-F0-9]{6}$/.test(b.userCode)) refuse();
+    const row=await grant('human',b.userCode.replace('-',''),'created');
+    if (row.value.origin!==origin || !['cli','editor'].includes(row.value.kind) || !(row.value.expiresAt>now())) refuse();
+    if (!b.confirm) {
+      res.set('Referrer-Policy','same-origin');
+      return html(res,'Confirm this NetClaw sign-in','<p>This code belongs to the sign-in below. Compare the start time with the one your own CLI or VS Code window shows.</p>'+
+        details(row.value)+'<p><strong>Only continue if you started this sign-in yourself.</strong> If you did not, close this page.</p>'+
+        '<form method="post"><input type="hidden" name="userCode" value="'+escape(b.userCode)+'"><input type="hidden" name="confirm" value="continue"><button>Continue to sign in</button></form>');
+    }
+    const ticket=secret(), binder=secret();
+    await store.move(row,'launched',{...row.value,ticketHash:hash(ticket),approveHash:hash(binder)});
+    bindCookie(res,cookieKey('approve',row.value.request),binder);
     // End the form navigation here. Its form-action policy also applies to redirects.
     const destination=loginOrigin+WEB+'authorize?request='+row.value.request+'&amp;ticket='+ticket;
     res.type('html').send('<!doctype html><meta charset=utf-8><meta http-equiv="refresh" content="0;url='+destination+'"><title>Continue to sign in</title><a href="'+destination+'">Continue to your identity provider</a>');
@@ -175,7 +208,13 @@ export function mountSso(app,{sso,origin,installation,cluster,client,namedAvaila
     let identity;
     try { identity=await provider.exchange({code,nonce:v.nonce,verifier:v.pkce}); }
     catch (error) {
-      if (error.message==='sso_provider_denied') {
+      if (error.message==='sso_policy_denied' && typeof error.subject==='string') {
+        // Spec 209 FR-007: the provider verified this person and refused them, so the Border
+        // suspends a linked account at once. A failed write still refuses this sign-in.
+        await client.call('owner.sso_denied',{issuer:provider.issuer,client_id:provider.client_id,subject:error.subject}).catch(()=>{});
+        refuse(403,'sso_admission_refused');
+      }
+      if (error.message==='sso_provider_denied' || error.message==='sso_policy_denied') {
         // Audit the refusal without an unverified subject. A failed audit write still refuses.
         await client.call('owner.sso_denied',{issuer:provider.issuer,client_id:provider.client_id}).catch(()=>{});
         refuse(403,'sso_admission_refused');
@@ -185,11 +224,49 @@ export function mountSso(app,{sso,origin,installation,cluster,client,namedAvaila
     const {nonce,pkce,browserHash,ticketHash,...kept}=v;
     const data={...kept,identity};
     const completion=v.kind==='mobile' ? secret() : null;
-    await store.move({...row,stage:'redeeming'},'ready',data,null,completion);
+    // Spec 209 FR-028: a CLI or editor grant waits for an explicit approval after sign-in.
+    const device=['cli','editor'].includes(v.kind);
+    await store.move({...row,stage:'redeeming'},device ? 'awaiting_approval' : 'ready',data,null,completion);
     bindCookie(res,key,'',0);
     if (v.kind==='browser') return res.redirect(303,v.origin+WEB+'finish?request='+v.request);
     if (v.kind==='mobile') return res.redirect(303,'ca.automateyournetwork.netclaw.mobile:/sso/complete?code='+completion+'&state='+v.state);
-    html(res,'NetClaw sign-in approved','<p>Return to your CLI or VS Code window to finish.</p>');
+    res.redirect(303,v.origin+WEB+'approve?request='+v.request);
+  });
+  // The approval binds to the browser that entered and confirmed the code (its `approve` cookie).
+  const approval = async (req,request) => {
+    const row=await grant('id',request,'awaiting_approval'), v=row.value;
+    if (!local(req) || v.origin!==origin || !['cli','editor'].includes(v.kind) || !(v.expiresAt>now()) ||
+        !cookieMatches(req,cookieKey('approve',v.request),v.approveHash)) refuse();
+    return row;
+  };
+  get(WEB+'approve',async(req,res)=>{
+    const row=await approval(req,single(req,'request')), v=row.value;
+    res.set('Referrer-Policy','same-origin');
+    html(res,'Approve sign-in for '+escape(clientLabel(v.kind)),'<p>You signed in as <strong>'+escape(v.identity?.displayName ?? '')+'</strong>. Approving gives the client below a NetClaw session as you.</p>'+
+      details(v)+'<p><strong>Only approve if you started this sign-in yourself</strong> and the start time matches the one your own client shows.</p>'+
+      '<form method="post"><input type="hidden" name="request" value="'+escape(v.request)+'"><button name="decision" value="approve">Approve sign-in for '+escape(clientLabel(v.kind))+'</button> '+
+      '<button name="decision" value="deny">Deny</button></form>');
+  });
+  post(WEB+'approve',express.urlencoded({extended:false,limit:'256b',parameterLimit:2}),async(req,res)=>{
+    const b=req.body;
+    if (!pin(req,'Origin',origin) || !exact(b,'request','decision') || !['approve','deny'].includes(b.decision) || !token(b.request)) refuse();
+    const row=await approval(req,b.request), {approveHash:_binder,...v}=row.value;
+    bindCookie(res,cookieKey('approve',v.request),'',0);
+    const detail={kind:v.kind,started_at_ms:v.startedAt,source_address:v.sourceAddress};
+    // Spec 209 FR-028: the Border records the approval or denial; an approval it cannot record is refused.
+    const p=providerFor(row);
+    const border=outcome=>client.call('owner.sso_device_event',{issuer:p.issuer,client_id:p.client_id,outcome,...detail});
+    if (b.decision==='deny') {
+      await store.move(row,'spent',{});
+      audit('sso_device_denied',detail);
+      await border('denied').catch(()=>{});
+      return html(res,'NetClaw sign-in denied','<p>The client was not signed in. You can close this page.</p>');
+    }
+    try { await border('completed'); }
+    catch { await store.move(row,'spent',{}); return res.status(503).type('text/plain').send('sign-in could not be recorded'); }
+    await store.move(row,'ready',{...v,approvedAt:now()});
+    audit('sso_device_completed',{...detail,issuer:v.identity?.issuer});
+    html(res,'NetClaw sign-in approved','<p>Return to your '+escape(clientLabel(v.kind))+' window to finish.</p>');
   });
   async function issue(row,res,browser) {
     const v=row.value, p=providerFor(row);
@@ -198,12 +275,13 @@ export function mountSso(app,{sso,origin,installation,cluster,client,namedAvaila
     const args={issuer:p.issuer,subject:v.identity.subject,display_name:v.identity.displayName,jit:p.jit,fresh_until_ms:v.identity.validUntilMs,
       ...(v.identity.entitlements ? {entitlements:v.identity.entitlements} : {}),
       ...(v.identity.client_id ? {client_id:v.identity.client_id,proof_issued_at_ms:v.identity.issuedAtMs} : {}),...(v.identity.sid ? {sid:v.identity.sid} : {})};
-    const result=v.oldCookie ? await client.call('owner.sso_refresh',{...args,cookie:v.oldCookie}) : await client.call('owner.sso_login',args);
+    if (Object.hasOwn(v,'oldCookie')) refuse();
+    const result=v.oldSessionHash ? await client.call('owner.sso_refresh',{...args,session_hash:v.oldSessionHash}) : await client.call('owner.sso_login',args);
     if (!token(result?.cookie)) refuse(503);
     const state=await session(result.cookie);
     if (!state.reference_subject) refuse();
     setCookie(res,result.cookie,state.expires_ms);
-    if (!browser) return res.json(publicSession(state));
+    if (!browser) return res.json(await publicSession(state,result.cookie));
     bindCookie(res,cookieKey('return',v.request),'',0);
     // A fresh same-origin document ends the provider's cross-site redirect chain.
     res.type('html').send('<!doctype html><meta charset=utf-8><meta http-equiv="refresh" content="0;url=/"><title>Signed in to NetClaw</title><a href="/">Continue to the Border</a>');
@@ -244,7 +322,7 @@ export function mountSso(app,{sso,origin,installation,cluster,client,namedAvaila
     if ((mobile ? v.kind!=='mobile' || b.state!==v.state : !['cli','editor'].includes(v.kind)) ||
         v.origin!==origin || v.installation!==installation.installationId || hash(b.verifier)!==v.challenge) refuse();
     if (row.stage!=='ready') {
-      if (mobile || !['created','launched','awaiting','redeeming'].includes(row.stage)) refuse();
+      if (mobile || !['created','launched','awaiting','redeeming','awaiting_approval'].includes(row.stage)) refuse();
       const at=Date.now(), last=polls.get(row.id) || 0;
       for (const [id,when] of polls) if (when<at-grantLifetime) polls.delete(id);
       polls.set(row.id,at);
@@ -255,7 +333,11 @@ export function mountSso(app,{sso,origin,installation,cluster,client,namedAvaila
   });
   router.use((error,req,res,_next)=>{
     const status=error instanceof ProtectedError ? error.status : error.message==='sso_grant_spent' ? 403 : 503;
-    const code=error instanceof ProtectedError ? error.code : status===403 ? 'sso_refused' : 'sso_unavailable';
+    const throttled=error?.message==='sso_upstream_throttled';
+    const code=error instanceof ProtectedError ? error.code : throttled ? 'sso_upstream_throttled' : status===403 ? 'sso_refused' : 'sso_unavailable';
+    // Spec 209 T045: a throttled identity provider gets a 503 with Retry-After (default 30 s).
+    retryAfterHeader(res,error);
+    if (throttled) res.set('Retry-After', String(Number.isSafeInteger(error.retryAfter) && error.retryAfter > 0 ? Math.min(error.retryAfter, 3600) : 30));
     if (req.path.startsWith(WEB+'backchannel/')) {
       if (status===400) return res.status(400).json({error:'invalid_request'});
     } else if (req.path.startsWith(WEB)) {

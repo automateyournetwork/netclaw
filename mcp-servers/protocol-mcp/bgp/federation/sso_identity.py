@@ -29,6 +29,32 @@ def validate_admission(display, jit, fresh_until_ms, now):
             'stale_sso_membership', 401)
 
 
+def validate_proof_bound(fresh_until_ms, proof_issued_at_ms):
+    """BDR-20: freshness never outlives the provider proof it came from (after `validate_proof_time`)."""
+    require(fresh_until_ms <= proof_issued_at_ms + FRESH_MS + CLOCK_SKEW_MS, 'stale_sso_membership', 401)
+
+
+# Spec 209 FR-006/FR-007 (D-9): the lifecycle of an account linked to a provider.
+FALLBACK_MS = HARD_MS
+LINKED_ISSUERS = 'linked_issuers'   # reserved evidence entry: providers whose membership is unknown
+
+
+def admitted_recently(last_admitted_ms, refused_ms, now):
+    """A linked account's provider admitted it within 8 h and has not refused it since."""
+    return (type(last_admitted_ms) is int and now - FALLBACK_MS < last_admitted_ms <= now
+            and (refused_ms is None or refused_ms < last_admitted_ms))
+
+
+def fallback_expiry(last_admitted_ms, normal_expiry):
+    return min(normal_expiry, last_admitted_ms + FALLBACK_MS)
+
+
+def denied_detail(issuer, client_id, subject):
+    require(bounded_text(issuer, 2048) and bounded_text(client_id, 255) and bounded_text(subject, 255),
+            'invalid_provider_session')
+    return link_digest(issuer, subject)
+
+
 def validate_link(actor, target, action, protected):
     require(actor['roles'] == ['owner'], 'administrator_required', 403)
     require(action in ('link', 'unlink'), 'invalid_sso_link')
@@ -64,6 +90,15 @@ def logout_event(issuer, client_id, sid, subject, jti, issued_at_ms, now):
     return {'scope': proof['sid'] or proof['subject'], 'subject': proof['subject'] if subject is not None else None,
             'jti': scope_key(issuer, client_id, 'jti', jti), 'cutoff': issued_at_ms + 999,
             'until': max(now, issued_at_ms) + FRESH_MS + CLOCK_SKEW_MS + 1000}
+
+
+def device_event(issuer, client_id, outcome, kind, started_at_ms, source_address):
+    """Spec 209 FR-028: the audit name and detail for a device sign-in approval or denial."""
+    require(outcome in ('completed', 'denied') and kind in ('cli', 'editor')
+            and type(started_at_ms) is int and 0 < started_at_ms < 2**53
+            and isinstance(source_address, str) and 0 < len(source_address) <= 64
+            and all(32 < ord(c) < 127 for c in source_address), 'invalid_device_event')
+    return 'sso_device_' + outcome, f'{kind}|{started_at_ms}|{source_address}|{refusal_detail(issuer, client_id)}'
 
 
 def refusal_detail(issuer, client_id):

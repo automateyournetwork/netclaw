@@ -1,10 +1,13 @@
 """Native-owned single-owner tickets and sessions; no browser-selected identity."""
 from contextlib import contextmanager
+import errno
 import fcntl
 import hashlib
 import hmac
+import logging
 import os
 from pathlib import Path
+from urllib.parse import quote
 import secrets
 import sqlite3
 import stat
@@ -40,6 +43,59 @@ def private_file(path, max_bytes=1024 * 1024):
         return stream.read()
 
 
+DATABASE_ALARM_BYTES = 512 * 1024 * 1024
+_SIDECARS = ('-journal', '-wal', '-shm')
+_alarmed = set()
+log = logging.getLogger(__name__)
+
+
+def _private_inode(info):
+    return (stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid() and not info.st_mode & 0o077
+            and info.st_nlink == 1)
+
+
+def private_database(path, *, alarm_bytes=DATABASE_ALARM_BYTES, timeout=15):
+    """Open a private SQLite database without reading its content (spec 209 A-01).
+
+    The file and any rollback/WAL sidecar must be a regular, owner-only,
+    single-link file owned by this user; a symlink is refused by O_NOFOLLOW and
+    a swap between the check and the connect by the inode comparison. There is
+    no size cap: a large database raises a one-time alarm and still opens.
+    """
+    path = Path(path)
+    private_directory(path.parent)
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | getattr(os, 'O_CLOEXEC', 0))
+    except OSError as exc:
+        if exc.errno in (errno.ELOOP, errno.EMLINK):  # a symlink (EMLINK on some BSDs)
+            raise ProtectedError('unsafe_private_file', 503) from None
+        raise
+    try:
+        info = os.fstat(fd)
+        require(_private_inode(info), 'unsafe_private_file', 503)
+        for suffix in _SIDECARS:
+            try:
+                side = os.lstat(str(path) + suffix)
+            except FileNotFoundError:
+                continue
+            require(_private_inode(side), 'unsafe_private_file', 503)
+        if info.st_size > alarm_bytes and str(path) not in _alarmed:
+            _alarmed.add(str(path))
+            log.warning('identity database %s is %d bytes (alarm at %d); retention should keep it small',
+                        path.name, info.st_size, alarm_bytes)
+        conn = sqlite3.connect('file:' + quote(str(path)) + '?mode=rw', uri=True, isolation_level=None, timeout=timeout)
+        try:
+            after = os.lstat(path)
+            require(not stat.S_ISLNK(after.st_mode) and (after.st_dev, after.st_ino) == (info.st_dev, info.st_ino),
+                    'unsafe_private_file', 503)
+        except BaseException:
+            conn.close()
+            raise
+        return conn
+    finally:
+        os.close(fd)
+
+
 def write_private(path, value):
     path = Path(path)
     private_directory(path.parent, True)
@@ -57,6 +113,9 @@ def write_private(path, value):
         finally: os.close(directory)
     finally:
         if temporary.exists(): temporary.unlink()
+
+
+TOUCH_MS = 60 * 1000
 
 
 def token_hash(token):
@@ -86,13 +145,17 @@ class OwnerAuthority:
                 info = os.fstat(fd)
                 require(stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid() and not info.st_mode & 0o077, 'unsafe_owner_lock', 503)
                 fcntl.flock(fd, fcntl.LOCK_EX)
+                created = False
                 if not self.db_path.exists() and initialize:
                     database_fd = os.open(self.db_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
                     os.close(database_fd)
-                private_file(self.db_path, 64 * 1024 * 1024)
-                conn = sqlite3.connect(self.db_path, isolation_level=None, timeout=15)
+                    created = True
+                conn = private_database(self.db_path)
                 conn.row_factory = sqlite3.Row
                 conn.execute('PRAGMA synchronous=FULL')
+                # Spec 209 T028: new databases reclaim pruned pages incrementally. Existing
+                # ones need a one-time VACUUM in a maintenance window to switch modes.
+                if created: conn.execute('PRAGMA auto_vacuum=INCREMENTAL')
                 if initialize: conn.executescript(SCHEMA)
                 try:
                     yield conn
@@ -178,7 +241,8 @@ class OwnerAuthority:
         meta, now = self._meta(conn), self.now()
         row = conn.execute('SELECT * FROM owner_session WHERE session_hash=?', (session_hash,)).fetchone()
         require(row is not None and row['generation'] == meta['generation'] and row['revoked_ms'] is None and row['created_ms'] <= row['last_seen_ms'] <= now < row['expires_ms'] and now - row['last_seen_ms'] < 30 * 60 * 1000, 'invalid_session', 401)
-        if refresh:
+        # Coarse touch (spec 209 A-01): at most one write per session per minute.
+        if refresh and now - row['last_seen_ms'] >= TOUCH_MS:
             conn.execute('UPDATE owner_session SET last_seen_ms=? WHERE session_hash=?', (now, session_hash))
         return self._projection(conn, meta, row)
 
@@ -208,23 +272,14 @@ class OwnerAuthority:
     def effect_authority(self, approval_digest):
         """Revocation and effect admission share the identity authority lock."""
         with self.locked() as conn:
-            if self.local.enabled(conn):
-                row = conn.execute('SELECT session_hash FROM named_approval WHERE approval_digest=?',
-                                   (approval_digest,)).fetchone()
-                require(row is not None, 'named_approval_required', 403)
-                current = self._active(conn, row['session_hash'], refresh=False)
-                require(current['principal']['roles'] == ['owner'] and 'reference_subject' not in current,
-                        'protected_execution_unavailable', 403)
+            # Spec 209 D-8, A-04: the legacy R14 path is refused in named mode.
+            require(not self.local.enabled(conn), 'named_review_required', 403)
             yield
 
     def bind_approval(self, context, approval_digest):
         with self.locked() as conn:
-            if self.local.enabled(conn):
-                current = self._active(conn, context['session_hash'])
-                require(current['principal'] == context['principal'] and current['auth_generation'] == context['auth_generation']
-                        and current['principal']['roles'] == ['owner'] and 'reference_subject' not in current,
-                        'protected_execution_unavailable', 403)
-                conn.execute('INSERT INTO named_approval VALUES(?,?)', (approval_digest, current['session_hash']))
+            # Spec 209 D-8, A-04: no new R14 approval is bound in named mode.
+            require(not self.local.enabled(conn), 'named_review_required', 403)
 
     @contextmanager
     def authorize(self, context):

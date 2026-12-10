@@ -100,7 +100,7 @@ async def authenticate(service, channel, params, *, enroll):
 
 async def protected_request(service, action, channel, params):
     fields = {'catalog': '', 'prepare': 'client_nonce catalog_revision member_id model_profile_id tool arguments',
-              'decision': 'operation_id revision review_digest decision', 'reconcile': 'operation_id',
+              'decision': 'operation_id revision review_digest decision' + (' confirmation_method' if isinstance(params, dict) and 'confirmation_method' in params else ''), 'reconcile': 'operation_id',
               'status': 'operation_id' if isinstance(params, dict) and 'operation_id' in params else 'client_nonce'}
     check(action in fields, 'cluster_method_refused', 403)
     c.exact(params, 'installation_id device_proof' + (' ' + fields[action] if fields[action] else ''))
@@ -133,4 +133,34 @@ def capabilities(service, channel):
             'installation_id': service.runtime.installation, 'origin': https_origin(endpoint(service)),
             'methods': ['n2n/edge/operations/' + a for a in ('catalog','prepare','status','decision','reconcile')],
             'principal': principal, 'enrollment_generation': channel.ha_binding['enrollment_generation']}
+    return result
+
+
+async def unbind_request(service, channel):
+    """Spec 209 CLI-04: this proven phone ends its own binding (HA)."""
+    ops = service.protected_operations
+    check(not getattr(ops, 'open_lab', True) and getattr(ops, 'owner', None) is not None
+          and hasattr(ops.owner, 'unbind_device'), 'device_binding_unavailable', 404)
+    authority = ClusterDeviceAuthority(service, channel)
+    node = service.ha_runtime.node
+    await node.current(node.node_id)
+    await authority.refresh()
+    binding = channel.ha_binding
+    return await asyncio.to_thread(ops.owner.unbind_device, binding['member_id'],
+                                   binding['key_fingerprint'], binding['enrollment_generation'])
+
+
+async def bind_request(service, channel, ticket):
+    """Spec 209 FR-003: bind this proven phone to the ticket's named account (HA)."""
+    ops = service.protected_operations
+    check(not getattr(ops, 'open_lab', True) and getattr(ops, 'owner', None) is not None
+          and hasattr(ops.owner, 'bind_device'), 'device_binding_unavailable', 404)
+    authority = ClusterDeviceAuthority(service, channel)
+    node = service.ha_runtime.node
+    await node.current(node.node_id)
+    await authority.refresh()
+    binding = channel.ha_binding
+    result = await asyncio.to_thread(ops.owner.bind_device, ticket, binding['member_id'],
+                                     binding['key_fingerprint'], binding['enrollment_generation'])
+    await authority.refresh()
     return result

@@ -1,5 +1,8 @@
 # R08 measurements — incomplete qualification
 
+> **Amendment 2026-12-06 ([spec 209 audit A-16](../209-r20a-audit-enterprise-gaps/audit.md)).** The private root named below was deleted at the owner's request on 2026-11-08. The artifacts it lists are not inspectable. See the amendment in `evidence-matrix.md`.
+
+
 The first sections are measured local FIXTURE results. A later section
 (`REAL local-Docker runs`) records timings from REAL runs 07-09; it is explicitly
 a local, single-host, polling-coarse record. No number below is a WAN latency or

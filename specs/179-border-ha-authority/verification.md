@@ -1,5 +1,19 @@
 # R08 verification — implementation in progress
 
+> **Amendment 2026-12-06 (spec 209 R20A audit, [A-16](../209-r20a-audit-enterprise-gaps/audit.md); EVD-01, EVD-02).** This note corrects the record. It does not rewrite it; the text below is unchanged.
+>
+> - **Private evidence was deleted at the owner's request on 2026-11-08; rows are not inspectable.** The root `~/.local/share/netclaw/roadmap-r08-20261107/` no longer exists. Only a 28 KB `r08-leftovers` directory remains. Every "REAL pass" below is therefore a **prose record; receipts not retained**. The run controller (`real_control.py`, `test_ha_real_control_179.py`) was never committed.
+> - **"18/18 REAL pass" is withdrawn.** Corrected per-row labels:
+>   - Clock uncertainty: forward wall step is a prose record. Backward, monotonic and suspend variants are **FIXTURE-ONLY**.
+>   - Member / runner unknown: death before the effect claim is a prose record. Death after an effect claim is **FIXTURE-ONLY**.
+>   - Minority, asymmetric and three-way partitions: **etcd path only**. No NCFED-channel partition was run.
+>   - Stale leader / member: the refusal is shown only indirectly. The refusal code is not in the evidence.
+>   - HUD: same-tab cold recovery is **UNQUALIFIED**.
+>   - Fenced restore: the phase 2 operator attempt on the new generation is **UNQUALIFIED**.
+>   - Mobile G13 ran on the iOS simulator (SIM).
+> - Any statement below that private evidence "is retained, not deleted" is superseded by this amendment.
+
+
 R08 is not yet complete. No REAL model/native effect or native client HA acceptance
 has occurred. The48task plan and every qualification-matrix row remain required.
 Source1.18.7/editor1.6.1/Mobile1.0.4+7 and the roadmap release hold are unchanged.

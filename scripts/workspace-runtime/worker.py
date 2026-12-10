@@ -31,6 +31,31 @@ def text(value, n):
     return isinstance(value, str) and len(value.encode()) <= n
 
 
+REFERENCE_KINDS = ("memory", "team_knowledge")
+
+
+def references_valid(refs):
+    """Untrusted reference material: at most 16 items and 64 KiB (FR-029)."""
+    return (
+        isinstance(refs, list)
+        and len(refs) <= 16
+        and len(json.dumps(refs, ensure_ascii=False).encode()) <= 67000
+        and len({(r.get("kind"), r.get("id")) for r in refs if type(r) == dict})
+        == len(refs)
+        and all(
+            type(r) == dict
+            and set(r) - {"author"} == {"kind", "id", "digest", "text"}
+            and r["kind"] in REFERENCE_KINDS
+            and uid(r["id"])
+            and isinstance(r["digest"], str)
+            and re.fullmatch("[0-9a-f]{64}", r["digest"])
+            and text(r.get("author", ""), 200)
+            and text(r["text"], 32768)
+            for r in refs
+        )
+    )
+
+
 def unique(pairs):
     obj = {}
     for k, v in pairs:
@@ -206,10 +231,23 @@ class Worker:
                         with contextlib.suppress(ProcessLookupError):
                             os.killpg(child.pid, signal.SIGKILL)
                 return self.result(data)
+            if action == "dispatch" and type(data) == dict:
+                # Spec 209 T053 (FR-029): reviewed findings and recalled notes arrive as
+                # references, never as caller turns. Older Borders omit the key.
+                data.setdefault("references", [])
             if (
                 action != "dispatch"
                 or set(data)
-                != {"id", "nonce", "kind", "parent", "content", "history", "files"}
+                != {
+                    "id",
+                    "nonce",
+                    "kind",
+                    "parent",
+                    "content",
+                    "history",
+                    "files",
+                    "references",
+                }
                 or data["kind"] not in KINDS
                 or not uid(data["parent"])
                 or not text(data["content"], 16384)
@@ -244,8 +282,14 @@ class Worker:
                 raise Refusal(400)
             if len({f["name"] for f in files}) != len(files):
                 raise Refusal(400)
+            if not references_valid(data["references"]) or (
+                data["references"] and data["kind"] != "message"
+            ):
+                raise Refusal(400)
+            # An empty list hashes as before, so a claim from before T053 still matches.
+            claimed = {k: v for k, v in data.items() if k != "references" or v}
             digest = hashlib.sha256(
-                json.dumps(data, sort_keys=True, separators=(",", ":")).encode()
+                json.dumps(claimed, sort_keys=True, separators=(",", ":")).encode()
             ).hexdigest()
             prior = self.db.execute(
                 "SELECT id,digest FROM claims WHERE nonce=?", (data["nonce"],)

@@ -11,6 +11,8 @@ Run NetClaw **Borders** and **Members** in Google Cloud, on-prem, or a mix, and 
 
 (The text above is `scripts/lib/gcp_warning.txt`, shown identically by the installer, the VS Code command and the CLI.)
 
+> **Amendment 2026-12-06 ([spec 209 audit](../specs/209-r20a-audit-enterprise-gaps/audit.md), FR-026).** "R15-R17" above is out of date. Named accounts (spec 202), SSO (spec 205) and RBAC (spec 206) now exist, but this guide's scripted deployment still runs open-lab with no sign-in. Only named local accounts have been qualified on a cloud topology (a standalone GCP Border). SSO and RBAC on cloud topologies are qualified by the R20A identity × topology × authorization matrix, not by this guide.
+
 ## What you can build
 
 | Topology id | Shape | Typical use |

@@ -31,6 +31,8 @@ for (const kind of ['approved','self','revoked','edited','expired','replayed','u
 test('capability negotiation and read-only peer and knowledge projections', async () => {
   const {availableActions,peerEligibility,knowledgeMatches} = await import('./access-review.js');
   assert.deepEqual(availableActions({schema:1,actions:['peer_check','knowledge_search','future_action']}),['peer_check','knowledge_search']);
+  // Spec 209 FR-031: a root manager can confirm a delegated grant from the review queue.
+  assert.deepEqual(availableActions({schema:1,actions:['policy_read','policy_confirm']}),['policy_read','policy_confirm']);
   const response={phase:'preflight',eligible:true,peer_cluster_id:'peer',member_id:'member',tool:'subnet_calculator',expires_ms:1000,
     assertion_sha256:'a'.repeat(64),member_sha256:'b'.repeat(64),tool_sha256:'c'.repeat(64)};
   assert.equal(peerEligibility(response,'peer','member').summary,'Permission check passed. No tool was started.');

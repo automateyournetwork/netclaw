@@ -9,7 +9,7 @@ import time
 import uuid
 
 from ..local_accounts import (
-    ACCOUNT_CHANGES, MAX_ACCOUNTS, account_summary, bounded_directory, changed_principal,
+    ACCOUNT_CHANGES, FALLBACK_CHANGES, MAX_ACCOUNTS, account_summary, bounded_directory, changed_principal,
     digest, login_name, password_bytes, validate_account_change, verifier,
 )
 from ..named_review_store import NamedReviewMethods, group_run, group_attest
@@ -17,11 +17,13 @@ from ..protected_contract import ProtectedError, exact, validate_principal
 from .. import policy_management, resource_policy, resource_catalog
 from .. import sso_identity as sso
 from .config import HAError, check
+from .device_binding import GroupDeviceBindingMethods
 
 POLICY = 'identity/policy'
 HEAD = 'identity/audit/head'
 DIRECTORY = 'identity/directory'
 IDLE_MS = 30 * 60_000
+TOUCH_MS = 60_000   # spec 209 A-09: idle timeout is 30 min +/- 60 s
 HARD_MS = 8 * 60 * 60_000
 RECOVERY_MS = 5 * 60_000
 PAGE_SIZE = 32
@@ -48,8 +50,63 @@ def _page(seq):
     return 'identity/audit/pages/' + str(((seq - 1) // PAGE_SIZE) % PAGES)
 
 
+# Spec 209 T032 / A-10, FR-019: the audit ring raises alarms instead of freezing sessions.
+REQUIRED_SINK = 'group-gait'
+REQUIRED_KEY = _hash(REQUIRED_SINK)
+
+
+def _ring():
+    return PAGE_SIZE * PAGES
+
+
+def _lag_limit():
+    return _ring() * 3 // 4        # an optional sink further behind than this is evicted
+
+STALE_MS = 24 * 60 * 60_000        # ... as is one that has not moved for a day while behind
+OVERFLOW = 'identity/audit/overflow/'
+OVERFLOW_PAGES = 8
+OVERFLOW_BASE = 2 ** 40            # overflow events have their own sequence space above this
+REFUSAL_WINDOW_MS = 60_000
+SECURITY_REDUCING = frozenset({'logout', 'disable', 'revoke', 'sso_provider_logout', 'sso_account_suspended',
+                               'sso_unlink', 'device_revoked', 'revoke-password-fallback'})
+
+
+def _overflow_page(n):
+    return OVERFLOW + str(((n - 1) // PAGE_SIZE) % OVERFLOW_PAGES)
+
+
+def _wrap_due(head):
+    """The next event starts a ring page that already holds events."""
+    return head['last'] >= _ring() and head['last'] % PAGE_SIZE == 0
+
+
+def audit_alarms(head, now):
+    alarms = []
+    cursor = head['sinks'].get(REQUIRED_KEY, head['first'] - 1)
+    if head['last'] - cursor >= _ring() // 2:
+        alarms.append('identity_audit_fill')
+    if head.get('lagged'):
+        alarms.append('audit_sink_lagged')
+    overflow = head.get('overflow') or {}
+    if overflow.get('last', 0) > overflow.get('acked', 0):
+        alarms.append('identity_audit_overflow')
+    return alarms
+
+
 def _head(rows):
     return rows.get(HEAD) or {'last': 0, 'first': 1, 'sinks': {}}
+
+
+def _once(make):
+    """Compute `make()` at most once, on first use. Work functions passed to `_run`
+    may retry up to 12 times; scrypt must not (spec 209 OPT-10), and it must not run
+    before the caller is authorized."""
+    box = []
+    def get():
+        if not box:
+            box.append(make())
+        return box[0]
+    return get
 
 
 def _new_password(password):
@@ -58,6 +115,9 @@ def _new_password(password):
 
 
 def _new_account(display, password, admin, *, external=False):
+    if not external:
+        from ..identity_policy import display_name   # spec 209 T043
+        display_name(display)
     check(type(admin) is bool)
     principal = {'issuer': 'local', 'subject': str(uuid.uuid4()), 'display_name': display,
                  'roles': ['owner' if admin else 'operator']}
@@ -80,13 +140,40 @@ def _index_account(rows, writes, name, account):
 
 
 def _audit_available(head):
-    if head['last'] < PAGE_SIZE * PAGES or head['last'] % PAGE_SIZE:
+    """Only the required GAIT sink holds the ring (spec 209 T032); optional sinks are evicted."""
+    if head['last'] < _ring() or head['last'] % PAGE_SIZE:
         return True
-    cursors = head['sinks'].values()
-    return bool(cursors) and min(cursors) >= head['first'] + PAGE_SIZE - 1
+    cursor = head['sinks'].get(REQUIRED_KEY)
+    return cursor is not None and cursor >= head['first'] + PAGE_SIZE - 1
 
 
-class GroupIdentity(NamedReviewMethods):
+def _initial_cursor(head, sink):
+    """Where a newly registered sink starts: the required sink takes the whole backlog,
+    an optional one starts within the lag limit so it is not evicted at once."""
+    start = head['first'] - 1
+    if sink != REQUIRED_KEY and head['last'] - start > max(0, _lag_limit() - PAGE_SIZE):
+        start = head['last'] - max(0, _lag_limit() - PAGE_SIZE)
+    return start
+
+
+def _evict_lagging(head, overwriting, now):
+    """Evict optional sinks that would lose events, lag too far, or are stale; record the gap."""
+    moved = head.setdefault('moved', {})
+    for key, cursor in list(head['sinks'].items()):
+        if key == REQUIRED_KEY:
+            continue
+        behind = head['last'] - cursor
+        stale = behind > 0 and now - moved.get(key, now) >= STALE_MS
+        if cursor < overwriting or behind > _lag_limit() or stale:
+            del head['sinks'][key]
+            moved.pop(key, None)
+            lagged = head.setdefault('lagged', {})
+            lagged[key] = {'gap_from': cursor + 1, 'gap_to': max(overwriting, cursor + 1), 'at_ms': now}
+            while len(lagged) > 16:
+                lagged.pop(next(iter(lagged)))
+
+
+class GroupIdentity(GroupDeviceBindingMethods, NamedReviewMethods):
     """Reads and mutations require a linearizable observation of an active group leader.
 
     Each eligible ingress may commit *identity-only* transactions under that exact
@@ -140,7 +227,10 @@ class GroupIdentity(NamedReviewMethods):
             values = {key: value for key, (value, _) in rows.items()}
             needed = base | set(joins(values) if joins else ())
             if audit:
-                needed.add(_page(_head(values)['last'] + 1))
+                head = _head(values)
+                needed.add(_page(head['last'] + 1))
+                if _wrap_due(head):
+                    needed.add(_overflow_page((head.get('overflow') or {}).get('last', 0) + 1))
             if needed != selected:
                 selected = needed
                 continue
@@ -171,19 +261,40 @@ class GroupIdentity(NamedReviewMethods):
 
     def _append(self, rows, writes, event):
         head = _head(rows)
+        now = self.now()
         seq = head['last'] + 1
         key = _page(seq)
         entries = rows[key] or []
+        action, actor, target, detail = event
+        overwriting = 0
         if (seq - 1) % PAGE_SIZE == 0:
             if entries:
-                # Unacknowledged audit is never overwritten, even under load.
-                check(_audit_available(head), 'identity_audit_capacity', 503)
-                head['first'] = entries[-1]['seq'] + 1
+                if not _audit_available(head):
+                    # The required sink is stalled. Unacknowledged audit is never overwritten:
+                    # security-reducing events go to the reserved overflow pages instead, and
+                    # anything else is refused at this hard limit.
+                    check(action in SECURITY_REDUCING, 'identity_audit_capacity', 503)
+                    return self._append_overflow(rows, writes, head, event, now)
+                overwriting = entries[-1]['seq']
+                head['first'] = overwriting + 1
             entries = []
-        action, actor, target, detail = event
-        entries.append({'seq': seq, 'at_ms': self.now(), 'event': action, 'actor': actor,
+        _evict_lagging(head, overwriting, now)
+        entries.append({'seq': seq, 'at_ms': now, 'event': action, 'actor': actor,
                         'target': target, 'detail': detail, 'delivered': False})
         head['last'] = seq
+        writes.update({HEAD: head, key: entries})
+
+    def _append_overflow(self, rows, writes, head, event, now):
+        overflow = dict(head.get('overflow') or {'last': 0, 'acked': 0})
+        n = overflow['last'] + 1
+        check(n - overflow['acked'] <= OVERFLOW_PAGES * PAGE_SIZE, 'identity_audit_capacity', 503)
+        key = _overflow_page(n)
+        entries = [] if (n - 1) % PAGE_SIZE == 0 else list(rows.get(key) or [])
+        action, actor, target, detail = event
+        entries.append({'seq': OVERFLOW_BASE + n, 'at_ms': now, 'event': action, 'actor': actor,
+                        'target': target, 'detail': detail, 'delivered': False, 'overflow': True})
+        overflow['last'] = n
+        head['overflow'] = overflow
         writes.update({HEAD: head, key: entries})
 
     def bootstrap(self, name, display, password, legacy_ticket=None):
@@ -224,27 +335,50 @@ class GroupIdentity(NamedReviewMethods):
         cookie = secrets.token_urlsafe(32)
         hashed = digest(cookie)
         bucket = _bucket('sessions', hashed)
+        hashes = {}  # salt -> verifier, so CAS retries never repeat scrypt (spec 209 OPT-10)
         def login(rows):
             policy = self._policy(rows)
             account = rows[key]
             now = self.now()
             salt = bytes.fromhex(account['salt']) if account else bytes(16)
-            matched = hmac.compare_digest(verifier(secret, salt).hex(), account['verifier'] if account else '0' * 64)
+            if salt not in hashes:
+                hashes[salt] = verifier(secret, salt).hex()
+            matched = hmac.compare_digest(hashes[salt], account['verifier'] if account else '0' * 64)
             subject = account['principal']['subject'] if account else 'unknown'
             recovered = (account and account['principal']['roles'] == ['owner'] and account['restored_policy'] == policy['epoch']
                          and account['restored_from'] <= now < account['restored_until'])
-            if not (matched and account and not account['disabled'] and now >= account['retry_ms'] and (policy['allow'] or recovered)):
+            valid = matched and account and not account['disabled'] and now >= account['retry_ms'] and (policy['allow'] or recovered)
+            expires = now + HARD_MS
+            if valid and account.get('sso_links'):
+                # Spec 209 FR-006 (D-9): a provider-linked account signs in through its provider,
+                # unless a manager opted it into a fallback valid 8 h from its last admission.
+                state = account.get('sso_state') or {}
+                if not (account.get('password_fallback')
+                        and sso.admitted_recently(state.get('last_admitted_ms'), state.get('refused_ms'), now)):
+                    account.update(failures=0, retry_ms=0)
+                    return {key: account}, HAError('sso_password_disabled', 403), ('sso_password_disabled', subject, '', '')
+                expires = sso.fallback_expiry(state['last_admitted_ms'], expires)
+            if not valid:
                 writes = {}
                 if account and now >= account['retry_ms']:
                     account['failures'] = min(5, account['failures'] + 1)
                     account['retry_ms'] = now + 60_000 if account['failures'] >= 5 else 0
                     writes[key] = account
+                # Spec 209 T032: at most one login_refused event per subject per minute.
+                head = rows.get(HEAD)
+                if head is not None:
+                    refused = head.setdefault('refused', {})
+                    if now - refused.get(subject, -REFUSAL_WINDOW_MS) < REFUSAL_WINDOW_MS:
+                        return writes, HAError('login_refused', 401), None
+                    refused[subject] = now
+                    for old in sorted(refused, key=refused.get)[:max(0, len(refused) - 64)]:
+                        del refused[old]
                 return writes, HAError('login_refused', 401), ('login_refused', subject, '', '')
             entries = {h: rec for h, rec in (rows[bucket] or {}).items()
                        if now < rec['expires'] and now - rec['seen'] < IDLE_MS}
             check(len(entries) < 16, 'identity_session_capacity', 503)
             record = {'account': key, 'epoch': account['epoch'], 'policy_epoch': policy['epoch'],
-                      'installation': self.installation_id, 'created': now, 'seen': now, 'expires': now + HARD_MS}
+                      'installation': self.installation_id, 'created': now, 'seen': now, 'expires': expires}
             if not policy['allow']:
                 record['recovery'] = True
             entries[hashed] = record
@@ -284,8 +418,13 @@ class GroupIdentity(NamedReviewMethods):
             active = action == 'link'
             if old and old['active'] == active:
                 return {}, {'updated': True}, None
-            writes = {link: {'account': target_key, 'active': active},
-                      target_key: dict(target, epoch=target['epoch'] + 1)}
+            links = dict(target.get('sso_links') or {})
+            if active:
+                links[link] = issuer
+            else:
+                links.pop(link, None)
+            writes = {link: dict(old or {}, account=target_key, active=active, issuer=issuer),
+                      target_key: dict(target, epoch=target['epoch'] + 1, sso_links=links)}
             if old is None:
                 self._allocate_link(policy)
                 writes[POLICY] = policy
@@ -324,15 +463,61 @@ class GroupIdentity(NamedReviewMethods):
             return {bucket: entries}, {'revoked': True}, ('sso_provider_logout', 'provider', '', event['scope'])
         return self._run([bucket], revoke, audit=True)
 
-    def sso_denied(self, issuer, client_id):
-        detail = sso.refusal_detail(issuer, client_id)
+    def sso_device_event(self, issuer, client_id, outcome, kind, started_at_ms, source_address):
+        event, detail = sso.device_event(issuer, client_id, outcome, kind, started_at_ms, source_address)
 
         def record(rows):
             self._policy(rows)
-            return {}, {'recorded': True}, ('sso_admission_refused', 'provider', '', detail)
+            return {}, {'recorded': True}, (event, 'provider', kind, detail)
         return self._run([], record, audit=True)
 
-    def sso_admit(self, issuer, subject, display_name, jit, fresh_until_ms, *, cookie=None, client_id=None, sid=None, proof_issued_at_ms=None, entitlements=None):
+    def sso_denied(self, issuer, client_id, subject=None):
+        """A provider refusal. With the verified subject (spec 209 FR-007), suspend the linked
+        account at once: the epoch moves (sessions and phones end), the fallback is cleared,
+        and an account the provider provisioned is disabled."""
+        if subject is None:
+            detail = sso.refusal_detail(issuer, client_id)
+
+            def record(rows):
+                self._policy(rows)
+                return {}, {'recorded': True}, ('sso_admission_refused', 'provider', '', detail)
+            return self._run([], record, audit=True)
+        binding = sso.denied_detail(issuer, client_id, subject)
+        link = 'identity/sso-links/' + binding
+
+        def suspend(rows):
+            self._policy(rows)
+            found = rows[link]
+            account = rows[found['account']] if found else None
+            if account is None:
+                return {}, {'recorded': True}, ('sso_admission_refused', 'provider', '', binding)
+            now = self.now()
+            jit = not account['verifier']
+            state = dict(account.get('sso_state') or {}, refused_ms=now)
+            changed = dict(account, epoch=account['epoch'] + 1, password_fallback=False, sso_state=state,
+                           disabled=account['disabled'] or jit)
+            writes = {found['account']: changed, link: dict(found, refused_ms=now)}
+            if changed.get('name'):
+                _index_account(rows, writes, changed['name'], changed)
+            return writes, {'recorded': True, 'suspended': True}, (
+                'sso_suspended', 'provider', account['principal']['subject'], binding + (' jit' if jit else ''))
+        return self._run([link, DIRECTORY], suspend, joins=lambda rows: [rows[link]['account']] if rows[link] else [],
+                         audit=True)
+
+    def sso_admit(self, issuer, subject, display_name, jit, fresh_until_ms, **kwargs):
+        try:
+            return self._sso_admit(issuer, subject, display_name, jit, fresh_until_ms, **kwargs)
+        except ProtectedError as exc:
+            code = exc.code
+            if code in ('stale_provider_proof', 'stale_sso_membership'):
+                # Spec 209: a proof outside the clock tolerance is refused and audited.
+                def record(rows):
+                    self._policy(rows)
+                    return {}, None, ('sso_admission_refused', 'provider', '', code)
+                self._run([], record, audit=True)
+            raise
+
+    def _sso_admit(self, issuer, subject, display_name, jit, fresh_until_ms, *, session_hash=None, client_id=None, sid=None, proof_issued_at_ms=None, entitlements=None):
         evidence = sso.verified_memberships(issuer, client_id, entitlements) if entitlements is not None else {}
         binding = sso.link_digest(issuer, subject)
         proof = sso.provider_scope(issuer, subject, client_id, sid)
@@ -343,15 +528,17 @@ class GroupIdentity(NamedReviewMethods):
         name = 'sso-' + uuid.uuid4().hex
         jit_key = _account(name)
         keys = [link, bucket, DIRECTORY, *self._provider_buckets(proof)]
-        if cookie is not None:
-            old_hash = digest(cookie)
+        if session_hash is not None:
+            # Spec 209 FR-030: the HUD passes only the old session's hash, never the raw value.
+            check(isinstance(session_hash, str) and re.fullmatch('[0-9a-f]{64}', session_hash) is not None, 'invalid_session', 401)
+            old_hash = session_hash
             old_bucket = _bucket('sessions', old_hash)
             keys.append(old_bucket)
 
         def joins(rows):
             old = rows[link]
             joined = [old['account'] if old else jit_key]
-            if cookie is not None:
+            if session_hash is not None:
                 old_session = (rows[old_bucket] or {}).get(old_hash)
                 if old_session:
                     check(old_session.get('sso_binding') == binding and
@@ -365,15 +552,16 @@ class GroupIdentity(NamedReviewMethods):
             sso.validate_admission(display_name, jit, fresh_until_ms, now)
             if proof:
                 sso.validate_proof_time(proof_issued_at_ms, now)
+                sso.validate_proof_bound(fresh_until_ms, proof_issued_at_ms)
                 check(self._provider_allowed(rows, proof, proof_issued_at_ms, now), 'sso_provider_logged_out', 401)
             absolute = now + HARD_MS
             writes = {}
-            if cookie is not None:
+            if session_hash is not None:
                 _, previous = self._active(rows, old_bucket, old_hash)
                 check(previous.get('sso_binding') == binding, 'sso_session_mismatch', 403)
                 absolute = previous['absolute']
             old = rows[link]
-            if old is None and jit and cookie is None:
+            if old is None and jit and session_hash is None:
                 check(policy['accounts'] < MAX_ACCOUNTS and rows[jit_key] is None, 'identity_account_capacity', 409)
                 self._allocate_link(policy)
                 policy['accounts'] += 1
@@ -385,10 +573,15 @@ class GroupIdentity(NamedReviewMethods):
             elif old and old['active'] and rows[old['account']] and not rows[old['account']]['disabled']:
                 target_key = old['account']
                 account = rows[target_key]
-                event = 'sso_refresh' if cookie is not None else 'sso_login'
+                event = 'sso_refresh' if session_hash is not None else 'sso_login'
             else:
                 return {}, HAError('sso_refused', 403), ('sso_refused', 'unknown', '', binding)
-            if cookie is not None:
+            # Spec 209 FR-006: the provider's latest admission bounds password fallback and phones.
+            state = dict(account.get('sso_state') or {}, last_admitted_ms=now)
+            account = dict(account, sso_links=dict(account.get('sso_links') or {}, **{link: issuer}), sso_state=state)
+            writes[target_key] = account
+            writes[link] = dict(writes.get(link) or rows[link], issuer=issuer, client=client_id, last_admitted_ms=now)
+            if session_hash is not None:
                 del rows[old_bucket][old_hash]
                 writes[old_bucket] = rows[old_bucket]
             entries = {h: rec for h, rec in (rows[bucket] or {}).items()
@@ -417,8 +610,9 @@ class GroupIdentity(NamedReviewMethods):
         policy = self._policy(rows)
         # Deny ordinary authority when a corresponding revocation could not be audited.
         # Trusted delivery cursors still advance to release the backlog.
-        if not auditing_only:
-            check(_audit_available(_head(rows)), 'identity_audit_capacity', 503)
+        # Spec 209 T032: session checks never consult audit capacity. A revocation that the
+        # ring cannot take goes to the overflow pages, so authority is never left unrevoked.
+        del auditing_only
         record = (rows[bucket] or {}).get(hashed)
         now = self.now()
         same_scope = record and (record.get('group') == self.manifest.audience if 'sso_binding' in record
@@ -438,7 +632,7 @@ class GroupIdentity(NamedReviewMethods):
             account, record = self._active(rows, bucket, hashed)
             now = self.now()
             writes = {}
-            if touch and now > record['seen']:
+            if touch and now - record['seen'] >= TOUCH_MS:
                 record['seen'] = now
                 writes[bucket] = rows[bucket]
             result = self._projection(account, record, hashed)
@@ -453,7 +647,11 @@ class GroupIdentity(NamedReviewMethods):
         proof = session.get('provider')
         check('sso_binding' not in session or proof, 'sso_registration_required', 403)
         registration = (proof['issuer'], proof['client']) if proof else None
-        return account['principal'], session, rows[policy_management.KEY], registration, session.get('entitlements', {})
+        evidence = session.get('entitlements', {})
+        linked = sorted(set((account.get('sso_links') or {}).values()) - {None})
+        if linked:
+            evidence = dict(evidence, **{sso.LINKED_ISSUERS: linked})   # spec 209 FR-007
+        return account['principal'], session, rows[policy_management.KEY], registration, evidence
 
     def resource_decision_rows(self, rows, bucket, hashed, action, resources):
         principal, session, policy, registration, evidence = self._resource_context(rows, bucket, hashed)
@@ -573,6 +771,16 @@ class GroupIdentity(NamedReviewMethods):
             return {bucket: rows[bucket]}, {'revoked': True}, ('logout', account['principal']['subject'], '', '')
         return self._run([bucket], end, joins=lambda rows: self._session_join(rows, bucket, hashed), audit=True)
 
+    def require_administrator(self, cookie):
+        """Spec 209 T026: admin-only reads such as `owner.retention_status`."""
+        hashed = digest(cookie)
+        bucket = _bucket('sessions', hashed)
+        def admin(rows):
+            account, _ = self._active(rows, bucket, hashed)
+            check(account['principal']['roles'] == ['owner'], 'administrator_required', 403)
+            return {}, account['principal'], None
+        return self._run([HEAD, bucket, DIRECTORY], admin, joins=lambda rows: self._session_join(rows, bucket, hashed))
+
     def list_accounts(self, cookie):
         hashed = digest(cookie)
         bucket = _bucket('sessions', hashed)
@@ -636,7 +844,9 @@ class GroupIdentity(NamedReviewMethods):
             check(action in ('restrict', 'allow'), 'invalid_action')
         if action == 'disable' or action == 'update' and not admin:
             keys.append(policy_management.KEY)
-        new_account = _new_account(display, password, admin) if action == 'add' else None
+        new_account = _once(lambda: _new_account(display, password, admin))
+        new_password = _once(lambda: _new_password(password))
+        proofs = {}
         factor = secrets.token_urlsafe(32) if action in ('enroll-custodian', 'rotate-custodian') else None
         def change(rows):
             actor, session = self._active(rows, bucket, hashed)
@@ -649,10 +859,11 @@ class GroupIdentity(NamedReviewMethods):
                 check(policy['accounts'] < MAX_ACCOUNTS, 'identity_account_capacity', 409)
                 policy['accounts'] += 1
                 policy['admins'] += int(admin)
-                new_account['name'] = name
-                writes[key] = new_account
-                _index_account(rows, writes, name, new_account)
-                result = new_account['principal']
+                account = new_account()
+                account['name'] = name
+                writes[key] = account
+                _index_account(rows, writes, name, account)
+                result = account['principal']
             elif action in ACCOUNT_CHANGES:
                 target_key = key or session['account']
                 check(action != 'change-password' or target_key == session['account'], 'self_only', 403)
@@ -669,7 +880,9 @@ class GroupIdentity(NamedReviewMethods):
                           'external_only_account', 403)
                 if prove:
                     check(isinstance(current_password, str) and current_password, 'current_password_required', 403)
-                    check_hash = verifier(password_bytes(current_password), bytes.fromhex(target['salt'])).hex()
+                    if target['salt'] not in proofs:
+                        proofs[target['salt']] = verifier(password_bytes(current_password), bytes.fromhex(target['salt'])).hex()
+                    check_hash = proofs[target['salt']]
                     now = self.now()
                     if now < target['retry_ms'] or not hmac.compare_digest(check_hash, target['verifier']):
                         if now >= target['retry_ms']:
@@ -684,14 +897,19 @@ class GroupIdentity(NamedReviewMethods):
                     target['was_admin'] = bool(protected or was_admin or admin)
                 elif action in ('enable', 'disable'):
                     target['disabled'] = action == 'disable'
+                elif action in FALLBACK_CHANGES:
+                    # Spec 209 FR-006 (D-9): opt-in, audited, never for a provider-provisioned account.
+                    check(target['verifier'], 'external_only_account', 403)
+                    target['password_fallback'] = action == 'allow-password-fallback'
                 elif action in ('reset-password', 'change-password'):
-                    target.update(**_new_password(password), failures=0, retry_ms=0)
+                    target.update(**new_password(), failures=0, retry_ms=0)
                 after = target['principal']['roles'] == ['owner'] and not target['disabled']
                 policy['admins'] += int(after) - int(before)
                 check(policy['admins'] >= 1, 'last_administrator', 409)
                 if action == 'disable' or action == 'reset-password' or action == 'update' and not admin:
                     target.update(restored_from=0, restored_until=0)
-                target.update(epoch=target['epoch'] + 1, name=target_name)
+                # Granting a fallback ends nothing; every other change ends the account's sessions.
+                target.update(epoch=target['epoch'] + int(action != 'allow-password-fallback'), name=target_name)
                 writes[target_key] = target
                 _index_account(rows, writes, target_name, target)
                 result = {'revoked': True} if action in ('disable', 'revoke') else {'updated': True}
@@ -724,8 +942,8 @@ class GroupIdentity(NamedReviewMethods):
     def open_recovery(self, name, factor, reason):
         try:
             key = _custodian(name)
-            check(isinstance(reason, str) and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9 ._/#-]{2,119}', reason)
-                  and not (isinstance(factor, str) and factor and factor in reason), 'recovery_reason_required')
+            from ..identity_policy import recovery_reason   # spec 209 T043: same screen as standalone
+            recovery_reason(reason, factor)
         except ProtectedError as exc:
             return self._invalid_recovery('recovery_refused', exc)
         supplied = digest(factor) if isinstance(factor, str) and re.fullmatch('[A-Za-z0-9_-]{43}', factor) else None
@@ -750,7 +968,8 @@ class GroupIdentity(NamedReviewMethods):
     def restore(self, grant, name, password):
         try:
             account_key = _account(name)
-            replacement = _new_password(password)
+            password_bytes(password, 15)
+            replacement = _once(lambda: _new_password(password))
         except ProtectedError as exc:
             return self._invalid_recovery('restore_refused', exc)
         hashed = digest(grant) if isinstance(grant, str) and re.fullmatch('[A-Za-z0-9_-]{43}', grant) else '0' * 64
@@ -771,7 +990,7 @@ class GroupIdentity(NamedReviewMethods):
                 return {}, HAError('recovery_refused', 403), ('restore_refused', actor, name if target else 'unknown', '')
             custodian['grant'] = None
             policy['admins'] += int(target['disabled'])
-            target.update(**replacement, disabled=False, failures=0, retry_ms=0, epoch=target['epoch'] + 1,
+            target.update(**replacement(), disabled=False, failures=0, retry_ms=0, epoch=target['epoch'] + 1,
                           restored_policy=policy['epoch'], restored_from=now, restored_until=now + RECOVERY_MS)
             # Retain the bounded spent grant until expiry for attributable denial of replay.
             writes = {account_key: target, _custodian(actor): custodian, POLICY: policy}
@@ -790,7 +1009,7 @@ class GroupIdentity(NamedReviewMethods):
             bucket = _bucket('sessions', hashed)
             keys.append(bucket)
         def start(head):
-            cursor = head['sinks'].get(sink, head['first'] - 1) if sink else after
+            cursor = (head['sinks'][sink] if sink in head['sinks'] else _initial_cursor(head, sink)) if sink else after
             return max(cursor + 1, head['first'])
         def joins(rows):
             head = _head(rows)
@@ -814,7 +1033,12 @@ class GroupIdentity(NamedReviewMethods):
             writes = {}
             if sink is not None and sink not in head['sinks']:
                 check(len(head['sinks']) < 16, 'audit_sink_capacity', 503)
-                head['sinks'][sink] = head['first'] - 1
+                start_at = _initial_cursor(head, sink)
+                if start_at > head['first'] - 1:
+                    # An optional sink starts within the lag limit; the skipped backlog is a recorded gap.
+                    head.setdefault('lagged', {})[sink] = {'gap_from': head['first'], 'gap_to': start_at, 'at_ms': self.now()}
+                head['sinks'][sink] = start_at
+                head.setdefault('moved', {})[sink] = self.now()
                 writes[HEAD] = head
             return writes, result, None
         return self._run(keys, read, joins=joins)
@@ -837,6 +1061,66 @@ class GroupIdentity(NamedReviewMethods):
     def pending_events(self, sink, limit=32):
         return self._events(None, 0, limit, self._sink(sink))
 
+    def audit_status(self):
+        """Ring fill, alarms, lagged sinks and pending overflow (owner.retention_status)."""
+        def read(rows):
+            self._policy(rows)
+            head = _head(rows)
+            cursor = head['sinks'].get(REQUIRED_KEY, head['first'] - 1)
+            overflow = head.get('overflow') or {}
+            return {}, {'fill': round((head['last'] - cursor) / _ring(), 4), 'alarms': audit_alarms(head, self.now()),
+                        'lagged': sorted(head.get('lagged', {}).values(), key=lambda r: r['at_ms']),
+                        'overflow_pending': overflow.get('last', 0) - overflow.get('acked', 0)}, None
+        return self._run([HEAD], read)
+
+    def retain_sinks(self, names):
+        """Deregister optional sink cursors that are no longer configured. The required sink stays."""
+        keep = {REQUIRED_KEY} | {self._sink(name) for name in names}
+        def prune(rows):
+            self._policy(rows)
+            head = _head(rows)
+            stale = [k for k in head['sinks'] if k not in keep]
+            if not stale:
+                return {}, 0, None
+            for k in stale:
+                del head['sinks'][k]
+                head.get('moved', {}).pop(k, None)
+            return {HEAD: head}, len(stale), None
+        return self._run([HEAD], prune)
+
+    def pending_overflow(self, limit=32):
+        def read(rows):
+            self._policy(rows)
+            overflow = _head(rows).get('overflow') or {}
+            first, last = overflow.get('acked', 0) + 1, overflow.get('last', 0)
+            return {}, (first, min(last, first + limit - 1)), None
+        first, last = self._run([HEAD], read)
+        if last < first:
+            return []
+        pages = sorted({_overflow_page(n) for n in range(first, last + 1)})
+        def collect(rows):
+            out = []
+            for n in range(first, last + 1):
+                event = next(e for e in rows[_overflow_page(n)] or [] if e['seq'] == OVERFLOW_BASE + n)
+                out.append(dict(event))
+            return {}, out, None
+        return self._run(pages, collect)
+
+    def ack_overflow(self, seq):
+        check(type(seq) is int and seq > OVERFLOW_BASE, 'invalid_audit_cursor')
+        def ack(rows):
+            self._policy(rows)
+            head = _head(rows)
+            overflow = dict(head.get('overflow') or {'last': 0, 'acked': 0})
+            n = seq - OVERFLOW_BASE
+            check(n <= overflow['last'] and n <= overflow['acked'] + 1, 'audit_cursor_changed', 409)
+            if n <= overflow['acked']:
+                return {}, None, None
+            overflow['acked'] = n
+            head['overflow'] = overflow
+            return {HEAD: head}, None, None
+        self._run([HEAD], ack)
+
     def ack_event(self, sink, seq):
         sink_key = self._sink(sink)
         check(type(seq) is int and seq > 0, 'invalid_audit_cursor')
@@ -848,5 +1132,6 @@ class GroupIdentity(NamedReviewMethods):
             if seq <= cursor:
                 return {}, None, None
             head['sinks'][sink_key] = seq
+            head.setdefault('moved', {})[sink_key] = self.now()
             return {HEAD: head}, None, None
         self._run([HEAD], ack)

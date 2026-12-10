@@ -34,6 +34,7 @@ def services(tmp_path):
                                           ca_file='unused', cert_file='unused', key_file='unused')
         operations = ClusterBorderOperations(node, state_dir=tmp_path/str(i), member_channels={},
                                              audit_writer=lambda *args: 'audit-fixture')
+        operations.lab_read_only = True  # spec 209 FR-005 opt-in
         service.ha_runtime, service.protected_operations, adapter.operations = adapter, operations, operations
         service._edge_border_capabilities = lambda ch=None, s=service: FederationService._edge_border_capabilities(s, ch)
         async def heartbeat(*args): await asyncio.Event().wait()

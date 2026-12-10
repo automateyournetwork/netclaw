@@ -108,6 +108,8 @@ test(
     await assert.rejects(client.send(failed, "No retry"), /unresolved/);
     assert.equal(f.calls.length, count);
     await client.revoke();
+    // Spec 209 FR-004: the client re-establishes a fresh session with its key;
+    // the revoked session's conversations stay gone.
     await assert.rejects(client.openConversation(id), /404/);
     console.log(
       JSON.stringify({

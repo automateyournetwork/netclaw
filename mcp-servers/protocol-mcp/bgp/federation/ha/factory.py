@@ -156,8 +156,9 @@ class HAServiceRuntime:
 
 def check_group_policy(profile, manifest):
     named = manifest.value.get('identity_policy') == 'named-local-v1'
-    expected = {'mode': 'named-local' if named else 'open-lab'}
-    check(profile.get('access') == expected, 'ha_access_unqualified', 403)
+    allowed = ([{'mode': 'named-local'}] if named else
+               [{'mode': 'open-lab'}, {'mode': 'open-lab', 'protected_execution': 'read-only'}])
+    check(profile.get('access') in allowed, 'ha_access_unqualified', 403)
 
 
 def profile_context(state, profile):
@@ -240,6 +241,10 @@ def from_service(service, profile):
         adapter.node.local_current = current
         operations = ClusterBorderOperations(adapter.node, state_dir=state, member_channels=service.member_channels,
                                              audit_writer=service.audit.protected, current=current)
+        if profile['access']['mode'] == 'open-lab':
+            from ..protected_access import read_only_execution, require_no_identity_store
+            require_no_identity_store(state)
+            operations.lab_read_only = read_only_execution(profile['access'])
         if profile['access']['mode'] == 'named-local':
             from ..human_entry import installation_role
             from .identity import GroupIdentity
@@ -250,6 +255,9 @@ def from_service(service, profile):
             identity_current()
             operations.owner = GroupIdentity(authority, identity['installation_id'], current=identity_current, state_dir=state)
             operations.cluster_discovery = adapter.public_discovery
+            # Spec 209 FR-023: no integration credential on a Border; members read with their own.
+            from ..named_integration_read import ClusterLink, install
+            install(operations, state, ClusterLink(operations))
         operations.cluster_info = adapter.descriptor
         peer_file = state / 'peer-federation.json'
         if peer_file.exists():   # spec 198: cross-group federation is opt-in per Border by this private, change-detected file
@@ -294,6 +302,8 @@ def from_service(service, profile):
                 'execution/catalog':'member_catalog','execution/submit':'submit','execution/status':'member_status',
                 'execution/result':'member_result','execution/ack':'acknowledge',
                 'execution/named-group-change':'named_group_change','execution/named-group-change-result':'named_group_change_result',
+                'execution/named-inventory-resolve':'named_inventory_resolve',
+                'execution/named-knowledge-fact':'named_knowledge_fact',
                 'execution/named-catalog':'named_catalog','execution/named-external-submit':'named_external_submit',
                 'execution/named-external-result':'named_external_result', 'execution/named-ack':'named_ack',
                 'execution/named-group-submit':'named_group_submit','execution/named-group-result':'named_external_result'}.items()}

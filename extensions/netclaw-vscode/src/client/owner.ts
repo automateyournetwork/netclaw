@@ -2,14 +2,18 @@ import { createHash, randomUUID } from "node:crypto";
 import type { Runtime, Json } from "./hud";
 import { ClusterBinding, verifyClusterRuntime, clusterReferencesKey, clusterReviewMatches, clusterCanAdmit, clusterCanDecide, clusterError, verifyFederatedOperation } from "./cluster";
 
-const { deviceLogin, ssoProviders } = require("../../../../scripts/lib/sso-device.mjs") as {
+const { deviceLogin, ssoProviders, startedAtNotice } = require("../../../../scripts/lib/sso-device.mjs") as {
   ssoProviders(value: Json): { id: string; label: string }[];
+  startedAtNotice(startedAt?: string): string;
   deviceLogin(options: {
     origin: string; provider: string; client: string; signal: AbortSignal; renew?: boolean;
-    present(grant: { verificationUri: string; userCode: string }): Promise<void>;
+    present(grant: DeviceGrant): Promise<void>;
     request(path: string, body: Json, signal: AbortSignal): Promise<Json>
   }): Promise<Json>
 };
+/** Spec 209 FR-028: `startedAt` (UTC, from the Border) is shown so the person can compare it with the approval page. */
+export type DeviceGrant = { verificationUri: string; userCode: string; startedAt?: string };
+export { startedAtNotice };
 const ssoRoutes = ["/api/hud/sso/providers", "/api/hud/sso/device", "/api/hud/sso/token", "/api/hud/sso/link"];
 
 export const ownerIdentifier = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0-9_.:-]{1,200}$/.test(v);
@@ -32,7 +36,7 @@ export function ownerOrigin(value: string): string {
 }
 /** The URL input may include the ordinary root slash; stored origins stay exact. */
 export function cloudInputOrigin(value: string): string { return ownerOrigin(value.endsWith("/") ? value.slice(0, -1) : value); }
-export type OwnerSession = { sso_provider?: string; reference_subject?: string; authenticated: true; installation_id: string; principal: Json; expires_ms: number };
+export type OwnerSession = { resource_authorization?: true; sso_provider?: string; reference_subject?: string; authenticated: true; installation_id: string; principal: Json; expires_ms: number };
 export type LabAccess = { mode: "open-lab"; principal: Json };
 export function labAccess(value: unknown): LabAccess {
   const a = value as Json, p = a?.principal;
@@ -95,6 +99,26 @@ export class OwnerError extends Error {
 }
 
 /** Only the existing protected owner API; no generic HTTP, model or admin API. */
+export type PendingRevoke = { cookie: string; expires_ms: number };
+export type LogoutResult = { revoked: true } | { revoked: false; pending: PendingRevoke };
+const PENDING_REVOKE_FALLBACK_MS = 12 * 60 * 60_000;
+export const transientOwnerError = (error: unknown) =>
+  error instanceof OwnerError && (error.status === 0 || error.status === 429 || error.status >= 500);
+export function pendingRevoke(value: unknown): PendingRevoke | undefined {
+  try {
+    const v = typeof value === "string" ? JSON.parse(value) : undefined;
+    return object(v) && Object.keys(v).sort().join(",") === "cookie,expires_ms" && typeof v.cookie === "string" &&
+      Number.isSafeInteger(v.expires_ms) ? { cookie: v.cookie, expires_ms: v.expires_ms } : undefined;
+  } catch { return undefined; }
+}
+/** "Signed in as X · Operator · via Entra" for the status bar and tree (spec 209 CLI-10). */
+export function sessionLabel(session: OwnerSession | undefined) {
+  if (!session) return undefined;
+  // Border-supplied text: no control characters, and no `$(icon)` markup in the status bar.
+  const clean = (v: unknown) => String(v).replace(/[\u0000-\u001f\u007f-\u009f]/g, "").replace(/\$\(/g, "$ (").slice(0, 80);
+  const role = session.principal.roles[0] === "owner" ? "Administrator" : "Operator";
+  return `${clean(session.principal.display_name)} · ${role}${session.sso_provider ? " · via " + clean(session.sso_provider) : ""}`;
+}
 export class OwnerClient {
   readonly base: string;
   readonly cookieName: string;
@@ -168,16 +192,19 @@ export class OwnerClient {
       throw Error("The Border did not return a valid unexpired owner session.");
     if ("reference_subject" in value && value.reference_subject !== p.subject) throw Error("The Border returned an invalid history identity.");
     this.csrf = value.csrf_token;
-    this.sessionState = { ...(typeof value.sso_provider === "string" ? {sso_provider:value.sso_provider} : {}), ...(value.reference_subject ? {reference_subject:p.subject} : {}), authenticated: true, installation_id: this.expectedId, principal: p, expires_ms: value.expires_ms };
+    this.sessionState = { ...(value.resource_authorization === true ? {resource_authorization:true} : {}), ...(typeof value.sso_provider === "string" ? {sso_provider:value.sso_provider} : {}), ...(value.reference_subject ? {reference_subject:p.subject} : {}), authenticated: true, installation_id: this.expectedId, principal: p, expires_ms: value.expires_ms };
     return this.sessionState;
   }
   async inspectSession(): Promise<OwnerSession> {
     await this.connect();
     this.current();
     if (this.openLab) throw Error("This lab Border does not use sign-in.");
+    // Spec 209 CLI-01: a timeout, dropped socket or 5xx keeps the saved session; only a refusal ends it.
     try { return this.acceptSession(await this.request("/api/hud/owner/session")); }
-    catch (error) { await this.forget(); throw error; }
+    catch (error) { if (!transientOwnerError(error)) await this.forget(); throw error; }
   }
+  /** A saved session that the Border has not yet confirmed (the last check failed transiently). */
+  get sessionUnconfirmed() { return Boolean(this.cookie) && !this.sessionState && !this.openLab; }
   async login(ticket: string, username?: string): Promise<OwnerSession> {
     if (username === undefined && !token(ticket)) throw Error("Enter the one-use owner ticket supplied by the Border operator.");
     await this.connect();
@@ -196,7 +223,7 @@ export class OwnerClient {
     if (!this.ssoAvailable) throw new OwnerError("Single sign-on is unavailable on this Border.");
     return ssoProviders(await this.request("/api/hud/sso/providers"));
   }
-  async signInDevice(provider: string, present: (grant: { verificationUri: string; userCode: string }) => Promise<void>, signal: AbortSignal, renew = false) {
+  async signInDevice(provider: string, present: (grant: DeviceGrant) => Promise<void>, signal: AbortSignal, renew = false) {
     const previous = this.sessionState, oldCookie = this.cookie;
     if (!this.ssoAvailable || (renew ? !previous || previous.sso_provider !== provider : !!previous)) throw new OwnerError("Start SSO from a signed-out Border connection.");
     try {
@@ -208,14 +235,43 @@ export class OwnerClient {
       return this.acceptSession(value);
     } catch (error) { if (!renew || this.cookie !== oldCookie) await this.forget(); throw error; }
   }
-  async logout() {
-    try { await this.inspectSession(); await this.request("/api/hud/owner/session", "DELETE", {}); }
-    finally { await this.forget(); }
+  /**
+   * Spec 209 CLI-08: always signs out locally. `revoked` says whether the Border confirmed the
+   * server session ended; when it did not, the caller keeps `pending` to retry on the next connect.
+   * The CSRF token is never returned or persisted: a retry re-reads it from the session.
+   */
+  async logout(): Promise<LogoutResult> {
+    this.current();
+    if (this.openLab) throw Error("This lab Border does not use sign-in.");
+    const cookie = this.cookie;
+    let expires = this.sessionState?.expires_ms;
+    try {
+      if (!cookie) return { revoked: true };
+      if (!this.sessionState) expires = (await this.inspectSession()).expires_ms;
+      await this.request("/api/hud/owner/session", "DELETE", {});
+      return { revoked: true };
+    } catch (error) {
+      if (error instanceof OwnerError && error.status === 401) return { revoked: true };
+      return { revoked: false, pending: { cookie, expires_ms: expires ?? Date.now() + PENDING_REVOKE_FALLBACK_MS } };
+    } finally { await this.forget(); }
+  }
+  /** Retry a pending server-side revocation. Use a dedicated client whose saveCookie does nothing. */
+  async revokeSaved(cookie: string): Promise<boolean> {
+    try {
+      this.restoreCookie(cookie);
+      await this.inspectSession();
+      await this.request("/api/hud/owner/session", "DELETE", {});
+      return true;
+    } catch (error) {
+      return error instanceof OwnerError && error.status === 401;
+    } finally { this.close(); }
   }
   get accountAccess() { return identityAdministration(this.runtime) && !!this.sessionState && !this.openLab; }
   get resourceAccess() {
     const cap = this.runtime?.capabilities?.resourceAuthorization;
-    return this.accountAccess && object(cap) && Object.keys(cap).length === 1 && cap.schema === 1 &&
+    // Spec 209 BDR-29: current Borders report this in the authenticated session; older ones advertised it publicly.
+    const advertised = object(cap) && Object.keys(cap).length === 1 && cap.schema === 1;
+    return this.accountAccess && (advertised || this.sessionState?.resource_authorization === true) &&
       this.principal?.issuer === "local";
   }
   resourceSession() {
@@ -349,6 +405,9 @@ export class OwnerClient {
         }
         const notSubmitted = (workspace || ["/api/hud/operations", "/api/hud/operations/combined"].includes(route)) && method === "POST" && data.admission === "not_submitted";
         if (workspace && data.code === "workspace_revision_changed") throw new OwnerError("This item has changed. Reopen it before editing again.", response.status, notSubmitted);
+        // Spec 209: named mode refuses the legacy path; open-lab execution is opt-in.
+        const refused: Record<string,string> = {named_review_required:"Named access is on for this Border. Use Named access (R17) reviews.",open_lab_execution_disabled:"This lab Border does not run protected operations.",open_lab_tool_refused:"This lab Border runs only read-only operations."};
+        if (Object.hasOwn(refused, data.code)) throw new OwnerError(refused[data.code]!, response.status, notSubmitted);
         throw new OwnerError(clusterError(data.code) || (response.status === 401 ? (this.openLab ? "The lab Border refused this request. Check its server mode and recover the same operation." : "Owner session expired or was revoked. Sign in again to recover existing work.") :
           response.status === 409 && data.code === "installation_changed" ? "Border identity changed. Disconnect and review the destination." :
           notSubmitted ? "The review was rejected before submission. Nothing executed." :

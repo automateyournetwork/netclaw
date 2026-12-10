@@ -328,14 +328,13 @@ def _write_runbook(staging, args, summary, specs=None):
         "For each hot member: issue its token, drop it into the member's .env, launch, route a real task.",
         "```bash",
     ]
-    api = "127.0.0.1:8179"
     for name, mid, _mode, _sk, _ek in hot:
         run = os.path.join(staging, 'members', name, 'run.sh')
         env = os.path.join(staging, 'members', name, 'home', '.env') if name == 'convergence' else os.path.join(staging, 'members', name, '.env')
         lines += [
             f"# --- {mid}  (always-on) ---",
-            f"curl -s -XPOST {api}/n2n/members/add -H 'Content-Type: application/json' \\",
-            f"  -d '{_add_body(name, run, False, specs)}'",
+            f"netclaw daemon-api POST /n2n/members/add \\",
+            f"  '{_add_body(name, run, False, specs)}'",
             f"#   -> paste enrollment_token into {env} (N2N_ENROLLMENT_TOKEN=) + set N2N_MEMBER_MODEL",
             f"bash {run} &                             # persistent (idle-exit 0); dials + enrolls",
             f"netclaw risk members                     # expect {mid} live",
@@ -351,8 +350,8 @@ def _write_runbook(staging, args, summary, specs=None):
         run = os.path.join(staging, 'members', name, 'run.sh')
         env = os.path.join(staging, 'members', name, 'home', '.env') if name == 'convergence' else os.path.join(staging, 'members', name, '.env')
         lines += [
-            f"curl -s -XPOST {api}/n2n/members/add -H 'Content-Type: application/json' \\",
-            f"  -d '{_add_body(name, run, True, specs)}'",
+            f"netclaw daemon-api POST /n2n/members/add \\",
+            f"  '{_add_body(name, run, True, specs)}'",
             f"#   -> paste token + model into {env}   ({mid}: Border cold-starts on route)",
         ]
     lines += ["# test a cold member end-to-end (Border spawns it, waits, delegates):",

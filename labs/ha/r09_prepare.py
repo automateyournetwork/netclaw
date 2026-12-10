@@ -262,7 +262,7 @@ def prepare(args):
         if getattr(args, 'sandbox', False):  # sandbox loopback listeners; peers still dial the signed manifest addresses (spec 185, D9a)
             config['listen'] = {'cluster': {'host': '127.0.0.1', 'port': PORTS['cluster']}, 'in2n': {'host': '127.0.0.1', 'port': PORTS['in2n']}}
         private_canonical(state / 'ha-config.json', config)
-        profile = {'schemaVersion': 2, 'role': 'border', 'identity': binding, 'access': {'mode': 'open-lab'},
+        profile = {'schemaVersion': 2, 'role': 'border', 'identity': binding, 'access': {'mode': 'open-lab', 'protected_execution': 'read-only'},
                    'ha': {'config_file': f'{VM_STATE}/home/netclaw-federation/ha-config.json', 'config_sha256': digest(config)}}
         private_canonical(state / 'protected-profile.json', profile)
         environment = {'NETCLAW_LOCAL_AS': str(65182 + i), 'NETCLAW_ROUTER_ID': f'127.0.0.{i + 1}',

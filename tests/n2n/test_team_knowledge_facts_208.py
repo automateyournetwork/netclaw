@@ -126,7 +126,7 @@ def test_exact_authorized_reads_and_changes(tmp_path):
         with pytest.raises(c.ProtectedError):
             facts.resolve(service, 'ise-auth-case', lambda rows: False)
         assert not state['counts']
-        classified = facts.classify(service, 'ise-auth-case')
+        classified = facts.classify_version(service, 'ise-auth-case')[0]
         assert state['counts'] == {'inventory': 1}
         rows, fingerprint, matched = run()
         assert rows == classified and matched
@@ -177,7 +177,9 @@ def test_exact_authorized_reads_and_changes(tmp_path):
         before = state['counts'].copy()
         with pytest.raises(c.ProtectedError):
             facts.resolve(service, 'ise-auth-case', withdraw)
-        assert state['counts'] - before == {'inventory': 1, 'version': 1}
+        # Spec 209 FR-023: the three ISE reads are one member-side observation, so a withdrawal
+        # is caught before and after it, never between its reads.
+        assert state['counts'] - before == {'inventory': 1, 'version': 1, 'policy': 1, 'event': 1}
         state['status'] = 503
         with pytest.raises(c.ProtectedError):
             run()

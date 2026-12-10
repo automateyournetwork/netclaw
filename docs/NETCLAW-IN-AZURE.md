@@ -12,6 +12,8 @@ Run NetClaw **Borders** in Microsoft Azure, alone or as a three-region **HA grou
 
 (The text above is `scripts/lib/azure_warning.txt`, shown identically by the installer step, this guide and the README.)
 
+> **Amendment 2026-12-06 ([spec 209 audit](../specs/209-r20a-audit-enterprise-gaps/audit.md), FR-026).** "R15-R17" above is out of date. Named accounts (spec 202), SSO (spec 205) and RBAC (spec 206) now exist, but this guide's scripted deployment still runs open-lab with no sign-in. No identity other than open-lab has been qualified on an Azure topology. SSO and RBAC on cloud topologies are qualified by the R20A identity × topology × authorization matrix, not by this guide.
+
 ## How Azure differs from GCP
 
 GCP has an interactive deployer (`scripts/netclaw-gcp.py`, installer TUI, VS Code command). **Azure is an operator path**: a

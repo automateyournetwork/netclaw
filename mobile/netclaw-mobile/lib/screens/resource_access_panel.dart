@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:local_auth/local_auth.dart';
 
 import '../cloud/owner_client.dart';
 import '../cloud/resource_review.dart';
@@ -114,15 +113,14 @@ class _ResourceAccessState extends State<ResourceAccessPanel> {
     }
   }
 
-  Future<bool> _authenticate(String reason) async {
+  /// Spec 209 FR-034: the shared confirmation gate; returns the method used.
+  Future<String?> _confirm(String reason) async {
     widget.onConfirming?.call(true);
     try {
-      return await (widget.authenticate != null
-          ? widget.authenticate!(reason)
-          : LocalAuthentication().authenticate(
-              localizedReason: reason,
-              biometricOnly: true,
-            ));
+      if (widget.authenticate != null) {
+        return await widget.authenticate!(reason) ? 'biometric' : null;
+      }
+      return await widget.client.confirmPerson(reason);
     } finally {
       widget.onConfirming?.call(false);
     }
@@ -139,9 +137,8 @@ class _ResourceAccessState extends State<ResourceAccessPanel> {
       reviewed: approved,
       call: _call,
       now: widget.client.now,
-      authenticate: () => _authenticate(
-        'Execute approved revision ${approved['revision']} of $id',
-      ),
+      authenticate: () async =>
+          await _confirm('Execute approved revision ${approved['revision']} of $id') != null,
       markSent: (id) async {
         if (await widget.client.store.read(key) != null) {
           throw const CloudOwnerError('execution_already_submitted');
@@ -161,7 +158,7 @@ class _ResourceAccessState extends State<ResourceAccessPanel> {
       decision: decision,
       call: _call,
       now: widget.client.now,
-      authenticate: () => _authenticate(
+      authenticate: () => _confirm(
         '${decision == 'approve' ? 'Approve' : 'Reject'} revision ${reviewed['revision']} of ${reviewed['review_id']}',
       ),
       markSent: (id, revision) async {

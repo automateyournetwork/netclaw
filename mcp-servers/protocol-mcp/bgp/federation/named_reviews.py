@@ -5,13 +5,14 @@ import hmac
 import re
 import secrets
 
-from .protected_contract import (ProtectedError, decode, digest_field, encode, exact, require, sha256,
+from .protected_contract import (ProtectedError, confirmation_method, decode, digest_field, encode, exact, require, sha256,
                                  timestamp, uuid_field)
 from .resource_policy import DIMENSIONS
 
 PREFIX = 'identity/reviews/'
 PENDING = PREFIX + 'pending'
 AUDIT_HEAD = PREFIX + 'head'
+AUDIT_FLOOR = PREFIX + 'audit-floor'   # spec 209 T034: pages at or below it are pruned
 SECRET = PREFIX + 'key'
 PAGE = 8
 ZERO = '0' * 64
@@ -21,7 +22,8 @@ DAY = 86_400_000
 
 AUDIT_FIELDS = frozenset(('event','hash','actor','approver','requester','at_ms','review_id','revision','digest','action',
                           'targets','summary','change_ref','state','reason','member','tool','command_template','parameters_sha256',
-                          'baseline_sha256','rollback_sha256','inventory_revision','evidence_sha256','children'))
+                          'baseline_sha256','rollback_sha256','inventory_revision','evidence_sha256','children',
+                          'confirmation_method'))
 PRIVATE_AUDIT_FIELDS = frozenset(('previous','audience','resources','sequence','expires_ms'))
 
 
@@ -132,7 +134,7 @@ def confirmation(tx, row, who):
     return hmac.new(key(tx), encode(body), hashlib.sha256).hexdigest()
 
 
-def append_event(tx, event, row, actor, *, reason=None):
+def append_event(tx, event, row, actor, *, reason=None, confirmation_method=None):
     last = audit_head(tx)
     seq = last['sequence'] + 1
     view = projection(row, tx.now, include_detail=False) if row else {}
@@ -142,6 +144,8 @@ def append_event(tx, event, row, actor, *, reason=None):
     if reason is not None:
         require(isinstance(reason, str) and re.fullmatch('[a-z_]{1,64}', reason))
         payload['reason'] = reason
+    if confirmation_method is not None:
+        payload['confirmation_method'] = confirmation_method   # client-asserted attestation (FR-034)
     if row:
         plan = row['plan']
         for field in ('member','tool','command_template','parameters_sha256','baseline_sha256',
@@ -183,8 +187,11 @@ def reviewer(tx, hashed, row):
     receipt = row.get('request_attestor')
     require(isinstance(receipt, list) and len(receipt) == 2, 'independent_reviewer_required', 403)
     request_attestor, request_attestor_person = receipt
+    # Spec 209 FR-031 (BDR-07): two people vouched for by the same manager are not independent;
+    # otherwise one manager could attest two sock-puppet accounts and satisfy separation alone.
     require(subject != row['requester'] and person and row['request_person'] and person != row['request_person']
             and attestor and request_attestor and subject != request_attestor and row['requester'] != attestor
+            and attestor != request_attestor
             and person != request_attestor_person and row['request_person'] != attestor_person,
             'independent_reviewer_required', 403)
     return subject
@@ -251,7 +258,10 @@ def review(tx, hashed, request):
     if action == 'audit-page':
         return query_page(tx, hashed, request)
     require(action in ('review', 'decide', 'status'), 'invalid_review_action')
-    exact(request, 'action review_id' if action != 'decide' else 'action review_id revision digest decision confirmation')
+    if action == 'decide':
+        method = confirmation_method(request, 'action review_id revision digest decision confirmation')
+    else:
+        exact(request, 'action review_id')
     row = tx.get(item(request['review_id']))
     require(row is not None, 'review_not_found', 404)
     try:
@@ -290,7 +300,7 @@ def review(tx, hashed, request):
     pending = dict(tx.get(PENDING) or {})
     pending.pop(request['review_id'], None)
     tx.put(PENDING, pending)
-    row['decision_sequence'] = append_event(tx, terminal, row, who)
+    row['decision_sequence'] = append_event(tx, terminal, row, who, confirmation_method=method)
     tx.put(item(request['review_id']), row)
     return projection(row, tx.now)
 
@@ -400,7 +410,8 @@ def query_page(tx, hashed, request):
         head = audit_head(tx)
         seq, expected = head['sequence'], head['hash']
     matched = []
-    while seq and len(matched) < request['remaining']:
+    floor = tx.get(AUDIT_FLOOR) or {'sequence': 0, 'hash': ZERO}
+    while seq > floor['sequence'] and len(matched) < request['remaining']:
         page = tx.get(audit_page(seq)) or []
         offset = (seq - 1) % PAGE
         require(offset < len(page), 'named_audit_corrupt', 503)
@@ -417,7 +428,10 @@ def query_page(tx, hashed, request):
             matched.append(dict({k:event[k] for k in AUDIT_FIELDS if k in event}, sequence=visible))
         if offset == 0:
             break
-    cursor = seal_cursor(tx, {'binding':binding,'seq':seq,'hash':expected,'visible':visible,'until':min(deadline, tx.now+300_000)}) if seq else None
+    if seq and seq == floor['sequence']:
+        require(expected == floor['hash'], 'named_audit_corrupt', 503)
+    more = seq > floor['sequence']
+    cursor = seal_cursor(tx, {'binding':binding,'seq':seq,'hash':expected,'visible':visible,'until':min(deadline, tx.now+300_000)}) if more else None
     if not request.get('continued'):
         append_event(tx, 'audit_read', None, tx.subject(hashed))
     return {'events':matched, 'cursor':cursor}

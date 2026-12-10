@@ -1,0 +1,39 @@
+{
+ "cell": "T3c/keycloak/oidc-groups",
+ "topology": "T3c",
+ "identity": "keycloak",
+ "authz": "oidc-groups",
+ "status": "live",
+ "run_id": "r20a-20261207-1e16",
+ "at": "2026-12-07T17:08:39.630Z",
+ "observations": [
+  {
+   "case": "signin",
+   "at": "2026-12-07T17:08:39.630Z",
+   "status": "pass",
+   "elapsed_ms": 3034
+  },
+  {
+   "case": "current_user",
+   "at": "2026-12-07T17:08:39.702Z",
+   "status": "pass",
+   "elapsed_ms": 3105
+  },
+  {
+   "case": "allowed",
+   "at": "2026-12-07T17:08:40.053Z",
+   "status": "pass",
+   "elapsed_ms": 3456
+  },
+  {
+   "case": "denied",
+   "at": "2026-12-07T17:08:40.392Z",
+   "status": "pass",
+   "elapsed_ms": 3795
+  }
+ ],
+ "border": "native protected Border; the TLS edge is R20A lab tooling (TLS 1.3 minimum); the sandboxed execution stack is qualified separately (specs 185, 198, 199)",
+ "ingress": "aws-instance-direct",
+ "private_archive": "~/.local/share/netclaw/r20a-20261207-1e16/archive/T3c__keycloak__oidc-groups.private.json",
+ "sha256": "5d870b807f6fa40156de382cf5bdd7c43c57333cb9a95a20e8fbc15def526631"
+}

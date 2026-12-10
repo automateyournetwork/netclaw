@@ -1,5 +1,8 @@
 # R08 fixture gate (T034) — passed for FIXTURE scope
 
+> **Amendment 2026-12-06 ([spec 209 audit A-16](../209-r20a-audit-enterprise-gaps/audit.md)).** The private root named below was deleted at the owner's request on 2026-11-08. The artifacts it lists are not inspectable. See the amendment in `evidence-matrix.md`.
+
+
 2026-11-07, source ed94560b. Private evidence root
 `~/.local/share/netclaw/roadmap-r08-20261107/`. FIXTURE evidence uses actual
 authenticated quorum/NCFED transport with controlled effects. It never qualifies

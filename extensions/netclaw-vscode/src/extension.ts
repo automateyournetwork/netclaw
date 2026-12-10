@@ -32,7 +32,7 @@ import {distributeSetupSkill} from './setup/skills';
 import {createPreset} from './setup/preset';
 import {inspectSetupConnection,SetupConnection} from './setup/connections';
 import { OwnerWorkflow, assertCloudCommand } from './views/owner';
-import { cloudInputOrigin, discoverCloudBorder, cloudAccessMode, cloudExecutionMode, ownerCanonical } from './client/owner';
+import { cloudInputOrigin, discoverCloudBorder, cloudAccessMode, cloudExecutionMode, ownerCanonical, sessionLabel } from './client/owner';
 import { deployGcp } from './views/gcp';
 import { fetchNodePosture, formatPosture } from './client/posture';
 import { remoteHudFeatures, remoteDomainFeature, remoteCommandFeature } from "./client/remote-hud";
@@ -76,10 +76,10 @@ export async function activate(context: vscode.ExtensionContext) {
     void vscode.commands.executeCommand("setContext", "netclaw.cloudOpenLab", connection.owner?.openLab === true);
     for (const t of trees) t.refresh();
     status.text = connection.identity
-      ? `$(remote) ${connection.profile?.label} · ${connection.owner ? (connection.owner.openLab ? "Connected" : connection.owner.sessionState ? "Border owner" : "Border · sign in") : connection.identity.kind}`
+      ? `$(remote) ${connection.profile?.label} · ${connection.owner ? (connection.owner.openLab ? "Connected" : connection.owner.sessionState ? `$(account) ${sessionLabel(connection.owner.sessionState)}` : connection.owner.sessionUnconfirmed ? "Border · session unconfirmed" : "Border · sign in") : connection.identity.kind}`
       : "$(remote) NetClaw: disconnected";
     status.tooltip = connection.identity
-      ? `${hostContext()}\n${connection.identity.installationId}`
+      ? `${hostContext()}\n${connection.identity.installationId}${connection.owner?.sessionState ? `\nSigned in as ${sessionLabel(connection.owner.sessionState)} until ${new Date(connection.owner.sessionState.expires_ms).toLocaleTimeString()}` : ""}`
       : "Connect to existing NetClaw";
     status.show();
   };
@@ -305,11 +305,11 @@ export async function activate(context: vscode.ExtensionContext) {
     if (!profile) return;
     const answer = await vscode.window.showWarningMessage(
       `Remove the connection "${profile.label}"?`,
-      { modal: true, detail: `${profile.url}\n\nThis forgets the saved connection and its local workspace binding in this editor only. It does not stop, change or delete the NetClaw or the cloud resources behind it, and it does not remove anything from the Border or its cluster.` },
+      { modal: true, detail: `${profile.url}\n\nThis forgets the saved connection and its local workspace binding in this editor only. It signs this editor out of the Border and deletes its saved sessions. It does not stop, change or delete the NetClaw or the cloud resources behind it, and it does not remove anything else from the Border or its cluster.` },
       "Remove connection",
     );
     if (answer !== "Remove connection") return;
-    if (connection.profile?.id === profile.id) connection.disconnect();
+    await connection.forgetProfile(profile);
     await profiles.remove(profile.id);
     await management.forget(profile.id);
     refresh();
@@ -604,10 +604,15 @@ export async function activate(context: vscode.ExtensionContext) {
         ...(connection.owner?.workspaceAccess ? [{label:"Open private workspace",command:"netclaw.openNamedWorkspace",icon:"folder"}] : []),
         ...(connection.owner?.resourceAccess ? [{label:"Resource access",command:"netclaw.openResourceAccess",icon:"shield"}] : []),
         ...(connection.owner?.accountAccess ? [{label:"Manage Border accounts",command:"netclaw.manageBorderAccounts",icon:"organization"}] : []),
-        ...(!connection.owner?.openLab ? [
-          { label: "Sign in to cloud Border", command: "netclaw.ownerSignIn", icon: "key" },
+        // Spec 209 CLI-10: show who is signed in, and only the action that applies.
+        ...(!connection.owner?.openLab ? (connection.owner?.sessionState ? [
+          { label: `Signed in as ${sessionLabel(connection.owner.sessionState)}`, description: `until ${new Date(connection.owner.sessionState.expires_ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`, command: "netclaw.openOverview", icon: "account" },
           { label: "Sign out of cloud Border", command: "netclaw.ownerSignOut", icon: "sign-out" },
-        ] : []),
+        ] : [
+          ...(connection.owner?.sessionUnconfirmed ? [{ label: "Saved session not yet confirmed", description: "the Border was unreachable", command: "netclaw.ownerSignIn", icon: "warning" }] : []),
+          { label: "Sign in to cloud Border", command: "netclaw.ownerSignIn", icon: "key" },
+          ...(connection.owner?.sessionUnconfirmed ? [{ label: "Sign out of cloud Border", command: "netclaw.ownerSignOut", icon: "sign-out" }] : []),
+        ]) : []),
       ];
       return [];
     }
