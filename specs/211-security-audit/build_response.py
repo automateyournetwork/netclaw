@@ -147,7 +147,7 @@ def main():
     w(f"- **Response date:** {a.date}")
     w("- **Assessment:** NCA-2026-11-16, full report v17 and overview v1-13")
     w("- **Assessed snapshot:** commit `726038b6`")
-    w(f"- **Remediation:** branch `211-security-audit`, commit `{a.commit}` (NetClaw spec 211)")
+    w(f"- **Remediation:** branch `211-security-audit`, commits `0f405e0d` (round 1) and `{a.commit}` (round 2) (NetClaw spec 211)")
     w("- **Scope of this response:** all 81 register findings, the 31 Appendix C observations and the"
       " 2 Appendix D logging defects (113 items)")
     w("")
