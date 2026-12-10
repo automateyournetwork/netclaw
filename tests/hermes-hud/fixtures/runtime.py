@@ -64,7 +64,11 @@ class RuntimeFixture:
             OPENAI_API_KEY='fixture-only-key',OPENAI_BASE_URL=url,PYTHON_DOTENV_DISABLED='1',
             HUD_PORT=str(self.api_port),HUD_UI_PORT=str(port()),HUD_CHAT_TIMEOUT_MS=str(deadline))
         self.bridge=Bridge(self.home,self.installation,key=self.key,port=self.proxy.server_port)
-        self.client=httpx.Client(base_url=f'http://127.0.0.1:{self.api_port}',timeout=20,trust_env=False)
+        # Spec 209 FR-004: the local HUD needs the owner's key on every /api call.
+        def local_key(request,access=self.home/'netclaw-hud'/'local-access.json'):
+            try:request.headers['X-NetClaw-Local-Key']=json.loads(access.read_text())['key']
+            except (OSError,ValueError,KeyError):pass
+        self.client=httpx.Client(base_url=f'http://127.0.0.1:{self.api_port}',timeout=20,trust_env=False,event_hooks={'request':[local_key]})
         self.companion=None;self.hud=None
     def launch(self,args,cwd=ROOT):
         log=open(self.base/f'process-{len(self.logs)}.log','w+');self.logs.append(log)

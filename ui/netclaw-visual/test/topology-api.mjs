@@ -9,9 +9,11 @@ import ssh2 from 'ssh2';
 import { FACT_FIXTURES } from './topology-fixtures.mjs';
 import { TOPOLOGY_SCOPES, commandsForTopologyScopes } from '../topology-scope.js';
 import { TopologyService } from '../topology-service.js';
+import { authenticateFetch } from './local-key.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'netclaw-topology-api-'));
+authenticateFetch(temp);
 const clients = new Set();
 const commands = [];
 let passwordAttempts = 0;

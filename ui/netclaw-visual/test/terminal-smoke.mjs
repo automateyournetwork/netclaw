@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import ssh2 from 'ssh2';
 import WebSocket from 'ws';
+import { authenticateFetch } from './local-key.mjs';
 
 const { Server: SSHServer } = ssh2;
 const visualRoot = path.resolve(import.meta.dirname, '..');
@@ -131,6 +132,7 @@ try {
   ].join('\n'));
 
   let serverOutput = '';
+  const localKey = authenticateFetch(path.join(tempRoot, 'openclaw'));
   apiProcess = spawn(process.execPath, ['server.js'], {
     cwd: visualRoot,
     env: {
@@ -331,7 +333,7 @@ try {
   hostileSocket = null;
 
   const originlessInbox = [];
-  originlessSocket = new WebSocket(`ws://127.0.0.1:${apiPort}/ws`);
+  originlessSocket = new WebSocket(`ws://127.0.0.1:${apiPort}/ws`, { headers: { 'X-NetClaw-Local-Key': localKey() } });
   originlessSocket.on('message', (raw) => {
     originlessInbox.push(JSON.parse(raw.toString('utf8')));
   });
@@ -356,6 +358,7 @@ try {
   let terminalOutput = '';
   socket = new WebSocket(`ws://127.0.0.1:${apiPort}/ws`, {
     origin: 'http://localhost:3000',
+    headers: { 'X-NetClaw-Local-Key': localKey() },
   });
   socket.on('message', (raw) => {
     const message = JSON.parse(raw.toString('utf8'));
