@@ -1,0 +1,164 @@
+G-fastmcp-bump: FastMCP 4.0.11 -> 4.1.2 (spec 211, triage G follow-up #1)
+Date: 2026-12-10   Branch: 211-security-audit   Outcome: LANDED (uncommitted, in tree)
+Advisories: GHSA-7xgj-8392-5q4r (6.8, Medium), GHSA-vqqp-x5qm-5qp4 (5.9, Medium)
+
+1. TARGET VERSION
+-----------------
+PyPI (pip index versions): fastmcp, fastmcp-slim and fastmcp-tasks all publish 4.1.0, 4.1.1,
+4.1.2 ... 4.2.8 in lockstep. Chosen: 4.1.2, the LOWEST release that fixes both advisories.
+
+osv-scanner (scan source -L, one requirements file per candidate: fastmcp/-slim/-tasks==V):
+  4.0.11  fastmcp + fastmcp-slim: GHSA-7xgj-8392-5q4r, GHSA-vqqp-x5qm-5qp4 (fixed in 4.1.2)
+  4.1.0   same two advisories
+  4.1.1   same two advisories
+  4.1.2   no fastmcp / fastmcp-slim / fastmcp-tasks findings
+  Residual rows at every version (4.0.11 through 4.2.8, unchanged by this bump): httpx2/httpcore2
+  2.9.1 (GHSA-7mj9-2mp8-4m2p and others). These come from osv-scanner's own lower-bound
+  transitive resolution. NetClaw's real resolution of the same input (uv pip compile, py3.10 and
+  py3.12) picks httpx2/httpcore2 2.18.1. This is the residual already recorded in
+  triage/G-dependencies.md, so it is out of scope here.
+
+Resolution: uv pip compile of fastmcp==4.1.2, fastmcp-tasks==4.1.2, mcp==2.3.0 resolves on
+py3.10 and py3.12. Compared with the 4.0.11 resolution, the ONLY differences are
+fastmcp/fastmcp-slim/fastmcp-tasks. MCP SDK stays 2.3.0, pydocket stays 0.33.2, and no
+transitive package moves.
+
+Changelog review, v4.0.11 to v4.1.2 (GitHub releases, PrefectHQ/fastmcp):
+  4.1.0 breaking items: MultiAuth client-ID qualification; regex tool search on Pydantic's
+    engine; skill files must resolve inside their directories; OpenAPI path params reject . and ..;
+    HTTP sessions expire after the SDK's 30-minute idle default; CodeMode needs Monty 1.1.
+  4.1.1: regex search bounds, linked skill folders.
+  4.1.2: authorization applied after transforms; denied resources cannot fall through templates;
+    ClientCredentials/PrivateKeyJWT issuer binding. The binding is opt-in and needs `issuer`.
+  Exposure: grep of tracked Python (excluding specs) for MultiAuth, CodeMode, regex/BM25 search
+  transforms, SkillsDirectoryProvider, from_openapi/FastMCPOpenAPI,
+  ClientCredentialsOAuthProvider, PrivateKeyJWTOAuthProvider and Transform( finds NO uses.
+  The HTTP idle-timeout change does not affect the sessionless HTTP servers (Dot, UML; spec 141)
+  or any stdio server. NetClaw uses neither OAuth client provider, so the "set issuer" note does
+  not apply.
+
+2. SITES CHANGED (132 files; 285 literal pins, plus regenerated hashes)
+-----------------------------------------------------------------------
+  39  mcp-servers/*/requirements*.txt (includes zoom-rtms-mcp)
+  68  config/python-components/*.txt (fastmcp, fastmcp-slim and, where present, fastmcp-tasks)
+   2  mcp-servers/memory-mcp/pyproject.toml, mcp-servers/rag-mcp/pyproject.toml
+   5  mcp-servers/{bgp-intel,catc,cisco-psirt,fortinet,zabbix}-mcp/README.md (current-state docs)
+   6  scripts: check-fastmcp-compat.py (FRAMEWORK), check-fastmcp-external.py (version assert),
+      check-mcp-tasks.py, setup-gait-runtime.py (install + 2 asserts), lib/install-steps.sh (10
+      lines), lib/setup_harness.py (runtime assert; one line, separate from another agent's edit)
+   1  labs/ha/r09_member.py
+   1  extensions/netclaw-vscode/src/client/setup.ts (GAIT runtime assert)
+   2  config/openclaw.json (aws-network uvx --with), config/mcp-task-tools.json (extension version)
+   2  tests/contract-suites.json (integration/mcp-tasks pins), tests/zabbix/test_venv_isolation.py
+   1  docs/MCP-TASKS.md
+   1  docs/FASTMCP-UPGRADE.md (dated note added; 4.0.11 history left as written)
+  Regenerated, not hand-edited:
+   2  installer/native-comms/tools/zoom-{macos,wsl2}.txt: rerun with the exact uv command in
+      each header (uv 0.10.12). Diff is only fastmcp/-slim/-tasks versions and their hashes.
+   1  config/fastmcp-external-patches.json (section 3)
+   1  config/components/effects.json: sourceSha256 plus 9 function hashes (arista-cvp, netbox,
+      sdwan, te-community, protocol, n2n, subnet-calc, wikipedia, humanrail), recomputed with
+      the exact rule in scripts/lib/setup_deploy.py EffectAudit.verify(). HEAD verified
+      unchanged first. EffectAudit.verify() passes after the change.
+  Not affected: config/components/catalog.json hashes skills only (build-catalog.mjs --check
+  and build-catalog.py --check both rc=0). config/hermes-hud-tool-policy.json sourceHashes
+  match none of the changed files.
+  Left unchanged on purpose (historical records): AGENTS.md, CHANGELOG.md, TOOLS.md,
+  docs/FASTMCP-4-WRITEUP.md, docs/releases/1.5.0.md, docs/ietf/evidence/*,
+  spec153-wsl-return/environment.json, specs/**. tests/n2n/test_team_knowledge_facts_208.py
+  matched only "3.4.0.111". The separate legacy fastmcp<3 runtimes (python-shared-constraints,
+  r09 NetBox env, vendored zabbix fastmcp>=3.2) are outside this pin family.
+
+3. EXTERNAL PATCH MANIFEST (config/fastmcp-external-patches.json)
+-------------------------------------------------------------------
+Mechanism (spec 141, docs/FASTMCP-UPGRADE.md): external repos are cloned at reviewed_commit.
+apply-fastmcp-patches.py accepts a file whose hash equals after_sha256, or one whose hash equals
+the before_sha256 of the patch or of a listed variant. It applies offset edits, requires the
+result to equal after_sha256, and refuses anything else as drift.
+
+Status: 29 of 77 patches pin the framework version, in requirements.txt / pyproject.toml / a
+uv script header across 27 components. The other 48 patches are code ports (for example
+get_tools -> list_tools, SDK1 -> SDK2 imports). They do not depend on 4.0.11 vs 4.1.2 and are
+unchanged. All of them still apply: the 4.1.2 external probe below runs the patched code. No
+patch needed porting, and upstream fixed nothing that a patch had covered.
+
+No generator for this manifest exists in the repo. The version edits are character-level diffs,
+so a version string is sometimes split across edits and a plain text substitution would corrupt
+them. Regeneration therefore used a scripted, self-verifying pass built on the applier's own
+digest() and apply():
+  - every one of the 29 version patches: fetched the reviewed upstream file at reviewed_commit
+    with read-only `git show` (19 local clones; 10 components cloned to a scratch dir), verified
+    before_sha256, applied the recorded edits and verified the recorded after_sha256;
+  - new after text = old after text with 4.0.11 -> 4.1.2 (asserted: upstream text never
+    contained 4.0.11); edits recomputed with difflib;
+  - the 6 existing variants: reconstructed by inverting their edits, checked against their
+    before_sha256, and edits recomputed to reach the new after;
+  - NEW upgrade variant on each of the 29 patches (before = the old 4.0.11 after hash). Clones
+    an operator already migrated to 4.0.11 now move to 4.1.2 instead of being refused as drift;
+  - every path checked with apply() in a disposable tree: fresh reviewed source, an
+    already-4.0.11 clone, each prior variant, and an idempotent re-run (0 changes).
+  2 uml code patches could not be fetched at the reviewed commit. They contain no version
+  text and are unchanged.
+  After: 0 occurrences of 4.0.11 in the manifest. apply-fastmcp-patches.py --check passes for
+  all 19 local operator clones (no refusals).
+
+4. QUALIFICATION
+----------------
+Static: check-fastmcp-compat.py rc=0 ("41 owned FastMCP servers; 0 failures");
+check-mcp-tasks.py rc=0 ("Tasks adoption: PASS"); build-catalog.mjs/.py --check rc=0;
+EffectAudit.verify OK.
+
+Full contract regression: `python3 scripts/run-contract-tests.py --suite all --prepare --json`.
+Full JSON is in evidence/G-fastmcp-bump-regression.json.
+  Baseline (Z-full-regression.json): PASS 37, FAIL 6, NEEDS_DOCKER 2, NEEDS_LIVE_CREDENTIALS 10
+  After:                             PASS 36, FAIL 7, NEEDS_DOCKER 3, NEEDS_LIVE_CREDENTIALS 10
+  The 6 baseline failures are unchanged, with the same failure sets:
+    hermes-hud (Node 25), convergence-read-integration, integration (fastmcp_tasks import in
+    test_rag_mcp; 57 passed / 18 skipped as before), reconcile (humanrail clone), unit (the
+    identical 13: defenseclaw_enable x7, dotenv_onboarding x6), setup-installer. setup-installer
+    IMPROVED: the baseline catalog failure is gone; only the pytest import error in
+    test_setup_enterprise_210 remains.
+  NEW failure, n2n (2 of 3840): tests/n2n/test_ha_edge_service_179.py::
+    test_follower_enrollment_and_signed_request_reverified_by_leader[False|True], with
+    AttributeError '_edge_border_capabilities_core'. NOT caused by this bump. That method exists
+    only in another agent's concurrent uncommitted edit to
+    mcp-servers/protocol-mcp/bgp/federation/service.py (absent at HEAD), and neither file
+    involves fastmcp. Isolation: on `git archive HEAD` plus ONLY this bump's 132 files,
+    test_ha_edge_service_179.py and test_edge_push.py give 8 passed.
+  NEEDS_DOCKER 2 -> 3: the nsm pinned zeek/suricata images are unavailable on this host
+    (capability gap, not a test result).
+  Net: no regression attributable to the bump.
+
+Live stdio (isolated py3.12 venvs from the repo's own requirements; fastmcp 4.1.2,
+fastmcp-slim 4.1.2, mcp 2.3.0; fastmcp Client over StdioTransport; throwaway HOME):
+  n2n-mcp: legacy initialize -> "n2n-mcp 4.1.2", protocol 2025-11-25, 44 tools. Sessionless
+    2026-07-28 -> 44 tools; the catalogs are identical. A 4.0.11 venv gives the identical
+    44-tool catalog.
+  rag-mcp: legacy -> "rag-mcp 4.1.2", 2025-11-25, 10 tools; 2026-07-28 -> the same 10
+    (rag_delete, rag_ingest, rag_ingest_base64, rag_ingest_url, rag_list, rag_reindex,
+    rag_search, rag_snapshot, rag_stats, rag_update_metadata). A rag_stats tools/call in both
+    modes returns is_error=False with success:true.
+External integrations (scripts/check-fastmcp-external.py, offline, both protocol modes): 16
+  components staged at reviewed_commit from the local clones, migrated with the NEW manifest
+  and probed on 4.1.2, all pass. They are aci 175, ise 73, gait 23, sdwan 16, wikipedia 13,
+  infrahub 10, te-community 9, catalyst-center-legacy 7, containerlab 6, f5 6, fmc 4,
+  arista-cvp 4, netbox 4, nvd-cve 2, uml 2 and subnet-calc 1 tools. Tool and task-tool sets are
+  identical to the latest records (spec-142 external-catalogs.json for the 4 task-enabled
+  components, spec-141 external-verification.json for the other 12).
+reconcile-mcp.py: rc=1, same as before. dependencies FAIL is only the untracked humanrail
+  clone (mcp>=1.0.0). startup FAIL is host-interpreter modules (host fastmcp 2.14.7 lacks
+  fastmcp_tasks / fastmcp.utilities.async_utils; both exist in 4.1.2). All other checks pass.
+check-dependency-pins.py: rc=1, the same humanrail reason only.
+(Exit codes were read directly, never through a pipe.)
+
+5. NOT DONE / FOR THE OWNER
+---------------------------
+- No commit, per instruction.
+- extensions/netclaw-vscode/src/client/setup.ts changed (GAIT runtime assert). A published
+  VS Code build needs a rebuild under the existing client-build release gate (owner approval).
+- Installed operator runtimes upgrade on the next component install. The exact pins plus the
+  manifest upgrade variants handle existing 4.0.11 clones.
+- Not run: the 10 external components without a local clone (percepxion, slc, nmap, aruba-cx,
+  aap, fwrule, prometheus, prisma-sdwan, cml, itential). Their manifest hashes were regenerated
+  and verified from upstream at reviewed_commit, but they were not import-probed on 4.1.2.
+  meraki has no probe entry.

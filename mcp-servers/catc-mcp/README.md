@@ -22,7 +22,7 @@ NetClaw uses Cisco's **generated tool definitions** (Apache-2.0, `release/2.3.7.
 `method` and `parameterLocation` — with its own thin client. See [NOTICE.md](./NOTICE.md).
 
 NetClaw preserves stdio operation and its thin HTTP client. The framework now uses
-standalone `fastmcp==4.0.11` and `mcp==2.3.0` in an isolated runtime (spec 141),
+standalone `fastmcp==4.1.2` and `mcp==2.3.0` in an isolated runtime (spec 141),
 with bounded `httpx` for appliance requests. See the
 [migration and rollback guide](../../docs/FASTMCP-UPGRADE.md).
 

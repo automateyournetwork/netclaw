@@ -6,7 +6,7 @@ parameters that Appendix C #3 and #4 point at. Live transcripts are in `../evide
 
 | ID | Sev (report) | State | Change | Test / evidence |
 |----|--------------|-------|--------|-----------------|
-| F-022 | Medium | ACCEPTED | none; owner decision recorded below | analysis; `push_notify.py:39,89` (sender credential is Border-held) |
+| F-022 | Medium | FIXED (owner decision 2026-12-10: Border-signed push) | Border signs every push data payload with a dedicated ECDSA P-256 key (`push_notify.py`, `service.py` `push_signer()`); the public key reaches the phone in the authenticated `in2n/enroll`/`hello` replies; the phone (`push_signature.dart`, `push_message_ingest.dart`, `notification_deep_link.dart`) verifies member id, key id, ±300 s time window, signature and single-use nonce before anything enters the feed, approvals or a deep link; unsigned payloads show only a generic notice | `tests/n2n/test_push_signing_211.py` (23 pass), `mobile/netclaw-mobile/test/push_signature_211_test.dart` (15 pass, real CryptoKit), shared fixture `tests/fixtures/push-211/signed-push.json`; `evidence/F-022-push-signing.txt` |
 | F-037 | Medium | ACCEPTED | none; owner decision recorded below | analysis; `enrollment_qr_payload.dart:96-125`, `edge_client.dart:352,562` |
 | F-041 | Low | FALSE-POSITIVE | none | `app_lock.dart:62-66` (`biometricOnly:false`, OS lockout/passcode throttling) |
 | F-046 | Low | FIXED | `server.js` `writeOpenClawEnvValue` now uses `updateEnvironment` (lstat refusal + 0600 temp + fsync + rename) | `ui/netclaw-visual/test/terra-env-211.mjs` (live server); `evidence/F-clients-live.txt` |
@@ -27,7 +27,7 @@ parameters that Appendix C #3 and #4 point at. Live transcripts are in `../evide
 
 ---
 
-## F-022 · Foreground push messages enter the feed without a Border signature check — ACCEPTED
+## F-022 · Foreground push messages enter the feed without a Border signature check — FIXED
 
 **Report claim.** `_wireForegroundPushIngest` (main.dart) writes raw FCM/APNs `remote.data` into the feed and approvals.
 The claimed trigger is an "attacker with leaked FCM/APNs token".
@@ -51,10 +51,18 @@ because it runs over TLS to the enrolled Border, not because of a per-message si
 - Closing that properly needs a protocol change: Border-signed push payloads, or approvals accepted only from the live
   channel. That is a Border + app change and is out of scope for a minimal fix.
 
-**Owner decision.** Choose one of these:
-- (a) Sign push data with the Border's NCFED key and verify it on the phone.
-- (b) Render push-delivered approvals as "pending verification" until the live channel replays them.
-- (c) Accept the risk as documented.
+**Owner decision (2026-12-10): (a) sign on the Border.** Implemented. The Border holds a dedicated ECDSA P-256
+push-signing key (0600, separate from the ACME-rotated TLS credential). The public key and its id travel to the phone
+as `border.push_signing` in the `in2n/enroll` and `in2n/hello` replies over the authenticated edge WebSocket and are
+stored in secure storage, scoped to the member id. The signature covers every content field, a version, a timestamp,
+a 128-bit nonce, the target member id, the key id and the signed field list, in a length-prefixed encoding. The phone
+refuses a payload unless the member id is its own, the key id is trusted, the timestamp is within 300 s, the
+signature verifies and the nonce is unseen. Unsigned payloads (older Border) show only a generic notice; their content
+never enters the feed or approvals. Notification taps deep-link only when signed for this member. The largest signed
+payload measured is 3619 bytes (FCM/APNs limit 4096); larger content becomes a signed wake-up delivered by replay.
+An older app on a new Border keeps the old behaviour until updated. Side finding fixed: a push-delivered approval id
+arrived as a string and would have crashed the reader; the verified path converts it to a number.
+Evidence: `../evidence/F-022-push-signing.txt`.
 
 ## F-037 · A forged QR code enrolls the phone into an attacker's Border — ACCEPTED
 

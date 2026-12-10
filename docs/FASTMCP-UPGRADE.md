@@ -7,6 +7,14 @@ five external integrations still require a separate source port or replacement
 choice, and RADKit requires its licensed dependency. See
 [verification and exceptions](../specs/141-fastmcp-stateless-upgrade/verification.md).
 
+**Security bump (spec 211, 2026-12-10):** the exact pins moved from 4.0.11 to
+**FastMCP / fastmcp-slim / fastmcp-tasks 4.1.2** (MCP SDK stays 2.3.0), the lowest
+release that clears GHSA-7xgj-8392-5q4r and GHSA-vqqp-x5qm-5qp4. The resolved
+dependency set is otherwise unchanged. Every `fastmcp-external-patches.json` entry
+that pins the framework gained an upgrade variant, so clones already migrated to
+4.0.11 move to 4.1.2 on the next install instead of being refused as drift.
+Evidence: `specs/211-security-audit/evidence/G-fastmcp-bump.txt`.
+
 ## Runtime behavior
 
 | Capability | Adoption |

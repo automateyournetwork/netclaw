@@ -30,16 +30,11 @@ CERTIFI_CONSUMERS = [
 ]
 
 # Exact pins that cannot move without re-qualifying an upstream-pinned runtime.
-# Hermes v0.21.6 pins certifi==2026.5.20 in its own pyproject; a constraint above
-# it makes the companion uninstallable. Ledger: triage/G-dependencies.md.
-UPSTREAM_PINNED = {
-    "config/hermes-hud-agent-constraints.txt",
-    "installer/native-comms/hermes/dingtalk.txt",
-    "installer/native-comms/hermes/feishu.txt",
-    "installer/native-comms/hermes/google-chat.txt",
-    "installer/native-comms/hermes/teams.txt",
-    "installer/native-comms/hermes/telegram.txt",
-}
+# Hermes v0.21.6 pins certifi==2026.5.20 in its own pyproject; that pin is now
+# raised by config/security-overrides.txt (uv --override), so the Hermes
+# constraints and channel locks carry the fixed release and need no exemption.
+# Ledger: triage/G-dependencies.md; tests/unit/test_211_security_overrides.py.
+UPSTREAM_PINNED = set()
 
 
 def _version(text):

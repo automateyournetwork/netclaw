@@ -24,7 +24,7 @@ def test_venv_exists_and_holds_modern_framework():
         skip("venv checks", "venv not built — run the installer")
         return
     v = _version(VENV_PY, "fastmcp")
-    check("the venv resolves pinned FastMCP", v == "4.0.11", f"got {v}")
+    check("the venv resolves pinned FastMCP", v == "4.1.2", f"got {v}")
     check("the venv resolves pinned MCP SDK", _version(VENV_PY, "mcp") == "2.3.0")
     check("the venv has the vendored package installed",
           _version(VENV_PY, "zabbix-mcp-server") is not None, "not installed")

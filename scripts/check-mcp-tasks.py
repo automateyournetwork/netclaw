@@ -35,7 +35,7 @@ def audit(root=ROOT, catalogs=None):
         if selected:
             directory=root/'mcp-servers'/server
             deps='\n'.join(p.read_text() for p in (directory/'requirements.txt',directory/'pyproject.toml') if p.exists())
-            if 'fastmcp-tasks==4.0.11' not in deps:failures.append(server+': extension dependency missing')
+            if 'fastmcp-tasks==4.1.2' not in deps:failures.append(server+': extension dependency missing')
             extensions=[]
             for file in files:
                 if not file.startswith('mcp-servers/'+server+'/') or not file.endswith('.py') or '/vendor/' in file:continue

@@ -318,3 +318,37 @@ readability; `test_principal_grouping` pins the semantics, and it passes on HEAD
 ## Requests for cluster G
 
 None. No dependency pin changes were needed.
+
+## F-003 residual: BGP transport authentication (owner decision 2026-12-10)
+
+The owner asked for the residual to be addressed "the best you can inside the NCFED protocol draft".
+
+- **Draft** (`docs/ietf/draft-capobianco-ncfed-00.md`, edited in place because -00 is not yet uploaded):
+  - new section 15 specifies capability 202, the NCTUN v2 claim/challenge/ACK-NACK exchange, the key derivation and
+    HMAC input, the authorising session states, the legacy fallback and the atomic tunnel bound;
+  - new section 17.2, BGP transport authentication: ASN-only matching is not authentication; TCP-AO (RFC 5925)
+    SHOULD be used, TCP-MD5 (RFC 2385) as fallback, never a silent unauthenticated fallback; GTSM (RFC 5082) for
+    adjacent peers; per-peer import filters and max-prefix with Cease/1 (RFC 4486, RFC 7454) MUST be provided; open
+    mesh MUST be off by default. It states that the 202 nonces travel in cleartext OPENs, so the claim binding stops
+    only off-path attackers;
+  - IANA: codes 200-202 are in the First Come First Served range (RFC 8810 retired the private-use range), not
+    private use. The draft says the authors intend to request FCFS registration. **Owner action**: request it.
+- **Daemon (opt-in; no behaviour change when unset)**: `bgp/transport_security.py` plus `session.py`, `agent.py`,
+  `speaker.py`, `tunnel.py`, `federation/service.py`, `bgp-daemon-v2.py`:
+  - per-peer `import_prefixes` (with ge/le) and `max_prefix` (Cease/1, routes discarded, `max_prefix_restart`
+    hold-down), plus `NETCLAW_BGP_MAX_PREFIX_DEFAULT` that also covers open-mesh peers;
+  - TCP-MD5 per peer (`md5_password_env`, `md5_password`, `NETCLAW_BGP_MD5_<ip>`), Linux only, on the listener and
+    on every outbound BGP, NCTUN and eN2N dial to that peer. Where the kernel lacks it, or the peer is `hostname` /
+    `accept_any_source`, the daemon refuses to start (exit 2) rather than run unsigned;
+  - every `accept_any_source` peer logs "ASN matching is not authentication"; the wizard asks for max-prefix,
+    import prefixes and an MD5 key.
+- **Live proof** (stock Debian 6.1 kernel with `CONFIG_TCP_MD5SIG=y` under QEMU, two unmodified daemons in separate
+  network namespaces): no keys → Established; matching keys → Established, SYN/SYN-ACK carry the MD5 option;
+  mismatched key → never Established, `TcpExtTCPMD5Failure` 0→5; key missing on either side → never Established
+  (`TCPMD5NotFound` / `TCPMD5Unexpected` 0→5). On macOS and on a kernel without MD5, the daemon exits 2.
+- **Tests**: `tests/n2n/test_211_transport_auth.py` (28 cases, including a real loopback session torn down with
+  Cease/1 on max-prefix); n2n and first-party-mcp suites pass.
+- **Not implemented**: TCP-AO and GTSM (no portable Python TCP-AO API; Linux TCP-AO needs kernel 6.7+). Relayed peers
+  cannot use MD5 because the relay terminates TCP; they rely on prefix limits, filters and the underlay.
+
+Evidence: `../evidence/A-transport-auth.txt`.

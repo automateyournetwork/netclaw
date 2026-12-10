@@ -55,6 +55,7 @@ import 'screens/device_scan_screen.dart';
 import 'screens/enrollment_screen.dart';
 import 'screens/endpoint_recovery_screen.dart';
 import 'screens/protected_device_screen.dart';
+import 'ncfed/push_signature.dart';
 import 'screens/feed_screen.dart';
 import 'screens/onboarding_explainer_screen.dart';
 import 'screens/settings_screen.dart';
@@ -526,9 +527,33 @@ class _HomeShellState extends State<HomeShell> {
   NotificationDeepLink? _notificationDeepLink;
   StreamSubscription<RemoteMessage>? _foregroundPushSubscription;
 
+  /// Spec 211 F-022: verifies Border-signed push data before it can reach the
+  /// feed, the approvals or a notification deep link. Null until this
+  /// enrollment's member id is known.
+  PushVerifier? _pushVerifier;
+
+  /// Pins the push-signing key the Border just sent in its authenticated
+  /// in2n/enroll or in2n/hello reply. An older Border sends none, and pushes
+  /// from it then stay generic notices.
+  Future<void> _rememberPushSigningKey() async {
+    final verifier = _pushVerifier;
+    final key = PushSigningKey.fromBorder(widget.client.border);
+    if (verifier == null || key == null) return;
+    try {
+      await verifier.trust.remember(key);
+    } catch (e) {
+      debugPrint('push signing key not stored: $e');
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    final pushMember = widget.stored?.memberId ?? widget.client.clusterMemberId;
+    if (pushMember != null) {
+      _pushVerifier = PushVerifier(PushTrustStore(pushMember));
+      unawaited(_rememberPushSigningKey());
+    }
     WidgetsBinding.instance.addObserver(_badgeLifecycleObserver);
     getApplicationDocumentsDirectory().then((dir) async {
       if (!mounted) return;
@@ -708,6 +733,7 @@ class _HomeShellState extends State<HomeShell> {
           setState(() => _tab = 2); // Feed
         },
       );
+      notificationDeepLink.verifier = _pushVerifier;
       _notificationDeepLink = notificationDeepLink;
       await localNotifications.initialize(
         onResponse: (response) => mounted ? handleNotificationResponse(
@@ -841,6 +867,7 @@ class _HomeShellState extends State<HomeShell> {
       onConnected: (_) {
         debugPrint('[edge-diag] reconnected ${DateTime.now().toIso8601String()}');
         if (mounted) setState(() => _connected = true);
+        unawaited(_rememberPushSigningKey()); // spec 211 F-022
         // A reconnect is the moment to collect anything that finished while we
         // were away: `ask_result` is best-effort and is simply not sent when no
         // channel is live, and the Border never re-pushes spontaneously.
@@ -936,6 +963,7 @@ class _HomeShellState extends State<HomeShell> {
       final outcome = await ingestPushPayload(
         remote.data,
         store: store,
+        verifier: _pushVerifier,
         onApproval: (params) => _approvalClient?.receiveApproval(params),
         onMessage: (_) {
           _notificationDeepLink?.messageArrived();
@@ -947,6 +975,15 @@ class _HomeShellState extends State<HomeShell> {
       if (outcome == PushIngestOutcome.rejected) {
         // Not fatal: the Border still replays it over the live channel.
         debugPrint('push payload not usable; awaiting replay instead');
+      } else if (outcome == PushIngestOutcome.unverified) {
+        // Spec 211 F-022: an unsigned push (older Border) is only a hint. Its
+        // content is never shown; the live channel replays the real message.
+        if (!mounted) return;
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(
+          content: Text('New activity on your Border. It appears here once NetClaw syncs.'),
+        ));
+      } else if (outcome == PushIngestOutcome.refused) {
+        debugPrint('push payload refused: Border signature did not verify');
       }
     });
   }

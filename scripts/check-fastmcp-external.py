@@ -49,7 +49,7 @@ def probe(root, component):
     import asyncio, importlib, importlib.util, importlib.metadata
     from fastmcp import Client
     versions={name:importlib.metadata.version(name) for name in ('fastmcp','mcp')}
-    assert versions == {'fastmcp':'4.0.11','mcp':'2.3.0'}, versions
+    assert versions == {'fastmcp':'4.1.2','mcp':'2.3.0'}, versions
     def no_network(event,args):
         if event in ('socket.connect','socket.getaddrinfo'):
             raise RuntimeError('offline fixture refuses network access')

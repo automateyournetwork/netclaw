@@ -65,8 +65,9 @@ PY
     # Spec 211 F-009: Docker's signed apt repository with a fingerprint-pinned key instead of running get.docker.com.
     install -d -m 0755 /etc/apt/keyrings
     curl -fsSL --proto '=https' --tlsv1.2 https://download.docker.com/linux/ubuntu/gpg -o /tmp/docker.asc
-    gpg --show-keys --with-colons /tmp/docker.asc 2>/dev/null | awk -F: '$1=="fpr"{print $10; exit}' | grep -qx "$DOCKER_GPG_FPR" \
-      || die "Docker apt key fingerprint mismatch"
+    # The file must hold exactly one primary key, the pinned one: an extra appended key would also be trusted by signed-by.
+    keys="$( { gpg --show-keys --with-colons /tmp/docker.asc 2>/dev/null || true; } | awk -F: '$1=="pub"{p=1; next} p&&$1=="fpr"{print $10; p=0}')"
+    [ "$keys" = "$DOCKER_GPG_FPR" ] || { rm -f /tmp/docker.asc; die "Docker apt key fingerprint mismatch (need exactly one primary key $DOCKER_GPG_FPR)"; }
     install -m 0644 /tmp/docker.asc /etc/apt/keyrings/docker.asc; rm -f /tmp/docker.asc
     printf 'deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu %s stable\n' \
       "$VERSION_CODENAME" >/etc/apt/sources.list.d/docker.list
@@ -118,7 +119,7 @@ stage_node_and_openclaw() {
   file="$(echo "$line" | awk '{print $2}')"; want="$(echo "$line" | awk '{print $1}')"
   curl -fsSL --proto '=https' --tlsv1.2 "$base/$file" -o /tmp/node.tar.xz
   echo "$want  /tmp/node.tar.xz" | sha256sum -c - >/dev/null || die "node checksum mismatch"
-  install -d -m 0755 "$OPT/node"; tar -xJf /tmp/node.tar.xz -C "$OPT/node" --strip-components=1; rm -f /tmp/node.tar.xz
+  install -d -m 0755 "$OPT/node"; tar -xJf /tmp/node.tar.xz -C "$OPT/node" --strip-components=1 --no-same-owner; rm -f /tmp/node.tar.xz
 }
 
 stage_defenseclaw() {

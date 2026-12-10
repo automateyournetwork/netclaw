@@ -1,0 +1,86 @@
+name: OSV dependency scan
+
+# Weekly advisory report (spec 211, F-001). Reports only; it never blocks a merge.
+# Remediation SLAs and the override process: docs/DEPENDENCY-POLICY.md.
+#
+# Two scans, matching the spec 211 evidence method:
+#  1. repository manifests and lockfiles osv-scanner discovers by name;
+#  2. exact-pin files it skips by name (installer constraints, the Hermes companion
+#     constraints and security overrides, the hash-locked channel locks), read as
+#     requirements files without resolution.
+
+on:
+  schedule:
+    - cron: '17 6 * * 1'   # Mondays 06:17 UTC, after Dependabot's weekly run
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  OSV_VERSION: v2.7.1
+  OSV_SHA256: fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8
+
+jobs:
+  osv:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install osv-scanner (pinned, checksum-verified)
+        run: |
+          curl -fsSL -o osv-scanner "https://github.com/google/osv-scanner/releases/download/${OSV_VERSION}/osv-scanner_linux_amd64"
+          echo "${OSV_SHA256}  osv-scanner" | sha256sum -c -
+          chmod +x osv-scanner
+      - name: Scan repository manifests (report only)
+        run: |
+          set +e
+          ./osv-scanner scan source -r \
+            --x-exclude .claude --x-exclude .contract-test-envs --x-exclude node_modules \
+            --x-exclude 'g:**/vendor/**' \
+            --format markdown --output-file osv-repo.md .
+          echo "repo scan exit $?" >> osv-exit.txt
+          ./osv-scanner scan source -r \
+            --x-exclude .claude --x-exclude .contract-test-envs --x-exclude node_modules \
+            --x-exclude 'g:**/vendor/**' \
+            --format json --output-file osv-repo.json .
+          exit 0
+      - name: Scan exact-pin constraint and lock files (report only)
+        run: |
+          set +e
+          args=()
+          for f in config/hermes-hud-agent-constraints.txt config/security-overrides.txt \
+                   config/python-shared-constraints.txt config/python-components/*.txt \
+                   installer/native-comms/hermes/*.txt installer/native-comms/tools/*.txt; do
+            [ -f "$f" ] && args+=(-L "requirements.txt:$f")
+          done
+          ./osv-scanner scan source --no-resolve "${args[@]}" --format markdown --output-file osv-pins.md
+          echo "pins scan exit $?" >> osv-exit.txt
+          ./osv-scanner scan source --no-resolve "${args[@]}" --format json --output-file osv-pins.json
+          exit 0
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## OSV dependency scan (report only)"
+            echo
+            echo "Exit codes (1 = advisories found): $(tr '\n' ';' < osv-exit.txt)"
+            echo "SLAs: Critical 7 days, High 30, Medium 90, Low next release (docs/DEPENDENCY-POLICY.md)."
+            echo
+            echo "### Repository manifests"
+            head -c 400000 osv-repo.md 2>/dev/null || echo "_no report_"
+            echo
+            echo "### Exact-pin constraint and lock files"
+            head -c 200000 osv-pins.md 2>/dev/null || echo "_no report_"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: osv-scan
+          path: |
+            osv-repo.md
+            osv-repo.json
+            osv-pins.md
+            osv-pins.json
+            osv-exit.txt
+          retention-days: 90

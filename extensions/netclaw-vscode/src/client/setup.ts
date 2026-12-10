@@ -538,7 +538,7 @@ export async function executeSetup(
           "-c",
           p.component === "pyats"
             ? "import pyats, genie, unicon; from mcp.client.client import Client"
-            : "import gait, fastmcp; from importlib.metadata import version; assert version('fastmcp') == '4.0.11' and version('mcp') == '2.3.0'",
+            : "import gait, fastmcp; from importlib.metadata import version; assert version('fastmcp') == '4.1.2' and version('mcp') == '2.3.0'",
         ],
         p.env,
         p.root,

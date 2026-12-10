@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "fastmcp": "4.0.11",
+  "fastmcp": "4.1.2",
   "mcp": "2.3.0",
   "components": {
     "aci": {
@@ -29,12 +29,29 @@
         {
           "path": "requirements.txt",
           "before_sha256": "194b06564e503c72ce5c690340cc800831eb6a112718dc7b462b7c5d762528d7",
-          "after_sha256": "d89455c74eeb61df1ad6ca15ebc206e70db103bde9c0ba81086e29712466087b",
+          "after_sha256": "26a627a994c35f06cd23dfea7f85c46e4d6efdef8f6f22cc2cb54525e2bd6488",
           "edits": [
             {
-              "start": 0,
-              "old": "fastmcp>=2.3.0\n",
-              "new": "fastmcp==4.0.11\nmcp==2.3.0\n"
+              "start": 7,
+              "old": ">",
+              "new": "==4.1.2\nmcp="
+            }
+          ],
+          "variants": [
+            {
+              "before_sha256": "d89455c74eeb61df1ad6ca15ebc206e70db103bde9c0ba81086e29712466087b",
+              "edits": [
+                {
+                  "start": 11,
+                  "old": "0",
+                  "new": "1"
+                },
+                {
+                  "start": 13,
+                  "old": "11",
+                  "new": "2"
+                }
+              ]
             }
           ]
         }
@@ -48,22 +65,39 @@
         {
           "path": "requirements.txt",
           "before_sha256": "5b4af044e93f528c805c5fb4dc9aa82915d45076f1bdc2d715a7bf695d643438",
-          "after_sha256": "22ae82cdae9f15e1d3a01f6078dae622e52a8cebe9f9eb16a88e8c3c247853f6",
+          "after_sha256": "9b0493d810be9ba9683b76aa087c212489e1d77bb28092514df60718f815d813",
           "edits": [
             {
               "start": 0,
               "old": "",
-              "new": "fastmcp==4.0.11\nmcp==2.3.0\n"
+              "new": "fastmcp==4.1.2\nmcp==2.3.0\n"
             },
             {
-              "start": 23,
-              "old": "fastmcp\n",
+              "start": 22,
+              "old": "\nfastmcp",
               "new": ""
             },
             {
-              "start": 46,
-              "old": "aiolimiter",
-              "new": "aiolimiter\n"
+              "start": 56,
+              "old": "",
+              "new": "\n"
+            }
+          ],
+          "variants": [
+            {
+              "before_sha256": "22ae82cdae9f15e1d3a01f6078dae622e52a8cebe9f9eb16a88e8c3c247853f6",
+              "edits": [
+                {
+                  "start": 11,
+                  "old": "0",
+                  "new": "1"
+                },
+                {
+                  "start": 13,
+                  "old": "11",
+                  "new": "2"
+                }
+              ]
             }
           ]
         }
@@ -77,17 +111,17 @@
         {
           "path": "requirements.txt",
           "before_sha256": "12f899cf97d1e6d75b018f018e25ab8859fa331e0ee05f9b37313e889a931513",
-          "after_sha256": "6989cbb1928e0a5edd798289575cbc3c3bd6a793065b1dada2ba66da67c729b1",
+          "after_sha256": "f96040ce202714c38838007cdc1f7423248629cd234d66d9074e1d338bc76cb2",
           "edits": [
             {
               "start": 7,
               "old": "",
-              "new": "==4.0.11\nmcp==2.3.0"
+              "new": "==4.1.2\nmcp==2.3.0"
             },
             {
               "start": 26,
               "old": "",
-              "new": "\n\nfastmcp-tasks==4.0.11\n"
+              "new": "\n\nfastmcp-tasks==4.1.2\n"
             }
           ],
           "variants": [
@@ -95,9 +129,44 @@
               "before_sha256": "90e1b4e454fce02f7f89f777c1775127053de421961ac2ece6d351f9e7caff5f",
               "edits": [
                 {
+                  "start": 11,
+                  "old": "0",
+                  "new": "1"
+                },
+                {
+                  "start": 13,
+                  "old": "11",
+                  "new": "2"
+                },
+                {
                   "start": 46,
                   "old": "",
-                  "new": "\nfastmcp-tasks==4.0.11\n"
+                  "new": "\nfastmcp-tasks==4.1.2\n"
+                }
+              ]
+            },
+            {
+              "before_sha256": "6989cbb1928e0a5edd798289575cbc3c3bd6a793065b1dada2ba66da67c729b1",
+              "edits": [
+                {
+                  "start": 11,
+                  "old": "0",
+                  "new": "1"
+                },
+                {
+                  "start": 13,
+                  "old": "11",
+                  "new": "2"
+                },
+                {
+                  "start": 64,
+                  "old": "0",
+                  "new": "1"
+                },
+                {
+                  "start": 66,
+                  "old": "11",
+                  "new": "2"
                 }
               ]
             }
@@ -210,17 +279,44 @@
         {
           "path": "requirements.txt",
           "before_sha256": "dc6515b34f85e3dc2c2adeb906e4459d73c0fa71817d67d10ea039aa57c12580",
-          "after_sha256": "0533a0d76131469459d53e914a39f786429642d5d0898c3fe4c530a98379b581",
+          "after_sha256": "24396247910175de1706070c541f3adb01b1f93a03a2a662b4fa95be2b72045f",
           "edits": [
             {
-              "start": 0,
-              "old": "fastmcp>=0.1.0\n",
-              "new": "fastmcp==4.0.11\nmcp==2.3.0\n"
+              "start": 7,
+              "old": ">",
+              "new": ""
             },
             {
-              "start": 47,
-              "old": "python-dotenv>=1.0.0",
-              "new": "python-dotenv>=1.0.0\n"
+              "start": 9,
+              "old": "0",
+              "new": "=4"
+            },
+            {
+              "start": 12,
+              "old": "",
+              "new": ".2\nmcp==2.3"
+            },
+            {
+              "start": 67,
+              "old": "",
+              "new": "\n"
+            }
+          ],
+          "variants": [
+            {
+              "before_sha256": "0533a0d76131469459d53e914a39f786429642d5d0898c3fe4c530a98379b581",
+              "edits": [
+                {
+                  "start": 11,
+                  "old": "0",
+                  "new": "1"
+                },
+                {
+                  "start": 13,
+                  "old": "11",
+                  "new": "2"
+                }
+              ]
             }
           ]
         }
@@ -350,12 +446,29 @@
         {
           "path": "requirements.txt",
           "before_sha256": "3cca05589cb276b67fa3d02db481e3e8e5e040213f8385b5e7a06f358a3fcd9f",
-          "after_sha256": "558ffd8fea5f167125cb8db9ad3b620fb64d08a5208758f9aa6a37daaf1740bd",
+          "after_sha256": "06b0371d2d469077a806c3e945c17afad6ee4e4c0daeced1ead2056179179268",
           "edits": [
             {
-              "start": 0,
-              "old": "fastmcp\n",
-              "new": "fastmcp==4.0.11\nmcp==2.3.0\n"
+              "start": 7,
+              "old": "",
+              "new": "==4.1.2\nmcp==2.3.0"
+            }
+          ],
+          "variants": [
+            {
+              "before_sha256": "558ffd8fea5f167125cb8db9ad3b620fb64d08a5208758f9aa6a37daaf1740bd",
+              "edits": [
+                {
+                  "start": 11,
+                  "old": "0",
+                  "new": "1"
+                },
+                {
+                  "start": 13,
+                  "old": "11",
+                  "new": "2"
+                }
+              ]
             }
           ]
         }
@@ -381,17 +494,49 @@
         {
           "path": "requirements.txt",
           "before_sha256": "5a56c6ee96d80d4579ff5a7776ab357dd115bcee5098eee8bba4dca44b6a0be5",
-          "after_sha256": "7153d817c0ff45c4863e524082d5700f78c0c82ad53a8006e7fcc932383167d0",
+          "after_sha256": "3695e734edd1ad377f221d3172c8269bee93b10687ca70d701d688fc0329f0ac",
           "edits": [
             {
               "start": 0,
               "old": "",
-              "new": "fastmcp==4.0.11\nmcp==2.3.0\n"
+              "new": "fastmcp==4.1.2\nmcp==2.3.0\n"
             },
             {
               "start": 17,
-              "old": "mcp==1.4.1\npython-dotenv==1.0.1\n",
-              "new": "python-dotenv>=1.1,<2\n"
+              "old": "mcp==1.4.1\n",
+              "new": ""
+            },
+            {
+              "start": 41,
+              "old": "=",
+              "new": ">"
+            },
+            {
+              "start": 45,
+              "old": "0.",
+              "new": ""
+            },
+            {
+              "start": 48,
+              "old": "",
+              "new": ",<2"
+            }
+          ],
+          "variants": [
+            {
+              "before_sha256": "7153d817c0ff45c4863e524082d5700f78c0c82ad53a8006e7fcc932383167d0",
+              "edits": [
+                {
+                  "start": 11,
+                  "old": "0",
+                  "new": "1"
+                },
+                {
+                  "start": 13,
+                  "old": "11",
+                  "new": "2"
+                }
+              ]
             }
           ]
         }
@@ -427,12 +572,34 @@
         {
           "path": "pyproject.toml",
           "before_sha256": "760fed00c25f2e91fa11b7eeeff37b4332432c13eeb230cb9673e063c048a116",
-          "after_sha256": "79c85f4ce9e78c0e4420d68b4f60163d44e407ad282d802f42912e026dc00bfd",
+          "after_sha256": "6115964c846cbaeda434dcfb521829bfc4d85c81d26d3122978308e246c2f423",
           "edits": [
             {
-              "start": 248,
-              "old": "    \"mcp\",\n    \"fastmcp\",\n",
-              "new": "    \"mcp==2.3.0\",\n    \"fastmcp==4.0.11\",\n"
+              "start": 256,
+              "old": "",
+              "new": "==2.3.0"
+            },
+            {
+              "start": 271,
+              "old": "",
+              "new": "==4.1.2"
+            }
+          ],
+          "variants": [
+            {
+              "before_sha256": "79c85f4ce9e78c0e4420d68b4f60163d44e407ad282d802f42912e026dc00bfd",
+              "edits": [
+                {
+                  "start": 282,
+                  "old": "0",
+                  "new": "1"
+                },
+                {
+                  "start": 284,
+                  "old": "11",
+                  "new": "2"
+                }
+              ]
             }
           ]
         }
@@ -446,17 +613,49 @@
         {
           "path": "pyproject.toml",
           "before_sha256": "6b574ded9b49a946bc8953d9fd1bcbd2fc1dd7fa81fcc1c53081e511832a6fd9",
-          "after_sha256": "4591e379907e1d8a3bdb3f473e2c046ed3d72a5bf39dec4f3e9b4a80847db8ac",
+          "after_sha256": "2979122f8240e290dd01e62af8802e1e0800f4c9ffae8458a2bed26bb3f91f06",
           "edits": [
             {
-              "start": 303,
-              "old": "keywords = [\"mcp\", \"humanrail\", \"human-in-the-loop\", \"ai-agents\", \"task-routing\"]\n",
-              "new": "keywords = [\"mcp==2.3.0\", \"humanrail\", \"human-in-the-loop\", \"ai-agents\", \"task-routing\"]\n"
+              "start": 319,
+              "old": "",
+              "new": "==2.3.0"
             },
             {
-              "start": 637,
-              "old": "    \"mcp[cli]>=1.0.0\",\n",
-              "new": "    \"fastmcp==4.0.11\",\n    \"mcp==2.3.0\",\n"
+              "start": 642,
+              "old": "",
+              "new": "fast"
+            },
+            {
+              "start": 645,
+              "old": "[cli]>",
+              "new": ""
+            },
+            {
+              "start": 652,
+              "old": "",
+              "new": "=4."
+            },
+            {
+              "start": 654,
+              "old": "0",
+              "new": "2\",\n    \"mcp==2.3"
+            }
+          ],
+          "variants": [
+            {
+              "before_sha256": "4591e379907e1d8a3bdb3f473e2c046ed3d72a5bf39dec4f3e9b4a80847db8ac",
+              "edits": [
+                {
+                  "start": 660,
+                  "old": "0",
+                  "new": "1"
+                },
+                {
+                  "start": 662,
+                  "old": "11",
+                  "new": "2"
+                }
+              ]
             }
           ]
         },
@@ -487,12 +686,44 @@
         {
           "path": "pyproject.toml",
           "before_sha256": "23043974520d060a44844797cbbc073aa36e9f23149765b636d8f2a1b6fb56e0",
-          "after_sha256": "7337ec090ce7d84422cf9403c8a28fc45084455133367aea6b3591fb4e4d5b51",
+          "after_sha256": "8cb30aee1d2e13879e24770d28ab145695220977b8c9cac7add6e6b3676a39be",
           "edits": [
             {
-              "start": 168,
-              "old": "    \"fastmcp>=2.10.5\",\n",
-              "new": "    \"fastmcp==4.0.11\",\n"
+              "start": 180,
+              "old": ">",
+              "new": ""
+            },
+            {
+              "start": 182,
+              "old": "2",
+              "new": "=4"
+            },
+            {
+              "start": 185,
+              "old": "0",
+              "new": ""
+            },
+            {
+              "start": 187,
+              "old": "5",
+              "new": "2"
+            }
+          ],
+          "variants": [
+            {
+              "before_sha256": "7337ec090ce7d84422cf9403c8a28fc45084455133367aea6b3591fb4e4d5b51",
+              "edits": [
+                {
+                  "start": 184,
+                  "old": "0",
+                  "new": "1"
+                },
+                {
+                  "start": 186,
+                  "old": "11",
+                  "new": "2"
+                }
+              ]
             }
           ]
         },
@@ -601,27 +832,72 @@
         {
           "path": "mcp_server_rest.py",
           "before_sha256": "852878f00646f49c1846e24eb5432267066c6a8085c068ffd9bcbc5698ffd74e",
-          "after_sha256": "0ba960582c6bcc6007b3c54718015704fe7fa8196ab62c1bc78f4445e9656eeb",
+          "after_sha256": "a9752b083d2f07acced49f26ce06a9ef5fac4c0fc1c7d6cc3f4dbc6f899de477",
           "edits": [
             {
-              "start": 81,
-              "old": "#     \"mcp.server.fastmcp\",\n#     \"dotenv\",\n",
-              "new": "#     \"fastmcp==4.0.11\",\n#     \"python-dotenv\",\n"
-            },
-            {
-              "start": 143,
-              "old": "# [tool.uv]\n# exclude-newer = \"2024-08-05T00:00:00Z\"\n",
+              "start": 88,
+              "old": "mcp.server.",
               "new": ""
             },
             {
-              "start": 239,
-              "old": "from mcp.server.fastmcp import FastMCP\n",
-              "new": "from fastmcp import FastMCP\n"
+              "start": 106,
+              "old": "",
+              "new": "==4.1.2"
             },
             {
-              "start": 392,
-              "old": "    filename='/home/admin/app.log',                # Log file name\n",
-              "new": "    stream=sys.stderr,  # MCP diagnostics never require a foreign home directory\n"
+              "start": 116,
+              "old": "",
+              "new": "python-"
+            },
+            {
+              "start": 142,
+              "old": "\n# [tool.uv]\n# exclude-newer = \"2024-08-05T00:00:00Z\"",
+              "new": ""
+            },
+            {
+              "start": 244,
+              "old": "mcp.server.",
+              "new": ""
+            },
+            {
+              "start": 396,
+              "old": "fil",
+              "new": "str"
+            },
+            {
+              "start": 400,
+              "old": "n",
+              "new": ""
+            },
+            {
+              "start": 403,
+              "old": "",
+              "new": "=sys.std"
+            },
+            {
+              "start": 404,
+              "old": "='/",
+              "new": "rr,  # MCP diagnostics never require a foreign "
+            },
+            {
+              "start": 411,
+              "old": "/a",
+              "new": " "
+            },
+            {
+              "start": 414,
+              "old": "m",
+              "new": ""
+            },
+            {
+              "start": 416,
+              "old": "n/app.l",
+              "new": "rect"
+            },
+            {
+              "start": 424,
+              "old": "g',                # Log file name",
+              "new": "ry"
             }
           ],
           "variants": [
@@ -629,9 +905,134 @@
               "before_sha256": "a6c766ca5888d8d85184989baf8afe578026da7166fcffa5e40d7b574f70f933",
               "edits": [
                 {
-                  "start": 20,
-                  "old": "# /// script\n# requires-python = \">=3.12\"\n# dependencies = [\n#     \"mcp.server.fastmcp\",\n#     \"dotenv\",\n#     \"httpx\"\n# ]\n# [tool.uv]\n# exclude-newer = \"2024-08-05T00:00:00Z\"\n# ///\n\nfrom typing import Any\nimport httpx\nfrom mcp.server.fastmcp import FastMCP\nimport sys, os , json\nfrom dotenv import load_dotenv\nimport uuid\nimport logging\nimport time\n\nos.makedirs(os.path.dirname(os.environ.get('CVP_LOG_FILE',\n    os.path.join(os.path.expanduser('~'), '.openclaw', 'logs', 'x'))),\n    exist_ok=True)\nlogging.basicConfig(\n    filename=os.environ.get('CVP_LOG_FILE',\n        os.path.join(os.path.expanduser('~'), '.openclaw', 'logs',\n                     'arista-cvp-mcp.log')),  # patched by NetClaw spec 090\n    level=logging.INFO,                # Minimum log level\n    format='%(asctime)s - %(levelname)s - %(message)s'  # Log message format\n)\n\n",
-                  "new": "# /// script\n# requires-python = \">=3.12\"\n# dependencies = [\n#     \"fastmcp==4.0.11\",\n#     \"python-dotenv\",\n#     \"httpx\"\n# ]\n# ///\n\nfrom typing import Any\nimport httpx\nfrom fastmcp import FastMCP\nimport sys, os , json\nfrom dotenv import load_dotenv\nimport uuid\nimport logging\nimport time\n\nlogging.basicConfig(\n    stream=sys.stderr,  # MCP diagnostics never require a foreign home directory\n    level=logging.INFO,                # Minimum log level\n    format='%(asctime)s - %(levelname)s - %(message)s'  # Log message format\n)\n\n"
+                  "start": 88,
+                  "old": "mcp.server.",
+                  "new": ""
+                },
+                {
+                  "start": 106,
+                  "old": "",
+                  "new": "==4.1.2"
+                },
+                {
+                  "start": 116,
+                  "old": "",
+                  "new": "python-"
+                },
+                {
+                  "start": 142,
+                  "old": "\n# [tool.uv]\n# exclude-newer = \"2024-08-05T00:00:00Z\"",
+                  "new": ""
+                },
+                {
+                  "start": 244,
+                  "old": "mcp.server.",
+                  "new": ""
+                },
+                {
+                  "start": 371,
+                  "old": "os.makedirs(os.path.dirname(os.environ.get('CVP_LOG_FILE',\n    os.path.join(os.path.expanduser('~'), '.openclaw', 'logs', 'x'))),\n    exist_ok=True)\n",
+                  "new": ""
+                },
+                {
+                  "start": 545,
+                  "old": "fil",
+                  "new": "str"
+                },
+                {
+                  "start": 549,
+                  "old": "n",
+                  "new": ""
+                },
+                {
+                  "start": 552,
+                  "old": "e",
+                  "new": ""
+                },
+                {
+                  "start": 554,
+                  "old": "o",
+                  "new": "sy"
+                },
+                {
+                  "start": 557,
+                  "old": "environ.ge",
+                  "new": "s"
+                },
+                {
+                  "start": 568,
+                  "old": "('CVP_LOG_FILE',\n        os.path.join(os.path.expan",
+                  "new": ""
+                },
+                {
+                  "start": 620,
+                  "old": "us",
+                  "new": ""
+                },
+                {
+                  "start": 624,
+                  "old": "('~'), '.openclaw', 'logs',\n                     'a",
+                  "new": ""
+                },
+                {
+                  "start": 676,
+                  "old": "ista-cvp-mcp.log'))",
+                  "new": ""
+                },
+                {
+                  "start": 700,
+                  "old": "p",
+                  "new": "MCP di"
+                },
+                {
+                  "start": 702,
+                  "old": "",
+                  "new": "gnos"
+                },
+                {
+                  "start": 703,
+                  "old": "",
+                  "new": "i"
+                },
+                {
+                  "start": 704,
+                  "old": "",
+                  "new": "s never require a foreign "
+                },
+                {
+                  "start": 705,
+                  "old": "",
+                  "new": "om"
+                },
+                {
+                  "start": 706,
+                  "old": "",
+                  "new": " "
+                },
+                {
+                  "start": 707,
+                  "old": " by NetClaw sp",
+                  "new": "ir"
+                },
+                {
+                  "start": 723,
+                  "old": " 090",
+                  "new": "tory"
+                }
+              ]
+            },
+            {
+              "before_sha256": "0ba960582c6bcc6007b3c54718015704fe7fa8196ab62c1bc78f4445e9656eeb",
+              "edits": [
+                {
+                  "start": 99,
+                  "old": "0",
+                  "new": "1"
+                },
+                {
+                  "start": 101,
+                  "old": "11",
+                  "new": "2"
                 }
               ]
             }
@@ -763,12 +1164,12 @@
         {
           "path": "pyproject.toml",
           "before_sha256": "e552f7d9f4a6487545cd315fa3b80fea24b81eb101fe5188be474e69c49fcdd1",
-          "after_sha256": "5fed26b65354452146fb61fa06390ce7b4f5a8701fb791e1513057584e56b89b",
+          "after_sha256": "d623890eb16301caadcc2c85ee8659f5c0b226d891f3f1714c158801a2a25755",
           "edits": [
             {
               "start": 182,
               "old": "",
-              "new": "   \"fastmcp==4.0.11\",\n    \"fastmcp-tasks==4.0.11\",\n "
+              "new": "   \"fastmcp==4.1.2\",\n    \"fastmcp-tasks==4.1.2\",\n "
             },
             {
               "start": 204,
@@ -796,9 +1197,39 @@
               "before_sha256": "d05522e32f7252e62cce46afc872b7ba8ca1121a4a49470e1b95dcd92aa86bbf",
               "edits": [
                 {
-                  "start": 193,
-                  "old": "",
-                  "new": "==4.0.11\",\n    \"fastmcp-tasks"
+                  "start": 197,
+                  "old": "0",
+                  "new": "1.2\",\n    \"fastmcp-tasks==4"
+                },
+                {
+                  "start": 200,
+                  "old": "1",
+                  "new": ".2"
+                }
+              ]
+            },
+            {
+              "before_sha256": "5fed26b65354452146fb61fa06390ce7b4f5a8701fb791e1513057584e56b89b",
+              "edits": [
+                {
+                  "start": 197,
+                  "old": "0",
+                  "new": "1"
+                },
+                {
+                  "start": 199,
+                  "old": "11",
+                  "new": "2"
+                },
+                {
+                  "start": 226,
+                  "old": "0",
+                  "new": "1"
+                },
+                {
+                  "start": 228,
+                  "old": "11",
+                  "new": "2"
                 }
               ]
             }
@@ -872,49 +1303,113 @@
         {
           "path": "pyproject.toml",
           "before_sha256": "a65141bfc79c1b28c1a1c84a9fcd84f9ad4102c71cdb51b0b4445a9426d01cb7",
-          "after_sha256": "463196e315f9dfa02a717cbd589023dc1e79c73aa86e77c9f93ec55bbf425447",
+          "after_sha256": "9b0076802487a635176460d4686c305268c0271e468c198d8755c10b948238ac",
           "edits": [
             {
-              "start": 161,
-              "old": "    \"fastmcp>=2.14.5\",\n    \"mcp[cli]>=1.8.0\",\n",
-              "new": "    \"fastmcp==4.0.11\",\n    \"mcp==2.3.0\",\n"
+              "start": 173,
+              "old": ">",
+              "new": ""
+            },
+            {
+              "start": 175,
+              "old": "2",
+              "new": "=4"
+            },
+            {
+              "start": 178,
+              "old": "4",
+              "new": ""
+            },
+            {
+              "start": 180,
+              "old": "5",
+              "new": "2"
+            },
+            {
+              "start": 192,
+              "old": "[cli]>",
+              "new": ""
+            },
+            {
+              "start": 199,
+              "old": "1",
+              "new": "=2"
+            },
+            {
+              "start": 201,
+              "old": "8",
+              "new": "3"
+            }
+          ],
+          "variants": [
+            {
+              "before_sha256": "463196e315f9dfa02a717cbd589023dc1e79c73aa86e77c9f93ec55bbf425447",
+              "edits": [
+                {
+                  "start": 177,
+                  "old": "0",
+                  "new": "1"
+                },
+                {
+                  "start": 179,
+                  "old": "11",
+                  "new": "2"
+                }
+              ]
             }
           ]
         },
         {
           "path": "requirements.txt",
           "before_sha256": "81ead8cd8c5338c0cf61ec16a0363de1502399388113a057d8c33f2f12ca20ee",
-          "after_sha256": "45692803e0a41e48dc78d4818e4283c4126336daea9e81cdb7082ccfd5a39b8c",
+          "after_sha256": "8545d6a4fcb9fa8d2e7012be92203f281aba9470fc60d9483be71a8cae150b95",
           "edits": [
             {
               "start": 0,
               "old": "",
-              "new": "fastmcp==4.0.11\nmcp==2.3.0\n"
+              "new": "fastmcp==4.1.2\nmcp==2.3.0\n"
             },
             {
-              "start": 207,
-              "old": "fastmcp==2.2.10\n",
+              "start": 208,
+              "old": "astmcp==2.2.10\nf",
               "new": ""
             },
             {
-              "start": 382,
-              "old": "mcp==1.7.1\n",
+              "start": 383,
+              "old": "cp==1.7.1\nm",
               "new": ""
             },
             {
-              "start": 437,
-              "old": "openapi-pydantic==0.5.1\n",
+              "start": 436,
+              "old": "\nopenapi-pydantic==0.5.1",
               "new": ""
             },
             {
-              "start": 508,
-              "old": "pydantic==2.11.4\npydantic-settings==2.9.1\npydantic_core==2.33.2\n",
+              "start": 507,
+              "old": "\npydantic==2.11.4\npydantic-settings==2.9.1\npydantic_core==2.33.2",
               "new": ""
             },
             {
               "start": 755,
               "old": "sse-starlette==2.3.4\nstarlette==0.46.2\n",
               "new": ""
+            }
+          ],
+          "variants": [
+            {
+              "before_sha256": "45692803e0a41e48dc78d4818e4283c4126336daea9e81cdb7082ccfd5a39b8c",
+              "edits": [
+                {
+                  "start": 11,
+                  "old": "0",
+                  "new": "1"
+                },
+                {
+                  "start": 13,
+                  "old": "11",
+                  "new": "2"
+                }
+              ]
             }
           ]
         }
@@ -928,7 +1423,7 @@
         {
           "path": "pyproject.toml",
           "before_sha256": "216013ba9a571affbd522975c2b61f2f46d0d7951e6bc63117530e082b94109d",
-          "after_sha256": "fdc8bd73973a9cf70611d8c506abdd0bbe1f6ee5453082027d0a1e14efcbbb44",
+          "after_sha256": "5b358d80581d8a8c708e82bf3ed306e8360d2057340216beda3134b21c252b76",
           "edits": [
             {
               "start": 284,
@@ -937,18 +1432,18 @@
             },
             {
               "start": 286,
-              "old": "2.1",
-              "new": "="
+              "old": "2",
+              "new": "=4"
             },
             {
-              "start": 292,
+              "start": 289,
               "old": "",
-              "new": ".11\""
+              "new": ".2\",\n    \"fastmcp-tasks=="
             },
             {
-              "start": 293,
-              "old": "<3",
-              "new": "\n    \"fastmcp-tasks==4.0.11"
+              "start": 291,
+              "old": "0,<3",
+              "new": "1.2"
             }
           ],
           "variants": [
@@ -956,9 +1451,39 @@
               "before_sha256": "a45894f71ba7bdbe824321406460d18e42eed81fc5718b3dbe03f0d93a4f4e2b",
               "edits": [
                 {
-                  "start": 284,
-                  "old": "",
-                  "new": "==4.0.11\",\n    \"fastmcp-tasks"
+                  "start": 288,
+                  "old": "0",
+                  "new": "1.2\",\n    \"fastmcp-tasks==4"
+                },
+                {
+                  "start": 291,
+                  "old": "1",
+                  "new": ".2"
+                }
+              ]
+            },
+            {
+              "before_sha256": "fdc8bd73973a9cf70611d8c506abdd0bbe1f6ee5453082027d0a1e14efcbbb44",
+              "edits": [
+                {
+                  "start": 288,
+                  "old": "0",
+                  "new": "1"
+                },
+                {
+                  "start": 290,
+                  "old": "11",
+                  "new": "2"
+                },
+                {
+                  "start": 317,
+                  "old": "0",
+                  "new": "1"
+                },
+                {
+                  "start": 319,
+                  "old": "11",
+                  "new": "2"
                 }
               ]
             }
@@ -1054,17 +1579,59 @@
         {
           "path": "pyproject.toml",
           "before_sha256": "32e8c9431041432a05410fdb893eca565811dc3bb556c68eba3e8d410b70b586",
-          "after_sha256": "067a71601834e828b6de76c23b2ca5a2851327853fefeb4276949383d155e8e6",
+          "after_sha256": "c5f26b7e826d9df67e4bd7b1cd1fb81ffda75c6c3a44da938a12cdf10b912ffd",
           "edits": [
             {
-              "start": 230,
-              "old": "keywords = [\"cisco\", \"radkit\", \"mcp\", \"fastmcp\", \"network\", \"automation\", \"snmp\"]\n",
-              "new": "keywords = [\"cisco\", \"radkit\", \"mcp==2.3.0\", \"fastmcp==4.0.11\", \"network\", \"automation\", \"snmp\"]\n"
+              "start": 265,
+              "old": "",
+              "new": "==2.3.0"
             },
             {
-              "start": 968,
-              "old": "    \"fastmcp==2.13.1\",\n",
-              "new": "    \"fastmcp==4.0.11\",\n"
+              "start": 276,
+              "old": "",
+              "new": "==4.1.2"
+            },
+            {
+              "start": 982,
+              "old": "2",
+              "new": "4"
+            },
+            {
+              "start": 985,
+              "old": "3",
+              "new": ""
+            },
+            {
+              "start": 987,
+              "old": "1",
+              "new": "2"
+            }
+          ],
+          "variants": [
+            {
+              "before_sha256": "067a71601834e828b6de76c23b2ca5a2851327853fefeb4276949383d155e8e6",
+              "edits": [
+                {
+                  "start": 287,
+                  "old": "0",
+                  "new": "1"
+                },
+                {
+                  "start": 289,
+                  "old": "11",
+                  "new": "2"
+                },
+                {
+                  "start": 999,
+                  "old": "0",
+                  "new": "1"
+                },
+                {
+                  "start": 1001,
+                  "old": "11",
+                  "new": "2"
+                }
+              ]
             }
           ]
         }
@@ -1097,17 +1664,34 @@
         {
           "path": "requirements.txt",
           "before_sha256": "591961e67f781725d19fe69999c264fefa577a5867f117074178f590637c5b2e",
-          "after_sha256": "bb114a56918bf0d07b1f76421b02f39c4253c350b59e3f2a88c1903321144673",
+          "after_sha256": "9c8aecc9fca2587643979fe0541aeaa58e2e7ce09edee7e0d27d40433a0234e7",
           "edits": [
             {
               "start": 0,
               "old": "",
-              "new": "fastmcp==4.0.11\nmcp==2.3.0\n"
+              "new": "fastmcp==4.1.2\nmcp==2.3.0\n"
             },
             {
               "start": 15,
               "old": "mcp>=1.13\n",
               "new": ""
+            }
+          ],
+          "variants": [
+            {
+              "before_sha256": "bb114a56918bf0d07b1f76421b02f39c4253c350b59e3f2a88c1903321144673",
+              "edits": [
+                {
+                  "start": 11,
+                  "old": "0",
+                  "new": "1"
+                },
+                {
+                  "start": 13,
+                  "old": "11",
+                  "new": "2"
+                }
+              ]
             }
           ]
         },
@@ -1145,17 +1729,22 @@
         {
           "path": "requirements.txt",
           "before_sha256": "acc330aa6bbf71b1a3dad382f700df141d3ff5b07365d329ab6e5349886ef8f0",
-          "after_sha256": "f4ed40da8ab0be61e8893aac19bfb0994dc1504090aad8ca215c19cbc4339612",
+          "after_sha256": "7109ae1127511cf7c2df7b351097bf4d2c3c665f41565b25868b0e72667ef629",
           "edits": [
             {
               "start": 0,
               "old": "",
-              "new": "fastmcp==4.0.11\nmcp==2.3.0\n"
+              "new": "fastmcp==4.1.2\nmcp==2.3.0\n"
             },
             {
-              "start": 47,
-              "old": "fastapi>=0.128.0\n",
-              "new": "fastapi>=0.141.1,<0.200\n"
+              "start": 59,
+              "old": "",
+              "new": "41.1,<0."
+            },
+            {
+              "start": 60,
+              "old": "8.",
+              "new": "0"
             },
             {
               "start": 343,
@@ -1163,9 +1752,26 @@
               "new": ""
             },
             {
-              "start": 394,
-              "old": "fastmcp>=2.3.1,<4\n",
+              "start": 393,
+              "old": "\nfastmcp>=2.3.1,<4",
               "new": ""
+            }
+          ],
+          "variants": [
+            {
+              "before_sha256": "f4ed40da8ab0be61e8893aac19bfb0994dc1504090aad8ca215c19cbc4339612",
+              "edits": [
+                {
+                  "start": 11,
+                  "old": "0",
+                  "new": "1"
+                },
+                {
+                  "start": 13,
+                  "old": "11",
+                  "new": "2"
+                }
+              ]
             }
           ]
         },
@@ -1194,32 +1800,99 @@
         {
           "path": "pyproject.toml",
           "before_sha256": "e7eac3a75eca48cfd234563bd6de51ee5de543652edc6de9ea57489b916347ad",
-          "after_sha256": "1348933274bb6bf3a79a93d378229a7aecb3da8af6750ce8e27fa6e7d66db3ce",
+          "after_sha256": "062da24653dec950564241a82acf0ded2abe660a96811d920ae9aa5a45a580ad",
           "edits": [
             {
-              "start": 564,
-              "old": "fastapi = \"^0.128.0\"\n",
-              "new": "fastapi = \">=0.141.1,<0.200\"\n"
+              "start": 575,
+              "old": "^",
+              "new": ">="
             },
             {
-              "start": 625,
-              "old": "rich = \"^14.0.0\"\n",
-              "new": "rich = \">=14,<16\"\n"
+              "start": 579,
+              "old": "",
+              "new": "41.1,<0."
             },
             {
-              "start": 677,
-              "old": "python-multipart = \"^0.0.22\"\n",
-              "new": "python-multipart = \">=0.0.26,<0.1\"\n"
+              "start": 580,
+              "old": "8.",
+              "new": "0"
             },
             {
-              "start": 731,
-              "old": "starlette = \"^0.52.0\"\n",
-              "new": "starlette = \">=1.0.1,<2\"\n"
+              "start": 633,
+              "old": "^",
+              "new": ">="
             },
             {
-              "start": 1008,
-              "old": "fastmcp = \">=2.3.1,<4\"\nmcp = \"^1.2.0\"\n",
-              "new": "fastmcp = \"==4.0.11\"\nmcp = \"==2.3.0\"\n"
+              "start": 636,
+              "old": ".0.0",
+              "new": ",<16"
+            },
+            {
+              "start": 697,
+              "old": "^",
+              "new": ">="
+            },
+            {
+              "start": 703,
+              "old": "2",
+              "new": "6,<0.1"
+            },
+            {
+              "start": 744,
+              "old": "^",
+              "new": ">=1."
+            },
+            {
+              "start": 747,
+              "old": "5",
+              "new": "1,<"
+            },
+            {
+              "start": 749,
+              "old": ".0",
+              "new": ""
+            },
+            {
+              "start": 1019,
+              "old": ">",
+              "new": ""
+            },
+            {
+              "start": 1021,
+              "old": "2.3",
+              "new": "=4"
+            },
+            {
+              "start": 1026,
+              "old": ",<4",
+              "new": ".2"
+            },
+            {
+              "start": 1038,
+              "old": "^1",
+              "new": "==2"
+            },
+            {
+              "start": 1041,
+              "old": "2",
+              "new": "3"
+            }
+          ],
+          "variants": [
+            {
+              "before_sha256": "1348933274bb6bf3a79a93d378229a7aecb3da8af6750ce8e27fa6e7d66db3ce",
+              "edits": [
+                {
+                  "start": 1041,
+                  "old": "0",
+                  "new": "1"
+                },
+                {
+                  "start": 1043,
+                  "old": "11",
+                  "new": "2"
+                }
+              ]
             }
           ]
         }
@@ -1233,12 +1906,44 @@
         {
           "path": "pyproject.toml",
           "before_sha256": "bd155770b1d6ddc82500932eddab6eb3acac636f0d109d733a303b1d3e077d01",
-          "after_sha256": "b9b626266845bf5009072e4b7ddd6be9bdf2b8c0940eb124e1c6d0654d0702ba",
+          "after_sha256": "5a4956dcd818fcc4d436d36ee8d1eae61fcd3fd817bff9da9a296cac9ea4d27d",
           "edits": [
             {
-              "start": 267,
-              "old": "  \"fastmcp>=3.1.0,<4.0\",\n",
-              "new": "  \"fastmcp==4.0.11\",\n  \"mcp==2.3.0\",\n"
+              "start": 277,
+              "old": ">",
+              "new": ""
+            },
+            {
+              "start": 279,
+              "old": "3",
+              "new": "=4"
+            },
+            {
+              "start": 283,
+              "old": "0",
+              "new": "2\""
+            },
+            {
+              "start": 285,
+              "old": "<4",
+              "new": "\n  \"mcp==2.3"
+            }
+          ],
+          "variants": [
+            {
+              "before_sha256": "b9b626266845bf5009072e4b7ddd6be9bdf2b8c0940eb124e1c6d0654d0702ba",
+              "edits": [
+                {
+                  "start": 281,
+                  "old": "0",
+                  "new": "1"
+                },
+                {
+                  "start": 283,
+                  "old": "11",
+                  "new": "2"
+                }
+              ]
             }
           ]
         }
@@ -1252,12 +1957,39 @@
         {
           "path": "pyproject.toml",
           "before_sha256": "3682cef73cf584b47679d245670610e21103c10c18576319487a3cc1451ae2f2",
-          "after_sha256": "c10cd759edf0bc9c3925adfa185e99bccd4ea7dd8dd95fdfbd620ed39a581c9c",
+          "after_sha256": "79a90ffd836ada9db0a213cd2539d8da57571723a0b8a206ec8f3afa5a4b59c5",
           "edits": [
             {
-              "start": 264,
-              "old": "  \"fastmcp>=3.3.1,<4\",\n",
-              "new": "  \"fastmcp==4.0.11\",\n  \"mcp==2.3.0\",\n"
+              "start": 274,
+              "old": ">",
+              "new": ""
+            },
+            {
+              "start": 276,
+              "old": "3",
+              "new": "=4.1.2\",\n  \"mcp==2"
+            },
+            {
+              "start": 280,
+              "old": "1,<4",
+              "new": "0"
+            }
+          ],
+          "variants": [
+            {
+              "before_sha256": "c10cd759edf0bc9c3925adfa185e99bccd4ea7dd8dd95fdfbd620ed39a581c9c",
+              "edits": [
+                {
+                  "start": 278,
+                  "old": "0",
+                  "new": "1"
+                },
+                {
+                  "start": 280,
+                  "old": "11",
+                  "new": "2"
+                }
+              ]
             }
           ]
         }
@@ -1271,12 +2003,34 @@
         {
           "path": "requirements.txt",
           "before_sha256": "0065867ddaf122909db57ab15944db091b7b85ca7c00fea7794732945970f0ea",
-          "after_sha256": "395058fef75dbbbdd21b7e0e6cffa36130bfc3b92b2a8373bdb9df3869c6198d",
+          "after_sha256": "52ad52bc24806a04dbe3b45567b51bdb559a0ca21878d84031919885fad5887b",
           "edits": [
             {
-              "start": 0,
-              "old": "fastmcp>=2.0.0\n",
-              "new": "fastmcp==4.0.11\nmcp==2.3.0\n"
+              "start": 7,
+              "old": ">",
+              "new": "==4.1.2\nmcp="
+            },
+            {
+              "start": 11,
+              "old": "0",
+              "new": "3"
+            }
+          ],
+          "variants": [
+            {
+              "before_sha256": "395058fef75dbbbdd21b7e0e6cffa36130bfc3b92b2a8373bdb9df3869c6198d",
+              "edits": [
+                {
+                  "start": 11,
+                  "old": "0",
+                  "new": "1"
+                },
+                {
+                  "start": 13,
+                  "old": "11",
+                  "new": "2"
+                }
+              ]
             }
           ]
         }
@@ -1290,12 +2044,29 @@
         {
           "path": "mcp-servers/aruba-cx-mcp/requirements.txt",
           "before_sha256": "948573f2e534fec4fb12dccb29879022631c8278d9a8d354ca2b7ec1d3d15111",
-          "after_sha256": "1c780074ce79b016a23e59b84ac285690d4e0554cff8cdae20630411cade3b06",
+          "after_sha256": "839b2e224997b69ee0c3c9657a446b2f2aca7c42be27b28446bb3a220e581956",
           "edits": [
             {
-              "start": 0,
-              "old": "fastmcp\n",
-              "new": "fastmcp==4.0.11\nmcp==2.3.0\n"
+              "start": 7,
+              "old": "",
+              "new": "==4.1.2\nmcp==2.3.0"
+            }
+          ],
+          "variants": [
+            {
+              "before_sha256": "1c780074ce79b016a23e59b84ac285690d4e0554cff8cdae20630411cade3b06",
+              "edits": [
+                {
+                  "start": 11,
+                  "old": "0",
+                  "new": "1"
+                },
+                {
+                  "start": 13,
+                  "old": "11",
+                  "new": "2"
+                }
+              ]
             }
           ]
         }
@@ -1357,17 +2128,49 @@
         {
           "path": "pyproject.toml",
           "before_sha256": "1f6d3f3946241b8597a875f6a4145537a8fe077be521ed0166d67ff363fdd0d8",
-          "after_sha256": "d92ed4e52cfae0405484036f7d1a467550aa389f96537a83106cd4d635fd8083",
+          "after_sha256": "2fdecd366db87852c64047c715850d748ad066d78bf786b575328f80d356666d",
           "edits": [
             {
-              "start": 961,
+              "start": 966,
               "old": "",
-              "new": "    \"fastmcp==4.0.11\",\n"
+              "new": "fastmcp==4.1.2\",\n    \""
             },
             {
-              "start": 982,
-              "old": "    \"mcp[cli]>=1.9.4\",\n",
-              "new": "    \"mcp==2.3.0\",\n"
+              "start": 990,
+              "old": "[cli]>",
+              "new": ""
+            },
+            {
+              "start": 997,
+              "old": "1",
+              "new": "=2"
+            },
+            {
+              "start": 999,
+              "old": "9",
+              "new": "3"
+            },
+            {
+              "start": 1001,
+              "old": "4",
+              "new": "0"
+            }
+          ],
+          "variants": [
+            {
+              "before_sha256": "d92ed4e52cfae0405484036f7d1a467550aa389f96537a83106cd4d635fd8083",
+              "edits": [
+                {
+                  "start": 977,
+                  "old": "0",
+                  "new": "1"
+                },
+                {
+                  "start": 979,
+                  "old": "11",
+                  "new": "2"
+                }
+              ]
             }
           ]
         }
@@ -1381,12 +2184,44 @@
         {
           "path": "pyproject.toml",
           "before_sha256": "a97f4797f9bb773a09d0689a25913594d15a47fd324fe897d10d45caecde21a8",
-          "after_sha256": "ff96d3addc3b9bb0152f41cb3e0fea17b4c1da57f629f3a8a2dbb57a448f1e16",
+          "after_sha256": "5078d9c0c9e853f851bdeea50556a9ff3707b87e6a94086675b5260602439bcb",
           "edits": [
             {
-              "start": 290,
-              "old": "    \"fastmcp>=2.0\",\n",
-              "new": "    \"mcp==2.3.0\",\n    \"fastmcp==4.0.11\",\n"
+              "start": 295,
+              "old": "",
+              "new": "mcp==2.3.0\",\n    \""
+            },
+            {
+              "start": 302,
+              "old": ">",
+              "new": ""
+            },
+            {
+              "start": 304,
+              "old": "",
+              "new": "=4.1."
+            },
+            {
+              "start": 305,
+              "old": ".0",
+              "new": ""
+            }
+          ],
+          "variants": [
+            {
+              "before_sha256": "ff96d3addc3b9bb0152f41cb3e0fea17b4c1da57f629f3a8a2dbb57a448f1e16",
+              "edits": [
+                {
+                  "start": 324,
+                  "old": "0",
+                  "new": "1"
+                },
+                {
+                  "start": 326,
+                  "old": "11",
+                  "new": "2"
+                }
+              ]
             }
           ]
         }
@@ -1400,17 +2235,44 @@
         {
           "path": "pyproject.toml",
           "before_sha256": "e16605e23b65a4d5de0fd8c31b70093e73626c2e9fed03d9fea1c9d0c0d89be0",
-          "after_sha256": "4d8acebaeef120dcc1f8aabd472dfb34439d49a86a32ae424f158e69ed0deabb",
+          "after_sha256": "6633b9005e0da1e4192c4fbfad00bc120b359f817b598e2bdf0bfabc305cc154",
           "edits": [
             {
-              "start": 178,
+              "start": 183,
               "old": "",
-              "new": "    \"mcp==2.3.0\",\n"
+              "new": "mcp==2.3.0\",\n    \""
             },
             {
-              "start": 257,
-              "old": "    \"fastmcp>=3.1.0\",\n",
-              "new": "    \"fastmcp==4.0.11\",\n"
+              "start": 269,
+              "old": ">",
+              "new": ""
+            },
+            {
+              "start": 271,
+              "old": "3",
+              "new": "=4"
+            },
+            {
+              "start": 275,
+              "old": "0",
+              "new": "2"
+            }
+          ],
+          "variants": [
+            {
+              "before_sha256": "4d8acebaeef120dcc1f8aabd472dfb34439d49a86a32ae424f158e69ed0deabb",
+              "edits": [
+                {
+                  "start": 291,
+                  "old": "0",
+                  "new": "1"
+                },
+                {
+                  "start": 293,
+                  "old": "11",
+                  "new": "2"
+                }
+              ]
             }
           ]
         }
@@ -1424,24 +2286,73 @@
         {
           "path": "requirements.txt",
           "before_sha256": "103f2d8051e005779b4a764e4b95c46a0bba7788e821aac4f57a98c0218fc247",
-          "after_sha256": "89d6a5d5037180d481b31a2607134d3b86110c9f8898cf262d566bd6252fe00e",
+          "after_sha256": "312099895e10f7c637e42a0d94456db6f6f124682b5e827e55d3fa292d804576",
           "edits": [
             {
-              "start": 0,
-              "old": "fastmcp==3.4.4\n",
-              "new": "fastmcp==4.0.11\nmcp==2.3.0\n"
+              "start": 9,
+              "old": "",
+              "new": "4.1.2\nmcp==2."
+            },
+            {
+              "start": 11,
+              "old": "4.4",
+              "new": "0"
+            }
+          ],
+          "variants": [
+            {
+              "before_sha256": "89d6a5d5037180d481b31a2607134d3b86110c9f8898cf262d566bd6252fe00e",
+              "edits": [
+                {
+                  "start": 11,
+                  "old": "0",
+                  "new": "1"
+                },
+                {
+                  "start": 13,
+                  "old": "11",
+                  "new": "2"
+                }
+              ]
             }
           ]
         },
         {
           "path": "pyproject.toml",
           "before_sha256": "5bfde0ee3352e6a151507cd2344568ce1b317a096c97c8562af2b66cac220c32",
-          "after_sha256": "9add588aca31aab307d212b43cef7fa693edb01ceebe512eb6a0c6d910f1df8e",
+          "after_sha256": "d53073306877cc3c8521d1050512f07620ea34ea189fa406b3edc348726af78c",
           "edits": [
             {
-              "start": 272,
-              "old": "  \"fastmcp==3.4.4\",\n",
-              "new": "    \"mcp==2.3.0\",\n  \"fastmcp==4.0.11\",\n"
+              "start": 274,
+              "old": "",
+              "new": "  \"mcp==2.3.0\",\n  "
+            },
+            {
+              "start": 284,
+              "old": "3.",
+              "new": ""
+            },
+            {
+              "start": 288,
+              "old": "4",
+              "new": "1.2"
+            }
+          ],
+          "variants": [
+            {
+              "before_sha256": "9add588aca31aab307d212b43cef7fa693edb01ceebe512eb6a0c6d910f1df8e",
+              "edits": [
+                {
+                  "start": 304,
+                  "old": "0",
+                  "new": "1"
+                },
+                {
+                  "start": 306,
+                  "old": "11",
+                  "new": "2"
+                }
+              ]
             }
           ]
         }
@@ -1455,17 +2366,44 @@
         {
           "path": "pyproject.toml",
           "before_sha256": "1a0c80a3226ae1ede64173a1078f7d3bd014494152078dc9c2c6a78affe2f461",
-          "after_sha256": "ac86a01f4ee64e7df8894cd429e44eda23f9e90a53589d682a75afd8d93b2e23",
+          "after_sha256": "974dcdc15970ae0f01bcd5c520bf23f3896f8ce881036f82e732fce84f282ada",
           "edits": [
             {
-              "start": 508,
+              "start": 513,
               "old": "",
-              "new": "    \"mcp==2.3.0\",\n"
+              "new": "mcp==2.3.0\",\n    \""
             },
             {
-              "start": 521,
-              "old": "    \"fastmcp>=3.1.1,<4\",\n",
-              "new": "    \"fastmcp==4.0.11\",\n"
+              "start": 533,
+              "old": ">",
+              "new": ""
+            },
+            {
+              "start": 535,
+              "old": "3",
+              "new": "=4"
+            },
+            {
+              "start": 539,
+              "old": "1,<4",
+              "new": "2"
+            }
+          ],
+          "variants": [
+            {
+              "before_sha256": "ac86a01f4ee64e7df8894cd429e44eda23f9e90a53589d682a75afd8d93b2e23",
+              "edits": [
+                {
+                  "start": 555,
+                  "old": "0",
+                  "new": "1"
+                },
+                {
+                  "start": 557,
+                  "old": "11",
+                  "new": "2"
+                }
+              ]
             }
           ]
         },
@@ -1595,17 +2533,64 @@
         {
           "path": "pyproject.toml",
           "before_sha256": "48fb468b34e6cfc5377819ac249ba76a7fe1c44c3f91b40e3e87a0d95035ada8",
-          "after_sha256": "a7d9944744e119ad7bd5d73f4ef563db7bb5e2ee9b11d36eef831357172cbf6b",
+          "after_sha256": "ead3033981a688d693f67c084d454a304ffc6a983913e8c836bada4dcc5b6133",
           "edits": [
             {
-              "start": 86,
-              "old": "    \"fastmcp>=3.4.1,<4\",\n",
-              "new": "    \"mcp==2.3.0\",\n    \"fastmcp==4.0.11\",\n"
+              "start": 91,
+              "old": "",
+              "new": "mcp==2.3.0\",\n    \""
             },
             {
-              "start": 1167,
-              "old": "constraint-dependencies = [\"cryptography>=50.0.0,<51\", \"mcp>=1.28.1,<2\", \"pydantic-settings>=2.14.2\"]\n",
-              "new": "constraint-dependencies = [\"cryptography>=50.0.0,<51\", \"mcp==2.3.0\", \"pydantic-settings>=2.14.2\"]\n"
+              "start": 98,
+              "old": ">",
+              "new": ""
+            },
+            {
+              "start": 100,
+              "old": "3.",
+              "new": "="
+            },
+            {
+              "start": 105,
+              "old": ",<4",
+              "new": ".2"
+            },
+            {
+              "start": 1226,
+              "old": ">",
+              "new": ""
+            },
+            {
+              "start": 1228,
+              "old": "1",
+              "new": "=2"
+            },
+            {
+              "start": 1230,
+              "old": "28",
+              "new": "3"
+            },
+            {
+              "start": 1233,
+              "old": "1,<2",
+              "new": "0"
+            }
+          ],
+          "variants": [
+            {
+              "before_sha256": "a7d9944744e119ad7bd5d73f4ef563db7bb5e2ee9b11d36eef831357172cbf6b",
+              "edits": [
+                {
+                  "start": 120,
+                  "old": "0",
+                  "new": "1"
+                },
+                {
+                  "start": 122,
+                  "old": "11",
+                  "new": "2"
+                }
+              ]
             }
           ]
         },

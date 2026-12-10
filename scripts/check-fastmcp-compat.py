@@ -16,7 +16,7 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-FRAMEWORK = '4.0.11'
+FRAMEWORK = '4.1.2'
 SDK = '2.3.0'
 
 

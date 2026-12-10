@@ -934,7 +934,11 @@ class FederationService:
             except Exception:
                 pass
         try:
-            reader, writer = await asyncio.wait_for(asyncio.open_connection(host, port), timeout=30.0)
+            # Spec 211: the shared port of a TCP-MD5 BGP peer drops unsigned SYNs from
+            # our address, so sign this dial when (host, port) is such a peer; with no
+            # MD5 peers configured this is exactly asyncio.open_connection.
+            from ..transport_security import open_connection as _ts_open_connection
+            reader, writer = await asyncio.wait_for(_ts_open_connection(host, port), timeout=30.0)
             writer.write(build_handshake(self.local_as, self.router_id))
             await writer.drain()
             # Acceptor replies with a full handshake (magic + AS + router-id);
@@ -2030,7 +2034,30 @@ class FederationService:
                    member_id, res.get("enroll_fingerprint"))
         return {**res,'border':self._edge_border_capabilities(channel)}
 
+    def push_signer(self):
+        """Spec 211 F-022: this Border's push-signing key (created once under
+        keys/push/). Its public half reaches the phone only inside the
+        authenticated edge-WS reply, as `border.push_signing`."""
+        signer = getattr(self, '_push_signer', None)
+        if signer is None:
+            from . import certs
+            from .push_notify import PushSigner
+            signer = PushSigner.load_or_create(certs.keys_dir(str(self.manager.base_dir)))
+            self._push_signer = signer
+        return signer
+
     def _edge_border_capabilities(self, channel=None):
+        # Called unbound on stand-in services by HA tests; resolve via the class.
+        result = FederationService._edge_border_capabilities_core(self, channel)
+        try:
+            result['push_signing'] = FederationService.push_signer(self).descriptor()
+        except Exception as exc:
+            # Pushes are then refused at send time; the live channel and replay
+            # still deliver everything (spec 106).
+            logger.warning("push-signing key unavailable: %s", exc)
+        return result
+
+    def _edge_border_capabilities_core(self, channel=None):
         if getattr(self, 'ha_runtime', None):
             from .ha.edge_service import capabilities
             return capabilities(self, channel)

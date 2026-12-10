@@ -1,0 +1,161 @@
+Spec 211 / F-001 residual: Hermes security-floor overrides and scheduled dependency updates
+Date: 2026-12-10. Host: macOS arm64, uv 0.10.12, osv-scanner 2.7.1, Python 3.14.6 (companion), Node 25.3.0.
+Owner decision: "schedule as per best practices, with user overrides".
+
+======================================================================
+1. Overrides applied (config/security-overrides.txt)
+======================================================================
+Upstream Hermes v0.21.6 (818c13be1dc4fd28987e1e881a9408224afd4535) exact-pins these in its
+pyproject.toml. Each override is the LOWEST version with no OSV advisory (verified by scanning
+the fully resolved overridden core: 86 pins, 0 advisories).
+
+  package             upstream pin  -> override     advisories cleared (distinct, before)
+  certifi             2026.5.20     -> 2026.10.18   1  (Critical; PYSEC-2026-4320 / GHSA-6q48-6c7w-9gw2)
+  pyjwt               2.13.0        -> 2.15.0       15 (1 Crit, 7 High, 7 Med; 4141/4183 need 2.15.0)
+  pillow              12.3.0        -> 13.0.0       43 (6 Crit, 26 High, 10 Med, 1 Unk)
+  mcp                 2.0.0         -> 2.2.0        5  (2 High, 3 Med)
+  mcp-types           2.0.0         -> 2.2.0        0  (required by mcp 2.2.0)
+  httpx2              2.7.0         -> 2.12.0       5  (2 High, 3 Med)
+  httpcore2           2.7.0         -> 2.12.0       1  (High; fixed 2.10.0, but httpx2 2.12.0
+                                                        requires httpcore2==2.12.0 exactly; 2.10.0
+                                                        installed but failed `uv pip check`, so raised)
+  opentelemetry-api   1.45.1        -> 1.45.2       1  (Med; GHSA-mf5v-w3w3-f6cg)
+
+Backed off: none. One adjustment: httpcore2 2.10.0 -> 2.12.0 (dependency-consistency, see above).
+Not overridden (upstream cap, ACCEPTED in triage/G-dependencies.md): PyNaCl 1.5.0 in
+installer/native-comms/hermes/discord.txt (discord.py[voice] 2.7.1 declares PyNaCl<1.6).
+
+Mechanism
+- scripts/lib/security_overrides.py: uv_args() writes, to a private temp dir (0700, removed at exit),
+  (a) the constraint file minus every overridden/operator-named package and (b) the override file,
+  and returns ['-c', <constraints>, '--override', <overrides>].
+  A plain `-c` constraint plus `--override` conflicts in uv (constraint pins still apply):
+    "hermes-agent==0.0.0 depends on pyjwt==2.15.0 and pyjwt==2.13.0" -> hence the drop.
+- scripts/install-hermes-hud-agent.py: uses uv_args(); new --dep-overrides / --no-security-overrides
+  flags default to the env knobs.
+- scripts/lib/setup_harness.py: forwards the env knobs as flags (child environment is scrubbed).
+- config/hermes-hud-agent-constraints.txt: the 8 lines updated to the override versions (header added).
+- Hash-locked channel SDK installs (scripts/lib/setup_comms.py) are UNCHANGED: `--override` is
+  incompatible with --require-hashes ("all requirements must have a hash, but none were provided for:
+  certifi==2026.10.18"), so the locks themselves carry the patched versions instead.
+
+Operator knobs
+- NETCLAW_DEP_OVERRIDES=/path/file   add/replace by name; "!name" removes a floor (warns).
+- NETCLAW_SECURITY_OVERRIDES=off     (also 0/false/no/disabled) skip tracked file; loud banner.
+- install-hermes-hud-agent.py --dep-overrides PATH / --no-security-overrides.
+- Documented in docs/DEPENDENCY-POLICY.md (linked from README.md and docs/HERMES-HUD.md).
+
+======================================================================
+2. Lockfiles regenerated (no hand-edited hashes)
+======================================================================
+Generator: each lock's own recorded `uv pip compile` header command (google-chat, telegram, teams);
+headerless locks (dingtalk, feishu) with the same flags + --no-header. Existing pins kept as
+preferences; resulting pin diffs:
+  dingtalk     certifi 2026.5.20 -> 2026.10.18
+  feishu       certifi 2026.5.20 -> 2026.10.18
+  telegram     certifi 2026.5.20 -> 2026.10.18
+  teams        certifi -> 2026.10.18, opentelemetry-api 1.45.1 -> 1.45.2, pyjwt 2.13.0 -> 2.15.0
+  google-chat  certifi -> 2026.10.18, opentelemetry-api/-sdk 1.45.1 -> 1.45.2,
+               opentelemetry-semantic-conventions 0.66b1 -> 0.66b2
+  (An earlier attempt compiled the locks WITH --override; google-chat then held opentelemetry-sdk
+   1.45.1 against api 1.45.2 and failed to install. Discarded; final locks compile against the
+   updated constraint file only, so their own dependency metadata is consistent.)
+  discord, slack, matrix, wecom-callback: recompiled to scratch, 0 pin changes, left untouched.
+config/components/comms.json: sha256- integrities refreshed for hermes-{dingtalk,feishu,google-chat,
+teams,telegram}-sdk (5 values; computed from the regenerated files).
+`python3 scripts/check-comms-catalog.py` -> "Comms catalog: PASS (77 runtime-specific entries ...)", exit 0.
+No other pinned-hash file changed: effects.json (install-steps.sh untouched), catalog.json,
+hermes-hud-tool-policy.json, hermes-hud-compatibility.json, fastmcp-external-patches.json.
+
+======================================================================
+3. osv-scanner before / after (same scope, --no-resolve, exact pins)
+======================================================================
+Scope: config/hermes-hud-agent-constraints.txt + installer/native-comms/hermes/*.txt
+(after also includes config/security-overrides.txt). Distinct (package@version, advisory) groups.
+  BEFORE: 72  (8 Critical, 38 High, 25 Medium, 1 Unknown)
+    certifi 2026.5.20 (1 Crit) in constraints + dingtalk/feishu/google-chat/teams/telegram
+    pillow 12.3.0 (43), pyjwt 2.13.0 (15; also teams), httpx2 2.7.0 (5), mcp 2.0.0 (5),
+    httpcore2 2.7.0 (1), opentelemetry-api 1.45.1 (1; also google-chat, teams), pynacl 1.5.0 (1)
+  AFTER:  1   (0 Critical, 0 High, 1 Medium)  - pynacl 1.5.0, discord.txt (upstream cap, ACCEPTED)
+Saved: evidence/G-overrides-osv-before.json, evidence/G-overrides-osv-after.json (compact: ids,
+aliases, severity, fixed versions).
+Whole exact-pin set the new weekly workflow scans (above + python-shared-constraints,
+python-components/*, native-comms/tools/*) in the current working tree: 1 advisory (same pynacl).
+
+======================================================================
+4. Hermes resolution, import and test results
+======================================================================
+4a. Real installer, scratch home, overrides on (python3 scripts/install-hermes-hud-agent.py --home ...):
+    exit 0. "NetClaw security overrides: certifi==2026.10.18, httpcore2==2.12.0, httpx2==2.12.0,
+    mcp==2.2.0, mcp-types==2.2.0, opentelemetry-api==1.45.2, pillow==13.0.0, pyjwt==2.15.0"
+    Re-running on the existing venv upgraded in place (- httpcore2==2.10.0 + httpcore2==2.12.0).
+    `uv pip check`: only the expected override notices (hermes-agent wants certifi 2026.5.20,
+    pyjwt 2.13.0, pillow 12.3.0; browser-harness wants pillow 12.3.0). No other incompatibility.
+4b. Entry point: `python -m hermes_cli.main --version` exit 0
+      "Hermes Agent v0.21.6 (2026.9.24) · upstream 818c13be"
+    `python -m hermes_cli.main --help` exit 0 ("usage: hermes [-h] [--version] ...").
+4c. Imports OK: run_agent, hermes_cli.main, agent.agent_init, tools.mcp_tool, tools.mcp_tool_agent,
+    gateway.platforms.api_server, hermes_state, jwt 2.15.0, PIL 13.0.0, pillow_heif 1.8.0, mcp,
+    mcp.client.{stdio,session,streamable_http}, httpx2 2.12.0, httpcore2 2.12.0, opentelemetry.trace,
+    certifi 2026.10.18. Behavioural: emSign ECC Root CA - G3 absent from bundle; PyJWT HS256
+    encode/decode round trip; Pillow PNG write/read with the HEIF opener registered.
+4d. tests/hermes-hud/run_real_fixture.py (real pinned Hermes + installer-patched FastMCP subnet tool
+    + controlled provider; exercises mcp 2.2.0 discovery and tool calls):
+      pristine `git archive HEAD` + this change only:  Ran 6 tests, OK, "PASS: real Hermes ..."
+      current working tree (incl. other clusters' in-flight edits): 5 ok, 1 ERROR (HUD 503 in
+        test_pending_bridge_and_hud_restart...); rerun of test_process_integration on the same
+        fixture: Ran 5, OK -> timing flake, not dependency-related.
+      NETCLAW_SECURITY_OVERRIDES=off: banner printed, upstream versions installed (certifi 2026.5.20,
+        pyjwt 2.13.0, pillow 12.3.0, mcp 2.0.0, httpx2/httpcore2 2.7.0) -> opt-out works.
+    Note: first attempts failed test_five_turns (tools: []) because the scratch workdir path had
+    mixed case on a case-insensitive volume (".../g" vs ".../G"), so the policy's resolved
+    launcher path differed from the registration. Re-run in a canonical path: PASS. Not a defect.
+4e. Hash-locked channel SDKs into the overridden companion venv, exact setup_comms argv
+    (uv pip install --require-hashes [--only-binary :all: | --no-build-isolation]
+     -c config/hermes-hud-agent-constraints.txt -r installer/native-comms/hermes/<ch>.txt):
+      telegram 0, google-chat 0, teams 0, feishu 0, dingtalk 0 (with build-tools.txt).
+    installer/native-comms/hermes_setup.py <ch> inspect (private fixture home):
+      telegram, teams, feishu, dingtalk: adapter true, dependencies true.
+      google_chat: dependencies true once fixture inbound env is set (upstream check_fn requires
+        GOOGLE_CHAT project+subscription by design; false without it, independent of this change).
+4f. Contract suite hermes-hud (--prepare): FAIL at the Node gate, environmental:
+      "HUD requires Node >=24.19.0 <25 or >=26.1.0" (host Node 25.3.0; no nvm/fnm/volta/n installed).
+    Its Python parts run directly in .contract-test-envs/hermes-hud:
+      tests/hermes-hud: Ran 30, 3 failures (all test_launch port subtests: stderr is
+        "HUD requires Node 24.19+", the same Node gate), 6 skipped.
+      tests/unit/test_hud_runtime_selection.py: Ran 2, OK.
+    The real-Hermes fixture (4d) is the substantive acceptance and passed.
+
+======================================================================
+5. Other checks
+======================================================================
+- tests/unit/test_211_security_overrides.py (new, 9 tests) + test_211_dependency_floors.py
+  (Hermes exemption removed, UPSTREAM_PINNED now empty): 63 passed (.contract-test-envs/unit).
+- setup-installer suite (--prepare): Ran 282, 1 error, 32 skipped. The error is
+  tests/test_setup_enterprise_210.py "ModuleNotFoundError: No module named 'pytest'" (suite env has no
+  pytest; file from spec 210; unrelated). tests.test_setup_comms_hermes{,_native}: 16 OK (8 skipped).
+- python3 scripts/reconcile-mcp.py: exit 1; dependencies FAIL = untracked humanrail-mcp-server clone
+  (`mcp>=1.0.0` no upper bound), startup FAIL = host-interpreter modules. Same as before this change;
+  no finding names a file changed here.
+- unit suite (--prepare): 13 failures, test_defenseclaw_enable (7) and test_dotenv_onboarding (6),
+  the pre-existing set recorded in triage/G-dependencies.md; neither touches files changed here.
+
+======================================================================
+6. Scheduled updates
+======================================================================
+- .github/dependabot.yml: pip (/mcp-servers/* glob, /src/netclaw_tokens), npm (ui/netclaw-visual,
+  extensions/netclaw-vscode, mcp-servers/twilio-env-mcp, scripts/genie-worlds), pub
+  (/mobile/netclaw-mobile), github-actions (/). Weekly Monday 06:00 UTC; minor+patch grouped with
+  applies-to: version-updates (security updates stay ungrouped); open-pull-requests-limit 10/10/5/5;
+  ignore oauthlib>=4 (tweepy), pynacl>=1.6 (discord.py), paramiko>=5 (netmiko). Hermes constraints/locks,
+  integrity-pinned installer helpers (openclaw build-tools, hermes raft), component constraint files and
+  zabbix vendor are deliberately not managed (reasons in the file header). Labels omitted: the custom
+  labels do not exist in the repository.
+- .github/workflows/osv-scan.yml: weekly cron (Mon 06:17 UTC) + workflow_dispatch, contents: read,
+  osv-scanner v2.7.1 linux_amd64 checksum-verified (sha256 fb7dab19...f6ee8 from the release's
+  osv-scanner_SHA256SUMS), two report-only scans (repo, exact-pin files), summary + 90-day artifact.
+  Never fails the job. Pins-scan command was dry-run locally (exit 1 = findings, report written).
+- docs/DEPENDENCY-POLICY.md: SLAs Critical 7 d / High 30 d / Medium 90 d / Low next release, schedule,
+  caps, override maintenance steps, operator knobs and limits.
+- docs/reference/* (generated by scripts/build-hud-reference.py; not CI-enforced) was not regenerated,
+  to avoid pulling other clusters' in-flight changes into it; upgrade-hud.sh regenerates it.

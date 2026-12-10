@@ -1,0 +1,195 @@
+Spec 211 (NCA-2026-11-16) F-003 residual -- BGP transport authentication evidence
+Recorded 2026-12-10 on branch 211-security-audit (working tree, uncommitted).
+
+WHAT CHANGED (all opt-in; unset = previous behaviour)
+  mcp-servers/protocol-mcp/bgp/transport_security.py (new): prefix allow-list, max-prefix,
+    RFC 4486 Cease/1 data, Linux TCP_MD5SIG struct + listener/outbound helpers, refusal.
+  bgp/session.py: BGPSessionConfig.import_prefixes / max_prefix / max_prefix_restart /
+    md5_password (repr=False); filter before Adj-RIB-In; Cease/1 + teardown + hold-down;
+    MD5-signed outbound connect.
+  bgp/agent.py: MD5 key on the listening socket per peer address (failure = refusal, not
+    "active-only mode"); hold-down refusal; mesh re-creation keeps controls; open-mesh default.
+  bgp/tunnel.py, bgp/federation/service.py (eN2N dial): signed when (addr, port) is an MD5 peer.
+  bgp-daemon-v2.py: per-peer keys import_prefixes, max_prefix, max_prefix_restart,
+    md5_password_env | md5_password | NETCLAW_BGP_MD5_<ip>; env NETCLAW_BGP_MAX_PREFIX_DEFAULT,
+    NETCLAW_BGP_MAX_PREFIX_RESTART; accept_any_source warning; same keys on POST /add_peer.
+  scripts/peering-setup.sh: per-peer max-prefix / import-prefix prompts, TCP-MD5 prompt (Linux,
+    literal IP, hidden input, key stored as NETCLAW_BGP_MD5_<ip>), accept_any_source warnings.
+
+=== 1. Why a VM: both local container kernels lack TCP-MD5 ===
+OrbStack  7.0.14-orbstack: /proc/config.gz has no TCP_MD5SIG/TCP_AO line; setsockopt -> ENOPROTOOPT (92)
+Docker Desktop 7.0.14-linuxkit: "# CONFIG_TCP_AO is not set", "# CONFIG_TCP_MD5SIG is not set"
+So the cross-daemon test ran in QEMU (TCG, no KVM on this M4 Pro) booting the stock Debian
+bookworm kernel linux-image-6.1.0-58-arm64 (its config-6.1.0-58-arm64: CONFIG_TCP_MD5SIG=y,
+CONFIG_TCP_AO not present), with the test image (python:3.12-slim + protocol-mcp requirements +
+this working tree's mcp-servers/protocol-mcp and scripts/) as the initramfs. Two network
+namespaces A (10.211.0.11, AS65001, active) and B (10.211.0.12, AS65002, passive) joined by a
+veth pair; one UNMODIFIED bgp-daemon-v2.py per namespace, peer list from NETCLAW_BGP_PEERS,
+key via "md5_password_env":"PEER_KEY". Counters are `nstat -az` absolute values (cumulative
+across cases in the one boot); the per-case delta is what matters.
+
+=== 2. The refusal path on a real Linux kernel without TCP_MD5SIG (OrbStack container) ===
+7.0.14-orbstack-00380-ga7e0a2dc9535
+2026-12-10 18:08:00,266 [BGPAgent[AS65001]] INFO Listening for BGP connections on 0.0.0.0:1179
+2026-12-10 18:08:00,267 [bgp-daemon-v2] CRITICAL Refusing to start: AS65002 10.211.0.12: TCP_MD5SIG on the listener failed: [Errno 92] Protocol not available
+daemon exit=2
+
+=== 3. Debian 6.1 kernel, two daemons (VM serial console, verbatim) ===
+@@ kernel 6.1.0-58-arm64 aarch64
+@@ CONFIG_TCP_MD5SIG: (no /proc/config.gz; Debian config-6.1.0-58-arm64 has CONFIG_TCP_MD5SIG=y)
+@@ veth A<->B up
+@@ ===== CASE baseline-no-keys : A(AS65001) key=none  B(AS65002) key=none =====
+@@ baseline-no-keys A: ESTABLISHED lines=1
+   | 2026-12-10 18:28:03,137 [BGPFSM[10.211.0.12]] INFO State transition: Idle → Connect
+   | 2026-12-10 18:28:03,177 [BGPFSM[10.211.0.12]] INFO State transition: Connect → OpenSent
+   | 2026-12-10 18:28:03,241 [BGPFSM[10.211.0.12]] INFO State transition: OpenSent → OpenConfirm
+   | 2026-12-10 18:28:03,257 [BGPFSM[10.211.0.12]] INFO State transition: OpenConfirm → Established
+   | 2026-12-10 18:28:03,260 [BGPSession[10.211.0.12]] INFO BGP session ESTABLISHED with 10.211.0.12
+@@ baseline-no-keys B: ESTABLISHED lines=1
+   | 2026-12-10 18:28:03,200 [BGPFSM[10.211.0.11]] INFO State transition: Idle → OpenSent
+   | 2026-12-10 18:28:03,219 [BGPFSM[10.211.0.11]] INFO State transition: OpenSent → OpenConfirm
+   | 2026-12-10 18:28:03,257 [BGPFSM[10.211.0.11]] INFO State transition: OpenConfirm → Established
+   | 2026-12-10 18:28:03,260 [BGPSession[10.211.0.11]] INFO BGP session ESTABLISHED with 10.211.0.11
+@@ baseline-no-keys kernel counters: A:TcpExtTCPMD5NotFound=0 A:TcpExtTCPMD5Unexpected=0 A:TcpExtTCPMD5Failure=0  B:TcpExtTCPMD5NotFound=0 B:TcpExtTCPMD5Unexpected=0 B:TcpExtTCPMD5Failure=0 
+@@ baseline-no-keys SYN capture on B (tcpdump -v):
+   | tcpdump: listening on vb, link-type EN10MB (Ethernet), snapshot length 262144 bytes
+   | 18:28:03.155054 IP (tos 0x0, ttl 64, id 52580, offset 0, flags [DF], proto TCP (6), length 60)
+   |     10.211.0.11.36912 > 10.211.0.12.1179: Flags [S], cksum 0x15eb (incorrect -> 0xeed1), seq 1665805535, win 64240, options [mss 1460,sackOK,TS val 1465240630 ecr 0,nop,wscale 7], length 0
+   | 18:28:03.156455 IP (tos 0x0, ttl 64, id 0, offset 0, flags [DF], proto TCP (6), length 60)
+   |     10.211.0.12.1179 > 10.211.0.11.36912: Flags [S.], cksum 0x15eb (incorrect -> 0x2d98), seq 2519897012, ack 1665805536, win 65160, options [mss 1460,sackOK,TS val 949705486 ecr 1465240630,nop,wscale 7], length 0
+   | 
+   | 2 packets captured
+   | 2 packets received by filter
+   | 0 packets dropped by kernel
+@@ ===== CASE match : A(AS65001) key=k1-shared-secret  B(AS65002) key=k1-shared-secret =====
+@@ match A: ESTABLISHED lines=1
+   | 2026-12-10 18:28:28,091 [bgp-daemon-v2] INFO Peer AS65002 hardening: import_prefixes=any max_prefix=unlimited restart=0s tcp_md5=on
+   | 2026-12-10 18:28:28,297 [BGPAgent[AS65001]] INFO TCP-MD5 enabled for 10.211.0.12 on 1 listening socket(s)
+   | 2026-12-10 18:28:28,305 [BGPFSM[10.211.0.12]] INFO State transition: Idle → Connect
+   | 2026-12-10 18:28:28,341 [BGPFSM[10.211.0.12]] INFO State transition: Connect → OpenSent
+   | 2026-12-10 18:28:28,397 [BGPFSM[10.211.0.12]] INFO State transition: OpenSent → OpenConfirm
+   | 2026-12-10 18:28:28,410 [BGPFSM[10.211.0.12]] INFO State transition: OpenConfirm → Established
+   | 2026-12-10 18:28:28,413 [BGPSession[10.211.0.12]] INFO BGP session ESTABLISHED with 10.211.0.12
+@@ match B: ESTABLISHED lines=1
+   | 2026-12-10 18:28:25,915 [bgp-daemon-v2] INFO Peer AS65001 hardening: import_prefixes=any max_prefix=unlimited restart=0s tcp_md5=on
+   | 2026-12-10 18:28:26,153 [BGPAgent[AS65002]] INFO TCP-MD5 enabled for 10.211.0.11 on 1 listening socket(s)
+   | 2026-12-10 18:28:28,360 [BGPFSM[10.211.0.11]] INFO State transition: Idle → OpenSent
+   | 2026-12-10 18:28:28,376 [BGPFSM[10.211.0.11]] INFO State transition: OpenSent → OpenConfirm
+   | 2026-12-10 18:28:28,411 [BGPFSM[10.211.0.11]] INFO State transition: OpenConfirm → Established
+   | 2026-12-10 18:28:28,413 [BGPSession[10.211.0.11]] INFO BGP session ESTABLISHED with 10.211.0.11
+@@ match kernel counters: A:TcpExtTCPMD5NotFound=0 A:TcpExtTCPMD5Unexpected=0 A:TcpExtTCPMD5Failure=0  B:TcpExtTCPMD5NotFound=0 B:TcpExtTCPMD5Unexpected=0 B:TcpExtTCPMD5Failure=0 
+@@ match SYN capture on B (tcpdump -v):
+   | tcpdump: listening on vb, link-type EN10MB (Ethernet), snapshot length 262144 bytes
+   | 18:28:28.323691 IP (tos 0x0, ttl 64, id 65487, offset 0, flags [DF], proto TCP (6), length 72)
+   |     10.211.0.11.44760 > 10.211.0.12.1179: Flags [S], cksum 0x15f7 (incorrect -> 0x5687), seq 2817750455, win 64240, options [nop,nop,md5 shared secret not supplied with -M, can't check - c00b38f1bc137347107f56aa7fc1c353,mss 1460,nop,nop,sackOK,nop,wscale 7], length 0
+   | 18:28:28.324126 IP (tos 0x0, ttl 64, id 0, offset 0, flags [DF], proto TCP (6), length 72)
+   |     10.211.0.12.1179 > 10.211.0.11.44760: Flags [S.], cksum 0x15f7 (incorrect -> 0x9e81), seq 271959229, ack 2817750456, win 64240, options [nop,nop,md5 shared secret not supplied with -M, can't check - 34d37f9a9a3a87ef48e876671c4b0366,mss 1460,nop,nop,sackOK,nop,wscale 7], length 0
+   | 
+   | 2 packets captured
+   | 2 packets received by filter
+   | 0 packets dropped by kernel
+@@ ===== CASE mismatch : A(AS65001) key=k1-shared-secret  B(AS65002) key=k2-wrong-secret =====
+@@ mismatch A: ESTABLISHED lines=0
+   | 2026-12-10 18:28:53,033 [bgp-daemon-v2] INFO Peer AS65002 hardening: import_prefixes=any max_prefix=unlimited restart=0s tcp_md5=on
+   | 2026-12-10 18:28:53,249 [BGPAgent[AS65001]] INFO TCP-MD5 enabled for 10.211.0.12 on 1 listening socket(s)
+   | 2026-12-10 18:28:53,256 [BGPFSM[10.211.0.12]] INFO State transition: Idle → Connect
+   | 2026-12-10 18:29:23,284 [BGPSession[10.211.0.12]] ERROR Connection timeout to 10.211.0.12
+   | 2026-12-10 18:29:23,287 [BGPFSM[10.211.0.12]] INFO State transition: Connect → Active
+@@ mismatch B: ESTABLISHED lines=0
+   | 2026-12-10 18:28:51,105 [bgp-daemon-v2] INFO Peer AS65001 hardening: import_prefixes=any max_prefix=unlimited restart=0s tcp_md5=on
+   | 2026-12-10 18:28:51,320 [BGPAgent[AS65002]] INFO TCP-MD5 enabled for 10.211.0.11 on 1 listening socket(s)
+@@ mismatch kernel counters: A:TcpExtTCPMD5NotFound=0 A:TcpExtTCPMD5Unexpected=0 A:TcpExtTCPMD5Failure=0  B:TcpExtTCPMD5NotFound=0 B:TcpExtTCPMD5Unexpected=0 B:TcpExtTCPMD5Failure=5 
+@@ mismatch SYN capture on B (tcpdump -v):
+   | tcpdump: listening on vb, link-type EN10MB (Ethernet), snapshot length 262144 bytes
+   | 18:28:53.274443 IP (tos 0x0, ttl 64, id 40072, offset 0, flags [DF], proto TCP (6), length 72)
+   |     10.211.0.11.38956 > 10.211.0.12.1179: Flags [S], cksum 0x15f7 (incorrect -> 0xb67f), seq 2014235847, win 64240, options [nop,nop,md5 shared secret not supplied with -M, can't check - 4bef0f6df99a4001dfab3f727b983270,mss 1460,nop,nop,sackOK,nop,wscale 7], length 0
+   | 18:28:54.305758 IP (tos 0x0, ttl 64, id 40073, offset 0, flags [DF], proto TCP (6), length 72)
+   |     10.211.0.11.38956 > 10.211.0.12.1179: Flags [S], cksum 0x15f7 (incorrect -> 0xb67f), seq 2014235847, win 64240, options [nop,nop,md5 shared secret not supplied with -M, can't check - 4bef0f6df99a4001dfab3f727b983270,mss 1460,nop,nop,sackOK,nop,wscale 7], length 0
+   | 18:28:56.320428 IP (tos 0x0, ttl 64, id 40074, offset 0, flags [DF], proto TCP (6), length 72)
+   |     10.211.0.11.38956 > 10.211.0.12.1179: Flags [S], cksum 0x15f7 (incorrect -> 0xb67f), seq 2014235847, win 64240, options [nop,nop,md5 shared secret not supplied with -M, can't check - 4bef0f6df99a4001dfab3f727b983270,mss 1460,nop,nop,sackOK,nop,wscale 7], length 0
+   | 18:29:00.415029 IP (tos 0x0, ttl 64, id 40075, offset 0, flags [DF], proto TCP (6), length 72)
+   |     10.211.0.11.38956 > 10.211.0.12.1179: Flags [S], cksum 0x15f7 (incorrect -> 0xb67f), seq 2014235847, win 64240, options [nop,nop,md5 shared secret not supplied with -M, can't check - 4bef0f6df99a4001dfab3f727b983270,mss 1460,nop,nop,sackOK,nop,wscale 7], length 0
+   | 4 packets captured
+@@ ===== CASE missing-on-A : A(AS65001) key=none  B(AS65002) key=k1-shared-secret =====
+@@ missing-on-A A: ESTABLISHED lines=0
+   | 2026-12-10 18:30:21,796 [BGPFSM[10.211.0.12]] INFO State transition: Idle → Connect
+   | 2026-12-10 18:30:51,822 [BGPSession[10.211.0.12]] ERROR Connection timeout to 10.211.0.12
+   | 2026-12-10 18:30:51,824 [BGPFSM[10.211.0.12]] INFO State transition: Connect → Active
+@@ missing-on-A B: ESTABLISHED lines=0
+   | 2026-12-10 18:30:19,574 [bgp-daemon-v2] INFO Peer AS65001 hardening: import_prefixes=any max_prefix=unlimited restart=0s tcp_md5=on
+   | 2026-12-10 18:30:19,784 [BGPAgent[AS65002]] INFO TCP-MD5 enabled for 10.211.0.11 on 1 listening socket(s)
+@@ missing-on-A kernel counters: A:TcpExtTCPMD5NotFound=0 A:TcpExtTCPMD5Unexpected=0 A:TcpExtTCPMD5Failure=0  B:TcpExtTCPMD5NotFound=5 B:TcpExtTCPMD5Unexpected=0 B:TcpExtTCPMD5Failure=5 
+@@ missing-on-A SYN capture on B (tcpdump -v):
+   | tcpdump: listening on vb, link-type EN10MB (Ethernet), snapshot length 262144 bytes
+   | 18:30:21.812939 IP (tos 0x0, ttl 64, id 25278, offset 0, flags [DF], proto TCP (6), length 60)
+   |     10.211.0.11.45162 > 10.211.0.12.1179: Flags [S], cksum 0x15eb (incorrect -> 0xdd13), seq 1202845476, win 64240, options [mss 1460,sackOK,TS val 1792867206 ecr 0,nop,wscale 7], length 0
+   | 18:30:22.816429 IP (tos 0x0, ttl 64, id 25279, offset 0, flags [DF], proto TCP (6), length 60)
+   |     10.211.0.11.45162 > 10.211.0.12.1179: Flags [S], cksum 0x15eb (incorrect -> 0xd928), seq 1202845476, win 64240, options [mss 1460,sackOK,TS val 1792868209 ecr 0,nop,wscale 7], length 0
+   | 18:30:24.831248 IP (tos 0x0, ttl 64, id 25280, offset 0, flags [DF], proto TCP (6), length 60)
+   |     10.211.0.11.45162 > 10.211.0.12.1179: Flags [S], cksum 0x15eb (incorrect -> 0xd148), seq 1202845476, win 64240, options [mss 1460,sackOK,TS val 1792870225 ecr 0,nop,wscale 7], length 0
+   | 18:30:28.990418 IP (tos 0x0, ttl 64, id 25281, offset 0, flags [DF], proto TCP (6), length 60)
+   |     10.211.0.11.45162 > 10.211.0.12.1179: Flags [S], cksum 0x15eb (incorrect -> 0xc109), seq 1202845476, win 64240, options [mss 1460,sackOK,TS val 1792874384 ecr 0,nop,wscale 7], length 0
+   | 4 packets captured
+@@ ===== CASE missing-on-B : A(AS65001) key=k1-shared-secret  B(AS65002) key=none =====
+@@ missing-on-B A: ESTABLISHED lines=0
+   | 2026-12-10 18:31:50,858 [bgp-daemon-v2] INFO Peer AS65002 hardening: import_prefixes=any max_prefix=unlimited restart=0s tcp_md5=on
+   | 2026-12-10 18:31:51,078 [BGPAgent[AS65001]] INFO TCP-MD5 enabled for 10.211.0.12 on 1 listening socket(s)
+   | 2026-12-10 18:31:51,085 [BGPFSM[10.211.0.12]] INFO State transition: Idle → Connect
+   | 2026-12-10 18:32:21,114 [BGPSession[10.211.0.12]] ERROR Connection timeout to 10.211.0.12
+   | 2026-12-10 18:32:21,116 [BGPFSM[10.211.0.12]] INFO State transition: Connect → Active
+@@ missing-on-B B: ESTABLISHED lines=0
+@@ missing-on-B kernel counters: A:TcpExtTCPMD5NotFound=0 A:TcpExtTCPMD5Unexpected=0 A:TcpExtTCPMD5Failure=0  B:TcpExtTCPMD5NotFound=5 B:TcpExtTCPMD5Unexpected=5 B:TcpExtTCPMD5Failure=5 
+@@ missing-on-B SYN capture on B (tcpdump -v):
+   | tcpdump: listening on vb, link-type EN10MB (Ethernet), snapshot length 262144 bytes
+   | 18:31:51.104605 IP (tos 0x0, ttl 64, id 1355, offset 0, flags [DF], proto TCP (6), length 72)
+   |     10.211.0.11.45266 > 10.211.0.12.1179: Flags [S], cksum 0x15f7 (incorrect -> 0x0770), seq 4110887303, win 64240, options [nop,nop,md5 shared secret not supplied with -M, can't check - 0f7e185682d9d1c5a674d520393fed87,mss 1460,nop,nop,sackOK,nop,wscale 7], length 0
+   | 18:31:52.127749 IP (tos 0x0, ttl 64, id 1356, offset 0, flags [DF], proto TCP (6), length 72)
+   |     10.211.0.11.45266 > 10.211.0.12.1179: Flags [S], cksum 0x15f7 (incorrect -> 0x0770), seq 4110887303, win 64240, options [nop,nop,md5 shared secret not supplied with -M, can't check - 0f7e185682d9d1c5a674d520393fed87,mss 1460,nop,nop,sackOK,nop,wscale 7], length 0
+   | 18:31:54.145249 IP (tos 0x0, ttl 64, id 1357, offset 0, flags [DF], proto TCP (6), length 72)
+   |     10.211.0.11.45266 > 10.211.0.12.1179: Flags [S], cksum 0x15f7 (incorrect -> 0x0770), seq 4110887303, win 64240, options [nop,nop,md5 shared secret not supplied with -M, can't check - 0f7e185682d9d1c5a674d520393fed87,mss 1460,nop,nop,sackOK,nop,wscale 7], length 0
+   | 18:31:58.337800 IP (tos 0x0, ttl 64, id 1358, offset 0, flags [DF], proto TCP (6), length 72)
+   |     10.211.0.11.45266 > 10.211.0.12.1179: Flags [S], cksum 0x15f7 (incorrect -> 0x0770), seq 4110887303, win 64240, options [nop,nop,md5 shared secret not supplied with -M, can't check - 0f7e185682d9d1c5a674d520393fed87,mss 1460,nop,nop,sackOK,nop,wscale 7], length 0
+   | 4 packets captured
+@@ DONE
+
+SUMMARY (verbatim from the transcript above)
+  baseline-no-keys : A ESTABLISHED=1  B ESTABLISHED=1   MD5 counters all 0  (unchanged behaviour)
+  match (k1/k1)    : A ESTABLISHED=1  B ESTABLISHED=1   SYN and SYN-ACK carry the TCP MD5 option
+  mismatch (k1/k2) : ESTABLISHED=0 on both; B TcpExtTCPMD5Failure 0 -> 5; A "Connection timeout"
+  missing-on-A     : ESTABLISHED=0 on both; B TcpExtTCPMD5NotFound 0 -> 5 (unsigned SYNs dropped)
+  missing-on-B     : ESTABLISHED=0 on both; B TcpExtTCPMD5Unexpected 0 -> 5 (signed SYNs dropped)
+  "missing-on-A" is the impersonation case: a host at the peer's address without the key.
+
+=== 4. macOS (darwin) refusal, real daemon ===
+2026-12-10 13:33:38,935 [bgp-daemon-v2] CRITICAL Refusing to start: peer AS65002 10.211.0.12: TCP-MD5 (RFC 2385) is configured but this platform (darwin) has no TCP_MD5SIG socket option. Refusing to start the peer rather than run it unauthenticated. Run the mesh daemon on Linux, or remove md5_password for this peer.
+daemon exit=2
+
+=== 5. Tests ===
+tests/n2n/test_211_transport_auth.py (new, 21 test functions / 28 cases) + test_211_mesh_tunnel.py:
+  macOS n2n venv:            44 passed, 1 skipped in 2.79s   (skip = Linux-only setsockopt test)
+  Linux (OrbStack) container: 27 passed, 1 skipped (setsockopt test skips: kernel lacks CONFIG_TCP_MD5SIG)
+python3 scripts/run-contract-tests.py --suite n2n --prepare:
+===== 3 failed, 3819 passed, 18 skipped, 112 warnings in 876.88s (0:14:36) =====
+FAILED tests/n2n/test_ha_edge_service_179.py::test_follower_enrollment_and_signed_request_reverified_by_leader[False]
+FAILED tests/n2n/test_ha_edge_service_179.py::test_follower_enrollment_and_signed_request_reverified_by_leader[True]
+FAILED tests/n2n/test_named_ha_change_206.py::test_group_conditional_write_and_recovery
+  -> the 3 HA failures re-run in isolation: 9 passed in 20.19s (timing-flaky under the 14-min run; no BGP code)
+python3 scripts/run-contract-tests.py --suite first-party-mcp --prepare:
+PASS                 first-party-mcp   15.96s  offline contracts passed
+
+=== 6. Draft render / idnits ===
+render.sh with kdrfc (kramdown-rfc 1.7.43, ruby 4.0 user gem) + xml2rfc 3.35.0 (scratch venv): exit 0,
+0 lines over 72 columns. Pre-existing render failure fixed: the spec149 '## Implementation note'
+subsection under unnumbered Acknowledgments now carries {:numbered="false"}.
+idnits v3 (npx @ietf-tools/idnits@3) on rendered/draft-capobianco-ncfed-00.xml:
+   1  DATATRACKER_STREAM_NOT_SET
+   └- Desc - The rfc tag declares the IETF stream (submissionType="IETF"), but Datatracker has no stream for this draft yet.
+   2  OBSOLETE_INFORMATIVE_REFERENCE
+   └- Desc - Obsolete informative reference: RFC 2385 has been replaced by RFC5925. Is this intentional?
+   3  OUTDATED_DRAFT
+   └- Desc - The draft reference draft-yan-a2a-device-agent-applicability is stale. draft-yan-a2a-device-agent-applicability was replaced by draft-yan-nmrg-a2a-device-agent-applicability, whose latest revision is -00.
+   4  OUTDATED_DRAFT
+   └- Desc - The draft reference draft-narajala-ans is stale. draft-narajala-ans was replaced by draft-narajala-courtney-ansv2, whose latest revision is -02.
+  Reading: (1) is expected -- the draft has never been submitted, so Datatracker has no stream for it;
+  (2) is intentional -- RFC 2385 is cited as the fallback where TCP-AO is unavailable; (3)/(4) predate
+  this edit (stale informative references) and are left for the owner.

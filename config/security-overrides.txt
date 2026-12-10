@@ -1,0 +1,27 @@
+# NetClaw security-floor overrides (spec 211, F-001). Policy: docs/DEPENDENCY-POLICY.md
+#
+# Upstream Hermes v0.21.6 (reviewed revision 818c13be) exact-pins these packages at
+# versions with published advisories, so a plain constraint cannot raise them.
+# scripts/lib/security_overrides.py passes this file to `uv pip install --override`
+# and drops the same names from config/hermes-hud-agent-constraints.txt, so the
+# versions below replace the upstream pins wherever they appear in the graph.
+#
+# Each entry is the LOWEST version with no known advisory in OSV (osv-scanner 2.7.1,
+# 2026-12-10). Raise an entry only for a newer advisory; do not chase latest here.
+# Evidence: specs/211-security-audit/evidence/G-overrides-and-schedule.txt
+#
+# Operator knobs (read at install time):
+#   NETCLAW_DEP_OVERRIDES=/path/file  add or replace entries by package name;
+#                                     a line "!name" removes that entry.
+#   NETCLAW_SECURITY_OVERRIDES=off    skip this file (upstream pins win). Warns loudly.
+#
+# Format: one "name==version" per line (PEP 508 name, exact pin). Comments allowed.
+
+certifi==2026.10.18          # PYSEC-2026-4320 / GHSA-6q48-6c7w-9gw2 (emSign roots), Critical
+pyjwt==2.15.0                # PYSEC-2026-4140..4152, 4183 (2.14.0 fixes most; 4141/4183 need 2.15.0)
+pillow==13.0.0               # 43 advisories fixed in 13.0.0 (needs Python >= 3.11; companion is 3.14)
+mcp==2.2.0                   # 5 advisories on mcp 2.0.0 (2.x line fixed in 2.2.0)
+mcp-types==2.2.0             # mcp 2.2.0 requires the matching mcp-types release
+httpx2==2.12.0               # 5 advisories on 2.7.0, last fixed in 2.12.0
+httpcore2==2.12.0            # advisory fixed in 2.10.0; httpx2 2.12.0 requires httpcore2==2.12.0 exactly
+opentelemetry-api==1.45.2    # GHSA-mf5v-w3w3-f6cg

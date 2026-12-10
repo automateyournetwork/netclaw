@@ -75,7 +75,7 @@ def install_helper(effect,context,deploy,harness):
     for args,cwd in commands:
         if harness.call(effect,args,cwd=cwd,capture=True,timeout=600)['returncode']:return False
     pnpm=tools/'node_modules/.bin/pnpm'
-    if harness.call(effect,[str(pnpm),'install','--frozen-lockfile','--ignore-scripts'],cwd=source,capture=True,timeout=1200)['returncode']:return False
+    if harness.call(effect,[str(pnpm),'install','--frozen-lockfile','--ignore-scripts','--pm-on-fail=ignore'],cwd=source,capture=True,timeout=1200)['returncode']:return False
     effect['commsHelperStage']='building';context['save']()
     if harness.call(effect,[sys.executable,str(inputs/'build.py'),'--source',str(source),'--pnpm',str(pnpm)],
                     cwd=build,capture=True,timeout=1200)['returncode']:return False

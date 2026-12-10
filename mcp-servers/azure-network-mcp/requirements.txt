@@ -1,6 +1,6 @@
 # FastMCP 4 / MCP 2 tested runtime (spec 141); install in an isolated environment.
-fastmcp==4.0.11
-fastmcp-tasks==4.0.11
+fastmcp==4.1.2
+fastmcp-tasks==4.1.2
 mcp==2.3.0
 # Upper bound added by spec 082: the code does `from azure.identity import ...`, an
 # attribute import whose next major can remove it. Bound describes the current major.

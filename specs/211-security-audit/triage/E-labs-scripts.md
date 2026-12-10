@@ -208,3 +208,27 @@ existing lab used 198.19.x.0/28, and that is unchanged.
   Regenerate them with `scripts/build-hud-reference.py` at integration. `config/components/catalog.json` drift comes from
   cluster B's rag SKILL.md.
 - README.md:313 and :2933 still say `npm install -g openclaw@latest` (doc only, not in scope).
+
+## F-009 requalification on real Linux (owner decision 2026-12-10)
+
+Run on local OrbStack amd64 machines matching the real VM images: Debian 12 (R09, `debian-12` family) and Ubuntu
+24.04.5 (R09A, `ubuntu-2404-lts-amd64`). No cloud resources. Stubs were limited to Rosetta gaps (chrony seccomp,
+Landlock syscall), a local operator user, and the cloud-only etcd/metadata inputs.
+
+- **Positive.** R09 ran end to end (exit 0), uv checksum passed, `uv 0.13.13`. R09A: Docker key fingerprint
+  passed, Docker 29.10.1 from `download.docker.com`; OpenShell `.deb` checksum passed, `openshell 0.1.7`, gateway
+  Connected; defenseclaw, openclaw, metadata and check stages exit 0. No `curl | sh` remains outside comments.
+- **Negative.** A tampered or one-byte-corrupted uv tarball, a tampered or corrupted OpenShell `.deb`, a wrong
+  Docker key, the genuine key with a second key appended, and a garbage key file each abort with exit 1 before
+  anything is installed.
+- **Two real bugs found and fixed.**
+  1. Root's `tar -x` kept archive ownership, so `/opt/nc182/uv/uv` and the Node tree were owned by UIDs 1001/1000,
+     which on GCE are the first login users; they could have replaced binaries root runs. `--no-same-owner` on all
+     three extractions; re-run shows root-only ownership.
+  2. The Docker key check compared only the first fingerprint, so an appended attacker key passed and apt would
+     trust both. It now requires exactly one primary key, the pinned one.
+- **Residuals (supply-chain hygiene, outside F-009's claim):** Node `latest-v24.x` verified against the same
+  site's SHASUMS; R09 `uv pip install` ranges without hashes; the etcd image pulled by tag; DefenseClaw checked
+  against the same release's checksums. Recorded as follow-ups.
+
+Evidence: `../evidence/E-F009-requalification.txt`.

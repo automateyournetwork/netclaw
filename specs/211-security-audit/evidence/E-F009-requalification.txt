@@ -1,0 +1,388 @@
+F-009 requalification: pinned, checksum-verified VM bootstrap (spec 211)
+=====================================================================
+Date: 2026-12-10. Branch 211-security-audit (working tree, uncommitted). No billable cloud was used: no GCP/Azure/AWS
+resource was created. Everything ran locally in OrbStack Linux machines, which run systemd as PID 1.
+
+1. Environment
+--------------
+Host: macOS 26.6.2, Apple silicon (arm64), OrbStack 2.2.3. Machines were created with --arch amd64, so they run under
+Rosetta x86_64 translation on the OrbStack 7.0.14 kernel.
+Real VM images (from the repo):
+  R09  (spec 182): scripts/ha-gcp-multiregion.py:86  --image-family=debian-12 --image-project=debian-cloud (amd64)
+  R09A (spec 185): scripts/ha-r09a-deploy.sh:96      --image-family=ubuntu-2404-lts-amd64 --image-project=ubuntu-os-cloud
+Machines used (matching distro, version and arch):
+  $ orb create --arch amd64 debian:bookworm nc211-f009-r09
+  $ orb create --arch amd64 ubuntu:noble    nc211-f009-r09a
+== nc211-f009-r09
+PRETTY_NAME="Debian GNU/Linux 12 (bookworm)"
+VERSION_CODENAME=bookworm
+x86_64
+7.0.14-orbstack-00380-ga7e0a2dc9535
+amd64
+systemd
+degraded
+1f62df9fbbbfcf73f5c912596698f7752278c877c12a539240c3d61090f76488  /root/ha-r09-vm-bootstrap.sh
+ba2d429f5685b4f1e8203287f0ea4de56f37b5b331e6ab11f46180fcf1aed884  /root/ha-r09a-vm-bootstrap.sh
+== nc211-f009-r09a
+PRETTY_NAME="Ubuntu 24.04.5 LTS"
+VERSION_CODENAME=noble
+x86_64
+7.0.14-orbstack-00380-ga7e0a2dc9535
+amd64
+systemd
+starting
+ba2d429f5685b4f1e8203287f0ea4de56f37b5b331e6ab11f46180fcf1aed884  /root/ha-r09a-vm-bootstrap.sh
+1f62df9fbbbfcf73f5c912596698f7752278c877c12a539240c3d61090f76488  /root/ha-r09-vm-bootstrap.sh
+(These are the script hashes at first copy. The final, fixed hashes are in section 6.)
+
+2. Pins checked against the official releases (from the host, before any VM run)
+--------------------------------------------------------------------------------
+$ curl -fsSL https://github.com/astral-sh/uv/releases/download/0.13.13/uv-x86_64-unknown-linux-gnu.tar.gz{,.sha256}
+  official .sha256 file : f5721ccf97321af0b405ca7d615a830a332848e3dfb293bcd93e95c829ab37a9  uv-x86_64-unknown-linux-gnu.tar.gz
+  computed (shasum -a 256): f5721ccf97321af0b405ca7d615a830a332848e3dfb293bcd93e95c829ab37a9   == script UV_SHA256
+$ gh api repos/astral-sh/uv/releases/tags/0.13.13 (asset digests)
+  uv-x86_64-unknown-linux-gnu.tar.gz  sha256:f5721ccf97321af0b405ca7d615a830a332848e3dfb293bcd93e95c829ab37a9
+  uv-aarch64-unknown-linux-gnu.tar.gz sha256:0fde2c32458c8679c6abfd391a99a3c313527d777859ac2331aa9882bff0aa9e  (not used by the script)
+$ gh api repos/ai-openshell/openshell/releases/tags/v0.1.7 ; openshell-checksums-sha256.txt
+  openshell_0.1.7-1_amd64.deb  sha256:c0bbac200db9a4cf691b0bc6dd23e1cf03c0e8156dd71f368ae6bf8e48405fe6  == script, == spec199 bootstrap.sh
+  openshell_0.1.7-1_arm64.deb  354f74db54b21ed34f7bacdc5c97ee35749e4d3690f2c3b83b3a6e32ac5bed05  (not used by the script)
+  computed on the downloaded .deb: c0bbac200db9a4cf691b0bc6dd23e1cf03c0e8156dd71f368ae6bf8e48405fe6
+  The old NVIDIA/OpenShell repo resolves to ai-openshell/openshell (`gh api repos/NVIDIA/OpenShell` -> ai-openshell/openshell),
+  so the release URL is the official one.
+Docker apt key: https://download.docker.com/linux/ubuntu/gpg  primary fpr 9DC858229FC7DD38854AE2D88D81803C0EBFCD88
+  (uid "Docker Release (CE deb) <docker@docker.com>", signing subkey D3306A018370199E527AE7997EA0A9C3F273FCD8)
+
+Architecture: neither script selects its download by architecture. Both are amd64-only: the uv x86_64 asset, the
+`_amd64.deb`, and `deb [arch=amd64 ...]` are hardcoded, and R09A refuses to run unless `uname -m` is x86_64. The real
+VMs are amd64, so only the amd64 path exists. It was run under amd64 machines (Rosetta) and its hashes were checked
+against the official release files above. The arm64 digests are listed for reference only; there is no arm64 path to
+qualify. R09 has no explicit arch gate. On an arm64 VM it would install the x86_64 uv, whose hash still matches, and
+then fail when uv runs. That fails closed and is not reachable with the debian-12 amd64 image.
+
+3. Positive runs
+----------------
+3a. R09: scripts/ha-r09-vm-bootstrap.sh on Debian 12 amd64, run end to end (exit 0)
+  Stub (environment only, not in the script): chronyd cannot start under Rosetta. The unit sandbox blocks
+  /proc/sys/vm/mmap_min_addr, then "Failed to load seccomp rules". So in the machine only:
+  /etc/default/chrony DAEMON_OPTS="-F 0 -x", plus a chrony.service drop-in (MemoryDenyWriteExecute=no,
+  ProtectKernelTunables=no, ProcSubset=all, SystemCallFilter=, PrivateDevices=no). Without it the script
+  correctly stops at `systemctl enable --now docker chrony` (set -e, exit 1). The first run showed this.
+  Nothing cloud-specific was needed: the R09 script does not use the metadata server.
+  Trace excerpt (bash -x, first full run):
++ UV_VERSION=0.13.13
++ UV_SHA256=f5721ccf97321af0b405ca7d615a830a332848e3dfb293bcd93e95c829ab37a9
++ curl -fsSL --proto =https --tlsv1.2 https://github.com/astral-sh/uv/releases/download/0.13.13/uv-x86_64-unknown-linux-gnu.tar.gz -o /tmp/tmp.q6SFqMUcwO/uv.tar.gz
++ echo 'f5721ccf97321af0b405ca7d615a830a332848e3dfb293bcd93e95c829ab37a9  /tmp/tmp.q6SFqMUcwO/uv.tar.gz'
++ sha256sum -c -
++ install -d -m 0755 /opt/nc182/uv
++ tar -xzf /tmp/tmp.q6SFqMUcwO/uv.tar.gz -C /opt/nc182/uv --strip-components=1
++ UV_PYTHON_INSTALL_DIR=/opt/nc182/uv-python
++ UV_CACHE_DIR=/root/.cache/uv
++ sha256sum -c -
+python: Python 3.12.16 node: v24.24.0 docker: Docker version 20.10.24+dfsg1, build 297e128
+chrony: Reference ID    : 4281979E (66-129-151-158.on.ftth.ebox.net)
+exit=0
+  Re-run with the fixed script (section 5a) from an empty /opt/nc182:
+    32a7505795b3af778756f6e2887afaa31c85dde40f65e7a7481054dd041f8ddd  /root/ha-r09-vm-bootstrap.sh
+    python: Python 3.12.16 node: v24.24.0 docker: Docker version 20.10.24+dfsg1, build 297e128
+    chrony: Reference ID    : 4281979E (66-129-151-158.on.ftth.ebox.net)
+    exit=0
+    uv 0.13.13 (x86_64-unknown-linux-gnu)
+    root:root 755 /opt/nc182/uv/uv
+    root:root 755 /opt/nc182/uv/uvx
+    root:root 755 /opt/nc182/node/bin/node
+    0
+  etcd image digest recorded: gcr.io/etcd-development/etcd@sha256:b29d816b546a1966fe7034a33b34e231fa98c47ce4d2883f70b0555020b22132
+
+3b. R09A: scripts/ha-r09a-vm-bootstrap.sh on Ubuntu 24.04.5 amd64, every stage
+  Stubs:
+   - Operator account: `useradd -m nc183op` (on GCE the operator is the OS Login user). Run with NC183_USER=nc183op.
+   - Landlock gate: Rosetta does not translate x86_64 syscall 444 and returns ENOSYS (-1). The host kernel has
+     Landlock ABI 8 natively (arm64 container: landlock_create_ruleset(444) -> 8). Without a stub, `base` stops
+     correctly at: "ERROR: Landlock ABI -1 < 3 on kernel 7.0.14-orbstack...". A copy, ha-r09a-vm-bootstrap.stubbed.sh,
+     changes only that one line, from die to log:
+     58c58
+     <   [ "$abi" -ge 3 ] 2>/dev/null || die "Landlock ABI $abi < 3 on kernel $(uname -r)"
+     ---
+     >   [ "$abi" -ge 3 ] 2>/dev/null || log "NC211-STUB: Landlock ABI $abi under Rosetta (host kernel ABI 8 native); gate bypassed for requalification"
+     Negative tests N3/N4 ran the unmodified script. N5-N7 used the stubbed copy, because Docker installs inside `base`,
+     after the gate.
+   - etcd: the deploy-placed inputs are cloud/deploy-only, so the stage logs "etcd inputs not placed yet; skipping etcd".
+   - metadata: the iptables DOCKER-USER rule is installed locally. There is no real 169.254.169.254 to block.
+  base (trace excerpt). The Docker key fingerprint check passed and Docker was installed from download.docker.com:
++ curl -fsSL --proto =https --tlsv1.2 https://download.docker.com/linux/ubuntu/gpg -o /tmp/docker.asc
++ gpg --show-keys --with-colons /tmp/docker.asc
++ grep -qx 9DC858229FC7DD38854AE2D88D81803C0EBFCD88
++ install -m 0644 /tmp/docker.asc /etc/apt/keyrings/docker.asc
++ printf 'deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu %s stable\n' noble
++ apt-get install -y -qq docker-ce docker-ce-cli containerd.io docker-buildx-plugin
++ major=29
++ grep -qx docker
+exit=0
+    deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu noble stable
+    pub:-:4096:1:8D81803C0EBFCD88:1487788586:::-:::escaESCA::::::23::0:
+    fpr:::::::::9DC858229FC7DD38854AE2D88D81803C0EBFCD88:
+    uid:-::::1487792064::B50C6A3598EE2C27B34302761B93B277BF674C93::Docker Release (CE deb) <docker@docker.com>::::::::::0:
+    docker-ce:
+      Installed: 5:29.10.1-1~ubuntu.24.04~noble
+      Candidate: 5:29.10.1-1~ubuntu.24.04~noble
+      Version table:
+     *** 5:29.10.1-1~ubuntu.24.04~noble 500
+            500 https://download.docker.com/linux/ubuntu noble/stable amd64 Packages
+    containerd.io	2.4.3-1~ubuntu.24.04~noble
+    docker-buildx-plugin	0.39.1-1~ubuntu.24.04~noble
+    docker-ce	5:29.10.1-1~ubuntu.24.04~noble
+    docker-ce-cli	5:29.10.1-1~ubuntu.24.04~noble
+    Docker version 29.10.1, build c48360f
+    active
+    29.10.1 x86_64 linux
+    nc183op docker
+    Linger=yes
+  openshell (trace excerpt, exit 0):
++ deb=openshell_0.1.7-1_amd64.deb
++ curl -fsSL --proto =https --tlsv1.2 https://github.com/ai-openshell/openshell/releases/download/v0.1.7/openshell_0.1.7-1_amd64.deb -o /tmp/tmp.fXr7tAjfjh/openshell_0.1.7-1_amd64.deb
++ sha256sum -c -
++ echo 'c0bbac200db9a4cf691b0bc6dd23e1cf03c0e8156dd71f368ae6bf8e48405fe6  /tmp/tmp.fXr7tAjfjh/openshell_0.1.7-1_amd64.deb'
++ apt-get install -y -qq /tmp/tmp.fXr7tAjfjh/openshell_0.1.7-1_amd64.deb
++ have=0.1.7
+✓ Active gateway set to 'node'
+exit=0
+    openshell	0.1.7-1
+    /usr/bin/openshell
+    /usr/bin/openshell-gateway
+    /usr/bin/openshell-prover
+    openshell 0.1.7
+    active
+    Checking system prerequisites...
+    
+      Docker ............. ok (version 29.10.1)
+      DOCKER_HOST ........ (not set, using default socket)
+    
+    All checks passed.
+    Selecting previously unselected package openshell.
+    Preparing to unpack …/openshell_0.1.7-1_amd64.deb…
+    Unpacking openshell (0.1.7-1)…
+    Setting up openshell (0.1.7-1)…
+  defenseclaw, metadata, etcd, check:
+    ### stage defenseclaw
+    install.sh: OK
+    exit[defenseclaw]=0
+    ### stage metadata
+    exit[metadata]=0
+    ### stage etcd
+    [r09a-bootstrap] etcd inputs not placed yet; skipping etcd
+    exit[etcd]=0
+    ### stage check
+    [r09a-bootstrap] self-check
+    os:        Ubuntu 24.04.5 LTS
+    kernel:    7.0.14-orbstack-00380-ga7e0a2dc9535
+    docker:    Docker version 29.10.1, build c48360f
+    openshell: openshell 0.1.7
+    gateway:   active
+    defenseclaw: defenseclaw, version 1.0.4
+    openclaw:  OpenClaw 2026.7.1-2 (0790d9f)
+    metadata block: present
+    memory:    16039 MB total, 11433 MB available
+    --- openshell status
+    Server Status
+    
+      Gateway: node
+      Server: https://127.0.0.1:17670
+      Status: Connected
+      Authentication: Authenticated (mTLS transport)
+      Version: 0.1.7
+    exit[check]=0
+
+4. Negative tests (exit codes read directly from the command, never through a pipe)
+-----------------------------------------------------------------------------------
+Corruption shim (/root/shim/curl, put first on PATH): it runs the real /usr/bin/curl, then appends one byte to any
+downloaded *.tar.gz or *.deb. The pinned hash is unchanged.
+R09 (Debian 12):
+  ### N1: tampered UV_SHA256
+  sha256sum: WARNING: 1 computed checksum did NOT match
+  uv checksum mismatch
+  exit=1
+  ls: cannot access '/opt/nc182/uv': No such file or directory
+  ls: cannot access '/opt/nc182/venv': No such file or directory
+  /tmp/tmp.Jy73DUZQkO
+  ### N2: corrupted download (curl shim appends 1 byte), pinned hash unchanged
+  [shim] corrupted /tmp/tmp.rHohzQXeGg/uv.tar.gz
+  sha256sum: WARNING: 1 computed checksum did NOT match
+  uv checksum mismatch
+  exit=1
+  ls: cannot access '/opt/nc182/uv': No such file or directory
+  ls: cannot access '/opt/nc182/venv': No such file or directory
+  (Leftover in N1: the failed run's mode-0700 temp dir with the rejected tarball. Nothing was extracted.)
+R09A OpenShell (Ubuntu 24.04, unmodified script, openshell purged first):
+  openshell before N3: dpkg-query: no packages found matching openshell
+  ### N3: tampered OPENSHELL_DEB_SHA256
+  sha256sum: WARNING: 1 computed checksum did NOT match
+  [r09a-bootstrap] ERROR: OpenShell package checksum mismatch
+  exit=1
+  openshell after N3: dpkg-query: no packages found matching openshell
+  ls: cannot access '/usr/bin/openshell': No such file or directory
+  ls: cannot access '/tmp/tmp.*': No such file or directory
+  ### N4: corrupted .deb download (curl shim appends 1 byte), pinned hash unchanged
+  [shim] corrupted /tmp/tmp.LXDRMkurib/openshell_0.1.7-1_amd64.deb
+  sha256sum: WARNING: 1 computed checksum did NOT match
+  [r09a-bootstrap] ERROR: OpenShell package checksum mismatch
+  exit=1
+  openshell after N4: dpkg-query: no packages found matching openshell
+  ls: cannot access '/usr/bin/openshell': No such file or directory
+R09A Docker apt key: docker-ce purged, keyring and docker.list removed. /root/shim2/curl serves a substituted file for
+https://download.docker.com/linux/ubuntu/gpg and passes every other URL through.
+ N5 (before the fix): a wrong key (freshly generated attacker key C67096CF84A4F595C16B2FFC03F68D477ED3BE2B) was refused:
+  ### N5 (re-run, exit code read directly)
+  exit=1
+  [r09a-bootstrap] kernel 7.0.14-orbstack-00380-ga7e0a2dc9535, Landlock ABI -1
+  [r09a-bootstrap] installing Docker (found: none, need >= 28)
+  [shim2] served substituted key to /tmp/docker.asc
+  [r09a-bootstrap] ERROR: Docker apt key fingerprint mismatch
+ BUG found: the original check took only the FIRST `fpr` line. A file with the genuine Docker key FOLLOWED BY an
+ appended attacker key passed, and apt's signed-by= would then trust both keys:
+  combined file keys:
+  pub:-:4096:1:8D81803C0EBFCD88:1487788586:::-:::escaESCA::::::23::0:
+  fpr:::::::::9DC858229FC7DD38854AE2D88D81803C0EBFCD88:
+  sub:-:4096:1:7EA0A9C3F273FCD8:1487788586::::::s::::::23:
+  fpr:::::::::D3306A018370199E527AE7997EA0A9C3F273FCD8:
+  pub:-:4096:1:03F68D477ED3BE2B:1796926472:::-:::scSC::::::23::0:
+  fpr:::::::::C67096CF84A4F595C16B2FFC03F68D477ED3BE2B:
+  ### fingerprint check expression on the combined file:
+  check_rc=0
+ After the fix (section 5b): attacker-only (N5), genuine+appended (N6) and garbage (N7) all abort, and nothing is installed:
+  ### key test: attacker.asc
+  exit=1
+  [shim2] served /root/attacker.asc as /tmp/docker.asc
+  [r09a-bootstrap] ERROR: Docker apt key fingerprint mismatch (need exactly one primary key 9DC858229FC7DD38854AE2D88D81803C0EBFCD88)
+  docker: absent; keyring: []; list: []; /tmp/docker.asc: absent
+  ### key test: combined.asc
+  exit=1
+  [shim2] served /root/combined.asc as /tmp/docker.asc
+  [r09a-bootstrap] ERROR: Docker apt key fingerprint mismatch (need exactly one primary key 9DC858229FC7DD38854AE2D88D81803C0EBFCD88)
+  docker: absent; keyring: []; list: []; /tmp/docker.asc: absent
+  ### key test: garbage.asc
+  exit=1
+  [shim2] served /root/garbage.asc as /tmp/docker.asc
+  [r09a-bootstrap] ERROR: Docker apt key fingerprint mismatch (need exactly one primary key 9DC858229FC7DD38854AE2D88D81803C0EBFCD88)
+  docker: absent; keyring: []; list: []; /tmp/docker.asc: absent
+ Positive with the fixed check (genuine key, no shim):
+  ### positive: genuine key from download.docker.com (no shim)
+  exit=0
+  [r09a-bootstrap] kernel 7.0.14-orbstack-00380-ga7e0a2dc9535, Landlock ABI -1
+  [r09a-bootstrap] installing Docker (found: none, need >= 28)
+  Docker version 29.10.1, build c48360f
+    Installed: 5:29.10.1-1~ubuntu.24.04~noble
+          500 https://download.docker.com/linux/ubuntu noble/stable amd64 Packages
+  
+ Limitation: after the purge and reinstall above, a final `openshell` + `check` re-run with the fixed script hung.
+ dockerd would not restart ("Unit process 15541 remains running after unit stopped"; restart counter 50), because the
+ old daemon outlived the purge under Rosetta, and `openshell doctor check` waited on the socket. It was stopped and not
+ retried. The OpenShell code path did not change in the fix and was already proven in 3b.
+
+5. Bugs found and fixed (minimal)
+---------------------------------
+5a. Root-run binaries extracted owned by the archive's uid. `tar -x` as root keeps the archive's owner. The uv tarball
+    ships uid 1001 / gid 117 ("runner docker"), so /opt/nc182/uv/uv became owned by UID 1001. The Node tarball ships
+    uid 1000, so /opt/nc182/node/bin/node, and /opt/nc183/node in R09A, became owned by UID 1000. On a GCE VM, uid
+    1000/1001 are the first local login users, who could then replace binaries that root or the services run.
+    Observed: "UNKNOWN(1001):docker(108) 755 /opt/nc182/uv/uv", "1000:1000 755 /opt/nc182/node/bin/node".
+    Fix: `--no-same-owner` on the three root tar extractions (R09 uv, R09 node, R09A node). After the fix:
+    root:root, and `find /opt/nc182/uv /opt/nc182/node ! -user root | wc -l` = 0 (R09); R09A node root:root, count 0.
+5b. Docker apt key check accepted an appended second key (section 4). Fix in ha-r09a-vm-bootstrap.sh: list primary-key
+    fingerprints only (the `fpr` right after each `pub`), require exactly the pinned one, and remove /tmp/docker.asc when
+    the check refuses. This also removes the early-exit `awk | grep -q` pipeline under pipefail.
+No hash, URL or dependency bug was found: gnupg and ca-certificates are installed in R09A `base`, and R09 needs no gpg.
+config/components/effects.json holds none of these pins (git grep). The only other copies are the spec199 bootstrap
+(.deb hash identical) and the unit test.
+
+6. Final state of the scripts, grep, and tests
+----------------------------------------------
+$ git diff -- scripts/ha-r09-vm-bootstrap.sh scripts/ha-r09a-vm-bootstrap.sh
+diff --git a/scripts/ha-r09-vm-bootstrap.sh b/scripts/ha-r09-vm-bootstrap.sh
+index b61dabef..f06fae13 100644
+--- a/scripts/ha-r09-vm-bootstrap.sh
++++ b/scripts/ha-r09-vm-bootstrap.sh
+@@ -25,7 +25,7 @@ if [ ! -x /opt/nc182/venv/bin/python ]; then
+     "https://github.com/astral-sh/uv/releases/download/$UV_VERSION/uv-x86_64-unknown-linux-gnu.tar.gz" -o "$uvdir/uv.tar.gz"
+   echo "$UV_SHA256  $uvdir/uv.tar.gz" | sha256sum -c - >/dev/null || { echo 'uv checksum mismatch' >&2; exit 1; }
+   install -d -m 0755 /opt/nc182/uv
+-  tar -xzf "$uvdir/uv.tar.gz" -C /opt/nc182/uv --strip-components=1
++  tar -xzf "$uvdir/uv.tar.gz" -C /opt/nc182/uv --strip-components=1 --no-same-owner  # root-owned, not the archive uid
+   rm -rf "$uvdir"
+   export UV_PYTHON_INSTALL_DIR=/opt/nc182/uv-python UV_CACHE_DIR=/root/.cache/uv
+   /opt/nc182/uv/uv python install 3.12 >/dev/null
+@@ -42,7 +42,7 @@ if [ ! -x /opt/nc182/node/bin/node ]; then
+   file=$(echo "$line" | awk '{print $2}'); want=$(echo "$line" | awk '{print $1}')
+   curl -fsSL "$base/$file" -o /tmp/node.tar.xz
+   echo "$want  /tmp/node.tar.xz" | sha256sum -c - >/dev/null
+-  mkdir -p /opt/nc182/node && tar -xJf /tmp/node.tar.xz -C /opt/nc182/node --strip-components=1
++  mkdir -p /opt/nc182/node && tar -xJf /tmp/node.tar.xz -C /opt/nc182/node --strip-components=1 --no-same-owner
+   rm -f /tmp/node.tar.xz
+ fi
+ 
+diff --git a/scripts/ha-r09a-vm-bootstrap.sh b/scripts/ha-r09a-vm-bootstrap.sh
+index b1a6af4d..5dbe75cf 100644
+--- a/scripts/ha-r09a-vm-bootstrap.sh
++++ b/scripts/ha-r09a-vm-bootstrap.sh
+@@ -65,8 +65,9 @@ PY
+     # Spec 211 F-009: Docker's signed apt repository with a fingerprint-pinned key instead of running get.docker.com.
+     install -d -m 0755 /etc/apt/keyrings
+     curl -fsSL --proto '=https' --tlsv1.2 https://download.docker.com/linux/ubuntu/gpg -o /tmp/docker.asc
+-    gpg --show-keys --with-colons /tmp/docker.asc 2>/dev/null | awk -F: '$1=="fpr"{print $10; exit}' | grep -qx "$DOCKER_GPG_FPR" \
+-      || die "Docker apt key fingerprint mismatch"
++    # The file must hold exactly one primary key, the pinned one: an extra appended key would also be trusted by signed-by.
++    keys="$( { gpg --show-keys --with-colons /tmp/docker.asc 2>/dev/null || true; } | awk -F: '$1=="pub"{p=1; next} p&&$1=="fpr"{print $10; p=0}')"
++    [ "$keys" = "$DOCKER_GPG_FPR" ] || { rm -f /tmp/docker.asc; die "Docker apt key fingerprint mismatch (need exactly one primary key $DOCKER_GPG_FPR)"; }
+     install -m 0644 /tmp/docker.asc /etc/apt/keyrings/docker.asc; rm -f /tmp/docker.asc
+     printf 'deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu %s stable\n' \
+       "$VERSION_CODENAME" >/etc/apt/sources.list.d/docker.list
+@@ -118,7 +119,7 @@ stage_node_and_openclaw() {
+   file="$(echo "$line" | awk '{print $2}')"; want="$(echo "$line" | awk '{print $1}')"
+   curl -fsSL --proto '=https' --tlsv1.2 "$base/$file" -o /tmp/node.tar.xz
+   echo "$want  /tmp/node.tar.xz" | sha256sum -c - >/dev/null || die "node checksum mismatch"
+-  install -d -m 0755 "$OPT/node"; tar -xJf /tmp/node.tar.xz -C "$OPT/node" --strip-components=1; rm -f /tmp/node.tar.xz
++  install -d -m 0755 "$OPT/node"; tar -xJf /tmp/node.tar.xz -C "$OPT/node" --strip-components=1 --no-same-owner; rm -f /tmp/node.tar.xz
+ }
+ 
+ stage_defenseclaw() {
+$ shasum -a 256 (final)
+32a7505795b3af778756f6e2887afaa31c85dde40f65e7a7481054dd041f8ddd  scripts/ha-r09-vm-bootstrap.sh
+1c42c194fee79974a3afac76414dbb131466a3b179b9beba18f0604f5edd958a  scripts/ha-r09a-vm-bootstrap.sh
+(R09 final 32a75057... and R09A final 1c42c194... are the versions run in 3a re-run, N1/N2, N3/N4 [openshell code identical], N5-N7 and the positive key run.)
+
+curl | sh grep:
+$ grep -nE "curl[^|]*\|[[:space:]]*(sudo[[:space:]]+)?(env[^|]*)?(ba)?sh|get\.docker\.com|astral\.sh/uv/install\.sh|OpenShell/main" scripts/ha-r09-vm-bootstrap.sh scripts/ha-r09a-vm-bootstrap.sh
+grep exit=0 (1 = no match)
+$ grep -nE "\|[[:space:]]*(ba)?sh([[:space:]]|$)" (any pipe into a shell)
+grep exit=1
+--- non-comment grep (code lines only)
+r09 code-line exit=1
+r09a code-line exit=1
+  (the exit-0 matches of the first grep are the two comment lines: r09:19 "never `curl | sh`", r09a:65 "instead of running get.docker.com")
+
+$ /Users/john.capobianco/.pyenv/shims/python3.10 -m pytest -v tests/unit/test_211_labs_scripts_hardening.py -k f009
+
+tests/unit/test_211_labs_scripts_hardening.py::test_f009_bootstrap_scripts_verify_every_downloaded_installer PASSED [100%]
+
+======================= 1 passed, 41 deselected in 0.06s =======================
+pytest -k f009 exit=0
+(The full file under python3.10 has unrelated F-026/F-071 errors: comfyui_client.py uses except*, which needs 3.11+. They are not caused by F-009.)
+
+Residuals (not part of the F-009 fix, recorded for the owner):
+ - Node: both scripts install `latest-v24.x`, checked only against SHASUMS256.txt fetched from the same origin. This
+   protects integrity in transit, not a pin.
+ - R09: `uv pip install` uses version ranges (httpx>=0.27, ...) without --require-hashes. The etcd image is pulled by tag
+   (its digest is recorded afterwards).
+ - R09A defenseclaw: install.sh is checked against checksums.txt from the same release ("install.sh: OK" above).
+ - A failed download check leaves its mode-0700 temp dir in R09 (the uv tmpdir). This is harmless.
+
+7. Cleanup
+----------
+$ orb delete -f nc211-f009-r09   -> exit 0
+$ orb delete -f nc211-f009-r09a  -> exit 0
+$ orb list
+omarchy-netclaw  running  archlinux  current   amd64  9.2 GB    192.168.139.158
+ubuntu           running  ubuntu     questing  arm64  767.4 MB  192.168.139.37
+Docker test images pulled on the host: python:3.12-slim (arm64 Landlock probe) removed below.
+docker rmi python:3.12-slim -> exit 0
+$ orb stop ubuntu  (my earlier `orb -m ubuntu` probe had started the pre-existing, previously stopped "ubuntu" machine; restored to stopped)

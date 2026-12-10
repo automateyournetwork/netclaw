@@ -34,7 +34,7 @@ it avoided rebuilding a solved problem.
 
 ## Why it runs in its own virtualenv
 
-Uses standalone `fastmcp==4.0.11` with `mcp==2.3.0` in an isolated runtime (spec 141).
+Uses standalone `fastmcp==4.1.2` with `mcp==2.3.0` in an isolated runtime (spec 141).
 See [the migration and rollback guide](../../docs/FASTMCP-UPGRADE.md).
 
 The venv is created with `netclaw_venv_create`/`uv` — **never bare `python3 -m venv`**, which fails on hosts

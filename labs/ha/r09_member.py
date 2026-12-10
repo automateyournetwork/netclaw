@@ -69,7 +69,7 @@ MEMBER_REQUIREMENTS = ['cryptography==50.0.2', 'pyOpenSSL==26.4.0', 'service-ide
                        'websockets>=12.0,<17', 'PyYAML>=6.0', 'h2>=4.1', 'qrcode>=7.4',
                        # The executor imports these lazily, after claiming an operation.
                        # Pin the qualified runtime here as well as in reused Mac homes.
-                       'mcp==2.3.0', 'fastmcp==4.0.11', 'uvicorn==0.54.0', 'starlette==1.10.0']
+                       'mcp==2.3.0', 'fastmcp==4.1.2', 'uvicorn==0.54.0', 'starlette==1.10.0']
 TOOL_LIMITS = {'inference_timeout_ms': 60000, 'tool_timeout_ms': 30000, 'max_inference_calls': 2,
                'max_tool_calls': 1, 'max_output_bytes': 262144}
 GUARD_ENV_VARIABLE = 'DEFENSECLAW_GATEWAY_TOKEN'

@@ -36,6 +36,7 @@ author:
 
 normative:
   RFC4271:
+  RFC5492:
   RFC8259:
   RFC5280:
   RFC5480:
@@ -61,7 +62,11 @@ normative:
     date: 2025
 
 informative:
+  RFC2385:
   RFC5082:
+  RFC5925:
+  RFC7454:
+  RFC8810:
   RFC6335:
   RFC6455:
   RFC7301:
@@ -128,8 +133,9 @@ there is equal value in coordinating them behind a single point of contact.
 NCFED addresses both cases with one wire protocol. It provides:
 
 1. First-octet protocol discrimination so that NCFED, BGP-4 {{RFC4271}}, and an
-   associated data-plane tunnel (NCTUN, out of scope here) can share a single TCP
-   listening port ({{discrimination}}).
+   associated data-plane tunnel (NCTUN, whose data plane is out of scope here) can
+   share a single TCP listening port ({{discrimination}}), and authenticated
+   admission of NCTUN claims against the co-resident BGP session ({{nctun}}).
 
 2. A compact federation handshake that identifies each peer by an Autonomous System
    number and a router identifier, reusing operational identities already familiar
@@ -243,7 +249,7 @@ The NCFED stack is layered as shown in {{fig-stack}}.
 | Discrimination on the shared listen port:                    |
 |   0xFF          -> BGP-4        (RFC 4271 marker)             |
 |   'N' + "CFED"  -> NCFED (this document)                     |
-|   'N' + "CTUN"  -> NCTUN data plane (out of scope)           |
+|   'N' + "CTUN"  -> NCTUN (claim admission only)              |
 +---------------------------------------------------------------+
 | TCP  /  IP                                                    |
 +---------------------------------------------------------------+
@@ -282,7 +288,8 @@ received within 30 seconds.
     federation channel ({{handshake}}).
 
   * "NCTUN" (0x4E 0x43 0x54 0x55 0x4E): the connection proceeds as an NCTUN
-    data-plane channel. NCTUN is out of scope for this document.
+    data-plane channel. The NCTUN data plane is out of scope for this document;
+    the admission of an NCTUN claim is specified in {{nctun}}.
 
   * Any other 5-octet value: the node MUST close the connection.
 
@@ -1130,6 +1137,162 @@ The iN2N socket MAY additionally be wrapped in TLS {{RFC9846}} for members reach
 across an untrusted network, providing confidentiality that complements the
 application-layer mutual authentication above.
 
+# Co-Resident BGP Session and NCTUN Claim Authentication {#nctun}
+
+The NCTUN data plane that shares the listening port ({{discrimination}}) remains out
+of scope for this document: its packet framing and address assignment are not
+specified here. Its *admission*, however, is reachable by any host that can reach the
+shared port, so this section specifies how a node decides whether to accept an NCTUN
+connection: the BGP capability that carries per-session key material, the claim
+exchange that proves a claimant belongs to a BGP session, and the fallback for peers
+that predate it. An NCTUN claim is authorized by a BGP-4 session with the claimed
+AS; it is therefore only as trustworthy as that session, whose transport
+authentication is discussed in {{seccons-bgp-auth}}.
+
+The reference implementation is `bgp/tunnel.py` (key derivation, proof, the
+initiator side), `bgp/agent.py` (`_authorize_tunnel_claim`, the acceptor side),
+`bgp/session.py` (`_send_open` and the OPEN capability parse) and
+`bgp/constants.py`, all under `mcp-servers/protocol-mcp/`.
+
+## Tunnel-authentication capability {#nctun-cap}
+
+Three BGP capabilities {{RFC5492}} support the mesh and its data plane. Codes 200
+(mesh endpoint) and 201 (tunnel endpoint) carry the advertising node's reachable
+endpoint as a UTF-8 "host:port" string. Code 202, the tunnel-authentication
+capability, is defined here; its value is a 16-octet nonce
+({{fig-nctun-cap}}). The code-point status of all three is described in {{iana}}.
+
+~~~
+ 0                   1                   2                   3
+ 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+|  Code (202)   |  Length (16)  |                               |
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+                               +
+|                                                               |
++                       Nonce (16 octets)                       +
+|                                                               |
++                               +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+|                               |
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+~~~
+{: #fig-nctun-cap title="Tunnel-authentication capability (code 202)"}
+
+A node that advertises a tunnel endpoint (capability 201) in an OPEN MUST also
+include capability 202 in that OPEN, with a nonce of 16 octets drawn from a
+cryptographically secure random number generator {{?RFC4086}} freshly for that OPEN.
+A nonce MUST NOT be reused across OPEN messages, including on a re-established
+session. A node that advertises no tunnel endpoint does not send capability 202. A
+receiver stores the peer's nonce with the session for the life of that session; it
+MUST treat a capability 202 whose length is not 16 octets as absent. Because the value
+is carried in the cleartext OPEN, the nonce is not secret from a party that can
+observe the BGP session ({{seccons-bgp-auth}}).
+
+The reference implementation generates the nonce with `os.urandom(16)` when it sends
+each OPEN, and only when its tunnel endpoint is configured.
+
+## Authorizing session {#nctun-session}
+
+The NCTUN preamble is the 5-octet magic followed by the initiator's 4-octet AS number
+in network byte order -- 9 octets, carrying no other identity. Only the numerically
+lower AS initiates a tunnel; an acceptor MUST close a claim whose AS is greater than
+or equal to its own. Otherwise the acceptor MUST close the connection, without sending
+any octet and without allocating any tunnel resource, unless it holds at least one
+**authorizing session** for the claimed AS: a BGP-4 session with that AS whose
+transport is still open, on which the peer advertised a tunnel endpoint
+(capability 201), and whose OPEN messages have been exchanged in both directions.
+
+A session in the OpenConfirm state counts as authorizing, as does one in the
+Established state. Both nonces and the tunnel capability are known once the OPENs
+are exchanged, and the passive side of a mesh session can still be in OpenConfirm
+when the active side, already Established, dials its tunnel; requiring Established
+on the acceptor would refuse legitimate claims in that window.
+
+If either OPEN of the authorizing session lacked capability 202, the claim follows
+the legacy rules of {{nctun-legacy}}. Otherwise it MUST complete the exchange of
+{{nctun-exchange}}. The two ends reach the same decision because both derive it from
+the same pair of OPEN messages.
+
+## Claim exchange {#nctun-exchange}
+
+When both ends of the authorizing session advertised capability 202, the exchange of
+{{fig-nctun-exchange}} follows the 9-octet preamble. All timeouts are 10 seconds.
+
+~~~
+ Initiator (lower AS)                       Acceptor (higher AS)
+   |  "NCTUN" | AS_i (4)                          |
+   |--------------------------------------------->|
+   |                 0x02 | Challenge (16 octets) |
+   |<---------------------------------------------|
+   |  Proof = HMAC-SHA-256(K, ...) (32 octets)    |
+   |--------------------------------------------->|
+   |                   0x01 (ACK)  or  0x00 (NACK)|
+   |<---------------------------------------------|
+   |<========= tunnel frames (after ACK) ========>|
+~~~
+{: #fig-nctun-exchange title="Authenticated NCTUN claim"}
+
+1. The acceptor sends the octet 0x02 followed by a 16-octet challenge freshly drawn
+   from a cryptographically secure random number generator for this claim.
+
+2. The initiator reads the 17 octets. If the first is not 0x02 it MUST treat the
+   claim as refused. Otherwise it sends the 32-octet proof
+
+       Proof = HMAC-SHA-256(K, "NCTUN-AUTH-1" || Challenge ||
+                               AS_i || AS_a)
+
+   where HMAC is {{!RFC2104}} with SHA-256 {{RFC6234}}, "NCTUN-AUTH-1" is the 12
+   ASCII octets of that label, AS_i and AS_a are the initiator's and acceptor's AS
+   numbers as 4-octet unsigned integers in network byte order, and the key K is
+   the 32-octet concatenation
+
+       K = N_lower || N_higher
+
+   of the capability 202 nonces that the lower-AS and the higher-AS speaker each
+   sent in its own OPEN on the authorizing session. Because only the lower AS
+   initiates, K is the initiator's nonce followed by the acceptor's.
+
+3. The acceptor computes the expected proof for each authorizing session with the
+   claimed AS that has both nonces, and MUST compare in constant time. If the proof
+   does not arrive within the timeout, it closes the connection without a verdict.
+   If no session's proof matches, it sends 0x00 (NACK) and closes. If one matches,
+   the claim is authenticated: the acceptor allocates the tunnel, then sends 0x01
+   (ACK) before any tunnel frame; if allocation fails after a valid proof, it sends
+   0x00 and closes.
+
+4. The initiator MUST treat anything other than a 0x01 verdict received within the
+   timeout, including a close, as refusal, and MUST NOT send tunnel frames before
+   the ACK.
+
+An authenticated claim MAY replace an existing tunnel for the same AS, since it can
+only come from a party to the current session (for example, the peer reconnecting).
+
+## Legacy peers {#nctun-legacy}
+
+When the authorizing session lacks capability 202 on either side, no challenge,
+proof, or verdict is sent, and the claim is unauthenticated. An acceptor MUST then
+accept it only if the claim's source address equals the remote address of the
+authorizing session's transport **and** is not a loopback address. Behind a local
+relay or tunnel forwarder every connection arrives from a loopback address, so
+address equality there proves nothing.
+
+An implementation MAY offer an explicit operator opt-in that also admits legacy
+claims from other or loopback sources, for deployments in which every legacy peer is
+reached through a trusted relay; it MUST be off by default. A claim admitted only by
+that opt-in MUST NOT replace a healthy tunnel unless the authorizing session has been
+re-established since the tunnel was bound. In the reference implementation the opt-in
+is the `NETCLAW_TUNNEL_ANY_SOURCE` setting (default false). A legacy initiator
+receives no verdict; the reference implementation waits 0.5 seconds after the
+preamble and treats a close in that interval as refusal.
+
+## Tunnel resource bound {#nctun-limit}
+
+An acceptor MUST bound the number of concurrently held tunnels. It MUST reserve a
+slot before its first suspension point in claim processing, counting setups that are
+still in flight against the bound, so that concurrent claims cannot overshoot it; a
+claim arriving at the bound is refused. The reference implementation's bound defaults
+to 64 (`NETCLAW_MAX_TUNNELS`), and its reservation is a synchronous
+check-and-insert.
+
 # Operational Considerations {#operational}
 
 * Lifecycle: severing is an operator action that revokes the local consent grant and
@@ -1165,8 +1328,9 @@ Because NCFED, BGP-4, and NCTUN share a TCP listening port ({{discrimination}}),
 NCFED discrimination and handshake parsers are reachable by any host that can reach
 the BGP port. Operators SHOULD protect the shared port with the same controls they
 apply to BGP peers -- for example, access-control lists restricting the permitted
-source addresses, connection rate limiting applied before discrimination, and,
-where the deployment allows, the Generalized TTL Security Mechanism {{RFC5082}}.
+source addresses, connection rate limiting applied before discrimination, TCP
+segment authentication, and, where the deployment allows, the Generalized TTL
+Security Mechanism {{RFC5082}} ({{seccons-bgp-auth}}).
 Implementations MUST enforce the discrimination read timeouts
 ({{discrimination}}: 30 s for the first octet, 10 s for the magic) and close on any
 malformed or unexpected preamble, to limit resource consumption by connections that
@@ -1194,7 +1358,86 @@ guaranteed by this protocol. Bringing the mesh session under the same
 post-identification TLS upgrade that NCFED channels use ({{channel-sec-tls}}) is
 defined in the reference implementation's roadmap but is staged and optional at the
 time of this writing; deployments that require mesh confidentiality on untrusted
-legs MUST provide it at the transport layer until then.
+legs MUST provide it at the transport layer until then. The mesh session is likewise
+not *authenticated* by NCFED; its authentication, and that of the NCTUN claims it
+authorizes, is the subject of {{seccons-bgp-auth}}.
+
+## BGP transport authentication {#seccons-bgp-auth}
+
+BGP-4 {{RFC4271}} does not authenticate its peers. The co-resident mesh session
+identifies a peer by the AS number in its OPEN message, and in the reference
+deployment a mesh peer reached through a relay can only be matched that way, because
+its source address is the relay's. **Matching a peer by AS number alone is not
+authentication**: the AS number is a claim that any host able to reach the port can
+make. Without further controls, such a host can establish a session as a configured
+peer, inject routes into the mesh, and -- because the session authorizes NCTUN claims
+({{nctun-session}}) -- obtain the capability 202 nonces that key the tunnel claim.
+The tunnel-claim exchange of {{nctun-exchange}} binds a claim to a BGP session; it
+cannot make that session more trustworthy than its own transport.
+
+The capability 202 nonces travel in cleartext OPEN messages. The claim exchange
+therefore proves only that the claimant took part in, or observed, the OPEN exchange
+of the authorizing session. It defeats an off-path claimant -- the forged 9-octet
+preamble that previously could take over a peer's tunnel -- but not an on-path
+observer of an unencrypted BGP session. Deployments whose threat model includes
+on-path observers MUST carry the mesh session over an encrypted underlay
+({{seccons-port}}, {{seccons-conf}}); TCP segment authentication, below, protects
+integrity but does not provide confidentiality.
+
+Implementations and operators of the co-resident BGP session:
+
+* SHOULD authenticate the BGP transport with the TCP Authentication Option
+  (TCP-AO) {{RFC5925}} where both platforms support it. Where TCP-AO is unavailable
+  and the platform supports it, the TCP MD5 Signature Option {{RFC2385}}, which
+  TCP-AO obsoletes, is an acceptable fallback; it is RECOMMENDED over no segment
+  authentication. Both require a stable peer address and a TCP connection that runs
+  end to end; neither survives a relay or forwarder that terminates TCP.
+
+* MUST NOT silently fall back to an unauthenticated session when segment
+  authentication is configured for a peer but cannot be applied (for example,
+  because the kernel lacks the option): the peer MUST be refused, with an error
+  visible to the operator.
+
+* SHOULD apply the key to every connection between the two addresses on the shared
+  port, not only to BGP. Segment authentication is keyed by peer address, so once a
+  key is installed on the listening socket, unsigned NCFED and NCTUN connections from
+  that address are dropped as well.
+
+* SHOULD apply GTSM {{RFC5082}} where peers are directly adjacent. GTSM does not apply
+  to multi-hop or relayed peers.
+
+* MUST provide, and operators SHOULD configure for every mesh peer, a per-peer import
+  prefix filter (an allow-list of the prefixes, with length bounds, that the peer may
+  announce) and a maximum-prefix limit, as recommended for BGP generally by
+  {{RFC7454}}. When a peer exceeds its limit the session SHOULD be closed with a
+  NOTIFICATION of error code Cease, subcode 1, "Maximum Number of Prefixes Reached"
+  {{!RFC4486}}, and routes learned from the peer SHOULD be discarded. These controls
+  bound the damage an impersonating or misbehaving peer can do; they are the only
+  controls in this list that do not depend on platform support.
+
+* MUST disable by default any mode that accepts BGP sessions from arbitrary,
+  unconfigured AS numbers ("open mesh"), and SHOULD enable it only on an isolated lab
+  segment. Accepting a configured peer by AS number from any source address
+  ("accept any source") SHOULD likewise be limited to segments where the port is
+  reachable only by intended peers, and SHOULD be combined with the import filter and
+  maximum-prefix limit above.
+
+The reference implementation (`bgp/transport_security.py`, `bgp/session.py`,
+`bgp/agent.py`, and the daemon's peer configuration) implements these controls as
+follows. Open mesh (`NETCLAW_MESH_OPEN`) is off by default, and each "accept any
+source" peer is logged with a warning that AS matching is not authentication. Per-peer
+`import_prefixes` (prefixes with optional `ge`/`le` bounds) and `max_prefix` are
+applied before the Adj-RIB-In. On exceeding `max_prefix` the implementation sends
+Cease/1 carrying the AFI, SAFI, and limit, discards the peer's routes, and optionally
+refuses reconnection for a hold-down period; `NETCLAW_BGP_MAX_PREFIX_DEFAULT` sets a
+limit for peers without their own, including open-mesh sessions. TCP-MD5 is
+implemented with the Linux `TCP_MD5SIG` socket option: the key is installed on the
+listening socket for the peer's address, and on outbound BGP, NCTUN, and eN2N NCFED
+connections to that peer's configured address and port. On any other platform, and on
+a Linux kernel built without the option, the implementation refuses to start an
+MD5-configured peer. TCP-AO and GTSM are not implemented. All of these controls are
+opt-in except the closed open-mesh default, so an unconfigured deployment behaves as
+before.
 
 ## Peer authentication {#seccons-peer-auth}
 
@@ -1210,6 +1453,12 @@ exposes no invocation, delegation, chat, or endpoint-update surface. iN2N is mut
 authenticated: the member proves possession of its pinned key, and the Border proves,
 by an attestation chaining to the member's enrolled trust anchor, that it is the
 legitimate hub ({{trust-in2n}}).
+
+This authentication covers NCFED channels only. The NCFED identity (AS and
+router-id, proven by possession of a key) and the AS number in a co-resident BGP
+OPEN are separate claims, and the possession proof does not authenticate the BGP
+session or the NCTUN claims that session authorizes. Those are addressed by
+{{nctun}} and {{seccons-bgp-auth}}.
 
 Two residual properties remain and are, by design, out of scope for the on-wire
 mechanism:
@@ -1379,6 +1628,21 @@ Name and Transport Protocol Port Number Registry {{RFC6335}}:
   deployment, the BGP/mesh port), discriminated as in {{discrimination}}.
 * Assignment Notes: NCFED operates over unicast TCP only; it does not use UDP,
   broadcast, multicast, or anycast.
+
+*BGP Capability Codes.* The reference implementation uses three BGP Capability
+Codes {{RFC5492}}: 200 (mesh endpoint), 201 (tunnel endpoint), and 202 (tunnel
+authentication, {{nctun-cap}}). These are **not** Private Use code points. {{RFC8810}}
+retired the Private Use range of {{RFC5492}}; the IANA "Capability Codes" registry now
+assigns 64-238 by First Come First Served, 239-254 for Experimental Use, and reserves
+255. Codes 200, 201, and 202 lie in the First Come First Served range and were
+unassigned in the registry when this revision was written, so their use is currently
+unregistered and could collide with a later assignment to another party. First Come
+First Served registration does not require publication of this document; the authors
+intend to request registration of these three values under that policy, after which
+this section will record the assignment. Should registration not be obtained, a
+future revision will move the capabilities to assigned values, which is a wire change
+requiring a coordinated upgrade of the mesh. Until then, a receiver MUST treat a
+capability 202 of any length other than 16 octets as absent ({{nctun-cap}}).
 
 This document does **not** request a registry for the first-octet discrimination
 tags ("NCFED", "NCTUN"); they are documented here for reference. Should third-party
@@ -1603,6 +1867,22 @@ task retrieval bound to the submitting peer, answering non-owners with the
 missing-task shape ({{semantics}}, {{seccons-deleg}}); and MEMBER_ID_TAKEN (-32022)
 emitted on the wire ({{errors}}). Each is covered by the project test suite.
 
+**Hardened in the security-audit remediation (December 2026).** An external
+assessment of the reference implementation reported that any host able to reach the
+shared port could BGP-peer with the daemon and inject routes, and that a forged
+9-octet NCTUN preamble could take over a peer's tunnel. Both are addressed in the
+reference implementation as specified in {{nctun}} and {{seccons-bgp-auth}}. Open
+mesh is off by default. NCTUN claims are bound to an authorizing session by the
+capability 202 nonces, the HMAC proof, and an explicit ACK or NACK, with the
+same-source rule for legacy peers. The tunnel bound is reserved atomically.
+Per-peer import prefix filters, maximum-prefix limits with Cease/1, and Linux TCP-MD5
+are available as opt-in controls. The claim exchange was exercised against live
+daemons, and the prefix limit against a live loopback session. TCP-MD5 was exercised
+between two unmodified daemons, each in its own network namespace, on a stock Debian
+6.1 arm64 kernel: matching keys reached Established, and mismatched or one-sided keys
+never did. On a Linux kernel built without `TCP_MD5SIG`, the daemon refused to start
+the peer. TCP-AO and GTSM are not implemented.
+
 **Known limitations recorded for a future revision.** The following gaps remain in the
 current implementation and are targeted for a future NCFED revision:
 
@@ -1613,8 +1893,12 @@ current implementation and are targeted for a future NCFED revision:
 * In-band "version negotiation" is feature advertisement with graceful degradation,
   not selection of a common protocol version. See {{negotiation}}.
 * The tuple tie-break of {{handshake}} governs the NCFED federation channel; the
-  associated NCTUN data plane (out of scope here) still keys tunnels by AS alone
-  and does not support equal-AS peers.
+  associated NCTUN data plane still keys tunnels by AS alone and does not support
+  equal-AS peers ({{nctun-session}}).
+* The co-resident BGP session's authentication is opt-in and platform-dependent:
+  TCP-MD5 on Linux only, with no TCP-AO, and mesh peers reached through a
+  TCP-terminating relay cannot use segment authentication at all
+  ({{seccons-bgp-auth}}). The mesh session remains cleartext ({{seccons-port}}).
 
 This evidence is provided to document running code and operational reality; it is not
 a normative part of the protocol.
@@ -1842,6 +2126,33 @@ Changes for issue #344 (unreleased edit of the working source):
   for this change (kdrfc/xml2rfc are not installed in the authoring environment); the
   Markdown source is authoritative until they are.
 
+Changes for the spec 211 security-audit remediation (unreleased edit of the working
+source):
+
+* New {{nctun}} ("Co-Resident BGP Session and NCTUN Claim Authentication"). It
+  specifies the tunnel-authentication BGP capability (code 202, a fresh 16-octet
+  nonce per OPEN), the authorizing-session rule (OpenConfirm or Established, tunnel
+  capability advertised, lower AS initiates), and the challenge, HMAC-SHA-256 proof,
+  and ACK/NACK exchange with its key derivation. It also covers the legacy
+  same-source rule with its off-by-default relay opt-in, and the atomic tunnel
+  bound. The NCTUN data plane itself stays out of scope; {{discrimination}}, the
+  stack figure, and the introduction now point to the new section.
+* New {{seccons-bgp-auth}} ("BGP transport authentication"). It states that
+  AS-number matching is not authentication, and that the cleartext capability 202
+  nonces bind a claim only against off-path parties. It recommends TCP-AO
+  {{RFC5925}}, or TCP-MD5 {{RFC2385}} as the fallback, and GTSM for adjacent peers.
+  Falling back silently to an unauthenticated session is forbidden. Per-peer import
+  filtering and maximum-prefix limits with Cease/1 {{RFC4486}} are required of
+  implementations, following {{RFC7454}}. Open mesh must be off by default and kept
+  to isolated lab segments. {{seccons-port}} and {{seccons-peer-auth}} now
+  cross-reference the new subsection.
+* {{iana}}: the status of BGP Capability Codes 200-202 is stated. They are in the
+  First Come First Served range of {{RFC8810}}, not Private Use, and are currently
+  unregistered; the authors intend to request their registration.
+* {{impl-status}}: the remediation and its test evidence are recorded, together with
+  the remaining limitations (no TCP-AO or GTSM, and relayed peers cannot use segment
+  authentication).
+
 # Acknowledgments
 {:numbered="false"}
 
@@ -1850,6 +2161,7 @@ three-node NCFED mesh (AS 65001, AS 65007, and AS 65099). Thanks to the reviewer
 the NetClaw project.
 
 ## Implementation note: optional harness and task extensions (spec149)
+{:numbered="false"}
 
 This repository's implementation adds optional `harness` metadata to capability
 inventories/cards: `type`, nullable `version`, `status`, `source`, and `observed_at`.

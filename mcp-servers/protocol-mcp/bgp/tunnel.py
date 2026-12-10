@@ -193,8 +193,11 @@ class TunnelManager:
 
                 writer = None
                 try:
+                    # Spec 211: signed with TCP-MD5 when (host, port) is an MD5 peer's
+                    # shared port; otherwise exactly asyncio.open_connection.
+                    from .transport_security import open_connection as _ts_open_connection
                     reader, writer = await asyncio.wait_for(
-                        asyncio.open_connection(host, port),
+                        _ts_open_connection(host, port),
                         timeout=30.0,
                     )
                     # Send magic + our AS number for identification

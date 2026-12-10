@@ -25,7 +25,7 @@ if [ ! -x /opt/nc182/venv/bin/python ]; then
     "https://github.com/astral-sh/uv/releases/download/$UV_VERSION/uv-x86_64-unknown-linux-gnu.tar.gz" -o "$uvdir/uv.tar.gz"
   echo "$UV_SHA256  $uvdir/uv.tar.gz" | sha256sum -c - >/dev/null || { echo 'uv checksum mismatch' >&2; exit 1; }
   install -d -m 0755 /opt/nc182/uv
-  tar -xzf "$uvdir/uv.tar.gz" -C /opt/nc182/uv --strip-components=1
+  tar -xzf "$uvdir/uv.tar.gz" -C /opt/nc182/uv --strip-components=1 --no-same-owner  # root-owned, not the archive uid
   rm -rf "$uvdir"
   export UV_PYTHON_INSTALL_DIR=/opt/nc182/uv-python UV_CACHE_DIR=/root/.cache/uv
   /opt/nc182/uv/uv python install 3.12 >/dev/null
@@ -42,7 +42,7 @@ if [ ! -x /opt/nc182/node/bin/node ]; then
   file=$(echo "$line" | awk '{print $2}'); want=$(echo "$line" | awk '{print $1}')
   curl -fsSL "$base/$file" -o /tmp/node.tar.xz
   echo "$want  /tmp/node.tar.xz" | sha256sum -c - >/dev/null
-  mkdir -p /opt/nc182/node && tar -xJf /tmp/node.tar.xz -C /opt/nc182/node --strip-components=1
+  mkdir -p /opt/nc182/node && tar -xJf /tmp/node.tar.xz -C /opt/nc182/node --strip-components=1 --no-same-owner
   rm -f /tmp/node.tar.xz
 fi
 

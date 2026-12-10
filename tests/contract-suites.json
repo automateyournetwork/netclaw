@@ -463,7 +463,7 @@
           "networkx>=3,<4",
           "rank_bm25>=0.2,<1",
           "beautifulsoup4>=4.12,<5",
-          "fastmcp==4.0.11",
+          "fastmcp==4.1.2",
           "flask>=3,<4",
           "twilio>=9,<10",
           "pytz>=2024.1",
@@ -471,7 +471,7 @@
           "openpyxl>=3.1,<4",
           "python-pptx>=1.0,<2",
           "PyYAML>=6,<7",
-          "fastmcp-tasks==4.0.11",
+          "fastmcp-tasks==4.1.2",
           "certifi>=2026.10.18"
         ],
         "required_imports": [
@@ -517,7 +517,7 @@
           "networkx>=3,<4",
           "rank_bm25>=0.2,<1",
           "beautifulsoup4>=4.12,<5",
-          "fastmcp==4.0.11",
+          "fastmcp==4.1.2",
           "flask>=3,<4",
           "twilio>=9,<10",
           "pytz>=2024.1",
@@ -659,8 +659,8 @@
           "httpx>=0.27,<1",
           "python-dotenv>=1,<2",
           "cryptography>=46,<51",
-          "fastmcp==4.0.11",
-          "fastmcp-tasks==4.0.11"
+          "fastmcp==4.1.2",
+          "fastmcp-tasks==4.1.2"
         ],
         "required_imports": [
           "pytest",

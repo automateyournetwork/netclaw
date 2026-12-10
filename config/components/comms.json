@@ -3956,7 +3956,7 @@
             "id": "hermes-telegram-sdk",
             "version": "0.21.6",
             "source": "https://github.com/NousResearch/hermes-agent/blob/818c13be1dc4fd28987e1e881a9408224afd4535/pyproject.toml",
-            "integrity": "sha256-314a2ef0cf8e3f94333ac7ddb829c6d86c2474a8b21bd6d085a119a7992823f5"
+            "integrity": "sha256-d74e00ebd33b3cf85ee86e05720f7a5838ae60575cdf713c887d17784f4d30e5"
           }
         ],
         "startupEffects": [
@@ -4332,7 +4332,7 @@
             "id": "hermes-google-chat-sdk",
             "version": "0.21.6",
             "source": "https://github.com/NousResearch/hermes-agent/blob/818c13be1dc4fd28987e1e881a9408224afd4535/pyproject.toml",
-            "integrity": "sha256-391728864d05a0ed2f094409c4970cb6a883fe15cdb1a64525babc7ec3a38f71"
+            "integrity": "sha256-9e27707476789d817f66627aa40abca817dd6f891f6c17710f93a67fb113e3ba"
           }
         ],
         "startupEffects": [
@@ -5599,7 +5599,7 @@
             "id": "hermes-dingtalk-sdk",
             "version": "0.21.6",
             "source": "https://github.com/NousResearch/hermes-agent/blob/818c13be1dc4fd28987e1e881a9408224afd4535/pyproject.toml",
-            "integrity": "sha256-dab8a0616bf67ee86d562a4b87555abc49b388b1ec93b878699317c66ae79a4c"
+            "integrity": "sha256-6142615c73282e0211c72abcd3bc5256ff5d039a97a8b044940e90053f3d7ed5"
           },
           {
             "id": "hermes-source-build-tools",
@@ -5736,7 +5736,7 @@
             "id": "hermes-feishu-sdk",
             "version": "0.21.6",
             "source": "https://github.com/NousResearch/hermes-agent/blob/818c13be1dc4fd28987e1e881a9408224afd4535/pyproject.toml",
-            "integrity": "sha256-2d7334790f19580c15301d1b0179acfd11201b5a3683a9cc1ec1207df1f59a87"
+            "integrity": "sha256-e3e5168bc8085b5a3305f4a55f35eca560aa658d53527eaeb13ad7540b5d36ba"
           }
         ],
         "startupEffects": [
@@ -6809,7 +6809,7 @@
             "id": "hermes-teams-sdk",
             "version": "2.0.13.4",
             "source": "https://github.com/NousResearch/hermes-agent/blob/818c13be1dc4fd28987e1e881a9408224afd4535/pyproject.toml",
-            "integrity": "sha256-d918a2ecdf78f90b2bbec2ec86a14692bd296b9e718f0582a64a9025ce7f96c2"
+            "integrity": "sha256-74950c4ddcdc8222fa4aca4a5fd67933e51bb2fa57822b63121f9977cb2edd1b"
           }
         ],
         "startupEffects": [

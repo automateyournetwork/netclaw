@@ -1,0 +1,50 @@
+{
+  "member_id": "risk/phone1",
+  "now": 1765000000,
+  "push_signing": {
+    "algorithm": "ecdsa-p256-sha256",
+    "key_id": "bfdbbd6a73841c59572270ec4e144fc55a8a278f5adef7159cbd4cfac4728ecb",
+    "spki": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEbDRbh4h+3/nqb0mnVdz2vu7SvQgo1v9xl70ILciKpHA/tPRFuhpHmVnG8p6XB36cEQeqlQ8FyyqS5FddWjkEmg=="
+  },
+  "valid": {
+    "content_type": "text",
+    "content": "Signed by the Border — spec 211",
+    "designated_by": "agent",
+    "pushed_at": "2026-12-10T12:00:00Z",
+    "ncfed_push_v": "1",
+    "ncfed_push_ts": "1765000000",
+    "ncfed_push_nonce": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "ncfed_push_member": "risk/phone1",
+    "ncfed_push_kid": "bfdbbd6a73841c59572270ec4e144fc55a8a278f5adef7159cbd4cfac4728ecb",
+    "ncfed_push_fields": "content,content_type,designated_by,ncfed_push_fields,ncfed_push_kid,ncfed_push_member,ncfed_push_nonce,ncfed_push_ts,ncfed_push_v,pushed_at",
+    "ncfed_push_sig": "MEYCIQC7elhCjN-NYxwmRYrByZ9Wk4_kNrzQjV1V3ZceyqZ8oAIhAP93XDq-DEJq2G2PNCVPNI58BqjvBp12jHfmR9Pcu36u"
+  },
+  "approval": {
+    "content_type": "approval",
+    "approval_id": "7",
+    "target_type": "tool",
+    "target_name": "cfg_push",
+    "requesting_agent": "agent",
+    "pushed_at": "2026-12-10T12:00:00Z",
+    "ncfed_push_v": "1",
+    "ncfed_push_ts": "1765000000",
+    "ncfed_push_nonce": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "ncfed_push_member": "risk/phone1",
+    "ncfed_push_kid": "bfdbbd6a73841c59572270ec4e144fc55a8a278f5adef7159cbd4cfac4728ecb",
+    "ncfed_push_fields": "approval_id,content_type,ncfed_push_fields,ncfed_push_kid,ncfed_push_member,ncfed_push_nonce,ncfed_push_ts,ncfed_push_v,pushed_at,requesting_agent,target_name,target_type",
+    "ncfed_push_sig": "MEQCIBppXuDxrueabIDi2XAfYiC-NVXFBpIprrjHGKak6u0ZAiB5psHyDzeDfzUdKbT5WkFNvYV9Ld__zcCphkhp-AkTNg"
+  },
+  "foreign_key_same_kid": {
+    "content_type": "text",
+    "content": "Signed by the Border — spec 211",
+    "designated_by": "agent",
+    "pushed_at": "2026-12-10T12:00:00Z",
+    "ncfed_push_v": "1",
+    "ncfed_push_ts": "1765000000",
+    "ncfed_push_nonce": "cccccccccccccccccccccccccccccccc",
+    "ncfed_push_member": "risk/phone1",
+    "ncfed_push_kid": "bfdbbd6a73841c59572270ec4e144fc55a8a278f5adef7159cbd4cfac4728ecb",
+    "ncfed_push_fields": "content,content_type,designated_by,ncfed_push_fields,ncfed_push_kid,ncfed_push_member,ncfed_push_nonce,ncfed_push_ts,ncfed_push_v,pushed_at",
+    "ncfed_push_sig": "MEYCIQCsb8PB_I8otMI2JE6VlQQHuS7YGaKgNmBpfshwhS6mBQIhALLHuscJnfuYaeoRmLX9a8Rov2rnGPAAGeJfCvHU2uGr"
+  }
+}

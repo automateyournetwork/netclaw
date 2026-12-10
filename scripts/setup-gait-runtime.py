@@ -42,7 +42,7 @@ def setup(target, python=sys.executable, restore=False, preview=False, rebuild=F
         return
     if target.is_symlink() and (target / '.netclaw-gait-generation').is_file() and not rebuild:
         try:
-            subprocess.run([str(target / 'bin/python'), '-c', "import gait, fastmcp; from importlib.metadata import version; assert version('fastmcp') == '4.0.11' and version('mcp') == '2.3.0'"], check=True)
+            subprocess.run([str(target / 'bin/python'), '-c', "import gait, fastmcp; from importlib.metadata import version; assert version('fastmcp') == '4.1.2' and version('mcp') == '2.3.0'"], check=True)
         except subprocess.CalledProcessError:
             print('Managed runtime needs an upgrade; staging a replacement.')
         else:
@@ -64,8 +64,8 @@ def setup(target, python=sys.executable, restore=False, preview=False, rebuild=F
         subprocess.run([uv, 'venv', str(candidate), '--python', python], check=True)
         runtime_python = candidate / 'bin/python'
         subprocess.run([uv, 'pip', 'install', '--python', str(runtime_python),
-                        'gait-ai', 'mcp==2.3.0', 'fastmcp==4.0.11'], check=True)
-        subprocess.run([str(runtime_python), '-c', "import gait, fastmcp; from importlib.metadata import version; assert version('fastmcp') == '4.0.11' and version('mcp') == '2.3.0'"], check=True)
+                        'gait-ai', 'mcp==2.3.0', 'fastmcp==4.1.2'], check=True)
+        subprocess.run([str(runtime_python), '-c', "import gait, fastmcp; from importlib.metadata import version; assert version('fastmcp') == '4.1.2' and version('mcp') == '2.3.0'"], check=True)
         # Bundle source with its interpreter: runtime rollback must also restore
         # the matching source, without rewriting the operator's checkout.
         root = Path(__file__).resolve().parents[1]

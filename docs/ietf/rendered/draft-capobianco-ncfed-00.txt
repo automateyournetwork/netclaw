@@ -5,9 +5,9 @@
 Network Working Group                                      J. Capobianco
 Internet-Draft                                     Automate Your Network
 Intended status: Experimental                                N. Calcutti
-Expires: 20 January 2027                                                
+Expires: 13 June 2027                                                   
                                                                 B. Baker
-                                                            19 July 2026
+                                                        10 December 2026
 
 
            The NetClaw-to-NetClaw Federation Protocol (NCFED)
@@ -53,9 +53,9 @@ About This Document
 
 
 
-Capobianco, et al.       Expires 20 January 2027                [Page 1]
+Capobianco, et al.        Expires 13 June 2027                  [Page 1]
 
-Internet-Draft                    NCFED                        July 2026
+Internet-Draft                    NCFED                    December 2026
 
 
    The latest revision of this draft can be found at
@@ -81,7 +81,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 20 January 2027.
+   This Internet-Draft will expire on 13 June 2027.
 
 Copyright Notice
 
@@ -99,58 +99,88 @@ Copyright Notice
 
 Table of Contents
 
-   1.  Introduction  . . . . . . . . . . . . . . . . . . . . . . . .   3
-     1.1.  Motivation and Applicability  . . . . . . . . . . . . . .   4
+   1.  Introduction  . . . . . . . . . . . . . . . . . . . . . . . .   4
+     1.1.  Motivation and Applicability  . . . . . . . . . . . . . .   5
      1.2.  Status of this Protocol Description . . . . . . . . . . .   5
    2.  Conventions and Definitions . . . . . . . . . . . . . . . . .   5
    3.  Protocol Stack Overview . . . . . . . . . . . . . . . . . . .   6
    4.  Protocol Discrimination . . . . . . . . . . . . . . . . . . .   7
-   5.  Federation Handshake  . . . . . . . . . . . . . . . . . . . .   8
+   5.  Federation Handshake  . . . . . . . . . . . . . . . . . . . .   9
 
 
 
-Capobianco, et al.       Expires 20 January 2027                [Page 2]
+Capobianco, et al.        Expires 13 June 2027                  [Page 2]
 
-Internet-Draft                    NCFED                        July 2026
+Internet-Draft                    NCFED                    December 2026
 
 
-   6.  Channel Security  . . . . . . . . . . . . . . . . . . . . . .  10
+   6.  Channel Security  . . . . . . . . . . . . . . . . . . . . . .  11
      6.1.  Transport encryption  . . . . . . . . . . . . . . . . . .  11
      6.2.  Trust models  . . . . . . . . . . . . . . . . . . . . . .  11
-     6.3.  Proof of possession . . . . . . . . . . . . . . . . . . .  12
-     6.4.  Admission tiers . . . . . . . . . . . . . . . . . . . . .  13
+     6.3.  Proof of possession . . . . . . . . . . . . . . . . . . .  13
+     6.4.  Admission tiers . . . . . . . . . . . . . . . . . . . . .  14
    7.  Message Framing . . . . . . . . . . . . . . . . . . . . . . .  14
-   8.  Heartbeat and Liveness  . . . . . . . . . . . . . . . . . . .  15
+   8.  Heartbeat and Liveness  . . . . . . . . . . . . . . . . . . .  16
    9.  Semantic Payload  . . . . . . . . . . . . . . . . . . . . . .  16
-     9.1.  Method families . . . . . . . . . . . . . . . . . . . . .  16
+     9.1.  Method families . . . . . . . . . . . . . . . . . . . . .  17
      9.2.  Asynchronous task delegation  . . . . . . . . . . . . . .  17
      9.3.  Error codes . . . . . . . . . . . . . . . . . . . . . . .  18
-   10. Version Signaling and Capability Advertisement  . . . . . . .  19
-   11. Capability Cards  . . . . . . . . . . . . . . . . . . . . . .  20
-   12. Trust Establishment . . . . . . . . . . . . . . . . . . . . .  21
-     12.1.  External federation: eN2N  . . . . . . . . . . . . . . .  21
-     12.2.  Internal federation: iN2N  . . . . . . . . . . . . . . .  22
-   13. Operational Considerations  . . . . . . . . . . . . . . . . .  24
-   14. Security Considerations . . . . . . . . . . . . . . . . . . .  24
-     14.1.  Sharing a listening port with BGP  . . . . . . . . . . .  24
-     14.2.  Peer authentication  . . . . . . . . . . . . . . . . . .  25
-     14.3.  Trust on first use . . . . . . . . . . . . . . . . . . .  26
-     14.4.  Confidentiality and integrity  . . . . . . . . . . . . .  27
-     14.5.  Observable metadata  . . . . . . . . . . . . . . . . . .  28
-     14.6.  Agent-delegation hazards . . . . . . . . . . . . . . . .  28
-     14.7.  Denial of service  . . . . . . . . . . . . . . . . . . .  29
-     14.8.  Capability-card privacy  . . . . . . . . . . . . . . . .  29
-   15. IANA Considerations . . . . . . . . . . . . . . . . . . . . .  29
-   16. Normative References  . . . . . . . . . . . . . . . . . . . .  30
-   17. Informative References  . . . . . . . . . . . . . . . . . . .  31
-   Appendix A.  Prior Art and Design Rationale . . . . . . . . . . .  33
-   Appendix B.  Implementation Status  . . . . . . . . . . . . . . .  34
-   Appendix C.  JSON-RPC Method Reference  . . . . . . . . . . . . .  39
-     C.1.  eN2N methods  . . . . . . . . . . . . . . . . . . . . . .  39
-     C.2.  iN2N methods  . . . . . . . . . . . . . . . . . . . . . .  40
-   Change History (Pre-Submission Iterations)  . . . . . . . . . . .  41
-   Acknowledgments . . . . . . . . . . . . . . . . . . . . . . . . .  43
-   Authors' Addresses  . . . . . . . . . . . . . . . . . . . . . . .  43
+       9.3.1.  Approval on synchronous calls . . . . . . . . . . . .  19
+   10. Peer Limits . . . . . . . . . . . . . . . . . . . . . . . . .  20
+     10.1.  What counts  . . . . . . . . . . . . . . . . . . . . . .  21
+     10.2.  Scope and recovery . . . . . . . . . . . . . . . . . . .  21
+     10.3.  Warning threshold  . . . . . . . . . . . . . . . . . . .  21
+     10.4.  Exceed actions . . . . . . . . . . . . . . . . . . . . .  21
+   11. Grant Access Class  . . . . . . . . . . . . . . . . . . . . .  22
+     11.1.  Classes  . . . . . . . . . . . . . . . . . . . . . . . .  22
+     11.2.  Decision table . . . . . . . . . . . . . . . . . . . . .  23
+     11.3.  Default  . . . . . . . . . . . . . . . . . . . . . . . .  23
+     11.4.  Classifying targets  . . . . . . . . . . . . . . . . . .  23
+     11.5.  Interaction with other controls  . . . . . . . . . . . .  24
+     11.6.  Advisory card hints  . . . . . . . . . . . . . . . . . .  24
+   12. Version Signaling and Capability Advertisement  . . . . . . .  25
+   13. Capability Cards  . . . . . . . . . . . . . . . . . . . . . .  25
+   14. Trust Establishment . . . . . . . . . . . . . . . . . . . . .  26
+     14.1.  External federation: eN2N  . . . . . . . . . . . . . . .  26
+     14.2.  Internal federation: iN2N  . . . . . . . . . . . . . . .  28
+   15. Co-Resident BGP Session and NCTUN Claim Authentication  . . .  29
+     15.1.  Tunnel-authentication capability . . . . . . . . . . . .  30
+     15.2.  Authorizing session  . . . . . . . . . . . . . . . . . .  30
+     15.3.  Claim exchange . . . . . . . . . . . . . . . . . . . . .  31
+     15.4.  Legacy peers . . . . . . . . . . . . . . . . . . . . . .  32
+     15.5.  Tunnel resource bound  . . . . . . . . . . . . . . . . .  33
+   16. Operational Considerations  . . . . . . . . . . . . . . . . .  33
+   17. Security Considerations . . . . . . . . . . . . . . . . . . .  34
+     17.1.  Sharing a listening port with BGP  . . . . . . . . . . .  34
+     17.2.  BGP transport authentication . . . . . . . . . . . . . .  35
+     17.3.  Peer authentication  . . . . . . . . . . . . . . . . . .  37
+     17.4.  Trust on first use . . . . . . . . . . . . . . . . . . .  38
+     17.5.  Confidentiality and integrity  . . . . . . . . . . . . .  39
+     17.6.  Observable metadata  . . . . . . . . . . . . . . . . . .  40
+     17.7.  Agent-delegation hazards . . . . . . . . . . . . . . . .  40
+     17.8.  Denial of service  . . . . . . . . . . . . . . . . . . .  41
+     17.9.  Capability-card privacy  . . . . . . . . . . . . . . . .  41
+   18. IANA Considerations . . . . . . . . . . . . . . . . . . . . .  41
+   19. Normative References  . . . . . . . . . . . . . . . . . . . .  42
+
+
+
+Capobianco, et al.        Expires 13 June 2027                  [Page 3]
+
+Internet-Draft                    NCFED                    December 2026
+
+
+   20. Informative References  . . . . . . . . . . . . . . . . . . .  44
+   Appendix A.  Prior Art and Design Rationale . . . . . . . . . . .  46
+   Appendix B.  Implementation Status  . . . . . . . . . . . . . . .  47
+   Appendix C.  JSON-RPC Method Reference  . . . . . . . . . . . . .  53
+     C.1.  eN2N methods  . . . . . . . . . . . . . . . . . . . . . .  53
+     C.2.  iN2N methods  . . . . . . . . . . . . . . . . . . . . . .  54
+   Change History (Pre-Submission Iterations)  . . . . . . . . . . .  55
+   Acknowledgments . . . . . . . . . . . . . . . . . . . . . . . . .  59
+     Implementation note: optional harness and task extensions
+             (spec149) . . . . . . . . . . . . . . . . . . . . . . .  59
+   Authors' Addresses  . . . . . . . . . . . . . . . . . . . . . . .  59
 
 1.  Introduction
 
@@ -163,18 +193,13 @@ Internet-Draft                    NCFED                        July 2026
    agents, there is equal value in coordinating them behind a single
    point of contact.
 
-
-
-Capobianco, et al.       Expires 20 January 2027                [Page 3]
-
-Internet-Draft                    NCFED                        July 2026
-
-
    NCFED addresses both cases with one wire protocol.  It provides:
 
    1.  First-octet protocol discrimination so that NCFED, BGP-4
-       [RFC4271], and an associated data-plane tunnel (NCTUN, out of
-       scope here) can share a single TCP listening port (Section 4).
+       [RFC4271], and an associated data-plane tunnel (NCTUN, whose data
+       plane is out of scope here) can share a single TCP listening port
+       (Section 4), and authenticated admission of NCTUN claims against
+       the co-resident BGP session (Section 15).
 
    2.  A compact federation handshake that identifies each peer by an
        Autonomous System number and a router identifier, reusing
@@ -188,10 +213,18 @@ Internet-Draft                    NCFED                        July 2026
        (MCP [MCP]), and task delegation (A2A [A2A]) are expressed as
        JSON-RPC 2.0 [JSONRPC] messages (Section 9).
 
-   5.  In-band version and capability negotiation (Section 10).
+   5.  In-band version and capability negotiation (Section 12).
 
-   6.  Two trust-establishment models (Section 12): mutual operator
+   6.  Two trust-establishment models (Section 14): mutual operator
        consent (eN2N) and enrollment-token + TOFU pinning (iN2N).
+
+
+
+
+Capobianco, et al.        Expires 13 June 2027                  [Page 4]
+
+Internet-Draft                    NCFED                    December 2026
+
 
    NCFED is complementary to, not competing with, MCP and A2A: it is the
    cross-operator federation/identity/transport layer onto which their
@@ -211,27 +244,12 @@ Internet-Draft                    NCFED                        July 2026
    routes requests to them.  (The Border is one member of the risk, not
    the risk itself.)
 
-
-
-
-
-
-
-
-
-
-
-Capobianco, et al.       Expires 20 January 2027                [Page 4]
-
-Internet-Draft                    NCFED                        July 2026
-
-
    NCFED assumes *long-lived sessions between a small number of mutually
    known peers*, established deliberately by their operators.  It is
    *not* designed for anonymous, open, or large-scale federation, and it
    does not attempt spam resistance, discovery of unknown peers, or
    public key infrastructure.  These assumptions shape the trust models
-   (Section 12) and the Security Considerations (Section 14): the design
+   (Section 14) and the Security Considerations (Section 17): the design
    combines explicit operator consent with cryptographic peer
    authentication (Section 6), under either publicly certified domain
    identity or pinned credentials depending on the deployment model.
@@ -256,6 +274,14 @@ Internet-Draft                    NCFED                        July 2026
 
    The following terms are used:
 
+
+
+
+Capobianco, et al.        Expires 13 June 2027                  [Page 5]
+
+Internet-Draft                    NCFED                    December 2026
+
+
    NCFED peer (or "claw"):  Any long-running, autonomous AI agent
       process that implements the NCFED state machine and exposes
       network-engineering capabilities over JSON-RPC.  The term is
@@ -273,15 +299,6 @@ Internet-Draft                    NCFED                        July 2026
       mascot.)
 
    Border:  The single NCFED peer in a risk that terminates external
-
-
-
-
-Capobianco, et al.       Expires 20 January 2027                [Page 5]
-
-Internet-Draft                    NCFED                        July 2026
-
-
       communication, routes requests to members, and holds the risk's
       external identity.
 
@@ -306,6 +323,21 @@ Internet-Draft                    NCFED                        July 2026
 
    The NCFED stack is layered as shown in Figure 1.
 
+
+
+
+
+
+
+
+
+
+
+Capobianco, et al.        Expires 13 June 2027                  [Page 6]
+
+Internet-Draft                    NCFED                    December 2026
+
+
    +---------------------------------------------------------------+
    | Application semantics (NCFED payload)                         |
    |   MCP:  n2n/tools/call                                        |
@@ -322,23 +354,14 @@ Internet-Draft                    NCFED                        July 2026
    | Discrimination on the shared listen port:                    |
    |   0xFF          -> BGP-4        (RFC 4271 marker)             |
    |   'N' + "CFED"  -> NCFED (this document)                     |
-   |   'N' + "CTUN"  -> NCTUN data plane (out of scope)           |
+   |   'N' + "CTUN"  -> NCTUN (claim admission only)              |
    +---------------------------------------------------------------+
    | TCP  /  IP                                                    |
    +---------------------------------------------------------------+
 
                        Figure 1: NCFED protocol stack
 
-
-
-
-
-Capobianco, et al.       Expires 20 January 2027                [Page 6]
-
-Internet-Draft                    NCFED                        July 2026
-
-
-   iN2N (Section 12.2) reuses the same framing and JSON-RPC layers over
+   iN2N (Section 14.2) reuses the same framing and JSON-RPC layers over
    a separate, member-initiated transport with its own preamble instead
    of the shared-port discrimination.
 
@@ -346,13 +369,30 @@ Internet-Draft                    NCFED                        July 2026
 
    An NCFED node listens on a single configured TCP port.  (In the
    reference deployment this is the operator's BGP/mesh port; NCFED
-   defines no fixed well-known port -- see Section 15.)  The peer that
+   defines no fixed well-known port -- see Section 18.)  The peer that
    opened the TCP connection is the *initiator* and MUST send its
    protocol preamble (the 0xFF BGP marker, or the 5-octet 'N' magic of
    Section 5) immediately upon connection establishment; the peer that
    accepted the connection is the *acceptor* and reads it.  On accepting
    a connection, the acceptor reads the first octet.  It MUST close the
    connection if the first octet is not received within 30 seconds.
+
+
+
+
+
+
+
+
+
+
+
+
+
+Capobianco, et al.        Expires 13 June 2027                  [Page 7]
+
+Internet-Draft                    NCFED                    December 2026
+
 
    *  If the first octet is 0xFF, the connection is a BGP-4 session and
       is handed to the BGP engine.  (A BGP message header begins with a
@@ -374,8 +414,9 @@ Internet-Draft                    NCFED                        July 2026
          an NCFED federation channel (Section 5).
 
       -  "NCTUN" (0x4E 0x43 0x54 0x55 0x4E): the connection proceeds as
-         an NCTUN data-plane channel.  NCTUN is out of scope for this
-         document.
+         an NCTUN data-plane channel.  The NCTUN data plane is out of
+         scope for this document; the admission of an NCTUN claim is
+         specified in Section 15.
 
       -  Any other 5-octet value: the node MUST close the connection.
 
@@ -386,14 +427,6 @@ Internet-Draft                    NCFED                        July 2026
    distinct from, TLS ALPN [RFC7301], which negotiates at the TLS layer;
    NCFED discriminates in cleartext at the start of the TCP byte stream.
    It follows that NCFED does *not* perform a TLS handshake on the
-
-
-
-Capobianco, et al.       Expires 20 January 2027                [Page 7]
-
-Internet-Draft                    NCFED                        July 2026
-
-
    shared port: the first octet of a TLS ClientHello record is 0x16 (the
    TLS "handshake" content type), which is not a recognized
    discriminator value, so a direct TLS connection to the shared port is
@@ -401,7 +434,7 @@ Internet-Draft                    NCFED                        July 2026
    begins with a TLS ClientHello; instead, once the NCFED preamble is
    recognized, the channel is upgraded to TLS in place after the
    handshake ("STARTTLS"-style; see Section 6), which keeps the shared
-   port and its discrimination unchanged.  Section 14 discusses the
+   port and its discrimination unchanged.  Section 17 discusses the
    security consequences of sharing a port with BGP.
 
    The shared port is a deployment constraint, not an aesthetic
@@ -409,10 +442,18 @@ Internet-Draft                    NCFED                        July 2026
    single-port tunnel forwarders (and the equivalent NAT and firewall
    pinholes), where every additional listening port is an additional
    tunnel endpoint, credential, and access-control exception to
+
+
+
+Capobianco, et al.        Expires 13 June 2027                  [Page 8]
+
+Internet-Draft                    NCFED                    December 2026
+
+
    provision, advertise after every address rotation, and keep
    consistent across operators.  Multiplexing NCFED and its data plane
    onto the port the BGP mesh already uses lets one pinhole -- and one
-   endpoint re-announcement (Section 13) -- carry all three protocols.
+   endpoint re-announcement (Section 16) -- carry all three protocols.
    The discrimination layer is internal to the NCFED daemon, *which
    embeds its own BGP engine*; this document does _not_ propose that
    general-purpose BGP implementations adopt first-octet discrimination
@@ -442,14 +483,6 @@ Internet-Draft                    NCFED                        July 2026
 
               Figure 2: NCFED federation handshake (13 octets)
 
-
-
-
-Capobianco, et al.       Expires 20 January 2027                [Page 8]
-
-Internet-Draft                    NCFED                        July 2026
-
-
    The Autonomous System number is an unsigned 32-bit integer in network
    byte order (big-endian).  The router identifier is a 4-octet packed
    IPv4 address.  All multi-octet fields in NCFED are network byte
@@ -465,16 +498,24 @@ Internet-Draft                    NCFED                        July 2026
    expected, and MUST close the connection otherwise.  The handshake is
    therefore a request/reply exchange in which each side presents its
    claimed identity to the other at the binary layer, and the acceptor
+
+
+
+Capobianco, et al.        Expires 13 June 2027                  [Page 9]
+
+Internet-Draft                    NCFED                    December 2026
+
+
    additionally issues the nonce the initiator must sign to prove that
    identity.  Mutual capability exchange and the remainder of session
    establishment then proceed at the JSON-RPC layer via n2n/hello
-   (Section 9, Section 10), which the initiator sends first, carrying
+   (Section 9, Section 12), which the initiator sends first, carrying
    its certificate and a signature over the nonce (Section 6).  The peer
    identity used throughout this document is the string as<AS>-<router-
    id> (for example, as65001-192.0.2.1).
 
    An acceptor that has not recorded a local consent grant for the
-   claimed identity (Section 12.1) MUST close the connection without
+   claimed identity (Section 14.1) MUST close the connection without
    issuing a nonce, and SHOULD close it without sending its handshake
    reply at all, so that a peer the operator has never consented to
    obtains no channel and learns nothing about the acceptor's identity.
@@ -493,36 +534,33 @@ Internet-Draft                    NCFED                        July 2026
    share both an AS number and a router-id.  An explicit re-dial
    replaces any existing channel to the same peer identity.
 
-
-
-
-
-
-
-
-
-Capobianco, et al.       Expires 20 January 2027                [Page 9]
-
-Internet-Draft                    NCFED                        July 2026
-
-
    The claimed AS/router-id in the handshake octets themselves is not
    self-authenticating; it is authenticated by the possession proof that
    follows in n2n/hello, and (for a domain-verified peer) by the
    certificate presented on the encrypted channel.  The complete
    authentication mechanism, its two trust models, and the admission
    tiers are specified in Section 6; the residual properties are
-   analyzed in Section 14.2.
+   analyzed in Section 17.3.
 
    There is no version octet in the handshake; versioning is negotiated
-   in-band (Section 10).  Appending a version octet immediately after
+   in-band (Section 12).  Appending a version octet immediately after
    the magic is *not* a safe way to signal a future incompatible change,
    because that octet position is currently the most significant octet
    of the AS number and cannot be repurposed without ambiguity for
    already-deployed peers.  It is therefore RECOMMENDED that any future
-   incompatible change be negotiated in-band (Section 10), or be
+   incompatible change be negotiated in-band (Section 12), or be
    introduced only in a form that a legacy peer rejects cleanly rather
    than misparses.
+
+
+
+
+
+
+Capobianco, et al.        Expires 13 June 2027                 [Page 10]
+
+Internet-Draft                    NCFED                    December 2026
+
 
    The 32-octet possession challenge appended to the acceptor's reply is
    such an incompatible change.  The nonce is _not_ part of the 13-octet
@@ -545,22 +583,7 @@ Internet-Draft                    NCFED                        July 2026
    integrity-protected, and each peer proves possession of the
    credential bound to its claimed identity.  This closes the peer-
    impersonation exposure present in earlier iterations of the protocol
-   (Section 14.2).
-
-
-
-
-
-
-
-
-
-
-
-Capobianco, et al.       Expires 20 January 2027               [Page 10]
-
-Internet-Draft                    NCFED                        July 2026
-
+   (Section 17.3).
 
 6.1.  Transport encryption
 
@@ -586,6 +609,15 @@ Internet-Draft                    NCFED                        July 2026
    Each peer is authenticated under one of two per-peer trust models,
    recorded locally:
 
+
+
+
+
+Capobianco, et al.        Expires 13 June 2027                 [Page 11]
+
+Internet-Draft                    NCFED                    December 2026
+
+
    *  *Domain-verified.* The peer's identity is additionally bound to a
       DNS name its operator controls (its "claw domain").  The operator
       obtains a publicly trusted certificate for that name using ACME
@@ -595,38 +627,22 @@ Internet-Draft                    NCFED                        July 2026
       checks that the certificate identifies the expected claw domain
       [RFC9525].  Identity binds to the DNS name, *not* to the transport
       endpoint, which MAY change freely.  The local consent record
-      (Section 12.1) MUST bind the expected NCFED identity (AS/router-
+      (Section 14.1) MUST bind the expected NCFED identity (AS/router-
       id) to the expected claw domain, and the verifying peer MUST check
       the presented certificate against the claw domain recorded for
       *that* identity: successful validation of a certificate for some
       other domain, however publicly trusted, MUST NOT authorize its
       holder to assert this NCFED identity.
 
-
-
-
-
-
-
-
-
-
-
-
-Capobianco, et al.       Expires 20 January 2027               [Page 11]
-
-Internet-Draft                    NCFED                        July 2026
-
-
    *  *Pinned.* A peer without a domain presents a self-signed
-      certificate [RFC5280] (ECDSA P-256 / SHA-256, as in Section 12.2).
+      certificate [RFC5280] (ECDSA P-256 / SHA-256, as in Section 14.2).
       Its key is pinned on first federation after the out-of-band
-      consent of Section 12.1 (trust on first use); the pinned value is
+      consent of Section 14.1 (trust on first use); the pinned value is
       the SHA-256 of the certificate's SubjectPublicKeyInfo, so the pin
       survives certificate rotation with the same key.  A later
       connection under the same identity presenting a different key MUST
       be refused and flagged to the operator, and MUST NOT be silently
-      re-pinned (Section 14.3).
+      re-pinned (Section 17.4).
 
    The trust model governs the credential a peer presents in the
    *acceptor (listener) role*: when a peer is dialed, it presents either
@@ -649,6 +665,15 @@ Internet-Draft                    NCFED                        July 2026
    acceptor role (i.e., assign it the higher-or-equal (AS, router-id)
    tuple).
 
+
+
+
+
+Capobianco, et al.        Expires 13 June 2027                 [Page 12]
+
+Internet-Draft                    NCFED                    December 2026
+
+
 6.3.  Proof of possession
 
    Identity is proven by possession of the private key for the
@@ -664,15 +689,6 @@ Internet-Draft                    NCFED                        July 2026
        verifies the signature against the public key in the presented
        certificate; a certificate the caller cannot sign for is an
        active forgery and MUST be rejected with the channel closed.
-
-
-
-
-
-Capobianco, et al.       Expires 20 January 2027               [Page 12]
-
-Internet-Draft                    NCFED                        July 2026
-
 
    3.  On an encrypted channel the signed value is nonce || B, where B
        is the tls-server-end-point channel binding [RFC5929]: the
@@ -702,6 +718,18 @@ Internet-Draft                    NCFED                        July 2026
    during the TLS handshake (Section 6.1).  Authentication is therefore
    mutual on an encrypted channel.
 
+
+
+
+
+
+
+
+Capobianco, et al.        Expires 13 June 2027                 [Page 13]
+
+Internet-Draft                    NCFED                    December 2026
+
+
 6.4.  Admission tiers
 
    To let a set of already-consented peers upgrade without a flag-cut
@@ -710,25 +738,17 @@ Internet-Draft                    NCFED                        July 2026
 
    *  *possession* (full): the peer proved possession of a key (and, if
       pinned, matched its pin).  It receives the full method surface
-      subject to the per-peer authorization of Section 12.1.
+      subject to the per-peer authorization of Section 14.1.
 
    *  *self-asserted* (restricted): the peer is consented but presented
       no certificate.  It is admitted for presence and capability-card
-      exchange (Section 11) only.  Tool invocation, task delegation
-      (Section 9), chat, and endpoint update (Section 13) MUST be denied
+      exchange (Section 13) only.  Tool invocation, task delegation
+      (Section 9), chat, and endpoint update (Section 16) MUST be denied
       at this tier.
 
    *  A peer for which no local consent exists is closed before a nonce
       is issued (Section 5); it obtains no channel, not even the
       restricted tier.
-
-
-
-
-Capobianco, et al.       Expires 20 January 2027               [Page 13]
-
-Internet-Draft                    NCFED                        July 2026
-
 
    An acceptor operating in *enforcing* mode admits only the possession
    tier and refuses a self-asserted peer, making a certificate a hard
@@ -758,6 +778,14 @@ Internet-Draft                    NCFED                        July 2026
    |                              ...                              |
    +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
 
+
+
+
+Capobianco, et al.        Expires 13 June 2027                 [Page 14]
+
+Internet-Draft                    NCFED                    December 2026
+
+
                            Figure 3: NCFED frame
 
    Length:  Unsigned 32-bit integer, network byte order, counting the
@@ -775,16 +803,6 @@ Internet-Draft                    NCFED                        July 2026
       the payloads of subsequent frames until a frame is received with
       CONTINUATION clear.  Bits 1 through 7 are RESERVED; a sender MUST
       set them to 0 and a receiver MUST ignore them.
-
-
-
-
-
-
-Capobianco, et al.       Expires 20 January 2027               [Page 14]
-
-Internet-Draft                    NCFED                        July 2026
-
 
    Frames carry no message identifier.  Consequently, an endpoint MUST
    NOT interleave the frames of different messages: once it sends a
@@ -809,7 +827,20 @@ Internet-Draft                    NCFED                        July 2026
    received.  These bounds cap the memory and time a peer can consume
    with CONTINUATION frames -- including a drip of the legal zero-length
    fragments, each of which also counts as liveness (Section 8); see
-   Section 14.7.
+   Section 17.8.
+
+
+
+
+
+
+
+
+
+Capobianco, et al.        Expires 13 June 2027                 [Page 15]
+
+Internet-Draft                    NCFED                    December 2026
+
 
 8.  Heartbeat and Liveness
 
@@ -827,20 +858,6 @@ Internet-Draft                    NCFED                        July 2026
    BGP keepalive (30 s) and hold time (90 s) defaults [RFC4271].  On
    close, an endpoint that initiated the session SHOULD attempt to re-
    establish it with bounded backoff.
-
-
-
-
-
-
-
-
-
-
-Capobianco, et al.       Expires 20 January 2027               [Page 15]
-
-Internet-Draft                    NCFED                        July 2026
-
 
 9.  Semantic Payload
 
@@ -874,6 +891,13 @@ Internet-Draft                    NCFED                        July 2026
    either side sharing tool internals, and keeps the NCFED error space
    stable regardless of what tools a peer exposes.
 
+
+
+Capobianco, et al.        Expires 13 June 2027                 [Page 16]
+
+Internet-Draft                    NCFED                    December 2026
+
+
    Before federation (eN2N) or trust establishment (iN2N) completes, an
    endpoint MUST reject any method other than the handshake method (n2n/
    hello for eN2N; in2n/hello or in2n/enroll for iN2N) with the
@@ -883,23 +907,16 @@ Internet-Draft                    NCFED                        July 2026
 9.1.  Method families
 
    n2n/hello:  Mutual identity plus the capability descriptor
-      (Section 10).  The only method permitted before eN2N federation is
+      (Section 12).  The only method permitted before eN2N federation is
       established.
 
    n2n/inventory, n2n/inventory_get:  Push and pull of the capability
-      card (Section 11).
+      card (Section 13).
 
    n2n/tools/call:  MCP-style [MCP] invocation of a named remote tool
-
-
-
-Capobianco, et al.       Expires 20 January 2027               [Page 16]
-
-Internet-Draft                    NCFED                        July 2026
-
-
       with JSON arguments, subject to the callee's per-peer
-      authorization policy.
+      authorization policy, including the grant's access class
+      (Section 11).
 
    n2n/tasks/submit, n2n/tasks/status, n2n/tasks/result, n2n/tasks/
    cancel:  A2A-style [A2A] asynchronous task delegation and retrieval.
@@ -925,9 +942,17 @@ Internet-Draft                    NCFED                        July 2026
    peer that submitted the task, and MUST answer a request for a task
    the caller does not own exactly as it answers a request for a task
    that does not exist, so that task identifiers can be neither used nor
-   probed by a third party (see Section 14.6).  This document does not
+   probed by a third party (see Section 17.7).  This document does not
    define a retention or garbage-collection policy for terminal task
    state, nor idempotency or retry semantics for resubmission.
+
+
+
+
+Capobianco, et al.        Expires 13 June 2027                 [Page 17]
+
+Internet-Draft                    NCFED                    December 2026
+
 
    Completion signalling is advisory; polled task state is
    authoritative.  Any notification that a task reached a terminal state
@@ -943,16 +968,6 @@ Internet-Draft                    NCFED                        July 2026
    unacknowledged terminal states after reconnection; because task state
    is keyed by the task identifier and terminal states are immutable,
    such re-delivery is idempotent by construction.
-
-
-
-
-
-
-Capobianco, et al.       Expires 20 January 2027               [Page 17]
-
-Internet-Draft                    NCFED                        July 2026
-
 
 9.3.  Error codes
 
@@ -988,26 +1003,67 @@ Internet-Draft                    NCFED                        July 2026
 
                          Table 1: eN2N error codes
 
-   The following application error codes are defined for iN2N
-   (Section 12.2):
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-Capobianco, et al.       Expires 20 January 2027               [Page 18]
+Capobianco, et al.        Expires 13 June 2027                 [Page 18]
 
-Internet-Draft                    NCFED                        July 2026
+Internet-Draft                    NCFED                    December 2026
+
+
+9.3.1.  Approval on synchronous calls
+
+   When a grant requires approval, a callee MUST NOT hold an n2n/tools/
+   call open while it waits for that approval: the caller's deadline is
+   unrelated to the approval window, and an approval granted after the
+   caller has given up would execute with no caller waiting for the
+   result.  Instead the callee records the approval request and responds
+   at once with APPROVAL_PENDING (-32002).  The error data member SHOULD
+   carry the request_id the approval is bound to and the time at which
+   the approval expires (expires_at).
+
+   The approval is bound to the requesting peer, the target, the
+   request_id, the grant under which it was raised, and the request's
+   arguments.  To proceed, the caller repeats the identical request with
+   the same request_id.  While the approval is pending the callee again
+   responds -32002 without creating a further approval request.  Once it
+   is granted, the callee admits the request, revalidating it exactly as
+   a new request (grant, access class, limits), and consumes the
+   approval, so that it authorizes at most one execution.  Once the
+   approval has been refused or has expired, the callee responds
+   APPROVAL_EXPIRED (-32003).  A request that differs in any bound
+   element is a new request and requires its own approval.  A caller
+   SHOULD space its retries and SHOULD stop at expires_at.
+
+   The NetClaw caller durably binds the request ID to its peer, method
+   and exact body.  Only an explicit APPROVAL_PENDING response permits
+   another dispatch of that binding.  Concurrent dispatch, timeout/
+   unknown, completed and refused states remain closed; a changed
+   binding requires a new request ID and its own approval.  This retry
+   mechanism does not replay a call whose execution outcome is unknown.
+
+   Delegated tasks (n2n/tasks/submit) already return before execution; a
+   callee MAY wait for approval inside the task and report it through
+   the task state.
+
+   The following application error codes are defined for iN2N
+   (Section 14.2):
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Capobianco, et al.        Expires 13 June 2027                 [Page 19]
+
+Internet-Draft                    NCFED                    December 2026
 
 
                      +========+======================+
@@ -1033,7 +1089,264 @@ Internet-Draft                    NCFED                        July 2026
    failure at in2n/hello or in2n/enroll is reported as
    MEMBER_NOT_TRUSTED (-32023).
 
-10.  Version Signaling and Capability Advertisement
+10.  Peer Limits
+
+   This section specifies what the limits behind BUDGET_EXHAUSTED
+   (-32004) and RATE_LIMITED (-32005) (Section 9.3) count, their scope,
+   what a receiver does when a peer exceeds them, and how counters
+   recover.  Limits are enforced by the receiver and are local policy:
+   they are not negotiated and add no method, field, or error code to
+   the wire.  A receiver that implements none of this section behaves as
+   a peer that always refuses on exceed (Section 10.4), which is the
+   behavior of this document's reference implementation by default.
+
+   The operator practice of a BGP maximum-prefix limit -- a warning
+   threshold, a hard limit, and a choice between logging, discarding, or
+   tearing down the session with a restart timer -- is used here only as
+   an analogy for the design.  This document does not claim that the
+   mechanisms are equivalent or reproduce any BGP specification's
+   wording.
+
+
+
+
+
+
+
+
+
+
+
+Capobianco, et al.        Expires 13 June 2027                 [Page 20]
+
+Internet-Draft                    NCFED                    December 2026
+
+
+10.1.  What counts
+
+   A receiver counts one _request unit_ against the sending peer, and
+   one slot in that peer's per-minute rate window, for each inbound
+   request that causes it to do work or spend model tokens: n2n/tools/
+   call, skill invocation, n2n/tasks/submit, n2n/chat/message,
+   n2n/knowledge/query, and every knowledge-replication request
+   (n2n/knowledge/replicate_manifest and each n2n/knowledge/
+   replicate_batch page).  A receiver additionally counts tokens
+   consumed on the peer's behalf against a separate token budget.
+
+   The following are not counted: n2n/hello, heartbeats, capability-card
+   and inventory exchange, n2n/tasks/status, n2n/tasks/result,
+   n2n/tasks/cancel, and chat open/close.  They are bookkeeping on work
+   already admitted, or carry no work.  A refused request is never
+   debited against a budget; it remains subject to the rate check.
+
+10.2.  Scope and recovery
+
+   Limits are per peer: a sliding 60-second request rate, a request
+   budget per UTC day, and a token budget per UTC day, evaluated against
+   the receiver's own clock.  A receiver MAY additionally enforce an
+   aggregate cap on the UTC-day request and token budgets summed across
+   all peers; this is off unless configured.  Counters recover as
+   follows: the rate window slides; budgets reset at the UTC day
+   boundary; a teardown hold-down (Section 10.4) ends when its restart
+   timer expires; and an operator MAY reset a peer's counters, warning
+   state, and hold-down explicitly.  An operator reset is a local
+   audited action with no wire representation.
+
+10.3.  Warning threshold
+
+   A receiver MAY raise a warning when a peer's usage crosses a
+   configured fraction of a daily limit (reference default: 0.8).  A
+   warning is edge-triggered, once per limit per UTC day, and is
+   observable only to the operator (audit and status); it never changes
+   the response to the peer.
+
+10.4.  Exceed actions
+
+   On exceeding a limit the receiver applies one of three actions,
+   selectable per peer:
+
+   refuse:  The request is refused with RATE_LIMITED or BUDGET_EXHAUSTED
+      and the channel is kept.  This is the default and is the only
+      behavior this document's wire protocol requires of a limit-
+      enforcing receiver.
+
+
+
+
+Capobianco, et al.        Expires 13 June 2027                 [Page 21]
+
+Internet-Draft                    NCFED                    December 2026
+
+
+   warn:  The request proceeds; the receiver records the event and
+      continues counting.  No wire signal is produced.  Under this
+      action the rate limit is also advisory.
+
+   teardown:  The request is refused as for refuse; the receiver then
+      closes the channel and refuses new channels from that peer until a
+      restart timer expires (reference default: 300 seconds).  Requests
+      received during the hold-down are answered SEVERED (-32007) if a
+      channel exists, and an inbound channel attempt is closed.  The
+      hold-down is local state and SHOULD be persisted so that a
+      receiver restart does not clear it.  A teardown does not revoke
+      consent (Section 14.1); the peer remains federated and may re-
+      establish the channel when the timer expires.  Teardown applies to
+      eN2N peers only; an iN2N channel (Section 14.2) is never torn down
+      by a limit.
+
+   A peer SHOULD treat RATE_LIMITED and BUDGET_EXHAUSTED as back-
+   pressure and not retry before the rate window or UTC day allows, and
+   MUST NOT interpret a channel closure as loss of federation consent.
+   A limit being met on the aggregate cap applies the action configured
+   for the peer whose request crossed it; other peers' channels are not
+   affected.
+
+11.  Grant Access Class
+
+   This section separates permission to look at state from permission to
+   change it on a per-peer grant.  It is local callee policy: it is not
+   negotiated, and it adds no method and no error code to the wire.  The
+   default-deny model of Section 14.1 is unchanged: a peer still needs a
+   grant for every tool, skill, or knowledge collection.  A receiver
+   that implements none of this section behaves as if every grant had
+   the class read_write (Section 11.3).
+
+11.1.  Classes
+
+   A grant carries an _access class_, which is a ceiling:
+
+   read:  The grant authorizes only targets whose effective class
+      (Section 11.4) is read.
+
+   read_write:  The grant authorizes any granted target.  This is the
+      behavior of a grant that carries no access class.
+
+   An _effective class_ is computed by the callee for each target, and
+   takes one of read, write, or unclassified.  A target is read only if
+   it is known not to change state of the callee or of anything the
+   callee operates. unclassified is not read: a target MUST NOT be
+   treated as read merely because nothing says otherwise.
+
+
+
+Capobianco, et al.        Expires 13 June 2027                 [Page 22]
+
+Internet-Draft                    NCFED                    December 2026
+
+
+11.2.  Decision table
+
+   A receiver that implements this section MUST decide as follows, after
+   the grant has been found and before the checks of Section 10 and
+   before any approval:
+
+    +=============+=============+==============+=====================+
+    | Grant class | Target read | Target write | Target unclassified |
+    +=============+=============+==============+=====================+
+    | read        | authorize   | refuse       | refuse              |
+    +-------------+-------------+--------------+---------------------+
+    | read_write  | authorize   | authorize    | authorize           |
+    +-------------+-------------+--------------+---------------------+
+
+                      Table 3: Access-class decision
+
+   A refusal is reported as NOT_ALLOWLISTED (-32001) with the same
+   reason text as a target for which no grant exists, so that a peer
+   cannot learn from the response whether a target exists or how it is
+   classified.  The distinction is recorded in the receiver's audit
+   trail only.  The check MUST be repeated whenever the receiver
+   revalidates a request after waiting (for example after an approval),
+   so that reclassification or a changed grant takes effect at the next
+   admission; work already admitted is not interrupted.
+
+11.3.  Default
+
+   A grant created without an access class, and every grant that existed
+   before a receiver implemented this section, has the class read_write.
+   An operator MAY configure a different default for new grants; the
+   class is then stored explicitly on each new grant, and existing
+   grants are unchanged.  A grant that differs only in class from an
+   active grant for the same peer, target type, and target name replaces
+   it.
+
+11.4.  Classifying targets
+
+   The effective class of a tool is determined by the callee, in this
+   order: an operator override; an annotation the operator has imported
+   from the tool's MCP definition (readOnlyHint true gives read, false
+   gives write; an absent hint gives nothing); otherwise unclassified.
+   A receiver MUST NOT take a classification from a peer, from a card
+   (Section 13), or from the content of a request.  An imported
+   annotation is a hint from the tool's author, not proof; the
+   operator's explicit import (or override) is the act that makes it
+   policy.
+
+
+
+
+
+Capobianco, et al.        Expires 13 June 2027                 [Page 23]
+
+Internet-Draft                    NCFED                    December 2026
+
+
+   The effective class of a skill is read only if the operator has
+   classified that skill read; otherwise it is unclassified.  The text
+   of a delegation request (n2n/tasks/submit) MUST NOT influence the
+   class: a skill that may change infrastructure is covered by a read
+   grant only if the operator has asserted that it does not, regardless
+   of whether a particular request reads as a query.  A receiver cannot
+   verify such an assertion at the federation layer; enforcement inside
+   the skill's own agent turn remains with the receiver's execution
+   controls (Section 17.7).
+
+   Knowledge targets (knowledge and knowledge_replica grants) never
+   change the receiver's state and are always read.  They remain
+   separate grants: a knowledge grant does not authorize replication.
+   Capability-card and inventory exchange are not grant-controlled and
+   remain governed only by card visibility (Section 13).
+
+11.5.  Interaction with other controls
+
+   Approval:  requires_approval is orthogonal.  The class check runs
+      first; a refused request never creates an approval, and an
+      approval never widens the class.
+
+   Limits:  Reads and writes count identically against the limits of
+      Section 10.  A request refused by the class check is not debited,
+      takes no rate slot, and never starts an exceed action.
+
+   Card visibility:  Visibility (Section 13) controls what is advertised
+      and is unchanged.  A card entry MAY carry an advisory access hint
+      (Section 11.6); a receiver MUST NOT authorize from a hint.
+
+   iN2N:  The check applies unchanged to internal channels
+      (Section 14.2), because grants are evaluated for every caller.  A
+      Border does not forward a peer's class to a member in this
+      revision; a capability the Border aggregates from its members is
+      unclassified unless the operator classifies it, and therefore
+      needs a read_write grant.
+
+11.6.  Advisory card hints
+
+   A card MAY carry, for each entry of mcp_servers, a tool_access object
+   mapping a tool name to read or write, and for each entry of skills an
+   access member with the same values.  Tools and skills with no
+   classification carry no hint, which means unclassified.  The hints
+   let a peer choose which grant to ask for; they have no authorizing
+   effect, and an older endpoint ignores them.
+
+
+
+
+
+
+Capobianco, et al.        Expires 13 June 2027                 [Page 24]
+
+Internet-Draft                    NCFED                    December 2026
+
+
+12.  Version Signaling and Capability Advertisement
 
    NCFED features are advertised in-band at n2n/hello, not in the binary
    handshake.  Each endpoint advertises a capability descriptor:
@@ -1056,16 +1369,6 @@ Internet-Draft                    NCFED                        July 2026
    unrecognized feature name is simply not used, and no failure is
    defined for a feature one side requires but the other lacks.
 
-
-
-
-
-
-Capobianco, et al.       Expires 20 January 2027               [Page 19]
-
-Internet-Draft                    NCFED                        July 2026
-
-
    If a future revision defines a baseline with which an endpoint cannot
    interoperate, the endpoint SHOULD reject the peer's n2n/hello with
    JSON-RPC error -32602 (invalid params), carrying a diagnostic message
@@ -1083,7 +1386,7 @@ Internet-Draft                    NCFED                        July 2026
    defining behavior when one side requires a feature the other does not
    support -- is left to a future revision (see Appendix B).
 
-11.  Capability Cards
+13.  Capability Cards
 
    An endpoint advertises its capabilities in a card exchanged via n2n/
    inventory / n2n/inventory_get.  A card contains:
@@ -1091,6 +1394,15 @@ Internet-Draft                    NCFED                        July 2026
    *  skills and mcp_servers: the capabilities the endpoint is willing
       to expose to this peer, after applying the per-peer visibility/
       authorization policy (not the endpoint's full local set);
+
+
+
+Capobianco, et al.        Expires 13 June 2027                 [Page 25]
+
+Internet-Draft                    NCFED                    December 2026
+
+
+   *  optionally, advisory access hints on those entries (Section 11.6);
 
    *  badges: coarse capability tags;
 
@@ -1107,33 +1419,18 @@ Internet-Draft                    NCFED                        July 2026
    that members run their own tiered models, without revealing
    individual members.
 
-
-
-
-
-
-
-
-
-
-
-Capobianco, et al.       Expires 20 January 2027               [Page 20]
-
-Internet-Draft                    NCFED                        July 2026
-
-
    Even so, because a card enumerates skills, MCP servers, security
    posture, and reasoning-model family, it discloses metadata about the
    advertiser's attack surface.  An endpoint MUST advertise only the
    subset a given peer is authorized to see, and operators SHOULD treat
    card contents as sensitive -- particularly on a cleartext channel
    (the optional mode of Section 6.1) or when exposed to a restricted-
-   tier peer (Section 6.4, Section 14.8).  A future revision may define
-   a minimized or integrity-protected card (Section 14.8).
+   tier peer (Section 6.4, Section 17.9).  A future revision may define
+   a minimized or integrity-protected card (Section 17.9).
 
-12.  Trust Establishment
+14.  Trust Establishment
 
-12.1.  External federation: eN2N
+14.1.  External federation: eN2N
 
    Peers in different trust domains federate only after explicit mutual
    operator consent.  The AS/router-id identity of each peer is
@@ -1147,6 +1444,19 @@ Internet-Draft                    NCFED                        July 2026
    shown in Figure 4.  Federation requires both.  Which "pending" state
    a peer occupies depends only on which grant has been recorded so far,
    not on a fixed order.
+
+
+
+
+
+
+
+
+
+Capobianco, et al.        Expires 13 June 2027                 [Page 26]
+
+Internet-Draft                    NCFED                    December 2026
+
 
                          not_federated
                         (neither grant)
@@ -1171,22 +1481,17 @@ Internet-Draft                    NCFED                        July 2026
       Figure 4: eN2N consent state, derived from the local and remote
                                    grants
 
-
-
-Capobianco, et al.       Expires 20 January 2027               [Page 21]
-
-Internet-Draft                    NCFED                        July 2026
-
-
    Only n2n/hello is accepted before federated.  Remote tool invocation
    is default-deny: a tool call is rejected (NOT_ALLOWLISTED) unless a
    per-peer grant authorizes it, and grants MAY carry approval
    requirements, budgets, and rate limits (reflected in the error codes
-   of Section 9.3).  Severing revokes the local grant and drops the
-   channel (the operator kill switch); re-consent restores the local
-   grant, returning the peer to not_federated, from which it may re-
-   federate.  As noted in Section 5, the numerically lower AS initiates
-   the channel.
+   of Section 9.3; the semantics of those limits are specified in
+   Section 10); a grant also carries an access class that separates
+   permission to read from permission to change state (Section 11).
+   Severing revokes the local grant and drops the channel (the operator
+   kill switch); re-consent restores the local grant, returning the peer
+   to not_federated, from which it may re-federate.  As noted in
+   Section 5, the numerically lower AS initiates the channel.
 
    The out-of-band identity confirmation above is the administrative
    root of trust.  At runtime it is enforced cryptographically: the
@@ -1197,9 +1502,19 @@ Internet-Draft                    NCFED                        July 2026
    invoke tools, delegate tasks, chat, or update endpoints; in enforcing
    mode it is refused entirely.  The residual properties (the first-use
    pinning window, restricted-tier card exposure) are analyzed in
-   Section 14.2 and Section 14.3.
+   Section 17.3 and Section 17.4.
 
-12.2.  Internal federation: iN2N
+
+
+
+
+
+Capobianco, et al.        Expires 13 June 2027                 [Page 27]
+
+Internet-Draft                    NCFED                    December 2026
+
+
+14.2.  Internal federation: iN2N
 
    Within a single operator's risk, a member is authenticated by proving
    possession of a self-signed key that the Border pinned at enrollment
@@ -1225,15 +1540,6 @@ Internet-Draft                    NCFED                        July 2026
 
    Enrollment and pinning:
 
-
-
-
-
-Capobianco, et al.       Expires 20 January 2027               [Page 22]
-
-Internet-Draft                    NCFED                        July 2026
-
-
    1.  The Border issues a single-use enrollment token, conveyed to the
        member out of band (for example, at install time).  The token has
        the form in2n_<random> with at least 128 bits of entropy; the
@@ -1256,12 +1562,20 @@ Internet-Draft                    NCFED                        July 2026
    selecting deterministically (most-specific specialist first, then
    lexicographically by member identity); if no active member covers the
    capability it returns NO_CAPABLE_MEMBER, and a member asked to act
+
+
+
+Capobianco, et al.        Expires 13 June 2027                 [Page 28]
+
+Internet-Draft                    NCFED                    December 2026
+
+
    beyond its advertised scope returns OUT_OF_SCOPE.  Operator removal
    of a member unpins its key; a member that fails pinned-key
    authentication more than a configurable number of times is
    automatically quarantined -- its key unpinned -- and must be re-
    enrolled by the operator to return.  The security implications of
-   this automatic quarantine are discussed in Section 14.3.
+   this automatic quarantine are discussed in Section 17.4.
 
    iN2N authentication is mutual.  The member proves possession of its
    pinned key over the Border's nonce, as above.  The Border, in turn,
@@ -1280,25 +1594,231 @@ Internet-Draft                    NCFED                        July 2026
    anchor and continues without hub verification until it is re-
    enrolled, so the change is backward compatible within a risk.
 
-
-
-
-
-
-Capobianco, et al.       Expires 20 January 2027               [Page 23]
-
-Internet-Draft                    NCFED                        July 2026
-
-
    The iN2N socket MAY additionally be wrapped in TLS [RFC9846] for
    members reached across an untrusted network, providing
    confidentiality that complements the application-layer mutual
    authentication above.
 
-13.  Operational Considerations
+15.  Co-Resident BGP Session and NCTUN Claim Authentication
+
+   The NCTUN data plane that shares the listening port (Section 4)
+   remains out of scope for this document: its packet framing and
+   address assignment are not specified here.  Its _admission_, however,
+   is reachable by any host that can reach the shared port, so this
+   section specifies how a node decides whether to accept an NCTUN
+   connection: the BGP capability that carries per-session key material,
+   the claim exchange that proves a claimant belongs to a BGP session,
+   and the fallback for peers that predate it.  An NCTUN claim is
+   authorized by a BGP-4 session with the claimed AS; it is therefore
+   only as trustworthy as that session, whose transport authentication
+   is discussed in Section 17.2.
+
+   The reference implementation is bgp/tunnel.py (key derivation, proof,
+   the initiator side), bgp/agent.py (_authorize_tunnel_claim, the
+   acceptor side), bgp/session.py (_send_open and the OPEN capability
+   parse) and bgp/constants.py, all under mcp-servers/protocol-mcp/.
+
+
+
+
+Capobianco, et al.        Expires 13 June 2027                 [Page 29]
+
+Internet-Draft                    NCFED                    December 2026
+
+
+15.1.  Tunnel-authentication capability
+
+   Three BGP capabilities [RFC5492] support the mesh and its data plane.
+   Codes 200 (mesh endpoint) and 201 (tunnel endpoint) carry the
+   advertising node's reachable endpoint as a UTF-8 "host:port" string.
+   Code 202, the tunnel-authentication capability, is defined here; its
+   value is a 16-octet nonce (Figure 6).  The code-point status of all
+   three is described in Section 18.
+
+    0                   1                   2                   3
+    0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
+   +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+   |  Code (202)   |  Length (16)  |                               |
+   +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+                               +
+   |                                                               |
+   +                       Nonce (16 octets)                       +
+   |                                                               |
+   +                               +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+   |                               |
+   +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+
+           Figure 6: Tunnel-authentication capability (code 202)
+
+   A node that advertises a tunnel endpoint (capability 201) in an OPEN
+   MUST also include capability 202 in that OPEN, with a nonce of 16
+   octets drawn from a cryptographically secure random number generator
+   [RFC4086] freshly for that OPEN.  A nonce MUST NOT be reused across
+   OPEN messages, including on a re-established session.  A node that
+   advertises no tunnel endpoint does not send capability 202.  A
+   receiver stores the peer's nonce with the session for the life of
+   that session; it MUST treat a capability 202 whose length is not 16
+   octets as absent.  Because the value is carried in the cleartext
+   OPEN, the nonce is not secret from a party that can observe the BGP
+   session (Section 17.2).
+
+   The reference implementation generates the nonce with os.urandom(16)
+   when it sends each OPEN, and only when its tunnel endpoint is
+   configured.
+
+15.2.  Authorizing session
+
+   The NCTUN preamble is the 5-octet magic followed by the initiator's
+   4-octet AS number in network byte order -- 9 octets, carrying no
+   other identity.  Only the numerically lower AS initiates a tunnel; an
+   acceptor MUST close a claim whose AS is greater than or equal to its
+   own.  Otherwise the acceptor MUST close the connection, without
+   sending any octet and without allocating any tunnel resource, unless
+   it holds at least one *authorizing session* for the claimed AS: a
+
+
+
+Capobianco, et al.        Expires 13 June 2027                 [Page 30]
+
+Internet-Draft                    NCFED                    December 2026
+
+
+   BGP-4 session with that AS whose transport is still open, on which
+   the peer advertised a tunnel endpoint (capability 201), and whose
+   OPEN messages have been exchanged in both directions.
+
+   A session in the OpenConfirm state counts as authorizing, as does one
+   in the Established state.  Both nonces and the tunnel capability are
+   known once the OPENs are exchanged, and the passive side of a mesh
+   session can still be in OpenConfirm when the active side, already
+   Established, dials its tunnel; requiring Established on the acceptor
+   would refuse legitimate claims in that window.
+
+   If either OPEN of the authorizing session lacked capability 202, the
+   claim follows the legacy rules of Section 15.4.  Otherwise it MUST
+   complete the exchange of Section 15.3.  The two ends reach the same
+   decision because both derive it from the same pair of OPEN messages.
+
+15.3.  Claim exchange
+
+   When both ends of the authorizing session advertised capability 202,
+   the exchange of Figure 7 follows the 9-octet preamble.  All timeouts
+   are 10 seconds.
+
+    Initiator (lower AS)                       Acceptor (higher AS)
+      |  "NCTUN" | AS_i (4)                          |
+      |--------------------------------------------->|
+      |                 0x02 | Challenge (16 octets) |
+      |<---------------------------------------------|
+      |  Proof = HMAC-SHA-256(K, ...) (32 octets)    |
+      |--------------------------------------------->|
+      |                   0x01 (ACK)  or  0x00 (NACK)|
+      |<---------------------------------------------|
+      |<========= tunnel frames (after ACK) ========>|
+
+                    Figure 7: Authenticated NCTUN claim
+
+   1.  The acceptor sends the octet 0x02 followed by a 16-octet
+       challenge freshly drawn from a cryptographically secure random
+       number generator for this claim.
+
+   2.  The initiator reads the 17 octets.  If the first is not 0x02 it
+       MUST treat the claim as refused.  Otherwise it sends the 32-octet
+       proof
+
+      Proof = HMAC-SHA-256(K, "NCTUN-AUTH-1" || Challenge ||
+                              AS_i || AS_a)
+
+
+
+
+
+
+Capobianco, et al.        Expires 13 June 2027                 [Page 31]
+
+Internet-Draft                    NCFED                    December 2026
+
+
+       where HMAC is [RFC2104] with SHA-256 [RFC6234], "NCTUN-AUTH-1" is
+       the 12 ASCII octets of that label, AS_i and AS_a are the
+       initiator's and acceptor's AS numbers as 4-octet unsigned
+       integers in network byte order, and the key K is the 32-octet
+       concatenation
+
+      K = N_lower || N_higher
+
+       of the capability 202 nonces that the lower-AS and the higher-AS
+       speaker each sent in its own OPEN on the authorizing session.
+       Because only the lower AS initiates, K is the initiator's nonce
+       followed by the acceptor's.
+
+   3.  The acceptor computes the expected proof for each authorizing
+       session with the claimed AS that has both nonces, and MUST
+       compare in constant time.  If the proof does not arrive within
+       the timeout, it closes the connection without a verdict.  If no
+       session's proof matches, it sends 0x00 (NACK) and closes.  If one
+       matches, the claim is authenticated: the acceptor allocates the
+       tunnel, then sends 0x01 (ACK) before any tunnel frame; if
+       allocation fails after a valid proof, it sends 0x00 and closes.
+
+   4.  The initiator MUST treat anything other than a 0x01 verdict
+       received within the timeout, including a close, as refusal, and
+       MUST NOT send tunnel frames before the ACK.
+
+   An authenticated claim MAY replace an existing tunnel for the same
+   AS, since it can only come from a party to the current session (for
+   example, the peer reconnecting).
+
+15.4.  Legacy peers
+
+   When the authorizing session lacks capability 202 on either side, no
+   challenge, proof, or verdict is sent, and the claim is
+   unauthenticated.  An acceptor MUST then accept it only if the claim's
+   source address equals the remote address of the authorizing session's
+   transport *and* is not a loopback address.  Behind a local relay or
+   tunnel forwarder every connection arrives from a loopback address, so
+   address equality there proves nothing.
+
+
+
+
+
+
+
+
+
+
+
+
+Capobianco, et al.        Expires 13 June 2027                 [Page 32]
+
+Internet-Draft                    NCFED                    December 2026
+
+
+   An implementation MAY offer an explicit operator opt-in that also
+   admits legacy claims from other or loopback sources, for deployments
+   in which every legacy peer is reached through a trusted relay; it
+   MUST be off by default.  A claim admitted only by that opt-in MUST
+   NOT replace a healthy tunnel unless the authorizing session has been
+   re-established since the tunnel was bound.  In the reference
+   implementation the opt-in is the NETCLAW_TUNNEL_ANY_SOURCE setting
+   (default false).  A legacy initiator receives no verdict; the
+   reference implementation waits 0.5 seconds after the preamble and
+   treats a close in that interval as refusal.
+
+15.5.  Tunnel resource bound
+
+   An acceptor MUST bound the number of concurrently held tunnels.  It
+   MUST reserve a slot before its first suspension point in claim
+   processing, counting setups that are still in flight against the
+   bound, so that concurrent claims cannot overshoot it; a claim
+   arriving at the bound is refused.  The reference implementation's
+   bound defaults to 64 (NETCLAW_MAX_TUNNELS), and its reservation is a
+   synchronous check-and-insert.
+
+16.  Operational Considerations
 
    *  Lifecycle: severing is an operator action that revokes the local
-      consent grant and drops the NCFED channel (Section 12.1); there is
+      consent grant and drops the NCFED channel (Section 14.1); there is
       no dedicated peer-to-peer sever message.  A severed peer is
       reachable again only after the operator re-consents.
 
@@ -1314,16 +1834,29 @@ Internet-Draft                    NCFED                        July 2026
    *  A standalone claw is a degenerate risk of one that is its own
       Border; no protocol change is required for that case.
 
+   *  Peer limits: operators SHOULD review per-peer limits for peers
+      that replicate knowledge collections, since each batch page counts
+      as a request (Section 10.1).  A teardown hold-down is local state
+      and SHOULD be persisted across restarts (Section 10.4).
+
    *  Endpoint mobility: peers reached over ephemeral transports
       (tunnels whose public address rotates) change address routinely.
       An implementation SHOULD persist the most recently _successfully
+
+
+
+Capobianco, et al.        Expires 13 June 2027                 [Page 33]
+
+Internet-Draft                    NCFED                    December 2026
+
+
       authenticated_ endpoint for each peer and use it for automatic
       reconnection, and SHOULD NOT overwrite a known-good stored
       endpoint on a failed dial attempt.
 
-14.  Security Considerations
+17.  Security Considerations
 
-14.1.  Sharing a listening port with BGP
+17.1.  Sharing a listening port with BGP
 
    Because NCFED, BGP-4, and NCTUN share a TCP listening port
    (Section 4), the NCFED discrimination and handshake parsers are
@@ -1331,20 +1864,12 @@ Internet-Draft                    NCFED                        July 2026
    protect the shared port with the same controls they apply to BGP
    peers -- for example, access-control lists restricting the permitted
    source addresses, connection rate limiting applied before
-   discrimination, and, where the deployment allows, the Generalized TTL
-   Security Mechanism [RFC5082].  Implementations MUST enforce the
-   discrimination read timeouts (Section 4: 30 s for the first octet, 10
-   s for the magic) and close on any malformed or unexpected preamble,
-   to limit resource consumption by connections that stall before
-   discrimination.
-
-
-
-
-Capobianco, et al.       Expires 20 January 2027               [Page 24]
-
-Internet-Draft                    NCFED                        July 2026
-
+   discrimination, TCP segment authentication, and, where the deployment
+   allows, the Generalized TTL Security Mechanism [RFC5082]
+   (Section 17.2).  Implementations MUST enforce the discrimination read
+   timeouts (Section 4: 30 s for the first octet, 10 s for the magic)
+   and close on any malformed or unexpected preamble, to limit resource
+   consumption by connections that stall before discrimination.
 
    Although the in-place TLS upgrade of Section 6.1 is "STARTTLS"-style
    in mechanics, it does not inherit the classic STARTTLS stripping
@@ -1362,6 +1887,25 @@ Internet-Draft                    NCFED                        July 2026
    identity is then still subject to the certificate verification and
    possession proof of Section 6, which the attacker cannot satisfy.
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Capobianco, et al.        Expires 13 June 2027                 [Page 34]
+
+Internet-Draft                    NCFED                    December 2026
+
+
    The co-resident BGP-4 mesh session itself is not protected by NCFED's
    channel security: after discrimination selects BGP, the mesh session
    proceeds as cleartext BGP and, on an untrusted path, its
@@ -1372,9 +1916,123 @@ Internet-Draft                    NCFED                        July 2026
    defined in the reference implementation's roadmap but is staged and
    optional at the time of this writing; deployments that require mesh
    confidentiality on untrusted legs MUST provide it at the transport
-   layer until then.
+   layer until then.  The mesh session is likewise not _authenticated_
+   by NCFED; its authentication, and that of the NCTUN claims it
+   authorizes, is the subject of Section 17.2.
 
-14.2.  Peer authentication
+17.2.  BGP transport authentication
+
+   BGP-4 [RFC4271] does not authenticate its peers.  The co-resident
+   mesh session identifies a peer by the AS number in its OPEN message,
+   and in the reference deployment a mesh peer reached through a relay
+   can only be matched that way, because its source address is the
+   relay's. *Matching a peer by AS number alone is not authentication*:
+   the AS number is a claim that any host able to reach the port can
+   make.  Without further controls, such a host can establish a session
+   as a configured peer, inject routes into the mesh, and -- because the
+   session authorizes NCTUN claims (Section 15.2) -- obtain the
+   capability 202 nonces that key the tunnel claim.  The tunnel-claim
+   exchange of Section 15.3 binds a claim to a BGP session; it cannot
+   make that session more trustworthy than its own transport.
+
+   The capability 202 nonces travel in cleartext OPEN messages.  The
+   claim exchange therefore proves only that the claimant took part in,
+   or observed, the OPEN exchange of the authorizing session.  It
+   defeats an off-path claimant -- the forged 9-octet preamble that
+   previously could take over a peer's tunnel -- but not an on-path
+   observer of an unencrypted BGP session.  Deployments whose threat
+   model includes on-path observers MUST carry the mesh session over an
+   encrypted underlay (Section 17.1, Section 17.5); TCP segment
+   authentication, below, protects integrity but does not provide
+   confidentiality.
+
+   Implementations and operators of the co-resident BGP session:
+
+
+
+
+
+
+
+
+
+
+Capobianco, et al.        Expires 13 June 2027                 [Page 35]
+
+Internet-Draft                    NCFED                    December 2026
+
+
+   *  SHOULD authenticate the BGP transport with the TCP Authentication
+      Option (TCP-AO) [RFC5925] where both platforms support it.  Where
+      TCP-AO is unavailable and the platform supports it, the TCP MD5
+      Signature Option [RFC2385], which TCP-AO obsoletes, is an
+      acceptable fallback; it is RECOMMENDED over no segment
+      authentication.  Both require a stable peer address and a TCP
+      connection that runs end to end; neither survives a relay or
+      forwarder that terminates TCP.
+
+   *  MUST NOT silently fall back to an unauthenticated session when
+      segment authentication is configured for a peer but cannot be
+      applied (for example, because the kernel lacks the option): the
+      peer MUST be refused, with an error visible to the operator.
+
+   *  SHOULD apply the key to every connection between the two addresses
+      on the shared port, not only to BGP.  Segment authentication is
+      keyed by peer address, so once a key is installed on the listening
+      socket, unsigned NCFED and NCTUN connections from that address are
+      dropped as well.
+
+   *  SHOULD apply GTSM [RFC5082] where peers are directly adjacent.
+      GTSM does not apply to multi-hop or relayed peers.
+
+   *  MUST provide, and operators SHOULD configure for every mesh peer,
+      a per-peer import prefix filter (an allow-list of the prefixes,
+      with length bounds, that the peer may announce) and a maximum-
+      prefix limit, as recommended for BGP generally by [RFC7454].  When
+      a peer exceeds its limit the session SHOULD be closed with a
+      NOTIFICATION of error code Cease, subcode 1, "Maximum Number of
+      Prefixes Reached" [RFC4486], and routes learned from the peer
+      SHOULD be discarded.  These controls bound the damage an
+      impersonating or misbehaving peer can do; they are the only
+      controls in this list that do not depend on platform support.
+
+   *  MUST disable by default any mode that accepts BGP sessions from
+      arbitrary, unconfigured AS numbers ("open mesh"), and SHOULD
+      enable it only on an isolated lab segment.  Accepting a configured
+      peer by AS number from any source address ("accept any source")
+      SHOULD likewise be limited to segments where the port is reachable
+      only by intended peers, and SHOULD be combined with the import
+      filter and maximum-prefix limit above.
+
+   The reference implementation (bgp/transport_security.py, bgp/
+   session.py, bgp/agent.py, and the daemon's peer configuration)
+   implements these controls as follows.  Open mesh (NETCLAW_MESH_OPEN)
+   is off by default, and each "accept any source" peer is logged with a
+   warning that AS matching is not authentication.  Per-peer
+   import_prefixes (prefixes with optional ge/le bounds) and max_prefix
+
+
+
+Capobianco, et al.        Expires 13 June 2027                 [Page 36]
+
+Internet-Draft                    NCFED                    December 2026
+
+
+   are applied before the Adj-RIB-In.  On exceeding max_prefix the
+   implementation sends Cease/1 carrying the AFI, SAFI, and limit,
+   discards the peer's routes, and optionally refuses reconnection for a
+   hold-down period; NETCLAW_BGP_MAX_PREFIX_DEFAULT sets a limit for
+   peers without their own, including open-mesh sessions.  TCP-MD5 is
+   implemented with the Linux TCP_MD5SIG socket option: the key is
+   installed on the listening socket for the peer's address, and on
+   outbound BGP, NCTUN, and eN2N NCFED connections to that peer's
+   configured address and port.  On any other platform, and on a Linux
+   kernel built without the option, the implementation refuses to start
+   an MD5-configured peer.  TCP-AO and GTSM are not implemented.  All of
+   these controls are opt-in except the closed open-mesh default, so an
+   unconfigured deployment behaves as before.
+
+17.3.  Peer authentication
 
    NCFED cryptographically authenticates a peer (Section 6).  An eN2N
    peer proves possession of the private key for the certificate bound
@@ -1390,28 +2048,35 @@ Internet-Draft                    NCFED                        July 2026
    mutually authenticated: the member proves possession of its pinned
    key, and the Border proves, by an attestation chaining to the
    member's enrolled trust anchor, that it is the legitimate hub
-   (Section 12.2).
+   (Section 14.2).
+
+   This authentication covers NCFED channels only.  The NCFED identity
+   (AS and router-id, proven by possession of a key) and the AS number
+   in a co-resident BGP OPEN are separate claims, and the possession
+   proof does not authenticate the BGP session or the NCTUN claims that
+   session authorizes.  Those are addressed by Section 15 and
+   Section 17.2.
 
    Two residual properties remain and are, by design, out of scope for
    the on-wire mechanism:
 
-
-
-Capobianco, et al.       Expires 20 January 2027               [Page 25]
-
-Internet-Draft                    NCFED                        July 2026
-
-
    *  *First-use trust.* In the pinned model, and at iN2N enrollment,
-      the initial key is accepted on first contact (see Section 14.3).
+      the initial key is accepted on first contact (see Section 17.4).
       An attacker who is on-path at the very first federation with a
       never-before-seen identity could be pinned in place of the
       legitimate peer.  Every subsequent contact is protected by the
       pin.
 
+
+
+Capobianco, et al.        Expires 13 June 2027                 [Page 37]
+
+Internet-Draft                    NCFED                    December 2026
+
+
    *  *Restricted-tier metadata.* A consented-but-keyless peer at the
       restricted tier can still read the advertiser's capability card
-      (Section 14.8).  A deployment that considers card contents
+      (Section 17.9).  A deployment that considers card contents
       sensitive SHOULD operate in enforcing mode, which admits only the
       possession tier.
 
@@ -1424,16 +2089,16 @@ Internet-Draft                    NCFED                        July 2026
    per-connection, binding; a future revision SHOULD adopt [RFC9266]
    tls-exporter once the TLS stack exposes it.)  Deployments SHOULD
    still apply defence in depth: the shared-port source controls of
-   Section 14.1 and the default-deny per-peer authorization of
-   Section 14.6.  An emerging agent-identity and naming layer such as
+   Section 17.1 and the default-deny per-peer authorization of
+   Section 17.7.  An emerging agent-identity and naming layer such as
    the Agent Name Service [ANS] could in future supply discovery and
    naming above this authentication layer.
 
-14.3.  Trust on first use
+17.4.  Trust on first use
 
    eN2N relies on out-of-band confirmation of a peer's AS/router-id
    before consent; iN2N relies on TOFU pinning of a member's self-signed
-   key at enrollment (Section 12).  TOFU is vulnerable to an active
+   key at enrollment (Section 14).  TOFU is vulnerable to an active
    attacker present at enrollment time.  Enrollment tokens therefore
    MUST have at least 128 bits of entropy, MUST be single-use, SHOULD
    carry an expiry, and SHOULD be delivered over a confidential out-of-
@@ -1450,21 +2115,23 @@ Internet-Draft                    NCFED                        July 2026
    the small-set-of-known-peers applicability (Section 1.1), but it is
    not a substitute for a PKI.
 
-
-
-
-Capobianco, et al.       Expires 20 January 2027               [Page 26]
-
-Internet-Draft                    NCFED                        July 2026
-
-
    To detect an intercepted first contact, the enrolling member's
    certificate fingerprint is surfaced to the operator on both the
    Border and member sides for out-of-band comparison; a mismatch aborts
    enrollment.
 
+
+
+
+
+
+Capobianco, et al.        Expires 13 June 2027                 [Page 38]
+
+Internet-Draft                    NCFED                    December 2026
+
+
    The automatic quarantine that unpins a member after repeated failed
-   authentications (Section 12.2) was previously an availability hazard:
+   authentications (Section 14.2) was previously an availability hazard:
    a host that learned a member identifier and could reach the Border's
    iN2N listener could submit failing authentications to drive that
    member over the quarantine threshold and remove it from routing.
@@ -1475,7 +2142,7 @@ Internet-Draft                    NCFED                        July 2026
    member.  Operators SHOULD still restrict reachability of the iN2N
    listener to member hosts.
 
-14.4.  Confidentiality and integrity
+17.5.  Confidentiality and integrity
 
    NCFED provides its own confidentiality and integrity by upgrading the
    channel to TLS 1.3 [RFC9846] after the handshake (Section 6.1), with
@@ -1489,30 +2156,6 @@ Internet-Draft                    NCFED                        July 2026
    a controlled environment (Section 6.1); it provides no
    confidentiality and MUST NOT be used across an untrusted network or
    negotiated at a remote peer's request.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-Capobianco, et al.       Expires 20 January 2027               [Page 27]
-
-Internet-Draft                    NCFED                        July 2026
-
 
    NCFED inherits its key exchange from TLS 1.3 [RFC9846].
    Implementations SHOULD offer a post-quantum hybrid group (for example
@@ -1532,9 +2175,20 @@ Internet-Draft                    NCFED                        July 2026
    report the group as unknown rather than as classical or as post-
    quantum: posture reports what the implementation can attest.
 
-14.5.  Observable metadata
 
-   Even with the channel encrypted (Section 14.4), a passive on-path
+
+
+
+
+
+Capobianco, et al.        Expires 13 June 2027                 [Page 39]
+
+Internet-Draft                    NCFED                    December 2026
+
+
+17.6.  Observable metadata
+
+   Even with the channel encrypted (Section 17.5), a passive on-path
    observer can still learn _who federates with whom_ from two signals
    that NCFED does not conceal.  First, the discrimination preamble
    (Section 4) carries the initiator's AS and router-id in the clear;
@@ -1549,7 +2203,7 @@ Internet-Draft                    NCFED                        July 2026
    residual exposures are accepted by design and are surfaced in the
    operator posture view.
 
-14.6.  Agent-delegation hazards
+17.7.  Agent-delegation hazards
 
    n2n/tools/call and task delegation cause actions to be taken on real
    infrastructure at the request of a remote AI agent.  Deployments:
@@ -1563,16 +2217,30 @@ Internet-Draft                    NCFED                        July 2026
       can carry prompt-injection payloads; such content SHOULD NOT be
       interpreted as instructions;
 
+   *  SHOULD grant read rather than read_write to peers that only need
+      to observe, and classify tools and skills deliberately
+      (Section 11); an unclassified target is never covered by a read
+      grant.  A class refusal is not counted against the limits of
+      Section 10, so a peer can probe for classified targets without
+      consuming budget; the receiver's audit trail records each probe
+      and SHOULD be reviewed;
 
-
-Capobianco, et al.       Expires 20 January 2027               [Page 28]
-
-Internet-Draft                    NCFED                        July 2026
-
+   *  SHOULD enforce the per-peer limits of Section 10; exceeding a
+      limit SHOULD be visible to the operator, and persistent abusers
+      MAY be torn down with a restart timer;
 
    *  SHOULD log every federated invocation at the Border for audit, and
       MAY gate execution behind a production-mode guardrail that
       inspects model input/output;
+
+
+
+
+
+Capobianco, et al.        Expires 13 June 2027                 [Page 40]
+
+Internet-Draft                    NCFED                    December 2026
+
 
    *  SHOULD bound delegation depth to prevent loops when federated
       agents can themselves re-delegate.  This document does not define
@@ -1588,7 +2256,7 @@ Internet-Draft                    NCFED                        July 2026
    the task.  Implementations SHOULD still generate unguessable task
    identifiers as defence in depth.
 
-14.7.  Denial of service
+17.8.  Denial of service
 
    A payload is capped at 64 KiB per frame (Section 7) and an oversize
    Length MUST cause a close.  A message reassembled from CONTINUATION
@@ -1598,35 +2266,37 @@ Internet-Draft                    NCFED                        July 2026
    reassembly buffer open indefinitely with a drip of legal zero-length
    fragments, each of which also resets the liveness accounting of
    Section 8 -- the size bound alone does not close that hole.  The
-   heartbeat mechanism (Section 8) and cold-start (Section 13) can be
+   heartbeat mechanism (Section 8) and cold-start (Section 16) can be
    abused as resource-exhaustion vectors; operators SHOULD apply the
-   per-peer rate/approval controls above and the port protections of
-   Section 14.1.
+   per-peer rate/approval controls above, the limit semantics of
+   Section 10 (including, where a peer repeatedly exceeds its limits,
+   the teardown action with a restart timer), and the port protections
+   of Section 17.1.
 
-14.8.  Capability-card privacy
+17.9.  Capability-card privacy
 
-   A capability card (Section 11) enumerates the advertiser's exposed
+   A capability card (Section 13) enumerates the advertiser's exposed
    skills, MCP servers, security posture, and reasoning-model family.
    This is attack-surface metadata.  An endpoint MUST advertise only the
    subset a peer is authorized to see and MUST NOT include secrets or
    per-member topology; operators SHOULD treat card contents as
-   sensitive, especially over cleartext transport (Section 14.4).  A
+   sensitive, especially over cleartext transport (Section 17.5).  A
    future revision may define a minimized or integrity-protected card.
 
-15.  IANA Considerations
+18.  IANA Considerations
 
    This document requests that IANA register the following service name
    in the Service Name and Transport Protocol Port Number Registry
    [RFC6335]:
 
-
-
-Capobianco, et al.       Expires 20 January 2027               [Page 29]
-
-Internet-Draft                    NCFED                        July 2026
-
-
    *  Service Name: ncfed
+
+
+
+Capobianco, et al.        Expires 13 June 2027                 [Page 41]
+
+Internet-Draft                    NCFED                    December 2026
+
 
    *  Transport Protocol: TCP
 
@@ -1648,13 +2318,41 @@ Internet-Draft                    NCFED                        July 2026
    *  Assignment Notes: NCFED operates over unicast TCP only; it does
       not use UDP, broadcast, multicast, or anycast.
 
+   _BGP Capability Codes._ The reference implementation uses three BGP
+   Capability Codes [RFC5492]: 200 (mesh endpoint), 201 (tunnel
+   endpoint), and 202 (tunnel authentication, Section 15.1).  These are
+   *not* Private Use code points.  [RFC8810] retired the Private Use
+   range of [RFC5492]; the IANA "Capability Codes" registry now assigns
+   64-238 by First Come First Served, 239-254 for Experimental Use, and
+   reserves 255.  Codes 200, 201, and 202 lie in the First Come First
+   Served range and were unassigned in the registry when this revision
+   was written, so their use is currently unregistered and could collide
+   with a later assignment to another party.  First Come First Served
+   registration does not require publication of this document; the
+   authors intend to request registration of these three values under
+   that policy, after which this section will record the assignment.
+   Should registration not be obtained, a future revision will move the
+   capabilities to assigned values, which is a wire change requiring a
+   coordinated upgrade of the mesh.  Until then, a receiver MUST treat a
+   capability 202 of any length other than 16 octets as absent
+   (Section 15.1).
+
    This document does *not* request a registry for the first-octet
    discrimination tags ("NCFED", "NCTUN"); they are documented here for
    reference.  Should third-party extensions of the tag space emerge, a
    future document may define such a registry (e.g., under a
    Specification Required or Expert Review policy [RFC8126]).
 
-16.  Normative References
+19.  Normative References
+
+
+
+
+
+Capobianco, et al.        Expires 13 June 2027                 [Page 42]
+
+Internet-Draft                    NCFED                    December 2026
+
 
    [A2A]      "Agent2Agent (A2A) Protocol", 2025,
               <https://a2a-protocol.org>.
@@ -1664,6 +2362,11 @@ Internet-Draft                    NCFED                        July 2026
 
    [MCP]      "Model Context Protocol", 2025,
               <https://modelcontextprotocol.io/specification>.
+
+   [RFC2104]  Krawczyk, H., Bellare, M., and R. Canetti, "HMAC: Keyed-
+              Hashing for Message Authentication", RFC 2104,
+              DOI 10.17487/RFC2104, February 1997,
+              <https://www.rfc-editor.org/rfc/rfc2104>.
 
    [RFC2119]  Bradner, S., "Key words for use in RFCs to Indicate
               Requirement Levels", BCP 14, RFC 2119,
@@ -1675,12 +2378,9 @@ Internet-Draft                    NCFED                        July 2026
               DOI 10.17487/RFC4271, January 2006,
               <https://www.rfc-editor.org/rfc/rfc4271>.
 
-
-
-Capobianco, et al.       Expires 20 January 2027               [Page 30]
-
-Internet-Draft                    NCFED                        July 2026
-
+   [RFC4486]  Chen, E. and V. Gillet, "Subcodes for BGP Cease
+              Notification Message", RFC 4486, DOI 10.17487/RFC4486,
+              April 2006, <https://www.rfc-editor.org/rfc/rfc4486>.
 
    [RFC5280]  Cooper, D., Santesson, S., Farrell, S., Boeyen, S.,
               Housley, R., and W. Polk, "Internet X.509 Public Key
@@ -1693,9 +2393,22 @@ Internet-Draft                    NCFED                        July 2026
               Information", RFC 5480, DOI 10.17487/RFC5480, March 2009,
               <https://www.rfc-editor.org/rfc/rfc5480>.
 
+   [RFC5492]  Scudder, J. and R. Chandra, "Capabilities Advertisement
+              with BGP-4", RFC 5492, DOI 10.17487/RFC5492, February
+              2009, <https://www.rfc-editor.org/rfc/rfc5492>.
+
    [RFC5929]  Altman, J., Williams, N., and L. Zhu, "Channel Bindings
               for TLS", RFC 5929, DOI 10.17487/RFC5929, July 2010,
               <https://www.rfc-editor.org/rfc/rfc5929>.
+
+
+
+
+
+Capobianco, et al.        Expires 13 June 2027                 [Page 43]
+
+Internet-Draft                    NCFED                    December 2026
+
 
    [RFC6090]  McGrew, D., Igoe, K., and M. Salter, "Fundamental Elliptic
               Curve Cryptography Algorithms", RFC 6090,
@@ -1729,24 +2442,38 @@ Internet-Draft                    NCFED                        July 2026
               Version 1.3", RFC 9846, DOI 10.17487/RFC9846, July 2026,
               <https://www.rfc-editor.org/rfc/rfc9846>.
 
-17.  Informative References
-
-
-
-Capobianco, et al.       Expires 20 January 2027               [Page 31]
-
-Internet-Draft                    NCFED                        July 2026
-
+20.  Informative References
 
    [ANS]      Narajala et al., "Agent Name Service (ANS): A Universal
               Directory for Secure AI Agent Discovery and
               Interoperability", 2025,
               <https://datatracker.ietf.org/doc/draft-narajala-ans/>.
 
+   [RFC2385]  Heffernan, A., "Protection of BGP Sessions via the TCP MD5
+              Signature Option", RFC 2385, DOI 10.17487/RFC2385, August
+              1998, <https://www.rfc-editor.org/rfc/rfc2385>.
+
+   [RFC4086]  Eastlake 3rd, D., Schiller, J., and S. Crocker,
+              "Randomness Requirements for Security", BCP 106, RFC 4086,
+              DOI 10.17487/RFC4086, June 2005,
+              <https://www.rfc-editor.org/rfc/rfc4086>.
+
+
+
+
+Capobianco, et al.        Expires 13 June 2027                 [Page 44]
+
+Internet-Draft                    NCFED                    December 2026
+
+
    [RFC5082]  Gill, V., Heasley, J., Meyer, D., Savola, P., Ed., and C.
               Pignataro, "The Generalized TTL Security Mechanism
               (GTSM)", RFC 5082, DOI 10.17487/RFC5082, October 2007,
               <https://www.rfc-editor.org/rfc/rfc5082>.
+
+   [RFC5925]  Touch, J., Mankin, A., and R. Bonica, "The TCP
+              Authentication Option", RFC 5925, DOI 10.17487/RFC5925,
+              June 2010, <https://www.rfc-editor.org/rfc/rfc5925>.
 
    [RFC6335]  Cotton, M., Eggert, L., Touch, J., Westerlund, M., and S.
               Cheshire, "Internet Assigned Numbers Authority (IANA)
@@ -1768,6 +2495,10 @@ Internet-Draft                    NCFED                        July 2026
               Most of the Time", RFC 7435, DOI 10.17487/RFC7435,
               December 2014, <https://www.rfc-editor.org/rfc/rfc7435>.
 
+   [RFC7454]  Durand, J., Pepelnjak, I., and G. Doering, "BGP Operations
+              and Security", BCP 194, RFC 7454, DOI 10.17487/RFC7454,
+              February 2015, <https://www.rfc-editor.org/rfc/rfc7454>.
+
    [RFC7942]  Sheffer, Y. and A. Farrel, "Improving Awareness of Running
               Code: The Implementation Status Section", BCP 205,
               RFC 7942, DOI 10.17487/RFC7942, July 2016,
@@ -1778,6 +2509,19 @@ Internet-Draft                    NCFED                        July 2026
               RFC 8126, DOI 10.17487/RFC8126, June 2017,
               <https://www.rfc-editor.org/rfc/rfc8126>.
 
+   [RFC8810]  Scudder, J., "Revision to Capability Codes Registration
+              Procedures", RFC 8810, DOI 10.17487/RFC8810, August 2020,
+              <https://www.rfc-editor.org/rfc/rfc8810>.
+
+
+
+
+
+Capobianco, et al.        Expires 13 June 2027                 [Page 45]
+
+Internet-Draft                    NCFED                    December 2026
+
+
    [RFC9000]  Iyengar, J., Ed. and M. Thomson, Ed., "QUIC: A UDP-Based
               Multiplexed and Secure Transport", RFC 9000,
               DOI 10.17487/RFC9000, May 2021,
@@ -1786,13 +2530,6 @@ Internet-Draft                    NCFED                        July 2026
    [RFC9266]  Whited, S., "Channel Bindings for TLS 1.3", RFC 9266,
               DOI 10.17487/RFC9266, July 2022,
               <https://www.rfc-editor.org/rfc/rfc9266>.
-
-
-
-Capobianco, et al.       Expires 20 January 2027               [Page 32]
-
-Internet-Draft                    NCFED                        July 2026
-
 
    [WIREGUARD]
               Donenfeld, J. A., "WireGuard: Next Generation Kernel
@@ -1826,13 +2563,21 @@ Appendix A.  Prior Art and Design Rationale
    document works around: it integrates TLS 1.3 natively (removing the
    in-place upgrade of Section 6.1), it survives endpoint address
    changes through connection migration (removing much of the re-dial
-   machinery of Section 13), and its independent streams would eliminate
+   machinery of Section 16), and its independent streams would eliminate
    the head-of-line blocking that a large fragmented message imposes on
    this framing -- a heartbeat cannot be interleaved mid-message
    (Section 7), so the 16 MiB reassembly bound caps, but does not
    remove, the delay a bulk transfer can impose on liveness and
    cancellation traffic.  These trade-offs are accepted for the
    experimental deployment because the single shared pinhole (Section 4)
+
+
+
+Capobianco, et al.        Expires 13 June 2027                 [Page 46]
+
+Internet-Draft                    NCFED                    December 2026
+
+
    dominates the operational cost.  A future revision MAY define a QUIC
    binding for deployments that do not require BGP co-tenancy; the
    framing layer is deliberately thin so that the semantic layers of the
@@ -1842,14 +2587,6 @@ Appendix A.  Prior Art and Design Rationale
    ("Applicability of A2A Protocol for Network Management Agents").
    That work applies A2A to network management within a *single
    administrative domain*, between a controller agent and device agents,
-
-
-
-Capobianco, et al.       Expires 20 January 2027               [Page 33]
-
-Internet-Draft                    NCFED                        July 2026
-
-
    over mutually authenticated TLS, and does not address federation of
    independently operated agents.  NCFED is complementary: it federates
    agents across *different* operators (eN2N, keyed by AS/router-id and
@@ -1887,6 +2624,16 @@ Appendix B.  Implementation Status
 
    This section is to be removed before publishing as an RFC.
 
+
+
+
+
+
+Capobianco, et al.        Expires 13 June 2027                 [Page 47]
+
+Internet-Draft                    NCFED                    December 2026
+
+
    This section records the status of known implementations of the
    protocol defined by this specification at the time of posting, per
    [RFC7942].  It is to be removed before publication as an RFC.
@@ -1898,14 +2645,6 @@ Appendix B.  Implementation Status
    claws).  Coverage: protocol discrimination, the 13-octet handshake,
    the frame format and heartbeat, JSON-RPC method families, in-band
    negotiation, and both trust models are all implemented and in daily
-
-
-
-Capobianco, et al.       Expires 20 January 2027               [Page 34]
-
-Internet-Draft                    NCFED                        July 2026
-
-
    use across the operators of the mesh, all running the reference
    implementation; interoperability with a second, independently
    developed implementation (Hermes) is recorded separately below.  The
@@ -1943,6 +2682,14 @@ Internet-Draft                    NCFED                        July 2026
    between [the remote] cml-mcp package and their CML 2.8.0 server."
    This exercises the design's central claim: the transport, identity,
    and federation layers are decoupled from any single agent's internal
+
+
+
+Capobianco, et al.        Expires 13 June 2027                 [Page 48]
+
+Internet-Draft                    NCFED                    December 2026
+
+
    codebase, so two disparate implementations interoperate over the wire
    with neither sharing the other's runtime, and an in-tool failure is
    relayed faithfully rather than corrupting the channel.  This is
@@ -1953,14 +2700,6 @@ Internet-Draft                    NCFED                        July 2026
    captures/hermes01.png) and the correlated encrypted packet capture
    are retained in the project repository under a SHA-256 manifest
    (captures/MANIFEST.sha256).
-
-
-
-
-Capobianco, et al.       Expires 20 January 2027               [Page 35]
-
-Internet-Draft                    NCFED                        July 2026
-
 
    *Interoperability evidence (packet capture):* a 37.5-second capture
    of a live NCFED channel between johns-risk (AS 65001) and Nick (AS
@@ -1998,6 +2737,15 @@ Internet-Draft                    NCFED                        July 2026
    is the recommended way to demonstrate the frame-level behavior
    specified in Section 7 and Section 5 directly.
 
+
+
+
+
+Capobianco, et al.        Expires 13 June 2027                 [Page 49]
+
+Internet-Draft                    NCFED                    December 2026
+
+
    *Loopback discrimination and handshake conformance (AS 65099).* The
    frame- and handshake-level behavior that the tunnel capture above
    could not expose was verified directly against the reference daemon
@@ -2010,14 +2758,6 @@ Internet-Draft                    NCFED                        July 2026
       unknown four-octet magic ("NXXXX") were each closed by the
       acceptor with no bytes returned.  A first octet of 0xFF was handed
       to the BGP engine and the connection was held open awaiting the
-
-
-
-Capobianco, et al.       Expires 20 January 2027               [Page 36]
-
-Internet-Draft                    NCFED                        July 2026
-
-
       remainder of the 16-octet BGP marker.  Only the "NCFED" magic
       advanced to the federation handshake.  This confirms, on the wire,
       that a direct TLS connection to the shared port is refused (the
@@ -2047,6 +2787,21 @@ Internet-Draft                    NCFED                        July 2026
       both the STARTTLS-style upgrade and the domain-verified trust
       model of Section 6.2 on the live channel.
 
+
+
+
+
+
+
+
+
+
+
+Capobianco, et al.        Expires 13 June 2027                 [Page 50]
+
+Internet-Draft                    NCFED                    December 2026
+
+
    *  Section 7 framing bound.  The receive path reads a five-octet
       header (four-octet big-endian length + one-octet flags) and closes
       the channel when the length field exceeds 65536.  This was
@@ -2059,26 +2814,18 @@ Internet-Draft                    NCFED                        July 2026
    *Resolved during pre-submission iteration.* The peer-authentication
    gap that the first internal iteration of this document recorded as a
    limitation is closed and implemented: eN2N and iN2N are now
-   cryptographically, mutually authenticated (Section 6, Section 12.2),
+   cryptographically, mutually authenticated (Section 6, Section 14.2),
    and the iN2N quarantine denial-of-service is fixed by per-source
-   failed-authentication accounting (Section 14.3).  A reported forged-
+   failed-authentication accounting (Section 17.4).  A reported forged-
    handshake impersonation of a consented, tool-granted peer was
    reproduced on a two-daemon loopback and is closed by the possession
    proof and admission tiers of Section 6.
-
-
-
-
-Capobianco, et al.       Expires 20 January 2027               [Page 37]
-
-Internet-Draft                    NCFED                        July 2026
-
 
    *Dialer-side admission tier (Section 6.4), resolved.* An earlier
    build granted the possession tier only on the acceptor side of a
    channel, leaving the listener role on a channel the local node had
    *dialed* stuck at the self-asserted tier indefinitely.  Because
-   endpoint update (Section 13) is denied at the self-asserted tier,
+   endpoint update (Section 16) is denied at the self-asserted tier,
    this silently rejected a dialed peer's endpoint re-announcements --
    observed in production as a consented peer re-announcing a rotated
    tunnel endpoint roughly every 30 seconds with the announcements
@@ -2094,10 +2841,37 @@ Internet-Draft                    NCFED                        July 2026
    the reference implementation as specified in this document: the (AS,
    router-id) deterministic- initiator tie-break (Section 5); the 16 MiB
    / 30 s reassembly bounds, including closing on a heartbeat received
-   mid-reassembly (Section 7, Section 14.7); task retrieval bound to the
+   mid-reassembly (Section 7, Section 17.8); task retrieval bound to the
    submitting peer, answering non-owners with the missing-task shape
-   (Section 9, Section 14.6); and MEMBER_ID_TAKEN (-32022) emitted on
+   (Section 9, Section 17.7); and MEMBER_ID_TAKEN (-32022) emitted on
    the wire (Section 9.3).  Each is covered by the project test suite.
+
+   *Hardened in the security-audit remediation (December 2026).* An
+   external assessment of the reference implementation reported that any
+   host able to reach the shared port could BGP-peer with the daemon and
+   inject routes, and that a forged 9-octet NCTUN preamble could take
+
+
+
+Capobianco, et al.        Expires 13 June 2027                 [Page 51]
+
+Internet-Draft                    NCFED                    December 2026
+
+
+   over a peer's tunnel.  Both are addressed in the reference
+   implementation as specified in Section 15 and Section 17.2.  Open
+   mesh is off by default.  NCTUN claims are bound to an authorizing
+   session by the capability 202 nonces, the HMAC proof, and an explicit
+   ACK or NACK, with the same-source rule for legacy peers.  The tunnel
+   bound is reserved atomically.  Per-peer import prefix filters,
+   maximum-prefix limits with Cease/1, and Linux TCP-MD5 are available
+   as opt-in controls.  The claim exchange was exercised against live
+   daemons, and the prefix limit against a live loopback session.  TCP-
+   MD5 was exercised between two unmodified daemons, each in its own
+   network namespace, on a stock Debian 6.1 arm64 kernel: matching keys
+   reached Established, and mismatched or one-sided keys never did.  On
+   a Linux kernel built without TCP_MD5SIG, the daemon refused to start
+   the peer.  TCP-AO and GTSM are not implemented.
 
    *Known limitations recorded for a future revision.* The following
    gaps remain in the current implementation and are targeted for a
@@ -2106,15 +2880,21 @@ Internet-Draft                    NCFED                        July 2026
    *  The tool and task method families carry no delegation hop count.
       Transitive re-delegation is not implemented, so the field is
       deferred until it exists; an implementation that adds transitive
-      delegation MUST add and enforce one first.  See Section 14.6.
+      delegation MUST add and enforce one first.  See Section 17.7.
 
    *  In-band "version negotiation" is feature advertisement with
       graceful degradation, not selection of a common protocol version.
-      See Section 10.
+      See Section 12.
 
    *  The tuple tie-break of Section 5 governs the NCFED federation
-      channel; the associated NCTUN data plane (out of scope here) still
-      keys tunnels by AS alone and does not support equal-AS peers.
+      channel; the associated NCTUN data plane still keys tunnels by AS
+      alone and does not support equal-AS peers (Section 15.2).
+
+   *  The co-resident BGP session's authentication is opt-in and
+      platform-dependent: TCP-MD5 on Linux only, with no TCP-AO, and
+      mesh peers reached through a TCP-terminating relay cannot use
+      segment authentication at all (Section 17.2).  The mesh session
+      remains cleartext (Section 17.1).
 
    This evidence is provided to document running code and operational
    reality; it is not a normative part of the protocol.
@@ -2125,9 +2905,13 @@ Internet-Draft                    NCFED                        July 2026
 
 
 
-Capobianco, et al.       Expires 20 January 2027               [Page 38]
+
+
+
+
+Capobianco, et al.        Expires 13 June 2027                 [Page 52]
 
-Internet-Draft                    NCFED                        July 2026
+Internet-Draft                    NCFED                    December 2026
 
 
 Appendix C.  JSON-RPC Method Reference
@@ -2181,9 +2965,9 @@ C.1.  eN2N methods
 
 
 
-Capobianco, et al.       Expires 20 January 2027               [Page 39]
+Capobianco, et al.        Expires 13 June 2027                 [Page 53]
 
-Internet-Draft                    NCFED                        July 2026
+Internet-Draft                    NCFED                    December 2026
 
 
    n2n/tools/call -- the tool member MUST have the form server_id/
@@ -2222,12 +3006,12 @@ Internet-Draft                    NCFED                        July 2026
    cancel: { "task_id": "...", "cancelled": <boolean> }
 
    n2n/inventory, n2n/inventory_get -- push and pull of the capability
-   card (Section 11).
+   card (Section 13).
 
 C.2.  iN2N methods
 
    Each iN2N method is sent by the member after receiving the Border's
-   "IN2N1" preamble and 32-octet nonce (Section 12.2); the signature
+   "IN2N1" preamble and 32-octet nonce (Section 14.2); the signature
    proves possession of the member's pinned key over that nonce.
 
 
@@ -2237,9 +3021,9 @@ C.2.  iN2N methods
 
 
 
-Capobianco, et al.       Expires 20 January 2027               [Page 40]
+Capobianco, et al.        Expires 13 June 2027                 [Page 54]
 
-Internet-Draft                    NCFED                        July 2026
+Internet-Draft                    NCFED                    December 2026
 
 
    in2n/enroll -- first contact.  On success the Border spends the token
@@ -2259,7 +3043,7 @@ Internet-Draft                    NCFED                        July 2026
 
    in2n/hello -- reconnect.  A mismatched fingerprint or signature
    returns MEMBER_NOT_TRUSTED (-32023) and counts toward auto-quarantine
-   (Section 14.3).
+   (Section 17.4).
 
    params: { "member_id":       "<risk-local id>",
              "key_fingerprint": "<hex SHA-256 of SubjectPublicKeyInfo>",
@@ -2279,7 +3063,7 @@ Change History (Pre-Submission Iterations)
    Changes in the pre-submission review passes (July 2026, from internal
    -02):
 
-   *  Abstract and Section 12.2: the eN2N and iN2N security models are
+   *  Abstract and Section 14.2: the eN2N and iN2N security models are
       now stated distinctly -- TLS 1.3 is integral to eN2N, while iN2N
       is mutually authenticated at the application layer with TLS as an
       optional transport wrapper -- and the risk-local CA is clarified
@@ -2293,9 +3077,9 @@ Change History (Pre-Submission Iterations)
 
 
 
-Capobianco, et al.       Expires 20 January 2027               [Page 41]
+Capobianco, et al.        Expires 13 June 2027                 [Page 55]
 
-Internet-Draft                    NCFED                        July 2026
+Internet-Draft                    NCFED                    December 2026
 
 
    *  Section 6.2: the consent record's binding of the NCFED identity to
@@ -2304,14 +3088,14 @@ Internet-Draft                    NCFED                        July 2026
    *  Appendix C: n2n/hello now specifies the cert_pem/signature
       authentication members and the exact signed input (nonce || B).
 
-   *  Section 10 retitled "Version Signaling and Capability
+   *  Section 12 retitled "Version Signaling and Capability
       Advertisement" to reflect that no common version is negotiated.
 
    *  Protocol hardening, specified and implemented together: reassembly
       bounded to 16 MiB / 30 seconds with heartbeat-mid-reassembly a
-      MUST-close protocol error (Section 7, Section 14.7); task
+      MUST-close protocol error (Section 7, Section 17.8); task
       retrieval bound to the submitting peer with non-owners answered as
-      unknown (Section 9, Section 14.6); MEMBER_ID_TAKEN (-32022)
+      unknown (Section 9, Section 17.7); MEMBER_ID_TAKEN (-32022)
       emitted on the wire (Section 9.3); and the (AS, router-id) tie-
       break implemented for the federation channel.
 
@@ -2320,13 +3104,13 @@ Internet-Draft                    NCFED                        July 2026
       constraint and that general-purpose BGP stacks are not asked to
       adopt discrimination; a transport-choice paragraph (TCP + custom
       framing versus QUIC/WebSocket, including the head-of-line-blocking
-      trade-off) added to the prior-art appendix; Section 14.1 states
+      trade-off) added to the prior-art appendix; Section 17.1 states
       why the in-place TLS upgrade has no strippable STARTTLS command;
-      Section 10 defines the failure for an unsupported future baseline
+      Section 12 defines the failure for an unsupported future baseline
       (-32602 + close).
 
    *  Deep code-review reconciliation: the remote sever method was
-      removed so severing is strictly local (Section 13); the reassembly
+      removed so severing is strictly local (Section 16); the reassembly
       timer was corrected so a zero-length-fragment drip cannot reset it
       (Section 7); TLS 1.3 is enforced as the minimum (Section 6.1).
       The eN2N trust model is restated as asymmetric by role
@@ -2337,7 +3121,7 @@ Internet-Draft                    NCFED                        July 2026
       as an endpoint (not per-connection) binding, with replay/relay
       resistance from the fresh confidential nonce and [RFC9266] tls-
       exporter noted as the intended per-connection upgrade
-      (Section 6.3, Section 14.2).
+      (Section 6.3, Section 17.3).
 
    *  Agent agnosticism made explicit (abstract, Section 2, Section 9,
       Appendix A): NCFED is a wire specification that federates
@@ -2349,9 +3133,9 @@ Internet-Draft                    NCFED                        July 2026
 
 
 
-Capobianco, et al.       Expires 20 January 2027               [Page 42]
+Capobianco, et al.        Expires 13 June 2027                 [Page 56]
 
-Internet-Draft                    NCFED                        July 2026
+Internet-Draft                    NCFED                    December 2026
 
 
    Changes in internal -02 (July 2026, from internal -01):
@@ -2363,30 +3147,135 @@ Internet-Draft                    NCFED                        July 2026
       channel bounces in the reference deployment.
 
    *  New Security Considerations subsection "Observable metadata"
-      (Section 14.5): the cleartext discrimination preamble (AS/router-
+      (Section 17.6): the cleartext discrimination preamble (AS/router-
       id) and the domain-verified SNI are documented as accepted,
       posture-surfaced residuals; ECH is recommended where available.
 
-   *  Confidentiality and integrity (Section 14.4): post-quantum hybrid
+   *  Confidentiality and integrity (Section 17.5): post-quantum hybrid
       key exchange (e.g. X25519MLKEM768) is recommended
       opportunistically, with a fail-loud require mode and honest
       posture reporting -- a group the implementation cannot attest is
       reported as unknown, never as classical or post-quantum.
 
-   *  Sharing a listening port with BGP (Section 14.1): the mesh
+   *  Sharing a listening port with BGP (Section 17.1): the mesh
       session's trust boundary is stated honestly -- cleartext BGP
       relying on transport encryption on untrusted legs until the staged
       in-protocol upgrade ships.
 
-   *  Operational Considerations (Section 13): endpoint persistence
+   *  Operational Considerations (Section 16): endpoint persistence
       guidance -- persist the last successfully authenticated endpoint;
       never overwrite it on a failed dial.
+
+   Changes for issue #343 (unreleased edit of the working source):
+
+   *  New Section 10 ("Peer Limits"): normative statement of what counts
+      toward BUDGET_EXHAUSTED/RATE_LIMITED, per-peer scope with an
+      optional aggregate cap, warning threshold, the refuse/warn/
+      teardown exceed actions, and counter recovery.  No wire change;
+      the default remains refuse-and-keep-channel.  Cross-references
+      added from Section 14.1, Section 16, Section 17.7 and
+      Section 17.8.
+
+   Changes for issue #344 (unreleased edit of the working source):
+
+
+
+
+
+
+
+
+
+
+
+
+Capobianco, et al.        Expires 13 June 2027                 [Page 57]
+
+Internet-Draft                    NCFED                    December 2026
+
+
+   *  New Section 11 ("Grant Access Class"): a per-grant access class
+      (read, read_write) as a ceiling, a decision table over grant class
+      and target class, default read_write so existing grants are
+      unchanged, tool classification (operator override, then imported
+      readOnlyHint, else unclassified), skills read only by operator
+      assertion with request text never inspected, knowledge targets
+      always read, and advisory card hints.  No wire method or error
+      code is added; a class refusal is NOT_ALLOWLISTED.  Cross-
+      references added from Section 14.1, Section 13 and Section 17.7.
+
+   *  The rendered text and XML copies under docs/ietf/rendered/ were
+      not regenerated for this change (kdrfc/xml2rfc are not installed
+      in the authoring environment); the Markdown source is
+      authoritative until they are.
+
+   Changes for the spec 211 security-audit remediation (unreleased edit
+   of the working source):
+
+   *  New Section 15 ("Co-Resident BGP Session and NCTUN Claim
+      Authentication").  It specifies the tunnel-authentication BGP
+      capability (code 202, a fresh 16-octet nonce per OPEN), the
+      authorizing-session rule (OpenConfirm or Established, tunnel
+      capability advertised, lower AS initiates), and the challenge,
+      HMAC-SHA-256 proof, and ACK/NACK exchange with its key derivation.
+      It also covers the legacy same-source rule with its off-by-default
+      relay opt-in, and the atomic tunnel bound.  The NCTUN data plane
+      itself stays out of scope; Section 4, the stack figure, and the
+      introduction now point to the new section.
+
+   *  New Section 17.2 ("BGP transport authentication").  It states that
+      AS-number matching is not authentication, and that the cleartext
+      capability 202 nonces bind a claim only against off-path parties.
+      It recommends TCP-AO [RFC5925], or TCP-MD5 [RFC2385] as the
+      fallback, and GTSM for adjacent peers.  Falling back silently to
+      an unauthenticated session is forbidden.  Per-peer import
+      filtering and maximum-prefix limits with Cease/1 [RFC4486] are
+      required of implementations, following [RFC7454].  Open mesh must
+      be off by default and kept to isolated lab segments.  Section 17.1
+      and Section 17.3 now cross-reference the new subsection.
+
+   *  Section 18: the status of BGP Capability Codes 200-202 is stated.
+      They are in the First Come First Served range of [RFC8810], not
+      Private Use, and are currently unregistered; the authors intend to
+      request their registration.
+
+   *  Appendix B: the remediation and its test evidence are recorded,
+      together with the remaining limitations (no TCP-AO or GTSM, and
+      relayed peers cannot use segment authentication).
+
+
+
+Capobianco, et al.        Expires 13 June 2027                 [Page 58]
+
+Internet-Draft                    NCFED                    December 2026
+
 
 Acknowledgments
 
    This protocol is developed and interoperation-tested by its authors
    on the first three-node NCFED mesh (AS 65001, AS 65007, and AS
    65099).  Thanks to the reviewers of the NetClaw project.
+
+Implementation note: optional harness and task extensions (spec149)
+
+   This repository's implementation adds optional harness metadata to
+   capability inventories/cards: type, nullable version, status, source,
+   and observed_at.  It is descriptive, untrusted peer data; it MUST NOT
+   select an executable, change trust or authorize a capability.
+   Missing values remain unknown.  Existing NCFED methods and enrollment
+   remain unchanged; this note does not represent a newly submitted
+   Internet-Draft revision.
+
+   Mobile clients may supply request_id, conversation_id and
+   client_capabilities: ["task_outcomes_v1"].  Admission is bound to
+   installation, authenticated device/key generation and payload.  Owned
+   task queries can resolve a lost admission receipt without replay.
+   Canonical outcome_unknown and interrupted states, plus
+   cancel_requested/confirmation, distinguish uncertainty from failure
+   or confirmed cancellation.  Older clients receive an explanatory
+   failed projection with canonical outcome_state; they must not
+   silently keep such work pending.  A request for cancellation is not
+   proof that an external effect was stopped.
 
 Authors' Addresses
 
@@ -2402,14 +3291,6 @@ Authors' Addresses
 
 
    Byrn Baker
-
-
-
-Capobianco, et al.       Expires 20 January 2027               [Page 43]
-
-Internet-Draft                    NCFED                        July 2026
-
-
    Email: byrn@byrnbaker.me
    URI:   https://byrnbaker.me
 
@@ -2420,45 +3301,4 @@ Internet-Draft                    NCFED                        July 2026
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-Capobianco, et al.       Expires 20 January 2027               [Page 44]
+Capobianco, et al.        Expires 13 June 2027                 [Page 59]

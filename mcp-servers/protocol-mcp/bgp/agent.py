@@ -147,6 +147,11 @@ class BGPAgent:
         # never need it.
         self.tunnel_any_source = False
         self.tunnel_manager.auth_provider = self._tunnel_auth_material
+        # Spec 211: max-prefix applied to open-mesh (auto-accepted) sessions, which
+        # have no per-peer config. 0 = unlimited (unchanged). Set by the daemon from
+        # NETCLAW_BGP_MAX_PREFIX_DEFAULT / NETCLAW_BGP_MAX_PREFIX_RESTART.
+        self.default_max_prefix = 0
+        self.default_max_prefix_restart = 0
 
         # N2N federation service (feature 052) — attached by the daemon when
         # N2N_ENABLED; None means federation is off and NCFED channels are refused.
@@ -218,6 +223,18 @@ class BGPAgent:
             self.logger.warning(f"Failed to start TCP listener on port {self.listen_port}: {e}")
             self.logger.warning("Continuing in active-only mode (will initiate connections to peers)")
             # Don't raise — allow the speaker to run in active-only mode
+            return
+
+        # Spec 211: install TCP-MD5 keys for every MD5 peer already configured.
+        # Outside the try above on purpose: a key that cannot be installed is a
+        # refusal (TransportConfigError propagates), not "active-only mode".
+        try:
+            for session in list(self.sessions.values()):
+                self._apply_listener_md5(session)
+        except Exception:
+            self.server.close()
+            self.server = None
+            raise
 
     async def _splice_readers(self, source: asyncio.StreamReader,
                               dest: asyncio.StreamReader) -> None:
@@ -624,10 +641,21 @@ class BGPAgent:
                                 break
                         if session_key:
                             del self.sessions[session_key]
-                        # Re-create session
+                        # Re-create session (spec 211: keeping the configured
+                        # import filter / max-prefix / hold-down of the old one)
                         session = self._auto_create_mesh_session(
-                            open_msg.my_as, peer_ip, open_msg
+                            open_msg.my_as, peer_ip, open_msg, template=session.config
                         )
+
+            # Spec 211: a peer torn down for exceeding max_prefix is refused until
+            # its hold-down (max_prefix_restart) expires.
+            if session.in_max_prefix_holddown():
+                self.logger.warning(f"Refusing AS{session.config.peer_as} from {peer_ip}: "
+                                    f"max-prefix hold-down active")
+                session._pending_open = None
+                writer.close()
+                await writer.wait_closed()
+                return
 
             # Accept connection - pass is_collision=True if we're not in passive mode
             # and this is not a mesh-identified connection
@@ -643,6 +671,33 @@ class BGPAgent:
                 await writer.wait_closed()
             except (ConnectionError, OSError, asyncio.CancelledError) as close_err:
                 self.logger.debug(f"Error closing writer after connection error: {close_err}")
+
+    def _apply_listener_md5(self, session: 'BGPSession') -> None:
+        """Spec 211: TCP-MD5 for this peer's address on the shared listening socket.
+
+        The key binds the whole shared port for that source address: the peer's
+        BGP, NCTUN and NCFED connections to this port must all be signed. Raises
+        TransportConfigError (never silently skips) when the key cannot be set."""
+        key = session.config.md5_password
+        if not key:
+            return
+        from .transport_security import (apply_listener_md5, register_md5_peer,
+                                          require_md5_support, TransportConfigError)
+        require_md5_support(f"AS{session.config.peer_as} {session.config.peer_ip}")
+        register_md5_peer(session.config.peer_ip, session.config.peer_port, key)
+        if not self.server:
+            return  # listener not started yet (or active-only); _start_listener applies it
+        try:
+            count = apply_listener_md5(self.server.sockets, session.config.peer_ip, key)
+        except OSError as error:
+            raise TransportConfigError(
+                f"AS{session.config.peer_as} {session.config.peer_ip}: TCP_MD5SIG on the listener "
+                f"failed: {error}") from None
+        if not count:
+            raise TransportConfigError(
+                f"AS{session.config.peer_as} {session.config.peer_ip}: no listening socket of a "
+                f"compatible address family for the MD5 key")
+        self.logger.info(f"TCP-MD5 enabled for {session.config.peer_ip} on {count} listening socket(s)")
 
     def add_peer(self, config: BGPSessionConfig) -> BGPSession:
         """
@@ -660,6 +715,15 @@ class BGPAgent:
             self.logger.warning(f"Peer {peer_ip} already exists")
             return self.sessions[peer_ip]
 
+        if config.md5_password:
+            # Spec 211: refuse (raise) rather than run an MD5-configured peer unsigned.
+            from .transport_security import require_md5_support, literal_ip, TransportConfigError
+            require_md5_support(f"AS{config.peer_as} {peer_ip}")
+            if config.accept_any_source or config.hostname or literal_ip(peer_ip) is None:
+                raise TransportConfigError(
+                    f"AS{config.peer_as} {peer_ip}: TCP-MD5 needs a literal peer IP address; it cannot "
+                    "be used with accept_any_source or hostname (relay) peers")
+
         # Create session
         session = BGPSession(config)
         session.loc_rib = self.loc_rib  # Share Loc-RIB
@@ -673,6 +737,12 @@ class BGPAgent:
             self.logger.info(f"Added mesh peer AS{config.peer_as} (accept_any_source, passive)")
 
         self.sessions[peer_ip] = session
+        if config.md5_password:
+            try:
+                self._apply_listener_md5(session)
+            except Exception:
+                del self.sessions[peer_ip]
+                raise
 
         # Register callback for when session becomes established
         session.on_established = lambda: asyncio.create_task(self._on_session_established(peer_ip))
@@ -727,6 +797,16 @@ class BGPAgent:
 
         # Remove from sessions
         del self.sessions[peer_ip]
+
+        if session.config.md5_password:
+            # Spec 211: drop the peer's TCP-MD5 key (an empty key deletes it).
+            from .transport_security import unregister_md5_peer, apply_listener_md5
+            unregister_md5_peer(session.config.peer_ip, session.config.peer_port)
+            if self.server:
+                try:
+                    apply_listener_md5(self.server.sockets, session.config.peer_ip, b"")
+                except OSError as error:
+                    self.logger.warning(f"Could not remove TCP-MD5 key for {peer_ip}: {error}")
 
         self.logger.info(f"Removed peer {peer_ip}")
 
@@ -822,7 +902,8 @@ class BGPAgent:
         return None
 
     def _auto_create_mesh_session(self, peer_as: int, peer_ip: str,
-                                   open_msg: 'BGPOpen') -> 'BGPSession':
+                                   open_msg: 'BGPOpen',
+                                   template: Optional[BGPSessionConfig] = None) -> 'BGPSession':
         """
         Auto-create a mesh session for an unknown AS (open mesh mode).
 
@@ -849,6 +930,12 @@ class BGPAgent:
             accept_any_source=True,
             mesh_endpoint=self.mesh_endpoint,
             tunnel_endpoint=self.mesh_endpoint,  # tunnel shares same endpoint
+            # Spec 211: a configured mesh peer keeps its controls across re-creation;
+            # an open-mesh (auto-accepted) peer gets the daemon-wide default limit.
+            import_prefixes=template.import_prefixes if template else None,
+            max_prefix=template.max_prefix if template else self.default_max_prefix,
+            max_prefix_restart=(template.max_prefix_restart if template
+                                else self.default_max_prefix_restart),
         )
 
         session = self.add_peer(config)

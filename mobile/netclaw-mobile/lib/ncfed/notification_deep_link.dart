@@ -10,6 +10,7 @@ import 'conversation_store.dart';
 import 'local_notifications.dart';
 import 'message_feed.dart';
 import 'pending_open_intent.dart';
+import 'push_signature.dart';
 
 /// Finds the pushed message a notification's `data` payload refers to, by
 /// `pushed_at` — `push_notify.py`'s FCM/APNs `data` field always includes
@@ -76,6 +77,12 @@ class NotificationDeepLink {
 
   late final PendingOpenIntent _intent;
   StreamSubscription<RemoteMessage>? _subscription;
+
+  /// Spec 211 F-022: a tapped remote notification deep-links only when its
+  /// data carries a valid Border signature for this enrollment. A tap only
+  /// ever selects a message already in the feed (never adds one), but an
+  /// unverified tap is still not allowed to steer the app; it just opens it.
+  PushVerifier? verifier;
   bool _disposed = false;
 
   NotificationDeepLink({
@@ -108,9 +115,27 @@ class NotificationDeepLink {
     if (initial != null) await _handleRemote(initial);
   }
 
-  Future<void> _handleRemote(RemoteMessage message) async {
-    final pushedAt = message.data['pushed_at'];
-    await recordTap(pushedAt is String ? pushedAt : null);
+  Future<void> _handleRemote(RemoteMessage message) =>
+      handleRemoteTapData(message.data);
+
+  /// Visible for tests. Signature and member binding are checked; freshness
+  /// and the nonce are not, because a notification may sit in the tray for
+  /// hours and its push may already have been ingested in the foreground.
+  Future<void> handleRemoteTapData(Map<String, dynamic> data) async {
+    final check = verifier;
+    if (check == null || _disposed) return;
+    final PushVerification result;
+    try {
+      result = await check.verify(
+        data,
+        consumeNonce: false,
+        checkFreshness: false,
+      );
+    } catch (_) {
+      return;
+    }
+    if (result.verdict != PushVerdict.verified) return;
+    await recordTap(result.content!['pushed_at']);
   }
 
   /// Records that the operator tapped a notification naming the message with
