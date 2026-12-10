@@ -4,7 +4,9 @@ Set up a **new NetClaw or mixed Risk**, or manage your **existing NetClaw or Ris
 inspect operations, converse with its configured runtime, search RAG knowledge and
 review supported settings without leaving your editor.
 
-**Version 1.6.2:** Documents the optional Genie Network Worlds component in source-backed setup. Existing runtime upgrades and paid generation remain separate. See the [Genie guide](../../docs/GENIE-WORLDS.md).
+**Version 2.0.0:** NetClaw 2.0 multi-user. Sign in to a Border with a named account or your SSO provider. See your user, role and sign-in method, and Personal or Shared labels in Chat, Canvas, the Private workspace, memory and team knowledge. Role-gated actions appear only when the Border grants them. Use with a 2.0 Border; see the [User guide](../../docs/USER-GUIDE.md) and [Upgrading to 2.0](../../docs/UPGRADE-2.0.md).
+
+**1.6.2:** Documents the optional Genie Network Worlds component in source-backed setup. Existing runtime upgrades and paid generation remain separate. See the [Genie guide](../../docs/GENIE-WORLDS.md).
 
 **Version 1.6.1:** Generate a single-use enrollment QR from **Mobile & edge** for your selected compatible installation, then scan it in NetClaw Mobile. The ordinary enrollment flow no longer needs a CLI token command. Requires the enrollment backend in source **1.18.6**; see the [Mobile enrollment guide](../../docs/MOBILE-ENROLLMENT.md) and [actual qualification](../../specs/175-cloud-mobile-enrollment/verification.md).
 

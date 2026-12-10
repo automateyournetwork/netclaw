@@ -2,6 +2,9 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import ResourceAccess from './ResourceAccess.jsx';
 import NamedWorkspace from './NamedWorkspace.jsx';
 import AccountManagement from './AccountManagement.jsx';
+import AdminScreens from './AdminScreens.jsx';
+import IdentityBar from './IdentityBar.jsx';
+import { availableActions } from '../shared/access-review.js';
 import { createProtectedOperationsApi } from '../shared/protected-operations-client.js';
 
 export default function OwnerSessionGate({ enabled, installationId, cluster, sso, identityAdministration, privateWorkspace, resourceAuthorization, children }) {
@@ -30,6 +33,15 @@ export default function OwnerSessionGate({ enabled, installationId, cluster, sso
     }
     return () => { active = false; };
   }, [sso, enabled, framed, api]);
+  // Spec 210 T021: resource roles for the identity bar, from this session's capabilities.
+  const [actions, setActions] = useState(null);
+  const subject = session?.principal?.subject;
+  const resourceSession = Boolean(session && session.principal.issuer === 'local' && (resourceAuthorization || session.resource_authorization === true) && identityAdministration);
+  useEffect(() => {
+    let live = true; setActions(null);
+    if (subject && resourceSession) api.access(subject, { action: 'capabilities' }).then(value => { if (live) setActions(availableActions(value)); }).catch(() => { if (live) setActions(null); });
+    return () => { live = false; };
+  }, [api, subject, resourceSession]);
   const changes = useRef(null);
   useEffect(() => {
     if (!(privateWorkspace || resourceCapable) || typeof BroadcastChannel === 'undefined') return;
@@ -61,14 +73,14 @@ export default function OwnerSessionGate({ enabled, installationId, cluster, sso
   };
   return <section className="protected-operations" aria-label="Owner-approved operations">
     {error && <p role="alert">{error}</p>}
-    {session ? <><div className="owner-session"><p>Signed in as <strong>{session.principal.display_name}</strong> · {session.principal.subject}</p><button onClick={async () => { setError(''); setProviderLogout(''); try {
+    {session ? <><div className="owner-session"><IdentityBar session={session} providers={providers} actions={actions}/><button onClick={async () => { setError(''); setProviderLogout(''); try {
       const result = await api.logout();
       changes.current?.postMessage('changed');
       if (sso && result?.providerLogoutUrl) {
         const destination = new URL(result.providerLogoutUrl);
         if (destination.protocol === 'https:' && destination.origin === window.location.origin && !destination.username && !destination.password && !destination.hash) setProviderLogout(destination.href);
       }
-    } catch (failure) { setError(failure.message); } }}>Sign out</button>{providers.filter(p => p.id === session.sso_provider).map(p => <button key={p.id} disabled={busy} onClick={() => enterProvider(p.id,true)}>Renew with {p.label}</button>)}</div>{identityAdministration && <AccountManagement sso={sso} key={session.principal.subject} api={api} principal={session.principal} onChangePassword={lost} />}{(resourceAuthorization || session.resource_authorization === true) && identityAdministration && session.principal.issuer === 'local' && <ResourceAccess key={"access."+session.principal.subject} api={api} subject={session.principal.subject} />}{privateWorkspace && identityAdministration && <NamedWorkspace key={session.principal.subject} api={api} subject={session.principal.subject} />}{children({ api, session })}</> : <section className="panel"><h2>Sign in to the Border</h2>
+    } catch (failure) { setError(failure.message); } }}>Sign out</button>{providers.filter(p => p.id === session.sso_provider).map(p => <button key={p.id} disabled={busy} onClick={() => enterProvider(p.id,true)}>Renew with {p.label}</button>)}</div>{identityAdministration && <AdminScreens key={'admin.'+session.principal.subject} api={api} principal={session.principal} identityAdministration={identityAdministration}/>}{identityAdministration && <AccountManagement sso={sso} key={session.principal.subject} api={api} principal={session.principal} onChangePassword={lost} />}{(resourceAuthorization || session.resource_authorization === true) && identityAdministration && session.principal.issuer === 'local' && <ResourceAccess key={"access."+session.principal.subject} api={api} subject={session.principal.subject} />}{privateWorkspace && identityAdministration && <NamedWorkspace key={session.principal.subject} api={api} subject={session.principal.subject} />}{children({ api, session })}</> : <section className="panel"><h2>Sign in to the Border</h2>
       {providerLogout && <p><a href={providerLogout} referrerPolicy="no-referrer">Also sign out of the identity provider</a></p>}
       {providers.map(provider => <button type="button" key={provider.id} disabled={busy} onClick={() => enterProvider(provider.id)}>Sign in with {provider.label}</button>)}
       {!cluster && <label>Sign-in method<select value={named ? 'named' : 'ticket'} onChange={event => {setNamed(event.target.value === 'named'); setTicket('');}}>

@@ -72,7 +72,7 @@ The installer, this wizard flow and the Claw Plan flow can place a Border or Mem
 GCP deployments are **NOT behind any authentication**: keep every URL private; users, SSO and RBAC are a much later
 roadmap phase (R15-R17).
 
-> **Azure (R10, spec 198):** Azure is an operator path, not an interactive deployer. `./scripts/install.sh` offers a read-only Azure preflight and prints the commands; billable steps need your explicit go. See [NetClaw in Azure](NETCLAW-IN-AZURE.md) and the [multi-cloud mesh](NETCLAW-MULTICLOUD-MESH.md). Azure deployments are **NOT behind any authentication**: keep every URL private; users, SSO and RBAC are a much later roadmap phase (R15-R17).
+> **Azure (R10, spec 198):** Azure is an operator path, not an interactive deployer. `./scripts/install.sh` offers a read-only Azure preflight and prints the commands; billable steps need your explicit go. See [NetClaw in Azure](NETCLAW-IN-AZURE.md) and the [multi-cloud mesh](NETCLAW-MULTICLOUD-MESH.md). Azure deployments are **NOT behind any authentication**: keep every URL private; the scripted deployment runs open-lab; NetClaw 2.0 sign-in, SSO and roles use the guided multi-user setup ([Admin guide](ADMIN-GUIDE.md)).
 
 ### Connecting to an Azure (or GCP) Border from VS Code
 

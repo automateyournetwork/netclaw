@@ -20,6 +20,11 @@ async function fixture(t, options = {}) {
   const client = { async call(method, params) {
     calls.push({ method, params });
     if (method === 'owner.features') return options.features || {named:false};
+    if (method === 'owner.admin') {
+      if (!state.active || params.cookie !== COOKIE || params.csrf_token !== CSRF) throw new ProtectedError('invalid_session',401);
+      if (options.adminRefused) throw new ProtectedError('administrator_required',403);
+      return {action: params.request.action};
+    }
     if (method === 'owner.access') {
       if (!state.active || params.cookie !== COOKIE || params.csrf_token !== CSRF) throw new ProtectedError('invalid_session',401);
       return {schema:1, actions:[]};
@@ -273,4 +278,28 @@ test('spec 209 FR-034: decide routes carry an optional confirmation method and r
   const before = f.calls.filter(c => c.method === 'owner.access').length;
   assert.equal((await f.request(access, 'POST', { ...decide, confirmation_method: 'face' })).status, 400);
   assert.equal(f.calls.filter(c => c.method === 'owner.access').length, before, 'an unknown value never reaches the Border');
+});
+
+test('spec 210 FR-012: admin actions need named accounts (not R17), go to owner.admin, and carry no break-glass action', async t => {
+  const route = '/api/hud/operator/access';
+  const closed = await fixture(t);
+  assert.equal((await closed.request(route, 'POST', {action: 'retention_read'})).status, 404);
+  assert.equal(closed.calls.filter(c => c.method === 'owner.admin').length, 0);
+  const f = await fixture(t, {features: {named: true}});
+  for (const action of ['account_links', 'identity_audit', 'retention_read', 'recovery_status']) {
+    const response = await f.request(route, 'POST', {action});
+    assert.equal(response.status, 200, action);
+    assert.deepEqual(await response.json(), {action});
+  }
+  const sent = f.calls.filter(c => c.method === 'owner.admin');
+  assert.equal(sent.length, 4);
+  assert.ok(sent.every(c => c.params.cookie === COOKIE && c.params.csrf_token === CSRF));
+  assert.equal(f.calls.filter(c => c.method === 'owner.access').length, 0, 'admin actions never reach the R17 bridge');
+  // Break-glass actions are not admin actions: without R17 they are simply unavailable.
+  for (const action of ['open_recovery', 'restore_admin']) assert.equal((await f.request(route, 'POST', {action})).status, 404);
+  assert.equal((await f.request(route, 'POST', {action: 'retention_read'}, {'X-NetClaw-CSRF': 'unused'})).status, 403);
+  const refused = await fixture(t, {features: {named: true}, adminRefused: true});
+  const response = await refused.request(route, 'POST', {action: 'recovery_status'});
+  assert.equal(response.status, 403);
+  assert.equal((await response.json()).code, 'administrator_required');
 });

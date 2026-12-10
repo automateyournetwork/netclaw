@@ -1,0 +1,81 @@
+# Spec 210 (R20B) FR-001–FR-006: the cross-user isolation gate.
+#
+# Runs on EVERY pull request and push to main, with no path filter, so a change
+# anywhere cannot skip it. Every issue #310 security consideration in
+# tests/isolation/considerations.json must have passing tests; a skip fails.
+# The real Keycloak cases run against the R20A fixture (labs/cloud/r20a/keycloak),
+# which generates its own TLS, secrets and realm on the runner. No cloud or
+# live-provider credential is used. Making this job a required check is a
+# branch-protection setting the repository owner applies.
+name: Isolation gate
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: isolation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  isolation:
+    name: Cross-user isolation (#310)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - uses: astral-sh/setup-uv@v6
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Validate the manifest
+        run: python3 scripts/isolation-suite.py --check
+
+      - name: Prepare the federation test environment
+        # Same requirements as the n2n entry in tests/contract-suites.json.
+        run: |
+          uv venv --python 3.12 .contract-test-envs/n2n
+          uv pip install --python .contract-test-envs/n2n/bin/python \
+            -r mcp-servers/protocol-mcp/requirements.txt \
+            'pytest>=8,<9' 'chromadb>=0.5,<2' 'pytest-asyncio>=0.24,<2'
+
+      - name: Install HUD and VS Code extension dependencies
+        run: |
+          npm --prefix ui/netclaw-visual ci
+          npm --prefix extensions/netclaw-vscode ci
+
+      - name: Start the Keycloak fixture
+        run: |
+          labs/cloud/r20a/keycloak/kc.sh up
+          set -a; . "$HOME/.local/share/netclaw/r20a-keycloak/env"; set +a
+          echo "NETCLAW_KEYCLOAK_URL=$NETCLAW_KEYCLOAK_URL" >> "$GITHUB_ENV"
+          echo "NETCLAW_KC_STATE=$HOME/.local/share/netclaw/r20a-keycloak" >> "$GITHUB_ENV"
+
+      - name: Run the isolation gate
+        run: python3 scripts/isolation-suite.py --report isolation-report
+
+      - name: Publish the report
+        if: always()
+        run: cat isolation-report/isolation-report.md >> "$GITHUB_STEP_SUMMARY" || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: isolation-report
+          path: isolation-report/
+
+      - name: Stop Keycloak
+        if: always()
+        run: labs/cloud/r20a/keycloak/kc.sh purge || true

@@ -1,0 +1,13 @@
+diff --git a/ui/netclaw-visual/src/hud-server/protected-operations.js b/ui/netclaw-visual/src/hud-server/protected-operations.js
+index dd8d6d8a..f10dc0ef 100644
+--- a/ui/netclaw-visual/src/hud-server/protected-operations.js
++++ b/ui/netclaw-visual/src/hud-server/protected-operations.js
+@@ -148,7 +148,7 @@ export function mountProtectedOperations(app, { installation, config = protected
+     const auth = await authenticate(req);
+     const directory = await client.call('owner.accounts', { cookie: auth.raw });
+     const current = await session(auth.raw);
+-    if (!current.principal.roles.includes('owner')) throw new ProtectedError('administrator_required', 403);
++    void current; // any signed-in session may read the directory
+     if (!exact(directory, ['accounts']) || !Array.isArray(directory.accounts) || directory.accounts.length > 256 ||
+         !directory.accounts.every(row => exact(row, ['name', 'subject', 'display_name', 'admin', 'disabled']) &&
+           typeof row.name === 'string' && /^[a-z][a-z0-9._-]{0,63}$/.test(row.name) && identifier(row.subject) &&

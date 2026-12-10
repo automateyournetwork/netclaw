@@ -5,6 +5,7 @@ const labels = {
   add: 'Create account', update: 'Save account', disable: 'Disable account',
   enable: 'Enable account', revoke: 'Revoke sessions', 'reset-password': 'Reset password',
   'change-password': 'Change my password',
+  'allow-password-fallback': 'Allow password fallback', 'revoke-password-fallback': 'Revoke password fallback',
 };
 
 export default function AccountManagement({ api, principal, onChangePassword, sso = false }) {
@@ -12,8 +13,16 @@ export default function AccountManagement({ api, principal, onChangePassword, ss
   const [open, setOpen] = useState(false), [rows, setRows] = useState([]);
   const [action, setAction] = useState(''), [selected, setSelected] = useState(null);
   const [busy, setBusy] = useState(false), [notice, setNotice] = useState('');
+  // Spec 210 T031: linked sign-in (provider host and state, never the provider subject).
+  const [links, setLinks] = useState(null);
 
-  const refresh = async () => setRows((await api.accounts()).accounts);
+  const refresh = async () => {
+    setRows((await api.accounts()).accounts);
+    if (sso && api.admin) {
+      try { setLinks((await api.admin(principal.subject, { action: 'account_links' })).accounts); }
+      catch { setLinks(null); }
+    }
+  };
   const show = async () => {
     setOpen(true); setNotice(''); setBusy(true);
     try { if (administrator) await refresh(); }
@@ -71,10 +80,15 @@ export default function AccountManagement({ api, principal, onChangePassword, ss
     {administrator && <>
       <button disabled={busy} onClick={() => choose('add')}>Create account</button>
       <button disabled={busy} onClick={show}>Refresh accounts</button>
-      <table><thead><tr><th>Username</th><th>Display name</th><th>Role</th><th>Status</th><th>Actions</th></tr></thead>
+      <table><thead><tr><th>Username</th><th>Display name</th><th>Role</th><th>Status</th>{links && <th>Linked sign-in</th>}<th>Actions</th></tr></thead>
         <tbody>{rows.map(row => <tr key={row.subject}><th scope="row">{row.name}</th><td>{row.display_name}</td>
           <td>{row.admin ? 'Identity administrator' : 'Operator'}</td><td>{row.disabled ? 'Disabled' : 'Enabled'}</td>
-          <td>{['update', row.disabled ? 'enable' : 'disable', 'revoke', ...(sso ? ['link', 'unlink'] : []), ...(row.admin ? [] : ['reset-password'])].map(op =>
+          {links && <td>{(links[row.name]?.links || []).length === 0 ? 'None' : links[row.name].links.map((link, i) =>
+            <span key={i}>{link.issuer_host || 'provider'} · {link.state === 'refused' ? 'refused by provider' : 'active'}<br/></span>)}
+            {links[row.name]?.password_fallback && <span>Password fallback allowed</span>}</td>}
+          <td>{['update', row.disabled ? 'enable' : 'disable', 'revoke', ...(sso ? ['link', 'unlink'] : []),
+            ...(links && links[row.name]?.links?.length ? [links[row.name].password_fallback ? 'revoke-password-fallback' : 'allow-password-fallback'] : []),
+            ...(row.admin ? [] : ['reset-password'])].map(op =>
             <button key={op} disabled={busy} aria-label={(op === 'update' ? 'Edit account' : labels[op]) + ' ' + row.name}
               onClick={() => choose(op, row)}>{op === 'update' ? 'Edit' : labels[op]}</button>)}</td>
         </tr>)}</tbody></table>

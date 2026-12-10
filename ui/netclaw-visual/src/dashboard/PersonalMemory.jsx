@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { ScopeBadge } from "./IdentityBar.jsx";
 
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const bytes = value => new TextEncoder().encode(value).length;
@@ -77,7 +78,7 @@ export default function PersonalMemory({ api, subject }) {
   return <section aria-label="Personal memory">
     <button type="button" aria-expanded={open} disabled={busy} onClick={() => {
       setOpen(!open); setRows([]); setQuery(""); search.current = ""; setDraft(null); setError("");
-    }}>Personal memory</button>
+    }}>Personal memory</button> <ScopeBadge source="memory" />
     {open && <>
       <p>Findings saved from your conversations. Only you can access them.</p>
       <form onSubmit={event => { event.preventDefault(); search.current = query.trim(); void run(refresh); }}>

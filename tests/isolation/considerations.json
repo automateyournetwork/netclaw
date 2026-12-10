@@ -1,0 +1,493 @@
+{
+ "schemaVersion": 1,
+ "issue": "https://github.com/automateyournetwork/netclaw/issues/310",
+ "considerations": [
+  {
+   "id": "endpoint-authz",
+   "title": "Authorization on every endpoint",
+   "ha_applicable": true,
+   "runtimes": [
+    "openclaw",
+    "hermes"
+   ],
+   "tests": [
+    {
+     "runner": "pytest",
+     "path": "tests/n2n/test_route_inventory_209.py"
+    },
+    {
+     "runner": "pytest",
+     "path": "tests/n2n/test_daemon_api_auth_209.py"
+    },
+    {
+     "runner": "node",
+     "cwd": "ui/netclaw-visual",
+     "path": "src/security/route-inventory.test.js"
+    },
+    {
+     "runner": "node",
+     "cwd": "ui/netclaw-visual",
+     "path": "src/hud-server/protected-server.test.js",
+     "name": "anonymous surface|public authority|load-balancer|standalone session endpoint|named workspace requires",
+     "runtime_param": true
+    },
+    {
+     "runner": "pytest",
+     "path": "tests/n2n/test_ha_group_identity_202.py::test_signed_group_policy_and_node_installation_are_required",
+     "topology": "ha"
+    },
+    {
+     "runner": "pytest",
+     "path": "tests/n2n/test_ha_operations_179.py::test_member_cannot_enroll_using_border_identity",
+     "topology": "ha"
+    },
+    {
+     "runner": "pytest",
+     "path": "tests/n2n/test_hermes_border_210.py",
+     "runtime_param": true
+    }
+   ],
+   "live_receipts": [
+    "specs/209-r20a-audit-enterprise-gaps/receipts/T3b__local__local-roles.json"
+   ]
+  },
+  {
+   "id": "websocket-authz",
+   "title": "Authorization on every WebSocket",
+   "tests": [
+    {
+     "runner": "node",
+     "cwd": "ui/netclaw-visual",
+     "path": "src/security/server-access.test.js"
+    },
+    {
+     "runner": "node",
+     "cwd": "ui/netclaw-visual",
+     "path": "src/security/interface-access.test.js"
+    },
+    {
+     "runner": "node",
+     "cwd": "ui/netclaw-visual",
+     "path": "src/security/terminal-interface.test.js"
+    },
+    {
+     "runner": "pytest",
+     "path": "tests/n2n/test_route_inventory_209.py::test_untrusted_edge_channel_never_runs_device_bound_handlers"
+    },
+    {
+     "runner": "pytest",
+     "path": "tests/n2n/test_route_inventory_209.py::test_edge_channel_refuses_methods_outside_the_table"
+    }
+   ],
+   "note": "A protected (multi-user) HUD accepts no WebSocket upgrade at all (server.js verifyClient refuses when protectedProfile is set), so per-user WebSocket isolation holds by construction; the tests prove hostile, unauthenticated and cross-origin upgrades are refused on the local HUD and the edge channel."
+  },
+  {
+   "id": "cross-user-retrieval",
+   "title": "Cross-user memory and knowledge retrieval",
+   "ha_applicable": true,
+   "tests": [
+    {
+     "runner": "node",
+     "cwd": "ui/netclaw-visual",
+     "path": "src/hud-server/private-workspace.test.js",
+     "name": "each subject owns|personal memory follows the verified owner|search bounds cohort"
+    },
+    {
+     "runner": "node",
+     "cwd": "ui/netclaw-visual",
+     "path": "src/hud-server/team-knowledge.test.js",
+     "name": "only exact owner projection"
+    },
+    {
+     "runner": "pytest",
+     "path": "tests/n2n/test_team_knowledge_208.py",
+     "k": "standalone"
+    },
+    {
+     "runner": "pytest",
+     "path": "tests/n2n/test_team_knowledge_208.py",
+     "k": "group",
+     "topology": "ha"
+    },
+    {
+     "runner": "pytest",
+     "path": "tests/n2n/test_team_knowledge_scale_209.py::test_inspect_many_returns_visible_entries_and_counts_the_rest"
+    },
+    {
+     "runner": "node",
+     "cwd": "extensions/netclaw-vscode",
+     "path": "test/personal-memory.test.mjs"
+    },
+    {
+     "runner": "node",
+     "cwd": "extensions/netclaw-vscode",
+     "path": "test/team-knowledge.test.mjs"
+    }
+   ],
+   "live_receipts": [
+    "specs/209-r20a-audit-enterprise-gaps/receipts/T3b__local__local-roles.json"
+   ]
+  },
+  {
+   "id": "temp-files-terminals",
+   "title": "Temporary files and terminals",
+   "tests": [
+    {
+     "runner": "node",
+     "cwd": "ui/netclaw-visual",
+     "path": "src/hud-server/private-workspace.test.js",
+     "name": "approved text and binary attachments|terminal input requires its original owner|file and Canvas edits|spec 210 T008"
+    },
+    {
+     "runner": "pytest",
+     "path": "tests/test_workspace_runtime_203.py",
+     "k": "wrong_binding_or_duplicate_attachment or empty_terminal_output"
+    }
+   ]
+  },
+  {
+   "id": "credentials-tokens",
+   "title": "Credentials and tokens (G4)",
+   "tests": [
+    {
+     "runner": "pytest",
+     "path": "tests/n2n/test_daemon_api_auth_209.py",
+     "k": "key_file or unsafe or compare"
+    },
+    {
+     "runner": "pytest",
+     "path": "tests/n2n/test_sso_refresh_hash_209.py"
+    },
+    {
+     "runner": "pytest",
+     "path": "tests/n2n/test_device_binding_209.py"
+    },
+    {
+     "runner": "node",
+     "cwd": "ui/netclaw-visual",
+     "path": "src/hud-server/secret-screen.test.js"
+    },
+    {
+     "runner": "node",
+     "cwd": "ui/netclaw-visual",
+     "path": "src/hud-server/retention.test.js",
+     "name": "secret"
+    },
+    {
+     "runner": "node",
+     "cwd": "extensions/netclaw-vscode",
+     "path": "test/local-key.test.mjs"
+    },
+    {
+     "runner": "node",
+     "cwd": "scripts/lib",
+     "path": "sso-client.test.mjs"
+    },
+    {
+     "runner": "node",
+     "cwd": "scripts/lib",
+     "path": "sso-device.test.mjs",
+     "name": "concurrent CLI credentials"
+    }
+   ],
+   "live_receipts": [
+    "specs/209-r20a-audit-enterprise-gaps/receipts/T1__keycloak__oidc-groups.json"
+   ]
+  },
+  {
+   "id": "unauthorized-mcp",
+   "title": "Unauthorized MCP execution",
+   "ha_applicable": true,
+   "tests": [
+    {
+     "runner": "pytest",
+     "path": "tests/n2n/test_protected_cloud_mcp_173.py",
+     "k": "refus or unknown_or_write"
+    },
+    {
+     "runner": "pytest",
+     "path": "tests/n2n/test_resource_policy_206.py"
+    },
+    {
+     "runner": "pytest",
+     "path": "tests/n2n/test_open_lab_exclusion_209.py"
+    },
+    {
+     "runner": "pytest",
+     "path": "tests/n2n/test_named_internal_206.py::test_diagnostic_only_member_refuses_other_group_effect_methods",
+     "topology": "ha"
+    }
+   ],
+   "live_receipts": [
+    "specs/209-r20a-audit-enterprise-gaps/receipts/T3a__local__local-roles.json"
+   ]
+  },
+  {
+   "id": "indirect-tool-access",
+   "title": "Indirect access through agent tools",
+   "tests": [
+    {
+     "runner": "pytest",
+     "path": "tests/test_workspace_runtime_203.py",
+     "k": "provider_must_finish_without_tools"
+    },
+    {
+     "runner": "pytest",
+     "path": "tests/test_workspace_runtime_209.py"
+    },
+    {
+     "runner": "node",
+     "cwd": "ui/netclaw-visual",
+     "path": "src/hud-server/private-workspace.test.js",
+     "name": "T053"
+    },
+    {
+     "runner": "pytest",
+     "path": "tests/n2n/test_protected_orchestration_171.py",
+     "k": "signed_binding or missing_operation_guard or static_guard_url"
+    }
+   ]
+  },
+  {
+   "id": "retention-deletion",
+   "title": "Retention and deletion",
+   "ha_applicable": true,
+   "tests": [
+    {
+     "runner": "node",
+     "cwd": "ui/netclaw-visual",
+     "path": "src/hud-server/retention.test.js"
+    },
+    {
+     "runner": "node",
+     "cwd": "ui/netclaw-visual",
+     "path": "src/hud-server/private-workspace.test.js",
+     "name": "corrections are revision checked|a memory which expires"
+    },
+    {
+     "runner": "pytest",
+     "path": "tests/n2n/test_retention_config_209.py"
+    },
+    {
+     "runner": "pytest",
+     "path": "tests/n2n/test_identity_retention_209.py",
+     "k": "watermark or exported"
+    },
+    {
+     "runner": "pytest",
+     "path": "tests/n2n/test_ha_retention_209.py",
+     "topology": "ha"
+    }
+   ]
+  },
+  {
+   "id": "concurrency",
+   "title": "Concurrent use",
+   "ha_applicable": true,
+   "tests": [
+    {
+     "runner": "pytest",
+     "path": "tests/n2n/test_named_account_management_202.py::test_concurrent_self_demotion_preserves_one_viable_administrator"
+    },
+    {
+     "runner": "pytest",
+     "path": "tests/n2n/test_border_login_202.py::test_persistent_throttle_and_concurrent_redemption"
+    },
+    {
+     "runner": "pytest",
+     "path": "tests/test_workspace_runtime_203.py",
+     "k": "duplicate_claim_concurrent_retries"
+    },
+    {
+     "runner": "node",
+     "cwd": "ui/netclaw-visual",
+     "path": "src/hud-server/private-workspace.test.js",
+     "name": "file and Canvas edits"
+    },
+    {
+     "runner": "pytest",
+     "path": "tests/n2n/test_ha_group_identity_202.py::test_concurrent_custodian_consumption_grants_once_and_generation_restore_is_fenced",
+     "topology": "ha"
+    },
+    {
+     "runner": "pytest",
+     "path": "tests/n2n/test_ha_border_catalog_concurrency_182.py",
+     "topology": "ha"
+    }
+   ]
+  },
+  {
+   "id": "delegation-authority",
+   "title": "Delegation carries user authority",
+   "ha_applicable": true,
+   "tests": [
+    {
+     "runner": "pytest",
+     "path": "tests/n2n/test_named_delegation_206.py"
+    },
+    {
+     "runner": "pytest",
+     "path": "tests/n2n/test_delegation_bypass_guard.py"
+    },
+    {
+     "runner": "pytest",
+     "path": "tests/n2n/test_delegate_grant_review_209.py"
+    },
+    {
+     "runner": "pytest",
+     "path": "tests/n2n/test_open_lab_exclusion_209.py::test_open_lab_delegation_is_flagged_and_refused_under_strict_all"
+    },
+    {
+     "runner": "pytest",
+     "path": "tests/n2n/test_named_internal_206.py::test_group_uses_own_authority_and_original_member_ack",
+     "topology": "ha"
+    }
+   ]
+  },
+  {
+   "id": "border-not-admin",
+   "title": "Border access never implies administrator",
+   "ha_applicable": true,
+   "runtimes": [
+    "openclaw",
+    "hermes"
+   ],
+   "tests": [
+    {
+     "runner": "node",
+     "cwd": "ui/netclaw-visual",
+     "path": "src/security/route-inventory.test.js",
+     "name": "wrong-role"
+    },
+    {
+     "runner": "pytest",
+     "path": "tests/n2n/test_border_login_202.py",
+     "k": "member_or_unverified_home or named_engineer_cannot_claim"
+    },
+    {
+     "runner": "pytest",
+     "path": "tests/n2n/test_sso_identity_205.py::test_jit_does_not_link_by_name_or_grant_password_and_admin"
+    },
+    {
+     "runner": "pytest",
+     "path": "tests/n2n/test_named_account_management_202.py::test_admin_password_reset_cannot_capture_original_or_former_admin_subject[standalone]"
+    },
+    {
+     "runner": "pytest",
+     "path": "tests/n2n/test_named_account_management_202.py::test_admin_password_reset_cannot_capture_original_or_former_admin_subject[ha]",
+     "topology": "ha"
+    },
+    {
+     "runner": "node",
+     "cwd": "ui/netclaw-visual",
+     "path": "src/hud-server/protected-server.test.js",
+     "name": "startup requires explicit owned identity|server-derived identity|advertises account administration|control-only Hermes Border",
+     "runtime_param": true
+    },
+    {
+     "runner": "pytest",
+     "path": "tests/n2n/test_hermes_border_210.py",
+     "runtime_param": true
+    }
+   ],
+   "live_receipts": [
+    "specs/209-r20a-audit-enterprise-gaps/receipts/T2__local__local-roles.json",
+    "specs/209-r20a-audit-enterprise-gaps/receipts/T4a__local__local-roles.json"
+   ]
+  },
+  {
+   "id": "sso-session-lifecycle",
+   "title": "SSO session lifecycle (logout, revocation, group removal, refresh)",
+   "ha_applicable": true,
+   "tests": [
+    {
+     "runner": "pytest",
+     "path": "tests/n2n/test_sso_identity_205.py",
+     "k": "refresh_rotation or freshness or provider_logout"
+    },
+    {
+     "runner": "pytest",
+     "path": "tests/n2n/test_sso_password_lifecycle_209.py"
+    },
+    {
+     "runner": "pytest",
+     "path": "tests/n2n/test_ha_sso_password_lifecycle_209.py",
+     "topology": "ha"
+    },
+    {
+     "runner": "pytest",
+     "path": "tests/n2n/test_keycloak_matrix_209.py",
+     "k": "not real"
+    },
+    {
+     "runner": "pytest",
+     "path": "tests/n2n/test_keycloak_matrix_209.py",
+     "k": "real",
+     "requires": "keycloak",
+     "provider": "oidc"
+    },
+    {
+     "runner": "node",
+     "cwd": "ui/netclaw-visual",
+     "path": "src/hud-server/sso-providers.test.js",
+     "name": "Microsoft",
+     "provider": "entra"
+    },
+    {
+     "runner": "node",
+     "cwd": "ui/netclaw-visual",
+     "path": "src/hud-server/sso-providers.test.js",
+     "name": "Google",
+     "provider": "google"
+    },
+    {
+     "runner": "node",
+     "cwd": "ui/netclaw-visual",
+     "path": "src/hud-server/sso-providers.test.js",
+     "name": "GitHub",
+     "provider": "github"
+    },
+    {
+     "runner": "node",
+     "cwd": "ui/netclaw-visual",
+     "path": "src/hud-server/sso-providers.test.js",
+     "name": "Apple",
+     "provider": "apple"
+    },
+    {
+     "runner": "node",
+     "cwd": "ui/netclaw-visual",
+     "path": "src/hud-server/sso-providers.test.js",
+     "name": "OIDC checks|back-channel"
+    },
+    {
+     "runner": "node",
+     "cwd": "ui/netclaw-visual",
+     "path": "src/hud-server/sso-routes.test.js"
+    },
+    {
+     "runner": "node",
+     "cwd": "scripts/lib",
+     "path": "sso-client.test.mjs"
+    },
+    {
+     "runner": "node",
+     "cwd": "scripts/lib",
+     "path": "sso-device.test.mjs"
+    },
+    {
+     "runner": "node",
+     "cwd": "extensions/netclaw-vscode",
+     "path": "test/owner.test.mjs"
+    }
+   ],
+   "live_receipts": [
+    "specs/209-r20a-audit-enterprise-gaps/receipts/T4a__keycloak__oidc-groups.json",
+    "specs/209-r20a-audit-enterprise-gaps/receipts/T5__entra__entra-groups.json",
+    "specs/209-r20a-audit-enterprise-gaps/receipts/T3b__entra__app-roles.json",
+    "specs/209-r20a-audit-enterprise-gaps/receipts/T1__github__github-org.json",
+    "specs/209-r20a-audit-enterprise-gaps/receipts/T1__apple__prelinked.json"
+   ]
+  }
+ ]
+}

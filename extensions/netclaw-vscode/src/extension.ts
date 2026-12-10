@@ -32,12 +32,14 @@ import {distributeSetupSkill} from './setup/skills';
 import {createPreset} from './setup/preset';
 import {inspectSetupConnection,SetupConnection} from './setup/connections';
 import { OwnerWorkflow, assertCloudCommand } from './views/owner';
+import { ClientOutdatedError, setClientVersion } from './client/version';
 import { cloudInputOrigin, discoverCloudBorder, cloudAccessMode, cloudExecutionMode, ownerCanonical, sessionLabel } from './client/owner';
 import { deployGcp } from './views/gcp';
 import { fetchNodePosture, formatPosture } from './client/posture';
 import { remoteHudFeatures, remoteDomainFeature, remoteCommandFeature } from "./client/remote-hud";
 
 export async function activate(context: vscode.ExtensionContext) {
+  setClientVersion(String(context.extension?.packageJSON?.version ?? ""));
   const local = new LocalState(
       path.join(context.globalStorageUri.fsPath, "state"),
     ),
@@ -96,6 +98,15 @@ export async function activate(context: vscode.ExtensionContext) {
             assertCloudCommand(name, connection.profile?.mode === "remote-border", args, connection.identity);
             return await fn(...args);
           } catch (error) {
+            if (error instanceof ClientOutdatedError) {
+              // Owner decision 2026-12-09: tell the person and offer the update.
+              void vscode.window.showErrorMessage(error.message, "Update NetClaw").then(async (choice) => {
+                if (choice !== "Update NetClaw") return;
+                await vscode.commands.executeCommand("workbench.extensions.action.checkForUpdates").then(undefined, () => undefined);
+                await vscode.commands.executeCommand("extension.open", "NetClaw.netclaw").then(undefined, () => undefined);
+              });
+              return;
+            }
             void vscode.window.showErrorMessage(
               error instanceof Error ? error.message : "NetClaw action failed.",
             );

@@ -30,6 +30,22 @@ SCRIPT_DIR="$NETCLAW_DIR/scripts"
 source "$SCRIPT_DIR/lib/common.sh"
 source "$SCRIPT_DIR/lib/tui.sh"
 
+# Spec 210: `setup.sh --enterprise [--answers FILE]` runs only the NetClaw 2.0 multi-user section.
+# With an answers file it is non-interactive (secrets by private file path only).
+ENTERPRISE_ONLY=0
+ENTERPRISE_ANSWERS=""
+if [ "${1:-}" = "--enterprise" ]; then
+    ENTERPRISE_ONLY=1
+    if [ "${2:-}" = "--answers" ]; then
+        [ -n "${3:-}" ] || { echo "setup.sh --enterprise --answers FILE" >&2; exit 2; }
+        ENTERPRISE_ANSWERS="$3"
+    fi
+fi
+if [ -n "$ENTERPRISE_ANSWERS" ]; then
+    exec "${NETCLAW_PYTHON:-python3}" -B "$SCRIPT_DIR/enterprise-setup.py" run --answers "$ENTERPRISE_ANSWERS"
+fi
+source "$SCRIPT_DIR/lib/setup-enterprise.sh"
+
 # Credentials land in the selected runtime's .env (~/.openclaw or ~/.hermes).
 OPENCLAW_DIR="$RUNTIME_HOME"
 OPENCLAW_ENV="$RUNTIME_ENV"
@@ -138,6 +154,25 @@ echo "  Filled checkout .env settings were imported above; existing runtime valu
 echo "  Skip platforms already configured. Blank credential answers keep stored values."
 if [ -f "$NETCLAW_MANIFEST" ]; then
     echo -e "  ${DIM}Only platforms selected during install are offered below — re-run ./scripts/install.sh to add more.${NC}"
+fi
+
+# Spec 210: choose what to set up. Without a terminal the first entry is chosen, which keeps
+# the 1.x behaviour for scripted runs; --testbed-only skips the question.
+SETUP_CHOICE=0
+if [ "$ENTERPRISE_ONLY" = "1" ]; then
+    enterprise_setup
+    exit 0
+fi
+if [ "${1:-}" != "--testbed-only" ]; then
+    tui_menu "What would you like to set up?" \
+        "Network platforms and credentials" \
+        "NetClaw 2.0: multi-user and SSO" \
+        "Both (platforms first)" || exit 0
+    SETUP_CHOICE="$TUI_CHOICE"
+    if [ "$SETUP_CHOICE" = "1" ]; then
+        enterprise_setup
+        exit 0
+    fi
 fi
 
 # ═══════════════════════════════════════════
@@ -946,3 +981,7 @@ else
     echo -e "    ${CYAN}./scripts/setup.sh${NC}        # Network platform credentials"
 fi
 echo ""
+
+if [ "$SETUP_CHOICE" = "2" ]; then
+    enterprise_setup
+fi

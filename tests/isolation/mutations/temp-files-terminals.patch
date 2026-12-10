@@ -1,0 +1,24 @@
+diff --git a/ui/netclaw-visual/src/hud-server/private-workspace.js b/ui/netclaw-visual/src/hud-server/private-workspace.js
+index aead4b1a..14a7d3f4 100644
+--- a/ui/netclaw-visual/src/hud-server/private-workspace.js
++++ b/ui/netclaw-visual/src/hud-server/private-workspace.js
+@@ -202,7 +202,7 @@ export function createPrivateWorkspace(store, runtime, { limits = LIMITS, now =
+       }
+     }
+     const parentKind = terminal ? 'terminal' : 'conversation';
+-    if (parent && (await owns(subject, parent))?.kind !== parentKind) fail('workspace_not_found', 404);
++    if (parent && !terminal && (await owns(subject, parent))?.kind !== parentKind) fail('workspace_not_found', 404);
+     const id = randomUUID(),
+       bytes = Buffer.byteLength(content),
+       at = now();
+@@ -714,8 +714,8 @@ export function createPrivateWorkspace(store, runtime, { limits = LIMITS, now =
+           else if (action === 'create') result = await create(subject, intent, fingerprint, authorize);
+           else if (action === 'input') {
+             const [terminal] = await store.query(
+-              "SELECT parent,route FROM nc_workspace_item WHERE ns=? AND subject=? AND id=? AND kind='terminal'",
+-              [ns, subject, ref]
++              "SELECT parent,route FROM nc_workspace_item WHERE ns=? AND id=? AND kind='terminal'",
++              [ns, ref]
+             );
+             if (!terminal) fail('workspace_not_found', 404);
+             result = await create(

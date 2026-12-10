@@ -28,13 +28,15 @@ CLAIM_MS = 5000
 
 
 def launch_opt_in(role, installation):
+    # 2.0 default: on unless the role contract sets NETCLAW_R17_NAMED_EXECUTION=0.
+    # The protected launcher writes the resolved value into the service environment.
     from .protected_owner import private_file
     launch = os.environ.get('NETCLAW_PROTECTED_ROLE_CONTRACT')
     if not launch or os.environ.get('NETCLAW_R17_NAMED_EXECUTION') != '1':
         return False
     record = c.decode(private_file(Path(launch)))
     return (record.get('role') == role and record.get('installation_id') == installation
-            and record.get('environment', {}).get('NETCLAW_R17_NAMED_EXECUTION') == '1')
+            and record.get('environment', {}).get('NETCLAW_R17_NAMED_EXECUTION', '1') == '1')
 
 
 def enabled(ops, role):

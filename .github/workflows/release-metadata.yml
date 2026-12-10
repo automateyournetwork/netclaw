@@ -13,7 +13,7 @@ on:
       - '.github/workflows/release-metadata.yml'
   push:
     branches: [main]
-    tags: ['v1.*.*']
+    tags: ['v[12].*.*']
   workflow_dispatch:
 
 permissions:

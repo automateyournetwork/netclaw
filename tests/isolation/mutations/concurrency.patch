@@ -1,0 +1,23 @@
+diff --git a/scripts/workspace-runtime/worker.py b/scripts/workspace-runtime/worker.py
+index c623c51e..40df744a 100644
+--- a/scripts/workspace-runtime/worker.py
++++ b/scripts/workspace-runtime/worker.py
+@@ -294,15 +294,13 @@ class Worker:
+             prior = self.db.execute(
+                 "SELECT id,digest FROM claims WHERE nonce=?", (data["nonce"],)
+             ).fetchone()
+-            if prior:
+-                if prior != (data["id"], digest):
+-                    raise Refusal(409)
+-                return self.result(data)
++            if prior and prior != (data["id"], digest):
++                raise Refusal(409)
+             if len(self.active) >= 2:
+                 raise Refusal(429)
+             try:
+                 self.db.execute(
+-                    "INSERT INTO claims(nonce,id,digest,state,content) VALUES (?,?,?,'running','')",
++                    "INSERT OR REPLACE INTO claims(nonce,id,digest,state,content) VALUES (?,?,?,'running','')",
+                     (data["nonce"], data["id"], digest),
+                 )
+             except sqlite3.IntegrityError:

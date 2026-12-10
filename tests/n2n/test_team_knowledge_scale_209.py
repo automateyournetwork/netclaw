@@ -128,6 +128,20 @@ def test_inspect_many_returns_visible_entries_and_counts_the_rest(team):  # noqa
             t.call('viewer', 'inspect_many', items=bad)
 
 
+def test_inspect_many_shows_a_pending_row_to_its_reviewer(team):  # noqa: F811
+    """Spec 210 T026: the HUD re-checks its reviewer inbox with inspect_many; pending rows must survive it."""
+    t = team
+    published = t.confirm()
+    approve(t, published)
+    pending = t.confirm()
+    result = t.call('reviewer', 'inspect_many', items=[pending])
+    assert [e['id'] for e in result['entries']] == [pending['id']] and result['unavailable'] == 0
+    assert t.call('viewer', 'inspect_many', items=[pending]) == {'entries': [], 'unavailable': 1}
+    assert [e['id'] for e in t.call('viewer', 'inspect_many', items=[published])['entries']] == [published['id']]
+    # The HUD inbox's inspect_many records the receipt; the reviewer decides without a separate inspect.
+    assert t.call('reviewer', 'decide', **pending, decision='approve')['state'] == 'approved'
+
+
 def test_administrator_delete_purges_and_feeds_digests(team):  # noqa: F811
     t = team
     keep, doomed = t.confirm(), t.confirm()

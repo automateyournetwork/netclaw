@@ -845,6 +845,10 @@ class OperatorBridge:
                 result = await asyncio.to_thread(account_request, self.service.owner, method, params)
             elif method in ('owner.features', 'owner.accounts', 'owner.manage', 'owner.workspace_placement'):
                 result = await asyncio.to_thread(account_request, self.service.owner, method, params)
+            elif method == 'owner.admin':
+                # Spec 210 T029/T030: HUD administrator screens; refusals and changes are audited.
+                from .admin_actions import handle as admin_handle
+                result = await admin_handle(self.service, params, to_thread=asyncio.to_thread)
             elif method == 'owner.retention_status':
                 # Spec 209 T026: administrators only; the policy, last purge per store, watermark and alarms.
                 exact(params, 'cookie')

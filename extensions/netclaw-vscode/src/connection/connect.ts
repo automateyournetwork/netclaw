@@ -5,6 +5,7 @@ import { ConnectionProfile, hostContext } from "../state/profiles";
 import { OwnerClient, OwnerError, cloudExecutionMode, ownerCanonical, pendingRevoke, transientOwnerError } from "../client/owner";
 import type { ClusterBinding } from "../client/cluster";
 import { remoteHudFeatures } from "../client/remote-hud";
+import { borderVersionGate } from "../client/version";
 export type Identity = Runtime & { harness: { type: "openclaw" | "hermes" } };
 
 /** Selecting an active cloud row opens its view without replacing its authority. */
@@ -92,6 +93,8 @@ export class Connection implements vscode.Disposable {
         if (this.serial !== generation || !vscode.workspace.isTrusted) throw Error("Connection cancelled.");
         this.owner = client; this.client = hud; this.profile = profile;
         this.identity = { ...(hud?.runtime || runtime), harness: { type: runtime.kind } };
+        const notice = borderVersionGate(runtime as Json).notice;
+        if (notice) void vscode.window?.showWarningMessage?.(notice);
         this.changed.fire(); return this.identity;
       } catch (error) { hud?.close(); client.close(); throw error; }
     }

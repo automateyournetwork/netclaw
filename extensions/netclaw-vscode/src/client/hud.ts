@@ -1,3 +1,4 @@
+import { borderVersionGate } from "./version";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -137,6 +138,7 @@ export class HudClient {
   }
   async verifyIdentity(): Promise<Runtime> {
     const r = await this.request<Runtime>("GET", "/api/runtime");
+    borderVersionGate(r as Json);
     if (
       !["openclaw", "hermes"].includes(r.kind) ||
       typeof r.installationId !== "string" ||

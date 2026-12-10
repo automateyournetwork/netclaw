@@ -158,12 +158,11 @@ test('a 0644 key file stops startup', { timeout: 30000 }, async t => {
   assert.notEqual(server.child.exitCode, 0);
 });
 
-test('NETCLAW_HUD_LEGACY_LOCAL=1 admits the pre-2.0 flow with a deprecation warning', { timeout: 30000 }, async t => {
-  const fixture = fixtureHome(t);
-  const server = await startServer(t, fixture, { NETCLAW_HUD_LEGACY_LOCAL: '1' });
-  const response = await fetch(server.url + '/api/testbed/raw');
-  assert.equal(response.status, 200);
-  await new Promise(r => setTimeout(r, 100));
-  assert.match(server.output(), /DEPRECATED: NETCLAW_HUD_LEGACY_LOCAL=1/);
-  assert.equal((await fetch(server.url + '/api/hud/session', { method: 'POST' })).status, 200, 'legacy session route still answers');
+test('spec 210 FR-015: NETCLAW_HUD_LEGACY_LOCAL stops startup with legacy_local_removed', { timeout: 30000 }, async t => {
+  for (const value of ['1', '0', '']) {
+    const fixture = fixtureHome(t);
+    const server = await startServer(t, fixture, { NETCLAW_HUD_LEGACY_LOCAL: value });
+    assert.equal(server.exited, true, 'the HUD must not start with the removed switch set');
+    assert.equal(server.child.exitCode, 1);
+  }
 });

@@ -1,0 +1,13 @@
+diff --git a/ui/netclaw-visual/server.js b/ui/netclaw-visual/server.js
+index 00c48c29..c808b360 100644
+--- a/ui/netclaw-visual/server.js
++++ b/ui/netclaw-visual/server.js
+@@ -235,7 +235,7 @@ const wss = new WebSocketServer({
+   verifyClient: ({ req }, done) => {
+     if (openLabWorkspace || protectedProfile || !allowedLocalRequest(req)) return done(false, 403, 'Forbidden');
+     // Spec 209 FR-004: the upgrade needs the owner's authenticated binding.
+-    return localAuth?.wsAllowed(req) ? done(true) : done(false, 401, 'Unauthorized');
++    return done(true);
+   },
+ });
+ 

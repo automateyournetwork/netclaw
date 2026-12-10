@@ -2,6 +2,7 @@ import * as vscode from "vscode";
 import { randomUUID } from "node:crypto";
 import type { Json } from "../client/hud";
 import { installationIdentifier, OwnerClient } from "../client/owner";
+import { scopeOf, scopeBadgeHtml } from "./scope-labels";
 
 const kinds = [
   "topology",
@@ -163,6 +164,8 @@ export async function openTeamKnowledge(
     render(
       "home",
       (message ? '<p role="status">' + escaped(message) + "</p>" : "") +
+        scopeBadgeHtml(scopeOf("knowledge")) +
+        scopeBadgeHtml(scopeOf("suggestion")) +
         button("Suggest a personal finding", "suggestions") +
         button("Choose personal memory", "memories") +
         button("Assigned reviews", "inbox") +

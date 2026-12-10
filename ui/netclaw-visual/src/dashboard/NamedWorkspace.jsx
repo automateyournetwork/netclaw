@@ -2,6 +2,7 @@ import TeamKnowledge from './TeamKnowledge.jsx';
 import PersonalMemory from "./PersonalMemory.jsx";
 import WorkspaceCanvas from "./WorkspaceCanvas.jsx";
 import React, { useEffect, useRef, useState } from "react";
+import { ScopeBadge } from "./IdentityBar.jsx";
 
 const kinds = ["conversation", "message", "file", "canvas", "job", "terminal"];
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
@@ -183,7 +184,8 @@ export default function NamedWorkspace({ api, subject }) {
   const conversations = rows.filter((row) => row.kind === "conversation");
   return (
     <section className="panel" aria-label="Private workspace">
-      <h2>Private workspace</h2>
+      <h2>Private workspace <ScopeBadge source="workspace" /></h2>
+      <p className="muted">Conversations, Canvas and terminals here are yours alone. Team knowledge below is shared.</p>
       {team && <TeamKnowledge suggestionCount={team.suggestionCount} key={subject + api.referenceAudience} api={api} subject={subject} />}
       {memoryAvailable && <PersonalMemory key={subject} api={api} subject={subject} />}
       {error && <p role="alert">{error}</p>}
@@ -240,13 +242,13 @@ export default function NamedWorkspace({ api, subject }) {
             >
               {row.title}
             </button>{" "}
-            · {row.kind} · {row.state}
+            · {row.kind} · {row.state} <ScopeBadge source="workspace" />
           </li>
         ))}
       </ul>
       {item && (
         <article>
-          <h3>{item.title}</h3>
+          <h3>{item.title} <ScopeBadge source="workspace" /></h3>
           {rows.some((r) => r.parent === item.id) && (
             <nav aria-label="Related workspace items">
               {rows

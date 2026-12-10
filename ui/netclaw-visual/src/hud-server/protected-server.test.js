@@ -20,11 +20,13 @@ function files(t) {
   write('home/netclaw-federation/protected-operator.json', { schemaVersion: 1, installationId: ID, port: 17777, generation: 'fixture', credentialVariable: 'NETCLAW_PROTECTED_OPERATOR_TOKEN' });
   write('home/netclaw-federation/protected-operator.env', 'NETCLAW_PROTECTED_OPERATOR_TOKEN=' + 'f'.repeat(43));
   const manifest = write('assets.json', buildProtectedManifest(path.join(root, 'dist')));
-  const config = { schemaVersion: 1, installationId: ID, kind: 'openclaw', home: path.join(root, 'home'), origin: ORIGIN, host: '127.0.0.1', port: 18000, dist: path.join(root, 'dist'), manifest, manifestSha256: sha256(fs.readFileSync(manifest)) };
+  // Spec 210 T034 hook: NETCLAW_ISOLATION_RUNTIME runs this suite against a Hermes Border.
+  const config = { schemaVersion: 1, installationId: ID, kind: process.env.NETCLAW_ISOLATION_RUNTIME || 'openclaw', home: path.join(root, 'home'), origin: ORIGIN, host: '127.0.0.1', port: 18000, dist: path.join(root, 'dist'), manifest, manifestSha256: sha256(fs.readFileSync(manifest)) };
   const configFile = write('hud.json', config); return { root, write, config, configFile };
 }
-async function fixture(t, { lab = false, workspace } = {}) {
-  const f = files(t), calls = [], state = { active: true, consumed: false, revokeDuringRead: false };
+async function fixture(t, { lab = false, workspace, kind } = {}) {
+  const f = files(t); if (kind) { f.config.kind = kind; f.write('hud.json', f.config); }
+  const calls = [], state = { active: true, consumed: false, revokeDuringRead: false };
   if (lab) {
     f.config.access = { mode: 'open-lab' }; f.write('hud.json', f.config);
     f.write('home/netclaw-federation/protected-profile.json', { schemaVersion: 1, role: 'border', identity: { installation_id: ID }, access: { mode: 'open-lab' } });
@@ -60,7 +62,7 @@ async function fixture(t, { lab = false, workspace } = {}) {
 }
 test('startup requires explicit owned identity, Border role, exact HTTPS config and existing bridge', t => {
   const f = files(t); assert.equal(readProtectedServerConfig(f.configFile).installation.installationId, ID);
-  for (const change of [{ origin: 'http://r03.example.test' }, { origin: ORIGIN + '/' }, { host: '0.0.0.0' }, { kind: 'hermes' }, { extra: true }, { home: '' }, { port: 0 }, { manifestSha256: '0'.repeat(64) }]) { f.write('bad.json', { ...f.config, ...change }); assert.throws(() => readProtectedServerConfig(path.join(f.root, 'bad.json'))); }
+  for (const change of [{ origin: 'http://r03.example.test' }, { origin: ORIGIN + '/' }, { host: '0.0.0.0' }, { kind: 'nemoclaw' }, { extra: true }, { home: '' }, { port: 0 }, { manifestSha256: '0'.repeat(64) }]) { f.write('bad.json', { ...f.config, ...change }); assert.throws(() => readProtectedServerConfig(path.join(f.root, 'bad.json'))); }
   f.write('home/netclaw-federation/protected-profile.json', { schemaVersion: 1, role: 'member', identity: { installation_id: ID } }); assert.throws(() => readProtectedServerConfig(f.configFile));
   f.write('home/netclaw-federation/protected-profile.json', { schemaVersion: 1, role: 'border', identity: { installation_id: ID }, runtime: {} }); assert.throws(() => readProtectedServerConfig(f.configFile));
 });
@@ -213,7 +215,7 @@ test('full lab workspace preserves identity and protected catalog while normal w
   const conversationConfig=f.write('conversation/openclaw.json',{gateway:{port:18789}});f.config.access={mode:'open-lab'};
   f.write('home/netclaw-federation/protected-profile.json',{schemaVersion:1,role:'border',identity:{installation_id:ID},access:{mode:'open-lab'}});
   const workspace=f.write('workspace.json',{schemaVersion:1,installationId:ID,upstream:`http://127.0.0.1:${backend.address().port}`,conversationHome:path.dirname(conversationConfig),conversationConfig,features});
-  f.config.workspace={path:workspace,sha256:sha256(fs.readFileSync(workspace))};
+  f.config.workspace={path:workspace,sha256:sha256(fs.readFileSync(workspace))};f.config.kind='openclaw'; // remote HUD needs an OpenClaw upstream (T033)
   f.write('dist/canvas.html','<!doctype html><script type="module" src="/assets/canvas.js"></script>');f.write('dist/assets/canvas.js','/* canvas fixture */');
   f.write('dist/.vite/manifest.json',{'index.html':{file:'assets/hud.js',isEntry:true,css:['assets/hud.css']},'canvas.html':{file:'assets/canvas.js',isEntry:true}});
   f.write('assets.json',buildProtectedManifest(f.config.dist,{workspace:true}));f.config.manifestSha256=sha256(fs.readFileSync(f.config.manifest));f.write('hud.json',f.config);
@@ -331,4 +333,16 @@ test('named workspace requires the current tab credential on GET and rechecks be
   assert.equal(refused.status,401);assert.ok(!refused.body.includes('private sentinel'));
   const single=await fixture(t);
   assert.equal((await single.request('/api/hud/workspace')).status,404);
+});
+
+test('spec 210 T033: a control-only Hermes Border is accepted and reports its runtime kind', async t => {
+  const f = files(t); f.write('hermes.json', { ...f.config, kind: 'hermes' });
+  assert.equal(readProtectedServerConfig(path.join(f.root, 'hermes.json')).installation.kind, 'hermes');
+  // The open-lab remote HUD workspace still needs an OpenClaw upstream.
+  f.write('home/netclaw-federation/protected-profile.json', { schemaVersion: 1, role: 'border', identity: { installation_id: ID }, access: { mode: 'open-lab' } });
+  f.write('hermes-remote.json', { ...f.config, kind: 'hermes', access: { mode: 'open-lab' }, workspace: { path: path.join(f.root, 'remote.json'), sha256: '0'.repeat(64) } });
+  assert.throws(() => readProtectedServerConfig(path.join(f.root, 'hermes-remote.json')), /invalid_workspace/);
+  const h = await fixture(t, { kind: 'hermes' });
+  const runtime = JSON.parse((await h.request('/api/runtime', 'GET', undefined, { Cookie: '' })).body);
+  assert.equal(runtime.kind, 'hermes'); assert.equal(runtime.role, 'border'); assert.equal(runtime.capabilities.protectedProfile, true);
 });

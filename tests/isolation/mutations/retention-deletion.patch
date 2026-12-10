@@ -1,0 +1,15 @@
+diff --git a/ui/netclaw-visual/src/hud-server/private-workspace.js b/ui/netclaw-visual/src/hud-server/private-workspace.js
+index aead4b1a..5799f95f 100644
+--- a/ui/netclaw-visual/src/hud-server/private-workspace.js
++++ b/ui/netclaw-visual/src/hud-server/private-workspace.js
+@@ -974,8 +974,8 @@ export function createPrivateWorkspace(store, runtime, { limits = LIMITS, now =
+       for (let pass = 0; pass < 64; pass++) {
+         const [result] = await store.execute([
+           [`DELETE FROM nc_workspace_audit WHERE rowid IN (SELECT rowid FROM nc_workspace_audit
+-            WHERE ns=? AND rowid<=? AND at<? AND at<=? AND rowid<(SELECT MAX(rowid) FROM nc_workspace_audit)
+-            ORDER BY rowid LIMIT ?)`, ns, delivered, auditCutoff, watermarkMs, PURGE_BATCH],
++            WHERE ns=? AND at<? AND rowid<(SELECT MAX(rowid) FROM nc_workspace_audit)
++            ORDER BY rowid LIMIT ?)`, ns, auditCutoff, PURGE_BATCH],
+           [`DELETE FROM nc_workspace_audit_delivery WHERE destination=? AND event NOT IN
+             (SELECT event FROM nc_workspace_audit)`, destination],
+         ]);

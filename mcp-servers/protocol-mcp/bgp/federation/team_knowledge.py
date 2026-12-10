@@ -73,6 +73,137 @@ def item(ident):
     return ROOT + 'items/' + ident
 
 
+# ---- content-addressed scope storage (spec 210 T043, R20A T038 carry-over) -------------------
+# An entry's device inventory, and the inventories of the entries it supersedes, are stored once
+# under `scopes/<sha256>` as {'rows': [...], 'refs': n}. Entries hold `inventory_ref` and
+# `lineage_refs`; readers see the same hydrated `inventory`/`lineage_inventory` as before. Legacy
+# entries with inline scopes stay readable and are migrated by the retention sweep.
+SCOPES = ROOT + 'scopes/'
+ITEMS = ROOT + 'items/'
+ROW_LIMIT = 8192
+SCOPE_LIMIT = 65536
+_HIDDEN = '_scope'
+
+
+def scope_key(rows):
+    return SCOPES + sha256(rows)
+
+
+def stored_refs(raw):
+    """Scope keys a stored (dehydrated) entry references."""
+    if not isinstance(raw, dict) or 'inventory_ref' not in raw:
+        return []
+    return [SCOPES + raw['inventory_ref'], *(SCOPES + r for r in raw.get('lineage_refs', []))]
+
+
+def _bump(tx, key, rows, delta):
+    doc = tx.get(key)
+    if doc is None:
+        require(delta > 0, 'knowledge_scope_missing', 503)
+        require(len(encode({'rows': rows, 'refs': 1})) <= SCOPE_LIMIT, 'knowledge_scope_too_large', 400)
+        tx.put(key, {'rows': rows, 'refs': delta})
+        return
+    refs = doc['refs'] + delta
+    if refs <= 0:
+        tx.delete(key)
+    else:
+        tx.put(key, dict(doc, refs=refs))
+
+
+def hydrate(tx, raw):
+    """A stored entry as callers have always seen it: inline `inventory`/`lineage_inventory`."""
+    if not isinstance(raw, dict) or 'inventory_ref' not in raw:
+        return raw
+    inventory = tx.get(SCOPES + raw['inventory_ref'])
+    require(inventory is not None, 'knowledge_scope_missing', 503)
+    lineage = [tx.get(SCOPES + r) for r in raw.get('lineage_refs', [])]
+    require(all(doc is not None for doc in lineage), 'knowledge_scope_missing', 503)
+    rest = {k: v for k, v in raw.items() if k not in ('inventory_ref', 'lineage_refs')}
+    merged = scope_union(raw.get('lineage_inventory', []), *(doc['rows'] for doc in lineage))
+    return dict(rest, inventory=inventory['rows'], lineage_inventory=merged,
+                **{_HIDDEN: {'inventory_ref': raw['inventory_ref'], 'lineage_refs': raw.get('lineage_refs', []),
+                             'inline_lineage': raw.get('lineage_inventory', [])}})
+
+
+def dehydrate(tx, row, previous_raw):
+    """Store `row`, sharing scope documents and keeping their reference counts exact."""
+    meta = row.get(_HIDDEN)
+    explicit = row.get('_lineage_refs')
+    body = {k: v for k, v in row.items() if k not in (_HIDDEN, '_lineage_refs', 'inventory', 'lineage_inventory')}
+    if meta is None and explicit is None and isinstance(previous_raw, dict) and 'inventory_ref' not in previous_raw:
+        # A legacy inline entry rewritten in place stays inline until the sweep migrates it.
+        return {k: v for k, v in row.items() if k != _HIDDEN}
+    inventory_ref = sha256(row['inventory'])
+    if explicit is not None:
+        lineage_refs, inline = list(dict.fromkeys(explicit)), []
+    elif meta is not None:
+        lineage_refs, inline = meta['lineage_refs'], meta['inline_lineage']
+    else:
+        lineage_refs, inline = [], row.get('lineage_inventory', [])
+    stored = dict(body, inventory_ref=inventory_ref, lineage_refs=lineage_refs,
+                  **({'lineage_inventory': inline} if inline else {}))
+    require(len(encode(stored)) <= ROW_LIMIT, 'knowledge_scope_too_large', 400)
+    old = stored_refs(previous_raw)
+    new = [SCOPES + inventory_ref, *(SCOPES + r for r in lineage_refs)]
+    for key in set(old) | set(new):
+        delta = new.count(key) - old.count(key)
+        if delta:
+            rows = row['inventory'] if key == SCOPES + inventory_ref else None
+            _bump(tx, key, rows, delta)
+    return stored
+
+
+class ScopedTx:
+    """Wraps a named-review view so team-knowledge entries are hydrated on read and their scope
+    documents shared on write. Every other key passes through unchanged."""
+
+    def __init__(self, view):
+        self.__dict__['_view'] = view
+
+    def __getattr__(self, name):
+        return getattr(self._view, name)
+
+    def __setattr__(self, name, value):
+        setattr(self._view, name, value)
+
+    def get(self, key):
+        value = self._view.get(key)
+        return hydrate(self._view, value) if key.startswith(ITEMS) else value
+
+    def put(self, key, value):
+        if key.startswith(ITEMS):
+            value = dehydrate(self._view, value, self._view.get(key))
+        self._view.put(key, value)
+
+    def delete(self, key):
+        if key.startswith(ITEMS):
+            for ref in stored_refs(self._view.get(key)):
+                _bump(self._view, ref, None, -1)
+        self._view.delete(key)
+
+
+def migrate_scope(tx, key):
+    """Move one legacy inline entry to scope documents. Returns True when it changed."""
+    raw = tx.get(key)
+    if not isinstance(raw, dict) or 'inventory_ref' in raw or 'inventory' not in raw:
+        return False
+    lineage = raw.get('lineage_inventory') or []
+    refs = [sha256(lineage)] if lineage else []
+    for rows in ([raw['inventory']] + ([lineage] if lineage else [])):
+        _bump(tx, scope_key(rows), rows, 1)
+    body = {k: v for k, v in raw.items() if k not in ('inventory', 'lineage_inventory')}
+    tx.put(key, dict(body, inventory_ref=sha256(raw['inventory']), lineage_refs=refs))
+    return True
+
+
+def legacy_scope_keys(raw):
+    """Scope keys a legacy inline entry's migration writes (for HA snapshots)."""
+    if not isinstance(raw, dict) or 'inventory_ref' in raw or 'inventory' not in raw:
+        return []
+    lineage = raw.get('lineage_inventory') or []
+    return [scope_key(raw['inventory'])] + ([scope_key(lineage)] if lineage else [])
+
+
 def inspection(ident):
     return ROOT + 'inspections/' + ident
 
@@ -348,9 +479,10 @@ class Request:
 
     def tx(self, work, *, keys=(), origin=None):
         def run(view):
-            self.directory(view)
-            view.subject(self.hashed)
-            return work(view)
+            scoped = ScopedTx(view)
+            self.directory(scoped)
+            scoped.subject(self.hashed)
+            return work(scoped)
 
         return self.local._named_tx(
             self.hashed, 'team-knowledge', {'team_keys': {INDEX, *keys}, 'origin_key': origin}, run
@@ -454,7 +586,7 @@ class Request:
                     tx.put(INDEX, dict(catalog, revision=catalog['revision'] + 1))
                     record_event(tx, who, updated, scope, 'confirmed')
                 return {'id': existing['id'], 'state': existing['state']}
-            lineage = []
+            lineage, lineage_refs = [], []
             if previous:
                 prior = tx.get(previous)
                 found(
@@ -465,6 +597,9 @@ class Request:
                 )
                 grant(tx, self.hashed, 'prepare', access_scope(prior, rows, self.border))
                 lineage = scope_union(prior['inventory'], prior.get('lineage_inventory', []))
+                meta = prior.get(_HIDDEN)
+                # Share the predecessor's scope documents; a legacy inline predecessor stays inline.
+                lineage_refs = [meta['inventory_ref'], *meta['lineage_refs']] if meta and not meta['inline_lineage'] else None
             catalog = self.directory(tx)
             require(catalog == planned, 'team_knowledge_busy', 409)
             check_capacity(catalog, who)
@@ -485,7 +620,8 @@ class Request:
                 'request_person': person,
                 'request_attestor': list(tx.certifier(self.hashed)),
             }
-            require(len(encode(row)) <= 8192, 'knowledge_scope_too_large', 400)
+            if lineage_refs is not None:
+                row['_lineage_refs'] = lineage_refs
             catalog, number = add_member(tx, catalog, row['id'])
             row = dict(row, shard=number, counted=True)
             catalog = adjust(catalog, who, pending=1, active=1)
@@ -494,7 +630,7 @@ class Request:
             record_event(tx, who, row, scope, 'confirmed')
             return {'id': row['id'], 'state': row['state']}
 
-        return self.tx(commit, keys=[key, *shards, *([previous] if previous else [])])
+        return self.tx(commit, keys=[key, scope_key(rows), *shards, *([previous] if previous else [])])
 
     def author_grant(self, tx, row, scope):
         if row.get('consent'):
@@ -573,6 +709,11 @@ class Request:
         """`list`, `inbox` or (with `wanted`, id -> digest) `inspect_many`."""
         purpose = 'list' if wanted is not None else self.req['op']
 
+        def row_purpose(row):
+            # Spec 210 T026: the HUD re-checks its reviewer inbox with inspect_many, so a pending
+            # row is judged by the reviewer gate (as in `inbox`) and a published row by `read`.
+            return 'inbox' if wanted is not None and row['state'] == 'pending' else purpose
+
         def snapshot(tx):
             policy, expiry = tx.query_lifetime(self.hashed)
             return (self.directory(tx), policy, tx.identity_revision()), expiry
@@ -580,6 +721,7 @@ class Request:
         stamp, deadline = self.tx(snapshot)
         entries = []
         ids = list(wanted) if wanted is not None else self.ids(stamp[0])
+        ident_of = {item(ident): ident for ident in ids} if wanted is not None else {}
         # Stay inside HA's bounded snapshot, even for a federated caller with provider joins.
         # Classify an inventory profile only after permission on its original scope is established.
         step = 8 if hasattr(self.local, 'manifest') else 64
@@ -590,21 +732,20 @@ class Request:
                 eligible = {}
                 for key in keys:
                     row = tx.get(key)
-                    if row is None or (
-                        (row['state'] != 'pending')
-                        if purpose == 'inbox'
-                        else row['state'] not in ('approved', 'superseded')
-                    ):
+                    if row is None:
+                        continue
+                    kind = row_purpose(row)
+                    if (row['state'] != 'pending') if kind == 'inbox' else row['state'] not in ('approved', 'superseded'):
                         continue
                     if wanted is not None and wanted[row['id']] != row['digest']:
                         continue
                     try:
                         scope = access_scope(row, row['inventory'], self.border)
-                        if purpose == 'inbox':
+                        if kind == 'inbox':
                             grant(tx, self.hashed, 'approve', scope)
                         else:
                             self.decide_cached(tx, 'read', scope)
-                        if purpose == 'inbox':
+                        if kind == 'inbox':
                             named_reviews.reviewer(tx, self.hashed, review_record(row, scope))
                     except ProtectedError as exc:
                         if exc.status in (403, 404):
@@ -621,7 +762,13 @@ class Request:
                 for key in selected:
                     rows, revision = classified[key]
                     try:
-                        row, _, scope, expiry = self.authorized_row(tx, key, rows, purpose)
+                        current = tx.get(key)
+                        row, decision, scope, expiry = self.authorized_row(
+                            tx, key, rows, row_purpose(current) if current else purpose)
+                        if wanted is not None and row['state'] == 'pending':
+                            # Spec 210 T026: as spec 208's per-row inspect did, showing a pending row to its
+                            # reviewer records the inspection receipt that `decide` requires.
+                            self.record_inspection(tx, row, decision, scope, expiry)
                     except ProtectedError as exc:
                         if exc.status in (401, 403, 404):
                             continue
@@ -629,12 +776,15 @@ class Request:
                     visible.append((self.projection(tx, row, scope, rows, revision), expiry))
                 return visible
 
-            if purpose == 'inbox':
-                # Each pending author has separate account/session joins, including provider logout state.
+            if purpose == 'inbox' or wanted is not None:
+                # Each pending author has separate account/session joins, including provider logout state
+                # (inspect_many may hold pending rows: at most MANY keys, one transaction each).
                 visible = [
                     entry
                     for key in profiles
-                    for entry in self.tx(lambda tx: authorized(tx, [key]), keys=[key], origin=key)
+                    for entry in self.tx(lambda tx: authorized(tx, [key]),
+                                         keys=[key, *([inspection(ident_of[key])] if wanted is not None else [])],
+                                         origin=key)
                 ]
             else:
                 visible = self.tx(lambda tx: authorized(tx, profiles), keys=profiles) if profiles else []
@@ -680,6 +830,24 @@ class Request:
             return {'id': row['id'], 'deleted': True}
 
         return self.tx(remove, keys=[key, inspection(req['id']), PURGED, *shards])
+
+    def record_inspection(self, tx, row, decision, scope, deadline):
+        """The reviewer's receipt that `decide` requires: this session saw this digest under this policy."""
+        seen = inspection(row['id'])
+        inspections = {
+            session: receipt
+            for session, receipt in (tx.get(seen) or {}).items()
+            if receipt['expires'] > tx.now
+        }
+        require(self.hashed in inspections or len(inspections) < 32, 'knowledge_review_capacity', 429)
+        inspections[self.hashed] = {
+            'digest': row['digest'],
+            'scope': sha256(scope),
+            'revision': decision['revision'],
+            'consent_revision': row.get('consent_revision', 1),
+            'expires': min(tx.now + 300_000, deadline),
+        }
+        tx.put(seen, inspections)
 
     def detail(self):
         req, purpose = self.req, self.req['op']
@@ -733,22 +901,7 @@ class Request:
                 return self.projection(tx, row, scope, rows, revision)
             if purpose == 'inspect':
                 if row['state'] == 'pending':
-                    inspections = {
-                        session: receipt
-                        for session, receipt in (tx.get(seen) or {}).items()
-                        if receipt['expires'] > tx.now
-                    }
-                    require(
-                        self.hashed in inspections or len(inspections) < 32, 'knowledge_review_capacity', 429
-                    )
-                    inspections[self.hashed] = {
-                        'digest': row['digest'],
-                        'scope': sha256(scope),
-                        'revision': decision['revision'],
-                        'consent_revision': row.get('consent_revision', 1),
-                        'expires': min(tx.now + 300_000, deadline),
-                    }
-                    tx.put(seen, inspections)
+                    self.record_inspection(tx, row, decision, scope, deadline)
                 return self.projection(tx, row, scope, rows, revision)
             terminal = 'approved' if req['decision'] == 'approve' else 'rejected'
             if row['state'] != 'pending':
@@ -908,12 +1061,16 @@ def expire_local(owner, cutoff_ms, limit):
                 prefix = ROOT + 'items/'
                 rows = [decode(v) for (v,) in db.execute(
                     'SELECT value FROM named_review_data WHERE key >= ? AND key < ?', (prefix, prefix + '￿'))]
+                # Spec 210 T043: move legacy inline scopes to shared scope documents.
+                for row in rows:
+                    migrate_scope(view, item(row['id']))
+                scoped = ScopedTx(view)
                 for row in rows:
                     if removed >= limit:
                         break
                     when = expires_at(row, days_ms)
                     if when is not None and when <= now:
-                        catalog = remove_entry(view, catalog, row, 'expired')
+                        catalog = remove_entry(scoped, catalog, row, 'expired')
                         owner.local.event(db, 'team_knowledge_expired', 'retention', row['id'], row['digest'])
                         removed += 1
             db.execute('COMMIT')
@@ -931,6 +1088,7 @@ def expire_group(group, cutoff_ms, limit):
     now = group.now()
     days_ms = now - cutoff_ms
     removed = 0
+    migrate_group(group)
     for keys in _pages(authority, ROOT + 'items/'):
         for start in range(0, len(keys), 28):
             rows = authority.snapshot(keys[start:start + 28])
@@ -945,7 +1103,8 @@ def expire_group(group, cutoff_ms, limit):
                 catalog = planned[INDEX][0]
                 if catalog is None:
                     return removed
-                touched = [INDEX, key, inspection(row['id']), PURGED, *membership_keys(catalog, planned[key][0])]
+                touched = [INDEX, key, inspection(row['id']), PURGED, *membership_keys(catalog, planned[key][0]),
+                           *stored_refs(planned[key][0])]
 
                 def work(values, catalog=catalog, key=key):
                     current = values[key]
@@ -957,8 +1116,41 @@ def expire_group(group, cutoff_ms, limit):
                         if k in writes:
                             return None if writes[k] is DELETE else writes[k]
                         return values[k]
-                    view = _SystemView(group.now(), get, writes.__setitem__, lambda k: writes.__setitem__(k, DELETE))
+                    view = ScopedTx(_SystemView(group.now(), get, writes.__setitem__, lambda k: writes.__setitem__(k, DELETE)))
+                    if stored_refs(current) != stored_refs(planned[key][0]):
+                        return {}, 0, None
                     remove_entry(view, catalog, current, 'expired')
                     return writes, 1, ('team_knowledge_expired', 'retention', current['id'], current['digest'])
                 removed += group._run(touched, work, audit=True) or 0
     return removed
+
+
+def migrate_group(group, limit=256):
+    """Spec 210 T043: move legacy inline entries of an HA group to shared scope documents,
+    one guarded transaction per entry. Returns the number migrated."""
+    from .ha.config import DELETE
+    from .ha.retention import _pages
+    authority = group.authority
+    moved = 0
+    for keys in _pages(authority, ROOT + 'items/'):
+        for start in range(0, len(keys), 28):
+            rows = authority.snapshot(keys[start:start + 28])
+            for key in keys[start:start + 28]:
+                row = rows[key][0]
+                touched = legacy_scope_keys(row)
+                if not touched or moved >= limit:
+                    continue
+
+                def work(values, key=key, expected=row):
+                    if values[key] != expected:
+                        return {}, 0, None
+                    writes = {}
+
+                    def get(k):
+                        if k in writes:
+                            return None if writes[k] is DELETE else writes[k]
+                        return values[k]
+                    view = _SystemView(group.now(), get, writes.__setitem__, lambda k: writes.__setitem__(k, DELETE))
+                    return writes, int(migrate_scope(view, key)), None
+                moved += group._run([key, *touched], work) or 0
+    return moved

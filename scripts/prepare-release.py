@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare a spec-linked NetClaw 1.x.y release; dry-run unless --apply is set."""
+"""Prepare a spec-linked NetClaw 1.x.y or 2.x.y release; dry-run unless --apply is set."""
 from __future__ import annotations
 
 import argparse
@@ -9,13 +9,13 @@ import re
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION_RE = re.compile(r"1\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
+VERSION_RE = re.compile(r"[12]\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
 
 
 def version_at(root: Path) -> str:
     version = (root / "VERSION").read_text().strip()
     if not VERSION_RE.fullmatch(version):
-        raise ValueError("VERSION must contain one stable 1.x.y version")
+        raise ValueError("VERSION must contain one stable 1.x.y or 2.x.y version")
     return version
 
 
@@ -46,13 +46,17 @@ def prepare(root: Path, bump: str, spec: str, apply: bool = False) -> str:
     for name in ("spec.md", "research.md", "plan.md", "tasks.md"):
         if not (spec_dir / name).is_file():
             raise ValueError(f"Missing {spec_dir.name}/{name}")
-    _, minor, patch = map(int, current.split("."))
-    if bump == "minor":
-        next_version = f"1.{minor + 1}.0"
+    major, minor, patch = map(int, current.split("."))
+    if bump == "major":
+        if major != 1:
+            raise ValueError("Only the 1.x to 2.0.0 major bump is supported")
+        next_version = "2.0.0"
+    elif bump == "minor":
+        next_version = f"{major}.{minor + 1}.0"
     elif bump == "patch":
-        next_version = f"1.{minor}.{patch + 1}"
+        next_version = f"{major}.{minor}.{patch + 1}"
     else:
-        raise ValueError("Bump must be minor or patch")
+        raise ValueError("Bump must be major, minor or patch")
     notes = root / "docs/releases" / f"{next_version}.md"
     if notes.exists():
         raise ValueError(f"Refusing to overwrite {notes.relative_to(root)}")
@@ -81,7 +85,7 @@ def prepare(root: Path, bump: str, spec: str, apply: bool = False) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--bump", choices=("minor", "patch"))
+    mode.add_argument("--bump", choices=("major", "minor", "patch"))
     mode.add_argument("--check", action="store_true", help="Validate current version, notes and changelog")
     parser.add_argument("--spec", help="Number of the completed spec, e.g. 130")
     parser.add_argument("--apply", action="store_true", help="Write prepared files (default: preview only)")

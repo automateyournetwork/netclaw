@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { ScopeBadge } from './IdentityBar.jsx';
 
 const types = [
   'topology',
@@ -161,6 +162,7 @@ export default function TeamKnowledge({ api, subject, suggestionCount }) {
   const entry = draft?.entry;
   return (
     <section aria-label="Team knowledge">
+      <ScopeBadge source="knowledge" />{' '}
       <button
         type="button"
         aria-expanded={open}
@@ -247,7 +249,7 @@ export default function TeamKnowledge({ api, subject, suggestionCount }) {
                 });
               }}
             >
-              <h3>Private draft</h3>
+              <h3>Private draft <ScopeBadge source="memory" /></h3>
               <label>
                 Entry type{' '}
                 <select value={entry.kind} onChange={(e) => edit('kind', e.target.value)}>
@@ -341,7 +343,7 @@ export default function TeamKnowledge({ api, subject, suggestionCount }) {
           )}
           {records?.entries.map((row) => (
             <article key={row.id}>
-              <h3>{row.title}</h3>
+              <h3>{row.title} <ScopeBadge source={row.state === 'approved' ? 'knowledge' : 'suggestion'} /></h3>
               <p>
                 {row.kind} · {row.state}
                 {row.stale ? ' · Stale' : ''}

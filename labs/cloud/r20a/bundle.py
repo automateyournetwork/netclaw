@@ -21,6 +21,7 @@ fixture realm. `--bindings FILE`
 replaces that default with a private JSON array.
 """
 import argparse
+import ipaddress
 import hashlib
 import json
 import os
@@ -195,6 +196,61 @@ def standalone(args):
 
 # ---- group (named-local, 1 or 3 nodes) ----
 
+def bind_names(address, listen):
+    """Server certificate addresses: the advertised one, loopback and (spec 210 T044) a private bind
+    address, so local clients that use it verify. A wildcard bind adds nothing."""
+    extra = () if listen in (address, '0.0.0.0', '::') else (listen,)
+    return (address, *extra, '127.0.0.1')
+
+
+def placement_digest(namespace, cohort, data_nodes):
+    """The HUD cohort's placement digest (workspace-cohort.js), for the Border's team-knowledge.json."""
+    value = [namespace, cohort, sorted(d['location'] for d in data_nodes),
+             sorted(([d['id'], d['location'], d['spkiSha256']] for d in data_nodes), key=lambda row: row[0])]
+    return hashlib.sha256(json.dumps(value, ensure_ascii=False, separators=(',', ':')).encode()).hexdigest()
+
+
+def workspace_runtime(args, node, dest, index, location, namespace, ws_pki, shared):
+    """Spec 210 T045: one single-subject workspace worker per named subject on this node, and the HUD's
+    matching runtime.json bindings (mTLS on loopback, server certificate pinned by fingerprint).
+    Returns the bindings; writes workspace/w<k>/worker.json (+ PKI, canary, private state)."""
+    from cryptography import x509
+    from cryptography.hazmat.primitives import serialization
+    from labs.ha.etcd_lab import certificate
+
+    def fingerprint(pem_path):
+        cert = x509.load_pem_x509_certificate(pem_path.read_bytes())
+        return hashlib.sha256(cert.public_bytes(serialization.Encoding.DER)).hexdigest()
+    if not args.workspace_subject:
+        return []
+    ca_key = serialization.load_pem_private_key((ws_pki / 'workspace-ca.key').read_bytes(), None)
+    ca = x509.load_pem_x509_certificate((ws_pki / 'workspace-ca.crt').read_bytes())
+    bindings = []
+    for k, subject in enumerate(args.workspace_subject):
+        local = directory(node / 'workspace' / f'w{k}')
+        remote = dest / 'workspace' / f'w{k}'
+        directory(local / 'state')
+        private(local / 'canary', secrets.token_urlsafe(32))
+        private(local / 'ca.crt', (ws_pki / 'workspace-ca.crt').read_bytes())
+        certificate(local, 'server', issuer_key=ca_key, issuer=ca, names=('127.0.0.1',))
+        certificate(local, 'client', issuer_key=ca_key, issuer=ca, names=('hud',), user=True)
+        port = free_port() if shared else 48300 + k
+        private(local / 'worker.json', {
+            'schema': 1, 'kind': 'openclaw', 'subject': subject, 'location': location, 'authority': namespace,
+            'stateDir': str(remote / 'state'), 'privateCanary': str(remote / 'canary'),
+            'keyFile': str(remote / 'server.key'), 'certFile': str(remote / 'server.crt'),
+            'caFile': str(remote / 'ca.crt'), 'clientFingerprints': [fingerprint(local / 'client.crt')],
+            'listen': '127.0.0.1', 'port': port, 'providerUrl': args.workspace_provider_url,
+            'model': args.workspace_model, 'runtimeReadRoots': list(args.workspace_read_root),
+            'python': args.workspace_python, 'node': args.workspace_node,
+            'openclaw': args.workspace_openclaw or str(Path(args.remote_repo or REPO) / 'labs/cloud/r20a/runtime/openclaw-unavailable.mjs')})
+        bindings.append({'subject': subject, 'kind': 'openclaw', 'location': location,
+                         'url': f'https://127.0.0.1:{port}', 'caFile': str(remote / 'ca.crt'),
+                         'certFile': str(remote / 'client.crt'), 'keyFile': str(remote / 'client.key'),
+                         'serverFingerprint': fingerprint(local / 'server.crt')})
+    return bindings
+
+
 def group(args):
     from bgp.federation import protected_contract as c
     from bgp.federation.certs import create_self_signed
@@ -209,6 +265,16 @@ def group(args):
     n = args.nodes
     if n not in (1, 3) or len(args.host) != n or len(args.address) != n:
         raise SystemExit('--nodes 1|3 with one --host and one --address per node')
+    # Spec 210 T044: on NAT'd clouds the advertised (public) address is not on the NIC. `--listen`
+    # gives each node the address it binds (its private address or 0.0.0.0); peers still dial `--address`.
+    listen = list(args.listen) or list(args.address)
+    if len(listen) != n:
+        raise SystemExit('--listen once per node, in node order, or not at all')
+    for value in args.listen:
+        ipaddress.ip_address(value)   # an IP literal, as the HA listen override requires
+    split = [listen[i] != args.address[i] for i in range(n)]
+    if bool(args.team_knowledge_python) != bool(args.team_knowledge_model):
+        raise SystemExit('--team-knowledge-python and --team-knowledge-model go together')
     origin, providers = check_origin(args.origin), load_providers(args.provider)
     site = PRIVATE_ROOT / f'r20a-{check_run(args.run)}' / args.site
     if site.exists():
@@ -267,12 +333,16 @@ def group(args):
     data_nodes = []
     for i in range(n):
         _, crt = certificate(pki, f'rq-api{i}', issuer_key=rq_api_key, issuer=rq_api_ca,
-                             names=(args.address[i], '127.0.0.1'))
+                             names=bind_names(args.address[i], listen[i]))
         spki = crt.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
         data_nodes.append({'id': f'data{i}', 'location': args.location[i] if args.location else f'site-{i}',
                            'origin': f'https://{args.address[i]}:{node_ports[i]["rqApi"]}',
                            'raftAddress': f'{args.address[i]}:{node_ports[i]["rqRaft"]}',
                            'spkiSha256': hashlib.sha256(spki).hexdigest()})
+    ws_pki = None
+    if args.workspace_subject:
+        ws_pki = directory(coordinator / 'workspace-pki')
+        certificate(ws_pki, 'workspace-ca')
     rq_auth = [{'username': f'svc{i}', 'password': creds[f'svc{i}'], 'perms': ['query', 'execute', 'status']}
                for i in range(n)] + [
         {'username': 'operator', 'password': creds['rq_admin'], 'perms': ['query', 'execute', 'status']},
@@ -283,7 +353,7 @@ def group(args):
         home, sec = directory(node / 'home'), directory(node / 'secrets')
         dest = Path(base) if base else node        # where the VM unpacks this directory
         dsec, dhome = dest / 'secrets', dest / 'home'
-        names = (args.host[i], args.address[i], '127.0.0.1')
+        names = (args.host[i], *bind_names(args.address[i], listen[i]))
         cert, key = keys[i]
         app_key = serialization.load_pem_private_key(key.encode(), None)
         certificate(sec, 'transport', issuer_key=transport_key, issuer=transport_ca, key=app_key, names=(args.host[i],))
@@ -321,11 +391,15 @@ def group(args):
                      'transport_ca_file': str(dsec / 'transport-ca.crt'), 'node_id': node_value['node_id'],
                      'transport_certificate_file': str(dsec / 'transport.crt'),
                      'private_key_file': str(dsec / 'transport.key'),
-                     'etcd': {'endpoints': [f'https://{a}:{node_ports[j]["etcdClient"]}'
+                     # A split node reaches its own etcd on loopback, never by hairpinning through NAT.
+                     'etcd': {'endpoints': [f'https://{"127.0.0.1" if j == i and split[i] else a}:{node_ports[j]["etcdClient"]}'
                                             for j, a in enumerate(args.address)],
                               'ca_file': str(dsec / 'etcd-ca.crt'), 'certificate_file': str(dsec / 'etcd-user.crt'),
                               'private_key_file': str(dsec / 'etcd-user.key'), 'username': f'border{i}',
                               'password_file': str(dsec / 'etcd-password')}}
+        if split[i]:
+            ha_config['listen'] = {service: {'host': listen[i], 'port': node_ports[i][service]}
+                                   for service in ('cluster', 'in2n')}
         raw = json.dumps(ha_config, indent=1, sort_keys=True).encode()
         private(state / 'ha-config.json', raw)
         private(state / 'protected-profile.json', {
@@ -342,18 +416,26 @@ def group(args):
             'caFile': str(dsec / 'store-api-ca.crt'), 'certFile': str(dsec / 'store-client.crt'),
             'keyFile': str(dsec / 'store-client.key'), 'username': f'svc{i}',
             'passwordFile': str(dsec / 'store-password')})
-        private(sec / 'runtime.json', {'schema': 1, 'installationId': iid, 'authority': namespace, 'bindings': []})
+        bindings = workspace_runtime(args, node, dest, i, data_nodes[i]['location'], namespace, ws_pki, shared)
+        private(sec / 'runtime.json', {'schema': 1, 'installationId': iid, 'authority': namespace, 'bindings': bindings})
+        if args.team_knowledge_python:
+            private(state / 'team-knowledge.json', {'schema': 1, 'collection': 'knowledge:team',
+                                                   'placement': placement_digest(namespace, cohort, data_nodes)})
         write_sso(node, origin, providers, cohort_file=dsec / cohort_file.name)
         if base:   # the sso key path is the VM's path
             sso = json.loads((node / 'sso.json').read_text())
             sso['keyFile'] = str(dsec / 'grants.key')
             private(node / 'sso.json', sso)
+        team = ({'teamKnowledge': {'cohortFile': str(dsec / 'cohort.json'), 'embeddingPython': args.team_knowledge_python,
+                                   'modelDirectory': args.team_knowledge_model}} if args.team_knowledge_python else {})
         private(node / 'site.json', {
+            **team, 'workspaces': len(args.workspace_subject),
             'schemaVersion': 1, 'run': args.run, 'site': args.site, 'mode': 'group', 'index': i, 'nodes': n,
             'origin': origin, 'name': args.host[i], 'installationId': iid, 'base': str(dest),
             'cluster': {'cluster_id': cluster_id, 'generation': generation, 'prefix': prefix},
             'hudOrigin': f'https://{args.host[i]}' + ('' if node_ports[i]['edge'] == 443 else f':{node_ports[i]["edge"]}'),
-            'peers': [{'name': f'v{j}', 'address': a, 'ports': node_ports[j]} for j, a in enumerate(args.address)],
+            'peers': [{'name': f'v{j}', 'address': a, **({'listen': listen[j]} if split[j] else {}),
+                       'ports': node_ports[j]} for j, a in enumerate(args.address)],
             'ports': node_ports[i], 'dist': args.dist})
     # One-time bootstrap on node 0 (site.py bootstrap): etcd RBAC, the rqlite cohort row, the owner
     # account and the R17 policy. site.py deletes this directory once the bootstrap is recorded.
@@ -386,8 +468,23 @@ def main(argv=None):
     g.add_argument('--nodes', type=int, required=True)
     g.add_argument('--host', action='append', default=[], help='per-node public name, in node order')
     g.add_argument('--address', action='append', default=[], help='per-node address the peers use')
+    g.add_argument('--listen', action='append', default=[],
+                   help="per-node bind address when --address is NAT'd (private address or 0.0.0.0)")
     g.add_argument('--location', action='append', default=[])
     g.add_argument('--remote-base', help='directory the VM unpacks node<i>/ into (absolute)')
+    # Spec 210 T045: provision the private workspace runtime and, optionally, team knowledge.
+    g.add_argument('--workspace-subject', action='append', default=[],
+                   help='named account subject that gets a workspace worker on every node')
+    g.add_argument('--remote-repo', help='NetClaw checkout on the VM (default: this one), for the no-model stub')
+    g.add_argument('--workspace-python', default='/usr/bin/python3')
+    g.add_argument('--workspace-node', default='/usr/bin/node')
+    g.add_argument('--workspace-openclaw', help='harness entry point on the VM (default: the no-model stub)')
+    g.add_argument('--workspace-read-root', action='append', default=[],
+                   help='extra read-only root for the sandbox (the harness and its dependencies)')
+    g.add_argument('--workspace-provider-url', default='http://127.0.0.1:9/v1')
+    g.add_argument('--workspace-model', default='none')
+    g.add_argument('--team-knowledge-python', help='encoder interpreter on the VM (enables team knowledge)')
+    g.add_argument('--team-knowledge-model', help='staged encoder model directory on the VM')
     args = p.parse_args(argv)
     {'standalone': standalone, 'group': group}[args.cmd](args)
 
