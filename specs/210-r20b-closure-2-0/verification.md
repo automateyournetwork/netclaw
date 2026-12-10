@@ -65,7 +65,9 @@ No cloud spend was made in R20B. Every live run was local W0 at $0 and was torn 
 |---|---|
 | Version bumps (Border/installer, HUD, VS Code 2.0.0; Mobile 2.0.0+8) | PASS: `prepare-release.py --check` gives "Release metadata: PASS (2.0.0)" |
 | Changelogs (root, VS Code, new HUD, new Mobile), release notes, migration notes | PASS |
-| VSIX | **Rebuild before release:** T054/T055 changed the extension after this build. Built with `npm run package` from clean commit b148371c: `netclaw-2.0.0.vsix`, sha256 `813b2a926b73a925ee33327e7bf685979b0d142bb1d08c32fa17bc70899c16b0` |
+| VSIX (release build) | **Rebuilt 2026-12-09 from clean commit 4ddc9f35** (includes T054/T055): `netclaw-2.0.0.vsix`, sha256 `6c3b2d4fb0a261fb3d278b999ca03510d200978eaced80742aa118eb44d5442b`. The bundle contains the version gate. It is kept privately and not published (publishing waits for R21 by owner decision). |
+| iOS IPA (release build) | **Built 2026-12-09** with `flutter build ipa` at 4ddc9f35: version 2.0.0, build 8, sha256 `7361554459dd0e295c6eead3c58b11a5d86adfba2407d8207f1c30c52588ba49`. Not uploaded (waits for R21). Android is out of scope (owner: not a real mobile client yet) |
+| VSIX (first build, superseded) | Built with `npm run package` from clean commit b148371c: `netclaw-2.0.0.vsix`, sha256 `813b2a926b73a925ee33327e7bf685979b0d142bb1d08c32fa17bc70899c16b0` |
 | HUD dist | PASS: on a live W0 standalone Border, the owner signed in and the identity bar and administrator screens rendered (Chrome, built dist) |
 | iOS simulator app | PASS: installs, reports 2.0.0 (8) and reaches its first screen |
 | Android debug APK | UNQUALIFIED: no Android SDK on the build host |
@@ -84,6 +86,12 @@ No cloud spend was made in R20B. Every live run was local W0 at $0 and was torn 
 - **Mobile:** `flutter analyze` clean, `flutter test` 568 pass (Fork C). After T055: 574 pass.
 
 ## 5. Defects found and fixed in R20B
+
+0. **CI on PRs #396 and #398 was red, and earlier reports missed it** (found 2026-12-09 after T055). These checks also fail on `main` with identical tests: the `n2n`, `netconverter`, `setup-installer` and `unit` contract suites. Fixed here:
+   - **HUD `workspace-cohort` (spec 209 T039 regression):** `verify()` answered from the 1-second leader cache, so after a leader stopped, the next query hit the dead node. `verify()` now always checks the live cohort, and a read retries once after a stale cached leader. This test is skipped without `rqlited`; it was reproduced and fixed in a Linux container with rqlite 10.8.1.
+   - **HUD smoke tests (spec 209 FR-004):** `terminal-smoke`, `topology-api` and the real Hermes fixture called the local HUD without the owner key. They now send `X-NetClaw-Local-Key`. The earlier failure had hidden them.
+   - **GCP/Azure docs parity:** the README warning edits had to match `scripts/lib/{gcp,azure}_warning.txt` and the guides. They now state the 2.0 position with identical text.
+   - **VS Code:** the version gate blocked when the client version was unknown (`0.0.0`) in CI. An unknown version now never blocks.
 
 1. **Team-knowledge reviewer inbox (a spec 209 regression, found live in T026):** the reviewer's inbox was always empty, and approval returned `knowledge_review_required`. Fixed in `team_knowledge.py`, with a regression test. A HUD unit test had mocked the broken call.
 2. **VS Code test driver:** it reported success when the macOS launcher detached before the suite ran. It now fails without a report.
