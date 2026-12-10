@@ -145,11 +145,12 @@ resource "google_compute_instance" "member" {
   }
   lifecycle {
     precondition {
-      condition     = timecmp(var.expires_at, var.window_started_at) > 0 && timecmp(var.expires_at, "2026-12-01T00:00:00Z") <= 0
-      error_message = "R05 must have a finite future window ending no later than the retained pilot lifetime."
+      # Spec 211 F-044: a relative 48h window (as R03/R04/R06), replacing a literal 2026-12-01 ceiling that blocked every later plan.
+      condition     = timecmp(var.expires_at, var.window_started_at) > 0 && timecmp(var.expires_at, timeadd(var.window_started_at, "48h")) <= 0
+      error_message = "R05 must have a finite future window of at most 48 hours."
     }
     precondition {
-      condition     = timecmp(var.expires_at, timestamp()) > 0
+      condition     = timecmp(var.expires_at, timestamp()) > 0 && timecmp(var.expires_at, timeadd(timestamp(), "48h")) <= 0
       error_message = "Spent or expired plans cannot activate a member."
     }
   }

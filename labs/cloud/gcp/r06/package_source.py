@@ -19,8 +19,20 @@ PREFIXES = ('scripts/', 'config/', 'mcp-servers/protocol-mcp/', 'mcp-servers/n2n
             'ui/netclaw-visual/', 'workspace/skills/subnet-calculator/', 'labs/cloud/gcp/r06/', 'docs/')
 
 
+# Spec 211 F-035 (defense in depth): the qualified post-patch subnet server digest, checked here independently of the
+# patcher's own BEFORE/AFTER pins, so a patcher that reports success without producing these exact bytes fails packaging.
+SUBNET_PATCHED_SHA256 = '582f3203269612fcf949c5875e41ac557bb096d6476c846e1ac921ba559a6364'
+
+
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def verify_subnet_patch(target, patched):
+    if not (isinstance(patched, dict) and patched.get('source_sha256') == SUBNET_PATCHED_SHA256
+            and digest(Path(target)) == SUBNET_PATCHED_SHA256):
+        raise ValueError('subnet_patch_output_unqualified')
+    return patched
 
 
 def package(output, node):
@@ -51,7 +63,7 @@ def package(output, node):
     spec = importlib.util.spec_from_file_location('bounded_subnet', ROOT / 'scripts/apply-subnet-summary.py')
     patcher = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(patcher)
-    patched = patcher.apply(target.parent.parent)
+    patched = verify_subnet_patch(target, patcher.apply(target.parent.parent))
     with (output / 'assets.log').open('x') as log:
         subprocess.run([str(node), str(ROOT / 'ui/netclaw-visual/scripts/protected-assets.mjs'),
                         '--dist', str(source / 'ui/netclaw-visual/dist'), '--output', str(output / 'hud-assets.json'),

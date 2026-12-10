@@ -7,7 +7,7 @@ import logging
 from typing import Optional
 
 from clients.azure_client import azure_client_factory
-from models.responses import NetworkSecurityGroup, SecurityRule, to_json
+from models.responses import enum_text, NetworkSecurityGroup, SecurityRule, to_json
 from compliance.cis_azure import run_all_checks
 from utils.pagination import collect_all_pages
 from utils.rate_limiter import format_error_response
@@ -30,9 +30,9 @@ def _map_security_rule(rule) -> SecurityRule:
     return SecurityRule(
         name=rule.name or "",
         priority=rule.priority or 0,
-        direction=str(rule.direction) if rule.direction else "",
-        access=str(rule.access) if rule.access else "",
-        protocol=str(rule.protocol) if rule.protocol else "",
+        direction=enum_text(rule.direction) if rule.direction else "",
+        access=enum_text(rule.access) if rule.access else "",
+        protocol=enum_text(rule.protocol) if rule.protocol else "",
         source_address_prefix=rule.source_address_prefix,
         source_address_prefixes=list(rule.source_address_prefixes or []),
         source_port_range=rule.source_port_range,
@@ -180,9 +180,9 @@ async def azure_get_effective_security_rules(
                             "nsg": nsg_ref,
                             "name": rule.name,
                             "priority": rule.priority,
-                            "direction": str(rule.direction) if rule.direction else "",
-                            "access": str(rule.access) if rule.access else "",
-                            "protocol": str(rule.protocol) if rule.protocol else "",
+                            "direction": enum_text(rule.direction) if rule.direction else "",
+                            "access": enum_text(rule.access) if rule.access else "",
+                            "protocol": enum_text(rule.protocol) if rule.protocol else "",
                             "source_address_prefix": rule.source_address_prefix,
                             "source_port_range": (
                                 list(rule.source_port_ranges) if rule.source_port_ranges else []

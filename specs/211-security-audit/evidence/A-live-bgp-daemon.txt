@@ -1,0 +1,221 @@
+# Spec 211 cluster A — live BGP daemon attacks (F-003, F-006, F-030, F-015, F-053)
+# Real bgp-daemon-v2.py, 127.0.0.1 only, throwaway HOME/OPENCLAW_STATE_DIR under the session scratch dir,
+# NETCLAW_DRY_RUN=true, BGP 127.0.0.1:11179, API 127.0.0.1:18179, local AS65100. Attack client: raw sockets.
+# NETCLAW_MESH_OPEN unset in BEFORE/AFTER runs (= shipped default). AFTER = review-round-2 code (authenticated NCTUN).
+
+################ BEFORE — HEAD e26176c7 (git archive) ################
+== F-003: unconfigured ASN BGP OPEN + UPDATE injection ==
+peers before: (200, '{\n  "peers": []\n}')
+attacker received after OPEN: ['OPEN', 'KEEPALIVE']
+attacker received after KEEPALIVE: ['UPDATE']
+attacker sent UPDATE 203.0.113.0/24 AS_PATH [65200]
+peers after: 200 {
+  "peers": [
+    {
+      "peer": "mesh-as65200",
+      "state": "Established"
+    }
+  ]
+}
+Loc-RIB entry for 203.0.113.0/24: {"prefix": "203.0.113.0/24", "next_hop": "127.0.0.1", "peer_id": "192.0.2.66", "peer_ip": "mesh-as65200", "source": "peer", "afi": "IPv4", "best": true, "as_path": [65200], "origin": "IGP"}
+VERDICT F-003: INJECTED (vulnerable)
+
+== F-006/F-030: unauthenticated NCTUN claims ==
+NCTUN claim AS65000: connection closed by daemon
+NCTUN claim AS65050: connection closed by daemon
+NCTUN claim AS65150: connection closed by daemon
+NCTUN claim AS65151: connection closed by daemon
+tunnels: (200, '{\n  "local_as": 65100,\n  "tunnels": {}\n}')
+
+== F-015: daemon API without credentials ==
+no key  POST /inject: (401, '{"error": "daemon_unauthorized"}')
+no key  POST /add_peer: (401, '{"error": "daemon_unauthorized"}')
+no key  POST /n2n/enroll/token: (401, '{"error": "daemon_unauthorized"}')
+no key  POST /n2n/trust: (401, '{"error": "daemon_unauthorized"}')
+no key  GET /rib: (401, '{"error": "daemon_unauthorized"}')
+wrong key POST /inject: (401, '{"error": "daemon_unauthorized"}')
+browser POST /inject with key: (403, '{"error": "browser_refused"}')
+198.51.100.0/24 injected? False
+
+== F-053: oversized headers / bodies ==
+send stopped after 845117 bytes: [Errno 32] Broken pipe
+oversized header response: b'HTTP/1.1 431 Refused\r\nContent-Type: application/json\r\nContent-Length: 30\r\nConnection: close\r\n\r\n{"error": "headers_too_large"}'
+authenticated 1 GB Content-Length response: b'HTTP/1.1 413 Refused\r\nContent-Type: application/json\r\nContent-Length: 30\r\nConnection: close\r\n\r\n{"error": "payload_too_large"}'
+unauthenticated 1 GB Content-Length response: b'HTTP/1.1 401 Refused\r\nContent-Type: application/json\r\nContent-Length: 32\r\nConnection: close\r\n\r\n{"error": "daemon_unauthorized"}'
+daemon still answering /status: 200
+
+---- daemon log (HEAD), relevant lines ----
+2026-12-10 09:04:39,908 [bgp-daemon-v2] INFO Starting NetClaw BGP daemon v2 — AS65100 router-id 10.100.100.100 (mesh_open=True)
+2026-12-10 09:04:41,134 [BGPAgent[AS65100]] INFO No IP match for 127.0.0.1, attempting mesh OPEN-based identification (0 mesh peer(s) configured, mesh_open=True)
+2026-12-10 09:04:41,134 [BGPAgent[AS65100]] INFO Mesh OPEN read: AS=65200, ID=192.0.2.66
+2026-12-10 09:04:41,134 [BGPAgent[AS65100]] INFO MESH OPEN: Auto-accepting AS65200 from 127.0.0.1
+2026-12-10 09:04:41,134 [BGPAgent[AS65100]] INFO MESH OPEN: Auto-created session for AS65200 (mesh-as65200)
+2026-12-10 09:04:52,242 [BGPAgent[AS65100]] INFO Tunnel handshake from AS65000 at 127.0.0.1
+2026-12-10 09:04:52,242 [TunnelManager[AS65100]] INFO Accepting tunnel from AS65000
+2026-12-10 09:04:52,249 [TunnelManager[AS65100]] ERROR Cannot create TUN nclaw0: [Errno 1] connect() failed for utun: Operation not permitted (need sudo?)
+2026-12-10 09:04:52,249 [BGPAgent[AS65100]] WARNING Tunnel from AS65000 failed
+2026-12-10 09:04:52,249 [BGPAgent[AS65100]] INFO Tunnel handshake from AS65050 at 127.0.0.1
+2026-12-10 09:04:52,249 [TunnelManager[AS65100]] INFO Accepting tunnel from AS65050
+2026-12-10 09:04:52,251 [TunnelManager[AS65100]] ERROR Cannot create TUN nclaw1: [Errno 1] connect() failed for utun: Operation not permitted (need sudo?)
+2026-12-10 09:04:52,251 [BGPAgent[AS65100]] WARNING Tunnel from AS65050 failed
+2026-12-10 09:04:52,251 [BGPAgent[AS65100]] INFO Tunnel handshake from AS65150 at 127.0.0.1
+2026-12-10 09:04:52,251 [TunnelManager[AS65100]] INFO Accepting tunnel from AS65150
+2026-12-10 09:04:52,253 [TunnelManager[AS65100]] ERROR Cannot create TUN nclaw2: [Errno 1] connect() failed for utun: Operation not permitted (need sudo?)
+2026-12-10 09:04:52,253 [BGPAgent[AS65100]] WARNING Tunnel from AS65150 failed
+2026-12-10 09:04:52,253 [BGPAgent[AS65100]] INFO Tunnel handshake from AS65151 at 127.0.0.1
+2026-12-10 09:04:52,253 [TunnelManager[AS65100]] INFO Accepting tunnel from AS65151
+2026-12-10 09:04:52,255 [TunnelManager[AS65100]] ERROR Cannot create TUN nclaw3: [Errno 1] connect() failed for utun: Operation not permitted (need sudo?)
+2026-12-10 09:04:52,255 [BGPAgent[AS65100]] WARNING Tunnel from AS65151 failed
+
+################ AFTER — working tree with spec 211 fix ################
+== F-003: unconfigured ASN BGP OPEN + UPDATE injection ==
+peers before: (200, '{\n  "peers": []\n}')
+attacker received after OPEN: []
+peers after: 200 {
+  "peers": []
+}
+Loc-RIB entry for 203.0.113.0/24: null
+VERDICT F-003: NOT in Loc-RIB (refused)
+
+== F-006/F-030: unauthenticated NCTUN claims ==
+NCTUN claim AS65000: connection closed by daemon
+NCTUN claim AS65050: connection closed by daemon
+NCTUN claim AS65150: connection closed by daemon
+NCTUN claim AS65151: connection closed by daemon
+tunnels: (200, '{\n  "local_as": 65100,\n  "tunnels": {}\n}')
+
+== F-015: daemon API without credentials ==
+no key  POST /inject: (401, '{"error": "daemon_unauthorized"}')
+no key  POST /add_peer: (401, '{"error": "daemon_unauthorized"}')
+no key  POST /n2n/enroll/token: (401, '{"error": "daemon_unauthorized"}')
+no key  POST /n2n/trust: (401, '{"error": "daemon_unauthorized"}')
+no key  GET /rib: (401, '{"error": "daemon_unauthorized"}')
+wrong key POST /inject: (401, '{"error": "daemon_unauthorized"}')
+browser POST /inject with key: (403, '{"error": "browser_refused"}')
+198.51.100.0/24 injected? False
+
+== F-053: oversized headers / bodies ==
+send stopped after 650090 bytes: [Errno 54] Connection reset by peer
+oversized header response: b'HTTP/1.1 431 Refused\r\nContent-Type: application/json\r\nContent-Length: 30\r\nConnection: close\r\n\r\n{"error": "headers_too_large"}'
+authenticated 1 GB Content-Length response: b'HTTP/1.1 413 Refused\r\nContent-Type: application/json\r\nContent-Length: 30\r\nConnection: close\r\n\r\n{"error": "payload_too_large"}'
+unauthenticated 1 GB Content-Length response: b'HTTP/1.1 401 Refused\r\nContent-Type: application/json\r\nContent-Length: 32\r\nConnection: close\r\n\r\n{"error": "daemon_unauthorized"}'
+daemon still answering /status: 200
+
+---- daemon log (after), relevant lines ----
+2026-12-10 11:18:35,092 [bgp-daemon-v2] INFO Starting NetClaw BGP daemon v2 — AS65100 router-id 10.100.100.100 (mesh_open=False)
+2026-12-10 11:18:36,364 [BGPAgent[AS65100]] WARNING No configured session for 127.0.0.1, rejecting
+2026-12-10 11:18:36,365 [BGPAgent[AS65100]] INFO Tunnel handshake from AS65000 at 127.0.0.1
+2026-12-10 11:18:36,365 [BGPAgent[AS65100]] WARNING Tunnel claim for AS65000 from 127.0.0.1 refused: no tunnel-capable BGP session (OpenConfirm/Established) with AS65000
+2026-12-10 11:18:36,365 [BGPAgent[AS65100]] INFO Tunnel handshake from AS65050 at 127.0.0.1
+2026-12-10 11:18:36,365 [BGPAgent[AS65100]] WARNING Tunnel claim for AS65050 from 127.0.0.1 refused: no tunnel-capable BGP session (OpenConfirm/Established) with AS65050
+2026-12-10 11:18:36,365 [BGPAgent[AS65100]] INFO Tunnel handshake from AS65150 at 127.0.0.1
+2026-12-10 11:18:36,365 [BGPAgent[AS65100]] WARNING Tunnel claim from AS65150 at 127.0.0.1 refused: only a lower-AS peer may initiate to AS65100
+2026-12-10 11:18:36,366 [BGPAgent[AS65100]] INFO Tunnel handshake from AS65151 at 127.0.0.1
+2026-12-10 11:18:36,366 [BGPAgent[AS65100]] WARNING Tunnel claim from AS65151 at 127.0.0.1 refused: only a lower-AS peer may initiate to AS65100
+
+################ AFTER — configured accept_any_source peer AS65050 reaches Established, then NCTUN claims ################
+# The raw test client's OPEN carries no tunnel capability, so even its own AS's claim is refused (review item 1a).
+== F-006: NCTUN claims with a configured peer AS65050 Established from 127.0.0.1 ==
+legit AS65050 session received: ['OPEN', 'KEEPALIVE', 'UPDATE']
+peers: {   "peers": [     {       "peer": "mesh-as65050",       "state": "Established"     }   ] }
+NCTUN claim AS65050: closed by daemon
+NCTUN claim AS65000: closed by daemon
+NCTUN claim AS65150: closed by daemon
+tunnels: {   "local_as": 65100,   "tunnels": {} }
+
+---- daemon log ----
+2026-12-10 11:18:41,940 [BGPAgent[AS65100]] INFO Tunnel handshake from AS65050 at 127.0.0.1
+2026-12-10 11:18:41,940 [BGPAgent[AS65100]] WARNING Tunnel claim for AS65050 from 127.0.0.1 refused: no tunnel-capable BGP session (OpenConfirm/Established) with AS65050
+2026-12-10 11:18:41,941 [BGPAgent[AS65100]] INFO Tunnel handshake from AS65000 at 127.0.0.1
+2026-12-10 11:18:41,941 [BGPAgent[AS65100]] WARNING Tunnel claim for AS65000 from 127.0.0.1 refused: no tunnel-capable BGP session (OpenConfirm/Established) with AS65000
+2026-12-10 11:18:41,941 [BGPAgent[AS65100]] INFO Tunnel handshake from AS65150 at 127.0.0.1
+2026-12-10 11:18:41,941 [BGPAgent[AS65100]] WARNING Tunnel claim from AS65150 at 127.0.0.1 refused: only a lower-AS peer may initiate to AS65100
+
+################ AFTER — explicit opt-in NETCLAW_MESH_OPEN=true (old behaviour preserved) ################
+== F-003: unconfigured ASN BGP OPEN + UPDATE injection ==
+peers before: (200, '{\n  "peers": []\n}')
+attacker received after OPEN: ['OPEN', 'KEEPALIVE']
+attacker received after KEEPALIVE: ['UPDATE']
+attacker sent UPDATE 203.0.113.0/24 AS_PATH [65200]
+peers after: 200 {
+  "peers": [
+    {
+      "peer": "mesh-as65200",
+      "state": "Established"
+    }
+  ]
+}
+Loc-RIB entry for 203.0.113.0/24: {"prefix": "203.0.113.0/24", "next_hop": "127.0.0.1", "peer_id": "192.0.2.66", "peer_ip": "mesh-as65200", "source": "peer", "afi": "IPv4", "best": true, "as_path": [65200], "origin": "IGP"}
+VERDICT F-003: INJECTED (vulnerable)
+
+2026-12-10 11:18:42,148 [bgp-daemon-v2] INFO Starting NetClaw BGP daemon v2 — AS65100 router-id 10.100.100.100 (mesh_open=True)
+2026-12-10 11:18:42,157 [bgp-daemon-v2] WARNING NETCLAW_MESH_OPEN=true: BGP OPENs from any unconfigured AS on 127.0.0.1:11179 are auto-accepted
+2026-12-10 11:18:43,425 [BGPAgent[AS65100]] INFO No IP match for 127.0.0.1, attempting mesh OPEN-based identification (0 mesh peer(s) configured, mesh_open=True)
+
+################ TWO REAL DAEMONS over loopback (every source 127.0.0.1, as behind a relay/ngrok) ################
+# B = AS65100 acceptor (accept_any_source mesh peer 65050), A = AS65050 initiator; NETCLAW_MESH_ENDPOINT set on both
+# so both advertise the tunnel capability (201) and, after the fix, the tunnel-auth nonce (202).
+# macOS refuses utun without root, so a verified claim ends at 'Cannot create TUN' and the acceptor NACKs.
+
+######## BEFORE (HEAD) ########
+== B /peers after 15s ==
+{   "peers": [     {       "peer": "mesh-as65050",       "state": "OpenConfirm"     }   ] }
+== attacker: NCTUN+AS65050 from 127.0.0.1 (the relay source) against B, then 50 unseen ASNs ==
+AS65050 claim + 32 guessed proof bytes -> b''
+50 unseen ASNs -> responses: [b'']
+---- B log ----
+2026-12-10 11:17:34,454 [BGPSession[mesh-as65050]] INFO Peer tunnel endpoint: 127.0.0.1:11180
+2026-12-10 11:17:34,454 [BGPFSM[mesh-as65050]] INFO State transition: OpenSent → OpenConfirm
+2026-12-10 11:17:34,454 [BGPSession[mesh-as65050]] INFO FSM state: OpenSent → OpenConfirm
+2026-12-10 11:17:34,455 [BGPAgent[AS65100]] INFO Tunnel handshake from AS65050 at 127.0.0.1
+2026-12-10 11:17:34,455 [TunnelManager[AS65100]] INFO Accepting tunnel from AS65050
+2026-12-10 11:17:34,461 [TunnelManager[AS65100]] ERROR Cannot create TUN nclaw0: [Errno 1] connect() failed for utun: Operation not permitted (need sudo?)
+2026-12-10 11:17:34,461 [BGPAgent[AS65100]] WARNING Tunnel from AS65050 failed
+2026-12-10 11:17:39,031 [bgp-daemon-v2] INFO Peer mesh-as65050 state: Idle → OpenConfirm
+2026-12-10 11:17:44,972 [BGPAgent[AS65100]] INFO Tunnel handshake from AS65050 at 127.0.0.1
+2026-12-10 11:17:44,972 [TunnelManager[AS65100]] INFO Accepting tunnel from AS65050
+2026-12-10 11:17:44,977 [TunnelManager[AS65100]] ERROR Cannot create TUN nclaw1: [Errno 1] connect() failed for utun: Operation not permitted (need sudo?)
+2026-12-10 11:17:44,977 [BGPAgent[AS65100]] WARNING Tunnel from AS65050 failed
+(50 unseen-ASN claims each reached 'Accepting tunnel' + a TUN open attempt: 50 lines)
+---- A log ----
+2026-12-10 11:17:34,352 [BGPSession[127.0.0.1:11179]] INFO Peer tunnel endpoint: 127.0.0.1:11179
+2026-12-10 11:17:34,454 [BGPFSM[127.0.0.1:11179]] INFO State transition: OpenConfirm → Established
+2026-12-10 11:17:34,454 [BGPSession[127.0.0.1:11179]] INFO FSM state: OpenConfirm → Established
+2026-12-10 11:17:34,454 [BGPAgent[AS65050]] INFO Lower AS — initiating tunnel to AS65100 at 127.0.0.1:11179
+2026-12-10 11:17:34,455 [TunnelManager[AS65050]] INFO Initiating tunnel to AS65100 at 127.0.0.1:11179 (attempt 1/3)
+2026-12-10 11:17:34,968 [TunnelManager[AS65050]] ERROR Cannot create TUN nclaw0: [Errno 1] connect() failed for utun: Operation not permitted (need sudo?)
+2026-12-10 11:17:34,968 [TunnelManager[AS65050]] WARNING Tunnel setup failed for AS65100 (attempt 1)
+2026-12-10 11:17:34,968 [TunnelManager[AS65050]] INFO Retrying tunnel to AS65100 in 10s...
+
+######## AFTER ########
+== B /peers after 8s ==
+{   "peers": [     {       "peer": "mesh-as65050",       "state": "OpenConfirm"     }   ] }
+== attacker: NCTUN+AS65050 from 127.0.0.1 (the relay source) against B, then 50 unseen ASNs ==
+AS65050 claim + 32 guessed proof bytes -> challenge 0x02+16B, then verdict b'\x00', then close
+50 unseen ASNs -> responses: [b'']
+---- B log ----
+2026-12-10 11:18:12,464 [BGPSession[mesh-as65050]] INFO Peer capabilities: [1, 65, 2, 200, 201, 202]
+2026-12-10 11:18:12,464 [BGPSession[mesh-as65050]] INFO Peer tunnel endpoint: 127.0.0.1:11180
+2026-12-10 11:18:12,464 [BGPFSM[mesh-as65050]] INFO State transition: OpenSent → OpenConfirm
+2026-12-10 11:18:12,464 [BGPSession[mesh-as65050]] INFO FSM state: OpenSent → OpenConfirm
+2026-12-10 11:18:12,465 [BGPAgent[AS65100]] INFO Tunnel handshake from AS65050 at 127.0.0.1
+2026-12-10 11:18:12,465 [TunnelManager[AS65100]] INFO Accepting tunnel from AS65050
+2026-12-10 11:18:12,469 [TunnelManager[AS65100]] ERROR Cannot create TUN nclaw0: [Errno 1] connect() failed for utun: Operation not permitted (need sudo?)
+2026-12-10 11:18:12,469 [BGPAgent[AS65100]] WARNING Tunnel from AS65050 failed
+2026-12-10 11:18:17,090 [bgp-daemon-v2] INFO Peer mesh-as65050 state: Idle → OpenConfirm
+2026-12-10 11:18:20,328 [BGPAgent[AS65100]] INFO Tunnel handshake from AS65050 at 127.0.0.1
+2026-12-10 11:18:20,328 [BGPAgent[AS65100]] WARNING Tunnel claim for AS65050 from 127.0.0.1 refused: bad proof
+(50 unseen-ASN claims: 50 refused before any TUN work; 'Accepting tunnel from AS646' lines: 0)
+---- A log ----
+2026-12-10 11:18:12,362 [BGPSession[127.0.0.1:11179]] INFO Peer tunnel endpoint: 127.0.0.1:11179
+2026-12-10 11:18:12,464 [BGPFSM[127.0.0.1:11179]] INFO State transition: OpenConfirm → Established
+2026-12-10 11:18:12,464 [BGPSession[127.0.0.1:11179]] INFO FSM state: OpenConfirm → Established
+2026-12-10 11:18:12,464 [BGPAgent[AS65050]] INFO Lower AS — initiating tunnel to AS65100 at 127.0.0.1:11179
+2026-12-10 11:18:12,464 [TunnelManager[AS65050]] INFO Initiating tunnel to AS65100 at 127.0.0.1:11179 (attempt 1/3)
+2026-12-10 11:18:12,469 [TunnelManager[AS65050]] WARNING Tunnel to AS65100 refused by remote during handshake (attempt 1)
+2026-12-10 11:18:12,469 [TunnelManager[AS65050]] INFO Retrying tunnel to AS65100 in 10s...
+2026-12-10 11:18:17,363 [bgp-daemon-v2] INFO Peer 127.0.0.1:11179 state: Connect → Established
+# Reading: the legitimate initiator's HMAC verified (B reached 'Accepting tunnel'; TUN open fails only for lack of root,
+# so B NACKs and A logs 'refused by remote' instead of marking a dead tunnel running). The attacker on the same 127.0.0.1
+# source got the challenge, could not answer it, and received NACK ('bad proof'). Note B stays OpenConfirm while A is
+# Established (pre-existing FSM timing, identical on HEAD), which is why OpenConfirm sessions authorise claims.

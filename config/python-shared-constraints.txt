@@ -4,3 +4,6 @@ mcp>=1.13,<2
 fastmcp>=2.3.1,<3
 fastapi>=0.128,<1
 rich>=14,<15
+# Security floor (spec 211, GHSA-6q48-6c7w-9gw2): certifi < 2026.10.18 trusts
+# compromised emSign CAs. Upgrades existing runtimes on the next install.
+certifi>=2026.10.18

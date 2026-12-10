@@ -22,7 +22,9 @@ def wire(service, adapter, operations):
         if 'node_id' in params:
             check(params['node_id'] == ingress_node_id, 'device_ingress_mismatch', 403)
         if 'challenge' in params:
-            check(params['challenge'].get('node_id') == ingress_node_id, 'device_ingress_mismatch', 403)
+            # Spec 211 (Appendix C #17): a non-object challenge is refused, not an AttributeError.
+            check(isinstance(params['challenge'], dict)
+                  and params['challenge'].get('node_id') == ingress_node_id, 'device_ingress_mismatch', 403)
         await adapter.node.current(ingress_node_id)
         result = await asyncio.to_thread(getattr(registry, action.split('/')[1]), **params)
         await adapter.node.current(ingress_node_id)

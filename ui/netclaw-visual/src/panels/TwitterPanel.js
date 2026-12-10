@@ -152,23 +152,7 @@ export class TwitterPanel {
     if (!this.socket) return;
 
     // Listen for tweet and mention updates
-    this.socket.addEventListener('message', (event) => {
-      try {
-        const data = JSON.parse(event.data);
-
-        if (data.type === 'twitter_update') {
-          this.handleTweetUpdate(data.payload);
-        } else if (data.type === 'twitter_rate_limit') {
-          this.handleRateLimitUpdate(data.payload);
-        } else if (data.type === 'twitter_mention') {
-          this.handleMentionUpdate(data.payload);
-        } else if (data.type === 'twitter_reply_posted') {
-          this.handleReplyPosted(data.payload);
-        }
-      } catch (e) {
-        // Ignore non-JSON messages
-      }
-    });
+    this.socket.addEventListener('message', (event) => this.handleSocketMessage(event.data));
 
     // Update connection status
     this.socket.addEventListener('open', () => this.setConnectionStatus(true));
@@ -182,13 +166,37 @@ export class TwitterPanel {
   }
 
   /**
+   * Spec 211 (Appendix C #30): parse failures are ignored (the socket also
+   * carries non-JSON frames), but a Twitter envelope must carry an object
+   * payload, and a handler fault is reported instead of silently swallowed.
+   */
+  handleSocketMessage(raw) {
+    let data;
+    try { data = JSON.parse(raw); } catch { return; }
+    const handlers = {
+      twitter_update: this.handleTweetUpdate,
+      twitter_rate_limit: this.handleRateLimitUpdate,
+      twitter_mention: this.handleMentionUpdate,
+      twitter_reply_posted: (payload) => this.handleReplyPosted(payload),
+    };
+    const handler = data && typeof data === 'object' ? handlers[data.type] : undefined;
+    if (!handler) return;
+    if (!data.payload || typeof data.payload !== 'object' || Array.isArray(data.payload)) return;
+    try {
+      handler(data.payload);
+    } catch (error) {
+      console.warn(`TwitterPanel: ${data.type} update not applied`, error);
+    }
+  }
+
+  /**
    * Handle incoming tweet update
    */
   handleTweetUpdate(tweet) {
     // Add to beginning of list
     this.tweets.unshift({
       id: tweet.tweet_id || tweet.id,
-      content: tweet.content,
+      content: String(tweet.content ?? ''),
       category: tweet.category || 'manual',
       timestamp: tweet.timestamp || new Date().toISOString(),
       url: tweet.url || `https://twitter.com/i/web/status/${tweet.tweet_id || tweet.id}`,
@@ -223,9 +231,10 @@ export class TwitterPanel {
     // Add to beginning of list
     this.mentions.unshift({
       id: mention.tweet_id || mention.id,
-      authorHandle: mention.author_handle,
+      authorHandle: String(mention.author_handle ?? ''),
       authorId: mention.author_id,
-      text: mention.text,
+      // A mention without text must not poison every later render.
+      text: String(mention.text ?? ''),
       category: mention.category || 'unclassified',
       timestamp: mention.created_at || mention.timestamp || new Date().toISOString(),
       conversationId: mention.conversation_id,

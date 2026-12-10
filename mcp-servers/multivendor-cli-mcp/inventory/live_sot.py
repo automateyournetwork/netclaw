@@ -60,21 +60,49 @@ def _credential_ref(record: dict, site: str | None, platform: str | None) -> str
     return site or platform or "default"
 
 
+_LOOPBACK = {"127.0.0.1", "localhost", "::1"}
+
+
+def _checked_endpoint(url: str, label: str) -> str:
+    """Refuse to send a source-of-truth token in cleartext (spec 211 F-002).
+
+    HTTPS is required except to a loopback host. A lab NetBox/Nautobot on plain
+    HTTP elsewhere needs the explicit MULTIVENDOR_SOT_ALLOW_HTTP=true opt-in.
+    Certificate verification is always on; it has no off switch here.
+    """
+    from urllib.parse import urlparse
+    parsed = urlparse(url)
+    scheme = (parsed.scheme or "").lower()
+    allowed = scheme == "https" or (scheme == "http" and (
+        (parsed.hostname or "").lower() in _LOOPBACK
+        or os.environ.get("MULTIVENDOR_SOT_ALLOW_HTTP", "").strip().lower() in ("true", "1", "yes", "on")))
+    if not allowed:
+        raise InventoryError(
+            f"{label} URL must use https:// (got scheme {scheme or 'none'!r}); the API "
+            f"token would otherwise travel in cleartext. Set MULTIVENDOR_SOT_ALLOW_HTTP=true "
+            f"only for a disposable lab.")
+    return url.rstrip("/") + "/api/dcim/devices/"
+
+
+def _get(endpoint: str, token: str, params: dict):
+    import httpx
+    return httpx.get(endpoint, timeout=25, verify=True, follow_redirects=False,
+                     headers={"Authorization": f"Token {token}",
+                              "Accept": "application/json"},
+                     params=params)
+
+
 def _from_netbox() -> list[Device]:
     url = os.environ.get("NETBOX_URL")
     token = os.environ.get("NETBOX_TOKEN")
     if not (url and token):
         raise InventoryError("NetBox not configured (NETBOX_URL / NETBOX_TOKEN)")
 
-    import httpx
     from routing import owner_of
 
-    endpoint = url.rstrip("/") + "/api/dcim/devices/"
+    endpoint = _checked_endpoint(url, "NetBox")
     try:
-        r = httpx.get(endpoint, timeout=25,
-                      headers={"Authorization": f"Token {token}",
-                               "Accept": "application/json"},
-                      params={"limit": 500, "status": "active"})
+        r = _get(endpoint, token, {"limit": 500, "status": "active"})
         r.raise_for_status()
         rows = r.json().get("results", [])
     except Exception as exc:  # noqa: BLE001
@@ -105,15 +133,11 @@ def _from_nautobot() -> list[Device]:
     if not (url and token):
         raise InventoryError("Nautobot not configured (NAUTOBOT_URL / NAUTOBOT_TOKEN)")
 
-    import httpx
     from routing import owner_of
 
-    endpoint = url.rstrip("/") + "/api/dcim/devices/"
+    endpoint = _checked_endpoint(url, "Nautobot")
     try:
-        r = httpx.get(endpoint, timeout=25,
-                      headers={"Authorization": f"Token {token}",
-                               "Accept": "application/json"},
-                      params={"limit": 500})
+        r = _get(endpoint, token, {"limit": 500})
         r.raise_for_status()
         rows = r.json().get("results", [])
     except Exception as exc:  # noqa: BLE001

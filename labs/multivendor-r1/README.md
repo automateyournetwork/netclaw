@@ -17,12 +17,17 @@ SSH. They are also live BGP peers for the `frr-testbed` stack, so they must not 
 modified.
 
 This builds a separate disposable FRR container with SSH. Docker may download
-the base image and packages. The fixture uses publicly documented test credentials,
-so publish its port on loopback only. Run these commands from the repository root.
+the base image and packages. The image holds no password: generate one per run
+and pass it in at start (the container refuses to start without it). Publish its
+port on loopback only. Run these commands from the repository root.
 
 ```bash
+umask 077
+export MULTIVENDOR_FRRLAB_PASSWORD="$(python3 -c 'import secrets; print(secrets.token_urlsafe(18))')"
+printf 'NETOPS_PASSWORD=%s\n' "$MULTIVENDOR_FRRLAB_PASSWORD" > /tmp/netclaw-r1-frr.env
 docker build --platform linux/amd64 -t netclaw-frr-ssh:test labs/multivendor-r1/frr-ssh
-docker run -d --platform linux/amd64 --name netclaw-r1-frr --cap-add NET_ADMIN --cap-add NET_RAW -p 127.0.0.1:2222:22 netclaw-frr-ssh:test
+docker run -d --platform linux/amd64 --name netclaw-r1-frr --env-file /tmp/netclaw-r1-frr.env --cap-add NET_ADMIN --cap-add NET_RAW -p 127.0.0.1:2222:22 netclaw-frr-ssh:test
+rm -f /tmp/netclaw-r1-frr.env
 ```
 
 Then point the server at it:
@@ -31,7 +36,7 @@ Then point the server at it:
 export MULTIVENDOR_INVENTORY_SOURCE=operator
 export MULTIVENDOR_INVENTORY_PATH=$PWD/labs/multivendor-r1/frr-inventory.example.json
 export MULTIVENDOR_FRRLAB_USERNAME=netops
-export MULTIVENDOR_FRRLAB_PASSWORD=netops123
+# MULTIVENDOR_FRRLAB_PASSWORD is already exported from the step above
 export MULTIVENDOR_FRR_LAB_01_PORT=2222
 ```
 

@@ -7,7 +7,7 @@ import logging
 from typing import Optional
 
 from clients.azure_client import azure_client_factory
-from models.responses import ExpressRouteCircuit, ExpressRoutePeering, to_json
+from models.responses import enum_text, ExpressRouteCircuit, ExpressRoutePeering, to_json
 from utils.pagination import collect_all_pages
 from utils.rate_limiter import format_error_response
 
@@ -26,8 +26,8 @@ def _extract_resource_group(resource_id: str) -> Optional[str]:
 def _map_peering(peering) -> ExpressRoutePeering:
     return ExpressRoutePeering(
         name=peering.name or "",
-        peering_type=str(peering.peering_type) if peering.peering_type else "",
-        state=str(peering.state) if peering.state else "Unknown",
+        peering_type=enum_text(peering.peering_type) if peering.peering_type else "",
+        state=enum_text(peering.state) if peering.state else "Unknown",
         primary_peer_address_prefix=peering.primary_peer_address_prefix,
         secondary_peer_address_prefix=peering.secondary_peer_address_prefix,
         vlan_id=peering.vlan_id,

@@ -33,7 +33,7 @@ import os
 from ssh_security import options as ssh_options, strict as ssh_strict
 
 import routing
-from credentials import CredentialError, resolve as resolve_credential
+from credentials import CredentialError, require_auth, resolve as resolve_credential
 from inventory import sources as inv
 from policy.filter import Mode, evaluate
 
@@ -122,7 +122,7 @@ def run_command(device: str, command: str, timeout_s: int | None = None) -> dict
 
     # --- credentials ---
     try:
-        cred = resolve_credential(dev.credential_ref)
+        cred = require_auth(resolve_credential(dev.credential_ref))
     except CredentialError as exc:
         return _result(device, dev.platform, command, "auth_failed",
                        source=res.source.value, error=str(exc))

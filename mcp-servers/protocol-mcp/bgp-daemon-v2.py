@@ -51,7 +51,16 @@ BGP_LISTEN_PORT = int(os.environ.get("BGP_LISTEN_PORT", "1179"))
 BGP_LISTEN_HOST = os.environ.get("BGP_LISTEN_HOST", "0.0.0.0")
 if BGP_LISTEN_HOST not in ("0.0.0.0", "127.0.0.1"):
     raise ValueError("BGP_LISTEN_HOST must be an explicit supported bind address")
-MESH_OPEN   = os.environ.get("NETCLAW_MESH_OPEN", "true").lower() in ("true", "1", "yes")
+# Spec 211 (F-003): auto-accepting BGP OPENs from any unconfigured AS is an
+# explicit operator opt-in (NETCLAW_MESH_OPEN=true); the default fails closed.
+MESH_OPEN   = os.environ.get("NETCLAW_MESH_OPEN", "false").lower() in ("true", "1", "yes")
+# Spec 211 (F-006): upgraded peers authenticate NCTUN claims with a session-keyed
+# HMAC (CAP_NETCLAW_TUNNEL_AUTH). For a LEGACY peer only, this opt-in admits an
+# unauthenticated claim from a loopback/relay or non-matching source (e.g. ngrok);
+# such a claim never displaces a healthy tunnel. Default off.
+TUNNEL_ANY_SOURCE = os.environ.get("NETCLAW_TUNNEL_ANY_SOURCE", "false").lower() in ("true", "1", "yes")
+# Spec 211 (F-030): cap on concurrently held data-plane tunnels (TUN devices).
+MAX_TUNNELS = int(os.environ.get("NETCLAW_MAX_TUNNELS", "64"))
 # feature 066 edge (phone) WebSocket keepalive — see _start_edge_ws_listener().
 # Overridable for operators whose carrier NAT is more aggressive than the
 # default 90s window.
@@ -1809,6 +1818,11 @@ async def main():
         mesh_endpoint=mesh_endpoint,
         local_ipv6=LOCAL_IPV6 or None,
     )
+    _speaker.agent.tunnel_any_source = TUNNEL_ANY_SOURCE
+    _speaker.agent.tunnel_manager.max_tunnels = MAX_TUNNELS
+    if MESH_OPEN:
+        logger.warning("NETCLAW_MESH_OPEN=true: BGP OPENs from any unconfigured AS on %s:%d are auto-accepted",
+                       '127.0.0.1' if selected_transport else BGP_LISTEN_HOST, BGP_LISTEN_PORT)
 
     for peer in BGP_PEERS:
         accept_any_source = bool(peer.get("accept_any_source", False))

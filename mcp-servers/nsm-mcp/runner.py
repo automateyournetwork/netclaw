@@ -111,10 +111,15 @@ def zeek_logs(out_dir: str) -> list[str]:
 
 
 def read_zeek_log(out_dir: str, name: str, limit: int = 200) -> tuple[list[dict], int]:
-    """Parse a Zeek TSV log into dicts. Returns (rows, total_rows_before_limit)."""
+    """Parse a Zeek TSV log into dicts. Returns (rows, total_rows_before_limit).
+
+    `name` must be one of the logs Zeek wrote in this run directory (spec 211, F-025): a
+    caller-supplied '../x' or absolute path would otherwise read any .log on the host.
+    """
+    available = zeek_logs(out_dir)
+    if name not in available or not re.fullmatch(r"[A-Za-z0-9_.-]+", name or ""):
+        raise NsmError(f"no {name!r} log in this analysis (available: {', '.join(available)})")
     path = os.path.join(out_dir, f"{name}.log")
-    if not os.path.exists(path):
-        raise NsmError(f"no {name}.log in this analysis (available: {', '.join(zeek_logs(out_dir))})")
     fields: list[str] = []
     rows: list[dict] = []
     total = 0

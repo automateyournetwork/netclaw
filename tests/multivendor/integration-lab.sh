@@ -39,7 +39,8 @@ echo
 # The two credentials below are LAB FIXTURES for disposable containers, not
 # secrets, and are deliberately committed so this test runs standalone:
 #   NokiaSrl1!  — SR Linux container image's publicly documented default
-#   netops123   — set by labs/multivendor-r1/frr-ssh/Dockerfile in this repo
+# The FRR fixture has no baked password (spec 211 F-031): its per-run password is
+# the MULTIVENDOR_FRRLAB_PASSWORD the operator exported when starting it.
 # Real device credentials NEVER go here. They belong in a gitignored .env and are
 # read via credential_ref (see credentials.py); the server rejects inventory
 # records containing credential-shaped fields at all.
@@ -48,7 +49,11 @@ export MULTIVENDOR_INVENTORY_PATH="$REPO_ROOT/labs/multivendor-r1/inventory.yaml
 export MULTIVENDOR_SRLINUX_USERNAME=admin
 export MULTIVENDOR_SRLINUX_PASSWORD='NokiaSrl1!'
 export MULTIVENDOR_FRRLAB_USERNAME=netops
-export MULTIVENDOR_FRRLAB_PASSWORD=netops123
+if [ "$FRR_UP" -eq 1 ] && [ -z "${MULTIVENDOR_FRRLAB_PASSWORD:-}" ]; then
+    echo "FRR reachable but MULTIVENDOR_FRRLAB_PASSWORD is unset; skipping FRR (see labs/multivendor-r1/README.md)"
+    FRR_UP=0
+fi
+export MULTIVENDOR_FRRLAB_PASSWORD="${MULTIVENDOR_FRRLAB_PASSWORD:-}"
 export MULTIVENDOR_FRR_LAB_01_PORT=2222
 export SRL_UP FRR_UP
 

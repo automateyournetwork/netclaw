@@ -51,7 +51,12 @@ the final trusted BMC URL. See [migration guide](../../docs/REDFISH-TLS-MIGRATIO
 ## Environment
 
 `REDFISH_URL` (never guessed), `REDFISH_USERNAME`, `REDFISH_PASSWORD`, `REDFISH_VERIFY_TLS`,
-`REDFISH_CA_BUNDLE`, `REDFISH_TIMEOUT`. **BMC credentials are root-equivalent on the host** — use Vault where available.
+`REDFISH_CA_BUNDLE`, `REDFISH_TIMEOUT`, `REDFISH_ALLOWED_ENDPOINTS`. **BMC credentials are root-equivalent on the host** — use Vault where available.
+
+Every tool accepts an optional `endpoint`. Because the configured credentials are sent
+preemptively, an `endpoint` other than the `REDFISH_URL` origin is refused, with no request
+made, unless `REDFISH_ALLOWED_ENDPOINTS` lists it (comma-separated): a URL entry matches its
+exact scheme, host and port; a bare host, IP or CIDR entry matches HTTPS on any port (spec 211).
 
 ## Tests
 

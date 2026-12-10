@@ -3,4 +3,12 @@ fastmcp==4.0.11
 fastmcp-tasks==4.0.11
 mcp==2.3.0
 networkx>=3.0
-Pillow>=10.0
+# networkx layouts (spring_layout fallback) import numpy, which networkx does not
+# declare; without it every render fails with ModuleNotFoundError (spec 211).
+numpy>=1.26,<3
+# Security floor (spec 211): Pillow < 13.0.0 carries decoder/encoder advisories
+# (heap overflow, OOB read, decompression-bomb DoS). 13.x requires Python 3.11+,
+# so Python 3.10 hosts stay on 12.3.0, the last 12.x (the 13.0.0 fixes are not
+# backported; recorded in specs/211-security-audit/triage/G-dependencies.md).
+Pillow>=13.0.0; python_version >= "3.11"
+Pillow>=12.3.0; python_version < "3.11"

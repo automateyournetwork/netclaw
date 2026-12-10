@@ -14,10 +14,12 @@ Principle III that write would need ITSM gating; the safer answer is not to buil
 
 from __future__ import annotations
 
+import ipaddress
 import logging
 import os
 import ssl
 from typing import Any
+from urllib.parse import urlsplit
 
 # Guarded so the pure-logic parts of this module -- endpoint refusal and the TLS disclosure --
 # work where httpx is absent (CI installs nothing, spec 075 SC-013). Only get() needs the
@@ -49,6 +51,52 @@ class BmcUnreachable(RuntimeError):
     """
 
 
+def _origin(url: str) -> tuple[str, str, int] | None:
+    try:
+        parts = urlsplit(url.strip())
+        if parts.scheme not in ("http", "https") or not parts.hostname:
+            return None
+        return (parts.scheme, parts.hostname.lower(),
+                parts.port or (443 if parts.scheme == "https" else 80))
+    except ValueError:
+        return None
+
+
+def endpoint_refusal(endpoint: str) -> str | None:
+    """Why a caller-supplied BMC endpoint may not receive the configured credentials.
+
+    Spec 211 (F-004): every tool takes an `endpoint` argument, and the client sends
+    REDFISH_USERNAME/PASSWORD preemptively. A prompt-steered call to an arbitrary
+    host would hand it root-equivalent BMC credentials. Allowed endpoints are the
+    configured REDFISH_URL origin and the entries of REDFISH_ALLOWED_ENDPOINTS
+    (comma-separated): a URL matches its exact scheme/host/port; a bare host, IP
+    or CIDR matches https on any port. Nothing else is contacted at all.
+    """
+    target = _origin(endpoint)
+    if target is None:
+        return f"{endpoint!r} is not an http(s) URL"
+    entries = [os.environ.get("REDFISH_URL", "")]
+    entries += os.environ.get("REDFISH_ALLOWED_ENDPOINTS", "").split(",")
+    for entry in (e.strip() for e in entries):
+        if not entry:
+            continue
+        if "://" in entry:
+            if _origin(entry) == target:
+                return None
+            continue
+        if target[0] != "https":
+            continue
+        if entry.lower().strip("[]") == target[1].strip("[]"):
+            return None
+        try:
+            if "/" in entry and ipaddress.ip_address(target[1].strip("[]")) in ipaddress.ip_network(entry, strict=False):
+                return None
+        except ValueError:
+            continue
+    return (f"{target[0]}://{target[1]}:{target[2]} is not the configured REDFISH_URL and is "
+            "not listed in REDFISH_ALLOWED_ENDPOINTS; refusing to send BMC credentials to it")
+
+
 class RedfishClient:
     def __init__(self, base_url: str | None = None,
                  username: str | None = None, password: str | None = None) -> None:
@@ -58,6 +106,10 @@ class RedfishClient:
                 "no BMC endpoint configured. Set REDFISH_URL (e.g. https://10.0.0.5) or pass "
                 "base_url. This server never guesses an address — probing an unknown BMC is "
                 "how you end up querying someone else's hardware.")
+        if base_url:
+            refusal = endpoint_refusal(self.base)
+            if refusal:
+                raise BmcUnreachable(refusal)
         self.user = username or os.environ.get("REDFISH_USERNAME") or ""
         self.password = password or os.environ.get("REDFISH_PASSWORD") or ""
 

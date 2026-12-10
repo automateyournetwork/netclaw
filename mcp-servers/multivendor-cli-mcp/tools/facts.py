@@ -35,7 +35,7 @@ import os
 from ssh_security import options as ssh_options, secure_napalm_connection, strict as ssh_strict
 
 import routing
-from credentials import CredentialError, resolve as resolve_credential
+from credentials import CredentialError, require_auth, resolve as resolve_credential
 from inventory import sources as inv
 
 SERVER_ID = "multivendor-cli"
@@ -136,7 +136,7 @@ def get_facts(device: str, getters: list[str] | None = None,
                         "not empty results (FR-007)"}
 
     try:
-        cred = resolve_credential(dev.credential_ref)
+        cred = require_auth(resolve_credential(dev.credential_ref))
     except CredentialError as exc:
         return {**base, "status": "auth_failed", "error": str(exc)}
 

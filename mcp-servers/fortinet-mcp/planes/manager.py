@@ -202,16 +202,31 @@ async def resolve_object(
     """
     tool = "fmg_resolve_object"
     base = f"/pm/config/adom/{adom}/obj/firewall"
-    seen: set[str] = set()
+    # Cycle guard is path-local (ancestors of the current node), not global: a
+    # group shared by two parents (a diamond) is expanded under both, and only
+    # a true cycle is flagged (spec 211 F-060). Lookups are cached so a shared
+    # group costs one RPC however many parents it has.
+    fetched: dict[str, Any] = {}
 
-    async def expand(obj_name: str, depth: int = 0) -> dict[str, Any]:
-        if obj_name in seen or depth > 10:  # cycle guard; FortiManager permits them
+    async def fetch(path: str) -> Any:
+        if path not in fetched:
+            try:
+                fetched[path] = await client.call("get", path)
+            except JsonRpcError as exc:
+                fetched[path] = exc
+        if isinstance(fetched[path], JsonRpcError):
+            raise fetched[path]
+        return fetched[path]
+
+    async def expand(obj_name: str, depth: int = 0,
+                     ancestors: frozenset[str] = frozenset()) -> dict[str, Any]:
+        if obj_name in ancestors or depth > 10:  # cycle guard; FortiManager permits them
             return {"name": obj_name, "cycle_or_depth_limit": True}
-        seen.add(obj_name)
+        ancestors = ancestors | {obj_name}
 
         for kind in (f"{obj_type}grp", obj_type):
             try:
-                data = await client.call("get", f"{base}/{kind}/{obj_name}")
+                data = await fetch(f"{base}/{kind}/{obj_name}")
             except JsonRpcError:
                 continue
             if not data:
@@ -222,7 +237,7 @@ async def resolve_object(
                 return {
                     "name": obj_name, "type": kind,
                     "members": [
-                        await expand(m if isinstance(m, str) else m.get("name"), depth + 1)
+                        await expand(m if isinstance(m, str) else m.get("name"), depth + 1, ancestors)
                         for m in members
                     ],
                 }

@@ -360,6 +360,20 @@ class InventoryBuilder:
         r"(PASSWORD|PASSWD|SECRET|TOKEN|CREDENTIAL|PRIVATE_KEY|APIKEY|API_KEY|"
         r"ACCESS_KEY|CLIENT_SECRET|AUTH|BEARER|SESSION|COOKIE)", re.IGNORECASE)
 
+    # Well-known credential formats, matched on the built inventory strings.
+    # Deliberately format-specific (no entropy heuristic) so ordinary skill
+    # descriptions, hostnames and paths never trip it.
+    _CREDENTIAL_SHAPE_RE = re.compile(
+        r"-----BEGIN [A-Z ]*PRIVATE KEY-----"
+        r"|\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"                     # AWS access key id
+        r"|\bgh[pousr]_[A-Za-z0-9]{36,}\b|\bgithub_pat_[A-Za-z0-9_]{40,}\b"
+        r"|\bglpat-[A-Za-z0-9_-]{20,}\b"                       # GitLab PAT
+        r"|\bxox[abposr]-[A-Za-z0-9-]{10,}\b"                   # Slack
+        r"|\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{32,}\b"            # Anthropic / OpenAI
+        r"|\bAIza[0-9A-Za-z_-]{35}\b"                           # Google API key
+        r"|\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"  # JWT
+    )
+
     def _load_secret_values(self) -> set:
         secrets = set()
         values = dict(os.environ)
@@ -403,6 +417,12 @@ class InventoryBuilder:
                 for item in value:
                     yield from strings(item)
         contents = list(strings(inv))
+        # Spec 211 (F-067): also refuse literal credentials typed into advertised
+        # text (SKILL.md descriptions, server names) that no env/.env key names.
+        for value in contents:
+            if self._CREDENTIAL_SHAPE_RE.search(value):
+                raise ValueError("Inventory build aborted: a credential-shaped value "
+                                 "appeared in the advertised inventory (FR-007)")
         for secret in self._load_secret_values():
             if any(secret in value for value in contents):
                 raise ValueError("Inventory build aborted: a secret value "

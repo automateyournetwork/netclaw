@@ -1,0 +1,147 @@
+# Spec 211 cluster A — NCTUN takeover / TUN exhaustion harness (F-006, F-030)
+# Real BGPAgent._handle_incoming_connection on 127.0.0.1 over TCP; TUNDevice replaced by a fake (utun needs root on macOS).
+# A legitimate AS65050 tunnel is bound first (legacy peer, session source 127.0.0.1), then an attacker sends NCTUN+AS65050
+# and 50 unseen ASNs from 127.0.0.1. The authenticated (v2) path is exercised over TCP in tests/n2n/test_211_mesh_tunnel.py
+# and between two real daemons in A-live-bgp-daemon.txt.
+
+################ BEFORE — HEAD ################
+legit tunnel AS65050 on nclaw0 writer id 4420040512
+attacker NCTUN claim AS65050 -> held open (bound to attacker socket)
+  legit TUN closed by claim: True
+  AS65050 tunnel now bound to ATTACKER socket (hijacked) on nclaw1
+50 claims with distinct unseen ASNs -> TUN devices opened: 50, tunnels held: 51
+
+################ AFTER ################
+Tunnel claim for AS65050 from 127.0.0.1 refused: legacy (unauthenticated) peer, loopback source (set NETCLAW_TUNNEL_ANY_SOURCE=true only behind a trusted relay)
+legit tunnel AS65050 on nclaw0 writer id 4433255872
+attacker NCTUN claim AS65050 -> closed by daemon
+  legit TUN closed by claim: False
+  AS65050 tunnel now bound to LEGIT socket on nclaw0
+50 claims with distinct unseen ASNs -> TUN devices opened: 0, tunnels held: 1
+(50 lines 'Tunnel claim for AS646xx ... refused: no tunnel-capable BGP session' elided)
+
+################ harness source ################
+#!/usr/bin/env python3
+"""Unit-level NCTUN takeover harness (macOS cannot open utun without root).
+
+usage: tunnel_harness.py <repo_root>
+Runs a real BGPAgent listener on 127.0.0.1 with a fake TUNDevice, binds a
+"legitimate" tunnel for AS65050, then sends attacker NCTUN claims over TCP.
+"""
+import asyncio
+import struct
+import sys
+import time
+
+sys.path.insert(0, sys.argv[1] + "/mcp-servers/protocol-mcp")
+import bgp.tunnel as tunnel_mod  # noqa: E402
+from bgp.agent import BGPAgent  # noqa: E402
+
+OPENED = []
+
+
+class FakeTUN:
+    def __init__(self, name):
+        self.name = name
+        self.closed = False
+
+    def open(self):
+        OPENED.append(self.name)
+        return self.name
+
+    def bring_up(self): pass
+    def set_mtu(self, mtu): pass
+    def configure_address(self, addr, plen): pass
+
+    def read_packet(self):
+        time.sleep(0.02)
+        return None
+
+    def write_packet(self, p): pass
+
+    def close(self):
+        self.closed = True
+
+
+tunnel_mod.TUNDevice = FakeTUN
+tunnel_mod.TunnelManager.enable_ip_forwarding = lambda self: None
+
+
+class FakeWriter:
+    def __init__(self, peer):
+        self.peer = peer
+
+    def get_extra_info(self, k):
+        return (self.peer, 40000) if k == "peername" else None
+
+    def is_closing(self):
+        return False
+
+
+class FakeCfg:
+    def __init__(self, asn):
+        self.peer_as = asn
+        self.peer_tunnel_endpoint = "127.0.0.1:1179"
+
+
+class FakeSession:
+    """An Established BGP session with AS65050 whose transport source is 127.0.0.1."""
+    def __init__(self, asn, src, epoch):
+        self.config = FakeCfg(asn)
+        self.writer = FakeWriter(src)
+        self.stats = {"established_time": epoch}
+        self.tunnel_local_nonce = self.tunnel_peer_nonce = None  # legacy peer
+
+    def is_established(self):
+        return True
+
+
+async def claim(port, asn):
+    r, w = await asyncio.open_connection("127.0.0.1", port)
+    w.write(b"NCTUN" + struct.pack("!I", asn))
+    await w.drain()
+    try:
+        data = await asyncio.wait_for(r.read(1), 1.0)
+        state = "closed by daemon" if data == b"" else repr(data)
+    except asyncio.TimeoutError:
+        state = "held open (bound to attacker socket)"
+    return w, state
+
+
+async def main():
+    agent = BGPAgent(65100, "10.100.100.100", listen_ip="127.0.0.1", listen_port=0)
+    server = await asyncio.start_server(agent._handle_incoming_connection, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+    if hasattr(agent, "tunnel_any_source"):
+        agent.sessions["mesh-as65050"] = FakeSession(65050, "127.0.0.1", 1000.0)
+
+    # Legitimate tunnel for AS65050 (as the real peer would have built it)
+    lr, lw = await asyncio.open_connection("127.0.0.1", port)  # dummy socket pair end
+    ok = await agent.tunnel_manager._setup_tunnel(65050, lr, lw, **(
+        {"session_epoch": 1000.0} if hasattr(agent, "tunnel_any_source") else {}))
+    legit = agent.tunnel_manager.tunnels[65050]
+    print("legit tunnel AS65050 on", legit.tun_device.name, "writer id", id(legit.writer))
+
+    w1, s1 = await claim(port, 65050)
+    await asyncio.sleep(0.2)
+    cur = agent.tunnel_manager.tunnels.get(65050)
+    print("attacker NCTUN claim AS65050 ->", s1)
+    print("  legit TUN closed by claim:", legit.tun_device.closed)
+    print("  AS65050 tunnel now bound to", "LEGIT socket" if cur is legit else "ATTACKER socket (hijacked)",
+          "on", cur.tun_device.name if cur else None)
+
+    before = len(OPENED)
+    writers = []
+    for asn in range(64600, 64650):
+        w, _ = await claim(port, asn)
+        writers.append(w)
+    await asyncio.sleep(0.3)
+    print(f"50 claims with distinct unseen ASNs -> TUN devices opened: {len(OPENED) - before}, "
+          f"tunnels held: {len(agent.tunnel_manager.tunnels)}")
+    for w in writers + [w1]:
+        w.close()
+    await agent.tunnel_manager.teardown_all()
+    server.close()
+
+
+asyncio.run(main())

@@ -4,12 +4,34 @@ from __future__ import annotations
 
 import logging
 import os
+import ipaddress
 import ssl
 from typing import Any, Optional
 
 import httpx
+from urllib.parse import urlsplit
 
 logger = logging.getLogger(__name__)
+
+
+def _validated_base_url(raw: str) -> str:
+    """Spec 211 F-039: NAUTOBOT_URL must be a plain http(s) origin, never link-local."""
+    value = raw.strip()
+    parts = urlsplit(value)
+    if parts.scheme not in ("https", "http") or not parts.hostname:
+        raise ValueError("NAUTOBOT_URL must be an http:// or https:// URL with a host")
+    if parts.username or parts.password or parts.query or parts.fragment:
+        raise ValueError("NAUTOBOT_URL must not contain credentials, a query or a fragment")
+    try:
+        ip = ipaddress.ip_address(parts.hostname)
+    except ValueError:
+        ip = None
+    if ip is not None and (ip.is_link_local or ip.is_multicast or ip.is_unspecified):
+        raise ValueError("NAUTOBOT_URL must not target a link-local, multicast or unspecified address")
+    if parts.scheme == "http" and not (parts.hostname == "localhost" or (ip is not None and ip.is_loopback)):
+        logger.warning("NAUTOBOT_URL uses cleartext http:// to a non-loopback host; "
+                       "the Nautobot API token is sent unencrypted. Use https://.")
+    return value.rstrip("/")
 
 
 class NautobotError(Exception):
@@ -18,9 +40,15 @@ class NautobotError(Exception):
 
 class NautobotClient:
     def __init__(self):
-        self.url = os.environ["NAUTOBOT_URL"].rstrip("/")
+        self.url = _validated_base_url(os.environ["NAUTOBOT_URL"])
         self.token = os.environ["NAUTOBOT_TOKEN"]
         verify = os.environ.get("NAUTOBOT_VERIFY_SSL", "true").lower() not in ("0", "false", "no")
+        if not verify:
+            # Spec 211 F-064: kept as an explicit operator opt-out for lab instances with
+            # self-signed certificates; NAUTOBOT_CA_BUNDLE is the supported alternative.
+            logger.warning("NAUTOBOT_VERIFY_SSL=false: TLS certificate verification is DISABLED "
+                           "for %s. The API token can be intercepted; set NAUTOBOT_CA_BUNDLE "
+                           "instead outside an isolated lab.", self.url)
         if verify and os.environ.get("NAUTOBOT_CA_BUNDLE"):
             verify = ssl.create_default_context(cafile=os.environ["NAUTOBOT_CA_BUNDLE"])
         timeout = int(os.environ.get("NAUTOBOT_TIMEOUT", "60"))

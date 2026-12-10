@@ -60,8 +60,20 @@ def _configured_url() -> str:
     return url
 
 
+# Spec 211 F-071: the vendored Node server gets an explicit allowlist, never the whole agent environment
+# (which holds every device/API credential). COMFYUI_* settings, the OS basics Node needs, locale, CA bundles
+# and proxy routing (needed to reach a remote ComfyUI) are the only variables passed through.
+_INHERITED_ENV = (
+    "HOME", "LOGNAME", "PATH", "SHELL", "TERM", "USER", "TMPDIR", "TEMP", "TMP",
+    "LANG", "LC_ALL", "LC_CTYPE", "SYSTEMROOT", "APPDATA", "USERPROFILE",
+    "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "SSL_CERT_DIR",
+    "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy",
+)
+
+
 def _server_env(configured_url: str) -> dict:
-    env = dict(os.environ)
+    env = {key: value for key, value in os.environ.items()
+           if key in _INHERITED_ENV or key.startswith("COMFYUI_")}
     env[_ENV_VAR] = configured_url
     return env
 

@@ -1,0 +1,35 @@
+# Spec 211 cluster E — regression tests run against HEAD (e26176c7) copies of the changed files (expected to FAIL)
+# Command: pytest test_before_211.py -k 'f059 or f068 or f058 or quoted_gen_root or f077' (OLD = git show HEAD:<file>)
+E       AssertionError:   File "<string>", line 1
+E             import json;print([n['installation_id'] for n in json.load(open('/private/var/folders/ln/99pzcfd950j6vxf7gbfjjm5w0000gq/T/pytest-of-john.capobianco/pytest-972/test_f023_quoted_gen_root_is_d0/gen'root;touch PWNED;'/summary.json'))['nodes'] if n['code']=='nne1'][0])
+E                                                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E         SyntaxError: invalid syntax. Perhaps you forgot a comma?
+E         
+E       assert 1 == 0
+E        +  where 1 = CompletedProcess(args=['bash', '-c', 'G="/private/var/folders/ln/99pzcfd950j6vxf7gbfjjm5w0000gq/T/pytest-of-john.capob...^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nSyntaxError: invalid syntax. Perhaps you forgot a comma?\n').returncode
+E       AssertionError: Traceback (most recent call last):
+E           File "/private/tmp/claude-503/s/715009347592/scratchpad/E/old/captures/analysis-20260714/decode_ncfed.py", line 122, in <module>
+E             tag = m.get("method") or ("response id=" + str(m.get("id")))
+E                   ^^^^^
+E         AttributeError: 'list' object has no attribute 'get'
+E         
+E       assert 1 == 0
+E        +  where 1 = CompletedProcess(args=['/Users/john.capobianco/netclaw/.contract-test-envs/unit/bin/python', '/private/tmp/claude-503/...) or ("response id=" + str(m.get("id")))\n          ^^^^^\nAttributeError: \'list\' object has no attribute \'get\'\n').returncode
+E       AssertionError: Traceback (most recent call last):
+E           File "<string>", line 1, in <module>
+E         KeyError: 'require'
+E         
+E       assert 1 == 0
+E        +  where 1 = CompletedProcess(args=['/Users/john.capobianco/netclaw/.contract-test-envs/unit/bin/python', '-O', '-c', 'import ast,s...tdout='', stderr='Traceback (most recent call last):\n  File "<string>", line 1, in <module>\nKeyError: \'require\'\n').returncode
+E           json.decoder.JSONDecodeError: Expecting ',' delimiter: line 1 column 22 (char 21)
+E       AssertionError: assert (0 == 1)
+E        +  where 0 = CompletedProcess(args=['bash', '.specify/extensions/git/scripts/bash/auto-commit.sh', 'after_specify'], returncode=0, stdout='', stderr='✓ Changes committed after specify\n').returncode
+FAILED ../../../private/tmp/claude-503/s/715009347592/scratchpad/E/t/tests/unit/test_before_211.py::test_f023_quoted_gen_root_is_data_not_code
+FAILED ../../../private/tmp/claude-503/s/715009347592/scratchpad/E/t/tests/unit/test_before_211.py::test_f058_f079_decoder_escapes_peer_text_and_survives_non_objects
+FAILED ../../../private/tmp/claude-503/s/715009347592/scratchpad/E/t/tests/unit/test_before_211.py::test_f077_qualification_checks_survive_optimize_flag
+FAILED ../../../private/tmp/claude-503/s/715009347592/scratchpad/E/t/tests/unit/test_before_211.py::test_f059_branch_json_is_escaped_without_jq_or_common_sh
+FAILED ../../../private/tmp/claude-503/s/715009347592/scratchpad/E/t/tests/unit/test_before_211.py::test_f068_auto_commit_refuses_secret_like_files
+5 failed, 37 deselected in 0.61s
+
+# Same tests against the working tree (expected to PASS)
+============================== 42 passed in 1.53s ==============================

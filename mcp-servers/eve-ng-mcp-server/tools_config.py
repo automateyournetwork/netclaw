@@ -9,7 +9,7 @@ from mcp_init import mcp, _task_tool
 from eve_client import (
     get_client, EVEError, handle_eve_response, success_response, error_response,
     with_gait_logging, paginate_sequence,
-    normalize_lab_path, resolve_node_id,
+    normalize_lab_path, resolve_node_id, valid_lab_uuid,
 )
 
 
@@ -39,12 +39,19 @@ def _reset_node_runtime_dir(lab_path: str, node_id: str) -> dict | None:
     EVE marks existing runtime dirs as .prepared and skips dumping a newly
     embedded startup-config on later starts. Only call this for stopped nodes.
     """
-    lab_id = _lab_id_from_unl(lab_path)
-    if not lab_id:
+    raw_id = _lab_id_from_unl(lab_path)
+    if not raw_id:
         return None
+    # The id comes from a .unl an imported archive controls: accept only a
+    # strict UUID and a numeric node id, and require the target to be exactly
+    # <runtime_root>/<uuid>/<node_id> (spec 211 F-028).
+    lab_id = valid_lab_uuid(raw_id)
+    if lab_id is None or not str(node_id).isdigit():
+        raise EVEError("EVE_VALIDATION",
+                       f"Refusing runtime reset: lab id {raw_id!r} / node id {node_id!r} is not well-formed", 400)
     runtime_root = os.path.abspath(os.getenv("EVE_RUNTIME_ROOT", "/opt/unetlab/tmp/0"))
     node_dir = os.path.abspath(os.path.join(runtime_root, lab_id, str(node_id)))
-    if not node_dir.startswith(runtime_root + os.sep):
+    if os.path.dirname(os.path.dirname(node_dir)) != runtime_root:
         raise EVEError("EVE_VALIDATION", f"Invalid runtime path: {node_dir}", 400)
     if os.path.isdir(node_dir):
         shutil.rmtree(node_dir)

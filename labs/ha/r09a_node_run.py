@@ -158,6 +158,33 @@ def write_posture(node):
     os.replace(tmp, POSTURE)
 
 
+LAB_RUN_SCRIPT_ENV = 'NETCLAW_R09A_LAB_RUN_SCRIPT'
+
+
+def run_ctl_script(ctl):
+    """Lab-only (R09A) hook: run an uploaded CTL/run-script with this process's environment (OpenShell provider
+    placeholders); output goes to logs/script.log. Spec 211 F-007: disabled unless the process was STARTED with
+    NETCLAW_R09A_LAB_RUN_SCRIPT=1 (set only by scripts/ha-r09a-node-recreate.sh). A file written into CTL cannot set
+    the process environment, so without the flag a planted script is deleted unread and never executed. The R10 runner
+    (r10_node_run.py) never calls this. Returns True only when a script ran."""
+    script = ctl / 'run-script'
+    if not (script.exists() or script.is_symlink()):
+        return False
+    enabled = os.environ.get(LAB_RUN_SCRIPT_ENV) == '1'
+    if not enabled or script.is_symlink() or not script.is_file():
+        script.unlink()
+        with open(LOGS / 'script.log', 'ab', buffering=0) as out:
+            out.write(b'--- run-script refused: lab hook disabled or not a regular file ---\n')
+        return False
+    body = script.read_text()
+    script.unlink()
+    with open(LOGS / 'script.log', 'ab', buffering=0) as out:
+        out.write(b'--- script start ---\n')
+        subprocess.run(['bash', '-c', body], stdout=out, stderr=out, stdin=subprocess.DEVNULL, timeout=600, cwd='/sandbox')
+        out.write(b'--- script end ---\n')
+    return True
+
+
 def main():
     prepare()
     node = json.loads((STATE / 'node.json').read_text())
@@ -203,16 +230,7 @@ def main():
                     time.sleep(1)
                 if prepare_ingress():
                     start_ingress()
-        script = ctl / 'run-script'
-        if script.exists():
-            # lab-only (R09A): run an uploaded script with this process's environment, which holds the OpenShell provider
-            # placeholders; output goes to logs/script.log. Never used in a production node.
-            body = script.read_text()
-            script.unlink()
-            with open(LOGS / 'script.log', 'ab', buffering=0) as out:
-                out.write(b'--- script start ---\n')
-                subprocess.run(['bash', '-c', body], stdout=out, stderr=out, stdin=subprocess.DEVNULL, timeout=600, cwd='/sandbox')
-                out.write(b'--- script end ---\n')
+        run_ctl_script(ctl)
         write_posture(node)
         time.sleep(3)
     for p in procs.values():

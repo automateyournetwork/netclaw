@@ -184,6 +184,9 @@ class BGPSession:
 
         # Session lifecycle callbacks (set by BGPAgent)
         self.on_established: Optional[Callable] = None
+        # Spec 211 (F-006): per-session nonces for the authenticated NCTUN handshake.
+        self.tunnel_local_nonce: Optional[bytes] = None
+        self.tunnel_peer_nonce: Optional[bytes] = None
         self.on_session_down: Optional[Callable] = None
 
         # Tasks
@@ -609,6 +612,10 @@ class BGPSession:
             self.config.peer_mesh_endpoint = peer_mesh_endpoint
             self.logger.info(f"Peer mesh endpoint: {peer_mesh_endpoint}")
 
+        # Spec 211 (F-006): the peer's tunnel-auth nonce (absent on legacy peers).
+        nonce = peer_caps.get(CAP_NETCLAW_TUNNEL_AUTH)
+        self.tunnel_peer_nonce = nonce if isinstance(nonce, bytes) and len(nonce) == 16 else None
+
         # Extract peer tunnel endpoint if advertised
         peer_tunnel_endpoint = self.capabilities.get_peer_tunnel_endpoint()
         if peer_tunnel_endpoint:
@@ -939,6 +946,12 @@ class BGPSession:
 
     async def _send_open(self) -> None:
         """Send OPEN message"""
+        if self.config.tunnel_endpoint:
+            # Spec 211 (F-006): fresh per-OPEN nonce; with the peer's nonce it keys
+            # the authenticated NCTUN handshake for this session only.
+            from .tunnel import new_tunnel_nonce
+            self.tunnel_local_nonce = new_tunnel_nonce()
+            self.capabilities.add_local_capability(CAP_NETCLAW_TUNNEL_AUTH, self.tunnel_local_nonce)
         open_msg = BGPOpen(
             version=BGP_VERSION,
             my_as=self.config.local_as,

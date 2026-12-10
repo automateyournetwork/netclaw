@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "sourceSha256": "c13e631fa40d6cedaff0fccb027714fb152a7e7d179569cad2071fc7bd618967",
+  "sourceSha256": "c534211872895059f938f3bd1d7368f5ec716dd7a2130f4a26df2b4155ac39ef",
   "components": [
     {
       "id": "hermes-hud",
@@ -231,7 +231,7 @@
     {
       "id": "anta",
       "function": "component_install_anta",
-      "sha256": "c5eca8681c1a314cab3a99cd0058b124a37c1c62389fb640e08877fa1135b980",
+      "sha256": "1b6cd3ac524079ed604d48ce4b3df1147472cf78617ac7caf37f875d09fbbf64",
       "adapter": "isolated-shell",
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -779,7 +779,7 @@
     {
       "id": "drawio-rfc",
       "function": "component_install_drawio_rfc",
-      "sha256": "b49f619327f63629792f048273fad576df90adc35eca6a3e0054286ad6896d2d",
+      "sha256": "285691ace5b47712f61b70e430aae9bf570bc9f2bd83cc7669c239be9e198fae",
       "adapter": "isolated-shell",
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -935,7 +935,7 @@
     {
       "id": "gait",
       "function": "component_install_gait",
-      "sha256": "11b5ec98bed366be9530754333b517e1068cb4b5ef488f547e5d71bea3f5a3e0",
+      "sha256": "503bc16c28baa9f24db4f26a3b52c4343cc02b0ce1f6f87505d785b4d5e6e986",
       "adapter": "isolated-shell",
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",

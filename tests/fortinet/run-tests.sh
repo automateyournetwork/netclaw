@@ -37,6 +37,7 @@ run "credentials — by-name-only disclosure (FR-029, SC-012)"      tests/fortin
 run "device plane — admin vs link, VPN phase 1 vs 2 (FR-015/016)" tests/fortinet/test_device_plane.py
 run "RPC outcomes — malformed/error responses are not empty data" tests/fortinet/test_rpc_errors.py
 run "JSON-RPC auth — API key as Bearer header, not session (-11 fix)" tests/fortinet/test_jsonrpc_auth.py
+run "spec 211    — audit redaction, posture, diamond group expansion" tests/fortinet/test_211_audit_hardening.py
 
 echo
 echo "=============================================================="

@@ -82,17 +82,19 @@ daemon_status() {
     echo -e "${BOLD}  BGP sessions:${NC}"
     daemon_curl --max-time 5 "$BGP_API/status" | python3 -c '
 import json, sys
+safe = lambda v: "".join(c if c.isprintable() else "?" for c in str(v))
 d = json.load(sys.stdin)
 for p in d.get("peers", []):
-    print("    %-30s %s" % (p["peer"], p["state"]))'
+    print("    %-30s %s" % (safe(p.get("peer")), safe(p.get("state"))))'
     echo ""
     echo -e "${BOLD}  RIB (best routes):${NC}"
     daemon_curl --max-time 5 "$BGP_API/rib" | python3 -c '
 import json, sys
+safe = lambda v: "".join(c if c.isprintable() else "?" for c in str(v))
 d = json.load(sys.stdin)
 for pfx, r in d.get("loc_rib", {}).items():
     path = ",".join(str(a) for a in r.get("as_path", [])) or "local"
-    print("    %-28s via %-22s as_path [%s] (%s)" % (pfx, r.get("peer_ip", "-"), path, r.get("source", "?")))'
+    print("    %-28s via %-22s as_path [%s] (%s)" % (safe(pfx), safe(r.get("peer_ip", "-")), safe(path), safe(r.get("source", "?"))))'
     echo ""
     log_info "Add a peer at runtime:"
     echo "    netclaw daemon-api POST /add_peer '{\"ip\":\"N.tcp.ngrok.io\",\"as\":65001,\"port\":NNNNN,\"hostname\":true}'"
@@ -170,7 +172,9 @@ if [ "$ENABLE_MESH" = "y" ]; then
     done
 
     echo ""
-    ask_yn ACCEPT_INBOUND "Accept inbound mesh connections from any AS?" "y"
+    # Spec 211 (F-003): open mesh auto-accepts BGP OPENs from ANY unconfigured AS and
+    # installs its routes. Peers added above are accepted without it. Default: no.
+    ask_yn ACCEPT_INBOUND "Accept inbound mesh connections from any unconfigured AS (unauthenticated)?" "n"
     [ "$ACCEPT_INBOUND" = "y" ] && MESH_OPEN="true" || MESH_OPEN="false"
 
     MESH_PEERS_JSON="${MESH_PEERS_JSON}]"

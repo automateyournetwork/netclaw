@@ -1,14 +1,42 @@
 """Explicit device identity verification for multivendor SSH transports."""
 import os
+import sys
 from pathlib import Path
+
+_WARNED = False
+
+# SHA-1 RSA ("ssh-rsa") signatures, for both the server host key and client
+# public-key auth. rsa-sha2-256/512 with the same RSA keys stay available, so
+# only peers that can do nothing but SHA-1 are refused (spec 211 F-051).
+SHA1_RSA_DISABLED = {'keys': ['ssh-rsa'], 'pubkeys': ['ssh-rsa']}
+
+
+def _env_true(name, default='false'):
+    return os.environ.get(name, default).strip().lower() in ('true', '1', 'yes', 'on')
 
 
 def strict():
-    return os.environ.get('MULTIVENDOR_SSH_STRICT', 'true').lower() not in ('false', '0', 'no')
+    enabled = os.environ.get('MULTIVENDOR_SSH_STRICT', 'true').strip().lower() not in ('false', '0', 'no', 'off')
+    global _WARNED
+    if not enabled and not _WARNED:
+        # The opt-out is explicit and documented for disposable labs
+        # (docs/MULTIVENDOR-SSH-MIGRATION.md); it must never be silent.
+        print('[multivendor-cli-mcp] WARNING: MULTIVENDOR_SSH_STRICT disables SSH host-key '
+              'verification; credentials and commands are exposed to interception. '
+              'Use only for disposable labs.', file=sys.stderr, flush=True)
+        _WARNED = True
+    return enabled
+
+
+def allow_sha1_rsa():
+    """Explicit opt-in for legacy devices that only sign with SHA-1 RSA."""
+    return _env_true('MULTIVENDOR_SSH_ALLOW_SHA1_RSA')
 
 
 def options(device=None, credential=None):
     result = {'ssh_strict': strict(), 'system_host_keys': True}
+    if not allow_sha1_rsa():
+        result['disabled_algorithms'] = {k: list(v) for k, v in SHA1_RSA_DISABLED.items()}
     known_hosts = os.environ.get('MULTIVENDOR_KNOWN_HOSTS')
     if known_hosts:
         path = Path(known_hosts).expanduser()

@@ -27,6 +27,7 @@ from embeddings.embedder import Embedder, ModelsNotCachedError
 from storage.bm25_store import BM25Store
 from storage.chroma_store import ChromaStore
 from storage.registry import Registry
+from ingestion.path_policy import resolve_for_ingest
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 log = logging.getLogger("rag-mcp")
@@ -202,6 +203,14 @@ def _do_ingest(
     path = Path(file_path).expanduser()
     if doc_type not in config.DOC_TYPES:
         doc_type = "other"
+    real, refusal = resolve_for_ingest(path, config.DATA_DIR)
+    if refusal:
+        return error_response(
+            "PATH_REFUSED",
+            f"Refusing to ingest {path.name}: {refusal}. Copy the document to an "
+            "ordinary folder if it is genuinely meant for the knowledge base.")
+    if real is not None:
+        path = real  # parse exactly the fully resolved path that was judged
 
     try:
         parsed = parse_file(path, config.MAX_DOC_MB, config.MAX_DOC_PAGES)
@@ -377,6 +386,8 @@ def _ingest_fetched(url: str, content: bytes, content_type: str, doc_type: str, 
     fname = filename_for_url(url, content_type)
     with tempfile.TemporaryDirectory(prefix="url-", dir=config.INTAKE_DIR) as staging:
         intake_path = Path(staging) / fname
+        if intake_path.resolve().parent != Path(staging).resolve():
+            return error_response("PARSE_FAILED", "Refusing an intake filename outside staging")
         intake_path.write_bytes(content)
         return _do_ingest(str(intake_path), doc_type, title, source=url)
 
@@ -1180,6 +1191,12 @@ def _do_snapshot(
 ) -> Dict[str, Any]:
     if not content or not content.strip():
         return error_response("PARSE_FAILED", "Snapshot content is empty.")
+    # Same cap as every other ingestion path, checked before scrubbing (F-011).
+    max_bytes = int(config.MAX_DOC_MB * 1024 * 1024)
+    if len(content) > max_bytes or len(content.encode("utf-8", "surrogatepass")) > max_bytes:
+        return error_response(
+            "SIZE_LIMIT_EXCEEDED",
+            f"Snapshot content exceeds the {config.MAX_DOC_MB} MB document limit (RAG_MAX_DOC_MB).")
 
     slug = _re.sub(r"[^A-Za-z0-9_-]+", "-", label.strip()).strip("-") or "snapshot"
     ts = capture_ts or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")

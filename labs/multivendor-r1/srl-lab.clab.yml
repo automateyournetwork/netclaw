@@ -4,6 +4,9 @@
 # device servers can touch. Nokia SR Linux is the ideal first target:
 #   - ghcr.io/nokia/srlinux is PUBLIC — no account, no licence, no download form
 #   - it runs sshd by default (admin / NokiaSrl1!), which netmiko requires
+#     (the PUBLIC test image's documented default, valid only for this disposable
+#     loopback lab: never reuse it on a real device; real credentials come from
+#     env-backed credential_ref, see inventory.yaml — spec 211 F-072)
 #   - netmiko ships a real `nokia_srl` driver
 #   - NAPALM has no SR Linux driver, which usefully exercises FR-007's
 #     "report the normalization gap explicitly" path

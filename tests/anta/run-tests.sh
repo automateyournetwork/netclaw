@@ -96,6 +96,21 @@ else
 fi
 
 echo
+echo "=== credentials only to ANTA_ALLOWED_HOSTS (spec 211, Appendix C #27) ==="
+ALLOW_PY="$VENV_PY"; [ -x "$ALLOW_PY" ] || ALLOW_PY=python3
+ALLOW_OUT="$("$ALLOW_PY" "$REPO_ROOT/tests/anta/test_211_host_allowlist.py" 2>&1)"
+ALLOW_RC=$?
+while IFS= read -r line; do
+    case "$line" in
+        "ok   "*) ok "${line#ok   }" ;;
+        "FAIL "*) bad "${line#FAIL }" ;;
+        "skip "*) skip "${line#skip }" "see message" ;;
+        *) [ -n "$line" ] && echo "       $line" ;;
+    esac
+done <<< "$ALLOW_OUT"
+[ $ALLOW_RC -eq 0 ] || bad "host allowlist script exited $ALLOW_RC"
+
+echo
 echo "=== live (skips without venv or device) ==="
 if [ ! -x "$VENV_PY" ]; then
     skip "live tests" "venv absent"

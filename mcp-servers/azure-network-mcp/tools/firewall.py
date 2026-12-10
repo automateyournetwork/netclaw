@@ -8,6 +8,7 @@ from typing import Optional
 
 from clients.azure_client import azure_client_factory
 from models.responses import (
+    enum_text,
     AzureFirewall, FirewallPolicy, RuleCollectionGroup, RuleCollection, to_json,
 )
 from utils.pagination import collect_all_pages
@@ -59,7 +60,7 @@ def _map_firewall(fw) -> AzureFirewall:
         sku_tier=fw.sku.tier if fw.sku else None,
         provisioning_state=fw.provisioning_state,
         firewall_policy_id=policy_id,
-        threat_intel_mode=str(fw.threat_intel_mode) if fw.threat_intel_mode else None,
+        threat_intel_mode=enum_text(fw.threat_intel_mode) if fw.threat_intel_mode else None,
         ip_configurations=ip_configs,
     )
 
@@ -129,7 +130,7 @@ def _map_rule_collection(rc) -> RuleCollection:
             for r in rc.rules:
                 protocols = []
                 if hasattr(r, "protocols") and r.protocols:
-                    protocols = [{"type": str(p.protocol_type), "port": p.port} for p in r.protocols]
+                    protocols = [{"type": enum_text(p.protocol_type), "port": p.port} for p in r.protocols]
                 rules.append({
                     "name": r.name,
                     "rule_type": "Application",
@@ -215,7 +216,7 @@ async def azure_get_firewall_policy(
             name=policy.name or "",
             id=policy.id or "",
             threat_intelligence_mode=(
-                str(policy.threat_intel_mode) if policy.threat_intel_mode else None
+                enum_text(policy.threat_intel_mode) if policy.threat_intel_mode else None
             ),
             dns_proxy_enabled=bool(
                 policy.dns_settings and policy.dns_settings.enable_proxy

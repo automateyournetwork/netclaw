@@ -165,8 +165,8 @@
       "CML_VERIFY_SSL": "true"
     },
     "nso-mcp": {
-      "NSO_SCHEME": "http",
-      "NSO_PORT": "8080",
+      "NSO_SCHEME": "https",
+      "NSO_PORT": "443",
       "NSO_TIMEOUT": "30"
     },
     "itential-mcp": {

@@ -29,7 +29,16 @@ in device names replaced by underscores.
 
 An explicit `MULTIVENDOR_SSH_STRICT=false` is available only for disposable lab
 compatibility; it disables identity checking and is disclosed in tool results as
-`ssh_host_key_checking: false`. The migration always enables checking.
+`ssh_host_key_checking: false`. The server also prints a stderr warning when
+it is set. The migration always enables checking.
+
+SHA-1 RSA signatures (`ssh-rsa`) are refused for host keys and public-key
+authentication (spec 211). RSA keys still work over `rsa-sha2-256/512`; only a
+device that can sign with nothing but SHA-1 fails, with "Incompatible ssh peer".
+For such legacy devices only, set `MULTIVENDOR_SSH_ALLOW_SHA1_RSA=true`.
+
+A username with neither a password nor a key file now fails before connecting;
+an empty password is never sent (spec 211).
 
 Raw `run_command` remains read-only even with `MULTIVENDOR_WRITE_ENABLED=true`.
 Move configuration automation to `apply_config`, which retains baseline, approval,

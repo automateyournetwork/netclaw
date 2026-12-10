@@ -1,3 +1,4 @@
+{% from '/cisco_xe/_cli.j2' import cli -%}
 !
 version 16.12
 no service pad
@@ -9,7 +10,7 @@ service password-encryption
 service call-home
 platform punt-keepalive disable-kernel-core
 !
-hostname {{ hostname }}
+hostname {{ cli(hostname) }}
 !
 !
 {% include '/cisco_xe/services/vrf.j2' %}
@@ -35,7 +36,7 @@ login on-success log
 !
 no device-tracking logging theft
 !
-system mtu {{ config_context.system.mtu | default(9198) }}
+system mtu {{ cli(config_context.system.mtu | default(9198)) }}
 license boot level ipservicesk9 addon dna-advantage
 !
 diagnostic bootup level minimal

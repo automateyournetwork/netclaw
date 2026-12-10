@@ -1,4 +1,5 @@
-interface {{ interface.name }}
+{% from '/cisco_xe/_cli.j2' import cli -%}
+interface {{ cli(interface.name) }}
  description NOT IN USE
  shutdown
 !

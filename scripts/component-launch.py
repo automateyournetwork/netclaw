@@ -8,6 +8,7 @@ import argparse
 import importlib.util
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import sys
@@ -99,12 +100,20 @@ def resolve(component, server=None, env=None, repo=ROOT):
     return parts, env, str(cwd)
 
 
+def unpinned(command):
+    """The same npx command without its exact `@x.y.z` package version (None when not pinned)."""
+    match = re.fullmatch(r'((?:@[a-z0-9._-]+/)?[a-z0-9._-]+)@\d+\.\d+\.\d+', command[-1]) if command else None
+    return command[:-1] + [match.group(1)] if match else None
+
+
 def legacy_component(parts, env, repo=ROOT):
     """Recognize only exact declared script/module/command invocations."""
     for component, rule in CONTRACT.items():
         if 'variants' in rule:
             for server, command in rule['variants'].items():
-                if parts == command:
+                # Spec 211 F-034: variants pin exact npm versions; skills still name the bare package
+                # (`npx -y @drawio/mcp`), which resolves to the pinned launch instead of running unpinned.
+                if parts == command or parts == unpinned(command):
                     return component, server
         elif rule.get('command') == 'gtrace' and parts == ['gtrace', 'mcp']:
             return component, rule['servers'][0]

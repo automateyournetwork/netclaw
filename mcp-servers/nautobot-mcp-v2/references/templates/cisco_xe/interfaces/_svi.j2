@@ -1,17 +1,18 @@
-interface {{ interface.name }}
+{% from '/cisco_xe/_cli.j2' import cli -%}
+interface {{ cli(interface.name) }}
 {% if interface.description %}
- description {{ interface.description }}
+ description {{ cli(interface.description) }}
 {% endif %}
 {% if not interface.enabled %}
  no ip address
  shutdown
 {% else %}
 {% if config_context.mgmt_vrf is defined and interface.name == 'Vlan' + (config_context.mgmt_vrf.vlan | default('3') | string) %}
- vrf forwarding {{ config_context.mgmt_vrf.name }}
+ vrf forwarding {{ cli(config_context.mgmt_vrf.name) }}
 {% endif %}
 {% for addr in interface.ip_addresses | default([]) %}
 {% if '.' in addr.address %}
- ip address {{ addr.address | ipaddr('address') }} {{ addr.address | ipaddr('netmask') }}
+ ip address {{ cli(addr.address | ipaddr('address')) }} {{ cli(addr.address | ipaddr('netmask')) }}
 {% endif %}
 {% endfor %}
 {% endif %}

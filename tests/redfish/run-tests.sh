@@ -97,6 +97,21 @@ try:
 except client.BmcUnreachable as e: print("PASS" if "never guesses" in str(e) else e)'
 
 echo
+echo "=== Credentials go only to allowlisted endpoints (spec 211, F-004) ==="
+
+ALLOW_OUT="$(python3 "$REPO_ROOT/tests/redfish/test_211_endpoint_allowlist.py" 2>&1)"
+ALLOW_RC=$?
+while IFS= read -r line; do
+    case "$line" in
+        "ok   "*) ok "${line#ok   }" ;;
+        "FAIL "*) bad "${line#FAIL }" ;;
+        "skip "*) skip "${line#skip }" ;;
+        *) [ -n "$line" ] && printf '       %s\n' "$line" ;;
+    esac
+done <<< "$ALLOW_OUT"
+[ "$ALLOW_RC" -eq 0 ] || bad "endpoint allowlist script exited $ALLOW_RC"
+
+echo
 echo "=== Live against the DMTF mockup (needs httpx + container) ==="
 
 if ! (cd "$SRV" && python3 -c 'import httpx' 2>/dev/null); then

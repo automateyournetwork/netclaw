@@ -10,6 +10,7 @@ def load(name,path):
 
 
 def test_verified_default_and_explicit_override(monkeypatch):
+    monkeypatch.setenv('REDFISH_URL','https://bmc.example')  # spec 211: explicit endpoints must be configured
     monkeypatch.delenv('REDFISH_VERIFY_TLS',raising=False)
     monkeypatch.delenv('REDFISH_CA_BUNDLE',raising=False)
     client=load('redfish_secure','mcp-servers/redfish-mcp/client.py')
@@ -24,6 +25,7 @@ def test_verified_default_and_explicit_override(monkeypatch):
 
 def test_custom_ca_is_loaded_into_verified_context(monkeypatch):
     import certifi
+    monkeypatch.setenv('REDFISH_URL','https://bmc.example')
     monkeypatch.setenv('REDFISH_VERIFY_TLS','true');monkeypatch.setenv('REDFISH_CA_BUNDLE',certifi.where())
     client=load('redfish_private_ca','mcp-servers/redfish-mcp/client.py')
     calls=[];monkeypatch.setattr(client.httpx,'Client',lambda **kw:calls.append(kw))
@@ -34,6 +36,7 @@ def test_custom_ca_is_loaded_into_verified_context(monkeypatch):
 
 def test_redirect_is_not_reported_as_success(monkeypatch):
     import httpx
+    monkeypatch.setenv('REDFISH_URL','https://bmc.example')
     client=load('redfish_redirect','mcp-servers/redfish-mcp/client.py')
     c=client.RedfishClient('https://bmc.example')
     transport=httpx.MockTransport(lambda request:httpx.Response(302,headers={'Location':'http://bmc.example/insecure'}))

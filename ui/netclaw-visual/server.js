@@ -417,17 +417,11 @@ function writeEnvFile(updates) {
   updateEnvironment(targetFile, updates);
 }
 
+// Spec 211 (F-046): same private writer as every other .env update — refuses a
+// symlinked or non-regular target, then writes a 0600 temp file, fsyncs and
+// renames it into place, so no partial or redirected write is possible.
 function writeOpenClawEnvValue(key, value) {
-  fs.mkdirSync(path.dirname(OPENCLAW_ENV), { recursive: true });
-  let text = readText(OPENCLAW_ENV);
-  const regex = new RegExp(`^${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*=.*$`, 'm');
-  const newLine = `${key}=${value}`;
-  if (regex.test(text)) {
-    text = text.replace(regex, newLine);
-  } else {
-    text = text.trimEnd() + `\n${newLine}\n`;
-  }
-  fs.writeFileSync(OPENCLAW_ENV, text, { encoding: 'utf8', mode: 0o600 });
+  updateEnvironment(OPENCLAW_ENV, { [key]: value });
 }
 
 function maskValue(value) {

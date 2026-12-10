@@ -27,6 +27,9 @@ from .channel import (
 
 logger = logging.getLogger("n2n.invocation")
 
+# Spec 211 (F-029): largest replicate_batch page served to a peer.
+REPLICATE_MAX_PAGE = 500
+
 _CODE_MAP = {
     "not_allowlisted": ERR_NOT_ALLOWLISTED,
     "approval_required": ERR_APPROVAL_PENDING,
@@ -78,24 +81,32 @@ async def _defenseclaw_inspect(tool: str, arguments: dict) -> bool:
     <tool>` — the real block/allow query (feature 057 fix: the previous
     `defenseclaw tool inspect` is NOT a valid subcommand, so under defenseclaw mode
     it errored and denied every eN2N tool call). We deny only on an explicit
-    'blocked' verdict; if the status can't be determined we allow (the DefenseClaw
-    LLM guardrail proxy is the primary inspection path — this CLI check is the
-    coarser per-tool block-list gate)."""
-    if _security_mode() != "defenseclaw":
+    'blocked' verdict. Spec 211 (F-054): if the status cannot be determined
+    (CLI missing, timeout, error) or the security-mode config is unreadable, the
+    call is denied — a block-list check that cannot run must not pass."""
+    mode = _security_mode()
+    if mode == "unreadable":
+        logger.warning("security.mode config unreadable — denying tool %s", tool)
+        return False
+    if mode != "defenseclaw":
         return True
     try:
         proc = await asyncio.create_subprocess_exec(
             "defenseclaw", "tool", "status", tool,
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
-        out, _ = await asyncio.wait_for(proc.communicate(), timeout=15)
+        try:
+            out, _ = await asyncio.wait_for(proc.communicate(), timeout=15)
+        except asyncio.TimeoutError:
+            proc.kill()
+            raise
         text = (out.decode(errors="replace") if out else "").lower()
         return "blocked" not in text        # deny only if explicitly blocked
     except FileNotFoundError:
         logger.warning("security.mode=defenseclaw but 'defenseclaw' CLI not found — denying tool")
         return False
     except Exception as e:
-        logger.warning("DefenseClaw tool-status error (%s) — allowing (proxy guards I/O)", e)
-        return True
+        logger.warning("DefenseClaw tool-status error (%s) — denying tool %s", type(e).__name__, tool)
+        return False
 
 
 class Invoker:
@@ -547,8 +558,15 @@ class Invoker:
             return not_found
         peer, collection_id, req_id = gated
         collection = collection_id.split(":", 1)[-1] if collection_id else ""
-        offset = int(params.get("offset", 0))
-        limit = int(params.get("limit", 200))
+        # Spec 211 (F-029): peer-supplied paging is validated and the page is
+        # clamped server-side, so one grant cannot pull a whole collection's
+        # embeddings in a single response. The client advances by what it
+        # received, so a clamped page is transparent to it.
+        offset, limit = params.get("offset", 0), params.get("limit", 200)
+        if (type(offset) is not int or type(limit) is not int
+                or offset < 0 or limit < 1):
+            raise RpcError(-32602, "offset must be an integer >= 0 and limit an integer >= 1")
+        limit = min(limit, REPLICATE_MAX_PAGE)
         from .chroma_store_bridge import get_chunks_page
         # Metadata is forwarded exactly as ingestion stored it (title,
         # document_id, doc_type, breadcrumb, section, page, ...) — no

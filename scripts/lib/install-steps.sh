@@ -868,7 +868,8 @@ echo ""
 component_install_drawio_rfc() {
 log_step "Caching npx-based MCP servers..."
 
-for pkg in "@drawio/mcp" "@mjpitz/mcp-rfc"; do
+# Spec 211 F-034: exact versions, identical to the config/installer-access.json launch variants.
+for pkg in "@drawio/mcp@1.13.1" "@mjpitz/mcp-rfc@0.2504.4"; do
     log_info "Pre-caching $pkg..."
     npm cache add "$pkg" 2>/dev/null || log_warn "Could not pre-cache $pkg"
 done
@@ -1173,6 +1174,7 @@ fi
 log_info "Verdicts: pass / fail / not_applicable / skipped / error — counted separately"
 log_info "  'not configured' is NOT a failure, and no health percentage is ever emitted"
 echo "  Credentials: ANTA_USERNAME / ANTA_PASSWORD (environment only, never tool arguments)"
+echo "  Devices: ANTA_ALLOWED_HOSTS (required; hostnames/IPs/CIDRs, or '*' for any host)"
 }
 
 component_install_elastic() {

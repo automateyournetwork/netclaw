@@ -29,6 +29,7 @@ from fastmcp import FastMCP
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import verdict as V  # noqa: E402
+from allowlist import host_refusal  # noqa: E402
 
 mcp = FastMCP("anta-mcp")
 mcp.add_extension(TasksExtension(name="netclaw-anta-mcp", concurrency=1))
@@ -145,7 +146,8 @@ async def anta_run_tests(
 ) -> dict:
     """Run selected ANTA tests against one EOS device and return structured verdicts.
 
-    `host` is the device address (per call - there is no inventory). Credentials come from
+    `host` is the device address (per call - there is no inventory). It must be listed in the
+    operator's ANTA_ALLOWED_HOSTS (hostnames, IPs, CIDRs). Credentials come from
     ANTA_USERNAME / ANTA_PASSWORD in the environment and are never accepted as arguments.
 
     Select tests either by name (`tests`) or by `category`. `inputs` maps a test name to its input
@@ -154,6 +156,11 @@ async def anta_run_tests(
     Verdicts are pass / fail / not_applicable / skipped / error, counted separately. A test whose
     feature is not configured is reported as not_applicable, NOT as a failure.
     """
+    refusal = host_refusal(host)
+    if refusal:
+        return {"error": refusal,
+                "hint": "the operator controls ANTA_ALLOWED_HOSTS; no device was contacted"}
+
     username, password, enable_pw = _creds()
     if not username or not password:
         return {"error": "ANTA_USERNAME and ANTA_PASSWORD must be set in the environment",
@@ -257,6 +264,7 @@ def anta_status() -> dict:
         "largest_categories": dict(sorted(cats.items(), key=lambda x: -x[1])[:8]),
         "credentials_configured": bool(username and password),
         "verify_tls_default": os.environ.get("ANTA_VERIFY_TLS", "true"),
+        "allowed_hosts_configured": bool(os.environ.get("ANTA_ALLOWED_HOSTS", "").strip()),
         "read_only": True,
         "note": "discovery tools contact no device; only anta_run_tests does",
     }

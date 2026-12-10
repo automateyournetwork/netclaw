@@ -28,7 +28,7 @@ case "$verb" in
     pids=(); for spec in "$@"; do one "$spec" & pids+=($!); done; rc=0; for p in "${pids[@]}"; do wait "$p" || rc=1; done; exit $rc;;
   start)
     : "${RUN:?R10_RUN_ID}"
-    for n in "$@"; do M="$EV/member-$n"; P="$(python3 -c "import json;print(json.load(open('$M/contract.json'))['python'])")"; H="$(python3 -c "import json;print(json.load(open('$M/contract.json'))['home'])")"
+    for n in "$@"; do M="$EV/member-$n"; P="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["python"])' "$M/contract.json")"; H="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["home"])' "$M/contract.json")"
       (cd "$H" && env -i PATH=/usr/bin:/bin:/usr/local/bin HOME="$H" nohup "$P" -I -B "$M/source/scripts/protected-role.py" --contract "$M/contract.json" run > "$EV/member-$n.log" 2>&1 &); done; echo "started $#";;
   stop) : "${RUN:?R10_RUN_ID}"; "$PY" "$here/labs/ha/r10_processes.py" --root "$EV";;
   *) echo "unknown verb" >&2; exit 2;;

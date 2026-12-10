@@ -174,8 +174,9 @@ loopback binding, authentication and your provider/model; skip messaging channel
 you do not need. Reuse the private environment credential when offered. A key
 alone does not choose a model or make the gateway ready.
 
-The current installer requests `openclaw@latest` and retains an existing working
-installation. Record `openclaw --version`; this is not a runtime version pin.
+The installer requests the qualified OpenClaw release (`openclaw@2026.7.1-2`, from
+`config/installer-runtime.json`) and retains an existing working installation.
+Record `openclaw --version`.
 For automated onboarding, use the installed version's `openclaw onboard --help`
 and [OpenClaw onboarding reference](https://docs.openclaw.ai/cli/onboard).
 Its `--secret-input-mode ref` option stores a reference to a provider environment

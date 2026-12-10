@@ -30,7 +30,16 @@ from .rpki import RPKIValidator
 from .flowspec import FlowspecManager
 from .messages import BGPUpdate, BGPNotification, BGPMessage, BGPOpen
 from .attributes import *
-from .tunnel import TunnelManager
+from .tunnel import (TunnelManager, TUNNEL_ACK, TUNNEL_NACK, TUNNEL_CHALLENGE,
+                     new_tunnel_nonce, tunnel_auth_key, tunnel_auth_proof)
+import hmac
+
+
+def _is_loopback(address: str) -> bool:
+    try:
+        return ip_address(address).is_loopback
+    except ValueError:
+        return False
 
 
 # Feature 100 (US3/FR-017): failures of the pre-handshake preamble read that are
@@ -131,6 +140,13 @@ class BGPAgent:
 
         # Data-plane tunnel manager
         self.tunnel_manager = TunnelManager(local_as, kernel_route_manager)
+        # Spec 211 (F-006): relay opt-in for LEGACY peers only (no tunnel-auth
+        # capability): admit an unauthenticated claim whose source is loopback or
+        # differs from the session's. Off by default; the daemon sets it from
+        # NETCLAW_TUNNEL_ANY_SOURCE. Authenticated (both-sides-upgraded) claims
+        # never need it.
+        self.tunnel_any_source = False
+        self.tunnel_manager.auth_provider = self._tunnel_auth_material
 
         # N2N federation service (feature 052) — attached by the daemon when
         # N2N_ENABLED; None means federation is off and NCFED channels are refused.
@@ -424,11 +440,24 @@ class BGPAgent:
                 as_bytes = await asyncio.wait_for(reader.readexactly(4), timeout=10.0)
                 tunnel_peer_as = struct.unpack("!I", as_bytes)[0]
                 self.logger.info(f"Tunnel handshake from AS{tunnel_peer_as} at {peer_ip}")
-                ok = await self.tunnel_manager.accept_tunnel(tunnel_peer_as, reader, writer)
+                # Spec 211 (F-006/F-030): see _authorize_tunnel_claim. Anything
+                # refused there never allocates a TUN or touches a live tunnel.
+                claim = await self._authorize_tunnel_claim(tunnel_peer_as, peer_ip, reader, writer)
+                if claim is None:
+                    writer.close()
+                    await writer.wait_closed()
+                    return
+                claim_session, authenticated, may_replace = claim
+                ok = await self.tunnel_manager.accept_tunnel(
+                    tunnel_peer_as, reader, writer,
+                    session_epoch=claim_session.stats.get('established_time'),
+                    may_replace=may_replace, ack=TUNNEL_ACK if authenticated else b"")
                 if ok:
                     self.logger.info(f"Tunnel from AS{tunnel_peer_as} accepted")
                 else:
                     self.logger.warning(f"Tunnel from AS{tunnel_peer_as} failed")
+                    if authenticated:
+                        writer.write(TUNNEL_NACK)
                     writer.close()
                     await writer.wait_closed()
                 return  # Done — tunnel connections don't continue as BGP
@@ -700,6 +729,97 @@ class BGPAgent:
         del self.sessions[peer_ip]
 
         self.logger.info(f"Removed peer {peer_ip}")
+
+    def _tunnel_auth_material(self, peer_as: int):
+        """Initiator side: (local_nonce, peer_nonce) of the Established session, or None (legacy)."""
+        for session in self._tunnel_claim_sessions(peer_as):
+            if session.tunnel_local_nonce and session.tunnel_peer_nonce:
+                return session.tunnel_local_nonce, session.tunnel_peer_nonce
+        return None
+
+    @staticmethod
+    def _open_exchanged(session) -> bool:
+        """OPENs exchanged on a live session (OpenConfirm or Established).
+
+        OpenConfirm counts: the passive mesh side can sit in OpenConfirm while the
+        initiator is already Established and dialling its tunnel (observed live,
+        pre-existing FSM timing). Both nonces and the tunnel capability are known
+        from the OPENs by then."""
+        if session.is_established():
+            return True
+        return getattr(getattr(session, 'fsm', None), 'state', None) == STATE_OPENCONFIRM
+
+    def _tunnel_claim_sessions(self, peer_as: int) -> List[BGPSession]:
+        """Tunnel-capable sessions with peer_as whose OPENs were exchanged (claim candidates)."""
+        out = []
+        for session in list(self.sessions.values()):
+            writer = getattr(session, 'writer', None)
+            if (session.config.peer_as == peer_as and self._open_exchanged(session)
+                    and session.config.peer_tunnel_endpoint
+                    and writer is not None and not writer.is_closing()):
+                out.append(session)
+        return out
+
+    @staticmethod
+    def _session_source(session) -> Optional[str]:
+        peername = session.writer.get_extra_info('peername')
+        return peername[0] if peername else None
+
+    async def _authorize_tunnel_claim(self, peer_as: int, source_ip: str, reader, writer):
+        """Decide an NCTUN claim. Returns (session, authenticated, may_replace) or None.
+
+        Spec 211 (F-006/F-030). The 9-byte preamble carries only an AS number, so
+        a claim is bound to an Established BGP session with that AS which
+        advertised the tunnel capability, and only the lower AS may initiate.
+
+        * Both ends advertised CAP_NETCLAW_TUNNEL_AUTH: challenge/HMAC keyed by
+          the two OPEN nonces of that session; explicit ACK/NACK. Authenticated
+          claims may replace a live tunnel (the session peer reconnecting).
+        * Legacy peer (no nonce): only a direct claim whose source equals the
+          session's source and is not loopback (behind a loopback relay every
+          source is 127.0.0.1, so the address proves nothing). Such a claim may
+          replace a live tunnel. ``tunnel_any_source`` (NETCLAW_TUNNEL_ANY_SOURCE,
+          relay opt-in) also admits other/loopback sources for legacy peers, but
+          those never displace a healthy tunnel.
+        """
+        if peer_as >= self.local_as:
+            self.logger.warning(f"Tunnel claim from AS{peer_as} at {source_ip} refused: "
+                                f"only a lower-AS peer may initiate to AS{self.local_as}")
+            return None
+        sessions = self._tunnel_claim_sessions(peer_as)
+        if not sessions:
+            self.logger.warning(f"Tunnel claim for AS{peer_as} from {source_ip} refused: "
+                                f"no tunnel-capable BGP session (OpenConfirm/Established) with AS{peer_as}")
+            return None
+        keyed = [s for s in sessions if s.tunnel_local_nonce and s.tunnel_peer_nonce]
+        if keyed:
+            challenge = new_tunnel_nonce()
+            writer.write(TUNNEL_CHALLENGE + challenge)
+            await writer.drain()
+            try:
+                proof = await asyncio.wait_for(reader.readexactly(32), timeout=10.0)
+            except (asyncio.TimeoutError, asyncio.IncompleteReadError, ConnectionError):
+                self.logger.warning(f"Tunnel claim for AS{peer_as} from {source_ip} refused: no proof")
+                return None
+            for session in keyed:
+                key = tunnel_auth_key(self.local_as, peer_as,
+                                      session.tunnel_local_nonce, session.tunnel_peer_nonce)
+                if hmac.compare_digest(proof, tunnel_auth_proof(key, challenge, peer_as, self.local_as)):
+                    return session, True, True
+            self.logger.warning(f"Tunnel claim for AS{peer_as} from {source_ip} refused: bad proof")
+            writer.write(TUNNEL_NACK)
+            return None
+        loopback = _is_loopback(source_ip)
+        for session in sessions:
+            if self._session_source(session) == source_ip and not loopback:
+                return session, False, True
+        if self.tunnel_any_source:
+            return sessions[0], False, False
+        self.logger.warning(
+            f"Tunnel claim for AS{peer_as} from {source_ip} refused: legacy (unauthenticated) peer, "
+            + ("loopback source (set NETCLAW_TUNNEL_ANY_SOURCE=true only behind a trusted relay)"
+               if loopback else f"session source is {', '.join(str(self._session_source(x)) for x in sessions)}"))
+        return None
 
     def _auto_create_mesh_session(self, peer_as: int, peer_ip: str,
                                    open_msg: 'BGPOpen') -> 'BGPSession':

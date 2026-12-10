@@ -7,6 +7,7 @@ import logging
 from typing import Optional
 
 from clients.azure_client import azure_client_factory
+from models.responses import enum_text
 from utils.pagination import collect_all_pages
 from utils.rate_limiter import format_error_response
 
@@ -30,7 +31,7 @@ def _map_app_gateway(gw) -> dict:
         for listener in gw.http_listeners:
             listeners.append({
                 "name": listener.name,
-                "protocol": str(listener.protocol) if listener.protocol else "",
+                "protocol": enum_text(listener.protocol) if listener.protocol else "",
                 "frontend_port": listener.frontend_port.id.split("/")[-1] if listener.frontend_port else None,
                 "host_name": listener.host_name,
                 "host_names": list(listener.host_names or []) if hasattr(listener, "host_names") else [],
@@ -43,7 +44,7 @@ def _map_app_gateway(gw) -> dict:
         for rule in gw.request_routing_rules:
             routing_rules.append({
                 "name": rule.name,
-                "rule_type": str(rule.rule_type) if rule.rule_type else "",
+                "rule_type": enum_text(rule.rule_type) if rule.rule_type else "",
                 "priority": rule.priority,
                 "http_listener": rule.http_listener.id.split("/")[-1] if rule.http_listener else None,
                 "backend_address_pool": (
@@ -69,7 +70,7 @@ def _map_app_gateway(gw) -> dict:
                 })
         waf_config = {
             "enabled": waf.enabled,
-            "firewall_mode": str(waf.firewall_mode) if waf.firewall_mode else "",
+            "firewall_mode": enum_text(waf.firewall_mode) if waf.firewall_mode else "",
             "rule_set_type": waf.rule_set_type,
             "rule_set_version": waf.rule_set_version,
             "max_request_body_size_in_kb": waf.max_request_body_size_in_kb,
@@ -104,7 +105,7 @@ def _map_app_gateway(gw) -> dict:
             "capacity": gw.sku.capacity if gw.sku else None,
         },
         "provisioning_state": gw.provisioning_state,
-        "operational_state": str(gw.operational_state) if gw.operational_state else None,
+        "operational_state": enum_text(gw.operational_state) if gw.operational_state else None,
         "listeners": listeners,
         "routing_rules": routing_rules,
         "backend_pools": backend_pools,
@@ -156,7 +157,7 @@ async def azure_get_app_gateway_health(
                                     for server in settings_health.servers:
                                         pool_data["servers"].append({
                                             "address": server.address,
-                                            "health": str(server.health) if server.health else "Unknown",
+                                            "health": enum_text(server.health) if server.health else "Unknown",
                                             "health_probe_log": server.health_probe_log,
                                         })
                         backend_health.append(pool_data)
@@ -194,7 +195,7 @@ async def azure_get_app_gateway_health(
                         fd_data["frontend_endpoints"].append({
                             "name": ep.name,
                             "host_name": ep.host_name,
-                            "session_affinity_enabled_state": str(ep.session_affinity_enabled_state) if ep.session_affinity_enabled_state else None,
+                            "session_affinity_enabled_state": enum_text(ep.session_affinity_enabled_state) if ep.session_affinity_enabled_state else None,
                             "web_application_firewall_policy_link": (
                                 ep.web_application_firewall_policy_link.id
                                 if ep.web_application_firewall_policy_link else None
@@ -207,7 +208,7 @@ async def azure_get_app_gateway_health(
                             "name": rr.name,
                             "accepted_protocols": [str(p) for p in (rr.accepted_protocols or [])],
                             "patterns_to_match": list(rr.patterns_to_match or []),
-                            "enabled_state": str(rr.enabled_state) if rr.enabled_state else None,
+                            "enabled_state": enum_text(rr.enabled_state) if rr.enabled_state else None,
                         })
 
                 if fd.backend_pools:
@@ -219,7 +220,7 @@ async def azure_get_app_gateway_health(
                                     "address": backend.address,
                                     "http_port": backend.http_port,
                                     "https_port": backend.https_port,
-                                    "enabled_state": str(backend.enabled_state) if backend.enabled_state else None,
+                                    "enabled_state": enum_text(backend.enabled_state) if backend.enabled_state else None,
                                     "priority": backend.priority,
                                     "weight": backend.weight,
                                 })

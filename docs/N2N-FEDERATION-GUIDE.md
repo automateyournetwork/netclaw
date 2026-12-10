@@ -43,6 +43,15 @@ Confirm with your peer, over a channel you trust (Slack/Signal/in person):
 This out-of-band confirmation is the trust root — the certificate then makes it
 un-spoofable on the wire.
 
+> **First-contact window (pinned model).** The pin is taken on the first
+> possession-proven hello for a consented identity. Whoever completes that first
+> hello is pinned; if it was not your peer, the real peer is refused with a
+> *pinned key changed* alert — treat that alert as a possible impersonation and
+> re-verify out of band. The domain-verified model has no such window; with the
+> pinned model, keep it short by consenting only when the peer is about to dial,
+> and run `N2N_CERT_MODE=enforce` so keyless (tier-0) claims are refused
+> outright (security assessment NCA-2026-11-16, F-042).
+
 ## 3. Dial and federate
 
 The lower-AS side dials; the higher-AS side waits for inbound. To dial a peer:

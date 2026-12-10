@@ -55,8 +55,15 @@ def security_mode() -> str:
     try:
         cfg = json.loads(_security_config_path().read_text())
         return (cfg.get("security") or {}).get("mode", "hobby")
-    except Exception:
+    except FileNotFoundError:
         return "hobby"
+    except Exception as error:
+        # Spec 211 (F-054): a config that exists but cannot be read is a degraded
+        # security posture, not 'hobby'. Callers that gate on the mode treat
+        # 'unreadable' as not-enforced (posture) and deny (tool block-list check).
+        logger.warning("security.mode config unreadable (%s) — treating as 'unreadable'",
+                       type(error).__name__)
+        return "unreadable"
 
 
 def is_production() -> bool:

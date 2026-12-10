@@ -6,6 +6,7 @@ Imports this module to access all shared infrastructure.
 """
 
 import json
+import re
 import os
 import logging
 import os
@@ -358,13 +359,17 @@ def normalize_folder_path(path: str) -> str:
 def collect_labs(client: EVEClient, folder: str = "/") -> list:
     """Recursively collect all .unl lab paths from folder tree."""
     folder = normalize_folder_path(folder)
+    # Auth, transport and parse failures surface as errors; they must never
+    # read as a clean "Found 0 labs" (spec 211 F-074).
     try:
-        raw = client.get(f"/api/folders{folder}").json()
-    except Exception:
-        return []
-    payload = raw.get("data") if isinstance(raw, dict) else raw
+        payload = handle_eve_response(client.get(f"/api/folders{folder}"))
+    except EVEError:
+        raise
+    except Exception as exc:
+        raise EVEError("EVE_SERVER_ERROR",
+                       f"Could not list folder {folder}: {type(exc).__name__}: {exc}", 502) from exc
     if not isinstance(payload, dict):
-        return []
+        raise EVEError("EVE_SERVER_ERROR", f"Unexpected /api/folders{folder} response shape", 502)
     labs: list = []
     prefix = "" if folder == "/" else folder.rstrip("/")
     for lab in payload.get("labs") or []:
@@ -431,11 +436,23 @@ def _local_lab_file(lab_path: str) -> Path:
     return Path("/opt/unetlab/labs") / normalize_lab_path(lab_path).lstrip("/")
 
 
+_LAB_UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+
+
+def valid_lab_uuid(value: Any) -> str | None:
+    """Return `value` only if it is a strict UUID (spec 211 F-028).
+
+    The lab id comes from a .unl file, which an imported archive controls; it
+    becomes a runtime path component, so anything but a UUID is refused.
+    """
+    return value if isinstance(value, str) and _LAB_UUID_RE.match(value) else None
+
+
 def local_lab_uuid(lab_path: str) -> str | None:
-    """Read the local .unl lab UUID, if available."""
+    """Read the local .unl lab UUID, if available and well-formed."""
     try:
         root = ET.parse(_local_lab_file(lab_path)).getroot()
-        return root.get("id")
+        return valid_lab_uuid(root.get("id"))
     except Exception:
         return None
 
@@ -558,30 +575,49 @@ def poll_node_status(client: EVEClient, lab_path: str, node_id: str,
 
 
 def build_verification(action: str, node_id: str, before: dict, after: dict) -> dict:
-    bn = before.get(str(node_id), {})
-    an = after.get(str(node_id), {})
+    before = before if isinstance(before, dict) else {}
+    after = after if isinstance(after, dict) else {}
+    bn = before.get(str(node_id))
+    an = after.get(str(node_id))
     before_run = node_is_running(bn) if isinstance(bn, dict) else None
-    after_run  = node_is_running(an) if isinstance(an, dict) else None
-    verified = bool(after_run) if action == "start" else (after_run is False)
-    return {
+    # A node absent from the final poll (or every poll failing) is UNKNOWN,
+    # never "stopped" (spec 211 F-075).
+    after_run = node_is_running(an) if isinstance(an, dict) and "status" in an else None
+    verified = (after_run is True) if action == "start" else (after_run is False)
+    result = {
         "verified": verified,
         "before_running": before_run,
         "after_running": after_run,
         "note": "EVE-NG node status can lag; polling applied after action.",
     }
+    if after_run is None:
+        result["note"] = ("Post-action state could not be observed (polling failed or the "
+                          "node was absent); the action is NOT verified.")
+    return result
 
 
 def get_console_port(client: EVEClient, lab_path: str, node_id: str) -> int:
-    """Get console port from node data; fall back to 32768+id formula."""
+    """Get the console port of a node that exists in this lab.
+
+    The node must be returned by the EVE API for this lab; a lookup failure is
+    an error, never a guessed port (spec 211 F-012). The 32768+id formula is
+    used only for an existing node whose record omits its console port.
+    """
+    if not str(node_id).isdigit():
+        raise EVEError("EVE_VALIDATION", f"Invalid node id: {node_id!r}", 400)
+    data = handle_eve_response(client.get(f"/api/labs{normalize_lab_path(lab_path)}/nodes/{node_id}", no_cache=True))
+    if not isinstance(data, dict) or not data:
+        raise EVEError("EVE_NOT_FOUND", f"Node {node_id} not found in {lab_path}", 404)
+    port = data.get("console")
     try:
-        data = handle_eve_response(client.get(f"/api/labs{normalize_lab_path(lab_path)}/nodes/{node_id}", no_cache=True))
-        if isinstance(data, dict):
-            port = data.get("console")
-            if port and int(port) > 0:
-                return int(port)
-    except Exception:
-        pass
-    return 32768 + int(node_id)
+        port = int(port) if port not in (None, "") else 0
+    except (TypeError, ValueError):
+        port = 0
+    if port <= 0:
+        port = 32768 + int(node_id)
+    if not 1 <= port <= 65535:
+        raise EVEError("EVE_VALIDATION", f"Console port {port} for node {node_id} is out of range", 400)
+    return port
 
 
 # =============================================================================

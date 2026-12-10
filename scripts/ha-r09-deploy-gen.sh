@@ -30,7 +30,7 @@ retry ssh_ nne1 "chmod 644 /tmp/r09_vm_etcd_bootstrap.py; sudo -u nc182 -H /opt/
 # Borders (Montreal first so it takes the lease), then HUD ingress per host
 for c in nne1 ew1 ase1; do retry ssh_ "$c" "sudo bash /tmp/ha-r09-vm-units.sh border; sleep 12; systemctl is-active nc182-border" | tail -1 | sed "s/^/$c border: /"; done
 for i in $(seq 1 120); do n=0; for c in nne1 ew1 ase1; do ls "$G/lego-$c/certificates/"*.key >/dev/null 2>&1 && n=$((n+1)); done; [ $n -eq 3 ] && break; sleep 5; done
-phase2() { c="$1"; d=$(python3.10 -c "import json;print([n['dns'] for n in json.load(open('$G/summary.json'))['nodes'] if n['code']=='$c'][0])")
+phase2() { c="$1"; d=$(python3.10 -c 'import json,sys;print([n["dns"] for n in json.load(open(sys.argv[1]))["nodes"] if n["code"]==sys.argv[2]][0])' "$G/summary.json" "$c")
   retry scp_ "$c" "$G/hud-source.tar" labs/ha/r09_vm_hud.py "$G/lego-$c/certificates/$d.crt" "$G/lego-$c/certificates/$d.key"
   retry ssh_ "$c" "sudo /opt/nc182/venv/bin/python -B /tmp/r09_vm_hud.py --hud-tar /tmp/hud-source.tar --cert /tmp/$d.crt --key /tmp/$d.key; sudo shred -u /tmp/$d.key /tmp/$d.crt; sudo bash /tmp/ha-r09-vm-units.sh hud; sleep 6; systemctl is-active nc182-hud" | grep -o 'prepare_exit": [0-9]*\|^active\|inactive\|failed' | tr '\n' ' ' | sed "s/^/$c hud: /"; echo
 }

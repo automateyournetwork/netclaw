@@ -7,7 +7,7 @@ import logging
 from typing import Optional
 
 from clients.azure_client import azure_client_factory
-from models.responses import VPNGateway, VPNConnection, to_json
+from models.responses import enum_text, VPNGateway, VPNConnection, to_json
 from utils.pagination import collect_all_pages
 from utils.rate_limiter import format_error_response
 
@@ -27,8 +27,8 @@ def _map_connection(conn) -> VPNConnection:
     return VPNConnection(
         name=conn.name or "",
         id=conn.id or "",
-        connection_type=str(conn.connection_type) if conn.connection_type else "",
-        connection_status=str(conn.connection_status) if conn.connection_status else "Unknown",
+        connection_type=enum_text(conn.connection_type) if conn.connection_type else "",
+        connection_status=enum_text(conn.connection_status) if conn.connection_status else "Unknown",
         routing_weight=conn.routing_weight or 0,
         shared_key_set=bool(conn.shared_key),
         egress_bytes_transferred=conn.egress_bytes_transferred or 0,
@@ -61,8 +61,8 @@ def _map_gateway(gw, connections: list[VPNConnection] = None) -> VPNGateway:
         resource_group=_extract_resource_group(gw.id) or "",
         location=gw.location or "",
         sku=gw.sku.name if gw.sku else None,
-        gateway_type=str(gw.gateway_type) if gw.gateway_type else None,
-        vpn_type=str(gw.vpn_type) if gw.vpn_type else None,
+        gateway_type=enum_text(gw.gateway_type) if gw.gateway_type else None,
+        vpn_type=enum_text(gw.vpn_type) if gw.vpn_type else None,
         active_active=bool(gw.active_active),
         bgp_settings=bgp_settings,
         connections=connections or [],

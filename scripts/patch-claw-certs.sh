@@ -31,20 +31,30 @@ say() { printf '\033[0;36m[claw-certs]\033[0m %s\n' "$*"; }
 # --- state counts BEFORE (integrity check) ---
 counts() {
   python3 - "$DB" <<'PY'
-import sqlite3, sys, json
+import json, os, sqlite3, sys, urllib.parse
 db = sys.argv[1]
+tables = ("federation_peer", "consent_record", "invocation_grant", "member",
+          "delegated_task", "remote_invocation_record")
+# Spec 211 (Appendix C #22): an absent DB is a fresh claw (all zero); a DB that
+# exists but cannot be read stops the patch here instead of comparing "{}" to "{}".
+if not os.path.lexists(db):
+    print(json.dumps({t: 0 for t in tables}))
+    sys.exit(0)
 try:
-    c = sqlite3.connect(db)
+    c = sqlite3.connect(f"file:{urllib.parse.quote(db)}?mode=ro", uri=True)
     out = {}
-    for t in ("federation_peer", "consent_record", "invocation_grant", "member",
-              "delegated_task", "remote_invocation_record"):
+    for t in tables:
         try:
             out[t] = c.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
-        except sqlite3.OperationalError:
+        except sqlite3.OperationalError as error:
+            if "no such table" not in str(error):
+                raise
             out[t] = 0
     print(json.dumps(out))
-except Exception:
-    print("{}")
+except Exception as error:
+    print(f"ERROR: federation state {db} is unreadable ({type(error).__name__}) — "
+          "not patching; fix or restore it first", file=sys.stderr)
+    sys.exit(2)
 PY
 }
 BEFORE="$(counts)"

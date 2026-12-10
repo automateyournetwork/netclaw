@@ -85,6 +85,8 @@ If preview returns `spa_shell: true` or `thin: true`, tell the user how much vis
 
 TLS certificates are verified by default. For a self-signed HTTPS endpoint, use `verify_ssl: false` only when the user accepts that exception. Repeat the option on ingestion. Redirects require a new request to the intended destination when verification is disabled.
 
+Loopback, private and cloud-metadata URLs are refused by default (`FETCH_FAILED` naming the address). Intranet appliances need the operator to set `RAG_URL_ALLOW_PRIVATE=true`; do not try to route around a refusal. `rag_ingest` refuses hidden paths under the home directory, `~/Library` and credential/key files (`PATH_REFUSED`). Suggest the user copy the document elsewhere or have the operator set `RAG_INGEST_ALLOWED_ROOTS`.
+
 Never call `mode="ingest"` with `include_linked=true` without having shown the preview and obtained the user's confirmation — the server rejects a missing/stale `scope_token`.
 
 ## The Agentic Retrieval Protocol

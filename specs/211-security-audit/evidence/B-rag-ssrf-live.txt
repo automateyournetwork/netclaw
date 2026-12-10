@@ -1,0 +1,40 @@
+# Spec 211 cluster B live proof — F-008 rag_ingest_url SSRF
+# Captured 2026-12-10T14:20Z on Darwin 25.6.0, branch 211-security-audit (HEAD e26176c7 + working tree).
+# BEFORE = byte-exact HEAD copy (git show/archive HEAD) run in a scratch dir; AFTER = working tree. All listeners bound to 127.0.0.1.
+
+# Fixture: python http.server on 127.0.0.1:18731 serving /secret, /redir-loopback (302 -> 127.0.0.1/secret), /redir-metadata (302 -> 169.254.169.254).
+# BEFORE 'timed out' on metadata = the fetcher attempted the connection; on a cloud VM it would have returned IMDS data.
+
+FETCHED  http://127.0.0.1:18731/secret -> text/plain b'INTERNAL-ONLY-SECRET token=abc123'
+FETCHED  http://localhost:18731/secret -> text/plain b'INTERNAL-ONLY-SECRET token=abc123'
+FETCHED  http://127.0.0.1:18731/redir-loopback -> text/plain b'INTERNAL-ONLY-SECRET token=abc123'
+REFUSED  http://127.0.0.1:18731/redir-metadata -> Could not fetch http://127.0.0.1:18731/redir-metadata: timed out
+REFUSED  http://169.254.169.254/latest/meta-data/ -> Could not fetch http://169.254.169.254/latest/meta-data/: timed out
+
+=== AFTER (working tree url_fetcher), default policy ===
+REFUSED  http://127.0.0.1:18731/secret -> Refusing to fetch http://127.0.0.1:18731/secret: 127.0.0.1 is loopback/private (set RAG_URL_ALLOW_PRIVATE=true to ingest from intranet hosts)
+REFUSED  http://localhost:18731/secret -> Refusing to fetch http://localhost:18731/secret: localhost -> 127.0.0.1 is loopback/private (set RAG_URL_ALLOW_PRIVATE=true to ingest from intranet hosts)
+REFUSED  http://127.0.0.1:18731/redir-loopback -> Refusing to fetch http://127.0.0.1:18731/redir-loopback: 127.0.0.1 is loopback/private (set RAG_URL_ALLOW_PRIVATE=true to ingest from intranet hosts)
+REFUSED  http://127.0.0.1:18731/redir-metadata -> Refusing to fetch http://127.0.0.1:18731/redir-metadata: 127.0.0.1 is loopback/private (set RAG_URL_ALLOW_PRIVATE=true to ingest from intranet hosts)
+REFUSED  http://169.254.169.254/latest/meta-data/ -> Refusing to fetch http://169.254.169.254/latest/meta-data/: 169.254.169.254 is cloud metadata service
+=== AFTER, RAG_URL_ALLOW_PRIVATE=true (spec 194 intranet opt-in) ===
+FETCHED  http://127.0.0.1:18731/secret -> text/plain b'INTERNAL-ONLY-SECRET token=abc123'
+FETCHED  http://localhost:18731/secret -> text/plain b'INTERNAL-ONLY-SECRET token=abc123'
+FETCHED  http://127.0.0.1:18731/redir-loopback -> text/plain b'INTERNAL-ONLY-SECRET token=abc123'
+REFUSED  http://127.0.0.1:18731/redir-metadata -> Refusing to fetch http://169.254.169.254/latest/meta-data/iam/security-credentials/: 169.254.169.254 is cloud metadata service
+REFUSED  http://169.254.169.254/latest/meta-data/ -> Refusing to fetch http://169.254.169.254/latest/meta-data/: 169.254.169.254 is cloud metadata service
+
+## Review follow-up (coordinator review of cluster B rag fixes) — AFTER (working tree)
+# BEFORE (cluster B first pass, per the independent review): ~/.claude/.credentials.json and
+# ~/.config/github-copilot/apps.json were ALLOWED; 2002:a9fe:a9fe::1 passed on Python 3.10;
+# with a proxy env var the connected-peer check was skipped; parent-dir symlinks were parsed unresolved.
+ingest ~/.claude/.credentials.json                     -> credential or key file
+ingest ~/.config/github-copilot/apps.json              -> hidden path under the home directory (credential stores live there)
+ingest ~/.codex/auth.json                              -> credential or key file
+ingest ~/.npmrc                                        -> credential or key file
+ingest ~/Library/Application Support/App/session.json  -> ~/Library (application data and keychains)
+ingest ~/docs/linkdir/report.md                        -> hidden path under the home directory (credential stores live there)
+ingest ~/docs/guide.md                                 -> ALLOWED
+address 2002:a9fe:a9fe::1      -> cloud metadata service
+address 64:ff9b::a9fe:a9fe     -> cloud metadata service
+fetch via HTTP_PROXY -> Refusing to fetch http://127.0.0.1:18731/secret through the environment proxy: the destination cannot be verified. Set RAG_URL_ALLOW_PROXY=true to accept the pr

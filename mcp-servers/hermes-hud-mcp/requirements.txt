@@ -3,3 +3,8 @@ fastmcp-tasks==4.0.11
 fastmcp-slim==4.0.11
 mcp==2.3.0
 httpx==0.28.1
+
+# Security floor (spec 211, GHSA-6q48-6c7w-9gw2): certifi before 2026.10.18 trusts
+# emSign CAs with compromised intermediate keys. The floor also upgrades venvs built
+# before the fix, which pip would otherwise leave on the old CA bundle.
+certifi>=2026.10.18

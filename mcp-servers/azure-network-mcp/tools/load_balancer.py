@@ -7,7 +7,7 @@ import logging
 from typing import Optional
 
 from clients.azure_client import azure_client_factory
-from models.responses import LoadBalancer, BackendPool, HealthProbe, to_json
+from models.responses import enum_text, LoadBalancer, BackendPool, HealthProbe, to_json
 from utils.pagination import collect_all_pages
 from utils.rate_limiter import format_error_response
 
@@ -32,7 +32,7 @@ def _map_lb(lb) -> LoadBalancer:
             config = {
                 "name": fic.name,
                 "private_ip_address": fic.private_ip_address,
-                "private_ip_allocation_method": str(fic.private_ip_allocation_method) if fic.private_ip_allocation_method else None,
+                "private_ip_allocation_method": enum_text(fic.private_ip_allocation_method) if fic.private_ip_allocation_method else None,
             }
             if fic.public_ip_address:
                 config["public_ip_id"] = fic.public_ip_address.id
@@ -67,7 +67,7 @@ def _map_lb(lb) -> LoadBalancer:
         for probe in lb.probes:
             health_probes.append(HealthProbe(
                 name=probe.name or "",
-                protocol=str(probe.protocol) if probe.protocol else "",
+                protocol=enum_text(probe.protocol) if probe.protocol else "",
                 port=probe.port or 0,
                 request_path=probe.request_path,
                 interval_in_seconds=probe.interval_in_seconds or 15,
@@ -79,7 +79,7 @@ def _map_lb(lb) -> LoadBalancer:
         for rule in lb.load_balancing_rules:
             lb_rules.append({
                 "name": rule.name,
-                "protocol": str(rule.protocol) if rule.protocol else "",
+                "protocol": enum_text(rule.protocol) if rule.protocol else "",
                 "frontend_port": rule.frontend_port,
                 "backend_port": rule.backend_port,
                 "idle_timeout": rule.idle_timeout_in_minutes,
@@ -92,7 +92,7 @@ def _map_lb(lb) -> LoadBalancer:
         for rule in lb.inbound_nat_rules:
             nat_rules.append({
                 "name": rule.name,
-                "protocol": str(rule.protocol) if rule.protocol else "",
+                "protocol": enum_text(rule.protocol) if rule.protocol else "",
                 "frontend_port": rule.frontend_port,
                 "backend_port": rule.backend_port,
             })

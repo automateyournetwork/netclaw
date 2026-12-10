@@ -10,7 +10,7 @@ echo "Generated: $(date)" >> "$OUTPUT"
 echo "" >> "$OUTPUT"
 
 # Extract MCP server names from openclaw.json
-SERVERS=$(python3 -c "import json; c=json.load(open('$CONFIG')); print('\n'.join(c.get('mcpServers', {}).keys()))")
+SERVERS=$(python3 -c 'import json,sys; c=json.load(open(sys.argv[1])); print("\n".join(c.get("mcpServers", {}).keys()))' "$CONFIG")
 
 TOTAL=0
 CLEAN=0

@@ -1,0 +1,21 @@
+# Spec 211 cluster B live proof — F-021 n2n-mcp peer interpolated into daemon path
+# Captured 2026-12-10T14:20Z on Darwin 25.6.0, branch 211-security-audit (HEAD e26176c7 + working tree).
+# BEFORE = byte-exact HEAD copy (git show/archive HEAD) run in a scratch dir; AFTER = working tree. All listeners bound to 127.0.0.1.
+
+# Real bgp-daemon-v2 handle_http on loopback (daemon key auth on), handle_n2n replaced by a spy recording the routed path.
+
+=== BEFORE (HEAD n2n-mcp) ===
+2026-12-10 09:12:02,315 [httpx] INFO HTTP Request: GET http://127.0.0.1:63701/n2n/peers/as65001-4.4.4.4/inventory "HTTP/1.1 200 OK"
+2026-12-10 09:12:02,320 [httpx] INFO HTTP Request: GET http://127.0.0.1:63701/status/inventory "HTTP/1.1 404 OK"
+2026-12-10 09:12:02,324 [httpx] INFO HTTP Request: GET http://127.0.0.1:63701/n2n/peers/as1 "HTTP/1.1 200 OK"
+2026-12-10 09:12:02,328 [httpx] INFO HTTP Request: GET http://127.0.0.1:63701/n2n/members/inventory "HTTP/1.1 200 OK"
+peer='as65001-4.4.4.4'      -> daemon routed [('GET', '/n2n/peers/as65001-4.4.4.4/inventory')]
+peer='../../status'         -> daemon routed []
+peer='as1?query=x'          -> daemon routed [('GET', '/n2n/peers/as1')]
+peer='x/../../members'      -> daemon routed [('GET', '/n2n/members/inventory')]
+=== AFTER (working tree) ===
+2026-12-10 09:12:02,870 [httpx] INFO HTTP Request: GET http://127.0.0.1:63706/n2n/peers/as65001-4.4.4.4/inventory "HTTP/1.1 200 OK"
+peer='as65001-4.4.4.4'      -> daemon routed [('GET', '/n2n/peers/as65001-4.4.4.4/inventory')]
+peer='../../status'         -> REFUSED in n2n-mcp (invalid peer '../../status': expected a single identifier such as 'as65001-4.4.4.4' (no '/', '..', '%', '?' or whitespace)); daemon saw []
+peer='as1?query=x'          -> REFUSED in n2n-mcp (invalid peer 'as1?query=x': expected a single identifier such as 'as65001-4.4.4.4' (no '/', '..', '%', '?' or whitespace)); daemon saw []
+peer='x/../../members'      -> REFUSED in n2n-mcp (invalid peer 'x/../../members': expected a single identifier such as 'as65001-4.4.4.4' (no '/', '..', '%', '?' or whitespace)); daemon saw []

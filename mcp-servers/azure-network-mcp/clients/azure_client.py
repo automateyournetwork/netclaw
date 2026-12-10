@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import re
 from typing import Optional
 
 from azure.identity import DefaultAzureCredential, ClientSecretCredential
@@ -16,6 +17,29 @@ from azure.core.exceptions import ClientAuthenticationError, HttpResponseError
 from utils.constants import MAX_CONCURRENT_SUBSCRIPTIONS
 
 logger = logging.getLogger("azure-network-mcp")
+
+
+_GUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+
+
+def check_subscription_id(sub_id: Optional[str], default: Optional[str] = None) -> str:
+    """Validate a subscription id against shape and the optional operator allowlist."""
+    if not sub_id:
+        raise ValueError(
+            "No subscription_id provided and AZURE_SUBSCRIPTION_ID is not set. "
+            "Pass subscription_id parameter or set the AZURE_SUBSCRIPTION_ID environment variable."
+        )
+    sub_id = sub_id.strip()
+    if not _GUID.fullmatch(sub_id):
+        raise ValueError(f"subscription_id {sub_id!r} is not a subscription GUID")
+    raw = os.environ.get("AZURE_ALLOWED_SUBSCRIPTION_IDS", "")
+    allowed = {s.strip().lower() for s in raw.split(",") if s.strip()}
+    if allowed:
+        if default:
+            allowed.add(default.strip().lower())
+        if sub_id.lower() not in allowed:
+            raise ValueError(f"subscription {sub_id} is not in AZURE_ALLOWED_SUBSCRIPTION_IDS")
+    return sub_id
 
 
 class AzureClientFactory:
@@ -67,14 +91,15 @@ class AzureClientFactory:
         return self._default_subscription_id
 
     def resolve_subscription_id(self, subscription_id: Optional[str] = None) -> str:
-        """Resolve subscription ID from parameter or environment default."""
-        sub_id = subscription_id or self._default_subscription_id
-        if not sub_id:
-            raise ValueError(
-                "No subscription_id provided and AZURE_SUBSCRIPTION_ID is not set. "
-                "Pass subscription_id parameter or set the AZURE_SUBSCRIPTION_ID environment variable."
-            )
-        return sub_id
+        """Resolve subscription ID from parameter or environment default.
+
+        Spec 211 (Appendix C #8): the credential's Azure RBAC remains the primary scope,
+        and multi-subscription queries stay the default. A caller-supplied id must be a
+        subscription GUID, and when AZURE_ALLOWED_SUBSCRIPTION_IDS (comma-separated) is
+        set, only those subscriptions and AZURE_SUBSCRIPTION_ID may be queried.
+        """
+        return check_subscription_id(subscription_id or self._default_subscription_id,
+                                     self._default_subscription_id)
 
     def get_network_client(self, subscription_id: Optional[str] = None) -> NetworkManagementClient:
         """Get or create a NetworkManagementClient for the given subscription."""

@@ -286,7 +286,7 @@ def cmd_identity(args):
     write_private(cluster / 'root.crt', anchor.encode())
     write_private(cluster / 'transport-ca.crt', inputs['transport_ca'].read_bytes())
     identity = private_dir(root / 'identity')
-    suffix = secrets.token_hex(3)
+    suffix = secrets.token_hex(16)  # spec 211 F-014: 128-bit member-id suffix (was 24-bit, birthday-collides ~5k)
     certificate, key = create_self_signed('r09/member-' + suffix, days=args.days)
     write_private(identity / 'member.crt', certificate.encode())
     write_private(identity / 'member.key', key.encode())

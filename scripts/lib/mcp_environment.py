@@ -56,6 +56,11 @@ def migrate_known_value(server, old, template, prepared):
     known = {legacy}
     if server in ('nautobot-mcp', 'nautobot-golden-config-mcp', 'nautobot-routing-mcp'):
         known.add('${ITSM_LAB_MODE:-true}' if template == '${ITSM_LAB_MODE}' else legacy)
+    if server == 'nso-mcp':
+        # Spec 211 F-049: NSO now defaults to HTTPS/443; the pre-211 plaintext defaults remain known, canonical
+        # forms so an old registration upgrades instead of being refused as a custom expression.
+        known.update({'${NSO_SCHEME:-http}' if template == '${NSO_SCHEME}' else legacy,
+                      '${NSO_PORT:-8080}' if template == '${NSO_PORT}' else legacy})
     if old not in known:
         raise ValueError('Custom MCP fallback expression requires manual reconciliation')
     return prepared

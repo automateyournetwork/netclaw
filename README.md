@@ -310,7 +310,7 @@ NETCLAW_RUNTIME=hermes ./scripts/install.sh --all
 
 | | OpenClaw (default) | Hermes |
 |---|---|---|
-| Install | `npm install -g openclaw@latest` | `curl -fsSL https://hermes-agent.nousresearch.com/install.sh \| bash` |
+| Install | `npm install -g openclaw@2026.7.1-2` | `curl -fsSL https://hermes-agent.nousresearch.com/install.sh \| bash` |
 | Binary | `openclaw` | `hermes` (`~/.local/bin`) |
 | State dir | `~/.openclaw/` | `~/.hermes/` (override with `$HERMES_HOME`) |
 | Config | `openclaw.json` | `config.yaml` (`mcp_servers:`) |
@@ -2930,7 +2930,7 @@ The installer is an interactive TUI (pure bash — works over SSH, degrades grac
 
 1. **Pick your components** — choose an install profile (Recommended, Cisco, Multivendor, Cloud, Security, Labs, Observability, Minimal, Everything) or hand-pick from all 72 components in a categorized multi-select checklist. Re-running the installer preselects what you already have.
 2. **Checks prerequisites** — runtime-specific Node compatibility, Python/component bounds, npm, git and selected uv/Go/Docker/native tools before mutation. Python dependencies use isolated environments; system package protections remain enabled.
-3. **Installs OpenClaw** — `npm install -g openclaw@latest`
+3. **Installs OpenClaw** — `npm install -g openclaw@2026.7.1-2`
 4. **Imports filled `.env` settings, then runs OpenClaw onboard** — preserves existing runtime values; configures AI provider, gateway, channels and daemon service; stops on wizard failure, then verifies the gateway service actually started (systemd unit / LaunchAgent / port probe) and offers a retry with diagnostics if it didn't
 5. **Installs the selected MCP servers** — each component clones/pip-installs/pulls exactly what it needs (`./scripts/install.sh --list` shows every component and what it provides)
 6. **Deploys skills + workspace files** — copies all skills and the SOUL/AGENTS/IDENTITY/USER/TOOLS/HEARTBEAT files to `~/.openclaw/workspace/`

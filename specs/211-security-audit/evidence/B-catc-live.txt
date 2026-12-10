@@ -1,0 +1,36 @@
+# Spec 211 cluster B live proof — F-073 catc-mcp GET path params
+# Captured 2026-12-10T14:20Z on Darwin 25.6.0, branch 211-security-audit (HEAD e26176c7 + working tree).
+# BEFORE = byte-exact HEAD copy (git show/archive HEAD) run in a scratch dir; AFTER = working tree. All listeners bound to 127.0.0.1.
+
+# Fake Catalyst Center on 127.0.0.1 (token POST + GET path recorder); tests/catc/test_211_path_params.py run against HEAD copy then working tree.
+=== BEFORE (HEAD catc-mcp server.py) ===
+
+test_path_params_are_one_encoded_segment
+  PASS  a normal UUID still dispatches
+  FAIL  '../../../../system/api/v1/users' stays one segment under the catalogued prefix — appliance saw '/dna/system/api/v1/users/detail'
+  FAIL  'x/../../../../../api/system/v1/auth' stays one segment under the catalogued prefix — appliance saw '/dna/api/system/v1/auth/detail'
+  FAIL  'abc?category=X#' stays one segment under the catalogued prefix — appliance saw '/dna/intent/api/v1/compliance/abc'
+  FAIL  'a b/c' stays one segment under the catalogued prefix — appliance saw '/dna/intent/api/v1/compliance/a%20b/c/detail'
+  FAIL  '..' is refused without a request — {'source': 'catalyst-center', 'appliance': 'http://127.0.0.1:63716', 'observed_at': '2026-12-10T14:12:26Z', 'outcome': 'ok', 'group': 'compliance', 'operation': 'api_complianceDetailsOfDevice', 'caveats': ['TLS verification is DISABLED for this appliance.', '1 record(s) as last known to this controller. Catalyst Center reports what it last learned, not live device state.'], 'data': [{'ok': True}]} ['/dna/intent/api/v1/detail']
+  FAIL  '.' is refused without a request — {'source': 'catalyst-center', 'appliance': 'http://127.0.0.1:63716', 'observed_at': '2026-12-10T14:12:26Z', 'outcome': 'ok', 'group': 'compliance', 'operation': 'api_complianceDetailsOfDevice', 'caveats': ['TLS verification is DISABLED for this appliance.', '1 record(s) as last known to this controller. Catalyst Center reports what it last learned, not live device state.'], 'data': [{'ok': True}]} ['/dna/intent/api/v1/compliance/detail']
+
+6 FAILED
+  - '../../../../system/api/v1/users' stays one segment under the catalogued prefix: appliance saw '/dna/system/api/v1/users/detail'
+  - 'x/../../../../../api/system/v1/auth' stays one segment under the catalogued prefix: appliance saw '/dna/api/system/v1/auth/detail'
+  - 'abc?category=X#' stays one segment under the catalogued prefix: appliance saw '/dna/intent/api/v1/compliance/abc'
+  - 'a b/c' stays one segment under the catalogued prefix: appliance saw '/dna/intent/api/v1/compliance/a%20b/c/detail'
+  - '..' is refused without a request: {'source': 'catalyst-center', 'appliance': 'http://127.0.0.1:63716', 'observed_at': '2026-12-10T14:12:26Z', 'outcome': 'ok', 'group': 'compliance', 'operation': 'api_complianceDetailsOfDevice', 'caveats': ['TLS verification is DISABLED for this appliance.', '1 record(s) as last known to this controller. Catalyst Center reports what it last learned, not live device state.'], 'data': [{'ok': True}]} ['/dna/intent/api/v1/detail']
+  - '.' is refused without a request: {'source': 'catalyst-center', 'appliance': 'http://127.0.0.1:63716', 'observed_at': '2026-12-10T14:12:26Z', 'outcome': 'ok', 'group': 'compliance', 'operation': 'api_complianceDetailsOfDevice', 'caveats': ['TLS verification is DISABLED for this appliance.', '1 record(s) as last known to this controller. Catalyst Center reports what it last learned, not live device state.'], 'data': [{'ok': True}]} ['/dna/intent/api/v1/compliance/detail']
+
+=== AFTER (working tree) ===
+
+test_path_params_are_one_encoded_segment
+  PASS  a normal UUID still dispatches
+  PASS  '../../../../system/api/v1/users' stays one segment under the catalogued prefix
+  PASS  'x/../../../../../api/system/v1/auth' stays one segment under the catalogued prefix
+  PASS  'abc?category=X#' stays one segment under the catalogued prefix
+  PASS  'a b/c' stays one segment under the catalogued prefix
+  PASS  '..' is refused without a request
+  PASS  '.' is refused without a request
+
+all catc-mcp path parameters (spec 211) tests passed

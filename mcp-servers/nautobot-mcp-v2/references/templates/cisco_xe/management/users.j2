@@ -1,5 +1,6 @@
+{% from '/cisco_xe/_cli.j2' import cli -%}
 {% if config_context.users is defined %}
 {% for user in config_context.users %}
-username {{ user.name }} privilege {{ user.privilege | default(15) }} {{ user.secret_type | default('password') }} 0 {{ user.password }}
+username {{ cli(user.name) }} privilege {{ cli(user.privilege | default(15)) }} {{ cli(user.secret_type | default('password')) }} 0 {{ cli(user.password) }}
 {% endfor %}
 {% endif %}

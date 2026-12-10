@@ -435,8 +435,9 @@ if $JSON_MODE; then
             _je_branch=$(json_escape "$BRANCH_NAME")
             _je_num=$(json_escape "$FEATURE_NUM")
         else
-            _je_branch="$BRANCH_NAME"
-            _je_num="$FEATURE_NUM"
+            # Spec 211 F-059: never emit raw values into JSON; escape backslash and quote, drop control characters.
+            _je_branch=$(printf '%s' "$BRANCH_NAME" | tr -d '\000-\037' | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g')
+            _je_num=$(printf '%s' "$FEATURE_NUM" | tr -d '\000-\037' | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g')
         fi
         if [ "$DRY_RUN" = true ]; then
             printf '{"BRANCH_NAME":"%s","FEATURE_NUM":"%s","DRY_RUN":true}\n' "$_je_branch" "$_je_num"

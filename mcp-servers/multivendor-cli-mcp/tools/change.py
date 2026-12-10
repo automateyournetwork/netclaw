@@ -36,7 +36,7 @@ from pathlib import Path
 from ssh_security import options as ssh_options
 
 import routing
-from credentials import CredentialError, resolve as resolve_credential
+from credentials import CredentialError, require_auth, resolve as resolve_credential
 from inventory import sources as inv
 from policy.filter import Mode, evaluate
 
@@ -434,7 +434,7 @@ def _send_config(dev: inv.Device, config: str, timeout_s: int) -> dict:
     if driver is None:
         return {"ok": False, "error": f"no driver for platform {dev.platform!r}"}
     try:
-        cred = resolve_credential(dev.credential_ref)
+        cred = require_auth(resolve_credential(dev.credential_ref))
     except CredentialError as exc:
         return {"ok": False, "error": str(exc)}
 
@@ -442,7 +442,7 @@ def _send_config(dev: inv.Device, config: str, timeout_s: int) -> dict:
     conn = None
     try:
         conn = ConnectHandler(device_type=driver, host=dev.hostname,
-                              username=cred.username, password=cred.password or "",
+                              username=cred.username, password=cred.password,
                               secret=cred.enable or "", fast_cli=False,
                               conn_timeout=min(timeout_s, 30), **ssh_options(dev.name, cred))
         lines = [ln for ln in config.splitlines() if ln.strip()]

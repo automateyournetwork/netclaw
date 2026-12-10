@@ -16,7 +16,17 @@ sysctl --system >/dev/null
 
 # Python 3.12 (contract environments use 3.12) via uv, into an immutable-able root-owned prefix.
 if [ ! -x /opt/nc182/venv/bin/python ]; then
-  curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/opt/nc182/uv UV_NO_MODIFY_PATH=1 sh >/dev/null
+  # Spec 211 F-009: pinned uv release tarball, verified against a SHA-256 held in this script (never `curl | sh`).
+  # Hash from the official astral-sh/uv release asset digest; override both together to move the pin.
+  UV_VERSION="${UV_VERSION:-0.13.13}"
+  UV_SHA256="${UV_SHA256:-f5721ccf97321af0b405ca7d615a830a332848e3dfb293bcd93e95c829ab37a9}"
+  uvdir=$(mktemp -d); chmod 700 "$uvdir"
+  curl -fsSL --proto '=https' --tlsv1.2 \
+    "https://github.com/astral-sh/uv/releases/download/$UV_VERSION/uv-x86_64-unknown-linux-gnu.tar.gz" -o "$uvdir/uv.tar.gz"
+  echo "$UV_SHA256  $uvdir/uv.tar.gz" | sha256sum -c - >/dev/null || { echo 'uv checksum mismatch' >&2; exit 1; }
+  install -d -m 0755 /opt/nc182/uv
+  tar -xzf "$uvdir/uv.tar.gz" -C /opt/nc182/uv --strip-components=1
+  rm -rf "$uvdir"
   export UV_PYTHON_INSTALL_DIR=/opt/nc182/uv-python UV_CACHE_DIR=/root/.cache/uv
   /opt/nc182/uv/uv python install 3.12 >/dev/null
   /opt/nc182/uv/uv venv --python 3.12 /opt/nc182/venv >/dev/null

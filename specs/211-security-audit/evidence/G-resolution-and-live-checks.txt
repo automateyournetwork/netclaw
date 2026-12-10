@@ -1,0 +1,81 @@
+# Spec 211 cluster G — resolution and live checks (2026-12-10)
+
+## 1. What a FRESH install resolves today vs what osv-scanner reported (HEAD e26176c7 manifests)
+uv pip compile --python-version 3.12 per requirements.txt (before any edit):
+analysis-mcp: anyio==4.16.0 fastmcp==4.0.11 httpcore2==2.18.1 httpx2==2.18.1 idna==3.21 opentelemetry-api==1.46.1 python-multipart==0.0.34 
+anta-mcp: anyio==4.16.0 certifi==2026.11.20 fastmcp==4.0.11 httpcore2==2.18.1 httpx2==2.18.1 idna==3.21 opentelemetry-api==1.46.1 python-multipart==0.0.34 
+auvik-mcp: anyio==4.16.0 certifi==2026.11.20 fastmcp==4.0.11 httpcore2==2.18.1 httpx2==2.18.1 idna==3.21 opentelemetry-api==1.46.1 python-multipart==0.0.34 
+azure-network-mcp: anyio==4.16.0 certifi==2026.11.20 fastmcp==4.0.11 httpcore2==2.18.1 httpx2==2.18.1 idna==3.21 opentelemetry-api==1.46.1 python-multipart==0.0.34 
+batfish-mcp: anyio==4.16.0 certifi==2026.11.20 fastmcp==4.0.11 httpcore2==2.18.1 httpx2==2.18.1 idna==3.21 opentelemetry-api==1.46.1 python-multipart==0.0.34 
+bgp-intel-mcp: anyio==4.16.0 certifi==2026.11.20 fastmcp==4.0.11 httpcore2==2.18.1 httpx2==2.18.1 idna==3.21 opentelemetry-api==1.46.1 python-multipart==0.0.34 
+catc-mcp: anyio==4.16.0 certifi==2026.11.20 fastmcp==4.0.11 httpcore2==2.18.1 httpx2==2.18.1 idna==3.21 opentelemetry-api==1.46.1 python-multipart==0.0.34 
+cisco-psirt-mcp: anyio==4.16.0 certifi==2026.11.20 fastmcp==4.0.11 httpcore2==2.18.1 httpx2==2.18.1 idna==3.21 opentelemetry-api==1.46.1 python-multipart==0.0.34 
+claroty-mcp: anyio==4.16.0 certifi==2026.11.20 fastmcp==4.0.11 httpcore2==2.18.1 httpx2==2.18.1 idna==3.21 opentelemetry-api==1.46.1 python-multipart==0.0.34 
+convergence-read-mcp: anyio==4.16.0 certifi==2026.11.20 fastmcp==4.0.11 httpcore2==2.18.1 httpx2==2.18.1 idna==3.21 opentelemetry-api==1.46.1 python-multipart==0.0.34 
+document-mcp: anyio==4.16.0 fastmcp==4.0.11 httpcore2==2.18.1 httpx2==2.18.1 idna==3.21 opentelemetry-api==1.46.1 pillow==13.0.0 python-multipart==0.0.34 
+eve-ng-mcp-server: anyio==4.16.0 certifi==2026.11.20 fastmcp==4.0.11 httpcore2==2.18.1 httpx2==2.18.1 idna==3.21 opentelemetry-api==1.46.1 python-multipart==0.0.34 
+fortinet-mcp: anyio==4.16.0 certifi==2026.11.20 fastmcp==4.0.11 httpcore2==2.18.1 httpx2==2.18.1 idna==3.21 opentelemetry-api==1.46.1 python-multipart==0.0.34 
+genie-worlds-mcp: anyio==4.16.0 httpcore2==2.18.1 httpx2==2.18.1 idna==3.21 opentelemetry-api==1.46.1 python-multipart==0.0.34 
+gnmi-mcp: anyio==4.16.0 certifi==2026.11.20 fastmcp==4.0.11 httpcore2==2.18.1 httpx2==2.18.1 idna==3.21 opentelemetry-api==1.46.1 python-multipart==0.0.34 
+gns3-mcp-server: anyio==4.16.0 certifi==2026.11.20 fastmcp==4.0.11 httpcore2==2.18.1 httpx2==2.18.1 idna==3.21 opentelemetry-api==1.46.1 python-multipart==0.0.34 
+greynoise-community-mcp: anyio==4.16.0 certifi==2026.11.20 fastmcp==4.0.11 httpcore2==2.18.1 httpx2==2.18.1 idna==3.21 opentelemetry-api==1.46.1 python-multipart==0.0.34 
+halo-mcp: anyio==4.16.0 certifi==2026.11.20 fastmcp==4.0.11 httpcore2==2.18.1 httpx2==2.18.1 idna==3.21 opentelemetry-api==1.46.1 python-multipart==0.0.34 
+hermes-hud-mcp: anyio==4.16.0 certifi==2026.11.20 fastmcp==4.0.11 httpcore2==2.18.1 httpx2==2.18.1 idna==3.21 opentelemetry-api==1.46.1 python-multipart==0.0.34 
+image-style-mcp: anyio==4.16.0 certifi==2026.11.20 fastmcp==4.0.11 httpcore2==2.18.1 httpx2==2.18.1 idna==3.21 opentelemetry-api==1.46.1 python-multipart==0.0.34 
+ipfix-mcp: anyio==4.16.0 certifi==2026.11.20 idna==3.21 python-multipart==0.0.34 
+jev-mcp: anyio==4.16.0 certifi==2026.11.20 fastmcp==4.0.11 httpcore2==2.18.1 httpx2==2.18.1 idna==3.21 opentelemetry-api==1.46.1 python-multipart==0.0.34 
+n2n-mcp: anyio==4.16.0 certifi==2026.11.20 fastmcp==4.0.11 httpcore2==2.18.1 httpx2==2.18.1 idna==3.21 opentelemetry-api==1.46.1 python-multipart==0.0.34 
+nautobot-golden-config-mcp: anyio==4.16.0 certifi==2026.11.20 fastmcp==4.0.11 httpcore2==2.18.1 httpx2==2.18.1 idna==3.21 opentelemetry-api==1.46.1 python-multipart==0.0.34 
+nautobot-mcp-v2: anyio==4.16.0 certifi==2026.11.20 fastmcp==4.0.11 httpcore2==2.18.1 httpx2==2.18.1 idna==3.21 opentelemetry-api==1.46.1 python-multipart==0.0.34 
+nautobot-routing-mcp: anyio==4.16.0 certifi==2026.11.20 fastmcp==4.0.11 httpcore2==2.18.1 httpx2==2.18.1 idna==3.21 opentelemetry-api==1.46.1 python-multipart==0.0.34 
+netclaw-dot-mcp: anyio==4.16.0 certifi==2026.11.20 fastmcp==4.0.11 httpcore2==2.18.1 httpx2==2.18.1 idna==3.21 opentelemetry-api==1.46.1 python-multipart==0.0.34 
+netconverter-mcp: anyio==4.16.0 fastmcp==4.0.11 httpcore2==2.18.1 httpx2==2.18.1 idna==3.21 opentelemetry-api==1.46.1 python-multipart==0.0.34 
+nsm-mcp: anyio==4.16.0 fastmcp==4.0.11 httpcore2==2.18.1 httpx2==2.18.1 idna==3.21 opentelemetry-api==1.46.1 python-multipart==0.0.34 
+ollama-mcp: anyio==4.16.0 certifi==2026.11.20 idna==3.21 python-multipart==0.0.34 
+packet-buddy-mcp: anyio==4.16.0 fastmcp==4.0.11 httpcore2==2.18.1 httpx2==2.18.1 idna==3.21 opentelemetry-api==1.46.1 python-multipart==0.0.34 
+protocol-mcp: anyio==4.16.0 certifi==2026.11.20 fastmcp==4.0.11 httpcore2==2.18.1 httpx2==2.18.1 idna==3.21 opentelemetry-api==1.46.1 python-multipart==0.0.34 
+redfish-mcp: anyio==4.16.0 certifi==2026.11.20 fastmcp==4.0.11 httpcore2==2.18.1 httpx2==2.18.1 idna==3.21 opentelemetry-api==1.46.1 python-multipart==0.0.34 
+result-analysis-mcp: anyio==4.16.0 fastmcp==4.0.11 httpcore2==2.18.1 httpx2==2.18.1 idna==3.21 opentelemetry-api==1.46.1 python-multipart==0.0.34 
+snmptrap-mcp: anyio==4.16.0 certifi==2026.11.20 idna==3.21 python-multipart==0.0.34 
+suzieq-mcp: anyio==4.16.0 certifi==2026.11.20 fastmcp==4.0.11 httpcore2==2.18.1 httpx2==2.18.1 idna==3.21 opentelemetry-api==1.46.1 python-multipart==0.0.34 
+syslog-mcp: anyio==4.16.0 certifi==2026.11.20 idna==3.21 python-multipart==0.0.34 
+tavus-pal-mcp: anyio==4.16.0 fastmcp==4.0.11 httpcore2==2.18.1 httpx2==2.18.1 idna==3.21 opentelemetry-api==1.46.1 python-multipart==0.0.34 
+tokens: anyio==4.16.0 httpcore2==2.18.1 httpx2==2.18.1 idna==3.21 opentelemetry-api==1.46.1 
+topology-diagram-mcp: anyio==4.16.0 fastmcp==4.0.11 httpcore2==2.18.1 httpx2==2.18.1 idna==3.21 opentelemetry-api==1.46.1 pillow==13.0.0 python-multipart==0.0.34 
+tts-mcp: anyio==4.16.0 certifi==2026.11.20 fastmcp==4.0.11 httpcore2==2.18.1 httpx2==2.18.1 idna==3.21 opentelemetry-api==1.46.1 python-multipart==0.0.34 
+twilio-voice-mcp: anyio==4.16.0 certifi==2026.11.20 idna==3.21 python-multipart==0.0.34 
+twitter-mcp: anyio==4.16.0 certifi==2026.11.20 idna==3.21 oauthlib==3.3.1 python-multipart==0.0.34 
+worldlabs-marble-mcp: anyio==4.16.0 certifi==2026.11.20 fastmcp==4.0.11 httpcore2==2.18.1 httpx2==2.18.1 idna==3.21 opentelemetry-api==1.46.1 python-multipart==0.0.34 
+zoom-rtms-mcp: anyio==4.16.0 fastmcp==4.0.11 httpcore2==2.18.1 httpx2==2.18.1 idna==3.21 opentelemetry-api==1.46.1 python-multipart==0.0.34 
+
+osv-scanner deps.dev resolution of auvik-mcp/requirements.txt (--all-packages) chose certifi 2026.7.22 while every other transitive was latest; pip/uv pick 2026.11.20. Floors (Pillow>=10.0 -> 10.0, python-multipart via mcp -> 0.0.9, anthropic>=0.40 -> httpx2 2.9.1) are reported at the floor version.
+
+## 2. Already-installed environments on this host (the real exposure: pip keeps a satisfied transitive)
+certifi:    5 certifi-2026.11.20   20 certifi-2026.7.22 
+anyio:    1 anyio-4.14.2   23 anyio-4.15.1    7 anyio-4.16.0 
+idna:    1 idna-3.19   25 idna-3.20    5 idna-3.21 
+httpx2:   18 httpx2-2.13.1    2 httpx2-2.16.0    1 httpx2-2.18.0    4 httpx2-2.18.1 
+opentelemetry_api:   17 opentelemetry_api-1.45.0    2 opentelemetry_api-1.45.1    2 opentelemetry_api-1.45.2    5 opentelemetry_api-1.46.1 
+python_multipart:   24 python_multipart-0.0.32    2 python_multipart-0.0.33    5 python_multipart-0.0.34 
+pillow:    2 pillow-11.3.0    2 pillow-12.3.0 
+(contract envs re-prepared during this run move to the floor; count above is at time of writing)
+
+## 3. certifi bundle contents (pip download, wheel cacert.pem labels containing emSign)
+2026.7.22: # Label: "emSign Root CA - G1" # Label: "emSign ECC Root CA - G3" # Label: "emSign Root CA - C1" # Label: "emSign ECC Root CA - C3" 
+2026.10.18: 
+2026.10.19: # Label: "emSign Root CA - G1" # Label: "emSign Root CA - C1" # Label: "emSign ECC Root CA - C3" 
+2026.10.23: # Label: "emSign Root CA - G1" 
+2026.11.20: # Label: "emSign Root CA - G1" 
+GHSA-6q48-6c7w-9gw2: affected root is emSign ECC Root CA - G3; fixed 2026.10.18 (removed all emSign roots); 2026.10.19+ restored unaffected roots.
+
+## 4. Live checks after the change (2026-12-10)
+- topology-diagram-mcp clean venv, py3.12: before numpy floor -> ModuleNotFoundError: No module named 'numpy' (spring_layout); after -> "render ok pillow 13.0.0 PNG (1024, 1024) 6". py3.10: "pillow 12.3.0 png bytes 9228".
+- twilio-env-mcp (sdk 1.32.2, mirror install, dummy AC/SK creds, stdio, no network): initialize -> serverInfo twilio-server 0.0.1 protocol 2025-06-18; tools/list -> 10 tools (TwilioApiV2010--CreateCall ...).
+- genie-worlds ws 8.23.2: local WebSocketServer round trip "hi". Test suite on Node 25.3: 51 pass/107 fail after vs 49/109 with HEAD ws 8.22.0 (all failures environmental: unsupported_runtime, unset path args).
+- ui/netclaw-visual (HEAD tree + new lock, npm ci): npm test 707 pass / 0 fail / 1 skip; vite build OK; test:experience 11/11; npm audit 0.
+- extensions/netclaw-vscode: npm ci, check, build OK; npm test 255 pass / 2 fail (both "HUD requires Node 24.19+" on host Node 25.3); npm audit --audit-level=high exit 0.
+- openclaw comms helper, pinned source 0790d9f5: build-tools pnpm 11.29.0 -> `pnpm install --frozen-lockfile --ignore-scripts` "Done ... using pnpm v11.2.2" (packageManager delegation);
+  with `--pm-on-fail=ignore` -> "Done in 9.8s using pnpm v11.29.0".
+- contract suites (--prepare, re-created envs now hold certifi 2026.11.20): PASS auvik-mcp, halo-mcp, multivendor, n2n, anta, bgp-intel, catc, cisco-psirt, fortinet, redfish, zabbix, telemetry, dot, fastmcp, mcp-tasks, convergence-read, installer.
+  FAIL hermes-hud (host Node 25.3 refused), netconverter (1 test), setup-installer (1 fail/13 errors), unit (13: defenseclaw_enable, dotenv_onboarding) — identical failure sets on a pristine `git archive HEAD` copy (pre-existing; component_effects_changed / host env).
+- tests/unit/test_211_dependency_floors.py: 54 passed in re-prepared unit env; before re-prepare (certifi 2026.7.22) test_installed_certifi_drops_compromised_emsign_root FAILED.

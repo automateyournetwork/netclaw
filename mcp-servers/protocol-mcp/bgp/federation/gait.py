@@ -66,6 +66,17 @@ def _git(gait_dir: Path, *args, timeout_s: float = 15.0) -> Tuple[int, str]:
         return -1, f"git error: {e}"
 
 
+def _owner_private(path: Path, mode: int) -> None:
+    """Spec 211 (F-065): the federation trail is owner-private on every emit path,
+    not only emit_protected(). Tighten an existing owned path; never loosen."""
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return
+    if info.st_uid == os.getuid() and not stat.S_ISLNK(info.st_mode) and info.st_mode & 0o077:
+        os.chmod(path, mode)
+
+
 def ensure_repo(gait_dir: Optional[Path] = None) -> Tuple[bool, str]:
     """git init the GAIT repo if absent and confirm it is writable.
     Returns (ready, detail). Cached per gait_dir once ready."""
@@ -74,7 +85,8 @@ def ensure_repo(gait_dir: Optional[Path] = None) -> Tuple[bool, str]:
     if _repo_ready.get(key, (False,))[0]:
         return _repo_ready[key]
     try:
-        gait_dir.mkdir(parents=True, exist_ok=True)
+        gait_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        _owner_private(gait_dir, 0o700)
     except Exception as e:
         _repo_ready[key] = (False, f"cannot create {gait_dir}: {e}")
         return _repo_ready[key]
@@ -88,9 +100,10 @@ def ensure_repo(gait_dir: Optional[Path] = None) -> Tuple[bool, str]:
         _git(gait_dir, "config", "user.email", "gait@netclaw.local")
         trail = gait_dir / TRAIL_FILE
         if not trail.exists():
-            trail.write_text("")
+            os.close(os.open(trail, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600))
             _git(gait_dir, "add", TRAIL_FILE)
             _git(gait_dir, "commit", "-m", "gait: initialize federation audit trail")
+    _owner_private(gait_dir / TRAIL_FILE, 0o600)
     if not os.access(gait_dir, os.W_OK):
         _repo_ready[key] = (False, f"{gait_dir} not writable")
         return _repo_ready[key]
@@ -127,7 +140,8 @@ def _emit_unlocked(event: str, *, actor: str, subject: str, target: Optional[str
             segments.seal(gait_dir, n, ensure_repo, at)
             n, directory = segments.open_segment(gait_dir, ensure_repo)
         trail = directory / TRAIL_FILE
-        with trail.open("a") as fh:
+        fd = os.open(trail, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "a") as fh:
             fh.write(json.dumps(record) + "\n")
             fh.flush()
             os.fsync(fh.fileno())

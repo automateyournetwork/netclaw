@@ -13,6 +13,7 @@ consequence of getting it wrong is a backdoor onto the operator's own memory.
 from __future__ import annotations
 
 import os
+import sys
 
 # Roots an analyst may read. Each holds *exported network data* -- the thing R17 was waiting
 # for and R13 finally produced.
@@ -49,8 +50,23 @@ READABLE = {
 
 # Materialisation bounds memory (a VIEW cannot survive the lockdown -- see sandbox.py), so
 # both a per-file size cap and a per-table row cap exist. Overridable, deliberately visible.
-MAX_FILE_BYTES = int(os.environ.get("ANALYSIS_MAX_FILE_BYTES", str(256 * 1024 * 1024)))
-MAX_ROWS_PER_TABLE = int(os.environ.get("ANALYSIS_MAX_ROWS", "2000000"))
+def _positive_int_env(name: str, default: int) -> int:
+    """Read a positive integer bound; a bad value keeps the default and says so (spec 211)."""
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        value = 0
+    if value <= 0:
+        print(f"analysis-mcp: ignoring invalid {name}={raw!r}; using {default}", file=sys.stderr)
+        return default
+    return value
+
+
+MAX_FILE_BYTES = _positive_int_env("ANALYSIS_MAX_FILE_BYTES", 256 * 1024 * 1024)
+MAX_ROWS_PER_TABLE = _positive_int_env("ANALYSIS_MAX_ROWS", 2000000)
 
 
 def roots() -> list[str]:

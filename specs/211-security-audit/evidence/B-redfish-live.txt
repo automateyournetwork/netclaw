@@ -1,0 +1,19 @@
+# Spec 211 cluster B live proof — F-004 redfish endpoint credential leak
+# Captured 2026-12-10T14:20Z on Darwin 25.6.0, branch 211-security-audit (HEAD e26176c7 + working tree).
+# BEFORE = byte-exact HEAD copy (git show/archive HEAD) run in a scratch dir; AFTER = working tree. All listeners bound to 127.0.0.1.
+
+# REDFISH_URL=https://bmc.example.internal, REDFISH_USERNAME=root, REDFISH_PASSWORD=calvin-BMC-secret; tool endpoint argument = attacker listener http://127.0.0.1:18732 that logs the Authorization header.
+
+=== BEFORE (HEAD client.py): endpoint=http://127.0.0.1:18732 (attacker listener) ===
+GET -> {'Name': 'Root Service', 'RedfishVersion': '1.17.0'}
+--- attacker listener log ---
+AUTH-HEADER-SEEN: 'Basic cm9vdDpjYWx2aW4tQk1DLXNlY3JldA=='
+decoded: root:calvin-BMC-secret
+
+=== AFTER: endpoint=http://127.0.0.1:18732 (unlisted attacker listener), REDFISH_URL=https://bmc.example.internal ===
+REFUSED -> http://127.0.0.1:18732 is not the configured REDFISH_URL and is not listed in REDFISH_ALLOWED_ENDPOINTS; refusing to send BMC credentials to it
+--- attacker listener log (empty = no request, no credentials) ---
+=== AFTER: operator lists it in REDFISH_ALLOWED_ENDPOINTS=http://127.0.0.1:18732 ===
+GET -> {'Name': 'Root Service', 'RedfishVersion': '1.17.0'}
+--- listener log ---
+AUTH-HEADER-SEEN: 'Basic cm9vdDpjYWx2aW4tQk1DLXNlY3JldA=='

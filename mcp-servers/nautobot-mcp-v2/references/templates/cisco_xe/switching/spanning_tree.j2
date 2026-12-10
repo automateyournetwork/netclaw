@@ -1,9 +1,10 @@
+{% from '/cisco_xe/_cli.j2' import cli -%}
 {% set stp = config_context.spanning_tree | default({}) %}
-spanning-tree mode {{ stp.mode | default("rapid-pvst") }}
+spanning-tree mode {{ cli(stp.mode | default("rapid-pvst")) }}
 {% if stp.logging | default(true) %}
 spanning-tree logging
 {% endif %}
 spanning-tree extend system-id
 {% if stp.priority is defined %}
-spanning-tree vlan 1-4094 priority {{ stp.priority }}
+spanning-tree vlan 1-4094 priority {{ cli(stp.priority) }}
 {% endif %}

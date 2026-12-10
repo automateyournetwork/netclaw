@@ -29,6 +29,7 @@ cp .env.example .env
 | `AZURE_CLIENT_ID` | Yes | Service principal client ID |
 | `AZURE_CLIENT_SECRET` | Yes | Service principal client secret |
 | `AZURE_SUBSCRIPTION_ID` | Yes | Default subscription ID |
+| `AZURE_ALLOWED_SUBSCRIPTION_IDS` | No | Comma-separated subscription GUIDs a tool may query besides the default (spec 211). Unset: any subscription the credential's RBAC allows |
 
 If service principal env vars are not set, the server falls back to `DefaultAzureCredential` (managed identity, Azure CLI, etc.).
 

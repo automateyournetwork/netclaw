@@ -22,7 +22,7 @@ Replaces the v1 mcp-nautobot (5 IPAM-only REST tools) with 13 tools covering dev
 | `nautobot_get_prefixes` | Query IP prefixes from IPAM |
 | `nautobot_get_ip_addresses` | Query IP addresses with interface/device assignments |
 | `nautobot_get_cables` | Query cables with resolved endpoint names |
-| `nautobot_graphql` | Execute arbitrary GraphQL queries (plugins, custom fields) |
+| `nautobot_graphql` | Execute read-only GraphQL queries (plugins, custom fields); `mutation`/`subscription` operations are refused |
 
 ### Write Tools (5) — REST API, ITSM-gated
 
@@ -49,8 +49,29 @@ Replaces the v1 mcp-nautobot (5 IPAM-only REST tools) with 13 tools covering dev
 | `NAUTOBOT_VERIFY_SSL` | No | `true` | Verify SSL certificates; false is an explicit lab exception |
 | `NAUTOBOT_CA_BUNDLE` | No | System trust | Private PEM CA bundle |
 | `NAUTOBOT_TIMEOUT` | No | `30` | Request timeout in seconds |
-| `ITSM_ENABLED` | No | `false` | Enable ITSM gating for writes |
-| `ITSM_LAB_MODE` | No | `true` | Bypass ITSM gating for lab use |
+| `ITSM_ENABLED` | No | `false` | Production: every write needs `cr_number` naming an approved ServiceNow CR in Implement state (`SERVICENOW_INSTANCE_URL` https, `SERVICENOW_USERNAME`, `SERVICENOW_PASSWORD`) |
+| `ITSM_LAB_MODE` | No | `false` | Explicit lab opt-in: writes allowed without a CR (warning logged). Ignored when `ITSM_ENABLED=true` |
+
+### Write gate (spec 211)
+
+Every tool that sends a mutating request to Nautobot or starts a Nautobot job — in this server,
+`nautobot-golden-config-mcp` (including the intended/backup/compliance jobs, which write records and
+log into devices) and `nautobot-routing-mcp` — goes through one gate (`itsm_gate.py`) before its first
+request. An approved CR authorises any number of writes while it stays in Implement state:
+
+| `ITSM_ENABLED` | `ITSM_LAB_MODE` | Writes |
+|----------------|-----------------|--------|
+| `true` | any | Allowed only with an approved, Implement-state ServiceNow CR; unverifiable CRs are refused |
+| `false` | `true` | Allowed without a CR (lab Nautobot only) |
+| `false` | `false` (default) | Refused — the server is read-only |
+
+Before spec 211 the default was "writes allowed". A lab install that relies on agent writes
+must now set `ITSM_LAB_MODE=true` explicitly. `NAUTOBOT_URL` must be an `http(s)://` URL with a
+host (no credentials, query or link-local address); `NAUTOBOT_VERIFY_SSL=false` still works for
+self-signed lab instances but logs a warning at startup — prefer `NAUTOBOT_CA_BUNDLE`.
+Reference templates under `references/templates/cisco_xe/` pass every value through the
+`cli()` macro (`_cli.j2`), which refuses to render values containing line breaks or other
+control characters.
 
 ## Installation
 

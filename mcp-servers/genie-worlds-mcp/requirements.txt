@@ -1,1 +1,4 @@
 mcp==2.3.0
+# Security floor (spec 211): python-multipart < 0.0.31 (transitive via mcp) has
+# multipart-parsing advisories (GHSA-59g5-xgcq-4qw3 and later).
+python-multipart>=0.0.31

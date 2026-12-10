@@ -133,6 +133,18 @@ if [ -z "$_commit_msg" ]; then
     _commit_msg="[Spec Kit] Auto-commit ${_phase} ${_command_name}"
 fi
 
+# Spec 211 F-068: refuse to auto-commit anything that looks like a secret (dotenv files, keys, credentials).
+# Ignored files are never staged; this guards untracked/modified files that are not covered by .gitignore.
+_secret_paths=$( { git ls-files --others --exclude-standard; git diff --name-only HEAD 2>/dev/null; git diff --cached --name-only; } \
+    | grep -E '(^|/)(\.env(\..*)?|.*\.(pem|key|p12|pfx|jks|keystore)|id_(rsa|dsa|ecdsa|ed25519)|credentials(\..*)?|.*secret.*|.*\.tfvars|.*\.tfstate(\..*)?)$' \
+    | grep -vE '(^|/)\.env\.example$' | sort -u || true)
+if [ -n "$_secret_paths" ]; then
+    echo "[specify] Error: auto-commit refused; secret-like paths would be committed:" >&2
+    printf '  %s\n' $_secret_paths >&2
+    echo "[specify] Add them to .gitignore or commit the intended files manually." >&2
+    exit 1
+fi
+
 # Stage and commit
 _git_out=$(git add . 2>&1) || { echo "[specify] Error: git add failed: $_git_out" >&2; exit 1; }
 _git_out=$(git commit -q -m "$_commit_msg" 2>&1) || { echo "[specify] Error: git commit failed: $_git_out" >&2; exit 1; }
