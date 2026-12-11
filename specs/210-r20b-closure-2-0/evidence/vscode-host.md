@@ -130,3 +130,25 @@ checked** because the local AWS credentials have expired. This run made no AWS c
 in any ledger and loaded no watchdog. For the same reason, `scripts/r20a-run-fini.sh` refused, since
 it requires every surface to verify zero. It has nothing to release for this run: there are no
 ledger entries and no watchdog.
+
+## Final host run (2026-12-11, run `r20a-20261211-2534`)
+
+One run, at the coordinator's request, with the merged harness (fixes 5 and 6), on a freshly staged
+group (same recipe, W0 loopback, $0).
+
+- `memory_save_correct_erase`: **pass** again (captured, corrected, erased, other memory kept).
+- The suite then stopped at the first Team knowledge click (`propose a`, `click Choose personal memory`).
+  - Playwright resolved the button, visible and enabled, but its actionability check waited 15 s for the element to be "stable" and timed out.
+  - That check needs animation frames from the webview's out-of-process frame, which stopped painting. The screenshot shows the home view with the button.
+  - The same click passed in iteration 6. This is a harness timing defect, not a product defect.
+- **Published search as the engineer (fix 5) and the Chat/Canvas refusal (fix 6) were not reached.** They remain **UNQUALIFIED in the host.**
+- As asked, there was one run only and no retry.
+
+**Harness change after this run (not yet exercised):** webview clicks now dispatch the click event on
+the visible button. The page handles clicks with one delegated document listener, so Playwright's
+stability wait is no longer needed.
+
+**Teardown:** `teardown.py --apply --run r20a-20261211-2534 --surfaces local` returned `verified_zero: true`
+(processes 0, containers 0, watchdogs 0). No listener remains on :48462, no run process remains,
+there are no ledger entries and no watchdog was loaded. The AWS close-out was skipped (expired local
+credentials), as for the previous run.
