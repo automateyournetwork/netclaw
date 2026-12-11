@@ -1,0 +1,56 @@
+{
+ "HOST_LIST_VM_DETECTION_OUTPUT": {
+  "RESPONSE": {
+   "DATETIME": "2026-12-11T11:00:00Z",
+   "HOST_LIST": {
+    "HOST": [
+     {
+      "ID": "1001",
+      "IP": "10.0.0.1",
+      "TRACKING_METHOD": "IP",
+      "DNS": "rtr-core-01.example.net",
+      "NETBIOS": "",
+      "OS": "Cisco IOS XE 17.9",
+      "LAST_SCAN_DATETIME": "2026-12-09T03:10:00Z",
+      "LAST_VM_SCANNED_DATE": "2026-12-09T03:10:00Z",
+      "LAST_VM_AUTH_SCANNED_DATE": "2026-12-09T03:10:00Z",
+      "DETECTION_LIST": {
+       "DETECTION": {
+        "QID": "45038",
+        "TYPE": "Info",
+        "SEVERITY": "1",
+        "STATUS": "Active",
+        "LAST_FOUND_DATETIME": "2026-12-09T03:10:00Z"
+       }
+      }
+     },
+     {
+      "ID": "1002",
+      "IP": "10.0.0.2",
+      "TRACKING_METHOD": "IP",
+      "DNS": "sw-dist-01.example.net",
+      "NETBIOS": "",
+      "OS": "Cisco NX-OS 10.3",
+      "LAST_SCAN_DATETIME": "2026-12-08T03:10:00Z",
+      "LAST_VM_SCANNED_DATE": "2026-12-08T03:10:00Z",
+      "LAST_VM_AUTH_SCANNED_DATE": "2026-12-08T03:10:00Z",
+      "DETECTION_LIST": {
+       "DETECTION": {
+        "QID": "45038",
+        "TYPE": "Info",
+        "SEVERITY": "1",
+        "STATUS": "Active",
+        "LAST_FOUND_DATETIME": "2026-12-08T03:10:00Z"
+       }
+      }
+     }
+    ]
+   },
+   "WARNING": {
+    "CODE": "1980",
+    "TEXT": "2 record limit exceeded. Use URL to get next batch of results.",
+    "URL": "https://qualysapi.qg2.apps.qualys.com/api/2.0/fo/asset/host/vm/detection/?action=list&ips=10.0.0.1-10.0.0.20&qids=45038&show_igs=1&truncation_limit=2&id_min=1003"
+   }
+  }
+ }
+}

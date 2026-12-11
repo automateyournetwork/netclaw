@@ -1,0 +1,79 @@
+{
+ "HOST_LIST_VM_DETECTION_OUTPUT": {
+  "RESPONSE": {
+   "DATETIME": "2026-12-11T11:00:00Z",
+   "HOST_LIST": {
+    "HOST": [
+     {
+      "ID": "1001",
+      "IP": "10.0.0.1",
+      "TRACKING_METHOD": "IP",
+      "DNS": "rtr-core-01.example.net",
+      "NETBIOS": "",
+      "OS": "Cisco IOS XE 17.9",
+      "LAST_SCAN_DATETIME": "2026-12-09T03:10:00Z",
+      "LAST_VM_SCANNED_DATE": "2026-12-09T03:10:00Z",
+      "DETECTION_LIST": {
+       "DETECTION": [
+        {
+         "UNIQUE_VULN_ID": "9316160",
+         "QID": "316160",
+         "TYPE": "Confirmed",
+         "SEVERITY": "4",
+         "STATUS": "Active",
+         "FIRST_FOUND_DATETIME": "2026-11-02T03:10:00Z",
+         "LAST_FOUND_DATETIME": "2026-12-09T03:10:00Z",
+         "TIMES_FOUND": "4",
+         "LAST_TEST_DATETIME": "2026-12-09T03:10:00Z",
+         "LAST_UPDATE_DATETIME": "2026-12-09T03:10:00Z",
+         "IS_IGNORED": "0",
+         "IS_DISABLED": "0"
+        },
+        {
+         "UNIQUE_VULN_ID": "9316247",
+         "QID": "316247",
+         "TYPE": "Potential",
+         "SEVERITY": "3",
+         "STATUS": "Re-Opened",
+         "FIRST_FOUND_DATETIME": "2026-10-01T03:10:00Z",
+         "LAST_FOUND_DATETIME": "2026-12-09T03:10:00Z",
+         "TIMES_FOUND": "4",
+         "LAST_TEST_DATETIME": "2026-12-09T03:10:00Z",
+         "LAST_UPDATE_DATETIME": "2026-12-09T03:10:00Z",
+         "IS_IGNORED": "0",
+         "IS_DISABLED": "0"
+        }
+       ]
+      }
+     },
+     {
+      "ID": "1003",
+      "IP": "10.0.0.3",
+      "TRACKING_METHOD": "IP",
+      "DNS": "fw-edge-01.example.net",
+      "NETBIOS": "",
+      "OS": "Cisco ASA 9.18",
+      "LAST_SCAN_DATETIME": "2026-10-10T03:10:00Z",
+      "LAST_VM_SCANNED_DATE": "2026-10-10T03:10:00Z",
+      "DETECTION_LIST": {
+       "DETECTION": {
+        "UNIQUE_VULN_ID": "9316287",
+        "QID": "316287",
+        "TYPE": "Confirmed",
+        "SEVERITY": "5",
+        "STATUS": "Active",
+        "FIRST_FOUND_DATETIME": "2026-09-01T03:10:00Z",
+        "LAST_FOUND_DATETIME": "2026-10-10T03:10:00Z",
+        "TIMES_FOUND": "4",
+        "LAST_TEST_DATETIME": "2026-10-10T03:10:00Z",
+        "LAST_UPDATE_DATETIME": "2026-10-10T03:10:00Z",
+        "IS_IGNORED": "0",
+        "IS_DISABLED": "0"
+       }
+      }
+     }
+    ]
+   }
+  }
+ }
+}

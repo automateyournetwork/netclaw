@@ -344,6 +344,39 @@
       },
       "timeout_seconds": 900
     },
+    "qualys": {
+      "kind": "shell",
+      "command": [
+        "bash",
+        "tests/qualys/run-tests.sh"
+      ],
+      "environment": {
+        "path": ".contract-test-envs/qualys",
+        "requirements": [
+          "config/python-components/qualys.txt"
+        ],
+        "packages": [],
+        "required_imports": [
+          "qualys_mcp",
+          "qualys_cli",
+          "fastmcp"
+        ],
+        "prepend_path": true
+      },
+      "live": {
+        "mode": "all",
+        "env": [
+          "QUALYS_PROFILE"
+        ],
+        "command": [
+          "bash",
+          "-c",
+          "scripts/qualys-admin.sh diagnose --live"
+        ],
+        "description": "opt-in: keyring credential present and a read-only `qualys-cli doctor` against the configured subscription"
+      },
+      "timeout_seconds": 300
+    },
     "reconcile": {
       "kind": "shell",
       "command": [

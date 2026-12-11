@@ -3892,6 +3892,40 @@ fi
 ZABBIX_MCP_CMD_DETECTED="${ZABBIX_VENV:-$ZABBIX_MCP_DIR/.venv}/bin/python -u $NETCLAW_DIR/scripts/zabbix-stdio.py"
 }
 
+# ── Qualys VM / Policy Compliance (official qualys-cli-mcp, spec 216) ─
+component_install_qualys() {
+log_step "Installing Qualys MCP (official qualys-cli-mcp 1.0.0, read-only allowlist)..."
+echo "  Source: PyPI qualys-cli-mcp + qualys-cli (Qualys, Inc., MIT), pinned 1.0.0"
+echo "  VM/VMDR detections, Policy Compliance posture and assessment coverage for"
+echo "  routers, switches and firewalls. 8 allowlisted read tools; the generic"
+echo "  qualys_cli command tool is never exposed. Mock-tested, not live-validated."
+
+QUALYS_MCP_DIR="$NETCLAW_DIR/mcp-servers/qualys-mcp"
+
+if [ -d "$QUALYS_MCP_DIR" ]; then
+    # Dedicated venv: the package needs fastmcp 3 / mcp 1.x and Python 3.11+,
+    # which conflict with NetClaw's FastMCP 4 runtimes (Constitution XV).
+    netclaw_component_venv "$QUALYS_MCP_DIR/.venv" || return 1
+    QUALYS_VENV="$NETCLAW_COMPONENT_VENV"
+    ( cd "$QUALYS_MCP_DIR" && NETCLAW_VENV="$QUALYS_VENV" netclaw_pip_install -c "$NETCLAW_DIR/config/python-components/qualys.txt" -r requirements.txt ) || return 1
+    # Prove the allowlist against the installed package before registering it
+    # (starts the launcher in-process; no Qualys API call, no credentials read).
+    QUALYS_VENV="$QUALYS_VENV" python3 "$NETCLAW_DIR/scripts/qualys_netclaw.py" policy-check || return 1
+    log_info "Qualys MCP prepared: $QUALYS_MCP_DIR (runtime: $QUALYS_VENV)"
+else
+    log_warn "Qualys MCP directory missing: $QUALYS_MCP_DIR"
+fi
+
+# Credentials are never written by the installer. They live in the OS keyring of
+# the account that runs NetClaw (issue #394); see docs/QUALYS.md.
+log_info "Next, as the NetClaw service account (read-only Qualys user):"
+log_info "  ${QUALYS_VENV:-$QUALYS_MCP_DIR/.venv}/bin/qualys-cli configure --profile default"
+log_info "  set QUALYS_PC_POLICY_IDS in .env to the approved network-device policies"
+log_info "  scripts/qualys-admin.sh diagnose    # add --live for a read-only qualys-cli doctor"
+
+QUALYS_MCP_CMD_DETECTED="${QUALYS_VENV:-$QUALYS_MCP_DIR/.venv}/bin/python -u $NETCLAW_DIR/mcp-servers/qualys-mcp/netclaw_qualys_server.py"
+}
+
 component_install_globalping() {
 log_step "Enabling Globalping (remote MCP)..."
 echo "  Outside-in measurement from ~4,800 probes across ~1,390 ASNs:"

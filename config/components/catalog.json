@@ -23358,12 +23358,267 @@
       }
     },
     {
+      "id": "qualys",
+      "category": "Security",
+      "title": "Qualys VM & Policy Compliance",
+      "description": "Official Qualys MCP (qualys-cli-mcp, pinned) behind a NetClaw allowlist — VM/VMDR findings, Policy Compliance failures and assessment coverage for routers, switches and firewalls. Read-only; mock-tested, not live-validated",
+      "whenToChoose": "Choose when Qualys already scans your network devices and engineers should ask, in normal chat, which known devices have vulnerabilities (QID, CVE, severity, status, observation time), which routers, switches and firewalls fail configuration policies and why, and which devices lack a recent assessment. Uses the **official** `qualys-cli-mcp` 1.0.0 (Qualys, MIT) in its own venv, started through a NetClaw launcher that forces the package's write guard, removes the generic `qualys_cli` command tool and every other non-allowlisted tool, and refuses to start unless the surface equals the 8-tool allowlist. Credentials live in the OS keyring of the NetClaw account, never in .env. Mock-tested, not live-validated (8 tools)",
+      "order": 119,
+      "platforms": [
+        "macos",
+        "wsl2"
+      ],
+      "platformReason": "Target platform per installer-preflight policy; native dependencies and actual discovery are checked separately.",
+      "dependencies": [],
+      "prerequisites": [
+        "Python 3.11 or newer for the selected isolated component runtime.",
+        "A least-privilege (read-only) Qualys user with VM and Policy Compliance API access, stored with `qualys-cli configure` in the OS keyring of the account that runs NetClaw."
+      ],
+      "installer": {
+        "function": "component_install_qualys",
+        "mode": "scoped",
+        "effects": [
+          "runtime-home",
+          "owned-source",
+          "download"
+        ],
+        "reason": "Uses the fixed component function with owned source/runtime paths; execution requires the scoped bridge and postcondition checks."
+      },
+      "servers": [
+        "qualys-mcp"
+      ],
+      "skills": [
+        "qualys-network-assessment"
+      ],
+      "settings": [
+        {
+          "key": "QUALYS_MCP_CMD",
+          "label": "Qualys Mcp Cmd",
+          "help": "Generated for this selected installation by the scoped adapter: the component venv interpreter running the allowlisting launcher. Installer-managed path/binding; shown for review, not a credential prompt.",
+          "classification": "private",
+          "valueType": "path",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "generated",
+          "provenance": [
+            {
+              "source": "mcp-servers/qualys-mcp/netclaw_qualys_server.py",
+              "checkedAt": "2026-12-11",
+              "note": "Actual environment consumer."
+            },
+            {
+              "source": "config/openclaw.json#qualys-mcp",
+              "checkedAt": "2026-12-11",
+              "note": "Exact selected registration substitutions."
+            }
+          ]
+        },
+        {
+          "key": "QUALYS_PROFILE",
+          "label": "Qualys Profile",
+          "help": "qualys-cli profile name whose credentials are in the OS keyring of the NetClaw account (default: default). Not a secret. The password is never entered here.",
+          "classification": "public",
+          "valueType": "string",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/qualys-mcp/netclaw_qualys_server.py",
+              "checkedAt": "2026-12-11",
+              "note": "Actual environment consumer."
+            },
+            {
+              "source": "config/openclaw.json#qualys-mcp",
+              "checkedAt": "2026-12-11",
+              "note": "Exact selected registration substitutions."
+            }
+          ]
+        },
+        {
+          "key": "QUALYS_PC_POLICY_IDS",
+          "label": "Qualys Pc Policy Ids",
+          "help": "Comma-separated Policy Compliance policy IDs approved for network devices. Empty means Policy Compliance is reported as not configured, never as passed.",
+          "classification": "public",
+          "valueType": "string",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/qualys-mcp/netclaw_qualys_server.py",
+              "checkedAt": "2026-12-11",
+              "note": "Actual environment consumer."
+            },
+            {
+              "source": "config/openclaw.json#qualys-mcp",
+              "checkedAt": "2026-12-11",
+              "note": "Exact selected registration substitutions."
+            }
+          ]
+        },
+        {
+          "key": "QUALYS_VM_STALE_DAYS",
+          "label": "Qualys Vm Stale Days",
+          "help": "A VM scan older than this many days is reported as stale (default 30).",
+          "classification": "public",
+          "valueType": "integer",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/qualys-mcp/netclaw_qualys_server.py",
+              "checkedAt": "2026-12-11",
+              "note": "Actual environment consumer."
+            },
+            {
+              "source": "config/openclaw.json#qualys-mcp",
+              "checkedAt": "2026-12-11",
+              "note": "Exact selected registration substitutions."
+            }
+          ]
+        },
+        {
+          "key": "QUALYS_PC_STALE_DAYS",
+          "label": "Qualys Pc Stale Days",
+          "help": "A Policy Compliance evaluation older than this many days is reported as stale (default 30).",
+          "classification": "public",
+          "valueType": "integer",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/qualys-mcp/netclaw_qualys_server.py",
+              "checkedAt": "2026-12-11",
+              "note": "Actual environment consumer."
+            },
+            {
+              "source": "config/openclaw.json#qualys-mcp",
+              "checkedAt": "2026-12-11",
+              "note": "Exact selected registration substitutions."
+            }
+          ]
+        },
+        {
+          "key": "QUALYS_MCP_DENY_WRITE",
+          "label": "Qualys Mcp Deny Write",
+          "help": "The package's write guard. NetClaw forces 1 in the launcher regardless of this value.",
+          "classification": "public",
+          "valueType": "boolean",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/qualys-mcp/netclaw_qualys_server.py",
+              "checkedAt": "2026-12-11",
+              "note": "Actual environment consumer."
+            },
+            {
+              "source": "config/openclaw.json#qualys-mcp",
+              "checkedAt": "2026-12-11",
+              "note": "Exact selected registration substitutions."
+            }
+          ]
+        },
+        {
+          "key": "QUALYS_MCP_ALLOWED_MODULES",
+          "label": "Qualys Mcp Allowed Modules",
+          "help": "The package's module allowlist. NetClaw forces vm,pc,doctor in the launcher regardless of this value.",
+          "classification": "public",
+          "valueType": "string",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/qualys-mcp/netclaw_qualys_server.py",
+              "checkedAt": "2026-12-11",
+              "note": "Actual environment consumer."
+            },
+            {
+              "source": "config/openclaw.json#qualys-mcp",
+              "checkedAt": "2026-12-11",
+              "note": "Exact selected registration substitutions."
+            }
+          ]
+        }
+      ],
+      "links": [
+        {
+          "role": "vendor",
+          "target": "https://pypi.org/project/qualys-cli-mcp/",
+          "unavailableReason": ""
+        },
+        {
+          "role": "netclaw",
+          "target": "mcp-servers/qualys-mcp/README.md",
+          "unavailableReason": ""
+        },
+        {
+          "role": "netclaw",
+          "target": "docs/QUALYS.md",
+          "unavailableReason": ""
+        }
+      ],
+      "verification": {
+        "adapter": "native-discovery",
+        "level": "discovery",
+        "reason": "Verify this component through its selected-harness registration; artifact presence alone is insufficient."
+      },
+      "estimate": {
+        "schemas": 8,
+        "method": "documented",
+        "source": "config/qualys-policy.json",
+        "reason": "The launcher refuses to start unless tools/list equals the 8 allowlisted tools."
+      },
+      "provenance": [
+        {
+          "source": "scripts/lib/install-steps.sh#component_install_qualys",
+          "checkedAt": "2026-12-11",
+          "note": "Installer implementation and effect inventory."
+        },
+        {
+          "source": "config/installer-preflight.json",
+          "checkedAt": "2026-12-11",
+          "note": "Python 3.11 floor for the component runtime."
+        },
+        {
+          "source": "mcp-servers/qualys-mcp/README.md",
+          "checkedAt": "2026-12-11",
+          "note": "Integration documentation (spec 216)."
+        }
+      ],
+      "kind": "mcp-integration",
+      "access": {
+        "mode": "read-only",
+        "note": "NetClaw launcher exposes 8 read tools only; package write guard QUALYS_MCP_DENY_WRITE=1 and module allowlist vm,pc,doctor are forced. Mock-tested, not live-validated.",
+        "source": "config/qualys-policy.json"
+      }
+    },
+    {
       "id": "elastic-agent-builder",
       "category": "Observability & Telemetry",
       "title": "Elastic Agent Builder MCP",
       "description": "Elastic's official Agent Builder MCP endpoint in Kibana 9.2+/Serverless — read-only network log investigation (IPsec, firewall, auth, interface/routing, recurring errors); API key, optional Space",
       "whenToChoose": "Network logs already live in Elastic 9.2+ (GA 9.3) or Serverless and engineers want natural-language, read-only investigation with cited evidence. Uses the supported successor of the deprecated standalone Elasticsearch MCP server (keep elasticsearch-logs for 8.x). Agent Builder is an Enterprise-tier feature on self-managed Elastic (trial works). Live-validated on 9.6.0 trial.",
-      "order": 119,
+      "order": 120,
       "platforms": [
         "macos",
         "wsl2"
@@ -28596,6 +28851,34 @@
       }
     },
     {
+      "id": "qualys-network-assessment",
+      "title": "qualys-network-assessment",
+      "description": "Qualys vulnerability (VM/VMDR) findings, configuration-policy (Policy Compliance) failures and assessment coverage for the approved network inventory — routers, switches and firewalls first. Use when someone asks which known network devices have vulnerabilities, which devices fail configuration policies and why, or which devices lack a recent Qualys assessment. Read-only. Mock-tested, not live-validated.",
+      "path": "workspace/skills/qualys-network-assessment/SKILL.md",
+      "sha256": "1f5902491910e1b2ffcbe296397f76632025b85bd92776c8d775e95185130f01",
+      "components": [
+        "qualys"
+      ],
+      "servers": [
+        "qualys-mcp"
+      ],
+      "availability": "supported",
+      "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/qualys-network-assessment/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/qualys-network-assessment/SKILL.md"
+      }
+    },
+    {
       "id": "radkit-remote-access",
       "title": "radkit-remote-access",
       "description": "Cisco RADKit — cloud-relayed remote device access, CLI execution, SNMP polling, device inventory discovery, attribute inspection. Use when accessing remote network devices through a cloud relay, running CLI on air-gapped devices, polling SNMP metrics remotely, or discovering device inventory via RADKit.",
@@ -30499,7 +30782,8 @@
         "gait",
         "servicenow",
         "greynoise-community",
-        "threatintel"
+        "threatintel",
+        "qualys"
       ]
     },
     {
@@ -30671,6 +30955,7 @@
         "genie-worlds",
         "nerdgram",
         "navigator",
+        "qualys",
         "elastic-agent-builder"
       ]
     }
@@ -32005,6 +32290,26 @@
       ],
       "files": [
         "mcp-servers/zabbix-mcp/vendor/zabbix-mcp-server/src/zabbix_mcp_server/server.py"
+      ]
+    },
+    {
+      "surface": "qualys",
+      "components": [
+        "qualys"
+      ],
+      "role": "install",
+      "reason": "Official Qualys qualys-cli-mcp 1.0.0 (MIT) in a dedicated venv, started through NetClaw's launcher: write guard and module allowlist forced, generic qualys_cli removed, 8 allowlisted read tools (6 upstream + netclaw_vm_scan_coverage + netclaw_qualys_scope). Credentials in the OS keyring only. Mock-tested, not live-validated.",
+      "fieldKeys": [
+        "QUALYS_MCP_CMD",
+        "QUALYS_PROFILE",
+        "QUALYS_PC_POLICY_IDS",
+        "QUALYS_VM_STALE_DAYS",
+        "QUALYS_PC_STALE_DAYS",
+        "QUALYS_MCP_DENY_WRITE",
+        "QUALYS_MCP_ALLOWED_MODULES"
+      ],
+      "files": [
+        "mcp-servers/qualys-mcp/netclaw_qualys_server.py"
       ]
     },
     {

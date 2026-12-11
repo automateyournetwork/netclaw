@@ -1,0 +1,6 @@
+# Spec 216: official Qualys MCP server and CLI, pinned. Install only into the dedicated
+# venv with the resolved constraints: -c config/python-components/qualys.txt
+qualys-cli-mcp==1.0.0
+qualys-cli==1.0.0
+# Security floor (spec 211, GHSA-6q48-6c7w-9gw2).
+certifi>=2026.10.18

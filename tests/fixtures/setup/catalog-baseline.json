@@ -715,6 +715,12 @@
       "External MCP change control: encrypted inventory, allowlisted reads, changes applied only after an out-of-band /pushok on the exact diff (16 tools)"
     ],
     [
+      "qualys",
+      "Security",
+      "Qualys VM & Policy Compliance",
+      "Official Qualys MCP (qualys-cli-mcp, pinned) behind a NetClaw allowlist \u2014 VM/VMDR findings, Policy Compliance failures and assessment coverage for routers, switches and firewalls. Read-only; mock-tested, not live-validated"
+    ],
+    [
       "elastic-agent-builder",
       "Observability & Telemetry",
       "Elastic Agent Builder MCP",
@@ -828,7 +834,8 @@
       "gait",
       "servicenow",
       "greynoise-community",
-      "threatintel"
+      "threatintel",
+      "qualys"
     ],
     "labs": [
       "cml",
@@ -985,6 +992,7 @@
       "genie-worlds",
       "nerdgram",
       "navigator",
+      "qualys",
       "elastic-agent-builder"
     ]
   },
@@ -1177,6 +1185,7 @@
     "pyats-security",
     "pyats-topology",
     "pyats-troubleshoot",
+    "qualys-network-assessment",
     "radkit-remote-access",
     "rag",
     "result-analysis",

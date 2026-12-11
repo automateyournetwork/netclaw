@@ -1,0 +1,67 @@
+{
+ "HOST_LIST_OUTPUT": {
+  "RESPONSE": {
+   "DATETIME": "2026-12-11T11:00:00Z",
+   "HOST_LIST": {
+    "HOST": [
+     {
+      "ID": "1001",
+      "IP": "10.0.0.1",
+      "TRACKING_METHOD": "IP",
+      "DNS": "rtr-core-01.example.net",
+      "NETBIOS": "",
+      "OS": "Cisco IOS XE 17.9"
+     },
+     {
+      "ID": "1002",
+      "IP": "10.0.0.2",
+      "TRACKING_METHOD": "IP",
+      "DNS": "sw-dist-01.example.net",
+      "NETBIOS": "",
+      "OS": "Cisco NX-OS 10.3"
+     },
+     {
+      "ID": "1003",
+      "IP": "10.0.0.3",
+      "TRACKING_METHOD": "IP",
+      "DNS": "fw-edge-01.example.net",
+      "NETBIOS": "",
+      "OS": "Cisco ASA 9.18"
+     },
+     {
+      "ID": "1004",
+      "IP": "10.0.0.4",
+      "TRACKING_METHOD": "IP",
+      "DNS": "printer-04.example.net",
+      "NETBIOS": "",
+      "OS": "HP JetDirect"
+     },
+     {
+      "ID": "1007",
+      "IP": "10.0.0.7",
+      "TRACKING_METHOD": "IP",
+      "DNS": "sw-acc-07.example.net",
+      "NETBIOS": "",
+      "OS": "Arista EOS 4.31"
+     },
+     {
+      "ID": "1020",
+      "IP": "10.0.0.20",
+      "TRACKING_METHOD": "IP",
+      "DNS": "",
+      "NETBIOS": "",
+      "OS": "Cisco AireOS"
+     },
+     {
+      "ID": "1099",
+      "IP": "10.9.9.9",
+      "TRACKING_METHOD": "IP",
+      "DNS": "unknown-99.example.net",
+      "NETBIOS": "",
+      "OS": "Linux"
+     }
+    ]
+   }
+  }
+ }
+}

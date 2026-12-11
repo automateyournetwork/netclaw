@@ -187,6 +187,12 @@
         13
       ],
       "reason": "Isolated MCP2.3.0 control SDK; Node backend has its separate supported-runtime check."
+    },
+    "qualys": {
+      "python_min": [
+        3,
+        11
+      ]
     }
   },
   "command_remedies": {

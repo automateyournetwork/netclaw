@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "spec": "216-qualys-vm-compliance",
+  "package": {
+    "name": "qualys-cli-mcp",
+    "version": "1.0.0",
+    "cli_name": "qualys-cli",
+    "cli_version": "1.0.0",
+    "publisher": "Qualys, Inc. (support@qualys.com; maintainers at qualys.com)",
+    "license": "MIT"
+  },
+  "write_guard": {
+    "QUALYS_MCP_DENY_WRITE": "1",
+    "QUALYS_MCP_ALLOWED_MODULES": "vm,pc,doctor"
+  },
+  "allowed_tools": {
+    "qualys_status": "Connectivity and authentication check (qualys-cli doctor, read-only preflight).",
+    "vm_host_detection": "VM/VMDR detections for the inventory's IPs (QID, severity, status, observation times).",
+    "vm_host_list": "Is the IP known to Qualys at all (ID, IP, DNS, NetBIOS, OS). Presence is not assessment.",
+    "vm_kb_by_qid": "KnowledgeBase lookup for CVE_LIST, title and vendor references of detected QIDs.",
+    "vm_kb_by_cve": "KnowledgeBase lookup when the user names a CVE.",
+    "pc_posture_list": "Policy Compliance posture for one approved policy ID (control status, evaluation date).",
+    "netclaw_vm_scan_coverage": "NetClaw adapter: last VM scan time per IP, via the package's own runner (see research.md R4).",
+    "netclaw_qualys_scope": "NetClaw local tool: approved policy IDs, stale windows, allowlist and pinned version. No API call."
+  },
+  "denied_tools": {
+    "qualys_cli": "Generic command pass-through. Never exposed (issue #394).",
+    "qualys_cli_help": "Reference for the generic pass-through; lists write commands. Useless without qualys_cli.",
+    "vm_scan_list": "Read-only, but not needed by any workflow; scan launches stay out of reach regardless.",
+    "vm_detection_stats": "Population aggregates across the whole subscription; not a network-support question.",
+    "vm_kev_qids": "Subscription-wide KEV enumeration; slow (300 s) and not needed.",
+    "pm_job_list": "Patch Management is out of scope (no network-device question).",
+    "pm_patch_list": "Patch Management is out of scope.",
+    "was_finding_list": "Web Application Scanning is out of scope.",
+    "tc_connector_list": "TotalCloud is out of scope.",
+    "tc_cdr_findings": "TotalCloud is out of scope.",
+    "cs_image_vulns": "Container Security is out of scope.",
+    "cs_k8s_namespace_list": "Container Security is out of scope.",
+    "cs_k8s_pod_list": "Container Security is out of scope.",
+    "csam_riskiest_assets": "CSAM uses JWT and a different asset model; out of scope for this release.",
+    "csam_asset_count": "CSAM is out of scope for this release.",
+    "ca_agent_list": "Cloud Agent does not run on routers, switches or firewalls.",
+    "etm_finding_list": "ETM is out of scope for this release.",
+    "etm_asset_list": "ETM is out of scope for this release."
+  },
+  "limits": {
+    "max_ips_per_call": 50,
+    "detection_host_limit": 200,
+    "posture_row_limit": 2000,
+    "kb_qids_per_call": 20
+  },
+  "defaults": {
+    "vm_stale_days": 30,
+    "pc_stale_days": 30,
+    "priority_roles": ["router", "switch", "firewall"]
+  }
+}

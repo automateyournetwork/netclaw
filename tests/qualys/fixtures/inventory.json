@@ -1,0 +1,51 @@
+[
+ {
+  "name": "rtr-core-01",
+  "ip": "10.0.0.1",
+  "serial": "FDO0000MOCK1",
+  "platform": "iosxe",
+  "role": "router"
+ },
+ {
+  "name": "sw-dist-01",
+  "ip": "10.0.0.2",
+  "serial": "FDO0000MOCK2",
+  "platform": "nxos",
+  "role": "switch"
+ },
+ {
+  "name": "fw-edge-01",
+  "ip": "10.0.0.3",
+  "serial": "JAD0000MOCK3",
+  "platform": "asa",
+  "role": "firewall"
+ },
+ {
+  "name": "rtr-lab-04",
+  "ip": "10.0.0.4",
+  "serial": "",
+  "platform": "iosxe",
+  "role": "router"
+ },
+ {
+  "name": "sw-acc-07",
+  "ip": "10.0.0.7",
+  "serial": "",
+  "platform": "eos",
+  "role": "switch"
+ },
+ {
+  "name": "rtr-branch-09",
+  "ip": "10.0.0.9",
+  "serial": "",
+  "platform": "iosxe",
+  "role": "router"
+ },
+ {
+  "name": "wlc-01",
+  "ip": "10.0.0.20",
+  "serial": "",
+  "platform": "aireos",
+  "role": "wireless-controller"
+ }
+]

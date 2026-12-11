@@ -1,0 +1,46 @@
+{
+ "KNOWLEDGE_BASE_VULN_LIST_OUTPUT": {
+  "RESPONSE": {
+   "DATETIME": "2026-12-11T11:00:00Z",
+   "VULN_LIST": {
+    "VULN": [
+     {
+      "QID": "316160",
+      "VULN_TYPE": "Vulnerability",
+      "SEVERITY_LEVEL": "4",
+      "TITLE": "Cisco IOS XE Software Web UI Privilege Escalation Vulnerability (mock record)",
+      "CVE_LIST": {
+       "CVE": [
+        {
+         "ID": "CVE-2023-20198",
+         "URL": "https://nvd.nist.gov/vuln/detail/CVE-2023-20198"
+        },
+        {
+         "ID": "CVE-2023-20273",
+         "URL": "https://nvd.nist.gov/vuln/detail/CVE-2023-20273"
+        }
+       ]
+      }
+     },
+     {
+      "QID": "316247",
+      "VULN_TYPE": "Potential Vulnerability",
+      "SEVERITY_LEVEL": "3",
+      "TITLE": "Cisco IOS XE SNMP denial of service (mock record, no CVE)"
+     },
+     {
+      "QID": "316287",
+      "VULN_TYPE": "Vulnerability",
+      "SEVERITY_LEVEL": "5",
+      "TITLE": "Cisco ASA remote access VPN vulnerability (mock record)",
+      "CVE_LIST": {
+       "CVE": {
+        "ID": "CVE-2024-20353"
+       }
+      }
+     }
+    ]
+   }
+  }
+ }
+}

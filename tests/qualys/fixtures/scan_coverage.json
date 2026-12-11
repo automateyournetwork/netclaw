@@ -1,0 +1,108 @@
+{
+ "HOST_LIST_VM_DETECTION_OUTPUT": {
+  "RESPONSE": {
+   "DATETIME": "2026-12-11T11:00:00Z",
+   "HOST_LIST": {
+    "HOST": [
+     {
+      "ID": "1001",
+      "IP": "10.0.0.1",
+      "TRACKING_METHOD": "IP",
+      "DNS": "rtr-core-01.example.net",
+      "NETBIOS": "",
+      "OS": "Cisco IOS XE 17.9",
+      "LAST_SCAN_DATETIME": "2026-12-09T03:10:00Z",
+      "LAST_VM_SCANNED_DATE": "2026-12-09T03:10:00Z",
+      "LAST_VM_AUTH_SCANNED_DATE": "2026-12-09T03:10:00Z",
+      "DETECTION_LIST": {
+       "DETECTION": {
+        "QID": "45038",
+        "TYPE": "Info",
+        "SEVERITY": "1",
+        "STATUS": "Active",
+        "LAST_FOUND_DATETIME": "2026-12-09T03:10:00Z"
+       }
+      }
+     },
+     {
+      "ID": "1002",
+      "IP": "10.0.0.2",
+      "TRACKING_METHOD": "IP",
+      "DNS": "sw-dist-01.example.net",
+      "NETBIOS": "",
+      "OS": "Cisco NX-OS 10.3",
+      "LAST_SCAN_DATETIME": "2026-12-08T03:10:00Z",
+      "LAST_VM_SCANNED_DATE": "2026-12-08T03:10:00Z",
+      "LAST_VM_AUTH_SCANNED_DATE": "2026-12-08T03:10:00Z",
+      "DETECTION_LIST": {
+       "DETECTION": {
+        "QID": "45038",
+        "TYPE": "Info",
+        "SEVERITY": "1",
+        "STATUS": "Active",
+        "LAST_FOUND_DATETIME": "2026-12-08T03:10:00Z"
+       }
+      }
+     },
+     {
+      "ID": "1003",
+      "IP": "10.0.0.3",
+      "TRACKING_METHOD": "IP",
+      "DNS": "fw-edge-01.example.net",
+      "NETBIOS": "",
+      "OS": "Cisco ASA 9.18",
+      "LAST_SCAN_DATETIME": "2026-10-10T03:10:00Z",
+      "LAST_VM_SCANNED_DATE": "2026-10-10T03:10:00Z",
+      "DETECTION_LIST": {
+       "DETECTION": {
+        "QID": "45038",
+        "TYPE": "Info",
+        "SEVERITY": "1",
+        "STATUS": "Active",
+        "LAST_FOUND_DATETIME": "2026-10-10T03:10:00Z"
+       }
+      }
+     },
+     {
+      "ID": "1004",
+      "IP": "10.0.0.4",
+      "TRACKING_METHOD": "IP",
+      "DNS": "printer-04.example.net",
+      "NETBIOS": "",
+      "OS": "HP JetDirect",
+      "LAST_SCAN_DATETIME": "2026-12-08T03:10:00Z",
+      "LAST_VM_SCANNED_DATE": "2026-12-08T03:10:00Z",
+      "DETECTION_LIST": {
+       "DETECTION": {
+        "QID": "45038",
+        "TYPE": "Info",
+        "SEVERITY": "1",
+        "STATUS": "Active",
+        "LAST_FOUND_DATETIME": "2026-12-08T03:10:00Z"
+       }
+      }
+     },
+     {
+      "ID": "1020",
+      "IP": "10.0.0.20",
+      "TRACKING_METHOD": "IP",
+      "DNS": "",
+      "NETBIOS": "",
+      "OS": "Cisco AireOS",
+      "LAST_SCAN_DATETIME": "2026-12-07T03:10:00Z",
+      "LAST_VM_SCANNED_DATE": "2026-12-07T03:10:00Z",
+      "DETECTION_LIST": {
+       "DETECTION": {
+        "QID": "45038",
+        "TYPE": "Info",
+        "SEVERITY": "1",
+        "STATUS": "Active",
+        "LAST_FOUND_DATETIME": "2026-12-07T03:10:00Z"
+       }
+      }
+     }
+    ]
+   }
+  }
+ }
+}

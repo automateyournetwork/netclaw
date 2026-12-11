@@ -1,0 +1,104 @@
+{
+ "POSTURE_INFO_LIST_OUTPUT": {
+  "RESPONSE": {
+   "DATETIME": "2026-12-11T11:00:00Z",
+   "POLICY": {
+    "ID": "1001",
+    "TITLE": "Network device baseline (mock CIS-style policy)",
+    "DATETIME": "2026-11-01T00:00:00Z"
+   },
+   "INFO_LIST": {
+    "INFO": [
+     {
+      "ID": "1",
+      "HOST_ID": "1001",
+      "CONTROL_ID": "1071",
+      "TECHNOLOGY_ID": "84",
+      "STATUS": "Failed",
+      "POSTURE_MODIFIED_DATE": "2026-12-09T04:00:00Z",
+      "EVALUATION_DATE": "2026-12-09T04:00:00Z",
+      "FIRST_FAIL_DATE": "2026-11-20T04:00:00Z",
+      "LAST_FAIL_DATE": "2026-12-09T04:00:00Z"
+     },
+     {
+      "ID": "2",
+      "HOST_ID": "1001",
+      "CONTROL_ID": "1072",
+      "TECHNOLOGY_ID": "84",
+      "STATUS": "Passed",
+      "POSTURE_MODIFIED_DATE": "2026-11-01T04:00:00Z",
+      "EVALUATION_DATE": "2026-12-09T04:00:00Z"
+     },
+     {
+      "ID": "3",
+      "HOST_ID": "1002",
+      "CONTROL_ID": "1071",
+      "TECHNOLOGY_ID": "85",
+      "STATUS": "Passed",
+      "POSTURE_MODIFIED_DATE": "2026-11-01T04:00:00Z",
+      "EVALUATION_DATE": "2026-12-08T04:00:00Z"
+     },
+     {
+      "ID": "4",
+      "HOST_ID": "1002",
+      "CONTROL_ID": "1072",
+      "TECHNOLOGY_ID": "85",
+      "STATUS": "Passed",
+      "POSTURE_MODIFIED_DATE": "2026-11-01T04:00:00Z",
+      "EVALUATION_DATE": "2026-12-08T04:00:00Z"
+     },
+     {
+      "ID": "5",
+      "HOST_ID": "1020",
+      "CONTROL_ID": "1071",
+      "TECHNOLOGY_ID": "86",
+      "STATUS": "Error",
+      "POSTURE_MODIFIED_DATE": "2026-09-01T04:00:00Z",
+      "EVALUATION_DATE": "2026-09-01T04:00:00Z"
+     }
+    ]
+   },
+   "GLOSSARY": {
+    "CONTROL_LIST": {
+     "CONTROL": [
+      {
+       "ID": "1071",
+       "STATEMENT": "Status of the 'service password-encryption' setting",
+       "CRITICALITY": "SERIOUS"
+      },
+      {
+       "ID": "1072",
+       "STATEMENT": "Status of the SSH protocol version setting",
+       "CRITICALITY": "CRITICAL"
+      }
+     ]
+    },
+    "HOST_LIST": {
+     "HOST": [
+      {
+       "ID": "1001",
+       "IP": "10.0.0.1",
+       "DNS": "rtr-core-01.example.net",
+       "OS": "Cisco IOS XE 17.9",
+       "LAST_COMPLIANCE_SCAN_DATETIME": "2026-12-09T04:00:00Z"
+      },
+      {
+       "ID": "1002",
+       "IP": "10.0.0.2",
+       "DNS": "sw-dist-01.example.net",
+       "OS": "Cisco NX-OS 10.3",
+       "LAST_COMPLIANCE_SCAN_DATETIME": "2026-12-08T04:00:00Z"
+      },
+      {
+       "ID": "1020",
+       "IP": "10.0.0.20",
+       "DNS": "",
+       "OS": "Cisco AireOS",
+       "LAST_COMPLIANCE_SCAN_DATETIME": "2026-09-01T04:00:00Z"
+      }
+     ]
+    }
+   }
+  }
+ }
+}
