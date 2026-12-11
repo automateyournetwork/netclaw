@@ -60,7 +60,7 @@ jobs:
         working-directory: .
         run: bash tests/canvas-terminal/run-tests.sh
 
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
       - name: Qualified Hermes agent with controlled provider and installed MCP
         working-directory: .
         run: python3 tests/hermes-hud/run_real_fixture.py
