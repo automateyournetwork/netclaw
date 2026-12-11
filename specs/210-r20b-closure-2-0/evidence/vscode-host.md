@@ -152,3 +152,32 @@ stability wait is no longer needed.
 (processes 0, containers 0, watchdogs 0). No listener remains on :48462, no run process remains,
 there are no ledger entries and no watchdog was loaded. The AWS close-out was skipped (expired local
 credentials), as for the previous run.
+
+## Qualification runs (2026-12-11, run `r20a-20261211-6e77`, 2 runs allowed)
+
+These runs used the dispatch-click harness on a freshly staged group (W0 loopback, $0). Both runs used
+the same group; between them, the earlier test messages were reconciled with reads.
+
+| Flow | Run 1 | Run 2 |
+|---|---|---|
+| `memory_save_correct_erase` | **pass** | **pass** |
+| `approval_decide` (reviewer sees both, author cannot review own, approve and reject recorded) | **pass** | **pass** |
+| `knowledge_publish_review` (proposals pending; **published search as the engineer finds the approved entry**; rejected entry not published) | **pass** | **pass** |
+| `scope_labels_role_hidden`: workspace title and labels, engineer/reviewer/owner account administration | **pass** | **pass** |
+| `scope_labels_role_hidden`: `chat_canvas_local_only` | fail | fail |
+
+Both runs completed (`complete: true`). With the dispatch-click fix there was no webview stall.
+
+**Why `chat_canvas_local_only` failed** (harness, not product):
+- **The product behaviour held in both runs:** on the cloud Border profile, no NetClaw Chat tab, no Chat scope badge and no Canvas tab opened (`chat_tab`, `chat_badge` and `canvas_tab` were all false).
+- **The text assertion failed for two harness reasons:**
+  1. **Run 1:** the harness expected `protected owner operations only`, which is the wording of `Connection.bound()`. These commands are refused earlier, by `assertCloudCommand` (`views/owner.ts`): `This cloud Border supports protected owner operations. Select a local profile for workspace, lifecycle, Chat, MCP and setup controls.` The harness now matches the shared phrase, `supports protected owner operations`.
+  2. **Run 2:** the refusal was not in the visible toast area. The extension reports it with `showErrorMessage`, but the two VS Code startup toasts (shell environment, extensions disabled) were already showing. The screenshots show no refusal toast and a notification dot on the bell. The harness read only `.notifications-toasts`. It now opens the notification centre and reads it too. **This fix has not been exercised** (run bound reached).
+- **Status:** Chat and Canvas not opening on a cloud profile was observed in the host. The refusal *message* is **UNQUALIFIED in the host**. The Chat and Canvas Personal labels (local profile) remain unit-tested in `scope-labels.test.mjs`.
+
+**Resource and catalog approvals** (`owner.ts` decide) are **unit-tested only**. The bare W0 T2 group has no member with a catalog read, so they cannot be exercised live on this topology.
+
+**Teardown:**
+- `teardown.py --apply --run r20a-20261211-6e77 --surfaces local` returned `verified_zero: true` (processes 0, containers 0, watchdogs 0).
+- No listener remains on :48462, there are no ledger entries and no watchdog was loaded.
+- The AWS close-out was skipped (expired local credentials).

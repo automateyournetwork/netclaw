@@ -223,7 +223,14 @@ exports.run = async () => {
     const canvasTab = await page.locator(".tab").filter({ hasText: "Canvas investigations" }).first().innerText().catch(() => "");
     // Chat and Canvas are local-profile views: on a cloud Border profile the extension refuses them
     // ("protected owner operations only"), so they cannot carry a scope label here (run 2026-12-11).
-    const cloudRefusal = await page.locator(".notifications-toasts").innerText().catch(() => "");
+    // VS Code shows only a few toasts at once. With its own startup toasts visible, the refusal can
+    // go straight to the notification centre (run 2026-12-11, q2), so read the centre as well.
+    await vscode.commands.executeCommand("notifications.showList"); await sleep(800);
+    const cloudRefusal = (await page.locator(".notifications-toasts").innerText().catch(() => "")) + "\n" +
+      (await page.locator(".notifications-center").innerText().catch(() => ""));
+    await vscode.commands.executeCommand("notifications.hideList");
+    report.checks.chat_canvas = { chat_tab: Boolean(chatTab), chat_badge: Boolean(chatBadge), canvas_tab: Boolean(canvasTab),
+      refusal: cloudRefusal.includes("supports protected owner operations") };
     await closeEditors();
     const wsRunning = workspace();
     await waitTitle("Private workspace");
@@ -319,7 +326,8 @@ exports.run = async () => {
     await escape(); await settle(ownerAccounts);
     await signOut();
     flow("scope_labels_role_hidden", {
-      chat_canvas_local_only: !chatTab && !chatBadge && !canvasTab && cloudRefusal.includes("protected owner operations only"),
+      // Both refusal paths (assertCloudCommand and Connection.bound) say "supports protected owner operations".
+      chat_canvas_local_only: !chatTab && !chatBadge && !canvasTab && cloudRefusal.includes("supports protected owner operations"),
       workspace_title: wsTitle.includes("Private workspace (Personal; team knowledge is Shared)"),
       knowledge_shared: wsRows.some(r => r.startsWith("Team knowledge") && r.includes("Shared")),
       memory_personal: wsRows.some(r => r.startsWith("Personal memory") && r.includes("Personal")),
