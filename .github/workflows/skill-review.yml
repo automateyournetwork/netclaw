@@ -10,5 +10,5 @@ jobs:
       pull-requests: write
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: tesslio/skill-review@940d4a129aa5bce76f007078e2975c4ea3c74976 # main
