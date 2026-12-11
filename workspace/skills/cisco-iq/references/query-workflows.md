@@ -1,0 +1,132 @@
+# Cisco IQ query workflows
+
+Every field below was checked against the Cisco IQ OpenAPI specs fetched on 2026-12-11. The check is recorded in `tests/cisco-iq/fixtures/openapi-fields.json` and enforced by `tests/cisco-iq/test_query_workflows.py`. Fields and paths marked **confirm via describe** are plausible but not proven by the published schema; check them with `describe` before use. The live server wins over this file. Placeholders are written `<like-this>`.
+
+**Mock-tested, not live-validated**: none of these requests has been sent to Cisco IQ (no API key was available).
+
+Before any `query`: `describe` the entity (SKILL.md, "Describe first"). For every `query`: set `max` to 100 or less and a stable `orderby`, follow `after` until it is `null`, and report incomplete results as incomplete (`references/query-language.md`, "Paging").
+
+## W1. Resolve devices to Cisco IQ assets
+
+Input: serials or hostnames from the investigation, or from the user's approved device list. `serial` and `hostname` exist on both asset types. `model` exists only on `asset.physicalAsset`; virtual assets carry `deviceIdentifier` instead.
+
+```json
+{
+  "from": "entity:asset.physicalAsset",
+  "filter": "serial in ['<serial-1>', '<serial-2>']",
+  "select": ["id", "hostname", "serial", "model", "productId", "softwareType", "softwareVersion", "status"],
+  "orderby": "serial asc",
+  "max": 100
+}
+```
+
+- Hostnames: `hostname in ['<host-1>', '<host-2>']`, or `hostname.istartsWith('<prefix>')` for a naming scheme.
+- If the approved list may include virtual devices, run the same request with `"from": "entity:asset.virtualAsset"`. Replace `model` with `deviceIdentifier` in `select`.
+- Batch large lists, for example 50 identifiers per request. If Cisco IQ rejects a long filter, halve the batch.
+- Record, per requested identifier, whether it resolved to an asset `id`. An unresolved identifier is coverage state **B** (not found, not onboarded, or not visible to this key). It is never "no vulnerabilities".
+
+## W2. Vulnerability findings on approved devices
+
+The question "Which of our known, approved network devices have vulnerabilities?" takes three steps.
+
+**Step 1.** Run W1 and keep the asset `id`s.
+
+**Step 2.** Read the failing findings for those assets. A finding names its asset (`asset` relationship, physical or virtual).
+
+```json
+{
+  "from": "entity:assessment.finding",
+  "filter": "(asset.id == '<asset-id-1>' || asset.id == '<asset-id-2>') && result == 'FAIL' && tags.`cisco.assessment.securityAdvisories` == 'true'",
+  "select": ["id", "severity", "result", "identifiedAt", "title", "evaluationKey", "procedure"],
+  "expand": {"asset": {"select": ["id", "hostname", "serial"]}},
+  "orderby": "identifiedAt desc",
+  "max": 100
+}
+```
+
+- `asset.id == '<id>'` traverses the many-to-one `asset` relationship by its key. This form is **confirm via describe**. The guide's own aggregate example uses `asset.id` with `expand: {"asset": {}}`. If Cisco IQ rejects it (`VALIDATION_FAILED` at `/filter`), use the form `describe` shows for an entity reference. Do not fall back to filtering on `asset.model`: a traversal to a non-key field is not documented and was seen to fail.
+- Chain several assets with `||`. List membership (`in`) is documented for scalar fields only, not for traversals.
+- Drop the `tags` clause to include every assessment type, not only security advisories. The documented tag keys are listed in the field table below.
+- **Severity is nullable.** Do not add a severity filter unless asked. If you add one, add `|| severity == null` and report those findings as "severity not set".
+- To show that a device **was assessed**, read its passing findings too (`result == 'PASS'`, same filter otherwise). The schema notes that "both compliant and non-compliant states can be captured".
+- Page until `after` is `null`. One device can have many findings.
+
+**Step 3 (optional): advisory and CVE identifiers.** The CVE is **not** on the finding. The chain is finding `procedure` → `system.procedureDef` → `detail[0]` of type `system.securityAdvisoryProcedureDetails` → `securityAdvisory` → `product.securityAdvisory` → `vulnerabilities[].cve`.
+
+```json
+{
+  "from": "entity:system.procedureDef",
+  "filter": "id == '<procedure-id-1>' || id == '<procedure-id-2>'",
+  "select": ["id", "procedureId", "title", "severity", "detail", "references"],
+  "orderby": "procedureId asc",
+  "max": 100
+}
+```
+
+Take the `procedure-id` from the last segment of each finding's `procedure` reference (published example: `/system/v1/procedureDefs/<id>`). The id-from-reference step and filtering `procedureDef` on `id` are **confirm via describe**. For each `detail[0]` whose `_type` is `system.securityAdvisoryProcedureDetails`, take the `securityAdvisory` reference (published example: `/product/v1/securityAdvisories/<id>`).
+
+```json
+{
+  "from": "entity:product.securityAdvisory",
+  "filter": "id == '<advisory-id-1>' || id == '<advisory-id-2>'",
+  "select": ["id", "advisoryId", "headline", "severity", "status", "bulletinUrl", "firstPublishedAt", "lastRevisedAt"],
+  "expand": {"vulnerabilities": {"select": ["cve", "cwe", "title"], "max": 100}},
+  "orderby": "advisoryId asc",
+  "max": 100
+}
+```
+
+- `status` `INTERIM` means the advisory is still under investigation. `severity` and `cve` are nullable.
+- The same chain gives bugs (`system.bugProcedureDetails` → `bug` → `product.bug`) and field notices (`system.fieldNoticeProcedureDetails` → `fieldNotice` → `product.fieldNotice`).
+
+**Report** per device: hostname, serial and coverage state (A, B or C, see SKILL.md). For each failing finding, give `severity` (or "not set"), `result`, `identifiedAt` and `title` exactly as returned. Give advisory IDs and CVEs only where step 3 resolved them, and cite the tool for each claim.
+
+## W3. Advisories, field notices and end-of-life for a device
+
+Start from the asset (W1) and expand what the asset links to. All relationships below are published (`x-relationship-targets` in the OpenAPI specs).
+
+```json
+{
+  "from": "entity:asset.physicalAsset",
+  "filter": "id == '<asset-id>'",
+  "select": ["id", "hostname", "productId", "softwareType", "softwareVersion", "softwareLifecycleResolution"],
+  "expand": {
+    "softwareEndOfLifeBulletin": {"select": ["bulletinNumber", "title", "bulletinUrl", "milestones"]},
+    "product": {"select": ["productId", "family"], "expand": {"hardwareEndOfLifeBulletin": {"select": ["bulletinNumber", "title", "bulletinUrl", "milestones", "migrationInfo"]}}},
+    "coverages": {"select": ["type", "status", "startDate", "endDate", "serviceLevelDescription", "warrantyType"], "max": 100}
+  },
+  "orderby": "id asc",
+  "max": 1
+}
+```
+
+- `softwareLifecycleResolution` says whether Cisco IQ matched the software to a bulletin: `MATCHED`, `NO_VERSION`, `UNMATCHED` or `UNRESOLVED`. Only `MATCHED` with an empty bulletin means no software end-of-life bulletin applies. Every other value is "not determined", never "not end-of-life".
+- `milestones` holds dated milestones such as `endOfSaleDate`, `endOfSecuritySupportDate` and `lastDateOfSupport`. Report the dates exactly as returned.
+- Coverage `status` values: `ACTIVE`, `EXPIRED`, `OVERDUE`, `SIGNED`, `TERMINATED`. Do not infer entitlement, renewal need or support eligibility beyond the returned rows. If `coverages` returns 100 rows, the nested list may be truncated; page it with the expand's own `after`.
+- Security advisories and field notices **evaluated against this device** come from W2 (use the `cisco.assessment.fieldNotices` tag for field notices). A catalog lookup by product, without an evaluation, can use `affectedProducts.exists(p, p.productId == '<product-id>')` on `entity:product.securityAdvisory` or `entity:product.fieldNotice`. That form is **confirm via describe**. A catalog hit means the product is named in the bulletin, not that this device is affected; say so.
+
+## Field table
+
+`verified` means the field or relationship is in the published schema (`tests/cisco-iq/fixtures/openapi-fields.json`). The tests parse this table.
+
+| Entity | Field | Status |
+|---|---|---|
+| `asset.physicalAsset` | `id`, `hostname`, `serial`, `model`, `productId`, `softwareType`, `softwareVersion`, `status`, `softwareLifecycleResolution`, `softwareEndOfLifeBulletin`, `product`, `coverages`, `tags` | verified |
+| `asset.virtualAsset` | `id`, `hostname`, `serial`, `deviceIdentifier`, `productId`, `softwareType`, `softwareVersion`, `status`, `softwareLifecycleResolution`, `softwareEndOfLifeBulletin`, `product`, `coverages` | verified |
+| `assessment.finding` | `id`, `asset`, `severity`, `result`, `identifiedAt`, `title`, `evaluationKey`, `procedure`, `tags`, `detail`, `type` | verified |
+| `assessment.finding` | `asset.id` (filter traversal) | confirm via describe |
+| `assessment.finding` | tag keys `cisco.assessment.certificates`, `.configuration`, `.fieldNotices`, `.priorityBugs`, `.quantumReadiness`, `.securityAdvisories`, `.securityHardening`, `.softwareReleaseConformance`, `.zeroTrust` (value `"true"`) | documented (guide, browsing page); confirm via describe |
+| `system.procedureDef` | `id`, `procedureId`, `title`, `severity`, `detail`, `references` | verified |
+| `system.procedureDef` | filter on `id` | confirm via describe |
+| `system.securityAdvisoryProcedureDetails` | `securityAdvisory` | verified |
+| `system.fieldNoticeProcedureDetails` | `fieldNotice` | verified |
+| `system.bugProcedureDetails` | `bug` | verified |
+| `product.securityAdvisory` | `id`, `advisoryId`, `headline`, `severity`, `status`, `bulletinUrl`, `firstPublishedAt`, `lastRevisedAt`, `vulnerabilities`, `affectedProducts` | verified |
+| `product.advisoryVulnerability` | `cve`, `cwe`, `title` | verified |
+| `product.bug` | `bugId`, `title`, `severity`, `status`, `fixedReleases`, `versionsAffected` | verified |
+| `product.fieldNotice` | `fieldNoticeId`, `title`, `impactRating`, `bulletinUrl`, `affectedProducts` | verified |
+| `product.product` | `productId`, `family`, `hardwareEndOfLifeBulletin` | verified |
+| `product.softwareEndOfLifeBulletin` | `bulletinNumber`, `title`, `bulletinUrl`, `milestones` | verified |
+| `product.hardwareEndOfLifeBulletin` | `bulletinNumber`, `title`, `bulletinUrl`, `milestones`, `migrationInfo` | verified |
+| `asset.coverage` | `type`, `status`, `startDate`, `endDate`, `serviceLevelDescription`, `warrantyType` | verified |
+| `product.securityAdvisory`, `product.fieldNotice` | `affectedProducts.exists(p, p.productId == ...)` (catalog lookup) | confirm via describe |

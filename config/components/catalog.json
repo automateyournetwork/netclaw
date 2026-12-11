@@ -27068,9 +27068,9 @@
     {
       "id": "cisco-iq",
       "title": "cisco-iq",
-      "description": "Cisco IQ (official remote MCP, read-only) for support investigations — asset and product information, lifecycle and coverage, Cisco bug information, and correlating Cisco IQ findings with an existing investigation. Use when a second- or third-line engineer needs Cisco IQ data next to router diagnostics. Discovers tools at runtime; field availability depends on Cisco IQ schemas, account data and key-owner permissions.",
+      "description": "Cisco IQ (official remote MCP, read-only) for support investigations — assets, lifecycle and coverage, bugs, assessment findings (vulnerabilities on approved devices), advisories, field notices and end-of-life, correlated with an existing investigation. Uses the documented discover/describe/query tools; describe first, page every query, never report an empty result as all-clear.",
       "path": "workspace/skills/cisco-iq/SKILL.md",
-      "sha256": "35285b7243199612ad253a6d5d832eec1f7c492f7b24a9a2dda77aa63c93c583",
+      "sha256": "08bb41c28d81fe0b550cf35155c55417864a22a9b5a4d7de29761076a26d9959",
       "components": [
         "cisco-iq"
       ],

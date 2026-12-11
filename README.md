@@ -1577,7 +1577,7 @@ Both `browser-gui-inspect` and `desktop-gui-inspect` support Watch Mode — just
 
 | Skill | Purpose |
 |-------|---------|
-| **cisco-iq** | Read-only Cisco IQ workflows (assets, lifecycle/coverage, bugs, investigation correlation) with the documented `discover`/`describe`/`query` tools (`mutate` denied); mock-tested, not live-validated |
+| **cisco-iq** | Read-only Cisco IQ workflows (assets, vulnerability findings on approved devices, advisories/field notices/EoL, lifecycle/coverage, bugs, investigation correlation; describe-first, paged, three-state coverage) with the documented `discover`/`describe`/`query` tools (`mutate` denied); mock-tested, not live-validated |
 
 ### NerdGram Diagram Skills (1)
 

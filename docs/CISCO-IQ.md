@@ -167,7 +167,25 @@ Offline only: a loopback mock stands in for the endpoint. Live connectivity is r
 
 ## Skill
 
-`workspace/skills/cisco-iq/SKILL.md` describes workflows for assets and product information,
-lifecycle and coverage, Cisco bugs, and correlation with an investigation, using the documented
-read tools. None is live-validated. Availability of any field depends on Cisco IQ's published
-schemas, the account's data and the key owner's permissions.
+`workspace/skills/cisco-iq/SKILL.md` (spec 214) covers assets, vulnerability findings on approved
+devices, advisories, field notices, end-of-life and coverage, bugs, and correlation with an
+investigation, using only the documented read tools. Its rules:
+
+- **Describe first**: the agent calls `describe` on an entity before its first `query`, and
+  uses only the fields it returns.
+- **Paging**: `max` of 100 or less, a stable `orderby`, and the agent follows `after` until it
+  is `null`.
+- **Null severity**: a severity filter drops findings without a severity unless the request adds
+  `|| severity == null`.
+- **Three-state coverage**: each device is reported as assessed, not found or not visible, or
+  incomplete. An empty result is never "all clear".
+
+Request examples and the field table are in `workspace/skills/cisco-iq/references/`. Every field
+was checked against the OpenAPI specs (fetched 2026-12-11; the derived list is
+`tests/cisco-iq/fixtures/openapi-fields.json`, regenerated with
+`tests/cisco-iq/extract_openapi_fields.py`). Paths the schema cannot prove are marked
+"confirm via describe".
+
+None of the workflows is live-validated (mock-tested, not live-validated). Availability of any
+field depends on the account's data and the key owner's permissions. Row-level policy can hide
+records, so an empty answer is not proof of absence.
