@@ -83,7 +83,10 @@ exports.run = async () => {
     }
     throw Error("Missing webview control " + selector + " " + (text || ""));
   };
-  const webClick = async name => { report.webStep = "click " + name; await (await target("button", name)).click({ timeout: 15000 }); };
+  // Playwright's actionability "stable" check waits for animation frames in the webview's
+  // out-of-process frame, which can stop painting (run 2026-12-11, final). The page handles clicks
+  // with one delegated document listener, so dispatch the click event on the visible button instead.
+  const webClick = async name => { report.webStep = "click " + name; await (await target("button", name)).dispatchEvent("click", undefined, { timeout: 15000 }); };
   const webFill = async (name, value) => { report.webStep = "fill " + name; await (await target('[name="' + name + '"]')).fill(value, { timeout: 15000 }); };
   const webStatus = async text => (await (await target("p[role=status]", text, 30000)).innerText()).trim();
   const webContent = async () => (await target("h1", "Team knowledge")).locator("..").innerText();
@@ -145,7 +148,8 @@ exports.run = async () => {
     stage("propose " + finding.key);
     const { running } = await openKnowledge();
     await webClick("Choose personal memory");
-    await (await target('button[data-action="draft"]', memoryText)).click();
+    report.webStep = "choose memory";
+    await (await target('button[data-action="draft"]', memoryText)).dispatchEvent("click", undefined, { timeout: 15000 });
     await webFill("title", finding.title);
     await webFill("summary", finding.summary);
     await webFill("recommendation", finding.recommendation);
