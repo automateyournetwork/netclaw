@@ -14,24 +14,25 @@ metadata:
 ## Status and limits (read first)
 
 - Cisco IQ is Cisco's official remote MCP server (Streamable HTTP, `Authorization: Bearer` API key). Registered by an administrator with `scripts/cisco-iq-enable.sh enable --region <emea|us|apjc>`; the region is chosen by the administrator and never inferred.
-- The key must be owned by a **user principal**. A service-account-owned key receives **no tools**. Keys expire and inherit the key owner's current permissions.
-- **Not validated**: NetClaw has no live Cisco IQ validation of any workflow below. They describe how to *attempt* these tasks. What each tool returns depends on Cisco IQ's published schemas, the account's data and the key owner's permissions. Treat missing fields as "not available", never as "not covered" or "no bugs".
-- Do not invent tool names or arguments. Cisco IQ tool names are not published to this project.
+- Documented tools (official guide, read 2026-12-08, quoted in issue #391): `discover` (find entities, paths and actions for a question), `describe` (look up one name exactly: entity details, an action's request contract, a type's schema), `query` (one structured read, or one read-only action), and `mutate` (changes data). NetClaw uses only the first three.
+- For an unattended agent the administrator should use a service-account-owned key whose owner has exactly the role the agent needs: it receives `discover`, `describe`, `query` and never `mutate`. The key acts as its key owner with the owner's current permissions, checked on every call; keys expire.
+- **Mock-tested, not live-validated**: NetClaw has no live Cisco IQ validation of any workflow below. They describe how to *attempt* these tasks. What each tool returns depends on Cisco IQ's published schemas, the account's data and the key owner's permissions. Treat missing fields as "not available", never as "not covered" or "no bugs".
+- Do not invent tool names or arguments. Use only the documented tools and the fields `describe` returns.
 
 ## Policy (read-only)
 
-1. Use only tools on the allowlist in `config/cisco-iq-policy.json` (deny by default). Run `scripts/cisco-iq-enable.sh policy-check --live` (administrator) to see which advertised tools are allowed, denied or unlisted.
-2. Never call a tool that creates, updates, deletes, executes, submits or otherwise changes state, even if it is advertised. Refuse and tell the user.
+1. Use only tools on the allowlist in `config/cisco-iq-policy.json`: `discover`, `describe`, `query`. Everything else is denied by default; `mutate` is denied by name.
+2. Never call `mutate` or any tool that creates, updates, deletes, deactivates, executes, submits or otherwise changes state, even if it is advertised. Refuse and tell the user; changes go through the normal change process.
 3. Never print, request or store an API key or Authorization header. If a key problem is suspected, direct the user to `scripts/cisco-iq-enable.sh diagnose` and `rotate`.
 4. Without DefenseClaw this policy is enforced by these instructions, not by a technical gate.
 
 ## Discovery first
 
-At the start of a task, list the server's tools (MCP `tools/list`) and read each tool's description and input schema. Pick tools by what they declare, ask the user for any identifier the schema requires, and do not guess identifiers. If no tools are listed, say so: the likely causes are a service-account-owned key, insufficient owner permissions, or the wrong region. Suggest `scripts/cisco-iq-enable.sh diagnose --live`.
+At the start of a task, list the server's tools (MCP `tools/list`) and read each tool's description and input schema. Expect `discover`, `describe`, `query` (and `mutate`, which you never call). If the list differs, say so and suggest `scripts/cisco-iq-enable.sh policy-check --live`. Ask the user for any identifier the schema requires, and do not guess identifiers. If no tools are listed, say so: this is not a documented outcome for any supported role; the likely causes are the key owner's role or account state, or the wrong region. Suggest `scripts/cisco-iq-enable.sh diagnose --live`.
 
 ## Workflows
 
-Each workflow maps a goal to a capability category. Select the matching advertised tool, if any.
+Each workflow maps a goal to Cisco IQ data. Use `discover` to find the matching entity, `describe` to read its fields, and `query` to read the data.
 
 ### 1. Identify assets and product information
 Given a serial number, product ID, hostname or device record from an investigation, look it up with the asset/inventory-class tool. Report product family, software/hardware identifiers and anything the tool returns, with the tool name as the source. If nothing is returned, say the asset was not found in the account's Cisco IQ data (it may simply not be onboarded).
@@ -57,5 +58,6 @@ Use the bug/advisory-class tool with the product and software version from the d
 ## References
 
 - Administrator guide: `docs/CISCO-IQ.md`
-- Official guide: https://iq.cisco.com/apidocs/mcp-server (could not be retrieved by automation during implementation; the contract was taken from issue #346)
+- Official guide: https://iq.cisco.com/apidocs/mcp-server (readable in a browser; returns 403 to automation; the sections NetClaw relies on are quoted in issues #391-#393, read 2026-12-08)
+- OpenAPI specs (fetchable without authentication): `https://iq.cisco.com/model/openapi/en/iq-<name>.openapi-en.yaml` for `assessment`, `asset`, `product`, `system`, `iam`
 - Endpoints: EMEA https://eu-central-1.iq.cisco.com/mcp, US https://us-west-2.iq.cisco.com/mcp, APJC https://ap-southeast-2.iq.cisco.com/mcp

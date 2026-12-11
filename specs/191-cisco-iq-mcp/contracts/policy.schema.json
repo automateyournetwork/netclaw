@@ -8,7 +8,13 @@
     "mode": {"const": "deny-by-default"},
     "read_only": {"const": true},
     "allow": {"type": "array", "items": {"type": "object", "required": ["name", "verified"],
-      "properties": {"name": {"type": "string", "minLength": 1}, "verified": {"type": "boolean"}, "note": {"type": "string"}}}},
+      "properties": {"name": {"type": "string", "minLength": 1}, "verified": {"type": "boolean"},
+        "source": {"type": "string"}, "verified_at": {"type": "string", "format": "date"},
+        "note": {"type": "string"}}}},
+    "deny": {"type": "array", "description": "Tool names denied by name (spec 213). Deny wins over allow.",
+      "items": {"type": "object", "required": ["name", "reason"],
+        "properties": {"name": {"type": "string", "minLength": 1}, "reason": {"type": "string"},
+          "source": {"type": "string"}}}},
     "deny_patterns": {"type": "array", "items": {"type": "string"}},
     "notes": {"type": "string"}
   }

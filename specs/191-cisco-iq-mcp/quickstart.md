@@ -13,4 +13,4 @@ scripts/cisco-iq-enable.sh policy-check --live  # or --tools-file tools.json
 scripts/cisco-iq-enable.sh disable [--purge-credential]
 ```
 Validate offline: `bash tests/cisco-iq/run-tests.sh` and `python3 scripts/reconcile-mcp.py`.
-Key must be owned by a user principal; service-account keys expose no tools.
+Key guidance (corrected by spec 213): for an unattended agent use a service-account-owned key whose owner has exactly the needed role; it receives discover, describe and query, never mutate. Existing installs: run `scripts/cisco-iq-enable.sh update` to add `transport: streamable-http`.

@@ -45,13 +45,14 @@ class OperateTests(unittest.TestCase):
     def test_zero_tools_distinct(self):
         srv, url, _ = mock_server.make(tools=[]); r = diag(enabled(), url); srv.shutdown()
         rep = json.loads(r.out)
-        self.assertEqual(rep["status"], "ZERO_TOOLS"); self.assertIn("service-account", " ".join(rep["hints"]))
+        self.assertEqual(rep["status"], "ZERO_TOOLS"); self.assertIn("not a documented outcome", " ".join(rep["hints"]).lower())
+        self.assertNotIn("service-account-owned key receives no", " ".join(rep["hints"]))
 
     def test_auth_failure_redacts_and_hedges(self):
         srv, url, _ = mock_server.make(require_key="someone-elses-key"); r = diag(enabled(), url); srv.shutdown()
         rep = json.loads(r.out)
         self.assertEqual(rep["status"], "AUTH_FAILURE"); self.assertNotIn(CANARY, r.text)
-        self.assertIn("not confirmed", " ".join(rep["hints"]))
+        self.assertIn("cannot tell which", " ".join(rep["hints"]))
 
     def test_transport_failure_distinct(self):
         srv, url, _ = mock_server.make(); srv.shutdown(); srv.server_close()

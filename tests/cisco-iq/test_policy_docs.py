@@ -11,7 +11,8 @@ TEXT = lambda p: (ROOT / p).read_text()
 class PolicyTests(unittest.TestCase):
     def test_policy_schema_and_defaults(self):
         p = cisco_iq.load_policy()
-        self.assertEqual(p["allow"], [])
+        self.assertEqual([e["name"] for e in p["allow"]], ["discover", "describe", "query"])
+        self.assertEqual([e["name"] for e in p["deny"]], ["mutate"])
         self.assertTrue(p["read_only"]); self.assertEqual(p["mode"], "deny-by-default")
         schema = json.loads(TEXT("specs/191-cisco-iq-mcp/contracts/policy.schema.json"))
         for k in schema["required"]:
@@ -55,14 +56,16 @@ class DocTests(unittest.TestCase):
 
     def test_skill_disclaimers_and_no_invented_tools(self):
         s = TEXT("workspace/skills/cisco-iq/SKILL.md").lower()
-        for needle in ("tools/list", "user principal", "not validated", "key owner", "read-only", "do not invent"):
+        for needle in ("tools/list", "service-account-owned key", "not live-validated", "key owner", "read-only",
+                       "do not invent", "`discover`", "`describe`", "`query`", "`mutate`"):
             self.assertIn(needle, s)
         self.assertNotRegex(s, r"\b(get|list|search|find)_[a-z_]+\(")
 
     def test_docs_state_credential_facts(self):
         d = TEXT("docs/CISCO-IQ.md").lower()
-        for needle in ("user principal", "service-account", "expire", "inherit", "403", "could not be verified",
-                       "never inferred", "rotate", "disable", "diagnose", "defenseclaw"):
+        for needle in ("service-account-owned key", "exactly the role", "expire", "acts as its owner", "403",
+                       "returns http 403 to automated", "never inferred", "rotate", "disable", "diagnose",
+                       "defenseclaw", "iqb_", "x-iq-region", "streamable-http"):
             self.assertIn(needle, d)
 
     def test_no_key_like_values_committed(self):

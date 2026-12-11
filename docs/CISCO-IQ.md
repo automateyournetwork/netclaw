@@ -1,58 +1,96 @@
 # Cisco IQ remote MCP
 
-Spec 191, issue #346. NetClaw connects to Cisco's official Cisco IQ remote MCP server through its
-existing native remote MCP support. There is no custom adapter, no local Cisco IQ server and no
-credential service. Everything below can be run by an administrator without an AI operator.
+Specs 191 and 213 (issues #346, #391). NetClaw connects to Cisco's official Cisco IQ remote MCP server
+through its existing native remote MCP support. There is no custom adapter, no local Cisco IQ server
+and no credential service. Everything below can be run by an administrator without an AI operator.
 
-## What was and was not verified
+## Sources and what was verified
 
-The connection contract comes from issue #346, which cites the official guide
-(https://iq.cisco.com/apidocs/mcp-server). That guide returned HTTP 403 to automated fetching, so
-its contents **could not be verified** by the implementer. Verified on 2026-11-11: each regional
-endpoint answers an unauthenticated request with HTTP 401 (`www-authenticate: Session realm="Cisco IQ"`),
-so the hostnames exist and are reachable. Not verified: tool names and schemas, acceptance of a real
-key, service-account behaviour, expiry details, and every workflow in the skill. No live Cisco IQ
-key was available. Re-check the official guide before relying on this document.
+- **Official guide** (https://iq.cisco.com/apidocs/mcp-server). It returns HTTP 403 to automated
+  clients (checked 2026-11-11 and 2026-12-11). Its sections on key permissions, tools, connection
+  and the HTTP status table were read in a browser on **2026-12-08** and are quoted verbatim in
+  issue #391. This document follows those quotes. Spec 213 corrected the rules that spec 191 had
+  taken from issue #346 before the guide was readable.
+- **OpenAPI specs** (`https://iq.cisco.com/model/openapi/en/iq-<name>.openapi-en.yaml` for
+  `assessment`, `asset`, `product`, `system`, `iam`) can be fetched without authentication (HTTP 200,
+  2026-12-11). They confirm the `X-IQ-Region` rule for the global host.
+- **Live probe without a credential** (2026-12-11): each regional `/mcp` host and the global host
+  answered a request with no `Authorization` header with HTTP **401**
+  (`www-authenticate: Bearer realm="Cisco IQ", Session realm="Cisco IQ"`). The guide documents
+  **403** for that case. `diagnose` maps both (see below).
+- **Not live-validated**: no Cisco IQ API key was available. Acceptance of a real key, the tool list
+  of a real account, and every skill workflow are mock-tested, not live-validated.
 
-## Contract (per the issue)
+## Contract
 
 | Item | Value |
 |---|---|
-| Transport | Streamable HTTP |
+| Transport | Streamable HTTP (Claude Code and VS Code call it `http`); registration sets `"transport": "streamable-http"` |
 | EMEA | https://eu-central-1.iq.cisco.com/mcp |
 | US | https://us-west-2.iq.cisco.com/mcp |
 | APJC | https://ap-southeast-2.iq.cisco.com/mcp |
-| Authentication | one `Authorization: Bearer <API_KEY>` header; the key is used directly (no OAuth or token exchange) |
-| Key owner | must be a **user principal**. Service-account-owned keys receive no MCP tools |
-| Lifecycle | keys expire; they inherit the owner's current permissions |
+| Global host (optional) | `https://iq.cisco.com/mcp` plus `X-IQ-Region: US`, `EMEA` or `APJC` on every request that carries the key |
+| Authentication | one `Authorization: Bearer <API_KEY>` header; the key starts with `iqb_`; no OAuth or token exchange |
+| Tools | `discover`, `describe`, `query` (read) and `mutate` (write) |
 
 The region is chosen explicitly by the administrator. It is never inferred from the NetClaw
 server's location, locale, timezone or DNS.
+
+## Which key to use
+
+For an agent that runs without a person, the guide says to use a **service-account-owned key** whose
+owner has **exactly the role the agent needs**. A service-account-owned key receives only `discover`,
+`describe` and `query`, never `mutate`, which matches NetClaw's read-only policy.
+
+The key has no role of its own: it acts as its owner, with the owner's permissions at the time of
+each call. If the owner has more than one role, Cisco IQ selects one, so use an owner with exactly
+one. Cisco IQ checks the key and its owner on every call; a change to the key or to the owner's role
+applies to the next call, even in a session that is already open. Keys expire.
+
+| Role | User-owned key | Service-account-owned key |
+|---|---|---|
+| Customer Account Administrator | discover, describe, query, mutate | discover, describe, query |
+| Customer Viewer | discover, describe, query | discover, describe, query |
+| Customer Partner Resell Administrator | discover, describe, query | discover, describe, query |
+| Customer Partner Resell Viewer | discover, describe, query | discover, describe, query |
+| Partner Partner Administrator | discover, describe, query, mutate | discover, describe, query |
+
+Partner Resell service-account role assignments and API keys require platform administration;
+customer principals cannot assign those roles to service accounts or create keys that select them.
 
 ## Set up
 
 ```bash
 printf '%s' "$CISCO_IQ_KEY" | scripts/cisco-iq-enable.sh enable --region us --key-stdin
 # or run without --key-stdin in a terminal for a hidden prompt
-scripts/cisco-iq-enable.sh enable --region us --dry-run     # redacted preview
+scripts/cisco-iq-enable.sh enable --region us --dry-run          # redacted preview
+# optional: global host with X-IQ-Region (the region is still required)
+printf '%s' "$CISCO_IQ_KEY" | scripts/cisco-iq-enable.sh enable --region emea --host global --key-stdin
 ```
 
-This writes `CISCO_IQ_API_KEY` and `CISCO_IQ_REGION` to the private runtime `.env` (mode 0600, atomic
-write, same literal-dotenv rules as `docs/ENVIRONMENT-FILES.md`), and adds this registration to the
-runtime `openclaw.json` (`~/.openclaw/openclaw.json`, or `~/.openclaw/config/openclaw.json` if that
-is where yours lives):
+`enable` and `rotate` warn when the key does not start with `iqb_` (the key is stored anyway and
+never printed). They write `CISCO_IQ_API_KEY` and `CISCO_IQ_REGION` to the private runtime `.env`
+(mode 0600, atomic write, same literal-dotenv rules as `docs/ENVIRONMENT-FILES.md`), and add this
+registration to the runtime `openclaw.json` (`~/.openclaw/openclaw.json`, or
+`~/.openclaw/config/openclaw.json` if that is where yours lives):
 
 ```json
 "cisco-iq-mcp": {
   "url": "https://us-west-2.iq.cisco.com/mcp",
+  "transport": "streamable-http",
   "headers": {"Authorization": "Bearer ${CISCO_IQ_API_KEY}"},
   "env": {"CISCO_IQ_API_KEY": "${CISCO_IQ_API_KEY}"}
 }
 ```
 
-The header is a template; the resolved value is never written to configuration. It is not
-pre-seeded in `config/openclaw.json` because the region is mandatory. Reload the OpenClaw MCP
-runtime afterwards.
+With `--host global` the URL is `https://iq.cisco.com/mcp` and `headers` also holds
+`"X-IQ-Region": "EMEA"` (or `US`, `APJC`). The header is a template; the resolved value is never
+written to configuration. It is not pre-seeded in `config/openclaw.json` because the region is
+mandatory. Reload the OpenClaw MCP runtime afterwards.
+
+**Upgrading from 2.0.0:** run `scripts/cisco-iq-enable.sh update`. It rewrites the registration with
+`"transport": "streamable-http"` (OpenClaw otherwise selects legacy SSE for a URL-only entry, see
+spec 201) and keeps the region, host and key.
 
 ## Credential handling
 
@@ -70,23 +108,52 @@ runtime afterwards.
 | Diagnose offline | `scripts/cisco-iq-enable.sh diagnose` |
 | Diagnose with the network | `scripts/cisco-iq-enable.sh diagnose --live` (opt-in; MCP initialize + tools/list) |
 | Rotate the key | `printf '%s' "$NEW" | scripts/cisco-iq-enable.sh rotate --key-stdin` (backs up the env file privately, changes only the key) |
-| Change region | `scripts/cisco-iq-enable.sh update --region emea` |
+| Change region or host | `scripts/cisco-iq-enable.sh update --region emea` / `update --host global` |
 | Disable | `scripts/cisco-iq-enable.sh disable` (keeps the key) or `disable --purge-credential` |
-| Tool policy report | `scripts/cisco-iq-enable.sh policy-check --live` or `--tools-file tools.json` |
+| Tool policy report | `scripts/cisco-iq-enable.sh policy-check --documented`, `--live` or `--tools-file tools.json` |
 
-`diagnose` reports exactly one of: `NOT_ENABLED`, `KEY_UNSET`, `ENV_PERMISSIONS`, `TRANSPORT_FAILURE`,
-`AUTH_FAILURE`, `ZERO_TOOLS`, `OK`. `AUTH_FAILURE` lists possible (unconfirmed) causes: expired or
-revoked key, wrong region, missing permission. `ZERO_TOOLS` usually means a service-account-owned key.
-`--json` is the support output; it is redacted. Use it when asking for help.
+### Diagnose statuses
+
+`diagnose` reports exactly one status. `--json` is the support output; it is redacted.
+
+| Status | Meaning (documented cause where Cisco IQ documents one) | Action |
+|---|---|---|
+| `NOT_ENABLED` | no registration, or an unknown URL | `enable --region <emea\|us\|apjc>` |
+| `KEY_UNSET` | no key in the private env file | `rotate --key-stdin` |
+| `ENV_PERMISSIONS` | env file readable by others | `chmod 600` |
+| `DUPLICATE_AUTH_HEADER` | the registration has more than one `Authorization` header; Cisco IQ answers 401 | `update` |
+| `REGION_SIGNAL_MISSING` | global host without a valid `X-IQ-Region`, or HTTP 400 `{"error":"Missing required region signal"}` | use the regional host, or `update --region` |
+| `AUTH_FAILURE` | HTTP 401. Documented causes: key malformed, unknown, expired, revoked or deactivated; owner or account not active, or owner has no role; host or `X-IQ-Region` not the account's region; more than one `Authorization` header | check the key's `status` and `expiresAt`, the owner and account, the region |
+| `AUTH_HEADER_MISSING` | HTTP 403: per the guide, the request had no `Authorization` header | check proxies and the registration header |
+| `TRANSPORT_FAILURE` | DNS, TLS, timeout, or another HTTP status | check reachability |
+| `ZERO_TOOLS` | authenticated, no tools listed. Not a documented outcome: every supported role gets at least `discover`, `describe`, `query` | ask an administrator to check the owner's role; `policy-check --live` |
+| `OK` | offline checks pass (offline), or tools listed (`--live`) | - |
+
+For a response, the report adds `http_status`, `www_authenticate` and `invalid_token`. The guide says
+a 401 to a request that carries an `Authorization` header has
+`WWW-Authenticate: Bearer realm="Cisco IQ", error="invalid_token"`, and that a malformed header gets
+401, not 403. `invalid_token: true` means the key reached Cisco IQ and was rejected. A 401 without it
+is what the 2026-12-11 probe saw for a request with no header at all, so diagnose then suggests
+checking that nothing strips the header. `key_prefix_ok` reports whether the stored key starts with
+`iqb_`.
 
 ## Agent policy
 
-`config/cisco-iq-policy.json` is read-only and deny-by-default. The allowlist ships empty because
-Cisco IQ tool names are not published to this project. After reviewing `policy-check --live`, add
-reviewed read-class tool names (`verified: true`). Deny patterns for mutating verbs always win. NetClaw's native
-remote client has no per-tool gate, so enforcement is the skill's instructions plus DefenseClaw when it is
-enabled (`defenseclaw tool block <name>`; the policy report prints the commands). Without DefenseClaw it is not a hard
-technical control.
+`config/cisco-iq-policy.json` is read-only and deny-by-default:
+
+- **Allowed**: `discover`, `describe`, `query` (`verified: true`, source: the guide's Tools section as
+  quoted in issue #391, read 2026-12-08).
+- **Denied by name**: `mutate`, the only documented write tool. Deny always wins over the allowlist.
+- **Denied by pattern**: names containing a mutating verb segment (including `mutate` and
+  `deactivate`), and names that start with `run` or `apply`. Inner segments such as
+  `get_run_history` are not matched.
+- **Unlisted**: any other advertised tool is blocked until an administrator reviews
+  `policy-check --live` and adds it with `verified: true`.
+
+`scripts/cisco-iq-enable.sh policy-check --documented` must print `allowed: discover, describe, query`
+and `denied: mutate`. NetClaw's native remote client has no per-tool gate, so enforcement is the
+skill's instructions plus DefenseClaw when it is enabled (`defenseclaw tool block <name>`; the policy
+report prints the commands). Without DefenseClaw it is not a hard technical control.
 
 ## Validate without credentials
 
@@ -101,6 +168,6 @@ Offline only: a loopback mock stands in for the endpoint. Live connectivity is r
 ## Skill
 
 `workspace/skills/cisco-iq/SKILL.md` describes workflows for assets and product information,
-lifecycle and coverage, Cisco bugs, and correlation with an investigation. None is claimed validated.
-Availability of any field depends on Cisco IQ's published schemas, the account's data and the key
-owner's permissions.
+lifecycle and coverage, Cisco bugs, and correlation with an investigation, using the documented
+read tools. None is live-validated. Availability of any field depends on Cisco IQ's published
+schemas, the account's data and the key owner's permissions.
