@@ -55,6 +55,18 @@ For every device or item the user asked about, report exactly one state and neve
 
 An empty `items[]` is a successful answer, not proof of absence. Never report an empty result as "no vulnerabilities", "not affected" or "all clear".
 
+## Errors (rules)
+
+A failed tool call is a normal tool result marked `isError`. The MCP request itself succeeds, so read the tool result, not the HTTP status. The full code table and member list are in `references/tool-errors.md`.
+
+- Check every result for `isError` and `problems[]`, each with `code`, `severity`, `at`, `message` and `fix` (JSON Patch). A `warning` does not stop the request; report it as a note.
+- If `suggestedRequest` is present, send it (the server checked it; the server never sends it). Otherwise apply the `fix` edits.
+- Stop rule: on the same `code` at the same `at` two times, call `describe` for the entity before trying again. If it recurs after that, stop and report it.
+- `FORBIDDEN` is terminal: the key owner's role does not allow it. Ask an administrator; never retry or work around it.
+- `RATE_LIMITED`, `TIMEOUT`, `SERVICE_UNAVAILABLE`: wait, then make the call smaller (lower `max`, narrower `select`/`filter`, fewer ids), never a tight retry loop. `DATA_FETCH_ERROR`: shrink once, then report.
+- An unknown code such as `INTERNAL_SERVER_ERROR`: report it, do not loop.
+- Any device or page lost to an error is coverage state **C**. Do not report it as "no data".
+
 ## Workflows
 
 Request examples and the verified field table are in `references/query-workflows.md`.
@@ -80,6 +92,7 @@ Request examples and the verified field table are in `references/query-workflows
 
 - `references/query-language.md`: request members, filter grammar, null semantics, paging.
 - `references/query-workflows.md`: W1-W3 request examples and the verified field table.
+- `references/tool-errors.md`: tool-error model, problem members, code table, stop rule.
 - Administrator guide: `docs/CISCO-IQ.md`
 - Official guide: https://iq.cisco.com/apidocs/mcp-server (readable in a browser; returns 403 to automation; the sections NetClaw relies on are quoted in issues #391-#393, read 2026-12-08)
 - OpenAPI specs (fetchable without authentication): `https://iq.cisco.com/model/openapi/en/iq-<name>.openapi-en.yaml` for `assessment`, `asset`, `product`, `system`, `iam`

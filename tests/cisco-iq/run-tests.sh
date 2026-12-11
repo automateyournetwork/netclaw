@@ -6,7 +6,7 @@ set -uo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_ROOT" || exit 1
 FAILED=0
-for t in test_enable test_operate test_policy_docs test_contract_drift test_query_workflows; do
+for t in test_enable test_operate test_policy_docs test_contract_drift test_query_workflows test_tool_errors; do
     echo "== $t"
     python3 -I -m unittest discover -s tests/cisco-iq -p "$t.py" -t tests/cisco-iq 2>&1 || FAILED=$((FAILED+1))
 done

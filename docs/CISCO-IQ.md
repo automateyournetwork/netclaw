@@ -106,7 +106,8 @@ spec 201) and keeps the region, host and key.
 |---|---|
 | Status (no values) | `scripts/cisco-iq-enable.sh status` |
 | Diagnose offline | `scripts/cisco-iq-enable.sh diagnose` |
-| Diagnose with the network | `scripts/cisco-iq-enable.sh diagnose --live` (opt-in; MCP initialize + tools/list) |
+| Diagnose with the network | `scripts/cisco-iq-enable.sh diagnose --live` (opt-in; MCP initialize, tools/list and one read-only `describe` probe; `--no-tool-probe` skips the probe) |
+| Classify a captured tool result | `scripts/cisco-iq-enable.sh explain-error --file result.json [--seen '[["code","/at"]]']` (offline; documented error model) |
 | Rotate the key | `printf '%s' "$NEW" | scripts/cisco-iq-enable.sh rotate --key-stdin` (backs up the env file privately, changes only the key) |
 | Change region or host | `scripts/cisco-iq-enable.sh update --region emea` / `update --host global` |
 | Disable | `scripts/cisco-iq-enable.sh disable` (keeps the key) or `disable --purge-credential` |
@@ -127,7 +128,9 @@ spec 201) and keeps the region, host and key.
 | `AUTH_HEADER_MISSING` | HTTP 403: per the guide, the request had no `Authorization` header | check proxies and the registration header |
 | `TRANSPORT_FAILURE` | DNS, TLS, timeout, or another HTTP status | check reachability |
 | `ZERO_TOOLS` | authenticated, no tools listed. Not a documented outcome: every supported role gets at least `discover`, `describe`, `query` | ask an administrator to check the owner's role; `policy-check --live` |
-| `OK` | offline checks pass (offline), or tools listed (`--live`) | - |
+| `TOOL_LIST_DRIFT` | authenticated, but the advertised tools differ from the documented set (`discover`, `describe`, `query`, plus `mutate` for an administrator role): a read tool is missing or an undocumented tool appears. Undocumented tools stay blocked | `policy-check --live`; review the policy before allowing anything |
+| `TOOL_ERROR` | HTTP 200, but the read-only `describe` probe (`{"name": "assessment.finding"}`) returned a tool result marked `isError` (for example `FORBIDDEN`), or a JSON-RPC error. A `NOT_FOUND` from the probe counts as `OK`, because the tool path works | act on the reported code (see the skill's `references/tool-errors.md`); `FORBIDDEN` means the owner's role |
+| `OK` | offline checks pass (offline), or the documented tools are listed and the describe probe answered (`--live`) | - |
 
 For a response, the report adds `http_status`, `www_authenticate` and `invalid_token`. The guide says
 a 401 to a request that carries an `Authorization` header has

@@ -187,7 +187,7 @@ class PrefixHostTransportTests(unittest.TestCase):
         self.assertEqual(json.loads(run(["diagnose", "--json"], None, home).out)["status"], "OK")
 
     def test_global_host_sends_region_header_live(self):
-        srv, url, seen = mock_server.make(tools=[{"name": "query"}])
+        srv, url, seen = mock_server.make(tools=mock_server.DOCUMENTED)
         rep = diag(enabled("apjc", "global"), url); srv.shutdown()
         self.assertEqual(rep["status"], "OK")
         sent = {k.lower(): v for k, v in seen["headers"][0].items()}
