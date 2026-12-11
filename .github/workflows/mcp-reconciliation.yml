@@ -149,13 +149,13 @@ jobs:
         uses: astral-sh/setup-uv@v6
 
       - name: Qualified HUD Node for Hermes launcher contracts
-        if: matrix.suite == 'hermes-hud' || matrix.suite == 'unit' || matrix.suite == 'netconverter'
+        if: matrix.suite == 'hermes-hud' || matrix.suite == 'unit' || matrix.suite == 'netconverter' || matrix.suite == 'n2n'
         uses: actions/setup-node@v4
         with:
           node-version: '24'
 
       - name: Install HUD dependencies for Hermes launcher contracts
-        if: matrix.suite == 'hermes-hud' || matrix.suite == 'unit' || matrix.suite == 'netconverter'
+        if: matrix.suite == 'hermes-hud' || matrix.suite == 'unit' || matrix.suite == 'netconverter' || matrix.suite == 'n2n'
         run: npm --prefix ui/netclaw-visual ci
 
       - name: Qualified Node for offline installer contracts
