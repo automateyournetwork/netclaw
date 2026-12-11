@@ -1636,13 +1636,14 @@ retired the Private Use range of {{RFC5492}}; the IANA "Capability Codes" regist
 assigns 64-238 by First Come First Served, 239-254 for Experimental Use, and reserves
 255. Codes 200, 201, and 202 lie in the First Come First Served range and were
 unassigned in the registry when this revision was written, so their use is currently
-unregistered and could collide with a later assignment to another party. First Come
-First Served registration does not require publication of this document; the authors
-intend to request registration of these three values under that policy, after which
-this section will record the assignment. Should registration not be obtained, a
-future revision will move the capabilities to assigned values, which is a wire change
-requiring a coordinated upgrade of the mesh. Until then, a receiver MUST treat a
-capability 202 of any length other than 16 octets as absent ({{nctun-cap}}).
+unregistered and could collide with a later assignment to another party. This
+document requests no IANA action for them. The three capabilities are meaningful only
+between NCFED speakers, which advertise them to each other on the co-resident BGP
+session; a speaker that does not recognise them ignores them, as {{RFC5492}} requires.
+Should one of these values later be assigned to another capability, a future revision
+will move NCFED to different values, which is a wire change requiring a coordinated
+upgrade of the mesh. A receiver MUST treat a capability 202 of any length other than
+16 octets as absent ({{nctun-cap}}).
 
 This document does **not** request a registry for the first-octet discrimination
 tags ("NCFED", "NCTUN"); they are documented here for reference. Should third-party
@@ -2148,7 +2149,8 @@ source):
   cross-reference the new subsection.
 * {{iana}}: the status of BGP Capability Codes 200-202 is stated. They are in the
   First Come First Served range of {{RFC8810}}, not Private Use, and are currently
-  unregistered; the authors intend to request their registration.
+  unregistered. No IANA action is requested; the collision risk and the remedy are
+  stated.
 * {{impl-status}}: the remediation and its test evidence are recorded, together with
   the remaining limitations (no TCP-AO or GTSM, and relayed peers cannot use segment
   authentication).

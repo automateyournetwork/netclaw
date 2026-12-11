@@ -460,5 +460,5 @@ Source: `specs/211-security-audit/triage/A-protocol.md` (findings F-003, F-006, 
   - The capability 202 nonces are cleartext, so the claim binding stops off-path claimants only (draft
     §"BGP transport authentication").
   - Mesh-layer TLS is still H12.
-- **IANA (OPEN, owner action):** codes 200/201/202 are in the RFC 8810 First Come First Served range, not Private Use,
-  and are unassigned. Request FCFS registration from IANA, or plan a coordinated move to assigned values.
+- **IANA (CLOSED, owner decision 2026-12-11: no registration):** codes 200/201/202 are in the RFC 8810 First Come First
+  Served range, not Private Use, and stay unassigned. The draft requests no IANA action and states the collision risk.

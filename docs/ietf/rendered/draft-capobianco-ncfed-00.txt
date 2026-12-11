@@ -5,9 +5,9 @@
 Network Working Group                                      J. Capobianco
 Internet-Draft                                     Automate Your Network
 Intended status: Experimental                                N. Calcutti
-Expires: 13 June 2027                                                   
+Expires: 14 June 2027                                                   
                                                                 B. Baker
-                                                        10 December 2026
+                                                        11 December 2026
 
 
            The NetClaw-to-NetClaw Federation Protocol (NCFED)
@@ -53,7 +53,7 @@ About This Document
 
 
 
-Capobianco, et al.        Expires 13 June 2027                  [Page 1]
+Capobianco, et al.        Expires 14 June 2027                  [Page 1]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -81,7 +81,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 13 June 2027.
+   This Internet-Draft will expire on 14 June 2027.
 
 Copyright Notice
 
@@ -109,7 +109,7 @@ Table of Contents
 
 
 
-Capobianco, et al.        Expires 13 June 2027                  [Page 2]
+Capobianco, et al.        Expires 14 June 2027                  [Page 2]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -165,7 +165,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                  [Page 3]
+Capobianco, et al.        Expires 14 June 2027                  [Page 3]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -221,7 +221,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                  [Page 4]
+Capobianco, et al.        Expires 14 June 2027                  [Page 4]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -277,7 +277,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                  [Page 5]
+Capobianco, et al.        Expires 14 June 2027                  [Page 5]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -333,7 +333,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                  [Page 6]
+Capobianco, et al.        Expires 14 June 2027                  [Page 6]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -389,7 +389,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                  [Page 7]
+Capobianco, et al.        Expires 14 June 2027                  [Page 7]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -445,7 +445,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                  [Page 8]
+Capobianco, et al.        Expires 14 June 2027                  [Page 8]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -501,7 +501,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                  [Page 9]
+Capobianco, et al.        Expires 14 June 2027                  [Page 9]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -557,7 +557,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 10]
+Capobianco, et al.        Expires 14 June 2027                 [Page 10]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -613,7 +613,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 11]
+Capobianco, et al.        Expires 14 June 2027                 [Page 11]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -669,7 +669,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 12]
+Capobianco, et al.        Expires 14 June 2027                 [Page 12]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -725,7 +725,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 13]
+Capobianco, et al.        Expires 14 June 2027                 [Page 13]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -781,7 +781,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 14]
+Capobianco, et al.        Expires 14 June 2027                 [Page 14]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -837,7 +837,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 15]
+Capobianco, et al.        Expires 14 June 2027                 [Page 15]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -893,7 +893,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 16]
+Capobianco, et al.        Expires 14 June 2027                 [Page 16]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -949,7 +949,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 17]
+Capobianco, et al.        Expires 14 June 2027                 [Page 17]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -1005,7 +1005,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 18]
+Capobianco, et al.        Expires 14 June 2027                 [Page 18]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -1061,7 +1061,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 19]
+Capobianco, et al.        Expires 14 June 2027                 [Page 19]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -1117,7 +1117,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 20]
+Capobianco, et al.        Expires 14 June 2027                 [Page 20]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -1173,7 +1173,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 21]
+Capobianco, et al.        Expires 14 June 2027                 [Page 21]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -1229,7 +1229,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 22]
+Capobianco, et al.        Expires 14 June 2027                 [Page 22]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -1285,7 +1285,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 23]
+Capobianco, et al.        Expires 14 June 2027                 [Page 23]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -1341,7 +1341,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 24]
+Capobianco, et al.        Expires 14 June 2027                 [Page 24]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -1397,7 +1397,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 25]
+Capobianco, et al.        Expires 14 June 2027                 [Page 25]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -1453,7 +1453,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 26]
+Capobianco, et al.        Expires 14 June 2027                 [Page 26]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -1509,7 +1509,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 27]
+Capobianco, et al.        Expires 14 June 2027                 [Page 27]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -1565,7 +1565,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 28]
+Capobianco, et al.        Expires 14 June 2027                 [Page 28]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -1621,7 +1621,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 29]
+Capobianco, et al.        Expires 14 June 2027                 [Page 29]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -1677,7 +1677,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 30]
+Capobianco, et al.        Expires 14 June 2027                 [Page 30]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -1733,7 +1733,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 31]
+Capobianco, et al.        Expires 14 June 2027                 [Page 31]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -1789,7 +1789,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 32]
+Capobianco, et al.        Expires 14 June 2027                 [Page 32]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -1845,7 +1845,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 33]
+Capobianco, et al.        Expires 14 June 2027                 [Page 33]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -1901,7 +1901,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 34]
+Capobianco, et al.        Expires 14 June 2027                 [Page 34]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -1957,7 +1957,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 35]
+Capobianco, et al.        Expires 14 June 2027                 [Page 35]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -2013,7 +2013,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 36]
+Capobianco, et al.        Expires 14 June 2027                 [Page 36]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -2069,7 +2069,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 37]
+Capobianco, et al.        Expires 14 June 2027                 [Page 37]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -2125,7 +2125,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 38]
+Capobianco, et al.        Expires 14 June 2027                 [Page 38]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -2181,7 +2181,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 39]
+Capobianco, et al.        Expires 14 June 2027                 [Page 39]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -2237,7 +2237,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 40]
+Capobianco, et al.        Expires 14 June 2027                 [Page 40]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -2293,7 +2293,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 41]
+Capobianco, et al.        Expires 14 June 2027                 [Page 41]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -2327,15 +2327,15 @@ Internet-Draft                    NCFED                    December 2026
    reserves 255.  Codes 200, 201, and 202 lie in the First Come First
    Served range and were unassigned in the registry when this revision
    was written, so their use is currently unregistered and could collide
-   with a later assignment to another party.  First Come First Served
-   registration does not require publication of this document; the
-   authors intend to request registration of these three values under
-   that policy, after which this section will record the assignment.
-   Should registration not be obtained, a future revision will move the
-   capabilities to assigned values, which is a wire change requiring a
-   coordinated upgrade of the mesh.  Until then, a receiver MUST treat a
-   capability 202 of any length other than 16 octets as absent
-   (Section 15.1).
+   with a later assignment to another party.  This document requests no
+   IANA action for them.  The three capabilities are meaningful only
+   between NCFED speakers, which advertise them to each other on the co-
+   resident BGP session; a speaker that does not recognise them ignores
+   them, as [RFC5492] requires.  Should one of these values later be
+   assigned to another capability, a future revision will move NCFED to
+   different values, which is a wire change requiring a coordinated
+   upgrade of the mesh.  A receiver MUST treat a capability 202 of any
+   length other than 16 octets as absent (Section 15.1).
 
    This document does *not* request a registry for the first-octet
    discrimination tags ("NCFED", "NCTUN"); they are documented here for
@@ -2349,7 +2349,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 42]
+Capobianco, et al.        Expires 14 June 2027                 [Page 42]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -2405,7 +2405,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 43]
+Capobianco, et al.        Expires 14 June 2027                 [Page 43]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -2461,7 +2461,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 44]
+Capobianco, et al.        Expires 14 June 2027                 [Page 44]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -2517,7 +2517,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 45]
+Capobianco, et al.        Expires 14 June 2027                 [Page 45]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -2573,7 +2573,7 @@ Appendix A.  Prior Art and Design Rationale
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 46]
+Capobianco, et al.        Expires 14 June 2027                 [Page 46]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -2629,7 +2629,7 @@ Appendix B.  Implementation Status
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 47]
+Capobianco, et al.        Expires 14 June 2027                 [Page 47]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -2685,7 +2685,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 48]
+Capobianco, et al.        Expires 14 June 2027                 [Page 48]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -2741,7 +2741,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 49]
+Capobianco, et al.        Expires 14 June 2027                 [Page 49]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -2797,7 +2797,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 50]
+Capobianco, et al.        Expires 14 June 2027                 [Page 50]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -2853,7 +2853,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 51]
+Capobianco, et al.        Expires 14 June 2027                 [Page 51]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -2909,7 +2909,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 52]
+Capobianco, et al.        Expires 14 June 2027                 [Page 52]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -2965,7 +2965,7 @@ C.1.  eN2N methods
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 53]
+Capobianco, et al.        Expires 14 June 2027                 [Page 53]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -3021,7 +3021,7 @@ C.2.  iN2N methods
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 54]
+Capobianco, et al.        Expires 14 June 2027                 [Page 54]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -3077,7 +3077,7 @@ Change History (Pre-Submission Iterations)
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 55]
+Capobianco, et al.        Expires 14 June 2027                 [Page 55]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -3133,7 +3133,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 56]
+Capobianco, et al.        Expires 14 June 2027                 [Page 56]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -3189,7 +3189,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 57]
+Capobianco, et al.        Expires 14 June 2027                 [Page 57]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -3236,8 +3236,8 @@ Internet-Draft                    NCFED                    December 2026
 
    *  Section 18: the status of BGP Capability Codes 200-202 is stated.
       They are in the First Come First Served range of [RFC8810], not
-      Private Use, and are currently unregistered; the authors intend to
-      request their registration.
+      Private Use, and are currently unregistered.  No IANA action is
+      requested; the collision risk and the remedy are stated.
 
    *  Appendix B: the remediation and its test evidence are recorded,
       together with the remaining limitations (no TCP-AO or GTSM, and
@@ -3245,7 +3245,7 @@ Internet-Draft                    NCFED                    December 2026
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 58]
+Capobianco, et al.        Expires 14 June 2027                 [Page 58]
 
 Internet-Draft                    NCFED                    December 2026
 
@@ -3301,4 +3301,4 @@ Authors' Addresses
 
 
 
-Capobianco, et al.        Expires 13 June 2027                 [Page 59]
+Capobianco, et al.        Expires 14 June 2027                 [Page 59]

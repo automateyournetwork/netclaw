@@ -332,7 +332,7 @@ The owner asked for the residual to be addressed "the best you can inside the NC
     mesh MUST be off by default. It states that the 202 nonces travel in cleartext OPENs, so the claim binding stops
     only off-path attackers;
   - IANA: codes 200-202 are in the First Come First Served range (RFC 8810 retired the private-use range), not
-    private use. The draft says the authors intend to request FCFS registration. **Owner action**: request it.
+    private use. Owner decision 2026-12-11: no registration; the draft requests no IANA action and states the collision risk.
 - **Daemon (opt-in; no behaviour change when unset)**: `bgp/transport_security.py` plus `session.py`, `agent.py`,
   `speaker.py`, `tunnel.py`, `federation/service.py`, `bgp-daemon-v2.py`:
   - per-peer `import_prefixes` (with ge/le) and `max_prefix` (Cease/1, routes discarded, `max_prefix_restart`
