@@ -77,6 +77,8 @@ updates:
         applies-to: version-updates
         update-types: ["minor", "patch"]
     ignore:
+      # @types/vscode must not exceed the extension's engines.vscode range (vsce refuses to package).
+      - dependency-name: "@types/vscode"
       # Majors are planned work, not bot PRs (security updates are unaffected).
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
