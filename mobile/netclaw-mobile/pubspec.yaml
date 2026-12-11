@@ -39,17 +39,17 @@ dependencies:
   flutter_secure_storage: ^10.3.1
   firebase_messaging: ^16.4.3
   path_provider: ^2.1.6
-  speech_to_text: ^7.4.0
-  crypto: ^3.0.7
-  app_links: ^7.2.1
+  speech_to_text: ^7.5.0
+  crypto: ^3.0.8
+  app_links: ^7.2.2
   local_auth: ^3.0.2
   flutter_markdown_plus: ^1.0.12
   markdown: ^7.3.1
-  share_plus: ^13.3.0
-  camera: ^0.12.0+2
+  share_plus: ^13.3.1
+  camera: ^0.12.2
   flutter_local_notifications: ^22.2.0
   firebase_core: ^4.12.1
-  url_launcher: ^6.3.1
+  url_launcher: ^6.3.3
   file_selector: ^1.1.0
 
 dev_dependencies:
