@@ -53,7 +53,7 @@ jobs:
       - name: Check all public documentation links
         if: github.event_name != 'pull_request'
         run: python3 scripts/check-catalog-links.py --output catalog-links.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: catalog-link-report

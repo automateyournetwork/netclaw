@@ -54,7 +54,7 @@ jobs:
         env:
           CONVERGENCE_PLAYWRIGHT_MODULE: ${{ runner.temp }}/browser/node_modules/playwright/index.mjs
         run: node ui/netclaw-visual/integration/convergence-handoff.mjs "$RUNNER_TEMP/convergence-handoff-evidence"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: convergence-read-${{ matrix.os }}
