@@ -30,9 +30,15 @@
     "category": "Guides"
   },
   {
+    "id": "d3b6ab4900ad7284",
+    "path": "docs/ADMIN-GUIDE.md",
+    "title": "NetClaw 2.0 Admin guide",
+    "category": "Guides"
+  },
+  {
     "id": "d52900f27a57b8dd",
     "path": "docs/APP-REVIEW-NOTES-DRAFT.md",
-    "title": "App Review Notes \u2014 Draft for \"Please provide instructions to use your app\"",
+    "title": "App Review notes \u2014 Mobile 2.0.0 (9)",
     "category": "Guides"
   },
   {
@@ -45,6 +51,12 @@
     "id": "753932c54f6f39d0",
     "path": "docs/APP-STORE-LISTING-DRAFT.md",
     "title": "App Store Connect Listing \u2014 Draft Copy",
+    "category": "Guides"
+  },
+  {
+    "id": "030b26ca2b9edef1",
+    "path": "docs/ASSISTANT-INSTALL.md",
+    "title": "Assistant-guided installation",
     "category": "Guides"
   },
   {
@@ -66,6 +78,36 @@
     "category": "Guides"
   },
   {
+    "id": "91102705243e4865",
+    "path": "docs/CISCO-IQ.md",
+    "title": "Cisco IQ remote MCP",
+    "category": "Guides"
+  },
+  {
+    "id": "08885596a3916685",
+    "path": "docs/CLAW-PLAN.md",
+    "title": "Claw Plan and CLI",
+    "category": "Guides"
+  },
+  {
+    "id": "35d04c56a9f1f899",
+    "path": "docs/COMMS-SETUP.md",
+    "title": "Set up Comms",
+    "category": "Guides"
+  },
+  {
+    "id": "4b81c503bf5e57e4",
+    "path": "docs/CONVERGENCE-LINUX.md",
+    "title": "Try Convergence and NetClaw on a fresh Linux machine",
+    "category": "Guides"
+  },
+  {
+    "id": "ee29f7b3c87de839",
+    "path": "docs/CONVERGENCE.md",
+    "title": "Inspect retained traffic with Convergence",
+    "category": "Guides"
+  },
+  {
     "id": "76b0aed077cb8b5b",
     "path": "docs/COVERAGE-ROADMAP.md",
     "title": "NetClaw Coverage Roadmap",
@@ -75,6 +117,18 @@
     "id": "fa4fa2e5661c589f",
     "path": "docs/DEFENSECLAW.md",
     "title": "DefenseClaw + OpenShell Enterprise Security Guide",
+    "category": "Guides"
+  },
+  {
+    "id": "4890402a58dda73b",
+    "path": "docs/DEPENDENCY-POLICY.md",
+    "title": "Dependency policy",
+    "category": "Guides"
+  },
+  {
+    "id": "35891419fa59eb26",
+    "path": "docs/DYNAMIC-TESTBEDS.md",
+    "title": "Static and dynamic pyATS testbeds",
     "category": "Guides"
   },
   {
@@ -104,7 +158,7 @@
   {
     "id": "57be8789304d4ccf",
     "path": "docs/FORWARD.md",
-    "title": "Forward MCP Integration Guide",
+    "title": "Forward Networks (official MCP)",
     "category": "Guides"
   },
   {
@@ -117,6 +171,24 @@
     "id": "f39d5e5090772346",
     "path": "docs/GENIE-RUNTIME-SETUP.md",
     "title": "Automated pyATS / Genie runtime setup",
+    "category": "Guides"
+  },
+  {
+    "id": "f32a6c97c224e58b",
+    "path": "docs/GENIE-WORLDS.md",
+    "title": "Genie network worlds",
+    "category": "Guides"
+  },
+  {
+    "id": "0753e1d763526518",
+    "path": "docs/GETTING-STARTED-VSCODE.md",
+    "title": "Set up a separate NetClaw from VS Code",
+    "category": "Guides"
+  },
+  {
+    "id": "dd901fc4036f2e47",
+    "path": "docs/HERMES-FEDERATION.md",
+    "title": "Hermes federation and NetClaw Mobile \u2014 1.8.0",
     "category": "Guides"
   },
   {
@@ -138,6 +210,12 @@
     "category": "Guides"
   },
   {
+    "id": "2762f3a8771146b7",
+    "path": "docs/IDENTITY-LIFECYCLE.md",
+    "title": "Identity lifecycle and revocation bounds",
+    "category": "Guides"
+  },
+  {
     "id": "be356393d29107e3",
     "path": "docs/IN2N-TRANSPORT-MIGRATION.md",
     "title": "Secure internal federation transport",
@@ -150,9 +228,21 @@
     "category": "Guides"
   },
   {
+    "id": "2b888f93fd951309",
+    "path": "docs/INTEGRATION-CREDENTIALS.md",
+    "title": "Integration credentials stay at the member",
+    "category": "Guides"
+  },
+  {
     "id": "b82ba408e8282b0e",
     "path": "docs/INTEGRATION-TLS-MIGRATION.md",
     "title": "Verified integration transport",
+    "category": "Guides"
+  },
+  {
+    "id": "8adae54eb1f72922",
+    "path": "docs/INTENT-PROMPTS.md",
+    "title": "Installation intent examples",
     "category": "Guides"
   },
   {
@@ -180,6 +270,12 @@
     "category": "Guides"
   },
   {
+    "id": "8af562bbd5a68ea3",
+    "path": "docs/LOCAL-ACCESS-KEYS.md",
+    "title": "Local access keys: the daemon API and the local HUD",
+    "category": "Guides"
+  },
+  {
     "id": "da208a7056820a07",
     "path": "docs/LOGGING-GUIDE.md",
     "title": "Logging and troubleshooting",
@@ -189,6 +285,18 @@
     "id": "a1a14f6817ad6cc4",
     "path": "docs/MCP-TASKS.md",
     "title": "Asynchronous MCP Tasks",
+    "category": "Guides"
+  },
+  {
+    "id": "df921a3144264a11",
+    "path": "docs/MOBILE-ENROLLMENT.md",
+    "title": "Enroll NetClaw Mobile from the HUD or VS Code",
+    "category": "Guides"
+  },
+  {
+    "id": "ace719eade2c0cea",
+    "path": "docs/MOBILE-PLATFORM-LIMITS.md",
+    "title": "NetClaw Mobile: platform limits (2.0)",
     "category": "Guides"
   },
   {
@@ -210,6 +318,18 @@
     "category": "Guides"
   },
   {
+    "id": "f46f753750dde10b",
+    "path": "docs/N2N-GRANT-ACCESS-CLASS.md",
+    "title": "NCFED grant access class (read vs write)",
+    "category": "Guides"
+  },
+  {
+    "id": "dde39f4e8521ce73",
+    "path": "docs/N2N-PEER-LIMITS.md",
+    "title": "NCFED peer limits (max-prefix-style)",
+    "category": "Guides"
+  },
+  {
     "id": "3dad505ca5218e39",
     "path": "docs/N2N-RISK-MIGRATION-FOR-PEERS.md",
     "title": "N2N Risk model \u2014 technical readout for federated peers (Nick, Byrn)",
@@ -219,6 +339,12 @@
     "id": "0f73072a6e80a25b",
     "path": "docs/N2N-RISK.md",
     "title": "A Risk of NetClaws \u2014 Internal Federation (iN2N)",
+    "category": "Guides"
+  },
+  {
+    "id": "5a49090deda9d5c0",
+    "path": "docs/NAVIGATOR.md",
+    "title": "NAVIGATOR change control (spec 204)",
     "category": "Guides"
   },
   {
@@ -234,6 +360,30 @@
     "category": "Guides"
   },
   {
+    "id": "e03e742a4d92b6ab",
+    "path": "docs/NETCLAW-IN-AZURE.md",
+    "title": "NetClaw in Azure",
+    "category": "Guides"
+  },
+  {
+    "id": "f7b634ac006a2dca",
+    "path": "docs/NETCLAW-IN-GCP.md",
+    "title": "NetClaw in GCP",
+    "category": "Guides"
+  },
+  {
+    "id": "6b1983da1226ef6d",
+    "path": "docs/NETCLAW-MULTICLOUD-MESH.md",
+    "title": "NetClaw multi-cloud mesh: GCP and Azure",
+    "category": "Guides"
+  },
+  {
+    "id": "b49d63d4ae48c91f",
+    "path": "docs/NETCONVERTER.md",
+    "title": "NetConverter migrations and virtual rehearsals",
+    "category": "Guides"
+  },
+  {
     "id": "c5a418aaaea59e22",
     "path": "docs/PYATS-HTTP-MIGRATION.md",
     "title": "Upgrade pyATS to stateless HTTP",
@@ -243,6 +393,12 @@
     "id": "98ef06bb15fcb6fd",
     "path": "docs/PYTHON-RUNTIME-MIGRATION.md",
     "title": "Python installation compatibility",
+    "category": "Guides"
+  },
+  {
+    "id": "413c851503d1a306",
+    "path": "docs/RAW-HARNESS.md",
+    "title": "Raw harness: NetClaw skills and MCP servers without a gateway",
     "category": "Guides"
   },
   {
@@ -258,6 +414,12 @@
     "category": "Guides"
   },
   {
+    "id": "94ecdf9cd4243ab4",
+    "path": "docs/RETENTION.md",
+    "title": "Retention and bounded growth",
+    "category": "Guides"
+  },
+  {
     "id": "db7f342b9af138e1",
     "path": "docs/SECURITY-MODES.md",
     "title": "Security modes, DefenseClaw and OpenShell",
@@ -267,6 +429,12 @@
     "id": "d87d48c2df168f7e",
     "path": "docs/SOUL-DEFENSE.md",
     "title": "SOUL-DEFENSE: Security Principles for NetClaw",
+    "category": "Guides"
+  },
+  {
+    "id": "2de9291f35b41a34",
+    "path": "docs/SPEC-KIT-CLAWS.md",
+    "title": "Deployment Spec Kit workspace",
     "category": "Guides"
   },
   {
@@ -282,15 +450,33 @@
     "category": "Guides"
   },
   {
+    "id": "9205d98f280d4a85",
+    "path": "docs/UPGRADE-2.0.md",
+    "title": "Upgrading to NetClaw 2.0",
+    "category": "Guides"
+  },
+  {
     "id": "198e765cea06959b",
     "path": "docs/UPGRADE-TO-DEFENSECLAW.md",
     "title": "Upgrading to DefenseClaw",
     "category": "Guides"
   },
   {
+    "id": "1d63f1ff24f128a7",
+    "path": "docs/USER-GUIDE.md",
+    "title": "NetClaw 2.0 User guide",
+    "category": "Guides"
+  },
+  {
     "id": "ec7c3160adadd84d",
     "path": "docs/VOICE-SECURITY.md",
     "title": "Upgrade the voice webhook service",
+    "category": "Guides"
+  },
+  {
+    "id": "27d25bb90a04759c",
+    "path": "docs/WINDOWS-WSL-PREREQUISITES.md",
+    "title": "Windows and WSL prerequisites",
     "category": "Guides"
   },
   {
@@ -432,6 +618,36 @@
     "category": "Guides"
   },
   {
+    "id": "ea5e6e1e292746f9",
+    "path": "docs/blog/2026-10-30-dynamic-pyats-testbeds.md",
+    "title": "NetClaw 1.14.0: build the testbed for the task",
+    "category": "Guides"
+  },
+  {
+    "id": "a86358f887596821",
+    "path": "docs/blog/2026-10-30-netconverterai.md",
+    "title": "From a converted configuration to a migration you can test",
+    "category": "Guides"
+  },
+  {
+    "id": "748d8f6885478467",
+    "path": "docs/communications/2026-11-01-netconverter-leadership.md",
+    "title": "NetConverter and NetClaw: turning the migration vision into working evidence",
+    "category": "Guides"
+  },
+  {
+    "id": "9280e94e2b681144",
+    "path": "docs/communications/2026-11-01-netconverter-maintainers-users.md",
+    "title": "NetConverter in NetClaw: what is implemented, what we tested and how to use it",
+    "category": "Guides"
+  },
+  {
+    "id": "c4771b4e9c95289a",
+    "path": "docs/communications/2026-11-05-mobile-qr-maintainers.md",
+    "title": "Maintainer note \u2014 Mobile QR enrollment",
+    "category": "Guides"
+  },
+  {
     "id": "e6f9ef762fc62a0a",
     "path": "docs/ietf/AGENTPROTO-POSITIONING.md",
     "title": "Socializing `draft-capobianco-ncfed-00` at IETF `agentproto`",
@@ -483,6 +699,12 @@
     "id": "cd5ef59afc31e119",
     "path": "docs/ietf/draft-capobianco-ncfed-00.md",
     "title": "Introduction",
+    "category": "Guides"
+  },
+  {
+    "id": "94c9809490b3f978",
+    "path": "docs/ietf/evidence/2026-11-ncfed-two-border/README.md",
+    "title": "NCFED two-Border evidence run \u2014 2026-11-22",
     "category": "Guides"
   },
   {
@@ -546,6 +768,156 @@
     "category": "Guides"
   },
   {
+    "id": "fa07fa757ab74c87",
+    "path": "docs/releases/1.10.0.md",
+    "title": "NetClaw 1.10.0 \u2014 source metadata, publication held",
+    "category": "Guides"
+  },
+  {
+    "id": "b0474d1de90c1610",
+    "path": "docs/releases/1.11.0.md",
+    "title": "NetClaw 1.11.0",
+    "category": "Guides"
+  },
+  {
+    "id": "7462c6029b65d92a",
+    "path": "docs/releases/1.12.0.md",
+    "title": "NetClaw 1.12.0",
+    "category": "Guides"
+  },
+  {
+    "id": "45d2604b32efc111",
+    "path": "docs/releases/1.13.0.md",
+    "title": "NetClaw 1.13.0",
+    "category": "Guides"
+  },
+  {
+    "id": "37a34201169c1be1",
+    "path": "docs/releases/1.13.1.md",
+    "title": "NetClaw 1.13.1",
+    "category": "Guides"
+  },
+  {
+    "id": "1041682836f26e73",
+    "path": "docs/releases/1.14.0.md",
+    "title": "NetClaw 1.14.0",
+    "category": "Guides"
+  },
+  {
+    "id": "ad5e745640dedf78",
+    "path": "docs/releases/1.15.0.md",
+    "title": "NetClaw 1.15.0",
+    "category": "Guides"
+  },
+  {
+    "id": "5e9504721054ceba",
+    "path": "docs/releases/1.15.1.md",
+    "title": "NetClaw 1.15.1 \u2014 actual conversion evidence, unpublished",
+    "category": "Guides"
+  },
+  {
+    "id": "01c659ee174db046",
+    "path": "docs/releases/1.15.2.md",
+    "title": "NetClaw 1.15.2 \u2014 native rehearsal fixes, unpublished",
+    "category": "Guides"
+  },
+  {
+    "id": "011a85504874ac7a",
+    "path": "docs/releases/1.15.3.md",
+    "title": "NetClaw 1.15.3 \u2014 native migration rehearsal fixes, unpublished",
+    "category": "Guides"
+  },
+  {
+    "id": "708e33eeb7ee1ee3",
+    "path": "docs/releases/1.15.4.md",
+    "title": "NetClaw 1.15.4 \u2014 NetConverter Risk member, unpublished",
+    "category": "Guides"
+  },
+  {
+    "id": "3b837aa1ba711e64",
+    "path": "docs/releases/1.15.5.md",
+    "title": "NetClaw 1.15.5 \u2014 Risk MCP endpoint binding, unpublished",
+    "category": "Guides"
+  },
+  {
+    "id": "8438daf284be2944",
+    "path": "docs/releases/1.16.0.md",
+    "title": "NetClaw 1.16.0",
+    "category": "Guides"
+  },
+  {
+    "id": "e1f70c3aea312e32",
+    "path": "docs/releases/1.17.0.md",
+    "title": "NetClaw 1.17.0",
+    "category": "Guides"
+  },
+  {
+    "id": "5c657f319a7d7c2a",
+    "path": "docs/releases/1.17.1.md",
+    "title": "NetClaw 1.17.1",
+    "category": "Guides"
+  },
+  {
+    "id": "f55aba42853e2f9b",
+    "path": "docs/releases/1.18.0.md",
+    "title": "NetClaw 1.18.0",
+    "category": "Guides"
+  },
+  {
+    "id": "dd676be46cb6ac6a",
+    "path": "docs/releases/1.18.1.md",
+    "title": "NetClaw 1.18.1",
+    "category": "Guides"
+  },
+  {
+    "id": "97b2100dfa7a224a",
+    "path": "docs/releases/1.18.2.md",
+    "title": "NetClaw 1.18.2",
+    "category": "Guides"
+  },
+  {
+    "id": "1f0becbf992ea422",
+    "path": "docs/releases/1.18.3.md",
+    "title": "NetClaw 1.18.3",
+    "category": "Guides"
+  },
+  {
+    "id": "c8615d4d99a59ef8",
+    "path": "docs/releases/1.18.4.md",
+    "title": "NetClaw 1.18.4",
+    "category": "Guides"
+  },
+  {
+    "id": "f8a0af65c540c061",
+    "path": "docs/releases/1.18.5.md",
+    "title": "NetClaw 1.18.5",
+    "category": "Guides"
+  },
+  {
+    "id": "350ed52083d7c332",
+    "path": "docs/releases/1.18.6.md",
+    "title": "NetClaw 1.18.6 \u2014 Mobile QR enrollment in the HUD and VS Code",
+    "category": "Guides"
+  },
+  {
+    "id": "5f529473f3a305eb",
+    "path": "docs/releases/1.18.7.md",
+    "title": "NetClaw 1.18.7",
+    "category": "Guides"
+  },
+  {
+    "id": "d1f8404f7a521dda",
+    "path": "docs/releases/1.19.0.md",
+    "title": "NetClaw 1.19.0",
+    "category": "Guides"
+  },
+  {
+    "id": "24c778fc8c77eac8",
+    "path": "docs/releases/1.19.1.md",
+    "title": "NetClaw 1.19.1",
+    "category": "Guides"
+  },
+  {
     "id": "20c09b9ec7f1dc91",
     "path": "docs/releases/1.2.0.md",
     "title": "NetClaw 1.2.0",
@@ -558,6 +930,30 @@
     "category": "Guides"
   },
   {
+    "id": "3cb31587677a1fb0",
+    "path": "docs/releases/1.20.0.md",
+    "title": "NetClaw 1.20.0",
+    "category": "Guides"
+  },
+  {
+    "id": "20838c0d06235f36",
+    "path": "docs/releases/1.21.0.md",
+    "title": "NetClaw 1.21.0",
+    "category": "Guides"
+  },
+  {
+    "id": "c450ea606d91468b",
+    "path": "docs/releases/1.22.0.md",
+    "title": "NetClaw 1.22.0",
+    "category": "Guides"
+  },
+  {
+    "id": "65350b77ce473d16",
+    "path": "docs/releases/1.22.1.md",
+    "title": "NetClaw 1.22.1",
+    "category": "Guides"
+  },
+  {
     "id": "61adc592fc60f5f3",
     "path": "docs/releases/1.23.0.md",
     "title": "NetClaw 1.23.0",
@@ -567,6 +963,36 @@
     "id": "0dcaa966de26e4c2",
     "path": "docs/releases/1.24.0.md",
     "title": "NetClaw 1.24.0",
+    "category": "Guides"
+  },
+  {
+    "id": "b2cbadeea2528734",
+    "path": "docs/releases/1.25.0.md",
+    "title": "NetClaw 1.25.0",
+    "category": "Guides"
+  },
+  {
+    "id": "736ab79fa224f270",
+    "path": "docs/releases/1.26.0.md",
+    "title": "NetClaw 1.26.0",
+    "category": "Guides"
+  },
+  {
+    "id": "73c4d27a35c67b2f",
+    "path": "docs/releases/1.26.1.md",
+    "title": "NetClaw 1.26.1",
+    "category": "Guides"
+  },
+  {
+    "id": "a333060d5fdf7e1c",
+    "path": "docs/releases/1.27.0.md",
+    "title": "NetClaw 1.27.0",
+    "category": "Guides"
+  },
+  {
+    "id": "62878a8e54072972",
+    "path": "docs/releases/1.27.1.md",
+    "title": "NetClaw 1.27.1",
     "category": "Guides"
   },
   {
@@ -609,6 +1035,216 @@
     "id": "fa1356e6b564b90c",
     "path": "docs/releases/1.7.0.md",
     "title": "NetClaw 1.7.0 \u2014 Hermes joins the shared HUD",
+    "category": "Guides"
+  },
+  {
+    "id": "a6640f0f21c4d26b",
+    "path": "docs/releases/1.8.0.md",
+    "title": "NetClaw 1.8.0 \u2014 Hermes NCFED and mobile",
+    "category": "Guides"
+  },
+  {
+    "id": "d32e6a194bea22f0",
+    "path": "docs/releases/1.9.0.md",
+    "title": "NetClaw 1.9.0",
+    "category": "Guides"
+  },
+  {
+    "id": "62d378b88a37995e",
+    "path": "docs/releases/2.0.0.md",
+    "title": "NetClaw 2.0.0",
+    "category": "Guides"
+  },
+  {
+    "id": "7d25ce49a7f063b9",
+    "path": "docs/roadmap/issue-310/R07-R10-next-steps.md",
+    "title": "Next steps after accepted R06: R07\u2013R10",
+    "category": "Guides"
+  },
+  {
+    "id": "69d074ac90dce6a5",
+    "path": "docs/roadmap/issue-310/R08-review.md",
+    "title": "R08 review after accepted R07",
+    "category": "Guides"
+  },
+  {
+    "id": "9929a2eaf99c0287",
+    "path": "docs/roadmap/issue-310/README.md",
+    "title": "NetClaw roadmap: cloud mesh \u2192 multi-cloud \u2192 multi-user (closes #310)",
+    "category": "Guides"
+  },
+  {
+    "id": "d61c3b878d7226e7",
+    "path": "docs/roadmap/issue-310/briefs/R01-ngrok-transport-contract.md",
+    "title": "R01 \u2014 direct cloud transport contract and TLS identity fixes",
+    "category": "Guides"
+  },
+  {
+    "id": "c8660d1009535c69",
+    "path": "docs/roadmap/issue-310/briefs/R02-execution-parity.md",
+    "title": "R02 \u2014 Execution parity on NetClaw production mode",
+    "category": "Guides"
+  },
+  {
+    "id": "8a9b873a80b27cd0",
+    "path": "docs/roadmap/issue-310/briefs/R03-gcp-border-onprem-members.md",
+    "title": "R03 \u2014 GCP Border with on-prem members (pyATS/SSH, CML)",
+    "category": "Guides"
+  },
+  {
+    "id": "5d1036e90955bb4f",
+    "path": "docs/roadmap/issue-310/briefs/R04-gcp-cloud-member-netbox.md",
+    "title": "R04 \u2014 GCP cloud member: NetBox and subnet, hosted model",
+    "category": "Guides"
+  },
+  {
+    "id": "32879fc23a9259e3",
+    "path": "docs/roadmap/issue-310/briefs/R04a-cloud-border-client-integration.md",
+    "title": "R04a \u2014 Cloud Border client integration: VS Code and Mobile",
+    "category": "Guides"
+  },
+  {
+    "id": "cb9c113ac4e012f0",
+    "path": "docs/roadmap/issue-310/briefs/R04b-cloud-hud-mobile-enrollment.md",
+    "title": "R04b \u2014 Cloud HUD and existing Mobile QR enrollment",
+    "category": "Guides"
+  },
+  {
+    "id": "b722890f24a20fae",
+    "path": "docs/roadmap/issue-310/briefs/R05-ollama-members.md",
+    "title": "R05 \u2014 Ollama members: cloud IPv6 and on-prem IPv4",
+    "category": "Guides"
+  },
+  {
+    "id": "d3fd7225edbdfdcb",
+    "path": "docs/roadmap/issue-310/briefs/R06-external-en2n-border.md",
+    "title": "R06 \u2014 External Border over eN2N/NCFED over direct TCP",
+    "category": "Guides"
+  },
+  {
+    "id": "95d5c147774f94ac",
+    "path": "docs/roadmap/issue-310/briefs/R07-recovery-gate.md",
+    "title": "R07 \u2014 Single-region recovery and transport lifecycle gate",
+    "category": "Guides"
+  },
+  {
+    "id": "2182dd9efffce055",
+    "path": "docs/roadmap/issue-310/briefs/R08-border-ha-authority.md",
+    "title": "R08 \u2014 Border HA authority and protected quorum transport",
+    "category": "Guides"
+  },
+  {
+    "id": "72be8f939c5f1f53",
+    "path": "docs/roadmap/issue-310/briefs/R09-gcp-multi-region.md",
+    "title": "R09 \u2014 GCP multi-region: three meshed Borders",
+    "category": "Guides"
+  },
+  {
+    "id": "dd7d39d103ca19b1",
+    "path": "docs/roadmap/issue-310/briefs/R09A-gcp-openshell-defenseclaw.md",
+    "title": "R09A \u2014 GCP Borders and HA mesh inside OpenShell and DefenseClaw",
+    "category": "Guides"
+  },
+  {
+    "id": "af86bb2e302b60d1",
+    "path": "docs/roadmap/issue-310/briefs/R09B-gcp-completeness-survey.md",
+    "title": "R09B \u2014 GCP completeness survey",
+    "category": "Guides"
+  },
+  {
+    "id": "b0e8875deec5a5ae",
+    "path": "docs/roadmap/issue-310/briefs/R09C-gcp-setup-docs.md",
+    "title": "R09C \u2014 GCP setup, installer and documentation refresh",
+    "category": "Guides"
+  },
+  {
+    "id": "1cac6833d32582b5",
+    "path": "docs/roadmap/issue-310/briefs/R10-azure-single-region.md",
+    "title": "R10 \u2014 Azure single region",
+    "category": "Guides"
+  },
+  {
+    "id": "b628dad7476c2f57",
+    "path": "docs/roadmap/issue-310/briefs/R11-azure-multi-region.md",
+    "title": "R11 \u2014 Azure multi-region",
+    "category": "Guides"
+  },
+  {
+    "id": "90793bee3a79f6fd",
+    "path": "docs/roadmap/issue-310/briefs/R12-aws-single-region.md",
+    "title": "R12 \u2014 AWS single region",
+    "category": "Guides"
+  },
+  {
+    "id": "591ed7aaead0cba8",
+    "path": "docs/roadmap/issue-310/briefs/R13-aws-multi-region.md",
+    "title": "R13 \u2014 AWS multi-region",
+    "category": "Guides"
+  },
+  {
+    "id": "d50ada27404e362d",
+    "path": "docs/roadmap/issue-310/briefs/R14-multi-cloud-stitch.md",
+    "title": "R14 \u2014 Multi-cloud: nine Borders, three providers",
+    "category": "Guides"
+  },
+  {
+    "id": "21a27f6254e35f64",
+    "path": "docs/roadmap/issue-310/briefs/R15-multi-user-foundation.md",
+    "title": "R15 \u2014 Multi-user foundation",
+    "category": "Guides"
+  },
+  {
+    "id": "fc14c841de5a1f27",
+    "path": "docs/roadmap/issue-310/briefs/R15a-local-login-recovery.md",
+    "title": "R15a \u2014 Named local login and emergency access",
+    "category": "Guides"
+  },
+  {
+    "id": "4c0fbf6cc476960f",
+    "path": "docs/roadmap/issue-310/briefs/R16-byo-sso.md",
+    "title": "R16 \u2014 Bring-your-own SSO",
+    "category": "Guides"
+  },
+  {
+    "id": "b205ff6638485bcf",
+    "path": "docs/roadmap/issue-310/briefs/R17-rbac-delegation-audit.md",
+    "title": "R17 \u2014 RBAC, delegated authority, approvals and audit",
+    "category": "Guides"
+  },
+  {
+    "id": "96c8b7566c2c4841",
+    "path": "docs/roadmap/issue-310/briefs/R18-personal-memory.md",
+    "title": "R18 \u2014 Personal conversations and memory",
+    "category": "Guides"
+  },
+  {
+    "id": "9adaf8ccdfe6a93c",
+    "path": "docs/roadmap/issue-310/briefs/R19-shared-knowledge-base.md",
+    "title": "R19 \u2014 Shared network knowledge base",
+    "category": "Guides"
+  },
+  {
+    "id": "edf23873b9ab4468",
+    "path": "docs/roadmap/issue-310/briefs/R20-issue-310-closure.md",
+    "title": "R20 \u2014 Issue #310 closure: isolation suite and UX",
+    "category": "Guides"
+  },
+  {
+    "id": "d912fa9574b71301",
+    "path": "docs/roadmap/issue-310/reference/README.md",
+    "title": "README",
+    "category": "Guides"
+  },
+  {
+    "id": "ca11721b4357ecb7",
+    "path": "docs/roadmap/issue-310/reference/issue-310.md",
+    "title": "Feature Request: Enterprise Multi-User Support for NetClaw Visual UI \u2013 Entra ID SSO, Isolated User Contexts, Shared Agent & Team Knowledge",
+    "category": "Guides"
+  },
+  {
+    "id": "3a5b0515f35ae45f",
+    "path": "docs/roadmap/issue-310/reference/thermidor-ngrok-handoff.md",
+    "title": "Cloud Border and member architecture with an ngrok alternative",
     "category": "Guides"
   },
   {
@@ -828,6 +1464,12 @@
     "category": "Skills"
   },
   {
+    "id": "364f9b16422eb73f",
+    "path": "workspace/skills/cisco-iq/SKILL.md",
+    "title": "Cisco IQ",
+    "category": "Skills"
+  },
+  {
     "id": "f5860123821e6067",
     "path": "workspace/skills/cisco-psirt-advisories/SKILL.md",
     "title": "Cisco PSIRT Advisory Checks",
@@ -921,6 +1563,18 @@
     "id": "49a1eba19e9a16c6",
     "path": "workspace/skills/comfyui-topology-viz/SKILL.md",
     "title": "ComfyUI Network Topology Visualization Skill",
+    "category": "Skills"
+  },
+  {
+    "id": "de2ca6fa05c19291",
+    "path": "workspace/skills/convergence-observations/SKILL.md",
+    "title": "Convergence observations",
+    "category": "Skills"
+  },
+  {
+    "id": "f1fef02bff707264",
+    "path": "workspace/skills/convergence-setup/SKILL.md",
+    "title": "Convergence setup",
     "category": "Skills"
   },
   {
@@ -1452,9 +2106,33 @@
     "category": "Skills"
   },
   {
+    "id": "784a240c9cf34c86",
+    "path": "workspace/skills/navigator/SKILL.md",
+    "title": "NAVIGATOR change control",
+    "category": "Skills"
+  },
+  {
+    "id": "81f5007b8484cf2f",
+    "path": "workspace/skills/nerdgram-diagrams/SKILL.md",
+    "title": "NerdGram Diagram Library",
+    "category": "Skills"
+  },
+  {
     "id": "56c033febe22809c",
     "path": "workspace/skills/netbox-reconcile/SKILL.md",
     "title": "NetBox Reconciliation",
+    "category": "Skills"
+  },
+  {
+    "id": "c3eaa7ab5779f497",
+    "path": "workspace/skills/netclaw-genie-worlds/SKILL.md",
+    "title": "Genie-to-Genie network worlds",
+    "category": "Skills"
+  },
+  {
+    "id": "16be047397895a72",
+    "path": "workspace/skills/netconverter/SKILL.md",
+    "title": "NetConverter migration workflow",
     "category": "Skills"
   },
   {
@@ -1556,7 +2234,7 @@
   {
     "id": "767b3dfaa9f55fb1",
     "path": "workspace/skills/percepxion-oob/SKILL.md",
-    "title": "Percepxion OOB Skill",
+    "title": "Percepxion OOB",
     "category": "Skills"
   },
   {
@@ -1713,6 +2391,12 @@
     "id": "66cdbdd488807dda",
     "path": "workspace/skills/rag/SKILL.md",
     "title": "Skill: RAG Knowledge Base",
+    "category": "Skills"
+  },
+  {
+    "id": "df2ca3f2c3edbb4b",
+    "path": "workspace/skills/result-analysis/SKILL.md",
+    "title": "Large Result Analysis (read-only, coverage-annotated)",
     "category": "Skills"
   },
   {
