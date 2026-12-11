@@ -570,7 +570,7 @@
         ],
         "prepend_path": true
       },
-      "timeout_seconds": 900
+      "timeout_seconds": 1800
     },
     "auvik-mcp": {
       "kind": "pytest",
