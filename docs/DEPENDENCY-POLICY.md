@@ -23,8 +23,9 @@ with its reason, reachability and owner in the spec ledger (for example
 
 - **Dependabot** (`.github/dependabot.yml`) runs weekly on Mondays for pip (`mcp-servers/*`,
   `src/netclaw_tokens`), npm (HUD, VS Code extension, twilio-env-mcp, genie-worlds), pub (mobile app)
-  and GitHub Actions. Minor and patch updates are grouped into one PR per ecosystem. Major updates
-  arrive one PR each. Security updates are never grouped, so each fix can meet its SLA by itself.
+  and GitHub Actions. Minor and patch updates are grouped into one PR per ecosystem. Major (breaking)
+  version updates are not opened by the bot; schedule them as planned work. At most 3 bot PRs per
+  ecosystem are open at once. Security updates are never grouped, so each fix can meet its SLA by itself.
 - **OSV scan** (`.github/workflows/osv-scan.yml`) runs weekly after Dependabot and on demand. It
   reports, but never blocks. It also scans the exact-pin files that osv-scanner skips by name:
   installer constraints, the Hermes companion constraints and overrides, and the hash-locked channel

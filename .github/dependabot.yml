@@ -1,7 +1,8 @@
 # Scheduled dependency updates (spec 211, F-001). Policy and SLAs: docs/DEPENDENCY-POLICY.md
 #
 # - Weekly version updates; minor and patch updates are grouped into one PR per
-#   ecosystem/directory set. Major updates arrive as individual PRs.
+#   ecosystem/directory set. Major (breaking) version updates are not opened
+#   automatically; take them deliberately, per docs/DEPENDENCY-POLICY.md.
 # - Security updates are NOT grouped (the groups below apply to version updates
 #   only), so each advisory fix is its own PR and can meet its SLA independently.
 #   Enable "Dependabot security updates" in the repository settings.
@@ -32,7 +33,7 @@ updates:
       day: "monday"
       time: "06:00"
       timezone: "Etc/UTC"
-    open-pull-requests-limit: 10
+    open-pull-requests-limit: 3
     commit-message:
       prefix: "deps(pip)"
     groups:
@@ -40,6 +41,9 @@ updates:
         applies-to: version-updates
         update-types: ["minor", "patch"]
     ignore:
+      # Majors are planned work, not bot PRs (security updates are unaffected).
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
       # tweepy 4.17.0 (latest) declares oauthlib<4; oauthlib 4.x cannot co-install.
       # Exposure is server-side oauthlib code that tweepy's OAuth1 client never uses.
       - dependency-name: "oauthlib"
@@ -62,13 +66,17 @@ updates:
       day: "monday"
       time: "06:00"
       timezone: "Etc/UTC"
-    open-pull-requests-limit: 10
+    open-pull-requests-limit: 3
     commit-message:
       prefix: "deps(npm)"
     groups:
       npm-minor-patch:
         applies-to: version-updates
         update-types: ["minor", "patch"]
+    ignore:
+      # Majors are planned work, not bot PRs (security updates are unaffected).
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "pub"
     directory: "/mobile/netclaw-mobile"
@@ -77,13 +85,17 @@ updates:
       day: "monday"
       time: "06:00"
       timezone: "Etc/UTC"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 3
     commit-message:
       prefix: "deps(pub)"
     groups:
       pub-minor-patch:
         applies-to: version-updates
         update-types: ["minor", "patch"]
+    ignore:
+      # Majors are planned work, not bot PRs (security updates are unaffected).
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "github-actions"
     directory: "/"
@@ -92,10 +104,14 @@ updates:
       day: "monday"
       time: "06:00"
       timezone: "Etc/UTC"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 3
     commit-message:
       prefix: "deps(actions)"
     groups:
       actions-minor-patch:
         applies-to: version-updates
         update-types: ["minor", "patch"]
+    ignore:
+      # Majors are planned work, not bot PRs (security updates are unaffected).
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
