@@ -49,3 +49,84 @@ Run `r20a-20261209-d6c6` (W0, loopback, $0), 2026-12-09.
 ## Teardown
 
 `teardown.py --apply --run r20a-20261209-d6c6 --surfaces gcp,azure,aws,local` returned `verified_zero: true` with all counts 0, using `AWS_PROFILE=NetClaw`. `scripts/r20a-run-fini.sh` then closed the ledgers and unloaded the watchdog. No run processes remain.
+
+---
+
+# FR-013 follow-up run (2026-12-11)
+
+Run `r20a-20261211-1cdb` (W0, loopback, $0), on `main` after the 2.0.0 release.
+
+**Setup** — the same T2 three-node named-local group, accounts, R17 grants, team knowledge and
+engineer workspace runtime as above, restaged from scratch with the same tools
+(`bundle.py group`, `site.py`, `protected-owner.py`, `workspace-runtime/worker.py`) and Node 24
+(`/opt/homebrew/opt/node@24`). VS Code 1.150.0 extension development host, driven by
+`scripts/editor-r20a.mjs` with `R20A_T2_SUITE=r20b-t026`. The extension and HUD were built from the
+`main` sources. No launchd watchdog was loaded (`R20A_NO_LAUNCHD=1`), so the run could not reach any
+cloud surface. Before each iteration the engineer's earlier test messages were read through the API,
+so the 4 active workspace slots were released (`429 workspace_capacity` is the designed behaviour;
+see iteration 3).
+
+## Results (extension host, iteration 6)
+
+| Flow | Extension host | Checks |
+|---|---|---|
+| `memory_save_correct_erase` | **pass** | captured from messages, corrected, **erased**, other memory kept (iterations 2, 4, 5 and 6) |
+| `approval_decide` (independent knowledge review) | **pass** | reviewer sees both proposals; author cannot review own; approve recorded (`Decision recorded. Entry approved.`); reject recorded (`Entry rejected.`) |
+| `knowledge_publish_review` | **partial** | both proposals `pending` through the Team knowledge webview: pass. Review decisions: pass (above). **Published search in the host: UNQUALIFIED** (see below) |
+| `scope_labels_role_hidden` | **pass for the account comparison; Chat and Canvas not applicable** | Workspace title `Private workspace (Personal; team knowledge is Shared)`, `Team knowledge · Shared`, `Personal memory · Personal`: pass. Engineer: Manage Border accounts goes straight to `Your current Border password`, no `Add account`: pass. Reviewer: the same, not owner: pass. Owner: `Manage Border accounts` lists `Add account`: pass |
+
+**Published search.** The suite searched as the reviewer. The reviewer is Approver-only (`approve`),
+and published retrieval requires `read` (`team_knowledge.authorized_row`), so the reviewer's search
+returns nothing by design. Search through the HUD API on the same group right after the run: the
+engineer (holding `read`) finds the approved entry and does not find the rejected one; the reviewer
+finds neither. The harness now searches as the engineer after the review. That change was made after
+the iteration bound was reached and has **not** been exercised in the host.
+
+**Chat and Canvas.** On a cloud Border profile the extension refuses Chat and Canvas with
+`This cloud Border supports protected owner operations only. Select a local profile for these controls.`
+(`Connection.bound()`). They are local-profile views, so no Personal label can be shown for them on
+this topology. **Correction to the 2026-12-09 run:** the "Chat tab opened" noted there was VS Code's own
+Chat view, not NetClaw Chat. The harness now asserts the refusal instead; that check has **not** been
+exercised in the host. The Chat and Canvas scope labels remain covered by `scope-labels.test.mjs`.
+
+Resource and catalog approvals (`owner.ts` decide) were again not attempted: a bare W0 T2 has no
+member with a catalog read (unchanged from the run above).
+
+## Defects
+
+**No product defects. No extension product code changed.** Harness defects fixed in
+`extensions/netclaw-vscode/test/editor-r20b-t026.cjs`:
+
+1. The Personal memory picker returns to its list after a correction or erasure and stays open. The
+   harness now waits for the list and presses Escape before reopening (the "remaining harness fix").
+2. A hung step left no report: the driver killed the host at 540 s and the suite never wrote one. The
+   suite now has a 450 s deadline and records the stage it stopped in, the frames and a screenshot.
+3. `frameLocator` chains on the replaced Team knowledge webview document were replaced with a scan of
+   the live frames (as `editor-team-knowledge.cjs` does). Each visibility probe is bounded.
+4. **The hang itself:** `openKnowledge` was an `async` function that returned the
+   `openNamedWorkspace` command promise. Awaiting it therefore waited for the panel to close, and
+   the panel only closes after the steps that were waiting. It now returns `{ running }`.
+5. The reviewer searched published knowledge without `read`. It now searches as the engineer (not exercised).
+6. The Chat and Canvas checks assumed views that a cloud profile refuses by design (not exercised).
+
+## Iterations (bound 6)
+
+1. Memory capture, correction and erasure all ran (`memory-after-erase.txt`), then the host hung in the knowledge step and the driver timed out with no report. Fix: suite deadline and stage (2).
+2. `memory_save_correct_erase` **pass**. Deadline at `propose a`; the webview showed its home view. Fix: frame scan (3).
+3. `429 workspace_capacity`: the 4 messages from iterations 1 and 2 held the active slots (designed). They were reconciled with ordinary reads before each later iteration.
+4. Memory pass; deadline at `propose a` again, with no webview step started. Fix: bounded probes, step tracking.
+5. Memory pass; deadline at `propose a`, before any webview click, so the wait came before the clicks. Diagnosis: the async return (4).
+6. **Complete** (`complete: true`): memory pass, approval_decide pass, knowledge proposals and decisions pass; published search and Chat/Canvas failed for the reasons above. The bound was reached.
+
+## Teardown
+
+`teardown.py --apply --run r20a-20261211-1cdb --surfaces local` returned `verified_zero: true`
+(processes 0, containers 0, watchdogs 0). No etcd, store, Border, HUD, edge, load balancer, workspace
+worker or VS Code test host remains, and no listener remains on :48462. The leftover temporary VS Code
+profile from iteration 1 was removed.
+
+A read-only inventory across all surfaces showed GCP 0 and Azure 0 in every class. AWS was **not
+checked** because the local AWS credentials have expired. This run made no AWS call, reserved nothing
+in any ledger and loaded no watchdog. For the same reason, `scripts/r20a-run-fini.sh` refused, since
+it requires every surface to verify zero. It has nothing to release for this run: there are no
+ledger entries and no watchdog.

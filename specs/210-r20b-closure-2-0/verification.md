@@ -26,7 +26,7 @@ No cloud spend was made in R20B. Every live run was local W0 at $0 and was torn 
 | FR-010 Interrupted install or upgrade resumable or reversible | PASS | `resume` and `rollback` with the `NETCLAW_UPGRADE_FAIL_AFTER` seam, in `tests/test_netclaw_upgrade_210.py`; setup steps are idempotent |
 | FR-011 HUD user and role, Personal/Shared, permitted actions only | PASS | [HUD journey](evidence/hud-admin.md) steps 1, 13, 14; `role-visibility.test.js` (Viewer case). Chat, Canvas and terminal are per-user workspace items, so no role-hidden control exists there (Fork H deviation) |
 | FR-012 HUD admin screens; recovery is status plus instructions | PASS | [HUD journey](evidence/hud-admin.md), 17/17 live steps. Deviations: workspace audit is not in the HUD Audit screen; retention on an HA group is refused in the HUD (host CLI) |
-| FR-013 VS Code sign-in, current user, Personal/Shared, roles, approvals, memory, knowledge in an actual extension host | PARTIAL | [vscode-host](evidence/vscode-host.md). Shown in the host: connect, trust, named sign-in, scope labels, memory capture and correction. Shown live through the HUD only: knowledge publish and review, the independent approval. **UNQUALIFIED in the host** (Ralph bound reached): memory erase, knowledge review, the approval decision, the account-role comparison |
+| FR-013 VS Code sign-in, current user, Personal/Shared, roles, approvals, memory, knowledge in an actual extension host | PARTIAL | [vscode-host](evidence/vscode-host.md), runs of 2026-12-09 and 2026-12-11. **Shown in the host:** connect, trust, named sign-in; workspace scope labels (Personal/Shared); memory capture, correction and **erase**; knowledge proposals (pending); the independent reviewer's approve and reject decisions, with the author unable to review their own; the engineer/reviewer/owner account-administration comparison. **UNQUALIFIED in the host:** published knowledge search, because the suite searched as the Approver-only reviewer, who lacks `read` by design. An API check on the same group found the approved entry, and not the rejected one, for the engineer. The harness is fixed but has not been rerun (bound reached). Resource/catalog approvals were not run live (unit tests only). **Not applicable:** Chat and Canvas on a cloud Border profile, which the extension refuses by design. Their labels are unit-tested |
 | FR-014 Mobile impact decision per flow (G13) | PASS | [g12-g13](evidence/g12-g13.md); [Mobile platform limits](../../docs/MOBILE-PLATFORM-LIMITS.md) |
 | FR-015 Legacy local-HUD switch removed, with migration note | PASS | T024 (Fork H, 7db7db38): `legacy_local_removed`; [Upgrading to 2.0](../../docs/UPGRADE-2.0.md) |
 | FR-016 Remove this device deletes the identity key | PASS (simulator/tests) | T027: iOS `SecItemDelete`, Android `KeyStore.deleteEntry`; `test/remove_device_key_test.dart`; flutter test 568 pass; iOS simulator build. Physical device and Android UNQUALIFIED |
@@ -118,7 +118,11 @@ No cloud spend was made in R20B. Every live run was local W0 at $0 and was torn 
 
 - **Named member execution:** DECIDED 2026-12-09: on by default (T054).
 - **SC-004:** human timing of the fresh install is UNQUALIFIED.
-- **FR-013:** some extension-host flows are UNQUALIFIED (§1).
+- **FR-013 (updated 2026-12-11):** still PARTIAL.
+  - Erase, the review decisions and the account-role comparison now pass in the host.
+  - Published search in the host is UNQUALIFIED: the harness searched as a reviewer without `read`. It is fixed but has not been rerun.
+  - Resource/catalog approvals were not run live.
+  - No product defect was found and no extension code changed (§1).
 - **Android:** no SDK and no device, so the APK is not built and Android is UNQUALIFIED.
 - **1.x clients:** they cannot sign in to a multi-user 2.0 Border, and they give no upgrade hint (docs corrected). DECIDED 2026-12-09: 2.0 clients check the version and offer an update (T055).
 - **R20A console clean-up:** the GitHub team and 2 OAuth Apps, the Google OAuth client, the Apple key.
