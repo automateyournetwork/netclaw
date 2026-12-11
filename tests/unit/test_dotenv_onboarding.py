@@ -118,6 +118,10 @@ def run_onboard(tmp_path, runtime='openclaw', failure=False, configured=False, m
     for path in (repo, state, home):
         path.mkdir()
     (repo / '.env').write_text('ANTHROPIC_API_KEY=fixture-provider\nNETBOX_TOKEN=fixture-network\n' + ('invalid-secret\n' if malformed else ''))
+    # core_onboard runs the checkout's human-entry guard (stdlib only); give the fixture checkout a copy.
+    guard = repo / 'mcp-servers/protocol-mcp/bgp/federation/human_entry.py'
+    guard.parent.mkdir(parents=True)
+    guard.write_bytes((ROOT / 'mcp-servers/protocol-mcp/bgp/federation/human_entry.py').read_bytes())
     config = state / ('config.yaml' if runtime == 'hermes' else 'custom.json')
     if configured:
         config.write_text('# operator config' if runtime == 'hermes' else '{"operator":"preserve"}')

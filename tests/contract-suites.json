@@ -727,11 +727,13 @@
         "requirements": [],
         "packages": [
           "jsonschema==4.26.0",
-          "cryptography==46.0.5"
+          "cryptography==46.0.5",
+          "pytest>=8,<9"
         ],
         "required_imports": [
           "jsonschema",
-          "cryptography"
+          "cryptography",
+          "pytest"
         ],
         "prepend_path": true
       },
