@@ -1,6 +1,6 @@
 # Spec 211 — R21 Security Audit Remediation (NCA-2026-11-16)
 
-**Branch**: `211-security-audit` · **Created**: 2026-12-10 · **Status**: Complete (closure-20261210.md)
+**Branch**: `211-security-audit` · **Created**: 2026-12-10 · **Status**: Closed — shipped in 2.0.0 (#400; closure-20261210.md)
 **Input**: Two owner-supplied reports in this folder:
 `NetClaw-Security-Assessment-2026-11-16-v17.html` (full evidence, 81 dossiers) and
 `NetClaw-v1-13.html` (overview of the same assessment). Assessed revision `726038b6db2a`;
