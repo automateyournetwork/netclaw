@@ -1,0 +1,463 @@
+[
+  {
+    "url": "https://mcp.netapi.com/mcp/public",
+    "auth": "none",
+    "request": {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "initialize",
+      "params": {
+        "protocolVersion": "2025-06-18",
+        "capabilities": {},
+        "clientInfo": {
+          "name": "netclaw-live-test",
+          "version": "1"
+        }
+      }
+    },
+    "status": 200,
+    "content_type": "application/json",
+    "ms": 387,
+    "response": {
+      "result": {
+        "protocolVersion": "2025-06-18",
+        "capabilities": {
+          "tools": {
+            "listChanged": true
+          },
+          "resources": {
+            "listChanged": true
+          }
+        },
+        "serverInfo": {
+          "name": "netapi",
+          "version": "0.3.0"
+        },
+        "instructions": "NetAPI provides domain intelligence: lists and datasets of registered domains for 1,584 TLDs, newly registered and deleted domains, DNS-provider and registrar data, a Top 1M popularity ranking and a compromised domain / IP feed. Free tools need no plan. Tools that need a NetAPI plan return an error saying so - tell the user that the feature needs a NetAPI plan instead of retrying. Cite netapi.com when you use the data."
+      },
+      "jsonrpc": "2.0",
+      "id": 1
+    }
+  },
+  {
+    "url": "https://mcp.netapi.com/mcp/public",
+    "auth": "none",
+    "request": {
+      "jsonrpc": "2.0",
+      "method": "notifications/initialized"
+    },
+    "status": 202,
+    "content_type": "",
+    "ms": 258,
+    "response": ""
+  },
+  {
+    "url": "https://mcp.netapi.com/mcp/public",
+    "auth": "none",
+    "request": {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "method": "tools/list"
+    },
+    "status": 200,
+    "content_type": "application/json",
+    "ms": 213,
+    "response": {
+      "result": {
+        "tools": [
+          {
+            "name": "check_compromised",
+            "title": "Check a domain or IP against the compromised feed",
+            "description": "Is a domain name or IP address in the NetAPI compromised feed (phishing, sinkholed malware domains, attacking IPs)? Returns whether a domain is in the current list, an IP was seen in the last 48 hours (listed_now), or was listed earlier (listed_ever, an IP within the last 30 days), first/last seen dates, the block reason, the threat type of a domain (threat_type: cert-polska, sinkhole-ns or related-phishing) and the registrar. Subdomains are matched against their parent domains too. Free, no account needed.",
+            "inputSchema": {
+              "$schema": "http://json-schema.org/draft-07/schema#",
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 255,
+                  "description": "Domain name (example.com, also a URL or hostname) or an IPv4 / IPv6 address"
+                }
+              },
+              "required": [
+                "value"
+              ]
+            },
+            "annotations": {
+              "readOnlyHint": true,
+              "destructiveHint": false,
+              "idempotentHint": true,
+              "openWorldHint": true
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          },
+          {
+            "name": "search_new_domains",
+            "title": "Search newly registered domains",
+            "description": "Find domain names registered in the last 1-7 days that contain (or start with) a string: brand monitoring, typosquatting, phishing campaigns, keyword trends. Covers every TLD NetAPI updates daily (.com, .net, .org, .ru, .fr, .ch and 1,100+ more). Free with limits: up to 100 results per call without an account, more with a NetAPI plan. The complete daily lists of new domains are available to subscribers via get_download_url.",
+            "inputSchema": {
+              "$schema": "http://json-schema.org/draft-07/schema#",
+              "type": "object",
+              "properties": {
+                "query": {
+                  "type": "string",
+                  "minLength": 4,
+                  "maxLength": 100,
+                  "description": "Text to look for in the domain name (letters, digits, dots, hyphens; at least 4 characters)"
+                },
+                "days": {
+                  "description": "How many days back, 1-7 (default 1 = the latest daily list)",
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 7
+                },
+                "tld": {
+                  "description": "Limit to one TLD, e.g. \"com\"",
+                  "type": "string",
+                  "maxLength": 100
+                },
+                "match": {
+                  "description": "\"contains\" (default) or \"starts\" (domain name starts with the query)",
+                  "type": "string",
+                  "enum": [
+                    "contains",
+                    "starts"
+                  ]
+                },
+                "limit": {
+                  "description": "Maximum results (default 50; the cap depends on the access level)",
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 5000
+                }
+              },
+              "required": [
+                "query"
+              ]
+            },
+            "annotations": {
+              "readOnlyHint": true,
+              "destructiveHint": false,
+              "idempotentHint": true,
+              "openWorldHint": true
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          },
+          {
+            "name": "tld_stats",
+            "title": "Statistics of a domain zone (TLD)",
+            "description": "Everything NetAPI knows about one TLD: registry, number of active domains, new and deleted domains in the last 24 hours, growth over 7/30/90/365 days, rank among all 1,584 zones, share of all domains, compromised domains and abuse rate, presence in the Top 1M, registry policies, RDAP server and a description. Free.",
+            "inputSchema": {
+              "$schema": "http://json-schema.org/draft-07/schema#",
+              "type": "object",
+              "properties": {
+                "tld": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100,
+                  "description": "TLD without the dot, e.g. \"com\", \"de\", \"xn--p1ai\""
+                }
+              },
+              "required": [
+                "tld"
+              ]
+            },
+            "annotations": {
+              "readOnlyHint": true,
+              "destructiveHint": false,
+              "idempotentHint": true,
+              "openWorldHint": true
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          },
+          {
+            "name": "domain_rank",
+            "title": "Popularity rank of a domain (NetAPI Top 1M)",
+            "description": "Position of a domain in the NetAPI Top 1 Million most popular domains (1 = most popular) and its rank inside its own TLD. Rebuilt daily from SEO / link-graph and traffic signals. Free.",
+            "inputSchema": {
+              "$schema": "http://json-schema.org/draft-07/schema#",
+              "type": "object",
+              "properties": {
+                "domain": {
+                  "type": "string",
+                  "minLength": 3,
+                  "maxLength": 255,
+                  "description": "Domain name, e.g. \"github.com\""
+                }
+              },
+              "required": [
+                "domain"
+              ]
+            },
+            "annotations": {
+              "readOnlyHint": true,
+              "destructiveHint": false,
+              "idempotentHint": true,
+              "openWorldHint": true
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          },
+          {
+            "name": "top_websites",
+            "title": "Most popular websites of a country or TLD",
+            "description": "The most popular domains of one TLD or country (a slice of the NetAPI Top 1M), e.g. the top websites of Germany (.de) or of .io, with their global rank. A country means its ccTLD: sites of that country on .com are not included. Available for the ~80 TLDs with at least 1,000 domains in the Top 1M. Up to 1,000 rows via offset/limit; the full slice is a free CSV linked in the answer. Pass tld or country. Free.",
+            "inputSchema": {
+              "$schema": "http://json-schema.org/draft-07/schema#",
+              "type": "object",
+              "properties": {
+                "tld": {
+                  "description": "TLD without the dot, e.g. \"de\" or \"io\"",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "country": {
+                  "description": "Country name in English (also German, French, Spanish) or a two-letter code, e.g. \"Germany\", \"DE\", \"United Kingdom\"",
+                  "type": "string",
+                  "minLength": 2,
+                  "maxLength": 100
+                },
+                "limit": {
+                  "description": "Rows to return (default 10, max 100 without an account)",
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000
+                },
+                "offset": {
+                  "description": "Rows to skip (default 0)",
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 999
+                }
+              }
+            },
+            "annotations": {
+              "readOnlyHint": true,
+              "destructiveHint": false,
+              "idempotentHint": true,
+              "openWorldHint": true
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          },
+          {
+            "name": "top_1m",
+            "title": "NetAPI Top 1M most popular domains (slice)",
+            "description": "A slice of the NetAPI Top 1 Million most popular domains, ordered by rank. The complete list is a free daily CSV (https://netapi.com/netapi_top1mln.csv, CC BY 4.0). Free.",
+            "inputSchema": {
+              "$schema": "http://json-schema.org/draft-07/schema#",
+              "type": "object",
+              "properties": {
+                "limit": {
+                  "description": "Rows to return (default 10, max 100 without an account)",
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000
+                },
+                "offset": {
+                  "description": "Rank to start after (default 0)",
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 999999
+                }
+              }
+            },
+            "annotations": {
+              "readOnlyHint": true,
+              "destructiveHint": false,
+              "idempotentHint": true,
+              "openWorldHint": true
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          },
+          {
+            "name": "registrar_info",
+            "title": "Domain registrar profile",
+            "description": "Size, rank and abuse figures of a domain registrar: number of domains, rank by size, compromised domains and abuse rate versus the overall rate, link to the registrar page. Matches by brand (\"GoDaddy\"), legal name or numeric id. The returned id is what get_download_url takes as registrar_id for the list of all domains of the registrar. Free.",
+            "inputSchema": {
+              "$schema": "http://json-schema.org/draft-07/schema#",
+              "type": "object",
+              "properties": {
+                "query": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100,
+                  "description": "Registrar name, brand or id, e.g. \"Namecheap\""
+                }
+              },
+              "required": [
+                "query"
+              ]
+            },
+            "annotations": {
+              "readOnlyHint": true,
+              "destructiveHint": false,
+              "idempotentHint": true,
+              "openWorldHint": true
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          },
+          {
+            "name": "dns_provider_info",
+            "title": "DNS provider profile and market share",
+            "description": "Number of domains using a DNS (nameserver) provider, its market share and rank, share change over 30 days and one year, one-year growth. Matches by alias (\"cloudflare\"), name or nameserver root (\"awsdns\"). The returned alias is what get_download_url takes as dns_alias for the list of all domains using the provider. Free.",
+            "inputSchema": {
+              "$schema": "http://json-schema.org/draft-07/schema#",
+              "type": "object",
+              "properties": {
+                "query": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100,
+                  "description": "Provider alias, name or nameserver root, e.g. \"cloudflare\""
+                }
+              },
+              "required": [
+                "query"
+              ]
+            },
+            "annotations": {
+              "readOnlyHint": true,
+              "destructiveHint": false,
+              "idempotentHint": true,
+              "openWorldHint": true
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          },
+          {
+            "name": "list_zones",
+            "title": "List all domain zones (TLDs)",
+            "description": "Every TLD NetAPI tracks (1,584 zones) with active domains, new and deleted domains in the last 24 hours, whether it is a ccTLD and whether it is updated daily. Filter by minimum size or ccTLD / gTLD. Free.",
+            "inputSchema": {
+              "$schema": "http://json-schema.org/draft-07/schema#",
+              "type": "object",
+              "properties": {
+                "min_domains": {
+                  "description": "Only zones with at least this many active domains",
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "cctld": {
+                  "description": "true = country-code zones only, false = generic zones only",
+                  "type": "boolean"
+                }
+              }
+            },
+            "annotations": {
+              "readOnlyHint": true,
+              "destructiveHint": false,
+              "idempotentHint": true,
+              "openWorldHint": true
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          }
+        ]
+      },
+      "jsonrpc": "2.0",
+      "id": 2
+    }
+  },
+  {
+    "url": "https://mcp.netapi.com/mcp/public",
+    "auth": "none",
+    "request": {
+      "jsonrpc": "2.0",
+      "id": 3,
+      "method": "tools/call",
+      "params": {
+        "name": "check_compromised",
+        "arguments": {
+          "value": "8.8.8.8"
+        }
+      }
+    },
+    "status": 200,
+    "content_type": "application/json",
+    "ms": 488,
+    "response": {
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\n  \"value\": \"8.8.8.8\",\n  \"type\": \"ip\",\n  \"listed_now\": false,\n  \"listed_ever\": false,\n  \"matched_value\": null,\n  \"first_seen\": null,\n  \"last_seen\": null,\n  \"block_reason\": null,\n  \"threat_type\": null,\n  \"registrar\": null,\n  \"note\": \"Not in the compromised IP feed (live list or the last 30 days).\",\n  \"lists\": {\n    \"page\": \"https://netapi.com/compromised-ips/\",\n    \"current\": \"https://netapi.com/api2/?method=compromised&dataset_type=ip\",\n    \"all_time\": \"https://netapi.com/api2/?method=compromised&dataset_type=ip-all\"\n  },\n  \"source\": \"NetAPI Nightwatch compromised IP feed, updated hourly (CC BY 4.0)\"\n}"
+          }
+        ]
+      },
+      "jsonrpc": "2.0",
+      "id": 3
+    }
+  },
+  {
+    "url": "https://mcp.netapi.com/mcp/public",
+    "auth": "none",
+    "request": {
+      "jsonrpc": "2.0",
+      "id": 4,
+      "method": "tools/call",
+      "params": {
+        "name": "check_compromised",
+        "arguments": {
+          "value": "example.com"
+        }
+      }
+    },
+    "status": 200,
+    "content_type": "application/json",
+    "ms": 602,
+    "response": {
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\n  \"value\": \"example.com\",\n  \"type\": \"domain\",\n  \"listed_now\": false,\n  \"listed_ever\": false,\n  \"matched_value\": null,\n  \"first_seen\": null,\n  \"last_seen\": null,\n  \"block_reason\": null,\n  \"threat_type\": null,\n  \"registrar\": null,\n  \"note\": \"Not in the current or historical compromised feed.\",\n  \"lists\": {\n    \"page\": \"https://netapi.com/compromised-urls/\",\n    \"current\": \"https://netapi.com/api2/?method=compromised&dataset_type=url\",\n    \"all_time\": \"https://netapi.com/api2/?method=compromised&dataset_type=url-all\"\n  },\n  \"source\": \"NetAPI compromised feed, updated daily (CC BY 4.0)\"\n}"
+          }
+        ]
+      },
+      "jsonrpc": "2.0",
+      "id": 4
+    }
+  },
+  {
+    "url": "https://mcp.netapi.com/mcp",
+    "auth": "none",
+    "request": {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "initialize",
+      "params": {
+        "protocolVersion": "2025-06-18",
+        "capabilities": {},
+        "clientInfo": {
+          "name": "netclaw-live-test",
+          "version": "1"
+        }
+      }
+    },
+    "status": 401,
+    "content_type": "application/json",
+    "ms": 206,
+    "response": {
+      "error": "",
+      "error_description": "Sign in with your NetAPI account, or use /mcp/public for the free tools without an account."
+    }
+  }
+]
