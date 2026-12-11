@@ -1,1 +1,2 @@
-vtp mode {{ config_context.vtp.mode | default("transparent") }}
+{% from '/cisco_xe/_cli.j2' import cli -%}
+vtp mode {{ cli(config_context.vtp.mode | default("transparent")) }}

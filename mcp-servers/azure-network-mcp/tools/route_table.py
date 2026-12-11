@@ -7,7 +7,7 @@ import logging
 from typing import Optional
 
 from clients.azure_client import azure_client_factory
-from models.responses import RouteTable, Route, to_json
+from models.responses import enum_text, RouteTable, Route, to_json
 from utils.pagination import collect_all_pages
 from utils.rate_limiter import format_error_response
 
@@ -30,7 +30,7 @@ def _map_route_table(rt) -> RouteTable:
             routes.append(Route(
                 name=r.name or "",
                 address_prefix=r.address_prefix or "",
-                next_hop_type=str(r.next_hop_type) if r.next_hop_type else "",
+                next_hop_type=enum_text(r.next_hop_type) if r.next_hop_type else "",
                 next_hop_ip=r.next_hop_ip_address,
             ))
 
@@ -80,10 +80,10 @@ async def azure_get_route_tables(
             if result and result.value:
                 for route in result.value:
                     effective_routes.append({
-                        "source": str(route.source) if route.source else "",
-                        "state": str(route.state) if route.state else "",
+                        "source": enum_text(route.source) if route.source else "",
+                        "state": enum_text(route.state) if route.state else "",
                         "address_prefix": list(route.address_prefix or []),
-                        "next_hop_type": str(route.next_hop_type) if route.next_hop_type else "",
+                        "next_hop_type": enum_text(route.next_hop_type) if route.next_hop_type else "",
                         "next_hop_ip": list(route.next_hop_ip_address or []),
                     })
 

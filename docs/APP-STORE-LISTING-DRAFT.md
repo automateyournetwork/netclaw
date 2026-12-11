@@ -66,10 +66,19 @@ https://automateyournetwork.github.io/netclaw/privacy-policy.html
 ```
 
 ## What's New in This Version (for this build)
+For **2.0.0 (9)**, which needs a NetClaw 2.0 Border for the team features below.
 ```
-Siri now answers back — ask a quick question by voice and hear a real spoken reply, not just an
-acknowledgment. Faster answers overall thanks to a Border-side performance fix, plus small
-reliability and appearance improvements.
+NetClaw 2.0 brings your whole team onto one Border.
+
+• Sign in as yourself: use a local account or your company's single sign-on. The app shows
+  who you are signed in as, your role and how you signed in.
+• Your own workspace: your conversations and personal memory stay private to you, and
+  content is clearly labeled Personal or Shared. Actions your role does not allow are hidden.
+• Signed notifications: your Border signs every notification, and the app checks the
+  signature before showing its content. Anything unsigned appears only as a short "new
+  activity" notice, and the details arrive securely when the app syncs.
+• Version check: if your Border needs a newer app, NetClaw says so and offers Update NetClaw.
+• Remove this device now also deletes the device's identity key.
 ```
 
 ## Category suggestions

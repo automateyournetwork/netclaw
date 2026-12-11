@@ -7,7 +7,7 @@ import logging
 from typing import Optional
 
 from clients.azure_client import azure_client_factory
-from models.responses import DnsZone, DnsRecordSet, to_json
+from models.responses import enum_text, DnsZone, DnsRecordSet, to_json
 from utils.pagination import collect_all_pages
 from utils.rate_limiter import format_error_response
 
@@ -58,7 +58,7 @@ def _extract_records(record_set) -> list[str]:
 def _map_zone(zone) -> DnsZone:
     zone_type = "Public"
     if hasattr(zone, "zone_type") and zone.zone_type:
-        zone_type = str(zone.zone_type)
+        zone_type = enum_text(zone.zone_type)
 
     name_servers = []
     if zone.name_servers:

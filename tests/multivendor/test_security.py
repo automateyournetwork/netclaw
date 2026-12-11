@@ -29,7 +29,8 @@ class SecurityTests(unittest.TestCase):
 
     def test_default_strict_and_invalid_custom_path(self):
         with patch.dict(os.environ, {}, clear=True):
-            self.assertEqual(ssh_security.options(), {'ssh_strict': True, 'system_host_keys': True})
+            self.assertEqual(ssh_security.options(), {'ssh_strict': True, 'system_host_keys': True,
+                                                      'disabled_algorithms': {'keys': ['ssh-rsa'], 'pubkeys': ['ssh-rsa']}})
             os.environ['MULTIVENDOR_KNOWN_HOSTS'] = '/does-not-exist/audit124'
             with self.assertRaises(ValueError):
                 ssh_security.options()

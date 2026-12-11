@@ -100,6 +100,12 @@ For private PKI set `ANTA_CA_BUNDLE` to a trusted PEM bundle.
 An explicit `false` lab override is disclosed as `tls_verified=false`; it does not disable SSH host-key checks.
 See `docs/INTEGRATION-TLS-MIGRATION.md` for migration.
 
+**Allowed hosts (spec 211).** Credentials go only to devices listed in `ANTA_ALLOWED_HOSTS`
+(comma-separated hostnames, IPs and CIDRs; hostnames match by exact name; `*` allows any host). While it
+is unset, every run is refused and no device is contacted. A host outside the list is refused, not
+skipped: tell the user which host was refused and that the operator must add it to
+`ANTA_ALLOWED_HOSTS`. Never suggest `*` unless the user asks for it.
+
 ## Boundaries
 
 - **EOS only.** ANTA is Arista's framework. This is not multivendor validation, and it must not be

@@ -80,6 +80,7 @@ it solves.
 | `ANTA_ENABLE_PASSWORD` | optional, for tests needing enable mode |
 | `ANTA_VERIFY_TLS` | default `true` (certificate and hostname verification) — **always disclosed** in output as `tls_verified` |
 | `ANTA_TIMEOUT` | per-device timeout, default 30s |
+| `ANTA_ALLOWED_HOSTS` | **required** (spec 211): comma-separated hostnames, IPs and CIDRs that may receive the credentials. Unset refuses every run; `*` explicitly allows any host (the pre-211 behaviour). Hostnames match by exact name only |
 
 ## Install and test
 

@@ -259,13 +259,23 @@ echo ""
 # --- Nautobot ---
 if want "nautobot" "Do you have a Nautobot instance? (alternative to NetBox for source of truth)"; then
     echo ""
-    echo -e "  Nautobot MCP provides read-only IPAM queries — IP addresses, prefixes, VRF/tenant/site."
+    echo -e "  Nautobot MCP answers IPAM and inventory queries (IP addresses, prefixes, VRF/tenant/site)."
+    echo -e "  Writes and golden-config jobs are refused by default (spec 211). They need either"
+    echo -e "  ${BOLD}ITSM_ENABLED=true${NC} with ServiceNow (an approved CR in Implement), or ${BOLD}ITSM_LAB_MODE=true${NC} (lab only)."
     echo -e "  Get your API token from: ${BOLD}Nautobot → Admin → API Tokens${NC}"
     echo ""
     prompt NAUTOBOT_URL_VAL "Nautobot URL (https://nautobot.example.com)" ""
-    prompt_secret NAUTOBOT_KEY "Nautobot API Token (read permissions)"
+    prompt_secret NAUTOBOT_KEY "Nautobot API Token (read permissions; write permissions only if you allow writes)"
     [ -n "$NAUTOBOT_URL_VAL" ] && set_env "NAUTOBOT_URL" "$NAUTOBOT_URL_VAL"
     [ -n "$NAUTOBOT_KEY" ] && set_env "NAUTOBOT_TOKEN" "$NAUTOBOT_KEY"
+    echo -e "  ${DIM}ITSM_LAB_MODE=true lets Nautobot writes and jobs run with no change record. The setting is${NC}"
+    echo -e "  ${DIM}shared: it also lifts the change gate for Aruba CX writes. Use it only against a lab.${NC}"
+    if yesno "Is this a lab Nautobot? Allow writes without change control (ITSM_LAB_MODE=true)?" "n"; then
+        set_env "ITSM_LAB_MODE" "true"
+        ok "ITSM_LAB_MODE=true written (lab: Nautobot writes allowed without a change record)"
+    else
+        skip "Nautobot writes stay refused until ITSM_ENABLED=true + ServiceNow, or ITSM_LAB_MODE=true"
+    fi
     ok "Nautobot configured"
 else
     skip "Nautobot"

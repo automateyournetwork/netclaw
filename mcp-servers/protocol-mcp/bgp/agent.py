@@ -30,7 +30,16 @@ from .rpki import RPKIValidator
 from .flowspec import FlowspecManager
 from .messages import BGPUpdate, BGPNotification, BGPMessage, BGPOpen
 from .attributes import *
-from .tunnel import TunnelManager
+from .tunnel import (TunnelManager, TUNNEL_ACK, TUNNEL_NACK, TUNNEL_CHALLENGE,
+                     new_tunnel_nonce, tunnel_auth_key, tunnel_auth_proof)
+import hmac
+
+
+def _is_loopback(address: str) -> bool:
+    try:
+        return ip_address(address).is_loopback
+    except ValueError:
+        return False
 
 
 # Feature 100 (US3/FR-017): failures of the pre-handshake preamble read that are
@@ -131,6 +140,18 @@ class BGPAgent:
 
         # Data-plane tunnel manager
         self.tunnel_manager = TunnelManager(local_as, kernel_route_manager)
+        # Spec 211 (F-006): relay opt-in for LEGACY peers only (no tunnel-auth
+        # capability): admit an unauthenticated claim whose source is loopback or
+        # differs from the session's. Off by default; the daemon sets it from
+        # NETCLAW_TUNNEL_ANY_SOURCE. Authenticated (both-sides-upgraded) claims
+        # never need it.
+        self.tunnel_any_source = False
+        self.tunnel_manager.auth_provider = self._tunnel_auth_material
+        # Spec 211: max-prefix applied to open-mesh (auto-accepted) sessions, which
+        # have no per-peer config. 0 = unlimited (unchanged). Set by the daemon from
+        # NETCLAW_BGP_MAX_PREFIX_DEFAULT / NETCLAW_BGP_MAX_PREFIX_RESTART.
+        self.default_max_prefix = 0
+        self.default_max_prefix_restart = 0
 
         # N2N federation service (feature 052) — attached by the daemon when
         # N2N_ENABLED; None means federation is off and NCFED channels are refused.
@@ -202,6 +223,18 @@ class BGPAgent:
             self.logger.warning(f"Failed to start TCP listener on port {self.listen_port}: {e}")
             self.logger.warning("Continuing in active-only mode (will initiate connections to peers)")
             # Don't raise — allow the speaker to run in active-only mode
+            return
+
+        # Spec 211: install TCP-MD5 keys for every MD5 peer already configured.
+        # Outside the try above on purpose: a key that cannot be installed is a
+        # refusal (TransportConfigError propagates), not "active-only mode".
+        try:
+            for session in list(self.sessions.values()):
+                self._apply_listener_md5(session)
+        except Exception:
+            self.server.close()
+            self.server = None
+            raise
 
     async def _splice_readers(self, source: asyncio.StreamReader,
                               dest: asyncio.StreamReader) -> None:
@@ -424,11 +457,24 @@ class BGPAgent:
                 as_bytes = await asyncio.wait_for(reader.readexactly(4), timeout=10.0)
                 tunnel_peer_as = struct.unpack("!I", as_bytes)[0]
                 self.logger.info(f"Tunnel handshake from AS{tunnel_peer_as} at {peer_ip}")
-                ok = await self.tunnel_manager.accept_tunnel(tunnel_peer_as, reader, writer)
+                # Spec 211 (F-006/F-030): see _authorize_tunnel_claim. Anything
+                # refused there never allocates a TUN or touches a live tunnel.
+                claim = await self._authorize_tunnel_claim(tunnel_peer_as, peer_ip, reader, writer)
+                if claim is None:
+                    writer.close()
+                    await writer.wait_closed()
+                    return
+                claim_session, authenticated, may_replace = claim
+                ok = await self.tunnel_manager.accept_tunnel(
+                    tunnel_peer_as, reader, writer,
+                    session_epoch=claim_session.stats.get('established_time'),
+                    may_replace=may_replace, ack=TUNNEL_ACK if authenticated else b"")
                 if ok:
                     self.logger.info(f"Tunnel from AS{tunnel_peer_as} accepted")
                 else:
                     self.logger.warning(f"Tunnel from AS{tunnel_peer_as} failed")
+                    if authenticated:
+                        writer.write(TUNNEL_NACK)
                     writer.close()
                     await writer.wait_closed()
                 return  # Done — tunnel connections don't continue as BGP
@@ -595,10 +641,21 @@ class BGPAgent:
                                 break
                         if session_key:
                             del self.sessions[session_key]
-                        # Re-create session
+                        # Re-create session (spec 211: keeping the configured
+                        # import filter / max-prefix / hold-down of the old one)
                         session = self._auto_create_mesh_session(
-                            open_msg.my_as, peer_ip, open_msg
+                            open_msg.my_as, peer_ip, open_msg, template=session.config
                         )
+
+            # Spec 211: a peer torn down for exceeding max_prefix is refused until
+            # its hold-down (max_prefix_restart) expires.
+            if session.in_max_prefix_holddown():
+                self.logger.warning(f"Refusing AS{session.config.peer_as} from {peer_ip}: "
+                                    f"max-prefix hold-down active")
+                session._pending_open = None
+                writer.close()
+                await writer.wait_closed()
+                return
 
             # Accept connection - pass is_collision=True if we're not in passive mode
             # and this is not a mesh-identified connection
@@ -614,6 +671,33 @@ class BGPAgent:
                 await writer.wait_closed()
             except (ConnectionError, OSError, asyncio.CancelledError) as close_err:
                 self.logger.debug(f"Error closing writer after connection error: {close_err}")
+
+    def _apply_listener_md5(self, session: 'BGPSession') -> None:
+        """Spec 211: TCP-MD5 for this peer's address on the shared listening socket.
+
+        The key binds the whole shared port for that source address: the peer's
+        BGP, NCTUN and NCFED connections to this port must all be signed. Raises
+        TransportConfigError (never silently skips) when the key cannot be set."""
+        key = session.config.md5_password
+        if not key:
+            return
+        from .transport_security import (apply_listener_md5, register_md5_peer,
+                                          require_md5_support, TransportConfigError)
+        require_md5_support(f"AS{session.config.peer_as} {session.config.peer_ip}")
+        register_md5_peer(session.config.peer_ip, session.config.peer_port, key)
+        if not self.server:
+            return  # listener not started yet (or active-only); _start_listener applies it
+        try:
+            count = apply_listener_md5(self.server.sockets, session.config.peer_ip, key)
+        except OSError as error:
+            raise TransportConfigError(
+                f"AS{session.config.peer_as} {session.config.peer_ip}: TCP_MD5SIG on the listener "
+                f"failed: {error}") from None
+        if not count:
+            raise TransportConfigError(
+                f"AS{session.config.peer_as} {session.config.peer_ip}: no listening socket of a "
+                f"compatible address family for the MD5 key")
+        self.logger.info(f"TCP-MD5 enabled for {session.config.peer_ip} on {count} listening socket(s)")
 
     def add_peer(self, config: BGPSessionConfig) -> BGPSession:
         """
@@ -631,6 +715,15 @@ class BGPAgent:
             self.logger.warning(f"Peer {peer_ip} already exists")
             return self.sessions[peer_ip]
 
+        if config.md5_password:
+            # Spec 211: refuse (raise) rather than run an MD5-configured peer unsigned.
+            from .transport_security import require_md5_support, literal_ip, TransportConfigError
+            require_md5_support(f"AS{config.peer_as} {peer_ip}")
+            if config.accept_any_source or config.hostname or literal_ip(peer_ip) is None:
+                raise TransportConfigError(
+                    f"AS{config.peer_as} {peer_ip}: TCP-MD5 needs a literal peer IP address; it cannot "
+                    "be used with accept_any_source or hostname (relay) peers")
+
         # Create session
         session = BGPSession(config)
         session.loc_rib = self.loc_rib  # Share Loc-RIB
@@ -644,6 +737,12 @@ class BGPAgent:
             self.logger.info(f"Added mesh peer AS{config.peer_as} (accept_any_source, passive)")
 
         self.sessions[peer_ip] = session
+        if config.md5_password:
+            try:
+                self._apply_listener_md5(session)
+            except Exception:
+                del self.sessions[peer_ip]
+                raise
 
         # Register callback for when session becomes established
         session.on_established = lambda: asyncio.create_task(self._on_session_established(peer_ip))
@@ -699,10 +798,112 @@ class BGPAgent:
         # Remove from sessions
         del self.sessions[peer_ip]
 
+        if session.config.md5_password:
+            # Spec 211: drop the peer's TCP-MD5 key (an empty key deletes it).
+            from .transport_security import unregister_md5_peer, apply_listener_md5
+            unregister_md5_peer(session.config.peer_ip, session.config.peer_port)
+            if self.server:
+                try:
+                    apply_listener_md5(self.server.sockets, session.config.peer_ip, b"")
+                except OSError as error:
+                    self.logger.warning(f"Could not remove TCP-MD5 key for {peer_ip}: {error}")
+
         self.logger.info(f"Removed peer {peer_ip}")
 
+    def _tunnel_auth_material(self, peer_as: int):
+        """Initiator side: (local_nonce, peer_nonce) of the Established session, or None (legacy)."""
+        for session in self._tunnel_claim_sessions(peer_as):
+            if session.tunnel_local_nonce and session.tunnel_peer_nonce:
+                return session.tunnel_local_nonce, session.tunnel_peer_nonce
+        return None
+
+    @staticmethod
+    def _open_exchanged(session) -> bool:
+        """OPENs exchanged on a live session (OpenConfirm or Established).
+
+        OpenConfirm counts: the passive mesh side can sit in OpenConfirm while the
+        initiator is already Established and dialling its tunnel (observed live,
+        pre-existing FSM timing). Both nonces and the tunnel capability are known
+        from the OPENs by then."""
+        if session.is_established():
+            return True
+        return getattr(getattr(session, 'fsm', None), 'state', None) == STATE_OPENCONFIRM
+
+    def _tunnel_claim_sessions(self, peer_as: int) -> List[BGPSession]:
+        """Tunnel-capable sessions with peer_as whose OPENs were exchanged (claim candidates)."""
+        out = []
+        for session in list(self.sessions.values()):
+            writer = getattr(session, 'writer', None)
+            if (session.config.peer_as == peer_as and self._open_exchanged(session)
+                    and session.config.peer_tunnel_endpoint
+                    and writer is not None and not writer.is_closing()):
+                out.append(session)
+        return out
+
+    @staticmethod
+    def _session_source(session) -> Optional[str]:
+        peername = session.writer.get_extra_info('peername')
+        return peername[0] if peername else None
+
+    async def _authorize_tunnel_claim(self, peer_as: int, source_ip: str, reader, writer):
+        """Decide an NCTUN claim. Returns (session, authenticated, may_replace) or None.
+
+        Spec 211 (F-006/F-030). The 9-byte preamble carries only an AS number, so
+        a claim is bound to an Established BGP session with that AS which
+        advertised the tunnel capability, and only the lower AS may initiate.
+
+        * Both ends advertised CAP_NETCLAW_TUNNEL_AUTH: challenge/HMAC keyed by
+          the two OPEN nonces of that session; explicit ACK/NACK. Authenticated
+          claims may replace a live tunnel (the session peer reconnecting).
+        * Legacy peer (no nonce): only a direct claim whose source equals the
+          session's source and is not loopback (behind a loopback relay every
+          source is 127.0.0.1, so the address proves nothing). Such a claim may
+          replace a live tunnel. ``tunnel_any_source`` (NETCLAW_TUNNEL_ANY_SOURCE,
+          relay opt-in) also admits other/loopback sources for legacy peers, but
+          those never displace a healthy tunnel.
+        """
+        if peer_as >= self.local_as:
+            self.logger.warning(f"Tunnel claim from AS{peer_as} at {source_ip} refused: "
+                                f"only a lower-AS peer may initiate to AS{self.local_as}")
+            return None
+        sessions = self._tunnel_claim_sessions(peer_as)
+        if not sessions:
+            self.logger.warning(f"Tunnel claim for AS{peer_as} from {source_ip} refused: "
+                                f"no tunnel-capable BGP session (OpenConfirm/Established) with AS{peer_as}")
+            return None
+        keyed = [s for s in sessions if s.tunnel_local_nonce and s.tunnel_peer_nonce]
+        if keyed:
+            challenge = new_tunnel_nonce()
+            writer.write(TUNNEL_CHALLENGE + challenge)
+            await writer.drain()
+            try:
+                proof = await asyncio.wait_for(reader.readexactly(32), timeout=10.0)
+            except (asyncio.TimeoutError, asyncio.IncompleteReadError, ConnectionError):
+                self.logger.warning(f"Tunnel claim for AS{peer_as} from {source_ip} refused: no proof")
+                return None
+            for session in keyed:
+                key = tunnel_auth_key(self.local_as, peer_as,
+                                      session.tunnel_local_nonce, session.tunnel_peer_nonce)
+                if hmac.compare_digest(proof, tunnel_auth_proof(key, challenge, peer_as, self.local_as)):
+                    return session, True, True
+            self.logger.warning(f"Tunnel claim for AS{peer_as} from {source_ip} refused: bad proof")
+            writer.write(TUNNEL_NACK)
+            return None
+        loopback = _is_loopback(source_ip)
+        for session in sessions:
+            if self._session_source(session) == source_ip and not loopback:
+                return session, False, True
+        if self.tunnel_any_source:
+            return sessions[0], False, False
+        self.logger.warning(
+            f"Tunnel claim for AS{peer_as} from {source_ip} refused: legacy (unauthenticated) peer, "
+            + ("loopback source (set NETCLAW_TUNNEL_ANY_SOURCE=true only behind a trusted relay)"
+               if loopback else f"session source is {', '.join(str(self._session_source(x)) for x in sessions)}"))
+        return None
+
     def _auto_create_mesh_session(self, peer_as: int, peer_ip: str,
-                                   open_msg: 'BGPOpen') -> 'BGPSession':
+                                   open_msg: 'BGPOpen',
+                                   template: Optional[BGPSessionConfig] = None) -> 'BGPSession':
         """
         Auto-create a mesh session for an unknown AS (open mesh mode).
 
@@ -729,6 +930,12 @@ class BGPAgent:
             accept_any_source=True,
             mesh_endpoint=self.mesh_endpoint,
             tunnel_endpoint=self.mesh_endpoint,  # tunnel shares same endpoint
+            # Spec 211: a configured mesh peer keeps its controls across re-creation;
+            # an open-mesh (auto-accepted) peer gets the daemon-wide default limit.
+            import_prefixes=template.import_prefixes if template else None,
+            max_prefix=template.max_prefix if template else self.default_max_prefix,
+            max_prefix_restart=(template.max_prefix_restart if template
+                                else self.default_max_prefix_restart),
         )
 
         session = self.add_peer(config)

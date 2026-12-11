@@ -25,5 +25,11 @@ for (const skill of catalog.skills) {
 }
 if (process.argv.includes('--check')) {
   if (drift) throw Error('Skill descriptors differ; run node scripts/build-catalog.mjs then python3 scripts/build-catalog.py.');
-} else fs.writeFileSync(file, JSON.stringify(catalog, null, 2) + '\n');
+} else {
+  // Spec 211 F-055: write a sibling temp file, flush it, then rename over the catalog so readers never see a partial file.
+  const temp = `${file}.${process.pid}.tmp`;
+  const fd = fs.openSync(temp, 'wx', 0o644);
+  try { fs.writeFileSync(fd, JSON.stringify(catalog, null, 2) + '\n'); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+  try { fs.renameSync(temp, file); } catch (error) { fs.rmSync(temp, {force: true}); throw error; }
+}
 process.stdout.write(`Skill descriptor parity: PASS (${catalog.skills.length})\n`);

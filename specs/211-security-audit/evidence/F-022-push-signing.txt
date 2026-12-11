@@ -1,0 +1,122 @@
+F-022 - Border-signed push payloads (owner decision: "sign on border, yes")
+Spec 211, branch 211-security-audit, 2026-12-10
+
+BEFORE (HEAD 0f405e0d)
+- push_notify.send_fcm put  "data": {k: str(v) for k, v in content.items()}  on the wire, unsigned.
+- push_message_ingest.ingestPushPayload stored any well-formed remote.data in the feed and passed
+  content_type=='approval' straight to ApprovalClient.receiveApproval. There was no origin check.
+  The HEAD test push_message_ingest_test.dart "a fully stringified payload reconstructs and stores"
+  shows that an unsigned payload was stored.
+- Anyone holding the Firebase sender credential could inject feed items, or an approval that reused a
+  real approval_id with a misleading description.
+
+DESIGN
+- Key: a dedicated Border push-signing key, ECDSA P-256, at <n2n>/keys/push/push-signing.key
+  (file 0600, directory 0700), created once by FederationService.push_signer(). It is separate from
+  the TLS host credential, which rotates under ACME and serves another protocol.
+- Trust delivery: before this change the phone pinned no Border signing key. The public key is now
+  sent as border.push_signing {algorithm: ecdsa-p256-sha256, key_id: sha256(SPKI) hex, spki: b64 DER}
+  in the in2n/enroll and in2n/hello replies. Those replies arrive over the already-authenticated
+  edge WSS, with platform TLS verification plus the device-key proof. HA nodes get it through the same
+  _edge_border_capabilities wrapper.
+  The phone stores the key in flutter_secure_storage, scoped to sha256(member_id), so a
+  re-enrollment never inherits an older Border's key. It keeps up to 4 key ids, to cover HA nodes
+  and rotation, and refreshes the key on every (re)connect.
+- Signed fields: every content field plus ncfed_push_v=1, ncfed_push_ts (unix seconds),
+  ncfed_push_nonce (128-bit hex), ncfed_push_member (the target member id), ncfed_push_kid and
+  ncfed_push_fields (the sorted list of signed names, which is itself signed). The signature goes in
+  ncfed_push_sig as base64url DER.
+- Signing input:
+    "netclaw.ncfed.push/v1\0" || for each name ascending: u32be(len name)||name||u32be(len value)||value
+  This is a length-prefixed encoding, not JSON, so Python and Dart cannot disagree on escaping. Keys
+  a push transport adds on its own are outside the signed set and are dropped.
+- Phone verification (lib/ncfed/push_signature.dart) uses the existing native publicCrypto method
+  channel: CryptoKit P256 on iOS and JCA SHA256withECDSA on Android, the same verifier the cluster
+  manifest already uses. It requires:
+    - a canonical, complete field list;
+    - v=1;
+    - member == enrolled member id;
+    - a trusted key id;
+    - |now-ts| <= 300 s;
+    - a valid signature;
+    - a nonce not seen within 2x the window. The nonce cache is in secure storage, holds up to 512
+      entries, and is updated only after the signature passes, so forgeries cannot fill it.
+  Only the signed content fields, with the metadata stripped, go on to storeVerifiedPushContent.
+- Outcomes: verified -> feed/approvals; unsigned -> `unverified` (generic SnackBar "New activity on
+  your Border. It appears here once NetClaw syncs.", content never used); forged/foreign/other
+  member/stale/replayed -> `refused` (dropped). No verifier yet (no member id) -> unverified.
+- Approvals: the Border never sends approvals over push. The approvals path stays authoritative
+  over the WS. A signed approval push would be accepted, with its string approval_id converted to
+  int. At HEAD, PendingApproval.fromWire would have thrown on that string id. Unsigned or invalid
+  push payloads never call onApproval.
+- Notification tap (NotificationDeepLink.handleRemoteTapData): a tap deep-links only when the
+  payload verifies, checking the signature and member binding. Freshness and the nonce are not
+  checked, because a tap can come hours later and only selects a message already in the feed. An
+  unsigned, forged or verifier-less tap just opens the app.
+  Local notifications are posted by the app itself, only for content it already accepted. There is
+  no background message handler that writes data, so the OS banner path has no ingestion.
+- FCM 4 KB limit:
+    - Typical text push: 104 bytes of data unsigned, 559 bytes signed (+455 bytes).
+    - Data budget = min(3072, 4096 - JSON(notification, ASCII-escaped) - 256).
+    - Above the budget, the content field is dropped and content_omitted=1 is signed, so the push
+      becomes a signed wake signal and the message arrives by replay (spec 106).
+    - At HEAD, an oversize push simply failed at FCM and fell back to the queue only.
+    - Measured: the largest content kept is 2547 single-byte chars (3071 data bytes); notification
+      plus data JSON is 3619 bytes. The parametrised test covers 2-byte, 4-byte, control-char and
+      quote previews, all under 4096.
+- New dependencies: none. Python uses `cryptography`, which was already a dependency. Dart uses
+  `crypto` (already in pubspec), flutter_secure_storage (already present) and the existing native
+  publicCrypto verifier.
+
+COMPATIBILITY
+- Older Border + new app: no border.push_signing and unsigned pushes. The app shows only the generic
+  notice; content arrives by the WS replay (spec 106 queue), and approvals over the WS as before.
+- New Border + older app: the older app ignores the extra ncfed_push_* data keys and the
+  border.push_signing key (the border map is parsed loosely), so it behaves as before. That
+  unverified path is the F-022 residual until the app is updated.
+- New Border with an unavailable key: send_push_notification refuses to send unsigned. The daemon's
+  broad except then queues the message for replay, so nothing is lost. The enroll/hello replies log
+  a warning and omit push_signing.
+- HA: each node has its own key. The phone trusts every key id it has received from a node it
+  authenticated to (up to 4). A push signed by a node the phone has never connected to is refused,
+  and replay still delivers it.
+
+FILES
+  mcp-servers/protocol-mcp/bgp/federation/push_notify.py   signer, canonical input, budget, reference verifier
+  mcp-servers/protocol-mcp/bgp/federation/service.py       push_signer(); border.push_signing in enroll/hello
+  mcp-servers/protocol-mcp/bgp-daemon-v2.py                /n2n/edge/push passes signer=fed.push_signer()
+  mobile/netclaw-mobile/lib/ncfed/push_signature.dart      NEW: key parse, trust store, verifier
+  mobile/netclaw-mobile/lib/ncfed/push_message_ingest.dart verify-first ingestPushPayload; storeVerifiedPushContent
+  mobile/netclaw-mobile/lib/ncfed/notification_deep_link.dart  verified-only tap deep link
+  mobile/netclaw-mobile/lib/main.dart                      verifier wiring, key pin on connect/reconnect, notice
+  tests/n2n/test_push_signing_211.py                       NEW (23 tests)
+  tests/fixtures/push-211/signed-push.json                 NEW cross-language fixture (made by PushSigner)
+  tests/n2n/test_edge_push.py                              fake send_fcm signature + signer; exposes enroll reply
+  mobile/netclaw-mobile/test/push_signature_211_test.dart  NEW (15 tests, real CryptoKit verifier via swiftc)
+  mobile/netclaw-mobile/test/push_message_ingest_test.dart now targets storeVerifiedPushContent
+Pinned hashes: none of these files is pinned in config/hermes-hud-tool-policy.json,
+config/components/effects.json or the catalog.json skill sha256. catalog.json cites
+bgp-daemon-v2.py only by line numbers #L46-58, and those lines are unchanged. No pin refresh needed.
+
+COMMANDS AND RESULTS
+$ cd tests/n2n && PYTHONPATH=../../mcp-servers/protocol-mcp ../../.contract-test-envs/n2n/bin/python -m pytest -v test_push_signing_211.py
+  23 passed  (signed verifies; length-prefixed input; 7 tamper cases refused; unsigned/wrong key/
+  wrong member/stale/foreign-key-under-trusted-kid refused; reserved prefix; oversize -> signed wake;
+  5 worst-case FCM size cases; unsigned send refused; wire data verifies; key 0600/0700 stable;
+  key delivered in real enroll over WS and in hello capabilities; daemon route signs; fixture valid)
+$ ... -m pytest -q test_ha_edge_service_179.py test_push_signing_211.py test_edge_push.py test_edge_push_wake_signal.py
+  35 passed
+$ python3 scripts/run-contract-tests.py --suite n2n --prepare
+  First run: 2 failed / 3788 passed / 17 skipped. Both failures were
+  test_ha_edge_service_179::test_follower_enrollment...: the HA stand-in binds the method unbound to
+  a SimpleNamespace. Fixed by resolving the core via FederationService explicitly.
+  Rerun: "PASS n2n 777.92s offline contracts passed", exit=0
+$ cd mobile/netclaw-mobile && flutter test test/push_signature_211_test.dart test/push_message_ingest_test.dart test/notification_deep_link_test.dart
+  +50: All tests passed!  (15 in push_signature_211_test, none skipped on macOS)
+  Valid signed -> stored; replay -> refused; +/-301 s -> refused; forged content, retargeted to approval,
+  other key under trusted kid, narrowed field list, garbage sig -> refused (no feed, no approval);
+  other member / unpinned key -> refused; unsigned text+approval -> unverified (nothing stored, no
+  approval); no verifier -> unverified; signed approval -> approvals with int id; signed tap ->
+  deep link even a day later; unsigned/forged tap -> no intent; no verifier -> no deep link.
+$ flutter test      (full mobile suite)   +591: All tests passed!  exit 0
+$ flutter analyze <touched files>         No issues found!

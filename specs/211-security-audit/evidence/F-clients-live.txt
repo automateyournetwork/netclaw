@@ -1,0 +1,25 @@
+# Cluster F live proof transcripts (spec 211) — 2026-12-10, local only (127.0.0.1)
+
+## F-046 — real ui/netclaw-visual/server.js on 127.0.0.1, PUT /api/terminal/terra/config
+### HEAD e26176c7 server.js, pre-existing 0644 .env: mode not tightened (writeFileSync mode applies only on create)
+AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+420 !== 384
+
+### HEAD e26176c7 server.js, .env replaced by a symlink to a decoy: write FOLLOWED the link (204, decoy overwritten)
+AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+204 !== 500
+
+### Fixed server.js (node test/terra-env-211.mjs)
+terra-env-211: ok
+exit=0
+
+## F-066 — flutter test test/pending_approval_store_211_test.dart
+### HEAD pending_approval_store.dart
+  FormatException: Unterminated string (at character 25)
+00:00 +0 -1: a line that is valid JSON but not an object is skipped, not thrown
+00:00 +0 -2: a line that is valid JSON but not an object is skipped, not thrown [E]
+00:00 +0 -2: Some tests failed.
+### Fixed
+00:00 +6: All tests passed!

@@ -69,7 +69,7 @@ MEMBER_REQUIREMENTS = ['cryptography==50.0.2', 'pyOpenSSL==26.4.0', 'service-ide
                        'websockets>=12.0,<17', 'PyYAML>=6.0', 'h2>=4.1', 'qrcode>=7.4',
                        # The executor imports these lazily, after claiming an operation.
                        # Pin the qualified runtime here as well as in reused Mac homes.
-                       'mcp==2.3.0', 'fastmcp==4.0.11', 'uvicorn==0.54.0', 'starlette==1.10.0']
+                       'mcp==2.3.0', 'fastmcp==4.1.2', 'uvicorn==0.54.0', 'starlette==1.10.0']
 TOOL_LIMITS = {'inference_timeout_ms': 60000, 'tool_timeout_ms': 30000, 'max_inference_calls': 2,
                'max_tool_calls': 1, 'max_output_bytes': 262144}
 GUARD_ENV_VARIABLE = 'DEFENSECLAW_GATEWAY_TOKEN'
@@ -286,7 +286,7 @@ def cmd_identity(args):
     write_private(cluster / 'root.crt', anchor.encode())
     write_private(cluster / 'transport-ca.crt', inputs['transport_ca'].read_bytes())
     identity = private_dir(root / 'identity')
-    suffix = secrets.token_hex(3)
+    suffix = secrets.token_hex(16)  # spec 211 F-014: 128-bit member-id suffix (was 24-bit, birthday-collides ~5k)
     certificate, key = create_self_signed('r09/member-' + suffix, days=args.days)
     write_private(identity / 'member.crt', certificate.encode())
     write_private(identity / 'member.key', key.encode())

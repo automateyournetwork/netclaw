@@ -227,3 +227,10 @@ mcp-servers/convergence-read-mcp/__pycache__/
 *.tfvars
 *.tfvars.json
 *.tfplan
+
+# Spec 211: the confidential NCA-2026-11-16 assessment, its text extract and the
+# remediation response stay private and must never be committed.
+specs/211-security-audit/NetClaw-Security-Assessment-*.html
+specs/211-security-audit/NetClaw-v1-*.html
+specs/211-security-audit/evidence/assessment-v17.txt
+specs/211-security-audit/remediation-response-NCA-2026-11-16.*

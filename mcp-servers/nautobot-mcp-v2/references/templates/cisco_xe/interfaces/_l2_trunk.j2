@@ -1,13 +1,14 @@
-interface {{ interface.name }}
+{% from '/cisco_xe/_cli.j2' import cli -%}
+interface {{ cli(interface.name) }}
 {% if interface.description %}
- description {{ interface.description }}
+ description {{ cli(interface.description) }}
 {% endif %}
 {% if interface.tagged_vlans | length > 0 %}
- switchport trunk allowed vlan {{ interface.tagged_vlans | map(attribute='vid') | join(',') }}
+ switchport trunk allowed vlan {{ cli(interface.tagged_vlans | map(attribute='vid') | join(',')) }}
 {% endif %}
  switchport mode trunk
 {% if interface.lag is defined and interface.lag %}
- channel-group {{ interface.lag.name | replace('Port-channel', '') }} mode active
+ channel-group {{ cli(interface.lag.name | replace('Port-channel', '')) }} mode active
 {% endif %}
  spanning-tree portfast trunk
 !

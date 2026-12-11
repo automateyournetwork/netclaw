@@ -131,7 +131,7 @@ message: errors name the environment variable, never its contents.
 python3 -m pip install -r mcp-servers/cisco-psirt-mcp/requirements.txt
 ```
 
-Uses standalone `fastmcp==4.0.11` with `mcp==2.3.0` in an isolated runtime (spec 141).
+Uses standalone `fastmcp==4.1.2` with `mcp==2.3.0` in an isolated runtime (spec 141).
 See [the migration and rollback guide](../../docs/FASTMCP-UPGRADE.md).
 
 ## Tests

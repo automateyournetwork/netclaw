@@ -1,6 +1,6 @@
 # FastMCP 4 / MCP 2 tested runtime (spec 141); install in an isolated environment.
-fastmcp==4.0.11
-fastmcp-tasks==4.0.11
+fastmcp==4.1.2
+fastmcp-tasks==4.1.2
 mcp==2.3.0
 # Upper bound added by spec 082: the code does `from azure.identity import ...`, an
 # attribute import whose next major can remove it. Bound describes the current major.
@@ -10,3 +10,8 @@ azure-mgmt-resource>=23.0.0,<27
 azure-mgmt-dns>=8.1.0
 azure-mgmt-frontdoor>=1.1.0
 azure-mgmt-resource-subscriptions>=1,<2
+
+# Security floor (spec 211, GHSA-6q48-6c7w-9gw2): certifi before 2026.10.18 trusts
+# emSign CAs with compromised intermediate keys. The floor also upgrades venvs built
+# before the fix, which pip would otherwise leave on the old CA bundle.
+certifi>=2026.10.18

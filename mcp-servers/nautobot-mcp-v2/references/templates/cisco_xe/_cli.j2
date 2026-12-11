@@ -1,0 +1,13 @@
+{#- Spec 211 (F-024): every Source-of-Truth value rendered into IOS CLI goes through
+    cli(). A value holding a line break or any other non-printable character could
+    smuggle extra configuration lines into the rendered config, so rendering is
+    refused (calling the undefined name below raises) instead of emitting it.
+    Keep `{% from '/cisco_xe/_cli.j2' import cli %}` and cli(...) in customized templates. -#}
+{%- macro cli(value) -%}
+{%- set text = value | string -%}
+{%- if text.isprintable() -%}
+{{- text -}}
+{%- else -%}
+{{- cli_value_contains_line_break_or_control_character() -}}
+{%- endif -%}
+{%- endmacro -%}

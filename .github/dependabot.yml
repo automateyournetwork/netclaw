@@ -1,0 +1,101 @@
+# Scheduled dependency updates (spec 211, F-001). Policy and SLAs: docs/DEPENDENCY-POLICY.md
+#
+# - Weekly version updates; minor and patch updates are grouped into one PR per
+#   ecosystem/directory set. Major updates arrive as individual PRs.
+# - Security updates are NOT grouped (the groups below apply to version updates
+#   only), so each advisory fix is its own PR and can meet its SLA independently.
+#   Enable "Dependabot security updates" in the repository settings.
+# - Deliberately capped or upstream-pinned packages are listed under `ignore`
+#   with the reason. Remove an entry when its upstream cap lifts.
+#
+# Not managed here, on purpose:
+# - config/hermes-hud-agent-constraints.txt and installer/native-comms/hermes/*.txt:
+#   exact pins of upstream Hermes v0.21.6. Vulnerable upstream pins are raised by
+#   config/security-overrides.txt (uv --override); the hash-locked channel files
+#   are regenerated with their recorded `uv pip compile` command, and their
+#   integrities live in config/components/comms.json.
+# - installer/native-comms/openclaw/build-tools and installer/native-comms/hermes/raft:
+#   integrity-pinned in config/components/comms.json; a bot bump would break the
+#   installer's integrity check. Update them by hand with the integrity refresh.
+# - config/python-components/*.txt: installer constraint files, not dependency
+#   manifests; floors there follow the requirements files.
+# - mcp-servers/zabbix-mcp/vendor/**: vendored upstream source.
+version: 2
+
+updates:
+  - package-ecosystem: "pip"
+    directories:
+      - "/mcp-servers/*"
+      - "/src/netclaw_tokens"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Etc/UTC"
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: "deps(pip)"
+    groups:
+      pip-minor-patch:
+        applies-to: version-updates
+        update-types: ["minor", "patch"]
+    ignore:
+      # tweepy 4.17.0 (latest) declares oauthlib<4; oauthlib 4.x cannot co-install.
+      # Exposure is server-side oauthlib code that tweepy's OAuth1 client never uses.
+      - dependency-name: "oauthlib"
+        versions: [">=4"]
+      # discord.py[voice] 2.7.1 declares PyNaCl<1.6 (voice only); fix 1.6.2 cannot co-install.
+      - dependency-name: "pynacl"
+        versions: [">=1.6"]
+      # netmiko 4.7.0 declares paramiko<5.0; the paramiko advisory has no fixed 4.x release.
+      - dependency-name: "paramiko"
+        versions: [">=5"]
+
+  - package-ecosystem: "npm"
+    directories:
+      - "/ui/netclaw-visual"
+      - "/extensions/netclaw-vscode"
+      - "/mcp-servers/twilio-env-mcp"
+      - "/scripts/genie-worlds"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Etc/UTC"
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: "deps(npm)"
+    groups:
+      npm-minor-patch:
+        applies-to: version-updates
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "pub"
+    directory: "/mobile/netclaw-mobile"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Etc/UTC"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps(pub)"
+    groups:
+      pub-minor-patch:
+        applies-to: version-updates
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Etc/UTC"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps(actions)"
+    groups:
+      actions-minor-patch:
+        applies-to: version-updates
+        update-types: ["minor", "patch"]

@@ -116,8 +116,18 @@ for key, seqmap in segs.items():
 events.sort(key=lambda e: e["ts"])
 json.dump(events, open(sys.argv[2], "w"), indent=1, default=str)
 print(f"{len(events)} events decoded")
+
+
+def safe(value):
+    """Spec 211 F-058: peer-controlled text is printed with control characters (ESC/OSC, CR, etc.) escaped."""
+    return "".join(c if c.isprintable() else repr(c)[1:-1] for c in str(value))
+
+
 for e in events:
-    if e["kind"] == "jsonrpc" and e.get("msg"):
+    if e["kind"] == "jsonrpc" and e.get("msg") is not None:
         m = e["msg"]
-        tag = m.get("method") or ("response id=" + str(m.get("id")))
-        print(f'{e["ts"]:.1f} {e["src"]} -> {tag} ({e["size"]} B)')
+        if isinstance(m, dict):  # Spec 211 F-079: a valid non-object JSON frame must not abort the summary
+            tag = m.get("method") or ("response id=" + str(m.get("id")))
+        else:
+            tag = "non-object JSON " + type(m).__name__
+        print(f'{e["ts"]:.1f} {safe(e["src"])} -> {safe(tag)} ({e["size"]} B)')

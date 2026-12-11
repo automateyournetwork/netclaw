@@ -64,6 +64,65 @@ ask_yn() {
     done
 }
 
+# Spec 211 (F-003 residual): per-peer BGP transport hardening. Sets PEER_HARDENING
+# to the JSON fragment (leading comma, or empty) to splice into a NETCLAW_BGP_PEERS
+# entry. (A global, not command substitution, so the prompts stay visible.)
+# max_prefix: Cease/1 (RFC 4486) + teardown when exceeded. import_prefixes: an
+# allow-list such as "10.0.0.0/8 le 24, 192.0.2.0/24" (anything else is dropped).
+ask_peer_hardening() {
+    local label="$1" default_max="${2:-0}" max="" prefixes="" frag="" item json_items=""
+    PEER_HARDENING=""
+    ask max "  Max prefixes accepted from ${label} (0 = unlimited)" "$default_max"
+    if [ -n "$max" ] && [ "$max" != "0" ]; then
+        if [[ "$max" =~ ^[0-9]+$ ]]; then
+            frag="${frag},\"max_prefix\":${max},\"max_prefix_restart\":60"
+        else
+            log_warn "  Ignoring max prefixes '${max}' (not a number)."
+        fi
+    fi
+    ask prefixes "  Prefixes to accept from ${label} (comma list, 'PREFIX [ge N] [le M]'; empty = any)" ""
+    if [ -n "$prefixes" ]; then
+        IFS=',' read -r -a _items <<< "$prefixes"
+        for item in "${_items[@]}"; do
+            item="$(echo "$item" | xargs)"
+            [ -z "$item" ] && continue
+            if [[ ! "$item" =~ ^[0-9A-Fa-f:./]+( (ge|le) [0-9]+)*$ ]]; then
+                log_warn "  Skipping import prefix '${item}' (expected 'PREFIX [ge N] [le M]')."
+                continue
+            fi
+            json_items="${json_items:+${json_items},}\"${item}\""
+        done
+        [ -n "$json_items" ] && frag="${frag},\"import_prefixes\":[${json_items}]"
+    fi
+    PEER_HARDENING="$frag"
+}
+
+# TCP-MD5 (RFC 2385) for a literal-IP peer. Linux only: the daemon refuses to
+# start an MD5 peer anywhere else rather than run it unauthenticated. The key
+# goes to NETCLAW_BGP_MD5_<ip> in the private .env, never into the peer list.
+ask_peer_md5() {
+    local ip="$1" want key var
+    if [[ ! "$ip" =~ ^[0-9.]+$ && ! "$ip" =~ : ]]; then
+        return 0
+    fi
+    if [ "$(uname -s)" != "Linux" ]; then
+        log_info "  TCP-MD5 for ${ip} is not offered: it needs Linux (TCP_MD5SIG)."
+        return 0
+    fi
+    ask_yn want "  Protect the BGP session with ${ip} with a TCP-MD5 password (RFC 2385)?" "n"
+    [ "$want" = "y" ] || return 0
+    var="NETCLAW_BGP_MD5_$(printf '%s' "$ip" | tr '.:' '__' | tr '[:lower:]' '[:upper:]')"
+    echo -ne "  ${CYAN}TCP-MD5 password for ${ip} (same on both routers; input hidden)${NC}: "
+    IFS= read -rs key
+    echo ""
+    if [ -z "$key" ] || [ "${#key}" -gt 80 ]; then
+        log_warn "  TCP-MD5 not set: the password must be 1-80 characters."
+        return 0
+    fi
+    _set_env_var "$var" "$key"
+    log_info "  TCP-MD5 key stored as ${var} in $OPENCLAW_ENV. Configure the same key on the peer."
+}
+
 # ── daemon control ───────────────────────────────────────────────
 daemon_running() {
     python3 "$SCRIPT_DIR/federation-control.py" status >/dev/null 2>&1
@@ -82,17 +141,19 @@ daemon_status() {
     echo -e "${BOLD}  BGP sessions:${NC}"
     daemon_curl --max-time 5 "$BGP_API/status" | python3 -c '
 import json, sys
+safe = lambda v: "".join(c if c.isprintable() else "?" for c in str(v))
 d = json.load(sys.stdin)
 for p in d.get("peers", []):
-    print("    %-30s %s" % (p["peer"], p["state"]))'
+    print("    %-30s %s" % (safe(p.get("peer")), safe(p.get("state"))))'
     echo ""
     echo -e "${BOLD}  RIB (best routes):${NC}"
     daemon_curl --max-time 5 "$BGP_API/rib" | python3 -c '
 import json, sys
+safe = lambda v: "".join(c if c.isprintable() else "?" for c in str(v))
 d = json.load(sys.stdin)
 for pfx, r in d.get("loc_rib", {}).items():
     path = ",".join(str(a) for a in r.get("as_path", [])) or "local"
-    print("    %-28s via %-22s as_path [%s] (%s)" % (pfx, r.get("peer_ip", "-"), path, r.get("source", "?")))'
+    print("    %-28s via %-22s as_path [%s] (%s)" % (safe(pfx), safe(r.get("peer_ip", "-")), safe(path), safe(r.get("source", "?"))))'
     echo ""
     log_info "Add a peer at runtime:"
     echo "    netclaw daemon-api POST /add_peer '{\"ip\":\"N.tcp.ngrok.io\",\"as\":65001,\"port\":NNNNN,\"hostname\":true}'"
@@ -135,7 +196,12 @@ _set_env_var "NETCLAW_LOCAL_AS"    "$PROTO_LOCAL_AS"
 _set_env_var "NETCLAW_LAB_MODE"    "$PROTO_LAB_MODE_VAL"
 _set_env_var "PROTOCOL_MCP_SCRIPT" "$PROTOCOL_MCP_DIR/server.py"
 
-MESH_PEERS_JSON="[{\"ip\":\"$PROTO_PEER_IP\",\"as\":$PROTO_PEER_AS}"
+echo ""
+echo "  Transport hardening for the local peer (spec 211). Press Enter to accept defaults."
+ask_peer_hardening "$PROTO_PEER_IP" 0
+LOCAL_HARDENING="$PEER_HARDENING"
+ask_peer_md5 "$PROTO_PEER_IP"
+MESH_PEERS_JSON="[{\"ip\":\"$PROTO_PEER_IP\",\"as\":$PROTO_PEER_AS${LOCAL_HARDENING}}"
 
 echo ""
 echo -e "  ${BOLD}── NetClaw Mesh ──${NC}"
@@ -160,8 +226,19 @@ if [ "$ENABLE_MESH" = "y" ]; then
         ask REMOTE_PORT "  Private peer TCP port" ""
         ask REMOTE_AS   "  Remote AS number (e.g. 65002)" ""
         if [ -n "$REMOTE_HOST" ] && [ -n "$REMOTE_PORT" ] && [ -n "$REMOTE_AS" ]; then
-            MESH_PEERS_JSON="${MESH_PEERS_JSON},{\"ip\":\"${REMOTE_HOST}\",\"as\":${REMOTE_AS},\"port\":${REMOTE_PORT},\"hostname\":true}"
-            MESH_PEERS_JSON="${MESH_PEERS_JSON},{\"as\":${REMOTE_AS},\"passive\":true,\"accept_any_source\":true}"
+            # Spec 211: the inbound half of a remote peer is accept_any_source, which
+            # matches on the ASN in the OPEN alone -- that is not authentication.
+            log_warn "  Inbound sessions from AS${REMOTE_AS} are matched by AS number only (accept_any_source)."
+            log_warn "  Any host that can reach the BGP port and claims AS${REMOTE_AS} is accepted, so limit"
+            log_warn "  what it may announce below, and keep the port on an isolated, filtered segment."
+            log_info "  (TCP-MD5 cannot protect a relayed/hostname peer: the relay terminates TCP.)"
+            ask_peer_hardening "AS${REMOTE_AS}" 100
+            REMOTE_HARDENING="$PEER_HARDENING"
+            if [ -z "$REMOTE_HARDENING" ]; then
+                log_warn "  AS${REMOTE_AS} has no prefix limit or filter: it can inject any route."
+            fi
+            MESH_PEERS_JSON="${MESH_PEERS_JSON},{\"ip\":\"${REMOTE_HOST}\",\"as\":${REMOTE_AS},\"port\":${REMOTE_PORT},\"hostname\":true${REMOTE_HARDENING}}"
+            MESH_PEERS_JSON="${MESH_PEERS_JSON},{\"as\":${REMOTE_AS},\"passive\":true,\"accept_any_source\":true${REMOTE_HARDENING}}"
             MESH_REMOTE_COUNT=$((MESH_REMOTE_COUNT + 1))
         else
             log_warn "Peer skipped — hostname, port, and AS are all required."
@@ -170,8 +247,19 @@ if [ "$ENABLE_MESH" = "y" ]; then
     done
 
     echo ""
-    ask_yn ACCEPT_INBOUND "Accept inbound mesh connections from any AS?" "y"
+    # Spec 211 (F-003): open mesh auto-accepts BGP OPENs from ANY unconfigured AS and
+    # installs its routes. Peers added above are accepted without it. Default: no.
+    ask_yn ACCEPT_INBOUND "Accept inbound mesh connections from any unconfigured AS (unauthenticated)?" "n"
     [ "$ACCEPT_INBOUND" = "y" ] && MESH_OPEN="true" || MESH_OPEN="false"
+    if [ "$MESH_OPEN" = "true" ]; then
+        log_warn "  Open mesh accepts ANY AS with no authentication. Use it only on an isolated lab segment."
+        ask OPEN_MAX "  Max prefixes accepted from each auto-accepted AS (0 = unlimited)" "$(env_get NETCLAW_BGP_MAX_PREFIX_DEFAULT)"
+        OPEN_MAX="${OPEN_MAX:-100}"
+        if [[ "$OPEN_MAX" =~ ^[0-9]+$ ]]; then
+            _set_env_var "NETCLAW_BGP_MAX_PREFIX_DEFAULT" "$OPEN_MAX"
+            _set_env_var "NETCLAW_BGP_MAX_PREFIX_RESTART" "60"
+        fi
+    fi
 
     MESH_PEERS_JSON="${MESH_PEERS_JSON}]"
 

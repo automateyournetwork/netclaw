@@ -13,9 +13,43 @@ Options:
 """
 
 import argparse
+import json
+import os
 import re
 import sys
+import tempfile
 from pathlib import Path
+
+# Spec 211 F-057: a license is an SPDX-style identifier or expression, never free text pasted into YAML.
+LICENSE_RE = re.compile(r"[A-Za-z0-9.+-]{1,64}(?: (?:AND|OR|WITH) [A-Za-z0-9.+-]{1,64}){0,7}")
+PLAIN_NAME_RE = re.compile(r"[a-z0-9][a-z0-9._-]{0,127}")
+
+
+def valid_license(value: str) -> str:
+    if not isinstance(value, str) or not LICENSE_RE.fullmatch(value):
+        raise argparse.ArgumentTypeError("license must be an SPDX identifier or expression (e.g. Apache-2.0)")
+    return value
+
+
+def yaml_scalar(value: str) -> str:
+    """A YAML-safe scalar: plain when it is a simple name, otherwise a JSON (= YAML double-quoted) string."""
+    return value if PLAIN_NAME_RE.fullmatch(value) else json.dumps(value)
+
+
+def write_atomic(path: Path, content: str) -> None:
+    """Spec 211 F-056: write a sibling temp file and os.replace() it over SKILL.md (no partial frontmatter)."""
+    fd, temp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            stream.write(content)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.chmod(temp, path.stat().st_mode & 0o777)
+        os.replace(temp, path)
+    except BaseException:
+        if os.path.exists(temp):
+            os.unlink(temp)
+        raise
 
 
 def parse_frontmatter(content: str) -> tuple[str | None, str]:
@@ -42,6 +76,7 @@ def has_license_field(frontmatter: str) -> bool:
 
 def add_license_field(frontmatter: str, license_id: str) -> str:
     """Add license field after version line in frontmatter."""
+    valid_license(license_id)
     lines = frontmatter.split("\n")
     new_lines = []
     license_added = False
@@ -91,9 +126,10 @@ def extract_name_and_description(content: str, skill_name: str) -> tuple[str, st
 
 
 def create_frontmatter(skill_name: str, description: str, license_id: str) -> str:
-    """Create a new frontmatter block for a skill."""
-    return f"""name: {skill_name}
-description: "{description}"
+    """Create a new frontmatter block for a skill. Name and description are serialized as YAML scalars."""
+    valid_license(license_id)
+    return f"""name: {yaml_scalar(skill_name)}
+description: {json.dumps(description)}
 version: 1.0.0
 license: {license_id}
 author: netclaw
@@ -123,7 +159,7 @@ def process_skill_file(skill_path: Path, license_id: str, dry_run: bool, add_fro
         if dry_run:
             print(f"  WOULD CREATE: {skill_name} - new frontmatter with license: {license_id}")
         else:
-            skill_path.write_text(new_content)
+            write_atomic(skill_path, new_content)
             print(f"  CREATED: {skill_name} - new frontmatter with license: {license_id}")
         return True
 
@@ -138,7 +174,7 @@ def process_skill_file(skill_path: Path, license_id: str, dry_run: bool, add_fro
     if dry_run:
         print(f"  WOULD ADD: {skill_name} - license: {license_id}")
     else:
-        skill_path.write_text(new_content)
+        write_atomic(skill_path, new_content)
         print(f"  ADDED: {skill_name} - license: {license_id}")
 
     return True
@@ -147,7 +183,8 @@ def process_skill_file(skill_path: Path, license_id: str, dry_run: bool, add_fro
 def main():
     parser = argparse.ArgumentParser(description="Add missing license fields to skill files")
     parser.add_argument("--dry-run", action="store_true", help="Show what would change")
-    parser.add_argument("--license", default="Apache-2.0", help="License identifier (default: Apache-2.0)")
+    parser.add_argument("--license", default="Apache-2.0", type=valid_license,
+                        help="SPDX license identifier (default: Apache-2.0)")
     parser.add_argument("--path", default=None, help="Path to skills directory")
     parser.add_argument("--add-frontmatter", action="store_true", help="Add frontmatter to files without it")
     args = parser.parse_args()

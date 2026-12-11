@@ -51,7 +51,76 @@ BGP_LISTEN_PORT = int(os.environ.get("BGP_LISTEN_PORT", "1179"))
 BGP_LISTEN_HOST = os.environ.get("BGP_LISTEN_HOST", "0.0.0.0")
 if BGP_LISTEN_HOST not in ("0.0.0.0", "127.0.0.1"):
     raise ValueError("BGP_LISTEN_HOST must be an explicit supported bind address")
-MESH_OPEN   = os.environ.get("NETCLAW_MESH_OPEN", "true").lower() in ("true", "1", "yes")
+# Spec 211 (F-003): auto-accepting BGP OPENs from any unconfigured AS is an
+# explicit operator opt-in (NETCLAW_MESH_OPEN=true); the default fails closed.
+MESH_OPEN   = os.environ.get("NETCLAW_MESH_OPEN", "false").lower() in ("true", "1", "yes")
+# Spec 211 (F-006): upgraded peers authenticate NCTUN claims with a session-keyed
+# HMAC (CAP_NETCLAW_TUNNEL_AUTH). For a LEGACY peer only, this opt-in admits an
+# unauthenticated claim from a loopback/relay or non-matching source (e.g. ngrok);
+# such a claim never displaces a healthy tunnel. Default off.
+TUNNEL_ANY_SOURCE = os.environ.get("NETCLAW_TUNNEL_ANY_SOURCE", "false").lower() in ("true", "1", "yes")
+# Spec 211 (F-030): cap on concurrently held data-plane tunnels (TUN devices).
+MAX_TUNNELS = int(os.environ.get("NETCLAW_MAX_TUNNELS", "64"))
+# Spec 211 (F-003 residual): opt-in BGP transport hardening. Unset = unchanged.
+# Daemon-wide max-prefix for peers without their own "max_prefix" and for
+# open-mesh (auto-accepted) sessions; 0 = unlimited.
+MAX_PREFIX_DEFAULT = os.environ.get("NETCLAW_BGP_MAX_PREFIX_DEFAULT", "0")
+MAX_PREFIX_RESTART_DEFAULT = os.environ.get("NETCLAW_BGP_MAX_PREFIX_RESTART", "0")
+
+
+def _md5_env_name(peer_ip):
+    """Implicit per-peer TCP-MD5 key variable: NETCLAW_BGP_MD5_<ip, '.'/':' -> '_'>."""
+    return "NETCLAW_BGP_MD5_" + str(peer_ip).replace(".", "_").replace(":", "_").upper()
+
+
+def peer_transport_options(peer, environ=None):
+    """Spec 211: parse one NETCLAW_BGP_PEERS / POST /add_peer entry's hardening keys.
+
+    Keys (all optional; absent = historical behaviour):
+      import_prefixes     list of "PREFIX [ge N] [le M]" or {"prefix","ge","le"}: allow-list
+      max_prefix          int > 0: NOTIFICATION Cease/1 (RFC 4486) + teardown when exceeded
+      max_prefix_restart  seconds the peer is refused after such a teardown
+      md5_password_env    name of an env var holding the TCP-MD5 key (preferred), or
+      md5_password        the key itself (discouraged: it then lives in NETCLAW_BGP_PEERS);
+                          NETCLAW_BGP_MD5_<peer ip with . and : as _> is also honoured.
+    TCP-MD5 is Linux only and needs a literal peer IP; any other case raises
+    TransportConfigError -- the peer is refused, never run unauthenticated.
+    """
+    from bgp.transport_security import (TransportConfigError, parse_import_prefixes, parse_max_prefix,
+                                        validate_md5_key, require_md5_support, literal_ip)
+    environ = os.environ if environ is None else environ
+    desc = f"AS{peer.get('as')} {peer.get('ip') or 'accept_any_source'}"
+    rules = parse_import_prefixes(peer.get("import_prefixes"))
+    max_prefix = parse_max_prefix(peer.get("max_prefix", MAX_PREFIX_DEFAULT))
+    restart = parse_max_prefix(peer.get("max_prefix_restart", MAX_PREFIX_RESTART_DEFAULT))
+    key = None
+    if peer.get("md5_password_env"):
+        name = str(peer["md5_password_env"])
+        if not environ.get(name):
+            raise TransportConfigError(f"peer {desc}: md5_password_env {name} is unset or empty")
+        key = environ[name]
+    elif peer.get("md5_password"):
+        key = str(peer["md5_password"])
+        logger.warning("Peer %s: md5_password given inline in the peer list; prefer md5_password_env", desc)
+    elif peer.get("ip") and environ.get(_md5_env_name(peer["ip"])):
+        key = environ[_md5_env_name(peer["ip"])]
+    md5 = None
+    if key is not None:
+        md5 = validate_md5_key(key, desc)
+        require_md5_support(desc)
+        if peer.get("accept_any_source") or peer.get("hostname") or literal_ip(str(peer.get("ip", ""))) is None:
+            raise TransportConfigError(
+                f"peer {desc}: TCP-MD5 needs a literal peer IP; it cannot protect an accept_any_source "
+                "(ASN-matched) or hostname/relay peer, whose TCP is terminated by the relay")
+    return {"import_prefixes": rules, "max_prefix": max_prefix,
+            "max_prefix_restart": restart, "md5_password": md5}
+
+
+def _warn_accept_any_source(peer_as):
+    logger.warning("Peer AS%s uses accept_any_source: any host that sends an OPEN with AS%s is accepted. "
+                   "ASN matching is not authentication -- restrict the listen port to known sources, "
+                   "set import_prefixes and max_prefix, and use only on an isolated segment.",
+                   peer_as, peer_as)
 # feature 066 edge (phone) WebSocket keepalive — see _start_edge_ws_listener().
 # Overridable for operators whose carrier NAT is more aggressive than the
 # default 90s window.
@@ -1027,7 +1096,9 @@ async def handle_n2n(method, path, body):
                     return None
 
             try:
-                result = await push_notify.send_push_notification(member, push)
+                # Spec 211 F-022: every push data payload is Border-signed.
+                result = await push_notify.send_push_notification(
+                    member, push, signer=fed.push_signer())
             except Exception as e:
                 # Neither live WS nor a platform push could reach the device.
                 # The only delivery path for a device with no working push
@@ -1559,6 +1630,9 @@ async def handle_http(reader, writer):
                 resp_body = {"error": "speaker not ready"}
             else:
                 try:
+                    # Spec 211: same hardening keys as NETCLAW_BGP_PEERS; a bad or
+                    # unsupported setting (e.g. TCP-MD5 off Linux) is refused below.
+                    hardening = peer_transport_options(body)
                     if accept_any:
                         synthetic_key = f"mesh-as{peer_as}"
                         _speaker.add_peer(
@@ -1566,7 +1640,9 @@ async def handle_http(reader, writer):
                             peer_as=int(peer_as),
                             passive=True,
                             accept_any_source=True,
+                            **hardening,
                         )
+                        _warn_accept_any_source(peer_as)
                         # Start the session
                         await _speaker.agent.start_peer(synthetic_key)
                         resp_body = {"success": True, "peer": synthetic_key, "type": "mesh_inbound"}
@@ -1576,10 +1652,14 @@ async def handle_http(reader, writer):
                             peer_as=int(peer_as),
                             peer_port=peer_port,
                             hostname=is_hostname,
+                            **hardening,
                         )
                         # Start the session
                         await _speaker.agent.start_peer(peer_ip)
                         resp_body = {"success": True, "peer": peer_ip, "type": "mesh_outbound" if is_hostname else "standard"}
+                except ValueError as e:  # TransportConfigError is a ValueError
+                    resp_code = 400
+                    resp_body = {"error": str(e)}
                 except Exception as e:
                     resp_code = 500
                     resp_body = {"error": str(e)}
@@ -1809,12 +1889,27 @@ async def main():
         mesh_endpoint=mesh_endpoint,
         local_ipv6=LOCAL_IPV6 or None,
     )
+    _speaker.agent.tunnel_any_source = TUNNEL_ANY_SOURCE
+    _speaker.agent.tunnel_manager.max_tunnels = MAX_TUNNELS
+    from bgp.transport_security import parse_max_prefix, TransportConfigError
+    _speaker.agent.default_max_prefix = parse_max_prefix(MAX_PREFIX_DEFAULT)
+    _speaker.agent.default_max_prefix_restart = parse_max_prefix(MAX_PREFIX_RESTART_DEFAULT)
+    if MESH_OPEN:
+        logger.warning("NETCLAW_MESH_OPEN=true: BGP OPENs from any unconfigured AS on %s:%d are auto-accepted",
+                       '127.0.0.1' if selected_transport else BGP_LISTEN_HOST, BGP_LISTEN_PORT)
 
     for peer in BGP_PEERS:
         accept_any_source = bool(peer.get("accept_any_source", False))
         is_hostname = bool(peer.get("hostname", False))
         peer_passive = bool(peer.get("passive", False))
         peer_port = int(peer.get("port", 179))
+        # Spec 211: refuse to start (never silently downgrade) on a bad/unsupported
+        # transport-security setting, e.g. TCP-MD5 on a non-Linux host.
+        try:
+            hardening = peer_transport_options(peer)
+        except TransportConfigError as error:
+            logger.critical("Refusing to start: %s", error)
+            raise SystemExit(2)
 
         if accept_any_source:
             # Type 3: Inbound mesh peer — no IP, passive, matched by AS from OPEN
@@ -1824,20 +1919,33 @@ async def main():
                 peer_as=peer["as"],
                 passive=True,
                 accept_any_source=True,
+                **hardening,
             )
             logger.info("Added mesh peer AS%s (accept_any_source, passive)", peer["as"])
+            _warn_accept_any_source(peer["as"])
         else:
             # Type 1: Local FRR peer (ip is an IP address)
             # Type 2: Outbound mesh peer (ip is a hostname like ngrok endpoint)
-            _speaker.add_peer(
-                peer_ip=peer["ip"],
-                peer_as=peer["as"],
-                peer_port=peer_port,
-                passive=peer_passive,
-                hostname=is_hostname,
-            )
+            try:
+                _speaker.add_peer(
+                    peer_ip=peer["ip"],
+                    peer_as=peer["as"],
+                    peer_port=peer_port,
+                    passive=peer_passive,
+                    hostname=is_hostname,
+                    **hardening,
+                )
+            except TransportConfigError as error:
+                logger.critical("Refusing to start: %s", error)
+                raise SystemExit(2)
             logger.info("Added peer %s AS%s port=%s passive=%s hostname=%s",
                         peer["ip"], peer["as"], peer_port, peer_passive, is_hostname)
+        if hardening["import_prefixes"] is not None or hardening["max_prefix"] or hardening["md5_password"]:
+            from bgp.transport_security import describe_rules
+            logger.info("Peer AS%s hardening: import_prefixes=%s max_prefix=%s restart=%ss tcp_md5=%s",
+                        peer["as"], describe_rules(hardening["import_prefixes"]),
+                        hardening["max_prefix"] or "unlimited", hardening["max_prefix_restart"],
+                        "on" if hardening["md5_password"] else "off")
 
     # Start HTTP API (spec 209 FR-001: the key file must be safe before we listen)
     global _daemon_key
@@ -1871,7 +1979,12 @@ async def main():
         logger.info("N2N federation disabled (set N2N_ENABLED=true to enable)")
 
     logger.info("Starting BGP speaker...")
-    await _speaker.start()
+    try:
+        await _speaker.start()
+    except TransportConfigError as error:
+        # Spec 211: e.g. a kernel without TCP_MD5SIG -- refuse, never run unsigned.
+        logger.critical("Refusing to start: %s", error)
+        raise SystemExit(2)
 
     # US2: start the N2N reconnect supervisor so federation self-heals across
     # peer restarts without a manual re-dial.

@@ -11,8 +11,9 @@ Environment Variables:
     NAUTOBOT_VERIFY_SSL   — Verify SSL certificates (default: true)
     GOLDEN_CONFIG_POLL_INTERVAL — Seconds between job status polls (default: 5)
     GOLDEN_CONFIG_JOB_TIMEOUT   — Max seconds to wait for job completion (default: 300)
-    ITSM_ENABLED          — Require ServiceNow CR for write ops (default: false)
-    ITSM_LAB_MODE         — Bypass ITSM in lab mode (default: true)
+    ITSM_ENABLED          — Require an approved ServiceNow CR in Implement state for writes (default: false)
+    ITSM_LAB_MODE         — Explicit lab opt-in: writes without a CR (default: false).
+                            With neither set, write tools are refused (spec 211).
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fastmcp_tasks import TasksExtension
 from fastmcp import FastMCP
 
+from itsm_gate import check_write
 from nautobot_client import NautobotClient, NautobotError
 from job_runner import (
     run_job_and_wait,
@@ -55,15 +57,10 @@ mcp = FastMCP("nautobot-golden-config-mcp")
 mcp.add_extension(TasksExtension(name="netclaw-nautobot-golden-config-mcp", concurrency=1))
 client = NautobotClient()
 
-ITSM_ENABLED = os.environ.get("ITSM_ENABLED", "false").lower() == "true"
-ITSM_LAB_MODE = os.environ.get("ITSM_LAB_MODE", "true").lower() == "true"
-
-
-def _check_itsm(cr_number: Optional[str]) -> Optional[str]:
-    if ITSM_ENABLED and not ITSM_LAB_MODE:
-        if not cr_number:
-            return "Write operation blocked: ITSM is enabled. Provide a cr_number parameter."
-    return None
+# Spec 211 (F-005/F-027): one fail-closed gate for every write tool. Writes need
+# ITSM_ENABLED=true plus an approved ServiceNow CR in Implement state, or the explicit
+# lab opt-in ITSM_LAB_MODE=true; with neither the server is read-only.
+_check_itsm = check_write
 
 
 def _esc(s: str) -> str:
@@ -94,7 +91,7 @@ async def _resolve_device_ids(device: Optional[str]) -> Optional[list[str]]:
 
 
 @mcp.tool()
-async def golden_config_generate_intended(device: Optional[str] = None) -> str:
+async def golden_config_generate_intended(device: Optional[str] = None, cr_number: Optional[str] = None) -> str:
     """Generate intended config for device(s) from Jinja templates + SoT data.
 
     Triggers Nautobot's IntendedJob which renders templates using config contexts
@@ -102,7 +99,14 @@ async def golden_config_generate_intended(device: Optional[str] = None) -> str:
 
     Args:
         device: Device name (e.g. 'RR1') or comma-separated names. If omitted, runs for all devices in scope.
+        cr_number: ServiceNow change request number (required if ITSM enabled)
+
+    Writes intended-config records in Nautobot and commits to the intended git repository. ITSM-gated.
     """
+    blocked = await _check_itsm(cr_number)
+    if blocked:
+        return json.dumps({"error": blocked})
+
     logger.info(f"golden_config_generate_intended device={device}")
     try:
         device_ids = await _resolve_device_ids(device)
@@ -118,7 +122,7 @@ async def golden_config_generate_intended(device: Optional[str] = None) -> str:
 
 
 @mcp.tool()
-async def golden_config_backup(device: Optional[str] = None) -> str:
+async def golden_config_backup(device: Optional[str] = None, cr_number: Optional[str] = None) -> str:
     """Pull running config backup from device(s) into Nautobot.
 
     Triggers Nautobot's BackupJob which connects to devices and stores their
@@ -126,7 +130,14 @@ async def golden_config_backup(device: Optional[str] = None) -> str:
 
     Args:
         device: Device name or comma-separated names. If omitted, backs up all devices in scope.
+        cr_number: ServiceNow change request number (required if ITSM enabled)
+
+    Logs into the devices with Nautobot-held credentials and writes backup records/commits. ITSM-gated.
     """
+    blocked = await _check_itsm(cr_number)
+    if blocked:
+        return json.dumps({"error": blocked})
+
     logger.info(f"golden_config_backup device={device}")
     try:
         device_ids = await _resolve_device_ids(device)
@@ -142,7 +153,7 @@ async def golden_config_backup(device: Optional[str] = None) -> str:
 
 
 @mcp.tool()
-async def golden_config_compliance(device: Optional[str] = None) -> str:
+async def golden_config_compliance(device: Optional[str] = None, cr_number: Optional[str] = None) -> str:
     """Run compliance check — compare intended vs backup config for device(s).
 
     Triggers Nautobot's ComplianceJob which diffs intended against backup per
@@ -150,7 +161,14 @@ async def golden_config_compliance(device: Optional[str] = None) -> str:
 
     Args:
         device: Device name or comma-separated names. If omitted, checks all devices in scope.
+        cr_number: ServiceNow change request number (required if ITSM enabled)
+
+    Writes ConfigCompliance records in Nautobot. ITSM-gated.
     """
+    blocked = await _check_itsm(cr_number)
+    if blocked:
+        return json.dumps({"error": blocked})
+
     logger.info(f"golden_config_compliance device={device}")
     try:
         device_ids = await _resolve_device_ids(device)
@@ -190,7 +208,7 @@ async def golden_config_compliance(device: Optional[str] = None) -> str:
 
 
 @mcp.tool()
-async def golden_config_full_pipeline(device: Optional[str] = None) -> str:
+async def golden_config_full_pipeline(device: Optional[str] = None, cr_number: Optional[str] = None) -> str:
     """Run the full config pipeline: intended → backup → compliance in sequence.
 
     This is the one-call equivalent of running all three jobs. Returns the final
@@ -198,7 +216,14 @@ async def golden_config_full_pipeline(device: Optional[str] = None) -> str:
 
     Args:
         device: Device name or comma-separated names. If omitted, runs for all devices in scope.
+        cr_number: ServiceNow change request number (required if ITSM enabled)
+
+    Runs all three jobs (device login + Nautobot record writes). ITSM-gated.
     """
+    blocked = await _check_itsm(cr_number)
+    if blocked:
+        return json.dumps({"error": blocked})
+
     logger.info(f"golden_config_full_pipeline device={device}")
     results = {"operation": "full_pipeline", "device_filter": device, "steps": {}}
 
@@ -269,7 +294,7 @@ async def golden_config_remediate(
         device: Device name (required — remediation targets a specific device)
         cr_number: ServiceNow change request number (required if ITSM enabled)
     """
-    blocked = _check_itsm(cr_number)
+    blocked = await _check_itsm(cr_number)
     if blocked:
         return json.dumps({"error": blocked})
 
@@ -602,7 +627,7 @@ async def golden_config_update_device_context(
         value: New value as JSON string (e.g. '"MGMT"' or '{"host": "10.0.0.1", "port": 514}')
         cr_number: ServiceNow change request number (required if ITSM enabled)
     """
-    blocked = _check_itsm(cr_number)
+    blocked = await _check_itsm(cr_number)
     if blocked:
         return json.dumps({"error": blocked})
 
@@ -697,27 +722,22 @@ async def golden_config_update_template(
     commit_message: Optional[str] = None,
     cr_number: Optional[str] = None,
 ) -> str:
-    """Update a golden config Jinja template file. ITSM-gated.
+    """Prepare a golden config Jinja template update (no write is performed).
 
-    This updates the template content. The actual commit to git should be done
-    via the GitHub MCP server or by syncing the git repository in Nautobot.
-
-    NOTE: This tool stores the template content locally. Use the GitHub MCP to
-    commit it to the repo, then call nautobot_sync_git_repository to pull changes.
+    This tool makes no request and stores nothing: it echoes the proposed content
+    and the next steps. The write happens when the content is committed via the
+    GitHub MCP server and pulled with nautobot_sync_git_repository (ITSM-gated).
 
     Args:
         path: Template file path relative to repo root (e.g. 'cisco_ios/main.j2')
         content: New template content (full file)
         commit_message: Git commit message (optional)
-        cr_number: ServiceNow change request number (required if ITSM enabled)
+        cr_number: Optional change request reference, echoed for the later gated sync
     """
-    blocked = _check_itsm(cr_number)
-    if blocked:
-        return json.dumps({"error": blocked})
-
     logger.info(f"golden_config_update_template path={path} cr={cr_number}")
     return json.dumps({
         "status": "template_prepared",
+        "cr_number": cr_number,
         "path": path,
         "content_length": len(content),
         "commit_message": commit_message or f"Update template {path}",
@@ -784,7 +804,7 @@ async def golden_config_create_compliance_feature(
         description: Optional description of what this feature covers
         cr_number: ServiceNow change request number (required if ITSM enabled)
     """
-    blocked = _check_itsm(cr_number)
+    blocked = await _check_itsm(cr_number)
     if blocked:
         return json.dumps({"error": blocked})
 
@@ -823,7 +843,7 @@ async def golden_config_create_compliance_rule(
         description: Optional description
         cr_number: ServiceNow change request number (required if ITSM enabled)
     """
-    blocked = _check_itsm(cr_number)
+    blocked = await _check_itsm(cr_number)
     if blocked:
         return json.dumps({"error": blocked})
 

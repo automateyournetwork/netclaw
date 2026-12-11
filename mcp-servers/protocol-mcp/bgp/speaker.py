@@ -99,7 +99,11 @@ class BGPSpeaker:
                  rpki_reject_invalid: bool = False,
                  enable_flowspec: bool = False,
                  accept_any_source: bool = False,
-                 hostname: bool = False) -> None:
+                 hostname: bool = False,
+                 import_prefixes: Optional[tuple] = None,
+                 max_prefix: int = 0,
+                 max_prefix_restart: int = 0,
+                 md5_password: Optional[bytes] = None) -> None:
         """
         Add BGP peer
 
@@ -124,6 +128,10 @@ class BGPSpeaker:
             enable_flowspec: Enable BGP FlowSpec (default: False)
             accept_any_source: Accept connections from any IP, match by AS from OPEN (default: False)
             hostname: True if peer_ip is a hostname like ngrok endpoint (default: False)
+            import_prefixes: Spec 211 import allow-list (PrefixRule tuple; None = accept all)
+            max_prefix: Spec 211 prefix limit, Cease/1 on exceed (0 = unlimited)
+            max_prefix_restart: Spec 211 hold-down seconds after a max-prefix teardown
+            md5_password: Spec 211 TCP-MD5 key (Linux only; refused elsewhere)
         """
         if not local_ip:
             local_ip = self.router_id
@@ -150,6 +158,10 @@ class BGPSpeaker:
             enable_flowspec=enable_flowspec,
             accept_any_source=accept_any_source,
             hostname=hostname,
+            import_prefixes=import_prefixes,
+            max_prefix=max_prefix,
+            max_prefix_restart=max_prefix_restart,
+            md5_password=md5_password,
             mesh_endpoint=self.agent.mesh_endpoint,
             tunnel_endpoint=self.agent.mesh_endpoint,  # tunnel shares same endpoint (protocol discrimination)
             local_ipv6=self.local_ipv6,

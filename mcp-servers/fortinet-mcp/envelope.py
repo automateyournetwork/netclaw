@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import time
 from datetime import datetime, timezone
@@ -188,17 +189,53 @@ def unreachable(plane: Plane, source: str, reason: str, *, tool: str = "") -> di
 
 #: Substrings whose values never appear in an audit record. The audit trail is a
 #: disclosure surface too, and error strings are where credentials usually leak.
-_SECRET_HINTS = ("token", "key", "password", "secret", "session", "cookie", "apikey")
+_SECRET_HINTS = ("token", "key", "password", "passwd", "secret", "session", "cookie",
+                 "apikey", "authorization", "bearer", "credential", "private_key", "auth")
+
+#: Credential-looking substrings inside scalar values (spec 211, Appendix D):
+#: `Bearer <tok>` / `Basic <b64>` / `Token <tok>`, userinfo in a URL, and
+#: `key=value` / `"key": "value"` / `'key': 'value'` pairs whose key is
+#: secret-shaped — the shapes of query strings, JSON-RPC error bodies and
+#: Python reprs that end up in error text.
+_SCALAR_PATTERNS = (
+    (re.compile(r"(?i)\b(bearer|basic|token)\s+[A-Za-z0-9._~+/=-]{6,}"), r"\1 <redacted>"),
+    (re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://)[^/\s:@]+:[^/\s@]+@"), r"\1<redacted>@"),
+)
+
+_SECRET_PAIR = re.compile(
+    r"""(?ix)
+    (?P<key>(?P<kq>["']?)
+        [\w-]*(?:token|key|password|passwd|pwd|secret|session|cookie|authorization|credential|auth)[\w-]*
+        (?P=kq))
+    (?P<sep>\s*[=:]\s*)
+    (?P<val>"(?:[^"\\]|\\.)*"?          # double-quoted, escapes honoured, to closing quote
+          |'(?:[^'\\]|\\.)*'?          # single-quoted
+          |[^\s"'&,;}\])]+)             # bare: up to the next delimiter
+    """)
+
+
+def _redact_pair(match: re.Match) -> str:
+    val = match.group("val")
+    quote = val[0] if val[:1] in ("'", '"') else ""
+    return f"{match.group('key')}{match.group('sep')}{quote}<redacted>{quote}"
+
+
+def _redact_text(text: str) -> str:
+    for pattern, replacement in _SCALAR_PATTERNS:
+        text = pattern.sub(replacement, text)
+    return _SECRET_PAIR.sub(_redact_pair, text)
 
 
 def _redact(value: Any) -> Any:
     if isinstance(value, dict):
         return {
-            k: ("<redacted>" if any(h in k.lower() for h in _SECRET_HINTS) else _redact(v))
+            k: ("<redacted>" if any(h in str(k).lower() for h in _SECRET_HINTS) else _redact(v))
             for k, v in value.items()
         }
-    if isinstance(value, list):
+    if isinstance(value, (list, tuple)):
         return [_redact(v) for v in value]
+    if isinstance(value, str):
+        return _redact_text(value)
     return value
 
 
@@ -222,7 +259,8 @@ def audit(*, tool: str, response: dict[str, Any]) -> None:
         "outcome": response.get("outcome"),
     }
     if response.get("message"):
-        record["message"] = response["message"]
+        # Error text is the usual leak surface; it gets the same redactor.
+        record["message"] = _redact(str(response["message"]))
 
     path = os.environ.get("FORTINET_AUDIT_LOG") or os.path.expanduser(
         "~/.openclaw/gait/fortinet-mcp.jsonl"

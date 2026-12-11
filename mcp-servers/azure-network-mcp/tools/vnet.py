@@ -7,7 +7,7 @@ import logging
 from typing import Optional
 
 from clients.azure_client import azure_client_factory
-from models.responses import VNet, Subnet, VNetPeering, to_json
+from models.responses import enum_text, VNet, Subnet, VNetPeering, to_json
 from utils.pagination import collect_all_pages
 from utils.rate_limiter import format_error_response
 
@@ -77,7 +77,7 @@ def _map_peering(peering) -> VNetPeering:
         name=peering.name,
         id=peering.id or "",
         remote_vnet_id=remote_vnet_id,
-        peering_state=str(peering.peering_state) if peering.peering_state else "Unknown",
+        peering_state=enum_text(peering.peering_state) if peering.peering_state else "Unknown",
         allow_vnet_access=bool(peering.allow_virtual_network_access),
         allow_forwarded_traffic=bool(peering.allow_forwarded_traffic),
         allow_gateway_transit=bool(peering.allow_gateway_transit),

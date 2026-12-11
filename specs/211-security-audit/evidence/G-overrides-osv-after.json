@@ -1,0 +1,37 @@
+{
+ "tool": "osv-scanner 2.7.1",
+ "date": "2026-12-10",
+ "command": "osv-scanner scan source --no-resolve -L requirements.txt:<file> for config/hermes-hud-agent-constraints.txt, config/security-overrides.txt (after only), installer/native-comms/hermes/*.txt --format json",
+ "results": [
+  {
+   "source": "/Users/john.capobianco/netclaw/installer/native-comms/hermes/discord.txt",
+   "packages": [
+    {
+     "name": "pynacl",
+     "version": "1.5.0",
+     "groups": [
+      {
+       "ids": [
+        "PYSEC-2026-3002",
+        "GHSA-mrfv-m5wm-5w6w"
+       ],
+       "aliases": [
+        "CVE-2025-69277",
+        "GHSA-mrfv-m5wm-5w6w",
+        "PYSEC-2026-1448",
+        "PYSEC-2026-3002"
+       ],
+       "max_severity": "4.5"
+      }
+     ],
+     "fixed_versions": [
+      "1.24.0",
+      "1.6.2",
+      "2.5.0",
+      "3.6.1"
+     ]
+    }
+   ]
+  }
+ ]
+}

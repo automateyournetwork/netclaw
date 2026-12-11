@@ -588,7 +588,7 @@ clone_or_pull "$CVP_MCP_DIR" "https://github.com/noredistribution/mcp-cvp-fun.gi
 
 if [ -d "$CVP_MCP_DIR" ]; then
     # Spec 141 applies the reviewed framework and stderr logging migration together.
-    netclaw_pip_install 'fastmcp==4.0.11' 'mcp==2.3.0' httpx urllib3 python-dotenv || return 1
+    netclaw_pip_install 'fastmcp==4.1.2' 'mcp==2.3.0' httpx urllib3 python-dotenv || return 1
     log_info "CVP MCP ready in its isolated FastMCP runtime"
 
 else
@@ -657,7 +657,7 @@ NETBOX_MCP_DIR="$MCP_DIR/netbox-mcp-server"
 clone_or_pull "$NETBOX_MCP_DIR" "https://github.com/netboxlabs/netbox-mcp-server.git"
 
 log_info "Installing NetBox dependencies..."
-netclaw_pip_install httpx "fastmcp==4.0.11" "fastmcp-tasks==4.0.11" requests pydantic pydantic-settings 2>/dev/null || \
+netclaw_pip_install httpx "fastmcp==4.1.2" "fastmcp-tasks==4.1.2" requests pydantic pydantic-settings 2>/dev/null || \
     { log_error "NetBox dependency installation failed"; return 1; }
 
 python3 "$SCRIPT_DIR/netbox-compat.py" --source "$NETBOX_MCP_DIR" || return 1
@@ -776,7 +776,7 @@ WIKIPEDIA_MCP_DIR="$MCP_DIR/Wikipedia_MCP"
 clone_or_pull "$WIKIPEDIA_MCP_DIR" "https://github.com/automateyournetwork/Wikipedia_MCP.git"
 
 log_info "Installing Wikipedia dependencies..."
-netclaw_pip_install fastmcp "fastmcp-tasks==4.0.11" wikipedia pydantic 2>/dev/null || \
+netclaw_pip_install fastmcp "fastmcp-tasks==4.1.2" wikipedia pydantic 2>/dev/null || \
     log_warn "Some Wikipedia deps failed"
 
 [ -f "$WIKIPEDIA_MCP_DIR/main.py" ] && \
@@ -817,7 +817,7 @@ if [ "${NETCLAW_SUBNET_SUMMARY_PROFILE:-0}" = "1" ]; then
 fi
 
 log_info "Installing Subnet Calculator dependencies..."
-netclaw_pip_install pydantic python-dotenv "fastmcp==4.0.11" "mcp==2.3.0" 2>/dev/null || \
+netclaw_pip_install pydantic python-dotenv "fastmcp==4.1.2" "mcp==2.3.0" 2>/dev/null || \
     log_warn "Some Subnet Calculator deps failed"
 
 [ -f "$SUBNET_MCP_DIR/servers/subnetcalculator_mcp.py" ] && \
@@ -868,7 +868,8 @@ echo ""
 component_install_drawio_rfc() {
 log_step "Caching npx-based MCP servers..."
 
-for pkg in "@drawio/mcp" "@mjpitz/mcp-rfc"; do
+# Spec 211 F-034: exact versions, identical to the config/installer-access.json launch variants.
+for pkg in "@drawio/mcp@1.13.1" "@mjpitz/mcp-rfc@0.2504.4"; do
     log_info "Pre-caching $pkg..."
     npm cache add "$pkg" 2>/dev/null || log_warn "Could not pre-cache $pkg"
 done
@@ -1173,6 +1174,31 @@ fi
 log_info "Verdicts: pass / fail / not_applicable / skipped / error — counted separately"
 log_info "  'not configured' is NOT a failure, and no health percentage is ever emitted"
 echo "  Credentials: ANTA_USERNAME / ANTA_PASSWORD (environment only, never tool arguments)"
+echo "  Devices: ANTA_ALLOWED_HOSTS (required; hostnames/IPs/CIDRs, or '*' for any host)"
+
+# Spec 211 (C#27): ANTA refuses every host until ANTA_ALLOWED_HOSTS is set. Offer to
+# write it only on a real terminal. The prompt goes to /dev/tty because this
+# function's stdout is the component log; scripted and plan runs (stdin is not a
+# terminal) leave it unset and print the instruction instead.
+local anta_env="${RUNTIME_ENV:-${OPENCLAW_ENV:-$HOME/.openclaw/.env}}" anta_hosts=""
+if [ -n "${ANTA_ALLOWED_HOSTS:-}" ] || grep -Eq '^[[:space:]]*(export[[:space:]]+)?ANTA_ALLOWED_HOSTS[[:space:]]*=[[:space:]]*[^[:space:]]' "$anta_env" 2>/dev/null; then
+    log_info "ANTA_ALLOWED_HOSTS is already set; leaving it unchanged"
+elif [ -t 0 ] && { : > /dev/tty; } 2>/dev/null; then
+    printf '  ANTA sends device credentials only to hosts in ANTA_ALLOWED_HOSTS.\n  Comma-separated hostnames, IPs or CIDRs (e.g. 10.20.0.0/24,leaf1), or * for any host.\n  Allowed EOS hosts (Enter to skip): ' > /dev/tty
+    IFS= read -r anta_hosts < /dev/tty || anta_hosts=""
+    anta_hosts="$(printf '%s' "$anta_hosts" | tr -d '[:space:]')"
+    if [ -z "$anta_hosts" ]; then
+        log_warn "ANTA_ALLOWED_HOSTS not set: every ANTA run is refused until you add it to $anta_env"
+    elif printf '%s' "$anta_hosts" | grep -Eq '^(\*|[A-Za-z0-9._:/-]+(,[A-Za-z0-9._:/-]+)*)$'; then
+        _set_env_var "ANTA_ALLOWED_HOSTS" "$anta_hosts" || return 1
+        log_info "ANTA_ALLOWED_HOSTS written to $anta_env"
+    else
+        log_warn "Ignored an invalid ANTA_ALLOWED_HOSTS value; set it in $anta_env (hostnames/IPs/CIDRs, comma-separated, or *)"
+    fi
+else
+    log_warn "ANTA_ALLOWED_HOSTS is not set: every ANTA run is refused until you add it to $anta_env"
+    echo "  e.g. ANTA_ALLOWED_HOSTS=10.20.0.0/24,leaf1.lab.example   (or * to allow any host)"
+fi
 }
 
 component_install_elastic() {
@@ -1319,7 +1345,7 @@ if [ -d "$TE_COMMUNITY_MCP_DIR" ]; then
     else
         log_warn "Python 3.12+ required for ThousandEyes Community MCP (found 3.$PY_MINOR)"
         log_info "Installing core dependencies..."
-        netclaw_pip_install httpx "fastmcp==4.0.11" "mcp==2.3.0" || \
+        netclaw_pip_install httpx "fastmcp==4.1.2" "mcp==2.3.0" || \
             log_warn "ThousandEyes Community deps install failed"
     fi
 else
@@ -1561,11 +1587,11 @@ if [ -d "$SDWAN_MCP_DIR" ]; then
     if [ -f "$SDWAN_MCP_DIR/requirements.txt" ]; then
         netclaw_pip_install -r "$SDWAN_MCP_DIR/requirements.txt" || {
             log_warn "SD-WAN MCP requirements.txt install failed — installing core deps..."
-            netclaw_pip_install fastmcp "fastmcp-tasks==4.0.11" requests python-dotenv || \
+            netclaw_pip_install fastmcp "fastmcp-tasks==4.1.2" requests python-dotenv || \
                 log_warn "SD-WAN MCP core deps install failed"
         }
     else
-        netclaw_pip_install fastmcp "fastmcp-tasks==4.0.11" requests python-dotenv || \
+        netclaw_pip_install fastmcp "fastmcp-tasks==4.1.2" requests python-dotenv || \
             log_warn "SD-WAN MCP deps install failed"
     fi
     [ -f "$SDWAN_MCP_DIR/sdwan_mcp_server.py" ] && \
@@ -1844,7 +1870,7 @@ if [ -d "$PROTOCOL_MCP_DIR" ]; then
             # bind the mobile edge listener — diagnosed as a role problem.
             #
             # Spec 141: fallback must use the same modern framework pins.
-            netclaw_pip_install scapy networkx 'fastmcp==4.0.11' 'mcp==2.3.0' 'websockets>=12,<17' qrcode httpx h2 'pyOpenSSL==26.4.0' 'cryptography==50.0.2' 'service-identity==26.1.0' || \
+            netclaw_pip_install scapy networkx 'fastmcp==4.1.2' 'mcp==2.3.0' 'websockets>=12,<17' qrcode httpx h2 'pyOpenSSL==26.4.0' 'cryptography==50.0.2' 'service-identity==26.1.0' || \
                 { log_warn "Protocol MCP dependencies failed; transport is not ready"; return 1; }
         }
     fi
@@ -1885,7 +1911,7 @@ N2N_MCP_DIR="$MCP_DIR/n2n-mcp"
 if [ -d "$N2N_MCP_DIR" ]; then
     log_info "Installing n2n-mcp dependencies..."
     netclaw_pip_install -r "$N2N_MCP_DIR/requirements.txt" || \
-        netclaw_pip_install httpx "fastmcp==4.0.11" "mcp==2.3.0" || \
+        netclaw_pip_install httpx "fastmcp==4.1.2" "mcp==2.3.0" || \
         { log_warn "n2n-mcp deps install failed — install httpx + fastmcp manually"; return 1; }
 else
     log_warn "n2n-mcp not found — it should be bundled at mcp-servers/n2n-mcp/"
@@ -2437,7 +2463,7 @@ HUMANRAIL_MCP_DIR="$MCP_DIR/humanrail-mcp-server"
 clone_or_pull "$HUMANRAIL_MCP_DIR" "https://github.com/prime001/humanrail-mcp-server.git"
 
 log_info "Installing HumanRail MCP dependencies..."
-netclaw_pip_install "fastmcp==4.0.11" "mcp==2.3.0" httpx || \
+netclaw_pip_install "fastmcp==4.1.2" "mcp==2.3.0" httpx || \
     log_warn "HumanRail MCP dependencies install failed"
 
 [ -f "$HUMANRAIL_MCP_DIR/server.py" ] && \

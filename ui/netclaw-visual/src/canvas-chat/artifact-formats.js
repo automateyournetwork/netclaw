@@ -343,6 +343,12 @@ function artifactContent(source, format, model) {
 }
 
 export function validateArtifactContent(content, formatId) {
+  // Spec 211 (F-047): an absent format keeps the historical JSON default, but a
+  // named format this module does not know is refused instead of being
+  // silently validated as JSON.
+  if (formatId != null && formatId !== "" && !FORMAT_BY_ID.has(String(formatId).toLowerCase())) {
+    return { status: "invalid", label: "Invalid", message: "Unsupported format" };
+  }
   const format = artifactFormat(formatId);
   try {
     if (format.id === "json") JSON.parse(content);

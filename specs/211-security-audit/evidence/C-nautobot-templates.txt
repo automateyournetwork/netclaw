@@ -1,0 +1,17 @@
+# Spec 211 cluster C — F-024 template render proof (jinja2 3.1.6 SandboxedEnvironment, trim_blocks, FileSystemLoader)
+# HEAD = git show HEAD templates; NEW = working tree with cli() macro
+benign render identical to HEAD (Undefined and StrictUndefined, trim_blocks): 2569 chars
+config_context.users[0].password: HEAD injected lines=['username evil privilege 15 secret 0 pwned', 'end']
+    NEW -> REFUSED: 'cli_value_contains_line_break_or_control_character' is undefined
+interfaces[0].description: HEAD injected lines=[' ip address 6.6.6.6 255.255.255.255', 'end']
+    NEW -> REFUSED: 'cli_value_contains_line_break_or_control_character' is undefined
+location.vlans[1].name: HEAD injected lines=['end', 'conf t', 'end']
+    NEW -> REFUSED: 'cli_value_contains_line_break_or_control_character' is undefined
+config_context.aaa.auth_method: HEAD injected lines=['aaa authorization exec default none', 'aaa authorization exec default none', 'end']
+    NEW -> REFUSED: 'cli_value_contains_line_break_or_control_character' is undefined
+config_context.ntp.auth_key: HEAD injected lines=['ntp server 6.6.6.6', 'end']
+    NEW -> REFUSED: 'cli_value_contains_line_break_or_control_character' is undefined
+config_context.users[0].privilege: HEAD injected lines=['username evil password 0 S3cret!', 'end']
+    NEW -> REFUSED: 'cli_value_contains_line_break_or_control_character' is undefined
+hostname: HEAD injected lines=['no logging host', 'end']
+    NEW -> REFUSED: 'cli_value_contains_line_break_or_control_character' is undefined

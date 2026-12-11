@@ -29,6 +29,8 @@ All responses use the envelope `{"success": bool, "data": ..., "error": {"code",
 
 HTML URL previews include `text_chars`, `thin`, `spa_shell`, and an optional `warning` about client-rendered or nearly empty pages. Local HTTPS appliances use system curl with HTTP/2 negotiation when available. The ordinary HTTP client handles other URLs. By default both transports verify certificates. An explicit `verify_ssl=false` applies to this call and disables redirect following.
 
+URL destinations are checked after DNS resolution, on every redirect hop (redirects are followed manually, at most 10), and against the address actually connected. Public addresses are allowed. Loopback and private addresses (RFC 1918, ULA, CGNAT) need `RAG_URL_ALLOW_PRIVATE=true`, which is required for the appliance URL path. Cloud metadata, link-local, unspecified and multicast addresses are always refused unless a CIDR in `RAG_URL_ALLOWED_NETS` names them. IPv4 addresses embedded in IPv6 (mapped, 6to4, Teredo, NAT64) are judged as IPv4. Fetching through an environment `HTTP(S)_PROXY` is refused unless `RAG_URL_ALLOW_PROXY=true`, since the proxy, not NetClaw, would choose the destination. `rag_ingest` judges and then parses the fully symlink-resolved path. It refuses any hidden path under the home directory (credential stores such as `~/.ssh`, `~/.aws`, `~/.claude`, `~/.config/*`, `~/.netrc`, `~/.npmrc`) except `~/.openclaw/workspace`, refuses `~/Library` and system trees, and refuses key/credential file names anywhere (`.env*`, `*.pem`, `*.key`, `credentials.json`, `auth.json`, keychains). With `RAG_INGEST_ALLOWED_ROOTS` set, only those roots are ingestible, and they may be hidden or under `~/Library` (e.g. iCloud Drive). `rag_snapshot` content is capped by `RAG_MAX_DOC_MB` (spec 211).
+
 ## Retrieval pipeline
 
 1. Dense leg: ChromaDB cosine search with `BAAI/bge-small-en-v1.5` embeddings (BGE query-instruction prefix)
@@ -59,6 +61,10 @@ Structure-aware: heading boundaries first, then paragraphs, 400–800 tokens (em
 | `RAG_RELEVANCE_FLOOR` | `0.3` | low_confidence threshold |
 | `RAG_MAX_DOC_MB` / `RAG_MAX_DOC_PAGES` | `100` / `1000` | Per-document caps |
 | `RAG_CRAWL_MAX_PAGES` | `30` | Depth-1 preview bound |
+| `RAG_URL_ALLOW_PRIVATE` | `false` | `true` permits loopback/private URL destinations (appliance OpenAPI) |
+| `RAG_URL_ALLOWED_NETS` | (empty) | Comma CIDRs always permitted as URL destinations |
+| `RAG_URL_ALLOW_PROXY` | `false` | `true` permits fetching through an environment HTTP(S) proxy |
+| `RAG_INGEST_ALLOWED_ROOTS` | (empty) | When set, the only directories `rag_ingest` accepts (may include hidden or `~/Library` paths) |
 | `RAG_SNAPSHOT_WARN_DAYS` | `90` | Staleness warning |
 | `RAG_MAX_ROUNDS` | `3` | Retrieval rounds per sub-query |
 | `RAG_INVESTIGATION_MAX_COLLECTIONS` | `50` | Newest snapshot collections one alias search covers |

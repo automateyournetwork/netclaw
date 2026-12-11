@@ -3,8 +3,24 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field, asdict
+from enum import Enum
 from typing import Optional
 import json
+
+
+def enum_text(value) -> str:
+    """Text of an Azure SDK enum field (spec 211, Appendix C #7).
+
+    The SDK enums are ``(str, Enum)`` mixins, so ``str(SecurityRuleDirection.INBOUND)`` is
+    ``'SecurityRuleDirection.INBOUND'`` -- never equal to ``'Inbound'``. Comparing that text
+    silently emptied the inbound rule list and disabled every CIS inbound check. Use the
+    member's value; plain strings (unknown enum values) pass through unchanged.
+    """
+    if value is None:
+        return ""
+    if isinstance(value, Enum):
+        return str(value.value)
+    return str(value)
 
 
 def to_dict(obj) -> dict:

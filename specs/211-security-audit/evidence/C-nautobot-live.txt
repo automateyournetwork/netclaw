@@ -1,0 +1,111 @@
+# Spec 211 cluster C — live proof against a fake Nautobot on 127.0.0.1:18089 (records every request)
+# Tools invoked in-process through fastmcp.Client (real server.py modules, unit contract venv Python 3.12).
+# Fake server: fake_nautobot.py; driver: drive.py (scratch). Date 2026-12-10.
+
+### BEFORE (HEAD e26176c7) — installed defaults ITSM_ENABLED=false ITSM_LAB_MODE=false
+--> nautobot_delete {"object_type": "device", "identifier": "11111111-1111-1111-1111-111111111111"}
+    {"deleted": true, "object_type": "device", "id": "11111111-1111-1111-1111-111111111111"}
+--> nautobot_enable_job {"enable_all": true}
+    {
+  "updated": true,
+  "enabled_count": 1,
+  "jobs": [
+    {
+      "id": "22222222-2222-2222-2222-222222222222",
+      "name": "x"
+    }
+  ],
+  "errors": null
+}
+--> nautobot_graphql {"query": "mutation { deleteDevice(id: \"x\") { ok } }"}
+    {
+  "devices": [
+    {
+      "name": "sw1"
+    }
+  ]
+}
+--> nautobot_graphql {"query": "# comment\n mutation\n{ x }"}
+    {
+  "devices": [
+    {
+      "name": "sw1"
+    }
+  ]
+}
+--> golden_config_get_template {"template_path": "../../../../../../../../etc/hosts"}
+    {
+  "path": "../../../../../../../../etc/hosts",
+  "content": "##\n# Host Database\n#\n# localhost is used to configure the loopback interface\n# when the system is booting.  Do not change this entry.\n##\n127.0.0.1\tlocalhost\n255.255.255.255\tbroadcasthost\n::1             localhost\n"
+}
+--> golden_config_get_template {"template_path": "/etc/hosts"}
+    {
+  "path": "/etc/hosts",
+  "content": "##\n# Host Database\n#\n# localhost is used to configure the loopback interface\n# when the system is booting.  Do not change this entry.\n##\n127.0.0.1\tlocalhost\n255.255.255.255\tbroadcasthost\n::1             localhost\n"
+}
+### BEFORE — ITSM_ENABLED=true ITSM_LAB_MODE=false, bogus CR
+--> nautobot_delete {"object_type": "device", "identifier": "11111111-1111-1111-1111-111111111111", "cr_number": "not-a-real-cr"}
+    {"deleted": true, "object_type": "device", "id": "11111111-1111-1111-1111-111111111111"}
+--> nautobot_enable_job {"enable_all": true}
+    {
+  "updated": true,
+  "enabled_count": 1,
+  "jobs": [
+    {
+      "id": "22222222-2222-2222-2222-222222222222",
+      "name": "x"
+    }
+  ],
+  "errors": null
+}
+### BEFORE — routing peering with failing AFI (see later)
+### requests that reached fake Nautobot:
+{"method": "DELETE", "path": "/api/dcim/devices/11111111-1111-1111-1111-111111111111/", "body": ""}
+{"method": "GET", "path": "/api/extras/jobs/?limit=200", "body": ""}
+{"method": "PATCH", "path": "/api/extras/jobs/11111111-1111-1111-1111-111111111111/", "body": "{\"enabled\":true}"}
+{"method": "POST", "path": "/api/graphql/", "body": "{\"query\":\"mutation { deleteDevice(id: \\\"x\\\") { ok } }\"}"}
+{"method": "POST", "path": "/api/graphql/", "body": "{\"query\":\"# comment\\n mutation\\n{ x }\"}"}
+{"method": "DELETE", "path": "/api/dcim/devices/11111111-1111-1111-1111-111111111111/", "body": ""}
+{"method": "GET", "path": "/api/extras/jobs/?limit=200", "body": ""}
+{"method": "PATCH", "path": "/api/extras/jobs/11111111-1111-1111-1111-111111111111/", "body": "{\"enabled\":true}"}
+
+### AFTER (working tree) — installed defaults ITSM_ENABLED=false ITSM_LAB_MODE=false
+--> nautobot_delete {"object_type": "device", "identifier": "11111111-1111-1111-1111-111111111111"}
+    {"error": "Write operation blocked: Nautobot writes require change control. Set ITSM_ENABLED=true with ServiceNow credentials for production, or ITSM_LAB_MODE=true to allow uncontrolled writes against a lab Nautobot."}
+--> nautobot_enable_job {"enable_all": true}
+    {"error": "Write operation blocked: Nautobot writes require change control. Set ITSM_ENABLED=true with ServiceNow credentials for production, or ITSM_LAB_MODE=true to allow uncontrolled writes against a lab Nautobot."}
+--> nautobot_graphql {"query": "mutation { deleteDevice(id: \"x\") { ok } }"}
+    {"error": "Only read-only GraphQL queries are allowed; 'mutation' definitions are refused"}
+--> nautobot_graphql {"query": "# comment\n mutation\n{ x }"}
+    {"error": "Only read-only GraphQL queries are allowed; 'mutation' definitions are refused"}
+--> nautobot_graphql {"query": "{ devices { name } }"}
+    {
+  "devices": [
+    {
+      "name": "sw1"
+    }
+  ]
+}
+--> golden_config_get_template {"template_path": "../../../../../../../../etc/hosts"}
+    {"error": "Template '../../../../../../../../etc/hosts' not found.", "available": ["_cli.j2", "cisco_xe.j2", "interfaces/_l2_access.j2", "interfaces/_l2_trunk.j2", "interfaces/_lag_member.j2", "interfaces/_port_channel.j2", "interfaces/_svi.j2", "interfaces/_unused.j2", "interfaces/interfaces.j2", "management/aaa.j2", "management/http.j2", "management/line_vty.j2", "management/logging.j2", "manage
+--> golden_config_get_template {"template_path": "/etc/hosts"}
+    {"error": "Template '/etc/hosts' not found.", "available": ["_cli.j2", "cisco_xe.j2", "interfaces/_l2_access.j2", "interfaces/_l2_trunk.j2", "interfaces/_lag_member.j2", "interfaces/_port_channel.j2", "interfaces/_svi.j2", "interfaces/_unused.j2", "interfaces/interfaces.j2", "management/aaa.j2", "management/http.j2", "management/line_vty.j2", "management/logging.j2", "management/ntp.j2", "manageme
+### AFTER — ITSM_ENABLED=true ITSM_LAB_MODE=true (lab no longer overrides), bogus CR / well-formed CR with no ServiceNow configured
+--> nautobot_delete {"object_type": "device", "identifier": "11111111-1111-1111-1111-111111111111", "cr_number": "not-a-real-cr"}
+    {"error": "Write operation blocked: ITSM is enabled. Provide cr_number with an approved ServiceNow change request in Implement state (format CHG<digits>)."}
+--> nautobot_enable_job {"enable_all": true, "cr_number": "CHG0001234"}
+    {"error": "Write operation blocked: change request CHG0001234 could not be verified with ServiceNow (SERVICENOW_INSTANCE_URL must be https:// and SERVICENOW_USERNAME/SERVICENOW_PASSWORD set)."}
+### AFTER — routing + golden-config under defaults
+--> routing_create_autonomous_system {"asn": 65001}
+    {"error": "Write operation blocked: Nautobot writes require change control. Set ITSM_ENABLED=true with ServiceNow credentials for production, or ITSM_LAB_MODE=true to allow uncontrolled writes against a lab Nautobot."}
+--> golden_config_remediate {"device": "sw1"}
+    {"error": "Write operation blocked: Nautobot writes require change control. Set ITSM_ENABLED=true with ServiceNow credentials for production, or ITSM_LAB_MODE=true to allow uncontrolled writes against a lab Nautobot."}
+### AFTER — explicit lab opt-in ITSM_LAB_MODE=true (writes allowed, warning on stderr)
+--> nautobot_delete {"object_type": "device", "identifier": "11111111-1111-1111-1111-111111111111"}
+    {"deleted": true, "object_type": "device", "id": "11111111-1111-1111-1111-111111111111"}
+ITSM_LAB_MODE=true: Nautobot write allowed without change control (cr=None)
+### AFTER — startup with NAUTOBOT_URL=http://169.254.169.254
+ValueError: NAUTOBOT_URL must not target a link-local, multicast or unspecified address
+### requests that reached fake Nautobot:
+{"method": "POST", "path": "/api/graphql/", "body": "{\"query\":\"{ devices { name } }\"}"}
+{"method": "DELETE", "path": "/api/dcim/devices/11111111-1111-1111-1111-111111111111/", "body": ""}

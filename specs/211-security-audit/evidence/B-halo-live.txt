@@ -1,0 +1,10 @@
+# Spec 211 cluster B live proof — Appendix C #12/#16 halo-mcp asset_id/site_id and _build_params
+# Captured 2026-12-10T14:20Z on Darwin 25.6.0, branch 211-security-audit (HEAD e26176c7 + working tree).
+# BEFORE = byte-exact HEAD copy (git show/archive HEAD) run in a scratch dir; AFTER = working tree. All listeners bound to 127.0.0.1.
+
+# halo_mcp_server.mcp driven through an in-memory FastMCP Client (no network).
+
+REJECTED at MCP boundary: halo_list_tickets {'asset_id': '42&client_id=1'} -> Input should be a valid integer, unable to parse string as an integer [type=int_parsing, input_value='42&client_id=1', input_type=str]
+REJECTED at MCP boundary: halo_list_tickets {'asset_id': '../x'} -> Input should be a valid integer, unable to parse string as an integer [type=int_parsing, input_value='../x', input_type=str]
+REJECTED at MCP boundary: halo_list_users {'site_id': '7/../Agent'} -> Input should be a valid integer, unable to parse string as an integer [type=int_parsing, input_value='7/../Agent', input_type=str]
+query-param encoding (httpx): https://halo.invalid/api/Tickets?asset_id=42%26client_id%3D1

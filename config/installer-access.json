@@ -109,12 +109,12 @@
         "drawio-mcp": [
           "npx",
           "-y",
-          "@drawio/mcp"
+          "@drawio/mcp@1.13.1"
         ],
         "rfc-mcp": [
           "npx",
           "-y",
-          "@mjpitz/mcp-rfc"
+          "@mjpitz/mcp-rfc@0.2504.4"
         ]
       },
       "expected_tools": []

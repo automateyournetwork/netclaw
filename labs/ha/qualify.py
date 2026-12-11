@@ -21,6 +21,12 @@ from bgp.federation.ha.node import ClusterNode
 from .etcd_lab import EtcdLab, private
 
 
+def require(condition, message):
+    """Spec 211 F-077: qualification checks survive `python -O` (a bare assert is stripped)."""
+    if not condition:
+        raise AssertionError(message)
+
+
 async def eventually(call, timeout=30):
     deadline = time.monotonic() + timeout
     last = None
@@ -108,21 +114,21 @@ async def core(lab, evidence):
         started = time.monotonic()
         await current.close()
         successor = await eventually(leader, 40)
-        assert successor.node_id != current.node_id
+        require(successor.node_id != current.node_id, 'leader_did_not_change')
         record('leader-lease-expiry', old=current.node_id, new=successor.node_id,
                recovery_seconds=round(time.monotonic()-started, 3))
         try:
             await asyncio.to_thread(current.ledger.dispatch, row['operation_id'])
             raise AssertionError('stale leader dispatched')
         except HAError as exc:
-            assert exc.code in ('stale_authority', 'not_leader')
+            require(exc.code in ('stale_authority', 'not_leader'), 'unexpected_refusal:' + str(exc.code))
             record('stale-authority-refused', code=exc.code)
         second = await prepare(successor, 'reserved-' + str(uuid.uuid4()))
         try:
             await asyncio.to_thread(successor.ledger.dispatch, second['operation_id'])
             raise AssertionError('unknown member reservation released')
         except HAError as exc:
-            assert exc.code == 'resource_recovery_required'
+            require(exc.code == 'resource_recovery_required', 'unexpected_refusal:' + str(exc.code))
             record('unknown-reservation-preserved', code=exc.code)
         await asyncio.to_thread(lab.fault, 0, 'pause', evidence); paused.add(0)
         async def surviving():
@@ -137,9 +143,14 @@ async def core(lab, evidence):
             await journal.run(context, 'model', 2, 'a'*64, lambda req: send_at(successor, req), invoke)
             raise AssertionError('no quorum admitted callback')
         except (HAError, ConnectionError) as exc:
-            assert len(effects) == before
-            record('quorum-loss-no-new-callback', code=getattr(exc, 'code', 'transport_unknown'), controlled_callbacks=len(effects))
+            require(len(effects) == before, 'callback_ran_without_quorum')
+            # Spec 211 F-078: only a refusal from the HA layer proves the quorum check; a bare transport drop still
+            # proves no callback ran, but is recorded as unverified rather than as quorum evidence.
+            quorum_verified = isinstance(exc, HAError)
+            record('quorum-loss-no-new-callback', code=getattr(exc, 'code', 'transport_unknown'),
+                   quorum_verified=quorum_verified, controlled_callbacks=len(effects))
         private(evidence / 'complete.json', {'passed': True, 'class': 'FIXTURE', 'rows': rows,
+                 'quorum_loss_verified': all(r.get('quorum_verified', True) for r in rows),
                  'controlled_callbacks': len(effects), 'model_calls': 0, 'native_tool_calls': 0})
     except BaseException as exc:
         private(evidence / 'failure.json', {'type': type(exc).__name__, 'code': getattr(exc, 'code', None),

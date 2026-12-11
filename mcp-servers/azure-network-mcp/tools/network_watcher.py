@@ -7,6 +7,7 @@ import logging
 from typing import Optional
 
 from clients.azure_client import azure_client_factory
+from models.responses import enum_text
 from utils.pagination import collect_all_pages
 from utils.rate_limiter import format_error_response
 
@@ -64,7 +65,7 @@ async def azure_get_network_watcher_status(
                         "name": mon.name,
                         "provisioning_state": mon.provisioning_state,
                         "monitoring_status": mon.monitoring_status,
-                        "start_time": str(mon.start_time) if mon.start_time else None,
+                        "start_time": enum_text(mon.start_time) if mon.start_time else None,
                     })
             except Exception as mon_err:
                 watcher_data["connection_monitors_error"] = str(mon_err)
@@ -107,7 +108,7 @@ async def azure_get_network_watcher_status(
                                 "name": res.name,
                                 "id": res.id,
                                 "associations": [
-                                    {"name": a.name, "resource_id": a.resource_id, "association_type": str(a.association_type)}
+                                    {"name": a.name, "resource_id": a.resource_id, "association_type": enum_text(a.association_type)}
                                     for a in (res.associations or [])
                                 ],
                             })

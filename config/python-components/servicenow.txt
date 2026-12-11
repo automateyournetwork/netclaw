@@ -1,2 +1,5 @@
 # ServiceNow uses the low-level SDK1 Server API. Do not share with MCP2 integrations.
 mcp>=1.13,<2
+# Security floor (spec 211, GHSA-6q48-6c7w-9gw2): certifi < 2026.10.18 trusts
+# compromised emSign CAs. Upgrades existing runtimes on the next install.
+certifi>=2026.10.18

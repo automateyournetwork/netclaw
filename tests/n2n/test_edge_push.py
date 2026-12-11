@@ -102,6 +102,7 @@ async def _enroll(border, port, member_id="risk/phone1"):
         "token": token, "member_id": member_id, "cert_pem": cert_pem,
         "signature": signature, "runtime_kind": "mobile"})
     assert resp["pinned"] is True
+    phone.enroll_response = resp
     return phone
 
 
@@ -209,7 +210,7 @@ def test_send_push_notification_dispatches_to_registered_platform(tmp_path, monk
 async def _send_push_notification_dispatches(tmp_path, monkeypatch):
     from bgp.federation import push_notify
 
-    async def _fake_send_fcm(token, content):
+    async def _fake_send_fcm(token, content, *, member_id, signer):
         return {"via": "fcm", "token": token}
 
     monkeypatch.setattr(push_notify, "send_fcm", _fake_send_fcm)
@@ -222,18 +223,20 @@ async def _send_push_notification_dispatches(tmp_path, monkeypatch):
     apns_member = {"member_id": "risk/phone2", "push_platform": "apns", "push_token": "tok-apns"}
     unregistered = {"member_id": "risk/phone3", "push_platform": None, "push_token": None}
 
-    assert (await push_notify.send_push_notification(fcm_member, {"content_type": "text"}))["via"] == "fcm"
+    signer = push_notify.PushSigner.generate()  # spec 211 F-022: pushes are signed
+    send = push_notify.send_push_notification
+    assert (await send(fcm_member, {"content_type": "text"}, signer=signer))["via"] == "fcm"
     # platform='apns' still routes through FCM — accepted so devices enrolled
     # before that decision keep working without re-registering.
-    assert (await push_notify.send_push_notification(apns_member, {"content_type": "text"}))["via"] == "fcm"
+    assert (await send(apns_member, {"content_type": "text"}, signer=signer))["via"] == "fcm"
     with pytest.raises(RuntimeError):
-        await push_notify.send_push_notification(unregistered, {"content_type": "text"})
+        await send(unregistered, {"content_type": "text"}, signer=signer)
     # A genuinely raw APNs device token must be rejected loudly rather than sent
     # to FCM, where it would fail as an opaque vendor error.
     with pytest.raises(RuntimeError, match="raw APNs"):
-        await push_notify.send_push_notification(
+        await send(
             {"member_id": "risk/phone4", "push_platform": "apns", "push_token": "a" * 64},
-            {"content_type": "text"})
+            {"content_type": "text"}, signer=signer)
 
 
 def test_n2n_edge_message_has_no_inbound_handler(tmp_path):

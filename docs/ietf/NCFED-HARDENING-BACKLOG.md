@@ -429,3 +429,36 @@ NOTIFICATION nuance) are documentation-only and are not repeated here.
   - 163 rows that were already terminal still have an empty `completed_at`, including `1a5ec57f…`. The reconcile
     doesn't touch terminal rows.
   - Still to decide: whether the draft says a submitter must poll or may expect a completion notice.
+
+## Seed from the spec 211 security audit (NCA-2026-11-16, December 2026)
+
+Source: `specs/211-security-audit/triage/A-protocol.md` (findings F-003, F-006, F-030) and
+`specs/211-security-audit/evidence/A-transport-auth.txt`. Written into the working `-00` source as an unreleased edit
+(draft §"Co-Resident BGP Session and NCTUN Claim Authentication" and §"BGP transport authentication").
+
+### H24. Co-resident BGP session is unauthenticated; NCTUN claims were unbound — *MITIGATED (spec 211), residual OPEN*
+- **Reality (F-003, F-006/F-030):** any host able to reach the shared port could BGP-peer (open mesh defaulted on, and
+  `accept_any_source` matches by ASN alone) and inject routes. A forged 9-octet `NCTUN` preamble could take over a
+  peer's tunnel. Concurrent claims could overshoot the tunnel cap.
+- **Fixed:**
+  - `NETCLAW_MESH_OPEN` now defaults to false.
+  - Capability 202 carries a fresh 16-octet nonce per OPEN.
+  - NCTUN claims use a challenge, an HMAC-SHA-256 proof keyed by both OPEN nonces, and an ACK/NACK. OpenConfirm or
+    Established counts as the authorizing session.
+  - Legacy peers get a same-source, non-loopback rule; `NETCLAW_TUNNEL_ANY_SOURCE` is the off-by-default relay opt-in.
+  - Tunnel slots are reserved atomically.
+  - Opt-in per-peer `import_prefixes`, plus `max_prefix` with NOTIFICATION Cease/1 (RFC 4486), a hold-down, and
+    `NETCLAW_BGP_MAX_PREFIX_DEFAULT`.
+  - Opt-in TCP-MD5 (Linux `TCP_MD5SIG`) on the listener and on outbound BGP/NCTUN/eN2N dials to the peer's address
+    and port. Elsewhere it is refused, never downgraded.
+  - The peering wizard offers these controls and warns on `accept_any_source`.
+- **Residual (OPEN):**
+  - TCP-AO (RFC 5925) is not implemented.
+  - GTSM (RFC 5082) is not implemented.
+  - Relayed (`hostname`/`accept_any_source`) peers cannot use segment authentication, so they rely on prefix
+    limits, filters, and the underlay.
+  - The capability 202 nonces are cleartext, so the claim binding stops off-path claimants only (draft
+    §"BGP transport authentication").
+  - Mesh-layer TLS is still H12.
+- **IANA (CLOSED, owner decision 2026-12-11: no registration):** codes 200/201/202 are in the RFC 8810 First Come First
+  Served range, not Private Use, and stay unassigned. The draft requests no IANA action and states the collision risk.

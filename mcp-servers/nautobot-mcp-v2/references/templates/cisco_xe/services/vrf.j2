@@ -1,5 +1,6 @@
+{% from '/cisco_xe/_cli.j2' import cli -%}
 {% if config_context.mgmt_vrf is defined %}
-vrf definition {{ config_context.mgmt_vrf.name }}
+vrf definition {{ cli(config_context.mgmt_vrf.name) }}
  !
  address-family ipv4
  exit-address-family

@@ -1,3 +1,4 @@
+{% from '/cisco_xe/_cli.j2' import cli -%}
 {% if config_context.http is defined %}
 {% set http = config_context.http %}
 {% if http.server | default(false) %}
@@ -8,7 +9,7 @@ no ip http server
 ip http authentication local
 ip http secure-server
 {% if http.source_interface is defined %}
-ip http client source-interface {{ http.source_interface }}
+ip http client source-interface {{ cli(http.source_interface) }}
 {% endif %}
 {% else %}
 no ip http server

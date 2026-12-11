@@ -14,6 +14,7 @@ FAILED=0
 run(){ echo; echo "=============================================================="; echo "  $1"; \
        echo "=============================================================="; python3 "$2" || FAILED=$((FAILED+1)); }
 run "catalogue — 514 read-only ops, 8 groups, manifest <= 5,000 (FR-001..006)" tests/catc/test_catalogue.py
+run "path parameters stay one encoded segment (spec 211, F-073)" tests/catc/test_211_path_params.py
 if [ -n "${CATC_TEST_HOST:-}" ]; then
   run "LIVE — dispatch, and empty-vs-populated appliances (SC-001..SC-008)" tests/catc/test_live_catc.py
 else

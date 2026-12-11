@@ -22,7 +22,7 @@ Use external0700 state/evidence and0600 inputs/receipts. Plan and inspect exact
 creates before approval; initialize no existing R01/R03/R04 state in this module.
 No apply has been authorized by this file. The human must review the exact
 resource/cost/lifetime packet under the existing roadmap gate. Alerts are not caps.
-Keep the December1 maximum lifetime, and account for disk/IP after VM stop.
+Keep the 48-hour maximum window (spec 211 F-044 replaced the fixed December1 ceiling), and account for disk/IP after VM stop.
 
 After source/runtime qualification, prepare a separate single-use activation
 packet for native binaries/Docker, root-owned source, isolated Python, namespaces,

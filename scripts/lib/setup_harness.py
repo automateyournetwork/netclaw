@@ -66,8 +66,12 @@ class Harness:
             if version['returncode'] or self.claw['runtimeVersion'] not in version['stdout'].decode('utf-8','replace').split():
                 return {'state':'failed'}
         else:
+            # The child environment is scrubbed, so forward the operator's
+            # dependency-override knobs explicitly (docs/DEPENDENCY-POLICY.md).
+            from security_overrides import ENV_FILE,disabled_by_env
+            knobs=(['--dep-overrides',os.environ[ENV_FILE]] if os.environ.get(ENV_FILE) else [])+(['--no-security-overrides'] if disabled_by_env() else [])
             result=self.call(effect,[sys.executable,str(self.repository/'scripts/install-hermes-hud-agent.py'),
-                                     '--home',str(self.home)],timeout=1800)
+                                     '--home',str(self.home),*knobs],timeout=1800)
             if result['returncode']:return {'state':'failed'}
             base=self.home/'python-runtimes/hermes-hud-agent'
             manifest=json.loads(guarded_read(self.repository/'config/hermes-hud-compatibility.json'))
@@ -161,7 +165,7 @@ class Harness:
         executable=Path(guarded_read(record,8192,private=True).decode().strip())
         if not executable.is_absolute() or not executable.is_relative_to(self.home) or not executable.resolve().is_relative_to(self.home) or not os.access(executable,os.X_OK):return False
         check='import sys,importlib.metadata as m; assert sys.version_info[:2]==(3,12); '
-        if component!='claw-certs':check+='import mcp,fastmcp; assert m.version("mcp")=="2.3.0" and m.version("fastmcp")=="4.0.11"; '
+        if component!='claw-certs':check+='import mcp,fastmcp; assert m.version("mcp")=="2.3.0" and m.version("fastmcp")=="4.1.2"; '
         if component in ('n2n','hermes-hud'):check+='import httpx; '
         if component in ('n2n','claw-certs'):check+='from cryptography import x509; assert m.version("cryptography")=="46.0.5"; '
         if component=='gait':

@@ -137,7 +137,7 @@ usually leak.
 netclaw_pip_install -r mcp-servers/fortinet-mcp/requirements.txt
 ```
 
-Uses standalone `fastmcp==4.0.11` with `mcp==2.3.0` in an isolated runtime (spec 141).
+Uses standalone `fastmcp==4.1.2` with `mcp==2.3.0` in an isolated runtime (spec 141).
 See [the migration and rollback guide](../../docs/FASTMCP-UPGRADE.md).
 
 No Fortinet SDK. `pyFMG`, `fortiosapi` and `fortigate-api` were all evaluated and

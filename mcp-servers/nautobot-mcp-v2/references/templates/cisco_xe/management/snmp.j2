@@ -1,19 +1,20 @@
+{% from '/cisco_xe/_cli.j2' import cli -%}
 {% if config_context.snmp is defined %}
 {% set snmp = config_context.snmp %}
 {% for community in snmp.communities | default([]) %}
-snmp-server community {{ community.name }} {{ community.permission }}{% if community.acl is defined %} {{ community.acl }}{% endif %}
+snmp-server community {{ cli(community.name) }} {{ cli(community.permission) }}{% if community.acl is defined %} {{ cli(community.acl) }}{% endif %}
 
 {% endfor %}
 {% if snmp.location is defined %}
-snmp-server location {{ snmp.location }}
+snmp-server location {{ cli(snmp.location) }}
 {% endif %}
 {% if snmp.contact is defined %}
-snmp-server contact {{ snmp.contact }}
+snmp-server contact {{ cli(snmp.contact) }}
 {% endif %}
 {% for trap in snmp.traps | default([]) %}
-snmp-server enable traps {{ trap }}
+snmp-server enable traps {{ cli(trap) }}
 {% endfor %}
 {% if snmp.host is defined %}
-snmp-server host {{ snmp.host }}{% if snmp.host_version is defined %} version {{ snmp.host_version }}{% endif %} {{ snmp.host_community | default(snmp.communities[0].name) }}
+snmp-server host {{ cli(snmp.host) }}{% if snmp.host_version is defined %} version {{ cli(snmp.host_version) }}{% endif %} {{ cli(snmp.host_community | default(snmp.communities[0].name)) }}
 {% endif %}
 {% endif %}

@@ -1,0 +1,109 @@
+# Cluster D — spec 211 regression transcripts (2026-12-10T14:09:16Z)
+## BEFORE: new tests run against HEAD e26176c7 code (git archive copy)
+### eve-ng
+ERROR: test_existing_node_without_port_uses_formula (__main__.ConsolePortTests.test_existing_node_without_port_uses_formula)
+ERROR: test_streaming_console_aborts_at_cap (__main__.RecvCapTests.test_streaming_console_aborts_at_cap)
+FAIL: test_nonexistent_numeric_node_never_dials (__main__.ConsolePortTests.test_nonexistent_numeric_node_never_dials)
+AssertionError: True is not false : {'success': True, 'data': {'node_id': '30379', 'node': '30379', 'config_mode': False, 'saved': False, 'transcript': [{'command': None, 'output': '', 'mode_after': {'prompt': None, 'mode': 'unknown'}}, {'command': '', 'output': '', 'mode_after': {'prompt': None, 'mode': 'unknown'}}, {'command': 'terminal length 0', 'output': '', 'mode_after': {'prompt': None, 'mode': 'unknown'}}, {'command': 'show version', 'output': '', 'mode_after': {'prompt': None, 'mode': 'unknown'}}, {'command': '', 'output': '', 'mode_after': {'prompt': None, 'mode': 'unknown'}}, {'command': 'terminal length 0', 'output': '', 'mode_after': {'prompt': None, 'mode': 'unknown'}}]}}
+FAIL: test_auth_failure_is_an_error (__main__.ListLabsTests.test_auth_failure_is_an_error)
+AssertionError: True is not false : {'success': True, 'data': [], 'message': 'Found 0 labs', 'count': 0, 'total_count': 0, 'pagination': {'page': 1, 'page_size': 50, 'returned': 0, 'total_count': 0, 'total_pages': 1, 'has_next': False}}
+FAIL: test_traversal_lab_id_refused (__main__.RuntimeResetTests.test_traversal_lab_id_refused)
+AssertionError: EVEError not raised : 0
+FAIL: test_failed_polls_are_not_verified (__main__.StopVerificationTests.test_failed_polls_are_not_verified)
+AssertionError: True is not False
+FAIL: test_node_missing_from_poll_is_not_verified (__main__.StopVerificationTests.test_node_missing_from_poll_is_not_verified)
+AssertionError: True is not False
+Ran 10 tests in 18.844s
+FAILED (failures=5, errors=2)
+### fortinet
+  FAIL  no credential survives in the audit line — leaked ['hunter2', 's3cr3t-token-value', 'eyJhbGciOiJIUzI1NiJ9abc', 'k-998877665544']: {"ts":"2026-12-10T14:09:35Z","component":"fortinet-mcp","tool":"t1","plane":"device","scope":{"device":"fw1","vdom":"root","authorization":"k-998877665544","nested":{"url":"https://x:hunter2@h/"}},"source":"fgt","outcome":"request_failed","message":"HTTP 401 from https://admin:hunter2@fgt.example/api/v2 Authorization: Bearer eyJhbGciOiJIUzI1NiJ9abc access_token=s3cr3t-token-value"}
+  PASS  non-secret context is kept
+  FAIL  authorization key redacted — {'device': 'fw1', 'vdom': 'root', 'authorization': 'k-998877665544', 'nested': {'url': 'https://x:hunter2@h/'}}
+  FAIL  whitespace-only vars are not a configured plane — [<Plane.MANAGER: 'manager'>, <Plane.DEVICE: 'device'>, <Plane.ANALYZER: 'analyzer'>]
+  FAIL  real values still count — [<Plane.MANAGER: 'manager'>, <Plane.DEVICE: 'device'>, <Plane.ANALYZER: 'analyzer'>]
+KeyError: 'members'
+### multivendor
+ERROR: test_key_file_without_password_is_still_valid (__main__.CredentialTests.test_key_file_without_password_is_still_valid)
+ERROR: test_cleartext_remote_refused_before_any_request (__main__.SoTSchemeTests.test_cleartext_remote_refused_before_any_request)
+ERROR: test_explicit_lab_opt_in (__main__.SoTSchemeTests.test_explicit_lab_opt_in)
+ERROR: test_https_and_loopback_reach_transport (__main__.SoTSchemeTests.test_https_and_loopback_reach_transport)
+ERROR: test_request_verifies_tls_and_does_not_follow_redirects (__main__.SoTSchemeTests.test_request_verifies_tls_and_does_not_follow_redirects)
+ERROR: test_sha1_rsa_disabled_by_default_with_opt_in (__main__.SshTransportTests.test_sha1_rsa_disabled_by_default_with_opt_in)
+FAIL: test_raw_read_reports_auth_failed_without_connecting (__main__.CredentialTests.test_raw_read_reports_auth_failed_without_connecting)
+FAIL: test_username_without_password_or_key_fails_before_connect (__main__.CredentialTests.test_username_without_password_or_key_fails_before_connect)
+FAIL: test_empty_cache_does_not_shadow_operator_inventory (__main__.InventoryTests.test_empty_cache_does_not_shadow_operator_inventory)
+FAIL: test_marker_in_comment_is_not_a_cache (__main__.InventoryTests.test_marker_in_comment_is_not_a_cache)
+FAIL: test_nested_and_snmp_secrets_rejected (__main__.InventoryTests.test_nested_and_snmp_secrets_rejected)
+FAIL: test_live_sha1_only_peer_refused_by_default (__main__.SshTransportTests.test_live_sha1_only_peer_refused_by_default)
+FAIL: test_strict_opt_out_is_loud (__main__.SshTransportTests.test_strict_opt_out_is_loud)
+Ran 15 tests in 1.394s
+FAILED (failures=7, errors=6)
+
+## AFTER: working tree
+### eve-ng
+Ran 10 tests in 0.507s
+OK
+rc=0
+### fortinet
+spec 211 — audit redaction, posture accuracy, group expansion
+  PASS  no credential survives in the audit line
+  PASS  non-secret context is kept
+  PASS  authorization key redacted
+  PASS  whitespace-only vars are not a configured plane
+  PASS  real values still count
+  PASS  both branches of a diamond reach the shared subgroup's members
+  PASS  diamond is not flagged as a cycle
+  PASS  shared group fetched once
+  PASS  a real cycle is still flagged
+
+all passed
+### multivendor
+test_key_file_without_password_is_still_valid (__main__.CredentialTests.test_key_file_without_password_is_still_valid) ... ok
+test_raw_read_reports_auth_failed_without_connecting (__main__.CredentialTests.test_raw_read_reports_auth_failed_without_connecting) ... ok
+test_username_without_password_or_key_fails_before_connect (__main__.CredentialTests.test_username_without_password_or_key_fails_before_connect) ... ok
+test_empty_cache_does_not_shadow_operator_inventory (__main__.InventoryTests.test_empty_cache_does_not_shadow_operator_inventory) ... ok
+test_marker_in_comment_is_not_a_cache (__main__.InventoryTests.test_marker_in_comment_is_not_a_cache) ... ok
+test_nested_and_snmp_secrets_rejected (__main__.InventoryTests.test_nested_and_snmp_secrets_rejected) ... ok
+test_rendered_cache_still_recognised (__main__.InventoryTests.test_rendered_cache_still_recognised) ... ok
+test_cleartext_remote_refused_before_any_request (__main__.SoTSchemeTests.test_cleartext_remote_refused_before_any_request) ... ok
+test_explicit_lab_opt_in (__main__.SoTSchemeTests.test_explicit_lab_opt_in) ... ok
+test_https_and_loopback_reach_transport (__main__.SoTSchemeTests.test_https_and_loopback_reach_transport) ... ok
+test_request_verifies_tls_and_does_not_follow_redirects (__main__.SoTSchemeTests.test_request_verifies_tls_and_does_not_follow_redirects) ... ok
+test_live_same_rsa_key_still_works_over_sha2 (__main__.SshTransportTests.test_live_same_rsa_key_still_works_over_sha2) ... ok
+test_live_sha1_only_peer_refused_by_default (__main__.SshTransportTests.test_live_sha1_only_peer_refused_by_default) ... Exception (server): Incompatible ssh peer (no acceptable host key)
+test_sha1_rsa_disabled_by_default_with_opt_in (__main__.SshTransportTests.test_sha1_rsa_disabled_by_default_with_opt_in) ... ok
+test_strict_opt_out_is_loud (__main__.SshTransportTests.test_strict_opt_out_is_loud) ... ok
+Ran 15 tests in 1.699s
+OK
+
+## Contract suites
+PASS                 multivendor       4.39s  offline contracts passed
+NEEDS_DOCKER           multivendor    service unavailable: tcp://127.0.0.1:2222
+PASS                 fortinet          0.60s  offline contracts passed
+NEEDS_LIVE_CREDENTIALS fortinet       missing: FORTIANALYZER_API_TOKEN, FORTIANALYZER_HOST, FORTIGATE_API_TOKEN, FORTIGATE_HOST, FORTIMANAGER_API_TOKEN, FORTIMANAGER_HOST
+
+## Review follow-up (2026-12-10T16:12:07Z): quoted key/value shapes in fortinet audit redaction
+spec 211 — audit redaction, posture accuracy, group expansion
+  PASS  no credential survives in the audit line
+  PASS  non-secret context is kept
+  PASS  authorization key redacted
+  PASS  pair redacted: {"passwd": "hunter2"}
+  PASS  pair redacted: {'access_token': 'abc123456'}
+  PASS  pair redacted: password="my secret pw" then
+  PASS  pair redacted: {"api_key": "a\"b c", "adom": "root"}
+  PASS  pair redacted: {'session': 'S\'X Y'}
+  PASS  pair redacted: password = 'two words'
+  PASS  pair redacted: url?access_token=s3cr3t&x=1
+  PASS  non-secret pairs untouched
+  PASS  tail after a quoted secret kept
+  PASS  audit message carries none of the review's leak shapes
+  PASS  whitespace-only vars are not a configured plane
+  PASS  real values still count
+  PASS  both branches of a diamond reach the shared subgroup's members
+  PASS  diamond is not flagged as a cycle
+  PASS  shared group fetched once
+  PASS  a real cycle is still flagged
+
+all passed
+PASS                 fortinet          0.51s  offline contracts passed
+NEEDS_LIVE_CREDENTIALS fortinet       missing: FORTIANALYZER_API_TOKEN, FORTIANALYZER_HOST, FORTIGATE_API_TOKEN, FORTIGATE_HOST, FORTIMANAGER_API_TOKEN, FORTIMANAGER_HOST

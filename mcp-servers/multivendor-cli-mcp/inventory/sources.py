@@ -74,9 +74,29 @@ class Device:
         }
 
 
+def _secret_paths(value, prefix: str = "") -> list[str]:
+    """Every secret-shaped key in a record, at any depth (spec 211 F-069).
+
+    Top-level-only inspection let `auth: {password: ...}` through while the
+    inventory was reported secret-free. Nested mappings and lists of mappings
+    are walked; offending keys are reported as dotted paths.
+    """
+    found: list[str] = []
+    if isinstance(value, dict):
+        for k, v in value.items():
+            path = f"{prefix}.{k}" if prefix else str(k)
+            if looks_like_secret_field(str(k)):
+                found.append(path)
+            found.extend(_secret_paths(v, path))
+    elif isinstance(value, list):
+        for i, v in enumerate(value):
+            found.extend(_secret_paths(v, f"{prefix}[{i}]"))
+    return found
+
+
 def _reject_secrets(name: str, record: dict) -> None:
     """Reject an inventory record carrying credential material (FR-017d)."""
-    offending = [k for k in record if looks_like_secret_field(k)]
+    offending = _secret_paths(record)
     if offending:
         raise InventoryError(
             f"device {name!r} carries credential field(s) {offending} in its inventory "
@@ -112,7 +132,7 @@ def _parse_records(raw: dict, source: Source) -> list[Device]:
     return devices
 
 
-def _load_file(path: Path, source: Source) -> list[Device]:
+def _read_mapping(path: Path) -> dict:
     if not path.is_file():
         raise InventoryError(f"inventory file not found: {path}")
     text = path.read_text()
@@ -122,7 +142,11 @@ def _load_file(path: Path, source: Source) -> list[Device]:
         raw = _minimal_yaml(text, path)
     if not isinstance(raw, dict):
         raise InventoryError(f"{path}: expected a mapping of device-name -> record")
-    return _parse_records(raw, source)
+    return raw
+
+
+def _load_file(path: Path, source: Source) -> list[Device]:
+    return _parse_records(_read_mapping(path), source)
 
 
 def _minimal_yaml(text: str, path: Path) -> dict:
@@ -164,7 +188,15 @@ def is_generated(path: Path) -> bool:
     """Whether a file was produced by this server (and may be overwritten)."""
     if not path.is_file():
         return False
-    return GENERATED_MARKER in path.read_text()
+    # The marker must be a real top-level key, not a substring anywhere in the
+    # text: an operator comment that merely mentions it must not turn a
+    # hand-maintained file into an overwritable cache (spec 211 F-061). An
+    # unparsable file is not ours, so it is never treated as a cache.
+    try:
+        raw = _read_mapping(path)
+    except InventoryError:
+        return False
+    return raw.get(GENERATED_MARKER) in (True, "true", "True")
 
 
 def load_operator(path: Path) -> list[Device]:
@@ -247,6 +279,13 @@ def resolve(preferred: str | None = None) -> Resolution:
             devices = loader()
         except InventoryError as exc:
             reasons.append(f"{source.value}: {exc}")
+            continue
+        if not devices and source is not Source.LIVE_SOT:
+            # An empty or marker-only file must not shadow a populated tier
+            # below it (spec 211 F-052). live_sot already raises when empty.
+            # An empty inventory is still loadable by selecting the tier
+            # explicitly via MULTIVENDOR_INVENTORY_SOURCE.
+            reasons.append(f"{source.value}: file holds no devices")
             continue
         return Resolution(
             devices, source,

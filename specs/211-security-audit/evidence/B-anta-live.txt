@@ -1,0 +1,15 @@
+# Spec 211 cluster B live proof — Appendix C #27 anta_run_tests host allowlist
+# Captured 2026-12-10T14:20Z on Darwin 25.6.0, branch 211-security-audit (HEAD e26176c7 + working tree).
+# BEFORE = byte-exact HEAD copy (git show/archive HEAD) run in a scratch dir; AFTER = working tree. All listeners bound to 127.0.0.1.
+
+# Raw TCP listener on 127.0.0.1:<ephemeral> records connection attempts (first bytes of a TLS ClientHello = eAPI login attempt with ANTA_USERNAME/PASSWORD).
+
+=== BEFORE (HEAD anta-mcp): anta_run_tests(host=127.0.0.1:<listener>) ===
+tool result: {'outcome': 'error', 'caveat': 'NOT A TEST FAILURE - the device could not be reached, so nothing was tested. This says nothing about whether its configuration is correct.'}
+listener connections (caller-chosen host): 1 [b'\x16\x03\x01\x05\xe2\x01']
+=== AFTER (working tree), ANTA_ALLOWED_HOSTS unset ===
+tool result: {'error': "ANTA_ALLOWED_HOSTS is not set. List the EOS devices (hostnames, IPs or CIDRs) that may receive ANTA_USERNAME/ANTA_PASSWORD, or set it to '*' to allow any host explicitly."}
+listener connections (caller-chosen host): 0 []
+=== AFTER, ANTA_ALLOWED_HOSTS=10.20.0.0/24 ===
+tool result: {'error': "'127.0.0.1' is not listed in ANTA_ALLOWED_HOSTS; refusing to send device credentials to it"}
+listener connections (caller-chosen host): 0 []

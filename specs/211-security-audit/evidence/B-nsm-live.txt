@@ -1,0 +1,12 @@
+# Spec 211 cluster B live proof — F-025 nsm_protocol_log path escape (runner.read_zeek_log)
+# Captured 2026-12-10T14:20Z on Darwin 25.6.0, branch 211-security-audit (HEAD e26176c7 + working tree).
+# BEFORE = byte-exact HEAD copy (git show/archive HEAD) run in a scratch dir; AFTER = working tree. All listeners bound to 127.0.0.1.
+
+=== BEFORE (HEAD runner.py) ===
+read_zeek_log('conn') -> ([{'ts': '1'}], 1)
+read_zeek_log('../../secret') -> ([{'line': 'HOST-SECRET-LOG-LINE'}], 1)
+read_zeek_log('$TMPDIR/tmp_b7wr7ia/secret') -> ([{'line': 'HOST-SECRET-LOG-LINE'}], 1)
+=== AFTER (working tree) ===
+read_zeek_log('conn') -> ([{'ts': '1'}], 1)
+read_zeek_log('../../secret') -> REFUSED: no '../../secret' log in this analysis (available: conn)
+read_zeek_log('$TMPDIR/tmpz1uz5th1/secret') -> REFUSED: no '$TMPDIR/tmpz1uz5th1/secret' log in this analysis (available: conn)

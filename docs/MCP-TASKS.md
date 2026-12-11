@@ -6,7 +6,7 @@ NetClaw 1.5.0 coordinates specs 141 and 142. Task-aware clients can request **29
 
 A declaring client receives a task ID before eligible work finishes. It polls `tasks/get` for status and the final result. The current `io.modelcontextprotocol/tasks` extension uses per-request capability metadata; it is not the removed experimental SDK task API. Legacy clients and modern clients without the extension declaration continue receiving ordinary foreground results.
 
-For FastMCP clients, install the matching `fastmcp-tasks==4.0.11` package and use its helper:
+For FastMCP clients, install the matching `fastmcp-tasks==4.1.2` package and use its helper:
 
 ```python
 from fastmcp import Client

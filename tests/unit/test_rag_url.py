@@ -16,6 +16,18 @@ from ingestion.url_fetcher import (  # noqa: E402
 
 BASE = "https://vendor.example/docs/guide"
 
+
+import pytest  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def public_resolution(monkeypatch):
+    """vendor.example is offline: resolve it to a public documentation address."""
+    import ingestion.url_fetcher as fetcher
+    real = fetcher._resolve_host
+    monkeypatch.setattr(fetcher, "_resolve_host",
+                        lambda host, port: ["93.184.215.14"] if host.endswith(".example") else real(host, port))
+
 HTML = """<html><head><title>WLC Guide Index</title></head><body>
 <a href="/docs/chapter1">Chapter 1</a>
 <a href="chapter2.html">Chapter 2</a>
@@ -159,7 +171,7 @@ def test_explicit_unverified_transport_rejects_redirect(monkeypatch):
             fetch(BASE, verify_ssl=False)
 
 
-def test_local_http2_transport(tmp_path):
+def test_local_http2_transport(tmp_path, monkeypatch):
     """Loopback-only TLS endpoint requiring HTTP/2, with no HTTP/1 fallback."""
     import shutil
     import subprocess
@@ -169,6 +181,8 @@ def test_local_http2_transport(tmp_path):
 
     if not (_http2_curl() and shutil.which("node") and shutil.which("openssl")):
         pytest.skip("requires HTTP/2-capable curl, node and openssl")
+    # Loopback appliance: the spec 194 path needs the intranet opt-in (spec 211, F-008).
+    monkeypatch.setenv("RAG_URL_ALLOW_PRIVATE", "true")
     subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
                     "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost",
                     "-days", "1", "-keyout", "key.pem", "-out", "cert.pem"],

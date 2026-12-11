@@ -150,6 +150,22 @@ def resolve(ref: str | None = None) -> Credential:
     )
 
 
+def require_auth(cred: Credential) -> Credential:
+    """Fail closed when there is nothing to authenticate with (spec 211 F-013).
+
+    A username with neither a password nor a key file used to reach the device
+    as `password=''`, which either hides the misconfiguration or, on a badly
+    configured device, logs in with an empty password. Key-file auth with no
+    password remains valid.
+    """
+    if getattr(cred, "password", None) is None and not getattr(cred, "key_file", None):
+        raise CredentialError(
+            f"credential reference {getattr(cred, 'ref', 'default')!r} resolved a username "
+            f"but no password or key file; set the matching *_PASSWORD or *_KEY_FILE "
+            f"variable. An empty password is never sent.")
+    return cred
+
+
 def looks_like_secret_field(name: str) -> bool:
     """Whether an inventory field name looks like credential material.
 
@@ -162,4 +178,7 @@ def looks_like_secret_field(name: str) -> bool:
         "password", "passwd", "secret", "token", "apikey", "api_key",
         "private_key", "privatekey", "enable_password", "enable_secret",
         "credential", "passphrase",
+        # spec 211 F-069: SNMP communities and shared keys are secrets too.
+        "community", "psk", "preshared", "pre_shared", "auth_key", "authkey",
+        "priv_key", "privkey",
     )) and lowered not in ("credential_ref", "credentialref")

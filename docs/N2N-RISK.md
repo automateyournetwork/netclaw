@@ -87,7 +87,7 @@ small specialists:
   sandbox, their model I/O is DefenseClaw-guarded and their skills/MCPs are
   component-scanned, and every federation event is committed to an immutable GAIT
   git trail. The Border reports an **honest posture** and never claims full
-  production while a control is missing. See [Production mode](#production-mode-feature-057).
+  production while a control is missing. See [Production mode](#production-mode--the-security-layers-feature-057).
 - **Enforced scope.** A member refuses out-of-scope work even from its Border.
 
 ## Roles at install

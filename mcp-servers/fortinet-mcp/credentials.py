@@ -111,6 +111,7 @@ def configured_planes() -> list[Plane]:
     """
     found = []
     for plane, (host_var, token_var) in PLANE_ENV.items():
-        if os.environ.get(host_var) and os.environ.get(token_var):
+        # Same stripping as load(): whitespace is not a credential (spec 211 F-045).
+        if (os.environ.get(host_var) or "").strip() and (os.environ.get(token_var) or "").strip():
             found.append(plane)
     return found

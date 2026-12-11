@@ -15,6 +15,10 @@ EVE_CONSOLE_USER     = os.getenv("EVE_CONSOLE_USER", "")
 EVE_CONSOLE_PASSWORD = os.getenv("EVE_CONSOLE_PASSWORD", "")
 
 READ_CHUNK = 65535
+# Bounds on one prompt wait (spec 211 F-040): a console that streams without
+# ever showing a prompt must not grow server memory or hold a call forever.
+MAX_RECV_BYTES = 1024 * 1024
+MAX_RECV_SECONDS = 300.0
 
 IOS_PROMPT_RE  = re.compile(r'(?P<prompt>[A-Za-z0-9_.-]+(?:\([^\r\n)]*\))?[>#])\s*$')
 VPCS_PROMPT_RE = re.compile(r'VPCS>\s*$')
@@ -68,21 +72,35 @@ class TelnetSession:
         return out
 
     def recv_until(self, pattern, timeout: float = 10.0, poll: float = 0.2) -> str:
+        try:
+            timeout = float(timeout)
+        except (TypeError, ValueError):
+            timeout = 10.0
+        timeout = min(max(timeout, 0.0), MAX_RECV_SECONDS)
         end = time.time() + timeout
         out = ""
+        received = 0
         while time.time() < end:
             try:
                 data = self.sock.recv(READ_CHUNK)
                 if data:
+                    received += len(data)
                     out += data.decode("utf-8", "ignore")
                     if pattern.search(out):
                         return out
-                    continue
+                    if received < MAX_RECV_BYTES:
+                        continue
+                    break
             except socket.timeout:
                 pass
             except Exception:
                 break
             time.sleep(poll)
+        if received >= MAX_RECV_BYTES:
+            raise EVEError(
+                "EVE_CONSOLE_OVERFLOW",
+                f"Console output exceeded {MAX_RECV_BYTES} bytes without a prompt; aborted",
+                -3)
         return out
 
     def send(self, command: str, wait: float = 0.7) -> str:

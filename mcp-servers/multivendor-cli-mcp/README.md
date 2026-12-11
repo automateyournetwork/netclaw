@@ -73,6 +73,8 @@ You run NetBox, Nautobot, or Infrahub. Devices are read at call time, so invento
 MULTIVENDOR_INVENTORY_SOURCE=live_sot
 NETBOX_URL=https://netbox.example.com
 NETBOX_TOKEN=...            # in .env, never committed
+# The token is only sent over https:// (or http:// to a loopback host). For a
+# disposable lab SoT on plain HTTP: MULTIVENDOR_SOT_ALLOW_HTTP=true (spec 211).
 ```
 
 ### Option B — Generated from a source of truth

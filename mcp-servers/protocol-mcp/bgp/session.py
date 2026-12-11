@@ -17,7 +17,7 @@ import logging
 import struct
 import time
 from typing import Optional, Callable, Dict, List, Any
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from .constants import *
 from .messages import BGPMessage, BGPOpen, BGPUpdate, BGPKeepalive, BGPNotification, BGPCapability
@@ -82,6 +82,17 @@ class BGPSessionConfig:
 
     # FlowSpec
     enable_flowspec: bool = False
+
+    # Spec 211 (F-003 residual): opt-in transport hardening; all off by default.
+    # import_prefixes: None = accept everything (historical behaviour); a tuple of
+    #   transport_security.PrefixRule = allow-list applied before the Adj-RIB-In.
+    import_prefixes: Optional[tuple] = None
+    # max_prefix: 0 = no limit. Exceeding it sends NOTIFICATION Cease/1 (RFC 4486).
+    max_prefix: int = 0
+    # Seconds an over-limit peer is refused before it may re-establish (0 = no hold-down).
+    max_prefix_restart: int = 0
+    # TCP-MD5 (RFC 2385) key, Linux only. repr=False keeps it out of every log line.
+    md5_password: Optional[bytes] = field(default=None, repr=False)
 
 
 class BGPSession:
@@ -184,6 +195,12 @@ class BGPSession:
 
         # Session lifecycle callbacks (set by BGPAgent)
         self.on_established: Optional[Callable] = None
+        # Spec 211 (F-006): per-session nonces for the authenticated NCTUN handshake.
+        self.tunnel_local_nonce: Optional[bytes] = None
+        self.tunnel_peer_nonce: Optional[bytes] = None
+        # Spec 211: max-prefix teardown state (hold-down deadline, in time.time()).
+        self.max_prefix_holddown_until: float = 0.0
+        self._max_prefix_tripped = False
         self.on_session_down: Optional[Callable] = None
 
         # Tasks
@@ -260,9 +277,11 @@ class BGPSession:
 
             self.logger.info(f"Connecting to {connect_host}:{connect_port}")
 
-            # Open TCP connection
+            # Open TCP connection. Spec 211: signed with TCP-MD5 when this peer has a
+            # key (transport_security refuses, never downgrades, on non-Linux).
+            from .transport_security import open_connection as _ts_open_connection
             self.reader, self.writer = await asyncio.wait_for(
-                asyncio.open_connection(connect_host, connect_port),
+                _ts_open_connection(connect_host, connect_port, md5_key=self.config.md5_password),
                 timeout=30.0
             )
 
@@ -609,6 +628,10 @@ class BGPSession:
             self.config.peer_mesh_endpoint = peer_mesh_endpoint
             self.logger.info(f"Peer mesh endpoint: {peer_mesh_endpoint}")
 
+        # Spec 211 (F-006): the peer's tunnel-auth nonce (absent on legacy peers).
+        nonce = peer_caps.get(CAP_NETCLAW_TUNNEL_AUTH)
+        self.tunnel_peer_nonce = nonce if isinstance(nonce, bytes) and len(nonce) == 16 else None
+
         # Extract peer tunnel endpoint if advertised
         peer_tunnel_endpoint = self.capabilities.get_peer_tunnel_endpoint()
         if peer_tunnel_endpoint:
@@ -698,8 +721,12 @@ class BGPSession:
                                 self.logger.warning(f"REJECTING RPKI-invalid route {prefix} from AS{origin_as}")
                                 continue
 
+                    if not self._import_permitted(prefix):
+                        continue
                     self.adj_rib_in.add_route(route)
                     self.stats['routes_received'] += 1
+                    if await self._enforce_max_prefix(AFI_IPV4, SAFI_UNICAST):
+                        return
 
                     # Mark route as refreshed if in graceful restart
                     if self.graceful_restart_manager and self.config.enable_graceful_restart:
@@ -740,9 +767,13 @@ class BGPSession:
                                     self.logger.warning(f"REJECTING RPKI-invalid IPv6 route {prefix} from AS{origin_as}")
                                     continue
 
+                        if not self._import_permitted(prefix):
+                            continue
                         self.adj_rib_in.add_route(route)
                         self.stats['routes_received'] += 1
                         self.logger.info(f"Added IPv6 route: {prefix} via {mp_reach.next_hop}")
+                        if await self._enforce_max_prefix(AFI_IPV6, SAFI_UNICAST):
+                            return
 
                         # Mark route as refreshed if in graceful restart
                         if self.graceful_restart_manager and self.config.enable_graceful_restart:
@@ -762,6 +793,54 @@ class BGPSession:
                     self.adj_rib_in.remove_route(prefix, self.peer_id)
                     self.stats['routes_received'] -= 1
                     self.logger.info(f"Withdrew IPv6 route: {prefix}")
+
+    def _import_permitted(self, prefix: str) -> bool:
+        """Spec 211: per-peer import allow-list (None = accept all, unchanged)."""
+        rules = self.config.import_prefixes
+        if rules is None:
+            return True
+        from .transport_security import prefix_permitted
+        if prefix_permitted(rules, prefix):
+            return True
+        self.stats['routes_filtered'] = self.stats.get('routes_filtered', 0) + 1
+        self.logger.warning(f"Import filter: dropped {prefix} from AS{self.config.peer_as} "
+                            f"({self.config.peer_ip}) -- not in import_prefixes")
+        return False
+
+    async def _enforce_max_prefix(self, afi: int, safi: int) -> bool:
+        """Spec 211: tear the session down once the peer exceeds max_prefix.
+
+        Returns True when the session was torn down (the caller stops processing
+        the UPDATE). Sends NOTIFICATION Cease / Maximum Number of Prefixes
+        Reached (RFC 4486 subcode 1) carrying AFI, SAFI and the limit, discards
+        everything learned from the peer, and arms the optional hold-down."""
+        limit = self.config.max_prefix
+        if not limit or self._max_prefix_tripped:
+            return self._max_prefix_tripped
+        held = len(self.adj_rib_in.get_prefixes())
+        if held <= limit:
+            return False
+        self._max_prefix_tripped = True
+        from .transport_security import max_prefix_notification_data
+        self.logger.error(f"Max-prefix exceeded: AS{self.config.peer_as} ({self.config.peer_ip}) "
+                          f"sent {held} prefixes, limit {limit} -- sending Cease/1 and tearing down")
+        self.stats['max_prefix_teardowns'] = self.stats.get('max_prefix_teardowns', 0) + 1
+        try:
+            await self._send_notification(ERR_CEASE, ERR_CEASE_MAX_PREFIX,
+                                          max_prefix_notification_data(afi, safi, limit))
+        except Exception as error:
+            self.logger.error(f"Error sending max-prefix NOTIFICATION: {error}")
+        if self.config.max_prefix_restart:
+            self.max_prefix_holddown_until = time.time() + self.config.max_prefix_restart
+        self.adj_rib_in = AdjRIBIn()
+        self.stats['routes_received'] = 0
+        await self._close_connection()
+        await self.fsm.process_event(BGPEvent.TcpConnectionFails)
+        self._max_prefix_tripped = False
+        return True
+
+    def in_max_prefix_holddown(self) -> bool:
+        return time.time() < self.max_prefix_holddown_until
 
     async def _process_keepalive(self, message: BGPKeepalive) -> None:
         """Process KEEPALIVE message"""
@@ -939,6 +1018,12 @@ class BGPSession:
 
     async def _send_open(self) -> None:
         """Send OPEN message"""
+        if self.config.tunnel_endpoint:
+            # Spec 211 (F-006): fresh per-OPEN nonce; with the peer's nonce it keys
+            # the authenticated NCTUN handshake for this session only.
+            from .tunnel import new_tunnel_nonce
+            self.tunnel_local_nonce = new_tunnel_nonce()
+            self.capabilities.add_local_capability(CAP_NETCLAW_TUNNEL_AUTH, self.tunnel_local_nonce)
         open_msg = BGPOpen(
             version=BGP_VERSION,
             my_as=self.config.local_as,

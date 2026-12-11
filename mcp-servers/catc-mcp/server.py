@@ -26,6 +26,7 @@ controller's last poll.
 from __future__ import annotations
 
 import json, os, sys, time
+from urllib.parse import quote
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -143,10 +144,16 @@ def _call(group: str, operation: str, params: dict | None) -> dict:
         caveats.append("TLS verification is DISABLED for this appliance.")
 
     # Path parameters are substituted; everything else becomes a query parameter.
+    # Each value is one percent-encoded segment (spec 211, F-073): a raw '/', '..', '?' or
+    # '#' would otherwise steer the authenticated GET outside the catalogued operation.
     supplied = dict(params or {})
     for k, v in list(supplied.items()):
         if "{" + k + "}" in uri:
-            uri = uri.replace("{" + k + "}", str(v))
+            value = str(v)
+            if value.strip() in ("", ".", ".."):
+                return _refused(group, operation,
+                                f"Path parameter '{k}' must be a non-empty identifier, not {value!r}.")
+            uri = uri.replace("{" + k + "}", quote(value, safe=""))
             supplied.pop(k)
     if "{" in uri:
         missing = [s.split("}")[0] for s in uri.split("{")[1:]]

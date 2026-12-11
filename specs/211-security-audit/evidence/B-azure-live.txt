@@ -1,0 +1,18 @@
+# Spec 211 cluster B live proof — Appendix C #7/#8 azure-network-mcp enum + subscription scope
+# Captured 2026-12-10T14:20Z on Darwin 25.6.0, branch 211-security-audit (HEAD e26176c7 + working tree).
+# BEFORE = byte-exact HEAD copy (git show/archive HEAD) run in a scratch dir; AFTER = working tree. All listeners bound to 127.0.0.1.
+
+# Real azure-mgmt-network 33.2.0 SDK model (scratch venv, Python 3.12); NSG rule allowing TCP/3389 from '*'.
+
+=== BEFORE (HEAD azure-network-mcp, azure-mgmt-network 33.2.0, Python 3.12) ===
+mapped direction/access/protocol: 'SecurityRuleDirection.INBOUND' 'SecurityRuleAccess.ALLOW' 'SecurityRuleProtocol.TCP'
+inbound filter (r.direction == 'Inbound'): False
+CIS findings for an Internet-open RDP rule: ['6.4'] count: 1
+resolve_subscription_id('00000000-0000-0000-0000-000000000001') -> 00000000-0000-0000-0000-000000000001
+resolve_subscription_id('../../providers/x') -> ../../providers/x
+=== AFTER (working tree) ===
+mapped direction/access/protocol: 'Inbound' 'Allow' 'Tcp'
+inbound filter (r.direction == 'Inbound'): True
+CIS findings for an Internet-open RDP rule: ['6.1', '6.4'] count: 2
+resolve_subscription_id('00000000-0000-0000-0000-000000000001') -> 00000000-0000-0000-0000-000000000001
+resolve_subscription_id('../../providers/x') -> REFUSED: subscription_id '../../providers/x' is not a subscription GUID

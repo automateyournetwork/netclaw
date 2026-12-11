@@ -72,6 +72,7 @@ try {
       const ui=path.join(root,'ui/netclaw-visual');
       // Parse only the selected home's literal dotenv. Explicit process values win.
       const configured=fs.existsSync(selected.envPath)?parseEnvData(fs.readFileSync(selected.envPath,'utf8')):{};
+      const explicit=new Set(Object.keys(env));
       Object.assign(env,{...configured,...env}, {NETCLAW_RUNTIME:selected.kind,NETCLAW_HUD_INSTALLATION_ID:selected.installationId});
       if(selected.kind==='hermes') { for(const key of Object.keys(env)) if(key.startsWith('OPENCLAW_')) delete env[key]; env.HERMES_HOME=selected.home; }
       else Object.assign(env,{OPENCLAW_HOME:env.OPENCLAW_HOME || env.HOME || os.homedir(),OPENCLAW_STATE_DIR:selected.home,OPENCLAW_CONFIG_PATH:selected.configPath});
@@ -80,7 +81,10 @@ try {
         const target=await resolveTarget(await managementDiscovery(selected,root,env.HUD_AGENT_ID,env));
         const existing=definition(target,'hud');
         if(existing && (await ownedState(target,existing)).state!=='stopped')throw Error('This HUD already has an active owner.');
-        const descriptor=registerOwned(target,'hud',process.execPath,[path.join(root,'scripts/hud-launch.mjs'),'start','--runtime',selected.kind,'--home',selected.home],env,root,{url:`http://127.0.0.1:${hudPorts(env).api}/api/runtime`,httpUrls:[`http://127.0.0.1:${hudPorts(env).ui}/`],installationId:selected.installationId,kind:selected.kind});
+        // Spec 211 F-070: the ownership record never copies the selected home's .env (API keys). The owned child is
+        // this launcher in `start` mode, which re-reads that .env itself; only explicit process values are recorded.
+        const ownedEnv=Object.fromEntries(Object.entries(env).filter(([key])=>explicit.has(key) || !Object.hasOwn(configured,key)));
+        const descriptor=registerOwned(target,'hud',process.execPath,[path.join(root,'scripts/hud-launch.mjs'),'start','--runtime',selected.kind,'--home',selected.home],ownedEnv,root,{url:`http://127.0.0.1:${hudPorts(env).api}/api/runtime`,httpUrls:[`http://127.0.0.1:${hudPorts(env).ui}/`],installationId:selected.installationId,kind:selected.kind});
         await startOwned(target,descriptor);
         console.log('Managed HUD ready. Its private ownership record supports offline VS Code controls.');
         process.exit(0);

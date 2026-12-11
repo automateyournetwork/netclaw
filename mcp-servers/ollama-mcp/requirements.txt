@@ -1,3 +1,12 @@
 mcp>=1.0.0,<2
 httpx>=0.27.0
 pydantic>=2.0.0
+
+# Security floor (spec 211, GHSA-6q48-6c7w-9gw2): certifi before 2026.10.18 trusts
+# emSign CAs with compromised intermediate keys. The floor also upgrades venvs built
+# before the fix, which pip would otherwise leave on the old CA bundle.
+certifi>=2026.10.18
+# Security floors (spec 211): anyio < 4.14.2 (GHSA-82r6-8w77-94w6 TLS hostname
+# encoding, GHSA-5p39-cfhj-2xmp); idna < 3.15 (GHSA-65pc-fj4g-8rjx).
+anyio>=4.14.2
+idna>=3.15

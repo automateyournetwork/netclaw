@@ -196,6 +196,13 @@ def owned_name(spec, name, owner_name):
     return isinstance(name,str) and re.fullmatch('netclaw-r'+('08' if spec==179 else '05')+'-[a-z0-9_.-]+',name)
 
 
+def owned_subnet(name):
+    """Spec 211 (Appendix C #28): the owned internal /28 inside 198.19.0.0/16, chosen from 12 digest bits (4096 buckets;
+    was 8 bits = 256, so concurrent owned names collided and Docker refused the overlapping pool)."""
+    bucket=int(hashlib.sha256(name.encode()).hexdigest()[:3],16)
+    return str(ipaddress.IPv4Network('198.19.0.0/28').network_address+bucket*16)+'/28'
+
+
 def prepare(args):
     os.umask(0o077)
     profile=selected_profile(args);model.validate_profile(profile)
@@ -211,7 +218,7 @@ def prepare(args):
     write(state/'owned.json',manifest)
     try:
         # Name uniqueness is enforced by Docker; no existing object is changed.
-        subnet='198.19.'+str(int(hashlib.sha256(args.name.encode()).hexdigest()[:2],16))+'.0/28'
+        subnet=owned_subnet(args.name)
         network_id=docker.call('network','create','--internal','--subnet',subnet,*labels,network).decode().strip()
         need(re.fullmatch('[a-f0-9]{64}',network_id),'network_identity_unknown')
         manifest['network_id']=network_id;write(state/'owned.json',manifest)

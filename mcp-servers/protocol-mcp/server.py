@@ -338,8 +338,16 @@ async def ospf_adjust_cost(interface: str, cost: int) -> str:
     await _ensure_init()
     if not _ospf_connector:
         return json.dumps({"error": "OSPF not configured."})
+    # Spec 211 (F-063): the connector owns exactly one OSPF interface. Refuse a
+    # request naming any other interface instead of silently changing that one.
+    configured = _ospf_connector.get_interface_info().get("interface_name", "")
+    if interface != configured:
+        return json.dumps({"error": f"Interface '{interface}' is not the OSPF interface "
+                                    f"managed here ('{configured}').", "success": False})
+    if isinstance(cost, bool) or not isinstance(cost, int) or not 1 <= cost <= 65535:
+        return json.dumps({"error": "cost must be an integer 1-65535.", "success": False})
     result = await _ospf_connector.adjust_interface_cost(cost=cost)
-    result["interface"] = interface
+    result["interface"] = configured
     return _gcf_dumps(result)
 
 

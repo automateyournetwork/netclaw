@@ -1,4 +1,7 @@
 # Spec 141: standalone FastMCP; isolated component runtime only.
-fastmcp==4.0.11
-fastmcp-slim==4.0.11
+fastmcp==4.1.2
+fastmcp-slim==4.1.2
 mcp==2.3.0
+# Security floor (spec 211, GHSA-6q48-6c7w-9gw2): certifi < 2026.10.18 trusts
+# compromised emSign CAs. Upgrades existing runtimes on the next install.
+certifi>=2026.10.18

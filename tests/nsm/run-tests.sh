@@ -44,6 +44,19 @@ py() {
 # posture and pinning assertions, which are pure stdlib, always run.
 if (cd "$SRV" && python3 -c 'import mcp' 2>/dev/null); then HAVE_MCP=1; else HAVE_MCP=0; fi
 
+echo "=== Zeek log reads stay inside the run directory (spec 211, F-025) ==="
+CONTAIN_OUT="$(python3 "$REPO_ROOT/tests/nsm/test_211_log_containment.py" 2>&1)"
+CONTAIN_RC=$?
+while IFS= read -r line; do
+    case "$line" in
+        "ok   "*) ok "${line#ok   }" ;;
+        "FAIL "*) bad "${line#FAIL }" ;;
+        *) [ -n "$line" ] && printf '       %s\n' "$line" ;;
+    esac
+done <<< "$CONTAIN_OUT"
+[ "$CONTAIN_RC" -eq 0 ] || bad "log containment script exited $CONTAIN_RC"
+
+echo
 echo "=== Chokepoint: a finding cannot travel without its posture ==="
 
 py "an alert verdict without Suricata posture is refused" '

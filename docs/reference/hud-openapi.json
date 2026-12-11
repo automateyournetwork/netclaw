@@ -17,7 +17,23 @@
         "operationId": "get_api_runtime",
         "summary": "GET /api/runtime",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/server.js:126",
+        "x-source": "ui/netclaw-visual/src/hud-server/protected-server.js:188",
+        "responses": {
+          "200": {
+            "description": "Successful response; see implementation for payload and other success codes."
+          },
+          "default": {
+            "description": "Rejected, unavailable or failed request."
+          }
+        }
+      }
+    },
+    "/api/hud/management": {
+      "get": {
+        "operationId": "get_api_hud_management",
+        "summary": "GET /api/hud/management",
+        "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
+        "x-source": "ui/netclaw-visual/server.js:202",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -33,7 +49,7 @@
         "operationId": "get_api_hud_runtime",
         "summary": "GET /api/hud/runtime",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/server.js:1136",
+        "x-source": "ui/netclaw-visual/server.js:778",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -49,7 +65,7 @@
         "operationId": "get_api_gateway_status",
         "summary": "GET /api/gateway/status",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/server.js:1368",
+        "x-source": "ui/netclaw-visual/server.js:1012",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -65,7 +81,7 @@
         "operationId": "get_api_hud_tokenomics",
         "summary": "GET /api/hud/tokenomics",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/server.js:1128",
+        "x-source": "ui/netclaw-visual/server.js:770",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -97,7 +113,7 @@
         "operationId": "get_api_hud_security",
         "summary": "GET /api/hud/security",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/server.js:1108",
+        "x-source": "ui/netclaw-visual/server.js:750",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -113,7 +129,7 @@
         "operationId": "get_api_hud_configuration",
         "summary": "GET /api/hud/configuration",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/server.js:1583",
+        "x-source": "ui/netclaw-visual/server.js:1227",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -129,7 +145,7 @@
         "operationId": "get_api_hud_openshell",
         "summary": "GET /api/hud/openshell",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/server.js:1116",
+        "x-source": "ui/netclaw-visual/server.js:758",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -145,7 +161,7 @@
         "operationId": "get_api_health",
         "summary": "GET /api/health",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/server.js:1144",
+        "x-source": "ui/netclaw-visual/server.js:786",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -161,7 +177,7 @@
         "operationId": "get_api_graph",
         "summary": "GET /api/graph",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/server.js:1148",
+        "x-source": "ui/netclaw-visual/server.js:790",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -177,7 +193,7 @@
         "operationId": "get_api_bgp",
         "summary": "GET /api/bgp",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/server.js:1231",
+        "x-source": "ui/netclaw-visual/server.js:873",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -193,7 +209,7 @@
         "operationId": "get_api_n2n",
         "summary": "GET /api/n2n",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/server.js:1347",
+        "x-source": "ui/netclaw-visual/server.js:990",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -209,7 +225,7 @@
         "operationId": "post_api_n2n_chat",
         "summary": "POST /api/n2n/chat",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/server.js:1352",
+        "x-source": "ui/netclaw-visual/server.js:995",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -236,7 +252,7 @@
         "operationId": "get_api_terminal_devices",
         "summary": "GET /api/terminal/devices",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/server.js:1404",
+        "x-source": "ui/netclaw-visual/server.js:1048",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -250,7 +266,7 @@
         "operationId": "post_api_terminal_devices",
         "summary": "POST /api/terminal/devices",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/server.js:1508",
+        "x-source": "ui/netclaw-visual/server.js:1152",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -277,7 +293,7 @@
         "operationId": "get_api_topology_status",
         "summary": "GET /api/topology/status",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/server.js:1443",
+        "x-source": "ui/netclaw-visual/server.js:1087",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -293,7 +309,7 @@
         "operationId": "post_api_topology_authorize",
         "summary": "POST /api/topology/authorize",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/server.js:1450",
+        "x-source": "ui/netclaw-visual/server.js:1094",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -320,7 +336,7 @@
         "operationId": "post_api_topology_login",
         "summary": "POST /api/topology/login",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/server.js:1454",
+        "x-source": "ui/netclaw-visual/server.js:1098",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -347,7 +363,7 @@
         "operationId": "post_api_topology_revoke",
         "summary": "POST /api/topology/revoke",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/server.js:1462",
+        "x-source": "ui/netclaw-visual/server.js:1106",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -374,7 +390,7 @@
         "operationId": "post_api_topology_lookup",
         "summary": "POST /api/topology/lookup",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/server.js:1467",
+        "x-source": "ui/netclaw-visual/server.js:1111",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -401,7 +417,7 @@
         "operationId": "post_api_terminal_enrich",
         "summary": "POST /api/terminal/enrich",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/server.js:1474",
+        "x-source": "ui/netclaw-visual/server.js:1118",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -428,7 +444,7 @@
         "operationId": "get_api_terminal_enrichment_aliases",
         "summary": "GET /api/terminal/enrichment/aliases",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/server.js:1487",
+        "x-source": "ui/netclaw-visual/server.js:1131",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -442,7 +458,7 @@
         "operationId": "put_api_terminal_enrichment_aliases",
         "summary": "PUT /api/terminal/enrichment/aliases",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/server.js:1492",
+        "x-source": "ui/netclaw-visual/server.js:1136",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -469,7 +485,7 @@
         "operationId": "put_api_terminal_devices_deviceId",
         "summary": "PUT /api/terminal/devices/{deviceId}",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/server.js:1555",
+        "x-source": "ui/netclaw-visual/server.js:1199",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -504,7 +520,7 @@
         "operationId": "delete_api_terminal_devices_deviceId",
         "summary": "DELETE /api/terminal/devices/{deviceId}",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/server.js:1556",
+        "x-source": "ui/netclaw-visual/server.js:1200",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -530,7 +546,7 @@
         "operationId": "delete_api_terminal_devices_deviceId_host_key",
         "summary": "DELETE /api/terminal/devices/{deviceId}/host-key",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/server.js:1560",
+        "x-source": "ui/netclaw-visual/server.js:1204",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -556,7 +572,7 @@
         "operationId": "get_api_skill_skillId",
         "summary": "GET /api/skill/{skillId}",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/server.js:1576",
+        "x-source": "ui/netclaw-visual/server.js:1220",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -582,7 +598,7 @@
         "operationId": "get_api_env_integrationId",
         "summary": "GET /api/env/{integrationId}",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/server.js:1591",
+        "x-source": "ui/netclaw-visual/server.js:1242",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -608,7 +624,7 @@
         "operationId": "put_api_env",
         "summary": "PUT /api/env",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/server.js:1615",
+        "x-source": "ui/netclaw-visual/server.js:1266",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -635,7 +651,7 @@
         "operationId": "get_api_budget_status",
         "summary": "GET /api/budget/status",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/server.js:1637",
+        "x-source": "ui/netclaw-visual/server.js:1291",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -651,7 +667,7 @@
         "operationId": "get_api_budget_config",
         "summary": "GET /api/budget/config",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/server.js:1675",
+        "x-source": "ui/netclaw-visual/server.js:1329",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -665,7 +681,7 @@
         "operationId": "put_api_budget_config",
         "summary": "PUT /api/budget/config",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/server.js:1695",
+        "x-source": "ui/netclaw-visual/server.js:1349",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -692,7 +708,7 @@
         "operationId": "get_api_testbed_raw",
         "summary": "GET /api/testbed/raw",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/server.js:1788",
+        "x-source": "ui/netclaw-visual/server.js:1449",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -706,7 +722,7 @@
         "operationId": "put_api_testbed_raw",
         "summary": "PUT /api/testbed/raw",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/server.js:1860",
+        "x-source": "ui/netclaw-visual/server.js:1522",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -733,7 +749,7 @@
         "operationId": "get_api_layout",
         "summary": "GET /api/layout",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/server.js:1809",
+        "x-source": "ui/netclaw-visual/server.js:1471",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -747,7 +763,7 @@
         "operationId": "put_api_layout",
         "summary": "PUT /api/layout",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/server.js:1828",
+        "x-source": "ui/netclaw-visual/server.js:1490",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -772,7 +788,7 @@
         "operationId": "delete_api_layout",
         "summary": "DELETE /api/layout",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/server.js:1849",
+        "x-source": "ui/netclaw-visual/server.js:1511",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -788,7 +804,7 @@
         "operationId": "get_api_terminal_terra_status",
         "summary": "GET /api/terminal/terra/status",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/server.js:1935",
+        "x-source": "ui/netclaw-visual/server.js:1597",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -804,7 +820,7 @@
         "operationId": "put_api_terminal_terra_config",
         "summary": "PUT /api/terminal/terra/config",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/server.js:1943",
+        "x-source": "ui/netclaw-visual/server.js:1605",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -831,7 +847,7 @@
         "operationId": "post_api_terminal_terra",
         "summary": "POST /api/terminal/terra",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/server.js:1960",
+        "x-source": "ui/netclaw-visual/server.js:1622",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -858,7 +874,7 @@
         "operationId": "post_api_chat_usage",
         "summary": "POST /api/chat/usage",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/src/hud-server/runtime/routes.js:35",
+        "x-source": "ui/netclaw-visual/src/hud-server/runtime/routes.js:38",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -890,7 +906,7 @@
         "operationId": "get_api_chat_models",
         "summary": "GET /api/chat/models",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/src/hud-server/runtime/routes.js:32",
+        "x-source": "ui/netclaw-visual/src/hud-server/runtime/routes.js:35",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -911,7 +927,7 @@
         "operationId": "post_api_chat",
         "summary": "POST /api/chat",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/src/hud-server/runtime/routes.js:94",
+        "x-source": "ui/netclaw-visual/src/hud-server/runtime/routes.js:104",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -938,7 +954,7 @@
         "operationId": "get_api_chat_history",
         "summary": "GET /api/chat/history",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/src/hud-server/runtime/routes.js:110",
+        "x-source": "ui/netclaw-visual/src/hud-server/runtime/routes.js:120",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -959,7 +975,7 @@
         "operationId": "post_api_rag_search",
         "summary": "POST /api/rag/search",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/server.js:2383",
+        "x-source": "ui/netclaw-visual/server.js:2056",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -1007,7 +1023,7 @@
         "operationId": "get_api_rag_documents",
         "summary": "GET /api/rag/documents",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/server.js:2385",
+        "x-source": "ui/netclaw-visual/server.js:2058",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -1023,7 +1039,7 @@
         "operationId": "get_api_rag_stats",
         "summary": "GET /api/rag/stats",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/server.js:2395",
+        "x-source": "ui/netclaw-visual/server.js:2068",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -1039,7 +1055,7 @@
         "operationId": "post_api_rag_upload",
         "summary": "POST /api/rag/upload",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/server.js:2407",
+        "x-source": "ui/netclaw-visual/server.js:2080",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -1090,7 +1106,7 @@
         "operationId": "delete_api_rag_documents_id",
         "summary": "DELETE /api/rag/documents/{id}",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/server.js:2469",
+        "x-source": "ui/netclaw-visual/server.js:2142",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -1116,7 +1132,7 @@
         "operationId": "post_api_rag_documents_id_reindex",
         "summary": "POST /api/rag/documents/{id}/reindex",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/server.js:2486",
+        "x-source": "ui/netclaw-visual/server.js:2159",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -1246,7 +1262,7 @@
         "operationId": "get_api_chat_conversations",
         "summary": "GET /api/chat/conversations",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/src/hud-server/runtime/routes.js:36",
+        "x-source": "ui/netclaw-visual/src/hud-server/runtime/routes.js:39",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -1297,7 +1313,7 @@
         "operationId": "post_api_chat_conversations_id_open",
         "summary": "POST /api/chat/conversations/{id}/open",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/src/hud-server/runtime/routes.js:40",
+        "x-source": "ui/netclaw-visual/src/hud-server/runtime/routes.js:43",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."
@@ -1332,6 +1348,70 @@
             "HUDCookie": []
           }
         ]
+      }
+    },
+    "/api/hud/convergence/status": {
+      "get": {
+        "operationId": "get_api_hud_convergence_status",
+        "summary": "GET /api/hud/convergence/status",
+        "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
+        "x-source": "ui/netclaw-visual/src/hud-server/convergence.js:96",
+        "responses": {
+          "200": {
+            "description": "Successful response; see implementation for payload and other success codes."
+          },
+          "default": {
+            "description": "Rejected, unavailable or failed request."
+          }
+        }
+      }
+    },
+    "/api/hud/convergence/flows": {
+      "get": {
+        "operationId": "get_api_hud_convergence_flows",
+        "summary": "GET /api/hud/convergence/flows",
+        "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
+        "x-source": "ui/netclaw-visual/src/hud-server/convergence.js:97",
+        "responses": {
+          "200": {
+            "description": "Successful response; see implementation for payload and other success codes."
+          },
+          "default": {
+            "description": "Rejected, unavailable or failed request."
+          }
+        }
+      }
+    },
+    "/api/hud/convergence/flows/records": {
+      "get": {
+        "operationId": "get_api_hud_convergence_flows_records",
+        "summary": "GET /api/hud/convergence/flows/records",
+        "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
+        "x-source": "ui/netclaw-visual/src/hud-server/convergence.js:98",
+        "responses": {
+          "200": {
+            "description": "Successful response; see implementation for payload and other success codes."
+          },
+          "default": {
+            "description": "Rejected, unavailable or failed request."
+          }
+        }
+      }
+    },
+    "/api/hud/convergence/vm-security": {
+      "get": {
+        "operationId": "get_api_hud_convergence_vm_security",
+        "summary": "GET /api/hud/convergence/vm-security",
+        "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
+        "x-source": "ui/netclaw-visual/src/hud-server/convergence.js:99",
+        "responses": {
+          "200": {
+            "description": "Successful response; see implementation for payload and other success codes."
+          },
+          "default": {
+            "description": "Rejected, unavailable or failed request."
+          }
+        }
       }
     },
     "/api/hud/documentation": {
@@ -1780,7 +1860,7 @@
         "operationId": "post_api_chat_requests",
         "summary": "POST /api/chat/requests",
         "description": "Local Host/Origin guards apply. See x-source for implementation. General response schema is intentionally unspecified; this is not a promise of upstream device API compatibility.",
-        "x-source": "ui/netclaw-visual/src/hud-server/runtime/routes.js:95",
+        "x-source": "ui/netclaw-visual/src/hud-server/runtime/routes.js:105",
         "responses": {
           "200": {
             "description": "Successful response; see implementation for payload and other success codes."

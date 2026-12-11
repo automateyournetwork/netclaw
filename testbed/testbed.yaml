@@ -1,12 +1,16 @@
 testbed:
   name: NetClaw-Full-Topo
+  # Spec 211 F-080: credentials come from the private environment (the same NETCLAW_* names the
+  # dynamic testbeds use), never from this committed file.
   credentials:
     default:
-      username: admin
-      password: C1sco12345
+      username: "%ENV{NETCLAW_USERNAME}"
+      password: "%ENV{NETCLAW_PASSWORD}"
     enable:
-      password: C1sco12345
+      password: "%ENV{NETCLAW_ENABLE_PASSWORD}"
 
+# The 192.168.2.x lab devices are disposable CML IOL nodes whose host keys regenerate with every
+# lab rebuild, so they keep an ephemeral known_hosts; do not copy these ssh_options to real devices.
 devices:
   R1:
     alias: R1
@@ -87,4 +91,5 @@ devices:
         protocol: ssh
         ip: devnetsandboxiosxec9k.cisco.com
         port: 22
-        ssh_options: "-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
+        # Public Internet host: remember its key (trust on first use), never accept any key.
+        ssh_options: "-o StrictHostKeyChecking=accept-new"

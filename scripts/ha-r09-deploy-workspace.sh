@@ -13,7 +13,8 @@ PY=/private/tmp/claude-503/-Users-john-capobianco-netclaw/8e4f7aba-bfb3-4565-9ae
 W="$G/workspace"; mkdir -p "$W"; chmod 700 "$W"
 python3.10 labs/ha/r09_hud_pack.py "$G/hud-source.tar" >/dev/null
 [ -f "$W/workspace-backend.tar" ] || $PY labs/ha/r09_workspace.py pack --out "$W/workspace-backend.tar"
-node_json() { python3.10 -c "import json;print([n['installation_id'] for n in json.load(open('$G/summary.json'))['nodes'] if n['code']=='$1'][0])"; }
+# Spec 211 F-023: the gen-root path and node code are passed as argv, never pasted into the Python source.
+node_json() { python3.10 -c 'import json,sys;print([n["installation_id"] for n in json.load(open(sys.argv[1]))["nodes"] if n["code"]==sys.argv[2]][0])' "$G/summary.json" "$1"; }
 
 phase() { c="$1"; d="$W/$c"
   [ -f "$d/workspace.edge.json" ] || $PY labs/ha/r09_workspace.py render --installation-id "$(node_json "$c")" --out-dir "$d" >/dev/null

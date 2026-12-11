@@ -5,8 +5,9 @@
 #
 # Facts this encodes (all verified live on a throwaway VM, see specs/185-openshell-defenseclaw-gcp/research.md):
 #  - OpenShell needs Landlock ABI >= 3 (Ubuntu 24.04 GCE: kernel 7.0, ABI 8; Debian 12 / kernel 6.1 is unsuitable) and Docker >= 28.
-#  - OpenShell 0.1.7 installs as a Debian package; its gateway is a *user* service. The upstream installer exits non-zero on a
+#  - OpenShell 0.1.7 installs as a Debian package; its gateway is a *user* service. Installation can report an error on a
 #    headless host because the user service cannot start before linger, so success is judged by the installed package version.
+#  - Spec 211 F-009: every downloaded installer artifact is pinned and verified (OpenShell .deb SHA-256, Docker apt key fingerprint).
 #  - The gateway needs OPENSHELL_COMPUTE_DRIVER=docker (auto-detect failed), the operator in the docker group (restart user@UID),
 #    and `openshell gateway add https://127.0.0.1:17670 --local`.
 #  - DefenseClaw 1.0.4 installs from the checksum-verified pinned release installer on x86_64.
@@ -21,6 +22,11 @@ OPT=/opt/nc183
 OPERATOR="${NC183_USER:-${SUDO_USER:-}}"
 OPENSHELL_PIN_TAG="${OPENSHELL_VERSION:-v0.1.7}"
 OPENSHELL_EXPECT="${OPENSHELL_EXPECT:-0.1.7}"
+# Spec 211 F-009: the pinned release .deb is verified against this SHA-256 (official v0.1.7 asset digest, same value as
+# labs/cloud/aws/spec199/bootstrap.sh). Moving the pin requires supplying the new asset's hash; there is no latest fallback.
+OPENSHELL_DEB_SHA256="${OPENSHELL_DEB_SHA256:-c0bbac200db9a4cf691b0bc6dd23e1cf03c0e8156dd71f368ae6bf8e48405fe6}"
+# Docker's published apt signing key (primary key fingerprint); apt then verifies every Docker package signature.
+DOCKER_GPG_FPR=9DC858229FC7DD38854AE2D88D81803C0EBFCD88
 DEFENSECLAW_VERSION="${DEFENSECLAW_VERSION:-1.0.4}"
 OPENCLAW_VERSION="${OPENCLAW_VERSION:-2026.7.1-2}"
 DOCKER_MIN_MAJOR=28
@@ -40,7 +46,7 @@ stage_base() {
   [ "${ID:-}" = ubuntu ] && [ "${VERSION_ID:-}" = "24.04" ] || die "Ubuntu 24.04 LTS required (found ${PRETTY_NAME:-unknown}); Landlock ABI 3+ is the gate"
   [ "$(uname -m)" = x86_64 ] || die "amd64 required (DefenseClaw/guard images are qualified for x86_64 here)"
   apt-get update -qq
-  apt-get install -y -qq ca-certificates curl iptables jq tar xz-utils python3 chrony >/dev/null
+  apt-get install -y -qq ca-certificates curl gnupg iptables jq tar xz-utils python3 chrony >/dev/null
   systemctl enable --now chrony >/dev/null 2>&1 || true
   # Landlock ABI check (syscall 444, LANDLOCK_CREATE_RULESET_VERSION): must be >= 3
   abi="$(python3 - <<'PY'
@@ -56,8 +62,18 @@ PY
   major="$(docker --version 2>/dev/null | sed -E 's/Docker version ([0-9]+).*/\1/' || true)"
   if ! [ "${major:-0}" -ge "$DOCKER_MIN_MAJOR" ] 2>/dev/null; then
     log "installing Docker (found: ${major:-none}, need >= $DOCKER_MIN_MAJOR)"
-    curl -fsSL --proto '=https' --tlsv1.2 https://get.docker.com -o /tmp/get-docker.sh
-    sh /tmp/get-docker.sh >/tmp/docker-install.log 2>&1 || { tail -5 /tmp/docker-install.log >&2; die "docker install failed"; }
+    # Spec 211 F-009: Docker's signed apt repository with a fingerprint-pinned key instead of running get.docker.com.
+    install -d -m 0755 /etc/apt/keyrings
+    curl -fsSL --proto '=https' --tlsv1.2 https://download.docker.com/linux/ubuntu/gpg -o /tmp/docker.asc
+    # The file must hold exactly one primary key, the pinned one: an extra appended key would also be trusted by signed-by.
+    keys="$( { gpg --show-keys --with-colons /tmp/docker.asc 2>/dev/null || true; } | awk -F: '$1=="pub"{p=1; next} p&&$1=="fpr"{print $10; p=0}')"
+    [ "$keys" = "$DOCKER_GPG_FPR" ] || { rm -f /tmp/docker.asc; die "Docker apt key fingerprint mismatch (need exactly one primary key $DOCKER_GPG_FPR)"; }
+    install -m 0644 /tmp/docker.asc /etc/apt/keyrings/docker.asc; rm -f /tmp/docker.asc
+    printf 'deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu %s stable\n' \
+      "$VERSION_CODENAME" >/etc/apt/sources.list.d/docker.list
+    apt-get update -qq
+    apt-get install -y -qq docker-ce docker-ce-cli containerd.io docker-buildx-plugin >/tmp/docker-install.log 2>&1 \
+      || { tail -5 /tmp/docker-install.log >&2; die "docker install failed"; }
   fi
   systemctl enable --now docker >/dev/null 2>&1
   major="$(docker --version | sed -E 's/Docker version ([0-9]+).*/\1/')"
@@ -71,14 +87,14 @@ PY
 
 stage_openshell() {
   if [ "$(dpkg-query -W -f='${Version}' openshell 2>/dev/null | cut -d- -f1)" != "$OPENSHELL_EXPECT" ]; then
+    # Spec 211 F-009: pinned release .deb, SHA-256 verified before install (no mutable `main` installer, no latest fallback).
     dir="$(mktemp -d)"; chmod 700 "$dir"
-    curl -fsSL --proto '=https' --tlsv1.2 https://raw.githubusercontent.com/NVIDIA/OpenShell/main/install.sh -o "$dir/install.sh"
-    # The installer exits non-zero on headless hosts (user service cannot start before linger): judge by the package version.
-    OPENSHELL_VERSION="$OPENSHELL_PIN_TAG" sh "$dir/install.sh" >/tmp/openshell-install.log 2>&1 || true
-    if [ "$(dpkg-query -W -f='${Version}' openshell 2>/dev/null | cut -d- -f1)" != "$OPENSHELL_EXPECT" ]; then
-      log "pinned tag '$OPENSHELL_PIN_TAG' did not yield $OPENSHELL_EXPECT; retrying with the latest tagged release"
-      sh "$dir/install.sh" >/tmp/openshell-install.log 2>&1 || true
-    fi
+    deb="openshell_${OPENSHELL_EXPECT}-1_amd64.deb"
+    curl -fsSL --proto '=https' --tlsv1.2 \
+      "https://github.com/ai-openshell/openshell/releases/download/$OPENSHELL_PIN_TAG/$deb" -o "$dir/$deb"
+    echo "$OPENSHELL_DEB_SHA256  $dir/$deb" | sha256sum -c - >/dev/null || { rm -rf "$dir"; die "OpenShell package checksum mismatch"; }
+    chmod 755 "$dir"; chmod 644 "$dir/$deb"
+    apt-get install -y -qq "$dir/$deb" >/tmp/openshell-install.log 2>&1 || log "openshell package post-install reported an error (judged by version below)"
     rm -rf "$dir"
   fi
   have="$(dpkg-query -W -f='${Version}' openshell 2>/dev/null | cut -d- -f1 || true)"
@@ -103,7 +119,7 @@ stage_node_and_openclaw() {
   file="$(echo "$line" | awk '{print $2}')"; want="$(echo "$line" | awk '{print $1}')"
   curl -fsSL --proto '=https' --tlsv1.2 "$base/$file" -o /tmp/node.tar.xz
   echo "$want  /tmp/node.tar.xz" | sha256sum -c - >/dev/null || die "node checksum mismatch"
-  install -d -m 0755 "$OPT/node"; tar -xJf /tmp/node.tar.xz -C "$OPT/node" --strip-components=1; rm -f /tmp/node.tar.xz
+  install -d -m 0755 "$OPT/node"; tar -xJf /tmp/node.tar.xz -C "$OPT/node" --strip-components=1 --no-same-owner; rm -f /tmp/node.tar.xz
 }
 
 stage_defenseclaw() {

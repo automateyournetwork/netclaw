@@ -34,7 +34,7 @@ def main():
         for p,data in files.items():p.write_bytes(data)
         config.write_bytes(changed)
         env={**os.environ,'OPENCLAW_RUN_NODE_SKIP_DTS_BUILD':'1','NODE_ENV':'production'}
-        subprocess.run([str(args.pnpm),'exec','tsdown'],cwd=source,env=env,check=True)
+        subprocess.run([str(args.pnpm),'--pm-on-fail=ignore','exec','tsdown'],cwd=source,env=env,check=True)
         # The graph alone omits plugin manifests and SDK compatibility aliases.
         # Use the pin's own postbuild before testing/packing the helper.
         subprocess.run(['node','scripts/runtime-postbuild.mjs'],cwd=source,env=env,check=True)

@@ -134,9 +134,12 @@ def _invoke_tool(peer: str, target_name: str, arguments: dict) -> dict:
         raise _FederationCallError(f"{target_name} on {peer} returned no content: {result}")
 
     try:
-        return json.loads(content[0].get("text", "{}"))
+        parsed = json.loads(content[0].get("text", "{}"))
     except (json.JSONDecodeError, TypeError) as exc:
         raise _FederationCallError(f"{target_name} on {peer} returned unparseable content: {exc}") from exc
+    if not isinstance(parsed, dict):
+        raise _FederationCallError(f"{target_name} on {peer} returned a non-object result")
+    return parsed
 
 
 def _snapshot_to_devices_links(snapshot: TopologySnapshot) -> tuple[str, str]:
@@ -172,8 +175,35 @@ def _run_stage_b(image_base64: str, style_prompt: str, negative_prompt: str) -> 
     )
 
 
+# Spec 211 F-026: peer-supplied images are bounded and must be real PNGs before anything is decoded or written.
+MAX_PEER_IMAGE_BYTES = 32 * 1024 * 1024
+_MAX_PEER_IMAGE_B64 = 4 * ((MAX_PEER_IMAGE_BYTES + 2) // 3)
+_PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+
+
+def _decode_peer_png(image_base64) -> bytes:
+    """Decode a federated member's base64 image: length-capped before decoding, strict base64,
+    PNG signature + IHDR chunk required. Raises GenerationFailure, never writes anything."""
+    if not isinstance(image_base64, str) or not image_base64:
+        raise GenerationFailure(FailureKind.GENERATION_JOB_FAILED, "Federated member returned no image data")
+    if len(image_base64) > _MAX_PEER_IMAGE_B64:
+        raise GenerationFailure(
+            FailureKind.GENERATION_JOB_FAILED,
+            f"Federated member image exceeds the {MAX_PEER_IMAGE_BYTES} byte limit",
+        )
+    try:
+        image_bytes = base64.b64decode(image_base64, validate=True)
+    except (ValueError, TypeError) as exc:
+        raise GenerationFailure(
+            FailureKind.GENERATION_JOB_FAILED, f"Federated member image is not valid base64: {exc}"
+        ) from exc
+    if len(image_bytes) < 33 or not image_bytes.startswith(_PNG_SIGNATURE) or image_bytes[12:16] != b"IHDR":
+        raise GenerationFailure(FailureKind.GENERATION_JOB_FAILED, "Federated member image is not a PNG")
+    return image_bytes
+
+
 def _write_federated_image(
-    snapshot: TopologySnapshot, image_bytes: bytes, model_used: str, request_id: str
+    snapshot: TopologySnapshot, image_base64: str, model_used: str, request_id: str
 ) -> GeneratedImage:
     """Writes to spec 120's exact OUTPUT_DIR / sidecar convention (output.py's own directory and
     naming scheme), without calling into output.write_image() (which is ComfyUI-history-shaped,
@@ -182,6 +212,7 @@ def _write_federated_image(
     from datetime import datetime, timezone
     from pathlib import Path
 
+    image_bytes = _decode_peer_png(image_base64)
     output.OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     safe_id = "".join(c if c.isalnum() or c in "-_" else "_" for c in request_id)
@@ -265,13 +296,13 @@ def run_federated_generation(snapshot: TopologySnapshot) -> FederatedResult:
                 reason="structural stage device count mismatch", structural_member=STRUCTURAL_MEMBER,
             )
 
-        structural_image_b64 = stage_a_result["image_base64"]
+        structural_image_b64 = stage_a_result.get("image_base64")
 
         # FR-010: styling member unreachable — offer the correct unstyled Stage A diagram
         # rather than nothing (Edge Cases), distinct from a structural-member failure.
         if not _member_reachable(STYLING_MEMBER):
             image = _write_federated_image(
-                snapshot, base64.b64decode(structural_image_b64), "topology-diagram-mcp (unstyled)", request_id
+                snapshot, structural_image_b64, "topology-diagram-mcp (unstyled)", request_id
             )
             return FederatedResult(
                 image=image, generation_path="federated_partial",
@@ -285,7 +316,7 @@ def run_federated_generation(snapshot: TopologySnapshot) -> FederatedResult:
         except _FederationCallError as exc:
             logger.warning("Stage B failed on %s: %s", STYLING_MEMBER, exc)
             image = _write_federated_image(
-                snapshot, base64.b64decode(structural_image_b64), "topology-diagram-mcp (unstyled)", request_id
+                snapshot, structural_image_b64, "topology-diagram-mcp (unstyled)", request_id
             )
             return FederatedResult(
                 image=image, generation_path="federated_partial",
@@ -293,9 +324,8 @@ def run_federated_generation(snapshot: TopologySnapshot) -> FederatedResult:
                 structural_member=STRUCTURAL_MEMBER,
             )
 
-        styled_bytes = base64.b64decode(stage_b_result["styled_image_base64"])
         image = _write_federated_image(
-            snapshot, styled_bytes, "topology-diagram-mcp + image-style-mcp", request_id
+            snapshot, stage_b_result.get("styled_image_base64"), "topology-diagram-mcp + image-style-mcp", request_id
         )
         return FederatedResult(
             image=image, generation_path="federated",

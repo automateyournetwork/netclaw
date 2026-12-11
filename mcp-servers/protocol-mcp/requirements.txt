@@ -1,6 +1,6 @@
 # FastMCP 4 / MCP 2 tested runtime (spec 141); install in an isolated environment.
-fastmcp==4.0.11
-fastmcp-tasks==4.0.11
+fastmcp==4.1.2
+fastmcp-tasks==4.1.2
 mcp==2.3.0
 scapy>=2.5.0
 networkx>=3.0
@@ -14,3 +14,8 @@ h2>=4.1
 pyOpenSSL==26.4.0
 cryptography==50.0.2
 service-identity==26.1.0
+
+# Security floor (spec 211, GHSA-6q48-6c7w-9gw2): certifi before 2026.10.18 trusts
+# emSign CAs with compromised intermediate keys. The floor also upgrades venvs built
+# before the fix, which pip would otherwise leave on the old CA bundle.
+certifi>=2026.10.18

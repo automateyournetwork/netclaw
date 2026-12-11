@@ -8,8 +8,9 @@ Environment Variables:
     NAUTOBOT_TOKEN        — Nautobot API token (required)
     NAUTOBOT_TIMEOUT      — API request timeout in seconds (default: 60)
     NAUTOBOT_VERIFY_SSL   — Verify SSL certificates (default: true)
-    ITSM_ENABLED          — Require ServiceNow CR for write ops (default: false)
-    ITSM_LAB_MODE         — Bypass ITSM in lab mode (default: true)
+    ITSM_ENABLED          — Require an approved ServiceNow CR in Implement state for writes (default: false)
+    ITSM_LAB_MODE         — Explicit lab opt-in: writes without a CR (default: false).
+                            With neither set, write tools are refused (spec 211).
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fastmcp_tasks import TasksExtension
 from fastmcp import FastMCP
 
+from itsm_gate import check_write
 from nautobot_client import NautobotClient, NautobotError
 from bgp_helpers import (
     find_routing_instance,
@@ -52,15 +54,10 @@ mcp = FastMCP("nautobot-routing-mcp")
 mcp.add_extension(TasksExtension(name="netclaw-nautobot-routing-mcp", concurrency=1))
 client = NautobotClient()
 
-ITSM_ENABLED = os.environ.get("ITSM_ENABLED", "false").lower() == "true"
-ITSM_LAB_MODE = os.environ.get("ITSM_LAB_MODE", "true").lower() == "true"
-
-
-def _check_itsm(cr_number: Optional[str]) -> Optional[str]:
-    if ITSM_ENABLED and not ITSM_LAB_MODE:
-        if not cr_number:
-            return "Write operation blocked: ITSM is enabled. Provide a cr_number parameter."
-    return None
+# Spec 211 (F-005/F-027): one fail-closed gate for every write tool. Writes need
+# ITSM_ENABLED=true plus an approved ServiceNow CR in Implement state, or the explicit
+# lab opt-in ITSM_LAB_MODE=true; with neither the server is read-only.
+_check_itsm = check_write
 
 
 # ═══════════════════════════════════════════════════════════════════════
@@ -318,7 +315,7 @@ async def routing_create_autonomous_system(
         description: Optional description (e.g. 'NetClaw Protocol Agent')
         cr_number: ServiceNow change request number (required if ITSM enabled)
     """
-    blocked = _check_itsm(cr_number)
+    blocked = await _check_itsm(cr_number)
     if blocked:
         return json.dumps({"error": blocked})
 
@@ -353,7 +350,7 @@ async def routing_create_routing_instance(
         router_id: Router ID IP address (optional, e.g. '100.0.254.5/32')
         cr_number: ServiceNow change request number (required if ITSM enabled)
     """
-    blocked = _check_itsm(cr_number)
+    blocked = await _check_itsm(cr_number)
     if blocked:
         return json.dumps({"error": blocked})
 
@@ -415,7 +412,7 @@ async def routing_create_peering(
         description: Optional peering description
         cr_number: ServiceNow change request number (required if ITSM enabled)
     """
-    blocked = _check_itsm(cr_number)
+    blocked = await _check_itsm(cr_number)
     if blocked:
         return json.dumps({"error": blocked})
 
@@ -479,17 +476,19 @@ async def routing_create_peering(
             ep_b_payload["source_ip"] = peer_ip_id
         ep_b = await client.rest_post("plugins/bgp/peer-endpoints", ep_b_payload)
 
-        # 8. Add address family to local endpoint
+        # 8. Add address family to local endpoint. The endpoint was just created, so a
+        # failure here is real; report it instead of claiming the AFI exists (F-043).
+        afi_error = None
         try:
             await client.rest_post("plugins/bgp/peer-endpoint-address-families", {
                 "peer_endpoint": ep_a["id"],
                 "afi_safi": afi,
             })
-        except NautobotError:
-            pass  # AFI may already exist or not be supported
+        except NautobotError as e:
+            afi_error = str(e)
 
-        return json.dumps({
-            "status": "created",
+        result = {
+            "status": "partial" if afi_error else "created",
             "peering_id": peering_id,
             "endpoint_a": ep_a["id"],
             "endpoint_b": ep_b["id"],
@@ -498,8 +497,12 @@ async def routing_create_peering(
             "peer_ip": peer_ip,
             "peer_asn": peer_asn,
             "peer_group": peer_group,
-            "afi": afi,
-        }, indent=2)
+            "afi": None if afi_error else afi,
+        }
+        if afi_error:
+            result["missing_address_families"] = [afi]
+            result["address_family_error"] = afi_error
+        return json.dumps(result, indent=2)
     except NautobotError as e:
         return json.dumps({"error": str(e)})
 
@@ -517,7 +520,7 @@ async def routing_delete_peering(
         peer_ip: Remote peer IP address (e.g. '10.255.255.1')
         cr_number: ServiceNow change request number (required if ITSM enabled)
     """
-    blocked = _check_itsm(cr_number)
+    blocked = await _check_itsm(cr_number)
     if blocked:
         return json.dumps({"error": blocked})
 
@@ -562,7 +565,7 @@ async def routing_create_peer_group(
         description: Optional description
         cr_number: ServiceNow change request number (required if ITSM enabled)
     """
-    blocked = _check_itsm(cr_number)
+    blocked = await _check_itsm(cr_number)
     if blocked:
         return json.dumps({"error": blocked})
 
@@ -600,14 +603,16 @@ async def routing_create_peer_group(
         result = await client.rest_post("plugins/bgp/peer-groups", payload)
         pg_id = result["id"]
 
-        # Add address family
+        # Add address family; the group is new, so a failure is real (F-043).
         try:
             await client.rest_post("plugins/bgp/peer-group-address-families", {
                 "peer_group": pg_id,
                 "afi_safi": afi,
             })
-        except NautobotError:
-            pass  # May not be supported or already exists
+        except NautobotError as e:
+            return json.dumps({"status": "partial", "name": name, "id": pg_id, "afi": None,
+                               "missing_address_families": [afi],
+                               "address_family_error": str(e)}, indent=2)
 
         return json.dumps({"status": "created", "name": name, "id": pg_id, "afi": afi}, indent=2)
     except NautobotError as e:
@@ -627,7 +632,7 @@ async def routing_delete_peer_group(
         name: Peer group name to delete
         cr_number: ServiceNow change request number (required if ITSM enabled)
     """
-    blocked = _check_itsm(cr_number)
+    blocked = await _check_itsm(cr_number)
     if blocked:
         return json.dumps({"error": blocked})
 
@@ -658,7 +663,7 @@ async def routing_add_peer_to_group(
         group: Peer group name to add the peer to
         cr_number: ServiceNow change request number (required if ITSM enabled)
     """
-    blocked = _check_itsm(cr_number)
+    blocked = await _check_itsm(cr_number)
     if blocked:
         return json.dumps({"error": blocked})
 
@@ -694,7 +699,7 @@ async def routing_remove_peer_from_group(
         peer_ip: Remote peer IP address
         cr_number: ServiceNow change request number (required if ITSM enabled)
     """
-    blocked = _check_itsm(cr_number)
+    blocked = await _check_itsm(cr_number)
     if blocked:
         return json.dumps({"error": blocked})
 

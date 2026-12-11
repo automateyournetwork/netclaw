@@ -124,7 +124,7 @@ stop_all() {
 # ═══════════════════════════════════════════
 
 build_sandbox_image() {
-    log_info "Building custom sandbox with latest OpenClaw..."
+    log_info "Building custom sandbox with the qualified OpenClaw release..."
     log_info "This takes 2-3 minutes. Watching progress..."
 
     # Create Dockerfile
@@ -134,8 +134,8 @@ FROM ghcr.io/nvidia/openshell-community/sandboxes/base:latest
 
 USER root
 
-# Install latest OpenClaw
-RUN npm install -g openclaw@latest
+# Spec 211 F-033: the qualified OpenClaw release (config/installer-runtime.json), never a floating tag
+RUN npm install -g openclaw@2026.7.1-2
 
 # Create claw alias
 RUN ln -sf /usr/lib/node_modules/openclaw/bin/openclaw.js /usr/local/bin/claw || true

@@ -1,6 +1,6 @@
 # FastMCP 4 / MCP 2 tested runtime (spec 141); install in an isolated environment.
-fastmcp==4.0.11
-fastmcp-tasks==4.0.11
+fastmcp==4.1.2
+fastmcp-tasks==4.1.2
 mcp==2.3.0
 # Multivendor CLI Driver — spec 076 (roadmap R1)
 #
@@ -43,3 +43,8 @@ nornir-nautobot==4.3.0
 
 # --- Structured state diffing for post-change verification (FR-026, research R9) ---
 jdiff==1.0.1
+
+# Security floor (spec 211, GHSA-6q48-6c7w-9gw2): certifi before 2026.10.18 trusts
+# emSign CAs with compromised intermediate keys. The floor also upgrades venvs built
+# before the fix, which pip would otherwise leave on the old CA bundle.
+certifi>=2026.10.18

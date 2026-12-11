@@ -1,17 +1,20 @@
 """Nautobot MCP Server v2 — GraphQL reads, REST writes, ITSM-gated changes, reconciliation.
 
-Targets Nautobot 3.1.0 (graphene_django 3.2.3, no GraphQL mutations).
+Targets Nautobot 3.1.0. The arbitrary GraphQL tool refuses non-query operations
+(spec 211) rather than relying on the server schema having no mutations.
 """
 
 import json
 import logging
 import os
+import re
 import sys
 from typing import Optional
 
 from fastmcp_tasks import TasksExtension
 from fastmcp import FastMCP
 
+from itsm_gate import check_write
 from nautobot_client import NautobotClient, NautobotError, _esc
 from reconcile import reconcile_interfaces
 from cisco_design_reference import DESIGN_REFERENCE, get_reference, get_all_features, get_summary
@@ -34,19 +37,10 @@ mcp = FastMCP("nautobot-mcp-v2")
 mcp.add_extension(TasksExtension(name="netclaw-nautobot-mcp-v2", concurrency=1))
 client = NautobotClient()
 
-ITSM_ENABLED = os.environ.get("ITSM_ENABLED", "false").lower() == "true"
-ITSM_LAB_MODE = os.environ.get("ITSM_LAB_MODE", "true").lower() == "true"
-
-
-def _check_itsm(cr_number: Optional[str]) -> Optional[str]:
-    """Return error message if ITSM blocks the operation, else None."""
-    if ITSM_ENABLED and not ITSM_LAB_MODE:
-        if not cr_number:
-            return (
-                "Write operation blocked: ITSM is enabled. "
-                "Provide a cr_number parameter with a valid ServiceNow Change Request number."
-            )
-    return None
+# Spec 211 (F-005/F-027): one fail-closed gate for every write tool. Writes need
+# ITSM_ENABLED=true plus an approved ServiceNow CR in Implement state, or the explicit
+# lab opt-in ITSM_LAB_MODE=true; with neither the server is read-only.
+_check_itsm = check_write
 
 
 def _gql_filters(**kwargs: Optional[str | int | bool]) -> str:
@@ -319,10 +313,92 @@ async def nautobot_get_cables(
     return json.dumps({"count": len(enriched), "cables": enriched}, indent=2)
 
 
+_GQL_NAME = re.compile(r"[_A-Za-z][_0-9A-Za-z]*")
+_GQL_OPEN = {"{": "}", "(": ")", "[": "]"}
+
+
+def _graphql_read_only_error(document: str) -> Optional[str]:
+    """Spec 211 F-020: accept only query/fragment definitions; fail closed otherwise.
+
+    A small GraphQL lexer skips comments and (block) strings, tracks bracket depth and
+    checks the keyword that starts every top-level definition, so `mutation` and
+    `subscription` operations are refused however they are spaced, commented or named.
+    Anything the lexer does not understand is refused too.
+    """
+    if not isinstance(document, str) or len(document) > 100_000:
+        return "GraphQL document missing or too large"
+    i, n, stack, expect_definition, saw_definition = 0, len(document), [], True, False
+    while i < n:
+        ch = document[i]
+        if ch in " \t\r\n,\ufeff":
+            i += 1
+        elif ch == "#":
+            while i < n and document[i] not in "\r\n":
+                i += 1
+        elif ch == '"' and not stack:
+            return "Unexpected string outside a GraphQL selection or argument list"
+        elif document.startswith('"""', i):
+            end = i + 3
+            while True:
+                end = document.find('"""', end)
+                if end < 0:
+                    return "Unterminated block string in GraphQL document"
+                if document[end - 1] != "\\":
+                    break
+                end += 3
+            i = end + 3
+        elif ch == '"':
+            i += 1
+            while i < n and document[i] != '"':
+                if document[i] in "\r\n":
+                    return "Unterminated string in GraphQL document"
+                i += 2 if document[i] == "\\" else 1
+            if i >= n:
+                return "Unterminated string in GraphQL document"
+            i += 1
+        elif ch in _GQL_OPEN:
+            if not stack and expect_definition:
+                if ch != "{":
+                    return "Unexpected token at start of GraphQL definition"
+                saw_definition, expect_definition = True, False
+            stack.append(_GQL_OPEN[ch])
+            i += 1
+        elif ch in "})]":
+            if not stack or stack.pop() != ch:
+                return "Unbalanced brackets in GraphQL document"
+            if not stack and ch == "}":
+                expect_definition = True
+            i += 1
+        else:
+            m = _GQL_NAME.match(document, i)
+            if m and not stack and expect_definition:
+                if m.group(0) not in ("query", "fragment"):
+                    return (f"Only read-only GraphQL queries are allowed; "
+                            f"'{m.group(0)}' definitions are refused")
+                saw_definition, expect_definition = True, False
+            elif not m and not stack and expect_definition:
+                return "Unexpected token at start of GraphQL definition"
+            elif not m and ch not in "!$:=@|&.-+0123456789eE":
+                return "Unsupported character in GraphQL document"
+            i = m.end() if m else i + 1
+    if stack:
+        return "Unbalanced brackets in GraphQL document"
+    if not saw_definition:
+        return "GraphQL document has no query"
+    return None
+
+
 @mcp.tool(task=True)
 async def nautobot_graphql(query: str, variables: Optional[str] = None) -> str:
-    """Execute an arbitrary GraphQL query against Nautobot. Read-only — Nautobot 3.1.0 has no GraphQL mutations."""
+    """Execute a read-only GraphQL query against Nautobot.
+
+    Only `query` operations (and fragments) are accepted; mutation and subscription
+    operations are refused before anything is sent, whatever the Nautobot version.
+    """
     logger.info(f"nautobot_graphql query_len={len(query)}")
+    refused = _graphql_read_only_error(query)
+    if refused:
+        return json.dumps({"error": refused})
     vars_dict = None
     if variables:
         try:
@@ -354,7 +430,7 @@ async def nautobot_create_ip_address(
     cr_number: Optional[str] = None,
 ) -> str:
     """Create an IP address in Nautobot IPAM. Optionally assign to a device interface. ITSM-gated."""
-    blocked = _check_itsm(cr_number)
+    blocked = await _check_itsm(cr_number)
     if blocked:
         return json.dumps({"error": blocked})
 
@@ -403,7 +479,7 @@ async def nautobot_create_vlan(
     cr_number: Optional[str] = None,
 ) -> str:
     """Create a VLAN in Nautobot. ITSM-gated."""
-    blocked = _check_itsm(cr_number)
+    blocked = await _check_itsm(cr_number)
     if blocked:
         return json.dumps({"error": blocked})
 
@@ -448,7 +524,7 @@ async def nautobot_create_prefix(
     cr_number: Optional[str] = None,
 ) -> str:
     """Create a prefix in Nautobot IPAM. ITSM-gated."""
-    blocked = _check_itsm(cr_number)
+    blocked = await _check_itsm(cr_number)
     if blocked:
         return json.dumps({"error": blocked})
 
@@ -528,7 +604,7 @@ async def nautobot_update_object(
     identifier: device name, "device:interface", IP address, VLAN vid, prefix, or cable UUID
     updates: JSON string of fields to update
     """
-    blocked = _check_itsm(cr_number)
+    blocked = await _check_itsm(cr_number)
     if blocked:
         return json.dumps({"error": blocked})
 
@@ -695,6 +771,8 @@ async def golden_config_get_template(
 
     These are starting-point templates based on Cisco IOS-XE best practices.
     Use during golden config bootstrap to present templates to the user for review and modification.
+    Customized templates must keep `{% from '/cisco_xe/_cli.j2' import cli %}` and wrap every
+    interpolated value in cli(...), which refuses values containing line breaks (CLI injection).
 
     template_path: Relative path within the cisco_xe template tree (e.g., 'management/ntp.j2').
     If omitted, returns the directory listing of all available templates.
@@ -709,8 +787,10 @@ async def golden_config_get_template(
             templates.append(str(f.relative_to(base)))
         return json.dumps({"templates": templates}, indent=2)
 
-    target = base / template_path
-    if not target.exists():
+    # Spec 211 F-036: resolve and require the target to stay inside the template tree.
+    root = base.resolve()
+    target = (root / template_path).resolve()
+    if not target.is_relative_to(root) or target.suffix != ".j2" or not target.is_file():
         return json.dumps({"error": f"Template '{template_path}' not found.", "available": [str(f.relative_to(base)) for f in sorted(base.rglob('*.j2'))]})
     return json.dumps({"path": template_path, "content": target.read_text()}, indent=2)
 
@@ -870,7 +950,7 @@ async def nautobot_create_compliance_feature(
     DEPRECATED: Use nautobot-golden-config-mcp tools instead:
       golden_config_create_compliance_feature(name=, description=)
     """
-    blocked = _check_itsm(cr_number)
+    blocked = await _check_itsm(cr_number)
     if blocked:
         return json.dumps({"error": blocked})
     logger.info(f"nautobot_create_compliance_feature name={name} cr={cr_number}")
@@ -905,7 +985,7 @@ async def nautobot_create_compliance_rule(
     match_config: Config line(s) to match for this feature (regex or literal)
     config_type: 'cli' (default) or 'json'
     """
-    blocked = _check_itsm(cr_number)
+    blocked = await _check_itsm(cr_number)
     if blocked:
         return json.dumps({"error": blocked})
     logger.info(f"nautobot_create_compliance_rule feature={feature} platform={platform} cr={cr_number}")
@@ -954,7 +1034,7 @@ async def nautobot_create_git_repository(
       extras.configcontext — Config contexts
       extras.job — Jobs
     """
-    blocked = _check_itsm(cr_number)
+    blocked = await _check_itsm(cr_number)
     if blocked:
         return json.dumps({"error": blocked})
     logger.info(f"nautobot_create_git_repository name={name} url={remote_url} cr={cr_number}")
@@ -982,7 +1062,7 @@ async def nautobot_create_graphql_query(
 
     The query should return device data needed by Jinja templates (hostname, interfaces, VLANs, IPs, etc.).
     """
-    blocked = _check_itsm(cr_number)
+    blocked = await _check_itsm(cr_number)
     if blocked:
         return json.dumps({"error": blocked})
     logger.info(f"nautobot_create_graphql_query name={name} cr={cr_number}")
@@ -1012,7 +1092,7 @@ async def nautobot_update_golden_config_setting(
       jinja_path_template: Jinja path template for templates (e.g., '{{obj.platform.network_driver}}/main.j2')
       sot_agg_query: UUID of saved GraphQL query for SoT aggregation
     """
-    blocked = _check_itsm(cr_number)
+    blocked = await _check_itsm(cr_number)
     if blocked:
         return json.dumps({"error": blocked})
     logger.info(f"nautobot_update_golden_config_setting id={setting_id} cr={cr_number}")
@@ -1048,7 +1128,7 @@ async def nautobot_run_job(
     job_id: UUID of the job (get from nautobot_list_jobs)
     data: Optional JSON string of job input data (e.g., '{"device": ["uuid1"]}')
     """
-    blocked = _check_itsm(cr_number)
+    blocked = await _check_itsm(cr_number)
     if blocked:
         return json.dumps({"error": blocked})
     logger.info(f"nautobot_run_job job_id={job_id} cr={cr_number}")
@@ -1105,13 +1185,18 @@ async def nautobot_enable_job(
     job_id: Optional[str] = None,
     enable_all: bool = False,
     enabled: bool = True,
+    cr_number: Optional[str] = None,
 ) -> str:
-    """Enable or disable Nautobot jobs.
+    """Enable or disable Nautobot jobs. ITSM-gated.
 
     job_id: UUID of a single job to enable/disable (get from nautobot_list_jobs)
     enable_all: If True, enables ALL disabled jobs in one call. Ignores job_id.
     enabled: True to enable, False to disable (default: True)
+    cr_number: ServiceNow change request number (required if ITSM enabled)
     """
+    blocked = await _check_itsm(cr_number)
+    if blocked:
+        return json.dumps({"error": blocked})
     logger.info(f"nautobot_enable_job id={job_id} enable_all={enable_all} enabled={enabled}")
     try:
         if enable_all:
@@ -1158,7 +1243,7 @@ async def nautobot_sync_git_repository(
 
     repository_id: UUID of the git repository (get from nautobot_get_git_repositories)
     """
-    blocked = _check_itsm(cr_number)
+    blocked = await _check_itsm(cr_number)
     if blocked:
         return json.dumps({"error": blocked})
     logger.info(f"nautobot_sync_git_repository id={repository_id} cr={cr_number}")
@@ -1185,7 +1270,7 @@ async def nautobot_update_git_repository(
       provided_contents: List of content types
       name: Display name
     """
-    blocked = _check_itsm(cr_number)
+    blocked = await _check_itsm(cr_number)
     if blocked:
         return json.dumps({"error": blocked})
     logger.info(f"nautobot_update_git_repository id={repository_id} cr={cr_number}")
@@ -1265,7 +1350,7 @@ async def nautobot_create_config_context(
     locations: Optional comma-separated location names
     platforms: Optional comma-separated platform names
     """
-    blocked = _check_itsm(cr_number)
+    blocked = await _check_itsm(cr_number)
     if blocked:
         return json.dumps({"error": blocked})
     logger.info(f"nautobot_create_config_context name={name} cr={cr_number}")
@@ -1309,7 +1394,7 @@ async def nautobot_update_config_context(
     config_context_id: UUID of the config context
     updates: JSON string of fields to update. Common fields: data, roles, locations, platforms, name, description
     """
-    blocked = _check_itsm(cr_number)
+    blocked = await _check_itsm(cr_number)
     if blocked:
         return json.dumps({"error": blocked})
     logger.info(f"nautobot_update_config_context id={config_context_id} cr={cr_number}")
@@ -1363,7 +1448,7 @@ async def nautobot_create_secret(
       For environment-variable: {"variable": "NAUTOBOT_GIT_TOKEN"}
       For text-file: {"path": "/opt/nautobot/secrets/github-token"}
     """
-    blocked = _check_itsm(cr_number)
+    blocked = await _check_itsm(cr_number)
     if blocked:
         return json.dumps({"error": blocked})
     logger.info(f"nautobot_create_secret name={name} provider={provider} cr={cr_number}")
@@ -1388,7 +1473,7 @@ async def nautobot_create_secrets_group(
     cr_number: Optional[str] = None,
 ) -> str:
     """Create a secrets group in Nautobot. Secrets groups bundle secrets for use with git repos. ITSM-gated."""
-    blocked = _check_itsm(cr_number)
+    blocked = await _check_itsm(cr_number)
     if blocked:
         return json.dumps({"error": blocked})
     logger.info(f"nautobot_create_secrets_group name={name} cr={cr_number}")
@@ -1417,7 +1502,7 @@ async def nautobot_add_secret_to_group(
     access_type: How the secret is accessed. Values: 'HTTP(S)', 'SSH', 'SNMP', 'REST', 'Generic'
     secret_type: What the secret represents. Values: 'token', 'username', 'password', 'key', 'secret'
     """
-    blocked = _check_itsm(cr_number)
+    blocked = await _check_itsm(cr_number)
     if blocked:
         return json.dumps({"error": blocked})
     logger.info(f"nautobot_add_secret_to_group group={secrets_group_id} secret={secret_id} cr={cr_number}")
@@ -1690,7 +1775,7 @@ async def nautobot_create_virtual_machine(
         comments: Free-text description
         cr_number: ServiceNow change request number (required if ITSM enabled)
     """
-    blocked = _check_itsm(cr_number)
+    blocked = await _check_itsm(cr_number)
     if blocked:
         return json.dumps({"error": blocked})
 
@@ -1738,7 +1823,7 @@ async def nautobot_create_vm_interface(
         description: Interface description
         cr_number: ServiceNow change request number
     """
-    blocked = _check_itsm(cr_number)
+    blocked = await _check_itsm(cr_number)
     if blocked:
         return json.dumps({"error": blocked})
 
@@ -1781,7 +1866,7 @@ async def nautobot_assign_ip_to_vm(
         set_primary: Set as the VM's primary IPv4 address
         cr_number: ServiceNow change request number
     """
-    blocked = _check_itsm(cr_number)
+    blocked = await _check_itsm(cr_number)
     if blocked:
         return json.dumps({"error": blocked})
 
@@ -2185,7 +2270,7 @@ async def nautobot_create(
       nautobot_create("tenant", '{"name": "Acme Corp"}')
       nautobot_create("circuit", '{"cid": "CKT-001", "status": "Active", "provider": "Lumen", "circuit_type": "MPLS"}')
     """
-    blocked = _check_itsm(cr_number)
+    blocked = await _check_itsm(cr_number)
     if blocked:
         return json.dumps({"error": blocked})
 
@@ -2243,7 +2328,7 @@ async def nautobot_delete(
       - autonomous_system: ASN as string (e.g., "65000")
       - For any type: pass a UUID directly if known
     """
-    blocked = _check_itsm(cr_number)
+    blocked = await _check_itsm(cr_number)
     if blocked:
         return json.dumps({"error": blocked})
 
@@ -2413,8 +2498,9 @@ async def nautobot_create_bgp_peering(
     local_asn: Optional[int] = None,
     description: Optional[str] = None,
     address_families: Optional[str] = None,
+    cr_number: Optional[str] = None,
 ) -> str:
-    """Create a complete BGP peering in Nautobot in one call.
+    """Create a complete BGP peering in Nautobot in one call. ITSM-gated.
 
     Creates the peering object with both endpoints (local and remote),
     optionally linking to a peer group and adding address families.
@@ -2428,7 +2514,11 @@ async def nautobot_create_bgp_peering(
         local_asn: Optional local ASN (defaults to device's routing instance ASN)
         description: Optional peering description
         address_families: Comma-separated AFI/SAFI (e.g. 'ipv4_unicast,ipv6_unicast'). Default: ipv4_unicast
+        cr_number: ServiceNow change request number (required if ITSM enabled)
     """
+    blocked = await _check_itsm(cr_number)
+    if blocked:
+        return json.dumps({"error": blocked})
     logger.info(f"nautobot_create_bgp_peering device={device} local={local_ip} peer={peer_ip} as={peer_asn}")
     afis = (address_families or "ipv4_unicast").split(",")
     try:
@@ -2500,7 +2590,8 @@ async def nautobot_create_bgp_peering(
             ep_b_payload["source_ip"] = peer_ip_id
         await client.post("/api/plugins/bgp/peer-endpoints/", json=ep_b_payload)
 
-        # Add address families to the peer group if specified
+        # Add address families to the peer group if specified; report failures (F-043)
+        afi_errors = {}
         if peer_group_id and afis:
             for afi in afis:
                 try:
@@ -2509,11 +2600,14 @@ async def nautobot_create_bgp_peering(
                         "peer_group": peer_group_id,
                         "afi_safi": afi.strip(),
                     })
-                except Exception:
-                    pass  # May already exist
+                except Exception as e:
+                    afi_errors[afi.strip()] = str(e)
 
         return json.dumps({
-            "success": True,
+            "success": not afi_errors,
+            "status": "partial" if afi_errors else "created",
+            "missing_address_families": sorted(afi_errors) or None,
+            "address_family_errors": afi_errors or None,
             "peering_id": peering_id,
             "device": device,
             "local_ip": local_ip,
@@ -2534,8 +2628,9 @@ async def nautobot_create_interface(
     ip_address: Optional[str] = None,
     description: Optional[str] = None,
     enabled: bool = True,
+    cr_number: Optional[str] = None,
 ) -> str:
-    """Create an interface on a device with optional IP assignment in one call.
+    """Create an interface on a device with optional IP assignment in one call. ITSM-gated.
 
     Args:
         device: Device name (e.g. 'RR1')
@@ -2544,7 +2639,11 @@ async def nautobot_create_interface(
         ip_address: Optional IP with prefix (e.g. '10.255.255.2/30') — creates and assigns
         description: Optional interface description
         enabled: Whether interface is enabled (default True)
+        cr_number: ServiceNow change request number (required if ITSM enabled)
     """
+    blocked = await _check_itsm(cr_number)
+    if blocked:
+        return json.dumps({"error": blocked})
     logger.info(f"nautobot_create_interface device={device} name={name} ip={ip_address}")
     try:
         # Find device
@@ -2611,13 +2710,18 @@ async def nautobot_create_interface(
 async def nautobot_create_autonomous_system(
     asn: int,
     description: Optional[str] = None,
+    cr_number: Optional[str] = None,
 ) -> str:
-    """Create an autonomous system in Nautobot BGP models.
+    """Create an autonomous system in Nautobot BGP models. ITSM-gated.
 
     Args:
         asn: AS number (e.g. 65099)
         description: Optional description (e.g. 'NetClaw Protocol Agent')
+        cr_number: ServiceNow change request number (required if ITSM enabled)
     """
+    blocked = await _check_itsm(cr_number)
+    if blocked:
+        return json.dumps({"error": blocked})
     logger.info(f"nautobot_create_autonomous_system asn={asn}")
     try:
         # Check if it already exists
@@ -2642,8 +2746,9 @@ async def nautobot_create_bgp_peer_group(
     source_interface: Optional[str] = None,
     description: Optional[str] = None,
     address_families: Optional[str] = None,
+    cr_number: Optional[str] = None,
 ) -> str:
-    """Create a BGP peer group on a device's routing instance.
+    """Create a BGP peer group on a device's routing instance. ITSM-gated.
 
     Args:
         name: Peer group name (e.g. 'NETCLAW-PEERS')
@@ -2652,7 +2757,11 @@ async def nautobot_create_bgp_peer_group(
         source_interface: Optional update-source interface name
         description: Optional description
         address_families: Comma-separated AFI/SAFI (e.g. 'ipv4_unicast')
+        cr_number: ServiceNow change request number (required if ITSM enabled)
     """
+    blocked = await _check_itsm(cr_number)
+    if blocked:
+        return json.dumps({"error": blocked})
     logger.info(f"nautobot_create_bgp_peer_group name={name} device={device}")
     try:
         # Find routing instance
@@ -2689,7 +2798,8 @@ async def nautobot_create_bgp_peer_group(
         result = await client.post("/api/plugins/bgp/peer-groups/", json=payload)
         pg_id = result["id"]
 
-        # Add address families
+        # Add address families; report failures instead of claiming success (F-043)
+        afi_errors = {}
         if address_families:
             for afi in address_families.split(","):
                 try:
@@ -2698,9 +2808,13 @@ async def nautobot_create_bgp_peer_group(
                         "peer_group": pg_id,
                         "afi_safi": afi.strip(),
                     })
-                except Exception:
-                    pass
+                except Exception as e:
+                    afi_errors[afi.strip()] = str(e)
 
+        if afi_errors:
+            return json.dumps({"success": False, "action": "partial", "name": name, "id": pg_id,
+                               "missing_address_families": sorted(afi_errors),
+                               "address_family_errors": afi_errors})
         return json.dumps({"success": True, "action": "created", "name": name, "id": pg_id})
     except Exception as e:
         return json.dumps({"error": str(e)})

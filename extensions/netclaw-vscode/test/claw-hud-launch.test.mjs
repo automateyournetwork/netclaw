@@ -100,6 +100,8 @@ for (const kind of ["openclaw", "hermes"])
         `#!${process.execPath}\nconst fs=require('fs'),path=require('path');const c=JSON.parse(fs.readFileSync(process.env.OPENCLAW_CONFIG_PATH));console.log(JSON.stringify([{id:'main',isDefault:true,workspace:path.join(process.env.OPENCLAW_HOME||process.env.HOME,c.agents.defaults.workspace.slice(2))}]));\n`,
       );
       f.target.launch.openclawHome = f.base;
+      // Spec 211 F-070: a selected-home .env secret must not be copied into the ownership record.
+      fs.writeFileSync(path.join(f.home, ".env"), "NETCLAW_TEST_211_SECRET=sentinel-211-not-recorded\n", { mode: 0o600 });
       Object.assign(env, {
         OPENCLAW_HOME: f.base,
         OPENCLAW_STATE_DIR: f.home,
@@ -139,6 +141,8 @@ for (const kind of ["openclaw", "hermes"])
         const owned = definition(t, "hud");
         assert.equal(owned.env.OPENCLAW_HOME, f.base);
         assert.equal(owned.env.OPENCLAW_STATE_DIR, f.home);
+        assert.equal(owned.env.NETCLAW_TEST_211_SECRET, undefined);
+        assert.ok(!fs.readFileSync(path.join(t.state, "services/hud.json"), "utf8").includes("sentinel-211"));
         assert.equal(t.workspace, f.workspace);
       }
       const response = await fetch(`http://127.0.0.1:${vite}`);

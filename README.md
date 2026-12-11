@@ -4,21 +4,15 @@
 
 # NetClaw
 
-A CCIE-level AI network engineering coworker that runs on [OpenClaw](https://github.com/openclaw/openclaw) or [Hermes](https://github.com/NousResearch/hermes-agent), with **244 skills and 131 registered MCP servers**, plus optional external integrations in its catalog. Investigate live networks, learn from your own documentation, coordinate specialist agents, and carry out approved changes with baselines, verification and an immutable audit trail. Available tools and HUD controls depend on the selected runtime and installed components.
+A CCIE-level AI network engineering coworker that runs on [OpenClaw](https://github.com/openclaw/openclaw) or [Hermes](https://github.com/NousResearch/hermes-agent), with **245 skills and 185 MCP integrations** (131 registered MCP servers plus 54 optional external integrations in its catalog). Investigate live networks, learn from your own documentation, coordinate specialist agents, and carry out approved changes with baselines, verification and an immutable audit trail. Available tools and HUD controls depend on the selected runtime and installed components.
 
 Work from chat, the visual HUD, your phone, or a Zoom meeting. Start with one NetClaw, or build [a risk of specialist NetClaws](#a-risk-of-netclaws-in2n) behind a single Border.
 
 **Start here:** [Choose a runtime](#hermes-or-openclaw) · [Install](#quick-install) · [Capabilities](#what-it-does) · [RAG](#rag--answers-grounded-in-your-documents) · [GCF](#gcf--compact-network-evidence) · [Mobile](#netclaw-mobile--your-network-in-your-pocket) · [Zoom](#zoom--network-investigations-in-the-meeting) · [VS Code](#vs-code-extension) · [HUD](#visual-hud) · [Jev](#optional-jev-science-officer)
 
-**Project:** [Source version 1.26.0](VERSION) · [Release notes](docs/releases/1.26.0.md) · [Contributing — numbered specs + Spec Kit](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
+**Project:** [Source version 2.0.0](VERSION) · [Release notes](docs/releases/2.0.0.md) · [Contributing — numbered specs + Spec Kit](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
 
-**New in 1.26.0 — Genie network worlds:** measured Cisco pyATS Genie evidence can drive Google Genie 4 walkthroughs through six bounded MCP controls and a dedicated skill. Optional terminal/VS Code setup and a Border-owned Risk member keep credentials in the local backend. Five recorded styles and actual member-to-Google execution are qualified on Mac; generated geometry remains illustrative. [Setup and boundaries](docs/GENIE-WORLDS.md) · [Actual integration evidence](specs/200-genie-network-worlds/final-qualification.md).
-
-**New in 1.18.6 — Mobile enrollment where you work:** open **Mobile → Generate QR code** in the HUD or **Mobile & edge → Generate QR code** in VS Code, then scan with NetClaw Mobile. The shared enrollment service brings the formerly CLI-only token step into both interfaces. [Enrollment guide and example](docs/MOBILE-ENROLLMENT.md) · [Verified scope](specs/175-cloud-mobile-enrollment/verification.md).
-
-**New in 1.18.0 — NetConverter migration qualification:** [Spec162 NetConverter](docs/NETCONVERTER.md) completed approved synthetic IOS-XE → Junos SET → IOS-XE conversions and a real IOS-XE virtual-target trial with OSPF FULL, bidirectional traffic and negative controls. Live testing also fixed native HUD loading/authentication, multi-turn pyATS session lifetime and baseline-file substitution checks. The clean protected repeat and a fresh Border-plus-one-member installation passed, including real native delegation and authenticated discovery. All 44 scoped tasks are complete; the latest installer review inputs were explicitly simulated at the owner’s request. [Qualification evidence](specs/162-netconverterai/verification.md) · [Maintainer/user announcement draft](docs/communications/2026-11-01-netconverter-maintainers-users.md).
-
-**New in 1.14.0 — testbeds on demand:** choose Static or Dynamic in VS Code or terminal setup, then compose scoped inventory from 14 source routes with the new [pyATS MCP](https://github.com/automateyournetwork/pyATS_MCP). Review, validate and explicitly activate the candidate before using it. [How it works](docs/DYNAMIC-TESTBEDS.md) · [Community announcement](docs/blog/2026-10-30-dynamic-pyats-testbeds.md) · [Tested scope](specs/160-dynamic-pyats-testbeds/verification.md).
+**New in 2.0.0 — one NetClaw for the whole team, with security hardening:** named sign-in and SSO, private workspaces and memory, reviewed team knowledge, roles, approvals and full audit ([below](#netclaw-20--one-netclaw-for-the-whole-team)), plus the spec 211 security remediation, which changes several defaults. [Release notes](docs/releases/2.0.0.md) · [Upgrading to 2.0](docs/UPGRADE-2.0.md).
 
 **VS Code:** [Install NetClaw](https://marketplace.visualstudio.com/items?itemName=NetClaw.netclaw) or [explore the VS Code Extension](#vs-code-extension): set up a separate NetClaw or mixed Risk from empty homes, or connect your existing installation for Chat, Canvas, RAG, Testbed management, per-MCP configuration and reviewed security controls.
 
@@ -28,7 +22,7 @@ appear with their eligible owners and separate prerequisites. See the
 [setup guide](docs/COMMS-SETUP.md) and [current installer evidence](specs/155-border-channel-setup/verification.md).
 Discovery, saved configuration, authentication, connection and delivery are separate results.
 
-**Reference:** [Architecture](#architecture) · [MCP servers](#mcp-servers-184) · [Skills](#skills-244) · [Workflows](#standard-workflows) · [Safety](#safety)
+**Reference:** [Architecture](#architecture) · [MCP servers](#mcp-servers-185) · [Skills](#skills-245) · [Workflows](#standard-workflows) · [Safety](#safety)
 
 ## NetClaw 2.0 — one NetClaw for the whole team
 
@@ -36,7 +30,7 @@ NetClaw 2.0 answers [issue #310](https://github.com/automateyournetwork/netclaw/
 
 | Deployment | For | Guide |
 |---|---|---|
-| **Single-user** | One engineer, unchanged from 1.x (also Claude Code / Codex running skills and MCPs directly) | [Quick Install](#quick-install) · [Raw harness](docs/RAW-HARNESS.md) |
+| **Single-user** | One engineer (also Claude Code / Codex running skills and MCPs directly). Unchanged from 1.x except the spec 211 security defaults: see [Upgrading](docs/UPGRADE-2.0.md#security-defaults-spec-211) | [Quick Install](#quick-install) · [Raw harness](docs/RAW-HARNESS.md) |
 | **Standalone Border** | A team on one host | [Admin guide](docs/ADMIN-GUIDE.md) |
 | **HA Border group** | Survive host or region loss | [Admin guide §11](docs/ADMIN-GUIDE.md#11-high-availability) |
 
@@ -310,7 +304,7 @@ NETCLAW_RUNTIME=hermes ./scripts/install.sh --all
 
 | | OpenClaw (default) | Hermes |
 |---|---|---|
-| Install | `npm install -g openclaw@latest` | `curl -fsSL https://hermes-agent.nousresearch.com/install.sh \| bash` |
+| Install | `npm install -g openclaw@2026.7.1-2` | `curl -fsSL https://hermes-agent.nousresearch.com/install.sh \| bash` |
 | Binary | `openclaw` | `hermes` (`~/.local/bin`) |
 | State dir | `~/.openclaw/` | `~/.hermes/` (override with `$HERMES_HOME`) |
 | Config | `openclaw.json` | `config.yaml` (`mcp_servers:`) |
@@ -559,7 +553,7 @@ security modes and Canvas storage; it does not pull Git or restart services.
 [HUD guide](docs/HUD-FUNCTION-FIRST.md) · [Logging guide](docs/LOGGING-GUIDE.md) · [Security modes](docs/SECURITY-MODES.md) ·
 [CLI/interface reference](docs/reference/CLI-REFERENCE.md) · [HUD OpenAPI](docs/reference/hud-openapi.json) ·
 [Setup and legacy utilities](ui/netclaw-visual/README.md) ·
-[Identity lifecycle](docs/IDENTITY-LIFECYCLE.md) · [Local access keys](docs/LOCAL-ACCESS-KEYS.md) · [Integration credentials](docs/INTEGRATION-CREDENTIALS.md) · [Retention](docs/RETENTION.md)
+[Identity lifecycle](docs/IDENTITY-LIFECYCLE.md) · [Local access keys](docs/LOCAL-ACCESS-KEYS.md) · [Integration credentials](docs/INTEGRATION-CREDENTIALS.md) · [Retention](docs/RETENTION.md) · [Dependency policy](docs/DEPENDENCY-POLICY.md)
 
 ---
 
@@ -2930,7 +2924,7 @@ The installer is an interactive TUI (pure bash — works over SSH, degrades grac
 
 1. **Pick your components** — choose an install profile (Recommended, Cisco, Multivendor, Cloud, Security, Labs, Observability, Minimal, Everything) or hand-pick from all 72 components in a categorized multi-select checklist. Re-running the installer preselects what you already have.
 2. **Checks prerequisites** — runtime-specific Node compatibility, Python/component bounds, npm, git and selected uv/Go/Docker/native tools before mutation. Python dependencies use isolated environments; system package protections remain enabled.
-3. **Installs OpenClaw** — `npm install -g openclaw@latest`
+3. **Installs OpenClaw** — `npm install -g openclaw@2026.7.1-2`
 4. **Imports filled `.env` settings, then runs OpenClaw onboard** — preserves existing runtime values; configures AI provider, gateway, channels and daemon service; stops on wizard failure, then verifies the gateway service actually started (systemd unit / LaunchAgent / port probe) and offers a retry with diagnostics if it didn't
 5. **Installs the selected MCP servers** — each component clones/pip-installs/pulls exactly what it needs (`./scripts/install.sh --list` shows every component and what it provides)
 6. **Deploys skills + workspace files** — copies all skills and the SOUL/AGENTS/IDENTITY/USER/TOOLS/HEARTBEAT files to `~/.openclaw/workspace/`

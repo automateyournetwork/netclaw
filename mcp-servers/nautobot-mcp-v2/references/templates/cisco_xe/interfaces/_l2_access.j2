@@ -1,8 +1,9 @@
-interface {{ interface.name }}
+{% from '/cisco_xe/_cli.j2' import cli -%}
+interface {{ cli(interface.name) }}
 {% if interface.description %}
- description {{ interface.description }}
+ description {{ cli(interface.description) }}
 {% endif %}
- switchport access vlan {{ interface.untagged_vlan.vid | default(1) }}
+ switchport access vlan {{ cli(interface.untagged_vlan.vid | default(1)) }}
  switchport mode access
  load-interval 30
  spanning-tree portfast

@@ -543,7 +543,7 @@ verify_dir() {
 
 verify_cmd_or_module() {
     local name="$1" cmd="$2" module="$3" hint="$4"
-    if command -v "$cmd" &> /dev/null || python3 -c "import $module" 2>/dev/null; then
+    if command -v "$cmd" &> /dev/null || python3 -c 'import importlib, sys; importlib.import_module(sys.argv[1])' "$module" 2>/dev/null; then
         log_info "$name: executable/module present (discovery pending)"
         SERVERS_OK=$((SERVERS_OK + 1))
     else

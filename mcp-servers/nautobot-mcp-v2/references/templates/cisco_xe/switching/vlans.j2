@@ -1,8 +1,9 @@
+{% from '/cisco_xe/_cli.j2' import cli -%}
 {% if location is defined and location.vlans is defined %}
 {% for vlan in location.vlans | sort(attribute='vid') %}
 {% if vlan.vid != 1 %}
-vlan {{ vlan.vid }}
- name {{ vlan.name }}
+vlan {{ cli(vlan.vid) }}
+ name {{ cli(vlan.name) }}
 !
 {% endif %}
 {% endfor %}

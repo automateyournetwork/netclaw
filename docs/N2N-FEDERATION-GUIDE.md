@@ -43,6 +43,15 @@ Confirm with your peer, over a channel you trust (Slack/Signal/in person):
 This out-of-band confirmation is the trust root — the certificate then makes it
 un-spoofable on the wire.
 
+> **First-contact window (pinned model).** The pin is taken on the first
+> possession-proven hello for a consented identity. Whoever completes that first
+> hello is pinned; if it was not your peer, the real peer is refused with a
+> *pinned key changed* alert — treat that alert as a possible impersonation and
+> re-verify out of band. The domain-verified model has no such window; with the
+> pinned model, keep it short by consenting only when the peer is about to dial,
+> and run `N2N_CERT_MODE=enforce` so keyless (tier-0) claims are refused
+> outright (security assessment NCA-2026-11-16, F-042).
+
 ## 3. Dial and federate
 
 The lower-AS side dials; the higher-AS side waits for inbound. To dial a peer:
@@ -151,3 +160,47 @@ An RPC deadline covers both sending and waiting for a response. Timeout or
 connection loss reports an unknown operation outcome and releases the local
 pending call. It does not prove a remote write was cancelled. Check the actual
 state before retrying a potentially completed write.
+
+## 7. BGP mesh admission and transport hardening (spec 211)
+
+These settings protect the BGP mesh session that carries routes and NCTUN tunnels. They are
+separate from the NCFED channel above. Set them in the runtime `.env` that the mesh daemon reads
+(`~/.openclaw/.env`), then restart `netclaw-mesh.service`.
+
+| Setting | Default | Effect |
+|---|---|---|
+| `NETCLAW_MESH_OPEN` | `false` | `true` auto-accepts a BGP OPEN from **any** unconfigured AS (the pre-2.0 default). The daemon logs a startup warning. Leave it `false` and list your peers in `NETCLAW_BGP_PEERS`. The installers write the value explicitly, so an install that already set `true` keeps it |
+| `NETCLAW_TUNNEL_ANY_SOURCE` | `false` | For legacy (pre-211) peers behind a relay only: accept an unauthenticated NCTUN claim from loopback or another source. Upgraded peers prove each claim with a session-keyed HMAC (capability 202) and never need this |
+| `NETCLAW_MAX_TUNNELS` | `64` | Cap on concurrently held data-plane tunnels (TUN devices) |
+| `NETCLAW_BGP_MAX_PREFIX_DEFAULT` | `0` (unlimited) | Max-prefix for peers without their own `max_prefix`, and for open-mesh sessions |
+| `NETCLAW_BGP_MAX_PREFIX_RESTART` | `0` | Seconds an over-limit peer is refused before it may re-establish |
+| `NETCLAW_BGP_MD5_<peer ip>` | unset | TCP-MD5 key for a literal-IP peer, `.` and `:` written as `_` (for example `NETCLAW_BGP_MD5_10_0_0_2`) |
+
+Per-peer keys in a `NETCLAW_BGP_PEERS` entry (or a `POST /add_peer` body). All are optional;
+leaving them out keeps the historical behaviour:
+
+```json
+[{"ip": "10.0.0.2", "as": 65002,
+  "import_prefixes": ["10.50.0.0/16 le 24", {"prefix": "192.0.2.0/24"}],
+  "max_prefix": 200, "max_prefix_restart": 300,
+  "md5_password_env": "MESH_PEER_65002_MD5"}]
+```
+
+- **`import_prefixes`**: an allow-list, each entry `"PREFIX [ge N] [le M]"` or `{"prefix","ge","le"}`.
+  Anything else from that peer is dropped before the Adj-RIB-In.
+- **`max_prefix`**: when the peer exceeds it, the session is torn down with NOTIFICATION Cease,
+  subcode 1 (RFC 4486), and its routes are discarded. `max_prefix_restart` sets the hold-down.
+- **TCP-MD5 (RFC 2385)**: `md5_password_env` (preferred) names the variable that holds the key;
+  `md5_password` puts the key inline (discouraged, it then lives in `NETCLAW_BGP_PEERS`). The key
+  protects the listener and every outbound BGP, NCTUN and eN2N dial to that peer. **TCP-MD5 is
+  Linux only and needs a literal peer IP.** If an MD5 key is configured on a platform without
+  TCP-MD5 (macOS, or a kernel built without it), or for a `hostname` or `accept_any_source` peer,
+  the daemon refuses to start and exits with status 2. It never falls back to an unsigned session.
+  Remove the key for that peer to start it.
+- A peer with `accept_any_source` matches by ASN only. The daemon logs "ASN matching is not
+  authentication" for it; give such peers `import_prefixes` and `max_prefix`.
+- TCP-AO and GTSM are not implemented. Relayed peers (ngrok) cannot use MD5 because the relay
+  terminates TCP; rely on prefix limits, filters and NCFED's own authentication.
+
+`./scripts/peering-setup.sh` asks for max-prefix and import prefixes when you add a peer and, on Linux,
+for an MD5 key, which it writes to `NETCLAW_BGP_MD5_<ip>` in the private `.env`, never into the peer list.
