@@ -150,7 +150,7 @@ jobs:
 
       - name: Qualified HUD Node for Hermes launcher contracts
         if: matrix.suite == 'hermes-hud' || matrix.suite == 'unit' || matrix.suite == 'netconverter'
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
 
@@ -160,7 +160,7 @@ jobs:
 
       - name: Qualified Node for offline installer contracts
         if: matrix.suite == 'setup-installer' || matrix.suite == 'netconverter'
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24.19.0'
 
