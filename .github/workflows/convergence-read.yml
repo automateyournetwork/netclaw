@@ -31,7 +31,7 @@ jobs:
           repository: byrn-baker/convergence-platform
           ref: 6615be3cecc49096151bb48e79c43ae91d08102a  # v0.1.5
           path: external-service
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - uses: actions/setup-node@v4

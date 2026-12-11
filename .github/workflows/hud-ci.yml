@@ -50,7 +50,7 @@ jobs:
           tar -xzf "$archive" -C "$RUNNER_TEMP" rqlite-v10.8.1-linux-amd64/rqlited
           echo "NETCLAW_TEST_RQLITED=$RUNNER_TEMP/rqlite-v10.8.1-linux-amd64/rqlited" >> "$GITHUB_ENV"
       - run: npm test
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Verify private subject worker policy
