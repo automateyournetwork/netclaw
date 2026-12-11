@@ -181,3 +181,27 @@ Both runs completed (`complete: true`). With the dispatch-click fix there was no
 - `teardown.py --apply --run r20a-20261211-6e77 --surfaces local` returned `verified_zero: true` (processes 0, containers 0, watchdogs 0).
 - No listener remains on :48462, there are no ledger entries and no watchdog was loaded.
 - The AWS close-out was skipped (expired local credentials).
+
+## Qualifying run (2026-12-11, run `r20a-20261211-6400`): FR-013 QUALIFIED
+
+One run with the notification-centre fix, on a freshly staged group (W0 loopback, $0). The driver
+exited 0, the report has `complete: true` and every flow passed:
+
+| Flow | Extension host | Checks |
+|---|---|---|
+| `memory_save_correct_erase` | **pass** | captured from messages, corrected, erased, other memory kept |
+| `approval_decide` | **pass** | reviewer sees both; author cannot review own; approve recorded; reject recorded |
+| `knowledge_publish_review` | **pass** | proposals pending; published search as the engineer finds the approved entry; rejected entry not published |
+| `scope_labels_role_hidden` | **pass** | workspace title and Personal/Shared labels; engineer and reviewer see no account administration; owner sees `Add account`; **Chat/Canvas on the cloud profile:** no Chat tab, no Chat badge, no Canvas tab, and the `assertCloudCommand` refusal ("supports protected owner operations") recorded in VS Code's notification list |
+
+**How the refusal is checked:**
+- The assertion requires all four parts: no Chat tab, no Chat badge, no Canvas tab, and the refusal text present. It fails if any part is missing, as it did in the two earlier runs.
+- The extension's `NetClaw` output channel does not log command refusals; `register()` only calls `showErrorMessage`. So no output-channel check was added, and no product code changed.
+
+**Explicit limit:** resource and catalog approvals (`owner.ts` decide) are **unit-tested only**. The
+bare W0 T2 group has no member with a catalog read, so they cannot be exercised live on this topology.
+
+**Teardown:**
+- `teardown.py --apply --run r20a-20261211-6400 --surfaces local` returned `verified_zero: true` (processes 0, containers 0, watchdogs 0).
+- No listener remains on :48462, there are no ledger entries and no watchdog was loaded.
+- The AWS close-out was skipped (expired local credentials).
