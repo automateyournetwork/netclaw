@@ -14,7 +14,10 @@ tags: [nautobot, ipam, source-of-truth, ip-addresses, prefixes, vrf, dcim]
 - **Transport**: stdio (Python via MCP SDK) — also supports HTTP on configurable port
 - **Requires**: `NAUTOBOT_URL`, `NAUTOBOT_TOKEN`
 - **Python**: 3.13+
-- **Read-only**: All tools are read-only (requires API token with read permissions)
+- **Read-only**: the tools this skill uses are read-only (requires API token with read permissions)
+- **Writes are gated (spec 211)**: the registered server (`mcp-servers/nautobot-mcp-v2`) also has write and job
+  tools. They are refused unless the operator sets `ITSM_ENABLED=true` with ServiceNow (an approved CR in
+  Implement, passed as `cr_number`) or `ITSM_LAB_MODE=true` (lab only). See *Writes and the ITSM gate* below
 
 ## MCP Tools
 
@@ -131,7 +134,7 @@ If the organization runs **both**, use both skills for cross-platform reconcilia
 
 ## Important Rules
 
-- **Read-only** — all tools are read operations; no writes to Nautobot
+- **Read-only** — this skill's workflows only read Nautobot; never call a write or job tool from it
 - **API token scope** — ensure the token has read permissions for IPAM endpoints
 - **Pagination matters** — for large datasets, use `limit` and `offset` to page through results (max 1000 per request)
 - **VRF isolation** — IP addresses can be duplicated across VRFs; always filter by VRF when the network uses overlapping address space
@@ -144,6 +147,20 @@ If the organization runs **both**, use both skills for cross-platform reconcilia
 - `NAUTOBOT_TOKEN` — Nautobot API token with read permissions
 - `MCP_PORT` — Server port when running in HTTP mode (default: 8000, optional)
 - `MCP_HOST` — Server bind address (default: 127.0.0.1, optional)
+
+## Writes and the ITSM gate (spec 211)
+
+One gate covers every Nautobot write and golden-config job in `nautobot-mcp`, `nautobot-golden-config-mcp`
+and `nautobot-routing-mcp`. It fails closed:
+
+- `ITSM_ENABLED=true`: `cr_number` must be a ServiceNow `CHG<digits>` that is approved and in Implement. A
+  missing, unreachable or unconfigured ServiceNow blocks the write. This wins over lab mode.
+- `ITSM_LAB_MODE=true` (and ITSM not enabled): writes run without a change record, each one logged as a
+  warning. For a lab Nautobot only. The variable is shared with other ITSM-gated servers (Aruba CX).
+- Neither set (the default): every write is refused and the servers are read-only.
+
+If a write is refused, report the refusal and the two options to the user. Do not retry it, and do not tell
+the user to turn on lab mode against production. GraphQL accepts plain read queries only.
 
 ## Failure Behavior
 

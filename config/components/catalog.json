@@ -23504,7 +23504,7 @@
       "title": "anta-validation",
       "description": "Validate Arista EOS network state against ANTA's pre-built 208-test catalogue, with structured pass/fail verdicts. Use for \"is this switch healthy\", \"did my change break anything\", \"verify BGP/interfaces/hardware are correct\", \"run a health check on this device\". Read-only. A test for a feature the device does not run reports not_applicable — never a failure — and no health percentage is ever emitted. For non-Arista devices, or an assertion ANTA's catalogue doesn't cover, use `pyats-dynamic-test` to author a custom aetest script instead.",
       "path": "workspace/skills/anta-validation/SKILL.md",
-      "sha256": "7d1a31a165d94a7e83633998ffb44e0fe5b954482c9d543639a81bc5e0a94e91",
+      "sha256": "e0c3e5f6cfa215e4cfc12e9c39b22356fcf7a0c1b7e0cf0541abdba339a7e265",
       "components": [
         "anta"
       ],
@@ -27237,7 +27237,7 @@
       "title": "nautobot-sot",
       "description": "Nautobot IPAM & source of truth — IP address queries, prefix lookups, VRF/tenant/site filtering, IPAM search, connection testing. Use when looking up IP addresses in Nautobot, checking subnet allocations, querying IPAM by VRF or tenant, or validating Nautobot as the network source of truth",
       "path": "workspace/skills/nautobot-sot/SKILL.md",
-      "sha256": "94ddc588821f144de9fb273cfe181430bc02048c6d490d14acc714f1ea48683e",
+      "sha256": "cb802bd836343d753050505a43a29e938084e85a3cfcff0029334052c72cf627",
       "components": [
         "nautobot"
       ],

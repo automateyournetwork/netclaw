@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "sourceSha256": "18d10c897935ac2dbafd6b278c6e4faa2281ef9b162202d95c5a1b2c92a1b493",
+  "sourceSha256": "de4f168768e127c4cee7018c8541215bde61a72163c0c73aa6a3ce8ed6228de0",
   "components": [
     {
       "id": "hermes-hud",
@@ -231,7 +231,7 @@
     {
       "id": "anta",
       "function": "component_install_anta",
-      "sha256": "1b6cd3ac524079ed604d48ce4b3df1147472cf78617ac7caf37f875d09fbbf64",
+      "sha256": "433a2ed4635c26ea05acb940a901a6a62a22e59fe4730530333b44c759651c25",
       "adapter": "isolated-shell",
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",

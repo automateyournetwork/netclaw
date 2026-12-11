@@ -1175,6 +1175,30 @@ log_info "Verdicts: pass / fail / not_applicable / skipped / error — counted s
 log_info "  'not configured' is NOT a failure, and no health percentage is ever emitted"
 echo "  Credentials: ANTA_USERNAME / ANTA_PASSWORD (environment only, never tool arguments)"
 echo "  Devices: ANTA_ALLOWED_HOSTS (required; hostnames/IPs/CIDRs, or '*' for any host)"
+
+# Spec 211 (C#27): ANTA refuses every host until ANTA_ALLOWED_HOSTS is set. Offer to
+# write it only on a real terminal. The prompt goes to /dev/tty because this
+# function's stdout is the component log; scripted and plan runs (stdin is not a
+# terminal) leave it unset and print the instruction instead.
+local anta_env="${RUNTIME_ENV:-${OPENCLAW_ENV:-$HOME/.openclaw/.env}}" anta_hosts=""
+if [ -n "${ANTA_ALLOWED_HOSTS:-}" ] || grep -Eq '^[[:space:]]*(export[[:space:]]+)?ANTA_ALLOWED_HOSTS[[:space:]]*=[[:space:]]*[^[:space:]]' "$anta_env" 2>/dev/null; then
+    log_info "ANTA_ALLOWED_HOSTS is already set; leaving it unchanged"
+elif [ -t 0 ] && { : > /dev/tty; } 2>/dev/null; then
+    printf '  ANTA sends device credentials only to hosts in ANTA_ALLOWED_HOSTS.\n  Comma-separated hostnames, IPs or CIDRs (e.g. 10.20.0.0/24,leaf1), or * for any host.\n  Allowed EOS hosts (Enter to skip): ' > /dev/tty
+    IFS= read -r anta_hosts < /dev/tty || anta_hosts=""
+    anta_hosts="$(printf '%s' "$anta_hosts" | tr -d '[:space:]')"
+    if [ -z "$anta_hosts" ]; then
+        log_warn "ANTA_ALLOWED_HOSTS not set: every ANTA run is refused until you add it to $anta_env"
+    elif printf '%s' "$anta_hosts" | grep -Eq '^(\*|[A-Za-z0-9._:/-]+(,[A-Za-z0-9._:/-]+)*)$'; then
+        _set_env_var "ANTA_ALLOWED_HOSTS" "$anta_hosts" || return 1
+        log_info "ANTA_ALLOWED_HOSTS written to $anta_env"
+    else
+        log_warn "Ignored an invalid ANTA_ALLOWED_HOSTS value; set it in $anta_env (hostnames/IPs/CIDRs, comma-separated, or *)"
+    fi
+else
+    log_warn "ANTA_ALLOWED_HOSTS is not set: every ANTA run is refused until you add it to $anta_env"
+    echo "  e.g. ANTA_ALLOWED_HOSTS=10.20.0.0/24,leaf1.lab.example   (or * to allow any host)"
+fi
 }
 
 component_install_elastic() {

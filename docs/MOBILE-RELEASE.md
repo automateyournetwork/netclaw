@@ -1,6 +1,16 @@
 # Mobile release workflow
 
-## Current release — November 5, 2026
+## Current release — 2.0.0 (9), prepared December 11, 2026
+
+Mobile **2.0.0 (9)** is the NetClaw 2.0 client: named sign-in (local accounts and company
+SSO) to a 2.0 cloud Border, Personal/Shared views, the client version check and, from
+spec 211, Border-signed push. It is prepared, not uploaded: the App Store and TestFlight
+release gate applies, and each upload needs the owner's approval. Build **9** supersedes
+an unpublished 2.0.0 (8) IPA built before the spec 211 security remediation; do not
+upload build 8. See the [Mobile changelog](../mobile/netclaw-mobile/CHANGELOG.md) and
+[NetClaw 2.0.0 release notes](releases/2.0.0.md).
+
+## Previous release — 1.0.4 (7), November 5, 2026
 
 Mobile **1.0.4 (7)** is the scoped HUD/VS Code QR enrollment update. The signed
 production archive passed all 484 Flutter tests, analysis, five-bundle version and

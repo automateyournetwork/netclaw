@@ -2,6 +2,7 @@
 
 ## 2.0.0 — NetClaw 2.0 multi-user (prepared, not published; release gate applies)
 
+- **Security (spec 211):** managed GAIT setup installs and verifies fastmcp 4.1.2 (was 4.0.11) with mcp 2.3.0; an older managed runtime is detected and replaced. The lockfile takes the npm advisory update for `qs` (6.17.2).
 - **Version check:** on connect, the extension compares its version with the Border's `netclaw.minimumClient`. If it is too old, it stops and offers **Update NetClaw**. A 1.x Border still connects, with an upgrade notice.
 - **Personal and Shared labels** on Chat, Canvas, the Private workspace, Personal memory, Team knowledge and suggestions (spec 210 T025).
 - Named sign-in (local accounts and SSO device flow), the current user and role, role-aware actions, the reviewer inbox, memory and team knowledge for 2.0 Borders (specs 202–209).
