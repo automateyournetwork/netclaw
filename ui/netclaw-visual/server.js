@@ -260,6 +260,7 @@ const INTEGRATION_CATALOG = [
   { id: 'aci', name: 'Cisco ACI', category: 'Fabric Control', prefixes: ['aci-'], color: '#ff5d73', transport: 'stdio', toolEstimate: 20, description: 'APIC-backed policy audit and guarded ACI change delivery.' },
   { id: 'ise', name: 'Cisco ISE', category: 'Security', prefixes: ['ise-'], color: '#f94144', transport: 'stdio', toolEstimate: 16, description: 'Identity, posture, and incident-response workflows for endpoints.' },
   { id: 'f5', name: 'F5 BIG-IP', category: 'Load Balancing', prefixes: ['f5-', 'pyats-f5-'], color: '#ff8c42', transport: 'stdio', toolEstimate: 110, description: 'Virtual server, pool, platform, and config-management operations.' },
+  { id: 'netscaler', name: 'NetScaler ADC', category: 'Load Balancing', prefixes: ['netscaler-', 'netscaler_'], color: '#2b6cb0', transport: 'stdio', toolEstimate: 9, description: 'Read-only NetScaler/Citrix ADC troubleshooting via a NetClaw proxy over the official MCP server (Tech Preview): vserver DOWN diagnosis, HA, SSL expiry, health, Gateway/AAA. Writes behind approval + change record.' },
   { id: 'junos', name: 'JunOS', category: 'Device Automation', prefixes: ['junos-', 'pyats-junos-'], color: '#7bd389', transport: 'stdio', toolEstimate: 60, description: 'Juniper-oriented operational coverage through pyATS and JunOS skills.' },
   { id: 'asa', name: 'Cisco ASA', category: 'Security', prefixes: ['pyats-asa-'], color: '#ef476f', transport: 'stdio', toolEstimate: 20, description: 'Firewall session, failover, and dataplane health views.' },
   { id: 'netbox', name: 'NetBox', category: 'Source of Truth', prefixes: ['netbox-'], color: '#00bbf9', transport: 'stdio', toolEstimate: 12, description: 'Intent reconciliation between live device state and documented truth.' },
@@ -1914,6 +1915,10 @@ function resolveActivations(message, graph) {
     'netapi': ['netapi'],
     'compromised': ['netapi'],
     'look-alike': ['netapi'],
+
+    'netscaler': ['netscaler'],
+    'citrix adc': ['netscaler'],
+    'vserver': ['netscaler', 'f5'],
     'cloud': ['aws', 'gcp'],
     'aws': ['aws'],
     'gcp': ['gcp'],

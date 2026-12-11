@@ -46,6 +46,31 @@
         "GREYNOISE_TIMEOUT": "${GREYNOISE_TIMEOUT}"
       }
     },
+    "netscaler-mcp": {
+      "command": "python3",
+      "args": [
+        "-u",
+        "scripts/component-launch.py",
+        "netscaler",
+        "--server",
+        "netscaler-mcp"
+      ],
+      "transport": "stdio",
+      "env": {
+        "NETSCALER_MCP_URL": "${NETSCALER_MCP_URL}",
+        "NETSCALER_MCP_CA_BUNDLE": "${NETSCALER_MCP_CA_BUNDLE}",
+        "NETSCALER_MCP_TOKEN": "${NETSCALER_MCP_TOKEN}",
+        "NETSCALER_LAB_INSECURE": "${NETSCALER_LAB_INSECURE}",
+        "NETSCALER_ALLOW_WRITES": "${NETSCALER_ALLOW_WRITES}",
+        "NETSCALER_ALLOW_SECONDARY": "${NETSCALER_ALLOW_SECONDARY}",
+        "NETSCALER_MAX_RECORDS": "${NETSCALER_MAX_RECORDS}",
+        "NETSCALER_MAX_CHARS": "${NETSCALER_MAX_CHARS}",
+        "NETSCALER_TIMEOUT": "${NETSCALER_TIMEOUT}",
+        "SERVICENOW_INSTANCE_URL": "${SERVICENOW_INSTANCE_URL}",
+        "SERVICENOW_USERNAME": "${SERVICENOW_USERNAME}",
+        "SERVICENOW_PASSWORD": "${SERVICENOW_PASSWORD}"
+      }
+    },
     "threatintel-mcp": {
       "command": "python3",
       "args": [

@@ -602,6 +602,7 @@ verify_component() {
         panorama)        verify_cmd_or_module "$name" palo-alto-mcp palo_alto_mcp "pip3 install iflow-mcp-cdot65-palo-alto-mcp" ;;
         fortinet)        verify_file "$name" "$FORTINET_MCP_DIR/server.py" ;;
         greynoise-community) verify_file "$name" "$NETCLAW_DIR/mcp-servers/greynoise-community-mcp/server.py" ;;
+        netscaler)       verify_file "$name" "$NETCLAW_DIR/mcp-servers/netscaler-mcp/server.py" ;;
         threatintel)     verify_file "$name" "$MCP_DIR/mcp-threatintel/dist/index.js" ;;
         bgp-intel)       verify_file "$name" "$BGP_INTEL_MCP_DIR/server.py" ;;
         checkpoint)      verify_dir  "$name" "$CHECKPOINT_MCP_DIR" ;;

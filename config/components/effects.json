@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "sourceSha256": "31ad13d0f38acac02e344b7c5ceeb993217fecd867e225b0ac8dd643dc610738",
+  "sourceSha256": "3e3a09f158b6515fe2de3c57136c2f9ea3524e0809a1aed3d160e2bdef76af9a",
   "components": [
     {
       "id": "hermes-hud",
@@ -1058,6 +1058,15 @@
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
       "source": "scripts/lib/install-steps.sh#component_install_greynoise_community"
+    },
+    {
+      "id": "netscaler",
+      "function": "component_install_netscaler",
+      "sha256": "5365c101224d8e20d6669438285407997f299d69213644eb853706fe038cb0b3",
+      "adapter": "isolated-shell",
+      "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation. The upstream container is started separately by scripts/netscaler-mcp.sh.",
+      "postcondition": "selected-registration-artifacts-and-discovery",
+      "source": "scripts/lib/install-steps.sh#component_install_netscaler"
     },
     {
       "id": "threatintel",

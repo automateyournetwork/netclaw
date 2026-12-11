@@ -2361,6 +2361,7 @@ export const COMPONENT_SETTINGS = {
         "claroty",
         "fortinet",
         "multivendor-cli",
+        "netscaler",
         "servicenow"
       ],
       "input": "user",
@@ -2395,6 +2396,7 @@ export const COMPONENT_SETTINGS = {
         "claroty",
         "fortinet",
         "multivendor-cli",
+        "netscaler",
         "servicenow"
       ],
       "input": "user",
@@ -2429,6 +2431,7 @@ export const COMPONENT_SETTINGS = {
         "claroty",
         "fortinet",
         "multivendor-cli",
+        "netscaler",
         "servicenow"
       ],
       "input": "user",
@@ -2766,6 +2769,7 @@ export const COMPONENT_SETTINGS = {
         "claroty",
         "fortinet",
         "gnmi",
+        "netscaler",
         "servicenow"
       ],
       "input": "user",
@@ -2800,6 +2804,7 @@ export const COMPONENT_SETTINGS = {
         "claroty",
         "fortinet",
         "gnmi",
+        "netscaler",
         "servicenow"
       ],
       "input": "user",
@@ -2834,6 +2839,7 @@ export const COMPONENT_SETTINGS = {
         "claroty",
         "fortinet",
         "gnmi",
+        "netscaler",
         "servicenow"
       ],
       "input": "user",
@@ -4147,6 +4153,7 @@ export const COMPONENT_SETTINGS = {
       "example": "",
       "sharedWith": [
         "ise",
+        "netscaler",
         "servicenow"
       ],
       "input": "generated",
@@ -5671,6 +5678,7 @@ export const COMPONENT_SETTINGS = {
       "example": "",
       "sharedWith": [
         "aci",
+        "netscaler",
         "servicenow"
       ],
       "input": "generated",
@@ -6192,6 +6200,7 @@ export const COMPONENT_SETTINGS = {
         "claroty",
         "gnmi",
         "multivendor-cli",
+        "netscaler",
         "servicenow"
       ],
       "input": "user",
@@ -6226,6 +6235,7 @@ export const COMPONENT_SETTINGS = {
         "claroty",
         "gnmi",
         "multivendor-cli",
+        "netscaler",
         "servicenow"
       ],
       "input": "user",
@@ -6260,6 +6270,7 @@ export const COMPONENT_SETTINGS = {
         "claroty",
         "gnmi",
         "multivendor-cli",
+        "netscaler",
         "servicenow"
       ],
       "input": "user",
@@ -7350,6 +7361,7 @@ export const COMPONENT_SETTINGS = {
         "fortinet",
         "gnmi",
         "multivendor-cli",
+        "netscaler",
         "servicenow"
       ],
       "input": "user",
@@ -7384,6 +7396,7 @@ export const COMPONENT_SETTINGS = {
         "fortinet",
         "gnmi",
         "multivendor-cli",
+        "netscaler",
         "servicenow"
       ],
       "input": "user",
@@ -7418,6 +7431,7 @@ export const COMPONENT_SETTINGS = {
         "fortinet",
         "gnmi",
         "multivendor-cli",
+        "netscaler",
         "servicenow"
       ],
       "input": "user",
@@ -11066,7 +11080,8 @@ export const COMPONENT_SETTINGS = {
         "claroty",
         "fortinet",
         "gnmi",
-        "multivendor-cli"
+        "multivendor-cli",
+        "netscaler"
       ],
       "input": "user",
       "provenance": [
@@ -11093,7 +11108,8 @@ export const COMPONENT_SETTINGS = {
       "example": "",
       "sharedWith": [
         "aci",
-        "ise"
+        "ise",
+        "netscaler"
       ],
       "input": "generated",
       "provenance": [
@@ -11124,7 +11140,8 @@ export const COMPONENT_SETTINGS = {
         "claroty",
         "fortinet",
         "gnmi",
-        "multivendor-cli"
+        "multivendor-cli",
+        "netscaler"
       ],
       "input": "user",
       "provenance": [
@@ -11155,7 +11172,8 @@ export const COMPONENT_SETTINGS = {
         "claroty",
         "fortinet",
         "gnmi",
-        "multivendor-cli"
+        "multivendor-cli",
+        "netscaler"
       ],
       "input": "user",
       "provenance": [
@@ -14546,6 +14564,314 @@ export const COMPONENT_SETTINGS = {
     }
   ],
   "navigator": [],
+  "netscaler": [
+    {
+      "key": "NETSCALER_ALLOW_SECONDARY",
+      "label": "NetScaler allow secondary reads",
+      "help": "Default false. On an HA secondary, only HA diagnostics are read unless this is true; writes are never run on a secondary.",
+      "classification": "public",
+      "valueType": "boolean",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/netscaler-mcp/ns_config.py",
+          "checkedAt": "2026-12-11",
+          "note": "Actual environment consumer (spec 218)."
+        },
+        {
+          "source": "config/openclaw.json#netscaler-mcp",
+          "checkedAt": "2026-12-11",
+          "note": "Exact selected registration substitutions."
+        }
+      ]
+    },
+    {
+      "key": "NETSCALER_ALLOW_WRITES",
+      "label": "NetScaler allow writes",
+      "help": "Default false. Makes the change gates reachable; every change still needs approved_by, an approved ServiceNow change record and a verified HA primary. It authorises nothing by itself.",
+      "classification": "public",
+      "valueType": "boolean",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/netscaler-mcp/ns_config.py",
+          "checkedAt": "2026-12-11",
+          "note": "Actual environment consumer (spec 218)."
+        },
+        {
+          "source": "config/openclaw.json#netscaler-mcp",
+          "checkedAt": "2026-12-11",
+          "note": "Exact selected registration substitutions."
+        }
+      ]
+    },
+    {
+      "key": "NETSCALER_LAB_INSECURE",
+      "label": "NetScaler lab insecure",
+      "help": "Default false. Accepts plain HTTP to a loopback upstream for an isolated lab only.",
+      "classification": "public",
+      "valueType": "boolean",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/netscaler-mcp/ns_config.py",
+          "checkedAt": "2026-12-11",
+          "note": "Actual environment consumer (spec 218)."
+        },
+        {
+          "source": "config/openclaw.json#netscaler-mcp",
+          "checkedAt": "2026-12-11",
+          "note": "Exact selected registration substitutions."
+        }
+      ]
+    },
+    {
+      "key": "NETSCALER_MAX_CHARS",
+      "label": "NetScaler max characters",
+      "help": "Character budget per result (default 60000, 2000-400000); cuts are reported.",
+      "classification": "public",
+      "valueType": "string",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/netscaler-mcp/ns_config.py",
+          "checkedAt": "2026-12-11",
+          "note": "Actual environment consumer (spec 218)."
+        },
+        {
+          "source": "config/openclaw.json#netscaler-mcp",
+          "checkedAt": "2026-12-11",
+          "note": "Exact selected registration substitutions."
+        }
+      ]
+    },
+    {
+      "key": "NETSCALER_MAX_RECORDS",
+      "label": "NetScaler max records",
+      "help": "Records per list per page (default 50, 1-500); use offset for the next page.",
+      "classification": "public",
+      "valueType": "string",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/netscaler-mcp/ns_config.py",
+          "checkedAt": "2026-12-11",
+          "note": "Actual environment consumer (spec 218)."
+        },
+        {
+          "source": "config/openclaw.json#netscaler-mcp",
+          "checkedAt": "2026-12-11",
+          "note": "Exact selected registration substitutions."
+        }
+      ]
+    },
+    {
+      "key": "NETSCALER_MCP_CA_BUNDLE",
+      "label": "NetScaler MCP CA bundle",
+      "help": "CA that signed the upstream container's certificate. Empty uses ~/.openclaw/netscaler/tls/ca.pem from tls-init when present.",
+      "classification": "private",
+      "valueType": "path",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/netscaler-mcp/ns_config.py",
+          "checkedAt": "2026-12-11",
+          "note": "Actual environment consumer (spec 218)."
+        },
+        {
+          "source": "config/openclaw.json#netscaler-mcp",
+          "checkedAt": "2026-12-11",
+          "note": "Exact selected registration substitutions."
+        }
+      ]
+    },
+    {
+      "key": "NETSCALER_MCP_TOKEN",
+      "label": "NetScaler MCP bearer token",
+      "help": "Optional OAuth 2.1 bearer token when the upstream container runs with MCP_NS_OAUTH_ISSUER/MCP_NS_JWKS_URI. Store with scripts/netscaler-mcp.sh set-secret.",
+      "classification": "secret",
+      "valueType": "string",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/netscaler-mcp/ns_config.py",
+          "checkedAt": "2026-12-11",
+          "note": "Actual environment consumer (spec 218)."
+        },
+        {
+          "source": "config/openclaw.json#netscaler-mcp",
+          "checkedAt": "2026-12-11",
+          "note": "Exact selected registration substitutions."
+        }
+      ]
+    },
+    {
+      "key": "NETSCALER_MCP_URL",
+      "label": "NetScaler MCP URL",
+      "help": "HTTPS URL of your NetScaler MCP container (default https://127.0.0.1:10443/mcp).",
+      "classification": "private",
+      "valueType": "url",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/netscaler-mcp/ns_config.py",
+          "checkedAt": "2026-12-11",
+          "note": "Actual environment consumer (spec 218)."
+        },
+        {
+          "source": "config/openclaw.json#netscaler-mcp",
+          "checkedAt": "2026-12-11",
+          "note": "Exact selected registration substitutions."
+        }
+      ]
+    },
+    {
+      "key": "NETSCALER_TIMEOUT",
+      "label": "NetScaler timeout",
+      "help": "Upstream timeout in seconds (default 30, 1-120).",
+      "classification": "public",
+      "valueType": "string",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/netscaler-mcp/ns_config.py",
+          "checkedAt": "2026-12-11",
+          "note": "Actual environment consumer (spec 218)."
+        },
+        {
+          "source": "config/openclaw.json#netscaler-mcp",
+          "checkedAt": "2026-12-11",
+          "note": "Exact selected registration substitutions."
+        }
+      ]
+    },
+    {
+      "key": "SERVICENOW_INSTANCE_URL",
+      "label": "Servicenow Instance Url",
+      "help": "Required only for gated NetScaler writes: the change record is verified here and fails closed when unset.",
+      "classification": "private",
+      "valueType": "url",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [
+        "claroty",
+        "fortinet",
+        "gnmi",
+        "multivendor-cli",
+        "servicenow"
+      ],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/netscaler-mcp/ns_gates.py",
+          "checkedAt": "2026-12-11",
+          "note": "Actual environment consumer (spec 218)."
+        },
+        {
+          "source": "config/openclaw.json#netscaler-mcp",
+          "checkedAt": "2026-12-11",
+          "note": "Exact selected registration substitutions."
+        }
+      ]
+    },
+    {
+      "key": "SERVICENOW_PASSWORD",
+      "label": "Servicenow Password",
+      "help": "Required only for gated NetScaler writes.",
+      "classification": "secret",
+      "valueType": "string",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [
+        "claroty",
+        "fortinet",
+        "gnmi",
+        "multivendor-cli",
+        "servicenow"
+      ],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/netscaler-mcp/ns_gates.py",
+          "checkedAt": "2026-12-11",
+          "note": "Actual environment consumer (spec 218)."
+        },
+        {
+          "source": "config/openclaw.json#netscaler-mcp",
+          "checkedAt": "2026-12-11",
+          "note": "Exact selected registration substitutions."
+        }
+      ]
+    },
+    {
+      "key": "SERVICENOW_USERNAME",
+      "label": "Servicenow Username",
+      "help": "Required only for gated NetScaler writes.",
+      "classification": "private",
+      "valueType": "string",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [
+        "claroty",
+        "fortinet",
+        "gnmi",
+        "multivendor-cli",
+        "servicenow"
+      ],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/netscaler-mcp/ns_gates.py",
+          "checkedAt": "2026-12-11",
+          "note": "Actual environment consumer (spec 218)."
+        },
+        {
+          "source": "config/openclaw.json#netscaler-mcp",
+          "checkedAt": "2026-12-11",
+          "note": "Exact selected registration substitutions."
+        }
+      ]
+    }
+  ],
   "netapi": [
     {
       "key": "NETAPI_TOKEN",

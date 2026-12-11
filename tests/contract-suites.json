@@ -1180,6 +1180,33 @@
         "description": "opt-in: initialize, tools/list and check_compromised for 8.8.8.8 and example.com on the keyless public endpoint, plus a 401 probe of the account endpoint (NETAPI_TOKEN adds account initialize + tools/list)"
       },
       "timeout_seconds": 120
+    },
+    "netscaler": {
+      "kind": "pytest",
+      "paths": [
+        "tests/netscaler"
+      ],
+      "environment": {
+        "path": ".contract-test-envs/netscaler",
+        "requirements": [
+          "config/python-components/netscaler.txt"
+        ],
+        "packages": [
+          "pytest>=8,<9",
+          "cryptography>=46,<52",
+          "uvicorn>=0.30,<1"
+        ],
+        "required_imports": [
+          "pytest",
+          "fastmcp",
+          "mcp",
+          "httpx2",
+          "cryptography",
+          "uvicorn"
+        ],
+        "prepend_path": true
+      },
+      "timeout_seconds": 300
     }
   }
 }

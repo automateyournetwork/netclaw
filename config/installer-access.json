@@ -253,6 +253,37 @@
         "GREYNOISE_TIMEOUT"
       ]
     },
+    "netscaler": {
+      "servers": [
+        "netscaler-mcp"
+      ],
+      "script": "mcp-servers/netscaler-mcp/server.py",
+      "expected_tools": [
+        "netscaler_status",
+        "netscaler_discover",
+        "netscaler_get",
+        "netscaler_ha_status",
+        "netscaler_vserver_diagnose",
+        "netscaler_ssl_expiry",
+        "netscaler_system_health",
+        "netscaler_gateway_overview",
+        "netscaler_change"
+      ],
+      "environment_keys": [
+        "NETSCALER_MCP_URL",
+        "NETSCALER_MCP_CA_BUNDLE",
+        "NETSCALER_MCP_TOKEN",
+        "NETSCALER_LAB_INSECURE",
+        "NETSCALER_ALLOW_WRITES",
+        "NETSCALER_ALLOW_SECONDARY",
+        "NETSCALER_MAX_RECORDS",
+        "NETSCALER_MAX_CHARS",
+        "NETSCALER_TIMEOUT",
+        "SERVICENOW_INSTANCE_URL",
+        "SERVICENOW_USERNAME",
+        "SERVICENOW_PASSWORD"
+      ]
+    },
     "threatintel": {
       "servers": [
         "threatintel-mcp"

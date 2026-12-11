@@ -22,7 +22,7 @@ CERTIFI_CONSUMERS = [
     "catc-mcp", "cisco-psirt-mcp", "claroty-mcp", "convergence-read-mcp",
     "eve-ng-mcp-server", "fortinet-mcp", "gnmi-mcp", "gns3-mcp-server",
     "greynoise-community-mcp", "halo-mcp", "hermes-hud-mcp", "image-style-mcp",
-    "ipfix-mcp", "jev-mcp", "multivendor-cli-mcp", "n2n-mcp",
+    "ipfix-mcp", "jev-mcp", "multivendor-cli-mcp", "n2n-mcp", "netscaler-mcp",
     "nautobot-golden-config-mcp", "nautobot-mcp-v2", "nautobot-routing-mcp",
     "netclaw-dot-mcp", "ollama-mcp", "protocol-mcp", "redfish-mcp", "snmptrap-mcp",
     "suzieq-mcp", "syslog-mcp", "tts-mcp", "twilio-voice-mcp", "twitter-mcp",
