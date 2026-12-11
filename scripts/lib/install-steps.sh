@@ -4007,6 +4007,26 @@ log_info "Allowlist note: 'defenseclaw tool allow' the 8 read tools; block nerdg
 echo ""
 }
 
+# ── NetAPI threat check (keyless remote MCP, spec 217) ─
+component_install_netapi() {
+log_step "Enabling NetAPI (keyless remote MCP)..."
+echo "  Is this public IP or domain a known attacker right now? check_compromised"
+echo "  against NetAPI's own honeypot sensors (48 hours), plus newly registered"
+echo "  look-alike domains. 9 read-only tools, free, no account."
+
+# Hosted by NetAPI: nothing to clone or install. Registration only, no
+# network access during setup (spec 217).
+log_info "Registered from config/openclaw.json: https://mcp.netapi.com/mcp/public (streamable-http, no key)"
+log_warn "Lookups send the indicator to NetAPI (a third party). Private ranges are never sent;"
+log_warn "decide whether your own or customer public addresses may be queried."
+log_info "Anonymous limits per client IP: 30/min, 1000/day; search_new_domains 6/min, 50/day."
+log_info "Optional free token: printf '%s' \"\$TOKEN\" | scripts/netapi-enable.sh account --token-stdin"
+log_info "Data is CC BY 4.0: credit NetAPI (https://netapi.com/)."
+log_info "Allowlist note: block get_download_url (config/netapi-policy.json)."
+
+echo ""
+}
+
 # ── Step 53: Lantronix Percepxion MCP Server (OOB fleet management) ─
 component_install_percepxion() {
 log_step "Installing Lantronix Percepxion MCP Server..."

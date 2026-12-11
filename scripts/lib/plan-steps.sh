@@ -74,6 +74,7 @@ case "$component" in
   globalping) function_name=component_install_globalping ;;
   topolograph) function_name=component_install_topolograph ;;
   nerdgram) function_name=component_install_nerdgram ;;
+  netapi) function_name=component_install_netapi ;;
   telemetry-receivers) function_name=component_install_telemetry_receivers ;;
   auvik) function_name=component_install_auvik ;;
   cml) function_name=component_install_cml ;;

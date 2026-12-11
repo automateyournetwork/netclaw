@@ -977,6 +977,15 @@ Qualys findings and coverage for the approved network inventory (`qualys-mcp`, o
 4. Coverage: assessed / stale / not_assessed / unmatched (no host or hostname conflict) / not_visible (permission) / unknown (outage, truncated). Presence in Qualys is not assessment.
 5. Empty is never a pass; WARNING `id_min` or `_truncated` = incomplete; one failure line per service. Admin cross-check: `scripts/qualys-admin.sh report --live`.
 
+### netapi-threat-check
+Known-attacker check through the keyless remote `netapi-mcp` (spec 217). Read-only.
+1. Collect top denied sources (firewall log) or top talkers (NetFlow) with counts; extract hosts from URLs.
+2. `python3 workspace/skills/netapi-threat-check/scripts/netapi_plan.py plan --input F [--exclude CIDR|suffix]` -> send only `queued`, batch by batch, `pace_seconds` apart. Private/reserved/internal never sent.
+3. `check_compromised` `{"value": ...}` per queued value; stop on a rate limit (mark the rest not assessed).
+4. `netapi_plan.py classify` -> listed-now (48 h) / listed-earlier (30 d) / not-listed / not-assessed; report excluded and truncated counts.
+5. Look-alikes: `netapi_plan.py brands <terms>` (max 6) -> `search_new_domains` `{"query", "days": 7}`; matches are leads.
+6. Every report: "Not listed means absent from one vendor's 48-hour sensor list, not proof of being benign." and "Data: NetAPI (https://netapi.com/), CC BY 4.0". Never "all clear".
+
 ### nerdgram-diagrams
 Persistent Mermaid diagram library in the operator's own NerdGram1337 (`nerdgram-mcp`, remote HTTP, bearer `NERDGRAM_TOKEN`; `read` token = 8 tools, `read-write` = 21).
 1. Diagram from data: collect CDP/LLDP with `pyats-topology` (or use pasted output) -> `nerdgram_upsert` with the raw text in `data` and `format` (`cdp`, `lldp`, `route`, `arpmac`, `csv`, `json`, `network`) -> `nerdgram_lint`. `nerdgram_refresh` after a change; report devices that dropped off.

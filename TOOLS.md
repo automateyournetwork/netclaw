@@ -122,6 +122,7 @@ configuration, authentication, transport and message delivery retain separate re
 - Cisco PSIRT MCP     → CISCO_CLIENT_ID, CISCO_CLIENT_SECRET (OAuth2 client-credentials via id.cisco.com), CISCO_PSIRT_CACHE_DIR, CISCO_PSIRT_CACHE_TTL_S (default 21600)
 - Globalping MCP      → GLOBALPING_TOKEN (bearer, remote endpoint mcp.globalping.dev; 401 without it)
 - Topolograph MCP     → TOPOLOGRAPH_API_TOKEN (bearer), TOPOLOGRAPH_MCP_URL (optional, overrides the default hosted endpoint); remote HTTP, read-only, 401 without the token
+- NetAPI MCP          → none by default (keyless public endpoint); optional NETAPI_TOKEN (free NetAPI account token, account endpoint, set only via scripts/netapi-enable.sh account --token-stdin)
 - NerdGram MCP        → NERDGRAM_TOKEN (bearer, created on the NerdGram host; read = 8 tools, read-write = 21), NERDGRAM_MCP_URL (optional, default http://127.0.0.1:8787/mcp); remote HTTP, 401 without the token
 - Elastic Agent Builder → ELASTIC_KIBANA_URL, ELASTIC_SPACE (optional), ELASTIC_MCP_NAMESPACES (optional, default platform.core,observability), ELASTIC_API_KEY (ApiKey, read-only, feature_agentBuilder.read); all written by scripts/elastic-enable.sh; remote HTTP, 401/403 without a valid key
 - Zoom RTMS MCP       → ZOOM_CLIENT_ID, ZOOM_CLIENT_SECRET, ZOOM_ACCOUNT_ID, ZOOM_RTMS_WEBHOOK_SECRET, N2N_ZOOM_CHANNEL_PORT, N2N_ZOOM_CHANNEL_SECRET (see docs/ZOOM-MEETING-INTELLIGENCE.md, spec 118)
@@ -465,6 +466,25 @@ and the `*_lsp` mutation tools are not in `tools/list`. NetClaw scopes the surfa
 **Snapshot, not the wire**: results describe a stored graph and, for `get_edge_failure_reaction` /
 `get_cspf_path`, a prediction. Confirm on the device when the question is "is this true right now",
 and always report how old the `graph_time` is.
+
+## NetAPI Threat Check (`netapi-mcp`, remote, keyless, spec 217)
+
+NetAPI's hosted MCP at `https://mcp.netapi.com/mcp/public` (Streamable HTTP, no account, no key). Skill:
+`netapi-threat-check`. Guide: [docs/THREAT-INTELLIGENCE.md](docs/THREAT-INTELLIGENCE.md#netapi).
+
+| Tool | Purpose |
+|---|---|
+| `check_compromised` | IP seen attacking NetAPI's honeypot sensors in the last 48 h (`listed_now`) or 30 days (`listed_ever`); domain in the malware/phishing feed |
+| `search_new_domains` | Domains registered in the last 1-7 days containing a string (look-alikes) |
+| `domain_rank` / `registrar_info` / `dns_provider_info` / `tld_stats` | Context for a domain |
+| `top_websites` / `top_1m` / `list_zones` | Reference lists |
+| `lookup_domain` / `lookup_ip` / `account_info` | Account endpoint only (optional token) |
+
+**Limits** (anonymous, per client IP): 30 lookups a minute, 1,000 a day; `search_new_domains` 6 a minute,
+50 a day. **Egress**: every indicator goes to NetAPI; private and reserved ranges are never sent.
+**Token**: `printf '%s' "$TOKEN" | scripts/netapi-enable.sh account --token-stdin`; `scripts/netapi-enable.sh public`
+to switch back; `scripts/netapi-enable.sh diagnose --live` sends only `initialize` and `tools/list`.
+`get_download_url` is denied (`config/netapi-policy.json`). Data is CC BY 4.0: credit NetAPI.
 
 ## NerdGram Diagram Library (`nerdgram-mcp`, remote, spec 201)
 

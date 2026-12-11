@@ -1154,6 +1154,32 @@
         "description": "opt-in read-only initialize, tools/list and two allowlisted tool calls (bounded ES|QL) against the operator's Kibana Agent Builder MCP endpoint"
       },
       "timeout_seconds": 120
+    },
+    "netapi": {
+      "kind": "shell",
+      "command": [
+        "bash",
+        "tests/netapi/run-tests.sh"
+      ],
+      "environment": {
+        "path": null,
+        "requirements": [],
+        "packages": [],
+        "required_imports": [],
+        "prepend_path": false
+      },
+      "live": {
+        "mode": "all",
+        "env": [
+          "NETAPI_LIVE"
+        ],
+        "command": [
+          "bash",
+          "tests/netapi/live-api.sh"
+        ],
+        "description": "opt-in: initialize, tools/list and check_compromised for 8.8.8.8 and example.com on the keyless public endpoint, plus a 401 probe of the account endpoint (NETAPI_TOKEN adds account initialize + tools/list)"
+      },
+      "timeout_seconds": 120
     }
   }
 }

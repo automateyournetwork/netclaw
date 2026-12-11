@@ -23358,12 +23358,121 @@
       }
     },
     {
+      "id": "netapi",
+      "category": "Security",
+      "title": "NetAPI Threat Check",
+      "description": "Is this public IP or domain a known attacker right now? NetAPI's own honeypot list (48 h) and look-alike new domains (keyless remote HTTP, 9 read-only tools, no install)",
+      "whenToChoose": "**Known-attacker check for top denied sources or top NetFlow talkers** — `check_compromised` against [NetAPI](https://netapi.com/)'s own honeypot sensors (last 48 hours) and malware/phishing domain feed, plus `search_new_domains` for look-alikes of your name. Keyless remote Streamable HTTP at `https://mcp.netapi.com/mcp/public`; free, 30 lookups a minute and 1,000 a day per client IP. Indicators leave your network (private ranges never do); the issue author operates NetAPI. Optional free token via `scripts/netapi-enable.sh`. See [spec 217](specs/217-netapi-threat-mcp/spec.md) and [threat intelligence](docs/THREAT-INTELLIGENCE.md)",
+      "order": 119,
+      "platforms": [
+        "macos",
+        "wsl2"
+      ],
+      "platformReason": "Target platform per installer-preflight policy; native dependencies and actual discovery are checked separately.",
+      "dependencies": [],
+      "prerequisites": [
+        "Python 3.10 or newer for the selected isolated component runtime.",
+        "Outbound HTTPS to mcp.netapi.com."
+      ],
+      "installer": {
+        "function": "component_install_netapi",
+        "mode": "scoped",
+        "effects": [
+          "runtime-home"
+        ],
+        "reason": "Uses the fixed component function with owned source/runtime paths; execution requires the scoped bridge and postcondition checks."
+      },
+      "servers": [
+        "netapi-mcp"
+      ],
+      "skills": [
+        "netapi-threat-check"
+      ],
+      "settings": [
+        {
+          "key": "NETAPI_TOKEN",
+          "label": "NetAPI API Token (optional)",
+          "help": "Optional. A free NetAPI account API token for the account endpoint https://mcp.netapi.com/mcp (higher limits; adds lookup_domain/lookup_ip, 50 a day). Not needed for the default keyless public endpoint. Set it with: printf '%s' \"$TOKEN\" | scripts/netapi-enable.sh account --token-stdin (stdin only, stored in the private .env, never printed); scripts/netapi-enable.sh public switches back.",
+          "classification": "secret",
+          "valueType": "string",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "config/openclaw.json#netapi-mcp",
+              "checkedAt": "2026-12-11",
+              "note": "Exact selected registration (keyless)."
+            },
+            {
+              "source": "specs/217-netapi-threat-mcp/contracts/registration.md",
+              "checkedAt": "2026-12-11",
+              "note": "Registration and environment contract."
+            }
+          ]
+        }
+      ],
+      "links": [
+        {
+          "role": "upstream",
+          "target": "https://github.com/coderockers/netapi-mcp",
+          "unavailableReason": ""
+        },
+        {
+          "role": "netclaw",
+          "target": "workspace/skills/netapi-threat-check/SKILL.md",
+          "unavailableReason": ""
+        },
+        {
+          "role": "vendor",
+          "target": "https://netapi.com/help/mcp/",
+          "unavailableReason": ""
+        }
+      ],
+      "verification": {
+        "adapter": "native-discovery",
+        "level": "discovery",
+        "reason": "Verify this component through its selected-harness registration; artifact presence alone is insufficient."
+      },
+      "estimate": {
+        "schemas": 9,
+        "method": "measured",
+        "source": "specs/217-netapi-threat-mcp/verification.md",
+        "reason": "Live tools/list on the public endpoint, 2026-12-11 (9 tools; 13 with an account token per upstream src/tools.ts)."
+      },
+      "provenance": [
+        {
+          "source": "scripts/lib/install-steps.sh#component_install_netapi",
+          "checkedAt": "2026-12-11",
+          "note": "Installer function."
+        },
+        {
+          "source": "specs/217-netapi-threat-mcp/spec.md",
+          "checkedAt": "2026-12-11",
+          "note": "Contract from coderockers/netapi-mcp@8cbe5dea and a live tools/list."
+        },
+        {
+          "source": "workspace/skills/netapi-threat-check/SKILL.md",
+          "checkedAt": "2026-12-11",
+          "note": "Integration documentation."
+        }
+      ],
+      "kind": "mcp-integration",
+      "access": {
+        "mode": "read-only",
+        "note": "Every NetAPI tool is annotated read-only. Lookups send the indicator to NetAPI (third party); the skill never sends private or reserved ranges. get_download_url is denied by config/netapi-policy.json.",
+        "source": "config/netapi-policy.json"
+      }
+    },
+    {
       "id": "qualys",
       "category": "Security",
       "title": "Qualys VM & Policy Compliance",
       "description": "Official Qualys MCP (qualys-cli-mcp, pinned) behind a NetClaw allowlist — VM/VMDR findings, Policy Compliance failures and assessment coverage for routers, switches and firewalls. Read-only; mock-tested, not live-validated",
       "whenToChoose": "Choose when Qualys already scans your network devices and engineers should ask, in normal chat, which known devices have vulnerabilities (QID, CVE, severity, status, observation time), which routers, switches and firewalls fail configuration policies and why, and which devices lack a recent assessment. Uses the **official** `qualys-cli-mcp` 1.0.0 (Qualys, MIT) in its own venv, started through a NetClaw launcher that forces the package's write guard, removes the generic `qualys_cli` command tool and every other non-allowlisted tool, and refuses to start unless the surface equals the 8-tool allowlist. Credentials live in the OS keyring of the NetClaw account, never in .env. Mock-tested, not live-validated (8 tools)",
-      "order": 119,
+      "order": 120,
       "platforms": [
         "macos",
         "wsl2"
@@ -23618,7 +23727,7 @@
       "title": "Elastic Agent Builder MCP",
       "description": "Elastic's official Agent Builder MCP endpoint in Kibana 9.2+/Serverless — read-only network log investigation (IPsec, firewall, auth, interface/routing, recurring errors); API key, optional Space",
       "whenToChoose": "Network logs already live in Elastic 9.2+ (GA 9.3) or Serverless and engineers want natural-language, read-only investigation with cited evidence. Uses the supported successor of the deprecated standalone Elasticsearch MCP server (keep elasticsearch-logs for 8.x). Agent Builder is an Enterprise-tier feature on self-managed Elastic (trial works). Live-validated on 9.6.0 trial.",
-      "order": 120,
+      "order": 121,
       "platforms": [
         "macos",
         "wsl2"
@@ -30620,6 +30729,34 @@
       }
     },
     {
+      "id": "netapi-threat-check",
+      "title": "netapi-threat-check",
+      "description": "Read-only check of top denied firewall sources or top NetFlow talkers against NetAPI's live attacker list (check_compromised), plus look-alike domain search (search_new_domains). Keyless remote MCP; private ranges never sent; rate-limited batches. Use when asked which IPs or domains are known attackers right now.",
+      "path": "workspace/skills/netapi-threat-check/SKILL.md",
+      "sha256": "87afdf7115d4f4e49242a37773e5d50fc5a0e0197812fb5f55a9a2b26eecc10e",
+      "components": [
+        "netapi"
+      ],
+      "servers": [
+        "netapi-mcp"
+      ],
+      "availability": "supported",
+      "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/netapi-threat-check/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/netapi-threat-check/SKILL.md"
+      }
+    },
+    {
       "id": "elastic-observability",
       "title": "elastic-observability",
       "description": "Read-only network log investigation through Elastic's official Agent Builder MCP (Kibana 9.2+/Serverless) — IPsec/VPN flaps, firewall denies, authentication failures, interface and routing events, time-window correlation and recurring-error detection over the logs you already ship to Elastic. Bounded time ranges and result sizes; every finding cites timestamp, index and document. Use for \"what happened to tunnel X in the last 24h\", \"which firewall denies spiked\", \"what keeps recurring on core-sw1\".",
@@ -30955,6 +31092,7 @@
         "genie-worlds",
         "nerdgram",
         "navigator",
+        "netapi",
         "qualys",
         "elastic-agent-builder"
       ]
@@ -33232,6 +33370,23 @@
       "files": [
         "mcp-servers/genie-worlds-mcp/server.py",
         "scripts/genie-worlds/cli.mjs"
+      ]
+    },
+    {
+      "surface": "netapi",
+      "components": [
+        "netapi"
+      ],
+      "role": "install",
+      "reason": "Keyless remote Streamable HTTP MCP (spec 217, issue #397) at https://mcp.netapi.com/mcp/public, registered in config/openclaw.json with transport streamable-http (OpenClaw would pick legacy SSE without it). 9 read-only tools: check_compromised (IP seen attacking NetAPI's own honeypot sensors in the last 48 h, or a malware/phishing domain), search_new_domains (domains registered in the last 1-7 days containing a string), domain_rank, registrar_info, dns_provider_info, tld_stats, top_websites, top_1m, list_zones. Anonymous limits per client IP: 30/min and 1000/day for lookups, 6/min and 50/day for search_new_domains. Optional NETAPI_TOKEN switches the runtime registration to the account endpoint via scripts/netapi-enable.sh. Lookups send indicators to a third party; the netapi-threat-check skill never sends private/reserved ranges. The issue author operates NetAPI (disclosed). Data CC BY 4.0. Policy: config/netapi-policy.json denies get_download_url.",
+      "fieldKeys": [
+        "NETAPI_TOKEN"
+      ],
+      "files": [
+        "config/openclaw.json (remote endpoint — no vendored server)",
+        "workspace/skills/netapi-threat-check/",
+        "scripts/netapi-enable.sh",
+        "config/netapi-policy.json"
       ]
     }
   ],
