@@ -102,6 +102,12 @@ exports.run = async () => {
     await sleep(1500);
     await settle(running);
   };
+  // After a correction or erasure the Personal memory picker returns to its list and stays open
+  // (by design), so the next openNamedWorkspace would be refused: wait for the list, then close it.
+  const closeMemoryList = async () => {
+    await page.locator(".quick-input-widget .quick-input-title").filter({ hasText: /^\s*Personal memory\s*$/ }).first().waitFor({ state: "visible" });
+    await escape();
+  };
   const memoryRows = async () => {
     const running = workspace();
     await waitTitle("Private workspace"); await pick("Personal memory");
@@ -210,7 +216,7 @@ exports.run = async () => {
       await waitTitle("Personal memory"); await pick(eraseText);
       await waitTitle("Personal memory actions"); await pick("Correct memory");
       await input("Correct personal memory", corrected);
-      await sleep(1000); await settle(running);
+      await closeMemoryList(); await settle(running);
     }
     const afterCorrect = await memoryRows();
     {
@@ -219,7 +225,7 @@ exports.run = async () => {
       await waitTitle("Personal memory"); await pick(corrected);
       await waitTitle("Personal memory actions"); await pick("Erase memory");
       await waitTitle("Erase this personal memory?"); await pick("Confirm erasure");
-      await sleep(1000); await settle(running);
+      await closeMemoryList(); await settle(running);
     }
     const afterErase = await memoryRows();
     evidence("memory-after-erase.txt", afterErase.join("\n").replaceAll(/[0-9a-f-]{36}/g, "<id>"));
