@@ -28,6 +28,9 @@ updates:
     directories:
       - "/mcp-servers/*"
       - "/src/netclaw_tokens"
+    # zabbix-mcp installs its vendored upstream by local path, which the bot cannot fetch.
+    exclude-paths:
+      - "mcp-servers/zabbix-mcp/**"
     schedule:
       interval: "weekly"
       day: "monday"
