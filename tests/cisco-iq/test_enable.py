@@ -20,6 +20,7 @@ class EnableTests(unittest.TestCase):
             reg = cfg["mcpServers"]["cisco-iq-mcp"]
             self.assertEqual(reg["url"], url)
             self.assertEqual(reg["headers"], {"Authorization": "Bearer ${CISCO_IQ_API_KEY}"})
+            self.assertEqual(reg["transport"], "streamable-http")
             self.assertIn("other", cfg["mcpServers"])
 
     def test_region_required_and_validated_no_state_change(self):

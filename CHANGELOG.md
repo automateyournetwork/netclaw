@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.0.2] - 2026-12-12
+
+Cisco IQ contract drift fixed against the official guide (issue #391): service-account-owned keys are the recommended choice for unattended agents (they get `discover`/`describe`/`query`, never `mutate`); the policy allowlists the three read tools and denies `mutate`; `diagnose` maps the documented HTTP status table; the registration now sets `transport: streamable-http` (existing installs: run `scripts/cisco-iq-enable.sh update`). Mock-tested, not live-validated.
+[Spec 213](specs/213-cisco-iq-contract-drift/spec.md) · [Release notes](docs/releases/2.0.2.md)
+
 ## [2.0.1] - 2026-12-12
 
 Elastic Agent Builder MCP (`elastic-mcp`, issue #358): Elastic's official MCP endpoint in your own Kibana (9.2+, Enterprise license when self-managed), with Spaces, a read-only API key, a deny-by-default tool policy, `scripts/elastic-enable.sh` (enable/rotate/diagnose), and the read-only `elastic-observability` skill for network log investigation. Live-tested on Elasticsearch and Kibana 9.6.0.

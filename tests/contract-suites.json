@@ -981,7 +981,7 @@
           "-c",
           "scripts/cisco-iq-enable.sh diagnose --live"
         ],
-        "description": "opt-in Cisco IQ connectivity check with a real user-principal key"
+        "description": "opt-in Cisco IQ connectivity check with a real key (service-account-owned recommended)"
       },
       "timeout_seconds": 120
     },

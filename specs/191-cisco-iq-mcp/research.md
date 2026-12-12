@@ -28,3 +28,6 @@ Per spec Clarifications. Backups: 0600 copies with timestamp; journal stores sha
 
 ## R8. Validation without credentials
 Mock server on 127.0.0.1 (HTTP allowed only for loopback via an explicit test flag `--allow-insecure-loopback`); contract tests on all subcommands with fixture HOME. Live check: `cisco-iq-enable.sh diagnose --live`, never in CI.
+
+## R9. Re-verification 2026-12-08 (spec 213, issue #391)
+- The official guide is readable in a browser (still HTTP 403 to automation, re-checked 2026-12-11); issue #391 quotes the relevant sections, read 2026-12-08. Findings: R1's key-ownership row was inverted (service-account-owned keys are recommended for unattended agents and receive `discover`, `describe`, `query`); the four tool names are published; R6's pattern could not deny `mutate` and over-matched `run`/`apply`; R5's findings lacked the documented 400/401/403 causes. All corrected in spec 213. The OpenAPI specs (`https://iq.cisco.com/model/openapi/en/iq-<name>.openapi-en.yaml`) are fetchable without authentication (HTTP 200, 2026-12-11). Details and the 2026-12-11 unauthenticated probe: `specs/213-cisco-iq-contract-drift/research.md`.

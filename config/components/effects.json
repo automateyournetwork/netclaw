@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "sourceSha256": "fe4c18329baa21736a55b08069fecd7bc2849cd39f1d0603d30552e1eb57378b",
+  "sourceSha256": "aa1259837c04378fbb17540c806f5fba38752286def152cafbfdc6b63a8e49ff",
   "components": [
     {
       "id": "hermes-hud",
@@ -1035,7 +1035,7 @@
     {
       "id": "cisco-iq",
       "function": "component_install_cisco_iq",
-      "sha256": "0b6a53607c76ced63051c2fbd09c3133852a169a336354851da97938dfe0390f",
+      "sha256": "d18d7c7aa1f50556cf6a2cfcb3ef2804c510edc8013d0ee8e0b66d083517ec00",
       "adapter": "isolated-shell",
       "reason": "Prints administrator instructions only; no install, download or credential access during setup. Registration is written by scripts/cisco-iq-enable.sh.",
       "postcondition": "selected-registration-artifacts-and-discovery",

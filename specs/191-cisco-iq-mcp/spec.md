@@ -7,17 +7,23 @@
 
 ## Contract Provenance *(read first)*
 
-The connection contract below is taken from the text of issue #346, which cites the official Cisco IQ MCP guide (`https://iq.cisco.com/apidocs/mcp-server`). That guide returned HTTP 403 to automated fetching on 2026-11-11 and so **could not be independently read or verified** during this work. What was verified: the three regional endpoint hostnames resolve and answer an unauthenticated request with HTTP 401 and `www-authenticate: Session realm="Cisco IQ"` (reachability and existence only; not a tool list, schema, or auth behaviour with a real key). Cisco IQ tool names and input/output schemas are **not published to us and are not invented** by this feature; they are discovered at runtime from the server or left configurable.
+The connection contract below is taken from the text of issue #346, which cites the official Cisco IQ MCP guide (`https://iq.cisco.com/apidocs/mcp-server`). That guide returned HTTP 403 to automated fetching on 2026-11-11 and so **could not be independently read or verified** during this work. What was verified: the three regional endpoint hostnames resolve and answer an unauthenticated request with HTTP 401 and `www-authenticate: Session realm="Cisco IQ"` (reachability and existence only; not a tool list, schema, or auth behaviour with a real key). Cisco IQ tool names and input/output schemas are **not published to us and are not invented** by this feature; they are discovered at runtime from the server or left configurable. *(Superseded 2026-12-08: the guide documents the four tool names; see the re-verification below.)*
 
-| Item | Value (per issue #346) |
+| Item | Value (per issue #346, corrected 2026-12-08 where marked) |
 |---|---|
-| Transport | Streamable HTTP |
+| Transport | Streamable HTTP; registration sets `"transport": "streamable-http"` (spec 213) |
 | EMEA endpoint | `https://eu-central-1.iq.cisco.com/mcp` |
 | US endpoint | `https://us-west-2.iq.cisco.com/mcp` |
 | APJC endpoint | `https://ap-southeast-2.iq.cisco.com/mcp` |
-| Authentication | single `Authorization: Bearer <API_KEY>` header; key used directly, no OAuth/token exchange |
-| Key ownership | must be owned by a user principal; service-account-owned keys receive no MCP tools |
-| Key lifecycle | keys expire; they inherit the owner's current permissions |
+| Global endpoint *(added 2026-12-08)* | `https://iq.cisco.com/mcp` with `X-IQ-Region: US|EMEA|APJC` on every request that carries the key |
+| Authentication | single `Authorization: Bearer <API_KEY>` header; key used directly, no OAuth/token exchange; key starts with `iqb_` *(added 2026-12-08)* |
+| Key ownership *(corrected 2026-12-08)* | for an unattended agent, a service-account-owned key with exactly the needed role; it receives `discover`, `describe`, `query`, never `mutate`. The 2026-11-11 row had this rule inverted |
+| Tools *(added 2026-12-08)* | `discover`, `describe`, `query` (read), `mutate` (write) |
+| Key lifecycle | keys expire; the key acts as its owner with the owner's current permissions, checked on every call |
+
+### Re-verification 2026-12-08 (spec 213, issue #391)
+
+The official guide became readable in a browser session (it still returns HTTP 403 to automation, re-checked 2026-12-11). Issue #391 quotes its "Key Permissions", "Tools", "Connecting" and "Checking the Connection" sections verbatim, read on 2026-12-08. Against those quotes this spec's original contract had: the key-ownership rule inverted (service-account-owned keys are the documented choice for unattended agents and receive the three read tools); tool names wrongly described as unpublished; no way to deny `mutate`; and no status mapping for 400 (region signal), the four 401 causes, or 403 (missing header). Spec 213 corrects the scripts, policy, docs and skill, and the rows above are marked. FR-009, FR-010 and FR-014 below are amended accordingly. An unauthenticated probe on 2026-12-11 got HTTP 401 (not the documented 403) for a request without an `Authorization` header; see `specs/213-cisco-iq-contract-drift/research.md` R3.
 
 ## Clarifications
 
@@ -63,7 +69,7 @@ An administrator can diagnose, rotate the credential, update (change region or r
 **Acceptance Scenarios**:
 
 1. **Given** an enabled integration, **When** diagnose runs, **Then** it reports region, endpoint, whether the key variable is set (never its value), env-file permissions, registration consistency, and a connectivity result, with every header redacted.
-2. **Given** a 401/403 from the endpoint, **When** diagnose runs, **Then** it explains the likely causes (expired key, wrong region, service-account-owned key receiving no tools) without claiming a certain cause.
+2. **Given** a 401/403 from the endpoint, **When** diagnose runs, **Then** it explains the documented causes (amended by spec 213: 401 = key invalid/expired/revoked/deactivated, owner or account inactive or owner without a role, wrong region, or duplicate `Authorization` header; 403 = no `Authorization` header) without claiming a certain cause.
 3. **Given** an enabled integration, **When** rotate runs with a new key on standard input, **Then** only the env variable changes, the registration is untouched, a private backup is kept, and the old key is never printed.
 4. **Given** an enabled integration, **When** update runs with a different region, **Then** the endpoint changes atomically and the previous region is recorded in the output.
 5. **Given** an enabled integration, **When** disable runs, **Then** the registration is removed, the credential is retained unless `--purge-credential` is given, and a re-run is a safe no-op.
@@ -102,7 +108,7 @@ A maintainer or CI job validates the integration offline: configuration shape, r
 ### Edge Cases
 
 - Key expired or revoked after enable: diagnose reports authentication failure; rotate restores service.
-- Service-account-owned key: connection authenticates but exposes no tools; diagnose reports "zero tools" as a distinct finding.
+- Authenticated but zero tools listed: not a documented outcome for any supported role (amended by spec 213); diagnose reports "zero tools" as a distinct finding and points at the key owner's role and account state.
 - Key owner's permissions change: results change; documented, not detected.
 - Region mismatch (account in another region): 401/403 or empty results; diagnose lists the other regions to try but never auto-switches.
 - Environment file missing, world-readable, a symlink, or key containing newline/NUL: refused or repaired per `docs/ENVIRONMENT-FILES.md`.
@@ -123,19 +129,19 @@ A maintainer or CI job validates the integration offline: configuration shape, r
 - **FR-006**: All output paths (previews, status, diagnose, errors, support bundles) MUST redact resolved `Authorization` values and any string equal to the key.
 - **FR-007**: Provide administrator scripts, runnable without an AI, for enable, disable, diagnose, rotate and update, each idempotent, with a non-mutating preview mode.
 - **FR-008**: Rotation MUST change only the credential value, keep a private backup, and preserve unrelated environment content.
-- **FR-009**: Documentation MUST state that the key must be owned by a user principal, that service-account keys receive no tools, that keys expire, and that they inherit the owner's current permissions.
-- **FR-010**: Provide an agent policy that is read-only, deny-by-default, and driven by a configurable allowlist; tool names are not hardcoded from guesswork and default allowlist entries, if any, MUST be marked unverified.
+- **FR-009** *(amended 2026-12-08, spec 213)*: Documentation MUST state the documented key guidance: for an unattended agent use a service-account-owned key whose owner has exactly the needed role (it receives `discover`, `describe`, `query`, never `mutate`); the key acts as its owner with the owner's current permissions, checked on every call; keys expire.
+- **FR-010** *(amended 2026-12-08, spec 213)*: Provide an agent policy that is read-only, deny-by-default, and driven by a configurable allowlist. The allowlist holds the documented read tools `discover`, `describe`, `query` with `verified: true`, source and date; `mutate` MUST be denied by name and by pattern. No tool name is hardcoded from guesswork.
 - **FR-011**: Provide a skill documenting workflows for assets/product information, lifecycle and coverage, bug information, and correlation with investigations, stating that field availability depends on Cisco IQ schemas, account data and key-owner permissions and that no use case is claimed validated.
 - **FR-012**: Provide an offline validation suite that needs no network or credentials, declared in the contract-suite manifest, plus an opt-in live check that never prints secrets.
 - **FR-013**: Provide a catalog entry, installer coverage, `.env.example` names, and README/SOUL/TOOLS documentation updates with correct counts per `docs/ADDING-AN-MCP.md`, and the integration MUST pass `scripts/reconcile-mcp.py` surfaces without new failures.
-- **FR-014**: Diagnose MUST distinguish: not enabled, key unset, env-file permission problem, transport failure, authentication failure, zero tools, and success.
+- **FR-014**: Diagnose MUST distinguish: not enabled, key unset, env-file permission problem, transport failure, authentication failure, zero tools, and success. *(Amended by spec 213: also duplicate `Authorization` header, missing region signal (400) and missing `Authorization` header (403), per the documented status table.)*
 - **FR-015**: Verification notes MUST record what was tested offline and explicitly list what was not verified (live key, tool names/schemas, official guide contents).
 
 ### Key Entities
 
 - **Region**: name (`emea`/`us`/`apjc`), endpoint URL; single source of truth.
 - **Cisco IQ Registration**: the native remote MCP entry (URL, header template referencing an env variable name).
-- **Credential**: API key value in the private env file; owner type (user principal) and expiry are external facts.
+- **Credential**: API key value in the private env file; owner type (service account recommended for unattended agents, spec 213), owner role and expiry are external facts.
 - **Tool Allowlist / Policy**: configurable set of permitted read-class tools plus deny rules.
 - **Diagnostic Report**: redacted findings with one status from FR-014.
 
@@ -158,4 +164,4 @@ A maintainer or CI job validates the integration offline: configuration shape, r
 - Cisco IQ is Cisco-hosted and read-oriented, but this feature does not assume that; the policy is read-only by NetClaw's own enforcement and allowlist.
 - Tool names and schemas are discovered live or configured by the administrator; none are invented here.
 - No live Cisco IQ key is available during implementation; live behaviour is unverified.
-- Out of scope: OAuth flows, service-account key support, caching Cisco IQ data, write operations, hosting a Cisco IQ server.
+- Out of scope: OAuth flows, creating keys or service accounts in Cisco IQ, caching Cisco IQ data, write operations, hosting a Cisco IQ server.

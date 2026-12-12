@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Administrator tooling for the Cisco IQ remote MCP integration (spec 191).
+"""Administrator tooling for the Cisco IQ remote MCP integration (specs 191, 213).
 
 Stdlib only. Registers Cisco IQ through NetClaw's native remote MCP support
-(url + headers), manages the credential in the private runtime .env, and
-diagnoses the connection. No Cisco IQ tool name or schema is assumed anywhere.
+(url + transport + headers), manages the credential in the private runtime .env,
+and diagnoses the connection.
 
-Contract source: GitHub issue #346 (the official guide could not be fetched
-automatically; see specs/191-cisco-iq-mcp/spec.md, "Contract Provenance").
+Contract source: the official guide https://iq.cisco.com/apidocs/mcp-server as
+quoted verbatim in issue #391 (read 2026-12-08; the page returns 403 to
+automation). See specs/213-cisco-iq-contract-drift/research.md and the
+"Contract Provenance" section of specs/191-cisco-iq-mcp/spec.md.
 
 Secrets: the API key is only ever read from stdin or a no-echo prompt, written
 only to the private .env, and every printed string passes through redact().
@@ -41,8 +43,43 @@ REGIONS = {
     "apjc": "https://ap-southeast-2.iq.cisco.com/mcp",
 }
 
-FINDINGS = ("NOT_ENABLED", "KEY_UNSET", "ENV_PERMISSIONS", "TRANSPORT_FAILURE",
+# Global host (documented alternative): needs X-IQ-Region on every request that
+# carries the key. The region stays mandatory because the header needs a value.
+GLOBAL_ENDPOINT = "https://iq.cisco.com/mcp"
+REGION_SIGNAL = {"emea": "EMEA", "us": "US", "apjc": "APJC"}
+HOSTS = ("regional", "global")
+REGION_HEADER = "X-IQ-Region"
+# OpenClaw selects legacy SSE for a url-only remote entry (spec 201, 1.27.1);
+# Cisco IQ serves Streamable HTTP ("http" in Claude Code / VS Code terms).
+TRANSPORT = "streamable-http"
+KEY_PREFIX = "iqb_"   # documented: "The token starts with iqb_" (warning only)
+
+# The four documented tools (guide "Tools" section, quoted in issue #391,
+# read 2026-12-08). Only the first three are read tools; mutate changes data.
+DOCUMENTED_TOOLS = {
+    "discover": "Finds the entities, the connecting paths, and the actions for a question.",
+    "describe": "Looks up one name exactly: the full details of an entity, the request contract "
+                "of an action, or the schema of a type.",
+    "query": "Reads data with one structured query, or with one read-only action that the "
+             "structured query cannot do.",
+    "mutate": "Runs one action that changes data, such as create, update, delete, or deactivate.",
+}
+READ_TOOLS = ("discover", "describe", "query")
+
+FINDINGS = ("NOT_ENABLED", "KEY_UNSET", "ENV_PERMISSIONS", "DUPLICATE_AUTH_HEADER",
+            "REGION_SIGNAL_MISSING", "TRANSPORT_FAILURE", "AUTH_HEADER_MISSING",
             "AUTH_FAILURE", "ZERO_TOOLS", "OK")
+
+# Documented HTTP 401 causes and actions (guide "Checking the Connection").
+AUTH_401_CAUSES = (
+    "Key malformed, unknown, expired, revoked, or deactivated: check the key's status and "
+    "expiresAt in Cisco IQ; create a new key if needed, then rotate.",
+    "Key owner not active, account not active, or owner has no role: ask a Cisco IQ "
+    "administrator to check the owner and the account.",
+    "Host (or X-IQ-Region value) is not the region that holds the key's account: use the "
+    "account's region (update --region).",
+    "The client sent more than one Authorization header: send it once.",
+)
 
 SECRET_FLAG = re.compile(r"^--?(key|api-?key|token|secret|password|bearer|authorization)(=|$)", re.I)
 LOOPBACK = {"127.0.0.1", "localhost", "::1"}
@@ -215,12 +252,35 @@ def load_config(path: Path) -> dict:
     return data
 
 
-def registration(region: str) -> dict:
+def validate_host(value: str | None) -> str:
+    host = (value or "regional").strip().lower()
+    if host not in HOSTS:
+        raise AdminError("Unknown host. Choose one of: " + ", ".join(HOSTS), 2)
+    return host
+
+
+def registration(region: str, host: str = "regional") -> dict:
+    headers = {"Authorization": AUTH_TEMPLATE}
+    if host == "global":
+        headers[REGION_HEADER] = REGION_SIGNAL[region]
     return {
-        "url": REGIONS[region],
-        "headers": {"Authorization": AUTH_TEMPLATE},
+        "url": GLOBAL_ENDPOINT if host == "global" else REGIONS[region],
+        "transport": TRANSPORT,
+        "headers": headers,
         "env": {KEY_VAR: "${" + KEY_VAR + "}"},
     }
+
+
+def header_values(reg: dict | None, name: str) -> list:
+    """All values of a header in a registration, matching the name case-insensitively."""
+    headers = (reg or {}).get("headers") or {}
+    return [v for k, v in headers.items() if isinstance(k, str) and k.lower() == name.lower()]
+
+
+def warn_key_prefix(key: str | None) -> None:
+    if key is not None and not key.startswith(KEY_PREFIX):
+        say("WARNING: the key does not start with the documented prefix '" + KEY_PREFIX
+            + "'. Stored anyway; check that you copied a Cisco IQ API key (value not shown).")
 
 
 # ----------------------------------------------------------------- key input
@@ -259,7 +319,8 @@ def state(home: Path) -> dict:
     return {
         "config_path": str(cfg_path), "env_path": str(env), "registered": reg is not None,
         "registration": reg, "region": dotenv_get(env, REGION_VAR),
-        "key_set": bool(key), "env_mode": mode,
+        "key_set": bool(key), "env_mode": mode, "host": host_of(reg),
+        "key_prefix_ok": (key.startswith(KEY_PREFIX) if key else None),
     }
 
 
@@ -270,8 +331,28 @@ def region_of_url(url: str | None) -> str | None:
     return None
 
 
+def host_of(reg: dict | None) -> str | None:
+    url = (reg or {}).get("url")
+    if url == GLOBAL_ENDPOINT:
+        return "global"
+    if region_of_url(url):
+        return "regional"
+    return None
+
+
+def region_of_registration(reg: dict | None) -> str | None:
+    """Region named by a registration: the regional URL, or the X-IQ-Region header."""
+    url = (reg or {}).get("url")
+    if url == GLOBAL_ENDPOINT:
+        signals = header_values(reg, REGION_HEADER)
+        inverse = {v: k for k, v in REGION_SIGNAL.items()}
+        return inverse.get(signals[0]) if len(signals) == 1 else None
+    return region_of_url(url)
+
+
 def cmd_enable(args) -> int:
     region = validate_region(args.region)
+    host = validate_host(args.host)
     home = runtime_home(args.home)
     env, cfgp = env_path(home), config_path(home)
     args.need_key_prompt = not args.dry_run and dotenv_get(env, KEY_VAR) is None
@@ -279,10 +360,12 @@ def cmd_enable(args) -> int:
     cfg = load_config(cfgp)
     if cfgp.exists() and "mcpServers" not in cfg:
         raise AdminError(f"{cfgp.name} has no mcpServers container; refusing to guess its layout.")
-    reg = registration(region)
-    say(f"Cisco IQ enable (region={region})")
-    say(f"  endpoint : {REGIONS[region]}")
+    reg = registration(region, host)
+    say(f"Cisco IQ enable (region={region}, host={host})")
+    say(f"  endpoint : {reg['url']}   (transport: {TRANSPORT})")
     say(f"  header   : Authorization: {AUTH_TEMPLATE}   (resolved at runtime, never written)")
+    if host == "global":
+        say(f"  header   : {REGION_HEADER}: {REGION_SIGNAL[region]}")
     say(f"  env file : {env}  ({KEY_VAR}: {'will be set' if key else 'unchanged/unset'}, {REGION_VAR}={region})")
     say(f"  config   : {cfgp}")
     if args.dry_run:
@@ -290,6 +373,7 @@ def cmd_enable(args) -> int:
         return 0
     if key is None and dotenv_get(env, KEY_VAR) is None:
         say("WARNING: no API key stored yet. Run: printf '%s' \"$KEY\" | scripts/cisco-iq-enable.sh rotate --key-stdin")
+    warn_key_prefix(key)
     if key is not None:
         backup(env)
         dotenv_set(env, KEY_VAR, key)
@@ -297,22 +381,24 @@ def cmd_enable(args) -> int:
     cfg.setdefault("mcpServers", {})[SERVER_KEY] = reg
     write_private(cfgp, json.dumps(cfg, indent=2) + "\n")
     say("Enabled. Reload the OpenClaw MCP runtime, then run: scripts/cisco-iq-enable.sh diagnose")
-    say("Reminder: the key must be owned by a user principal (service-account keys expose no tools).")
+    say("Key guidance: for an unattended agent use a service-account-owned key whose owner has exactly "
+        "the role the agent needs; it receives discover, describe and query, never mutate.")
     return 0
 
 
 def cmd_update(args) -> int:
     home = runtime_home(args.home)
     st = state(home)
-    region = validate_region(args.region or st["region"])
-    previous = st["region"] or region_of_url((st["registration"] or {}).get("url"))
-    say(f"Cisco IQ update: {previous or 'none'} -> {region}")
+    region = validate_region(args.region or st["region"] or region_of_registration(st["registration"]))
+    host = validate_host(args.host or st["host"])
+    previous = st["region"] or region_of_registration(st["registration"])
+    say(f"Cisco IQ update: {previous or 'none'} -> {region} (host={host}, transport={TRANSPORT})")
     if args.dry_run:
         say("Dry run: nothing written.")
         return 0
     cfgp = config_path(home)
     cfg = load_config(cfgp)
-    cfg.setdefault("mcpServers", {})[SERVER_KEY] = registration(region)
+    cfg.setdefault("mcpServers", {})[SERVER_KEY] = registration(region, host)
     write_private(cfgp, json.dumps(cfg, indent=2) + "\n")
     dotenv_set(env_path(home), REGION_VAR, region)
     say("Updated registration (key untouched).")
@@ -326,6 +412,7 @@ def cmd_rotate(args) -> int:
     key = read_key(args)
     if key is None:
         raise AdminError("Provide the new key with --key-stdin or run interactively.", 2)
+    warn_key_prefix(key)
     if args.dry_run:
         say("Dry run: key would be replaced; registration untouched.")
         return 0
@@ -369,6 +456,8 @@ def cmd_status(args) -> int:
         "registered": st["registered"],
         "region": st["region"],
         "endpoint": (st["registration"] or {}).get("url"),
+        "host": st["host"],
+        "transport": (st["registration"] or {}).get("transport"),
         "key_set": st["key_set"],
         "env_mode": oct(st["env_mode"]) if st["env_mode"] is not None else None,
         "config_path": st["config_path"], "env_path": st["env_path"],
@@ -398,10 +487,18 @@ def _parse_body(raw: bytes, content_type: str):
         return None
 
 
-def rpc(url: str, key: str, payload: dict, session: str | None, timeout: float = 10.0):
+def extra_headers(reg: dict | None) -> dict:
+    """Non-secret headers a registration adds (only X-IQ-Region is forwarded)."""
+    values = header_values(reg, REGION_HEADER)
+    return {REGION_HEADER: values[0]} if len(values) == 1 else {}
+
+
+def rpc(url: str, key: str, payload: dict, session: str | None, timeout: float = 10.0,
+        headers_extra: dict | None = None):
     headers = {"Content-Type": "application/json",
                "Accept": "application/json, text/event-stream",
                "Authorization": "Bearer " + key}
+    headers.update(headers_extra or {})
     if session:
         headers["Mcp-Session-Id"] = session
     req = urllib.request.Request(url, data=json.dumps(payload).encode(), headers=headers, method="POST")
@@ -410,25 +507,35 @@ def rpc(url: str, key: str, payload: dict, session: str | None, timeout: float =
                 resp.headers.get("Mcp-Session-Id") or session)
 
 
-def list_tools(url: str, key: str) -> list[dict]:
-    """MCP initialize then tools/list. Raises urllib errors for the caller to classify."""
+def open_session(url: str, key: str, headers_extra: dict | None = None) -> str | None:
+    """MCP initialize + notifications/initialized. Raises urllib errors for the caller."""
     init = {"jsonrpc": "2.0", "id": 1, "method": "initialize",
             "params": {"protocolVersion": "2025-03-26", "capabilities": {},
                        "clientInfo": {"name": "netclaw-cisco-iq-diagnose", "version": "1"}}}
-    _, session = rpc(url, key, init, None)
+    _, session = rpc(url, key, init, None, headers_extra=headers_extra)
     try:
-        rpc(url, key, {"jsonrpc": "2.0", "method": "notifications/initialized"}, session)
+        rpc(url, key, {"jsonrpc": "2.0", "method": "notifications/initialized"}, session,
+            headers_extra=headers_extra)
     except urllib.error.HTTPError as err:
         if err.code not in (202, 400, 404, 405):
             raise
-    body, _ = rpc(url, key, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, session)
+    return session
+
+
+def list_tools(url: str, key: str, headers_extra: dict | None = None) -> list[dict]:
+    """MCP initialize then tools/list. Raises urllib errors for the caller to classify."""
+    session = open_session(url, key, headers_extra)
+    body, _ = rpc(url, key, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, session,
+                  headers_extra=headers_extra)
     tools = ((body or {}).get("result") or {}).get("tools")
     return tools if isinstance(tools, list) else []
 
 
-def finding(status: str, detail: str, hints=None) -> dict:
+def finding(status: str, detail: str, hints=None, **extra) -> dict:
     assert status in FINDINGS
-    return {"status": status, "detail": redact(detail), "hints": [redact(h) for h in (hints or [])]}
+    out = {"status": status, "detail": redact(detail), "hints": [redact(h) for h in (hints or [])]}
+    out.update({k: (redact(v) if isinstance(v, str) else v) for k, v in extra.items()})
+    return out
 
 
 def diagnose_state(args) -> tuple[dict, dict, str | None, str | None]:
@@ -441,52 +548,107 @@ def diagnose_state(args) -> tuple[dict, dict, str | None, str | None]:
     return st, {}, key, url
 
 
-def cmd_diagnose(args) -> int:
-    st, _, key, url = diagnose_state(args)
-    result = None
+def offline_finding(st: dict, key: str | None, args) -> dict | None:
+    """Checks that need no network, in contract order (specs/213 contracts/diagnose.md)."""
+    reg = st["registration"]
     mode = st["env_mode"]
     if not st["registered"]:
-        result = finding("NOT_ENABLED", "No cisco-iq-mcp registration found.",
-                         ["Run: scripts/cisco-iq-enable.sh enable --region <emea|us|apjc>"])
-    elif not key:
-        result = finding("KEY_UNSET", f"{KEY_VAR} is not set in the private env file.",
-                         ["Run: printf '%s' \"$KEY\" | scripts/cisco-iq-enable.sh rotate --key-stdin"])
-    elif mode is not None and mode & 0o077:
-        result = finding("ENV_PERMISSIONS", f"Env file mode is {oct(mode)}; expected 0600.",
-                         [f"chmod 600 {st['env_path']}"])
-    elif st["registered"] and region_of_url(url) is None and not args.endpoint_override:
-        result = finding("NOT_ENABLED", "Registered URL is not one of the three known regional endpoints.",
-                         ["Run enable/update with an explicit region."])
-    elif not args.live:
-        result = finding("OK", "Offline checks passed (registration, key present, permissions). "
+        return finding("NOT_ENABLED", "No cisco-iq-mcp registration found.",
+                       ["Run: scripts/cisco-iq-enable.sh enable --region <emea|us|apjc>"])
+    if not key:
+        return finding("KEY_UNSET", f"{KEY_VAR} is not set in the private env file.",
+                       ["Run: printf '%s' \"$KEY\" | scripts/cisco-iq-enable.sh rotate --key-stdin"])
+    if mode is not None and mode & 0o077:
+        return finding("ENV_PERMISSIONS", f"Env file mode is {oct(mode)}; expected 0600.",
+                       [f"chmod 600 {st['env_path']}"])
+    if st["host"] is None and not args.endpoint_override:
+        return finding("NOT_ENABLED", "Registered URL is neither a regional endpoint nor the global host.",
+                       ["Run enable/update with an explicit region."])
+    if len(header_values(reg, "Authorization")) > 1:
+        return finding("DUPLICATE_AUTH_HEADER",
+                       "The registration sends more than one Authorization header; Cisco IQ answers 401.",
+                       ["Send the header once: scripts/cisco-iq-enable.sh update rewrites the registration."])
+    if st["host"] == "global" and region_of_registration(reg) is None:
+        return finding("REGION_SIGNAL_MISSING",
+                       f"Global host without a valid {REGION_HEADER} header (US, EMEA or APJC); "
+                       "Cisco IQ answers 400 'Missing required region signal'.",
+                       ["Run: scripts/cisco-iq-enable.sh update --region <emea|us|apjc> "
+                        "(or --host regional to use the regional host)."])
+    return None
+
+
+def http_finding(err: urllib.error.HTTPError, st: dict, url: str | None) -> dict:
+    """Map an HTTP status to the documented cause (issue #391 status table)."""
+    try:
+        body = err.read(4096).decode("utf-8", "replace")
+    except Exception:  # body is optional evidence only
+        body = ""
+    www = (err.headers.get("WWW-Authenticate") if err.headers else None) or ""
+    invalid_token = 'error="invalid_token"' in www.replace(" ", "")
+    meta = {"http_status": err.code, "www_authenticate": www or None, "invalid_token": invalid_token}
+    region = st["region"] or region_of_registration(st["registration"])
+    if err.code == 400 and ("Missing required region signal" in body or st["host"] == "global"):
+        return finding("REGION_SIGNAL_MISSING",
+                       f"HTTP 400 from the endpoint: the global host needs {REGION_HEADER}: US|EMEA|APJC.",
+                       ["Use the regional host (update --host regional) or re-apply the region header "
+                        "(update --region <emea|us|apjc>)."], **meta)
+    if err.code == 401:
+        hints = ["Documented 401 causes (one applies; diagnose cannot tell which):"]
+        hints += ["  - " + c for c in AUTH_401_CAUSES]
+        hints.append("Registered region: " + str(region) + ". Other regions: "
+                     + ", ".join(r for r in REGIONS if r != region) + " (never switched automatically).")
+        if invalid_token:
+            hints.append("WWW-Authenticate carries error=\"invalid_token\": the key reached Cisco IQ and was rejected.")
+        else:
+            hints.append("WWW-Authenticate has no error=\"invalid_token\". On 2026-12-11 Cisco IQ answered a request "
+                         "with no Authorization header this way; check that no proxy strips the header.")
+        if st.get("key_prefix_ok") is False:
+            hints.append("The stored key does not start with the documented prefix 'iqb_' (a malformed key gets 401).")
+        return finding("AUTH_FAILURE", "HTTP 401 from the endpoint.", hints, **meta)
+    if err.code == 403:
+        return finding("AUTH_HEADER_MISSING",
+                       "HTTP 403 from the endpoint: per the Cisco IQ guide the request had no Authorization header.",
+                       ["diagnose sends 'Authorization: Bearer <key>'; if it was lost, check proxies between this "
+                        "host and Cisco IQ.",
+                        "For the agent runtime: check that the registration header is "
+                        "'Authorization: Bearer ${CISCO_IQ_API_KEY}' and that the runtime resolves it."], **meta)
+    return finding("TRANSPORT_FAILURE", f"HTTP {err.code} from the endpoint.", **meta)
+
+
+def cmd_diagnose(args) -> int:
+    st, _, key, url = diagnose_state(args)
+    result = offline_finding(st, key, args)
+    if result is None and not args.live:
+        result = finding("OK", "Offline checks passed (registration, key present, permissions, headers). "
                                "No network check was performed; use --live.")
-    else:
+    elif result is None:
         try:
-            tools = list_tools(url, key)
+            tools = list_tools(url, key, extra_headers(st["registration"]))
             if tools:
                 result = finding("OK", f"Connected; server lists {len(tools)} tool(s).")
             else:
                 result = finding("ZERO_TOOLS", "Authenticated but the server lists no tools.",
-                                 ["A service-account-owned key receives no tools; use a key owned by a user principal.",
-                                  "The key owner's permissions may be insufficient."])
+                                 ["Not a documented outcome: every supported role receives at least discover, "
+                                  "describe and query, with a user-owned or a service-account-owned key.",
+                                  "Ask a Cisco IQ administrator to check that the key's owner is active and has "
+                                  "exactly one supported role.",
+                                  "Then run: scripts/cisco-iq-enable.sh policy-check --live"])
         except urllib.error.HTTPError as err:
-            if err.code in (401, 403):
-                result = finding("AUTH_FAILURE", f"HTTP {err.code} from the endpoint.",
-                                 ["Possible causes (not confirmed): expired or revoked key, "
-                                  "account is in a different region, key lacks permission.",
-                                  "Other regions: " + ", ".join(r for r in REGIONS if r != region_of_url(url))
-                                  + " (never switched automatically)."])
-            else:
-                result = finding("TRANSPORT_FAILURE", f"HTTP {err.code} from the endpoint.")
+            result = http_finding(err, st, url)
         except (urllib.error.URLError, OSError, TimeoutError) as err:
             result = finding("TRANSPORT_FAILURE", f"Cannot reach endpoint: {type(err).__name__}.")
-    report = {"region": st["region"] or region_of_url(url), "endpoint": url, **result}
+    report = {"region": st["region"] or region_of_registration(st["registration"]), "endpoint": url,
+              "host": st["host"], "key_prefix_ok": st["key_prefix_ok"], **result}
     if args.json:
         say(json.dumps(report, indent=2))
     else:
         say(f"status : {report['status']}")
-        say(f"region : {report['region']}")
+        say(f"region : {report['region']}  host : {report['host']}")
         say(f"detail : {report['detail']}")
+        if report.get("www_authenticate"):
+            say(f"www-authenticate : {report['www_authenticate']}")
+        if report["key_prefix_ok"] is False:
+            say("note   : the stored key does not start with the documented prefix 'iqb_'")
         for h in report["hints"]:
             say(f"  hint : {h}")
     return 0 if report["status"] == "OK" else 1
@@ -496,18 +658,20 @@ def cmd_diagnose(args) -> int:
 def load_policy(path: Path = POLICY_PATH) -> dict:
     policy = json.loads(path.read_text())
     if (policy.get("mode") != "deny-by-default" or policy.get("read_only") is not True
-            or not isinstance(policy.get("allow"), list) or not isinstance(policy.get("deny_patterns"), list)):
+            or not isinstance(policy.get("allow"), list) or not isinstance(policy.get("deny_patterns"), list)
+            or not isinstance(policy.get("deny", []), list)):
         raise AdminError("Policy file does not satisfy the deny-by-default read-only schema.")
     return policy
 
 
 def classify(names: list[str], policy: dict) -> dict:
     allow = {e["name"] for e in policy["allow"]}
+    deny_names = {e["name"] for e in policy.get("deny", [])}
     deny = [re.compile(p, re.I) for p in policy["deny_patterns"]]
     out = {"allowed": [], "denied": [], "unlisted": []}
     for name in names:
-        if any(p.search(name) for p in deny):
-            out["denied"].append(name)          # deny patterns win over the allowlist
+        if name in deny_names or any(p.search(name) for p in deny):
+            out["denied"].append(name)          # deny names and patterns win over the allowlist
         elif name in allow:
             out["allowed"].append(name)
         else:
@@ -517,7 +681,9 @@ def classify(names: list[str], policy: dict) -> dict:
 
 def cmd_policy_check(args) -> int:
     policy = load_policy(Path(args.policy) if args.policy else POLICY_PATH)
-    if args.tools_file:
+    if args.documented:
+        names = list(DOCUMENTED_TOOLS)
+    elif args.tools_file:
         data = json.loads(Path(args.tools_file).read_text())
         data = data.get("tools", data) if isinstance(data, dict) else data
         names = [t["name"] if isinstance(t, dict) else str(t) for t in data]
@@ -526,11 +692,11 @@ def cmd_policy_check(args) -> int:
         if not key or not url:
             raise AdminError("Not enabled or key unset; cannot list tools.")
         try:
-            names = [t.get("name", "") for t in list_tools(url, key)]
+            names = [t.get("name", "") for t in list_tools(url, key, extra_headers(st["registration"]))]
         except (urllib.error.URLError, OSError) as err:
             raise AdminError(f"Cannot list tools: {type(err).__name__}")
     else:
-        raise AdminError("Provide --tools-file FILE or --live.", 2)
+        raise AdminError("Provide --documented, --tools-file FILE or --live.", 2)
     result = classify(names, policy)
     if args.json:
         say(json.dumps(result, indent=2))
@@ -554,13 +720,14 @@ def build_parser() -> argparse.ArgumentParser:
     common.add_argument("--json", action="store_true")
     p = argparse.ArgumentParser(prog="cisco-iq-enable.sh", description=__doc__.splitlines()[0])
     sub = p.add_subparsers(dest="cmd", required=True)
-    s = sub.add_parser("enable", parents=[common]); s.add_argument("--region"); s.add_argument("--key-stdin", action="store_true"); s.set_defaults(fn=cmd_enable)
-    s = sub.add_parser("update", parents=[common]); s.add_argument("--region"); s.set_defaults(fn=cmd_update)
+    host_help = "regional (default) or global (https://iq.cisco.com/mcp with X-IQ-Region)"
+    s = sub.add_parser("enable", parents=[common]); s.add_argument("--region"); s.add_argument("--host", help=host_help); s.add_argument("--key-stdin", action="store_true"); s.set_defaults(fn=cmd_enable)
+    s = sub.add_parser("update", parents=[common]); s.add_argument("--region"); s.add_argument("--host", help=host_help); s.set_defaults(fn=cmd_update)
     s = sub.add_parser("rotate", parents=[common]); s.add_argument("--key-stdin", action="store_true"); s.set_defaults(fn=cmd_rotate)
     s = sub.add_parser("disable", parents=[common]); s.add_argument("--purge-credential", action="store_true"); s.set_defaults(fn=cmd_disable)
     s = sub.add_parser("status", parents=[common]); s.set_defaults(fn=cmd_status)
     s = sub.add_parser("diagnose", parents=[common]); s.add_argument("--live", action="store_true"); s.add_argument("--endpoint-override", help="loopback http(s) URL for tests"); s.set_defaults(fn=cmd_diagnose)
-    s = sub.add_parser("policy-check", parents=[common]); s.add_argument("--tools-file"); s.add_argument("--live", action="store_true"); s.add_argument("--policy"); s.add_argument("--endpoint-override"); s.set_defaults(fn=cmd_policy_check)
+    s = sub.add_parser("policy-check", parents=[common]); s.add_argument("--documented", action="store_true", help="classify the documented tool set (discover, describe, query, mutate)"); s.add_argument("--tools-file"); s.add_argument("--live", action="store_true"); s.add_argument("--policy"); s.add_argument("--endpoint-override"); s.set_defaults(fn=cmd_policy_check)
     return p
 
 

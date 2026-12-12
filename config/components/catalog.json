@@ -22648,7 +22648,7 @@
       "category": "Fabric & Orchestration",
       "title": "Cisco IQ",
       "description": "Official remote MCP — assets, lifecycle/coverage, bugs (administrator-selected region, read-only policy)",
-      "whenToChoose": "Second/third-line support needs Cisco IQ asset, lifecycle/coverage and bug information beside router diagnostics. Explicit region (EMEA/US/APJC); key must be owned by a user principal. No workflow is claimed validated; tool names are discovered at runtime.",
+      "whenToChoose": "Second/third-line support needs Cisco IQ asset, lifecycle/coverage and bug information beside router diagnostics. Explicit region (EMEA/US/APJC). Unattended agents use a service-account-owned key with exactly the needed role (discover, describe, query; never mutate). Mock-tested, not live-validated.",
       "order": 113,
       "platforms": [
         "macos",
@@ -22675,7 +22675,7 @@
         {
           "key": "CISCO_IQ_API_KEY",
           "label": "Cisco IQ Api Key",
-          "help": "Cisco IQ API key owned by a user principal (service-account keys receive no tools). Set via scripts/cisco-iq-enable.sh (stdin or hidden prompt); sent as Authorization: Bearer.",
+          "help": "Cisco IQ API key (starts with iqb_). For an unattended agent use a service-account-owned key whose owner has exactly the needed role; it receives discover, describe and query, never mutate. Set via scripts/cisco-iq-enable.sh (stdin or hidden prompt); sent as Authorization: Bearer.",
           "classification": "secret",
           "valueType": "string",
           "required": "always",
@@ -22686,7 +22686,7 @@
           "provenance": [
             {
               "source": "scripts/cisco_iq.py",
-              "checkedAt": "2026-11-11",
+              "checkedAt": "2026-12-11",
               "note": "Variables managed by scripts/cisco-iq-enable.sh."
             }
           ]
@@ -22737,7 +22737,7 @@
         "schemas": 0,
         "method": "documented",
         "source": "workspace/skills/cisco-iq/SKILL.md",
-        "reason": "Tool count unknown: discovered at runtime via tools/list; not measured."
+        "reason": "Four documented tools (discover, describe, query, mutate; mutate denied by policy). The tool list of a real account was not measured (no live key)."
       },
       "provenance": [
         {
@@ -22749,6 +22749,11 @@
           "source": "specs/191-cisco-iq-mcp/spec.md",
           "checkedAt": "2026-11-11",
           "note": "Contract taken from issue #346; official guide not retrievable by automation."
+        },
+        {
+          "source": "specs/213-cisco-iq-contract-drift/spec.md",
+          "checkedAt": "2026-12-11",
+          "note": "Contract corrected against the official guide as quoted in issue #391 (read 2026-12-08)."
         },
         {
           "source": "workspace/skills/cisco-iq/SKILL.md",
@@ -27065,7 +27070,7 @@
       "title": "cisco-iq",
       "description": "Cisco IQ (official remote MCP, read-only) for support investigations — asset and product information, lifecycle and coverage, Cisco bug information, and correlating Cisco IQ findings with an existing investigation. Use when a second- or third-line engineer needs Cisco IQ data next to router diagnostics. Discovers tools at runtime; field availability depends on Cisco IQ schemas, account data and key-owner permissions.",
       "path": "workspace/skills/cisco-iq/SKILL.md",
-      "sha256": "a39dabd49e37a8a82c6d0653bd48c0b8e2bb76430c9157d8b6fbe16647f99ff9",
+      "sha256": "35285b7243199612ad253a6d5d832eec1f7c492f7b24a9a2dda77aa63c93c583",
       "components": [
         "cisco-iq"
       ],

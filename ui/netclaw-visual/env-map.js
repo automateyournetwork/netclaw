@@ -14264,7 +14264,7 @@ export const COMPONENT_SETTINGS = {
     {
       "key": "CISCO_IQ_API_KEY",
       "label": "Cisco IQ Api Key",
-      "help": "Cisco IQ API key owned by a user principal (service-account keys receive no tools). Set via scripts/cisco-iq-enable.sh (stdin or hidden prompt); sent as Authorization: Bearer.",
+      "help": "Cisco IQ API key (starts with iqb_). For an unattended agent use a service-account-owned key whose owner has exactly the needed role; it receives discover, describe and query, never mutate. Set via scripts/cisco-iq-enable.sh (stdin or hidden prompt); sent as Authorization: Bearer.",
       "classification": "secret",
       "valueType": "string",
       "required": "always",
@@ -14275,7 +14275,7 @@ export const COMPONENT_SETTINGS = {
       "provenance": [
         {
           "source": "scripts/cisco_iq.py",
-          "checkedAt": "2026-11-11",
+          "checkedAt": "2026-12-11",
           "note": "Variables managed by scripts/cisco-iq-enable.sh."
         }
       ]

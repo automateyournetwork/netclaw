@@ -3069,7 +3069,8 @@ echo ""
 component_install_cisco_iq() {
 log_step "Preparing Cisco IQ (official remote MCP)..."
 echo "  Source: Cisco IQ remote MCP, Streamable HTTP (regions: emea, us, apjc)"
-echo "  Read-only by NetClaw policy; key must be owned by a user principal"
+echo "  Read-only by NetClaw policy (discover, describe, query; mutate denied)"
+echo "  Unattended agents: use a service-account-owned key with exactly the needed role"
 
 # Nothing to clone or pip install. The registration needs an explicit region and a
 # credential, so it is written by the administrator script, never pre-seeded or guessed.

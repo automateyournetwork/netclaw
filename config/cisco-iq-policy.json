@@ -2,9 +2,39 @@
   "schema_version": 1,
   "mode": "deny-by-default",
   "read_only": true,
-  "allow": [],
-  "deny_patterns": [
-    "(^|[_\\-.])(create|update|delete|remove|write|set|put|post|patch|modify|edit|execute|exec|run|apply|push|deploy|reboot|reload|approve|submit|assign|close|open_case|import|upload)([_\\-.]|$)"
+  "allow": [
+    {
+      "name": "discover",
+      "verified": true,
+      "source": "https://iq.cisco.com/apidocs/mcp-server (Tools section, quoted verbatim in issue #391)",
+      "verified_at": "2026-12-08",
+      "note": "Read tool: finds the entities, the connecting paths and the actions for a question."
+    },
+    {
+      "name": "describe",
+      "verified": true,
+      "source": "https://iq.cisco.com/apidocs/mcp-server (Tools section, quoted verbatim in issue #391)",
+      "verified_at": "2026-12-08",
+      "note": "Read tool: looks up one name exactly (entity details, action request contract, type schema)."
+    },
+    {
+      "name": "query",
+      "verified": true,
+      "source": "https://iq.cisco.com/apidocs/mcp-server (Tools section, quoted verbatim in issue #391)",
+      "verified_at": "2026-12-08",
+      "note": "Read tool: one structured query, or one read-only action the structured query cannot do."
+    }
   ],
-  "notes": "Cisco IQ tool names are not published to this project and none are assumed. Review `scripts/cisco-iq-enable.sh policy-check --live`, then add reviewed read-class tool names to `allow` with verified=true. Deny patterns always win. Not a hard per-tool gate without DefenseClaw. No use case is claimed validated."
+  "deny": [
+    {
+      "name": "mutate",
+      "reason": "The only documented write tool: runs one action that changes data (create, update, delete, deactivate). Never used by NetClaw.",
+      "source": "https://iq.cisco.com/apidocs/mcp-server (Tools section, quoted verbatim in issue #391)"
+    }
+  ],
+  "deny_patterns": [
+    "(^|[_\\-.])(create|update|delete|remove|write|set|put|post|patch|modify|edit|execute|exec|mutate|deactivate|push|deploy|reboot|reload|approve|submit|assign|close|open_case|import|upload)([_\\-.]|$)",
+    "^(run|apply)([_\\-.]|$)"
+  ],
+  "notes": "Allowlist = the three documented read tools (spec 213). mutate is denied by name and by pattern; deny always wins. run/apply are denied only as a leading verb. Any other advertised tool stays unlisted (blocked) until an administrator reviews `scripts/cisco-iq-enable.sh policy-check --live` and adds it with verified=true. Not a hard per-tool gate without DefenseClaw. Workflows are mock-tested, not live-validated."
 }
