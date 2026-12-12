@@ -1103,6 +1103,15 @@
       "reason": "Prints administrator instructions only; no install, download or credential access during setup. Registration is written by scripts/elastic-enable.sh.",
       "postcondition": "selected-registration-artifacts-and-discovery",
       "source": "scripts/lib/install-steps.sh#component_install_elastic_agent_builder"
+    },
+    {
+      "id": "netapi",
+      "function": "component_install_netapi",
+      "sha256": "d2251624ac9ef57007b91a1ecf00509cd5a4fe983cf64ae3599534734f2b6c40",
+      "adapter": "isolated-shell",
+      "reason": "Prints the egress/privacy note, the published rate limits and the optional-token command; no install, download, credential or network access during setup. Registration is the pre-seeded keyless config/openclaw.json entry.",
+      "postcondition": "selected-registration-artifacts-and-discovery",
+      "source": "scripts/lib/install-steps.sh#component_install_netapi"
     }
   ]
 }
