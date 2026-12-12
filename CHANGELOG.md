@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.0.1] - 2026-12-12
+
+Elastic Agent Builder MCP (`elastic-mcp`, issue #358): Elastic's official MCP endpoint in your own Kibana (9.2+, Enterprise license when self-managed), with Spaces, a read-only API key, a deny-by-default tool policy, `scripts/elastic-enable.sh` (enable/rotate/diagnose), and the read-only `elastic-observability` skill for network log investigation. Live-tested on Elasticsearch and Kibana 9.6.0.
+[Spec 212](specs/212-elastic-agent-builder-mcp/spec.md) · [Release notes](docs/releases/2.0.1.md)
+
 ## [2.0.0] - 2026-12-11
 
 NetClaw 2.0: one NetClaw for the whole team (issue #310). Named sign-in with local accounts and bring-your-own SSO (Entra ID, Google, GitHub, Apple, OIDC/Keycloak). Private workspaces and personal memory, reviewed team knowledge, roles from provider groups enforced on the Border, approvals by a different person, and full audit exported to GAIT with 90-day retention defaults. Also: a guided multi-user setup, `netclaw-upgrade.py` with snapshot and rollback, HUD administrator screens, and a cross-user isolation gate on every PR. The HUD, VS Code extension and Mobile all move to 2.0.0. `NETCLAW_HUD_LEGACY_LOCAL` is removed. Named member execution is on by default (`NETCLAW_R17_NAMED_EXECUTION=0` turns it off per installation). 2.0 clients check the Border's version and offer an update when they are too old. Security: 2.0 includes the remediation of assessment NCA-2026-11-16 (113 items; both Criticals and all 8 Highs fixed). Several integrations now refuse by default what 1.x allowed (BGP open mesh, Nautobot writes, ANTA, Redfish, RAG, multivendor SSH/SoT, NSO); each has a documented variable to restore it. Mobile push is Border-signed, components move to fastmcp 4.1.2 and `certifi>=2026.10.18`, and re-running `./scripts/install.sh` after the upgrade rebuilds existing component environments.
