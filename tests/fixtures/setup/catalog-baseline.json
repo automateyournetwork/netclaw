@@ -715,6 +715,12 @@
       "External MCP change control: encrypted inventory, allowlisted reads, changes applied only after an out-of-band /pushok on the exact diff (16 tools)"
     ],
     [
+      "netscaler",
+      "Infrastructure",
+      "NetScaler ADC (official MCP, Tech Preview)",
+      "Read-only NetScaler/Citrix ADC troubleshooting through the official NetScaler MCP server behind a NetClaw proxy: vserver/service state, why a vserver is DOWN, HA, SSL expiry, health, Gateway/AAA. Gated writes"
+    ],
+    [
       "netapi",
       "Security",
       "NetAPI Threat Check",
@@ -998,6 +1004,7 @@
       "genie-worlds",
       "nerdgram",
       "navigator",
+      "netscaler",
       "netapi",
       "qualys",
       "elastic-agent-builder"
@@ -1040,6 +1047,7 @@
     "checkpoint",
     "cisco-iq",
     "cisco-psirt-advisories",
+    "citrix-netscaler-adc-ops",
     "clab-lab-management",
     "claroty-asset-inventory",
     "claroty-ot-topology",

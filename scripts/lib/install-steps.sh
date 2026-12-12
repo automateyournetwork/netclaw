@@ -3785,6 +3785,17 @@ component_install_greynoise_community() {
     netclaw_pip_install -r "$NETCLAW_DIR/mcp-servers/greynoise-community-mcp/requirements.txt"
 }
 
+# ── NetScaler ADC MCP proxy (spec 218, issue #399) ─────────────
+component_install_netscaler() {
+    log_step "Installing the NetScaler ADC MCP proxy (read-only by default)..."
+    netclaw_pip_install -r "$NETCLAW_DIR/mcp-servers/netscaler-mcp/requirements.txt" || return 1
+    log_info "The official NetScaler MCP server (Tech Preview, pinned digest) runs as your own container."
+    log_info "  scripts/netscaler-mcp.sh policy      # read-only NITRO account (never nsroot)"
+    log_info "  scripts/netscaler-mcp.sh set-secret NETSCALER_NITRO_PASSWORD"
+    log_info "  scripts/netscaler-mcp.sh tls-init && scripts/netscaler-mcp.sh up"
+    log_info "See docs/NETSCALER.md. Writes stay refused unless NETSCALER_ALLOW_WRITES=true and every change gate passes."
+}
+
 component_install_threatintel() {
     log_step "Installing the community threat intelligence MCP..."
     python3 "$NETCLAW_DIR/scripts/setup-threatintel.py" "$MCP_DIR"

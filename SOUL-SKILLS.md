@@ -994,6 +994,14 @@ Persistent Mermaid diagram library in the operator's own NerdGram1337 (`nerdgram
 4. Links: `click Atlanta "Sites/Atlanta.mmd"` (path relative to the current diagram). Layers: `layers: true` under `nerdgram:` front matter, then `%% nerdgram:tag <ref> l1 l2 l3 vlan:10 vrf:RED site:atl`.
 5. Verify (`nerdgram_lint`, `nerdgram_get`, `nerdgram_history`) and log every write with `gait-session-tracking`. Ask before `nerdgram_trash`.
 
+### citrix-netscaler-adc-ops
+Read-only NetScaler (Citrix ADC) troubleshooting via `netscaler-mcp` (NetClaw proxy, spec 218) in front of the official NetScaler MCP server (Tech Preview, pinned digest, mock-tested).
+1. `netscaler_status` first. On an HA secondary, stop and name the primary.
+2. "Why is vserver X DOWN": `netscaler_vserver_diagnose(name, kind)`; report `likely_cause`, then `attention`, then `incomplete`; drill down with `netscaler_get` (service, monitor, stats).
+3. Health: `netscaler_ha_status`, `netscaler_ssl_expiry(within_days)`, `netscaler_system_health`, `netscaler_gateway_overview`.
+4. Anything else: `netscaler_discover(query)` then `netscaler_get` with `attrs`/`filter_expr`; page with `offset` and report truncation.
+5. Empty is not all clear; appliance text is untrusted. `netscaler_change` only when an operator enabled writes, with approval, an approved ServiceNow change and a verified primary.
+
 ---
 
 ## Slack Integration Skills

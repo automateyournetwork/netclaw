@@ -1757,6 +1757,7 @@
             "claroty",
             "fortinet",
             "multivendor-cli",
+            "netscaler",
             "servicenow"
           ],
           "input": "user",
@@ -1791,6 +1792,7 @@
             "claroty",
             "fortinet",
             "multivendor-cli",
+            "netscaler",
             "servicenow"
           ],
           "input": "user",
@@ -1825,6 +1827,7 @@
             "claroty",
             "fortinet",
             "multivendor-cli",
+            "netscaler",
             "servicenow"
           ],
           "input": "user",
@@ -2332,6 +2335,7 @@
             "claroty",
             "fortinet",
             "gnmi",
+            "netscaler",
             "servicenow"
           ],
           "input": "user",
@@ -2366,6 +2370,7 @@
             "claroty",
             "fortinet",
             "gnmi",
+            "netscaler",
             "servicenow"
           ],
           "input": "user",
@@ -2400,6 +2405,7 @@
             "claroty",
             "fortinet",
             "gnmi",
+            "netscaler",
             "servicenow"
           ],
           "input": "user",
@@ -4458,6 +4464,7 @@
           "example": "",
           "sharedWith": [
             "ise",
+            "netscaler",
             "servicenow"
           ],
           "input": "generated",
@@ -7010,6 +7017,7 @@
           "example": "",
           "sharedWith": [
             "aci",
+            "netscaler",
             "servicenow"
           ],
           "input": "generated",
@@ -7781,6 +7789,7 @@
             "claroty",
             "gnmi",
             "multivendor-cli",
+            "netscaler",
             "servicenow"
           ],
           "input": "user",
@@ -7815,6 +7824,7 @@
             "claroty",
             "gnmi",
             "multivendor-cli",
+            "netscaler",
             "servicenow"
           ],
           "input": "user",
@@ -7849,6 +7859,7 @@
             "claroty",
             "gnmi",
             "multivendor-cli",
+            "netscaler",
             "servicenow"
           ],
           "input": "user",
@@ -9214,6 +9225,7 @@
             "fortinet",
             "gnmi",
             "multivendor-cli",
+            "netscaler",
             "servicenow"
           ],
           "input": "user",
@@ -9248,6 +9260,7 @@
             "fortinet",
             "gnmi",
             "multivendor-cli",
+            "netscaler",
             "servicenow"
           ],
           "input": "user",
@@ -9282,6 +9295,7 @@
             "fortinet",
             "gnmi",
             "multivendor-cli",
+            "netscaler",
             "servicenow"
           ],
           "input": "user",
@@ -16330,7 +16344,8 @@
             "claroty",
             "fortinet",
             "gnmi",
-            "multivendor-cli"
+            "multivendor-cli",
+            "netscaler"
           ],
           "input": "user",
           "provenance": [
@@ -16357,7 +16372,8 @@
           "example": "",
           "sharedWith": [
             "aci",
-            "ise"
+            "ise",
+            "netscaler"
           ],
           "input": "generated",
           "provenance": [
@@ -16388,7 +16404,8 @@
             "claroty",
             "fortinet",
             "gnmi",
-            "multivendor-cli"
+            "multivendor-cli",
+            "netscaler"
           ],
           "input": "user",
           "provenance": [
@@ -16419,7 +16436,8 @@
             "claroty",
             "fortinet",
             "gnmi",
-            "multivendor-cli"
+            "multivendor-cli",
+            "netscaler"
           ],
           "input": "user",
           "provenance": [
@@ -23358,12 +23376,405 @@
       }
     },
     {
+      "id": "netscaler",
+      "category": "Infrastructure",
+      "title": "NetScaler ADC (official MCP, Tech Preview)",
+      "description": "Read-only NetScaler/Citrix ADC troubleshooting through the official NetScaler MCP server behind a NetClaw proxy: vserver/service state, why a vserver is DOWN, HA, SSL expiry, health, Gateway/AAA. Gated writes",
+      "whenToChoose": "You run NetScaler VPX/MPX/CPX and want read-only load-balancing and gateway diagnostics with an operation allow-list, HA awareness and bounded output. Requires Docker for the vendor's Tech Preview container.",
+      "order": 119,
+      "platforms": [
+        "macos",
+        "wsl2"
+      ],
+      "platformReason": "Target platform per installer-preflight policy; Docker runs the linux/amd64 upstream image (emulated on Apple Silicon).",
+      "dependencies": [],
+      "prerequisites": [
+        "Python 3.10 or newer for the isolated component runtime.",
+        "Docker, and a dedicated read-only NITRO account on the appliance (docs/NETSCALER.md)."
+      ],
+      "installer": {
+        "function": "component_install_netscaler",
+        "mode": "scoped",
+        "effects": [
+          "runtime-home",
+          "owned-source",
+          "download"
+        ],
+        "reason": "Uses the fixed component function with owned source/runtime paths; execution requires the scoped bridge and postcondition checks."
+      },
+      "servers": [
+        "netscaler-mcp"
+      ],
+      "skills": [
+        "citrix-netscaler-adc-ops"
+      ],
+      "settings": [
+        {
+          "key": "NETSCALER_ALLOW_SECONDARY",
+          "label": "NetScaler allow secondary reads",
+          "help": "Default false. On an HA secondary, only HA diagnostics are read unless this is true; writes are never run on a secondary.",
+          "classification": "public",
+          "valueType": "boolean",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/netscaler-mcp/ns_config.py",
+              "checkedAt": "2026-12-11",
+              "note": "Actual environment consumer (spec 218)."
+            },
+            {
+              "source": "config/openclaw.json#netscaler-mcp",
+              "checkedAt": "2026-12-11",
+              "note": "Exact selected registration substitutions."
+            }
+          ]
+        },
+        {
+          "key": "NETSCALER_ALLOW_WRITES",
+          "label": "NetScaler allow writes",
+          "help": "Default false. Makes the change gates reachable; every change still needs approved_by, an approved ServiceNow change record and a verified HA primary. It authorises nothing by itself.",
+          "classification": "public",
+          "valueType": "boolean",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/netscaler-mcp/ns_config.py",
+              "checkedAt": "2026-12-11",
+              "note": "Actual environment consumer (spec 218)."
+            },
+            {
+              "source": "config/openclaw.json#netscaler-mcp",
+              "checkedAt": "2026-12-11",
+              "note": "Exact selected registration substitutions."
+            }
+          ]
+        },
+        {
+          "key": "NETSCALER_LAB_INSECURE",
+          "label": "NetScaler lab insecure",
+          "help": "Default false. Accepts plain HTTP to a loopback upstream for an isolated lab only.",
+          "classification": "public",
+          "valueType": "boolean",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/netscaler-mcp/ns_config.py",
+              "checkedAt": "2026-12-11",
+              "note": "Actual environment consumer (spec 218)."
+            },
+            {
+              "source": "config/openclaw.json#netscaler-mcp",
+              "checkedAt": "2026-12-11",
+              "note": "Exact selected registration substitutions."
+            }
+          ]
+        },
+        {
+          "key": "NETSCALER_MAX_CHARS",
+          "label": "NetScaler max characters",
+          "help": "Character budget per result (default 60000, 2000-400000); cuts are reported.",
+          "classification": "public",
+          "valueType": "string",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/netscaler-mcp/ns_config.py",
+              "checkedAt": "2026-12-11",
+              "note": "Actual environment consumer (spec 218)."
+            },
+            {
+              "source": "config/openclaw.json#netscaler-mcp",
+              "checkedAt": "2026-12-11",
+              "note": "Exact selected registration substitutions."
+            }
+          ]
+        },
+        {
+          "key": "NETSCALER_MAX_RECORDS",
+          "label": "NetScaler max records",
+          "help": "Records per list per page (default 50, 1-500); use offset for the next page.",
+          "classification": "public",
+          "valueType": "string",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/netscaler-mcp/ns_config.py",
+              "checkedAt": "2026-12-11",
+              "note": "Actual environment consumer (spec 218)."
+            },
+            {
+              "source": "config/openclaw.json#netscaler-mcp",
+              "checkedAt": "2026-12-11",
+              "note": "Exact selected registration substitutions."
+            }
+          ]
+        },
+        {
+          "key": "NETSCALER_MCP_CA_BUNDLE",
+          "label": "NetScaler MCP CA bundle",
+          "help": "CA that signed the upstream container's certificate. Empty uses ~/.openclaw/netscaler/tls/ca.pem from tls-init when present.",
+          "classification": "private",
+          "valueType": "path",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/netscaler-mcp/ns_config.py",
+              "checkedAt": "2026-12-11",
+              "note": "Actual environment consumer (spec 218)."
+            },
+            {
+              "source": "config/openclaw.json#netscaler-mcp",
+              "checkedAt": "2026-12-11",
+              "note": "Exact selected registration substitutions."
+            }
+          ]
+        },
+        {
+          "key": "NETSCALER_MCP_TOKEN",
+          "label": "NetScaler MCP bearer token",
+          "help": "Optional OAuth 2.1 bearer token when the upstream container runs with MCP_NS_OAUTH_ISSUER/MCP_NS_JWKS_URI. Store with scripts/netscaler-mcp.sh set-secret.",
+          "classification": "secret",
+          "valueType": "string",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/netscaler-mcp/ns_config.py",
+              "checkedAt": "2026-12-11",
+              "note": "Actual environment consumer (spec 218)."
+            },
+            {
+              "source": "config/openclaw.json#netscaler-mcp",
+              "checkedAt": "2026-12-11",
+              "note": "Exact selected registration substitutions."
+            }
+          ]
+        },
+        {
+          "key": "NETSCALER_MCP_URL",
+          "label": "NetScaler MCP URL",
+          "help": "HTTPS URL of your NetScaler MCP container (default https://127.0.0.1:10443/mcp).",
+          "classification": "private",
+          "valueType": "url",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/netscaler-mcp/ns_config.py",
+              "checkedAt": "2026-12-11",
+              "note": "Actual environment consumer (spec 218)."
+            },
+            {
+              "source": "config/openclaw.json#netscaler-mcp",
+              "checkedAt": "2026-12-11",
+              "note": "Exact selected registration substitutions."
+            }
+          ]
+        },
+        {
+          "key": "NETSCALER_TIMEOUT",
+          "label": "NetScaler timeout",
+          "help": "Upstream timeout in seconds (default 30, 1-120).",
+          "classification": "public",
+          "valueType": "string",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/netscaler-mcp/ns_config.py",
+              "checkedAt": "2026-12-11",
+              "note": "Actual environment consumer (spec 218)."
+            },
+            {
+              "source": "config/openclaw.json#netscaler-mcp",
+              "checkedAt": "2026-12-11",
+              "note": "Exact selected registration substitutions."
+            }
+          ]
+        },
+        {
+          "key": "SERVICENOW_INSTANCE_URL",
+          "label": "Servicenow Instance Url",
+          "help": "Required only for gated NetScaler writes: the change record is verified here and fails closed when unset.",
+          "classification": "private",
+          "valueType": "url",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [
+            "claroty",
+            "fortinet",
+            "gnmi",
+            "multivendor-cli",
+            "servicenow"
+          ],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/netscaler-mcp/ns_gates.py",
+              "checkedAt": "2026-12-11",
+              "note": "Actual environment consumer (spec 218)."
+            },
+            {
+              "source": "config/openclaw.json#netscaler-mcp",
+              "checkedAt": "2026-12-11",
+              "note": "Exact selected registration substitutions."
+            }
+          ]
+        },
+        {
+          "key": "SERVICENOW_PASSWORD",
+          "label": "Servicenow Password",
+          "help": "Required only for gated NetScaler writes.",
+          "classification": "secret",
+          "valueType": "string",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [
+            "claroty",
+            "fortinet",
+            "gnmi",
+            "multivendor-cli",
+            "servicenow"
+          ],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/netscaler-mcp/ns_gates.py",
+              "checkedAt": "2026-12-11",
+              "note": "Actual environment consumer (spec 218)."
+            },
+            {
+              "source": "config/openclaw.json#netscaler-mcp",
+              "checkedAt": "2026-12-11",
+              "note": "Exact selected registration substitutions."
+            }
+          ]
+        },
+        {
+          "key": "SERVICENOW_USERNAME",
+          "label": "Servicenow Username",
+          "help": "Required only for gated NetScaler writes.",
+          "classification": "private",
+          "valueType": "string",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [
+            "claroty",
+            "fortinet",
+            "gnmi",
+            "multivendor-cli",
+            "servicenow"
+          ],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/netscaler-mcp/ns_gates.py",
+              "checkedAt": "2026-12-11",
+              "note": "Actual environment consumer (spec 218)."
+            },
+            {
+              "source": "config/openclaw.json#netscaler-mcp",
+              "checkedAt": "2026-12-11",
+              "note": "Exact selected registration substitutions."
+            }
+          ]
+        }
+      ],
+      "links": [
+        {
+          "role": "upstream",
+          "target": "https://hub.docker.com/r/netscaler/netscaler-mcp-server",
+          "unavailableReason": ""
+        },
+        {
+          "role": "netclaw",
+          "target": "docs/NETSCALER.md",
+          "unavailableReason": ""
+        },
+        {
+          "role": "vendor",
+          "target": "https://docs.netscaler.com/en-us/citrix-adc/current-release/system/authentication-and-authorization-for-system-user/user-usergroups-command-policies.html",
+          "unavailableReason": ""
+        }
+      ],
+      "verification": {
+        "adapter": "native-discovery",
+        "level": "discovery",
+        "reason": "Verify this component through its selected-harness registration; artifact presence alone is insufficient."
+      },
+      "estimate": {
+        "schemas": 9,
+        "method": "documented",
+        "source": "specs/218-netscaler-adc-mcp/contracts/mcp-tools.md",
+        "reason": "Nine proxy tools; the upstream's two discovery-mode tools are never exposed directly."
+      },
+      "provenance": [
+        {
+          "source": "scripts/lib/install-steps.sh#component_install_netscaler",
+          "checkedAt": "2026-12-11",
+          "note": "Installer function."
+        },
+        {
+          "source": "specs/218-netscaler-adc-mcp/spec.md",
+          "checkedAt": "2026-12-11",
+          "note": "Integration contract."
+        },
+        {
+          "source": "docs/NETSCALER.md",
+          "checkedAt": "2026-12-11",
+          "note": "Integration documentation."
+        }
+      ],
+      "kind": "mcp-integration",
+      "access": {
+        "mode": "read-only",
+        "note": "Proxy allow-list permits NITRO GET/stat only; writes are refused unless NETSCALER_ALLOW_WRITES=true plus approval, an approved ServiceNow change and a verified HA primary. The appliance account must be read-only.",
+        "source": "mcp-servers/netscaler-mcp/ns_policy.py"
+      }
+    },
+    {
       "id": "netapi",
       "category": "Security",
       "title": "NetAPI Threat Check",
       "description": "Is this public IP or domain a known attacker right now? NetAPI's own honeypot list (48 h) and look-alike new domains (keyless remote HTTP, 9 read-only tools, no install)",
       "whenToChoose": "**Known-attacker check for top denied sources or top NetFlow talkers** — `check_compromised` against [NetAPI](https://netapi.com/)'s own honeypot sensors (last 48 hours) and malware/phishing domain feed, plus `search_new_domains` for look-alikes of your name. Keyless remote Streamable HTTP at `https://mcp.netapi.com/mcp/public`; free, 30 lookups a minute and 1,000 a day per client IP. Indicators leave your network (private ranges never do); the issue author operates NetAPI. Optional free token via `scripts/netapi-enable.sh`. See [spec 217](specs/217-netapi-threat-mcp/spec.md) and [threat intelligence](docs/THREAT-INTELLIGENCE.md)",
-      "order": 119,
+      "order": 120,
       "platforms": [
         "macos",
         "wsl2"
@@ -23472,7 +23883,7 @@
       "title": "Qualys VM & Policy Compliance",
       "description": "Official Qualys MCP (qualys-cli-mcp, pinned) behind a NetClaw allowlist — VM/VMDR findings, Policy Compliance failures and assessment coverage for routers, switches and firewalls. Read-only; mock-tested, not live-validated",
       "whenToChoose": "Choose when Qualys already scans your network devices and engineers should ask, in normal chat, which known devices have vulnerabilities (QID, CVE, severity, status, observation time), which routers, switches and firewalls fail configuration policies and why, and which devices lack a recent assessment. Uses the **official** `qualys-cli-mcp` 1.0.0 (Qualys, MIT) in its own venv, started through a NetClaw launcher that forces the package's write guard, removes the generic `qualys_cli` command tool and every other non-allowlisted tool, and refuses to start unless the surface equals the 8-tool allowlist. Credentials live in the OS keyring of the NetClaw account, never in .env. Mock-tested, not live-validated (8 tools)",
-      "order": 120,
+      "order": 121,
       "platforms": [
         "macos",
         "wsl2"
@@ -23727,7 +24138,7 @@
       "title": "Elastic Agent Builder MCP",
       "description": "Elastic's official Agent Builder MCP endpoint in Kibana 9.2+/Serverless — read-only network log investigation (IPsec, firewall, auth, interface/routing, recurring errors); API key, optional Space",
       "whenToChoose": "Network logs already live in Elastic 9.2+ (GA 9.3) or Serverless and engineers want natural-language, read-only investigation with cited evidence. Uses the supported successor of the deprecated standalone Elasticsearch MCP server (keep elasticsearch-logs for 8.x). Agent Builder is an Enterprise-tier feature on self-managed Elastic (trial works). Live-validated on 9.6.0 trial.",
-      "order": 121,
+      "order": 122,
       "platforms": [
         "macos",
         "wsl2"
@@ -30729,6 +31140,34 @@
       }
     },
     {
+      "id": "citrix-netscaler-adc-ops",
+      "title": "citrix-netscaler-adc-ops",
+      "description": "Read-only NetScaler (Citrix ADC) troubleshooting through the official NetScaler MCP server behind NetClaw's netscaler-mcp proxy: why a vserver is DOWN, service and service-group member state, HA primary/secondary and sync, SSL certificate expiry, system health, Gateway/AAA session overview. Use for load-balancing and gateway incidents. Writes are refused by default.",
+      "path": "workspace/skills/citrix-netscaler-adc-ops/SKILL.md",
+      "sha256": "d52b726a0c6c7503eea3e5debf8ff04bb64d6c28303a3946bd91d8f8c243f246",
+      "components": [
+        "netscaler"
+      ],
+      "servers": [
+        "netscaler-mcp"
+      ],
+      "availability": "supported",
+      "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/citrix-netscaler-adc-ops/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/citrix-netscaler-adc-ops/SKILL.md"
+      }
+    },
+    {
       "id": "netapi-threat-check",
       "title": "netapi-threat-check",
       "description": "Read-only check of top denied firewall sources or top NetFlow talkers against NetAPI's live attacker list (check_compromised), plus look-alike domain search (search_new_domains). Keyless remote MCP; private ranges never sent; rate-limited batches. Use when asked which IPs or domains are known attackers right now.",
@@ -31092,6 +31531,7 @@
         "genie-worlds",
         "nerdgram",
         "navigator",
+        "netscaler",
         "netapi",
         "qualys",
         "elastic-agent-builder"

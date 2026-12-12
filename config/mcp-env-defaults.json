@@ -307,6 +307,17 @@
       "GREYNOISE_API_KEY": "",
       "GREYNOISE_TIMEOUT": "10"
     },
+    "netscaler-mcp": {
+      "NETSCALER_MCP_URL": "https://127.0.0.1:10443/mcp",
+      "NETSCALER_MCP_CA_BUNDLE": "",
+      "NETSCALER_MCP_TOKEN": "",
+      "NETSCALER_LAB_INSECURE": "false",
+      "NETSCALER_ALLOW_WRITES": "false",
+      "NETSCALER_ALLOW_SECONDARY": "false",
+      "NETSCALER_MAX_RECORDS": "50",
+      "NETSCALER_MAX_CHARS": "60000",
+      "NETSCALER_TIMEOUT": "30"
+    },
     "threatintel-mcp": {
       "GREYNOISE_API_KEY": "",
       "ABUSEIPDB_API_KEY": "",

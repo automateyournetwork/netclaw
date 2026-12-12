@@ -1953,3 +1953,24 @@ profile, by NAVIGATOR's `navigator-setup connect hermes`. Not in `config/opencla
 (`inventory`, `device`, `change`, `project`, ...). Changes: `change action=propose` -> a person answers `/pushok CODE` in a
 separate approval bot's channel -> NAVIGATOR re-checks the diff (drift), applies with a commit timer or checkpoint, verifies,
 rolls back on failure. Only a person approves: no tool can approve, and `diagnose --live` checks that on the installed version. See `docs/NAVIGATOR.md`.
+
+## NetScaler ADC (`netscaler-mcp`, spec 218)
+
+NetClaw-authored stdio proxy (`mcp-servers/netscaler-mcp/`) in front of the official
+`netscaler/netscaler-mcp-server` (**Tech Preview, experimental**, pinned digest), which the
+operator runs with `scripts/netscaler-mcp.sh up` on 127.0.0.1 over verified HTTPS. The vendor
+container is never registered. Skill: `citrix-netscaler-adc-ops`. Guide: `docs/NETSCALER.md`.
+
+| Tool | Use |
+|---|---|
+| `netscaler_status` | Posture, upstream reachability, appliance version, this node's HA role |
+| `netscaler_vserver_diagnose` | Why an lb/cs/gslb/vpn vserver is DOWN (bound services, members, monitors, SSL binding) |
+| `netscaler_ha_status` / `netscaler_ssl_expiry` / `netscaler_system_health` / `netscaler_gateway_overview` | HA and sync, certificate expiry, CPU/memory/disk/HTTP/TCP, Gateway vservers and AAA counters |
+| `netscaler_discover` / `netscaler_get` | Search the NITRO catalogue (hits labelled read/write/denied); one read-only `*_get`/`*_stat_get` with `attrs`, `filter_expr`, `limit`, `offset` |
+| `netscaler_change` | Gated write: refused unless `NETSCALER_ALLOW_WRITES=true`, `approved_by`, an approved ServiceNow CHG and a verified HA primary; baseline, read-back verify, GAIT |
+
+Always refused: reboot, clear config, HA failover/sync, `system*` configuration, raw files,
+running/saved configs, key material, traces, ping/traceroute. Output is capped by
+`NETSCALER_MAX_RECORDS`/`NETSCALER_MAX_CHARS` with visible truncation. The NITRO account must be
+the dedicated read-only account (`scripts/netscaler-mcp.sh policy`), never nsroot. Mock-tested;
+not yet validated on a real appliance.
