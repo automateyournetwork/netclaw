@@ -1,0 +1,66 @@
+{
+  "_wire_shape": "unverified-wire-shape",
+  "_source": "Logical shape and values from the worked example in the guide's 'Tool Errors' section, quoted verbatim in issue #393 (read 2026-12-08). The guide names the problem members but not where they sit inside the MCP tool result; this fixture puts them in structuredContent and mock_server.as_text_block() also serves them as a JSON text block. The fix values are illustrative JSON Patch operations matching the guide's table. Replace with a captured real response when a live key is available.",
+  "_request": {
+    "from": "entity:assessment.finding",
+    "filter": "severty == 'CRITICAL' && result == 'FAILED'",
+    "apply": {"count": {"fn": "COUNT_DISTINCT", "source": "asset"}}
+  },
+  "isError": true,
+  "content": [
+    {"type": "text", "text": "query found 4 problems in the request. Each problem has a fix; suggestedRequest applies all of them."}
+  ],
+  "structuredContent": {
+    "problems": [
+      {
+        "code": "query.aggregate_alias_prefix",
+        "severity": "error",
+        "at": "/apply/count",
+        "found": "count",
+        "message": "An apply alias must start with an underscore.",
+        "fix": [{"op": "move", "from": "/apply/count", "path": "/apply/_count"}],
+        "source": "validator"
+      },
+      {
+        "code": "query.aggregate_source_unsupported",
+        "severity": "error",
+        "at": "/apply/count/source",
+        "found": "asset",
+        "message": "An aggregate source must name a field, such as asset.id, of an expanded relationship.",
+        "fix": [
+          {"op": "replace", "path": "/apply/count/source", "value": "asset.id"},
+          {"op": "add", "path": "/expand", "value": {"asset": {}}}
+        ],
+        "source": "validator"
+      },
+      {
+        "code": "query.member_not_accessible",
+        "severity": "error",
+        "at": "/filter",
+        "span": [0, 7],
+        "found": "severty",
+        "message": "The filter names a member that entity:assessment.finding does not have.",
+        "closest": ["severity"],
+        "fix": [{"op": "replace", "path": "/filter", "value": "severity == 'CRITICAL' && result == 'FAILED'"}],
+        "source": "validator"
+      },
+      {
+        "code": "filter.invalid_enum_value",
+        "severity": "error",
+        "at": "/filter",
+        "span": [36, 44],
+        "found": "FAILED",
+        "message": "The value is not a value of assessment.FindingResult.",
+        "validValues": ["ERROR", "FAIL", "NOT_APPLICABLE", "PASS", "WARNING"],
+        "fix": [{"op": "replace", "path": "/filter", "value": "severty == 'CRITICAL' && result == 'FAIL'"}],
+        "source": "validator"
+      }
+    ],
+    "suggestedRequest": {
+      "from": "entity:assessment.finding",
+      "filter": "severity == 'CRITICAL' && result == 'FAIL'",
+      "expand": {"asset": {}},
+      "apply": {"_count": {"fn": "COUNT_DISTINCT", "source": "asset.id"}}
+    }
+  }
+}

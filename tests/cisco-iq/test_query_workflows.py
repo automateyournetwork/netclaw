@@ -47,7 +47,8 @@ def field_table():
 
 
 def json_examples():
-    for name, text in [("SKILL.md", SKILL), *REFS.items()]:
+    # tool-errors.md quotes the guide's deliberately invalid request (spec 215); it is not a workflow example.
+    for name, text in [("SKILL.md", SKILL), *((n, t) for n, t in REFS.items() if n != "tool-errors.md")]:
         for block in re.findall(r"```json\n(.*?)```", text, re.S):
             yield name, json.loads(block)
 

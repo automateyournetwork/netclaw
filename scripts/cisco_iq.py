@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Administrator tooling for the Cisco IQ remote MCP integration (specs 191, 213).
+"""Administrator tooling for the Cisco IQ remote MCP integration (specs 191, 213, 215).
 
 Stdlib only. Registers Cisco IQ through NetClaw's native remote MCP support
 (url + transport + headers), manages the credential in the private runtime .env,
@@ -68,7 +68,7 @@ READ_TOOLS = ("discover", "describe", "query")
 
 FINDINGS = ("NOT_ENABLED", "KEY_UNSET", "ENV_PERMISSIONS", "DUPLICATE_AUTH_HEADER",
             "REGION_SIGNAL_MISSING", "TRANSPORT_FAILURE", "AUTH_HEADER_MISSING",
-            "AUTH_FAILURE", "ZERO_TOOLS", "OK")
+            "AUTH_FAILURE", "ZERO_TOOLS", "TOOL_LIST_DRIFT", "TOOL_ERROR", "OK")
 
 # Documented HTTP 401 causes and actions (guide "Checking the Connection").
 AUTH_401_CAUSES = (
@@ -615,6 +615,189 @@ def http_finding(err: urllib.error.HTTPError, st: dict, url: str | None) -> dict
     return finding("TRANSPORT_FAILURE", f"HTTP {err.code} from the endpoint.", **meta)
 
 
+# --------------------------------------------------------------- tool errors
+# Documented tool-error model (guide "Tool Errors", quoted verbatim in issue #393, read 2026-12-08):
+# a failed tool call is a normal MCP result marked as an error; the HTTP request succeeds.
+# The exact wire nesting (structuredContent vs a JSON text block) is NOT documented and has not
+# been observed live: parse_tool_error() accepts both. Marked unverified-wire-shape.
+PROBLEM_MEMBERS = ("code", "severity", "at", "span", "found", "message", "validValues", "closest",
+                   "fix", "alternatives", "source", "traceId")
+ERROR_CODES = {   # code -> (action, documented action text)
+    "REQUIRED_FIELD": ("add_field", "Add the value (details.field names it) and call again."),
+    "FORBIDDEN": ("stop_admin", "The agent cannot fix this. Ask an administrator."),
+    "NOT_FOUND": ("close_name_or_discover", "Use a close name, or call discover. For a record, check the id "
+                                            "and that the key is for the right account."),
+    "BAD_USER_INPUT": ("describe", "Compare the arguments with the result of describe."),
+    "VALIDATION_FAILED": ("describe", "Compare the arguments with the result of describe."),
+    "CONFLICT": ("reread", "Read the record again before you try again."),
+    "RATE_LIMITED": ("wait", "Wait before the next call (the tool does not return Retry-After)."),
+    "TIMEOUT": ("wait_and_shrink", "Wait a short time and try again. If a large call fails again, make it smaller."),
+    "DATA_FETCH_ERROR": ("shrink_once", "Make the response smaller with max, select, and filter. Then try one "
+                                        "more time. If it fails again, report it."),
+    "SERVICE_UNAVAILABLE": ("wait_and_shrink", "Wait a short time and try again. If a large call fails again, "
+                                               "make it smaller."),
+}
+TOOL_PROBE_ENTITY = "assessment.finding"
+
+
+def _json_or_none(text):
+    try:
+        return json.loads(text)
+    except (TypeError, ValueError):
+        return None
+
+
+def parse_tool_error(result) -> dict | None:
+    """Return the error carried by an MCP tool result, or None when the result is not an error.
+
+    Looks in structuredContent first, then in JSON text content blocks (unverified-wire-shape).
+    """
+    if not isinstance(result, dict) or result.get("isError") is not True:
+        return None
+    payload, wire = None, "unknown"
+    if isinstance(result.get("structuredContent"), dict):
+        payload, wire = result["structuredContent"], "structuredContent"
+    else:
+        for block in result.get("content") or []:
+            if isinstance(block, dict) and block.get("type") == "text":
+                data = _json_or_none(block.get("text"))
+                if isinstance(data, dict):
+                    payload, wire = data, "content-text-json"
+                    break
+    payload = payload or {}
+    texts = [b.get("text", "") for b in result.get("content") or [] if isinstance(b, dict)]
+    problems = [p for p in payload.get("problems") or [] if isinstance(p, dict)]
+    return {
+        "code": payload.get("code") or (problems[0].get("code") if problems else None),
+        "message": payload.get("message") or (texts[0] if texts else None),
+        "details": payload.get("details"),
+        "problems": [{k: p[k] for k in PROBLEM_MEMBERS if k in p} for p in problems],
+        "suggestedRequest": payload.get("suggestedRequest"),
+        "wire": wire,
+    }
+
+
+def error_action(error: dict, seen: list | None = None) -> dict:
+    """The documented next step for a tool error. `seen` holds (code, at) pairs from earlier attempts.
+
+    Order: FORBIDDEN is terminal; the same code at the same `at` a second time means describe first,
+    a third time means stop and report; then suggestedRequest, then fixes, then the code table.
+    """
+    seen = list(seen or [])
+    problems = error.get("problems") or []
+    errors = [p for p in problems if p.get("severity", "error") == "error"]
+    codes = {error.get("code")} | {p.get("code") for p in problems}
+    if "FORBIDDEN" in codes:
+        return {"action": "stop_admin", "reason": ERROR_CODES["FORBIDDEN"][1]}
+    if problems and not errors:
+        return {"action": "continue_with_note", "reason": "Only warnings: the result stands; report them as notes."}
+    for p in errors:
+        repeats = seen.count((p.get("code"), p.get("at")))
+        if repeats >= 2:
+            return {"action": "stop_report", "reason": f"{p.get('code')} at {p.get('at')} recurred after describe."}
+        if repeats == 1:
+            return {"action": "describe_then_retry",
+                    "reason": f"Same code {p.get('code')} at the same {p.get('at')} twice: call describe first."}
+    if error.get("suggestedRequest") is not None:
+        return {"action": "send_suggested_request",
+                "reason": "Every error has one fix; send suggestedRequest (the server checked it; the agent sends it)."}
+    if errors and all(p.get("alternatives") for p in errors if not p.get("fix")) and any(p.get("alternatives") for p in errors):
+        return {"action": "choose_alternative", "reason": "Pick one list of edits from alternatives (ask the user if unclear)."}
+    if errors and all(p.get("fix") for p in errors):
+        return {"action": "apply_fix", "reason": "Apply each problem's fix (JSON Patch) and send the request again."}
+    action = ERROR_CODES.get(error.get("code"))
+    if action:
+        return {"action": action[0], "reason": action[1]}
+    if errors:
+        return {"action": "describe", "reason": ERROR_CODES["VALIDATION_FAILED"][1]}
+    return {"action": "stop_report", "reason": "Undocumented code: report it, do not loop."}
+
+
+def call_tool(url: str, key: str, session: str | None, name: str, arguments: dict,
+              headers_extra: dict | None = None) -> dict:
+    body, _ = rpc(url, key, {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+                             "params": {"name": name, "arguments": arguments}}, session,
+                  headers_extra=headers_extra)
+    return body or {}
+
+
+def tool_list_drift(names: list[str]) -> dict:
+    read = set(READ_TOOLS)
+    present = set(names)
+    return {"missing": sorted(read - present), "unexpected": sorted(present - set(DOCUMENTED_TOOLS)),
+            "mutate_exposed": "mutate" in present}
+
+
+def probe_arguments(tool: dict) -> dict | None:
+    """Arguments for a read-only describe probe, from the advertised input schema (documented: `name`)."""
+    schema = tool.get("inputSchema") or {}
+    props = schema.get("properties") or {}
+    if props and "name" not in props:
+        return None
+    return {"name": TOOL_PROBE_ENTITY}
+
+
+def live_finding(url: str, key: str, st: dict, probe: bool) -> dict:
+    headers = extra_headers(st["registration"])
+    session = open_session(url, key, headers)
+    body, _ = rpc(url, key, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, session, headers_extra=headers)
+    tools = ((body or {}).get("result") or {}).get("tools")
+    tools = tools if isinstance(tools, list) else []
+    names = [t.get("name", "") for t in tools if isinstance(t, dict)]
+    if not names:
+        return finding("ZERO_TOOLS", "Authenticated but the server lists no tools.",
+                       ["Not a documented outcome: every supported role receives at least discover, "
+                        "describe and query, with a user-owned or a service-account-owned key.",
+                        "Ask a Cisco IQ administrator to check that the key's owner is active and has "
+                        "exactly one supported role.",
+                        "Then run: scripts/cisco-iq-enable.sh policy-check --live"], tools=[])
+    drift = tool_list_drift(names)
+    notes = []
+    if drift["mutate_exposed"]:
+        notes.append("The key exposes mutate (a user-owned key with an administrator role). NetClaw denies it by "
+                     "policy; prefer a service-account-owned key with exactly the needed role.")
+    if drift["missing"] or drift["unexpected"]:
+        return finding("TOOL_LIST_DRIFT",
+                       "Advertised tools differ from the documented set (discover, describe, query[, mutate]).",
+                       ["Missing documented read tools: " + (", ".join(drift["missing"]) or "-"),
+                        "Undocumented tools (stay blocked until reviewed): " + (", ".join(drift["unexpected"]) or "-"),
+                        "Run: scripts/cisco-iq-enable.sh policy-check --live"] + notes, tools=names, drift=drift)
+    probe_result = None
+    if probe:
+        describe = next(t for t in tools if t.get("name") == "describe")
+        arguments = probe_arguments(describe)
+        if arguments is None:
+            notes.append("Tool probe skipped: describe's input schema has no `name` member.")
+        else:
+            reply = call_tool(url, key, session, "describe", arguments, headers)
+            if "error" in reply:
+                err = reply.get("error") or {}
+                return finding("TOOL_ERROR", "The describe probe failed with a JSON-RPC error.",
+                               [f"JSON-RPC error {err.get('code')}: {err.get('message')}"], tools=names,
+                               probe={"tool": "describe", "jsonrpc_error": err.get("code")})
+            error = parse_tool_error(reply.get("result"))
+            if error is None:
+                probe_result = {"tool": "describe", "arguments": arguments, "isError": False}
+            elif error["code"] == "NOT_FOUND":
+                probe_result = {"tool": "describe", "arguments": arguments, "isError": True, "code": "NOT_FOUND"}
+                notes.append(f"describe reached Cisco IQ but has no record named '{TOOL_PROBE_ENTITY}' (NOT_FOUND). "
+                             "The tool path and permissions work; the probe name may not match Cisco IQ's naming.")
+            else:
+                action = error_action(error)
+                hints = [f"Tool-level error {error['code']}: {error['message']}",
+                         "Documented action: " + action["reason"],
+                         "The MCP request itself succeeded (HTTP 200); this is not an HTTP or transport failure."]
+                if error["code"] == "FORBIDDEN":
+                    hints.append("FORBIDDEN is terminal for the agent: check the key owner's role "
+                                 "(docs/CISCO-IQ.md, 'Which key to use').")
+                return finding("TOOL_ERROR", "The describe probe returned a tool result marked isError.", hints,
+                               tools=names, probe={"tool": "describe", "arguments": arguments, "isError": True,
+                                                   "code": error["code"], "wire": error["wire"],
+                                                   "problems": len(error["problems"])})
+    return finding("OK", f"Connected; server lists {len(names)} tool(s): {', '.join(sorted(names))}.",
+                   notes, tools=names, probe=probe_result)
+
+
 def cmd_diagnose(args) -> int:
     st, _, key, url = diagnose_state(args)
     result = offline_finding(st, key, args)
@@ -623,16 +806,7 @@ def cmd_diagnose(args) -> int:
                                "No network check was performed; use --live.")
     elif result is None:
         try:
-            tools = list_tools(url, key, extra_headers(st["registration"]))
-            if tools:
-                result = finding("OK", f"Connected; server lists {len(tools)} tool(s).")
-            else:
-                result = finding("ZERO_TOOLS", "Authenticated but the server lists no tools.",
-                                 ["Not a documented outcome: every supported role receives at least discover, "
-                                  "describe and query, with a user-owned or a service-account-owned key.",
-                                  "Ask a Cisco IQ administrator to check that the key's owner is active and has "
-                                  "exactly one supported role.",
-                                  "Then run: scripts/cisco-iq-enable.sh policy-check --live"])
+            result = live_finding(url, key, st, probe=not args.no_tool_probe)
         except urllib.error.HTTPError as err:
             result = http_finding(err, st, url)
         except (urllib.error.URLError, OSError, TimeoutError) as err:
@@ -652,6 +826,29 @@ def cmd_diagnose(args) -> int:
         for h in report["hints"]:
             say(f"  hint : {h}")
     return 0 if report["status"] == "OK" else 1
+
+
+def cmd_explain_error(args) -> int:
+    """Classify a captured tool result (JSON file) with the documented error model. Offline."""
+    data = json.loads(Path(args.file).read_text())
+    result = data.get("result", data) if isinstance(data, dict) else data
+    error = parse_tool_error(result)
+    if error is None:
+        out = {"isError": False, "action": "none",
+               "reason": "Not an error result. An empty result is a coverage statement, not an error."}
+    else:
+        seen = [tuple(x) for x in json.loads(args.seen)] if args.seen else []
+        out = {"isError": True, **error, **error_action(error, seen),
+               "suggestedRequest": error["suggestedRequest"] is not None}
+    if args.json:
+        say(json.dumps(out, indent=2))
+    else:
+        for k in ("isError", "code", "message", "wire", "action", "reason"):
+            if k in out:
+                say(f"{k:9}: {out[k]}")
+        for p in out.get("problems") or []:
+            say(f"  problem: {p.get('code')} at {p.get('at')} ({p.get('severity', 'error')}): {p.get('message')}")
+    return 0
 
 
 # --------------------------------------------------------------------- policy
@@ -726,7 +923,8 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("rotate", parents=[common]); s.add_argument("--key-stdin", action="store_true"); s.set_defaults(fn=cmd_rotate)
     s = sub.add_parser("disable", parents=[common]); s.add_argument("--purge-credential", action="store_true"); s.set_defaults(fn=cmd_disable)
     s = sub.add_parser("status", parents=[common]); s.set_defaults(fn=cmd_status)
-    s = sub.add_parser("diagnose", parents=[common]); s.add_argument("--live", action="store_true"); s.add_argument("--endpoint-override", help="loopback http(s) URL for tests"); s.set_defaults(fn=cmd_diagnose)
+    s = sub.add_parser("diagnose", parents=[common]); s.add_argument("--live", action="store_true"); s.add_argument("--no-tool-probe", action="store_true", help="with --live: skip the read-only describe probe"); s.add_argument("--endpoint-override", help="loopback http(s) URL for tests"); s.set_defaults(fn=cmd_diagnose)
+    s = sub.add_parser("explain-error", parents=[common]); s.add_argument("--file", required=True, help="captured MCP tool result (JSON)"); s.add_argument("--seen", help="JSON list of earlier [code, at] pairs"); s.set_defaults(fn=cmd_explain_error)
     s = sub.add_parser("policy-check", parents=[common]); s.add_argument("--documented", action="store_true", help="classify the documented tool set (discover, describe, query, mutate)"); s.add_argument("--tools-file"); s.add_argument("--live", action="store_true"); s.add_argument("--policy"); s.add_argument("--endpoint-override"); s.set_defaults(fn=cmd_policy_check)
     return p
 

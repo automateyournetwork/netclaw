@@ -27070,7 +27070,7 @@
       "title": "cisco-iq",
       "description": "Cisco IQ (official remote MCP, read-only) for support investigations — assets, lifecycle and coverage, bugs, assessment findings (vulnerabilities on approved devices), advisories, field notices and end-of-life, correlated with an existing investigation. Uses the documented discover/describe/query tools; describe first, page every query, never report an empty result as all-clear.",
       "path": "workspace/skills/cisco-iq/SKILL.md",
-      "sha256": "08bb41c28d81fe0b550cf35155c55417864a22a9b5a4d7de29761076a26d9959",
+      "sha256": "be9d0e49415e40ec1fb74a4d1ce7739c9e97982e1dfebda6e48ebafeed932cab",
       "components": [
         "cisco-iq"
       ],

@@ -1,0 +1,30 @@
+# Data Model (spec 215)
+
+- **Parsed tool error** (`parse_tool_error`):
+  - Shape: `{code, message, details, problems: [Problem], suggestedRequest, wire}`
+  - `wire` is one of `structuredContent`, `content-text-json` or `unknown`.
+  - A result without `isError: true` gives `None`.
+- **Problem**: a subset of `code, severity, at, span, found, message, validValues, closest, fix, alternatives, source, traceId`.
+- **Action** (`error_action(error, seen)`):
+  - Shape: `{action, reason}`.
+  - `seen` is the list of earlier `(code, at)` pairs.
+  - Actions:
+    - `stop_admin`
+    - `continue_with_note`
+    - `describe_then_retry`
+    - `stop_report`
+    - `send_suggested_request`
+    - `choose_alternative`
+    - `apply_fix`
+    - `add_field`
+    - `close_name_or_discover`
+    - `describe`
+    - `reread`
+    - `wait`
+    - `wait_and_shrink`
+    - `shrink_once`
+- **Diagnose report** additions:
+  - `tools`: the advertised names.
+  - `drift`: `{missing, unexpected, mutate_exposed}`, for `TOOL_LIST_DRIFT`.
+  - `probe`: `{tool, arguments, isError, code?, wire?, problems?}` or `{tool, jsonrpc_error}`.
+- **Fixture metadata**: members starting with `_` (`_wire_shape: "unverified-wire-shape"`, `_source`, `_request`) are stripped before serving.

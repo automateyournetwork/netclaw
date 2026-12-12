@@ -34,7 +34,7 @@ class OperateTests(unittest.TestCase):
 
     def test_live_ok_json_and_sse(self):
         for sse in (False, True):
-            srv, url, seen = mock_server.make(tools=[{"name": "t1"}], sse=sse)
+            srv, url, seen = mock_server.make(tools=mock_server.DOCUMENTED, sse=sse)
             r = diag(enabled(), url)
             srv.shutdown()
             self.assertEqual(json.loads(r.out)["status"], "OK", r.text)

@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.0.4] - 2026-12-12
+
+Cisco IQ tool-error model (issue #393): the `cisco-iq` skill reads tool failures inside successful MCP responses (`isError`, `problems[]`, `suggestedRequest`), documents the full error-code table and the stop rule (same `code` at the same `at` twice → `describe` first), and treats `FORBIDDEN` as terminal. `diagnose --live` reports transport, HTTP auth, tool-list drift and tool-level errors as distinct statuses; a new offline `explain-error` command classifies a saved result. Mock-tested, not live-validated.
+[Spec 215](specs/215-cisco-iq-tool-errors/spec.md) · [Release notes](docs/releases/2.0.4.md)
+
 ## [2.0.3] - 2026-12-12
 
 Cisco IQ query workflows (issue #392): the `cisco-iq` skill gains a describe-first rule, paging (`max` ≤ 100, follow `after` until null), the vulnerability-findings-on-approved-devices workflow with the CVE chain, advisories/field notices/end-of-life, and a three-state coverage rule so an empty result is never "all clear". Every field name is checked against Cisco's published OpenAPI specs or marked "confirm via describe". Mock-tested, not live-validated.
