@@ -76,3 +76,6 @@ watchfiles==1.3.0
 websockets==17.4
 xmltodict==1.1.1
 zstandard==0.26.0
+# Security floor (spec 211, GHSA-6q48-6c7w-9gw2): certifi < 2026.10.18 trusts
+# compromised emSign CAs. The exact pin above already satisfies it.
+certifi>=2026.10.18
