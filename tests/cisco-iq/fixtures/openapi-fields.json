@@ -1,0 +1,738 @@
+{
+ "_comment": "Derived from the Cisco IQ OpenAPI specs by tests/cisco-iq/extract_openapi_fields.py. Field names and enum values only. Do not edit by hand.",
+ "entities": {
+  "assessment.finding": [
+   "_type",
+   "account",
+   "asset",
+   "description",
+   "detail",
+   "evaluationKey",
+   "evidenceLogs",
+   "externalReferences",
+   "id",
+   "identifiedAt",
+   "procedure",
+   "recommendations",
+   "result",
+   "severity",
+   "sys",
+   "tags",
+   "title",
+   "type"
+  ],
+  "asset.coverage": [
+   "_type",
+   "account",
+   "asset",
+   "attributes",
+   "consumedQuantity",
+   "coveredLineNumber",
+   "endDate",
+   "entitledQuantity",
+   "entitlementTag",
+   "entitlementTier",
+   "entitlementType",
+   "id",
+   "lastUpdatedDate",
+   "licensingAccount",
+   "maintenanceSalesOrder",
+   "program",
+   "serialNumber",
+   "serviceLevelCode",
+   "serviceLevelDescription",
+   "shipDate",
+   "source",
+   "sourceRowKey",
+   "startDate",
+   "status",
+   "sys",
+   "targetIdentifier",
+   "targetType",
+   "type",
+   "warrantyType"
+  ],
+  "asset.physicalAsset": [
+   "_type",
+   "account",
+   "assetOrigin",
+   "assetTier",
+   "billToLocation",
+   "children",
+   "coverages",
+   "criticality",
+   "dataSourceMappings",
+   "deploymentModel",
+   "effectiveEntitlementTier",
+   "externalRef",
+   "featureAccessOverrides",
+   "hostname",
+   "id",
+   "installedAt",
+   "isManaged",
+   "lastReconciledAt",
+   "lastTelemetryAt",
+   "lastTelemetrySource",
+   "managementIp",
+   "model",
+   "parent",
+   "product",
+   "productId",
+   "productVersion",
+   "reconciliationStatus",
+   "serial",
+   "softwareEndOfLifeBulletin",
+   "softwareLifecycleResolution",
+   "softwarePatchVersion",
+   "softwareType",
+   "softwareVersion",
+   "status",
+   "sys",
+   "tags",
+   "telemetryLocation",
+   "vendor"
+  ],
+  "asset.virtualAsset": [
+   "_type",
+   "account",
+   "assetOrigin",
+   "assetTier",
+   "billToLocation",
+   "children",
+   "coverages",
+   "criticality",
+   "dataSourceMappings",
+   "deploymentModel",
+   "deviceIdentifier",
+   "effectiveEntitlementTier",
+   "externalRef",
+   "featureAccessOverrides",
+   "hostingProvider",
+   "hostname",
+   "id",
+   "installedAt",
+   "isManaged",
+   "lastReconciledAt",
+   "lastTelemetryAt",
+   "lastTelemetrySource",
+   "managementIp",
+   "parent",
+   "product",
+   "productId",
+   "reconciliationStatus",
+   "region",
+   "serial",
+   "softwareEndOfLifeBulletin",
+   "softwareLifecycleResolution",
+   "softwarePatchVersion",
+   "softwareType",
+   "softwareVersion",
+   "status",
+   "sys",
+   "tags"
+  ],
+  "product.advisoryVulnerability": [
+   "_type",
+   "advisory",
+   "bugs",
+   "cve",
+   "cwe",
+   "details",
+   "discoveredAt",
+   "id",
+   "productStatuses",
+   "releasedAt",
+   "remediations",
+   "scores",
+   "summary",
+   "sys",
+   "threats",
+   "title",
+   "vulnerabilityId"
+  ],
+  "product.bug": [
+   "_type",
+   "bugId",
+   "bugType",
+   "conditions",
+   "createdAt",
+   "fixedReleases",
+   "furtherProblemDescription",
+   "id",
+   "modifiedAt",
+   "osType",
+   "productsAffected",
+   "referenceUrl",
+   "relatedBugIds",
+   "severity",
+   "status",
+   "supportCaseCount",
+   "symptom",
+   "sys",
+   "title",
+   "versionsAffected",
+   "workaround"
+  ],
+  "product.fieldNotice": [
+   "_type",
+   "affectedPhysicalTypes",
+   "affectedProducts",
+   "background",
+   "bugs",
+   "bulletinUrl",
+   "caveat",
+   "deviceOs",
+   "domain",
+   "fieldNoticeId",
+   "fieldNoticeVersion",
+   "firstPublishedAt",
+   "id",
+   "impactRating",
+   "lastRevisedAt",
+   "problemDescription",
+   "problemSymptoms",
+   "references",
+   "sys",
+   "title",
+   "workaround"
+  ],
+  "product.hardwareEndOfLifeBulletin": [
+   "_type",
+   "bulletinNumber",
+   "bulletinPid",
+   "bulletinUrl",
+   "id",
+   "migrateToProducts",
+   "migrationInfo",
+   "milestones",
+   "notes",
+   "physicalTypeName",
+   "postDate",
+   "productId",
+   "productRuleId",
+   "products",
+   "sourceRecordId",
+   "sys",
+   "title"
+  ],
+  "product.knownExploitedVulnerability": [
+   "_type",
+   "addedDate",
+   "cve",
+   "cwes",
+   "description",
+   "dueDate",
+   "forensicTriageRequired",
+   "id",
+   "knownRansomwareCampaignUse",
+   "notes",
+   "productName",
+   "requiredAction",
+   "sys",
+   "vendorProject",
+   "vulnerabilityName"
+  ],
+  "product.product": [
+   "_type",
+   "baseProductId",
+   "businessEntityName",
+   "description",
+   "family",
+   "hardwareEndOfLifeBulletin",
+   "hasSerialNumber",
+   "id",
+   "inventoryItemId",
+   "isServiceable",
+   "name",
+   "physicalType",
+   "productId",
+   "productSubtype",
+   "productType",
+   "softwareType",
+   "sys"
+  ],
+  "product.securityAdvisory": [
+   "_type",
+   "advisoryId",
+   "advisoryVersion",
+   "affectedProducts",
+   "bugs",
+   "bulletinUrl",
+   "details",
+   "firstPublishedAt",
+   "headline",
+   "id",
+   "lastRevisedAt",
+   "products",
+   "publisherCategory",
+   "publisherName",
+   "publisherNamespace",
+   "references",
+   "revisionHistory",
+   "severity",
+   "status",
+   "summary",
+   "sys",
+   "title",
+   "vulnerabilities"
+  ],
+  "product.softwareEndOfLifeBulletin": [
+   "_type",
+   "bulletinNumber",
+   "bulletinUrl",
+   "exemptProductFamilies",
+   "id",
+   "isVersionPattern",
+   "maintenanceVersion",
+   "majorSoftwareVersion",
+   "milestones",
+   "moduleProductIds",
+   "platformProductIds",
+   "postDate",
+   "productFamily",
+   "releaseTrain",
+   "softwareType",
+   "sourceRecordId",
+   "sys",
+   "title"
+  ],
+  "system.procedureDef": [
+   "_type",
+   "description",
+   "detail",
+   "id",
+   "procedureId",
+   "procedureUpdatedAt",
+   "procedureVersion",
+   "references",
+   "severity",
+   "sys",
+   "tags",
+   "title"
+  ]
+ },
+ "enums": {
+  "assessment.FindingResult": [
+   "ERROR",
+   "FAIL",
+   "NOT_APPLICABLE",
+   "PASS",
+   "WARNING"
+  ],
+  "assessment.FindingSeverity": [
+   "CRITICAL",
+   "HIGH",
+   "MEDIUM",
+   "LOW",
+   "INFORMATIONAL"
+  ],
+  "assessment.FindingType": [
+   "BUSINESS",
+   "PEOPLE",
+   "PROCESS",
+   "TECHNOLOGY"
+  ],
+  "asset.CoverageStatus": [
+   "ACTIVE",
+   "EXPIRED",
+   "OVERDUE",
+   "SIGNED",
+   "TERMINATED"
+  ],
+  "asset.SoftwareLifecycleResolution": [
+   "MATCHED",
+   "NO_VERSION",
+   "UNMATCHED",
+   "UNRESOLVED"
+  ],
+  "product.AdvisorySeverity": [
+   "CRITICAL",
+   "HIGH",
+   "INFORMATIONAL",
+   "LOW",
+   "MEDIUM"
+  ],
+  "product.AdvisoryStatus": [
+   "FINAL",
+   "INTERIM"
+  ],
+  "product.FieldNoticeImpactRating": [
+   "CRITICAL",
+   "HIGH",
+   "LOW",
+   "MEDIUM",
+   "NOT_RATED"
+  ],
+  "std.ErrorCode": [
+   "ALREADY_EXISTS",
+   "BAD_USER_INPUT",
+   "CONFLICT",
+   "DATA_FETCH_ERROR",
+   "FAILED_DEPENDENCY",
+   "FORBIDDEN",
+   "GONE",
+   "GRAPHQL_PARSE_FAILED",
+   "GRAPHQL_VALIDATION_FAILED",
+   "INTERNAL_SERVER_ERROR",
+   "INVALID_FORMAT",
+   "METHOD_NOT_ALLOWED",
+   "NOT_ACCEPTABLE",
+   "NOT_FOUND",
+   "NOT_IMPLEMENTED",
+   "PAYLOAD_TOO_LARGE",
+   "PRECONDITION_FAILED",
+   "RATE_LIMITED",
+   "REQUIRED_FIELD",
+   "SERVICE_UNAVAILABLE",
+   "TIMEOUT",
+   "UNAUTHENTICATED",
+   "UNSUPPORTED_MEDIA_TYPE",
+   "VALIDATION_FAILED"
+  ]
+ },
+ "fetched": "2026-12-11",
+ "files": {
+  "assessment": {
+   "sha256": "3bf1eee9105a55b65b1b6c540f3822681c02534f0d1f5de837cfd90efeccefba",
+   "url": "https://iq.cisco.com/model/openapi/en/iq-assessment.openapi-en.yaml"
+  },
+  "asset": {
+   "sha256": "2e14b6499cd2a409262f544149f2cff6bf31c9162f6a956f6510825227e8160a",
+   "url": "https://iq.cisco.com/model/openapi/en/iq-asset.openapi-en.yaml"
+  },
+  "iam": {
+   "sha256": "400a648e3809ce325c77f11f5118fdcd0e14f71da567e8b028c6a456ebd8b199",
+   "url": "https://iq.cisco.com/model/openapi/en/iq-iam.openapi-en.yaml"
+  },
+  "product": {
+   "sha256": "21855526024b860d7434d81cdbe220936690085cd1fc06b69fd39e2f238750d8",
+   "url": "https://iq.cisco.com/model/openapi/en/iq-product.openapi-en.yaml"
+  },
+  "system": {
+   "sha256": "c51ada9d7c507f393c506a06be45a88f2b2af0f404d6f4d6a09d6c6cb789ac4a",
+   "url": "https://iq.cisco.com/model/openapi/en/iq-system.openapi-en.yaml"
+  }
+ },
+ "finding_detail_types": [
+  "assessment.bugDetails",
+  "assessment.certificateDetails",
+  "assessment.configurationDetails",
+  "assessment.fieldNoticeDetails",
+  "assessment.quantumDetails",
+  "assessment.securityAdvisoryDetails",
+  "assessment.securityHardeningDetails",
+  "assessment.softwareConformanceDetails",
+  "assessment.zeroTrustDetails"
+ ],
+ "listable_entities": [
+  "assessment.assessment",
+  "assessment.finding",
+  "assessment.findingRecommendation",
+  "assessment.insight",
+  "assessment.insightRecommendation",
+  "assessment.standardsTimeline",
+  "asset.coverage",
+  "asset.coverageSource",
+  "asset.dataSource",
+  "asset.dataSourceMapping",
+  "asset.entitlementBundle",
+  "asset.functionalRoleTaxonomy",
+  "asset.growthReportResult",
+  "asset.licensingAccount",
+  "asset.physicalAsset",
+  "asset.virtualAsset",
+  "iam.account",
+  "iam.action",
+  "iam.apiKey",
+  "iam.apiKeyPolicy",
+  "iam.auditRecord",
+  "iam.entitlementTier",
+  "iam.featureAccessOverride",
+  "iam.identityProvider",
+  "iam.oauthClient",
+  "iam.oauthClientPolicy",
+  "iam.partnerAccess",
+  "iam.policy",
+  "iam.role",
+  "iam.serviceAccount",
+  "iam.session",
+  "iam.user",
+  "iam.userGroup",
+  "product.advisoryProduct",
+  "product.advisoryVulnerability",
+  "product.bug",
+  "product.fieldNotice",
+  "product.hardwareEndOfLifeBulletin",
+  "product.knownExploitedVulnerability",
+  "product.securityAdvisory",
+  "product.softwareEndOfLifeBulletin",
+  "product.zeroTrustCisaFunction",
+  "product.zeroTrustCisaPillar",
+  "product.zeroTrustCiscoPillar",
+  "product.zeroTrustMaturityLevel",
+  "system.contactRequest",
+  "system.feedback",
+  "system.platformNotice",
+  "system.procedureDef",
+  "system.resourceGroup",
+  "system.schemaEntity",
+  "system.schemaEnum",
+  "system.schemaInterface",
+  "system.schemaNamespace",
+  "system.schemaOperation",
+  "system.schemaScalar",
+  "system.schemaValueType",
+  "system.userPreference"
+ ],
+ "procedure_detail_types": [
+  "system.bugProcedureDetails",
+  "system.certificateProcedureDetails",
+  "system.configProcedureDetails",
+  "system.fieldNoticeProcedureDetails",
+  "system.quantumSafeReadinessProcedureDetails",
+  "system.securityAdvisoryProcedureDetails",
+  "system.softwareConformanceProcedureDetails",
+  "system.zeroTrustProcedureDetails"
+ ],
+ "relationships": {
+  "assessment.finding": {
+   "account": [
+    "iam.Account"
+   ],
+   "asset": [
+    "asset.PhysicalAsset",
+    "asset.VirtualAsset"
+   ],
+   "procedure": [
+    "system.ProcedureDef"
+   ],
+   "recommendations": [
+    "assessment.FindingRecommendation"
+   ]
+  },
+  "asset.coverage": {
+   "account": [
+    "iam.Account"
+   ],
+   "asset": [
+    "asset.PhysicalAsset",
+    "asset.VirtualAsset"
+   ],
+   "entitlementTier": [
+    "iam.EntitlementTier"
+   ],
+   "licensingAccount": [
+    "asset.LicensingAccount"
+   ],
+   "source": [
+    "asset.CoverageSource"
+   ]
+  },
+  "asset.physicalAsset": {
+   "account": [
+    "iam.Account"
+   ],
+   "billToLocation": [
+    "iam.CustomerLocation"
+   ],
+   "children": [
+    "asset.PhysicalAsset",
+    "asset.VirtualAsset"
+   ],
+   "coverages": [
+    "asset.Coverage"
+   ],
+   "dataSourceMappings": [
+    "asset.DataSourceMapping"
+   ],
+   "effectiveEntitlementTier": [
+    "iam.EntitlementTier"
+   ],
+   "featureAccessOverrides": [
+    "iam.FeatureAccessOverride"
+   ],
+   "installedAt": [
+    "iam.CustomerLocation"
+   ],
+   "lastTelemetrySource": [
+    "asset.DataSource"
+   ],
+   "parent": [
+    "asset.PhysicalAsset",
+    "asset.VirtualAsset"
+   ],
+   "product": [
+    "product.Product"
+   ],
+   "softwareEndOfLifeBulletin": [
+    "product.SoftwareEndOfLifeBulletin"
+   ]
+  },
+  "asset.virtualAsset": {
+   "account": [
+    "iam.Account"
+   ],
+   "billToLocation": [
+    "iam.CustomerLocation"
+   ],
+   "children": [
+    "asset.PhysicalAsset",
+    "asset.VirtualAsset"
+   ],
+   "coverages": [
+    "asset.Coverage"
+   ],
+   "dataSourceMappings": [
+    "asset.DataSourceMapping"
+   ],
+   "effectiveEntitlementTier": [
+    "iam.EntitlementTier"
+   ],
+   "featureAccessOverrides": [
+    "iam.FeatureAccessOverride"
+   ],
+   "installedAt": [
+    "iam.CustomerLocation"
+   ],
+   "lastTelemetrySource": [
+    "asset.DataSource"
+   ],
+   "parent": [
+    "asset.PhysicalAsset",
+    "asset.VirtualAsset"
+   ],
+   "product": [
+    "product.Product"
+   ],
+   "softwareEndOfLifeBulletin": [
+    "product.SoftwareEndOfLifeBulletin"
+   ]
+  },
+  "product.advisoryVulnerability": {
+   "advisory": [
+    "product.SecurityAdvisory"
+   ],
+   "bugs": [
+    "product.Bug"
+   ]
+  },
+  "product.bug": {},
+  "product.fieldNotice": {
+   "affectedProducts": [
+    "product.Product"
+   ],
+   "bugs": [
+    "product.Bug"
+   ]
+  },
+  "product.hardwareEndOfLifeBulletin": {
+   "migrateToProducts": [
+    "product.Product"
+   ],
+   "products": [
+    "product.Product"
+   ]
+  },
+  "product.knownExploitedVulnerability": {},
+  "product.product": {
+   "hardwareEndOfLifeBulletin": [
+    "product.HardwareEndOfLifeBulletin"
+   ]
+  },
+  "product.securityAdvisory": {
+   "affectedProducts": [
+    "product.Product"
+   ],
+   "bugs": [
+    "product.Bug"
+   ],
+   "products": [
+    "product.AdvisoryProduct"
+   ],
+   "vulnerabilities": [
+    "product.AdvisoryVulnerability"
+   ]
+  },
+  "product.softwareEndOfLifeBulletin": {},
+  "system.bugProcedureDetails": {
+   "bug": [
+    "product.Bug"
+   ]
+  },
+  "system.fieldNoticeProcedureDetails": {
+   "fieldNotice": [
+    "product.FieldNotice"
+   ]
+  },
+  "system.procedureDef": {},
+  "system.securityAdvisoryProcedureDetails": {
+   "securityAdvisory": [
+    "product.SecurityAdvisory"
+   ]
+  }
+ },
+ "types": {
+  "assessment.FieldNoticeDetails": [
+   "_type"
+  ],
+  "assessment.SecurityAdvisoryDetails": [
+   "_type"
+  ],
+  "product.EndOfLifeSchedule": [
+   "endOfBusinessUnitEngineeringSupportDate",
+   "endOfLastShipDate",
+   "endOfLifeExternalAnnouncementDate",
+   "endOfNewServiceAttachmentDate",
+   "endOfRoutineFailureAnalysisDate",
+   "endOfSaleDate",
+   "endOfSecuritySupportDate",
+   "endOfServiceContractRenewalDate",
+   "endOfSignatureReleasesDate",
+   "endOfSoftwareAvailabilityDate",
+   "endOfSoftwareLicenseAvailabilityDate",
+   "endOfSoftwareMaintenanceDate",
+   "lastDateOfSupport"
+  ],
+  "system.BugProcedureDetails": [
+   "_type",
+   "bug"
+  ],
+  "system.ExpandRelationship": [
+   "after",
+   "count",
+   "expand",
+   "filter",
+   "max",
+   "orderby",
+   "relationship",
+   "select"
+  ],
+  "system.FieldNoticeProcedureDetails": [
+   "_type",
+   "fieldNotice"
+  ],
+  "system.QueryRequest": [
+   "after",
+   "apply",
+   "compute",
+   "count",
+   "expand",
+   "filter",
+   "from",
+   "groupby",
+   "having",
+   "max",
+   "orderby",
+   "select"
+  ],
+  "system.QueryResponse": [
+   "after",
+   "count",
+   "items"
+  ],
+  "system.SecurityAdvisoryProcedureDetails": [
+   "_type",
+   "securityAdvisory"
+  ]
+ }
+}
