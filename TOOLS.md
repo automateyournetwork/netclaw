@@ -1903,6 +1903,28 @@ ResourceNotFound; do not call it verified PAID/ACTIVE or zero credits. Receipts:
 spec199-readiness-20261126/post-upgrade-20261126T192347Z. No new resources,
 policy changes or cost allocation. Management-policy review is next.
 
+## Qualys VM & Policy Compliance (`qualys-mcp`, official, spec 216)
+
+Official `qualys-cli-mcp` 1.0.0 (Qualys, MIT) in `mcp-servers/qualys-mcp/.venv`, registered in `config/openclaw.json` as
+`.venv/bin/python -u mcp-servers/qualys-mcp/netclaw_qualys_server.py`. The launcher forces `QUALYS_MCP_DENY_WRITE=1` and
+`QUALYS_MCP_ALLOWED_MODULES=vm,pc,doctor`, pins the venv's `qualys-cli`, strips env credentials, refuses other package
+versions and removes every tool not in `config/qualys-policy.json`. Mock-tested, not live-validated. Skill:
+`qualys-network-assessment`. Admin: `scripts/qualys-admin.sh tools|policy-check|diagnose|report`; guide `docs/QUALYS.md`.
+
+| Tool | Purpose |
+|------|---------|
+| `netclaw_qualys_scope` | Approved PC policy IDs, stale windows, limits (local, no API call) |
+| `netclaw_vm_scan_coverage(ips)` | Last VM scan time per IP (fixed `vm host detection --qids 45038 --show-igs`) |
+| `vm_host_detection` | VM/VMDR detections: QID, severity, status, first/last found |
+| `vm_kb_by_qid` / `vm_kb_by_cve` | KnowledgeBase title and CVE list |
+| `vm_host_list` | Is the IP known to Qualys (presence only) |
+| `pc_posture_list(policy_id)` | Policy Compliance posture for one approved policy |
+| `qualys_status` | Connectivity/auth check (`qualys-cli doctor`) |
+
+Never exposed: `qualys_cli` (generic command), `qualys_cli_help`, PM/WAS/TC/CS/CSAM/CA/ETM tools. Credentials: OS keyring of the
+NetClaw account via `qualys-cli configure`; `QUALYS_PROFILE`, `QUALYS_PC_POLICY_IDS`, `QUALYS_VM_STALE_DAYS`, `QUALYS_PC_STALE_DAYS`
+are non-secret settings.
+
 ## NAVIGATOR change control (`navigator`, spec 204)
 
 External stdio MCP server (`navigator-mcp`, installed on the device host by its own installer). Registered at enable time by

@@ -251,6 +251,11 @@
     "nerdgram-mcp": {
       "NERDGRAM_MCP_URL": "http://127.0.0.1:8787/mcp"
     },
+    "qualys-mcp": {
+      "QUALYS_PROFILE": "default",
+      "QUALYS_VM_STALE_DAYS": "30",
+      "QUALYS_PC_STALE_DAYS": "30"
+    },
     "anta-mcp": {
       "ANTA_VERIFY_TLS": "true",
       "ANTA_TIMEOUT": "30"

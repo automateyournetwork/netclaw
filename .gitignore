@@ -137,6 +137,10 @@ mcp-servers/zabbix-mcp/.venv/
 # pulls cryptography 50.0.0 while the system holds 46.0.5 with four unbounded
 # dependents -- including the federation TLS stack.
 mcp-servers/anta-mcp/.venv/
+# Spec 216: official qualys-cli-mcp runs from a dedicated venv (fastmcp 3 / mcp 1.x).
+!mcp-servers/qualys-mcp/
+mcp-servers/qualys-mcp/.venv/
+mcp-servers/qualys-mcp/.venv-py*/
 !mcp-servers/zoom-rtms-mcp/
 # Spec 118: NetClaw for Zoom -- Meeting Intelligence.
 !mcp-servers/topology-diagram-mcp/

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "sourceSha256": "aa1259837c04378fbb17540c806f5fba38752286def152cafbfdc6b63a8e49ff",
+  "sourceSha256": "b12a32e9d2e20eec3afa665d3559adb3f5d1797f52cd3a79287db0b92ddb83e1",
   "components": [
     {
       "id": "hermes-hud",
@@ -565,6 +565,15 @@
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
       "source": "scripts/lib/install-steps.sh#component_install_zabbix"
+    },
+    {
+      "id": "qualys",
+      "function": "component_install_qualys",
+      "sha256": "52263ba50d779b3efe8221a387ccf8276ecd4a3b1e07bf39c97168a28106c672",
+      "adapter": "isolated-shell",
+      "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
+      "postcondition": "selected-registration-artifacts-and-discovery",
+      "source": "scripts/lib/install-steps.sh#component_install_qualys"
     },
     {
       "id": "bgp-intel",

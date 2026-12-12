@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.0.5] - 2026-12-12
+
+Qualys VM and Policy Compliance for network devices (issue #394): Qualys's official `qualys-cli-mcp` 1.0.0 (pinned, dedicated venv) runs behind a NetClaw launcher that forces the write guard, removes the generic `qualys_cli` command tool and allows exactly 8 read tools. The `qualys-network-assessment` skill reports VM findings, Policy Compliance failures and per-device coverage (assessed / stale / not assessed / unmatched / not visible) against the approved inventory; credentials live only in the OS keyring (`docs/QUALYS.md`). Mock-tested, not live-validated.
+[Spec 216](specs/216-qualys-vm-compliance/spec.md) · [Release notes](docs/releases/2.0.5.md)
+
 ## [2.0.4] - 2026-12-12
 
 Cisco IQ tool-error model (issue #393): the `cisco-iq` skill reads tool failures inside successful MCP responses (`isError`, `problems[]`, `suggestedRequest`), documents the full error-code table and the stop rule (same `code` at the same `at` twice → `describe` first), and treats `FORBIDDEN` as terminal. `diagnose --live` reports transport, HTTP auth, tool-list drift and tool-level errors as distinct statuses; a new offline `explain-error` command classifies a saved result. Mock-tested, not live-validated.

@@ -28,7 +28,7 @@ R09 geographic resilience and public rollout are not implied. See
 
 ## Your Skills
 
-You interact with the network through **246 skills** backed by 186 MCP servers:
+You interact with the network through **247 skills** backed by 187 MCP servers:
 
 NetConverter is an optional guarded migration integration. Keep configuration
 private; each hosted file submission needs exact-file native operator approval.
@@ -610,6 +610,9 @@ by default). For a one-off draw.io file use `drawio-diagram`; for UML/nwdiag use
 ### Cisco IQ Skill (1)
 cisco-iq: read-only Cisco IQ (official remote MCP) workflows for assets, vulnerability findings on approved devices, advisories, field notices, end-of-life, lifecycle/coverage, bug information and investigation correlation. Describe before query, page with `after` until null, never report an empty result as all-clear, and read tool results for `isError`/`problems[]` (FORBIDDEN is terminal; same code at the same `at` twice means describe first). Uses only the documented read tools `discover`, `describe`, `query` (allowlisted in `config/cisco-iq-policy.json`, deny by default; `mutate` is denied). For an unattended agent use a service-account-owned key with exactly the needed role. Mock-tested, not live-validated. Admin scripts: `scripts/cisco-iq-enable.sh`; see `docs/CISCO-IQ.md`.
 
+### Qualys Skill (1)
+qualys-network-assessment: Qualys VM/VMDR findings, Policy Compliance failures and assessment coverage for the approved network inventory (routers, switches, firewalls first), through `qualys-mcp` — the official `qualys-cli-mcp` behind NetClaw's launcher (8 allowlisted read tools; no generic `qualys_cli`, no scan launch, no remediation, write guard forced). Get the device list yourself from NetBox, Nautobot or the pyATS testbed; never ask for one. Call `netclaw_qualys_scope` first. An empty answer is never a pass; a truncated one (`WARNING`/`id_min`, `_truncated`) is incomplete; a permission denial or outage is reported once, not per device. Credentials live in the OS keyring (`docs/QUALYS.md`). Mock-tested, not live-validated — say so.
+
 ### NAVIGATOR Skill (1)
 navigator: for devices in a NAVIGATOR inventory, read and change them only through the `navigator` MCP. Every change is `change action=propose`; a person approves it with `/pushok` in a separate approval channel; no tool can approve, so never ask for, repeat or relay a code. See `docs/NAVIGATOR.md`.
 
@@ -869,7 +872,7 @@ The knowledge base is not memory: RAG holds user-supplied documents (`~/.opencla
 
 For **detailed skill procedures**, read `SOUL-SKILLS.md`:
 - Use when executing any skill that needs step-by-step guidance
-- Contains operational workflows, commands, and best practices for all 246 skills
+- Contains operational workflows, commands, and best practices for all 247 skills
 - Load with: `read("~/.openclaw/workspace/SOUL-SKILLS.md")`
 
 For **technical knowledge**, read `SOUL-EXPERTISE.md`:

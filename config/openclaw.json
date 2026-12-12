@@ -1309,6 +1309,21 @@
         "ZABBIX_API_BLACKLIST": ".*\\.delete$,.*\\.create$,.*\\.update$,.*\\.massadd$,.*\\.massdelete$,.*\\.massupdate$,.*\\.import$,.*\\.acknowledge$,.*\\.copy$,.*\\.replacehostinterfaces$"
       }
     },
+    "qualys-mcp": {
+      "command": "mcp-servers/qualys-mcp/.venv/bin/python",
+      "args": [
+        "-u",
+        "mcp-servers/qualys-mcp/netclaw_qualys_server.py"
+      ],
+      "env": {
+        "QUALYS_PROFILE": "${QUALYS_PROFILE}",
+        "QUALYS_PC_POLICY_IDS": "${QUALYS_PC_POLICY_IDS}",
+        "QUALYS_VM_STALE_DAYS": "${QUALYS_VM_STALE_DAYS}",
+        "QUALYS_PC_STALE_DAYS": "${QUALYS_PC_STALE_DAYS}",
+        "QUALYS_MCP_DENY_WRITE": "1",
+        "QUALYS_MCP_ALLOWED_MODULES": "vm,pc,doctor"
+      }
+    },
     "nsm-mcp": {
       "command": "python3",
       "args": [
