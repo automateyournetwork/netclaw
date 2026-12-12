@@ -1,0 +1,24 @@
+{
+  "_comment": "NetAPI tool policy (spec 217). Deny by default, read-only. Every NetAPI tool is annotated readOnlyHint; get_download_url is denied because bulk dataset links are outside the netapi-threat-check skill. Unknown future tools are 'unlisted' and stay blocked until an administrator reviews them. Enforced by DefenseClaw ('defenseclaw tool block netapi-mcp <tool>') or, without it, by agent instructions.",
+  "server": "netapi-mcp",
+  "mode": "deny-by-default",
+  "read_only": true,
+  "allow": [
+    {"name": "check_compromised", "endpoint": "public", "use": "primary IP/domain check"},
+    {"name": "search_new_domains", "endpoint": "public", "use": "look-alike domains"},
+    {"name": "domain_rank", "endpoint": "public", "use": "domain context"},
+    {"name": "registrar_info", "endpoint": "public", "use": "domain context"},
+    {"name": "dns_provider_info", "endpoint": "public", "use": "domain context"},
+    {"name": "tld_stats", "endpoint": "public", "use": "domain context"},
+    {"name": "top_websites", "endpoint": "public", "use": "reference"},
+    {"name": "top_1m", "endpoint": "public", "use": "reference"},
+    {"name": "list_zones", "endpoint": "public", "use": "reference"},
+    {"name": "lookup_domain", "endpoint": "account", "use": "domain context (50 a day on a free account)"},
+    {"name": "lookup_ip", "endpoint": "account", "use": "domains hosted on a public IP (50 a day on a free account)"},
+    {"name": "account_info", "endpoint": "account", "use": "plan and limits"}
+  ],
+  "deny_patterns": [
+    "download",
+    "^get_download_url$"
+  ]
+}

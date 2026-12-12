@@ -966,6 +966,18 @@ export const ENV_MAP = {
       "scripts/genie-worlds/cli.mjs"
     ],
     "notes": "Optional Google-generated walkthrough backend control; no local 3D scene substitution."
+  },
+  "netapi": {
+    "env": [
+      "NETAPI_TOKEN"
+    ],
+    "files": [
+      "config/openclaw.json (remote endpoint — no vendored server)",
+      "workspace/skills/netapi-threat-check/",
+      "scripts/netapi-enable.sh",
+      "config/netapi-policy.json"
+    ],
+    "notes": "Keyless remote Streamable HTTP MCP (spec 217, issue #397) at https://mcp.netapi.com/mcp/public, registered in config/openclaw.json with transport streamable-http (OpenClaw would pick legacy SSE without it). 9 read-only tools: check_compromised (IP seen attacking NetAPI's own honeypot sensors in the last 48 h, or a malware/phishing domain), search_new_domains (domains registered in the last 1-7 days containing a string), domain_rank, registrar_info, dns_provider_info, tld_stats, top_websites, top_1m, list_zones. Anonymous limits per client IP: 30/min and 1000/day for lookups, 6/min and 50/day for search_new_domains. Optional NETAPI_TOKEN switches the runtime registration to the account endpoint via scripts/netapi-enable.sh. Lookups send indicators to a third party; the netapi-threat-check skill never sends private/reserved ranges. The issue author operates NetAPI (disclosed). Data CC BY 4.0. Policy: config/netapi-policy.json denies get_download_url."
   }
 };
 export const COMPONENT_ALIASES = {
@@ -1235,6 +1247,9 @@ export const COMPONENT_ALIASES = {
   ],
   "genie-worlds": [
     "genie-worlds"
+  ],
+  "netapi": [
+    "netapi"
   ]
 };
 export const COMPONENT_SETTINGS = {
@@ -14531,6 +14546,32 @@ export const COMPONENT_SETTINGS = {
     }
   ],
   "navigator": [],
+  "netapi": [
+    {
+      "key": "NETAPI_TOKEN",
+      "label": "NetAPI API Token (optional)",
+      "help": "Optional. A free NetAPI account API token for the account endpoint https://mcp.netapi.com/mcp (higher limits; adds lookup_domain/lookup_ip, 50 a day). Not needed for the default keyless public endpoint. Set it with: printf '%s' \"$TOKEN\" | scripts/netapi-enable.sh account --token-stdin (stdin only, stored in the private .env, never printed); scripts/netapi-enable.sh public switches back.",
+      "classification": "secret",
+      "valueType": "string",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "config/openclaw.json#netapi-mcp",
+          "checkedAt": "2026-12-11",
+          "note": "Exact selected registration (keyless)."
+        },
+        {
+          "source": "specs/217-netapi-threat-mcp/contracts/registration.md",
+          "checkedAt": "2026-12-11",
+          "note": "Registration and environment contract."
+        }
+      ]
+    }
+  ],
   "qualys": [
     {
       "key": "QUALYS_MCP_CMD",

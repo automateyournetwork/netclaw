@@ -1185,6 +1185,10 @@
         "NERDGRAM_TOKEN": "${NERDGRAM_TOKEN}"
       }
     },
+    "netapi-mcp": {
+      "url": "https://mcp.netapi.com/mcp/public",
+      "transport": "streamable-http"
+    },
     "fortinet-mcp": {
       "command": "python3",
       "args": [

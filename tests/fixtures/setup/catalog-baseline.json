@@ -715,6 +715,12 @@
       "External MCP change control: encrypted inventory, allowlisted reads, changes applied only after an out-of-band /pushok on the exact diff (16 tools)"
     ],
     [
+      "netapi",
+      "Security",
+      "NetAPI Threat Check",
+      "Is this public IP or domain a known attacker right now? NetAPI's own honeypot list (48 h) and look-alike new domains (keyless remote HTTP, 9 read-only tools, no install)"
+    ],
+    [
       "qualys",
       "Security",
       "Qualys VM & Policy Compliance",
@@ -992,6 +998,7 @@
       "genie-worlds",
       "nerdgram",
       "navigator",
+      "netapi",
       "qualys",
       "elastic-agent-builder"
     ]
@@ -1141,6 +1148,7 @@
     "nautobot-sot",
     "navigator",
     "nerdgram-diagrams",
+    "netapi-threat-check",
     "netbox-reconcile",
     "netclaw-genie-worlds",
     "netconverter",
