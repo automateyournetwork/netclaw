@@ -123,6 +123,7 @@ configuration, authentication, transport and message delivery retain separate re
 - Globalping MCP      → GLOBALPING_TOKEN (bearer, remote endpoint mcp.globalping.dev; 401 without it)
 - Topolograph MCP     → TOPOLOGRAPH_API_TOKEN (bearer), TOPOLOGRAPH_MCP_URL (optional, overrides the default hosted endpoint); remote HTTP, read-only, 401 without the token
 - NerdGram MCP        → NERDGRAM_TOKEN (bearer, created on the NerdGram host; read = 8 tools, read-write = 21), NERDGRAM_MCP_URL (optional, default http://127.0.0.1:8787/mcp); remote HTTP, 401 without the token
+- Elastic Agent Builder → ELASTIC_KIBANA_URL, ELASTIC_SPACE (optional), ELASTIC_MCP_NAMESPACES (optional, default platform.core,observability), ELASTIC_API_KEY (ApiKey, read-only, feature_agentBuilder.read); all written by scripts/elastic-enable.sh; remote HTTP, 401/403 without a valid key
 - Zoom RTMS MCP       → ZOOM_CLIENT_ID, ZOOM_CLIENT_SECRET, ZOOM_ACCOUNT_ID, ZOOM_RTMS_WEBHOOK_SECRET, N2N_ZOOM_CHANNEL_PORT, N2N_ZOOM_CHANNEL_SECRET (see docs/ZOOM-MEETING-INTELLIGENCE.md, spec 118)
 ```
 
@@ -765,6 +766,29 @@ by dry-run *before* installing — spec 076's cryptography incident.
 
 Credentials: `ANTA_USERNAME` / `ANTA_PASSWORD`, environment only. `ANTA_VERIFY_TLS` defaults to
 `true` and is always disclosed in output as `tls_verified`.
+
+## Elastic Agent Builder (`elastic-mcp`, official remote MCP in Kibana, spec 212)
+
+Elastic's supported MCP path: `{KIBANA_URL}[/s/{space}]/api/agent_builder/mcp`, Streamable HTTP
+(`"transport": "streamable-http"`), `Authorization: ApiKey ${ELASTIC_API_KEY}`. Registered at enable time
+by `scripts/elastic-enable.sh` (enable|update|rotate|disable|status|diagnose|policy-check), not in
+`config/openclaw.json`. Elastic 9.2+ (GA 9.3) or Serverless; on self-managed an **Enterprise license**
+(trial works; basic returns 403 "Agent Builder APIs require an Enterprise license", measured on 9.6.0).
+Default `?namespace=platform.core,observability` filter: 31 of 85 tools on 9.6.0.
+
+| Tool (MCP name) | Purpose |
+|---|---|
+| `platform_core_list_indices` / `platform_core_get_index_mapping` | Discover indices and fields |
+| `platform_core_execute_esql` | Bounded ES\|QL (primary evidence tool) |
+| `platform_core_get_document_by_id` | One cited document |
+| `platform_core_search` / `generate_esql` / `index_explorer` | Natural language; need an LLM connector in Kibana |
+| `observability_get_logs` / `get_log_groups` / `get_log_change_points` / `run_log_rate_analysis` | Logs, recurring patterns, spikes |
+| `observability_get_index_info` / `get_alerts` / `get_hosts` / `get_metric_change_points` | Fields, alerts, hosts, metric changes |
+
+Over MCP the dotted Elastic IDs are listed with underscores (`platform.core.execute_esql` ->
+`platform_core_execute_esql`). Policy `config/elastic-policy.json`: deny by default, 15 allowlisted, write
+patterns and `readOnlyHint: false` always denied. Tool failures arrive as HTTP 200 with
+`results[].type == "error"`. Skill: `elastic-observability`. Guide: `docs/ELASTIC.md`.
 
 ## Elasticsearch Logs (`elasticsearch-mcp`, adopted third-party Apache-2.0)
 

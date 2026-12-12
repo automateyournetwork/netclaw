@@ -1,0 +1,856 @@
+{
+ "source": "Kibana 9.6.0 trial (local lab), 127.0.0.1 loopback, tools/list trimmed to name+annotations",
+ "url_query": "",
+ "tools": [
+  {
+   "name": "platform_core_list_inference_endpoints",
+   "annotations": {
+    "title": "List Inference Endpoints",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "platform_proposals_revise",
+   "annotations": {
+    "title": "Revise Proposal",
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "platform_context_engine_install_automation_template",
+   "annotations": {
+    "title": "Install automation template",
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "platform_workflows_validate_workflow",
+   "annotations": {
+    "title": "Validate Workflow",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "platform_workflows_get_workflow",
+   "annotations": {
+    "title": "Get workflow",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "platform_workflows_get_step_definitions",
+   "annotations": {
+    "title": "Get Step Definitions",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "platform_workflows_get_trigger_definitions",
+   "annotations": {
+    "title": "Get Trigger Definitions",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "platform_workflows_get_connectors",
+   "annotations": {
+    "title": "Get Connectors",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "platform_workflows_get_examples",
+   "annotations": {
+    "title": "Get Workflow Examples",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "platform_workflows_workflow_execute_step",
+   "annotations": {
+    "title": "Execute Workflow Step",
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": true
+   }
+  },
+  {
+   "name": "platform_core_get_workflow_execution_status",
+   "annotations": {
+    "title": "Get Workflow Execution Status",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "platform_core_resume_workflow_execution",
+   "annotations": {
+    "title": "Resume Workflow Execution",
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "platform_core_list_workflow_executions",
+   "annotations": {
+    "title": "List Workflow Executions",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "platform_core_generate_workflow",
+   "annotations": {
+    "title": "Generate Workflow",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "platform_core_execute_workflow",
+   "annotations": {
+    "title": "Execute Workflow",
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": true
+   }
+  },
+  {
+   "name": "platform_core_cases_get_attachments",
+   "annotations": {
+    "title": "Get Case Attachments",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "platform_core_cases_find_templates",
+   "annotations": {
+    "title": "Find Case Templates",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "observability_run_log_rate_analysis",
+   "annotations": {
+    "title": "Run Log Rate Analysis",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "observability_get_anomaly_detection_jobs",
+   "annotations": {
+    "title": "Get Anomaly Detection Jobs",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "observability_get_alerts",
+   "annotations": {
+    "title": "Get Alerts",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "observability_get_log_groups",
+   "annotations": {
+    "title": "Get Log Groups",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "observability_get_services",
+   "annotations": {
+    "title": "Get Services",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "observability_get_hosts",
+   "annotations": {
+    "title": "Get Hosts",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "observability_get_trace_metrics",
+   "annotations": {
+    "title": "Get Trace Metrics",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "observability_get_traces",
+   "annotations": {
+    "title": "Get Traces",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "observability_get_runtime_metrics",
+   "annotations": {
+    "title": "Get Runtime Metrics",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "observability_get_log_change_points",
+   "annotations": {
+    "title": "Get Log Change Points",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "observability_get_metric_change_points",
+   "annotations": {
+    "title": "Get Metric Change Points",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "observability_get_trace_change_points",
+   "annotations": {
+    "title": "Get Trace Change Points",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "observability_get_index_info",
+   "annotations": {
+    "title": "Get Index Info",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "observability_get_service_topology",
+   "annotations": {
+    "title": "Get Service Topology",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "observability_get_logs",
+   "annotations": {
+    "title": "Get Logs",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "observability_get_apm_correlations",
+   "annotations": {
+    "title": "Get APM Correlations",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "platform_core_search",
+   "annotations": {
+    "title": "Search for Elasticsearch Documents",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "platform_core_get_document_by_id",
+   "annotations": {
+    "title": "Get Document by ID",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "platform_core_execute_esql",
+   "annotations": {
+    "title": "Execute ES|QL",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "platform_core_generate_esql",
+   "annotations": {
+    "title": "Generate ES|QL",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "platform_core_get_index_mapping",
+   "annotations": {
+    "title": "Get Index Mapping",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "platform_core_list_indices",
+   "annotations": {
+    "title": "List Indices, aliases, datastreams, ES|QL views, and Data Sources",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "platform_core_index_explorer",
+   "annotations": {
+    "title": "Explore Indices",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "platform_core_product_documentation",
+   "annotations": {
+    "title": "Search Elastic Product Documentation",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "platform_core_integration_knowledge",
+   "annotations": {
+    "title": "Search Fleet Integration Knowledge",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "security_alertzero_actions_list",
+   "annotations": {
+    "title": "List AlertZero Actions",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "security_attack_discovery_search",
+   "annotations": {
+    "title": "Search Attack Discoveries",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "security_security_labs_search",
+   "annotations": {
+    "title": "Search Security Labs",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "security_create_detection_rule",
+   "annotations": {
+    "title": "Create Detection Rule",
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "security_alerts",
+   "annotations": {
+    "title": "Get Security Alerts",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "security_build_redirect_url",
+   "annotations": {
+    "title": "Build Redirect URL",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "security_add_entities_to_watchlist",
+   "annotations": {
+    "title": "Add Entities to Watchlist",
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "security_create_watchlist",
+   "annotations": {
+    "title": "Create Watchlist",
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "security_delete_watchlist",
+   "annotations": {
+    "title": "Delete Watchlist",
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "security_list_watchlists",
+   "annotations": {
+    "title": "List Watchlists",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "security_get_watchlist_id",
+   "annotations": {
+    "title": "Get Watchlist ID",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "security_remove_entities_from_watchlist",
+   "annotations": {
+    "title": "Remove Entities from Watchlist",
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "security_set_asset_criticality",
+   "annotations": {
+    "title": "Set Asset Criticality",
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "security_update_watchlist",
+   "annotations": {
+    "title": "Update Watchlist",
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "security_set_watchlist_rule_based_data_source",
+   "annotations": {
+    "title": "Set Watchlist Rule-Based Data Source",
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "security_remove_watchlist_rule_based_data_source",
+   "annotations": {
+    "title": "Remove Watchlist Rule-Based Data Source",
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "security_list_watchlist_data_sources",
+   "annotations": {
+    "title": "List Watchlist Data Sources",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "security_list_leads",
+   "annotations": {
+    "title": "List Leads",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "security_generate_leads",
+   "annotations": {
+    "title": "Generate Leads",
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "security_dismiss_lead",
+   "annotations": {
+    "title": "Dismiss Lead",
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "security_pci_scope_discovery",
+   "annotations": {
+    "title": "PCI Scope Discovery",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "security_pci_compliance",
+   "annotations": {
+    "title": "Run PCI Compliance Checks",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "security_pci_field_mapper",
+   "annotations": {
+    "title": "Suggest ECS mappings for PCI compliance queries",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "security_siem_migration_get_rule_migration",
+   "annotations": {
+    "title": "Get Rule Migration",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "security_siem_migration_start_rule_migration",
+   "annotations": {
+    "title": "Start Rule Migration",
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "security_siem_migration_get_all_rule_migration_stats",
+   "annotations": {
+    "title": "Get All Rule Migration Stats",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "security_siem_migration_get_migration_rules",
+   "annotations": {
+    "title": "Get Migration Rules",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "security_siem_migration_get_rule_migration_stats",
+   "annotations": {
+    "title": "Get Rule Migration Stats",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "security_siem_migration_get_rule_migration_translation_stats",
+   "annotations": {
+    "title": "Get Rule Migration Translation Stats",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "security_siem_migration_get_missing_rule_migration_resources",
+   "annotations": {
+    "title": "Get Missing Rule Migration Resources",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "security_siem_migration_stop_rule_migration",
+   "annotations": {
+    "title": "Stop Rule Migration",
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "security_siem_migration_update_rule_migration",
+   "annotations": {
+    "title": "Update Rule Migration",
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "security_siem_migration_delete_rule_migration",
+   "annotations": {
+    "title": "Delete Rule Migration",
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "security_siem_migration_update_translated_rule",
+   "annotations": {
+    "title": "Update Translated Rule",
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "security_siem_migration_install_migration_rules",
+   "annotations": {
+    "title": "Install Migration Rules",
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "platform_streams_inspect_streams",
+   "annotations": {
+    "title": "Inspect Streams",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "platform_streams_diagnose_stream",
+   "annotations": {
+    "title": "Diagnose Stream",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "platform_streams_query_documents",
+   "annotations": {
+    "title": "Query Documents",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "platform_streams_design_pipeline",
+   "annotations": {
+    "title": "Design Pipeline",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "platform_streams_list_ilm_policies",
+   "annotations": {
+    "title": "List ILM Policies",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "platform_streams_update_stream",
+   "annotations": {
+    "title": "Update Stream",
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "platform_streams_create_partition",
+   "annotations": {
+    "title": "Create Partition",
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "platform_streams_delete_stream",
+   "annotations": {
+    "title": "Delete Stream",
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": false
+   }
+  }
+ ]
+}

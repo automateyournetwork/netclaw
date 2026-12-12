@@ -713,6 +713,12 @@
       "Device Automation",
       "NAVIGATOR change control",
       "External MCP change control: encrypted inventory, allowlisted reads, changes applied only after an out-of-band /pushok on the exact diff (16 tools)"
+    ],
+    [
+      "elastic-agent-builder",
+      "Observability & Telemetry",
+      "Elastic Agent Builder MCP",
+      "Elastic's official Agent Builder MCP endpoint in Kibana 9.2+/Serverless \u2014 read-only network log investigation (IPsec, firewall, auth, interface/routing, recurring errors); API key, optional Space"
     ]
   ],
   "profiles": {
@@ -856,7 +862,8 @@
       "k8s",
       "elastic",
       "anta",
-      "convergence-read"
+      "convergence-read",
+      "elastic-agent-builder"
     ],
     "full": [
       "hermes-hud",
@@ -977,7 +984,8 @@
       "threatintel",
       "genie-worlds",
       "nerdgram",
-      "navigator"
+      "navigator",
+      "elastic-agent-builder"
     ]
   },
   "skillIds": [
@@ -1044,6 +1052,7 @@
     "devnet-meraki-search",
     "document-generation",
     "drawio-diagram",
+    "elastic-observability",
     "elasticsearch-logs",
     "equinix-fabric-operations",
     "equinix-network-edge",

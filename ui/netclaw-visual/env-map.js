@@ -14512,5 +14512,83 @@ export const COMPONENT_SETTINGS = {
       ]
     }
   ],
-  "navigator": []
+  "navigator": [],
+  "elastic-agent-builder": [
+    {
+      "key": "ELASTIC_API_KEY",
+      "label": "Elastic API Key",
+      "help": "Encoded Elastic API key with read-only index privileges and feature_agentBuilder.read for the Space. Set via scripts/elastic-enable.sh (stdin or hidden prompt); sent as Authorization: ApiKey.",
+      "classification": "secret",
+      "valueType": "string",
+      "required": "always",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "scripts/elastic_mcp.py",
+          "checkedAt": "2026-12-12",
+          "note": "Variables managed by scripts/elastic-enable.sh."
+        }
+      ]
+    },
+    {
+      "key": "ELASTIC_KIBANA_URL",
+      "label": "Kibana URL",
+      "help": "Kibana base URL (https; plain http only for loopback or with --allow-http). The endpoint /api/agent_builder/mcp is appended.",
+      "classification": "public",
+      "valueType": "string",
+      "required": "always",
+      "condition": null,
+      "example": "https://kibana.example.com",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "scripts/elastic_mcp.py",
+          "checkedAt": "2026-12-12",
+          "note": "Variables managed by scripts/elastic-enable.sh."
+        }
+      ]
+    },
+    {
+      "key": "ELASTIC_SPACE",
+      "label": "Kibana Space",
+      "help": "Optional Kibana Space ID; omitted for the default Space.",
+      "classification": "public",
+      "valueType": "string",
+      "required": "optional",
+      "condition": null,
+      "example": "netops",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "scripts/elastic_mcp.py",
+          "checkedAt": "2026-12-12",
+          "note": "Variables managed by scripts/elastic-enable.sh."
+        }
+      ]
+    },
+    {
+      "key": "ELASTIC_MCP_NAMESPACES",
+      "label": "Tool namespaces",
+      "help": "Server-side tool filter (Kibana namespace parameter). Default platform.core,observability; all = no filter.",
+      "classification": "public",
+      "valueType": "string",
+      "required": "optional",
+      "condition": null,
+      "example": "platform.core,observability",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "scripts/elastic_mcp.py",
+          "checkedAt": "2026-12-12",
+          "note": "Variables managed by scripts/elastic-enable.sh."
+        }
+      ]
+    }
+  ]
 };

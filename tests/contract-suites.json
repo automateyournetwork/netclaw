@@ -1094,6 +1094,33 @@
         "description": "opt-in: start the registered navigator-mcp and check tools/list (no approve tool)"
       },
       "timeout_seconds": 120
+    },
+    "elastic": {
+      "kind": "shell",
+      "command": [
+        "bash",
+        "tests/elastic/run-tests.sh"
+      ],
+      "environment": {
+        "path": null,
+        "requirements": [],
+        "packages": [],
+        "required_imports": [],
+        "prepend_path": false
+      },
+      "live": {
+        "mode": "all",
+        "env": [
+          "ELASTIC_KIBANA_URL",
+          "ELASTIC_API_KEY"
+        ],
+        "command": [
+          "bash",
+          "tests/elastic/live-api.sh"
+        ],
+        "description": "opt-in read-only initialize, tools/list and two allowlisted tool calls (bounded ES|QL) against the operator's Kibana Agent Builder MCP endpoint"
+      },
+      "timeout_seconds": 120
     }
   }
 }
