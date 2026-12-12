@@ -58,7 +58,9 @@ Decision: supported = 9.3+ (GA) and Serverless; 9.2.x best-effort (preview); bel
   `Mcp-Session-Id`; `notifications/initialized` returns 202. Server `elastic-mcp-server` 0.0.1. Negotiates
   protocol `2025-06-18` (urllib client) and `2025-11-25` (official MCP Python SDK 1.27.1).
 - **Tool names over MCP use underscores**: 85 tools without a filter; 31 with
-  `?namespace=platform.core,observability`. Every tool carries MCP annotations (`readOnlyHint`,
+  `?namespace=platform.core,observability`. A second, freshly started lab listed 84/30: the unlisted
+  `platform_core_integration_knowledge` was absent (it appears once Kibana's integration knowledge is
+  ready). Diagnose only warns about missing *allowlisted* tools, so this does not fail. Every tool carries MCP annotations (`readOnlyHint`,
   `destructiveHint`, ...); 25 advertise `readOnlyHint: false`, all caught by the policy deny patterns.
   `platform_core_generate_workflow` advertises read-only but the docs say it creates or updates workflow
   definitions: denied by pattern (conservative).
@@ -73,6 +75,14 @@ Decision: supported = 9.3+ (GA) and Serverless; 9.2.x best-effort (preview); bel
 - `GET /api/status` with the read key returns only `{"status":{"overall":{"level":"available"}}}`, no
   version, so diagnose does not try to read the version; it relies on 404 for pre-9.2.
 - The full `tools/list` response is about 184 KB unfiltered; the namespace filter also saves prompt space.
+
+## R5b Licensing (measured)
+
+Same 9.6.0 cluster and key: trial license -> initialize, tools/list and `execute_esql` all 200. After
+`POST /_license/start_basic?acknowledge=true` and Kibana's license refresh (about 90 s), every MCP request
+returned 403 `"Invalid license level. Agent Builder APIs require an Enterprise license or higher."`.
+Consistent with spec 096 R4 (Elastic's self-managed pricing lists Agent Builder under Enterprise).
+Diagnose maps this body to `LICENSE_REQUIRED`, separate from the privilege 403 (`FORBIDDEN`).
 
 ## R6 Alternatives rejected
 

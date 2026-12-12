@@ -66,7 +66,8 @@ in one command, with the API key read from stdin and never printed.
 **Acceptance Scenarios**:
 
 1. Distinct findings for: not enabled, URL unset, key unset, env permissions, stale registration (no
-   `streamable-http` transport), transport failure, 401, 403 (Space/privilege), 404 (pre-9.2 or wrong
+   `streamable-http` transport), transport failure, 401, 403 (Space/privilege), 403 license (basic license,
+   `LICENSE_REQUIRED`), 404 (pre-9.2 or wrong
    path), zero tools, new unreviewed tools (TOOL_DRIFT), an allowlisted tool turning writable
    (POLICY_GAP), and OK. Allowlisted tools the server does not offer are a warning, not a failure.
 2. Diagnose never calls a tool and never prints the key.
@@ -102,6 +103,7 @@ correlation when those are present.
 - Kibana older than 9.2: endpoint 404 -> `ENDPOINT_NOT_FOUND` with the version hint.
 - Kibana that rejects the `namespace` parameter (400) -> hint `update --namespaces all`.
 - Key scoped to one Space used against another -> 403 `FORBIDDEN` (measured live).
+- Self-managed cluster on a basic license -> 403 `LICENSE_REQUIRED` (measured live); use `elasticsearch-logs`.
 - `platform_core_search`, `generate_esql` and `index_explorer` need an LLM connector in Kibana; without
   one they return "No connector available" (measured live). The skill falls back to `execute_esql`.
 - Elastic adds tools in a later release -> `TOOL_DRIFT` until reviewed; they stay blocked meanwhile.
@@ -149,7 +151,8 @@ correlation when those are present.
 ## Assumptions
 
 - Agent Builder MCP needs Elastic Stack 9.2+ (preview 9.2, GA 9.3) or Serverless; verified live on 9.6.0
-  only. Licensing: Elastic's pages say "the appropriate subscription"; the 9.6.0 trial license works.
+  only. Licensing (measured on 9.6.0): self-managed needs an Enterprise license; the trial works and a
+  basic license returns 403 "Agent Builder APIs require an Enterprise license or higher" (research.md R5b).
 - OpenClaw itself was not available on the verification host, so OpenClaw's own connection to the
   registration was not exercised; the registration shape matches the proven NerdGram 1.27.1 entry and the
   official MCP Python SDK connected to the same URL.
