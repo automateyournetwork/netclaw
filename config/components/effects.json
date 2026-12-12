@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "sourceSha256": "de4f168768e127c4cee7018c8541215bde61a72163c0c73aa6a3ce8ed6228de0",
+  "sourceSha256": "fe4c18329baa21736a55b08069fecd7bc2849cd39f1d0603d30552e1eb57378b",
   "components": [
     {
       "id": "hermes-hud",
@@ -1085,6 +1085,15 @@
       "reason": "Prints administrator instructions only; no install, download or credential access during setup. Registration is written by scripts/navigator-enable.sh.",
       "postcondition": "selected-registration-artifacts-and-discovery",
       "source": "scripts/lib/install-steps.sh#component_install_navigator"
+    },
+    {
+      "id": "elastic-agent-builder",
+      "function": "component_install_elastic_agent_builder",
+      "sha256": "1601050128042377c1cf3cfecd0b695b1944f6e4fea1d6ec36d467a9282657d8",
+      "adapter": "isolated-shell",
+      "reason": "Prints administrator instructions only; no install, download or credential access during setup. Registration is written by scripts/elastic-enable.sh.",
+      "postcondition": "selected-registration-artifacts-and-discovery",
+      "source": "scripts/lib/install-steps.sh#component_install_elastic_agent_builder"
     }
   ]
 }

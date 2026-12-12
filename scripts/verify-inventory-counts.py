@@ -111,6 +111,9 @@ EXTERNAL_INTEGRATIONS = [
     # External stdio server (spec 201): installed by its own installer; the command path exists only
     # after that, so scripts/navigator-enable.sh writes the registration instead of config/openclaw.json.
     "NAVIGATOR",
+    # Remote Streamable HTTP served by the operator's own Kibana (spec 212): the Kibana URL and
+    # optional Space are per deployment, so scripts/elastic-enable.sh writes the registration.
+    "Elastic Agent Builder",
 ]
 
 

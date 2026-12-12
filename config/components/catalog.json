@@ -23351,6 +23351,164 @@
         "note": "Reads and writes devices. Writes are applied only after a person approves the exact diff out of band; enforcement is NAVIGATOR's, not NetClaw's. Review its approval settings.",
         "source": "scripts/lib/install-steps.sh#component_install_navigator"
       }
+    },
+    {
+      "id": "elastic-agent-builder",
+      "category": "Observability & Telemetry",
+      "title": "Elastic Agent Builder MCP",
+      "description": "Elastic's official Agent Builder MCP endpoint in Kibana 9.2+/Serverless — read-only network log investigation (IPsec, firewall, auth, interface/routing, recurring errors); API key, optional Space",
+      "whenToChoose": "Network logs already live in Elastic 9.2+ (GA 9.3) or Serverless and engineers want natural-language, read-only investigation with cited evidence. Uses the supported successor of the deprecated standalone Elasticsearch MCP server (keep elasticsearch-logs for 8.x). Agent Builder is an Enterprise-tier feature on self-managed Elastic (trial works). Live-validated on 9.6.0 trial.",
+      "order": 119,
+      "platforms": [
+        "macos",
+        "wsl2"
+      ],
+      "platformReason": "Target platform per installer-preflight policy; native dependencies and actual discovery are checked separately.",
+      "dependencies": [],
+      "prerequisites": [
+        "Kibana 9.2 or later (GA 9.3) or an Elastic Serverless project, and a read-only API key with feature_agentBuilder.read (docs/ELASTIC.md)."
+      ],
+      "installer": {
+        "function": "component_install_elastic_agent_builder",
+        "mode": "scoped",
+        "effects": [
+          "runtime-home"
+        ],
+        "reason": "Uses the fixed component function with owned source/runtime paths; execution requires the scoped bridge and postcondition checks."
+      },
+      "servers": [],
+      "skills": [
+        "elastic-observability"
+      ],
+      "settings": [
+        {
+          "key": "ELASTIC_API_KEY",
+          "label": "Elastic API Key",
+          "help": "Encoded Elastic API key with read-only index privileges and feature_agentBuilder.read for the Space. Set via scripts/elastic-enable.sh (stdin or hidden prompt); sent as Authorization: ApiKey.",
+          "classification": "secret",
+          "valueType": "string",
+          "required": "always",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "scripts/elastic_mcp.py",
+              "checkedAt": "2026-12-12",
+              "note": "Variables managed by scripts/elastic-enable.sh."
+            }
+          ]
+        },
+        {
+          "key": "ELASTIC_KIBANA_URL",
+          "label": "Kibana URL",
+          "help": "Kibana base URL (https; plain http only for loopback or with --allow-http). The endpoint /api/agent_builder/mcp is appended.",
+          "classification": "public",
+          "valueType": "string",
+          "required": "always",
+          "condition": null,
+          "example": "https://kibana.example.com",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "scripts/elastic_mcp.py",
+              "checkedAt": "2026-12-12",
+              "note": "Variables managed by scripts/elastic-enable.sh."
+            }
+          ]
+        },
+        {
+          "key": "ELASTIC_SPACE",
+          "label": "Kibana Space",
+          "help": "Optional Kibana Space ID; omitted for the default Space.",
+          "classification": "public",
+          "valueType": "string",
+          "required": "optional",
+          "condition": null,
+          "example": "netops",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "scripts/elastic_mcp.py",
+              "checkedAt": "2026-12-12",
+              "note": "Variables managed by scripts/elastic-enable.sh."
+            }
+          ]
+        },
+        {
+          "key": "ELASTIC_MCP_NAMESPACES",
+          "label": "Tool namespaces",
+          "help": "Server-side tool filter (Kibana namespace parameter). Default platform.core,observability; all = no filter.",
+          "classification": "public",
+          "valueType": "string",
+          "required": "optional",
+          "condition": null,
+          "example": "platform.core,observability",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "scripts/elastic_mcp.py",
+              "checkedAt": "2026-12-12",
+              "note": "Variables managed by scripts/elastic-enable.sh."
+            }
+          ]
+        }
+      ],
+      "links": [
+        {
+          "role": "upstream",
+          "target": "https://www.elastic.co/docs/explore-analyze/ai-features/agent-builder/mcp-server",
+          "unavailableReason": ""
+        },
+        {
+          "role": "netclaw",
+          "target": "workspace/skills/elastic-observability/SKILL.md",
+          "unavailableReason": ""
+        },
+        {
+          "role": "vendor",
+          "target": "https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-agent-builder-mcp",
+          "unavailableReason": ""
+        }
+      ],
+      "verification": {
+        "adapter": "native-discovery",
+        "level": "discovery",
+        "reason": "Verify this component through its selected-harness registration; artifact presence alone is insufficient."
+      },
+      "estimate": {
+        "schemas": 31,
+        "method": "documented",
+        "source": "specs/212-elastic-agent-builder-mcp/verification.md",
+        "reason": "tools/list of Kibana 9.6.0 with the default namespace filter (31 tools; 85 unfiltered; 15 allowlisted)."
+      },
+      "provenance": [
+        {
+          "source": "scripts/lib/install-steps.sh#component_install_elastic_agent_builder",
+          "checkedAt": "2026-12-12",
+          "note": "Installer function."
+        },
+        {
+          "source": "specs/212-elastic-agent-builder-mcp/spec.md",
+          "checkedAt": "2026-12-12",
+          "note": "Integration contract; live-validated against Kibana 9.6.0 (trial)."
+        },
+        {
+          "source": "workspace/skills/elastic-observability/SKILL.md",
+          "checkedAt": "2026-12-12",
+          "note": "Integration documentation."
+        }
+      ],
+      "kind": "mcp-integration",
+      "access": {
+        "mode": "unknown",
+        "note": "Read-only by NetClaw policy (config/elastic-policy.json, deny by default) and by the API key's Elastic privileges; not a hard per-tool gate in NetClaw without DefenseClaw.",
+        "source": "scripts/lib/install-steps.sh#component_install_elastic_agent_builder"
+      }
     }
   ],
   "skills": [
@@ -30172,6 +30330,32 @@
         "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
         "source": "workspace/skills/navigator/SKILL.md"
       }
+    },
+    {
+      "id": "elastic-observability",
+      "title": "elastic-observability",
+      "description": "Read-only network log investigation through Elastic's official Agent Builder MCP (Kibana 9.2+/Serverless) — IPsec/VPN flaps, firewall denies, authentication failures, interface and routing events, time-window correlation and recurring-error detection over the logs you already ship to Elastic. Bounded time ranges and result sizes; every finding cites timestamp, index and document. Use for \"what happened to tunnel X in the last 24h\", \"which firewall denies spiked\", \"what keeps recurring on core-sw1\".",
+      "path": "workspace/skills/elastic-observability/SKILL.md",
+      "sha256": "1dacbdd863ed1507e1200c7465dd679879be9b068e0184a731af5154b8eeb931",
+      "components": [
+        "elastic-agent-builder"
+      ],
+      "servers": [],
+      "availability": "supported",
+      "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/elastic-observability/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/elastic-observability/SKILL.md"
+      }
     }
   ],
   "profiles": [
@@ -30354,7 +30538,8 @@
         "k8s",
         "elastic",
         "anta",
-        "convergence-read"
+        "convergence-read",
+        "elastic-agent-builder"
       ]
     },
     {
@@ -30480,7 +30665,8 @@
         "threatintel",
         "genie-worlds",
         "nerdgram",
-        "navigator"
+        "navigator",
+        "elastic-agent-builder"
       ]
     }
   ],
@@ -39347,6 +39533,13 @@
         "navigator"
       ],
       "reason": "External stdio server installed by its own installer; the registration needs host paths that exist only after that install, so it is written by scripts/navigator-enable.sh rather than pre-seeded."
+    },
+    {
+      "name": "Elastic Agent Builder",
+      "components": [
+        "elastic-agent-builder"
+      ],
+      "reason": "Remote Streamable HTTP served by the operator's own Kibana; the URL and optional Space are per deployment, so the registration is written by scripts/elastic-enable.sh rather than pre-seeded."
     }
   ]
 }

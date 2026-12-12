@@ -3099,6 +3099,22 @@ echo "  Guide: docs/NAVIGATOR.md"
 echo ""
 }
 
+# ── Elastic Agent Builder MCP (spec 212, issue #358) ─
+component_install_elastic_agent_builder() {
+log_step "Preparing Elastic Agent Builder (official remote MCP in Kibana)..."
+echo "  Source: {KIBANA_URL}[/s/{space}]/api/agent_builder/mcp, Streamable HTTP, Authorization: ApiKey"
+echo "  Needs Elastic 9.2+ (GA 9.3) or Serverless; read-only by NetClaw policy and a read-only key"
+
+# Nothing to clone or install: the server is your own Kibana. The registration needs your
+# Kibana URL, optional Space and a key, so it is written by the administrator script.
+log_info "Remote HTTP MCP — no local install. Create a read-only API key (docs/ELASTIC.md), then:"
+echo "    printf '%s' \"\$ELASTIC_KEY\" | scripts/elastic-enable.sh enable --kibana-url https://<kibana> [--space <id>] --key-stdin"
+echo "    scripts/elastic-enable.sh diagnose --live    # also: policy-check, rotate, update, disable"
+echo "  Guide: docs/ELASTIC.md"
+
+echo ""
+}
+
 # ── DevNet Content Search MCP (spec 026, backfilled for catalog parity) ─
 component_install_devnet_content_search() {
 log_step "Configuring DevNet Content Search MCP..."
