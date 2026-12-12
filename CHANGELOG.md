@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.0.7] - 2026-12-12
+
+NetScaler (Citrix ADC) MCP, read-only by default (issue #399): a NetClaw proxy (`netscaler-mcp`) in front of the official `netscaler/netscaler-mcp-server` Tech Preview image (pinned by digest, experimental). Only NITRO GET/stat operations pass; reads on the HA secondary are refused; output is capped with visible truncation. Writes need an explicit enable, a named approver, an approved ServiceNow change, a verified primary, a baseline and a read-back. `scripts/netscaler-mcp.sh` runs the container loopback-only over verified HTTPS and prints the read-only command policy (never nsroot). Skill `citrix-netscaler-adc-ops`; guide `docs/NETSCALER.md`. Docker-lab tested against a mock appliance; not validated on a real appliance.
+[Spec 218](specs/218-netscaler-adc-mcp/spec.md) · [Release notes](docs/releases/2.0.7.md)
+
 ## [2.0.6] - 2026-12-12
 
 NetAPI known-attacker checks (issue #397): the keyless remote `netapi-mcp` (`https://mcp.netapi.com/mcp/public`, Streamable HTTP) with an optional account token (`scripts/netapi-enable.sh account`), a deny-by-default tool policy, and the read-only `netapi-threat-check` skill. The skill drops private and internal addresses before sending, caps and paces calls to the published limits, never reports "all clear", and attributes data under CC BY 4.0. The service is operated by the issue's author; see `docs/THREAT-INTELLIGENCE.md`. Live-tested against the public endpoint with benign inputs.
