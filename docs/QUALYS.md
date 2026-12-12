@@ -126,8 +126,7 @@ NetClaw host:
    distribution before relying on it; NetClaw has not.
 5. `scripts/qualys-admin.sh diagnose --live` must end `RESULT: OK` before you trust chat answers again.
 
-Whether NetClaw should offer an opt-in environment-password fallback for headless hosts is an open owner
-decision (spec 216).
+Decided 2026-12-12: NetClaw offers **no** environment-password fallback. Qualys credentials stay in the OS keyring, as issue #394 requires; on a headless host the operator either unlocks a Secret Service collection for the service account (procedure above) or Qualys answers are reported as one `not_visible`/`unknown` failure.
 
 ## 4. Approve the compliance policies
 

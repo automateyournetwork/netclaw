@@ -63,5 +63,5 @@ Data shapes are in [data-model.md](data-model.md); tool and registration contrac
 | Upstream adds tools | Default-deny pruning; start refused unless surface equals allowlist |
 | Upstream renames a tool or changes output | Version pin; launcher refuses other versions; review on upgrade |
 | QID 45038 not reported for some device class | Missing host → "not assessed / not visible", never clean |
-| Linux keyring locked after reboot | diagnose explains; documented recovery; owner decision on fallback |
+| Linux keyring locked after reboot | diagnose explains; documented recovery; no env fallback (decided 2026-12-12) |
 | Large PC policies | Bounded rows, truncation reported as incomplete |

@@ -118,6 +118,7 @@ Tested platform coverage is fixture-only: Cisco IOS-XE (router), NX-OS (switch),
 2. **Headless Linux keyring.** Choose between a Secret Service with an unlocked keyring for the service account, a
    file keyring (`keyrings.alt`, encrypted), or accepting `QUALYS_PASSWORD` from the private env file. The last
    option contradicts the issue's keyring requirement and is not implemented.
+   **Decided 2026-12-12:** no env-password fallback; keyring only (unlocked Secret Service on headless hosts).
 3. **Policy IDs.** `QUALYS_PC_POLICY_IDS` has to be set by an administrator. No `pc_policy_list` tool is exposed by design (R6).
 4. **Upstream requests (optional).** A per-tool disable switch in `qualys-cli-mcp` would remove the need to prune
    tools in the launcher. PyPI provenance attestations would allow verifying the release.

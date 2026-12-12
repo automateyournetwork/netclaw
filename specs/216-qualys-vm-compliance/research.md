@@ -121,8 +121,8 @@ verification.md). A real Linux service-account reboot was **not** exercised.
 
 This is the issue's requested model. It deviates from NetClaw's usual "secrets in `~/.openclaw/.env`" pattern
 on purpose: the package's own guidance and the issue both require the keyring, and `QUALYS_PASSWORD` in `.env`
-would silently take precedence. Whether to allow an env fallback for headless Linux is an owner decision
-(spec.md, Open decisions).
+would silently take precedence. Decided 2026-12-12: no env fallback for headless Linux;
+the keyring is the only credential store.
 
 ## R8. Pagination and truncation
 
