@@ -13,7 +13,7 @@
 | `member_capabilities` | read-only | `member: string` | Capability list for one member: name, description, access (read/write) |
 | `audit_lookup` | read-only | `request_id?: string`, `platform_ref?: string`, `limit?: int ≤ 50` | Matching Platform call records |
 | `ask` | not read-only, open-world | `prompt: string (≤ 8000)` | `{job_id, status: running}`. Runs one Border agent turn under the Platform caller's grants |
-| `delegate` | not read-only | `member: string`, `capability: string`, `arguments: object` | `{job_id, status: running}`. The Border authorizes the call and delegates over iN2N |
+| `delegate` | not read-only | `member: string`, `capability: string`, `request_text: string` (≤ 8000 chars) | `{job_id, status: running}`. The Border checks the member scope, refuses change-shaped capabilities, and routes through its own daemon (`/n2n/route`) over iN2N |
 | `job_result` | read-only | `job_id: string` | `{status: running \| done \| error, result?}`. Waits up to 20 s |
 
 ## Error codes

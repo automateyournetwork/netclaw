@@ -1,0 +1,29 @@
+---
+# NetClaw gateway service: read-only show commands on a lab device (spec 219).
+- name: NetClaw device show (read-only)
+  hosts: device
+  gather_facts: false
+  vars:
+    # The gateway passes array parameters as a JSON string; accept both forms.
+    show_commands: "{{ (commands | from_json) if commands is string else commands }}"
+  tasks:
+    - name: Refuse anything that is not a show command
+      ansible.builtin.assert:
+        that:
+          - show_commands | length > 0
+          - show_commands | reject('match', '^show ') | list | length == 0
+        fail_msg: "netclaw-device-show only runs commands that start with 'show '"
+      run_once: true
+      delegate_to: localhost
+
+    - name: Run show commands
+      ansible.netcommon.cli_command:
+        command: "{{ item }}"
+      loop: "{{ show_commands }}"
+      register: output
+
+    - name: Results
+      ansible.builtin.debug:
+        msg:
+          device_ip: "{{ ansible_host }}"
+          results: "{{ output.results | map(attribute='stdout') | list }}"

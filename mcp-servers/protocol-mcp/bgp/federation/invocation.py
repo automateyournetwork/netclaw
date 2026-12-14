@@ -291,8 +291,12 @@ class Invoker:
             try:
                 extra={}
                 if self.service.runtime.kind=='hermes':extra={'task_id':task_id,'channel':channel,'decision':decision,'deadline':deadline}
-                output, tokens = await self._exec_skill_gateway(
-                    skill, input_text, progress=progress, peer=peer,**extra)
+                routed = await self._exec_via_member(skill, input_text, progress, peer, task_id)
+                if routed is not None:
+                    output, tokens = routed
+                else:
+                    output, tokens = await self._exec_skill_gateway(
+                        skill, input_text, progress=progress, peer=peer,**extra)
             except asyncio.TimeoutError:
                 self.audit.record(direction="inbound", peer_identity=peer, target_type="skill",
                                   target_name=skill, request_id=task_id, decision="allowlisted",
@@ -765,6 +769,40 @@ class Invoker:
                     await proc.wait()
 
         return await asyncio.wait_for(run(), timeout=self.tool_timeout)
+
+    async def _exec_via_member(self, skill: str, input_text: str, progress, peer, task_id):
+        """Spec 219: on a Border, a granted skill that a Risk member owns runs ON
+        that member, chosen by the deterministic RiskRouter, rather than being
+        left to the Border agent to route. Returns (output, tokens), or None
+        when this claw is not a Border or no member owns the skill (the caller
+        then uses the local gateway as before). The peer sees only the Border."""
+        from .router import NoCapableMember
+        from .tasks import TERMINAL_STATES
+        svc = self.service
+        if not svc.risk.is_border() or getattr(svc, "router", None) is None:
+            return None
+        try:
+            member_id = svc.router.select_member(skill)["member_id"]
+        except NoCapableMember:
+            return None
+        if progress:
+            progress("routing to Risk member")
+        sub = await svc.route_and_delegate(skill, input_text)
+        if sub.get("error") or not sub.get("task_id"):
+            raise RuntimeError(f"member {member_id} could not run {skill}: "
+                               f"{sub.get('error')}: {sub.get('message', '')}".strip())
+        self.audit.record(direction="inbound", peer_identity=peer, target_type="skill",
+                          target_name=skill, request_id=task_id, decision="allowlisted",
+                          outcome="routed_to_member", event="delegation")
+        deadline = time.time() + self.skill_timeout
+        while time.time() < deadline:
+            res = svc.tasks.result(sub["task_id"])
+            if res.get("state") in TERMINAL_STATES:
+                if res.get("state") != "completed":
+                    raise RuntimeError(res.get("error") or f"member task {res.get('state')}")
+                return res.get("output_text") or "", res.get("tokens_used") or 0
+            await asyncio.sleep(2)
+        raise asyncio.TimeoutError()
 
     async def _exec_skill_gateway(self, skill: str, input_text: str,
                                   progress=None, peer: str = None, task_id=None, channel=None, decision=None,deadline=None):

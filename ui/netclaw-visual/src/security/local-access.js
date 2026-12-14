@@ -27,6 +27,9 @@ export function hudHost(env = process.env) {
 
 export function createLocalAccess(ports = hudPorts(), {
   host = hudHost(), allowRemote = false,
+  // Itential mode only: the Platform links to the one-time sign-in path from another site.
+  // Only that path, only a top-level GET navigation; the one-time code is checked after this.
+  crossSiteOpenPath = null,
 } = {}) {
   const authorities = new Set([ports.api, ports.ui].flatMap(port =>
     ['127.0.0.1', 'localhost', '[::1]'].map(host => `${host}:${port}`)));
@@ -38,7 +41,9 @@ export function createLocalAccess(ports = hudPorts(), {
     // Ignore proxy-supplied headers: an arbitrary Host must not bypass the
     // loopback boundary through DNS rebinding or a public development proxy.
     if (!authorities.has(req.headers.host)) return false;
-    if (req.headers['sec-fetch-site'] === 'cross-site') return false;
+    if (req.headers['sec-fetch-site'] === 'cross-site' && !(crossSiteOpenPath && req.method === 'GET' &&
+        req.headers['sec-fetch-mode'] === 'navigate' && req.origin === undefined && req.headers.origin === undefined &&
+        (req.path ?? String(req.url || '').split('?')[0]) === crossSiteOpenPath)) return false;
     const origin = req.headers.origin;
     if (origin !== undefined) {
       // Exact origin, not a suffix/substring or a permissively parsed URL.

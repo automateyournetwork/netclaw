@@ -34,7 +34,8 @@
   "icon": "resources/icon.png",
   "main": "./dist/extension.cjs",
   "activationEvents": [
-    "onView:netclaw.connections"
+    "onView:netclaw.connections",
+    "onUri"
   ],
   "capabilities": {
     "untrustedWorkspaces": {

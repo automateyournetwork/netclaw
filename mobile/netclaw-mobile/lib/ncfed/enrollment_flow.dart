@@ -139,6 +139,20 @@ Future<EnrollmentOutcome> attemptEnrollmentFromQr(
       await client.close();
       rethrow;
     }
+  } on EdgeEnrollmentNotSentException {
+    // The code never left the phone, so drop the pending record and let the
+    // person scan again instead of stranding them on an unconfirmed enrollment.
+    if (store != null && preparedFingerprint != null) {
+      final retained = await store.load();
+      if (retained?.pending == true &&
+          retained?.memberId == memberId &&
+          retained?.keyFingerprint == preparedFingerprint) {
+        await store.clear();
+      }
+    }
+    return EnrollmentFailure(
+      'Could not reach the Border. If your phone asked about the local network, allow it, then scan the QR code again.',
+    );
   } on ClawDomainMismatchException catch (e) {
     return EnrollmentFailure(
       'This QR points at the wrong Border.\n${e.toString()}',

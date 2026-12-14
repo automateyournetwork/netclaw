@@ -1,0 +1,43 @@
+# NetClaw on an Itential Gateway 5 (spec 219, experimental).
+# Copy beside your certificates/ and secrets/ directories (never commit either).
+#   certificates/: gateway endpoint cert + key (CA:FALSE) registered in Gateway Manager,
+#                  secrets.key (gateway secret encryption key)
+#   secrets/:      border.env (OPENROUTER_API_KEY or ANTHROPIC_API_KEY), netbox.env,
+#                  pyats.env + testbed.yaml, cml.env, lab.env, itential.env,
+#                  optional slack.env (SLACK_APP_TOKEN, SLACK_BOT_TOKEN)  (all 0600)
+name: netclaw-itential-gateway
+services:
+  netclaw-gateway:
+    container_name: netclaw-gateway
+    image: ${NETCLAW_IMAGE:-netclaw-itential-gateway:dev}
+    platform: linux/amd64
+    env_file: [gateway.env]            # GATEWAY_CONNECT_HOSTS=<platform host>:443
+    environment:
+      GATEWAY_APPLICATION_CLUSTER_ID: ${NETCLAW_CLUSTER:-NetClaw}
+      GATEWAY_APPLICATION_MODE: server
+      GATEWAY_APPLICATION_WORKING_DIR: /etc/gateway
+      GATEWAY_CONNECT_CERTIFICATE_FILE: /etc/ssl/gateway5/gw-manager.pem
+      GATEWAY_CONNECT_PRIVATE_KEY_FILE: /etc/ssl/gateway5/gw-manager-key.pem
+      GATEWAY_SECRETS_ENCRYPT_KEY_FILE: /etc/ssl/gateway5/secrets.key
+      GATEWAY_SERVER_USE_TLS: "false"
+      GATEWAY_LOG_LEVEL: INFO
+      NETCLAW_MEMBERS: ${NETCLAW_MEMBERS:-netbox,pyats,cml,itential}
+      NETCLAW_BORDER_MODEL: ${NETCLAW_BORDER_MODEL:-openrouter/anthropic/claude-sonnet-5.5}
+      # HUD sign-in through the Itential Platform only (local sign-in links are off).
+      NETCLAW_HUD_AUTH: itential
+      NETCLAW_HUD_PUBLISHED_PORT: "3000"   # must match the host port below
+      NETCLAW_HUD_SIGNIN_URL: ${NETCLAW_HUD_SIGNIN_URL:-}      # Platform page that runs the NetClaw HUD automation
+      NETCLAW_HUD_ALLOWED_GROUPS: ${NETCLAW_HUD_ALLOWED_GROUPS:-admins}
+      NETCLAW_SLACK_CHANNELS: ${NETCLAW_SLACK_CHANNELS:-}      # Slack channel IDs (C...), comma separated
+    ports:
+      - "127.0.0.1:3000:3080"          # Border HUD (loopback on the host)
+      - "127.0.0.1:11790:1179"         # NCFED to other Borders (publish wider only on purpose)
+    volumes:
+      - ./certificates:/etc/ssl/gateway5:ro
+      - ./secrets:/run/netclaw-secrets:ro
+      - gateway-data:/etc/gateway
+      - netclaw-data:/var/lib/netclaw
+    restart: unless-stopped
+volumes:
+  gateway-data:
+  netclaw-data:

@@ -74,7 +74,7 @@ All findings below were verified on 2026-12-13 against the pinned upstream image
   3. Creates the cluster with `POST /gateway_manager/v1/gateways`.
   4. Refuses an existing `cluster_id`.
 
-  The Border MCP is registered through the gateway's own configuration (`mcp_servers`, `transport: streamable-http`, `command: http://127.0.0.1:8766/mcp`, `Authorization` header). It is applied by the provisioner with `iagctl` in client mode, not through the Platform import (see R8).
+  The Border MCP is registered through the gateway's own configuration (`mcp_servers`, `transport: STREAMABLE_HTTP`, `command: http://127.0.0.1:8766/mcp`, `Authorization` header). It is applied by the provisioner with `iagctl` in client mode, not through the Platform import (see R8).
 - **Rationale**: A CA certificate is rejected with "Only endpoint certificates are allowed to be attached to a gateway". The procedure was proven live (cluster connected).
 
 ## R8 — Secrets and gateway users
@@ -117,3 +117,15 @@ All findings below were verified on 2026-12-13 against the pinned upstream image
 - CML testbed for `netclaw-device-show` and the pyATS member (owner supplies).
 - Resolved (owner, 2026-12-13): the Border's model uses OpenRouter (`OPENROUTER_API_KEY`, which OpenClaw supports natively), supplied at runtime from the owner's existing env file. Never committed.
 - Resolved (owner question, 2026-12-13): the Platform cannot proxy the HUD, because the gateway connection is outbound only. The HUD URL is served from the gateway host. Itential sign-in to the HUD arrives in spec 222, and the Platform can link to it from Work Center tasks and forms.
+
+## Implementation findings (live run, 2026-12-13)
+
+- **Gateway configuration goes through the running server.** `iagctl` in local mode writes a namespace the server does not serve: imports done before `iagctl server` started never reached the Platform. A one-shot supervisor program (`gateway-config`) waits for the server on loopback and applies everything in client mode.
+- **Client mode needs the cluster ID.** Without `GATEWAY_APPLICATION_CLUSTER_ID` the client sends `cluster_1` and the server refuses (`CONFIG_MISTMATCH`).
+- **Gateway admin login.** Upstream ships `admin` with a default password and forces a change at first login. The provisioner generates the new password, saves it to the Border-private `tokens.env` before sending it, then completes the change through a pseudo-terminal (`iagctl login` reads only a terminal).
+- **MCP transport spelling.** `mcp_servers[].transport` must be `STREAMABLE_HTTP`; `streamable-http` parses as `DEFAULT` and is rejected. With it, the Platform lists the seven Border tools as `mcptool/netclaw-border` services.
+- **OpenClaw MCP environment.** OpenClaw starts MCP servers with a reduced environment; `component-launch.py` needs `OPENCLAW_STATE_DIR` in each server's `env` to find the home's runtime records.
+- **Member skills must be real directories.** OpenClaw does not load a skill directory that is a symlink leaving the workspace. Skills are copied into each member workspace on every start, with the per-agent `skills` allowlist.
+- **Skill requirements.** Members need `MCP_CALL`, and per member `NETBOX_MCP_SCRIPT`, `PYATS_MCP_SCRIPT`, `PYATS_TESTBED_PATH`, as a standard install sets them. The pyATS bridge's artifacts go in the member home (the image is read-only for the runtime user).
+- **pyATS on Alpine.** pyats 25.2 has no musllinux wheels; the image overrides `pyats[full]==26.11`. pyATS 26 rejects `arguments` under `connections.defaults`; the provisioner writes a member-private testbed copy with them moved onto each connection.
+- **Itential member.** The upstream skills need `curl` and `jq` and read `.env` from the working folder (the workspace root). Auth is the Platform's own OAuth client credentials.

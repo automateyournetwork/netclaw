@@ -1,0 +1,11 @@
+all:
+  children:
+    device:
+      hosts:
+        lab-device:
+          ansible_host: "{{ device_ip }}"
+          ansible_user: "{{ lookup('env', 'DEVICE_USERNAME') }}"
+          ansible_password: "{{ lookup('env', 'DEVICE_PASSWORD') }}"
+          ansible_connection: ansible.netcommon.network_cli
+          ansible_network_os: "{{ network_os }}"
+          ansible_ssh_common_args: '-o StrictHostKeyChecking=no'

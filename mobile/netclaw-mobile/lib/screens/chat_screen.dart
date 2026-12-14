@@ -72,11 +72,7 @@ class _ChatScreenState extends State<ChatScreen>
   /// (FR-015), reset to defaults on every fresh mount.
   final _searchController = TextEditingController();
   String _searchQuery = '';
-  final Set<String> _selectedStates = {};
-  final Set<String> _selectedOrigins = {};
 
-  static const _stateChoices = ['pending', 'working', 'completed', 'failed', 'cancelled', 'outcome_unknown', 'interrupted', 'cancellation_requested'];
-  static const _originChoices = ['phone', 'watch', 'siri'];
 
   @override
   void initState() {
@@ -346,8 +342,8 @@ class _ChatScreenState extends State<ChatScreen>
     widget.onChanged?.call();
   }
 
-  /// 109/US6: live text search plus state/origin filter chips (FR-012/
-  /// FR-013). Search/filter state lives entirely in this widget's own
+  /// 109/US6: live text search (FR-012). The state/origin filter chips were
+  /// removed at the owner's request (2026-12-14): they took half the screen. Search/filter state lives entirely in this widget's own
   /// State -- never persisted (FR-015), never touching `widget.store`.
   Widget _buildSearchBar() {
     return Padding(
@@ -374,36 +370,6 @@ class _ChatScreenState extends State<ChatScreen>
             ),
             onChanged: (value) => setState(() => _searchQuery = value),
           ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 6,
-            children: [
-              for (final state in _stateChoices)
-                FilterChip(
-                  label: Text(state),
-                  selected: _selectedStates.contains(state),
-                  onSelected: (selected) => setState(() {
-                    if (selected) {
-                      _selectedStates.add(state);
-                    } else {
-                      _selectedStates.remove(state);
-                    }
-                  }),
-                ),
-              for (final origin in _originChoices)
-                FilterChip(
-                  label: Text(origin),
-                  selected: _selectedOrigins.contains(origin),
-                  onSelected: (selected) => setState(() {
-                    if (selected) {
-                      _selectedOrigins.add(origin);
-                    } else {
-                      _selectedOrigins.remove(origin);
-                    }
-                  }),
-                ),
-            ],
-          ),
           const SizedBox(height: 4),
         ],
       ),
@@ -418,9 +384,9 @@ class _ChatScreenState extends State<ChatScreen>
     final allTurns = List.of(widget.store.turns)
       ..sort((a, b) => a.submittedAt.compareTo(b.submittedAt));
     final turns = filterTurns(allTurns,
-        query: _searchQuery, states: _selectedStates, origins: _selectedOrigins);
+        query: _searchQuery);
     final filtering =
-        _searchQuery.trim().isNotEmpty || _selectedStates.isNotEmpty || _selectedOrigins.isNotEmpty;
+        _searchQuery.trim().isNotEmpty;
     return Column(
       children: [
         _buildSearchBar(),
