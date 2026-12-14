@@ -21,14 +21,14 @@ Every upstream fact below is taken from the `GTalksTech/sonicwall-mcp` repositor
 | Result envelope | Every response carries `data_status: ok | unavailable`; `unavailable` has no data keys; partial answers name `areas_unavailable` and `not_covered`; provenance is `live`, `cached` or `collected` |
 | Secret handling | Allow-list projection of credential-dense payloads; config diffs return changed key names only, never values; VPN PSKs and registration codes are never returned |
 | Dependencies | `fastmcp==3.4.7`, `requests`, `keyring`, `uvicorn`; full transitive set pinned in `constraints.txt` |
-| Manifest size (measured 2026-12-14) | 46 tools, 47,364 characters, about 13,900 tokens by the conservative estimate in `tests/fortinet/test_manifest_size.py`: about 2.8x NetClaw's 5,000-token ceiling |
+| Manifest size (measured 2026-12-14) | Full profile: 46 tools, about 13,900 tokens by the conservative estimate in `tests/fortinet/test_manifest_size.py` (2.8x the 5,000 ceiling). Compact profile: 6 tools, about 2,000 tokens |
 
 ## Clarifications
 
 ### Session 2026-12-14 (contributor proposals, pending maintainer review)
 
 - Q: Vendor the server into `mcp-servers/`, or install it from upstream? -> Proposed: install from upstream with `clone_or_pull`, pinned to a release tag, the pattern NetClaw already uses for NetBox and Junos. Upstream fixes reach NetClaw by moving the pin; NetClaw carries only the skill, catalog entry, registration, docs and tests.
-- Q: How does a 46-tool server fit the 5,000-token manifest ceiling? -> [NEEDS CLARIFICATION: Option A, an upstream "compact" tool profile (a handful of parameterised dispatcher tools over the same 46 read functions, selected by an environment variable), so NetClaw registers it under the ceiling with no proxy. Option B, a NetClaw-side stdio proxy exposing the compact surface, as spec 218 did for NetScaler. Option C, register the full surface under a recorded maintainer exception.]
+- Q: How does a 46-tool server fit the 5,000-token manifest ceiling? -> The upstream gains an opt-in compact profile (`MCP_TOOL_PROFILE=compact`, GTalksTech/sonicwall-mcp PR #1): the same 46 reads behind five grouped tools plus `sonicwall_help`, about 2,000 tokens by the same estimate. NetClaw registers the server with that profile; no NetClaw-side proxy. The default upstream profile stays `full`.
 - Q: Transport? -> Proposed: the upstream runs as a local streamable HTTP service bound to 127.0.0.1 with a generated `MCP_INBOUND_API_KEY`; the registration passes the key as a header. No change to the upstream auth model.
 - Q: Component and skill names? -> Proposed: component `sonicwall`, server key `sonicwall-nsm-mcp`, skill `sonicwall-nsm-ops`, catalog category Security.
 - Q: Writes? -> None. The upstream has no write tools and this spec adds none.

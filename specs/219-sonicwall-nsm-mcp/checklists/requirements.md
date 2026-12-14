@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain (1 open: manifest-ceiling approach, needs maintainer)
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic
@@ -31,4 +31,4 @@
 
 ## Notes
 
-- The manifest-ceiling question is a scope decision for the maintainer; resolve with /speckit.clarify before /speckit.plan.
+- Manifest ceiling resolved by the upstream compact profile; maintainer still reviews scope before /speckit.plan.
