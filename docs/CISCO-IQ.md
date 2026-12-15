@@ -54,6 +54,7 @@ applies to the next call, even in a session that is already open. Keys expire.
 | Customer Partner Resell Administrator | discover, describe, query | discover, describe, query |
 | Customer Partner Resell Viewer | discover, describe, query | discover, describe, query |
 | Partner Partner Administrator | discover, describe, query, mutate | discover, describe, query |
+| Partner Viewer | not quoted (role reported in issue #445; the guide returns 403 to automation) | not quoted: treat as read tools only after `policy-check --live` |
 
 Partner Resell service-account role assignments and API keys require platform administration;
 customer principals cannot assign those roles to service accounts or create keys that select them.
@@ -130,7 +131,10 @@ spec 201) and keeps the region, host and key.
 | `AUTH_FAILURE` | HTTP 401. Documented causes: key malformed, unknown, expired, revoked or deactivated; owner or account not active, or owner has no role; host or `X-IQ-Region` not the account's region; more than one `Authorization` header | check the key's `status` and `expiresAt`, the owner and account, the region |
 | `AUTH_HEADER_MISSING` | HTTP 403: per the guide, the request had no `Authorization` header | check proxies and the registration header |
 | `TRANSPORT_FAILURE` | DNS, TLS, timeout, or another HTTP status | check reachability |
-| `ZERO_TOOLS` | authenticated, no tools listed. Not a documented outcome: every supported role gets at least `discover`, `describe`, `query` | ask an administrator to check the owner's role; `policy-check --live` |
+| `ZERO_TOOLS` | authenticated, a valid empty tool list (every page). Not a documented outcome: every supported role gets at least `discover`, `describe`, `query` | ask an administrator to check the owner's role; `policy-check --live` |
+| `RPC_ERROR` | `initialize` or `tools/list` returned a JSON-RPC error (spec 226) | a protocol failure, not a permissions problem; check gateways, retry |
+| `MALFORMED_RESPONSE` | no result object, no tools array, a repeated cursor, or an empty probe envelope | check proxies between this host and Cisco IQ |
+| `INCOMPATIBLE_PROTOCOL` | `initialize` negotiated a protocol version this client does not speak | update NetClaw; report the version |
 | `TOOL_LIST_DRIFT` | authenticated, but the advertised tools differ from the documented set (`discover`, `describe`, `query`, plus `mutate` for an administrator role): a read tool is missing or an undocumented tool appears. Undocumented tools stay blocked | `policy-check --live`; review the policy before allowing anything |
 | `TOOL_ERROR` | HTTP 200, but the read-only `describe` probe (`{"name": "assessment.finding"}`) returned a tool result marked `isError` (for example `FORBIDDEN`), or a JSON-RPC error. A `NOT_FOUND` from the probe counts as `OK`, because the tool path works | act on the reported code (see the skill's `references/tool-errors.md`); `FORBIDDEN` means the owner's role |
 | `OK` | offline checks pass (offline), or the documented tools are listed and the describe probe answered (`--live`) | - |
@@ -200,6 +204,33 @@ narrow a request, never grant access. Rotating one member's key leaves the other
 Vendor-side enforcement (that Cisco IQ refuses a write, or rows outside the account) is **not
 verified**: there is no live key. The `iam.account` probe is mock-tested only; an owner role may
 not be allowed to read it, which `qualify` reports as `ACCOUNT_UNVERIFIED` (not ready).
+
+## Evidence levels (spec 226)
+
+Every capability claim names its level. They are not interchangeable:
+
+| Level | What it shows | Example |
+|---|---|---|
+| Documented | The guide or OpenAPI publishes it | `list:service-delivery.workspace` in `x-actions` |
+| Static inspection | NetClaw's text and fixtures use only published names | field-table test against `openapi-fields.json` |
+| Offline execution | NetClaw's code behaves correctly on synthetic replies | RPC error is `RPC_ERROR`, not `ZERO_TOOLS` |
+| Authenticated live | A real key against a real account returned it | none yet (no approved test account) |
+
+With no authorization, live checks are **skipped, never passed**. A published field is not proof that
+it can be filtered, sorted or used as a `query` root; a list action is metadata, not permission to
+call it. `product.product` is a valid concrete model name, but the Product API has no top-level list,
+so whether `query.from` accepts `entity:product.product` is unverified: reach products through
+relationships.
+
+`diagnose --live` keeps outcomes apart:
+
+- transport (HTTP, TLS, proxies; an HTML 403 is `TRANSPORT_FAILURE` before the API);
+- RPC validity (`RPC_ERROR`, `MALFORMED_RESPONSE`, `INCOMPATIBLE_PROTOCOL`);
+- tool availability (`ZERO_TOOLS` only for a valid empty list, every `nextCursor` page consumed);
+- lookup: the `describe` probe reports `NOT_FOUND` as connectivity only, not name resolution.
+
+A `traceparent` trace id is shown when the response carries one, and never invented. These checks
+use synthetic fixtures, not captured Cisco IQ traffic.
 
 ## Validate without credentials
 
