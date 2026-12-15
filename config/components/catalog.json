@@ -7321,8 +7321,8 @@
       "id": "panorama",
       "category": "Security",
       "title": "Palo Alto Panorama",
-      "description": "Device groups, templates, policy, commit validation",
-      "whenToChoose": "Device groups, templates, policy, commit validation",
+      "description": "Read-only: managed firewalls, device groups, jobs, rules and objects, policy match, logs, reports, audit comments (12 tools)",
+      "whenToChoose": "Panorama-managed Palo Alto firewalls: is this flow allowed, which rules and objects cover an IP, push and sync state, logs, top-N reports and rule audit comments. Read-only, enforced in code and by a least-privilege admin role (12 tools)",
       "order": 32,
       "platforms": [
         "macos",
@@ -7331,97 +7331,68 @@
       "platformReason": "Target platform per installer-preflight policy; native dependencies and actual discovery are checked separately.",
       "dependencies": [],
       "prerequisites": [
-        "Python 3.10 or newer for the selected isolated component runtime."
+        "Python 3.10 or newer for the isolated component runtime.",
+        "A Panorama admin role with XML API Report, Log, Configuration and Operational Requests only, and an API key made with mcp-servers/panorama-mcp/keygen.py."
       ],
       "installer": {
         "function": "component_install_panorama",
         "mode": "scoped",
         "effects": [
-          "runtime-home"
+          "runtime-home",
+          "owned-source",
+          "download"
         ],
         "reason": "Uses the fixed component function with owned source/runtime paths; execution requires the scoped bridge and postcondition checks."
       },
-      "servers": [],
+      "servers": [
+        "panorama-mcp"
+      ],
       "skills": [
         "paloalto-panorama"
       ],
       "settings": [
         {
-          "key": "PANORAMA_API_KEY",
-          "label": "Panorama Api Key",
-          "help": "Panorama endpoint and API key.",
-          "classification": "secret",
-          "valueType": "string",
-          "required": "optional",
-          "condition": null,
-          "example": "",
-          "sharedWith": [],
-          "input": "user",
-          "provenance": [
-            {
-              "source": "config/openclaw.json#",
-              "checkedAt": "2026-10-17",
-              "note": "Exact selected registration substitutions."
-            },
-            {
-              "source": "ui/netclaw-visual/env-map.js",
-              "checkedAt": "2026-10-17",
-              "note": "Existing card field inventory; requirement and classification reconciled into this catalog."
-            }
-          ]
-        },
-        {
-          "key": "PANORAMA_URL",
-          "label": "Panorama Url",
-          "help": "Panorama endpoint and API key.",
+          "key": "PANORAMA_HOST",
+          "label": "Panorama Host",
+          "help": "https://<panorama>, the name its certificate was issued for.",
           "classification": "private",
           "valueType": "url",
-          "required": "optional",
+          "required": "always",
           "condition": null,
-          "example": "",
+          "example": "https://panorama.example.com",
           "sharedWith": [],
           "input": "user",
           "provenance": [
             {
-              "source": "config/openclaw.json#",
-              "checkedAt": "2026-10-17",
-              "note": "Exact selected registration substitutions."
-            },
-            {
-              "source": "ui/netclaw-visual/env-map.js",
-              "checkedAt": "2026-10-17",
-              "note": "Existing card field inventory; requirement and classification reconciled into this catalog."
+              "source": "mcp-servers/panorama-mcp/panorama_mcp/settings.py",
+              "checkedAt": "2026-12-15",
+              "note": "Component environment configuration (spec 228)."
             }
           ]
         },
         {
-          "key": "PANOS_API_KEY",
-          "label": "Panos Api Key",
-          "help": "PANOS_API_KEY is consumed by the selected Palo Alto Panorama registration. Leave unset only when using the documented native/default configuration.",
+          "key": "PANORAMA_API_KEY",
+          "label": "Panorama API Key",
+          "help": "PAN-OS API key made by keygen.py; sent in the X-PAN-KEY header, never in a URL.",
           "classification": "secret",
           "valueType": "string",
-          "required": "optional",
+          "required": "always",
           "condition": null,
           "example": "",
           "sharedWith": [],
           "input": "user",
           "provenance": [
             {
-              "source": "config/openclaw.json#",
-              "checkedAt": "2026-10-17",
-              "note": "Exact selected registration substitutions."
-            },
-            {
-              "source": "ui/netclaw-visual/env-map.js",
-              "checkedAt": "2026-10-17",
-              "note": "Existing card field inventory; requirement and classification reconciled into this catalog."
+              "source": "mcp-servers/panorama-mcp/panorama_mcp/settings.py",
+              "checkedAt": "2026-12-15",
+              "note": "Component environment configuration (spec 228)."
             }
           ]
         },
         {
-          "key": "PANOS_HOSTNAME",
-          "label": "Panos Hostname",
-          "help": "PANOS_HOSTNAME is consumed by the selected Palo Alto Panorama registration. Leave unset only when using the documented native/default configuration.",
+          "key": "PANORAMA_KEY_USER",
+          "label": "Panorama Key User",
+          "help": "Optional: the account the key belongs to, shown by panorama_health.",
           "classification": "private",
           "valueType": "string",
           "required": "optional",
@@ -7431,38 +7402,142 @@
           "input": "user",
           "provenance": [
             {
-              "source": "config/openclaw.json#",
-              "checkedAt": "2026-10-17",
-              "note": "Exact selected registration substitutions."
-            },
-            {
-              "source": "ui/netclaw-visual/env-map.js",
-              "checkedAt": "2026-10-17",
-              "note": "Existing card field inventory; requirement and classification reconciled into this catalog."
+              "source": "mcp-servers/panorama-mcp/panorama_mcp/settings.py",
+              "checkedAt": "2026-12-15",
+              "note": "Component environment configuration (spec 228)."
             }
           ]
         },
         {
-          "key": "PANOS_MCP_CMD",
-          "label": "Panos Mcp Cmd",
-          "help": "Generated for this selected installation by the scoped adapter. Panorama endpoint and API key. Installer-managed path/binding; shown for review, not a credential prompt.",
+          "key": "PANORAMA_CA_BUNDLE",
+          "label": "Panorama CA Bundle",
+          "help": "PEM of the CA that signs Panorama's certificate (empty = system CAs).",
           "classification": "private",
           "valueType": "path",
           "required": "optional",
           "condition": null,
           "example": "",
           "sharedWith": [],
-          "input": "generated",
+          "input": "user",
           "provenance": [
             {
-              "source": "config/openclaw.json#",
-              "checkedAt": "2026-10-17",
-              "note": "Exact selected registration substitutions."
-            },
+              "source": "mcp-servers/panorama-mcp/panorama_mcp/settings.py",
+              "checkedAt": "2026-12-15",
+              "note": "Component environment configuration (spec 228)."
+            }
+          ]
+        },
+        {
+          "key": "PANORAMA_VERIFY_TLS",
+          "label": "Panorama Verify TLS",
+          "help": "false switches certificate checking off (last resort; panorama_health shows it). Default true.",
+          "classification": "public",
+          "valueType": "boolean",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
             {
-              "source": "ui/netclaw-visual/env-map.js",
-              "checkedAt": "2026-10-17",
-              "note": "Existing card field inventory; requirement and classification reconciled into this catalog."
+              "source": "mcp-servers/panorama-mcp/panorama_mcp/settings.py",
+              "checkedAt": "2026-12-15",
+              "note": "Component environment configuration (spec 228)."
+            }
+          ]
+        },
+        {
+          "key": "PANORAMA_TIMEOUT",
+          "label": "Panorama Timeout",
+          "help": "Seconds per request (default 60).",
+          "classification": "public",
+          "valueType": "integer",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/panorama-mcp/panorama_mcp/settings.py",
+              "checkedAt": "2026-12-15",
+              "note": "Component environment configuration (spec 228)."
+            }
+          ]
+        },
+        {
+          "key": "PANORAMA_AUDIT_REQUIRED_SINCE",
+          "label": "Audit Comments Required Since",
+          "help": "YYYY-MM-DD[ HH:MM] when Panorama began requiring audit comments; earlier changes are not flagged.",
+          "classification": "public",
+          "valueType": "string",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/panorama-mcp/panorama_mcp/settings.py",
+              "checkedAt": "2026-12-15",
+              "note": "Component environment configuration (spec 228)."
+            }
+          ]
+        },
+        {
+          "key": "PANORAMA_AUDIT_TICKET_REGEX",
+          "label": "Audit Ticket Pattern",
+          "help": "What counts as a ticket reference in an audit comment (case-insensitive regex).",
+          "classification": "public",
+          "valueType": "string",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/panorama-mcp/panorama_mcp/settings.py",
+              "checkedAt": "2026-12-15",
+              "note": "Component environment configuration (spec 228)."
+            }
+          ]
+        },
+        {
+          "key": "PANOS_HOSTNAME",
+          "label": "PANOS_HOSTNAME (deprecated)",
+          "help": "Deprecated: read only when PANORAMA_HOST is unset. Will be removed in a later release.",
+          "classification": "private",
+          "valueType": "string",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/panorama-mcp/panorama_mcp/settings.py",
+              "checkedAt": "2026-12-15",
+              "note": "Component environment configuration (spec 228)."
+            }
+          ]
+        },
+        {
+          "key": "PANOS_API_KEY",
+          "label": "PANOS_API_KEY (deprecated)",
+          "help": "Deprecated: read only when PANORAMA_API_KEY is unset. Will be removed in a later release.",
+          "classification": "secret",
+          "valueType": "string",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/panorama-mcp/panorama_mcp/settings.py",
+              "checkedAt": "2026-12-15",
+              "note": "Component environment configuration (spec 228)."
             }
           ]
         }
@@ -7470,53 +7545,48 @@
       "links": [
         {
           "role": "upstream",
-          "target": "https://pypi.org/project/iflow-mcp-cdot65-palo-alto-mcp/",
+          "target": "mcp-servers/panorama-mcp/README.md",
           "unavailableReason": ""
         },
         {
           "role": "netclaw",
-          "target": "README.md#mcp-servers-176",
+          "target": "mcp-servers/panorama-mcp/README.md",
           "unavailableReason": ""
         },
         {
           "role": "vendor",
-          "target": "",
-          "unavailableReason": "Project/upstream documentation is authoritative for this integration; no separate vendor guide is declared."
+          "target": "https://docs.paloaltonetworks.com/pan-os/11-1/pan-os-panorama-api",
+          "unavailableReason": ""
         }
       ],
       "verification": {
-        "adapter": "native-discovery",
-        "level": "external",
-        "reason": "Verify this component through its selected-harness registration; artifact presence alone is insufficient."
+        "adapter": "panorama",
+        "level": "discovery",
+        "reason": "Verify the expected tools over stdio."
       },
       "estimate": {
         "schemas": null,
         "method": "unknown",
-        "source": "README.md#mcp-servers-176",
-        "reason": "No current schema count is published in this component entry; include unknown coverage in the advisor."
+        "source": "mcp-servers/panorama-mcp/README.md",
+        "reason": "The server exposes 12 read-only tools."
       },
       "provenance": [
         {
           "source": "scripts/lib/install-steps.sh#component_install_panorama",
-          "checkedAt": "2026-10-17",
-          "note": "Existing installer implementation and effect inventory."
+          "checkedAt": "2026-12-15",
+          "note": "Component installer and pinned dependencies (spec 228)."
         },
         {
-          "source": "config/installer-preflight.json",
-          "checkedAt": "2026-10-17",
-          "note": "Declared platform/interpreter prerequisites."
-        },
-        {
-          "source": "README.md#mcp-servers-176",
-          "checkedAt": "2026-10-17",
+          "source": "mcp-servers/panorama-mcp/README.md",
+          "checkedAt": "2026-12-15",
           "note": "Integration documentation."
         }
       ],
-      "kind": "capability",
+      "kind": "mcp-integration",
       "access": {
-        "mode": "unknown",
-        "note": "Permissions depend on the selected tools and backend account. This entry is not a read-only guarantee; review tool behavior and access scope before use.",
-        "source": "scripts/lib/install-steps.sh#component_install_panorama"
+        "mode": "read-only",
+        "note": "The client issues only GETs to /api/ that the guard allows (op show/test, config get/show, logs, predefined reports); the documented admin role has no Commit, Import, Export or User-ID rights.",
+        "source": "mcp-servers/panorama-mcp/panorama_mcp/guard.py"
       }
     },
     {
@@ -28875,13 +28945,15 @@
     {
       "id": "paloalto-panorama",
       "title": "paloalto-panorama",
-      "description": "Palo Alto Panorama operations — device groups, templates, security policy search, NAT review, commit status, and audit workflows. Use when searching Palo Alto firewall rules, checking if traffic is allowed through Panorama, reviewing NAT policies, or auditing device groups.",
+      "description": "Read-only Palo Alto Panorama operations through the panorama-mcp server: is a flow allowed (asked of the firewall itself), which rules and objects cover an IP across Shared and every device group, managed-firewall and push-sync state, jobs, traffic/threat/URL/system/config logs, top-N reports, live firewall state (routes, interfaces, sessions, VPN, BGP) and rule audit-comment compliance. Use for Palo Alto firewall troubleshooting, policy reviews and change audits. The server has no write tools.",
       "path": "workspace/skills/paloalto-panorama/SKILL.md",
-      "sha256": "507c0b64526b815ec72b2353de1e70ed221168eeae868216cf7a99b4a53451e8",
+      "sha256": "346a7e61a14381681c63a683d4100459f6ecd16ddf956c06be6923073d3c6b37",
       "components": [
         "panorama"
       ],
-      "servers": [],
+      "servers": [
+        "panorama-mcp"
+      ],
       "availability": "supported",
       "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
       "links": [
@@ -33262,11 +33334,10 @@
         "panorama"
       ],
       "role": "install",
-      "reason": "Panorama endpoint and API key.",
+      "reason": "Panorama host and API key.",
       "fieldKeys": [
-        "PANORAMA_URL",
-        "PANORAMA_API_KEY",
-        "PANOS_MCP_CMD"
+        "PANORAMA_HOST",
+        "PANORAMA_API_KEY"
       ],
       "files": []
     },

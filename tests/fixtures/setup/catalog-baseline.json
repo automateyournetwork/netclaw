@@ -196,7 +196,7 @@
       "panorama",
       "Security",
       "Palo Alto Panorama",
-      "Device groups, templates, policy, commit validation"
+      "Read-only: managed firewalls, device groups, jobs, rules and objects, policy match, logs, reports, audit comments (12 tools)"
     ],
     [
       "fortinet",

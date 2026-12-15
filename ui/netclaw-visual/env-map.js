@@ -417,12 +417,11 @@ export const ENV_MAP = {
   },
   "paloalto": {
     "env": [
-      "PANORAMA_URL",
-      "PANORAMA_API_KEY",
-      "PANOS_MCP_CMD"
+      "PANORAMA_HOST",
+      "PANORAMA_API_KEY"
     ],
     "files": [],
-    "notes": "Panorama endpoint and API key."
+    "notes": "Panorama host and API key."
   },
   "fmc": {
     "env": [
@@ -5844,81 +5843,47 @@ export const COMPONENT_SETTINGS = {
   ],
   "panorama": [
     {
-      "key": "PANORAMA_API_KEY",
-      "label": "Panorama Api Key",
-      "help": "Panorama endpoint and API key.",
-      "classification": "secret",
-      "valueType": "string",
-      "required": "optional",
-      "condition": null,
-      "example": "",
-      "sharedWith": [],
-      "input": "user",
-      "provenance": [
-        {
-          "source": "config/openclaw.json#",
-          "checkedAt": "2026-10-17",
-          "note": "Exact selected registration substitutions."
-        },
-        {
-          "source": "ui/netclaw-visual/env-map.js",
-          "checkedAt": "2026-10-17",
-          "note": "Existing card field inventory; requirement and classification reconciled into this catalog."
-        }
-      ]
-    },
-    {
-      "key": "PANORAMA_URL",
-      "label": "Panorama Url",
-      "help": "Panorama endpoint and API key.",
+      "key": "PANORAMA_HOST",
+      "label": "Panorama Host",
+      "help": "https://<panorama>, the name its certificate was issued for.",
       "classification": "private",
       "valueType": "url",
-      "required": "optional",
+      "required": "always",
       "condition": null,
-      "example": "",
+      "example": "https://panorama.example.com",
       "sharedWith": [],
       "input": "user",
       "provenance": [
         {
-          "source": "config/openclaw.json#",
-          "checkedAt": "2026-10-17",
-          "note": "Exact selected registration substitutions."
-        },
-        {
-          "source": "ui/netclaw-visual/env-map.js",
-          "checkedAt": "2026-10-17",
-          "note": "Existing card field inventory; requirement and classification reconciled into this catalog."
+          "source": "mcp-servers/panorama-mcp/panorama_mcp/settings.py",
+          "checkedAt": "2026-12-15",
+          "note": "Component environment configuration (spec 228)."
         }
       ]
     },
     {
-      "key": "PANOS_API_KEY",
-      "label": "Panos Api Key",
-      "help": "PANOS_API_KEY is consumed by the selected Palo Alto Panorama registration. Leave unset only when using the documented native/default configuration.",
+      "key": "PANORAMA_API_KEY",
+      "label": "Panorama API Key",
+      "help": "PAN-OS API key made by keygen.py; sent in the X-PAN-KEY header, never in a URL.",
       "classification": "secret",
       "valueType": "string",
-      "required": "optional",
+      "required": "always",
       "condition": null,
       "example": "",
       "sharedWith": [],
       "input": "user",
       "provenance": [
         {
-          "source": "config/openclaw.json#",
-          "checkedAt": "2026-10-17",
-          "note": "Exact selected registration substitutions."
-        },
-        {
-          "source": "ui/netclaw-visual/env-map.js",
-          "checkedAt": "2026-10-17",
-          "note": "Existing card field inventory; requirement and classification reconciled into this catalog."
+          "source": "mcp-servers/panorama-mcp/panorama_mcp/settings.py",
+          "checkedAt": "2026-12-15",
+          "note": "Component environment configuration (spec 228)."
         }
       ]
     },
     {
-      "key": "PANOS_HOSTNAME",
-      "label": "Panos Hostname",
-      "help": "PANOS_HOSTNAME is consumed by the selected Palo Alto Panorama registration. Leave unset only when using the documented native/default configuration.",
+      "key": "PANORAMA_KEY_USER",
+      "label": "Panorama Key User",
+      "help": "Optional: the account the key belongs to, shown by panorama_health.",
       "classification": "private",
       "valueType": "string",
       "required": "optional",
@@ -5928,38 +5893,142 @@ export const COMPONENT_SETTINGS = {
       "input": "user",
       "provenance": [
         {
-          "source": "config/openclaw.json#",
-          "checkedAt": "2026-10-17",
-          "note": "Exact selected registration substitutions."
-        },
-        {
-          "source": "ui/netclaw-visual/env-map.js",
-          "checkedAt": "2026-10-17",
-          "note": "Existing card field inventory; requirement and classification reconciled into this catalog."
+          "source": "mcp-servers/panorama-mcp/panorama_mcp/settings.py",
+          "checkedAt": "2026-12-15",
+          "note": "Component environment configuration (spec 228)."
         }
       ]
     },
     {
-      "key": "PANOS_MCP_CMD",
-      "label": "Panos Mcp Cmd",
-      "help": "Generated for this selected installation by the scoped adapter. Panorama endpoint and API key. Installer-managed path/binding; shown for review, not a credential prompt.",
+      "key": "PANORAMA_CA_BUNDLE",
+      "label": "Panorama CA Bundle",
+      "help": "PEM of the CA that signs Panorama's certificate (empty = system CAs).",
       "classification": "private",
       "valueType": "path",
       "required": "optional",
       "condition": null,
       "example": "",
       "sharedWith": [],
-      "input": "generated",
+      "input": "user",
       "provenance": [
         {
-          "source": "config/openclaw.json#",
-          "checkedAt": "2026-10-17",
-          "note": "Exact selected registration substitutions."
-        },
+          "source": "mcp-servers/panorama-mcp/panorama_mcp/settings.py",
+          "checkedAt": "2026-12-15",
+          "note": "Component environment configuration (spec 228)."
+        }
+      ]
+    },
+    {
+      "key": "PANORAMA_VERIFY_TLS",
+      "label": "Panorama Verify TLS",
+      "help": "false switches certificate checking off (last resort; panorama_health shows it). Default true.",
+      "classification": "public",
+      "valueType": "boolean",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
         {
-          "source": "ui/netclaw-visual/env-map.js",
-          "checkedAt": "2026-10-17",
-          "note": "Existing card field inventory; requirement and classification reconciled into this catalog."
+          "source": "mcp-servers/panorama-mcp/panorama_mcp/settings.py",
+          "checkedAt": "2026-12-15",
+          "note": "Component environment configuration (spec 228)."
+        }
+      ]
+    },
+    {
+      "key": "PANORAMA_TIMEOUT",
+      "label": "Panorama Timeout",
+      "help": "Seconds per request (default 60).",
+      "classification": "public",
+      "valueType": "integer",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/panorama-mcp/panorama_mcp/settings.py",
+          "checkedAt": "2026-12-15",
+          "note": "Component environment configuration (spec 228)."
+        }
+      ]
+    },
+    {
+      "key": "PANORAMA_AUDIT_REQUIRED_SINCE",
+      "label": "Audit Comments Required Since",
+      "help": "YYYY-MM-DD[ HH:MM] when Panorama began requiring audit comments; earlier changes are not flagged.",
+      "classification": "public",
+      "valueType": "string",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/panorama-mcp/panorama_mcp/settings.py",
+          "checkedAt": "2026-12-15",
+          "note": "Component environment configuration (spec 228)."
+        }
+      ]
+    },
+    {
+      "key": "PANORAMA_AUDIT_TICKET_REGEX",
+      "label": "Audit Ticket Pattern",
+      "help": "What counts as a ticket reference in an audit comment (case-insensitive regex).",
+      "classification": "public",
+      "valueType": "string",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/panorama-mcp/panorama_mcp/settings.py",
+          "checkedAt": "2026-12-15",
+          "note": "Component environment configuration (spec 228)."
+        }
+      ]
+    },
+    {
+      "key": "PANOS_HOSTNAME",
+      "label": "PANOS_HOSTNAME (deprecated)",
+      "help": "Deprecated: read only when PANORAMA_HOST is unset. Will be removed in a later release.",
+      "classification": "private",
+      "valueType": "string",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/panorama-mcp/panorama_mcp/settings.py",
+          "checkedAt": "2026-12-15",
+          "note": "Component environment configuration (spec 228)."
+        }
+      ]
+    },
+    {
+      "key": "PANOS_API_KEY",
+      "label": "PANOS_API_KEY (deprecated)",
+      "help": "Deprecated: read only when PANORAMA_API_KEY is unset. Will be removed in a later release.",
+      "classification": "secret",
+      "valueType": "string",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/panorama-mcp/panorama_mcp/settings.py",
+          "checkedAt": "2026-12-15",
+          "note": "Component environment configuration (spec 228)."
         }
       ]
     }

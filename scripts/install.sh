@@ -599,7 +599,7 @@ verify_component() {
         aap)             verify_dir  "$name" "$AAP_MCP_DIR" ;;
         ise)             verify_file "$name" "$ISE_MCP_DIR/src/ise_mcp_server/server.py" ;;
         fmc)             verify_dir  "$name" "$FMC_MCP_DIR" ;;
-        panorama)        verify_cmd_or_module "$name" palo-alto-mcp palo_alto_mcp "pip3 install iflow-mcp-cdot65-palo-alto-mcp" ;;
+        panorama)        verify_file "$name" "$NETCLAW_DIR/mcp-servers/panorama-mcp/server.py" ;;
         fortinet)        verify_file "$name" "$FORTINET_MCP_DIR/server.py" ;;
         greynoise-community) verify_file "$name" "$NETCLAW_DIR/mcp-servers/greynoise-community-mcp/server.py" ;;
         netscaler)       verify_file "$name" "$NETCLAW_DIR/mcp-servers/netscaler-mcp/server.py" ;;

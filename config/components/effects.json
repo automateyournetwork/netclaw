@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "sourceSha256": "78196872d631e866356ffe27eb82ae1d4ffbdf6a6b4dea7b961b5afd1e040585",
+  "sourceSha256": "b7f5859115ca17e05be37423d215cc398d4966ff02b1e83e2aff034e6c4f5673",
   "components": [
     {
       "id": "hermes-hud",
@@ -295,7 +295,7 @@
     {
       "id": "panorama",
       "function": "component_install_panorama",
-      "sha256": "0a0feb922329aa9d68f18385f9238e2ee9953f141c9e06daf7c3f315aef30040",
+      "sha256": "036597f6505c35e23aa2a6a43dcc84592735e1a5bf3ec99bfca64e1681e32122",
       "adapter": "isolated-shell",
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",

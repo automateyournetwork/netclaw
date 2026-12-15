@@ -111,7 +111,7 @@ PROFILE_MATCHERS = {
                     "desc": "Cisco ASA firewall"},
     "checkpoint":  {"prefixes": ["checkpoint"], "requires_env": ["CHECKPOINT_MCP_CMD", "CHKP_HOST"],
                     "desc": "Check Point firewall management"},
-    "paloalto":    {"prefixes": ["paloalto-", "fmc-"], "requires_env": ["PANOS_MCP_CMD"],
+    "paloalto":    {"prefixes": ["paloalto-", "fmc-"], "requires_env": ["PANORAMA_HOST", "PANORAMA_API_KEY"],
                     "desc": "Palo Alto Panorama / FMC firewall ops"},
     "fortimanager": {"prefixes": ["fortimanager-", "fortigate-", "fortianalyzer-"],
                      "requires_env": ["FORTINET_MCP_CMD"],
@@ -178,7 +178,7 @@ ENV_PREFIXES = {
     "aci": ["ACI_"], "catalyst-center": ["CATC_"], "f5": ["F5_"], "meraki": ["MERAKI_"],
     "sdwan": ["SDWAN_", "PRISMA_"],
     "ise": ["ISE_"], "asa": ["ASA_"], "checkpoint": ["CHECKPOINT_", "CHKP_"],
-    "paloalto": ["PANOS_", "FMC_"],
+    "paloalto": ["PANORAMA_", "PANOS_", "FMC_"],
     "fortimanager": ["FORTINET_", "FORTIMANAGER_", "FORTIGATE_", "FORTIANALYZER_"],
     "zscaler": ["ZSCALER_", "ZIA_", "ZPA_", "ZDX_"], "claroty": ["CLAROTY_"],
     "nmap": ["NMAP_"], "nvd": ["NVD_"], "fwrule": ["FWRULE_"],
@@ -890,7 +890,7 @@ def spec_tool_policy(spec):
 #
 # Profiles with no entry have no registered server for their skills; those
 # skills launch their server through $MCP_CALL with an env-provided command:
-# eve-ng, containerlab, aci, f5, ise, infoblox, and paloalto's Panorama skill.
+# eve-ng, containerlab, aci, f5, ise and infoblox.
 # asa is unmapped pending a decision (see research.md); checkpoint keeps a
 # deliberate subset of the 15 servers its skill composes.
 MCP_SERVERS = {
@@ -913,7 +913,7 @@ MCP_SERVERS = {
     # security
     "checkpoint": ["chkp-management", "chkp-management-logs",
         "chkp-policy-insights", "chkp-threat-prevention", "chkp-quantum-gaia"],
-    "paloalto": ["cisco-fmc-mcp"], "fortimanager": ["fortinet-mcp"], "zscaler": ["zscaler-mcp"],
+    "paloalto": ["panorama-mcp", "cisco-fmc-mcp"], "fortimanager": ["fortinet-mcp"], "zscaler": ["zscaler-mcp"],
     "claroty": ["claroty-mcp"], "nmap": ["nmap-mcp"], "nvd": ["nvd-cve-mcp"], "fwrule": ["fwrule-mcp"],
     # clouds
     "aws": ["aws-network-mcp", "aws-iam-mcp", "aws-cloudtrail-mcp", "aws-cloudwatch-mcp",

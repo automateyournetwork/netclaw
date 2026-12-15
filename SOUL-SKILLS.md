@@ -726,7 +726,7 @@ ansible-lint validation (9 tools):
 Infoblox DNS, DHCP, and IPAM operations: zones/records, lease/scope review, utilization checks, address conflict validation.
 
 ### paloalto-panorama
-Panorama-managed firewall policy search: device groups, templates, NAT/security rules, object review, commit validation workflows.
+Read-only Panorama through `panorama-mcp`: is a flow allowed (asked of the firewall), rules and objects covering an IP, push and sync state, jobs, logs, top-N reports, live firewall state and rule audit-comment compliance.
 
 ### fortimanager-ops
 FortiManager policy governance: ADOM inventory, package/rule review, revision history, install preview workflows.
@@ -1619,7 +1619,7 @@ The skills above are documented with full step-by-step operational procedures. T
 | `pagerduty-oncall` | Manage on-call schedules and escalation policies in PagerDuty. | `workspace/skills/pagerduty-oncall/SKILL.md` |
 | `pagerduty-orchestration` | Manage event orchestration and routing rules in PagerDuty. | `workspace/skills/pagerduty-orchestration/SKILL.md` |
 | `pagerduty-services` | Manage service catalog and service health in PagerDuty. | `workspace/skills/pagerduty-services/SKILL.md` |
-| `paloalto-panorama` | Palo Alto Panorama operations — device groups, templates, security policy search, NAT review, commit status, and audit workflows. Use when searching Palo Alt... | `workspace/skills/paloalto-panorama/SKILL.md` |
+| `paloalto-panorama` | Read-only Palo Alto Panorama operations through the panorama-mcp server: is a flow allowed (asked of the firewall itself), which rules and objects cover an I... | `workspace/skills/paloalto-panorama/SKILL.md` |
 | `prisma-sdwan-apps` | View Prisma SD-WAN application definitions for policy visibility | `workspace/skills/prisma-sdwan-apps/SKILL.md` |
 | `prisma-sdwan-config` | Inspect Prisma SD-WAN interfaces, routing (BGP, static), policies, and security zones | `workspace/skills/prisma-sdwan-config/SKILL.md` |
 | `prisma-sdwan-status` | Monitor Prisma SD-WAN element health, software versions, events, and alarms | `workspace/skills/prisma-sdwan-status/SKILL.md` |
