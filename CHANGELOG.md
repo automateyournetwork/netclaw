@@ -5,6 +5,7 @@ NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs incremen
 ## [2.1.4] - 2026-12-15
 
 Cisco IQ API coverage and contract validation (issue #445). A `tools/list` RPC error is `RPC_ERROR`, not `ZERO_TOOLS`, and an empty probe envelope is `MALFORMED_RESPONSE`, not `OK`. Initialization and the protocol version are checked. SSE responses are matched by id, and every tool page is consumed. The probe labels connectivity-only evidence. `traceparent` ids are kept and never invented. The mock now uses tool-specific inputs, and the field fixture covers all seven OpenAPI specs with order-independent relationship annotations. The docs gain evidence levels and a Partner Viewer row. Offline only.
+Also fixes a 2.1.3 regression: netapi `policy-check` reported every tool as unverified; netapi now uses the classifier's name-only mode.
 [Spec 226](specs/226-cisco-iq-contract-validation/spec.md) · [Release notes](docs/releases/2.1.4.md)
 
 ## [2.1.3] - 2026-12-15

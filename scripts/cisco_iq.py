@@ -1249,10 +1249,14 @@ def load_policy(path: Path = POLICY_PATH) -> dict:
     return policy
 
 
-def classify(names: list[str], policy: dict) -> dict:
-    """Policy classification only (spec 225): deny wins; an allow entry counts only with verified=true."""
-    allow = {e["name"] for e in policy["allow"] if e.get("verified") is True}
-    unverified = {e["name"] for e in policy["allow"] if e.get("verified") is not True}
+def classify(names: list[str], policy: dict, require_verified: bool = True) -> dict:
+    """Policy classification only (spec 225): deny wins; an allow entry counts only with verified=true.
+
+    `require_verified=False` keeps the name-only behaviour for importers whose policy has no
+    `verified` field (scripts/netapi.py); it returns no `unverified` bucket.
+    """
+    allow = {e["name"] for e in policy["allow"] if not require_verified or e.get("verified") is True}
+    unverified = {e["name"] for e in policy["allow"] if require_verified and e.get("verified") is not True}
     deny_names = {e["name"] for e in policy.get("deny", [])}
     deny = [re.compile(p, re.I) for p in policy["deny_patterns"]]
     out = {"allowed": [], "denied": [], "unverified": [], "unlisted": []}
@@ -1265,6 +1269,8 @@ def classify(names: list[str], policy: dict) -> dict:
             out["unverified"].append(name)      # listed but not verified: never reported as approved
         else:
             out["unlisted"].append(name)        # deny by default until an admin allowlists it
+    if not require_verified:
+        del out["unverified"]
     return out
 
 

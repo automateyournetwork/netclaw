@@ -277,7 +277,7 @@ def cmd_policy_check(args) -> int:
             raise AdminError(f"Cannot list tools: {type(err).__name__}")
     else:
         raise AdminError("Provide --tools-file FILE or --live.", 2)
-    result = classify(names, policy)
+    result = classify(names, policy, require_verified=False)   # netapi policy has no verified field
     if args.json:
         say(json.dumps(result, indent=2))
     else:

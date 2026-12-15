@@ -36,6 +36,12 @@ class Classification(unittest.TestCase):
         self.assertEqual(c, {"allowed": ["discover"], "denied": ["mutate", "delete_y"],
                              "unverified": ["list_x"], "unlisted": ["mystery"]})
 
+    def test_name_only_mode_for_netapi(self):
+        # scripts/netapi.py imports classify; its policy has no verified field (regression found on main).
+        p = {"allow": [{"name": "lookup_ip"}], "deny": [], "deny_patterns": ["^get_download"]}
+        self.assertEqual(cisco_iq.classify(["lookup_ip", "get_download_url", "x"], p, require_verified=False),
+                         {"allowed": ["lookup_ip"], "denied": ["get_download_url"], "unlisted": ["x"]})
+
     def test_deny_beats_verified_allow(self):
         self.p["allow"].append({"name": "update_z", "verified": True})
         self.assertEqual(cisco_iq.classify(["update_z"], self.p)["denied"], ["update_z"])
