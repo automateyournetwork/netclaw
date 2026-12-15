@@ -41,7 +41,8 @@ and `destructiveHint=false`.
 See [live-results.md](live-results.md): Panorama on PAN-OS 11.1.16-h4, the probe and all 12 tools pass
 through the MCP server over stdio, the API key appears in no answer, and no code change was needed.
 
-## Not verified here
+## Source release 2.1.6
 
-- **Release metadata** (T023): VERSION, CHANGELOG and release notes are left for coordination with
-  the maintainer, since parallel PRs choose the version at merge time.
+[PR #462](https://github.com/automateyournetwork/netclaw/pull/462) merged as `24ac066c` after 2.1.5. The maintainer selected a separate 2.1.x release for Panorama. T023 updates `VERSION`, the [changelog](../../CHANGELOG.md) and the [2.1.6 notes](../../docs/releases/2.1.6.md).
+
+The release check on macOS with Python 3.12 passed all 55 offline Panorama tests, the spec artifact check, the six declaration reconciliation checks, inventory counts, catalog generation, coverage and metadata checks. The live results above are the contributor’s original run.
