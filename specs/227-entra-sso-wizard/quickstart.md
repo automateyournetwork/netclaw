@@ -65,5 +65,5 @@ Local password sign-in and custodian recovery (`scripts/protected-owner.py`) do 
 
 ```bash
 cd ui/netclaw-visual
-node --test src/hud-server/sso-entra-manifest.test.js src/hud-server/sso-wizard.test.js
+node --test src/hud-server/sso-entra-manifest.test.js src/hud-server/sso-wizard.test.js src/dashboard/sso-wizard-ui.test.js
 ```

@@ -12,7 +12,7 @@ This adds a Border-side wizard module and one administrator route. A HUD **Singl
 **Language/Version**: JavaScript (Node 24, ES modules) for the HUD server and React 18 client. No Python changes.
 **Primary Dependencies**: existing only: `express`, `jose`, Node `crypto`. The `openssl` CLI is used for the self-signed certificate (already used by spec 205 tests).
 **Storage**: files under `<border home>/netclaw-hud/sso/` (0700/0600): `wizard/draft.json`, staged credentials, and `wizard/history/*.json`. No new datastore.
-**Testing**: `node --test` files next to the existing `sso-*.test.js`, run by `npm test` (`scripts/run-unit-tests.mjs`). A local HTTPS mock of Entra discovery, token and JWKS signs real RS256 ID tokens.
+**Testing**: `node --test` files next to the existing `sso-*.test.js`, run by `npm test` (`scripts/run-unit-tests.mjs`). An in-process fake of Entra discovery, token and JWKS sits behind the adapter's `request` seam and signs real RS256 ID tokens.
 **Target Platform**: protected Border HUD on macOS and Linux.
 **Project Type**: web service and web UI, inside `ui/netclaw-visual`.
 **Constraints**: no secret in any response, export, log or audit line. Activation is atomic, and the old configuration stays active until it completes. No Graph or Entra administrative call.
@@ -46,7 +46,8 @@ ui/netclaw-visual/src/hud-server/
 ui/netclaw-visual/src/shared/protected-operations-client.js   CHANGED  api.ssoWizard()
 ui/netclaw-visual/src/dashboard/
   EntraSsoWizard.jsx                   NEW  the screen
-  sso-wizard-model.js / .test.js       NEW  client helpers (download names, mapping rows, check labels)
+  sso-wizard-model.js                  NEW  client helpers (messages, mapping rows, certificate bytes)
+  sso-wizard-ui.test.js                NEW  jsdom render test of the screen and helpers
   AdminScreens.jsx, identity-model.js  CHANGED  add the Single sign-on screen
 docs/ADMIN-GUIDE.md                    CHANGED  wizard flow
 ```

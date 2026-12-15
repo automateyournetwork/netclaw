@@ -85,9 +85,25 @@ People can sign in with a local NetClaw password, or through one or more provide
 
 Names and email addresses are display information. They never create a link.
 
+### Guided Microsoft Entra ID setup in the HUD
+
+An identity administrator can set up Entra sign-in from the HUD instead of editing files. Open **Administration → Single sign-on**. The wizard keeps a draft on this Border. The running configuration does not change until you activate.
+
+1. **Start.** Choose **New Entra draft**, or **Load** an active Entra provider to edit it. You can also import a NetClaw export from another Border. If the Border has no SSO yet, choose **Enable sign-in routes**, run the printed `scripts/enterprise-setup.py hud-config` step, and restart the HUD once.
+2. **Register.** Copy the two **Web** redirect URIs: the callback and the sign-out return. Leave the front-channel logout URL empty. **Show manifest, permissions and certificate** gives you a Microsoft Graph manifest fragment to merge. It includes six NetClaw app roles with fixed IDs, group claims and the delegated permissions. No permission needs admin consent, and Microsoft Graph `User.Read` is listed only when groups are mapped.
+3. **Import.** Upload the app's manifest. Both the current Microsoft Graph format and the legacy Azure AD Graph format work. The wizard fills in the client ID and checks the redirect URIs, app roles, claims and uploaded certificates. A manifest that contains a secret value is refused, and nothing is stored. Enter the **tenant ID**, which a manifest never contains.
+4. **Credential.** **Generate certificate** (recommended). The private key never leaves the Border. Download the `.pem` or `.cer` and upload it under **Certificates & secrets**, then compare the SHA-1 thumbprint. Or store a client secret once. It is never shown again.
+5. **Map.** Choose **Tenant**, **Mapped** (only listed groups, or only listed app roles, never both) or **Prelinked**. New people get an Operator account. SSO never makes anyone an identity administrator. Each group or app role can name an R17 role. Copy the suggested bindings into **Named access** and review them there.
+6. **Validate and test.** **Validate** checks the tenant's discovery, issuer, endpoints, signing keys, credential, URLs, claims and mappings. Each failure says how to fix it. **Test sign-in** signs in a test account through the real callback. It shows what NetClaw would decide. It creates no session and suspends no account.
+7. **Activate.** This is enabled only after a passing validation and a successful test of the same draft, within 24 hours. The Border saves the current SSO file, writes the new one atomically and swaps the provider in place. **Roll back** restores the saved file. From the host, copy a file from `<border home>/netclaw-hud/sso/wizard/history/` over the SSO file (mode 0600) and restart.
+8. **Export.** Download the non-secret configuration for backup or for another Border in the same HA group. It holds no secret, key, token or file path. On the other Border, import it, add a credential (a new certificate per Border on the same app), test and activate.
+
+The wizard never calls an Entra or Microsoft Graph administration API, and needs no Global Administrator. Hand-written SSO files keep working. Local password sign-in and custodian recovery do not depend on it. Each wizard action writes one HUD audit line with no secrets. It has not yet been run against a real Entra tenant ([spec 227](../specs/227-entra-sso-wizard/quickstart.md)).
+
 **Reference:**
 - [Provider configuration](../specs/205-enterprise-sso/provider-design.md)
 - [SSO setup walkthrough](../specs/205-enterprise-sso/quickstart.md)
+- [Guided Entra ID setup](../specs/227-entra-sso-wizard/quickstart.md)
 
 ## 4. People and accounts
 

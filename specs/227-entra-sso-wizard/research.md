@@ -58,7 +58,7 @@ Date: 2026-12-15. Microsoft facts were read from learn.microsoft.com on this dat
 
 ## R6. Not live-validated
 
-There was no Entra tenant in this task. All behavior is exercised against a local HTTPS mock of discovery, token and JWKS that signs real RS256 ID tokens. A first tenant run should follow quickstart.md and record the result in verification.md.
+There was no Entra tenant in this task. All behavior is exercised against an in-process fake of discovery, token and JWKS. It sits behind the adapter's existing `request` test seam and signs real RS256 ID tokens. The real HTTPS client (`readJson`) is unchanged and already covered by the spec 205 tests. A first tenant run should follow quickstart.md and record the result in verification.md.
 
 ## Sources
 

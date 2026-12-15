@@ -2,7 +2,7 @@
 
 **Feature Branch**: `227-entra-sso-wizard`
 **Created**: 2026-12-15
-**Status**: Implemented (pending maintainer review). Not live-validated against a real Entra tenant.
+**Status**: Implemented (pending maintainer review). Not live-validated against a real Entra tenant (see verification.md).
 **Input**: GitHub issue #446, "Enterprise SSO: Guided Microsoft Entra ID setup with configuration import and export". Add a guided Entra ID setup to the HUD. Reuse the native OIDC implementation from spec 205. Prepare and export what the Entra administrator needs. Import an existing app manifest. Map Entra groups and app roles to the existing NetClaw roles. Validate everything, including a real test sign-in, before activation. Export and re-import the non-secret configuration.
 
 ## Scope
@@ -34,7 +34,7 @@ Decisions made for this spec. Each has a reason in research.md.
 - Q: What if the Border has no SSO yet? -> A: The wizard can prepare, import, map and run static checks. It cannot run a test sign-in, because the sign-in routes are not mounted. **Enable sign-in routes** writes a base `<border home>/netclaw-hud/sso.json` with no providers and a fresh grant key. The operator then re-runs `scripts/enterprise-setup.py hud-config` and restarts the HUD once. This is a one-time step. An HA group without SSO is refused here, because it needs a cohort file that only the operator can name.
 - Q: HA groups? -> A: Activation changes only this Border. To configure another Border in the same group, export the configuration, import it there, add a credential, test, and activate. The grant key and the login origin come from each Border's existing file.
 - Q: What is audited? -> A: Each wizard action writes one HUD structured audit line, with no secrets: import, credential, validate, test start and result, activate, rollback and export.
-- Q: Live validation? -> A: None. There was no tenant access in this task. All results are offline, against a local HTTPS mock of the Entra discovery, token and JWKS endpoints.
+- Q: Live validation? -> A: None. There was no tenant access in this task. All results are offline. An in-process fake of the Entra discovery, token and JWKS endpoints sits behind the spec 205 adapter's request seam, and it signs real RS256 ID tokens.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -72,7 +72,7 @@ The administrator chooses an admission mode and maps groups or app roles to exis
 
 The wizard checks the tenant discovery, issuer, endpoints, credential, redirect and sign-out URLs, claims and mappings. The administrator then runs a test sign-in and sees what NetClaw would decide.
 
-**Independent Test**: against a local HTTPS mock of Entra, `validate` passes. The test sign-in through the real callback route records success and the mapped roles present. No session is issued, and the active provider is untouched.
+**Independent Test**: against an in-process fake of Entra (behind the adapter's request seam), `validate` passes. The test sign-in through the real callback route records success and the mapped roles present. No session is issued, and the active provider is untouched.
 
 **Acceptance Scenarios**:
 
