@@ -2020,3 +2020,21 @@ XML API Report, Log, Configuration and Operational Requests only. Skill: `paloal
 
 No write tools: a deny-by-default guard allows only op `show`/`test`, config `get`/`show`, logs and
 predefined reports, and refuses everything else before any I/O. Offline contract tests: `tests/panorama/`.
+
+## SolarWinds Orion (`solarwinds-mcp`, spec 229)
+
+NetClaw-authored, `mcp-servers/solarwinds-mcp/`, stdio. SolarWinds Information Service (SWIS) JSON API,
+port 17774: one guarded SWQL `SELECT` per call, POSTed to the Query endpoint. Credential:
+`SOLARWINDS_HOST`, `SOLARWINDS_USERNAME`, `SOLARWINDS_PASSWORD` of a dedicated read-only Orion account;
+`SOLARWINDS_CA_BUNDLE` for the self-signed SWIS certificate. Skill: `solarwinds-npm-ops`.
+
+| Tool | Use |
+|---|---|
+| `solarwinds_health()` | Reachable, credentials work, nodes visible, TLS verified |
+| `solarwinds_query(swql, parameters, max_rows)` | Any read-only SWQL `SELECT` (`TOP n` added when missing, capped rows and size) |
+| `solarwinds_list_entities(contains)` | Entities (tables) whose name contains the text |
+| `solarwinds_describe_entity(name)` | The columns of an entity |
+
+No write tools: the client has no path to the Invoke, Create, Update or Delete endpoints, and a guard
+refuses verbs, `SELECT *`, comments, multiple statements and every credential, settings, account and NCM
+configuration entity or column before any I/O. Offline contract tests: `tests/solarwinds/`.

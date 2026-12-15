@@ -69,6 +69,7 @@ case "$component" in
   zabbix) function_name=component_install_zabbix ;;
   qualys) function_name=component_install_qualys ;;
   greynoise-community) function_name=component_install_greynoise_community ;;
+  solarwinds) function_name=component_install_solarwinds ;;
   threatintel) function_name=component_install_threatintel ;;
   bgp-intel) function_name=component_install_bgp_intel ;;
   globalping) function_name=component_install_globalping ;;

@@ -24585,6 +24585,259 @@
         "note": "The upstream HTTP client refuses every non-GET method before any I/O and registers no write tool; the MySonicWall account should hold the NSM ReadOnly role as the backstop.",
         "source": "specs/219-sonicwall-nsm-mcp/spec.md"
       }
+    },
+    {
+      "id": "solarwinds",
+      "category": "Observability",
+      "title": "SolarWinds Orion (NPM)",
+      "description": "Read-only SolarWinds Orion through SWIS: SWQL queries for node status, alerts, interfaces, traffic, response time and events (4 tools)",
+      "whenToChoose": "Your network is monitored by SolarWinds Orion (NPM) and you want NetClaw to answer NOC questions from it: what is down, active alerts, busy or erroring interfaces, latency and loss history. Read-only, enforced by a SWQL guard and a read-only Orion account (4 tools)",
+      "order": 124,
+      "platforms": [
+        "macos",
+        "wsl2"
+      ],
+      "platformReason": "Target platform per installer-preflight policy; native dependencies and actual discovery are checked separately.",
+      "dependencies": [],
+      "prerequisites": [
+        "Python 3.10 or newer for the isolated component runtime.",
+        "A dedicated read-only Orion account, and the SWIS certificate as a PEM file (SWIS ships self-signed)."
+      ],
+      "installer": {
+        "function": "component_install_solarwinds",
+        "mode": "scoped",
+        "effects": [
+          "runtime-home",
+          "owned-source",
+          "download"
+        ],
+        "reason": "Uses the fixed component function with owned source/runtime paths; execution requires the scoped bridge and postcondition checks."
+      },
+      "servers": [
+        "solarwinds-mcp"
+      ],
+      "skills": [
+        "solarwinds-npm-ops"
+      ],
+      "settings": [
+        {
+          "key": "SOLARWINDS_HOST",
+          "label": "SolarWinds Host",
+          "help": "The main Orion server: a name or address, without https:// (host:port also works). Use the name its certificate was issued for.",
+          "classification": "private",
+          "valueType": "string",
+          "required": "always",
+          "condition": null,
+          "example": "orion.example.com",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/solarwinds-mcp/solarwinds_mcp/settings.py",
+              "checkedAt": "2026-12-15",
+              "note": "Component environment configuration (spec 229)."
+            }
+          ]
+        },
+        {
+          "key": "SOLARWINDS_PORT",
+          "label": "SolarWinds SWIS Port",
+          "help": "SWIS port (default 17774).",
+          "classification": "public",
+          "valueType": "integer",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/solarwinds-mcp/solarwinds_mcp/settings.py",
+              "checkedAt": "2026-12-15",
+              "note": "Component environment configuration (spec 229)."
+            }
+          ]
+        },
+        {
+          "key": "SOLARWINDS_USERNAME",
+          "label": "SolarWinds Username",
+          "help": "A dedicated read-only Orion account; DOMAIN\\user for an AD account.",
+          "classification": "private",
+          "valueType": "string",
+          "required": "always",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/solarwinds-mcp/solarwinds_mcp/settings.py",
+              "checkedAt": "2026-12-15",
+              "note": "Component environment configuration (spec 229)."
+            }
+          ]
+        },
+        {
+          "key": "SOLARWINDS_PASSWORD",
+          "label": "SolarWinds Password",
+          "help": "Password of the read-only Orion account (HTTP Basic to SWIS).",
+          "classification": "secret",
+          "valueType": "string",
+          "required": "always",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/solarwinds-mcp/solarwinds_mcp/settings.py",
+              "checkedAt": "2026-12-15",
+              "note": "Component environment configuration (spec 229)."
+            }
+          ]
+        },
+        {
+          "key": "SOLARWINDS_CA_BUNDLE",
+          "label": "SolarWinds CA Bundle",
+          "help": "Path to the PEM that signs the SWIS certificate (SWIS ships self-signed); empty = system CAs.",
+          "classification": "public",
+          "valueType": "path",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/solarwinds-mcp/solarwinds_mcp/settings.py",
+              "checkedAt": "2026-12-15",
+              "note": "Component environment configuration (spec 229)."
+            }
+          ]
+        },
+        {
+          "key": "SOLARWINDS_VERIFY_TLS",
+          "label": "SolarWinds Verify TLS",
+          "help": "Default true. false only as a last resort, e.g. in a lab; solarwinds_health shows it.",
+          "classification": "public",
+          "valueType": "boolean",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/solarwinds-mcp/solarwinds_mcp/settings.py",
+              "checkedAt": "2026-12-15",
+              "note": "Component environment configuration (spec 229)."
+            }
+          ]
+        },
+        {
+          "key": "SOLARWINDS_TIMEOUT",
+          "label": "SolarWinds Timeout",
+          "help": "Seconds per SWIS request (default 120).",
+          "classification": "public",
+          "valueType": "integer",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/solarwinds-mcp/solarwinds_mcp/settings.py",
+              "checkedAt": "2026-12-15",
+              "note": "Component environment configuration (spec 229)."
+            }
+          ]
+        },
+        {
+          "key": "SOLARWINDS_QUERY_MAX_ROWS",
+          "label": "SolarWinds Max Rows",
+          "help": "The largest TOP n / max_rows solarwinds_query accepts (default 5000).",
+          "classification": "public",
+          "valueType": "integer",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/solarwinds-mcp/solarwinds_mcp/settings.py",
+              "checkedAt": "2026-12-15",
+              "note": "Component environment configuration (spec 229)."
+            }
+          ]
+        },
+        {
+          "key": "SOLARWINDS_QUERY_MAX_CHARS",
+          "label": "SolarWinds Max Characters",
+          "help": "solarwinds_query answers are cut to this many characters of JSON (default 200000); cuts are reported.",
+          "classification": "public",
+          "valueType": "integer",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/solarwinds-mcp/solarwinds_mcp/settings.py",
+              "checkedAt": "2026-12-15",
+              "note": "Component environment configuration (spec 229)."
+            }
+          ]
+        }
+      ],
+      "links": [
+        {
+          "role": "upstream",
+          "target": "mcp-servers/solarwinds-mcp/README.md",
+          "unavailableReason": ""
+        },
+        {
+          "role": "netclaw",
+          "target": "mcp-servers/solarwinds-mcp/README.md",
+          "unavailableReason": ""
+        },
+        {
+          "role": "vendor",
+          "target": "https://github.com/solarwinds/OrionSDK/wiki/REST",
+          "unavailableReason": ""
+        }
+      ],
+      "verification": {
+        "adapter": "solarwinds",
+        "level": "discovery",
+        "reason": "Verify the expected tools over stdio."
+      },
+      "estimate": {
+        "schemas": null,
+        "method": "unknown",
+        "source": "mcp-servers/solarwinds-mcp/README.md",
+        "reason": "The server exposes 4 read-only tools."
+      },
+      "provenance": [
+        {
+          "source": "scripts/lib/install-steps.sh#component_install_solarwinds",
+          "checkedAt": "2026-12-15",
+          "note": "Component installer and pinned dependencies (spec 229)."
+        },
+        {
+          "source": "mcp-servers/solarwinds-mcp/README.md",
+          "checkedAt": "2026-12-15",
+          "note": "Integration documentation."
+        }
+      ],
+      "kind": "mcp-integration",
+      "access": {
+        "mode": "read-only",
+        "note": "The client only POSTs guarded SWQL SELECT statements to the SWIS Query endpoint; it has no path to Invoke, Create, Update or Delete. Credential, settings and NCM configuration entities and columns are refused.",
+        "source": "mcp-servers/solarwinds-mcp/solarwinds_mcp/guard.py"
+      }
     }
   ],
   "skills": [
@@ -31546,6 +31799,34 @@
         "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
         "source": "workspace/skills/sonicwall-nsm-ops/SKILL.md"
       }
+    },
+    {
+      "id": "solarwinds-npm-ops",
+      "title": "solarwinds-npm-ops",
+      "description": "Read-only SolarWinds Orion (NPM) investigation through the solarwinds-mcp server: which nodes are down or degraded, active alerts, interface utilisation, errors and discards, response time and packet loss history, the event log, and node inventory (vendor, model, OS version). Use for NOC questions and incident triage on networks monitored by SolarWinds. The server has no write tools.",
+      "path": "workspace/skills/solarwinds-npm-ops/SKILL.md",
+      "sha256": "e93612cfcd8788f067899ddff79f0916ed226ef993b538171fe7d4b5d0aa829e",
+      "components": [
+        "solarwinds"
+      ],
+      "servers": [
+        "solarwinds-mcp"
+      ],
+      "availability": "supported",
+      "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/solarwinds-npm-ops/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/solarwinds-npm-ops/SKILL.md"
+      }
     }
   ],
   "profiles": [
@@ -31731,7 +32012,8 @@
         "elastic",
         "anta",
         "convergence-read",
-        "elastic-agent-builder"
+        "elastic-agent-builder",
+        "solarwinds"
       ]
     },
     {
@@ -31862,7 +32144,8 @@
         "netapi",
         "qualys",
         "elastic-agent-builder",
-        "sonicwall"
+        "sonicwall",
+        "solarwinds"
       ]
     }
   ],
@@ -33415,6 +33698,26 @@
         "PROMETHEUS_URL_SSL_VERIFY",
         "PROMETHEUS_REQUEST_TIMEOUT",
         "PROMETHEUS_DISABLE_LINKS"
+      ],
+      "files": []
+    },
+    {
+      "surface": "solarwinds",
+      "components": [
+        "solarwinds"
+      ],
+      "role": "install",
+      "reason": "SolarWinds Orion through SWIS. Use a dedicated read-only account and a trusted PEM file for self-signed certificates.",
+      "fieldKeys": [
+        "SOLARWINDS_HOST",
+        "SOLARWINDS_PORT",
+        "SOLARWINDS_USERNAME",
+        "SOLARWINDS_PASSWORD",
+        "SOLARWINDS_CA_BUNDLE",
+        "SOLARWINDS_VERIFY_TLS",
+        "SOLARWINDS_TIMEOUT",
+        "SOLARWINDS_QUERY_MAX_ROWS",
+        "SOLARWINDS_QUERY_MAX_CHARS"
       ],
       "files": []
     },

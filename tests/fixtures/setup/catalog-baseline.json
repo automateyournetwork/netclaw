@@ -743,6 +743,12 @@
       "Security",
       "SonicWall NSM (read-only)",
       "Read-only SonicWall firewall fleet through SonicWall Network Security Manager (NSM SaaS): site status and health, firmware/PSIRT, licences, security services, rule and management exposure, change history, analytics, host search"
+    ],
+    [
+      "solarwinds",
+      "Observability",
+      "SolarWinds Orion (NPM)",
+      "Read-only SolarWinds Orion through SWIS: SWQL queries for node status, alerts, interfaces, traffic, response time and events (4 tools)"
     ]
   ],
   "profiles": {
@@ -889,7 +895,8 @@
       "elastic",
       "anta",
       "convergence-read",
-      "elastic-agent-builder"
+      "elastic-agent-builder",
+      "solarwinds"
     ],
     "full": [
       "hermes-hud",
@@ -1015,7 +1022,8 @@
       "netapi",
       "qualys",
       "elastic-agent-builder",
-      "sonicwall"
+      "sonicwall",
+      "solarwinds"
     ]
   },
   "skillIds": [
@@ -1222,6 +1230,7 @@
     "slack-user-context",
     "slack-voice-interface",
     "snmptrap-receiver",
+    "solarwinds-npm-ops",
     "sonicwall-nsm-ops",
     "splunk-indexes",
     "splunk-saved",

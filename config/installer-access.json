@@ -253,6 +253,29 @@
         "GREYNOISE_TIMEOUT"
       ]
     },
+    "solarwinds": {
+      "servers": [
+        "solarwinds-mcp"
+      ],
+      "script": "mcp-servers/solarwinds-mcp/server.py",
+      "expected_tools": [
+        "solarwinds_health",
+        "solarwinds_query",
+        "solarwinds_list_entities",
+        "solarwinds_describe_entity"
+      ],
+      "environment_keys": [
+        "SOLARWINDS_HOST",
+        "SOLARWINDS_PORT",
+        "SOLARWINDS_USERNAME",
+        "SOLARWINDS_PASSWORD",
+        "SOLARWINDS_CA_BUNDLE",
+        "SOLARWINDS_VERIFY_TLS",
+        "SOLARWINDS_TIMEOUT",
+        "SOLARWINDS_QUERY_MAX_ROWS",
+        "SOLARWINDS_QUERY_MAX_CHARS"
+      ]
+    },
     "panorama": {
       "servers": [
         "panorama-mcp"

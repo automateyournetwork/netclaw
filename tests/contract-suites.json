@@ -1232,6 +1232,29 @@
       },
       "timeout_seconds": 300
     },
+    "solarwinds": {
+      "kind": "pytest",
+      "paths": [
+        "tests/solarwinds"
+      ],
+      "environment": {
+        "path": ".contract-test-envs/solarwinds",
+        "requirements": [
+          "config/python-components/solarwinds.txt"
+        ],
+        "packages": [
+          "pytest>=8,<9"
+        ],
+        "required_imports": [
+          "pytest",
+          "fastmcp",
+          "mcp",
+          "requests"
+        ],
+        "prepend_path": true
+      },
+      "timeout_seconds": 300
+    },
     "panorama": {
       "kind": "pytest",
       "paths": [

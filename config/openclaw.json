@@ -925,6 +925,28 @@
         "TE_TOKEN": "${TE_TOKEN}"
       }
     },
+    "solarwinds-mcp": {
+      "command": "python3",
+      "args": [
+        "-u",
+        "scripts/component-launch.py",
+        "solarwinds",
+        "--server",
+        "solarwinds-mcp"
+      ],
+      "transport": "stdio",
+      "env": {
+        "SOLARWINDS_HOST": "${SOLARWINDS_HOST}",
+        "SOLARWINDS_PORT": "${SOLARWINDS_PORT}",
+        "SOLARWINDS_USERNAME": "${SOLARWINDS_USERNAME}",
+        "SOLARWINDS_PASSWORD": "${SOLARWINDS_PASSWORD}",
+        "SOLARWINDS_CA_BUNDLE": "${SOLARWINDS_CA_BUNDLE}",
+        "SOLARWINDS_VERIFY_TLS": "${SOLARWINDS_VERIFY_TLS}",
+        "SOLARWINDS_TIMEOUT": "${SOLARWINDS_TIMEOUT}",
+        "SOLARWINDS_QUERY_MAX_ROWS": "${SOLARWINDS_QUERY_MAX_ROWS}",
+        "SOLARWINDS_QUERY_MAX_CHARS": "${SOLARWINDS_QUERY_MAX_CHARS}"
+      }
+    },
     "github-mcp": {
       "command": "docker",
       "args": [

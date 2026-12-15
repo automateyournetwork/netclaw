@@ -307,6 +307,17 @@
       "GREYNOISE_API_KEY": "",
       "GREYNOISE_TIMEOUT": "10"
     },
+    "solarwinds-mcp": {
+      "SOLARWINDS_HOST": "",
+      "SOLARWINDS_PORT": "17774",
+      "SOLARWINDS_USERNAME": "",
+      "SOLARWINDS_PASSWORD": "",
+      "SOLARWINDS_CA_BUNDLE": "",
+      "SOLARWINDS_VERIFY_TLS": "true",
+      "SOLARWINDS_TIMEOUT": "120",
+      "SOLARWINDS_QUERY_MAX_ROWS": "5000",
+      "SOLARWINDS_QUERY_MAX_CHARS": "200000"
+    },
     "panorama-mcp": {
       "PANORAMA_HOST": "",
       "PANORAMA_API_KEY": "",

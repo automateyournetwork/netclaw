@@ -3790,6 +3790,15 @@ component_install_greynoise_community() {
     netclaw_pip_install -r "$NETCLAW_DIR/mcp-servers/greynoise-community-mcp/requirements.txt"
 }
 
+# ── SolarWinds Orion read-only MCP (spec 229) ─────────────
+component_install_solarwinds() {
+    log_step "Installing the SolarWinds Orion MCP (read-only)..."
+    netclaw_pip_install -r "$NETCLAW_DIR/mcp-servers/solarwinds-mcp/requirements.txt" || return 1
+    log_info "Use a dedicated read-only Orion account. SWIS ships a self-signed certificate:"
+    log_info "  export it to a PEM file and set SOLARWINDS_CA_BUNDLE to its path."
+    log_info "Check access with: python3 mcp-servers/solarwinds-mcp/probe.py"
+}
+
 # ── NetScaler ADC MCP proxy (spec 218, issue #399) ─────────────
 component_install_netscaler() {
     log_step "Installing the NetScaler ADC MCP proxy (read-only by default)..."

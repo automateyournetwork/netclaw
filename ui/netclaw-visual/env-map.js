@@ -475,6 +475,21 @@ export const ENV_MAP = {
     "files": [],
     "notes": "Direct Prometheus endpoint with auth options."
   },
+  "solarwinds": {
+    "env": [
+      "SOLARWINDS_HOST",
+      "SOLARWINDS_PORT",
+      "SOLARWINDS_USERNAME",
+      "SOLARWINDS_PASSWORD",
+      "SOLARWINDS_CA_BUNDLE",
+      "SOLARWINDS_VERIFY_TLS",
+      "SOLARWINDS_TIMEOUT",
+      "SOLARWINDS_QUERY_MAX_ROWS",
+      "SOLARWINDS_QUERY_MAX_CHARS"
+    ],
+    "files": [],
+    "notes": "SolarWinds Orion through SWIS. Use a dedicated read-only account and a trusted PEM file for self-signed certificates."
+  },
   "thousandeyes": {
     "env": [
       "TE_TOKEN"
@@ -1110,6 +1125,9 @@ export const COMPONENT_ALIASES = {
   ],
   "prometheus": [
     "prometheus"
+  ],
+  "solarwinds": [
+    "solarwinds"
   ],
   "thousandeyes": [
     "te-official",
@@ -15357,6 +15375,179 @@ export const COMPONENT_SETTINGS = {
           "source": "config/openclaw.json#sonicwall-mcp",
           "checkedAt": "2026-12-15",
           "note": "Exact selected registration substitutions."
+        }
+      ]
+    }
+  ],
+  "solarwinds": [
+    {
+      "key": "SOLARWINDS_HOST",
+      "label": "SolarWinds Host",
+      "help": "The main Orion server: a name or address, without https:// (host:port also works). Use the name its certificate was issued for.",
+      "classification": "private",
+      "valueType": "string",
+      "required": "always",
+      "condition": null,
+      "example": "orion.example.com",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/solarwinds-mcp/solarwinds_mcp/settings.py",
+          "checkedAt": "2026-12-15",
+          "note": "Component environment configuration (spec 229)."
+        }
+      ]
+    },
+    {
+      "key": "SOLARWINDS_PORT",
+      "label": "SolarWinds SWIS Port",
+      "help": "SWIS port (default 17774).",
+      "classification": "public",
+      "valueType": "integer",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/solarwinds-mcp/solarwinds_mcp/settings.py",
+          "checkedAt": "2026-12-15",
+          "note": "Component environment configuration (spec 229)."
+        }
+      ]
+    },
+    {
+      "key": "SOLARWINDS_USERNAME",
+      "label": "SolarWinds Username",
+      "help": "A dedicated read-only Orion account; DOMAIN\\user for an AD account.",
+      "classification": "private",
+      "valueType": "string",
+      "required": "always",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/solarwinds-mcp/solarwinds_mcp/settings.py",
+          "checkedAt": "2026-12-15",
+          "note": "Component environment configuration (spec 229)."
+        }
+      ]
+    },
+    {
+      "key": "SOLARWINDS_PASSWORD",
+      "label": "SolarWinds Password",
+      "help": "Password of the read-only Orion account (HTTP Basic to SWIS).",
+      "classification": "secret",
+      "valueType": "string",
+      "required": "always",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/solarwinds-mcp/solarwinds_mcp/settings.py",
+          "checkedAt": "2026-12-15",
+          "note": "Component environment configuration (spec 229)."
+        }
+      ]
+    },
+    {
+      "key": "SOLARWINDS_CA_BUNDLE",
+      "label": "SolarWinds CA Bundle",
+      "help": "Path to the PEM that signs the SWIS certificate (SWIS ships self-signed); empty = system CAs.",
+      "classification": "public",
+      "valueType": "path",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/solarwinds-mcp/solarwinds_mcp/settings.py",
+          "checkedAt": "2026-12-15",
+          "note": "Component environment configuration (spec 229)."
+        }
+      ]
+    },
+    {
+      "key": "SOLARWINDS_VERIFY_TLS",
+      "label": "SolarWinds Verify TLS",
+      "help": "Default true. false only as a last resort, e.g. in a lab; solarwinds_health shows it.",
+      "classification": "public",
+      "valueType": "boolean",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/solarwinds-mcp/solarwinds_mcp/settings.py",
+          "checkedAt": "2026-12-15",
+          "note": "Component environment configuration (spec 229)."
+        }
+      ]
+    },
+    {
+      "key": "SOLARWINDS_TIMEOUT",
+      "label": "SolarWinds Timeout",
+      "help": "Seconds per SWIS request (default 120).",
+      "classification": "public",
+      "valueType": "integer",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/solarwinds-mcp/solarwinds_mcp/settings.py",
+          "checkedAt": "2026-12-15",
+          "note": "Component environment configuration (spec 229)."
+        }
+      ]
+    },
+    {
+      "key": "SOLARWINDS_QUERY_MAX_ROWS",
+      "label": "SolarWinds Max Rows",
+      "help": "The largest TOP n / max_rows solarwinds_query accepts (default 5000).",
+      "classification": "public",
+      "valueType": "integer",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/solarwinds-mcp/solarwinds_mcp/settings.py",
+          "checkedAt": "2026-12-15",
+          "note": "Component environment configuration (spec 229)."
+        }
+      ]
+    },
+    {
+      "key": "SOLARWINDS_QUERY_MAX_CHARS",
+      "label": "SolarWinds Max Characters",
+      "help": "solarwinds_query answers are cut to this many characters of JSON (default 200000); cuts are reported.",
+      "classification": "public",
+      "valueType": "integer",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/solarwinds-mcp/solarwinds_mcp/settings.py",
+          "checkedAt": "2026-12-15",
+          "note": "Component environment configuration (spec 229)."
         }
       ]
     }
