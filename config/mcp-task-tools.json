@@ -58,6 +58,16 @@
       "reason": "Reviewed bounded reads/analysis; execution policies retained.",
       "tools": [
         {
+          "name": "auvik_alert_summary",
+          "task": true,
+          "reason": "Bounded read/analysis with foreground fallback."
+        },
+        {
+          "name": "auvik_config_changes",
+          "task": true,
+          "reason": "Bounded read/analysis with foreground fallback."
+        },
+        {
           "name": "auvik_get_component_statistics",
           "task": true,
           "reason": "Bounded read/analysis with foreground fallback."

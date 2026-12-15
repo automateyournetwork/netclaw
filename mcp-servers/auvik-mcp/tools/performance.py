@@ -142,12 +142,12 @@ def _build_params(**kwargs) -> dict:
 _RELATIVE_RE = re.compile(r"^-(\d+)([mhd])$")
 
 
-def _resolve_time(value: str) -> str:
+def _resolve_time(value: str, now: Optional[datetime] = None) -> str:
     """Resolve a time value to an ISO-8601 UTC string when relative.
 
     If *value* matches ``^-\\d+[mhd]$`` (e.g. ``-1h``, ``-30m``, ``-7d``),
-    convert to an ISO-8601 UTC timestamp ending in ``Z`` using
-    ``datetime.now(timezone.utc)`` minus the delta.
+    convert to an ISO-8601 UTC timestamp ending in ``Z`` using *now*
+    (default ``datetime.now(timezone.utc)``) minus the delta.
 
     Otherwise return *value* unchanged (caller passed an ISO-8601 string or
     an opaque value).
@@ -166,8 +166,53 @@ def _resolve_time(value: str) -> str:
     else:  # "d"
         delta = timedelta(days=amount)
 
-    dt = datetime.now(timezone.utc) - delta
+    dt = (now or datetime.now(timezone.utc)) - delta
     return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _parse_iso(value: str) -> Optional[datetime]:
+    try:
+        dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def _resolve_window(from_time: str, thru_time: Optional[str],
+                    now: Optional[datetime] = None) -> tuple[Optional[dict], Optional[str]]:
+    """Return ``({filter[fromTime], filter[thruTime]}, None)`` or ``(None, error)``.
+
+    Spec 220 FR-001 (live-API deviation D-4): Auvik's statistics endpoints
+    reject a request without ``filter[thruTime]`` (HTTP 400, GraphQL
+    ``DateTime!``) although the OpenAPI file calls it optional. It is always
+    sent, defaulting to now on the same clock that resolved ``fromTime``, so a
+    relative window can never come out inverted.
+    """
+    now = now or datetime.now(timezone.utc)
+    start = _resolve_time(from_time, now)
+    end = _resolve_time(thru_time, now) if thru_time else now.strftime("%Y-%m-%dT%H:%M:%SZ")
+    a, b = _parse_iso(start), _parse_iso(end)
+    if a and b and a >= b:
+        return None, _validation_error(
+            f"from_time ({start}) must be earlier than thru_time ({end})."
+        )
+    return {"filter[fromTime]": start, "filter[thruTime]": end}, None
+
+
+def _stat_result(page_result: dict, requested: str, raw: bool = False) -> str:
+    """Shape statistics and report the stat the caller asked for.
+
+    Spec 220 FR-002 (deviation D-8): Auvik renames the statistic in its reply
+    (``utilization`` comes back as ``interfaceUtilization``). Each shaped row
+    carries ``requested_stat`` next to Auvik's ``stat_type`` so the difference
+    is not mistaken for a wrong answer.
+    """
+    out = json.loads(_list_result(page_result, Statistic, raw=raw))
+    out["requested_stat"] = requested
+    if not raw:
+        for row in out.get("items", []):
+            row["requested_stat"] = requested
+    return json.dumps(out, default=str)
 
 
 # ---------------------------------------------------------------------------
@@ -251,12 +296,10 @@ async def auvik_get_device_statistics(
         base = "deviceAvailability" if availability else "device"
         path = f"/v1/stat/{base}/{stat_id}"
 
-        raw_params: dict = {
-            "filter[fromTime]": _resolve_time(from_time),
-            "filter[interval]": interval,
-        }
-        if thru_time:
-            raw_params["filter[thruTime]"] = _resolve_time(thru_time)
+        window, werr = _resolve_window(from_time, thru_time)
+        if werr:
+            return werr
+        raw_params: dict = {**window, "filter[interval]": interval}
         if device_id:
             raw_params["filter[deviceId]"] = device_id
         if device_type:
@@ -269,7 +312,7 @@ async def auvik_get_device_statistics(
             raw_params["page[first]"] = page_first
 
         page_result = await client.get_all(path, params=raw_params)
-        return _list_result(page_result, Statistic, raw=raw)
+        return _stat_result(page_result, stat_id, raw=raw)
 
     except Exception as exc:
         return _upstream_error(exc)
@@ -342,12 +385,10 @@ async def auvik_get_interface_statistics(
         # 4. Build path and params
         path = f"/v1/stat/interface/{stat_id}"
 
-        raw_params: dict = {
-            "filter[fromTime]": _resolve_time(from_time),
-            "filter[interval]": interval,
-        }
-        if thru_time:
-            raw_params["filter[thruTime]"] = _resolve_time(thru_time)
+        window, werr = _resolve_window(from_time, thru_time)
+        if werr:
+            return werr
+        raw_params: dict = {**window, "filter[interval]": interval}
         if interface:
             raw_params["filter[interfaceId]"] = interface
         if interface_type:
@@ -360,7 +401,7 @@ async def auvik_get_interface_statistics(
             raw_params["page[first]"] = page_first
 
         page_result = await client.get_all(path, params=raw_params)
-        return _list_result(page_result, Statistic, raw=raw)
+        return _stat_result(page_result, stat_id, raw=raw)
 
     except Exception as exc:
         return _upstream_error(exc)
@@ -420,12 +461,10 @@ async def auvik_get_service_statistics(
         # 3. Build path and params
         path = f"/v1/stat/service/{stat_id}"
 
-        raw_params: dict = {
-            "filter[fromTime]": _resolve_time(from_time),
-            "filter[interval]": interval,
-        }
-        if thru_time:
-            raw_params["filter[thruTime]"] = _resolve_time(thru_time)
+        window, werr = _resolve_window(from_time, thru_time)
+        if werr:
+            return werr
+        raw_params: dict = {**window, "filter[interval]": interval}
         if service_id:
             raw_params["filter[serviceId]"] = service_id
         if tenants:
@@ -434,7 +473,7 @@ async def auvik_get_service_statistics(
             raw_params["page[first]"] = page_first
 
         page_result = await client.get_all(path, params=raw_params)
-        return _list_result(page_result, Statistic, raw=raw)
+        return _stat_result(page_result, stat_id, raw=raw)
 
     except Exception as exc:
         return _upstream_error(exc)
@@ -514,12 +553,10 @@ async def auvik_get_component_statistics(
         # 4. Build path and params
         path = f"/v1/stat/component/{component_type}/{stat_id}"
 
-        raw_params: dict = {
-            "filter[fromTime]": _resolve_time(from_time),
-            "filter[interval]": interval,
-        }
-        if thru_time:
-            raw_params["filter[thruTime]"] = _resolve_time(thru_time)
+        window, werr = _resolve_window(from_time, thru_time)
+        if werr:
+            return werr
+        raw_params: dict = {**window, "filter[interval]": interval}
         if component_id:
             raw_params["filter[componentId]"] = component_id
         if parent_device_id:
@@ -530,7 +567,7 @@ async def auvik_get_component_statistics(
             raw_params["page[first]"] = page_first
 
         page_result = await client.get_all(path, params=raw_params)
-        return _list_result(page_result, Statistic, raw=raw)
+        return _stat_result(page_result, stat_id, raw=raw)
 
     except Exception as exc:
         return _upstream_error(exc)
@@ -775,12 +812,10 @@ async def auvik_get_snmp_poller_history(
         # 6. Build path and params
         path = f"/v1/stat/snmppoller/{value_type}"
 
-        raw_params: dict = {
-            "tenants": tenants,
-            "filter[fromTime]": _resolve_time(from_time),
-        }
-        if thru_time:
-            raw_params["filter[thruTime]"] = _resolve_time(thru_time)
+        window, werr = _resolve_window(from_time, thru_time)
+        if werr:
+            return werr
+        raw_params: dict = {"tenants": tenants, **window}
         if value_type == "int" and interval:
             raw_params["filter[interval]"] = interval
         if value_type == "string" and compact is not None:

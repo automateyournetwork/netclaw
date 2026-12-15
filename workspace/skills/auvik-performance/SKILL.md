@@ -35,7 +35,9 @@ Query time-series performance statistics from the Auvik monitoring platform: dev
 
 **Identifier resolution.** `device` and `parent_device` parameters accept hostnames, IPs, or partial names — resolved automatically to Auvik IDs. The `interface` parameter on `auvik_get_interface_statistics` also resolves from name or parent device. Ambiguous matches return `ResolutionCandidate[]`.
 
-**`from_time` and `interval` are required on all time-series tools.** `from_time` accepts ISO-8601 datetimes or relative shorthand (e.g., `-1h`, `-7d`, `-30d`) which the server converts to ISO-8601. `interval` must be `minute`, `hour`, or `day`. `thru_time` is optional — defaults to now.
+**`from_time` and `interval` are required on all time-series tools.** `from_time` accepts ISO-8601 datetimes or relative shorthand (e.g., `-1h`, `-7d`, `-30d`) which the server converts to ISO-8601. `interval` must be `minute`, `hour`, or `day`. `thru_time` is optional — defaults to now. The server always sends an end time, because Auvik's live statistics API rejects a request without one (HTTP 400) even though its documentation calls it optional. A window whose start is not before its end is refused before any call.
+
+**Auvik renames the statistic in its reply.** Asking for `cpuUtilization` returns `stat_type: deviceCpuUtilization`; `utilization` on an interface returns `interfaceUtilization`. This is normal, not a wrong answer. Each row also carries `requested_stat` (the value you sent) so the two can be compared. The time series is in `series`: a list of blocks, each with `legend`, `unit` and `data` rows (first column is the time).
 
 **`stat_id` enums by tool.** Each tool has a fixed set of valid `stat_id` values:
 

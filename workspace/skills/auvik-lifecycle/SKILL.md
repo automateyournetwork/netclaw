@@ -24,18 +24,21 @@ Assess the end-of-life posture, warranty and service contract coverage, and conf
 | `auvik_list_device_lifecycle` | EoL and last-support posture for managed devices; filter by `sales_availability`, `software_maintenance_status`, `security_software_maintenance_status`, or `last_support_status` |
 | `auvik_list_device_warranty` | Warranty and service contract coverage; filter by `covered_under_warranty` (bool) or `covered_under_service` (bool) |
 | `auvik_list_configurations` | Configuration backup history; `config_id` retrieves the full backup body; filter by device, backup time window, or `is_running` (running vs. startup config) |
+| `auvik_config_changes` | Which devices had a configuration change: a new backup in the window (default 7 days), with per-device backup counts and first/last backup time; no config text (spec 220) |
 
 ## Key Concepts
 
-**Tenants = MSP clients.** All three tools accept an optional `tenants` parameter (name or domain prefix). Omit it to query all visible tenants; provide it to scope to a single client.
+**Tenants = MSP clients.** All four tools accept an optional `tenants` parameter (name or domain prefix). Omit it to query all visible tenants; provide it to scope to a single client.
 
-**Identifier resolution.** The `device` parameter on all three tools accepts a hostname, IP address, partial name, or Auvik numeric ID. The server resolves names and IPs to internal IDs automatically. Ambiguous matches return `ResolutionCandidate[]`.
+**Identifier resolution.** The `device` parameter on all four tools accepts a hostname, IP address, partial name, or Auvik numeric ID. The server resolves names and IPs to internal IDs automatically. Ambiguous matches return `ResolutionCandidate[]`.
 
 **Lifecycle status fields.** `auvik_list_device_lifecycle` surfaces four independent status dimensions:
 - `sales_availability` — whether the device is still sold by the vendor
 - `software_maintenance_status` — whether the OS/firmware receives updates
 - `security_software_maintenance_status` — whether security patches are still released
 - `last_support_status` — whether the vendor still provides any support
+
+**Status casing.** Auvik's API documentation lists these values in camelCase (`expired`, `securityOnly`), but the live API returns Title-Case (`Expired`, `Available`, `Unpublished`). Filters match in any casing, and values are shown exactly as Auvik sent them. Each row carries `has_problem: true` when any of the four fields is expired or security-only. A device missing from the lifecycle list means Auvik has no lifecycle data for it: report it as unknown, never as supported.
 
 **Warranty vs. service.** `auvik_list_device_warranty` distinguishes between manufacturer warranty (`covered_under_warranty`) and service contracts such as SMARTnet or NBD (`covered_under_service`). A device may have one, both, or neither.
 
@@ -49,7 +52,7 @@ Assess the end-of-life posture, warranty and service contract coverage, and conf
 
 1. **Start GAIT branch**: `gait_branch` with name like `auvik-lifecycle-review-<client>-2026-06-21`
 2. **List all lifecycle data**: `auvik_list_device_lifecycle` with `tenants=<client>` — no status filter to capture full picture
-3. **Identify at-risk devices**: re-run with `last_support_status=endOfLife` to isolate unsupported hardware
+3. **Identify at-risk devices**: keep rows with `has_problem: true`, or re-run with `last_support_status=expired` to isolate unsupported hardware
 4. **Check warranty gaps**: `auvik_list_device_warranty` with `covered_under_warranty=false`, `covered_under_service=false` to find completely uncovered devices
 5. **Cross-reference inventory**: `auvik-inventory` (`auvik_list_devices`) with `detail_level=detail` to get make/model, install location, and online status
 6. **Record in GAIT**: commit a refresh candidate list with device names, EoL dates, and warranty status
@@ -58,17 +61,18 @@ Assess the end-of-life posture, warranty and service contract coverage, and conf
 
 1. **Pull lifecycle posture**: `auvik_list_device_lifecycle` with `tenants=<client>` — all devices
 2. **Pull warranty summary**: `auvik_list_device_warranty` with `tenants=<client>` — coverage per device
-3. **Identify immediate risk**: filter `last_support_status=endOfLife` + `covered_under_service=false` — highest-priority refresh candidates
-4. **Identify upcoming risk**: filter `software_maintenance_status=endOfSoftwareMaintenance` — devices losing patch support soon
+3. **Identify immediate risk**: filter `last_support_status=expired` + `covered_under_service=false` — highest-priority refresh candidates
+4. **Identify patch risk**: filter `software_maintenance_status=expired`, then `security_software_maintenance_status=securityOnly` — devices that no longer get fixes, or get security fixes only
 5. **Record in GAIT**: commit QBR lifecycle data with client name and report date
 
 ### Configuration Backup Audit
 
-1. **List recent backups**: `auvik_list_configurations` with `tenants=<client>`, `backup_time_after=<7-days-ago>` — verify backups are occurring
-2. **Check running config**: `auvik_list_configurations` with `device=<hostname>`, `is_running=true` — list running-config backup records
-3. **Retrieve backup body**: `auvik_list_configurations` with `config_id=<id>` — retrieve full configuration text for a specific backup
-4. **Spot-check after a change window**: narrow `backup_time_after` and `backup_time_before` around a maintenance window to confirm configs were captured
-5. **Record in GAIT**: commit backup verification results with timestamps
+1. **What changed this week**: `auvik_config_changes` with `tenants=<client>` — devices with a new backup in the last 7 days; zero devices means no configuration changed
+2. **List backup records**: `auvik_list_configurations` with `tenants=<client>`, `backup_time_after=<7-days-ago>` when you need the individual record ids
+3. **Check running config**: `auvik_list_configurations` with `device=<hostname>`, `is_running=true` — list running-config backup records
+4. **Retrieve backup body**: `auvik_list_configurations` with `config_id=<id>` — retrieve full configuration text for a specific backup
+5. **Spot-check after a change window**: `auvik_config_changes` with `hours` covering the window (or `auvik_list_configurations` with `backup_time_after` / `backup_time_before`) to confirm the expected devices changed and no others
+6. **Record in GAIT**: commit backup verification results with timestamps
 
 ## Integration with Other Skills
 

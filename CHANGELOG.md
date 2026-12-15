@@ -2,6 +2,10 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.0.8] - 2026-12-15
+
+Auvik MCP live-API corrections and triage tools (spec [220-auvik-live-api-fixes](specs/220-auvik-live-api-fixes/spec.md)). Statistics tools always send `filter[thruTime]` (Auvik's live API rejects calls without it, HTTP 400) and now return the series, report period and device the live reply carries, with `requested_stat` beside Auvik's renamed `stat_type`. Lifecycle status filters match in any casing (the live API returns `Expired`, not `expired`) and rows carry `has_problem`. Alerts read their entity from `relationships`. New read-only tools `auvik_alert_summary` and `auvik_config_changes` (22 tools); descriptions tightened so the manifest shrinks from about 6,956 to 6,343 tokens. Offline-tested with synthetic live-shape fixtures; live tenant verification pending. See [release notes](docs/releases/2.0.8.md).
+
 ## [2.0.7] - 2026-12-12
 
 NetScaler (Citrix ADC) MCP, read-only by default (issue #399): a NetClaw proxy (`netscaler-mcp`) in front of the official `netscaler/netscaler-mcp-server` Tech Preview image (pinned by digest, experimental). Only NITRO GET/stat operations pass; reads on the HA secondary are refused; output is capped with visible truncation. Writes need an explicit enable, a named approver, an approved ServiceNow change, a verified primary, a baseline and a read-back. `scripts/netscaler-mcp.sh` runs the container loopback-only over verified HTTPS and prints the read-only command policy (never nsroot). Skill `citrix-netscaler-adc-ops`; guide `docs/NETSCALER.md`. Docker-lab tested against a mock appliance; not validated on a real appliance.

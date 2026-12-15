@@ -59,6 +59,36 @@ def to_json(obj: Any) -> str:
         return json.dumps(data, indent=2, default=str)
 
 
+def _rel_data(obj: dict, name: str) -> dict:
+    """``relationships.<name>.data`` as a dict (empty when absent).
+
+    The live API names a record's device, entity or tenant here rather than in
+    ``attributes`` (spec 220). About one alert in ten has no entity at all (D-5).
+    """
+    data = ((obj.get("relationships") or {}).get(name) or {}).get("data")
+    return data if isinstance(data, dict) else {}
+
+
+def _rel_id(obj: dict, name: str) -> Optional[str]:
+    return _rel_data(obj, name).get("id")
+
+
+def _rel_type(obj: dict, name: str) -> Optional[str]:
+    return _rel_data(obj, name).get("type")
+
+
+#: Lifecycle statuses that mean "end of support" (spec 220). Compared folded.
+PROBLEM_LIFECYCLE_STATUSES = frozenset({"expired", "securityonly"})
+
+
+def fold_status(value: Optional[str]) -> str:
+    """Fold a lifecycle status for comparison: ``Expired``, ``expired`` and
+    ``EXPIRED`` match, as do ``securityOnly``, ``SecurityOnly`` and
+    ``Security Only``. The live API sends Title-Case where the OpenAPI file
+    documents camelCase (D-9)."""
+    return "".join(ch for ch in (value or "") if ch.isalnum()).casefold()
+
+
 # ---------------------------------------------------------------------------
 # Inventory entities
 # ---------------------------------------------------------------------------
@@ -137,18 +167,29 @@ class DeviceLifecycle:
     software_maintenance_status: Optional[str] = None
     security_software_maintenance_status: Optional[str] = None
     last_support_status: Optional[str] = None
+    has_problem: Optional[bool] = None
 
     @classmethod
     def from_resource(cls, obj: dict) -> "DeviceLifecycle":
         attrs = obj.get("attributes") or {}
+        statuses = [
+            attrs.get("salesAvailability"),
+            attrs.get("softwareMaintenanceStatus"),
+            attrs.get("securitySoftwareMaintenanceStatus"),
+            attrs.get("lastSupportStatus"),
+        ]
         return cls(
             id=obj.get("id"),
             type=obj.get("type"),
-            device_name=attrs.get("deviceName"),
-            sales_availability=attrs.get("salesAvailability"),
-            software_maintenance_status=attrs.get("softwareMaintenanceStatus"),
-            security_software_maintenance_status=attrs.get("securitySoftwareMaintenanceStatus"),
-            last_support_status=attrs.get("lastSupportStatus"),
+            device_name=attrs.get("deviceName")
+            or (_rel_data(obj, "device").get("attributes") or {}).get("deviceName"),
+            sales_availability=statuses[0],
+            software_maintenance_status=statuses[1],
+            security_software_maintenance_status=statuses[2],
+            last_support_status=statuses[3],
+            # Values pass through as Auvik sent them; only the comparison folds
+            # case (spec 220, D-9: live values are Title-Case, e.g. "Expired").
+            has_problem=any(fold_status(v) in PROBLEM_LIFECYCLE_STATUSES for v in statuses),
         )
 
 
@@ -413,8 +454,8 @@ class Alert:
             status=attrs.get("status"),
             alert_definition_id=attrs.get("alertDefinitionId"),
             specification_id=attrs.get("specificationId"),
-            entity_id=attrs.get("entityId"),
-            entity_type=attrs.get("entityType"),
+            entity_id=attrs.get("entityId") or _rel_id(obj, "entity"),
+            entity_type=attrs.get("entityType") or _rel_type(obj, "entity"),
             detected_on=attrs.get("detectedOn"),
             description=attrs.get("description"),
             dismissed=attrs.get("dismissed"),
@@ -432,35 +473,45 @@ class Alert:
 class Statistic:
     """``/v1/stat/{category}/{statId}``
 
-    Time-series data is stored in ``series`` as the raw list of ``{time, value}``
-    points from ``attributes``.
+    The live API (spec 220, deviations D-1 and D-8) returns ``statType`` (the
+    requested stat renamed with its family prefix), ``reportPeriod``,
+    ``stats`` (a list of ``{legend, unit, data}`` blocks whose ``data`` is a
+    list of rows) and names the entity under ``relationships``. The OpenAPI
+    file's ``statId`` / ``series`` / ``deviceId`` attributes are still read
+    when present, so both shapes map onto the same fields.
     """
 
     id: Optional[str] = None
     type: Optional[str] = None
     stat_id: Optional[str] = None
+    stat_type: Optional[str] = None
     device_id: Optional[str] = None
     interface_id: Optional[str] = None
     service_id: Optional[str] = None
     component_id: Optional[str] = None
     oid: Optional[str] = None
     interval: Optional[str] = None
+    report_period: Optional[dict] = None
     series: Optional[list] = None
 
     @classmethod
     def from_resource(cls, obj: dict) -> "Statistic":
         attrs = obj.get("attributes") or {}
+        stat_type = attrs.get("statType")
+        series = attrs.get("series")
         return cls(
             id=obj.get("id"),
             type=obj.get("type"),
-            stat_id=attrs.get("statId"),
-            device_id=attrs.get("deviceId"),
-            interface_id=attrs.get("interfaceId"),
-            service_id=attrs.get("serviceId"),
-            component_id=attrs.get("componentId"),
+            stat_id=attrs.get("statId") or stat_type,
+            stat_type=stat_type,
+            device_id=attrs.get("deviceId") or _rel_id(obj, "device"),
+            interface_id=attrs.get("interfaceId") or _rel_id(obj, "interface"),
+            service_id=attrs.get("serviceId") or _rel_id(obj, "service"),
+            component_id=attrs.get("componentId") or _rel_id(obj, "component"),
             oid=attrs.get("oid"),
             interval=attrs.get("interval"),
-            series=attrs.get("series"),
+            report_period=attrs.get("reportPeriod"),
+            series=series if series is not None else attrs.get("stats"),
         )
 
 

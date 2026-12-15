@@ -21,7 +21,7 @@ from __future__ import annotations
 import json
 from typing import Optional
 
-from models.responses import Configuration, DeviceLifecycle, DeviceWarranty, to_json
+from models.responses import Configuration, DeviceLifecycle, DeviceWarranty, fold_status, to_json
 from utils.resolver import looks_like_id, resolve_device, resolve_or_error, resolve_tenants
 
 
@@ -145,18 +145,11 @@ async def auvik_list_device_lifecycle(
             result = await client.get(f"{base_path}/{device_id}")
             return _single_result(result, DeviceLifecycle, raw=raw)
 
-        # 3. Build list params
+        # 3. Build list params. Status filters are applied here, case-folded,
+        #    not sent upstream: the live API returns Title-Case values where
+        #    the OpenAPI file documents camelCase (spec 220, D-9), so an exact
+        #    match on either side would silently return nothing.
         raw_params: dict = {}
-        if sales_availability:
-            raw_params["filter[salesAvailability]"] = sales_availability
-        if software_maintenance_status:
-            raw_params["filter[softwareMaintenanceStatus]"] = software_maintenance_status
-        if security_software_maintenance_status:
-            raw_params["filter[securitySoftwareMaintenanceStatus]"] = (
-                security_software_maintenance_status
-            )
-        if last_support_status:
-            raw_params["filter[lastSupportStatus]"] = last_support_status
         if tenants:
             raw_params["tenants"] = tenants
         if page_first is not None:
@@ -164,6 +157,23 @@ async def auvik_list_device_lifecycle(
 
         params = raw_params if raw_params else None
         page_result = await client.get_all(base_path, params=params)
+
+        wanted = {
+            "salesAvailability": sales_availability,
+            "softwareMaintenanceStatus": software_maintenance_status,
+            "securitySoftwareMaintenanceStatus": security_software_maintenance_status,
+            "lastSupportStatus": last_support_status,
+        }
+        wanted = {k: fold_status(v) for k, v in wanted.items() if v}
+        if wanted:
+            page_result = dict(page_result)
+            page_result["items"] = [
+                item for item in page_result.get("items", [])
+                if all(
+                    fold_status((item.get("attributes") or {}).get(field)) == value
+                    for field, value in wanted.items()
+                )
+            ]
         return _list_result(page_result, DeviceLifecycle, raw=raw)
 
     except Exception as exc:
