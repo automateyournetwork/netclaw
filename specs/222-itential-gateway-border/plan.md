@@ -90,7 +90,7 @@ scripts/
 workspace/skills/itential-gateway-border/SKILL.md
 docs/NETCLAW-ON-ITENTIAL-GATEWAY.md
 
-tests/itential_gateway/
+tests/itential-gateway/
 ├── test_init_provisioner.py
 ├── test_register.py
 ├── test_secret_tool.py

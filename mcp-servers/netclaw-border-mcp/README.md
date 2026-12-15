@@ -24,6 +24,6 @@ its own `mcp_servers` as `netclaw-border` (streamable-http, `http://127.0.0.1:87
   `$OPENCLAW_STATE_DIR/netclaw-federation/itential-calls.jsonl` with `request_id`, the caller
   (`itential-gateway:<cluster>`), `platform_ref`, tool, member, decision, outcome and duration.
   If the audit cannot be written, the call is refused.
-- **Tests:** `tests/itential_gateway/test_border_mcp.py`.
+- **Tests:** `tests/itential-gateway/test_border_mcp.py`.
 
 See `docs/NETCLAW-ON-ITENTIAL-GATEWAY.md`.

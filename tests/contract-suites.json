@@ -1231,6 +1231,29 @@
         "prepend_path": true
       },
       "timeout_seconds": 300
+    },
+    "itential-gateway": {
+      "kind": "pytest",
+      "paths": [
+        "tests/itential-gateway"
+      ],
+      "environment": {
+        "path": ".contract-test-envs/itential-gateway",
+        "requirements": [
+          "mcp-servers/netclaw-border-mcp/requirements.txt"
+        ],
+        "packages": [
+          "pytest>=8,<9"
+        ],
+        "required_imports": [
+          "pytest",
+          "fastmcp",
+          "mcp",
+          "httpx"
+        ],
+        "prepend_path": true
+      },
+      "timeout_seconds": 300
     }
   }
 }

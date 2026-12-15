@@ -11,9 +11,9 @@ and certificates are kept in local, untracked notes (FR-017).
 | SC-001 clean volume to healthy Border in < 15 min | **Met, not timed** | The image built and provisioned a fresh volume; the gateway connected and `health` passed. Wall-clock time was not recorded. |
 | SC-002 identity and audit survive 5 restarts | **Met** | 5 consecutive restarts and one in-place image upgrade: the Border stayed healthy, kept its key and its audit JSONL. |
 | SC-003 Platform sees only the Border; no member endpoint reachable | **Met for tools; by construction for ports** | The Platform listed the 7 `netclaw-border_*` tools (plus one Border-fronted `member_<name>` tool per member) and nothing else. Members bind to loopback inside the container; an outside port probe was not recorded. |
-| SC-004 every Platform call audited with the job/session reference | **Met** | Allowed, denied and failed calls each wrote one audit record with the Platform reference (`tests/itential_gateway/test_border_mcp.py`, plus live runs). |
+| SC-004 every Platform call audited with the job/session reference | **Met** | Allowed, denied and failed calls each wrote one audit record with the Platform reference (`tests/itential-gateway/test_border_mcp.py`, plus live runs). |
 | SC-005 Python, OpenTofu and Ansible services 3× each | **Partly met** | NetBox query (Python), NetBox sites (OpenTofu) and `netclaw-device-show` (Ansible, CML lab) completed through the Platform's run-service operation. Three consecutive runs per service were not separately recorded. |
-| SC-006 no credentials, Platform addresses or customer names | **Met** | `tests/itential_gateway/test_hygiene.py` passes; the release diff was searched for private-key blocks, provider keys and private addresses. |
+| SC-006 no credentials, Platform addresses or customer names | **Met** | `tests/itential-gateway/test_hygiene.py` passes; the release diff was searched for private-key blocks, provider keys and private addresses. |
 | SC-007 second Border peers, call each way | **Partly met** | A second gateway Border peered over NCFED; A→B delegation (subnet calculator, pyATS health check on a lab router) completed. A B→A call was not recorded. |
 
 ## Surfaces (beyond the SCs)
@@ -43,7 +43,7 @@ documented, not automated.
 
 ## Automated checks (2026-12-15, rebased on main)
 
-- `tests/itential_gateway`: pass (Python 3.10 and 3.12). `core.py` no longer needs Python 3.11+.
+- `tests/itential-gateway`: pass (Python 3.10 and 3.12). `core.py` no longer needs Python 3.11+.
 - `tests/n2n`: see the PR checks; includes the routing fix in `invocation.py` (inbound peer skill → owning
   Risk member).
 - `scripts/verify-catalog-coverage.py`: PASS (`netclaw-border-mcp` exempt: gateway-consumed, not an agent MCP).
