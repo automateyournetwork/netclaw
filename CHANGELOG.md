@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.3] - 2026-12-15
+
+Cisco IQ runtime security and multi-account (issue #444). Policy classification counts an allowlist entry only with `verified: true` (new `unverified` bucket). Read-only readiness is reported separately from connectivity and policy: an advertised `mutate` or unknown tool is not ready. A new `--account` binding and `qualify` command check, before any business query, that the key sees exactly the expected account. Corrections from `suggestedRequest` are sent only when they keep the approved scope. Mock-tested, not live-validated.
+[Spec 225](specs/225-cisco-iq-runtime-security/spec.md) · [Release notes](docs/releases/2.1.3.md)
+
 ## [2.1.2] - 2026-12-15
 
 Cisco IQ query and assessment correctness (issue #443). Paging follows the published contract: no `count` with `after`; grouped reads keep their bucket count; nested cursors become expand `after`; unique tie-breakers. Null severities are counted separately, with explicit null clauses. Only supported filter methods are allowed. Each assessment answer reports visible, complete and evaluated, and splits records into assessed (A), unresolved (B) and not evaluated (C). It never says "no findings" for B or C. A new offline `lint-query` command checks request bodies. Mock-tested, not live-validated.
