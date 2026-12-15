@@ -2,7 +2,7 @@
 
 **Feature Branch**: `226-panorama-readonly-mcp` (opened as spec 226; renumbered to 228 after `main` used 226 for Cisco IQ. The branch name is kept so the open pull request stays attached)
 **Created**: 2026-12-15
-**Status**: Implemented; live read-only run against PAN-OS 11.1.16-h4 recorded (SC-004). Proposed by a contributor; awaiting maintainer review
+**Status**: Merged in [PR #462](https://github.com/automateyournetwork/netclaw/pull/462) for [2.1.6](../../docs/releases/2.1.6.md). Live read-only run against PAN-OS 11.1.16-h4 recorded (SC-004).
 **Input**: NetClaw's `panorama` component has no working server. This spec replaces it with a NetClaw-authored, read-only Panorama MCP server, the way spec 080 replaced the unbacked Fortinet skill. The client, guard and tools are contributed from the contributor's own Panorama server, which has been run against PAN-OS 11.1, and are adapted here to NetClaw's stdio layout, settings and tool naming.
 
 ## Problem *(read first)*
@@ -22,7 +22,7 @@ A user who installs the Panorama component gets a skill that names tools no serv
 
 ## Clarifications
 
-### Proposed answers (to confirm with the maintainer)
+### Implemented scope
 
 - Q: Fix upstream or vendor? -> A: Vendor a NetClaw-authored server under `mcp-servers/panorama-mcp/` (stdio), as spec 080 did for Fortinet. The upstream is small, unmaintained since May 2025 and reached only through an unlinked republish.
 - Q: How is read-only enforced? -> A: Three layers. (1) The client has one network method, an HTTP GET to `/api/`, and never follows redirects. (2) A guard checks every request before it leaves (FR-003). (3) The documented Panorama admin role has no Commit, Import, Export or User-ID XML API rights, so the account can't write even if the code were wrong.

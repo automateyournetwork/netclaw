@@ -58,7 +58,7 @@ tests/panorama/             guard, client, tools, audit comments, probe, keygen,
 | README, SOUL.md, SOUL-SKILLS.md, TOOLS.md, `.env.example` | server row, counts, env names, migration note |
 | `workspace/skills/paloalto-panorama/SKILL.md` | rewrite |
 | `tests/panorama/`, `tests/contract-suites.json`, setup baseline | suite and counts |
-| Release | minor bump, CHANGELOG, `docs/releases/` |
+| Release | Maintainer-selected 2.1.6 on the 2.1 line, CHANGELOG and [release notes](../../docs/releases/2.1.6.md) |
 
 ## Tasks
 

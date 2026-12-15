@@ -42,4 +42,4 @@
 - [X] T020 Run `verify-spec-artifacts.py`, `reconcile-mcp.py`, `verify-catalog-coverage.py`, contract suite
 - [X] T021 verification.md with every gate and an honest list of what is not live-validated
 - [X] T022 Live read-only run against a real Panorama (contributor), recorded without site details
-- [ ] T023 Release: VERSION, CHANGELOG, release notes
+- [X] T023 Update VERSION and CHANGELOG for [2.1.6](../../docs/releases/2.1.6.md) ([PR #462](https://github.com/automateyournetwork/netclaw/pull/462))
