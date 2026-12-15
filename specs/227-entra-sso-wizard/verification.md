@@ -26,8 +26,10 @@ Branch `227-entra-sso-wizard`. Exit codes were read directly (`cmd > log 2>&1; e
 | `python3 -m unittest discover -s tests -p test_workspace_runtime_203.py` (repo root, HUD CI step) | 0 | 8 tests OK |
 | `bash tests/canvas-terminal/run-tests.sh` (repo root, HUD CI step) | 0 | |
 | `python3 tests/hermes-hud/run_real_fixture.py` (HUD CI step) | not run | Needs `uv` and the controlled Hermes provider. It does not touch SSO. |
-| `python3 scripts/verify-spec-artifacts.py` (repo root) | 1 | The only findings are the known draft `221-netops-skills` (missing plan, tasks, research). 227 passes. |
-| `python3 scripts/prepare-release.py --check` (repo root) | 0 | `Release metadata: PASS (2.0.8)` |
+| `python3 scripts/verify-spec-artifacts.py` (repo root) | 0 | after rebase on main with #454 (the `221-netops-skills` draft is a named legacy exception) |
+| `python3 scripts/prepare-release.py --check` (repo root) | 0 | `Release metadata: PASS (2.1.5)` |
+
+Re-run after rebasing onto main and stacking on spec 226 (2026-12-15): `npm ci` 0, `npm test` 0 (733 tests: 732 passed, 1 skipped), `npm run build` 0.
 
 ## What the tests prove
 

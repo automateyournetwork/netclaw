@@ -2,6 +2,21 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.5] - 2026-12-15
+
+Guided Entra ID single sign-on in the HUD (issue #446). Identity administrators get an **Administration → Single sign-on** wizard with these steps:
+- **Prepare**: sign-in and sign-out URLs plus a manifest template.
+- **Credential**: a Border-generated certificate or a write-only client secret.
+- **Import**: the Entra manifest, with secret values refused.
+- **Map**: groups or app roles to accounts and resource roles.
+- **Validate**.
+- **Test sign-in**: no session is created and no account is suspended.
+- **Activate**: one step, hot swap with rollback.
+- **Export**: non-secret settings.
+
+Tested offline with a fake Entra; not live-validated against a real tenant.
+[Spec 227](specs/227-entra-sso-wizard/spec.md) · [Release notes](docs/releases/2.1.5.md)
+
 ## [2.1.4] - 2026-12-15
 
 Cisco IQ API coverage and contract validation (issue #445). A `tools/list` RPC error is `RPC_ERROR`, not `ZERO_TOOLS`, and an empty probe envelope is `MALFORMED_RESPONSE`, not `OK`. Initialization and the protocol version are checked. SSE responses are matched by id, and every tool page is consumed. The probe labels connectivity-only evidence. `traceparent` ids are kept and never invented. The mock now uses tool-specific inputs, and the field fixture covers all seven OpenAPI specs with order-independent relationship annotations. The docs gain evidence levels and a Partner Viewer row. Offline only.
