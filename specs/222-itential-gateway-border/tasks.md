@@ -9,7 +9,7 @@
 
 ## Phase 1: Setup
 
-- [X] T001 Create directories `deploy/itential-gateway/`, `mcp-servers/netclaw-border-mcp/`, `itential/gateway-services/`, `tests/itential_gateway/`.
+- [X] T001 Create directories `deploy/itential-gateway/`, `mcp-servers/netclaw-border-mcp/`, `itential/gateway-services/`, `tests/itential-gateway/`.
 - [~] T002 [P] Add `deploy/itential-gateway/gateway.env.example` with runtime variable names and descriptions only, per contracts/gateway-runtime-config.md. — *covered by `compose.example.yml` and the guide, which list every runtime variable by name*
 - [~] T003 [P] Add the new variables (`NETCLAW_BORDER_MCP_TOKEN`, `NETCLAW_BORDER_MCP_PORT`, `NETCLAW_RISK_NAME`, `NETCLAW_MEMBERS`, `NETCLAW_BORDER_MODEL`, `NETCLAW_HUD_UI_PORT`) to `.env.example` under a "NetClaw on Itential Gateway (spec 222)" section, with no values. — *deferred: gateway variables live in the image's compose file and secrets/ folder, not the host `.env`*
 
@@ -27,8 +27,8 @@
   - creates encrypted secrets from an env file or stdin through `--value @file`, using a 0600 temporary file that is truncated afterwards;
   - runs either inside the container (`--local`) or through `docker exec` (`--container NAME`);
   - never puts a secret value in argv.
-- [~] T006 [P] Unit tests `tests/itential_gateway/test_register.py` (mocked HTTP): CA:FALSE certificate, URL-encoded upload, refusal of an existing cluster, nothing secret in stdout. — *superseded with T004*
-- [~] T007 [P] Unit tests `tests/itential_gateway/test_secret_tool.py`: argv never contains the value, the temporary file is truncated, and the `GATEWAY_*` environment is cleared. — *superseded with T005*
+- [~] T006 [P] Unit tests `tests/itential-gateway/test_register.py` (mocked HTTP): CA:FALSE certificate, URL-encoded upload, refusal of an existing cluster, nothing secret in stdout. — *superseded with T004*
+- [~] T007 [P] Unit tests `tests/itential-gateway/test_secret_tool.py`: argv never contains the value, the temporary file is truncated, and the `GATEWAY_*` environment is cleared. — *superseded with T005*
 
 ## Phase 3: User Story 1 — A Border lives on the gateway (P1) 🎯 MVP
 
@@ -59,7 +59,7 @@
 - [X] T010 [US1] Write `deploy/itential-gateway/supervisord.conf` with programs `gateway` (`iagctl server`), `border-mesh`, `border-openclaw`, `border-hud`, `border-mcp` and `member-%(id)s` (rendered per member). All use `autorestart=true` and log to stdout with redaction.
 - [X] T011 [US1] Write `deploy/itential-gateway/entrypoint.sh`. It runs `netclaw_gateway_init.py provision`, renders the member programs, starts `supervisord`, and runs `register-gateway-local` once the gateway is up (background, retried).
 - [X] T012 [P] [US1] Write `deploy/itential-gateway/build.sh` (checks for 6 GB free Docker space, never prunes, tags `netclaw-itential-gateway:<netclaw-version>`) and `deploy/itential-gateway/compose.example.yml` (volumes, `/run/netclaw-secrets`, ports `1179` and `127.0.0.1:3000`, no site values).
-- [~] T013 [P] [US1] Unit tests `tests/itential_gateway/test_init_provisioner.py`: idempotent re-run, member env loopback binds, no secret value in `provisioned.json`, refusal to adopt a pre-existing non-NetClaw-gateway home. — *deferred: provisioner covered live (restarts, upgrade) but has no unit suite yet*
+- [~] T013 [P] [US1] Unit tests `tests/itential-gateway/test_init_provisioner.py`: idempotent re-run, member env loopback binds, no secret value in `provisioned.json`, refusal to adopt a pre-existing non-NetClaw-gateway home. — *deferred: provisioner covered live (restarts, upgrade) but has no unit suite yet*
 - [X] T014 [US1] Live: build the image, run it against the sandbox Platform with a new cluster, verify connected and healthy, restart 5 times, and compare Border key fingerprints. Record the results in `specs/222-itential-gateway-border/verification.md`.
 
 ## Phase 4: User Story 2 — The Platform sees only the Border (P1)
@@ -70,7 +70,7 @@
 - [X] T015 [US2] Write `mcp-servers/netclaw-border-mcp/core.py`: a daemon API client (key from `netclaw-federation/daemon-api.env`), the tools in contracts/border-mcp-tools.md, the Platform call audit record (append-only JSONL plus a GAIT commit), the envelope, error codes, and `redact()` reuse.
 - [X] T016 [US2] Write `mcp-servers/netclaw-border-mcp/server.py`: FastMCP streamable-http at `/mcp` on `127.0.0.1:${NETCLAW_BORDER_MCP_PORT:-8766}`. A bearer-only ASGI gate refuses to start without a token of 32+ characters. Annotations follow the contract.
 - [X] T017 [P] [US2] Write `mcp-servers/netclaw-border-mcp/README.md`: tools, environment, transport, install, and why it is not an agent MCP.
-- [X] T018 [P] [US2] Tests `tests/itential_gateway/test_border_mcp.py`: 401 without a token or with a wrong one; read-only tools work; `delegate` to an unknown member returns `denied`; every call (allowed, denied, failed) writes exactly one audit record with `platform_ref`.
+- [X] T018 [P] [US2] Tests `tests/itential-gateway/test_border_mcp.py`: 401 without a token or with a wrong one; read-only tools work; `delegate` to an unknown member returns `denied`; every call (allowed, denied, failed) writes exactly one audit record with `platform_ref`.
 - [X] T019 [US2] Add the `netclaw-border-mcp` exemption to `scripts/verify-catalog-coverage.py` (operator-run, gateway-consumed service; not an agent MCP), following the `netclaw-dot-mcp` entry.
 - [X] T020 [US2] Live: from the Platform, list the NetClaw gateway's MCP tools; run `border_status` and a `delegate` to the NetBox member; check the Border audit; probe member ports from the host and from a second container. Record the results in verification.md.
 
@@ -97,7 +97,7 @@
 - [X] T027 [P] Write `docs/NETCLAW-ON-ITENTIAL-GATEWAY.md`: architecture, build, register, run, verify, HUD access, gateway quirks (unencrypted imported secrets, bcrypt users, client mode), and limits. Generic wording only.
 - [~] T028 [P] Write `workspace/skills/itential-gateway-border/SKILL.md`: how the Border uses its own gateway (status, services, MCP registration). — *deferred: the Border reaches its gateway through `netclaw-border-mcp`; no workspace skill shipped*
 - [~] T029 [P] Update `README.md`, `TOOLS.md`, `SOUL.md`, and the HUD posture line (`ui/netclaw-visual/`: Itential gateway connected/disconnected), per constitution XI. — *deferred: README/TOOLS/SOUL and the HUD posture line are not updated in this release*
-- [X] T030 Write `tests/itential_gateway/test_hygiene.py`: scan this feature's files for customer, tenant or partner names, Platform hostnames, client ids, PEM blocks and token patterns (FR-017, SC-006).
+- [X] T030 Write `tests/itential-gateway/test_hygiene.py`: scan this feature's files for customer, tenant or partner names, Platform hostnames, client ids, PEM blocks and token patterns (FR-017, SC-006).
 - [X] T031 Run `python3 scripts/reconcile-mcp.py`, `python3 scripts/verify-catalog-coverage.py`, `ruff check`, and the new tests on the 3.12 venv; read every exit code directly, never through a pipe.
 - [X] T032 Write `specs/222-itential-gateway-border/verification.md` with every SC and its evidence, plus an honest list of what is deferred (Slack, Mobile reachability, CML-dependent items).
 

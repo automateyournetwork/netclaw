@@ -72,7 +72,11 @@ jobs:
 
       - name: Validate manifest parity and export matrix
         id: matrix
-        run: echo "matrix=$(python3 scripts/run-contract-tests.py --matrix)" >> "$GITHUB_OUTPUT"
+        # Assign first: `echo "matrix=$(...)"` masks the runner's exit code, so a manifest
+        # mismatch used to export an empty matrix and fail later with no message.
+        run: |
+          matrix="$(python3 scripts/run-contract-tests.py --matrix)"
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 
   reconcile:
     name: Reconcile registration surfaces
