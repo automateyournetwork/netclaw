@@ -69,7 +69,8 @@ READ_TOOLS = ("discover", "describe", "query")
 
 FINDINGS = ("NOT_ENABLED", "KEY_UNSET", "ENV_PERMISSIONS", "DUPLICATE_AUTH_HEADER",
             "REGION_SIGNAL_MISSING", "TRANSPORT_FAILURE", "AUTH_HEADER_MISSING",
-            "AUTH_FAILURE", "ZERO_TOOLS", "TOOL_LIST_DRIFT", "TOOL_ERROR", "OK")
+            "AUTH_FAILURE", "RPC_ERROR", "MALFORMED_RESPONSE", "INCOMPATIBLE_PROTOCOL",  # spec 226
+            "ZERO_TOOLS", "TOOL_LIST_DRIFT", "TOOL_ERROR", "OK")
 
 # Documented HTTP 401 causes and actions (guide "Checking the Connection").
 AUTH_401_CAUSES = (
@@ -483,20 +484,53 @@ def cmd_status(args) -> int:
 
 
 # ------------------------------------------------------------------ transport
-def _parse_body(raw: bytes, content_type: str):
+class RpcFailure(Exception):
+    """A JSON-RPC level failure: an error object, a missing result, or a broken lifecycle (spec 226)."""
+    def __init__(self, status: str, detail: str):
+        super().__init__(detail)
+        self.status, self.detail = status, detail
+
+
+SUPPORTED_PROTOCOLS = ("2024-11-05", "2025-03-26", "2025-06-18")
+MAX_TOOL_PAGES = 20
+
+
+def _parse_body(raw: bytes, content_type: str, want_id=None):
+    """Parse a JSON or SSE body. On SSE, return the message whose `id` matches the request (spec 226):
+    notifications and other ids before it are skipped."""
     text = raw.decode("utf-8", "replace")
     if "text/event-stream" in content_type:
+        fallback = None
         for line in text.splitlines():
-            if line.startswith("data:"):
-                try:
-                    return json.loads(line[5:].strip())
-                except ValueError:
-                    continue
-        return None
+            if not line.startswith("data:"):
+                continue
+            try:
+                msg = json.loads(line[5:].strip())
+            except ValueError:
+                continue
+            if not isinstance(msg, dict):
+                continue
+            if want_id is not None and msg.get("id") == want_id:
+                return msg
+            if want_id is None and fallback is None:
+                fallback = msg
+        return fallback
     try:
         return json.loads(text) if text.strip() else None
     except ValueError:
         return None
+
+
+def rpc_result(body, method: str) -> dict:
+    """The `result` of a JSON-RPC reply, or RpcFailure: an error object or a missing result is never success."""
+    if not isinstance(body, dict):
+        raise RpcFailure("MALFORMED_RESPONSE", f"{method}: no JSON-RPC message in the response.")
+    if "error" in body:
+        err = body.get("error") or {}
+        raise RpcFailure("RPC_ERROR", f"{method}: JSON-RPC error {err.get('code')}: {err.get('message')}")
+    if not isinstance(body.get("result"), dict):
+        raise RpcFailure("MALFORMED_RESPONSE", f"{method}: the reply has no result object.")
+    return body["result"]
 
 
 def extra_headers(reg: dict | None) -> dict:
@@ -515,16 +549,22 @@ def rpc(url: str, key: str, payload: dict, session: str | None, timeout: float =
         headers["Mcp-Session-Id"] = session
     req = urllib.request.Request(url, data=json.dumps(payload).encode(), headers=headers, method="POST")
     with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return (_parse_body(resp.read(), resp.headers.get("Content-Type", "")),
+        return (_parse_body(resp.read(), resp.headers.get("Content-Type", ""), payload.get("id")),
                 resp.headers.get("Mcp-Session-Id") or session)
 
 
 def open_session(url: str, key: str, headers_extra: dict | None = None) -> str | None:
-    """MCP initialize + notifications/initialized. Raises urllib errors for the caller."""
+    """MCP initialize + notifications/initialized. Raises urllib errors, or RpcFailure when
+    initialization fails or negotiates a protocol version this client does not speak (spec 226)."""
     init = {"jsonrpc": "2.0", "id": 1, "method": "initialize",
             "params": {"protocolVersion": "2025-03-26", "capabilities": {},
                        "clientInfo": {"name": "netclaw-cisco-iq-diagnose", "version": "1"}}}
-    _, session = rpc(url, key, init, None, headers_extra=headers_extra)
+    body, session = rpc(url, key, init, None, headers_extra=headers_extra)
+    result = rpc_result(body, "initialize")
+    version = result.get("protocolVersion")
+    if version not in SUPPORTED_PROTOCOLS:
+        raise RpcFailure("INCOMPATIBLE_PROTOCOL", f"initialize: server negotiated protocol {version!r}; "
+                                                  f"this client speaks {', '.join(SUPPORTED_PROTOCOLS)}.")
     try:
         rpc(url, key, {"jsonrpc": "2.0", "method": "notifications/initialized"}, session,
             headers_extra=headers_extra)
@@ -534,13 +574,31 @@ def open_session(url: str, key: str, headers_extra: dict | None = None) -> str |
     return session
 
 
+def list_tools_paged(url: str, key: str, session: str | None, headers_extra: dict | None = None) -> list[dict]:
+    """tools/list across every page (nextCursor). A repeated cursor or an over-long chain is a failure."""
+    tools, cursor, seen = [], None, set()
+    for page in range(MAX_TOOL_PAGES):
+        payload = {"jsonrpc": "2.0", "id": 2 + page, "method": "tools/list"}
+        if cursor:
+            payload["params"] = {"cursor": cursor}
+        result = rpc_result(rpc(url, key, payload, session, headers_extra=headers_extra)[0], "tools/list")
+        page_tools = result.get("tools")
+        if not isinstance(page_tools, list):
+            raise RpcFailure("MALFORMED_RESPONSE", "tools/list: result has no tools array.")
+        tools += [t for t in page_tools if isinstance(t, dict)]
+        cursor = result.get("nextCursor")
+        if not cursor:
+            return tools
+        if cursor in seen:
+            raise RpcFailure("MALFORMED_RESPONSE", "tools/list: the server repeated a cursor.")
+        seen.add(cursor)
+    raise RpcFailure("MALFORMED_RESPONSE", f"tools/list: more than {MAX_TOOL_PAGES} pages.")
+
+
 def list_tools(url: str, key: str, headers_extra: dict | None = None) -> list[dict]:
-    """MCP initialize then tools/list. Raises urllib errors for the caller to classify."""
+    """MCP initialize then every page of tools/list. Raises urllib errors or RpcFailure."""
     session = open_session(url, key, headers_extra)
-    body, _ = rpc(url, key, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, session,
-                  headers_extra=headers_extra)
-    tools = ((body or {}).get("result") or {}).get("tools")
-    return tools if isinstance(tools, list) else []
+    return list_tools_paged(url, key, session, headers_extra)
 
 
 def finding(status: str, detail: str, hints=None, **extra) -> dict:
@@ -589,6 +647,13 @@ def offline_finding(st: dict, key: str | None, args) -> dict | None:
     return None
 
 
+def trace_id_of(headers) -> str | None:
+    """The W3C trace id from a `traceparent` response header, if present. Never fabricated."""
+    value = (headers.get("traceparent") if headers else None) or ""
+    parts = value.strip().split("-")
+    return parts[1] if len(parts) == 4 and re.fullmatch(r"[0-9a-f]{32}", parts[1]) else None
+
+
 def http_finding(err: urllib.error.HTTPError, st: dict, url: str | None) -> dict:
     """Map an HTTP status to the documented cause (issue #391 status table)."""
     try:
@@ -597,7 +662,11 @@ def http_finding(err: urllib.error.HTTPError, st: dict, url: str | None) -> dict
         body = ""
     www = (err.headers.get("WWW-Authenticate") if err.headers else None) or ""
     invalid_token = 'error="invalid_token"' in www.replace(" ", "")
-    meta = {"http_status": err.code, "www_authenticate": www or None, "invalid_token": invalid_token}
+    meta = {"http_status": err.code, "www_authenticate": www or None, "invalid_token": invalid_token,
+            "trace_id": trace_id_of(err.headers)}
+    ctype = (err.headers.get("Content-Type") if err.headers else "") or ""
+    if "text/html" in ctype:
+        meta["before_api"] = True   # an HTML page: rejected before the Cisco IQ API (proxy, WAF, gateway)
     region = st["region"] or region_of_registration(st["registration"])
     if err.code == 400 and ("Missing required region signal" in body or st["host"] == "global"):
         return finding("REGION_SIGNAL_MISSING",
@@ -617,6 +686,10 @@ def http_finding(err: urllib.error.HTTPError, st: dict, url: str | None) -> dict
         if st.get("key_prefix_ok") is False:
             hints.append("The stored key does not start with the documented prefix 'iqb_' (a malformed key gets 401).")
         return finding("AUTH_FAILURE", "HTTP 401 from the endpoint.", hints, **meta)
+    if err.code == 403 and meta.get("before_api"):
+        return finding("TRANSPORT_FAILURE", "HTTP 403 with an HTML page: rejected before the Cisco IQ API.",
+                       ["A proxy, firewall or gateway answered, not Cisco IQ; there is no API trace id.",
+                        "Check egress filtering for the endpoint host."], **meta)
     if err.code == 403:
         return finding("AUTH_HEADER_MISSING",
                        "HTTP 403 from the endpoint: per the Cisco IQ guide the request had no Authorization header.",
@@ -771,20 +844,28 @@ def tool_list_drift(names: list[str]) -> dict:
 
 
 def probe_arguments(tool: dict) -> dict | None:
-    """Arguments for a read-only describe probe, from the advertised input schema (documented: `name`)."""
+    """Arguments for a read-only describe probe, from describe's advertised input schema.
+
+    The documented required input of describe is `name` (discover's is `intent`). The probe is
+    skipped when the schema does not offer `name` or requires anything else.
+    """
     schema = tool.get("inputSchema") or {}
     props = schema.get("properties") or {}
-    if props and "name" not in props:
+    required = set(schema.get("required") or [])
+    if (props and "name" not in props) or (required - {"name"}):
         return None
     return {"name": TOOL_PROBE_ENTITY}
 
 
 def live_finding(url: str, key: str, st: dict, probe: bool) -> dict:
     headers = extra_headers(st["registration"])
-    session = open_session(url, key, headers)
-    body, _ = rpc(url, key, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, session, headers_extra=headers)
-    tools = ((body or {}).get("result") or {}).get("tools")
-    tools = tools if isinstance(tools, list) else []
+    try:
+        session = open_session(url, key, headers)
+        tools = list_tools_paged(url, key, session, headers)
+    except RpcFailure as fail:
+        return finding(fail.status, fail.detail,
+                       ["A protocol failure, not a permissions problem: the reply did not establish a tool list.",
+                        "Check proxies or gateways between this host and Cisco IQ; retry later."])
     names = [t.get("name", "") for t in tools if isinstance(t, dict)]
     if not names:
         return finding("ZERO_TOOLS", "Authenticated but the server lists no tools.",
@@ -812,6 +893,11 @@ def live_finding(url: str, key: str, st: dict, probe: bool) -> dict:
             notes.append("Tool probe skipped: describe's input schema has no `name` member.")
         else:
             reply = call_tool(url, key, session, "describe", arguments, headers)
+            if "error" not in reply and (not isinstance(reply.get("result"), dict) or not (
+                    "content" in reply["result"] or "structuredContent" in reply["result"])):
+                return finding("MALFORMED_RESPONSE", "The describe probe returned no tool result.",
+                               ["An empty or malformed envelope is not a successful lookup."], tools=names,
+                               probe={"tool": "describe", "arguments": arguments, "malformed": True})
             if "error" in reply:
                 err = reply.get("error") or {}
                 return finding("TOOL_ERROR", "The describe probe failed with a JSON-RPC error.",
@@ -819,9 +905,11 @@ def live_finding(url: str, key: str, st: dict, probe: bool) -> dict:
                                probe={"tool": "describe", "jsonrpc_error": err.get("code")})
             error = parse_tool_error(reply.get("result"))
             if error is None:
-                probe_result = {"tool": "describe", "arguments": arguments, "isError": False}
+                probe_result = {"tool": "describe", "arguments": arguments, "isError": False,
+                                "evidence": "lookup returned a result (name resolution not checked)"}
             elif error["code"] == "NOT_FOUND":
-                probe_result = {"tool": "describe", "arguments": arguments, "isError": True, "code": "NOT_FOUND"}
+                probe_result = {"tool": "describe", "arguments": arguments, "isError": True, "code": "NOT_FOUND",
+                                "evidence": "connectivity only: the name was not resolved"}
                 notes.append(f"describe reached Cisco IQ but has no record named '{TOOL_PROBE_ENTITY}' (NOT_FOUND). "
                              "The tool path and permissions work; the probe name may not match Cisco IQ's naming.")
             else:
@@ -1101,14 +1189,15 @@ def qualify(home: Path, url: str | None, key: str | None, st: dict, expected: st
     headers = extra_headers(st["registration"])
     try:
         session = open_session(url, key, headers)
-        body, _ = rpc(url, key, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, session, headers_extra=headers)
+        tools = list_tools_paged(url, key, session, headers)
+    except RpcFailure as fail:
+        out["connectivity"] = fail.status; out["reasons"].append(fail.detail); return out
     except urllib.error.HTTPError as err:
         out["connectivity"] = f"HTTP {err.code}"; out["reasons"].append("Run diagnose --live."); return out
     except (urllib.error.URLError, OSError, TimeoutError) as err:
         out["connectivity"] = f"TRANSPORT_FAILURE ({type(err).__name__})"; return out
     out["connectivity"] = "OK"
-    tools = ((body or {}).get("result") or {}).get("tools")
-    names = [t.get("name", "") for t in tools if isinstance(t, dict)] if isinstance(tools, list) else []
+    names = [t.get("name", "") for t in tools]
     readiness = read_only_readiness(classify(names, load_policy()))
     out["read_only"] = readiness["read_only_ready"]
     out["reasons"] += readiness["reasons"]
@@ -1216,6 +1305,8 @@ def cmd_policy_check(args) -> int:
             names = [t.get("name", "") for t in list_tools(url, key, extra_headers(st["registration"]))]
         except (urllib.error.URLError, OSError) as err:
             raise AdminError(f"Cannot list tools: {type(err).__name__}")
+        except RpcFailure as fail:
+            raise AdminError(f"Cannot list tools: {fail.status}: {fail.detail}")
     else:
         raise AdminError("Provide --documented, --tools-file FILE or --live.", 2)
     result = classify(names, policy)

@@ -428,6 +428,10 @@
    "sha256": "3cf5f13c1944e3b76d5c12da8877f72a05355f2321b3f11f9e7bf97e8acc7ff4",
    "url": "https://iq.cisco.com/model/openapi/en/iq-asset.openapi-en.yaml"
   },
+  "automation": {
+   "sha256": "c97de32df1a226f319cbcaed8993b344ab13c6829e58d92ba8e204f758dab4cb",
+   "url": "https://iq.cisco.com/model/openapi/en/iq-automation.openapi-en.yaml"
+  },
   "iam": {
    "sha256": "798c93d8f916921d9e65b69f7856a3deae83d4107a7e9e178c3ec98efbe2cd24",
    "url": "https://iq.cisco.com/model/openapi/en/iq-iam.openapi-en.yaml"
@@ -435,6 +439,10 @@
   "product": {
    "sha256": "21855526024b860d7434d81cdbe220936690085cd1fc06b69fd39e2f238750d8",
    "url": "https://iq.cisco.com/model/openapi/en/iq-product.openapi-en.yaml"
+  },
+  "service-delivery": {
+   "sha256": "752c75379641ac7b35ec9a93261fec1e139060c9b7e49c86164ea2343798feba",
+   "url": "https://iq.cisco.com/model/openapi/en/iq-service-delivery.openapi-en.yaml"
   },
   "system": {
    "sha256": "8938028616a63d10a3a94217b69cfd7ec22effe232820987eed11bed5ea26665",
@@ -470,6 +478,11 @@
   "asset.licensingAccount",
   "asset.physicalAsset",
   "asset.virtualAsset",
+  "automation.celAutomation",
+  "automation.scriptAutomation",
+  "automation.testRequirement",
+  "automation.testcase",
+  "automation.testcaseRun",
   "iam.account",
   "iam.accountAccessRequest",
   "iam.action",
@@ -500,6 +513,7 @@
   "product.zeroTrustCisaPillar",
   "product.zeroTrustCiscoPillar",
   "product.zeroTrustMaturityLevel",
+  "service-delivery.workspace",
   "system.contactRequest",
   "system.feedback",
   "system.platformNotice",
@@ -524,6 +538,24 @@
   "system.softwareConformanceProcedureDetails",
   "system.zeroTrustProcedureDetails"
  ],
+ "relationship_variants": {
+  "iam.EntitlementTierListResponse": {
+   "assessment": {
+    "items": [
+     "iam.EntitlementTier"
+    ]
+   },
+   "iam": {}
+  },
+  "iam.FeatureAccessOverrideListResponse": {
+   "asset": {
+    "items": [
+     "iam.FeatureAccessOverride"
+    ]
+   },
+   "iam": {}
+  }
+ },
  "relationships": {
   "assessment.finding": {
    "account": [

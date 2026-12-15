@@ -18,8 +18,17 @@ GOOD_KEY = "test-canary-key-0123456789"
 WWW_INVALID = 'Bearer realm="Cisco IQ", error="invalid_token"'
 REGION_400 = {"error": "Missing required region signal"}
 FIXTURES = Path(__file__).parent / "fixtures"
-DOCUMENTED = [{"name": n, "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}}}}
-              for n in ("discover", "describe", "query")]
+# Tool-specific inputs (spec 226): discover requires `intent`, describe requires `name`, query takes a
+# structured request. Shapes follow the guide's documented inputs (issue #445); not captured traffic.
+DOCUMENTED = [
+    {"name": "discover", "inputSchema": {"type": "object", "properties": {"intent": {"type": "string"}},
+                                         "required": ["intent"]}},
+    {"name": "describe", "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}},
+                                         "required": ["name"]}},
+    {"name": "query", "inputSchema": {"type": "object", "properties": {"from": {"type": "string"}},
+                                      "required": ["from"]}},
+]
+REQUIRED = {t["name"]: t["inputSchema"]["required"] for t in DOCUMENTED}
 
 
 def fixture(name):
@@ -35,11 +44,19 @@ def as_text_block(result):
 
 def make(tools=None, sse=False, require_key=GOOD_KEY, status_override=None,
          override_headers=None, override_body=None, www_authenticate=WWW_INVALID,
-         tool_results=None, rpc_errors=None):
+         tool_results=None, rpc_errors=None, method_errors=None, raw_replies=None, tool_pages=None,
+         sse_notification_first=False, protocol="2025-03-26"):
+    """method_errors: {method: JSON-RPC error} for initialize / tools/list.
+    raw_replies: {method or tool name: exact body dict} sent instead of a normal reply (malformed tests).
+    tool_pages: list of (tools, nextCursor) pages served in order of the `cursor` param.
+    sse_notification_first: with sse, send a notification event before the matching response."""
     seen = {"auth": [], "methods": [], "headers": [], "calls": []}
     tools = [] if tools is None else tools
     tool_results = tool_results or {}
     rpc_errors = rpc_errors or {}
+    method_errors = method_errors or {}
+    raw_replies = raw_replies or {}
+    seen["cursors"] = []
 
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -71,22 +88,40 @@ def make(tools=None, sse=False, require_key=GOOD_KEY, status_override=None,
             if "id" not in body:
                 self._send(202); return
             reply = {"jsonrpc": "2.0", "id": body["id"]}
-            if method == "initialize":
-                reply["result"] = {"protocolVersion": "2025-03-26", "capabilities": {}}
+            params = body.get("params") or {}
+            name = params.get("name") if method == "tools/call" else None
+            if method in method_errors:
+                reply["error"] = method_errors[method]
+            elif (name or method) in raw_replies:
+                reply = raw_replies[name or method]
+                if method == "tools/call":
+                    seen["calls"].append(params)
+            elif method == "initialize":
+                reply["result"] = {"protocolVersion": protocol, "capabilities": {}}
             elif method == "tools/call":
-                params = body.get("params") or {}
                 seen["calls"].append(params)
-                name = params.get("name")
+                missing = [k for k in REQUIRED.get(name, []) if k not in (params.get("arguments") or {})]
                 if name in rpc_errors:
                     reply["error"] = rpc_errors[name]
+                elif missing:
+                    reply["error"] = {"code": -32602, "message": "Invalid params: missing " + ", ".join(missing)}
                 else:
                     reply["result"] = tool_results.get(name, {"content": [{"type": "text", "text": "{}"}],
                                                               "structuredContent": {}})
+            elif tool_pages is not None:
+                cursor = params.get("cursor")
+                seen["cursors"].append(cursor)
+                index = 0 if cursor is None else int(str(cursor).rsplit("-", 1)[-1])
+                page_tools, nxt = tool_pages[min(index, len(tool_pages) - 1)]
+                reply["result"] = {"tools": page_tools, **({"nextCursor": nxt} if nxt else {})}
             else:
                 reply["result"] = {"tools": tools}
             payload = json.dumps(reply)
             if sse:
-                data = ("event: message\ndata: " + payload + "\n\n").encode(); ctype = "text/event-stream"
+                note = json.dumps({"jsonrpc": "2.0", "method": "notifications/message",
+                                   "params": {"level": "info", "data": "synthetic"}})
+                events = ("event: message\ndata: " + note + "\n\n" if sse_notification_first else "")
+                data = (events + "event: message\ndata: " + payload + "\n\n").encode(); ctype = "text/event-stream"
             else:
                 data = payload.encode(); ctype = "application/json"
             self._send(200, data, ctype, {"Mcp-Session-Id": "sess-1"})
