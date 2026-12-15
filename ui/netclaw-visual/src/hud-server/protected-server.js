@@ -5,7 +5,7 @@ import express from 'express';
 import { verifyClusterDescriptor } from '../shared/cluster-binding.js';
 import { boundedFile, noSymlink, loadProtectedAssets } from './protected-assets.js';
 import { strictJson, readProtectedDescriptor, createProtectedClient, ProtectedError } from './protected-client.js';
-import { identityCapabilities, mountProtectedOperations, PRIVATE_WORKSPACE, RESOURCE_ACCESS } from './protected-operations.js';
+import { identityCapabilities, mountProtectedOperations, PRIVATE_WORKSPACE, RESOURCE_ACCESS, SSO_WIZARD } from './protected-operations.js';
 import { mountMobileEnrollment, createLocalEnrollmentClient } from './mobile-enrollment.js';
 import { daemonFetcher, daemonKeySource } from './runtime/daemon-key.js';
 import { readCloudFederationConfig, ordinaryFederationCapability } from './cloud-federation.js';
@@ -172,7 +172,8 @@ export function createProtectedServer(config, { client = config.mode === 'ordina
       const id = '[A-Za-z0-9_.:-]{1,200}', pathname = req.url.split('?')[0];
       const resourceRoute = !ordinary && config.access?.mode !== 'open-lab' && req.method === 'POST' && req.url === RESOURCE_ACCESS;
       const privateRoute = Boolean(config.privateWorkspace) && !ordinary && config.access?.mode !== 'open-lab' && req.url === PRIVATE_WORKSPACE && ['GET','POST'].includes(req.method);
-      const ssoRoute = sso && ssoApiRoute(req.method,req.url);
+      // Spec 227: the Entra wizard is available on any named Border, with or without SSO loaded.
+      const ssoRoute = sso && ssoApiRoute(req.method,req.url) || !ordinary && config.access?.mode !== 'open-lab' && req.method === 'POST' && req.url === SSO_WIZARD;
       if (!resourceRoute && !privateRoute && !ssoRoute && config.access?.mode === 'named-local' && !['/api/runtime','/api/hud/owner/session','/api/hud/owner/accounts'].includes(pathname)) return res.status(404).json({ code: 'route_unavailable' });
       if (ordinary && (pathname.startsWith('/api/hud/operations') || pathname.startsWith('/api/hud/owner/'))) return res.status(404).json({ code: 'route_unavailable' });
       const allowed = resourceRoute || req.method === 'GET' && (['/api/runtime', '/api/hud/cluster', '/api/hud/owner/session', '/api/hud/owner/accounts', '/api/hud/operations', '/api/hud/operations/catalog', '/api/hud/operations/combined', '/api/hud/mobile/enrollment'].includes(pathname) || new RegExp(`^/api/hud/operations/${id}$`).test(pathname) || new RegExp(`^/api/hud/operations/combined/${id}$`).test(pathname) || /^\/api\/hud\/mobile\/enrollment\/[a-f0-9-]{36}$/.test(pathname))
@@ -197,7 +198,7 @@ export function createProtectedServer(config, { client = config.mode === 'ordina
     }
     res.json({ ...(cluster ? { cluster } : {}), ...(config.access ? { access: config.access } : {}), installationId: config.installation.installationId, kind: config.installation.kind ?? 'openclaw', role: 'border', label: remote ? 'NetClaw Border' : 'Control-only Border', readiness: { ready: true, executionVerified: false }, capabilities: { ...(!ordinary && config.access?.mode === 'open-lab' ? { unauthenticatedDeployment: true } : {}), ...identity, ...(config.sso && identity.identityAdministration ? {sso:{schema:1}} : {}), ...privateCapability, mobileEnrollment: { schema: 1 }, ...(ordinary ? { externalFederation: ordinaryFederationCapability } : { protectedProfile: true, protectedOperations: config.access?.mode !== 'named-local', protectedProduction: true }), ...(remote ? { remoteHud: { schema: 1, features: config.workspace.features } } : {}), convergence: false, attachments: Boolean(remote), modelSelection: Boolean(remote), effort: Boolean(remote), federation: true, hostedAvatar: false, writes: false } });
   });
-  if (!ordinary) protectedOps = mountProtectedOperations(app, { installation: config.installation, config: { enabled: true, secure: true, exactRoutes: true, sso: config.sso, privateWorkspace: config.privateWorkspace, access: config.access, cluster: config.cluster, contentSecurityPolicy: csp, origins: [config.origin], trustedClientAddressHeader: config.trustedClientAddressHeader === true }, client });
+  if (!ordinary) protectedOps = mountProtectedOperations(app, { installation: config.installation, config: { enabled: true, secure: true, exactRoutes: true, sso: config.sso, privateWorkspace: config.privateWorkspace, access: config.access, cluster: config.cluster, contentSecurityPolicy: csp, origins: [config.origin], trustedClientAddressHeader: config.trustedClientAddressHeader === true, ...(config.ssoWizardRequest ? { ssoWizardRequest: config.ssoWizardRequest } : {}), ...(config.ssoWizardAudit ? { ssoWizardAudit: config.ssoWizardAudit } : {}) }, client });
   mountMobileEnrollment(app, { installation: config.installation, client,
     config: { enabled: config.access?.mode === 'open-lab' && config.labReadOnlyExecution === true, origins: [config.origin], ...(config.cluster ? { cluster: config.cluster } : {}),
               access: ordinary ? undefined : config.access, reason: 'owner_issuance_unqualified' } });

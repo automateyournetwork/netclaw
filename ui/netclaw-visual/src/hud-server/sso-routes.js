@@ -27,7 +27,9 @@ export function ssoApiRoute(method,path) {
 }
 export function ssoCanonicalRoute(sso,method,path) {
   if (method==='POST' && path.startsWith(WEB+'backchannel/')) return sso.providers.has(path.slice((WEB+'backchannel/').length));
-  return method==='GET' && (path===WEB+'authorize' || path===WEB+'signed-out' || path.startsWith(WEB+'callback/') && sso.providers.has(path.slice((WEB+'callback/').length)));
+  // Spec 227: a staged wizard provider is reachable only on its real callback, for a test sign-in.
+  const callback = path.startsWith(WEB+'callback/') ? path.slice((WEB+'callback/').length) : null;
+  return method==='GET' && (path===WEB+'authorize' || path===WEB+'signed-out' || callback!==null && (sso.providers.has(callback) || Boolean(sso.wizard?.staged?.has(callback))));
 }
 export function mountSso(app,{sso,origin,installation,cluster,client,namedAvailable,session,authenticate,setCookie,publicSession,headerOnce,
   trustedHeader=false,limiter,audit=defaultAudit,now=()=>Date.now()}) {
@@ -52,7 +54,8 @@ export function mountSso(app,{sso,origin,installation,cluster,client,namedAvaila
   const select = name => providers.get(name) || refuse(400,'provider_unavailable');
   const pin = (req,header,value) => headerOnce(req,header) && req.get(header)===value;
   const providerFor = row => {
-    const p = select(row.value.provider);
+    // Spec 227: a wizard test grant resolves only from the staged set, never from active providers.
+    const p = row.value.staged===true ? sso.wizard?.staged?.get(row.value.provider) || refuse(400,'provider_unavailable') : select(row.value.provider);
     if (p.policyKey !== row.value.policyKey) refuse();
     return p;
   };
@@ -181,8 +184,8 @@ export function mountSso(app,{sso,origin,installation,cluster,client,namedAvaila
   });
   get(WEB+'launch',async(req,res)=>{
     const row=await grant('id',single(req,'request'),'created'), v=row.value;
-    if (!local(req) || v.origin!==origin || !['browser','mobile'].includes(v.kind) ||
-        v.kind==='browser' && !cookieMatches(req,cookieKey('return',v.request),v.returnHash)) refuse();
+    if (!local(req) || v.origin!==origin || !['browser','mobile','wizard'].includes(v.kind) ||
+        ['browser','wizard'].includes(v.kind) && !cookieMatches(req,cookieKey('return',v.request),v.returnHash)) refuse();
     const ticket=secret();
     await store.move(row,'launched',{...v,ticketHash:hash(ticket)});
     res.redirect(303,loginOrigin+WEB+'authorize?request='+v.request+'&ticket='+ticket);
@@ -200,6 +203,7 @@ export function mountSso(app,{sso,origin,installation,cluster,client,namedAvaila
   get(WEB+'callback/:provider',async(req,res)=>{
     if (!canonical(req)) refuse();
     const row=await grant('upstream',single(req,'state'),'awaiting'), v=row.value;
+    if (v.kind==='wizard') return wizardCallback(req,res,row);
     const provider=providerFor(row), key=cookieKey('idp',v.request), code=single(req,'code');
     const callbackIssuer=Object.hasOwn(req.query,'iss') ? single(req,'iss') : undefined;
     if (provider.id!==req.params.provider || !cookieMatches(req,key,v.browserHash) ||
@@ -232,6 +236,38 @@ export function mountSso(app,{sso,origin,installation,cluster,client,namedAvaila
     if (v.kind==='mobile') return res.redirect(303,'ca.automateyournetwork.netclaw.mobile:/sso/complete?code='+completion+'&state='+v.state);
     res.redirect(303,v.origin+WEB+'approve?request='+v.request);
   });
+  // Spec 227: a wizard test sign-in runs the full exchange, then records the outcome for the draft.
+  // It never issues a session and never reports a refusal to the Border (no account is suspended).
+  async function wizardCallback(req,res,row) {
+    const v=row.value, provider=providerFor(row), key=cookieKey('idp',v.request);
+    const callbackIssuer=Object.hasOwn(req.query,'iss') ? single(req,'iss') : undefined;
+    if (provider.id!==req.params.provider || !cookieMatches(req,key,v.browserHash) || !provider.acceptsCallbackIssuer(callbackIssuer)) refuse();
+    await store.move(row,'redeeming',{kind:'wizard'});
+    let outcome;
+    const params=new URL(req.originalUrl,origin).searchParams;
+    if (!params.has('code') && params.getAll('error').length===1) {
+      // The provider's own OAuth error code and AADSTS number are kept; its free-text description is not.
+      const error=params.get('error'), aadsts=(params.get('error_description')||'').match(/\bAADSTS\d{5,6}\b/)?.[0];
+      outcome={ok:false,stage:'authorize',code:/^[a-z_]{1,64}$/.test(error) ? error : 'provider_error',...(aadsts ? {providerError:aadsts} : {})};
+    } else {
+      try { outcome={ok:true,identity:await provider.exchange({code:single(req,'code'),nonce:v.nonce,verifier:v.pkce})}; }
+      catch (error) { outcome={ok:false,stage:error.stage,code:String(error.message).slice(0,64)}; }
+    }
+    await store.move({...row,stage:'redeeming'},'spent',{});
+    bindCookie(res,key,'',0);
+    await Promise.resolve(sso.wizard?.record({digest:v.digest,actor:v.actor,...outcome})).catch(()=>{});
+    audit('sso_wizard_test_callback',{ok:outcome.ok,...(outcome.stage ? {stage:outcome.stage} : {})});
+    html(res,'NetClaw test sign-in finished','<p>The result is saved in the Single sign-on wizard. Return to the HUD to see it. No NetClaw session was created.</p><a href="'+escape(v.origin)+'/">Return to the HUD</a>');
+  }
+  async function startWizardTest(req,res,provider,{digest,actor}) {
+    const address=limit(req);
+    const request=secret(), binder=secret();
+    const value={request,origin,installation:installation.installationId,kind:'wizard',staged:true,provider:provider.id,
+      policyKey:provider.policyKey,digest,actor,startedAt:now(),sourceAddress:address,returnHash:hash(binder)};
+    await reserve(request,value,null,null,address);
+    bindCookie(res,cookieKey('return',request),binder);
+    return {authorizationUrl:origin+WEB+'launch?request='+request,expiresIn:timing};
+  }
   // The approval binds to the browser that entered and confirmed the code (its `approve` cookie).
   const approval = async (req,request) => {
     const row=await grant('id',request,'awaiting_approval'), v=row.value;
@@ -350,5 +386,5 @@ export function mountSso(app,{sso,origin,installation,cluster,client,namedAvaila
     res.status(status || 503).json({code});
   });
   app.use((req,res,next)=>req.path.startsWith(API) || req.path.startsWith(WEB) ? router(req,res,next) : next());
-  return {sessionProvider,logoutContinuation};
+  return {sessionProvider,logoutContinuation,startWizardTest};
 }

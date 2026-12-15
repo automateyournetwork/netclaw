@@ -59,7 +59,7 @@ export function scopeBadge(source) {
 /** Administrator screens for this session. Non-administrators get none. */
 export function adminScreens(principal, identityAdministration) {
   if (!identityAdministration || !principal?.roles?.includes('owner')) return [];
-  return ['Audit', 'Retention', 'Recovery'];
+  return ['Audit', 'Retention', 'Recovery', 'Single sign-on'];
 }
 
 const RETENTION_STORES = ['conversations', 'memory', 'audit', 'knowledge'];

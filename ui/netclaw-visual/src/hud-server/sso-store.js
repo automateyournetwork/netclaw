@@ -110,29 +110,48 @@ export function createGrantStore(db, namespace, key, now = Date.now) {
   };
 }
 
-export function readSsoConfig(ref, installation, cluster, origin) {
-  if (!fields(ref,['configFile'])) invalid();
-  const c = strictJson(boundedFile(ref.configFile,64*1024,true).toString('utf8'));
-  const keys = ['schemaVersion','loginOrigin','keyFile','providers',...(cluster ? ['cohortFile'] : [])];
-  if (!fields(c,keys) || c.schemaVersion !== 1 || !Array.isArray(c.providers) || !c.providers.length || c.providers.length > 32) invalid();
-  const url = new URL(c.loginOrigin);
-  if (url.origin !== c.loginOrigin || url.protocol !== 'https:' || !cluster && origin !== c.loginOrigin) invalid();
-  const key = boundedFile(c.keyFile,32,true);
-  if (key.length !== 32) invalid();
-  const providers = new Map(), registrations = new Set();
-  const allowedFields = new Set(['id','label','kind','issuer','clientId','clientSecretFile','caFile','groupClaim',
-    'allow','jit','resourceEntitlements','endpointOrigins','privateKeyFile','certificateFile','keyId','teamId']);
-  for (const p of c.providers) {
+export const PROVIDER_FIELDS = Object.freeze(['id','label','kind','issuer','clientId','clientSecretFile','caFile','groupClaim',
+  'allow','jit','resourceEntitlements','endpointOrigins','privateKeyFile','certificateFile','keyId','teamId']);
+
+// Spec 227: one builder for startup and for the wizard (staged test provider, activation dry run).
+// `request` is the adapter's trusted test seam (never configuration).
+export function providerEntry(p, loginOrigin, {request} = {}) {
+  const adapter = createSsoProvider(p,{redirectUri:loginOrigin+'/auth/sso/callback/'+p.id,...(request ? {request} : {})});
+  const policyKey = hash(JSON.stringify([p.id,p.kind,p.issuer,p.clientId,p.allow,p.groupClaim ?? null,p.endpointOrigins ?? [],p.jit === true, ...(p.resourceEntitlements ? [p.resourceEntitlements] : [])]));
+  return {...adapter,clientId:p.clientId,jit:p.jit === true,policyKey};
+}
+
+export function buildProviders(rows, loginOrigin, options = {}) {
+  // Spec 227: an empty list is allowed (sign-in routes enabled, no provider yet).
+  if (!Array.isArray(rows) || rows.length > 32) invalid();
+  const providers = new Map(), registrations = new Set(), allowedFields = new Set(PROVIDER_FIELDS);
+  for (const p of rows) {
     if (!p || typeof p !== 'object' || Array.isArray(p) || Object.keys(p).some(k=>!allowedFields.has(k)) ||
         typeof p.jit !== 'boolean' || providers.has(p.id)) invalid();
     const registration = JSON.stringify([p.issuer,p.clientId]);
     if (registrations.has(registration)) invalid();
     registrations.add(registration);
-    const adapter = createSsoProvider(p,{redirectUri:c.loginOrigin+'/auth/sso/callback/'+p.id});
-    const policyKey = hash(JSON.stringify([p.id,p.kind,p.issuer,p.clientId,p.allow,p.groupClaim ?? null,p.endpointOrigins ?? [],p.jit === true, ...(p.resourceEntitlements ? [p.resourceEntitlements] : [])]));
-    providers.set(p.id,{...adapter,clientId:p.clientId,jit:p.jit === true,policyKey});
+    providers.set(p.id,providerEntry(p,loginOrigin,options));
   }
+  return providers;
+}
+
+/** Validate a parsed SSO document exactly as startup does, without opening the grant store. */
+export function parseSsoDocument(c, {cluster, origin, request}) {
+  const keys = ['schemaVersion','loginOrigin','keyFile','providers',...(cluster ? ['cohortFile'] : [])];
+  if (!fields(c,keys) || c.schemaVersion !== 1 || !Array.isArray(c.providers)) invalid();
+  const url = new URL(c.loginOrigin);
+  if (url.origin !== c.loginOrigin || url.protocol !== 'https:' || !cluster && origin !== c.loginOrigin) invalid();
+  const key = boundedFile(c.keyFile,32,true);
+  if (key.length !== 32) invalid();
+  return {key, providers: buildProviders(c.providers, c.loginOrigin, {request})};
+}
+
+export function readSsoConfig(ref, installation, cluster, origin) {
+  if (!fields(ref,['configFile'])) invalid();
+  const c = strictJson(boundedFile(ref.configFile,64*1024,true).toString('utf8'));
+  const {key, providers} = parseSsoDocument(c, {cluster, origin});
   const db = cluster ? readWorkspaceCohort(c.cohortFile,installation,cluster) : privateLocalStore(installation.home);
   const namespace = cluster ? 'group/'+cluster.cluster_id+'/'+cluster.generation : 'installation/'+installation.installationId;
-  return {loginOrigin:c.loginOrigin,providers,store:createGrantStore(db,namespace,key)};
+  return {loginOrigin:c.loginOrigin,providers,store:createGrantStore(db,namespace,key),configFile:ref.configFile};
 }
