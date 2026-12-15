@@ -19133,142 +19133,156 @@
         {
           "name": "auvik_list_devices",
           "signature": "detail_level: str='info', device: Optional[str]=None, device_type: Optional[str]=None, make_model: Optional[str]=None, vendor_name: Optional[str]=None, online_status: Optional[str]=None, modified_after: Optional[str]=None, not_seen_since: Optional[str]=None, networks: Optional[str]=None, state_known: Optional[bool]=None, tenants: Optional[str]=None, page_first: Optional[int]=None, fetch_all: bool=True, raw: bool=False",
-          "description": "List or inspect discovered devices from Auvik.\n\nFetches device inventory at one of three detail levels: 'info' (default,\nlightweight), 'detail' (management status, discovery flags), or 'extended'\n(extended attributes; requires device_type). When 'device' is supplied, a\nsingle device is returned instead of a list; the identifier is resolved from\nname / hostname / IP address / Auvik numeric ID. Ambiguous names return\nResolutionCandidate[] so the caller can disambiguate.\n\ndevice_type is REQUIRED by the Auvik API when detail_level='extended'.\nPaginated list results include 'truncated' and 'next_cursor' when the\nAUVIK_MAX_PAGES cap is reached.",
+          "description": "List Auvik devices, or one device when 'device' is given (name /\nhostname / IP / Auvik ID; ambiguous names return candidates).\ndetail_level: info (default), detail, or extended (needs device_type).",
           "source": "mcp-servers/auvik-mcp/auvik_mcp_server.py",
-          "line": 148
+          "line": 152
         },
         {
           "name": "auvik_list_networks",
           "signature": "detail_level: str='info', network: Optional[str]=None, network_type: Optional[str]=None, scan_status: Optional[str]=None, devices: Optional[str]=None, modified_after: Optional[str]=None, scope: Optional[str]=None, tenants: Optional[str]=None, page_first: Optional[int]=None, fetch_all: bool=True, raw: bool=False",
-          "description": "List or inspect networks discovered by Auvik.\n\nReturns network inventory at 'info' (default) or 'detail' level. When\n'network' is supplied, a single network is returned; the identifier is\nresolved from network name or Auvik numeric ID. The 'scope' filter is\nonly applied at detail_level='detail'. Returns standard pagination meta\n('truncated', 'next_cursor') when the page cap is reached.",
+          "description": "List Auvik networks, or one when 'network' is given (name or Auvik ID).\ndetail_level: info (default) or detail; 'scope' applies only to detail.",
           "source": "mcp-servers/auvik-mcp/auvik_mcp_server.py",
-          "line": 197
+          "line": 192
         },
         {
           "name": "auvik_list_interfaces",
           "signature": "interface: Optional[str]=None, parent_device: Optional[str]=None, interface_type: Optional[str]=None, admin_status: Optional[str]=None, operational_status: Optional[str]=None, modified_after: Optional[str]=None, tenants: Optional[str]=None, page_first: Optional[int]=None, fetch_all: bool=True, raw: bool=False",
-          "description": "List network interfaces discovered by Auvik.\n\nReturns interface inventory for all discovered devices. When 'interface'\nis supplied it must be an Auvik numeric ID (name-based interface resolution\nis not supported by the Auvik API). 'parent_device' narrows results to a\nsingle device and accepts name / IP / Auvik ID for resolution. Filters\ninclude interface_type, admin_status, and operational_status.",
+          "description": "List Auvik interfaces. 'interface' must be an Auvik ID (no name lookup).\nparent_device accepts name / IP / Auvik ID. Filters: interface_type,\nadmin_status, operational_status.",
           "source": "mcp-servers/auvik-mcp/auvik_mcp_server.py",
-          "line": 235
+          "line": 225
         },
         {
           "name": "auvik_list_components",
           "signature": "component: Optional[str]=None, device: Optional[str]=None, current_status: Optional[str]=None, modified_after: Optional[str]=None, tenants: Optional[str]=None, page_first: Optional[int]=None, fetch_all: bool=True, raw: bool=False",
-          "description": "List hardware components (CPU, memory, disk, fan, PSU, etc.) from Auvik.\n\nReturns component inventory. When 'component' is an Auvik numeric ID, the\nsingle component record is returned. 'device' filters components to a\nspecific device and accepts name / IP / Auvik ID for resolution.\ncurrent_status accepts 'ok', 'degraded', or 'failed'.",
+          "description": "List hardware components (CPU, memory, disk, fan, PSU). 'component' is\nan Auvik ID; 'device' accepts name / IP / Auvik ID. current_status: ok,\ndegraded or failed.",
           "source": "mcp-servers/auvik-mcp/auvik_mcp_server.py",
-          "line": 271
+          "line": 257
         },
         {
           "name": "auvik_list_tenants",
           "signature": "detail: bool=False, tenant_domain_prefix: Optional[str]=None, available_tenants: Optional[bool]=None, raw: bool=False",
-          "description": "List Auvik tenants (clients) visible to the authenticated API key.\n\nWithout detail=True, returns the flat tenant catalog from /v1/tenants\n(no filters, no paging \u2014 Auvik does not support them on this endpoint).\nThis is the source of truth for tenant names used by the 'tenants'\nparameter in all other tools. With detail=True, fetches /v1/tenants/detail,\nwhich requires tenant_domain_prefix (Auvik API mandate).",
+          "description": "List Auvik tenants (clients) for this API key: the names the 'tenants'\nparameter of other tools accepts. detail=True needs tenant_domain_prefix.",
           "source": "mcp-servers/auvik-mcp/auvik_mcp_server.py",
-          "line": 302
+          "line": 285
         },
         {
           "name": "auvik_list_entity_notes",
           "signature": "entity: Optional[str]=None, entity_type: Optional[str]=None, last_modified_by: Optional[str]=None, modified_after: Optional[str]=None, tenants: Optional[str]=None, page_first: Optional[int]=None, fetch_all: bool=True, raw: bool=False",
-          "description": "List notes attached to Auvik managed entities.\n\nReturns entity notes across devices, networks, and interfaces. When\n'entity' is an Auvik numeric ID, the single note is returned directly.\nOtherwise 'entity' is first attempted as a device name resolution; on\nfailure the value is passed as-is to filter[entityId]. entity_type\naccepts 'root', 'device', 'network', or 'interface'.",
+          "description": "List notes on Auvik entities. 'entity' is an Auvik ID or a device name.\nentity_type: root, device, network or interface.",
           "source": "mcp-servers/auvik-mcp/auvik_mcp_server.py",
-          "line": 326
+          "line": 304
         },
         {
           "name": "auvik_list_entity_audits",
           "signature": "audit_id: Optional[str]=None, user: Optional[str]=None, category: Optional[str]=None, status: Optional[str]=None, modified_after: Optional[str]=None, tenants: Optional[str]=None, page_first: Optional[int]=None, fetch_all: bool=True, raw: bool=False",
-          "description": "List audit log entries for Auvik managed entities.\n\nReturns an audit trail of changes made by users or automated processes.\nWhen 'audit_id' is supplied, the single audit record is returned.\nFilter by 'user' (email), 'category', 'status', and 'modified_after'\n(ISO-8601 datetime string).",
+          "description": "List Auvik audit log entries (user and system changes), or one by\naudit_id. Filters: user (email), category, status, modified_after (ISO-8601).",
           "source": "mcp-servers/auvik-mcp/auvik_mcp_server.py",
-          "line": 358
+          "line": 331
         },
         {
           "name": "auvik_get_usage",
           "signature": "scope: str='client', device: Optional[str]=None, from_date: Optional[str]=None, thru_date: Optional[str]=None, tenants: Optional[str]=None, raw: bool=False",
-          "description": "Get Auvik billing/usage data for a date range.\n\nscope='client' (default) returns aggregate usage for the tenant.\nscope='device' returns per-device usage and requires 'device' (resolved\nfrom name / IP / Auvik ID). Both scopes require from_date and thru_date\nas ISO-8601 date strings (e.g. '2026-01-01'). The 'tenants' parameter\napplies only to client scope.",
+          "description": "Auvik billing usage for from_date..thru_date (ISO dates, both required).\nscope: client (default) or device (needs 'device'). tenants: client scope only.",
           "source": "mcp-servers/auvik-mcp/auvik_mcp_server.py",
-          "line": 391
+          "line": 360
         },
         {
           "name": "auvik_verify_credentials",
           "signature": "",
-          "description": "Verify that the configured Auvik API credentials are valid.\n\nCalls GET /v1/authentication/verify with no parameters. Returns\nauthentication status and basic account info on success, or a clear\nAuthError on failure. Use as a health-check before other tool calls.",
+          "description": "Check the configured Auvik API credentials. Use as a health check.\n    ",
           "source": "mcp-servers/auvik-mcp/auvik_mcp_server.py",
-          "line": 419
+          "line": 383
         },
         {
           "name": "auvik_list_alerts",
           "signature": "alert_id: Optional[str]=None, entity: Optional[str]=None, severity: Optional[str]=None, status: Optional[str]=None, dismissed: Optional[bool]=None, dispatched: Optional[bool]=None, detected_time_after: Optional[str]=None, detected_time_before: Optional[str]=None, alert_definition_id: Optional[str]=None, alert_specification_id: Optional[str]=None, tenants: Optional[str]=None, page_first: Optional[int]=None, fetch_all: bool=True, raw: bool=False",
-          "description": "List or inspect alert history from Auvik.\n\nReturns alerts from GET /v1/alert/history/info. When 'alert_id' is\nsupplied, the single alert record is returned. 'entity' is resolved from\ndevice name / IP / Auvik ID to filter[entityId]. severity accepts\n'unknown', 'emergency', 'critical', 'warning', or 'info'. status accepts\n'created', 'resolved', 'paused', or 'unpaused'. detected_time_after and\ndetected_time_before are ISO-8601 datetime strings (despite the Auvik\nOpenAPI spec mislabelling them as booleans, the API expects datetime values).",
+          "description": "List Auvik alert history, or one alert by alert_id. 'entity' accepts\ndevice name / IP / Auvik ID. severity: unknown, emergency, critical,\nwarning, info. status: created, resolved, paused, unpaused.\ndetected_time_after/before: ISO-8601 datetime strings.",
           "source": "mcp-servers/auvik-mcp/auvik_mcp_server.py",
-          "line": 435
+          "line": 395
+        },
+        {
+          "name": "auvik_alert_summary",
+          "signature": "hours: int=24, severity: Optional[str]=None, include_dismissed: bool=False, tenants: Optional[str]=None, limit: int=50",
+          "description": "Alert triage roll-up: one group per alert name, entity and site with\ncount, active/resolved counts, first/last seen, highest severity,\nlatest_alert_id and flapping (3+ in window). Active groups sort first.\nUse before auvik_list_alerts for \"what fired?\". Alerts with no entity\nare grouped as entity_type 'none'. hours: window ending now (0 = all).",
+          "source": "mcp-servers/auvik-mcp/auvik_mcp_server.py",
+          "line": 436
+        },
+        {
+          "name": "auvik_config_changes",
+          "signature": "hours: int=168, device: Optional[str]=None, tenants: Optional[str]=None, limit: int=100",
+          "description": "Devices whose configuration changed: a new Auvik backup in the window\n(default 7 days). Per device: backup counts, first/last backup and recent\nbackup times. No config text. Zero devices means no change. hours=0\n(full history) needs a device (name / IP / Auvik ID).",
+          "source": "mcp-servers/auvik-mcp/auvik_mcp_server.py",
+          "line": 460
         },
         {
           "name": "auvik_list_device_lifecycle",
           "signature": "device: Optional[str]=None, sales_availability: Optional[str]=None, software_maintenance_status: Optional[str]=None, security_software_maintenance_status: Optional[str]=None, last_support_status: Optional[str]=None, tenants: Optional[str]=None, page_first: Optional[int]=None, fetch_all: bool=True, raw: bool=False",
-          "description": "List device lifecycle (EoL / EoS) information from Auvik.\n\nReturns end-of-life and end-of-support status for network devices. When\n'device' is supplied (name / IP / Auvik ID), a single device record is\nreturned. Filter the list by lifecycle status fields: sales_availability,\nsoftware_maintenance_status, security_software_maintenance_status, and\nlast_support_status. Accepted values include 'covered', 'available',\n'expired', 'securityOnly', 'unpublished', 'empty'.",
+          "description": "Device end-of-sale / end-of-support status, or one device by 'device'\n(name / IP / Auvik ID). Status filters match in any casing (Auvik returns\nTitle-Case, e.g. 'Expired'). Rows carry has_problem (expired or securityOnly).",
           "source": "mcp-servers/auvik-mcp/auvik_mcp_server.py",
           "line": 486
         },
         {
           "name": "auvik_list_device_warranty",
           "signature": "device: Optional[str]=None, covered_under_warranty: Optional[bool]=None, covered_under_service: Optional[bool]=None, tenants: Optional[str]=None, page_first: Optional[int]=None, fetch_all: bool=True, raw: bool=False",
-          "description": "List device warranty coverage information from Auvik.\n\nReturns warranty and service contract status for network devices. When\n'device' is supplied (name / IP / Auvik ID), a single device's warranty\nrecord is returned. Filter by covered_under_warranty (bool) or\ncovered_under_service (bool) to find covered or uncovered devices.",
+          "description": "Device warranty and service coverage, or one device by 'device'\n(name / IP / Auvik ID). Filters: covered_under_warranty, covered_under_service.",
           "source": "mcp-servers/auvik-mcp/auvik_mcp_server.py",
-          "line": 521
+          "line": 516
         },
         {
           "name": "auvik_list_configurations",
           "signature": "config_id: Optional[str]=None, device: Optional[str]=None, backup_time_after: Optional[str]=None, backup_time_before: Optional[str]=None, is_running: Optional[bool]=None, tenants: Optional[str]=None, page_first: Optional[int]=None, fetch_all: bool=True, raw: bool=False",
-          "description": "List device configuration backups stored by Auvik.\n\nReturns configuration backup records from GET /v1/inventory/configuration.\nWhen 'config_id' is supplied, the full backup body for that record is\nreturned. 'device' filters to a specific device (name / IP / Auvik ID).\n'backup_time_after' and 'backup_time_before' are ISO-8601 datetime strings.\n'is_running' filters for the active running configuration.",
+          "description": "List configuration backup records; config_id returns one backup's body.\n'device' accepts name / IP / Auvik ID. backup_time_after/before are ISO-8601.\nFor \"what changed?\" use auvik_config_changes.",
           "source": "mcp-servers/auvik-mcp/auvik_mcp_server.py",
-          "line": 550
+          "line": 541
         },
         {
           "name": "auvik_get_device_statistics",
           "signature": "stat_id: str, availability: bool=False, from_time: Optional[str]=None, interval: Optional[str]=None, thru_time: Optional[str]=None, device: Optional[str]=None, device_type: Optional[str]=None, omit_undiscovered: Optional[bool]=None, tenants: Optional[str]=None, page_first: Optional[int]=None, fetch_all: bool=True, raw: bool=False",
-          "description": "Get device performance statistics from Auvik.\n\nReturns time-series statistics for network devices. stat_id and from_time\nand interval are REQUIRED. availability=False (default) uses\n/v1/stat/device/{statId}; availability=True uses\n/v1/stat/deviceAvailability/{statId}.\n\nstat_id for availability=False: bandwidth, cpuUtilization,\nmemoryUtilization, storageUtilization, packetUnicast, packetMulticast,\npacketBroadcast.\nstat_id for availability=True: uptime, outage.\n\nfrom_time and thru_time accept ISO-8601 strings or relative shorthand\nlike '-1h', '-30m', '-7d'. interval must be 'minute', 'hour', or 'day'.\nomit_undiscovered (bool) applies only when availability=True.",
+          "description": "Device time series. stat_id: bandwidth, cpuUtilization,\nmemoryUtilization, storageUtilization, packetUnicast, packetMulticast,\npacketBroadcast; with availability=True: uptime, outage (omit_undiscovered\napplies). Times: ISO-8601 or relative ('-1h', '-7d'); thru_time defaults\nto now. interval: minute, hour, day. Auvik renames the stat in replies\n(cpuUtilization -> deviceCpuUtilization); requested_stat echoes yours.",
           "source": "mcp-servers/auvik-mcp/auvik_mcp_server.py",
-          "line": 589
+          "line": 576
         },
         {
           "name": "auvik_get_interface_statistics",
           "signature": "stat_id: str, from_time: Optional[str]=None, interval: Optional[str]=None, thru_time: Optional[str]=None, interface: Optional[str]=None, interface_type: Optional[str]=None, parent_device: Optional[str]=None, tenants: Optional[str]=None, page_first: Optional[int]=None, fetch_all: bool=True, raw: bool=False",
-          "description": "Get interface performance statistics from Auvik.\n\nReturns time-series statistics for network interfaces. stat_id, from_time,\nand interval are REQUIRED. stat_id must be one of: bandwidth, utilization,\npacketLoss, packetDiscard, packetMulticast, packetUnicast, packetBroadcast.\nfrom_time and thru_time accept ISO-8601 strings or relative shorthand\n('-1h', '-30m', '-7d'). interval must be 'minute', 'hour', or 'day'.\nparent_device is resolved from name / IP / Auvik ID to filter[parentDevice].",
+          "description": "Interface time series. stat_id: bandwidth, utilization, packetLoss,\npacketDiscard, packetMulticast, packetUnicast, packetBroadcast. Times and\ninterval as auvik_get_device_statistics. parent_device accepts name / IP /\nAuvik ID.",
           "source": "mcp-servers/auvik-mcp/auvik_mcp_server.py",
-          "line": 637
+          "line": 615
         },
         {
           "name": "auvik_get_service_statistics",
           "signature": "stat_id: str, from_time: Optional[str]=None, interval: Optional[str]=None, thru_time: Optional[str]=None, service_id: Optional[str]=None, tenants: Optional[str]=None, page_first: Optional[int]=None, fetch_all: bool=True, raw: bool=False",
-          "description": "Get service (ping) statistics from Auvik.\n\nReturns time-series statistics for monitored services. stat_id, from_time,\nand interval are REQUIRED. stat_id must be 'pingTime' or 'pingPacket'.\nfrom_time and thru_time accept ISO-8601 strings or relative shorthand\n('-1h', '-30m', '-7d'). interval must be 'minute', 'hour', or 'day'.\nservice_id filters to a specific service.",
+          "description": "Service (ping) time series. stat_id: pingTime or pingPacket. Times and\ninterval as auvik_get_device_statistics.",
           "source": "mcp-servers/auvik-mcp/auvik_mcp_server.py",
-          "line": 676
+          "line": 650
         },
         {
           "name": "auvik_get_component_statistics",
           "signature": "component_type: str, stat_id: str, from_time: Optional[str]=None, interval: Optional[str]=None, thru_time: Optional[str]=None, component_id: Optional[str]=None, parent_device: Optional[str]=None, tenants: Optional[str]=None, page_first: Optional[int]=None, fetch_all: bool=True, raw: bool=False",
-          "description": "Get hardware component statistics from Auvik.\n\nReturns time-series statistics for hardware components. component_type,\nstat_id, from_time, and interval are REQUIRED.\ncomponent_type must be one of: cpu, cpuCore, disk, fan, memory,\npowerSupply, systemBoard.\nstat_id must be one of: capacity, counters, idle, latency, power,\nqueueLatency, rate, readiness, ready, speed, swap, swapRate, temperature,\ntotalLatency, utilization.\nfrom_time and thru_time accept ISO-8601 strings or relative shorthand.\ninterval must be 'minute', 'hour', or 'day'.\nparent_device is resolved from name / IP / Auvik ID.",
+          "description": "Component time series. component_type: cpu, cpuCore, disk, fan, memory,\npowerSupply, systemBoard. stat_id: capacity, counters, idle, latency,\npower, queueLatency, rate, readiness, ready, speed, swap, swapRate,\ntemperature, totalLatency, utilization. Times and interval as\nauvik_get_device_statistics.",
           "source": "mcp-servers/auvik-mcp/auvik_mcp_server.py",
-          "line": 710
+          "line": 679
         },
         {
           "name": "auvik_get_oid_statistics",
           "signature": "device: Optional[str]=None, device_type: Optional[str]=None, oid: Optional[str]=None, tenants: Optional[str]=None, page_first: Optional[int]=None, fetch_all: bool=True, raw: bool=False",
-          "description": "Get OID (SNMP object identifier) point-in-time statistics from Auvik.\n\nReturns current OID values from GET /v1/stat/oid/deviceMonitor. Unlike\nother statistics tools, this is a point-in-time read with no time window\n\u2014 from_time and interval are not used. 'device' is resolved from name /\nIP / Auvik ID to filter[deviceId]. 'oid' filters to a specific OID value.",
+          "description": "Current SNMP OID values (point in time, no window). 'device' accepts\nname / IP / Auvik ID; 'oid' filters to one OID.",
           "source": "mcp-servers/auvik-mcp/auvik_mcp_server.py",
-          "line": 753
+          "line": 715
         },
         {
           "name": "auvik_list_snmp_poller_settings",
           "signature": "tenants: Optional[str]=None, poller_id: Optional[str]=None, with_devices: bool=False, device: Optional[str]=None, use_as: Optional[str]=None, type: Optional[str]=None, device_type: Optional[str]=None, make_model: Optional[str]=None, vendor_name: Optional[str]=None, oid: Optional[str]=None, name: Optional[str]=None, page_first: Optional[int]=None, fetch_all: bool=True, raw: bool=False",
-          "description": "List SNMP poller settings configured in Auvik.\n\n'tenants' is REQUIRED by the Auvik API for all SNMP poller endpoints.\nWhen 'poller_id' is supplied, the single poller setting is returned; if\n'with_devices' is also True, the devices assigned to that poller are\nreturned instead. Filter the list by device (resolved from name / IP /\nAuvik ID), use_as ('serialNo' or 'poller'), type ('string' or 'numeric'),\ndevice_type, make_model, vendor_name, oid, or name.",
+          "description": "List SNMP poller settings ('tenants' required), or one by poller_id\n(with_devices=True lists its devices). Filters: device, use_as (serialNo,\npoller), type (string, numeric), device_type, make_model, vendor_name,\noid, name.",
           "source": "mcp-servers/auvik-mcp/auvik_mcp_server.py",
-          "line": 782
+          "line": 740
         },
         {
           "name": "auvik_get_snmp_poller_history",
           "signature": "value_type: str='int', tenants: Optional[str]=None, from_time: Optional[str]=None, thru_time: Optional[str]=None, interval: Optional[str]=None, compact: Optional[bool]=None, snmp_poller_setting_id: Optional[str]=None, device: Optional[str]=None, page_first: Optional[int]=None, fetch_all: bool=True, raw: bool=False",
-          "description": "Get historical SNMP poller data from Auvik.\n\n'tenants' and 'from_time' are REQUIRED. value_type selects the data path:\n'int' (default) \u2192 /v1/stat/snmppoller/int (requires interval: minute|hour|day).\n'string' \u2192 /v1/stat/snmppoller/string (no interval; accepts compact bool).\nfrom_time and thru_time accept ISO-8601 strings or relative shorthand\n('-1h', '-30m', '-7d'). snmp_poller_setting_id and device (resolved from\nname / IP / Auvik ID) narrow results to a specific poller or device.",
+          "description": "SNMP poller history. 'tenants' and from_time required. value_type: int\n(default, needs interval) or string (compact allowed). Times as\nauvik_get_device_statistics.",
           "source": "mcp-servers/auvik-mcp/auvik_mcp_server.py",
-          "line": 827
+          "line": 781
         }
       ],
       "coverage": "Source-declared tool signatures/schemas; runtime tools/list is authoritative."

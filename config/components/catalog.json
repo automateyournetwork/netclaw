@@ -24892,7 +24892,7 @@
       "title": "auvik-lifecycle",
       "description": "Auvik device end-of-life posture, warranty/service coverage, and configuration backup history for refresh and renewal planning. Use when identifying devices past or approaching end-of-life, auditing warranty and service contract coverage, reviewing configuration backup history, planning hardware refreshes, or preparing QBR lifecycle reports for MSP clients.",
       "path": "workspace/skills/auvik-lifecycle/SKILL.md",
-      "sha256": "38954dec640ff9d23c959aa1581e58caf91a3a3d6356528999af84d1842614f9",
+      "sha256": "bd571a2edcec2305672454250d667ffe74abd7af07c65feae61eb38a1c1b5778",
       "components": [
         "auvik"
       ],
@@ -24920,7 +24920,7 @@
       "title": "auvik-network-alerts",
       "description": "Surface and triage Auvik network alerts by severity, status, dismissed state, or time window across MSP tenants. Use when reviewing active alerts, investigating a specific device's alert history, filtering by severity (emergency/critical/warning), checking whether alerts are resolved or still open, or pulling alerts within a date range for incident review.",
       "path": "workspace/skills/auvik-network-alerts/SKILL.md",
-      "sha256": "b335dc1703ce6f300393db184ccf75a1edc54485df5d8d012ba56878a7284712",
+      "sha256": "c9cf852099a1ca706f049733a7d1bebb530ead6eb26046488558299ab8c3b380",
       "components": [
         "auvik"
       ],
@@ -24948,7 +24948,7 @@
       "title": "auvik-performance",
       "description": "Auvik time-series performance stats for devices, interfaces, services, and hardware components — plus SNMP poller history for custom OID values. Use when checking device CPU or memory utilization over time, reviewing interface throughput or packet loss, checking service (ping) latency, pulling component-level stats (fan temperature, PSU power), or querying custom SNMP poller values, from Auvik specifically. For the same kind of question against Zabbix-collected telemetry instead, use `zabbix-metrics-history`.",
       "path": "workspace/skills/auvik-performance/SKILL.md",
-      "sha256": "95001ff73fbe8c5c3139fa22070559419a552ca911f50cc0fbfae617c8e39d19",
+      "sha256": "43488330a5552cc38efd9bfa7786dfd53a65b1408099691b0703ef5425d8c71d",
       "components": [
         "auvik"
       ],

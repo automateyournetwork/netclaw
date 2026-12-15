@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain (1 open: fix-and-extend vs adopt upstream, maintainer call)
+- [x] No [NEEDS CLARIFICATION] markers remain (fix-and-extend default stood when the maintainer merged the spec, PR #449)
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic

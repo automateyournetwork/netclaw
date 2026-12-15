@@ -263,6 +263,126 @@
     ],
     "tools": [
       {
+        "name": "auvik_alert_summary",
+        "title": "Auvik Alert Summary",
+        "description": "Alert triage roll-up: one group per alert name, entity and site with\ncount, active/resolved counts, first/last seen, highest severity,\nlatest_alert_id and flapping (3+ in window). Active groups sort first.\nUse before auvik_list_alerts for \"what fired?\". Alerts with no entity\nare grouped as entity_type 'none'. hours: window ending now (0 = all).",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "hours": {
+              "default": 24,
+              "type": "integer"
+            },
+            "severity": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "include_dismissed": {
+              "default": false,
+              "type": "boolean"
+            },
+            "tenants": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "limit": {
+              "default": 50,
+              "type": "integer"
+            }
+          }
+        },
+        "outputSchema": {
+          "properties": {
+            "result": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "result"
+          ],
+          "type": "object",
+          "x-fastmcp-wrap-result": true
+        },
+        "_meta": {
+          "fastmcp": {
+            "tags": []
+          }
+        }
+      },
+      {
+        "name": "auvik_config_changes",
+        "title": "Auvik Config Changes",
+        "description": "Devices whose configuration changed: a new Auvik backup in the window\n(default 7 days). Per device: backup counts, first/last backup and recent\nbackup times. No config text. Zero devices means no change. hours=0\n(full history) needs a device (name / IP / Auvik ID).",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "hours": {
+              "default": 168,
+              "type": "integer"
+            },
+            "device": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "tenants": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "limit": {
+              "default": 100,
+              "type": "integer"
+            }
+          }
+        },
+        "outputSchema": {
+          "properties": {
+            "result": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "result"
+          ],
+          "type": "object",
+          "x-fastmcp-wrap-result": true
+        },
+        "_meta": {
+          "fastmcp": {
+            "tags": []
+          }
+        }
+      },
+      {
         "name": "auvik_get_component_statistics",
         "title": "Auvik Get Component Statistics",
         "description": "Get hardware component statistics from Auvik.\n\nReturns time-series statistics for hardware components. component_type,\nstat_id, from_time, and interval are REQUIRED.\ncomponent_type must be one of: cpu, cpuCore, disk, fan, memory,\npowerSupply, systemBoard.\nstat_id must be one of: capacity, counters, idle, latency, power,\nqueueLatency, rate, readiness, ready, speed, swap, swapRate, temperature,\ntotalLatency, utilization.\nfrom_time and thru_time accept ISO-8601 strings or relative shorthand.\ninterval must be 'minute', 'hour', or 'day'.\nparent_device is resolved from name / IP / Auvik ID.",

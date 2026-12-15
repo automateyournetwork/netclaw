@@ -189,66 +189,68 @@ class TestListDeviceLifecycle:
         data = json.loads(result_str)
         assert data["error"]["code"] == "Ambiguous"
 
-    async def test_sales_availability_filter(self):
-        """sales_availability → filter[salesAvailability] query param."""
+    # Spec 220 (D-9): the live API sends Title-Case statuses ("Expired") where
+    # the OpenAPI file documents camelCase ("expired"). Status filters are
+    # therefore applied locally, case-folded, and never sent upstream.
+
+    @staticmethod
+    def _lc(id_, **statuses):
+        item = _lifecycle_item(id_, f"dev-{id_}")
+        item["attributes"].update(statuses)
+        return item
+
+    async def _run(self, items, **kwargs):
         captured = {}
 
         def handler(req: httpx.Request) -> httpx.Response:
             captured["params"] = dict(req.url.params)
-            return httpx.Response(200, json=_make_list_payload([]))
+            return httpx.Response(200, json=_make_list_payload(items))
 
         client = _client_for(handler)
-        await auvik_list_device_lifecycle(client, sales_availability="available")
+        result = json.loads(await auvik_list_device_lifecycle(client, **kwargs))
         await client.close()
+        return captured["params"], [row["id"] for row in result["items"]], result
 
-        assert captured["params"].get("filter[salesAvailability]") == "available"
+    @pytest.mark.parametrize(
+        "kwarg, field",
+        [
+            ("sales_availability", "salesAvailability"),
+            ("software_maintenance_status", "softwareMaintenanceStatus"),
+            ("security_software_maintenance_status", "securitySoftwareMaintenanceStatus"),
+            ("last_support_status", "lastSupportStatus"),
+        ],
+    )
+    async def test_status_filter_is_local_and_case_folded(self, kwarg, field):
+        items = [self._lc("1", **{field: "Expired"}), self._lc("2", **{field: "Available"})]
+        params, ids, _ = await self._run(items, **{kwarg: "expired"})
+        assert f"filter[{field}]" not in params
+        assert ids == ["1"]
 
-    async def test_software_maintenance_status_filter(self):
-        """software_maintenance_status → filter[softwareMaintenanceStatus]."""
-        captured = {}
+    @pytest.mark.parametrize("value", ["expired", "Expired", "EXPIRED"])
+    async def test_filter_value_casing_does_not_matter(self, value):
+        items = [self._lc("1", softwareMaintenanceStatus="Expired")]
+        _, ids, _ = await self._run(items, software_maintenance_status=value)
+        assert ids == ["1"]
 
-        def handler(req: httpx.Request) -> httpx.Response:
-            captured["params"] = dict(req.url.params)
-            return httpx.Response(200, json=_make_list_payload([]))
+    async def test_security_only_matches_documented_and_live_spelling(self):
+        items = [self._lc("1", securitySoftwareMaintenanceStatus="SecurityOnly")]
+        _, ids, _ = await self._run(items, security_software_maintenance_status="securityOnly")
+        assert ids == ["1"]
 
-        client = _client_for(handler)
-        await auvik_list_device_lifecycle(client, software_maintenance_status="expired")
-        await client.close()
+    async def test_has_problem_flags_title_case_expired(self):
+        items = [
+            self._lc("1", softwareMaintenanceStatus="Expired"),
+            self._lc("2", salesAvailability="Available", softwareMaintenanceStatus="Available",
+                     securitySoftwareMaintenanceStatus="Available", lastSupportStatus="Available"),
+        ]
+        _, _, result = await self._run(items)
+        flags = {row["id"]: row["has_problem"] for row in result["items"]}
+        assert flags == {"1": True, "2": False}
 
-        assert captured["params"].get("filter[softwareMaintenanceStatus]") == "expired"
-
-    async def test_security_software_maintenance_status_filter(self):
-        """security_software_maintenance_status → filter[securitySoftwareMaintenanceStatus]."""
-        captured = {}
-
-        def handler(req: httpx.Request) -> httpx.Response:
-            captured["params"] = dict(req.url.params)
-            return httpx.Response(200, json=_make_list_payload([]))
-
-        client = _client_for(handler)
-        await auvik_list_device_lifecycle(
-            client, security_software_maintenance_status="securityOnly"
-        )
-        await client.close()
-
-        assert (
-            captured["params"].get("filter[securitySoftwareMaintenanceStatus]")
-            == "securityOnly"
-        )
-
-    async def test_last_support_status_filter(self):
-        """last_support_status → filter[lastSupportStatus]."""
-        captured = {}
-
-        def handler(req: httpx.Request) -> httpx.Response:
-            captured["params"] = dict(req.url.params)
-            return httpx.Response(200, json=_make_list_payload([]))
-
-        client = _client_for(handler)
-        await auvik_list_device_lifecycle(client, last_support_status="covered")
-        await client.close()
-
-        assert captured["params"].get("filter[lastSupportStatus]") == "covered"
+    async def test_values_pass_through_unaltered(self):
+        items = [self._lc("1", softwareMaintenanceStatus="Expired")]
+        _, _, result = await self._run(items)
+        assert result["items"][0]["software_maintenance_status"] == "Expired"
 
     async def test_tenants_filter(self):
         """tenants (as ID) → tenants query param forwarded unchanged."""

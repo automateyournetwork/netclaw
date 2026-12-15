@@ -2,11 +2,11 @@
 
 Covers:
 - Module imports cleanly with dummy credentials (conftest sets them).
-- REGISTERED_TOOL_NAMES has exactly 20 entries matching the expected names.
+- REGISTERED_TOOL_NAMES has exactly 22 entries (20 from spec 036, 2 from spec 220) matching the expected names.
 - No registered tool name contains write verbs (read-only guarantee).
 - AuvikClient exposes no post/put/delete/patch method (structural read-only).
 - get_client() raises ValueError when AUVIK_USERNAME or AUVIK_API_KEY is absent.
-- FastMCP tool introspection via mcp.list_tools() returns 20 tools.
+- FastMCP tool introspection via mcp.list_tools() returns 22 tools.
 """
 
 from __future__ import annotations
@@ -39,6 +39,8 @@ _EXPECTED_TOOL_NAMES = frozenset(
         "auvik_get_usage",
         "auvik_verify_credentials",
         "auvik_list_alerts",
+        "auvik_alert_summary",
+        "auvik_config_changes",
         "auvik_list_device_lifecycle",
         "auvik_list_device_warranty",
         "auvik_list_configurations",
@@ -81,8 +83,8 @@ def test_server_imports_cleanly():
 
 def test_registered_tool_names_count():
     server = _import_server()
-    assert len(server.REGISTERED_TOOL_NAMES) == 20, (
-        f"Expected 20 tools, got {len(server.REGISTERED_TOOL_NAMES)}: "
+    assert len(server.REGISTERED_TOOL_NAMES) == 22, (
+        f"Expected 22 tools, got {len(server.REGISTERED_TOOL_NAMES)}: "
         f"{server.REGISTERED_TOOL_NAMES}"
     )
 
@@ -110,8 +112,8 @@ def test_registered_tool_names_no_duplicates():
 
 def test_tool_funcs_count():
     server = _import_server()
-    assert len(server.TOOL_FUNCS) == 20, (
-        f"Expected 20 TOOL_FUNCS, got {len(server.TOOL_FUNCS)}"
+    assert len(server.TOOL_FUNCS) == 22, (
+        f"Expected 22 TOOL_FUNCS, got {len(server.TOOL_FUNCS)}"
     )
 
 
@@ -239,16 +241,16 @@ def test_get_client_is_singleton(monkeypatch, _reset_singleton):
 
 
 # ---------------------------------------------------------------------------
-# FastMCP introspection: list_tools() returns 20
+# FastMCP introspection: list_tools() returns 22
 # ---------------------------------------------------------------------------
 
 
-def test_fastmcp_list_tools_returns_20():
-    """mcp.list_tools() must report exactly 20 registered tools."""
+def test_fastmcp_list_tools_returns_22():
+    """mcp.list_tools() must report exactly 22 registered tools."""
     server = _import_server()
     tools = asyncio.run(server.mcp.list_tools())
-    assert len(tools) == 20, (
-        f"FastMCP reports {len(tools)} tools, expected 20.\n"
+    assert len(tools) == 22, (
+        f"FastMCP reports {len(tools)} tools, expected 22.\n"
         f"Names: {[t.name for t in tools]}"
     )
 

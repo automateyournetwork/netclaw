@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Auvik API MCP Server (Feature 036).
 
-Read-only FastMCP server exposing 20 tools across 4 modules:
+Read-only FastMCP server exposing 22 tools:
   inventory  (9 tools)  — devices, networks, interfaces, components, tenants,
                            entity notes/audits, usage, credential verify
-  alerts     (1 tool)   — alert history
+  alerts+triage (3)     — alert history; alert summary, config changes (220)
   lifecycle  (3 tools)  — device lifecycle, warranty, configuration backups
   performance(7 tools)  — device/interface/service/component/OID stats,
                            SNMP poller settings + history
@@ -72,6 +72,10 @@ from tools.inventory import (  # noqa: E402
     auvik_verify_credentials as _verify_credentials,
 )
 from tools.alerts import auvik_list_alerts as _list_alerts  # noqa: E402
+from tools.triage import (  # noqa: E402
+    auvik_alert_summary as _alert_summary,
+    auvik_config_changes as _config_changes,
+)
 from tools.lifecycle import (  # noqa: E402
     auvik_list_configurations as _list_configurations,
     auvik_list_device_lifecycle as _list_device_lifecycle,
@@ -161,18 +165,9 @@ async def auvik_list_devices(
     fetch_all: bool = True,
     raw: bool = False,
 ) -> str:
-    """List or inspect discovered devices from Auvik.
-
-    Fetches device inventory at one of three detail levels: 'info' (default,
-    lightweight), 'detail' (management status, discovery flags), or 'extended'
-    (extended attributes; requires device_type). When 'device' is supplied, a
-    single device is returned instead of a list; the identifier is resolved from
-    name / hostname / IP address / Auvik numeric ID. Ambiguous names return
-    ResolutionCandidate[] so the caller can disambiguate.
-
-    device_type is REQUIRED by the Auvik API when detail_level='extended'.
-    Paginated list results include 'truncated' and 'next_cursor' when the
-    AUVIK_MAX_PAGES cap is reached.
+    """List Auvik devices, or one device when 'device' is given (name /
+    hostname / IP / Auvik ID; ambiguous names return candidates).
+    detail_level: info (default), detail, or extended (needs device_type).
     """
     return await _list_devices(
         get_client(),
@@ -207,13 +202,8 @@ async def auvik_list_networks(
     fetch_all: bool = True,
     raw: bool = False,
 ) -> str:
-    """List or inspect networks discovered by Auvik.
-
-    Returns network inventory at 'info' (default) or 'detail' level. When
-    'network' is supplied, a single network is returned; the identifier is
-    resolved from network name or Auvik numeric ID. The 'scope' filter is
-    only applied at detail_level='detail'. Returns standard pagination meta
-    ('truncated', 'next_cursor') when the page cap is reached.
+    """List Auvik networks, or one when 'network' is given (name or Auvik ID).
+    detail_level: info (default) or detail; 'scope' applies only to detail.
     """
     return await _list_networks(
         get_client(),
@@ -244,13 +234,9 @@ async def auvik_list_interfaces(
     fetch_all: bool = True,
     raw: bool = False,
 ) -> str:
-    """List network interfaces discovered by Auvik.
-
-    Returns interface inventory for all discovered devices. When 'interface'
-    is supplied it must be an Auvik numeric ID (name-based interface resolution
-    is not supported by the Auvik API). 'parent_device' narrows results to a
-    single device and accepts name / IP / Auvik ID for resolution. Filters
-    include interface_type, admin_status, and operational_status.
+    """List Auvik interfaces. 'interface' must be an Auvik ID (no name lookup).
+    parent_device accepts name / IP / Auvik ID. Filters: interface_type,
+    admin_status, operational_status.
     """
     return await _list_interfaces(
         get_client(),
@@ -278,12 +264,9 @@ async def auvik_list_components(
     fetch_all: bool = True,
     raw: bool = False,
 ) -> str:
-    """List hardware components (CPU, memory, disk, fan, PSU, etc.) from Auvik.
-
-    Returns component inventory. When 'component' is an Auvik numeric ID, the
-    single component record is returned. 'device' filters components to a
-    specific device and accepts name / IP / Auvik ID for resolution.
-    current_status accepts 'ok', 'degraded', or 'failed'.
+    """List hardware components (CPU, memory, disk, fan, PSU). 'component' is
+    an Auvik ID; 'device' accepts name / IP / Auvik ID. current_status: ok,
+    degraded or failed.
     """
     return await _list_components(
         get_client(),
@@ -305,13 +288,8 @@ async def auvik_list_tenants(
     available_tenants: Optional[bool] = None,
     raw: bool = False,
 ) -> str:
-    """List Auvik tenants (clients) visible to the authenticated API key.
-
-    Without detail=True, returns the flat tenant catalog from /v1/tenants
-    (no filters, no paging — Auvik does not support them on this endpoint).
-    This is the source of truth for tenant names used by the 'tenants'
-    parameter in all other tools. With detail=True, fetches /v1/tenants/detail,
-    which requires tenant_domain_prefix (Auvik API mandate).
+    """List Auvik tenants (clients) for this API key: the names the 'tenants'
+    parameter of other tools accepts. detail=True needs tenant_domain_prefix.
     """
     return await _list_tenants(
         get_client(),
@@ -333,13 +311,8 @@ async def auvik_list_entity_notes(
     fetch_all: bool = True,
     raw: bool = False,
 ) -> str:
-    """List notes attached to Auvik managed entities.
-
-    Returns entity notes across devices, networks, and interfaces. When
-    'entity' is an Auvik numeric ID, the single note is returned directly.
-    Otherwise 'entity' is first attempted as a device name resolution; on
-    failure the value is passed as-is to filter[entityId]. entity_type
-    accepts 'root', 'device', 'network', or 'interface'.
+    """List notes on Auvik entities. 'entity' is an Auvik ID or a device name.
+    entity_type: root, device, network or interface.
     """
     return await _list_entity_notes(
         get_client(),
@@ -366,12 +339,8 @@ async def auvik_list_entity_audits(
     fetch_all: bool = True,
     raw: bool = False,
 ) -> str:
-    """List audit log entries for Auvik managed entities.
-
-    Returns an audit trail of changes made by users or automated processes.
-    When 'audit_id' is supplied, the single audit record is returned.
-    Filter by 'user' (email), 'category', 'status', and 'modified_after'
-    (ISO-8601 datetime string).
+    """List Auvik audit log entries (user and system changes), or one by
+    audit_id. Filters: user (email), category, status, modified_after (ISO-8601).
     """
     return await _list_entity_audits(
         get_client(),
@@ -396,13 +365,8 @@ async def auvik_get_usage(
     tenants: Optional[str] = None,
     raw: bool = False,
 ) -> str:
-    """Get Auvik billing/usage data for a date range.
-
-    scope='client' (default) returns aggregate usage for the tenant.
-    scope='device' returns per-device usage and requires 'device' (resolved
-    from name / IP / Auvik ID). Both scopes require from_date and thru_date
-    as ISO-8601 date strings (e.g. '2026-01-01'). The 'tenants' parameter
-    applies only to client scope.
+    """Auvik billing usage for from_date..thru_date (ISO dates, both required).
+    scope: client (default) or device (needs 'device'). tenants: client scope only.
     """
     return await _get_usage(
         get_client(),
@@ -417,17 +381,13 @@ async def auvik_get_usage(
 
 @mcp.tool(task=True)
 async def auvik_verify_credentials() -> str:
-    """Verify that the configured Auvik API credentials are valid.
-
-    Calls GET /v1/authentication/verify with no parameters. Returns
-    authentication status and basic account info on success, or a clear
-    AuthError on failure. Use as a health-check before other tool calls.
+    """Check the configured Auvik API credentials. Use as a health check.
     """
     return await _verify_credentials(get_client())
 
 
 # ---------------------------------------------------------------------------
-# Alerts tool (1)
+# Alerts tools (1 + 2 triage, spec 220)
 # ---------------------------------------------------------------------------
 
 
@@ -448,15 +408,10 @@ async def auvik_list_alerts(
     fetch_all: bool = True,
     raw: bool = False,
 ) -> str:
-    """List or inspect alert history from Auvik.
-
-    Returns alerts from GET /v1/alert/history/info. When 'alert_id' is
-    supplied, the single alert record is returned. 'entity' is resolved from
-    device name / IP / Auvik ID to filter[entityId]. severity accepts
-    'unknown', 'emergency', 'critical', 'warning', or 'info'. status accepts
-    'created', 'resolved', 'paused', or 'unpaused'. detected_time_after and
-    detected_time_before are ISO-8601 datetime strings (despite the Auvik
-    OpenAPI spec mislabelling them as booleans, the API expects datetime values).
+    """List Auvik alert history, or one alert by alert_id. 'entity' accepts
+    device name / IP / Auvik ID. severity: unknown, emergency, critical,
+    warning, info. status: created, resolved, paused, unpaused.
+    detected_time_after/before: ISO-8601 datetime strings.
     """
     return await _list_alerts(
         get_client(),
@@ -477,6 +432,51 @@ async def auvik_list_alerts(
     )
 
 
+@mcp.tool(task=True)
+async def auvik_alert_summary(
+    hours: int = 24,
+    severity: Optional[str] = None,
+    include_dismissed: bool = False,
+    tenants: Optional[str] = None,
+    limit: int = 50,
+) -> str:
+    """Alert triage roll-up: one group per alert name, entity and site with
+    count, active/resolved counts, first/last seen, highest severity,
+    latest_alert_id and flapping (3+ in window). Active groups sort first.
+    Use before auvik_list_alerts for "what fired?". Alerts with no entity
+    are grouped as entity_type 'none'. hours: window ending now (0 = all).
+    """
+    return await _alert_summary(
+        get_client(),
+        hours=hours,
+        severity=severity,
+        include_dismissed=include_dismissed,
+        tenants=tenants,
+        limit=limit,
+    )
+
+
+@mcp.tool(task=True)
+async def auvik_config_changes(
+    hours: int = 168,
+    device: Optional[str] = None,
+    tenants: Optional[str] = None,
+    limit: int = 100,
+) -> str:
+    """Devices whose configuration changed: a new Auvik backup in the window
+    (default 7 days). Per device: backup counts, first/last backup and recent
+    backup times. No config text. Zero devices means no change. hours=0
+    (full history) needs a device (name / IP / Auvik ID).
+    """
+    return await _config_changes(
+        get_client(),
+        hours=hours,
+        device=device,
+        tenants=tenants,
+        limit=limit,
+    )
+
+
 # ---------------------------------------------------------------------------
 # Lifecycle tools (3)
 # ---------------------------------------------------------------------------
@@ -494,14 +494,9 @@ async def auvik_list_device_lifecycle(
     fetch_all: bool = True,
     raw: bool = False,
 ) -> str:
-    """List device lifecycle (EoL / EoS) information from Auvik.
-
-    Returns end-of-life and end-of-support status for network devices. When
-    'device' is supplied (name / IP / Auvik ID), a single device record is
-    returned. Filter the list by lifecycle status fields: sales_availability,
-    software_maintenance_status, security_software_maintenance_status, and
-    last_support_status. Accepted values include 'covered', 'available',
-    'expired', 'securityOnly', 'unpublished', 'empty'.
+    """Device end-of-sale / end-of-support status, or one device by 'device'
+    (name / IP / Auvik ID). Status filters match in any casing (Auvik returns
+    Title-Case, e.g. 'Expired'). Rows carry has_problem (expired or securityOnly).
     """
     return await _list_device_lifecycle(
         get_client(),
@@ -527,12 +522,8 @@ async def auvik_list_device_warranty(
     fetch_all: bool = True,
     raw: bool = False,
 ) -> str:
-    """List device warranty coverage information from Auvik.
-
-    Returns warranty and service contract status for network devices. When
-    'device' is supplied (name / IP / Auvik ID), a single device's warranty
-    record is returned. Filter by covered_under_warranty (bool) or
-    covered_under_service (bool) to find covered or uncovered devices.
+    """Device warranty and service coverage, or one device by 'device'
+    (name / IP / Auvik ID). Filters: covered_under_warranty, covered_under_service.
     """
     return await _list_device_warranty(
         get_client(),
@@ -558,13 +549,9 @@ async def auvik_list_configurations(
     fetch_all: bool = True,
     raw: bool = False,
 ) -> str:
-    """List device configuration backups stored by Auvik.
-
-    Returns configuration backup records from GET /v1/inventory/configuration.
-    When 'config_id' is supplied, the full backup body for that record is
-    returned. 'device' filters to a specific device (name / IP / Auvik ID).
-    'backup_time_after' and 'backup_time_before' are ISO-8601 datetime strings.
-    'is_running' filters for the active running configuration.
+    """List configuration backup records; config_id returns one backup's body.
+    'device' accepts name / IP / Auvik ID. backup_time_after/before are ISO-8601.
+    For "what changed?" use auvik_config_changes.
     """
     return await _list_configurations(
         get_client(),
@@ -600,21 +587,12 @@ async def auvik_get_device_statistics(
     fetch_all: bool = True,
     raw: bool = False,
 ) -> str:
-    """Get device performance statistics from Auvik.
-
-    Returns time-series statistics for network devices. stat_id and from_time
-    and interval are REQUIRED. availability=False (default) uses
-    /v1/stat/device/{statId}; availability=True uses
-    /v1/stat/deviceAvailability/{statId}.
-
-    stat_id for availability=False: bandwidth, cpuUtilization,
+    """Device time series. stat_id: bandwidth, cpuUtilization,
     memoryUtilization, storageUtilization, packetUnicast, packetMulticast,
-    packetBroadcast.
-    stat_id for availability=True: uptime, outage.
-
-    from_time and thru_time accept ISO-8601 strings or relative shorthand
-    like '-1h', '-30m', '-7d'. interval must be 'minute', 'hour', or 'day'.
-    omit_undiscovered (bool) applies only when availability=True.
+    packetBroadcast; with availability=True: uptime, outage (omit_undiscovered
+    applies). Times: ISO-8601 or relative ('-1h', '-7d'); thru_time defaults
+    to now. interval: minute, hour, day. Auvik renames the stat in replies
+    (cpuUtilization -> deviceCpuUtilization); requested_stat echoes yours.
     """
     return await _get_device_statistics(
         get_client(),
@@ -647,14 +625,10 @@ async def auvik_get_interface_statistics(
     fetch_all: bool = True,
     raw: bool = False,
 ) -> str:
-    """Get interface performance statistics from Auvik.
-
-    Returns time-series statistics for network interfaces. stat_id, from_time,
-    and interval are REQUIRED. stat_id must be one of: bandwidth, utilization,
-    packetLoss, packetDiscard, packetMulticast, packetUnicast, packetBroadcast.
-    from_time and thru_time accept ISO-8601 strings or relative shorthand
-    ('-1h', '-30m', '-7d'). interval must be 'minute', 'hour', or 'day'.
-    parent_device is resolved from name / IP / Auvik ID to filter[parentDevice].
+    """Interface time series. stat_id: bandwidth, utilization, packetLoss,
+    packetDiscard, packetMulticast, packetUnicast, packetBroadcast. Times and
+    interval as auvik_get_device_statistics. parent_device accepts name / IP /
+    Auvik ID.
     """
     return await _get_interface_statistics(
         get_client(),
@@ -684,13 +658,8 @@ async def auvik_get_service_statistics(
     fetch_all: bool = True,
     raw: bool = False,
 ) -> str:
-    """Get service (ping) statistics from Auvik.
-
-    Returns time-series statistics for monitored services. stat_id, from_time,
-    and interval are REQUIRED. stat_id must be 'pingTime' or 'pingPacket'.
-    from_time and thru_time accept ISO-8601 strings or relative shorthand
-    ('-1h', '-30m', '-7d'). interval must be 'minute', 'hour', or 'day'.
-    service_id filters to a specific service.
+    """Service (ping) time series. stat_id: pingTime or pingPacket. Times and
+    interval as auvik_get_device_statistics.
     """
     return await _get_service_statistics(
         get_client(),
@@ -720,18 +689,11 @@ async def auvik_get_component_statistics(
     fetch_all: bool = True,
     raw: bool = False,
 ) -> str:
-    """Get hardware component statistics from Auvik.
-
-    Returns time-series statistics for hardware components. component_type,
-    stat_id, from_time, and interval are REQUIRED.
-    component_type must be one of: cpu, cpuCore, disk, fan, memory,
-    powerSupply, systemBoard.
-    stat_id must be one of: capacity, counters, idle, latency, power,
-    queueLatency, rate, readiness, ready, speed, swap, swapRate, temperature,
-    totalLatency, utilization.
-    from_time and thru_time accept ISO-8601 strings or relative shorthand.
-    interval must be 'minute', 'hour', or 'day'.
-    parent_device is resolved from name / IP / Auvik ID.
+    """Component time series. component_type: cpu, cpuCore, disk, fan, memory,
+    powerSupply, systemBoard. stat_id: capacity, counters, idle, latency,
+    power, queueLatency, rate, readiness, ready, speed, swap, swapRate,
+    temperature, totalLatency, utilization. Times and interval as
+    auvik_get_device_statistics.
     """
     return await _get_component_statistics(
         get_client(),
@@ -759,12 +721,8 @@ async def auvik_get_oid_statistics(
     fetch_all: bool = True,
     raw: bool = False,
 ) -> str:
-    """Get OID (SNMP object identifier) point-in-time statistics from Auvik.
-
-    Returns current OID values from GET /v1/stat/oid/deviceMonitor. Unlike
-    other statistics tools, this is a point-in-time read with no time window
-    — from_time and interval are not used. 'device' is resolved from name /
-    IP / Auvik ID to filter[deviceId]. 'oid' filters to a specific OID value.
+    """Current SNMP OID values (point in time, no window). 'device' accepts
+    name / IP / Auvik ID; 'oid' filters to one OID.
     """
     return await _get_oid_statistics(
         get_client(),
@@ -795,14 +753,10 @@ async def auvik_list_snmp_poller_settings(
     fetch_all: bool = True,
     raw: bool = False,
 ) -> str:
-    """List SNMP poller settings configured in Auvik.
-
-    'tenants' is REQUIRED by the Auvik API for all SNMP poller endpoints.
-    When 'poller_id' is supplied, the single poller setting is returned; if
-    'with_devices' is also True, the devices assigned to that poller are
-    returned instead. Filter the list by device (resolved from name / IP /
-    Auvik ID), use_as ('serialNo' or 'poller'), type ('string' or 'numeric'),
-    device_type, make_model, vendor_name, oid, or name.
+    """List SNMP poller settings ('tenants' required), or one by poller_id
+    (with_devices=True lists its devices). Filters: device, use_as (serialNo,
+    poller), type (string, numeric), device_type, make_model, vendor_name,
+    oid, name.
     """
     return await _list_snmp_poller_settings(
         get_client(),
@@ -837,14 +791,9 @@ async def auvik_get_snmp_poller_history(
     fetch_all: bool = True,
     raw: bool = False,
 ) -> str:
-    """Get historical SNMP poller data from Auvik.
-
-    'tenants' and 'from_time' are REQUIRED. value_type selects the data path:
-    'int' (default) → /v1/stat/snmppoller/int (requires interval: minute|hour|day).
-    'string' → /v1/stat/snmppoller/string (no interval; accepts compact bool).
-    from_time and thru_time accept ISO-8601 strings or relative shorthand
-    ('-1h', '-30m', '-7d'). snmp_poller_setting_id and device (resolved from
-    name / IP / Auvik ID) narrow results to a specific poller or device.
+    """SNMP poller history. 'tenants' and from_time required. value_type: int
+    (default, needs interval) or string (compact allowed). Times as
+    auvik_get_device_statistics.
     """
     return await _get_snmp_poller_history(
         get_client(),
@@ -878,6 +827,8 @@ TOOL_FUNCS = [
     _get_usage,
     _verify_credentials,
     _list_alerts,
+    _alert_summary,
+    _config_changes,
     _list_device_lifecycle,
     _list_device_warranty,
     _list_configurations,
@@ -890,7 +841,7 @@ TOOL_FUNCS = [
     _get_snmp_poller_history,
 ]
 
-#: The 20 registered MCP tool names (authoritative for test assertions).
+#: The 22 registered MCP tool names (authoritative for test assertions).
 REGISTERED_TOOL_NAMES = [
     "auvik_list_devices",
     "auvik_list_networks",
@@ -902,6 +853,8 @@ REGISTERED_TOOL_NAMES = [
     "auvik_get_usage",
     "auvik_verify_credentials",
     "auvik_list_alerts",
+    "auvik_alert_summary",
+    "auvik_config_changes",
     "auvik_list_device_lifecycle",
     "auvik_list_device_warranty",
     "auvik_list_configurations",
