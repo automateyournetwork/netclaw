@@ -23,7 +23,7 @@ Facts below come from `GTalksTech/netops-skills` at commit `6e3cc16` (plugin `ne
 ### Session 2026-12-14 (contributor proposals, pending maintainer review)
 
 - Q: Vendor the skills into `workspace/skills/`, or install from upstream? -> Proposed: an installer component `netops-skills` clones the upstream repository at a pinned release tag (the `clone_or_pull` pattern used for NetBox and Junos) into NetClaw's runtime home and installs its Python requirements in an isolated environment. `workspace/skills/` gets two thin NetClaw-format skills (`netops-network-snapshot`, `netops-vuln-scan`) whose metadata requires the installed path and which run the upstream scripts. Upstream releases reach NetClaw by moving the pin in a small follow-up PR; the skill logic is not duplicated.
-- Q: Where does the device list come from? -> [NEEDS CLARIFICATION: Option A, the upstream `inventory.yaml` the skill already uses (simplest, works today). Option B, generate it from NetClaw's pyATS `testbed.yaml` so operators keep one device list. Option C, A now and B as a follow-up spec.]
+- Q: Where does the device list come from? -> NetClaw's own pyATS testbed (`testbed/testbed.yaml` or the operator's dynamic testbed), so operators keep one device list. The wrapper translates each testbed device (`os`, `platform`, `connections.ssh.ip`/`port`) into the upstream inventory format at run time, maps pyATS `os` values to the upstream platform types, and reads credentials from the same `NETCLAW_*` environment variables the testbed's `%ENV{}` placeholders use. Devices whose `os` has no upstream platform are reported as unsupported. The generated inventory is never committed. (Garrett, 2026-12-14.)
 - Q: How does this fit NetClaw's safety principles? -> Both skills are observation only: snapshot runs show commands and GET-only API reads; the vuln scan reads files and public advisory feeds. Neither changes device state, so no ServiceNow change record is needed. Runs are recorded through GAIT as NetClaw requires for sessions.
 - Q: Names? -> Component `netops-skills`, skills `netops-network-snapshot` and `netops-vuln-scan` (prefixed so they never collide with NetClaw's own names).
 
@@ -84,6 +84,7 @@ A security engineer asks "scan the network for vulnerabilities". NetClaw runs th
 - **FR-001**: NetClaw MUST offer a `netops-skills` installer component that installs the upstream plugin at a pinned release in an isolated Python environment, without changing other components' dependencies.
 - **FR-002**: NetClaw MUST provide two skills, `netops-network-snapshot` and `netops-vuln-scan`, that run the installed upstream scripts and follow NetClaw's skill metadata conventions.
 - **FR-003**: Both skills MUST be read-only toward devices: show commands and GET-only API reads only.
+- **FR-004a**: The device list MUST come from NetClaw's pyATS testbed; testbed `os` values with no upstream platform type MUST be listed as unsupported in the run report.
 - **FR-004**: Device credentials MUST come from the operator's environment, vault command or OS credential store; the skills MUST NOT request or accept passwords or API keys in chat.
 - **FR-005**: An unreachable device, unsupported platform, missing credential or unavailable advisory source MUST be reported explicitly, never as a clean result.
 - **FR-006**: Snapshot and scan runs MUST be recorded through GAIT per NetClaw's session rules, without secrets.
@@ -93,7 +94,7 @@ A security engineer asks "scan the network for vulnerabilities". NetClaw runs th
 
 ### Key Entities
 
-- **Inventory**: the list of devices, platform types and credential names the snapshot reads.
+- **Inventory**: generated at run time from NetClaw's pyATS testbed: devices, platform types and credential names the snapshot reads.
 - **Snapshot**: committed stable output per device plus volatile state and the host table, per run.
 - **Change report**: the plain-language diff between two snapshots.
 - **Finding**: device, CVE, exposure evidence, ranking inputs (KEV, EPSS, internet-facing), fix options.
@@ -113,4 +114,4 @@ A security engineer asks "scan the network for vulnerabilities". NetClaw runs th
 - The upstream stays MIT-licensed and maintained by the contributor; it will publish release tags (none exist yet at `6e3cc16`) and NetClaw pins them.
 - Operators run NetClaw on a host that can reach their devices over SSH.
 - Live verification uses the contributor's own lab; verification.md records results only, with no hostnames, addresses or other identifying data.
-- `network-health-check`, `network-diagram` and inventory generation from the pyATS testbed are out of scope here and may follow as separate specs.
+- `network-health-check` and `network-diagram` are out of scope here and may follow as separate specs.

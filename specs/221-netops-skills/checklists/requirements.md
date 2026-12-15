@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain (1 open: inventory source, maintainer call)
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic
@@ -31,4 +31,4 @@
 
 ## Notes
 
-- Resolve the open clarification with the maintainer (/speckit.clarify) before /speckit.plan.
+- Inventory source resolved (NetClaw pyATS testbed). Maintainer scope review before /speckit.plan.
