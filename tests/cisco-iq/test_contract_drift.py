@@ -68,8 +68,11 @@ class PolicyTests(unittest.TestCase):
     def test_documented_set_allows_exactly_the_read_tools(self):
         r = run(["policy-check", "--documented", "--json"], None, fixture_home())
         self.assertEqual(r.rc, 0, r.text)
-        self.assertEqual(json.loads(r.out), {"allowed": ["discover", "describe", "query"],
-                                             "denied": ["mutate"], "unlisted": []})
+        out = json.loads(r.out)
+        self.assertEqual({k: out[k] for k in ("allowed", "denied", "unverified", "unlisted")},
+                         {"allowed": ["discover", "describe", "query"], "denied": ["mutate"],
+                          "unverified": [], "unlisted": []})
+        self.assertFalse(out["readiness"]["read_only_ready"])  # mutate advertised (spec 225)
         self.assertEqual(set(cisco_iq.DOCUMENTED_TOOLS), {"discover", "describe", "query", "mutate"})
 
     def test_allow_entries_are_verified_with_source_and_date(self):

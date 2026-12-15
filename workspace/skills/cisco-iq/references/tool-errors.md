@@ -33,14 +33,21 @@ Source: the guide's "Tool Errors" section (https://iq.cisco.com/apidocs/mcp-serv
 
 "When each error has exactly one fix, the response of `query` also holds `suggestedRequest`: the request with all the fixes applied. The server checks suggestedRequest before it includes it. The server does not send it. The agent sends it, so the request that runs is always a request that the agent sent."
 
-Before sending it, check that it still answers the user's question. A fix can change the meaning of a request, for example `FAILED` becomes `FAIL`. State any such change in the answer.
+**Send it only if it keeps the approved scope (spec 225).** The server checks that a `suggestedRequest` is valid, not that it is still the request you were allowed to make. Before sending it, or a `fix`, or an `alternatives` list, check that it keeps:
+
+- the same `from` (root);
+- every scoping predicate (approved asset ids, serials, hostnames, account);
+- a `select` that is no wider;
+- the purpose of the question.
+
+Otherwise do not send it: correct the original request yourself, or report. A fix can also change the meaning of a request, for example `FAILED` becomes `FAIL`; state any such change in the answer. `scripts/cisco-iq-enable.sh explain-error --file result.json --request original.json` applies the scope check offline.
 
 ## Order of handling
 
 1. `FORBIDDEN` anywhere: stop. It is terminal; see the code table.
 2. Only `warning` problems: the result stands. Report the warnings as notes.
 3. **Stop rule (verbatim):** "When the agent gets the same `code` at the same `at` two times, it calls `describe` for the entity before it tries again." If the same code comes back at the same `at` after `describe`, stop and report it.
-4. `suggestedRequest` is present: send it.
+4. `suggestedRequest` is present: send it if it keeps the approved scope (above).
 5. Otherwise apply each problem's `fix`. With `alternatives`, choose one list of edits, and ask the user when the choice changes the meaning.
 6. Otherwise follow the code table.
 

@@ -33,6 +33,7 @@ from pathlib import Path
 SERVER_KEY = "cisco-iq-mcp"
 KEY_VAR = "CISCO_IQ_API_KEY"
 REGION_VAR = "CISCO_IQ_REGION"
+ACCOUNT_VAR = "CISCO_IQ_ACCOUNT_ID"   # expected account binding (spec 225); not a secret
 AUTH_TEMPLATE = "Bearer ${" + KEY_VAR + "}"
 
 # Single source of truth for regional endpoints (issue #346). Mirrored in docs,
@@ -252,6 +253,13 @@ def load_config(path: Path) -> dict:
     return data
 
 
+def validate_account(value: str) -> str:
+    """An expected Cisco IQ account id: an opaque identifier, never a secret (spec 225)."""
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", value or ""):
+        raise AdminError("--account must be the Cisco IQ account id (letters, digits, . _ : -).", 2)
+    return value
+
+
 def validate_host(value: str | None) -> str:
     host = (value or "regional").strip().lower()
     if host not in HOSTS:
@@ -378,6 +386,8 @@ def cmd_enable(args) -> int:
         backup(env)
         dotenv_set(env, KEY_VAR, key)
     dotenv_set(env, REGION_VAR, region)
+    if getattr(args, "account", None):
+        dotenv_set(env, ACCOUNT_VAR, validate_account(args.account))
     cfg.setdefault("mcpServers", {})[SERVER_KEY] = reg
     write_private(cfgp, json.dumps(cfg, indent=2) + "\n")
     say("Enabled. Reload the OpenClaw MCP runtime, then run: scripts/cisco-iq-enable.sh diagnose")
@@ -401,6 +411,8 @@ def cmd_update(args) -> int:
     cfg.setdefault("mcpServers", {})[SERVER_KEY] = registration(region, host)
     write_private(cfgp, json.dumps(cfg, indent=2) + "\n")
     dotenv_set(env_path(home), REGION_VAR, region)
+    if getattr(args, "account", None):
+        dotenv_set(env_path(home), ACCOUNT_VAR, validate_account(args.account))
     say("Updated registration (key untouched).")
     return 0
 
@@ -677,7 +689,7 @@ def parse_tool_error(result) -> dict | None:
     }
 
 
-def error_action(error: dict, seen: list | None = None) -> dict:
+def error_action(error: dict, seen: list | None = None, original: dict | None = None) -> dict:
     """The documented next step for a tool error. `seen` holds (code, at) pairs from earlier attempts.
 
     Order: FORBIDDEN is terminal; the same code at the same `at` a second time means describe first,
@@ -699,6 +711,12 @@ def error_action(error: dict, seen: list | None = None) -> dict:
             return {"action": "describe_then_retry",
                     "reason": f"Same code {p.get('code')} at the same {p.get('at')} twice: call describe first."}
     if error.get("suggestedRequest") is not None:
+        if original is not None:
+            ok, why = suggestion_keeps_scope(original, error["suggestedRequest"])
+            if not ok:
+                return {"action": "review_suggested_request",
+                        "reason": "suggestedRequest changes the approved scope (" + "; ".join(why) +
+                                  "): do not send it; correct the original request instead."}
         return {"action": "send_suggested_request",
                 "reason": "Every error has one fix; send suggestedRequest (the server checked it; the agent sends it)."}
     if errors and all(p.get("alternatives") for p in errors if not p.get("fix")) and any(p.get("alternatives") for p in errors):
@@ -711,6 +729,30 @@ def error_action(error: dict, seen: list | None = None) -> dict:
     if errors:
         return {"action": "describe", "reason": ERROR_CODES["VALIDATION_FAILED"][1]}
     return {"action": "stop_report", "reason": "Undocumented code: report it, do not loop."}
+
+
+_SCOPE_LITERAL = re.compile(r"""(['"])([^'"]+)\1""")
+
+
+def suggestion_keeps_scope(original: dict, suggested: dict) -> tuple[bool, list[str]]:
+    """Whether a suggestedRequest keeps the approved scope of the request it corrects (spec 225).
+
+    It must keep `from`, every quoted literal of the original filter that scopes records to an
+    identifier (ids, assets, serials, hostnames), and must not widen `select`. Enum and field-name
+    corrections pass; dropping an approved-asset predicate does not.
+    """
+    why = []
+    if original.get("from") != suggested.get("from"):
+        why.append("from changed")
+    scoping = re.compile(r"(?:\b(?:id|asset\.id|serial|hostname|account)\b[^&|]*?)(['\"])([^'\"]+)\1")
+    kept = suggested.get("filter") or ""
+    for _, lit in scoping.findall(original.get("filter") or ""):
+        if lit not in kept:
+            why.append(f"scope literal dropped: {lit}")
+    osel, ssel = original.get("select"), suggested.get("select")
+    if osel and (not ssel or set(ssel) - set(osel)):
+        why.append("select widened")
+    return (not why), why
 
 
 def call_tool(url: str, key: str, session: str | None, name: str, arguments: dict,
@@ -838,7 +880,8 @@ def cmd_explain_error(args) -> int:
                "reason": "Not an error result. An empty result is a coverage statement, not an error."}
     else:
         seen = [tuple(x) for x in json.loads(args.seen)] if args.seen else []
-        out = {"isError": True, **error, **error_action(error, seen),
+        original = json.loads(Path(args.request).read_text()) if getattr(args, "request", None) else None
+        out = {"isError": True, **error, **error_action(error, seen, original),
                "suggestedRequest": error["suggestedRequest"] is not None}
     if args.json:
         say(json.dumps(out, indent=2))
@@ -1013,6 +1056,100 @@ def cmd_lint_query(args) -> int:
     return 0 if not problems else 1
 
 
+# ---------------------------------------------------------- qualification (225)
+ACCOUNT_PROBE = {"from": "entity:iam.account", "select": ["id"], "orderby": "id asc", "max": 2}
+
+
+def _result_items(result) -> list | None:
+    """Items of a successful query tool result (structuredContent or a JSON text block)."""
+    if not isinstance(result, dict) or result.get("isError") is True:
+        return None
+    payload = result.get("structuredContent")
+    if not isinstance(payload, dict):
+        for block in result.get("content") or []:
+            if isinstance(block, dict) and block.get("type") == "text":
+                payload = _json_or_none(block.get("text"))
+                break
+    items = (payload or {}).get("items") if isinstance(payload, dict) else None
+    return items if isinstance(items, list) else None
+
+
+def config_override_conflict(home: Path) -> str | None:
+    """An OPENCLAW_CONFIG_PATH outside this home redirects the registration away from this binding."""
+    override = os.environ.get("OPENCLAW_CONFIG_PATH")
+    if not override:
+        return None
+    try:
+        Path(override).expanduser().resolve().relative_to(home.resolve())
+        return None
+    except ValueError:
+        return f"OPENCLAW_CONFIG_PATH points outside this home ({home}); the registration is not this binding's."
+
+
+def qualify(home: Path, url: str | None, key: str | None, st: dict, expected: str | None) -> dict:
+    """Qualify one binding before any business query: connectivity, read-only readiness, account."""
+    out = {"connectivity": "not checked", "read_only": None, "binding": "unknown", "ready": False, "reasons": []}
+    conflict = config_override_conflict(home)
+    if conflict:
+        out["binding"] = "CONFIG_OVERRIDE_CONFLICT"; out["reasons"].append(conflict); return out
+    if not expected:
+        out["binding"] = "BINDING_UNKNOWN"
+        out["reasons"].append(f"No expected account: set it with enable/update --account (stored as {ACCOUNT_VAR}).")
+        return out
+    if not url or not key:
+        out["reasons"].append("Not enabled or key unset."); return out
+    headers = extra_headers(st["registration"])
+    try:
+        session = open_session(url, key, headers)
+        body, _ = rpc(url, key, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, session, headers_extra=headers)
+    except urllib.error.HTTPError as err:
+        out["connectivity"] = f"HTTP {err.code}"; out["reasons"].append("Run diagnose --live."); return out
+    except (urllib.error.URLError, OSError, TimeoutError) as err:
+        out["connectivity"] = f"TRANSPORT_FAILURE ({type(err).__name__})"; return out
+    out["connectivity"] = "OK"
+    tools = ((body or {}).get("result") or {}).get("tools")
+    names = [t.get("name", "") for t in tools if isinstance(t, dict)] if isinstance(tools, list) else []
+    readiness = read_only_readiness(classify(names, load_policy()))
+    out["read_only"] = readiness["read_only_ready"]
+    out["reasons"] += readiness["reasons"]
+    if not readiness["read_only_ready"]:
+        return out                                   # no further read unless read-only is established
+    reply = call_tool(url, key, session, "query", ACCOUNT_PROBE, headers)
+    items = _result_items(reply.get("result")) if "error" not in reply else None
+    if items is None:
+        error = parse_tool_error(reply.get("result")) if "error" not in reply else None
+        out["binding"] = "ACCOUNT_UNVERIFIED"
+        out["reasons"].append("The account read failed" + (f" ({error['code']})" if error and error.get("code") else "") +
+                              ": the binding cannot be established, so the member is not ready.")
+        return out
+    ids = sorted({str(i.get("id")) for i in items if isinstance(i, dict)})
+    if ids == [expected]:
+        out["binding"] = "BOUND"
+    else:
+        out["binding"] = "ACCOUNT_MISMATCH"
+        out["reasons"].append(f"Expected exactly account {expected}; the key sees {len(ids)} account(s)"
+                              + (f": {', '.join(ids)}" if ids else "") + ".")
+    out["ready"] = out["binding"] == "BOUND"
+    return out
+
+
+def cmd_qualify(args) -> int:
+    """Qualify this binding (live, read-only): connectivity, read-only readiness, account identity."""
+    home = runtime_home(args.home)
+    st, _, key, url = diagnose_state(args)
+    expected = args.expect_account or dotenv_get(env_path(home), ACCOUNT_VAR)
+    result = qualify(home, url, key, st, expected)
+    result["expected_account"] = expected
+    if args.json:
+        say(json.dumps(result, indent=2))
+    else:
+        for k in ("connectivity", "read_only", "binding", "ready"):
+            say(f"{k:12}: {result[k]}")
+        for r in result["reasons"]:
+            say(f"  reason : {r}")
+    return 0 if result["ready"] else 1
+
+
 # --------------------------------------------------------------------- policy
 def load_policy(path: Path = POLICY_PATH) -> dict:
     policy = json.loads(path.read_text())
@@ -1024,18 +1161,43 @@ def load_policy(path: Path = POLICY_PATH) -> dict:
 
 
 def classify(names: list[str], policy: dict) -> dict:
-    allow = {e["name"] for e in policy["allow"]}
+    """Policy classification only (spec 225): deny wins; an allow entry counts only with verified=true."""
+    allow = {e["name"] for e in policy["allow"] if e.get("verified") is True}
+    unverified = {e["name"] for e in policy["allow"] if e.get("verified") is not True}
     deny_names = {e["name"] for e in policy.get("deny", [])}
     deny = [re.compile(p, re.I) for p in policy["deny_patterns"]]
-    out = {"allowed": [], "denied": [], "unlisted": []}
+    out = {"allowed": [], "denied": [], "unverified": [], "unlisted": []}
     for name in names:
         if name in deny_names or any(p.search(name) for p in deny):
             out["denied"].append(name)          # deny names and patterns win over the allowlist
         elif name in allow:
             out["allowed"].append(name)
+        elif name in unverified:
+            out["unverified"].append(name)      # listed but not verified: never reported as approved
         else:
             out["unlisted"].append(name)        # deny by default until an admin allowlists it
     return out
+
+
+def read_only_readiness(classified: dict) -> dict:
+    """Read-only readiness from a classification (spec 225). Separate from connectivity and policy.
+
+    Ready only when every advertised tool is a verified read tool. An advertised write-capable tool
+    (for example `mutate` on an administrator key) or any unknown or unverified tool means not ready:
+    without DefenseClaw the policy is enforced by instructions, not by a technical gate.
+    """
+    reasons = []
+    if not classified["allowed"]:
+        reasons.append("no verified read tool advertised")
+    if classified["denied"]:
+        reasons.append("write-capable tool advertised (" + ", ".join(classified["denied"]) +
+                       "): the key owner can change data; use a service-account key without mutate")
+    if classified["unverified"]:
+        reasons.append("unverified allowlist entries advertised: " + ", ".join(classified["unverified"]))
+    if classified["unlisted"]:
+        reasons.append("unknown tools advertised: " + ", ".join(classified["unlisted"]))
+    return {"read_only_ready": not reasons, "reasons": reasons,
+            "enforcement": "instructions only (DefenseClaw blocks, if any, are not verified by this check)"}
 
 
 def cmd_policy_check(args) -> int:
@@ -1057,12 +1219,17 @@ def cmd_policy_check(args) -> int:
     else:
         raise AdminError("Provide --documented, --tools-file FILE or --live.", 2)
     result = classify(names, policy)
+    result["readiness"] = read_only_readiness(result)
     if args.json:
         say(json.dumps(result, indent=2))
     else:
-        for bucket in ("allowed", "denied", "unlisted"):
+        for bucket in ("allowed", "denied", "unverified", "unlisted"):
             say(f"{bucket}: {', '.join(result[bucket]) or '-'}")
-        blocked = result["denied"] + result["unlisted"]
+        r = result["readiness"]
+        say(f"read-only ready: {'yes' if r['read_only_ready'] else 'no'}" +
+            ("" if r["read_only_ready"] else " (" + "; ".join(r["reasons"]) + ")"))
+        say(f"enforcement: {r['enforcement']}")
+        blocked = result["denied"] + result["unverified"] + result["unlisted"]
         if blocked:
             say("If DefenseClaw is enabled, block anything not allowlisted:")
             for name in blocked:
@@ -1080,15 +1247,16 @@ def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="cisco-iq-enable.sh", description=__doc__.splitlines()[0])
     sub = p.add_subparsers(dest="cmd", required=True)
     host_help = "regional (default) or global (https://iq.cisco.com/mcp with X-IQ-Region)"
-    s = sub.add_parser("enable", parents=[common]); s.add_argument("--region"); s.add_argument("--host", help=host_help); s.add_argument("--key-stdin", action="store_true"); s.set_defaults(fn=cmd_enable)
-    s = sub.add_parser("update", parents=[common]); s.add_argument("--region"); s.add_argument("--host", help=host_help); s.set_defaults(fn=cmd_update)
+    s = sub.add_parser("enable", parents=[common]); s.add_argument("--account", help="expected Cisco IQ account id for this binding (spec 225)"); s.add_argument("--region"); s.add_argument("--host", help=host_help); s.add_argument("--key-stdin", action="store_true"); s.set_defaults(fn=cmd_enable)
+    s = sub.add_parser("update", parents=[common]); s.add_argument("--account", help="expected Cisco IQ account id for this binding (spec 225)"); s.add_argument("--region"); s.add_argument("--host", help=host_help); s.set_defaults(fn=cmd_update)
     s = sub.add_parser("rotate", parents=[common]); s.add_argument("--key-stdin", action="store_true"); s.set_defaults(fn=cmd_rotate)
     s = sub.add_parser("disable", parents=[common]); s.add_argument("--purge-credential", action="store_true"); s.set_defaults(fn=cmd_disable)
     s = sub.add_parser("status", parents=[common]); s.set_defaults(fn=cmd_status)
     s = sub.add_parser("diagnose", parents=[common]); s.add_argument("--live", action="store_true"); s.add_argument("--no-tool-probe", action="store_true", help="with --live: skip the read-only describe probe"); s.add_argument("--endpoint-override", help="loopback http(s) URL for tests"); s.set_defaults(fn=cmd_diagnose)
-    s = sub.add_parser("explain-error", parents=[common]); s.add_argument("--file", required=True, help="captured MCP tool result (JSON)"); s.add_argument("--seen", help="JSON list of earlier [code, at] pairs"); s.set_defaults(fn=cmd_explain_error)
+    s = sub.add_parser("explain-error", parents=[common]); s.add_argument("--file", required=True, help="captured MCP tool result (JSON)"); s.add_argument("--seen", help="JSON list of earlier [code, at] pairs"); s.add_argument("--request", help="the original query body (JSON): checks that suggestedRequest keeps its scope"); s.set_defaults(fn=cmd_explain_error)
     s = sub.add_parser("explain-coverage", parents=[common]); s.add_argument("--file", required=True, help="saved asset with coverages and their source expanded (JSON)"); s.add_argument("--as-of", help="UTC date YYYY-MM-DD (default: today)"); s.set_defaults(fn=cmd_explain_coverage)
     s = sub.add_parser("lint-query", parents=[common]); s.add_argument("--file", required=True, help="structured query body (JSON)"); s.set_defaults(fn=cmd_lint_query)
+    s = sub.add_parser("qualify", parents=[common]); s.add_argument("--expect-account"); s.add_argument("--endpoint-override", help="loopback http(s) URL for tests"); s.set_defaults(fn=cmd_qualify)
     s = sub.add_parser("policy-check", parents=[common]); s.add_argument("--documented", action="store_true", help="classify the documented tool set (discover, describe, query, mutate)"); s.add_argument("--tools-file"); s.add_argument("--live", action="store_true"); s.add_argument("--policy"); s.add_argument("--endpoint-override"); s.set_defaults(fn=cmd_policy_check)
     return p
 
