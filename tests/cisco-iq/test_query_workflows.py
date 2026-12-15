@@ -245,7 +245,7 @@ class FieldVerificationTests(unittest.TestCase):
         self.assertNotIn("name", FIELDS["entities"]["assessment.finding"])
 
     def test_fixture_records_its_sources(self):
-        self.assertEqual(FIELDS["fetched"], "2026-12-11")
+        self.assertEqual(FIELDS["fetched"], "2026-12-15")
         for name in ("assessment", "asset", "product", "system", "iam"):
             self.assertRegex(FIELDS["files"][name]["sha256"], r"^[0-9a-f]{64}$")
             self.assertIn(f"iq-{name}.openapi-en.yaml", FIELDS["files"][name]["url"])

@@ -851,6 +851,91 @@ def cmd_explain_error(args) -> int:
     return 0
 
 
+# ------------------------------------------------------------- coverage (223)
+_ROW_KNOWN = {"ACTIVE", "EXPIRED", "OVERDUE", "SIGNED", "TERMINATED"}   # asset.CoverageStatus
+_LINE_KNOWN = {"ACTIVE", "EXPIRED", "INACTIVE"}                         # asset.CoverageLineStatus
+
+
+def _in_window(start, end, day: str) -> bool:
+    """Inclusive UTC date window; a missing bound is open (asset.Coverage start/endDate)."""
+    start, end = (str(start)[:10] if start else None), (str(end)[:10] if end else None)
+    return (start is None or start <= day) and (end is None or day <= end)
+
+
+def coverage_assessment(asset: dict, as_of: str) -> dict:
+    """Apply the published coverage and entitlement rules to one saved asset (offline, spec 223)."""
+    rows, contributing = [], []
+    for row in asset.get("coverages") or []:
+        src = row.get("source") if isinstance(row.get("source"), dict) else {}
+        status, line = row.get("status"), src.get("coverageLineStatus")
+        unclassified = [f"status={status}"] if status is not None and status not in _ROW_KNOWN else []
+        if line is not None and line not in _LINE_KNOWN:
+            unclassified.append(f"source.coverageLineStatus={line}")
+        reasons, dated = [], _in_window(row.get("startDate"), row.get("endDate"), as_of)
+        if unclassified:
+            in_force = "unknown"; reasons.append("unfamiliar status value: kept raw, nothing inferred")
+        elif status in ("EXPIRED", "TERMINATED"):
+            in_force = "no"; reasons.append(f"row status {status}")
+        elif line in ("EXPIRED", "INACTIVE"):
+            in_force = "no"; reasons.append(f"source line {line} governs, even under a live agreement")
+        elif not dated:
+            in_force = "no"; reasons.append(f"{as_of} is outside the row dates (inclusive)")
+        elif status != "ACTIVE":
+            in_force = "unknown"; reasons.append(f"row status {status} does not assert coverage")
+        elif line is None:
+            in_force = "unknown"; reasons.append("source line status not supplied")
+        else:
+            in_force = "yes"; reasons.append("row ACTIVE, source line ACTIVE, dates include the as-of day")
+        tier = row.get("entitlementTier")
+        contributes = (in_force == "yes" and tier is not None and row.get("type") != "WARRANTY"
+                       and src.get("sourceType") != "WARRANTY" and src.get("status") == "ACTIVE"
+                       and _in_window(src.get("startDate"), src.get("endDate"), as_of))
+        if contributes:
+            contributing.append(tier)
+        rows.append({"id": row.get("id"), "type": row.get("type"), "in_force": in_force, "reasons": reasons,
+                     "contributes_tier": contributes, "unclassified": unclassified})
+    ordered = [t for t in contributing if isinstance(t, dict) and isinstance(t.get("ordinal"), (int, float))]
+    expected = max(ordered, key=lambda t: t["ordinal"]) if ordered else None
+    returned = asset.get("effectiveEntitlementTier")
+    if returned is None:
+        note = ("effectiveEntitlementTier is null: not No Support. Every finding of this asset is hidden "
+                "until the tier is derived, so an empty findings list proves nothing.")
+    elif contributing and not ordered:
+        note = "contributing tiers carry no ordinal; expand entitlementTier with ordinal to compare."
+    elif expected is None:
+        note = "no visible grant qualifies; Cisco applies the No Support floor. Report the returned tier."
+    elif isinstance(returned, dict) and returned.get("ordinal") == expected["ordinal"]:
+        note = "returned tier matches the highest visible grant."
+    else:
+        note = ("returned tier differs from the highest visible grant. Report the returned value; the brand "
+                "rule (Partner accounts count every brand, others only Cisco-branded templates) is not "
+                "visible offline.")
+    return {"asset": asset.get("id"), "as_of": as_of, "rows": rows,
+            "returned_effective_tier": returned, "expected_effective_tier": expected, "tier_note": note}
+
+
+def cmd_explain_coverage(args) -> int:
+    """Explain coverage and entitlement for a saved asset (offline; never contacts Cisco IQ)."""
+    try:
+        data = json.loads(Path(args.file).read_text())
+    except (OSError, ValueError) as exc:
+        say(f"error: cannot read {args.file}: {exc.__class__.__name__}", sys.stderr)
+        return 2
+    items = data.get("items") if isinstance(data, dict) and "items" in data else [data]
+    as_of = args.as_of or time.strftime("%Y-%m-%d", time.gmtime())
+    out = [coverage_assessment(a, as_of) for a in items if isinstance(a, dict)]
+    if args.json:
+        say(json.dumps(out, indent=2))
+    else:
+        for a in out:
+            say(f"asset {a['asset']} (as of {a['as_of']} UTC)")
+            for r in a["rows"]:
+                say(f"  {r['id']} {r['type']}: in force {r['in_force']} ({'; '.join(r['reasons'])})"
+                    + ("  [contributes tier]" if r["contributes_tier"] else ""))
+            say(f"  tier: {a['tier_note']}")
+    return 0
+
+
 # --------------------------------------------------------------------- policy
 def load_policy(path: Path = POLICY_PATH) -> dict:
     policy = json.loads(path.read_text())
@@ -925,6 +1010,7 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("status", parents=[common]); s.set_defaults(fn=cmd_status)
     s = sub.add_parser("diagnose", parents=[common]); s.add_argument("--live", action="store_true"); s.add_argument("--no-tool-probe", action="store_true", help="with --live: skip the read-only describe probe"); s.add_argument("--endpoint-override", help="loopback http(s) URL for tests"); s.set_defaults(fn=cmd_diagnose)
     s = sub.add_parser("explain-error", parents=[common]); s.add_argument("--file", required=True, help="captured MCP tool result (JSON)"); s.add_argument("--seen", help="JSON list of earlier [code, at] pairs"); s.set_defaults(fn=cmd_explain_error)
+    s = sub.add_parser("explain-coverage", parents=[common]); s.add_argument("--file", required=True, help="saved asset with coverages and their source expanded (JSON)"); s.add_argument("--as-of", help="UTC date YYYY-MM-DD (default: today)"); s.set_defaults(fn=cmd_explain_coverage)
     s = sub.add_parser("policy-check", parents=[common]); s.add_argument("--documented", action="store_true", help="classify the documented tool set (discover, describe, query, mutate)"); s.add_argument("--tools-file"); s.add_argument("--live", action="store_true"); s.add_argument("--policy"); s.add_argument("--endpoint-override"); s.set_defaults(fn=cmd_policy_check)
     return p
 

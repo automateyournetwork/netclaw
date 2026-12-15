@@ -1,6 +1,6 @@
 ---
 name: cisco-iq
-description: Cisco IQ (official remote MCP, read-only) for support investigations — assets, lifecycle and coverage, bugs, assessment findings (vulnerabilities on approved devices), advisories, field notices and end-of-life, correlated with an existing investigation. Uses the documented discover/describe/query tools; describe first, page every query, never report an empty result as all-clear.
+description: Cisco IQ (official remote MCP, read-only) answers any question authorized reads can answer, planned from the schema — assets, lifecycle and coverage, bugs, assessment findings (vulnerabilities on approved devices), advisories, field notices and end-of-life, correlated with an existing investigation. Uses the documented discover/describe/query tools; describe first, page every query, never report an empty result as all-clear.
 license: Apache-2.0
 user-invocable: true
 metadata:
@@ -67,19 +67,28 @@ A failed tool call is a normal tool result marked `isError`. The MCP request its
 - An unknown code such as `INTERNAL_SERVER_ERROR`: report it, do not loop.
 - Any device or page lost to an error is coverage state **C**. Do not report it as "no data".
 
-## Workflows
+## Plan from the question (rule)
+
+Any question that authorized Cisco IQ reads can answer is in scope; there is no fixed starting entity. Follow `references/query-planning.md`:
+
+1. Write down the population (and which source defines it), the facts and the evidence each claim needs.
+2. `discover` roots and paths, `describe` exact names, then choose a path by cardinality, polymorphic targets, filterability and cost. `references/api-coverage.md` lists the documented roots and the gaps.
+3. Read in sets: batch ids, project fields, follow typed references by id.
+4. If a path fails, try at most 3 equivalent paths per fact (expand, reference read, inverse filter), never in a cycle. `FORBIDDEN` ends the fact: no alternative, no other transport.
+5. Join sources on vendor + serial or a typed id, never on hostname alone. An ambiguous match is unresolved.
+6. Report the ledger: requested, covered and unresolved records (with reasons), a source per claim, retrieval time, freshness.
+
+Coverage and entitlement: `references/coverage-entitlement.md` (the source line status governs; a null effective tier hides every finding).
+
+## Examples (regression material, not an allowlist)
 
 Request examples and the verified field table are in `references/query-workflows.md`.
 
 1. **Identify assets (W1).** Resolve serials or hostnames to `entity:asset.physicalAsset` (and `entity:asset.virtualAsset` where relevant). Report product and software identifiers as returned. An unresolved device is state B.
 2. **Vulnerability findings on approved devices (W2).** Resolve the approved devices to asset ids (W1). Query `entity:assessment.finding` for those assets with `result == 'FAIL'` (optionally only security-advisory assessments), page to the end, and report per device with the three-state rule. Optionally resolve advisory IDs and CVEs through `procedure` → `system.procedureDef` → `product.securityAdvisory` → `vulnerabilities[].cve`. The CVE is not on the finding.
-3. **Advisories, field notices and end-of-life (W3).** From the asset, expand its software end-of-life bulletin, its product's hardware end-of-life bulletin, and its coverages. Report milestones and coverage status exactly as returned, with dates. Do not infer entitlement, renewal need or support eligibility.
+3. **Advisories, field notices and end-of-life (W3).** From the asset, expand its software end-of-life bulletin, its product's hardware end-of-life bulletin, and its coverages with their source line status. Report milestones and coverage exactly as returned, with dates. Do not infer entitlement, renewal need or support eligibility.
 4. **Bug information.** Use the same chain as W2 with priority-bug findings (`system.bugProcedureDetails` → `product.bug`): bug IDs, severity and `fixedReleases` as returned. A lack of results is not proof that no bug applies.
-5. **Correlate with an existing investigation.**
-   1. Gather what is already known (symptoms, device, version, timeline) from the investigation.
-   2. Collect the relevant Cisco IQ facts using workflows 1-4.
-   3. Present a short table: finding, source tool, evidence, and relation to the symptoms (supports, contradicts, unrelated, unknown).
-   4. State confidence honestly, list fields that were unavailable, and recommend next read-only checks. Any remediation goes through the normal change process (ITSM gate), not through Cisco IQ.
+5. **Correlate with an existing investigation.** Gather what is known (symptoms, device, version, timeline); collect the Cisco IQ facts; present finding, source tool, evidence and relation to the symptoms (supports, contradicts, unrelated, unknown); state confidence and unavailable fields. Remediation goes through the normal change process (ITSM gate), not Cisco IQ.
 
 ## Output rules
 
@@ -93,7 +102,10 @@ Request examples and the verified field table are in `references/query-workflows
 - `references/query-language.md`: request members, filter grammar, null semantics, paging.
 - `references/query-workflows.md`: W1-W3 request examples and the verified field table.
 - `references/tool-errors.md`: tool-error model, problem members, code table, stop rule.
+- `references/query-planning.md`: planning, equivalent paths, identity, ledger, metadata reuse, gaps.
+- `references/coverage-entitlement.md`: coverage in force, entitlement tier.
+- `references/api-coverage.md`: every documented read and its candidate MCP route.
 - Administrator guide: `docs/CISCO-IQ.md`
 - Official guide: https://iq.cisco.com/apidocs/mcp-server (readable in a browser; returns 403 to automation; the sections NetClaw relies on are quoted in issues #391-#393, read 2026-12-08)
-- OpenAPI specs (fetchable without authentication): `https://iq.cisco.com/model/openapi/en/iq-<name>.openapi-en.yaml` for `assessment`, `asset`, `product`, `system`, `iam`
+- OpenAPI specs (fetchable without authentication): `https://iq.cisco.com/model/openapi/en/iq-<name>.openapi-en.yaml` for `assessment`, `asset`, `automation`, `iam`, `product`, `service-delivery`, `system`
 - Endpoints: EMEA https://eu-central-1.iq.cisco.com/mcp, US https://us-west-2.iq.cisco.com/mcp, APJC https://ap-southeast-2.iq.cisco.com/mcp

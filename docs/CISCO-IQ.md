@@ -108,6 +108,7 @@ spec 201) and keeps the region, host and key.
 | Diagnose offline | `scripts/cisco-iq-enable.sh diagnose` |
 | Diagnose with the network | `scripts/cisco-iq-enable.sh diagnose --live` (opt-in; MCP initialize, tools/list and one read-only `describe` probe; `--no-tool-probe` skips the probe) |
 | Classify a captured tool result | `scripts/cisco-iq-enable.sh explain-error --file result.json [--seen '[["code","/at"]]']` (offline; documented error model) |
+| Explain coverage and entitlement for a saved asset | `scripts/cisco-iq-enable.sh explain-coverage --file asset.json [--as-of YYYY-MM-DD]` (offline; spec 223 rules: the source line status governs, inclusive UTC dates, highest tier by ordinal, a null tier hides findings) |
 | Rotate the key | `printf '%s' "$NEW" | scripts/cisco-iq-enable.sh rotate --key-stdin` (backs up the env file privately, changes only the key) |
 | Change region or host | `scripts/cisco-iq-enable.sh update --region emea` / `update --host global` |
 | Disable | `scripts/cisco-iq-enable.sh disable` (keeps the key) or `disable --purge-credential` |
@@ -169,6 +170,16 @@ Offline only: a loopback mock stands in for the endpoint. Live connectivity is r
 `NEEDS_LIVE_CREDENTIALS` and is not counted as a pass.
 
 ## Skill
+
+**Spec 223 (#442):** the skill plans any question from the schema instead of starting from assets.
+It writes down the population, facts and evidence, then uses `discover` and `describe` to choose a
+path. When a path fails it tries at most three equivalent paths (expand, reference read, inverse
+filter). `FORBIDDEN` ends that fact. It never joins sources on hostname alone. Every answer carries
+a ledger of requested, covered and unresolved records with sources. New references:
+`query-planning.md`, `coverage-entitlement.md`, and `api-coverage.md`. The last lists all 171
+documented reads in the seven OpenAPI specs with their candidate MCP routes and 10 gaps; all are
+documented, not live-verified. Mock-tested, not live-validated.
+
 
 `workspace/skills/cisco-iq/SKILL.md` (spec 214) covers assets, vulnerability findings on approved
 devices, advisories, field notices, end-of-life and coverage, bugs, and correlation with an

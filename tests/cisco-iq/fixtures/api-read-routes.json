@@ -1,0 +1,1913 @@
+{
+ "_comment": "Derived from the Cisco IQ OpenAPI specs by tests/cisco-iq/extract_read_routes.py. Documented reads and their candidate MCP routes. Do not edit by hand.",
+ "fetched": "2026-12-15",
+ "files": {
+  "assessment": {
+   "sha256": "3bf1eee9105a55b65b1b6c540f3822681c02534f0d1f5de837cfd90efeccefba",
+   "url": "https://iq.cisco.com/model/openapi/en/iq-assessment.openapi-en.yaml"
+  },
+  "asset": {
+   "sha256": "3cf5f13c1944e3b76d5c12da8877f72a05355f2321b3f11f9e7bf97e8acc7ff4",
+   "url": "https://iq.cisco.com/model/openapi/en/iq-asset.openapi-en.yaml"
+  },
+  "automation": {
+   "sha256": "c97de32df1a226f319cbcaed8993b344ab13c6829e58d92ba8e204f758dab4cb",
+   "url": "https://iq.cisco.com/model/openapi/en/iq-automation.openapi-en.yaml"
+  },
+  "iam": {
+   "sha256": "798c93d8f916921d9e65b69f7856a3deae83d4107a7e9e178c3ec98efbe2cd24",
+   "url": "https://iq.cisco.com/model/openapi/en/iq-iam.openapi-en.yaml"
+  },
+  "product": {
+   "sha256": "21855526024b860d7434d81cdbe220936690085cd1fc06b69fd39e2f238750d8",
+   "url": "https://iq.cisco.com/model/openapi/en/iq-product.openapi-en.yaml"
+  },
+  "service-delivery": {
+   "sha256": "752c75379641ac7b35ec9a93261fec1e139060c9b7e49c86164ea2343798feba",
+   "url": "https://iq.cisco.com/model/openapi/en/iq-service-delivery.openapi-en.yaml"
+  },
+  "system": {
+   "sha256": "8938028616a63d10a3a94217b69cfd7ec22effe232820987eed11bed5ea26665",
+   "url": "https://iq.cisco.com/model/openapi/en/iq-system.openapi-en.yaml"
+  }
+ },
+ "routes": [
+  {
+   "actions": [
+    "list:assessment.assessment"
+   ],
+   "method": "GET",
+   "namespace": "assessment",
+   "operationId": "listAssessmentAssessments",
+   "path": "/v1/assessments",
+   "route": "root",
+   "target": "entity:assessment.assessment"
+  },
+  {
+   "actions": [
+    "read:assessment.assessment"
+   ],
+   "method": "GET",
+   "namespace": "assessment",
+   "operationId": "getAssessmentAssessment",
+   "path": "/v1/assessments/{id}",
+   "route": "record",
+   "target": "entity:assessment.assessment"
+  },
+  {
+   "actions": [
+    "read:assessment.assessment"
+   ],
+   "method": "GET",
+   "namespace": "assessment",
+   "operationId": "listAssessmentSupportTiersForAssessment",
+   "path": "/v1/assessments/{id}/supportTiers",
+   "route": "expand",
+   "target": "entity:assessment.assessment -> supportTiers"
+  },
+  {
+   "actions": [
+    "list:assessment.findingRecommendation"
+   ],
+   "method": "GET",
+   "namespace": "assessment",
+   "operationId": "listAssessmentFindingRecommendations",
+   "path": "/v1/findingRecommendations",
+   "route": "root",
+   "target": "entity:assessment.findingRecommendation"
+  },
+  {
+   "actions": [
+    "read:assessment.findingRecommendation"
+   ],
+   "method": "GET",
+   "namespace": "assessment",
+   "operationId": "getAssessmentFindingRecommendation",
+   "path": "/v1/findingRecommendations/{id}",
+   "route": "record",
+   "target": "entity:assessment.findingRecommendation"
+  },
+  {
+   "actions": [
+    "list:assessment.finding"
+   ],
+   "method": "GET",
+   "namespace": "assessment",
+   "operationId": "listAssessmentFindings",
+   "path": "/v1/findings",
+   "route": "root",
+   "target": "entity:assessment.finding"
+  },
+  {
+   "actions": [
+    "read:assessment.finding"
+   ],
+   "method": "GET",
+   "namespace": "assessment",
+   "operationId": "getAssessmentFinding",
+   "path": "/v1/findings/{id}",
+   "route": "record",
+   "target": "entity:assessment.finding"
+  },
+  {
+   "actions": [
+    "read:assessment.finding"
+   ],
+   "method": "GET",
+   "namespace": "assessment",
+   "operationId": "listAssessmentRecommendationsForFinding",
+   "path": "/v1/findings/{id}/recommendations",
+   "route": "expand",
+   "target": "entity:assessment.finding -> recommendations"
+  },
+  {
+   "actions": [
+    "list:assessment.insightRecommendation"
+   ],
+   "method": "GET",
+   "namespace": "assessment",
+   "operationId": "listAssessmentInsightRecommendations",
+   "path": "/v1/insightRecommendations",
+   "route": "root",
+   "target": "entity:assessment.insightRecommendation"
+  },
+  {
+   "actions": [
+    "read:assessment.insightRecommendation"
+   ],
+   "method": "GET",
+   "namespace": "assessment",
+   "operationId": "getAssessmentInsightRecommendation",
+   "path": "/v1/insightRecommendations/{id}",
+   "route": "record",
+   "target": "entity:assessment.insightRecommendation"
+  },
+  {
+   "actions": [
+    "list:assessment.insight"
+   ],
+   "method": "GET",
+   "namespace": "assessment",
+   "operationId": "listAssessmentInsights",
+   "path": "/v1/insights",
+   "route": "root",
+   "target": "entity:assessment.insight"
+  },
+  {
+   "actions": [
+    "read:assessment.insight"
+   ],
+   "method": "GET",
+   "namespace": "assessment",
+   "operationId": "getAssessmentInsight",
+   "path": "/v1/insights/{id}",
+   "route": "record",
+   "target": "entity:assessment.insight"
+  },
+  {
+   "actions": [
+    "read:assessment.insight"
+   ],
+   "method": "GET",
+   "namespace": "assessment",
+   "operationId": "listAssessmentRecommendationsForInsight",
+   "path": "/v1/insights/{id}/recommendations",
+   "route": "expand",
+   "target": "entity:assessment.insight -> recommendations"
+  },
+  {
+   "actions": [
+    "read:assessment.insight"
+   ],
+   "method": "GET",
+   "namespace": "assessment",
+   "operationId": "listAssessmentSupportingFindingsForInsight",
+   "path": "/v1/insights/{id}/supportingFindings",
+   "route": "expand",
+   "target": "entity:assessment.insight -> supportingFindings"
+  },
+  {
+   "actions": [
+    "list:assessment.standardsTimeline"
+   ],
+   "method": "GET",
+   "namespace": "assessment",
+   "operationId": "listAssessmentStandardsTimelines",
+   "path": "/v1/standardsTimelines",
+   "route": "root",
+   "target": "entity:assessment.standardsTimeline"
+  },
+  {
+   "actions": [
+    "read:assessment.standardsTimeline"
+   ],
+   "method": "GET",
+   "namespace": "assessment",
+   "operationId": "getAssessmentStandardsTimeline",
+   "path": "/v1/standardsTimelines/{id}",
+   "route": "record",
+   "target": "entity:assessment.standardsTimeline"
+  },
+  {
+   "actions": [
+    "list:asset.connectedSystem"
+   ],
+   "method": "GET",
+   "namespace": "asset",
+   "operationId": "listAssetConnectedSystems",
+   "path": "/v1/connectedSystems",
+   "route": "root",
+   "target": "entity:asset.connectedSystem"
+  },
+  {
+   "actions": [
+    "read:asset.connectedSystem"
+   ],
+   "method": "GET",
+   "namespace": "asset",
+   "operationId": "getAssetConnectedSystem",
+   "path": "/v1/connectedSystems/{id}",
+   "route": "record",
+   "target": "entity:asset.connectedSystem"
+  },
+  {
+   "actions": [
+    "list:asset.coverageSource"
+   ],
+   "method": "GET",
+   "namespace": "asset",
+   "operationId": "listAssetCoverageSources",
+   "path": "/v1/coverageSources",
+   "route": "root",
+   "target": "entity:asset.coverageSource"
+  },
+  {
+   "actions": [
+    "read:asset.coverageSource"
+   ],
+   "method": "GET",
+   "namespace": "asset",
+   "operationId": "getAssetCoverageSource",
+   "path": "/v1/coverageSources/{id}",
+   "route": "record",
+   "target": "entity:asset.coverageSource"
+  },
+  {
+   "actions": [
+    "read:asset.coverageSource"
+   ],
+   "method": "GET",
+   "namespace": "asset",
+   "operationId": "listAssetCoveragesForCoverageSource",
+   "path": "/v1/coverageSources/{id}/coverages",
+   "route": "expand",
+   "target": "entity:asset.coverageSource -> coverages"
+  },
+  {
+   "actions": [
+    "list:asset.coverage"
+   ],
+   "method": "GET",
+   "namespace": "asset",
+   "operationId": "listAssetCoverages",
+   "path": "/v1/coverages",
+   "route": "root",
+   "target": "entity:asset.coverage"
+  },
+  {
+   "actions": [
+    "read:asset.coverage"
+   ],
+   "method": "GET",
+   "namespace": "asset",
+   "operationId": "getAssetCoverage",
+   "path": "/v1/coverages/{id}",
+   "route": "record",
+   "target": "entity:asset.coverage"
+  },
+  {
+   "actions": [
+    "list:asset.dataSourceMapping"
+   ],
+   "method": "GET",
+   "namespace": "asset",
+   "operationId": "listAssetDataSourceMappings",
+   "path": "/v1/dataSourceMappings",
+   "route": "root",
+   "target": "entity:asset.dataSourceMapping"
+  },
+  {
+   "actions": [
+    "read:asset.dataSourceMapping"
+   ],
+   "method": "GET",
+   "namespace": "asset",
+   "operationId": "getAssetDataSourceMapping",
+   "path": "/v1/dataSourceMappings/{id}",
+   "route": "record",
+   "target": "entity:asset.dataSourceMapping"
+  },
+  {
+   "actions": [
+    "list:asset.dataSource"
+   ],
+   "method": "GET",
+   "namespace": "asset",
+   "operationId": "listAssetDataSources",
+   "path": "/v1/dataSources",
+   "route": "root",
+   "target": "entity:asset.dataSource"
+  },
+  {
+   "actions": [
+    "read:asset.dataSource"
+   ],
+   "method": "GET",
+   "namespace": "asset",
+   "operationId": "getAssetDataSource",
+   "path": "/v1/dataSources/{id}",
+   "route": "record",
+   "target": "entity:asset.dataSource"
+  },
+  {
+   "actions": [
+    "list:asset.entitlementBundle"
+   ],
+   "method": "GET",
+   "namespace": "asset",
+   "operationId": "listAssetEntitlementBundles",
+   "path": "/v1/entitlementBundles",
+   "route": "root",
+   "target": "entity:asset.entitlementBundle"
+  },
+  {
+   "actions": [
+    "read:asset.entitlementBundle"
+   ],
+   "method": "GET",
+   "namespace": "asset",
+   "operationId": "getAssetEntitlementBundle",
+   "path": "/v1/entitlementBundles/{id}",
+   "route": "record",
+   "target": "entity:asset.entitlementBundle"
+  },
+  {
+   "actions": [
+    "list:asset.functionalRoleTaxonomy"
+   ],
+   "method": "GET",
+   "namespace": "asset",
+   "operationId": "listAssetFunctionalRoleTaxonomies",
+   "path": "/v1/functionalRoleTaxonomies",
+   "route": "root",
+   "target": "entity:asset.functionalRoleTaxonomy"
+  },
+  {
+   "actions": [
+    "read:asset.functionalRoleTaxonomy"
+   ],
+   "method": "GET",
+   "namespace": "asset",
+   "operationId": "getAssetFunctionalRoleTaxonomy",
+   "path": "/v1/functionalRoleTaxonomies/{id}",
+   "route": "record",
+   "target": "entity:asset.functionalRoleTaxonomy"
+  },
+  {
+   "actions": [
+    "list:asset.growthReportResult"
+   ],
+   "method": "GET",
+   "namespace": "asset",
+   "operationId": "listAssetGrowthReportResults",
+   "path": "/v1/growthReportResults",
+   "route": "root",
+   "target": "entity:asset.growthReportResult"
+  },
+  {
+   "actions": [
+    "read:asset.growthReportResult"
+   ],
+   "method": "GET",
+   "namespace": "asset",
+   "operationId": "getAssetGrowthReportResult",
+   "path": "/v1/growthReportResults/{id}",
+   "route": "record",
+   "target": "entity:asset.growthReportResult"
+  },
+  {
+   "actions": [
+    "list:asset.licensingAccount"
+   ],
+   "method": "GET",
+   "namespace": "asset",
+   "operationId": "listAssetLicensingAccounts",
+   "path": "/v1/licensingAccounts",
+   "route": "root",
+   "target": "entity:asset.licensingAccount"
+  },
+  {
+   "actions": [
+    "read:asset.licensingAccount"
+   ],
+   "method": "GET",
+   "namespace": "asset",
+   "operationId": "getAssetLicensingAccount",
+   "path": "/v1/licensingAccounts/{id}",
+   "route": "record",
+   "target": "entity:asset.licensingAccount"
+  },
+  {
+   "actions": [
+    "read:asset.licensingAccount"
+   ],
+   "method": "GET",
+   "namespace": "asset",
+   "operationId": "listAssetChildrenForLicensingAccount",
+   "path": "/v1/licensingAccounts/{id}/children",
+   "route": "expand",
+   "target": "entity:asset.licensingAccount -> children"
+  },
+  {
+   "actions": [
+    "list:asset.physicalAsset"
+   ],
+   "method": "GET",
+   "namespace": "asset",
+   "operationId": "listAssetPhysicalAssets",
+   "path": "/v1/physicalAssets",
+   "route": "root",
+   "target": "entity:asset.physicalAsset"
+  },
+  {
+   "actions": [
+    "read:asset.physicalAsset"
+   ],
+   "method": "GET",
+   "namespace": "asset",
+   "operationId": "getAssetPhysicalAsset",
+   "path": "/v1/physicalAssets/{id}",
+   "route": "record",
+   "target": "entity:asset.physicalAsset"
+  },
+  {
+   "actions": [
+    "read:asset.physicalAsset"
+   ],
+   "method": "GET",
+   "namespace": "asset",
+   "operationId": "listAssetChildrenForPhysicalAsset",
+   "path": "/v1/physicalAssets/{id}/children",
+   "route": "expand",
+   "target": "entity:asset.physicalAsset -> children"
+  },
+  {
+   "actions": [
+    "read:asset.physicalAsset"
+   ],
+   "method": "GET",
+   "namespace": "asset",
+   "operationId": "listAssetCoveragesForPhysicalAsset",
+   "path": "/v1/physicalAssets/{id}/coverages",
+   "route": "expand",
+   "target": "entity:asset.physicalAsset -> coverages"
+  },
+  {
+   "actions": [
+    "read:asset.physicalAsset"
+   ],
+   "method": "GET",
+   "namespace": "asset",
+   "operationId": "listAssetDataSourceMappingsForPhysicalAsset",
+   "path": "/v1/physicalAssets/{id}/dataSourceMappings",
+   "route": "expand",
+   "target": "entity:asset.physicalAsset -> dataSourceMappings"
+  },
+  {
+   "actions": [
+    "read:asset.physicalAsset"
+   ],
+   "method": "GET",
+   "namespace": "asset",
+   "operationId": "listAssetFeatureAccessOverridesForPhysicalAsset",
+   "path": "/v1/physicalAssets/{id}/featureAccessOverrides",
+   "route": "expand",
+   "target": "entity:asset.physicalAsset -> featureAccessOverrides"
+  },
+  {
+   "actions": [
+    "list:asset.virtualAsset"
+   ],
+   "method": "GET",
+   "namespace": "asset",
+   "operationId": "listAssetVirtualAssets",
+   "path": "/v1/virtualAssets",
+   "route": "root",
+   "target": "entity:asset.virtualAsset"
+  },
+  {
+   "actions": [
+    "read:asset.virtualAsset"
+   ],
+   "method": "GET",
+   "namespace": "asset",
+   "operationId": "getAssetVirtualAsset",
+   "path": "/v1/virtualAssets/{id}",
+   "route": "record",
+   "target": "entity:asset.virtualAsset"
+  },
+  {
+   "actions": [
+    "read:asset.virtualAsset"
+   ],
+   "method": "GET",
+   "namespace": "asset",
+   "operationId": "listAssetChildrenForVirtualAsset",
+   "path": "/v1/virtualAssets/{id}/children",
+   "route": "expand",
+   "target": "entity:asset.virtualAsset -> children"
+  },
+  {
+   "actions": [
+    "read:asset.virtualAsset"
+   ],
+   "method": "GET",
+   "namespace": "asset",
+   "operationId": "listAssetCoveragesForVirtualAsset",
+   "path": "/v1/virtualAssets/{id}/coverages",
+   "route": "expand",
+   "target": "entity:asset.virtualAsset -> coverages"
+  },
+  {
+   "actions": [
+    "read:asset.virtualAsset"
+   ],
+   "method": "GET",
+   "namespace": "asset",
+   "operationId": "listAssetDataSourceMappingsForVirtualAsset",
+   "path": "/v1/virtualAssets/{id}/dataSourceMappings",
+   "route": "expand",
+   "target": "entity:asset.virtualAsset -> dataSourceMappings"
+  },
+  {
+   "actions": [
+    "read:asset.virtualAsset"
+   ],
+   "method": "GET",
+   "namespace": "asset",
+   "operationId": "listAssetFeatureAccessOverridesForVirtualAsset",
+   "path": "/v1/virtualAssets/{id}/featureAccessOverrides",
+   "route": "expand",
+   "target": "entity:asset.virtualAsset -> featureAccessOverrides"
+  },
+  {
+   "actions": [
+    "list:automation.celAutomation"
+   ],
+   "method": "GET",
+   "namespace": "automation",
+   "operationId": "listAutomationCelAutomations",
+   "path": "/v1/celAutomations",
+   "route": "root",
+   "target": "entity:automation.celAutomation"
+  },
+  {
+   "actions": [
+    "read:automation.celAutomation"
+   ],
+   "method": "GET",
+   "namespace": "automation",
+   "operationId": "getAutomationCelAutomation",
+   "path": "/v1/celAutomations/{id}",
+   "route": "record",
+   "target": "entity:automation.celAutomation"
+  },
+  {
+   "actions": [
+    "list:automation.scriptAutomation"
+   ],
+   "method": "GET",
+   "namespace": "automation",
+   "operationId": "listAutomationScriptAutomations",
+   "path": "/v1/scriptAutomations",
+   "route": "root",
+   "target": "entity:automation.scriptAutomation"
+  },
+  {
+   "actions": [
+    "read:automation.scriptAutomation"
+   ],
+   "method": "GET",
+   "namespace": "automation",
+   "operationId": "getAutomationScriptAutomation",
+   "path": "/v1/scriptAutomations/{id}",
+   "route": "record",
+   "target": "entity:automation.scriptAutomation"
+  },
+  {
+   "actions": [
+    "list:automation.testRequirement"
+   ],
+   "method": "GET",
+   "namespace": "automation",
+   "operationId": "listAutomationTestRequirements",
+   "path": "/v1/testRequirements",
+   "route": "root",
+   "target": "entity:automation.testRequirement"
+  },
+  {
+   "actions": [
+    "read:automation.testRequirement"
+   ],
+   "method": "GET",
+   "namespace": "automation",
+   "operationId": "getAutomationTestRequirement",
+   "path": "/v1/testRequirements/{id}",
+   "route": "record",
+   "target": "entity:automation.testRequirement"
+  },
+  {
+   "actions": [
+    "read:automation.testRequirement"
+   ],
+   "method": "GET",
+   "namespace": "automation",
+   "operationId": "listAutomationTestcasesForTestRequirement",
+   "path": "/v1/testRequirements/{id}/testcases",
+   "route": "expand",
+   "target": "entity:automation.testRequirement -> testcases"
+  },
+  {
+   "actions": [
+    "list:automation.testcaseRun"
+   ],
+   "method": "GET",
+   "namespace": "automation",
+   "operationId": "listAutomationTestcaseRuns",
+   "path": "/v1/testcaseRuns",
+   "route": "root",
+   "target": "entity:automation.testcaseRun"
+  },
+  {
+   "actions": [
+    "read:automation.testcaseRun"
+   ],
+   "method": "GET",
+   "namespace": "automation",
+   "operationId": "getAutomationTestcaseRun",
+   "path": "/v1/testcaseRuns/{id}",
+   "route": "record",
+   "target": "entity:automation.testcaseRun"
+  },
+  {
+   "actions": [
+    "list:automation.testcase"
+   ],
+   "method": "GET",
+   "namespace": "automation",
+   "operationId": "listAutomationTestcases",
+   "path": "/v1/testcases",
+   "route": "root",
+   "target": "entity:automation.testcase"
+  },
+  {
+   "actions": [
+    "read:automation.testcase"
+   ],
+   "method": "GET",
+   "namespace": "automation",
+   "operationId": "getAutomationTestcase",
+   "path": "/v1/testcases/{id}",
+   "route": "record",
+   "target": "entity:automation.testcase"
+  },
+  {
+   "actions": [
+    "list:iam.accountAccessRequest"
+   ],
+   "method": "GET",
+   "namespace": "iam",
+   "operationId": "listIamAccountAccessRequests",
+   "path": "/v1/accountAccessRequests",
+   "route": "root",
+   "target": "entity:iam.accountAccessRequest"
+  },
+  {
+   "actions": [
+    "read:iam.accountAccessRequest"
+   ],
+   "method": "GET",
+   "namespace": "iam",
+   "operationId": "getIamAccountAccessRequest",
+   "path": "/v1/accountAccessRequests/{id}",
+   "route": "record",
+   "target": "entity:iam.accountAccessRequest"
+  },
+  {
+   "actions": [
+    "list:iam.account"
+   ],
+   "method": "GET",
+   "namespace": "iam",
+   "operationId": "listIamAccounts",
+   "path": "/v1/accounts",
+   "route": "root",
+   "target": "entity:iam.account"
+  },
+  {
+   "actions": [
+    "read:iam.account"
+   ],
+   "method": "GET",
+   "namespace": "iam",
+   "operationId": "getIamAccount",
+   "path": "/v1/accounts/{id}",
+   "route": "record",
+   "target": "entity:iam.account"
+  },
+  {
+   "actions": [
+    "list:iam.action"
+   ],
+   "method": "GET",
+   "namespace": "iam",
+   "operationId": "listIamActions",
+   "path": "/v1/actions",
+   "route": "root",
+   "target": "entity:iam.action"
+  },
+  {
+   "actions": [
+    "read:iam.action"
+   ],
+   "method": "GET",
+   "namespace": "iam",
+   "operationId": "getIamAction",
+   "path": "/v1/actions/{id}",
+   "route": "record",
+   "target": "entity:iam.action"
+  },
+  {
+   "actions": [
+    "list:iam.apiKeyPolicy"
+   ],
+   "method": "GET",
+   "namespace": "iam",
+   "operationId": "listIamApiKeyPolicies",
+   "path": "/v1/apiKeyPolicies",
+   "route": "root",
+   "target": "entity:iam.apiKeyPolicy"
+  },
+  {
+   "actions": [
+    "read:iam.apiKeyPolicy"
+   ],
+   "method": "GET",
+   "namespace": "iam",
+   "operationId": "getIamApiKeyPolicy",
+   "path": "/v1/apiKeyPolicies/{id}",
+   "route": "record",
+   "target": "entity:iam.apiKeyPolicy"
+  },
+  {
+   "actions": [
+    "list:iam.apiKey"
+   ],
+   "method": "GET",
+   "namespace": "iam",
+   "operationId": "listIamApiKeys",
+   "path": "/v1/apiKeys",
+   "route": "root",
+   "target": "entity:iam.apiKey"
+  },
+  {
+   "actions": [
+    "read:iam.apiKey"
+   ],
+   "method": "GET",
+   "namespace": "iam",
+   "operationId": "getIamApiKey",
+   "path": "/v1/apiKeys/{id}",
+   "route": "record",
+   "target": "entity:iam.apiKey"
+  },
+  {
+   "actions": [
+    "list:iam.auditRecord"
+   ],
+   "method": "GET",
+   "namespace": "iam",
+   "operationId": "listIamAuditRecords",
+   "path": "/v1/auditRecords",
+   "route": "root",
+   "target": "entity:iam.auditRecord"
+  },
+  {
+   "actions": [
+    "read:iam.auditRecord"
+   ],
+   "method": "GET",
+   "namespace": "iam",
+   "operationId": "getIamAuditRecord",
+   "path": "/v1/auditRecords/{id}",
+   "route": "record",
+   "target": "entity:iam.auditRecord"
+  },
+  {
+   "actions": [
+    "invoke:iam.discoverPartners"
+   ],
+   "method": "GET",
+   "namespace": "iam",
+   "operationId": "discoverPartners",
+   "path": "/v1/discoverPartners",
+   "route": "gap",
+   "target": null
+  },
+  {
+   "actions": [
+    "list:iam.entitlementTier"
+   ],
+   "method": "GET",
+   "namespace": "iam",
+   "operationId": "listIamEntitlementTiers",
+   "path": "/v1/entitlementTiers",
+   "route": "root",
+   "target": "entity:iam.entitlementTier"
+  },
+  {
+   "actions": [
+    "read:iam.entitlementTier"
+   ],
+   "method": "GET",
+   "namespace": "iam",
+   "operationId": "getIamEntitlementTier",
+   "path": "/v1/entitlementTiers/{id}",
+   "route": "record",
+   "target": "entity:iam.entitlementTier"
+  },
+  {
+   "actions": [
+    "list:iam.featureAccessOverride"
+   ],
+   "method": "GET",
+   "namespace": "iam",
+   "operationId": "listIamFeatureAccessOverrides",
+   "path": "/v1/featureAccessOverrides",
+   "route": "root",
+   "target": "entity:iam.featureAccessOverride"
+  },
+  {
+   "actions": [
+    "read:iam.featureAccessOverride"
+   ],
+   "method": "GET",
+   "namespace": "iam",
+   "operationId": "getIamFeatureAccessOverride",
+   "path": "/v1/featureAccessOverrides/{id}",
+   "route": "record",
+   "target": "entity:iam.featureAccessOverride"
+  },
+  {
+   "actions": [
+    "list:iam.identityProvider"
+   ],
+   "method": "GET",
+   "namespace": "iam",
+   "operationId": "listIamIdentityProviders",
+   "path": "/v1/identityProviders",
+   "route": "root",
+   "target": "entity:iam.identityProvider"
+  },
+  {
+   "actions": [
+    "read:iam.identityProvider"
+   ],
+   "method": "GET",
+   "namespace": "iam",
+   "operationId": "getIamIdentityProvider",
+   "path": "/v1/identityProviders/{id}",
+   "route": "record",
+   "target": "entity:iam.identityProvider"
+  },
+  {
+   "actions": [
+    "list:iam.oauthClientPolicy"
+   ],
+   "method": "GET",
+   "namespace": "iam",
+   "operationId": "listIamOauthClientPolicies",
+   "path": "/v1/oauthClientPolicies",
+   "route": "root",
+   "target": "entity:iam.oauthClientPolicy"
+  },
+  {
+   "actions": [
+    "read:iam.oauthClientPolicy"
+   ],
+   "method": "GET",
+   "namespace": "iam",
+   "operationId": "getIamOauthClientPolicy",
+   "path": "/v1/oauthClientPolicies/{id}",
+   "route": "record",
+   "target": "entity:iam.oauthClientPolicy"
+  },
+  {
+   "actions": [
+    "list:iam.oauthClient"
+   ],
+   "method": "GET",
+   "namespace": "iam",
+   "operationId": "listIamOauthClients",
+   "path": "/v1/oauthClients",
+   "route": "root",
+   "target": "entity:iam.oauthClient"
+  },
+  {
+   "actions": [
+    "read:iam.oauthClient"
+   ],
+   "method": "GET",
+   "namespace": "iam",
+   "operationId": "getIamOauthClient",
+   "path": "/v1/oauthClients/{id}",
+   "route": "record",
+   "target": "entity:iam.oauthClient"
+  },
+  {
+   "actions": [
+    "list:iam.partnerAccess"
+   ],
+   "method": "GET",
+   "namespace": "iam",
+   "operationId": "listIamPartnerAccesses",
+   "path": "/v1/partnerAccesses",
+   "route": "root",
+   "target": "entity:iam.partnerAccess"
+  },
+  {
+   "actions": [
+    "read:iam.partnerAccess"
+   ],
+   "method": "GET",
+   "namespace": "iam",
+   "operationId": "getIamPartnerAccess",
+   "path": "/v1/partnerAccesses/{id}",
+   "route": "record",
+   "target": "entity:iam.partnerAccess"
+  },
+  {
+   "actions": [
+    "read:iam.partnerAccess"
+   ],
+   "method": "GET",
+   "namespace": "iam",
+   "operationId": "listIamUsersForPartnerAccess",
+   "path": "/v1/partnerAccesses/{id}/users",
+   "route": "expand",
+   "target": "entity:iam.partnerAccess -> users"
+  },
+  {
+   "actions": [
+    "list:iam.policy"
+   ],
+   "method": "GET",
+   "namespace": "iam",
+   "operationId": "listIamPolicies",
+   "path": "/v1/policies",
+   "route": "root",
+   "target": "entity:iam.policy"
+  },
+  {
+   "actions": [
+    "read:iam.policy"
+   ],
+   "method": "GET",
+   "namespace": "iam",
+   "operationId": "getIamPolicy",
+   "path": "/v1/policies/{id}",
+   "route": "record",
+   "target": "entity:iam.policy"
+  },
+  {
+   "actions": [],
+   "method": "GET",
+   "namespace": "iam",
+   "operationId": "listIamRegions",
+   "path": "/v1/regions",
+   "route": "gap",
+   "target": null
+  },
+  {
+   "actions": [],
+   "method": "GET",
+   "namespace": "iam",
+   "operationId": "getIamRegion",
+   "path": "/v1/regions/{id}",
+   "route": "gap",
+   "target": null
+  },
+  {
+   "actions": [
+    "list:iam.role"
+   ],
+   "method": "GET",
+   "namespace": "iam",
+   "operationId": "listIamRoles",
+   "path": "/v1/roles",
+   "route": "root",
+   "target": "entity:iam.role"
+  },
+  {
+   "actions": [
+    "read:iam.role"
+   ],
+   "method": "GET",
+   "namespace": "iam",
+   "operationId": "getIamRole",
+   "path": "/v1/roles/{id}",
+   "route": "record",
+   "target": "entity:iam.role"
+  },
+  {
+   "actions": [
+    "read:iam.role"
+   ],
+   "method": "GET",
+   "namespace": "iam",
+   "operationId": "listIamPoliciesForRole",
+   "path": "/v1/roles/{id}/policies",
+   "route": "expand",
+   "target": "entity:iam.role -> policies"
+  },
+  {
+   "actions": [
+    "list:iam.serviceAccount"
+   ],
+   "method": "GET",
+   "namespace": "iam",
+   "operationId": "listIamServiceAccounts",
+   "path": "/v1/serviceAccounts",
+   "route": "root",
+   "target": "entity:iam.serviceAccount"
+  },
+  {
+   "actions": [
+    "read:iam.serviceAccount"
+   ],
+   "method": "GET",
+   "namespace": "iam",
+   "operationId": "getIamServiceAccount",
+   "path": "/v1/serviceAccounts/{id}",
+   "route": "record",
+   "target": "entity:iam.serviceAccount"
+  },
+  {
+   "actions": [
+    "list:iam.session"
+   ],
+   "method": "GET",
+   "namespace": "iam",
+   "operationId": "listIamSessions",
+   "path": "/v1/sessions",
+   "route": "root",
+   "target": "entity:iam.session"
+  },
+  {
+   "actions": [
+    "read:iam.session"
+   ],
+   "method": "GET",
+   "namespace": "iam",
+   "operationId": "getIamSession",
+   "path": "/v1/sessions/{id}",
+   "route": "record",
+   "target": "entity:iam.session"
+  },
+  {
+   "actions": [
+    "list:iam.userGroup"
+   ],
+   "method": "GET",
+   "namespace": "iam",
+   "operationId": "listIamUserGroups",
+   "path": "/v1/userGroups",
+   "route": "root",
+   "target": "entity:iam.userGroup"
+  },
+  {
+   "actions": [
+    "read:iam.userGroup"
+   ],
+   "method": "GET",
+   "namespace": "iam",
+   "operationId": "getIamUserGroup",
+   "path": "/v1/userGroups/{id}",
+   "route": "record",
+   "target": "entity:iam.userGroup"
+  },
+  {
+   "actions": [
+    "read:iam.userGroup"
+   ],
+   "method": "GET",
+   "namespace": "iam",
+   "operationId": "listIamMembersForUserGroup",
+   "path": "/v1/userGroups/{id}/members",
+   "route": "expand",
+   "target": "entity:iam.userGroup -> members"
+  },
+  {
+   "actions": [
+    "list:iam.user"
+   ],
+   "method": "GET",
+   "namespace": "iam",
+   "operationId": "listIamUsers",
+   "path": "/v1/users",
+   "route": "root",
+   "target": "entity:iam.user"
+  },
+  {
+   "actions": [
+    "read:iam.user"
+   ],
+   "method": "GET",
+   "namespace": "iam",
+   "operationId": "getIamUser",
+   "path": "/v1/users/{id}",
+   "route": "record",
+   "target": "entity:iam.user"
+  },
+  {
+   "actions": [
+    "read:iam.user"
+   ],
+   "method": "GET",
+   "namespace": "iam",
+   "operationId": "listIamGroupsForUser",
+   "path": "/v1/users/{id}/groups",
+   "route": "expand",
+   "target": "entity:iam.user -> groups"
+  },
+  {
+   "actions": [
+    "list:product.advisoryProduct"
+   ],
+   "method": "GET",
+   "namespace": "product",
+   "operationId": "listProductAdvisoryProducts",
+   "path": "/v1/advisoryProducts",
+   "route": "root",
+   "target": "entity:product.advisoryProduct"
+  },
+  {
+   "actions": [
+    "read:product.advisoryProduct"
+   ],
+   "method": "GET",
+   "namespace": "product",
+   "operationId": "getProductAdvisoryProduct",
+   "path": "/v1/advisoryProducts/{id}",
+   "route": "record",
+   "target": "entity:product.advisoryProduct"
+  },
+  {
+   "actions": [
+    "list:product.advisoryVulnerability"
+   ],
+   "method": "GET",
+   "namespace": "product",
+   "operationId": "listProductAdvisoryVulnerabilities",
+   "path": "/v1/advisoryVulnerabilities",
+   "route": "root",
+   "target": "entity:product.advisoryVulnerability"
+  },
+  {
+   "actions": [
+    "read:product.advisoryVulnerability"
+   ],
+   "method": "GET",
+   "namespace": "product",
+   "operationId": "getProductAdvisoryVulnerability",
+   "path": "/v1/advisoryVulnerabilities/{id}",
+   "route": "record",
+   "target": "entity:product.advisoryVulnerability"
+  },
+  {
+   "actions": [
+    "read:product.advisoryVulnerability"
+   ],
+   "method": "GET",
+   "namespace": "product",
+   "operationId": "listProductBugsForAdvisoryVulnerability",
+   "path": "/v1/advisoryVulnerabilities/{id}/bugs",
+   "route": "expand",
+   "target": "entity:product.advisoryVulnerability -> bugs"
+  },
+  {
+   "actions": [
+    "list:product.bug"
+   ],
+   "method": "GET",
+   "namespace": "product",
+   "operationId": "listProductBugs",
+   "path": "/v1/bugs",
+   "route": "root",
+   "target": "entity:product.bug"
+  },
+  {
+   "actions": [
+    "read:product.bug"
+   ],
+   "method": "GET",
+   "namespace": "product",
+   "operationId": "getProductBug",
+   "path": "/v1/bugs/{id}",
+   "route": "record",
+   "target": "entity:product.bug"
+  },
+  {
+   "actions": [
+    "list:product.fieldNotice"
+   ],
+   "method": "GET",
+   "namespace": "product",
+   "operationId": "listProductFieldNotices",
+   "path": "/v1/fieldNotices",
+   "route": "root",
+   "target": "entity:product.fieldNotice"
+  },
+  {
+   "actions": [
+    "read:product.fieldNotice"
+   ],
+   "method": "GET",
+   "namespace": "product",
+   "operationId": "getProductFieldNotice",
+   "path": "/v1/fieldNotices/{id}",
+   "route": "record",
+   "target": "entity:product.fieldNotice"
+  },
+  {
+   "actions": [
+    "read:product.fieldNotice"
+   ],
+   "method": "GET",
+   "namespace": "product",
+   "operationId": "listProductBugsForFieldNotice",
+   "path": "/v1/fieldNotices/{id}/bugs",
+   "route": "expand",
+   "target": "entity:product.fieldNotice -> bugs"
+  },
+  {
+   "actions": [
+    "list:product.hardwareEndOfLifeBulletin"
+   ],
+   "method": "GET",
+   "namespace": "product",
+   "operationId": "listProductHardwareEndOfLifeBulletins",
+   "path": "/v1/hardwareEndOfLifeBulletins",
+   "route": "root",
+   "target": "entity:product.hardwareEndOfLifeBulletin"
+  },
+  {
+   "actions": [
+    "read:product.hardwareEndOfLifeBulletin"
+   ],
+   "method": "GET",
+   "namespace": "product",
+   "operationId": "getProductHardwareEndOfLifeBulletin",
+   "path": "/v1/hardwareEndOfLifeBulletins/{id}",
+   "route": "record",
+   "target": "entity:product.hardwareEndOfLifeBulletin"
+  },
+  {
+   "actions": [
+    "list:product.knownExploitedVulnerability"
+   ],
+   "method": "GET",
+   "namespace": "product",
+   "operationId": "listProductKnownExploitedVulnerabilities",
+   "path": "/v1/knownExploitedVulnerabilities",
+   "route": "root",
+   "target": "entity:product.knownExploitedVulnerability"
+  },
+  {
+   "actions": [
+    "read:product.knownExploitedVulnerability"
+   ],
+   "method": "GET",
+   "namespace": "product",
+   "operationId": "getProductKnownExploitedVulnerability",
+   "path": "/v1/knownExploitedVulnerabilities/{id}",
+   "route": "record",
+   "target": "entity:product.knownExploitedVulnerability"
+  },
+  {
+   "actions": [
+    "list:product.securityAdvisory"
+   ],
+   "method": "GET",
+   "namespace": "product",
+   "operationId": "listProductSecurityAdvisories",
+   "path": "/v1/securityAdvisories",
+   "route": "root",
+   "target": "entity:product.securityAdvisory"
+  },
+  {
+   "actions": [
+    "read:product.securityAdvisory"
+   ],
+   "method": "GET",
+   "namespace": "product",
+   "operationId": "getProductSecurityAdvisory",
+   "path": "/v1/securityAdvisories/{id}",
+   "route": "record",
+   "target": "entity:product.securityAdvisory"
+  },
+  {
+   "actions": [
+    "read:product.securityAdvisory"
+   ],
+   "method": "GET",
+   "namespace": "product",
+   "operationId": "listProductBugsForSecurityAdvisory",
+   "path": "/v1/securityAdvisories/{id}/bugs",
+   "route": "expand",
+   "target": "entity:product.securityAdvisory -> bugs"
+  },
+  {
+   "actions": [
+    "read:product.securityAdvisory"
+   ],
+   "method": "GET",
+   "namespace": "product",
+   "operationId": "listProductProductsForSecurityAdvisory",
+   "path": "/v1/securityAdvisories/{id}/products",
+   "route": "expand",
+   "target": "entity:product.securityAdvisory -> products"
+  },
+  {
+   "actions": [
+    "read:product.securityAdvisory"
+   ],
+   "method": "GET",
+   "namespace": "product",
+   "operationId": "listProductVulnerabilitiesForSecurityAdvisory",
+   "path": "/v1/securityAdvisories/{id}/vulnerabilities",
+   "route": "expand",
+   "target": "entity:product.securityAdvisory -> vulnerabilities"
+  },
+  {
+   "actions": [
+    "list:product.softwareEndOfLifeBulletin"
+   ],
+   "method": "GET",
+   "namespace": "product",
+   "operationId": "listProductSoftwareEndOfLifeBulletins",
+   "path": "/v1/softwareEndOfLifeBulletins",
+   "route": "root",
+   "target": "entity:product.softwareEndOfLifeBulletin"
+  },
+  {
+   "actions": [
+    "read:product.softwareEndOfLifeBulletin"
+   ],
+   "method": "GET",
+   "namespace": "product",
+   "operationId": "getProductSoftwareEndOfLifeBulletin",
+   "path": "/v1/softwareEndOfLifeBulletins/{id}",
+   "route": "record",
+   "target": "entity:product.softwareEndOfLifeBulletin"
+  },
+  {
+   "actions": [
+    "list:product.zeroTrustCisaFunction"
+   ],
+   "method": "GET",
+   "namespace": "product",
+   "operationId": "listProductZeroTrustCisaFunctions",
+   "path": "/v1/zeroTrustCisaFunctions",
+   "route": "root",
+   "target": "entity:product.zeroTrustCisaFunction"
+  },
+  {
+   "actions": [
+    "read:product.zeroTrustCisaFunction"
+   ],
+   "method": "GET",
+   "namespace": "product",
+   "operationId": "getProductZeroTrustCisaFunction",
+   "path": "/v1/zeroTrustCisaFunctions/{id}",
+   "route": "record",
+   "target": "entity:product.zeroTrustCisaFunction"
+  },
+  {
+   "actions": [
+    "list:product.zeroTrustCisaPillar"
+   ],
+   "method": "GET",
+   "namespace": "product",
+   "operationId": "listProductZeroTrustCisaPillars",
+   "path": "/v1/zeroTrustCisaPillars",
+   "route": "root",
+   "target": "entity:product.zeroTrustCisaPillar"
+  },
+  {
+   "actions": [
+    "read:product.zeroTrustCisaPillar"
+   ],
+   "method": "GET",
+   "namespace": "product",
+   "operationId": "getProductZeroTrustCisaPillar",
+   "path": "/v1/zeroTrustCisaPillars/{id}",
+   "route": "record",
+   "target": "entity:product.zeroTrustCisaPillar"
+  },
+  {
+   "actions": [
+    "list:product.zeroTrustCiscoPillar"
+   ],
+   "method": "GET",
+   "namespace": "product",
+   "operationId": "listProductZeroTrustCiscoPillars",
+   "path": "/v1/zeroTrustCiscoPillars",
+   "route": "root",
+   "target": "entity:product.zeroTrustCiscoPillar"
+  },
+  {
+   "actions": [
+    "read:product.zeroTrustCiscoPillar"
+   ],
+   "method": "GET",
+   "namespace": "product",
+   "operationId": "getProductZeroTrustCiscoPillar",
+   "path": "/v1/zeroTrustCiscoPillars/{id}",
+   "route": "record",
+   "target": "entity:product.zeroTrustCiscoPillar"
+  },
+  {
+   "actions": [
+    "list:product.zeroTrustMaturityLevel"
+   ],
+   "method": "GET",
+   "namespace": "product",
+   "operationId": "listProductZeroTrustMaturityLevels",
+   "path": "/v1/zeroTrustMaturityLevels",
+   "route": "root",
+   "target": "entity:product.zeroTrustMaturityLevel"
+  },
+  {
+   "actions": [
+    "read:product.zeroTrustMaturityLevel"
+   ],
+   "method": "GET",
+   "namespace": "product",
+   "operationId": "getProductZeroTrustMaturityLevel",
+   "path": "/v1/zeroTrustMaturityLevels/{id}",
+   "route": "record",
+   "target": "entity:product.zeroTrustMaturityLevel"
+  },
+  {
+   "actions": [
+    "list:service-delivery.workspace"
+   ],
+   "method": "GET",
+   "namespace": "service-delivery",
+   "operationId": "listServiceDeliveryWorkspaces",
+   "path": "/v1/workspaces",
+   "route": "root",
+   "target": "entity:service-delivery.workspace"
+  },
+  {
+   "actions": [
+    "read:service-delivery.workspace"
+   ],
+   "method": "GET",
+   "namespace": "service-delivery",
+   "operationId": "getServiceDeliveryWorkspace",
+   "path": "/v1/workspaces/{id}",
+   "route": "record",
+   "target": "entity:service-delivery.workspace"
+  },
+  {
+   "actions": [
+    "invoke:system.listBuckets"
+   ],
+   "method": "GET",
+   "namespace": "system",
+   "operationId": "listBuckets",
+   "path": "/",
+   "route": "gap",
+   "target": null
+  },
+  {
+   "actions": [
+    "list:system.contactRequest"
+   ],
+   "method": "GET",
+   "namespace": "system",
+   "operationId": "listSystemContactRequests",
+   "path": "/v1/contactRequests",
+   "route": "root",
+   "target": "entity:system.contactRequest"
+  },
+  {
+   "actions": [
+    "read:system.contactRequest"
+   ],
+   "method": "GET",
+   "namespace": "system",
+   "operationId": "getSystemContactRequest",
+   "path": "/v1/contactRequests/{id}",
+   "route": "record",
+   "target": "entity:system.contactRequest"
+  },
+  {
+   "actions": [
+    "list:system.feedback"
+   ],
+   "method": "GET",
+   "namespace": "system",
+   "operationId": "listSystemFeedbacks",
+   "path": "/v1/feedbacks",
+   "route": "root",
+   "target": "entity:system.feedback"
+  },
+  {
+   "actions": [
+    "read:system.feedback"
+   ],
+   "method": "GET",
+   "namespace": "system",
+   "operationId": "getSystemFeedback",
+   "path": "/v1/feedbacks/{id}",
+   "route": "record",
+   "target": "entity:system.feedback"
+  },
+  {
+   "actions": [
+    "invoke:system.listObjectsV2"
+   ],
+   "method": "GET",
+   "namespace": "system",
+   "operationId": "listObjectsV2Simple",
+   "path": "/v1/objects/{bucket}",
+   "route": "gap",
+   "target": null
+  },
+  {
+   "actions": [
+    "invoke:system.getObject"
+   ],
+   "method": "GET",
+   "namespace": "system",
+   "operationId": "getObjectSimple",
+   "path": "/v1/objects/{bucket}/{key}",
+   "route": "gap",
+   "target": null
+  },
+  {
+   "actions": [
+    "list:system.platformNotice"
+   ],
+   "method": "GET",
+   "namespace": "system",
+   "operationId": "listSystemPlatformNotices",
+   "path": "/v1/platformNotices",
+   "route": "root",
+   "target": "entity:system.platformNotice"
+  },
+  {
+   "actions": [
+    "read:system.platformNotice"
+   ],
+   "method": "GET",
+   "namespace": "system",
+   "operationId": "getSystemPlatformNotice",
+   "path": "/v1/platformNotices/{id}",
+   "route": "record",
+   "target": "entity:system.platformNotice"
+  },
+  {
+   "actions": [
+    "list:system.procedureDef"
+   ],
+   "method": "GET",
+   "namespace": "system",
+   "operationId": "listSystemProcedureDefs",
+   "path": "/v1/procedureDefs",
+   "route": "root",
+   "target": "entity:system.procedureDef"
+  },
+  {
+   "actions": [
+    "read:system.procedureDef"
+   ],
+   "method": "GET",
+   "namespace": "system",
+   "operationId": "getSystemProcedureDef",
+   "path": "/v1/procedureDefs/{id}",
+   "route": "record",
+   "target": "entity:system.procedureDef"
+  },
+  {
+   "actions": [
+    "list:system.resourceGroup"
+   ],
+   "method": "GET",
+   "namespace": "system",
+   "operationId": "listSystemResourceGroups",
+   "path": "/v1/resourceGroups",
+   "route": "root",
+   "target": "entity:system.resourceGroup"
+  },
+  {
+   "actions": [
+    "read:system.resourceGroup"
+   ],
+   "method": "GET",
+   "namespace": "system",
+   "operationId": "getSystemResourceGroup",
+   "path": "/v1/resourceGroups/{id}",
+   "route": "record",
+   "target": "entity:system.resourceGroup"
+  },
+  {
+   "actions": [
+    "read:system.resourceGroup"
+   ],
+   "method": "GET",
+   "namespace": "system",
+   "operationId": "listSystemMembersForResourceGroup",
+   "path": "/v1/resourceGroups/{id}/members",
+   "route": "expand",
+   "target": "entity:system.resourceGroup -> members"
+  },
+  {
+   "actions": [
+    "list:system.schemaEntity"
+   ],
+   "method": "GET",
+   "namespace": "system",
+   "operationId": "listSystemSchemaEntities",
+   "path": "/v1/schemaEntities",
+   "route": "root",
+   "target": "entity:system.schemaEntity"
+  },
+  {
+   "actions": [
+    "read:system.schemaEntity"
+   ],
+   "method": "GET",
+   "namespace": "system",
+   "operationId": "getSystemSchemaEntity",
+   "path": "/v1/schemaEntities/{id}",
+   "route": "record",
+   "target": "entity:system.schemaEntity"
+  },
+  {
+   "actions": [
+    "read:system.schemaEntity"
+   ],
+   "method": "GET",
+   "namespace": "system",
+   "operationId": "listSystemInterfacesForSchemaEntity",
+   "path": "/v1/schemaEntities/{id}/interfaces",
+   "route": "expand",
+   "target": "entity:system.schemaEntity -> interfaces"
+  },
+  {
+   "actions": [
+    "read:system.schemaEntity"
+   ],
+   "method": "GET",
+   "namespace": "system",
+   "operationId": "listSystemOperationsForSchemaEntity",
+   "path": "/v1/schemaEntities/{id}/operations",
+   "route": "expand",
+   "target": "entity:system.schemaEntity -> operations"
+  },
+  {
+   "actions": [
+    "list:system.schemaEnum"
+   ],
+   "method": "GET",
+   "namespace": "system",
+   "operationId": "listSystemSchemaEnums",
+   "path": "/v1/schemaEnums",
+   "route": "root",
+   "target": "entity:system.schemaEnum"
+  },
+  {
+   "actions": [
+    "read:system.schemaEnum"
+   ],
+   "method": "GET",
+   "namespace": "system",
+   "operationId": "getSystemSchemaEnum",
+   "path": "/v1/schemaEnums/{id}",
+   "route": "record",
+   "target": "entity:system.schemaEnum"
+  },
+  {
+   "actions": [
+    "list:system.schemaInterface"
+   ],
+   "method": "GET",
+   "namespace": "system",
+   "operationId": "listSystemSchemaInterfaces",
+   "path": "/v1/schemaInterfaces",
+   "route": "root",
+   "target": "entity:system.schemaInterface"
+  },
+  {
+   "actions": [
+    "read:system.schemaInterface"
+   ],
+   "method": "GET",
+   "namespace": "system",
+   "operationId": "getSystemSchemaInterface",
+   "path": "/v1/schemaInterfaces/{id}",
+   "route": "record",
+   "target": "entity:system.schemaInterface"
+  },
+  {
+   "actions": [
+    "read:system.schemaInterface"
+   ],
+   "method": "GET",
+   "namespace": "system",
+   "operationId": "listSystemExtendsForSchemaInterface",
+   "path": "/v1/schemaInterfaces/{id}/extends",
+   "route": "expand",
+   "target": "entity:system.schemaInterface -> extends"
+  },
+  {
+   "actions": [
+    "list:system.schemaNamespace"
+   ],
+   "method": "GET",
+   "namespace": "system",
+   "operationId": "listSystemSchemaNamespaces",
+   "path": "/v1/schemaNamespaces",
+   "route": "root",
+   "target": "entity:system.schemaNamespace"
+  },
+  {
+   "actions": [
+    "read:system.schemaNamespace"
+   ],
+   "method": "GET",
+   "namespace": "system",
+   "operationId": "getSystemSchemaNamespace",
+   "path": "/v1/schemaNamespaces/{id}",
+   "route": "record",
+   "target": "entity:system.schemaNamespace"
+  },
+  {
+   "actions": [
+    "read:system.schemaNamespace"
+   ],
+   "method": "GET",
+   "namespace": "system",
+   "operationId": "listSystemOperationsForSchemaNamespace",
+   "path": "/v1/schemaNamespaces/{id}/operations",
+   "route": "expand",
+   "target": "entity:system.schemaNamespace -> operations"
+  },
+  {
+   "actions": [
+    "list:system.schemaOperation"
+   ],
+   "method": "GET",
+   "namespace": "system",
+   "operationId": "listSystemSchemaOperations",
+   "path": "/v1/schemaOperations",
+   "route": "root",
+   "target": "entity:system.schemaOperation"
+  },
+  {
+   "actions": [
+    "read:system.schemaOperation"
+   ],
+   "method": "GET",
+   "namespace": "system",
+   "operationId": "getSystemSchemaOperation",
+   "path": "/v1/schemaOperations/{id}",
+   "route": "record",
+   "target": "entity:system.schemaOperation"
+  },
+  {
+   "actions": [
+    "list:system.schemaScalar"
+   ],
+   "method": "GET",
+   "namespace": "system",
+   "operationId": "listSystemSchemaScalars",
+   "path": "/v1/schemaScalars",
+   "route": "root",
+   "target": "entity:system.schemaScalar"
+  },
+  {
+   "actions": [
+    "read:system.schemaScalar"
+   ],
+   "method": "GET",
+   "namespace": "system",
+   "operationId": "getSystemSchemaScalar",
+   "path": "/v1/schemaScalars/{id}",
+   "route": "record",
+   "target": "entity:system.schemaScalar"
+  },
+  {
+   "actions": [
+    "list:system.schemaValueType"
+   ],
+   "method": "GET",
+   "namespace": "system",
+   "operationId": "listSystemSchemaValueTypes",
+   "path": "/v1/schemaValueTypes",
+   "route": "root",
+   "target": "entity:system.schemaValueType"
+  },
+  {
+   "actions": [
+    "read:system.schemaValueType"
+   ],
+   "method": "GET",
+   "namespace": "system",
+   "operationId": "getSystemSchemaValueType",
+   "path": "/v1/schemaValueTypes/{id}",
+   "route": "record",
+   "target": "entity:system.schemaValueType"
+  },
+  {
+   "actions": [
+    "list:system.userPreference"
+   ],
+   "method": "GET",
+   "namespace": "system",
+   "operationId": "listSystemUserPreferences",
+   "path": "/v1/userPreferences",
+   "route": "root",
+   "target": "entity:system.userPreference"
+  },
+  {
+   "actions": [
+    "read:system.userPreference"
+   ],
+   "method": "GET",
+   "namespace": "system",
+   "operationId": "getSystemUserPreference",
+   "path": "/v1/userPreferences/{id}",
+   "route": "record",
+   "target": "entity:system.userPreference"
+  },
+  {
+   "actions": [
+    "invoke:system.listObjects"
+   ],
+   "method": "GET",
+   "namespace": "system",
+   "operationId": "listObjects",
+   "path": "/{bucket}",
+   "route": "gap",
+   "target": null
+  },
+  {
+   "actions": [
+    "invoke:system.headBucket"
+   ],
+   "method": "HEAD",
+   "namespace": "system",
+   "operationId": "headBucket",
+   "path": "/{bucket}",
+   "route": "gap",
+   "target": null
+  },
+  {
+   "actions": [
+    "invoke:system.getObject"
+   ],
+   "method": "GET",
+   "namespace": "system",
+   "operationId": "getObject",
+   "path": "/{bucket}/{key}",
+   "route": "gap",
+   "target": null
+  },
+  {
+   "actions": [
+    "invoke:system.headObject"
+   ],
+   "method": "HEAD",
+   "namespace": "system",
+   "operationId": "headObject",
+   "path": "/{bucket}/{key}",
+   "route": "gap",
+   "target": null
+  }
+ ]
+}

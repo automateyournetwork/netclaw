@@ -1,6 +1,6 @@
 # Cisco IQ query workflows
 
-Every field below was checked against the Cisco IQ OpenAPI specs fetched on 2026-12-11. The check is recorded in `tests/cisco-iq/fixtures/openapi-fields.json` and enforced by `tests/cisco-iq/test_query_workflows.py`. Fields and paths marked **confirm via describe** are plausible but not proven by the published schema; check them with `describe` before use. The live server wins over this file. Placeholders are written `<like-this>`.
+These are examples, not the list of supported questions: plan any other question with `query-planning.md`. Every field below was checked against the Cisco IQ OpenAPI specs fetched on 2026-12-11. The check is recorded in `tests/cisco-iq/fixtures/openapi-fields.json` and enforced by `tests/cisco-iq/test_query_workflows.py`. Fields and paths marked **confirm via describe** are plausible but not proven by the published schema; check them with `describe` before use. The live server wins over this file. Placeholders are written `<like-this>`.
 
 **Mock-tested, not live-validated**: none of these requests has been sent to Cisco IQ (no API key was available).
 
@@ -93,7 +93,8 @@ Start from the asset (W1) and expand what the asset links to. All relationships 
   "expand": {
     "softwareEndOfLifeBulletin": {"select": ["bulletinNumber", "title", "bulletinUrl", "milestones"]},
     "product": {"select": ["productId", "family"], "expand": {"hardwareEndOfLifeBulletin": {"select": ["bulletinNumber", "title", "bulletinUrl", "milestones", "migrationInfo"]}}},
-    "coverages": {"select": ["type", "status", "startDate", "endDate", "serviceLevelDescription", "warrantyType"], "max": 100}
+    "coverages": {"select": ["type", "status", "startDate", "endDate", "serviceLevelDescription", "warrantyType", "entitlementTier"], "max": 100,
+                  "expand": {"source": {"select": ["status", "sourceType", "startDate", "endDate", "coverageLineStatus"]}}}
   },
   "orderby": "id asc",
   "max": 1
@@ -102,7 +103,7 @@ Start from the asset (W1) and expand what the asset links to. All relationships 
 
 - `softwareLifecycleResolution` says whether Cisco IQ matched the software to a bulletin: `MATCHED`, `NO_VERSION`, `UNMATCHED` or `UNRESOLVED`. Only `MATCHED` with an empty bulletin means no software end-of-life bulletin applies. Every other value is "not determined", never "not end-of-life".
 - `milestones` holds dated milestones such as `endOfSaleDate`, `endOfSecuritySupportDate` and `lastDateOfSupport`. Report the dates exactly as returned.
-- Coverage `status` values: `ACTIVE`, `EXPIRED`, `OVERDUE`, `SIGNED`, `TERMINATED`. Do not infer entitlement, renewal need or support eligibility beyond the returned rows. If `coverages` returns 100 rows, the nested list may be truncated; page it with the expand's own `after`.
+- Coverage: the source's `coverageLineStatus` governs whether a line is in force, even under a live agreement; the row `status` (`ACTIVE`, `EXPIRED`, `OVERDUE`, `SIGNED`, `TERMINATED`) asserts coverage only when `ACTIVE`; dates are inclusive. Rules and the offline check: `coverage-entitlement.md`. Do not infer entitlement, renewal need or support eligibility beyond the returned rows. If `coverages` returns 100 rows, the nested list may be truncated; page it with the expand's own `after`.
 - Security advisories and field notices **evaluated against this device** come from W2 (use the `cisco.assessment.fieldNotices` tag for field notices). A catalog lookup by product, without an evaluation, can use `affectedProducts.exists(p, p.productId == '<product-id>')` on `entity:product.securityAdvisory` or `entity:product.fieldNotice`. That form is **confirm via describe**. A catalog hit means the product is named in the bulletin, not that this device is affected; say so.
 
 ## Field table
@@ -128,5 +129,6 @@ Start from the asset (W1) and expand what the asset links to. All relationships 
 | `product.product` | `productId`, `family`, `hardwareEndOfLifeBulletin` | verified |
 | `product.softwareEndOfLifeBulletin` | `bulletinNumber`, `title`, `bulletinUrl`, `milestones` | verified |
 | `product.hardwareEndOfLifeBulletin` | `bulletinNumber`, `title`, `bulletinUrl`, `milestones`, `migrationInfo` | verified |
-| `asset.coverage` | `type`, `status`, `startDate`, `endDate`, `serviceLevelDescription`, `warrantyType` | verified |
+| `asset.coverage` | `type`, `status`, `startDate`, `endDate`, `serviceLevelDescription`, `warrantyType`, `entitlementTier`, `source` | verified |
+| `asset.coverageSource` | `status`, `sourceType`, `startDate`, `endDate`, `coverageLineStatus` | verified |
 | `product.securityAdvisory`, `product.fieldNotice` | `affectedProducts.exists(p, p.productId == ...)` (catalog lookup) | confirm via describe |
