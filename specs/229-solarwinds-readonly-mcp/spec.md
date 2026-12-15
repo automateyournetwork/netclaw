@@ -2,7 +2,7 @@
 
 **Feature Branch**: `227-solarwinds-readonly-mcp` (opened as spec 227; renumbered to 229 after `main` used 227 for Entra SSO. The branch name is kept so the open pull request stays attached)
 **Created**: 2026-12-15
-**Status**: Implemented; live read-only run against SolarWinds Platform 2026.2.3 recorded (SC-004). Proposed by a contributor; awaiting maintainer review
+**Status**: Implemented in [PR #463](https://github.com/automateyournetwork/netclaw/pull/463) for [2.1.7](../../docs/releases/2.1.7.md). Live read-only run against SolarWinds Platform 2026.2.3 recorded (SC-004).
 **Input**: NetClaw has no SolarWinds integration, though many networks it would help with are monitored by SolarWinds Orion (NPM). The Jev audit lists SolarWinds as a gap (`docs/jev-audit/findings.md`). This spec adds a NetClaw-authored, read-only SolarWinds MCP server. The SWIS client, SWQL guard and tools are contributed from the contributor's own SolarWinds server, which has been run read-only against Orion Platform 2026.2, and are adapted here to NetClaw's stdio layout, settings and tool naming.
 
 ## Problem *(read first)*
@@ -19,7 +19,7 @@ A NetClaw user whose NOC runs on SolarWinds cannot ask NetClaw what is down, whi
 
 ## Clarifications
 
-### Proposed answers (to confirm with the maintainer)
+### Implemented scope
 
 - Q: Which API? -> A: SolarWinds Information Service (SWIS) JSON API, `https://<host>:17774/SolarWinds/InformationService/v3/Json/Query`, the documented OrionSDK REST endpoint. SWQL reads every Orion module's entities through one endpoint.
 - Q: Narrow tools or a guarded query tool? -> A: A guarded SWQL query tool plus entity discovery (4 tools). Orion schemas differ by version and installed modules, so fixed tools would cover little; the skill carries tested SWQL recipes for the common questions.

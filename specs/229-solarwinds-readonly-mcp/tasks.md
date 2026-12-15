@@ -29,4 +29,4 @@
 - [X] T013 Run `verify-spec-artifacts.py`, `reconcile-mcp.py`, `verify-catalog-coverage.py`, contract suites
 - [X] T014 verification.md with every gate and an honest list of what is not live-validated
 - [X] T015 Live read-only run against a real Orion (contributor): probe and skill recipes, recorded without site details
-- [ ] T016 Release: VERSION, CHANGELOG, release notes
+- [X] T016 Update VERSION and CHANGELOG for [2.1.7](../../docs/releases/2.1.7.md) ([PR #463](https://github.com/automateyournetwork/netclaw/pull/463))

@@ -43,7 +43,17 @@ found that the stock SWIS certificate cannot pass ordinary verification; the fix
 when it is in `SOLARWINDS_CA_BUNDLE`) is described in research.md R4. `PinningOverRealTlsTests` checks
 the pin end to end: removing the fingerprint check makes `test_pin_refuses_a_different_certificate_later` fail.
 
-## Not verified here
+## Source release 2.1.7
 
-- **Release metadata** (T016): VERSION, CHANGELOG and release notes are left for coordination with
-  the maintainer, since parallel PRs choose the version at merge time.
+The maintainer selected [2.1.7](../../docs/releases/2.1.7.md) for [PR #463](https://github.com/automateyournetwork/netclaw/pull/463), following the separate [Panorama release](../../docs/releases/2.1.6.md). T016 updates `VERSION`, the [changelog](../../CHANGELOG.md) and the release notes.
+
+### Combined checks on macOS
+
+The original Linux and live results above predate integration with Panorama. The following checks used Python 3.12, Node 24 and local fixtures.
+
+- All 56 SolarWinds and 55 Panorama tests passed. Four additional SolarWinds tests cover certificate pinning for proxy connections, an oversized first row, upstream error text and the host name in probe errors. A separate loopback HTTPS test through a local proxy accepted the trusted certificate and sent no HTTP request to the fixture presenting a different certificate.
+- The OpenClaw and Hermes installer preflights accepted both components. Stdio discovery through the component launcher in empty test homes returned the 12 Panorama and four SolarWinds read-only tools. Both health calls reported missing credentials as expected.
+- Catalog generation, metadata and coverage, spec artifacts, all six declaration checks, the 125 installer effect hashes, skill limits and inventory passed. The inventory now contains 251 skills and 192 MCP integrations (137 registered and 55 external).
+- The HUD built and all 733 tests passed with the three-voter datastore fixture and test concurrency limited to three. All 12 experience tests passed, including separate configuration cards and credential masking for both integrations.
+
+The local unit contracts passed with a standard file creation mask and Python 3.12 on the DefenseClaw fixture path. The macOS system interpreter on its default path was 3.9. These checks used no live SolarWinds or Panorama environment.

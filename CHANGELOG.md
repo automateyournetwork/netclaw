@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.7] - 2026-12-15
+
+The optional SolarWinds Orion integration adds four read-only tools and nine SWQL recipes for node, alert, interface and performance investigations. The client checks queries before sending them to SWIS, limits results and supports pinning a trusted self-signed certificate. Contributed by Oluyemi Oshunkoya.
+[PR #463](https://github.com/automateyournetwork/netclaw/pull/463) · [Spec 229](specs/229-solarwinds-readonly-mcp/spec.md) · [Release notes](docs/releases/2.1.7.md)
+
 ## [2.1.6] - 2026-12-15
 
 The Panorama component now ships a read-only server with 12 tools for firewall health, sync, job status, policy matching, rule and object searches, audit comments, logs and reports. It replaces the previous third-party package. Existing `PANOS_HOSTNAME` and `PANOS_API_KEY` settings remain available as fallbacks. Contributed by Oluyemi Oshunkoya.

@@ -8,4 +8,4 @@
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Edge cases identified
-- [ ] Scope agreed with the maintainer (draft-spec PR)
+- [x] Maintainer selected the read-only scope in [PR #463](https://github.com/automateyournetwork/netclaw/pull/463) for 2.1.7.

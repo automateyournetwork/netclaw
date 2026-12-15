@@ -1,6 +1,6 @@
 # Live results: SolarWinds Orion MCP (spec 229)
 
-Date: 2026-12-15. Branch `227-solarwinds-readonly-mcp` at `bfc1fc41` (before the rebase onto 2.1.5 and the renumbering to spec 229; the pinning fix below and its tests are the only code changes since).
+Date: 2026-12-15. Branch `227-solarwinds-readonly-mcp` at `bfc1fc41` (before the rebase onto 2.1.5 and the renumbering to spec 229; see [verification](verification.md) for subsequent offline checks and changes).
 Product: SolarWinds Platform 2026.2.3.6019 (a release line listed in `TESTED_ON`), SWIS JSON API on port 17774.
 Client: Linux x86_64 container, Python 3.12.16, fastmcp 4.1.2, mcp 2.3.0, requests 2.34.2, urllib3 2.8.1.
 Account: a local Orion account with read rights and no administrator rights (written without a domain).

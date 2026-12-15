@@ -55,7 +55,7 @@ tests/solarwinds/             guard, client, tools, probe, settings, MCP server
 | README, SOUL.md, SOUL-SKILLS.md, TOOLS.md, `.env.example` | server row, skill, counts, env names |
 | `workspace/skills/solarwinds-npm-ops/SKILL.md` | new skill |
 | `tests/solarwinds/`, `tests/contract-suites.json`, setup baseline, unit counts | suite and counts |
-| Release | minor bump, CHANGELOG, `docs/releases/` (at merge) |
+| Release | Maintainer-selected 2.1.7 on the 2.1 line, CHANGELOG and [release notes](../../docs/releases/2.1.7.md) |
 
 ## Tasks
 
