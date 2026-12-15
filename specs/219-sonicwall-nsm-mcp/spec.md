@@ -2,7 +2,7 @@
 
 **Feature Branch**: `219-sonicwall-nsm-mcp`
 **Created**: 2026-12-14
-**Status**: Draft (proposed for maintainer scope review before implementation)
+**Status**: Implemented (see plan.md, tasks.md, verification.md)
 **Input**: Contributor proposal (Garrett Masters, G Talks Tech). Add SonicWall firewall coverage to NetClaw by integrating the MIT-licensed `GTalksTech/sonicwall-mcp` server, a read-only MCP server for SonicWall Network Security Manager (NSM) SaaS. NetClaw has no SonicWall integration today (no server under `mcp-servers/`, no skill under `workspace/skills/`, no catalog entry).
 
 ## Contract Provenance *(read first)*
@@ -13,8 +13,8 @@ Every upstream fact below is taken from the `GTalksTech/sonicwall-mcp` repositor
 |---|---|
 | Upstream | `https://github.com/GTalksTech/sonicwall-mcp`, MIT, Python 3.12+ |
 | Platform reached | SonicWall NSM SaaS cloud API only (not on-box SonicOS APIs) |
-| Transport | Streamable HTTP at `/mcp`, `GET /health` liveness, default port 8080 |
-| Inbound auth | `X-API-Key` header must match `MCP_INBOUND_API_KEY`; unset means every request is rejected (fail-closed) |
+| Transport | Streamable HTTP at `/mcp` (default, `GET /health` liveness, port 8080), or stdio with `MCP_TRANSPORT=stdio` (GTalksTech/sonicwall-mcp PR #2; logs go to stderr) |
+| Inbound auth | HTTP mode: `X-API-Key` header must match `MCP_INBOUND_API_KEY`; unset means every request is rejected (fail-closed). stdio mode has no listener and needs none |
 | Upstream credential | MySonicWall API key (`MSW_API_KEY_READONLY` or OS keyring), recommended from an account whose NSM role is ReadOnly |
 | Read-only enforcement | HTTP client refuses non-GET methods before any I/O; the ReadOnly NSM role is the backstop |
 | Tools | 46 read tools in six groups: fleet posture (15), per-site live reads (17), fleet sweep search (3), change management (4), telemetry (5), fleet security services (2). One diagnostic tool only when `MCP_DEBUG_TOOLS=1` |
@@ -27,10 +27,12 @@ Every upstream fact below is taken from the `GTalksTech/sonicwall-mcp` repositor
 
 ### Session 2026-12-14 (contributor proposals, pending maintainer review)
 
-- Q: Vendor the server into `mcp-servers/`, or install it from upstream? -> Proposed: install from upstream with `clone_or_pull`, pinned to a release tag, the pattern NetClaw already uses for NetBox and Junos. Upstream fixes reach NetClaw by moving the pin; NetClaw carries only the skill, catalog entry, registration, docs and tests.
+- Q: Vendor the server into `mcp-servers/`, or install it from upstream? -> Install from upstream with `clone_or_pull`, pinned to a reviewed commit in `config/fastmcp-external-patches.json` (NetClaw's existing pin mechanism; no patches needed). Upstream fixes reach NetClaw by moving the pin; NetClaw carries only the skill, catalog entry, registration, docs and tests.
 - Q: How does a 46-tool server fit the 5,000-token manifest ceiling? -> The upstream gains an opt-in compact profile (`MCP_TOOL_PROFILE=compact`, GTalksTech/sonicwall-mcp PR #1): the same 46 reads behind five grouped tools plus `sonicwall_help`, about 2,000 tokens by the same estimate. NetClaw registers the server with that profile; no NetClaw-side proxy. The default upstream profile stays `full`.
-- Q: Transport? -> Proposed: the upstream runs as a local streamable HTTP service bound to 127.0.0.1 with a generated `MCP_INBOUND_API_KEY`; the registration passes the key as a header. No change to the upstream auth model.
-- Q: Component and skill names? -> Proposed: component `sonicwall`, server key `sonicwall-nsm-mcp`, skill `sonicwall-nsm-ops`, catalog category Security.
+- Q: Transport? -> stdio, like every other component NetClaw launches through `scripts/component-launch.py`. The upstream gained an opt-in `MCP_TRANSPORT=stdio` mode (PR #2) that sends its log lines to stderr; HTTP stays its default. This replaces the earlier proposal of a local HTTP service with a generated inbound key: no listener, no key to manage.
+- Q: Component and skill names? -> Component `sonicwall`, server key `sonicwall-mcp` (reduces to the catalog id by stripping `-mcp`, so no alias is needed), skill `sonicwall-nsm-ops`, catalog category Security, in the `security` and `full` profiles.
+- Q: Background host sweep? -> Off by default in NetClaw (`SWEEP_ENABLED=0`), so installing the component causes no periodic NSM traffic. Operators who want `sonicwall_hosts` set it to 1.
+- Q: FastMCP version? -> The isolated runtime uses NetClaw's `fastmcp==4.1.2` / `mcp==2.3.0`; the upstream's 46 tools and compact profile pass on that stack and on Python 3.10 (verification.md).
 - Q: Writes? -> None. The upstream has no write tools and this spec adds none.
 
 ## User Scenarios & Testing *(mandatory)*
@@ -102,7 +104,7 @@ An engineer asks "which site has the device with MAC 00:1A:2B...?". NetClaw answ
 
 ### Functional Requirements
 
-- **FR-001**: NetClaw MUST offer a `sonicwall` installer component that installs the upstream server at a pinned release in its own isolated environment, without changing the system interpreter or other components' dependencies.
+- **FR-001**: NetClaw MUST offer a `sonicwall` installer component that installs the upstream server at a pinned commit in its own isolated environment, without changing the system interpreter or other components' dependencies.
 - **FR-002**: The registered server MUST expose only read operations. No tool registered by this spec may change NSM or firewall state.
 - **FR-003**: The registered tool manifest MUST fit NetClaw's 5,000-token ceiling, verified by a manifest-size test, unless a maintainer exception is recorded in this spec.
 - **FR-004**: Every answer MUST keep the upstream `data_status` distinction; the skill MUST NOT describe `unavailable` data as healthy, clean or zero.
@@ -110,8 +112,8 @@ An engineer asks "which site has the device with MAC 00:1A:2B...?". NetClaw answ
 - **FR-006**: Secrets (API keys, PSKs, config values in diffs) MUST NOT appear in tool output, logs, GAIT records or memory.
 - **FR-007**: Credentials MUST come from environment or OS keyring; `.env.example` MUST list every variable with no real values.
 - **FR-008**: The integration MUST update every applicable surface in the constitution's artifact checklist in this PR (README, `SOUL.md`, `TOOLS.md`, skill documentation, `.env.example`, MCP registration, installer catalog and install function, HUD where applicable, tests); non-applicable items are explained in plan.md.
-- **FR-009**: Offline contract tests MUST run in CI with recorded, sanitized NSM fixtures and no credentials.
-- **FR-010**: The installed component MUST pass NetClaw's startup and readiness verification, reporting `NEEDS_LIVE_CREDENTIALS` when no key is configured.
+- **FR-009**: Offline contract tests MUST run in CI with no tenant and no credentials.
+- **FR-010**: The installed component MUST pass NetClaw's startup verification, and with no key configured every read MUST return `data_status: unavailable` with a setup hint.
 
 ### Key Entities
 
@@ -134,7 +136,7 @@ An engineer asks "which site has the device with MAC 00:1A:2B...?". NetClaw answ
 
 ## Assumptions
 
-- The upstream server stays MIT-licensed and the contributor maintains it; NetClaw pins a tag and moves the pin by follow-up PR.
+- The upstream server stays MIT-licensed and the contributor maintains it; NetClaw pins a reviewed commit and moves the pin by follow-up PR.
 - Operators use NSM SaaS. On-premises NSM and direct SonicOS API access are out of scope.
 - Live verification uses the contributor's own lab or tenant; verification.md records results only, with no tenant names, serials, addresses or other identifying data.
 - The skill follows NetClaw's existing security-vendor skill layout and safety language (for example the Fortinet and Check Point skills).

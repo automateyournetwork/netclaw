@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.0.8] - 2026-12-15
+
+SonicWall NSM, read-only: new optional component `sonicwall` installs the MIT upstream `GTalksTech/sonicwall-mcp` at a reviewed commit and registers `sonicwall-mcp` over stdio with its compact profile (6 tools over 46 NSM SaaS reads, about 2,000 tokens). Site status and health checks, fleet posture (firmware/PSIRT, licences, security services, HA, drift), rule and management exposure, change history (key names only), analytics and host search. No write tools; non-GET refused before any I/O; unavailable data is never reported as healthy. Skill `sonicwall-nsm-ops`. Offline-tested; not yet validated against a live tenant through NetClaw.
+[Spec 219](specs/219-sonicwall-nsm-mcp/spec.md) · [Release notes](docs/releases/2.0.8.md)
+
 ## [2.0.7] - 2026-12-12
 
 NetScaler (Citrix ADC) MCP, read-only by default (issue #399): a NetClaw proxy (`netscaler-mcp`) in front of the official `netscaler/netscaler-mcp-server` Tech Preview image (pinned by digest, experimental). Only NITRO GET/stat operations pass; reads on the HA secondary are refused; output is capped with visible truncation. Writes need an explicit enable, a named approver, an approved ServiceNow change, a verified primary, a baseline and a read-back. `scripts/netscaler-mcp.sh` runs the container loopback-only over verified HTTPS and prints the read-only command policy (never nsroot). Skill `citrix-netscaler-adc-ops`; guide `docs/NETSCALER.md`. Docker-lab tested against a mock appliance; not validated on a real appliance.

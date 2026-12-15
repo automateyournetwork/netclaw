@@ -3118,6 +3118,12 @@
         }
       ],
       "verification": "itential: pass"
+    },
+    "sonicwall": {
+      "directory": "sonicwall-mcp",
+      "reviewed_commit": "19700c204dacc1a54be49d5188fb3c49584d2c73",
+      "patches": [],
+      "verification": "sonicwall: pass"
     }
   }
 }

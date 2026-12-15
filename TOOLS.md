@@ -1974,3 +1974,24 @@ running/saved configs, key material, traces, ping/traceroute. Output is capped b
 `NETSCALER_MAX_RECORDS`/`NETSCALER_MAX_CHARS` with visible truncation. The NITRO account must be
 the dedicated read-only account (`scripts/netscaler-mcp.sh policy`), never nsroot. Mock-tested;
 not yet validated on a real appliance.
+
+## SonicWall NSM (`sonicwall-mcp`, spec 219)
+
+Upstream [GTalksTech/sonicwall-mcp](https://github.com/GTalksTech/sonicwall-mcp) (MIT), cloned at the
+reviewed commit pinned in `config/fastmcp-external-patches.json` and launched over stdio with
+`MCP_TRANSPORT=stdio` and `MCP_TOOL_PROFILE=compact`. SonicWall NSM SaaS only (no on-prem NSM, no
+on-box SonicOS API). Credential: `MSW_API_KEY_READONLY` (or the OS keyring) from a MySonicWall
+account whose NSM role is ReadOnly. Skill: `sonicwall-nsm-ops`.
+
+| Tool | Use |
+|---|---|
+| `sonicwall_fleet(report)` | Fleet posture from the NSM tenant record (cached up to 60 s): summary, inventory, firmware, PSIRT, licences, security matrix and gaps, offline, drift, deploy failures, templates, HA pairs, location/group roll-ups |
+| `sonicwall_site(view, site_or_serial)` | Live per-firewall reads: status, health_check, WAN, VPN (never the PSK), NAT, access rules, unused rules, security services, management exposure, SSL-VPN, connected hosts, Wi-Fi, event log |
+| `sonicwall_changes(report)` | Change timeline, config history, commits, config diff (changed key names only) |
+| `sonicwall_telemetry(report, site_or_serial)` | NSM analytics: system events, attacks, traffic, threats, "is this traffic blocked" |
+| `sonicwall_hosts(report)` | Fleet-wide host search from the background sweep (`SWEEP_ENABLED=1`; NetClaw default 0) |
+| `sonicwall_help(report)` | Full description and parameters of any report |
+
+Every answer carries `data_status: ok | unavailable` (unavailable has no data keys), and partial
+answers name `areas_unavailable`. No write tools: the upstream client refuses non-GET methods before
+any I/O. Offline contract tests: `tests/sonicwall/`.
