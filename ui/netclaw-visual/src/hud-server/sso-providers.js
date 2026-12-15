@@ -471,7 +471,9 @@ export function createSsoProvider(config, { redirectUri, request = readJson }) {
     return url.href;
   }
 
-  async function exchange({ code, nonce, verifier }) {
+  // Spec 227: `trace.stage` names how far the exchange got, for the wizard's test sign-in diagnostics.
+  async function exchange({ code, nonce, verifier }, trace = {}) {
+    trace.stage = 'input';
     if (!textValue(code, 8192) || !binding(nonce) || !binding(verifier)) deny();
     // Spec 209 T045: one deadline for the whole login, on top of each call's own 8 s limit.
     const deadlineAt = Date.now() + LOGIN_DEADLINE_MS;
@@ -488,7 +490,9 @@ export function createSsoProvider(config, { redirectUri, request = readJson }) {
         return get(url, { ...opts, signal });   // retried once
       }
     }
+    trace.stage = 'discovery';
     const { token, basic } = await endpoints();
+    trace.stage = 'token';
     const form = new URLSearchParams({grant_type: 'authorization_code', code, client_id: clientId, redirect_uri: redirectUri});
     if (kind !== 'apple') form.set('code_verifier', verifier);
     const authorization = await authenticate(form, token, basic);
@@ -498,6 +502,7 @@ export function createSsoProvider(config, { redirectUri, request = readJson }) {
     if (tokens?.error === 'temporarily_unavailable' || tokens?.error === 'server_error') throw new UpstreamUnavailable();
     if (!object(tokens) || tokens.error) deny();
     const bearer = (url, opts = {}) => {
+      if (url.startsWith('https://graph.microsoft.com/')) trace.stage = 'groups';
       if (String(tokens.token_type).toLowerCase() !== 'bearer' || !textValue(tokens.access_token, 32768)
           || !/^[A-Za-z\d._~+/=-]+$/.test(tokens.access_token)) deny();
       const key = (opts.method || 'GET') + ' ' + url + ' ' + (opts.body || '');
@@ -511,6 +516,7 @@ export function createSsoProvider(config, { redirectUri, request = readJson }) {
     let issuedAtMs = Date.now();
     let validUntilMs = issuedAtMs + TTL;
     if (kind === 'github') {
+      trace.stage = 'admission';
       claims = await githubIdentity(issuer, allow, bearer);
       issuedAtMs = Date.now();
       if (tokens.expires_in !== undefined) {
@@ -518,6 +524,7 @@ export function createSsoProvider(config, { redirectUri, request = readJson }) {
         validUntilMs = Math.min(validUntilMs, Date.now() + tokens.expires_in * 1000);
       }
     } else {
+      trace.stage = 'id_token';
       compactJwt(tokens.id_token);
       const result = await jwtVerify(tokens.id_token, resolveKey, {
         algorithms,
@@ -530,29 +537,37 @@ export function createSsoProvider(config, { redirectUri, request = readJson }) {
       if (kind === 'entra') issuedAtMs = Math.min(issuedAtMs + ENTRA_IAT_BACKDATE_MS, Date.now());
       checkAudience(claims, clientId);
       if (!equal(claims.nonce, nonce) || claims.events !== undefined || claims.sid !== undefined && !textValue(claims.sid, 255)) deny();
-      if (!textValue(claims.sub, 255) || kind === 'entra' && claims.tid !== tenant) deny();
+      if (!textValue(claims.sub, 255)) deny();
+      trace.stage = 'tenant';
+      if (kind === 'entra' && claims.tid !== tenant) deny();
+      trace.stage = 'id_token';
       if (claims.at_hash !== undefined && (!textValue(tokens.access_token, 32768)
           || !equal(claims.at_hash, digest(tokens.access_token).subarray(0,16).toString('base64url')))) deny();
+      trace.stage = 'admission';
       await withSubject(claims.sub, async () => {
         if (allow.subjects && !allow.subjects.includes(claims.sub)) policyDeny();
         await admitGroups(kind, allow, claims, groupPath, bearer);
       });
       validUntilMs = Math.min(validUntilMs, claims.exp * 1000);
     }
+    trace.stage = 'entitlements';
     const entitlements = mapped ? await resourceMembership(kind, mapped, claims, groupPath, bearer, issuer) : null;
     validUntilMs = Math.min(validUntilMs, issuedAtMs + TTL); // spec 209 BDR-20: freshness is bounded by the proof's issue time
     if (validUntilMs <= Date.now()) deny();
     return { issuer, client_id: clientId, issuedAtMs, ...(entitlements ? {entitlements} : {}), ...(claims.sid === undefined ? {} : {sid:claims.sid}), subject: claims.sub, displayName: textValue(claims.name, 96) ? claims.name : label, validUntilMs };
   }
   // Errors are intentionally independent of HTTP response bodies, identities and authorization codes.
+  // Spec 227: only a fixed stage name is added; never a message, body or identifier.
   async function safe(action, input) {
-    try { return await action(input); }
+    const trace = {};
+    try { return await action(input, trace); }
     catch (error) {
-      if (error instanceof UpstreamUnavailable || error instanceof UpstreamThrottled) throw error;
+      const stage = typeof trace.stage === 'string' ? trace.stage : undefined;
+      if (error instanceof UpstreamUnavailable || error instanceof UpstreamThrottled) { error.stage = stage; throw error; }
       // Spec 209 FR-007: a verified person's refusal keeps only its subject; nothing else crosses.
       if (error.message === 'sso_policy_denied' && typeof error.subject === 'string' && error.subject.length <= 255)
-        throw Object.assign(Error('sso_policy_denied'), {subject: error.subject});
-      deny();
+        throw Object.assign(Error('sso_policy_denied'), {subject: error.subject, stage});
+      throw Object.assign(Error('sso_provider_denied'), {stage});
     }
   }
   return Object.freeze({ id, label, issuer, client_id: clientId, acceptsCallbackIssuer,

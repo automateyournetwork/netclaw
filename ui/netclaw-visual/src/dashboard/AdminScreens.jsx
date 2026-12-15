@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { adminScreens, auditQuery, retentionDraft } from './identity-model.js';
+import EntraSsoWizard from './EntraSsoWizard.jsx';
 
 // Spec 210 T031 (FR-012): administrator screens. The Border requires an identity administrator for
 // every call and audits refusals; these screens only present what it returns.
@@ -95,5 +96,6 @@ export default function AdminScreens({ api, principal, identityAdministration })
     {open === 'Audit' && <AuditView call={call} busy={busy} run={run}/>}
     {open === 'Retention' && <RetentionSettings call={call} busy={busy} run={run} notice={setMessage}/>}
     {open === 'Recovery' && <RecoveryStatus call={call} busy={busy} run={run}/>}
+    {open === 'Single sign-on' && <EntraSsoWizard api={api} principal={principal}/>}
   </section>;
 }

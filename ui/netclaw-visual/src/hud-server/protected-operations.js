@@ -1,6 +1,8 @@
 import express from 'express';
 import crypto from 'node:crypto';
 import { mountSso } from './sso-routes.js';
+import { createSsoWizard } from './sso-wizard.js';
+import { WizardError } from './sso-entra-manifest.js';
 import { confirmationMethod, createProtectedClient, ProtectedError, strictJson } from './protected-client.js';
 import { clientAddress, createRateLimiter, retryAfterHeader } from './rate-limit.js';
 
@@ -12,6 +14,8 @@ const DEVICE_ACTIONS = new Set(['device_bind_ticket', 'device_list', 'device_rev
 // audits refusals; break-glass actions (open recovery, restore) are deliberately absent (host CLI only).
 export const ADMIN_ACTIONS = new Set(['account_links', 'identity_audit', 'retention_read', 'retention_write', 'recovery_status']);
 export const PRIVATE_WORKSPACE = '/api/hud/workspace';
+// Spec 227: guided Entra ID setup; identity administrators only.
+export const SSO_WIZARD = '/api/hud/sso/wizard';
 const token = value => typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value);
 const identifier = value => typeof value === 'string' && /^[A-Za-z0-9_.:-]{1,200}$/.test(value);
 // Enrolled iN2N names include risk/member (unlike route operation IDs).
@@ -90,8 +94,8 @@ export function mountProtectedOperations(app, { installation, config = protected
   router.use((req, res, next) => {
     res.set({ 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY', 'Content-Security-Policy': config.contentSecurityPolicy || "frame-ancestors 'none'", 'X-Content-Type-Options': 'nosniff' });
     if (req.path === PRIVATE_WORKSPACE && (!config.privateWorkspace || openLab)) return res.status(404).json({ code: 'protected_route_unavailable' });
-    if (config.access?.mode === 'named-local' && ![SESSION, ACCOUNTS, PRIVATE_WORKSPACE, RESOURCE_ACCESS].includes(req.path)) return res.status(404).json({ code: 'protected_route_unavailable' });
-    if (openLab && [SESSION, ACCOUNTS, RESOURCE_ACCESS].includes(req.path)) return res.status(404).json({ code: 'protected_route_unavailable' });
+    if (config.access?.mode === 'named-local' && ![SESSION, ACCOUNTS, PRIVATE_WORKSPACE, RESOURCE_ACCESS, SSO_WIZARD].includes(req.path)) return res.status(404).json({ code: 'protected_route_unavailable' });
+    if (openLab && [SESSION, ACCOUNTS, RESOURCE_ACCESS, SSO_WIZARD].includes(req.path)) return res.status(404).json({ code: 'protected_route_unavailable' });
     if (!config.enabled) return res.status(404).json({ code: 'protected_operations_disabled', error: 'Protected operations are unavailable.' });
     if (!headerOnce(req, 'X-NetClaw-Installation') || req.headers['x-netclaw-installation'] !== installation.installationId) return res.status(409).json({ code: 'installation_changed', error: 'Reload the selected installation.' });
     if (!config.cluster && ('x-netclaw-cluster-id' in req.headers || 'x-netclaw-cluster-generation' in req.headers)) return res.status(409).json({ code: 'cluster_changed' });
@@ -100,6 +104,8 @@ export function mountProtectedOperations(app, { installation, config = protected
     if (req.headers['sec-fetch-site'] === 'cross-site' || origin !== undefined && (!headerOnce(req, 'Origin') || !config.origins.includes(origin)) || !['GET', 'HEAD'].includes(req.method) && origin === undefined) return res.status(403).json({ code: 'origin_refused', error: 'The configured HUD origin is required.' });
     next();
   });
+  // Spec 227: a 64 KiB manifest grows when JSON-escaped inside the request body.
+  router.use(SSO_WIZARD, express.text({ type: 'application/json', limit: '160kb' }));
   router.use(express.text({ type: 'application/json', limit: '72kb' }));
   router.use((req, _res, next) => {
     try {
@@ -171,6 +177,24 @@ export function mountProtectedOperations(app, { installation, config = protected
     if (!(DEVICE_ACTIONS.has(req.body.action) || admin ? capabilities.identityAdministration : capabilities.resourceAuthorization)) throw new ProtectedError('protected_route_unavailable', 404);
     const result = await client.call(admin ? 'owner.admin' : 'owner.access', {cookie:auth.raw, csrf_token:auth.state.csrf_token, request:req.body});
     res.json(result);
+  }));
+  // Spec 227: the wizard needs a named Border, an identity administrator and that session's CSRF.
+  const wizard = !openLab && config.secure === true && typeof installation.home === 'string'
+    ? createSsoWizard({ installation, sso: config.sso, origin: config.origins[0], cluster: config.cluster, ...(config.ssoWizardRequest ? { request: config.ssoWizardRequest } : {}), ...(config.ssoWizardAudit ? { audit: config.ssoWizardAudit } : {}) })
+    : null;
+  router.post(SSO_WIZARD, wrap(async (req, res) => {
+    noQuery(req);
+    if (req.url !== SSO_WIZARD || !wizard) throw new ProtectedError('protected_route_unavailable', 404);
+    const auth = await authenticate(req);
+    if (!(await identityCapabilities(client, auth.raw)).identityAdministration) throw new ProtectedError('protected_route_unavailable', 404);
+    if (!auth.state.principal.roles.includes('owner')) throw new ProtectedError('administrator_required', 403);
+    try {
+      res.json(await wizard.handle(req.body, { actor: auth.state.principal.subject,
+        startTest: ssoRoutes ? (provider, meta) => ssoRoutes.startWizardTest(req, res, provider, meta) : null }));
+    } catch (error) {
+      if (!(error instanceof WizardError)) throw error;
+      res.status(error.status).json({ code: error.code, ...error.extra });
+    }
   }));
   router.post(ACCOUNTS, wrap(async (req, res) => {
     noQuery(req);
@@ -266,7 +290,7 @@ export function mountProtectedOperations(app, { installation, config = protected
     res.status(status).json({ code, ...(notSubmitted || req.path === PRIVATE_WORKSPACE && error instanceof ProtectedError && error.admission === 'not_submitted' ? { admission: 'not_submitted' } : {}), error: status === 401 ? 'Owner session expired or is unavailable. Sign in again.' : status === 503 ? 'Status is unavailable. The operation may have been accepted; check the same operation before continuing.' : 'The protected request was refused.' });
   });
   // Must precede express.json and the legacy conversation cookie rewrite.
-  app.use((req, res, next) => ['/api/hud/cluster', SESSION, ACCOUNTS, OPERATIONS, PRIVATE_WORKSPACE, RESOURCE_ACCESS].includes(req.path) || req.path.startsWith(OPERATIONS + '/') ? router(req, res, next) : next());
+  app.use((req, res, next) => ['/api/hud/cluster', SESSION, ACCOUNTS, OPERATIONS, PRIVATE_WORKSPACE, RESOURCE_ACCESS, SSO_WIZARD].includes(req.path) || req.path.startsWith(OPERATIONS + '/') ? router(req, res, next) : next());
   if (config.enabled && config.secure && config.sso && !openLab) {
     ssoRoutes = mountSso(app,{sso:config.sso,origin:config.origins[0],installation,cluster:config.cluster,
       client,namedAvailable:async()=>Boolean((await identityCapabilities(client)).identityAdministration),

@@ -17,7 +17,7 @@ export function createProtectedOperationsApi(installationId, onSessionLost = () 
   if (access !== undefined && !isOpenLabAccess(access)) throw Error('Unsupported protected access mode.');
   const openLab = isOpenLabAccess(access);
   let csrf = null, sessionPrincipal = null, epoch = 0;
-  const identityRoutes = ['/api/hud/owner/session', '/api/hud/owner/accounts', '/api/hud/sso/providers', '/api/hud/sso/start', '/api/hud/sso/link'];
+  const identityRoutes = ['/api/hud/owner/session', '/api/hud/owner/accounts', '/api/hud/sso/providers', '/api/hud/sso/start', '/api/hud/sso/link', '/api/hud/sso/wizard'];
   const request = async (path, method = 'GET', body, bootstrap = false, adminCall = false) => {
     const resource = path === '/api/hud/operator/access';
     const workspace = path === '/api/hud/workspace', started = epoch, bound = csrf;
@@ -47,7 +47,7 @@ export function createProtectedOperationsApi(installationId, onSessionLost = () 
       if (response.status === 401 || response.status === 409 && value.code === 'installation_changed') { csrf = null; sessionPrincipal = null; onSessionLost(); }
       const prepareNotSubmitted = ['/api/hud/operations', '/api/hud/operations/combined'].includes(path) && method === 'POST' && value.admission === 'not_submitted';
       const message = (workspace && value.code === 'workspace_revision_changed' ? 'This item has changed. Reopen it before editing again.' : null) || clusterErrorMessage(value.code) || (prepareNotSubmitted ? 'The review was rejected before submission. Nothing was executed.' : response.status === 401 && !openLab ? 'Your owner session expired. Sign in again to recover this operation.' : response.status === 403 ? 'The request was refused. Check the configured HUD origin and access mode.' : response.status === 404 ? 'No owned operation was found. Nothing was resent.' : response.status === 429 ? 'Too many sign-in attempts. Wait one minute before trying again.' : 'The request was not confirmed. Check the same operation’s status before continuing.');
-      throw Object.assign(Error(message), { status: response.status, code: value.code, workspaceNotSubmitted:workspace && value.admission === 'not_submitted', uncertain: response.status >= 500, prepareNotSubmitted });
+      throw Object.assign(Error(message), { ...(path === '/api/hud/sso/wizard' ? { details: value } : {}), status: response.status, code: value.code, workspaceNotSubmitted:workspace && value.admission === 'not_submitted', uncertain: response.status >= 500, prepareNotSubmitted });
     }
     if(value?.remote)await verifyFederatedOperation(cluster,value,access?.principal);
     return value;
@@ -67,6 +67,11 @@ export function createProtectedOperationsApi(installationId, onSessionLost = () 
       if (!csrf || sessionPrincipal?.subject !== subject) throw Error('Border session changed.');
       if (!ADMIN_ACTIONS.includes(command?.action)) throw Error('Unknown administrator action.');
       return request('/api/hud/operator/access', 'POST', command, false, true);
+    },
+    // Spec 227: the Entra single sign-on wizard (identity administrators only; the Border checks again).
+    ssoWizard: (subject, command) => {
+      if (!csrf || sessionPrincipal?.subject !== subject) throw Error('Border session changed.');
+      return request('/api/hud/sso/wizard', 'POST', command, false, true);
     },
     workspace: (subject, command) => {
       if (!csrf || sessionPrincipal?.subject !== subject) throw Error('Workspace session changed.');

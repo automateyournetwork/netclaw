@@ -61,7 +61,7 @@ test('scope badges: workspace and memory are Personal, team knowledge is Shared'
 });
 
 test('administrator screens exist only for an identity administrator', () => {
-  assert.deepEqual(adminScreens(OWNER, true), ['Audit', 'Retention', 'Recovery']);
+  assert.deepEqual(adminScreens(OWNER, true), ['Audit', 'Retention', 'Recovery', 'Single sign-on']);
   assert.deepEqual(adminScreens(OPERATOR, true), []);
   assert.deepEqual(adminScreens(OWNER, false), []);
 });
