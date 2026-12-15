@@ -515,7 +515,7 @@ claw
   <img src="ui/netclaw-visual/logos/netclawvisualhud.png" alt="NetClaw Visual HUD — operations workspace" width="800">
 </p>
 
-The capability catalogue covers currently 191 MCP integrations and 250 skills; configured entries are not proof of live connectivity.
+The capability catalogue covers currently 192 MCP integrations and 251 skills; configured entries are not proof of live connectivity.
 
 The function-first HUD opens on standard Chat, with an operations dashboard and a preserved, branching
 **Canvas** workspace. Inspect internal Claws, mobile edges and external neighbours;
@@ -562,7 +562,7 @@ security modes and Canvas storage; it does not pull Git or restart services.
 <details>
 <summary>Full platform capability overview</summary>
 
-A CCIE-level AI network engineering coworker. Built on [OpenClaw](https://github.com/openclaw/openclaw) with Anthropic Claude, 250 skills, and 191 MCP integrations for complete network automation with ITSM gating, source-of-truth reconciliation, immutable audit trails, gNMI streaming telemetry, NetFlow/IPFIX flow telemetry, Canvas/A2UI inline network visualizations, packet capture analysis, GitHub config-as-code, GitLab DevOps (issues, merge requests, pipelines, repositories, wikis), Jenkins CI/CD (job monitoring, build triggering, log analysis, SCM tracking), Chrome DevTools browser automation (visualization render QA, controller GUI gap-filling, undocumented API discovery, headless or watchable-headed), Computer Use full-desktop automation (legacy desktop-only tools with no browser or API path, virtual XFCE desktop with VNC/noVNC Watch Mode), Cisco CML lab simulation, ContainerLab containerized network labs, Cisco NSO orchestration, Cisco SD-WAN vManage monitoring, Grafana observability (dashboards, Prometheus, Loki, alerting, incidents), Prometheus direct PromQL monitoring, Kubeshark Kubernetes traffic analysis, Cisco Meraki Dashboard management, Cisco ThousandEyes network intelligence, AWS and Azure cloud networking, Cisco Secure Firewall policy auditing, Check Point Security (15 MCPs: policy, threat intel, gateway, SASE, malware), Itential network orchestration, Juniper JunOS device automation, Arista CloudVision Portal monitoring, F5 BIG-IP pyATS iControl REST coverage, Infoblox DDI, Palo Alto Panorama, FortiManager, Batfish offline configuration analysis, UML diagram generation, EVPN/VXLAN fabric workflows, live BGP/OSPF control-plane participation, OSPF/IS-IS link-state and BGP topology analysis over stored Topolograph snapshots, nmap network scanning, gtrace path analysis and IP enrichment, Slack-native operations, Cisco WebEx-native operations, Microsoft 365 integration, Twilio voice/SMS, Twitter/X integration, Claroty OT/IoT asset management, Forward Networks digital twin, Ollama local LLM routing, an offline agentic RAG document knowledge base (cited answers from user-uploaded vendor guides and standards), layered Memory MCP, MemPalace persistent AI memory, and Lantronix Percepxion/SLC out-of-band console-server management (fleet-wide and direct single-device).
+A CCIE-level AI network engineering coworker. Built on [OpenClaw](https://github.com/openclaw/openclaw) with Anthropic Claude, 251 skills, and 192 MCP integrations for complete network automation with ITSM gating, source-of-truth reconciliation, immutable audit trails, gNMI streaming telemetry, NetFlow/IPFIX flow telemetry, Canvas/A2UI inline network visualizations, packet capture analysis, GitHub config-as-code, GitLab DevOps (issues, merge requests, pipelines, repositories, wikis), Jenkins CI/CD (job monitoring, build triggering, log analysis, SCM tracking), Chrome DevTools browser automation (visualization render QA, controller GUI gap-filling, undocumented API discovery, headless or watchable-headed), Computer Use full-desktop automation (legacy desktop-only tools with no browser or API path, virtual XFCE desktop with VNC/noVNC Watch Mode), Cisco CML lab simulation, ContainerLab containerized network labs, Cisco NSO orchestration, Cisco SD-WAN vManage monitoring, Grafana observability (dashboards, Prometheus, Loki, alerting, incidents), Prometheus direct PromQL monitoring, Kubeshark Kubernetes traffic analysis, Cisco Meraki Dashboard management, Cisco ThousandEyes network intelligence, AWS and Azure cloud networking, Cisco Secure Firewall policy auditing, Check Point Security (15 MCPs: policy, threat intel, gateway, SASE, malware), Itential network orchestration, Juniper JunOS device automation, Arista CloudVision Portal monitoring, F5 BIG-IP pyATS iControl REST coverage, Infoblox DDI, Palo Alto Panorama, FortiManager, Batfish offline configuration analysis, UML diagram generation, EVPN/VXLAN fabric workflows, live BGP/OSPF control-plane participation, OSPF/IS-IS link-state and BGP topology analysis over stored Topolograph snapshots, nmap network scanning, gtrace path analysis and IP enrichment, Slack-native operations, Cisco WebEx-native operations, Microsoft 365 integration, Twilio voice/SMS, Twitter/X integration, Claroty OT/IoT asset management, Forward Networks digital twin, Ollama local LLM routing, an offline agentic RAG document knowledge base (cited answers from user-uploaded vendor guides and standards), layered Memory MCP, MemPalace persistent AI memory, and Lantronix Percepxion/SLC out-of-band console-server management (fleet-wide and direct single-device).
 
 </details>
 
@@ -824,7 +824,7 @@ NetClaw ships with the full set of OpenClaw workspace markdown files. These are 
 
 The HUD's fourth Chat interface, **Avatar**, offers selectable local John and Lobster 3D characters beside the existing Chat, preserving its configured model, conversation and approvals. Rotate, pan and zoom the character; enable the Mac system voice for local audio-reactive animation. Cloned voice, dedicated microphone input and custom-avatar import are follow-on work. Tavus remains an experimental, disabled-by-default stock-video foundation with its own key, bounded Free allowance and restricted agent; live hosted acceptance is pending. See [setup, recording guidance and limitations](docs/TAVUS-PAL.md) and [spec 144](specs/144-tavus-netclaw-pal/spec.md).
 
-## MCP Servers (191)
+## MCP Servers (192)
 
 Optional [Convergence](docs/CONVERGENCE.md) connects a separately operated observability service through three read-only tools: retained flow evidence and advisory VM Security findings. Its HUD hands bounded, same-window evidence to Canvas for investigation by the NetClaw Border. The `convergence-setup` skill installs the service itself from a pinned release, as a Docker trial, on K3s, or on a new K3s cluster on Proxmox. Standalone use remains supported; an OpenClaw Risk can use a focused Convergence member.
 
@@ -970,6 +970,7 @@ Optional [Convergence](docs/CONVERGENCE.md) connects a separately operated obser
 | 146 | NetScaler ADC | NetClaw proxy (`mcp-servers/netscaler-mcp`) in front of the official [netscaler-mcp-server](https://hub.docker.com/r/netscaler/netscaler-mcp-server) (**Tech Preview, experimental**, pinned digest) | stdio proxy; HTTPS to a 127.0.0.1 container | **Read-only NetScaler/Citrix ADC troubleshooting** (spec 218, issue #399): why a vserver is DOWN, service/service-group state, HA role and sync, SSL expiry, system health, Gateway/AAA overview (9 tools). Allow-list of NITRO GET/stat only, refusal on the HA secondary, bounded output, dedicated read-only NITRO account (never nsroot), verified TLS on both legs. Writes only with `NETSCALER_ALLOW_WRITES=true` plus approval, an approved ServiceNow change, baseline and verify. Mock-tested; not yet validated on a real appliance (see `docs/NETSCALER.md`) |
 | 147 | SonicWall NSM | [GTalksTech/sonicwall-mcp](https://github.com/GTalksTech/sonicwall-mcp) (external, MIT, reviewed commit pinned) | stdio (Python, isolated runtime) | **Read-only SonicWall firewall fleet through Network Security Manager (NSM SaaS)** (spec 219): site status and composed health checks, firmware and PSIRT exposure, licences, security services, HA, drift, access-rule and management-plane exposure, change timelines and config diffs (key names only), NSM analytics and fleet-wide host search. Compact profile: 6 tools over 46 upstream reads. Every answer carries `data_status` (unavailable is never reported as healthy) and provenance (live, cached, collected). No write tools; non-GET refused before any I/O; MySonicWall key from a ReadOnly NSM account. Skill `sonicwall-nsm-ops` |
 | 148 | Palo Alto Panorama | NetClaw-authored (`mcp-servers/panorama-mcp`) | stdio (Python) | **Read-only Panorama and its managed firewalls** (spec 228): health and push-sync state, managed firewalls, device groups and template stacks, jobs, rule and object search across Shared and every device group (objects and nested groups resolved), `test security-policy-match` on the firewall itself, live firewall state, logs with validated filters, predefined top-N reports, and rule audit-comment compliance. GET-only client behind a deny-by-default guard (no commit, push, config write, import, export or user-id); PAN-OS API key only, made by `keygen.py`. Replaces the earlier unregistered pip package. Skill `paloalto-panorama` (12 tools) |
+| 149 | SolarWinds Orion (NPM) | NetClaw-authored (`mcp-servers/solarwinds-mcp`) | stdio (Python, isolated runtime) | **Read-only SolarWinds Orion through the SWIS API** (spec 229): SWQL queries for node status, active alerts, interface utilisation and errors, traffic and response-time history, events and inventory; 4 tools (`solarwinds_health`, `solarwinds_query`, `solarwinds_list_entities`, `solarwinds_describe_entity`). The client only POSTs guarded `SELECT` statements to the Query endpoint (no Invoke/Create/Update/Delete path); `SELECT *`, verbs and credential, settings and NCM configuration entities are refused before any I/O. Dedicated read-only Orion account, TLS verified (`SOLARWINDS_CA_BUNDLE` for the self-signed SWIS certificate). Mock-tested, not yet validated against a live Orion |
 
 ### Additional Server Notes
 
@@ -1028,7 +1029,7 @@ flowchart LR
 
 The six controls prepare, start, inspect, request one fictional event, stop and retrieve evidence. Google credentials, budget reservations and termination stay backend-owned. Recording playback needs no provider API. [Genie setup](docs/GENIE-WORLDS.md).
 
-## Skills (250)
+## Skills (251)
 
 ### Migration conversion and rehearsal (1)
 
@@ -1621,6 +1622,12 @@ Both `browser-gui-inspect` and `desktop-gui-inspect` support Watch Mode — just
 | Skill | Purpose |
 |-------|---------|
 | **sonicwall-nsm-ops** | Read-only SonicWall operations through `sonicwall-mcp` (NSM SaaS): is a site up, site health checks, fleet posture (firmware/PSIRT, licences, security services, HA, drift), rule and management exposure, change history (key names only), analytics and host search; no write tools |
+
+### SolarWinds Orion Skill (1)
+
+| Skill | Purpose |
+|-------|---------|
+| **solarwinds-npm-ops** | Read-only SolarWinds Orion (NPM) investigation through `solarwinds-mcp`: nodes down or degraded, active alerts, busy or erroring interfaces, traffic and response-time history, events and inventory, with SWQL recipes; no write tools |
 
 ### Tavus Pal Skill (1)
 
@@ -2789,7 +2796,7 @@ netclaw/
 ├── MISSION01.md                          # Completed — core pyATS + 11 skills
 ├── MISSION02.md                          # Completed — full platform, 78 skills, 32 MCP
 ├── workspace/
-│   └── skills/                           # 250 skill definitions (source of truth)
+│   └── skills/                           # 251 skill definitions (source of truth)
 │       ├── pyats-network/                # Core device automation (8 MCP tools)
 │       ├── pyats-health-check/           # Health + NetBox cross-ref + pCall
 │       ├── pyats-routing/                # OSPF, BGP, EIGRP, IS-IS analysis

@@ -602,6 +602,7 @@ verify_component() {
         panorama)        verify_file "$name" "$NETCLAW_DIR/mcp-servers/panorama-mcp/server.py" ;;
         fortinet)        verify_file "$name" "$FORTINET_MCP_DIR/server.py" ;;
         greynoise-community) verify_file "$name" "$NETCLAW_DIR/mcp-servers/greynoise-community-mcp/server.py" ;;
+        solarwinds)      verify_file "$name" "$NETCLAW_DIR/mcp-servers/solarwinds-mcp/server.py" ;;
         netscaler)       verify_file "$name" "$NETCLAW_DIR/mcp-servers/netscaler-mcp/server.py" ;;
         sonicwall)       verify_file "$name" "$SONICWALL_MCP_DIR/server.py" ;;
         threatintel)     verify_file "$name" "$MCP_DIR/mcp-threatintel/dist/index.js" ;;

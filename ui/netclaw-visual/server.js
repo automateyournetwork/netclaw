@@ -290,6 +290,7 @@ const INTEGRATION_CATALOG = [
   { id: 'cisco-psirt', name: 'Cisco PSIRT', category: 'Security', prefixes: ['psirt-', 'check_version', 'check_cve'], color: '#d62828', transport: 'stdio', toolEstimate: 6, description: 'Whether a running Cisco version is affected by a published advisory — IOS, IOS-XE, NX-OS, ASA, FTD, FMC, ACI. Read-only; never contacts a device. An empty result means Cisco published nothing, not that the device is secure.' },
   { id: 'grafana', name: 'Grafana', category: 'Observability', prefixes: ['grafana-', 'flow-'], color: '#f8961e', transport: 'http', toolEstimate: 75, description: 'Dashboards, alerts, incidents, and derived telemetry views.' },
   { id: 'prometheus', name: 'Prometheus', category: 'Observability', prefixes: ['prometheus-'], color: '#faa307', transport: 'stdio', toolEstimate: 6, description: 'Direct metrics and PromQL access.' },
+  { id: 'solarwinds', name: 'SolarWinds Orion', category: 'Observability', prefixes: ['solarwinds-', 'solarwinds_'], color: '#f99d1c', transport: 'stdio', toolEstimate: 4, description: 'Read-only SolarWinds Orion (NPM) through SWIS: guarded SWQL for node status, alerts, interfaces, traffic, response time and events.' },
   { id: 'thousandeyes', name: 'ThousandEyes', category: 'Observability', prefixes: ['te-'], color: '#ffb703', transport: 'http', toolEstimate: 29, description: 'Synthetic and path-aware external monitoring.' },
   { id: 'kubeshark', name: 'Kubeshark', category: 'Observability', prefixes: ['kubeshark-'], color: '#ffcb77', transport: 'http', toolEstimate: 6, description: 'Kubernetes packet and flow visibility.' },
   { id: 'gtrace', name: 'gtrace', category: 'Observability', prefixes: ['gtrace-'], color: '#bde0fe', transport: 'stdio', toolEstimate: 6, description: 'Path tracing and IP enrichment.' },
@@ -1915,6 +1916,10 @@ function resolveActivations(message, graph) {
     'netapi': ['netapi'],
     'compromised': ['netapi'],
     'look-alike': ['netapi'],
+
+    'solarwinds': ['solarwinds'],
+    'orion': ['solarwinds'],
+    'swql': ['solarwinds'],
 
     'netscaler': ['netscaler'],
     'citrix adc': ['netscaler'],
