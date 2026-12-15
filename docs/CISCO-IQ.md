@@ -107,12 +107,13 @@ spec 201) and keeps the region, host and key.
 | Status (no values) | `scripts/cisco-iq-enable.sh status` |
 | Diagnose offline | `scripts/cisco-iq-enable.sh diagnose` |
 | Diagnose with the network | `scripts/cisco-iq-enable.sh diagnose --live` (opt-in; MCP initialize, tools/list and one read-only `describe` probe; `--no-tool-probe` skips the probe) |
-| Classify a captured tool result | `scripts/cisco-iq-enable.sh explain-error --file result.json [--seen '[["code","/at"]]']` (offline; documented error model) |
+| Classify a captured tool result | `scripts/cisco-iq-enable.sh explain-error --file result.json [--seen '[["code","/at"]]'] [--request original.json]` (offline; documented error model; `--request` checks that `suggestedRequest` keeps the approved scope) |
 | Explain coverage and entitlement for a saved asset | `scripts/cisco-iq-enable.sh explain-coverage --file asset.json [--as-of YYYY-MM-DD]` (offline; spec 223 rules: the source line status governs, inclusive UTC dates, highest tier by ordinal, a null tier hides findings) |
 | Lint a query body | `scripts/cisco-iq-enable.sh lint-query --file query.json` (offline; spec 224: documented string methods, nulls in lists, `max`, `count` with `after`, grouped and nested rules) |
 | Rotate the key | `printf '%s' "$NEW" | scripts/cisco-iq-enable.sh rotate --key-stdin` (backs up the env file privately, changes only the key) |
 | Change region or host | `scripts/cisco-iq-enable.sh update --region emea` / `update --host global` |
 | Disable | `scripts/cisco-iq-enable.sh disable` (keeps the key) or `disable --purge-credential` |
+| Qualify a binding before use | `scripts/cisco-iq-enable.sh qualify [--expect-account ID]` (live, read-only: config override, connectivity, read-only readiness, one `iam.account` read) |
 | Tool policy report | `scripts/cisco-iq-enable.sh policy-check --documented`, `--live` or `--tools-file tools.json` |
 
 ### Diagnose statuses
@@ -147,7 +148,8 @@ checking that nothing strips the header. `key_prefix_ok` reports whether the sto
 `config/cisco-iq-policy.json` is read-only and deny-by-default:
 
 - **Allowed**: `discover`, `describe`, `query` (`verified: true`, source: the guide's Tools section as
-  quoted in issue #391, read 2026-12-08).
+  quoted in issue #391, read 2026-12-08). An allowlist entry counts **only with `verified: true`**;
+  an unverified entry is reported as `unverified` and stays blocked (spec 225).
 - **Denied by name**: `mutate`, the only documented write tool. Deny always wins over the allowlist.
 - **Denied by pattern**: names containing a mutating verb segment (including `mutate` and
   `deactivate`), and names that start with `run` or `apply`. Inner segments such as
@@ -155,10 +157,49 @@ checking that nothing strips the header. `key_prefix_ok` reports whether the sto
 - **Unlisted**: any other advertised tool is blocked until an administrator reviews
   `policy-check --live` and adds it with `verified: true`.
 
-`scripts/cisco-iq-enable.sh policy-check --documented` must print `allowed: discover, describe, query`
-and `denied: mutate`. NetClaw's native remote client has no per-tool gate, so enforcement is the
-skill's instructions plus DefenseClaw when it is enabled (`defenseclaw tool block <name>`; the policy
-report prints the commands). Without DefenseClaw it is not a hard technical control.
+Three things are reported separately and never inferred from each other:
+
+| Report | Meaning | Command |
+|---|---|---|
+| Connectivity | The endpoint answers and the key authenticates | `diagnose --live` |
+| Policy classification | Each advertised tool: allowed, denied, unverified, unlisted | `policy-check` |
+| Read-only readiness | Every advertised tool is a verified read tool. An advertised `mutate` (an administrator key) or any unknown or unverified tool means **not ready** | `policy-check`, `qualify` |
+
+`scripts/cisco-iq-enable.sh policy-check --documented` prints `allowed: discover, describe, query`,
+`denied: mutate` and `read-only ready: no`, because the documented set includes `mutate`. A
+service-account key without `mutate` is ready. NetClaw's native remote client has no per-tool gate,
+so enforcement is the skill's instructions plus DefenseClaw when it is enabled
+(`defenseclaw tool block <name>`; the policy report prints the commands). This check does not verify
+DefenseClaw's blocks. Without DefenseClaw the policy is not a hard technical control.
+
+### One account per binding (spec 225)
+
+Cisco IQ keys act as their owner in one account. The region is an endpoint, not an identity. For
+several customer accounts, use one binding each:
+
+- one isolated runtime (its own NetClaw home or Risk member), so each has its own `openclaw.json`
+  and private `.env`;
+- one account and one dedicated service-account-owned key, with no account switching inside a runtime;
+- the expected account recorded: `enable --region <r> --account <account-id>` (or `update --account`),
+  stored as `CISCO_IQ_ACCOUNT_ID`, which is not a secret;
+- `scripts/cisco-iq-enable.sh qualify` passing before any business query. It checks, in order:
+  - no conflicting `OPENCLAW_CONFIG_PATH`;
+  - connectivity;
+  - read-only readiness;
+  - one read of `entity:iam.account` that must return exactly the expected account.
+
+  It reports `BOUND`, `ACCOUNT_MISMATCH`, `ACCOUNT_UNVERIFIED` (for example a `FORBIDDEN` account
+  read), `BINDING_UNKNOWN` or `CONFIG_OVERRIDE_CONFLICT`, and exits 0 only when bound and ready.
+
+Route each request to the member bound to that account through the existing federation and member
+authorization. Do not infer the account from region or tool names. On any change of user, customer,
+member, account or key, discard cached rows and metadata and reauthorize. Conversation context can
+narrow a request, never grant access. Rotating one member's key leaves the others' files untouched
+(tested with two same-region homes).
+
+Vendor-side enforcement (that Cisco IQ refuses a write, or rows outside the account) is **not
+verified**: there is no live key. The `iam.account` probe is mock-tested only; an owner role may
+not be allowed to read it, which `qualify` reports as `ACCOUNT_UNVERIFIED` (not ready).
 
 ## Validate without credentials
 

@@ -20,9 +20,11 @@ class PolicyTests(unittest.TestCase):
 
     def test_classification(self):
         p = cisco_iq.load_policy()
-        p["allow"] = [{"name": "list_things", "verified": False}, {"name": "delete_thing", "verified": False}]
-        c = cisco_iq.classify(["list_things", "delete_thing", "update_x", "mystery_read", "run_job"], p)
-        self.assertEqual(c["allowed"], ["list_things"])
+        p["allow"] = [{"name": "list_things", "verified": False}, {"name": "delete_thing", "verified": False},
+                      {"name": "get_ok", "verified": True}]
+        c = cisco_iq.classify(["list_things", "delete_thing", "update_x", "mystery_read", "run_job", "get_ok"], p)
+        self.assertEqual(c["allowed"], ["get_ok"])                  # spec 225 (#444): verified entries only
+        self.assertEqual(c["unverified"], ["list_things"])          # listed but unverified: never approved
         self.assertEqual(set(c["denied"]), {"delete_thing", "update_x", "run_job"})   # deny wins over allow
         self.assertEqual(c["unlisted"], ["mystery_read"])
 
