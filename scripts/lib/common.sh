@@ -168,6 +168,7 @@ define_paths() {
     ACI_MCP_DIR="$MCP_DIR/ACI_MCP"
     ISE_MCP_DIR="$MCP_DIR/ISE_MCP"
     WIKIPEDIA_MCP_DIR="$MCP_DIR/Wikipedia_MCP"
+    SONICWALL_MCP_DIR="$MCP_DIR/sonicwall-mcp"
     NVD_MCP_DIR="$MCP_DIR/mcp-nvd"
     SUBNET_MCP_DIR="$MCP_DIR/subnet-calculator-mcp"
     F5_MCP_DIR="$MCP_DIR/f5-mcp-server"

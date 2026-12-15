@@ -15145,5 +15145,151 @@ export const COMPONENT_SETTINGS = {
         }
       ]
     }
+  ],
+  "sonicwall": [
+    {
+      "key": "MSW_API_KEY_READONLY",
+      "label": "MySonicWall API key (read-only)",
+      "help": "MySonicWall API key from an account whose NSM role is ReadOnly. Empty falls back to the OS keyring entry described in the upstream README.",
+      "classification": "secret",
+      "valueType": "string",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "https://github.com/GTalksTech/sonicwall-mcp/blob/main/server.py",
+          "checkedAt": "2026-12-15",
+          "note": "Actual environment consumer (upstream, spec 219)."
+        },
+        {
+          "source": "config/openclaw.json#sonicwall-mcp",
+          "checkedAt": "2026-12-15",
+          "note": "Exact selected registration substitutions."
+        }
+      ]
+    },
+    {
+      "key": "MSW_TENANT_ID",
+      "label": "MySonicWall tenant ID",
+      "help": "Optional tenant productGroupID. Empty auto-discovers it.",
+      "classification": "private",
+      "valueType": "string",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "https://github.com/GTalksTech/sonicwall-mcp/blob/main/nsm_auth.py",
+          "checkedAt": "2026-12-15",
+          "note": "Actual environment consumer (upstream, spec 219)."
+        },
+        {
+          "source": "config/openclaw.json#sonicwall-mcp",
+          "checkedAt": "2026-12-15",
+          "note": "Exact selected registration substitutions."
+        }
+      ]
+    },
+    {
+      "key": "MSW_TENANT_NAME",
+      "label": "MySonicWall tenant name",
+      "help": "Optional tenant name substring, used when the account sees several tenants; ambiguity is reported, never guessed.",
+      "classification": "private",
+      "valueType": "string",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "https://github.com/GTalksTech/sonicwall-mcp/blob/main/nsm_auth.py",
+          "checkedAt": "2026-12-15",
+          "note": "Actual environment consumer (upstream, spec 219)."
+        },
+        {
+          "source": "config/openclaw.json#sonicwall-mcp",
+          "checkedAt": "2026-12-15",
+          "note": "Exact selected registration substitutions."
+        }
+      ]
+    },
+    {
+      "key": "NSM_TENANT_SERIAL",
+      "label": "NSM tenant serial",
+      "help": "Optional NSM tenantSerial. Empty auto-discovers it.",
+      "classification": "private",
+      "valueType": "string",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "https://github.com/GTalksTech/sonicwall-mcp/blob/main/nsm_auth.py",
+          "checkedAt": "2026-12-15",
+          "note": "Actual environment consumer (upstream, spec 219)."
+        },
+        {
+          "source": "config/openclaw.json#sonicwall-mcp",
+          "checkedAt": "2026-12-15",
+          "note": "Exact selected registration substitutions."
+        }
+      ]
+    },
+    {
+      "key": "NSM_URL",
+      "label": "NSM region URL",
+      "help": "NSM region host (default https://nsm-uswest.sonicwall.com).",
+      "classification": "public",
+      "valueType": "url",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "https://github.com/GTalksTech/sonicwall-mcp/blob/main/nsm_auth.py",
+          "checkedAt": "2026-12-15",
+          "note": "Actual environment consumer (upstream, spec 219)."
+        },
+        {
+          "source": "config/openclaw.json#sonicwall-mcp",
+          "checkedAt": "2026-12-15",
+          "note": "Exact selected registration substitutions."
+        }
+      ]
+    },
+    {
+      "key": "SWEEP_ENABLED",
+      "label": "SonicWall background host sweep",
+      "help": "Default 0 in NetClaw. 1 runs the read-only background sweep that powers sonicwall_hosts (find, summary, lan_audit).",
+      "classification": "public",
+      "valueType": "boolean",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "https://github.com/GTalksTech/sonicwall-mcp/blob/main/server.py",
+          "checkedAt": "2026-12-15",
+          "note": "Actual environment consumer (upstream, spec 219)."
+        },
+        {
+          "source": "config/openclaw.json#sonicwall-mcp",
+          "checkedAt": "2026-12-15",
+          "note": "Exact selected registration substitutions."
+        }
+      ]
+    }
   ]
 };

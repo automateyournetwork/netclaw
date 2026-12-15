@@ -34,6 +34,7 @@ ENTRIES={
  'te-community':('thousandeyes-mcp-community','server','src/server.py'),
  'uml':('uml-mcp','server','server.py'),
  'nmap':('nmap-mcp','nmap_server','server.py'),
+ 'sonicwall':('sonicwall-mcp','server','server.py'),
  'aruba-cx':('aruba-cx-mcp','aruba_cx_mcp_server','mcp-servers/aruba-cx-mcp/aruba_cx_mcp_server.py'),
  'aap-ansible':('AAP-Enterprise-MCP-Server','aap_ansible','ansible.py'),
  'aap-eda':('AAP-Enterprise-MCP-Server','aap_eda','eda.py'),

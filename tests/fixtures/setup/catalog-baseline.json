@@ -737,6 +737,12 @@
       "Observability & Telemetry",
       "Elastic Agent Builder MCP",
       "Elastic's official Agent Builder MCP endpoint in Kibana 9.2+/Serverless \u2014 read-only network log investigation (IPsec, firewall, auth, interface/routing, recurring errors); API key, optional Space"
+    ],
+    [
+      "sonicwall",
+      "Security",
+      "SonicWall NSM (read-only)",
+      "Read-only SonicWall firewall fleet through SonicWall Network Security Manager (NSM SaaS): site status and health, firmware/PSIRT, licences, security services, rule and management exposure, change history, analytics, host search"
     ]
   ],
   "profiles": {
@@ -847,7 +853,8 @@
       "servicenow",
       "greynoise-community",
       "threatintel",
-      "qualys"
+      "qualys",
+      "sonicwall"
     ],
     "labs": [
       "cml",
@@ -1007,7 +1014,8 @@
       "netscaler",
       "netapi",
       "qualys",
-      "elastic-agent-builder"
+      "elastic-agent-builder",
+      "sonicwall"
     ]
   },
   "skillIds": [
@@ -1214,6 +1222,7 @@
     "slack-user-context",
     "slack-voice-interface",
     "snmptrap-receiver",
+    "sonicwall-nsm-ops",
     "splunk-indexes",
     "splunk-saved",
     "splunk-search",

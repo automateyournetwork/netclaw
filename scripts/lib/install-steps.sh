@@ -3796,6 +3796,22 @@ component_install_netscaler() {
     log_info "See docs/NETSCALER.md. Writes stay refused unless NETSCALER_ALLOW_WRITES=true and every change gate passes."
 }
 
+# ── SonicWall NSM MCP (spec 219) ───────────────────────────────
+component_install_sonicwall() {
+log_step "Installing SonicWall NSM MCP (read-only, compact tool profile)..."
+echo "  Source: https://github.com/GTalksTech/sonicwall-mcp (MIT), reviewed commit pinned in config/fastmcp-external-patches.json"
+echo "  SonicWall NSM SaaS: fleet posture, per-site live reads, change history, analytics, host search"
+echo "  6 tools (compact profile over 46 reads). No write tools; non-GET refused before any I/O."
+
+SONICWALL_MCP_DIR="$MCP_DIR/sonicwall-mcp"
+clone_or_pull "$SONICWALL_MCP_DIR" "https://github.com/GTalksTech/sonicwall-mcp.git" || return 1
+netclaw_pip_install "fastmcp==4.1.2" "fastmcp-slim==4.1.2" "mcp==2.3.0" "requests==2.34.2" "keyring==25.7.0" || \
+    { log_error "SonicWall NSM MCP dependency installation failed"; return 1; }
+log_info "SonicWall NSM MCP ready: $SONICWALL_MCP_DIR (MCP_TRANSPORT=stdio, MCP_TOOL_PROFILE=compact)"
+log_info "Use a MySonicWall API key from an account whose NSM role is ReadOnly:"
+log_info "  set MSW_API_KEY_READONLY in .env, or store it in the OS keyring (see the upstream README)"
+}
+
 component_install_threatintel() {
     log_step "Installing the community threat intelligence MCP..."
     python3 "$NETCLAW_DIR/scripts/setup-threatintel.py" "$MCP_DIR"

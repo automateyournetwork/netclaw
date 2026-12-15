@@ -43,9 +43,9 @@ def test_npm_script_policy(version, flag):
 
 def test_all_reported_components_registered():
     templates = json.loads((ROOT / 'config/openclaw.json').read_text())['mcpServers']
-    assert len(launch.CONTRACT) == 20
+    assert len(launch.CONTRACT) == 21
     assert {"netconverter", "convergence-read", "greynoise-community", "threatintel", "genie-worlds",
-            "netscaler"} <= set(launch.CONTRACT)
+            "netscaler", "sonicwall"} <= set(launch.CONTRACT)
     for component, rule in launch.CONTRACT.items():
         if rule.get('access') == 'hud-private':
             assert component == 'hermes-hud'
@@ -131,7 +131,7 @@ def test_generated_entries_carry_runtime_location_without_credentials(tmp_path,m
     monkeypatch.delenv('BGP_DAEMON_API',raising=False)
     defaults = json.loads((ROOT / 'config/mcp-env-defaults.json').read_text())['servers']
     optional = {name: defaults[name] for name in ('convergence-read-mcp', 'greynoise-community-mcp', 'threatintel-mcp',
-                                                  'netscaler-mcp')}
+                                                  'netscaler-mcp', 'sonicwall-mcp')}
     # Shared change-record settings stay native references (spec 218); never materialised values.
     servicenow = {'SERVICENOW_INSTANCE_URL', 'SERVICENOW_USERNAME', 'SERVICENOW_PASSWORD'}
     for settings in optional.values():
@@ -157,6 +157,11 @@ def test_generated_entries_carry_runtime_location_without_credentials(tmp_path,m
         if name == 'netscaler-mcp':
             allowed.update(servicenow)
             assert {key: entry['env'][key] for key in servicenow} == {key: '${' + key + '}' for key in servicenow}
+        if name == 'sonicwall-mcp':
+            # Spec 219: fixed literals, not operator settings; the upstream defaults to HTTP/full.
+            literals = {'MCP_TRANSPORT': 'stdio', 'MCP_TOOL_PROFILE': 'compact'}
+            allowed.update(literals)
+            assert {key: entry['env'][key] for key in literals} == literals
         assert set(entry['env']) <= allowed
         if 'BGP_DAEMON_API' in entry['env']:
             assert entry['env']['BGP_DAEMON_API']=='http://127.0.0.1:8179'

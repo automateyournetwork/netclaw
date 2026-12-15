@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "sourceSha256": "3e3a09f158b6515fe2de3c57136c2f9ea3524e0809a1aed3d160e2bdef76af9a",
+  "sourceSha256": "78196872d631e866356ffe27eb82ae1d4ffbdf6a6b4dea7b961b5afd1e040585",
   "components": [
     {
       "id": "hermes-hud",
@@ -1121,6 +1121,15 @@
       "reason": "Prints the egress/privacy note, the published rate limits and the optional-token command; no install, download, credential or network access during setup. Registration is the pre-seeded keyless config/openclaw.json entry.",
       "postcondition": "selected-registration-artifacts-and-discovery",
       "source": "scripts/lib/install-steps.sh#component_install_netapi"
+    },
+    {
+      "id": "sonicwall",
+      "function": "component_install_sonicwall",
+      "sha256": "86ee698176a925286c5a1f047da9696a207499d72fe98cd3bc0a928b3f4e06cc",
+      "adapter": "isolated-shell",
+      "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
+      "postcondition": "selected-registration-artifacts-and-discovery",
+      "source": "scripts/lib/install-steps.sh#component_install_sonicwall"
     }
   ]
 }

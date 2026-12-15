@@ -1607,6 +1607,27 @@
         "NETCLAW_GENIE_CONTROL_FILE": "${NETCLAW_GENIE_CONTROL_FILE}"
       },
       "transport": "stdio"
+    },
+    "sonicwall-mcp": {
+      "command": "python3",
+      "args": [
+        "-u",
+        "scripts/component-launch.py",
+        "sonicwall",
+        "--server",
+        "sonicwall-mcp"
+      ],
+      "transport": "stdio",
+      "env": {
+        "MCP_TRANSPORT": "stdio",
+        "MCP_TOOL_PROFILE": "compact",
+        "MSW_API_KEY_READONLY": "${MSW_API_KEY_READONLY}",
+        "MSW_TENANT_ID": "${MSW_TENANT_ID}",
+        "NSM_TENANT_SERIAL": "${NSM_TENANT_SERIAL}",
+        "MSW_TENANT_NAME": "${MSW_TENANT_NAME}",
+        "NSM_URL": "${NSM_URL}",
+        "SWEEP_ENABLED": "${SWEEP_ENABLED}"
+      }
     }
   }
 }
