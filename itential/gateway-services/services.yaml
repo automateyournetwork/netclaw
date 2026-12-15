@@ -1,0 +1,86 @@
+decorators:
+  - name: netclaw-netbox-query
+    schema:
+      $id: netclaw-netbox-query
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      properties:
+        object:
+          type: string
+          enum: [status, devices, sites, prefixes, ip_addresses, vlans, interfaces]
+          default: status
+          description: NetBox object type to list (read-only)
+        site: {type: string, description: Optional site slug filter}
+        name: {type: string, description: Optional exact name filter}
+        limit: {type: string, description: Max rows (default 25, max 200)}
+  - name: netclaw-netbox-tofu-sites
+    schema:
+      $id: netclaw-netbox-tofu-sites
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      properties:
+        site_slug: {type: string, description: Unused filter placeholder}
+  - name: netclaw-device-show
+    schema:
+      $id: netclaw-device-show
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required: [device_ip, network_os, commands]
+      properties:
+        device_ip: {type: string, description: Lab device management IP}
+        network_os:
+          type: string
+          enum: [cisco.ios.ios, cisco.iosxr.iosxr, cisco.nxos.nxos]
+        commands:
+          type: array
+          minItems: 1
+          items: {type: string, pattern: "^show "}
+repositories:
+  - name: netclaw-services
+    url: file:///opt/netclaw/gateway-services
+    reference: main
+services:
+  - name: netclaw-netbox-query
+    type: python-script
+    description: NetClaw read-only NetBox query (status, devices, sites, prefixes, IPs, VLANs, interfaces)
+    filename: main.py
+    working-directory: netbox-query
+    repository: netclaw-services
+    decorator: netclaw-netbox-query
+    tags: [team:netclaw, domain:sot]
+    secrets:
+      - {name: netclaw-netbox-url, type: env, target: NETBOX_URL}
+      - {name: netclaw-netbox-token, type: env, target: NETBOX_TOKEN}
+  - name: netclaw-netbox-tofu-sites
+    type: opentofu-plan
+    description: NetClaw read-only OpenTofu plan listing NetBox sites via data sources
+    working-directory: netbox-tofu
+    repository: netclaw-services
+    decorator: netclaw-netbox-tofu-sites
+    action: apply
+    vars: []
+    var-files: []
+    tags: [team:netclaw, domain:sot]
+    secrets:
+      - {name: netclaw-netbox-url, type: env, target: TF_VAR_netbox_url}
+      - {name: netclaw-netbox-token, type: env, target: TF_VAR_netbox_token}
+  - name: netclaw-device-show
+    type: ansible-playbook
+    description: NetClaw read-only show commands on a lab device (refuses non-show commands)
+    playbooks: [show.yml]
+    working-directory: device-show
+    repository: netclaw-services
+    decorator: netclaw-device-show
+    tags: [team:netclaw, domain:device]
+    secrets:
+      - {name: netclaw-lab-username, type: env, target: DEVICE_USERNAME}
+      - {name: netclaw-lab-password, type: env, target: DEVICE_PASSWORD}
+    runtime:
+      inventory: [inventory.yaml]
+      config-file: ansible.cfg
+      req-file: requirements.txt
+      env:
+        ANSIBLE_HOST_KEY_CHECKING: "false"

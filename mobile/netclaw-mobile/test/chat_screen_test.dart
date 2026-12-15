@@ -287,36 +287,11 @@ void main() {
       expect(find.text('reboot the router'), findsOneWidget);
     });
 
-    testWidgets('a state filter chip composes with an active text query', (tester) async {
+    testWidgets('chat shows only the search box, with no filter chips', (tester) async {
       await tester.pumpWidget(await _buildChatScreenWithTurns(tester));
       await tester.pump();
-
-      await tester.enterText(find.byType(TextField).first, 'interface');
-      await tester.pump();
-      await tester.tap(find.widgetWithText(FilterChip, 'failed'));
-      await tester.pump();
-
-      expect(find.text('check interface status'), findsOneWidget);
-
-      // Same query, but require a state that this turn does NOT have.
-      await tester.tap(find.widgetWithText(FilterChip, 'failed')); // deselect
-      await tester.tap(find.widgetWithText(FilterChip, 'cancelled'));
-      await tester.pump();
-
-      expect(find.text('check interface status'), findsNothing);
-      expect(find.text('No matching turns.'), findsOneWidget);
-    });
-
-    testWidgets('an origin filter chip narrows to matching turns', (tester) async {
-      await tester.pumpWidget(await _buildChatScreenWithTurns(tester));
-      await tester.pump();
-
-      await tester.tap(find.widgetWithText(FilterChip, 'watch'));
-      await tester.pump();
-
-      expect(find.text('reboot the router'), findsOneWidget);
-      expect(find.text('is BGP up on the core switch'), findsNothing);
-      expect(find.text('check interface status'), findsNothing);
+      expect(find.text('Search chat'), findsOneWidget);
+      expect(find.byType(FilterChip), findsNothing);
     });
 
     testWidgets('a query matching nothing shows an explicit empty state', (tester) async {

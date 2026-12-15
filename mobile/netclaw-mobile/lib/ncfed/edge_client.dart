@@ -13,6 +13,17 @@ import 'protected_device_descriptor.dart';
 
 /// Raised for any NCFED-level failure: a JSON-RPC error reply, a request
 /// timeout, or the underlying connection failing/closing.
+/// The enrollment connection failed before the Border's challenge arrived, so
+/// the enrollment code was never sent and nothing can have been enrolled.
+/// Typical cause: iOS blocking the first local-network connection while it
+/// asks for Local Network permission.
+class EdgeEnrollmentNotSentException implements Exception {
+  final Object cause;
+  EdgeEnrollmentNotSentException(this.cause);
+  @override
+  String toString() => 'Enrollment not sent: $cause';
+}
+
 class EdgeClientException implements Exception {
   final String code;
   final String message;
@@ -576,7 +587,13 @@ class EdgeClient implements EdgeRpcSource {
       return <String, dynamic>{};
     });
     try {
-      final nonce = await challenge.future.timeout(const Duration(seconds: 10));
+      final Map<String, dynamic> nonce;
+      try {
+        nonce = await challenge.future.timeout(const Duration(seconds: 10));
+      } catch (e) {
+        // No challenge: the token below was never sent.
+        throw EdgeEnrollmentNotSentException(e);
+      }
       final certPem = await identity.certificatePem();
       final signature = await identity.sign(
         await _handshakeProof(payload, nonce, memberId, 'enroll'),

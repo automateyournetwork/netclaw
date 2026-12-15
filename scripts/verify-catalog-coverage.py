@@ -122,6 +122,7 @@ VENDORED_STATE_REASONS = {
     "hermes-hud-mcp": "HUD-private eight-tool bridge; never agent-native to prevent recursive conversation dispatch (spec 148)",
     "tavus-pal-mcp": "optional HUD-invoked stdio facade; deliberately absent from the main agent registry to prevent recursive agent dispatch (spec 144)",
     "netclaw-dot-mcp": "operator-run HTTP service (netclaw-dot.service) that ChatGPT Dots call over OAuth; deliberately NOT registered as an agent MCP (spec 134)",
+    "netclaw-border-mcp": "Border service an Itential gateway calls over loopback (registered in the gateway's mcp_servers, not openclaw.json); deliberately NOT an agent MCP (spec 222)",
     "gait_mcp": "registered as 'gait-mcp'; underscore/hyphen naming mismatch",
     "pyATS_MCP": "registered pyats-mcp uses the managed-source stdio bridge (spec 147)",
     "ISE_MCP": "external — installed on demand (EXTERNAL_INTEGRATIONS: Cisco ISE)",

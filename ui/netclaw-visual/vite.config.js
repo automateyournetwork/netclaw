@@ -10,7 +10,9 @@ import { hudPorts, hudHost, createLocalAccess, guardHudServer } from './src/secu
 const ports = hudPorts();
 const chatDeadlines = chatTimeouts();
 const host = hudHost();
-const allowed = createLocalAccess(ports, { host, allowRemote: true });
+// Itential sign-in: the Platform task links to the one-time open path from another site.
+const allowed = createLocalAccess(ports, { host, allowRemote: true,
+  crossSiteOpenPath: process.env.NETCLAW_HUD_AUTH === 'itential' ? '/api/hud/local/open' : null });
 const protectedHeaders = process.env.N2N_PROTECTED_OPERATIONS === '1' ? { 'Cache-Control': 'no-store' } : {};
 const localOnly = () => ({
   name: 'netclaw-local-access',

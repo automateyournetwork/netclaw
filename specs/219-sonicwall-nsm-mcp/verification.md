@@ -34,7 +34,7 @@ Upstream: `GTalksTech/sonicwall-mcp` at `19700c204dacc1a54be49d5188fb3c49584d2c7
 | `python3 scripts/check-catalog-metadata.py` | 0 (124 components, 250 skills) |
 | `python3 scripts/verify-catalog-coverage.py` / `verify-inventory-counts.py` / `check-package-references.py` | 0 each |
 | `python3 scripts/check-mcp-tasks.py` / `check-fastmcp-compat.py` | 0 each (no owned server changed) |
-| `python3 scripts/prepare-release.py --check` | 0 (2.0.8) |
+| `python3 scripts/prepare-release.py --check` | 0 (2.0.8; released as 2.1.0) |
 | `npm test` in `ui/netclaw-visual` (env map regenerated) | 0 (710 passed, 0 failed) |
 | `python3 scripts/verify-spec-artifacts.py` | 1: only spec 220 (merged to main as a spec-only scope review in #449); spec 219 passes. The spec 220 implementation PR adds its plan, tasks and research |
 

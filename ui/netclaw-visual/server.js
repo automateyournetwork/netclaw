@@ -124,7 +124,7 @@ const ROOT = path.resolve(__dirname, '../..');
 const app = express();
 const ports = hudPorts();
 const chatDeadlines = chatTimeouts();
-const allowedLocalRequest = createLocalAccess(ports);
+const allowedLocalRequest = createLocalAccess(ports, { crossSiteOpenPath: process.env.NETCLAW_HUD_AUTH === 'itential' ? '/api/hud/local/open' : null });
 app.use(localAccessMiddleware(allowedLocalRequest));
 if (openLabWorkspace) app.use(remoteHudBackendBoundary(openLabWorkspace, installation));
 const protectedEnvironment = { ...parseEnvData(readText(installation.envPath) || ''), ...process.env };

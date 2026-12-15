@@ -230,6 +230,8 @@ class EdgeChannel:
             if req_id is not None:
                 await self._send({"jsonrpc": "2.0", "id": req_id, "result": result or {}})
         except RpcError as e:
+            # Refusals carry fixed reason strings only (never tokens or keys).
+            self.logger.info("Edge %s refused: %s (%s)", method, e.message, e.code)
             if req_id is not None and not self._closed:
                 await self._send(self._err(req_id, e.code, e.message, e.data))
         except Exception as e:

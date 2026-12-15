@@ -6,6 +6,7 @@
 *.pre-voice-auth
 .voice-auth-*
 *.env.local
+slack.env
 
 # Python
 __pycache__/
@@ -76,6 +77,7 @@ mcp-servers/*
 !mcp-servers/README.md
 # Built-in MCP servers (tracked in repo)
 !mcp-servers/netclaw-dot-mcp/
+!mcp-servers/netclaw-border-mcp/
 !mcp-servers/genie-worlds-mcp/
 mcp-servers/genie-worlds-mcp/.venv/
 !mcp-servers/tavus-pal-mcp/
