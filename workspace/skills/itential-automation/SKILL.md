@@ -9,6 +9,16 @@ metadata:
 
 # Itential Automation Platform
 
+## Gateway Slack reports
+
+On the Itential Gateway, the member has read-only tools. The separate, opt-in Border plugin
+handles the bound operator's explicit Slack mention to run NetClaw Network Ops. Use
+`@NetClaw run NetClaw Network Ops for a read-only summary of lab inventory counts`.
+For an existing report use `@NetClaw NetClaw Network Ops status` in its original thread.
+The plugin sends the verified Work Center item link there. Only the reviewer decides in
+Work Center. Never invent a task URL, use a past session as proof of a new launch, or
+suggest a general trigger to bypass the member scope.
+
 ## MCP Server
 
 | Field | Value |

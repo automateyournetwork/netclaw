@@ -1,0 +1,7 @@
+{
+  "id": "netclaw-network-ops",
+  "name": "NetClaw Network Ops",
+  "description": "Handle owner-authorized Slack report requests and Work Center notifications.",
+  "activation": { "onStartup": true },
+  "configSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+}

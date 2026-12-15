@@ -114,7 +114,8 @@ def test_slack_only_on_border_and_only_with_both_tokens(init, tmp_path, monkeypa
     border = init.openclaw_config(tmp_path, ws, model, border=True, servers={})
     slack = border["channels"]["slack"]
     assert slack["dmPolicy"] == "pairing" and slack["groupPolicy"] == "allowlist"
-    assert slack["channels"] == {"C0123ABCD": {"allow": True, "requireMention": True}}
+    assert slack["channels"] == {"C0123ABCD": {"enabled": True, "requireMention": True}}
+    assert border["plugins"]["entries"] == {"slack": {"enabled": True}}
     assert "xoxb" not in json.dumps(border)  # tokens are env references, never in the config file
     assert init.openclaw_config(tmp_path, ws, model, border=False, servers={})["channels"] == {}
 

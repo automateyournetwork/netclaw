@@ -986,7 +986,7 @@ All MCP servers communicate via stdio (JSON-RPC 2.0) through `scripts/mcp-call.p
 - **RADKit** — FastMCP stdio with certificate-based cloud relay auth (5 tools for remote device access)
 - **Nautobot** — MCP SDK stdio (5 IPAM tools, alternative to NetBox)
 - **Infrahub** — stdio (10 tools for schema-driven SoT, GraphQL queries, and versioned branches)
-- **Itential** — pip-installed (`itential-mcp`), stdio (65+ tools for network automation orchestration)
+- **Itential** — pip-installed (`itential-mcp`), stdio (65+ tools for network automation orchestration). An opted-in Gateway Border can also [request a read-only Network Ops report from Slack](docs/NETCLAW-ON-ITENTIAL-GATEWAY.md#request-netclaw-network-ops-from-slack) and return the human review link in the original thread.
 - **JunOS** — stdio (10 tools for PyEZ/NETCONF device automation)
 - **Arista CVP** — uv/stdio (4 tools for CloudVision Portal device inventory, events, connectivity monitoring, and tag management)
 - **UML** — stdio (2 tools for 27+ diagram types via Kroki multi-engine rendering)
