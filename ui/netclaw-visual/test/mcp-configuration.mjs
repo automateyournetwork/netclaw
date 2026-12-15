@@ -47,6 +47,27 @@ test("every known MCP has a scoped descriptor; aliases and unknown secrets are h
       .sharedWith.includes("asa"),
   );
 });
+test("Panorama and SolarWinds expose separate settings without disclosing credentials", () => {
+  const snapshot = createMcpConfiguration({
+    getFile: () => "/missing/fixture.env",
+    getValues: () => ({ PANORAMA_API_KEY: "fixture-key", SOLARWINDS_PASSWORD: "fixture-password" }),
+    mapping: ENV_MAP,
+    installationId: "x",
+  }).snapshot();
+  const panorama = snapshot.integrations.find(d => d.id === "paloalto");
+  const orion = snapshot.integrations.find(d => d.id === "solarwinds");
+  assert.deepEqual(panorama?.components, ["panorama"]);
+  assert.deepEqual(orion?.components, ["solarwinds"]);
+  assert.deepEqual(orion.fields.filter(f => f.requirement === "required").map(f => f.key),
+    ["SOLARWINDS_HOST", "SOLARWINDS_USERNAME", "SOLARWINDS_PASSWORD"]);
+  for (const [card, key] of [[panorama, "PANORAMA_API_KEY"], [orion, "SOLARWINDS_PASSWORD"]]) {
+    const credential = card.fields.find(f => f.key === key);
+    assert.equal(credential.kind, "secret");
+    assert.equal(credential.isSet, true);
+  }
+  assert.equal(orion.fields.find(f => f.key === "SOLARWINDS_VERIFY_TLS").kind, "boolean");
+  assert.doesNotMatch(JSON.stringify(snapshot), /fixture-key|fixture-password/);
+});
 test("scoped save preserves unrelated values, verifies replacement, rejects stale and cross-card changes", (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nc151-env-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

@@ -475,6 +475,21 @@ export const ENV_MAP = {
     "files": [],
     "notes": "Direct Prometheus endpoint with auth options."
   },
+  "solarwinds": {
+    "env": [
+      "SOLARWINDS_HOST",
+      "SOLARWINDS_PORT",
+      "SOLARWINDS_USERNAME",
+      "SOLARWINDS_PASSWORD",
+      "SOLARWINDS_CA_BUNDLE",
+      "SOLARWINDS_VERIFY_TLS",
+      "SOLARWINDS_TIMEOUT",
+      "SOLARWINDS_QUERY_MAX_ROWS",
+      "SOLARWINDS_QUERY_MAX_CHARS"
+    ],
+    "files": [],
+    "notes": "SolarWinds Orion through SWIS. Use a dedicated read-only account and a trusted PEM file for self-signed certificates."
+  },
   "thousandeyes": {
     "env": [
       "TE_TOKEN"
@@ -1110,6 +1125,9 @@ export const COMPONENT_ALIASES = {
   ],
   "prometheus": [
     "prometheus"
+  ],
+  "solarwinds": [
+    "solarwinds"
   ],
   "thousandeyes": [
     "te-official",
@@ -15386,7 +15404,7 @@ export const COMPONENT_SETTINGS = {
       "label": "SolarWinds SWIS Port",
       "help": "SWIS port (default 17774).",
       "classification": "public",
-      "valueType": "string",
+      "valueType": "integer",
       "required": "optional",
       "condition": null,
       "example": "",
@@ -15443,7 +15461,7 @@ export const COMPONENT_SETTINGS = {
       "label": "SolarWinds CA Bundle",
       "help": "Path to the PEM that signs the SWIS certificate (SWIS ships self-signed); empty = system CAs.",
       "classification": "public",
-      "valueType": "string",
+      "valueType": "path",
       "required": "optional",
       "condition": null,
       "example": "",
@@ -15481,7 +15499,7 @@ export const COMPONENT_SETTINGS = {
       "label": "SolarWinds Timeout",
       "help": "Seconds per SWIS request (default 120).",
       "classification": "public",
-      "valueType": "string",
+      "valueType": "integer",
       "required": "optional",
       "condition": null,
       "example": "",
@@ -15500,7 +15518,7 @@ export const COMPONENT_SETTINGS = {
       "label": "SolarWinds Max Rows",
       "help": "The largest TOP n / max_rows solarwinds_query accepts (default 5000).",
       "classification": "public",
-      "valueType": "string",
+      "valueType": "integer",
       "required": "optional",
       "condition": null,
       "example": "",
@@ -15519,7 +15537,7 @@ export const COMPONENT_SETTINGS = {
       "label": "SolarWinds Max Characters",
       "help": "solarwinds_query answers are cut to this many characters of JSON (default 200000); cuts are reported.",
       "classification": "public",
-      "valueType": "string",
+      "valueType": "integer",
       "required": "optional",
       "condition": null,
       "example": "",
