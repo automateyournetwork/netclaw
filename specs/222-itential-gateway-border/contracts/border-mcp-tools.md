@@ -23,11 +23,11 @@
 | `unauthorized` | Bad or missing bearer (HTTP 401, before MCP) |
 | `denied` | The Border grant check refused the call (read-only default, unknown member or capability) |
 | `member_unavailable` | Member not running or not enrolled |
-| `platform_unavailable` | Reserved for spec 220 tools that call back to the Platform |
+| `platform_unavailable` | Reserved for later 2.1 tools that call back to the Platform |
 | `invalid_argument` | Schema violation |
 | `internal` | Unexpected error (details redacted) |
 
 ## Guarantees
 
 - No tool exposes a member endpoint, key or address.
-- Write-capable member capabilities return `denied` until spec 223 adds approvals.
+- Write-capable member capabilities return `denied` until the 2.1 approvals spec adds approvals.

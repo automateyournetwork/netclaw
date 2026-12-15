@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""NetClaw on an Itential Gateway 5 container: first-start provisioning (spec 219).
+"""NetClaw on an Itential Gateway 5 container: first-start provisioning (spec 222).
 
 Runs inside the NetClaw gateway image. It installs a FRESH NetClaw Border and
 its Risk members into the persistent volume (/var/lib/netclaw), configures the
@@ -334,7 +334,7 @@ def normalized_testbed(member: str) -> Path | None:
     return out
 
 
-# Read-only by construction (spec 219, owner decision 2026-12-14). Until spec 223 bridges Work
+# Read-only by construction (spec 222, owner decision 2026-12-14). Until the 2.1 approvals spec bridges Work
 # Center approvals, the itential member gets no skill whose job is to change the Platform and no
 # tool that can: only `read` (its skill files) and the Itential MCP's read-only tools. No shell,
 # web or file-write tools, so a "read" request cannot be turned into a Platform change.

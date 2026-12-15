@@ -1,4 +1,4 @@
-# NetClaw on an Itential Gateway 5 (spec 219, NetClaw 2.1, experimental).
+# NetClaw on an Itential Gateway 5 (spec 222, NetClaw 2.1, experimental).
 # The upstream gateway stays exactly as Itential ships it; NetClaw (a fresh Border
 # and its Risk members) is installed on the same container and supervised beside it.
 # Build with deploy/itential-gateway/build.sh (stages a context with tracked files only).

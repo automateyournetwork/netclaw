@@ -1,5 +1,5 @@
 #!/bin/sh
-# NetClaw on an Itential Gateway 5 container (spec 219).
+# NetClaw on an Itential Gateway 5 container (spec 222).
 # 1. provision a fresh Border + members on the persistent volume (idempotent)
 # 2. hand over to supervisord: gateway, gateway-config (one-shot, client mode via the
 #    running server), Border processes and members

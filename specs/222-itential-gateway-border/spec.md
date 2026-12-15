@@ -1,8 +1,8 @@
 # Feature Specification: NetClaw Border on Itential Gateway 5
 
-**Feature Branch**: `219-itential-gateway-border`
+**Feature Branch**: `222-itential-gateway-border`
 **Created**: 2026-12-13
-**Status**: Draft
+**Status**: Implemented (experimental), released in NetClaw 2.1.0
 **Release**: NetClaw 2.1 (first spec of the 2.1 series; experimental)
 **Input**: User description: "NetClaw 2.1 foundation — NetClaw Border on Itential Gateway 5. A NetClaw image built from the official Itential Gateway 5 image, with a fresh NetClaw Border (and optional Risk members) installed on the gateway itself. The Platform sees only the Border, as an always-on gateway service; members are never exposed directly. Bidirectional with the Itential Platform; persistent Border with a HUD URL and its full surface."
 
@@ -61,7 +61,7 @@ An Itential builder opens the Platform and finds NetClaw as tools on the NetClaw
 
 The NetClaw gateway hosts Gateway 5 services that Platform workflows and FlowAI agents run: a Python service, an OpenTofu plan and an Ansible playbook, all against lab targets (a public NetBox demo instance and the owner's CML devices). Credentials are stored encrypted on the gateway and never appear in service files, commands, logs or the repository.
 
-**Why this priority**: This proves the classic Itential pattern (gateway services) on the same gateway the Border lives on. Spec 220 builds on it.
+**Why this priority**: This proves the classic Itential pattern (gateway services) on the same gateway the Border lives on. A later 2.1 spec builds on it.
 
 **Independent Test**: Run each service through the Platform's run-service operation. Confirm a completed status and real data from the targets. Search the service files, repository and logs for the credential values and confirm they are absent.
 
@@ -77,7 +77,7 @@ The NetClaw gateway hosts Gateway 5 services that Platform workflows and FlowAI 
 
 The operator reaches the gateway-hosted Border the same ways as any 2.0 Border: the HUD at a stable URL, the VS Code extension, the Mobile app and Slack. Other NetClaw Borders federate with it over NCFED exactly as with any other Border.
 
-**Why this priority**: The owner wants a persistent Border with "all of the things", not a headless adapter. Identity (spec 222) and approvals (spec 223) build on these surfaces.
+**Why this priority**: The owner wants a persistent Border with "all of the things", not a headless adapter. Identity (the 2.1 identity spec) and approvals (the 2.1 approvals spec) build on these surfaces.
 
 **Independent Test**: Open the HUD URL. Connect the VS Code extension and the Mobile app. Send a Slack message that reaches the Border. Peer with a second NetClaw Border over NCFED and exchange one capability call.
 
@@ -127,11 +127,11 @@ The operator reaches the gateway-hosted Border the same ways as any 2.0 Border: 
 
 - **FR-012**: The project MUST provide a Gateway 5 service set for the NetClaw gateway: at least one Python service, one OpenTofu plan and one Ansible playbook against lab targets, each with a decorator schema that rejects unknown inputs.
 - **FR-013**: Service credentials MUST be created as encrypted gateway secrets through the gateway's own client. They MUST NOT appear in service files, the repository, command lines or logs.
-- **FR-014**: Read-only services (inventory queries, OpenTofu plans with data sources only) MUST be the default. Any service that changes a device or a system of record MUST be marked as a write and gated by an approval (approval wiring arrives in spec 223).
+- **FR-014**: Read-only services (inventory queries, OpenTofu plans with data sources only) MUST be the default. Any service that changes a device or a system of record MUST be marked as a write and gated by an approval (approval wiring arrives in the 2.1 approvals spec).
 
 **Surface and federation**
 
-- **FR-015**: The Border MUST serve its HUD at a stable URL and accept the VS Code extension, the Mobile app and Slack, with the same authentication rules as a 2.0 Border until spec 222 replaces them with Itential identity.
+- **FR-015**: The Border MUST serve its HUD at a stable URL and accept the VS Code extension, the Mobile app and Slack, with the same authentication rules as a 2.0 Border until the 2.1 identity spec replaces them with Itential identity.
 - **FR-016**: The Border MUST federate with other NetClaw Borders over NCFED exactly as a 2.0 Border does.
 
 **Experimental hygiene**
@@ -168,5 +168,5 @@ The operator reaches the gateway-hosted Border the same ways as any 2.0 Border: 
 - The gateway image is Alpine-based. NetClaw components that cannot run on it (for example heavy local machine-learning stacks) are left out of the gateway Border profile; the Border uses hosted models.
 - The Platform's FlowAI model provider stays on its existing OpenAI-compatible router with an Astra GPT 6.x model. The Border's own model access is separate.
 - NetBox targets the public NetBox demo instance. CML devices come from a pyATS testbed the owner supplies.
-- Platform-side identity, RBAC mapping and Work Center approvals are out of scope here and arrive in specs 222 and 223. Until then the Border uses 2.0 authentication for its surfaces.
+- Platform-side identity, RBAC mapping and Work Center approvals are out of scope here and arrive in the 2.1 identity and approvals specs. Until then the Border uses 2.0 authentication for its surfaces.
 - No release is published without owner approval (the existing release gate).

@@ -42,6 +42,6 @@
 - [X] T017 Registration consistency tests (launcher keys, literals, defaults, pin, catalog, `.env.example`)
 - [X] T018 README, SOUL.md, SOUL-SKILLS.md, TOOLS.md, `.env.example`, counts
 - [X] T019 Declare `tests/sonicwall` in `tests/contract-suites.json`; update inventory-count tests and setup baseline
-- [X] T020 Release 2.0.8: VERSION, CHANGELOG, `docs/releases/2.0.8.md`
+- [X] T020 Release 2.0.8: VERSION, CHANGELOG, `docs/releases/2.0.8.md` (relabelled and released as 2.1.0, `docs/releases/2.1.0.md`)
 - [X] T021 verification.md with every gate and an honest list of what is not live-validated
 - [ ] T022 Live check against a real NSM tenant with a ReadOnly key (contributor, after merge of this PR's draft review; recorded without tenant details)

@@ -1,5 +1,5 @@
 ---
-# NetClaw gateway service: read-only show commands on a lab device (spec 219).
+# NetClaw gateway service: read-only show commands on a lab device (spec 222).
 - name: NetClaw device show (read-only)
   hosts: device
   gather_facts: false

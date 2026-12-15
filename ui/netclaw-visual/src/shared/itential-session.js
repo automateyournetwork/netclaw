@@ -1,4 +1,4 @@
-// Spec 222 (early slice): who is signed in, on every HUD page. In Itential mode an
+// The 2.1 identity spec (early slice): who is signed in, on every HUD page. In Itential mode an
 // unauthenticated visit goes to the Platform's NetClaw HUD automation, which signs the
 // person in and hands back a one-time link. In local mode this shows nothing.
 async function show() {

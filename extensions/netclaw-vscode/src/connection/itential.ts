@@ -5,7 +5,7 @@ import { Profiles, ConnectionProfile } from "../state/profiles";
 import { sessionKeys } from "./connect";
 
 /**
- * Spec 222 (early slice): Itential sign-in for VS Code. A person signed in to the HUD through the
+ * The 2.1 identity spec (early slice): Itential sign-in for VS Code. A person signed in to the HUD through the
  * Itential Platform clicks "Connect VS Code"; the HUD opens
  *   vscode://netclaw.netclaw/itential?hud=<host-local HUD>&code=<one-time code>
  * and this handler trades the code for a VS Code session carrying the same Itential identity.

@@ -116,7 +116,7 @@ All findings below were verified on 2026-12-13 against the pinned upstream image
 - Confirm how the HUD UI is exposed under the `local-access` wildcard rule (R5 note).
 - CML testbed for `netclaw-device-show` and the pyATS member (owner supplies).
 - Resolved (owner, 2026-12-13): the Border's model uses OpenRouter (`OPENROUTER_API_KEY`, which OpenClaw supports natively), supplied at runtime from the owner's existing env file. Never committed.
-- Resolved (owner question, 2026-12-13): the Platform cannot proxy the HUD, because the gateway connection is outbound only. The HUD URL is served from the gateway host. Itential sign-in to the HUD arrives in spec 222, and the Platform can link to it from Work Center tasks and forms.
+- Resolved (owner question, 2026-12-13): the Platform cannot proxy the HUD, because the gateway connection is outbound only. The HUD URL is served from the gateway host. Itential sign-in to the HUD arrives in the 2.1 identity spec, and the Platform can link to it from Work Center tasks and forms.
 
 ## Implementation findings (live run, 2026-12-13)
 

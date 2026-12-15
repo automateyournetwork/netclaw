@@ -1,4 +1,4 @@
-# NetClaw on an Itential Gateway 5 (spec 219, experimental).
+# NetClaw on an Itential Gateway 5 (spec 222, experimental).
 # Copy beside your certificates/ and secrets/ directories (never commit either).
 #   certificates/: gateway endpoint cert + key (CA:FALSE) registered in Gateway Manager,
 #                  secrets.key (gateway secret encryption key)

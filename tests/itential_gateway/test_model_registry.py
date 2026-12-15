@@ -1,4 +1,4 @@
-"""Gateway Border and member models chosen from the Platform's Model Registry (spec 219)."""
+"""Gateway Border and member models chosen from the Platform's Model Registry (spec 222)."""
 import importlib.util
 import json
 from pathlib import Path

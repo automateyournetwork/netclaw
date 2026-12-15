@@ -1,4 +1,4 @@
-"""Spec 219: Border MCP service — auth gate, member-only-through-Border, audit (FR-009..011, SC-004)."""
+"""Spec 222: Border MCP service — auth gate, member-only-through-Border, audit (FR-009..011, SC-004)."""
 import asyncio
 import importlib.util
 import json
@@ -87,7 +87,7 @@ def test_delegate_goes_through_border_route(core, tmp_path):
 @pytest.mark.parametrize("member,cap,code", [
     ("ghost", "netbox-reconcile", "denied"),              # unknown member
     ("netbox", "pyats-health-check", "denied"),           # capability not in that member's scope
-    ("pyats", "pyats-config-mgmt", "denied"),             # write-shaped capability refused until spec 223
+    ("pyats", "pyats-config-mgmt", "denied"),             # write-shaped capability refused until the 2.1 approvals spec
     ("../etc", "x", "invalid_argument"),
 ])
 def test_delegate_refusals_are_audited(core, tmp_path, member, cap, code):

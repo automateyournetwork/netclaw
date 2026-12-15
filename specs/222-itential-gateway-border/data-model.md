@@ -31,7 +31,7 @@ No new database. All entities live in existing stores (gateway DB, `federation.d
 
 ## Gateway service
 - **Fields**: name, type (`python-script` | `opentofu-plan` | `ansible-playbook`), decorator schema, repository (`netclaw-services`, `file:///opt/netclaw/gateway-services`), working directory, secret references, tags, `access: read|write`.
-- **Rules**: `additionalProperties: false`. No top-level `secrets:` in `services.yaml`. Write services are disabled until spec 223.
+- **Rules**: `additionalProperties: false`. No top-level `secrets:` in `services.yaml`. Write services are disabled until the 2.1 approvals spec.
 
 ## Gateway secret
 - **Fields**: name, encrypted value (gateway-owned).

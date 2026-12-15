@@ -1,4 +1,4 @@
-# netclaw-border-mcp (spec 219, experimental)
+# netclaw-border-mcp (spec 222, experimental)
 
 The NetClaw Border as an MCP service for the Itential gateway it runs beside.
 An Itential Platform sees **only the Border**: workflows and FlowAI agents call these
@@ -19,7 +19,7 @@ its own `mcp_servers` as `netclaw-border` (streamable-http, `http://127.0.0.1:87
 | `job_result` | read | Poll a job (waits up to 20 s) |
 
 - **Auth:** `Authorization: Bearer $NETCLAW_BORDER_MCP_TOKEN` (32+ chars). It refuses to start without one. Loopback bind, host/origin protection.
-- **Writes:** capabilities that look like changes are refused until the Work Center approvals bridge (spec 223).
+- **Writes:** capabilities that look like changes are refused until the Work Center approvals bridge (the 2.1 approvals spec).
 - **Audit:** every call (allowed or refused) appends one JSON line to
   `$OPENCLAW_STATE_DIR/netclaw-federation/itential-calls.jsonl` with `request_id`, the caller
   (`itential-gateway:<cluster>`), `platform_ref`, tool, member, decision, outcome and duration.

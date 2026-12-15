@@ -1,4 +1,4 @@
-// Spec 222 (early slice): Itential mode — the HUD accepts only a one-time link the Border mints
+// The 2.1 identity spec (early slice): Itential mode — the HUD accepts only a one-time link the Border mints
 // after the Platform signed the person in. The link is minted by the Border's Python code, so
 // this test mints with that code to prove both sides agree.
 import test from 'node:test';

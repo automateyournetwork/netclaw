@@ -1,7 +1,7 @@
 # Implementation Plan: NetClaw Border on Itential Gateway 5
 
-**Branch**: `219-itential-gateway-border` | **Date**: 2026-12-13 | **Spec**: [spec.md](spec.md)
-**Input**: Feature specification from `/specs/219-itential-gateway-border/spec.md`
+**Branch**: `222-itential-gateway-border` | **Date**: 2026-12-13 | **Spec**: [spec.md](spec.md)
+**Input**: Feature specification from `/specs/222-itential-gateway-border/spec.md`
 
 ## Summary
 
@@ -28,7 +28,7 @@ The Platform reaches the Border through one new loopback MCP service, `netclaw-b
 | Principle | Status | How |
 |---|---|---|
 | I Safety-first / II Read-before-write | PASS | Gateway services default to read-only (NetBox queries, OpenTofu data-source plans, Ansible show commands). Border MCP tools default read-only; `ask`/`delegate` go through Border grants (read-only default, FR-010). |
-| III ITSM-gated changes | PASS (deferred hook) | No write service ships enabled. Write gating via Work Center arrives in spec 223 (FR-014 marks writes and blocks them until then). |
+| III ITSM-gated changes | PASS (deferred hook) | No write service ships enabled. Write gating via Work Center arrives in the 2.1 approvals spec (FR-014 marks writes and blocks them until then). |
 | IV Immutable audit | PASS | Every Border MCP call writes a Border audit record with the Platform reference (FR-011). The GAIT repo lives on the persistent volume. |
 | V MCP-native | PASS | The Platform reaches NetClaw only through an MCP service (FastMCP, streamable-http). |
 | IX Security by default | PASS | Bearer token of 32+ characters, loopback bind, members not listening, published ports limited to 1179 and the HUD, container runs as the upstream non-root `itential` user. |
@@ -45,7 +45,7 @@ The Platform reaches the Border through one new loopback MCP service, `netclaw-b
 ### Documentation (this feature)
 
 ```text
-specs/219-itential-gateway-border/
+specs/222-itential-gateway-border/
 ├── spec.md
 ├── plan.md              # this file
 ├── research.md          # Phase 0

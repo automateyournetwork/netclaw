@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""NetClaw Border MCP service for an Itential gateway (spec 219).
+"""NetClaw Border MCP service for an Itential gateway (spec 222).
 
 FastMCP streamable-http at /mcp on 127.0.0.1 only. The co-located Itential
 gateway registers it as its `netclaw-border` MCP server; Platform workflows and

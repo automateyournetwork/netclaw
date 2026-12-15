@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the NetClaw-on-Itential-Gateway image (spec 219).
+# Build the NetClaw-on-Itential-Gateway image (spec 222).
 # Stages a build context from git-tracked (and modified) files only, so no local
 # secrets, node_modules or untracked state can enter the image. Never prunes.
 set -euo pipefail

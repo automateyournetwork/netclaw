@@ -771,7 +771,7 @@ class Invoker:
         return await asyncio.wait_for(run(), timeout=self.tool_timeout)
 
     async def _exec_via_member(self, skill: str, input_text: str, progress, peer, task_id):
-        """Spec 219: on a Border, a granted skill that a Risk member owns runs ON
+        """Spec 222: on a Border, a granted skill that a Risk member owns runs ON
         that member, chosen by the deterministic RiskRouter, rather than being
         left to the Border agent to route. Returns (output, tokens), or None
         when this claw is not a Border or no member owns the skill (the caller

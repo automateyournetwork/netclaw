@@ -1,4 +1,4 @@
-"""Policy core for the NetClaw Border MCP service (spec 219).
+"""Policy core for the NetClaw Border MCP service (spec 222).
 
 The Itential gateway co-located with the Border is the only caller. It reaches
 the Border, never a member: member work goes through the Border's own routing
@@ -15,7 +15,7 @@ import stat
 import sys
 import time
 import uuid
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 CALLER = "itential-gateway:" + os.environ.get("NETCLAW_ITENTIAL_CLUSTER_ID", "unknown")
@@ -25,7 +25,7 @@ MAX_REF = 128
 MAX_RUNNING = 4
 AGENT_TIMEOUT_S = int(os.environ.get("NETCLAW_BORDER_MCP_AGENT_TIMEOUT_S", "600"))
 SESSION_KEY = "itential-gateway"
-# Until spec 223 bridges Work Center approvals, anything that looks like a
+# Until the 2.1 approvals spec bridges Work Center approvals, anything that looks like a
 # change is refused here even if a member's scope contains it (FR-014).
 WRITE_HINT = re.compile(r"(config|change|deploy|push|remediat|provision|delete|lifecycle|write|apply)", re.IGNORECASE)
 # Capabilities whose purpose includes changing a system, even though their names do not say so
@@ -50,7 +50,7 @@ class AuditError(RuntimeError):
 
 
 def now() -> str:
-    return datetime.now(UTC).isoformat()
+    return datetime.now(timezone.utc).isoformat()
 
 
 def home() -> Path:
@@ -349,7 +349,7 @@ async def member_tool_specs() -> list:
     return specs
 
 
-# ── HUD snapshot for the Platform (headless HUD, spec 219) ─────────────────────
+# ── HUD snapshot for the Platform (headless HUD, spec 222) ─────────────────────
 def _esc(v) -> str:
     import html
     return html.escape("" if v is None else str(v), quote=True)
@@ -414,7 +414,7 @@ async def hud_page(platform_ref=None, audit_limit=15):
 
 
 
-# ── Itential sign-in for the live HUD (spec 222 early slice) ─────────────────
+# ── Itential sign-in for the live HUD (the 2.1 identity spec early slice) ─────────────────
 # The Platform signs the person in. A Platform job ("NetClaw HUD") calls hud_signin
 # with its own job id; the Border reads that job back from the Platform with its
 # own service account, takes the person who started it from the job, checks the

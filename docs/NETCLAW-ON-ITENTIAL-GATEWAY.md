@@ -1,6 +1,6 @@
 # NetClaw on an Itential Gateway (NetClaw 2.1, experimental)
 
-> Experimental. Spec 219 is the foundation of the 2.1 series. Interfaces may change.
+> Experimental. Spec 222 is the foundation of the 2.1 series. Interfaces may change.
 
 A NetClaw image built **from the Itential Gateway 5 image**. One container runs:
 
@@ -29,7 +29,7 @@ Each member also appears as one Border-fronted tool, `netclaw-border_member_<nam
 `netclaw-border_member_pyats`). Its input is a capability chosen from that member's list (an
 enum) and a plain-words request. The tool calls the Border's `delegate`; it never reaches the
 member directly. Member work always goes through the Border's own routing and delegation. Change-shaped capabilities
-are refused until the Work Center approvals bridge (spec 223). Every call is audited in
+are refused until the Work Center approvals bridge (the 2.1 approvals spec). Every call is audited in
 the Border home with the Platform job or session reference.
 
 The image also ships gateway services the Platform can run directly:
@@ -222,7 +222,7 @@ reach those systems only through the Border.
 
 ## Limits (this spec)
 
-- Read-only member work. Writes need the approvals bridge (spec 223).
+- Read-only member work. Writes need the approvals bridge (the 2.1 approvals spec).
 - Itential identity for VS Code, Mobile and Slack, and NetClaw roles derived from Platform
-  groups, are spec 222. The HUD's Itential sign-in is in place.
-- Platform → NetClaw over A2A and integration models is spec 221.
+  groups, are the 2.1 identity spec. The HUD's Itential sign-in is in place.
+- Platform → NetClaw over A2A and integration models is the 2.1 Platform-to-NetClaw spec.

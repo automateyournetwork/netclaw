@@ -28,4 +28,4 @@ Experimental (NetClaw 2.1 series). Workstation with Docker and access to an Iten
    - The services `netclaw-netbox-query` and `netclaw-netbox-tofu-sites` run from the Platform.
 7. **Peer test.** Start a second container from the same image as another Border (different cluster id and Risk name), then peer the two over NCFED (port 1179).
 
-**Verification**: the spec 219 success criteria are recorded in `specs/219-itential-gateway-border/verification.md`.
+**Verification**: the spec 222 success criteria are recorded in `specs/222-itential-gateway-border/verification.md`.

@@ -29,7 +29,7 @@ and 3.13 (system). Base: NetClaw `bf9cacf` (2.0.7).
 | `python3 scripts/build-catalog.py --check` / `scripts/check-catalog-metadata.py` | 0 / 0 |
 | `python3 scripts/reconcile-mcp.py --surface catalog --surface dependencies --surface docs --surface packages --surface portability` | 0 |
 | `python3 scripts/verify-inventory-counts.py` / `scripts/check-package-references.py` | 0 / 0 |
-| `python3 scripts/prepare-release.py --check` | 0 (2.0.8) |
+| `python3 scripts/prepare-release.py --check` | 0 (2.0.8; released as 2.1.0) |
 
 ## Tests written before the fix
 

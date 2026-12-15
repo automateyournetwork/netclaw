@@ -150,7 +150,7 @@ export async function activate(context: vscode.ExtensionContext) {
     }
     refresh();
   };
-  // Spec 222 (early slice): "Connect VS Code" in an Itential-signed-in HUD opens vscode://netclaw.netclaw/itential.
+  // The 2.1 identity spec (early slice): "Connect VS Code" in an Itential-signed-in HUD opens vscode://netclaw.netclaw/itential.
   context.subscriptions.push(vscode.window.registerUriHandler({
     handleUri: (uri) => itentialHandoff(uri, profiles, context.secrets, async (p) => { await connect(p); refresh(); })
       .catch((error) => void vscode.window.showErrorMessage(error instanceof Error ? error.message : "NetClaw sign-in failed.")),

@@ -1,10 +1,10 @@
-"""Spec 219: experimental work names no customer/partner and ships no secrets."""
+"""Spec 222: experimental work names no customer/partner and ships no secrets."""
 import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 FILES = [*(ROOT / "deploy/itential-gateway").rglob("*"), *(ROOT / "itential/gateway-services").rglob("*"),
-         *(ROOT / "mcp-servers/netclaw-border-mcp").rglob("*"), *(ROOT / "specs/219-itential-gateway-border").rglob("*.md"),
+         *(ROOT / "mcp-servers/netclaw-border-mcp").rglob("*"), *(ROOT / "specs/222-itential-gateway-border").rglob("*.md"),
          ROOT / "docs/NETCLAW-ON-ITENTIAL-GATEWAY.md"]
 import hashlib
 

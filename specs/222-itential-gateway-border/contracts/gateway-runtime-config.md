@@ -50,4 +50,4 @@ Nothing else is published. The gateway's own gRPC port stays unpublished unless 
 
 ## HUD and the Platform
 
-The Platform cannot proxy the HUD, because the gateway connects outbound only. The HUD URL is served from the gateway host. From spec 222, Itential credentials sign in to the HUD, and the Platform can show the link in Work Center tasks or forms.
+The Platform cannot proxy the HUD, because the gateway connects outbound only. The HUD URL is served from the gateway host. From the 2.1 identity spec, Itential credentials sign in to the HUD, and the Platform can show the link in Work Center tasks or forms.
