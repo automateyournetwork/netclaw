@@ -1,6 +1,6 @@
 # Cisco IQ `query`: request shape, filters and paging
 
-Sources:
+Sources (spec 224 re-checked the filter, paging and grouped-read rules against the OpenAPI text, fetched 2026-12-15):
 - The `system.QueryRequest` and `system.QueryResponse` schemas in the iq-system OpenAPI spec (fetched 2026-12-11).
 - The guide pages `/apidocs/mcp-server`, `/apidocs/browsing` and `/apidocs/relationships`, as quoted in issue #392 (read 2026-12-08).
 
@@ -14,38 +14,52 @@ The `query` tool's body mirrors `POST /api/system/v1/query`. The live server is 
 | `filter` | CEL expression, same grammar as a collection's `filter` parameter. Null means every resource the key may read |
 | `select` | Field names relative to `from`. Null or empty returns the default projection. Rejected on grouped requests |
 | `orderby` | Comma-separated `field asc|desc` terms. When null, the order is still stable (by resource id), so paging works |
-| `max` | Page size. The guide caps it at **100** on this endpoint (default 25), although the schema bound reads 0-50000. Use `max: 0` only with `count: true` |
+| `max` | Page size. The guide caps it at **100** on this endpoint (default 25), although the schema bound reads 0-50000. REST collection limits do not apply to MCP. Use `max: 0` only with `count: true`, and never on a grouped read |
 | `after` | Opaque cursor from the previous response. It is positional over `orderby`, so it only works with the request that produced it |
-| `count` | Adds the full filtered total. Rejected together with `after` on a structured read, so send it on the first page only |
+| `count` | Adds the full filtered total. On an ordinary read it is rejected together with `after`: send it on the first page only, and remove it when adding `after`. A grouped read counts buckets and accepts `count` with `after` |
 | `expand` | Related resources to nest, keyed by alias: an object for to-one, an array for to-many. Each entry (`system.ExpandRelationship`) may carry `select`, `filter`, `orderby`, `max` (1-100), `expand`, `relationship`, `after`, `count` |
+| `range`, `series` | Metric reads only (`from: metric:<name>`); an entity read rejects them. New in the 2026-12-15 schema |
 | `groupby`, `apply`, `having`, `compute` | Aggregation. `apply` functions: `COUNT`, `SUM`, `AVG`, `MIN`, `MAX`, and `COUNT_DISTINCT` (used in the guide's example). `apply` keys start with `_` (`_count`). `having` filters buckets, for example `_failed > 0` |
 
 Response (`system.QueryResponse`): `items[]` (required), `after` (null on the last page), and `count` (only when requested).
 
 ## Paging (mandatory)
 
-1. Always send an explicit `max` of 100 or less and a stable `orderby`.
-2. Copy `after` from the response into the next request and **change nothing else**. Repeat until `after` is `null`.
-3. Send `count: true` on the first page only, if you want the total.
-4. If you stop early (error, time, size), the answer is **incomplete**. Say so, and give how many pages were read and that more exist.
-5. Results beyond the first page are silently missing unless you page. With 100 rows per page, multi-device queries usually need several pages.
+1. Always send an explicit `max` of 100 or less and a stable `orderby`. When the sort key can tie across a page boundary, add `id` as the last term.
+2. Copy `after` from the response into the next request. On an **ordinary read**, remove `count` and change nothing else (`filter`, `select`, `orderby`, `max` stay). Repeat until `after` is `null`.
+3. On a **grouped read** (`groupby`/`apply`), `count` (buckets) may stay with `after`. A grouped read rejects `select` and `max: 0`, and orders only by its `groupby` or `apply` keys. A grouped read with no `groupby` returns one bucket and no cursor.
+4. Never infer the last page from a short page; only a `null` cursor ends paging.
+5. If you stop early (error, time, size), the answer is **incomplete**. Say so, and give how many pages were read and that more exist.
 
-Each `expand` entry pages on its own (`max` up to 100, its own `after`). If a to-many expand may hold more than its `max`, say that the nested list may be truncated.
+**Nested lists.** Each to-many `expand` pages on its own, per parent and per relationship. Its `max` is 1-100. The response's `next` for that nested list goes into the same expand's `after` on a follow-up request for that parent. Keep the same expand and `orderby`. `count` on an expand is rejected together with `after`. A parent whose nested list has an unread page is incomplete.
+
+Example, page two of an ordinary read:
+
+```json
+{"from": "entity:asset.physicalAsset", "filter": "serial in ['<s1>', '<s2>']",
+ "select": ["id", "serial"], "orderby": "serial asc, id asc", "max": 100, "after": "<cursor>"}
+```
 
 ## Filter grammar (documented subset of CEL)
 
-- Comparison `==`, `!=`, `<`, `<=`, `>`, `>=`; logic `&&`, `||`, `!`.
-- String methods, in method form only: `contains`, `icontains`, `startsWith`, `istartsWith`, `endsWith`, `iendsWith`. For example `hostname.istartsWith("rtr-")`.
-- Scalar list membership on a field of the entity itself: `serial in ["FOC1", "FOC2"]`. Membership is not documented for relationship traversals or for Boolean, null, nested or computed elements. For several related records, chain equality with `||`.
-- Key existence in a map: `"env" in tags`. Dotted keys use backticks: ``tags.`cisco.assessment.securityAdvisories` == "true"``.
-- Many-to-one traversal by natural key, for example `product.manufacturer.name`. That is the guide's grammar example; `manufacturer` is not in the published `product.Product` schema, so do not use it. One-to-many traversal needs `exists()` or `all()`, for example `coverages.exists(c, c.status == "ACTIVE")`. Comparing a collection directly (`coverages.status == "ACTIVE"`) is rejected.
+From the `filter` parameter text in the OpenAPI specs:
 
-## Null semantics (verbatim rule)
+- Comparison `==`, `!=`, `<`, `<=`, `>`, `>=`; logic `&&`, `||`, `!`, with parentheses.
+- String methods, in method form only: `contains` (case-sensitive), `icontains`, `istartsWith`, `iendsWith` (case-insensitive). Plain **`startsWith`, `endsWith` and `matches` are not supported**. Do not change the case sensitivity of a request silently: if the user asked for an exact-case prefix, say that only a case-insensitive prefix is available.
+- Tag values (`tags.<key>`, including through a relationship) accept only `==` and list membership; every string method is rejected (422). Key existence (`"env" in tags`) works.
+- List membership on scalar fields with literal values: `serial in ['FOC1', 'FOC2']`. Not allowed: `null`, Boolean or nested list elements (`x in [null]`), non-literal elements. An empty list matches nothing but still validates. On relationship traversals, chain equality with `||`.
+- Array fields: element membership (`"prod" in scopes`). Map entries: constant keys (``tags.`cisco.assessment.securityAdvisories` == "true"``).
+- Traversal: many-to-one or one-to-one by natural key, multi-hop allowed (for example `owner.effectiveEntitlementTier.ordinal >= 3`). Not allowed: one-to-many or many-to-many in a plain comparison, a polymorphic relationship immediately followed by another polymorphic one, chains beyond the hop limit. One-to-many needs `exists()` or `all()`, for example `coverages.exists(c, c.status == "ACTIVE")`. `all()` on an empty collection is `true`: it is not evidence of anything.
+- UUID fields and to-one reference comparisons take UUID literals, not resource paths (400 otherwise).
 
-"A comparison never matches a row where the field is null, except `== null`. This includes `!=` and a negated comparison." So a filter and its negation do not always add up to the total.
+## Null semantics (state them explicitly)
 
-- `severity` on a finding is **nullable**. `severity == 'CRITICAL' || severity == 'HIGH'` silently drops findings without a severity. Add `|| severity == null` when the question is "all failing findings", and report the null-severity ones as "severity not set".
-- To include nulls in a negation, write it explicitly: `softwareType != "IOS-XE" || softwareType == null`.
+Cisco's documentation describes null handling as path-dependent (issue #443). The published OpenAPI text documents `x == null` and `x != null` for nullable relationships, and forbids `null` inside `in` lists. The sources available to NetClaw disagree on whether `x != 'v'` matches a null `x` on an ordinary scalar. Two reporters' quotations of the browsing guide conflict, and the guide returns 403 to automation. So never rely on it:
+
+- To include nulls: `softwareType != 'NX-OS' || softwareType == null`.
+- To exclude nulls: `softwareType != 'NX-OS' && softwareType != null`.
+- Report null-valued rows separately ("not set"). A filter and its negation do not always add up to the total.
+- A missing map key behaves as absent: test key existence (`"k" in tags`) explicitly.
 
 ## Errors that mean "wrong field"
 

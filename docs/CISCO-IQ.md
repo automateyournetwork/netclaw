@@ -109,6 +109,7 @@ spec 201) and keeps the region, host and key.
 | Diagnose with the network | `scripts/cisco-iq-enable.sh diagnose --live` (opt-in; MCP initialize, tools/list and one read-only `describe` probe; `--no-tool-probe` skips the probe) |
 | Classify a captured tool result | `scripts/cisco-iq-enable.sh explain-error --file result.json [--seen '[["code","/at"]]']` (offline; documented error model) |
 | Explain coverage and entitlement for a saved asset | `scripts/cisco-iq-enable.sh explain-coverage --file asset.json [--as-of YYYY-MM-DD]` (offline; spec 223 rules: the source line status governs, inclusive UTC dates, highest tier by ordinal, a null tier hides findings) |
+| Lint a query body | `scripts/cisco-iq-enable.sh lint-query --file query.json` (offline; spec 224: documented string methods, nulls in lists, `max`, `count` with `after`, grouped and nested rules) |
 | Rotate the key | `printf '%s' "$NEW" | scripts/cisco-iq-enable.sh rotate --key-stdin` (backs up the env file privately, changes only the key) |
 | Change region or host | `scripts/cisco-iq-enable.sh update --region emea` / `update --host global` |
 | Disable | `scripts/cisco-iq-enable.sh disable` (keeps the key) or `disable --purge-credential` |
@@ -170,6 +171,13 @@ Offline only: a loopback mock stands in for the endpoint. Live connectivity is r
 `NEEDS_LIVE_CREDENTIALS` and is not counted as a pass.
 
 ## Skill
+
+**Spec 224 (#443):** a device counts as assessed only when it is visible, fully read **and** has
+evaluation evidence for the asked check (`PASS`, `FAIL`, `WARNING` or `NOT_APPLICABLE`). `ERROR`, an
+empty list or an unrelated `PASS` is not evidence, and a null effective tier hides findings. W2 reads
+all results, not FAIL only. Page two of an ordinary read drops `count`; grouped and nested paging are
+distinct. Plain `startsWith`/`endsWith` are not supported. Null handling is always stated explicitly.
+A requested severity filter is never widened. See `references/assessment-evidence.md`.
 
 **Spec 223 (#442):** the skill plans any question from the schema instead of starting from assets.
 It writes down the population, facts and evidence, then uses `discover` and `describe` to choose a

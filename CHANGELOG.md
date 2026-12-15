@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.2] - 2026-12-15
+
+Cisco IQ query and assessment correctness (issue #443). Paging follows the published contract: no `count` with `after`; grouped reads keep their bucket count; nested cursors become expand `after`; unique tie-breakers. Null severities are counted separately, with explicit null clauses. Only supported filter methods are allowed. Each assessment answer reports visible, complete and evaluated, and splits records into assessed (A), unresolved (B) and not evaluated (C). It never says "no findings" for B or C. A new offline `lint-query` command checks request bodies. Mock-tested, not live-validated.
+[Spec 224](specs/224-cisco-iq-assessment-correctness/spec.md) · [Release notes](docs/releases/2.1.2.md)
+
 ## [2.1.1] - 2026-12-15
 
 Cisco IQ schema-driven queries (issue #442): the `cisco-iq` skill plans any question from the schema (no fixed starting entity). It tries up to three equivalent paths per fact, treats `FORBIDDEN` as terminal, never joins on hostname alone, and reports a ledger of requested, covered and unresolved records with sources. Coverage and entitlement follow Cisco's schema (source line status governs, inclusive UTC dates, highest tier by ordinal, a null tier hides findings), with a new offline `explain-coverage` command. A route matrix lists all 171 documented reads across the seven OpenAPI specs, with 10 named gaps. Mock-tested, not live-validated.

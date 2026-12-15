@@ -936,6 +936,83 @@ def cmd_explain_coverage(args) -> int:
     return 0
 
 
+# ------------------------------------------------------------ query rules (224)
+_UNSUPPORTED_METHODS = re.compile(r"\.(startsWith|endsWith|matches)\s*\(")
+_TAG_STRING_METHOD = re.compile(r"tags(?:\.`[^`]+`|\.[A-Za-z_][\w.]*|\[[^\]]+\])\s*\.\s*(i?contains|i?startsWith|i?endsWith|matches)\s*\(")
+_IN_NULL = re.compile(r"\bin\s*\[[^\]]*\bnull\b")
+
+
+def _grouped(req: dict) -> bool:
+    return bool(req.get("groupby") or req.get("apply"))
+
+
+def lint_query(req: dict) -> list[str]:
+    """Check a structured `query` body against the documented rules (offline, spec 224)."""
+    problems = []
+    flt = req.get("filter") or ""
+    if not str(req.get("from") or "").startswith(("entity:", "metric:")):
+        problems.append("from: must be entity:<ns>.<name> (or metric:<name> with range)")
+    for m in _UNSUPPORTED_METHODS.findall(flt):
+        problems.append(f"filter: plain {m}() is not supported; use istartsWith/iendsWith (case-insensitive) and say so")
+    if _TAG_STRING_METHOD.search(flt):
+        problems.append("filter: tag values accept only == and list membership, not string methods")
+    if _IN_NULL.search(flt):
+        problems.append("filter: null is not allowed in an `in` list; use x == null")
+    mx = req.get("max")
+    if mx is None:
+        problems.append("max: set an explicit max of 100 or less")
+    elif not isinstance(mx, int) or mx < 0 or mx > 100:
+        problems.append("max: must be 0-100 on the query tool")
+    if not req.get("orderby") and not _grouped(req):
+        problems.append("orderby: set a stable orderby (add id as a tie-breaker)")
+    if _grouped(req):
+        if req.get("select"):
+            problems.append("select: rejected on a grouped read")
+        if mx == 0:
+            problems.append("max: 0 is refused on a grouped read")
+    else:
+        if req.get("count") and req.get("after"):
+            problems.append("count: remove count when sending after on an ordinary read")
+        if mx == 0 and not req.get("count"):
+            problems.append("max: 0 needs count: true")
+    for alias, exp in (req.get("expand") or {}).items():
+        exps = exp if isinstance(exp, list) else [exp]
+        for e in exps:
+            if isinstance(e, dict):
+                if e.get("count") and e.get("after"):
+                    problems.append(f"expand.{alias}: count is rejected together with after")
+                if e.get("max") is not None and not 1 <= e["max"] <= 100:
+                    problems.append(f"expand.{alias}: max must be 1-100")
+    return problems
+
+
+def next_page_request(req: dict, resp: dict) -> dict | None:
+    """The documented next-page request, or None when the cursor is null (spec 224)."""
+    cursor = resp.get("after")
+    if cursor is None:
+        return None
+    nxt = dict(req)
+    nxt["after"] = cursor
+    if not _grouped(req):
+        nxt.pop("count", None)  # rejected together with after on an ordinary read
+    return nxt
+
+
+def cmd_lint_query(args) -> int:
+    """Lint a saved structured query body against the documented rules (offline)."""
+    try:
+        req = json.loads(Path(args.file).read_text())
+    except (OSError, ValueError) as exc:
+        say(f"error: cannot read {args.file}: {exc.__class__.__name__}", sys.stderr)
+        return 2
+    problems = lint_query(req if isinstance(req, dict) else {})
+    if args.json:
+        say(json.dumps({"ok": not problems, "problems": problems}, indent=2))
+    else:
+        say("ok" if not problems else "\n".join(f"- {p}" for p in problems))
+    return 0 if not problems else 1
+
+
 # --------------------------------------------------------------------- policy
 def load_policy(path: Path = POLICY_PATH) -> dict:
     policy = json.loads(path.read_text())
@@ -1011,6 +1088,7 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("diagnose", parents=[common]); s.add_argument("--live", action="store_true"); s.add_argument("--no-tool-probe", action="store_true", help="with --live: skip the read-only describe probe"); s.add_argument("--endpoint-override", help="loopback http(s) URL for tests"); s.set_defaults(fn=cmd_diagnose)
     s = sub.add_parser("explain-error", parents=[common]); s.add_argument("--file", required=True, help="captured MCP tool result (JSON)"); s.add_argument("--seen", help="JSON list of earlier [code, at] pairs"); s.set_defaults(fn=cmd_explain_error)
     s = sub.add_parser("explain-coverage", parents=[common]); s.add_argument("--file", required=True, help="saved asset with coverages and their source expanded (JSON)"); s.add_argument("--as-of", help="UTC date YYYY-MM-DD (default: today)"); s.set_defaults(fn=cmd_explain_coverage)
+    s = sub.add_parser("lint-query", parents=[common]); s.add_argument("--file", required=True, help="structured query body (JSON)"); s.set_defaults(fn=cmd_lint_query)
     s = sub.add_parser("policy-check", parents=[common]); s.add_argument("--documented", action="store_true", help="classify the documented tool set (discover, describe, query, mutate)"); s.add_argument("--tools-file"); s.add_argument("--live", action="store_true"); s.add_argument("--policy"); s.add_argument("--endpoint-override"); s.set_defaults(fn=cmd_policy_check)
     return p
 

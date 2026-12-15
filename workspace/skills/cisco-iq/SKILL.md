@@ -14,9 +14,9 @@ metadata:
 ## Status and limits (read first)
 
 - Cisco IQ is Cisco's official remote MCP server (Streamable HTTP, `Authorization: Bearer` API key). Registered by an administrator with `scripts/cisco-iq-enable.sh enable --region <emea|us|apjc>`; the region is chosen by the administrator and never inferred.
-- Documented tools (official guide, read 2026-12-08, quoted in issue #391): `discover` (find entities, paths and actions for a question), `describe` (look up one name exactly: entity details, an action's request contract, a type's schema), `query` (one structured read, or one read-only action), and `mutate` (changes data). NetClaw uses only the first three.
+- Documented tools (guide, quoted in issue #391): `discover` (entities, paths and actions for a question), `describe` (one exact name: entity, action contract or type), `query` (one structured read or read-only action), and `mutate` (changes data). NetClaw uses only the first three.
 - For an unattended agent the administrator should use a service-account-owned key whose owner has exactly the role the agent needs: it receives `discover`, `describe`, `query` and never `mutate`. The key acts as its key owner with the owner's current permissions, checked on every call; keys expire.
-- **Mock-tested, not live-validated**: NetClaw has no live Cisco IQ validation of any workflow below. They describe how to *attempt* these tasks. What each tool returns depends on Cisco IQ's published schemas, the account's data and the key owner's permissions. Treat missing fields as "not available", never as "not covered" or "no bugs".
+- **Mock-tested, not live-validated**: no workflow below has been run against Cisco IQ. Results depend on the published schemas, the account's data and the key owner's permissions. Treat missing fields as "not available", never as "not covered" or "no bugs".
 - Do not invent tool names or arguments. Use only the documented tools and the fields `describe` returns.
 
 ## Policy (read-only)
@@ -29,31 +29,37 @@ metadata:
 
 ## Discovery first
 
-At the start of a task, list the server's tools (MCP `tools/list`) and read each tool's description and input schema. Expect `discover`, `describe`, `query` (and `mutate`, which you never call). If the list differs, say so and suggest `scripts/cisco-iq-enable.sh policy-check --live`. Ask the user for any identifier the schema requires, and do not guess identifiers. If no tools are listed, say so: this is not a documented outcome for any supported role; the likely causes are the key owner's role or account state, or the wrong region. Suggest `scripts/cisco-iq-enable.sh diagnose --live`.
+At the start of a task, list the tools (`tools/list`) and read each description and input schema. Expect `discover`, `describe`, `query` (and `mutate`, never called). If the list differs, say so and suggest `scripts/cisco-iq-enable.sh policy-check --live`. Never guess identifiers. No tools listed is not a documented outcome for any role (likely the key owner's role, account state or region): suggest `scripts/cisco-iq-enable.sh diagnose --live`.
 
 ## Describe first (rule)
 
-Before the first `query` against an entity in a session, call `describe` on that entity and use only the fields it returns. Use `discover` when you do not know the entity. Never guess a field name. The field table in `references/query-workflows.md` (checked against the published OpenAPI specs on 2026-12-11) is the offline baseline; where it says **confirm via describe**, confirm before use. The live server is authoritative. A 422 or `VALIDATION_FAILED` means the field is wrong or not filterable: describe again and fix it, do not try other guesses.
+Before the first `query` against an entity in a session, call `describe` on that entity and use only the fields it returns. Use `discover` when you do not know the entity. Never guess a field name. The field table in `references/query-workflows.md` (checked against the published OpenAPI specs, refreshed 2026-12-15) is the offline baseline; where it says **confirm via describe**, confirm before use. The live server is authoritative. A 422 or `VALIDATION_FAILED` means the field is wrong or not filterable: describe again and fix it, do not try other guesses.
 
 ## Paging and limits (rule)
 
-- Every `query` sets an explicit `max` of 100 or less (the structured query caps a page at 100; the default is 25) and a stable `orderby`.
-- Follow the cursor: copy `after` from the response into the next request, change nothing else, and repeat until `after` is `null`. Results beyond the first page are silently missing unless you page.
-- Send `count: true` on the first page only (it is rejected together with `after`).
-- If you stop before `after` is `null`, the answer is incomplete: say how many pages you read and that more exist.
-- Severity on a finding is nullable, and a comparison never matches a null field (`!=` included). A severity filter silently drops findings without a severity unless you add `|| severity == null`.
+- Every `query` sets an explicit `max` of 100 or less (default 25) and a stable `orderby`; with tied sort values add `id` as a tie-breaker.
+- Follow the cursor: copy `after` from the response into the next request and repeat until `after` is `null`. Results beyond the first page are silently missing unless you page. Never infer the end from a short page.
+- Ordinary reads: send `count: true` on the first page only, and **remove `count` when you add `after`**; keep `filter`, `select` and `orderby` unchanged. Grouped reads (`groupby`/`apply`) may keep `count` with a cursor, refuse `select` and `max: 0`, and order only by result keys.
+- Nested lists page per parent and relationship: the response's `next` goes into that expand's `after`. An unfinished nested list makes that parent incomplete.
+- If you stop early, say how many pages you read and that more exist.
+- Severity on a finding is nullable. Do not widen a requested severity filter (`severity == 'CRITICAL'` stays as asked); count `severity == null` separately and report it as "severity not set". Null handling of `!=` is path-dependent, so always state it: `x != 'v' || x == null` or `x != 'v' && x != null`.
+- String methods: `contains` (case-sensitive), `icontains`, `istartsWith`, `iendsWith`. Plain `startsWith`, `endsWith` and `matches` are not supported; tag values accept only `==`.
 
 Details: `references/query-language.md`.
 
-## Coverage rule (three states, required)
+## Coverage rule (required)
 
-For every device or item the user asked about, report exactly one state and never collapse them:
+For every device or item asked about, report three things separately, then one state:
 
-- **A. Assessed**: the device resolved to a Cisco IQ asset and findings were read to the last page. "No failing finding" is a valid answer only here, ideally backed by `PASS` findings for that asset.
-- **B. Not found or not visible**: the device did not resolve to an asset. It may not be onboarded, or row-level policy may hide it from this key's owner. Say exactly that.
-- **C. Incomplete**: an error, a stop before `after` was `null`, a truncated nested list, or an unresolved step. Say what is missing.
+- **Visible**: it resolved to exactly one Cisco IQ asset (else not found, not visible or ambiguous).
+- **Complete**: every page and nested page was read.
+- **Evaluated**, per check: `PASS`, `FAIL`, `WARNING` or `NOT_APPLICABLE` for that check is evaluation evidence; `ERROR`, or no finding for the check, is not. A null `effectiveEntitlementTier` hides every finding.
 
-An empty `items[]` is a successful answer, not proof of absence. Never report an empty result as "no vulnerabilities", "not affected" or "all clear".
+- **A. Assessed**: visible, complete, and evaluation evidence for the check asked. A `PASS` supports only its own check.
+- **B. Not found or not visible**: not resolved, or ambiguous. It may not be onboarded, or policy may hide it. Say exactly that.
+- **C. Incomplete**: an error, a stop before the last page, an unfinished nested list, `ERROR`-only or missing evaluation evidence, or an unresolved step. Say what is missing.
+
+An empty `items[]` is a successful answer, not proof of absence. Never report an empty result as "no vulnerabilities", "not affected" or "all clear". The requested set is the denominator: report counts per state that add up to it. Details: `references/assessment-evidence.md`.
 
 ## Errors (rules)
 
@@ -78,14 +84,14 @@ Any question that authorized Cisco IQ reads can answer is in scope; there is no 
 5. Join sources on vendor + serial or a typed id, never on hostname alone. An ambiguous match is unresolved.
 6. Report the ledger: requested, covered and unresolved records (with reasons), a source per claim, retrieval time, freshness.
 
-Coverage and entitlement: `references/coverage-entitlement.md` (the source line status governs; a null effective tier hides every finding).
+Coverage and entitlement: `references/coverage-entitlement.md`; evaluation evidence: `references/assessment-evidence.md` (the source line status governs; a null effective tier hides every finding).
 
 ## Examples (regression material, not an allowlist)
 
 Request examples and the verified field table are in `references/query-workflows.md`.
 
 1. **Identify assets (W1).** Resolve serials or hostnames to `entity:asset.physicalAsset` (and `entity:asset.virtualAsset` where relevant). Report product and software identifiers as returned. An unresolved device is state B.
-2. **Vulnerability findings on approved devices (W2).** Resolve the approved devices to asset ids (W1). Query `entity:assessment.finding` for those assets with `result == 'FAIL'` (optionally only security-advisory assessments), page to the end, and report per device with the three-state rule. Optionally resolve advisory IDs and CVEs through `procedure` → `system.procedureDef` → `product.securityAdvisory` → `vulnerabilities[].cve`. The CVE is not on the finding.
+2. **Vulnerability findings on approved devices (W2).** Resolve the approved devices to asset ids (W1). Query `entity:assessment.finding` for those assets (all results, optionally only security-advisory assessments), page to the end, and report per device with the coverage rule. Optionally resolve advisory IDs and CVEs through `procedure` → `system.procedureDef` → `product.securityAdvisory` → `vulnerabilities[].cve`. The CVE is not on the finding.
 3. **Advisories, field notices and end-of-life (W3).** From the asset, expand its software end-of-life bulletin, its product's hardware end-of-life bulletin, and its coverages with their source line status. Report milestones and coverage exactly as returned, with dates. Do not infer entitlement, renewal need or support eligibility.
 4. **Bug information.** Use the same chain as W2 with priority-bug findings (`system.bugProcedureDetails` → `product.bug`): bug IDs, severity and `fixedReleases` as returned. A lack of results is not proof that no bug applies.
 5. **Correlate with an existing investigation.** Gather what is known (symptoms, device, version, timeline); collect the Cisco IQ facts; present finding, source tool, evidence and relation to the symptoms (supports, contradicts, unrelated, unknown); state confidence and unavailable fields. Remediation goes through the normal change process (ITSM gate), not Cisco IQ.
@@ -104,6 +110,7 @@ Request examples and the verified field table are in `references/query-workflows
 - `references/tool-errors.md`: tool-error model, problem members, code table, stop rule.
 - `references/query-planning.md`: planning, equivalent paths, identity, ledger, metadata reuse, gaps.
 - `references/coverage-entitlement.md`: coverage in force, entitlement tier.
+- `references/assessment-evidence.md`: visibility, completeness, evaluation evidence, denominators, identifier namespaces.
 - `references/api-coverage.md`: every documented read and its candidate MCP route.
 - Administrator guide: `docs/CISCO-IQ.md`
 - Official guide: https://iq.cisco.com/apidocs/mcp-server (readable in a browser; returns 403 to automation; the sections NetClaw relies on are quoted in issues #391-#393, read 2026-12-08)
