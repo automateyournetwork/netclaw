@@ -52,6 +52,10 @@ LEGACY_EXCEPTIONS = {
     # is the research output and nothing was built. The follow-on build is spec 193.
     "192-gcp-completeness-survey": "survey-only deliverable (survey.md); build work is spec 193",
     "077-dependency-pin-hazards": "research recorded as plan.md '## Key decisions' + baseline.txt",
+    # A contributor's draft proposal (spec.md + checklist only), merged for maintainer scope
+    # review before any plan or code. Nothing is built from it. Remove this entry when its
+    # plan.md, research.md and tasks.md land; the check then applies in full.
+    "221-netops-skills": "draft proposal pending maintainer scope review; no implementation yet",
 }
 
 # A spec dir must have spec.md, plus plan-and-tasks in some accepted form.
