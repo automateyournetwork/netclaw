@@ -87,7 +87,8 @@ class SkillTextTests(unittest.TestCase):
         self.assertIn("first page only", s)
 
     def test_null_severity_caveat(self):
-        self.assertIn("|| severity == null", SKILL)
+        # Spec 224 (#443): a requested severity filter is not widened; nulls are counted separately.
+        self.assertIn("count `severity == null` separately", SKILL)
         self.assertIn("nullable", SKILL)
 
     def test_three_state_coverage_and_no_all_clear(self):

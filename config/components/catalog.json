@@ -28071,7 +28071,7 @@
       "title": "cisco-iq",
       "description": "Cisco IQ (official remote MCP, read-only) answers any question authorized reads can answer, planned from the schema — assets, lifecycle and coverage, bugs, assessment findings (vulnerabilities on approved devices), advisories, field notices and end-of-life, correlated with an existing investigation. Uses the documented discover/describe/query tools; describe first, page every query, never report an empty result as all-clear.",
       "path": "workspace/skills/cisco-iq/SKILL.md",
-      "sha256": "fed1657accd482453c960709dc10c3785746ca1f67da74b21234e9419efd9ef3",
+      "sha256": "e440bb9d8f5b29aec6ca0c5747c9bd7dfee4e0d9548ae6a45f7b9357207bca48",
       "components": [
         "cisco-iq"
       ],

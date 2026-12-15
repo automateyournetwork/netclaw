@@ -31,15 +31,15 @@ The question "Which of our known, approved network devices have vulnerabilities?
 
 **Step 1.** Run W1 and keep the asset `id`s.
 
-**Step 2.** Read the failing findings for those assets. A finding names its asset (`asset` relationship, physical or virtual).
+**Step 2.** Read **all** findings for those assets, not only `FAIL`: a FAIL-only search cannot show that a check ran. A finding names its asset (`asset` relationship, physical or virtual).
 
 ```json
 {
   "from": "entity:assessment.finding",
-  "filter": "(asset.id == '<asset-id-1>' || asset.id == '<asset-id-2>') && result == 'FAIL' && tags.`cisco.assessment.securityAdvisories` == 'true'",
+  "filter": "(asset.id == '<asset-id-1>' || asset.id == '<asset-id-2>') && tags.`cisco.assessment.securityAdvisories` == 'true'",
   "select": ["id", "severity", "result", "identifiedAt", "title", "evaluationKey", "procedure"],
   "expand": {"asset": {"select": ["id", "hostname", "serial"]}},
-  "orderby": "identifiedAt desc",
+  "orderby": "identifiedAt desc, id asc",
   "max": 100
 }
 ```
@@ -47,8 +47,8 @@ The question "Which of our known, approved network devices have vulnerabilities?
 - `asset.id == '<id>'` traverses the many-to-one `asset` relationship by its key. This form is **confirm via describe**. The guide's own aggregate example uses `asset.id` with `expand: {"asset": {}}`. If Cisco IQ rejects it (`VALIDATION_FAILED` at `/filter`), use the form `describe` shows for an entity reference. Do not fall back to filtering on `asset.model`: a traversal to a non-key field is not documented and was seen to fail.
 - Chain several assets with `||`. List membership (`in`) is documented for scalar fields only, not for traversals.
 - Drop the `tags` clause to include every assessment type, not only security advisories. The documented tag keys are listed in the field table below.
-- **Severity is nullable.** Do not add a severity filter unless asked. If you add one, add `|| severity == null` and report those findings as "severity not set".
-- To show that a device **was assessed**, read its passing findings too (`result == 'PASS'`, same filter otherwise). The schema notes that "both compliant and non-compliant states can be captured".
+- **Severity is nullable.** Do not add a severity filter unless asked. If asked for a severity, keep the filter as asked (do not widen it to unknowns) and count `severity == null` separately as "severity not set".
+- Evaluation evidence: `PASS`, `FAIL`, `WARNING` and `NOT_APPLICABLE` show the check ran; `ERROR` does not. Report per device and per check (`procedure`), with `identifiedAt`. See `assessment-evidence.md`.
 - Page until `after` is `null`. One device can have many findings.
 
 **Step 3 (optional): advisory and CVE identifiers.** The CVE is **not** on the finding. The chain is finding `procedure` → `system.procedureDef` → `detail[0]` of type `system.securityAdvisoryProcedureDetails` → `securityAdvisory` → `product.securityAdvisory` → `vulnerabilities[].cve`.
@@ -77,6 +77,7 @@ Take the `procedure-id` from the last segment of each finding's `procedure` refe
 ```
 
 - `status` `INTERIM` means the advisory is still under investigation. `severity` and `cve` are nullable.
+- Identifiers keep their namespace. `affectedProducts` references catalog products. A vulnerability's `productStatuses[].productId` names an advisory-local product-tree entry (`product.AdvisoryProduct`) of the **same advisory**. Never match it across advisories, to a catalog product or to a device. A product status is not a per-device CVE claim.
 - The same chain gives bugs (`system.bugProcedureDetails` → `bug` → `product.bug`) and field notices (`system.fieldNoticeProcedureDetails` → `fieldNotice` → `product.fieldNotice`).
 
 **Report** per device: hostname, serial and coverage state (A, B or C, see SKILL.md). For each failing finding, give `severity` (or "not set"), `result`, `identifiedAt` and `title` exactly as returned. Give advisory IDs and CVEs only where step 3 resolved them, and cite the tool for each claim.
