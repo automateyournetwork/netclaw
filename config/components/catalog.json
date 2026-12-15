@@ -24289,6 +24289,232 @@
         "note": "Read-only by NetClaw policy (config/elastic-policy.json, deny by default) and by the API key's Elastic privileges; not a hard per-tool gate in NetClaw without DefenseClaw.",
         "source": "scripts/lib/install-steps.sh#component_install_elastic_agent_builder"
       }
+    },
+    {
+      "id": "sonicwall",
+      "category": "Security",
+      "title": "SonicWall NSM (read-only)",
+      "description": "Read-only SonicWall firewall fleet through SonicWall Network Security Manager (NSM SaaS): site status and health, firmware/PSIRT, licences, security services, rule and management exposure, change history, analytics, host search",
+      "whenToChoose": "You manage SonicWall firewalls in NSM SaaS and want read-only fleet posture, per-site health and change history. Needs a MySonicWall API key from a ReadOnly NSM account. On-prem NSM and on-box SonicOS APIs are not covered.",
+      "order": 123,
+      "platforms": [
+        "macos",
+        "wsl2"
+      ],
+      "platformReason": "Target platform per installer-preflight policy; native dependencies and actual discovery are checked separately.",
+      "dependencies": [],
+      "prerequisites": [
+        "Python 3.10 or newer for the isolated component runtime.",
+        "A MySonicWall API key from an account whose NSM role is ReadOnly."
+      ],
+      "installer": {
+        "function": "component_install_sonicwall",
+        "mode": "scoped",
+        "effects": [
+          "runtime-home",
+          "owned-source",
+          "download"
+        ],
+        "reason": "Uses the fixed component function with owned source/runtime paths; execution requires the scoped bridge and postcondition checks."
+      },
+      "servers": [
+        "sonicwall-mcp"
+      ],
+      "skills": [
+        "sonicwall-nsm-ops"
+      ],
+      "settings": [
+        {
+          "key": "MSW_API_KEY_READONLY",
+          "label": "MySonicWall API key (read-only)",
+          "help": "MySonicWall API key from an account whose NSM role is ReadOnly. Empty falls back to the OS keyring entry described in the upstream README.",
+          "classification": "secret",
+          "valueType": "string",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "https://github.com/GTalksTech/sonicwall-mcp/blob/main/server.py",
+              "checkedAt": "2026-12-15",
+              "note": "Actual environment consumer (upstream, spec 219)."
+            },
+            {
+              "source": "config/openclaw.json#sonicwall-mcp",
+              "checkedAt": "2026-12-15",
+              "note": "Exact selected registration substitutions."
+            }
+          ]
+        },
+        {
+          "key": "MSW_TENANT_ID",
+          "label": "MySonicWall tenant ID",
+          "help": "Optional tenant productGroupID. Empty auto-discovers it.",
+          "classification": "private",
+          "valueType": "string",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "https://github.com/GTalksTech/sonicwall-mcp/blob/main/nsm_auth.py",
+              "checkedAt": "2026-12-15",
+              "note": "Actual environment consumer (upstream, spec 219)."
+            },
+            {
+              "source": "config/openclaw.json#sonicwall-mcp",
+              "checkedAt": "2026-12-15",
+              "note": "Exact selected registration substitutions."
+            }
+          ]
+        },
+        {
+          "key": "MSW_TENANT_NAME",
+          "label": "MySonicWall tenant name",
+          "help": "Optional tenant name substring, used when the account sees several tenants; ambiguity is reported, never guessed.",
+          "classification": "private",
+          "valueType": "string",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "https://github.com/GTalksTech/sonicwall-mcp/blob/main/nsm_auth.py",
+              "checkedAt": "2026-12-15",
+              "note": "Actual environment consumer (upstream, spec 219)."
+            },
+            {
+              "source": "config/openclaw.json#sonicwall-mcp",
+              "checkedAt": "2026-12-15",
+              "note": "Exact selected registration substitutions."
+            }
+          ]
+        },
+        {
+          "key": "NSM_TENANT_SERIAL",
+          "label": "NSM tenant serial",
+          "help": "Optional NSM tenantSerial. Empty auto-discovers it.",
+          "classification": "private",
+          "valueType": "string",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "https://github.com/GTalksTech/sonicwall-mcp/blob/main/nsm_auth.py",
+              "checkedAt": "2026-12-15",
+              "note": "Actual environment consumer (upstream, spec 219)."
+            },
+            {
+              "source": "config/openclaw.json#sonicwall-mcp",
+              "checkedAt": "2026-12-15",
+              "note": "Exact selected registration substitutions."
+            }
+          ]
+        },
+        {
+          "key": "NSM_URL",
+          "label": "NSM region URL",
+          "help": "NSM region host (default https://nsm-uswest.sonicwall.com).",
+          "classification": "public",
+          "valueType": "url",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "https://github.com/GTalksTech/sonicwall-mcp/blob/main/nsm_auth.py",
+              "checkedAt": "2026-12-15",
+              "note": "Actual environment consumer (upstream, spec 219)."
+            },
+            {
+              "source": "config/openclaw.json#sonicwall-mcp",
+              "checkedAt": "2026-12-15",
+              "note": "Exact selected registration substitutions."
+            }
+          ]
+        },
+        {
+          "key": "SWEEP_ENABLED",
+          "label": "SonicWall background host sweep",
+          "help": "Default 0 in NetClaw. 1 runs the read-only background sweep that powers sonicwall_hosts (find, summary, lan_audit).",
+          "classification": "public",
+          "valueType": "boolean",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "https://github.com/GTalksTech/sonicwall-mcp/blob/main/server.py",
+              "checkedAt": "2026-12-15",
+              "note": "Actual environment consumer (upstream, spec 219)."
+            },
+            {
+              "source": "config/openclaw.json#sonicwall-mcp",
+              "checkedAt": "2026-12-15",
+              "note": "Exact selected registration substitutions."
+            }
+          ]
+        }
+      ],
+      "links": [
+        {
+          "role": "upstream",
+          "target": "https://github.com/GTalksTech/sonicwall-mcp",
+          "unavailableReason": ""
+        },
+        {
+          "role": "netclaw",
+          "target": "workspace/skills/sonicwall-nsm-ops/SKILL.md",
+          "unavailableReason": ""
+        },
+        {
+          "role": "vendor",
+          "target": "https://www.sonicwall.com/support/technical-documentation/",
+          "unavailableReason": ""
+        }
+      ],
+      "verification": {
+        "adapter": "native-discovery",
+        "level": "discovery",
+        "reason": "Verify this component through its selected-harness registration; artifact presence alone is insufficient."
+      },
+      "estimate": {
+        "schemas": 6,
+        "method": "documented",
+        "source": "specs/219-sonicwall-nsm-mcp/spec.md",
+        "reason": "Compact profile: five grouped tools over 46 upstream reads plus sonicwall_help."
+      },
+      "provenance": [
+        {
+          "source": "scripts/lib/install-steps.sh#component_install_sonicwall",
+          "checkedAt": "2026-12-15",
+          "note": "Installer function."
+        },
+        {
+          "source": "specs/219-sonicwall-nsm-mcp/spec.md",
+          "checkedAt": "2026-12-15",
+          "note": "Integration contract."
+        }
+      ],
+      "kind": "mcp-integration",
+      "access": {
+        "mode": "read-only",
+        "note": "The upstream HTTP client refuses every non-GET method before any I/O and registers no write tool; the MySonicWall account should hold the NSM ReadOnly role as the backstop.",
+        "source": "specs/219-sonicwall-nsm-mcp/spec.md"
+      }
     }
   ],
   "skills": [
@@ -31220,6 +31446,34 @@
         "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
         "source": "workspace/skills/elastic-observability/SKILL.md"
       }
+    },
+    {
+      "id": "sonicwall-nsm-ops",
+      "title": "sonicwall-nsm-ops",
+      "description": "Read-only SonicWall firewall operations through SonicWall Network Security Manager (NSM SaaS) via the sonicwall-mcp server: is a site up, site health checks, fleet posture (firmware, PSIRT exposure, licences, security services, HA, drift), access-rule and management-plane exposure, change timelines and config diffs (key names only), NSM analytics, and fleet-wide host search. Use for SonicWall incidents and security reviews. The server has no write tools.",
+      "path": "workspace/skills/sonicwall-nsm-ops/SKILL.md",
+      "sha256": "dac5329d523b6c90c82d16ccc86f356d9352f276d334ffa4a935e65d837d50dd",
+      "components": [
+        "sonicwall"
+      ],
+      "servers": [
+        "sonicwall-mcp"
+      ],
+      "availability": "supported",
+      "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/sonicwall-nsm-ops/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/sonicwall-nsm-ops/SKILL.md"
+      }
     }
   ],
   "profiles": [
@@ -31359,7 +31613,8 @@
         "servicenow",
         "greynoise-community",
         "threatintel",
-        "qualys"
+        "qualys",
+        "sonicwall"
       ]
     },
     {
@@ -31534,7 +31789,8 @@
         "netscaler",
         "netapi",
         "qualys",
-        "elastic-agent-builder"
+        "elastic-agent-builder",
+        "sonicwall"
       ]
     }
   ],

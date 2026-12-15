@@ -1207,6 +1207,30 @@
         "prepend_path": true
       },
       "timeout_seconds": 300
+    },
+    "sonicwall": {
+      "kind": "pytest",
+      "paths": [
+        "tests/sonicwall"
+      ],
+      "environment": {
+        "path": ".contract-test-envs/sonicwall",
+        "requirements": [
+          "config/python-components/sonicwall.txt"
+        ],
+        "packages": [
+          "pytest>=8,<9"
+        ],
+        "required_imports": [
+          "pytest",
+          "fastmcp",
+          "mcp",
+          "requests",
+          "keyring"
+        ],
+        "prepend_path": true
+      },
+      "timeout_seconds": 300
     }
   }
 }

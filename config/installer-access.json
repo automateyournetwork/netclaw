@@ -322,6 +322,35 @@
         "genie_world_stop",
         "genie_world_evidence"
       ]
+    },
+    "sonicwall": {
+      "servers": [
+        "sonicwall-mcp"
+      ],
+      "script": "mcp-servers/sonicwall-mcp/server.py",
+      "expected_tools": [
+        "sonicwall_fleet",
+        "sonicwall_site",
+        "sonicwall_changes",
+        "sonicwall_telemetry",
+        "sonicwall_hosts",
+        "sonicwall_help"
+      ],
+      "environment_keys": [
+        "MCP_TRANSPORT",
+        "MCP_TOOL_PROFILE",
+        "MSW_API_KEY_READONLY",
+        "MSW_TENANT_ID",
+        "NSM_TENANT_SERIAL",
+        "MSW_TENANT_NAME",
+        "NSM_URL",
+        "NSM_KEYRING_USER",
+        "SWEEP_ENABLED",
+        "SWEEP_INTERVAL_SECONDS",
+        "SWEEP_CALL_DELAY_SECONDS",
+        "DEFAULT_LAN_SUBNETS",
+        "STANDARD_LAN_SUBNETS"
+      ]
     }
   }
 }

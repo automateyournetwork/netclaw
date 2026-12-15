@@ -603,6 +603,7 @@ verify_component() {
         fortinet)        verify_file "$name" "$FORTINET_MCP_DIR/server.py" ;;
         greynoise-community) verify_file "$name" "$NETCLAW_DIR/mcp-servers/greynoise-community-mcp/server.py" ;;
         netscaler)       verify_file "$name" "$NETCLAW_DIR/mcp-servers/netscaler-mcp/server.py" ;;
+        sonicwall)       verify_file "$name" "$SONICWALL_MCP_DIR/server.py" ;;
         threatintel)     verify_file "$name" "$MCP_DIR/mcp-threatintel/dist/index.js" ;;
         bgp-intel)       verify_file "$name" "$BGP_INTEL_MCP_DIR/server.py" ;;
         checkpoint)      verify_dir  "$name" "$CHECKPOINT_MCP_DIR" ;;

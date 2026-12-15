@@ -323,6 +323,14 @@
       "ABUSEIPDB_API_KEY": "",
       "OTX_API_KEY": "",
       "ABUSECH_AUTH_KEY": ""
+    },
+    "sonicwall-mcp": {
+      "MSW_API_KEY_READONLY": "",
+      "MSW_TENANT_ID": "",
+      "NSM_TENANT_SERIAL": "",
+      "MSW_TENANT_NAME": "",
+      "NSM_URL": "https://nsm-uswest.sonicwall.com",
+      "SWEEP_ENABLED": "0"
     }
   }
 }
