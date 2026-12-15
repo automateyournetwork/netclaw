@@ -2074,17 +2074,23 @@ command -v infoblox-ddi-mcp &> /dev/null || INFOBLOX_MCP_CMD_DETECTED="python3 -
 # ── Palo Alto Panorama MCP backend ──────────────────────────────
 component_install_panorama() {
 log_step "Installing Palo Alto Panorama MCP Server..."
-echo "  Source: pip install iflow-mcp-cdot65-palo-alto-mcp"
-echo "  Device groups, templates, security policy, NAT, commit validation"
+echo "  Source: mcp-servers/panorama-mcp (NetClaw-authored, spec 228)"
+echo "  Read-only: firewalls, device groups, jobs, rules and objects, policy match, logs, reports, audit comments. 12 tools."
 
-if netclaw_pip_install -q --upgrade iflow-mcp-cdot65-palo-alto-mcp 2>/dev/null; then
-    log_info "Palo Alto MCP installed via pip"
+# Vendored in-repo: nothing to fetch. This replaces the earlier pip install of
+# iflow-mcp-cdot65-palo-alto-mcp, which was never registered in config/openclaw.json and
+# had 4 of the tools the paloalto-panorama skill described (spec 228).
+PANORAMA_MCP_DIR="$NETCLAW_DIR/mcp-servers/panorama-mcp"
+
+if [ -d "$PANORAMA_MCP_DIR" ]; then
+    netclaw_pip_install -r "$PANORAMA_MCP_DIR/requirements.txt" || {
+        log_warn "Panorama MCP dependency install failed (fastmcp, requests, defusedxml)"; return 1; }
+    log_info "Panorama MCP prepared: $PANORAMA_MCP_DIR"
+    log_info "Store the API key with: python3 $PANORAMA_MCP_DIR/keygen.py <username> --host https://<panorama>"
 else
-    log_warn "Palo Alto MCP install failed (pip3 install iflow-mcp-cdot65-palo-alto-mcp)"
+    log_warn "Panorama MCP directory missing: $PANORAMA_MCP_DIR"
+    return 1
 fi
-
-PANOS_MCP_CMD_DETECTED="palo-alto-mcp"
-command -v palo-alto-mcp &> /dev/null || PANOS_MCP_CMD_DETECTED="python3 -m palo_alto_mcp"
 }
 
 # ── FortiManager MCP backend ────────────────────────────────────
@@ -2776,7 +2782,6 @@ _set_env_var "PROTOCOL_MCP_SCRIPT"      "$PROTOCOL_MCP_DIR/server.py"
 _set_env_var "CLAB_MCP_SCRIPT"          "$CLAB_MCP_DIR/clab_mcp_server.py"
 _set_env_var "SDWAN_MCP_SCRIPT"         "$SDWAN_MCP_DIR/sdwan_mcp_server.py"
 _set_env_var "INFOBLOX_MCP_CMD"         "$INFOBLOX_MCP_CMD_DETECTED"
-_set_env_var "PANOS_MCP_CMD"            "$PANOS_MCP_CMD_DETECTED"
 _set_env_var "FORTIMANAGER_MCP_CMD"     "$FORTIMANAGER_MCP_CMD_DETECTED"
 _set_env_var "MEMPALACE_MCP_SCRIPT"     "$NETCLAW_DIR/scripts/mempalace-stdio.py"
 if [ -f "$NETCLAW_RUNTIME_ROOT/records/mempalace" ]; then

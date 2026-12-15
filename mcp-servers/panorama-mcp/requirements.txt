@@ -1,0 +1,10 @@
+# FastMCP 4 / MCP 2 tested runtime (spec 141); install in an isolated environment.
+# Kept identical to config/python-components/panorama.txt.
+fastmcp==4.1.2
+mcp==2.3.0
+requests==2.34.2
+defusedxml==0.7.1
+
+# Security floor (spec 211, GHSA-6q48-6c7w-9gw2): certifi before 2026.10.18 trusts
+# emSign CAs with compromised intermediate keys.
+certifi>=2026.10.18

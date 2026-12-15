@@ -47,7 +47,7 @@ def generated(claw,validator,python):
         if alternate.is_file() and not alternate.is_symlink():values['MARKMAP_MCP_SCRIPT']=str(alternate)
     for key,(component,server) in COMMANDS.items():
         if key in keys:values[key]=shlex.join([python,str(source/'scripts/component-launch.py'),component,'--server',server])
-    for component,key,module in [('infoblox','INFOBLOX_MCP_CMD','infoblox_ddi_mcp'),('panorama','PANOS_MCP_CMD','palo_alto_mcp'),('mempalace','MEMPALACE_MCP_PYTHON',None)]:
+    for component,key,module in [('infoblox','INFOBLOX_MCP_CMD','infoblox_ddi_mcp'),('mempalace','MEMPALACE_MCP_PYTHON',None)]:
         record=home/'python-runtimes/records'/component
         if component not in claw['capabilities']['components'] or not record.exists():continue
         executable=guarded_read(record,8192,private=True).decode().strip()

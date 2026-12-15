@@ -253,6 +253,38 @@
         "GREYNOISE_TIMEOUT"
       ]
     },
+    "panorama": {
+      "servers": [
+        "panorama-mcp"
+      ],
+      "script": "mcp-servers/panorama-mcp/server.py",
+      "expected_tools": [
+        "panorama_health",
+        "panorama_firewalls",
+        "panorama_device_groups",
+        "panorama_jobs",
+        "panorama_find_rules",
+        "panorama_find_object",
+        "panorama_policy_match",
+        "panorama_logs",
+        "panorama_top_report",
+        "panorama_rule_audit_comments",
+        "panorama_audit_check",
+        "panorama_firewall_show"
+      ],
+      "environment_keys": [
+        "PANORAMA_HOST",
+        "PANORAMA_API_KEY",
+        "PANORAMA_KEY_USER",
+        "PANORAMA_CA_BUNDLE",
+        "PANORAMA_VERIFY_TLS",
+        "PANORAMA_TIMEOUT",
+        "PANORAMA_AUDIT_REQUIRED_SINCE",
+        "PANORAMA_AUDIT_TICKET_REGEX",
+        "PANOS_HOSTNAME",
+        "PANOS_API_KEY"
+      ]
+    },
     "netscaler": {
       "servers": [
         "netscaler-mcp"

@@ -665,12 +665,14 @@ echo ""
 # --- Palo Alto Panorama ---
 if want "panorama" "Do you have a Palo Alto Panorama instance?"; then
     echo ""
-    echo -e "  Panorama MCP covers device groups, templates, security policy, NAT, and commit validation."
+    echo -e "  Panorama MCP (read-only): firewalls, device groups, rules and objects, policy match, logs, audit comments."
+    echo -e "  Use a Panorama admin role with XML API Report, Log, Configuration and Operational Requests only."
+    echo -e "  To make the API key from a password instead: python3 mcp-servers/panorama-mcp/keygen.py <username>"
     echo ""
-    prompt PANORAMA_HOST "Panorama Hostname (panorama.example.com)" ""
+    prompt PANORAMA_HOST "Panorama URL (https://panorama.example.com)" ""
     prompt_secret PANORAMA_KEY "Panorama API Key"
-    [ -n "$PANORAMA_HOST" ] && set_env "PANOS_HOSTNAME" "$PANORAMA_HOST"
-    [ -n "$PANORAMA_KEY" ] && set_env "PANOS_API_KEY" "$PANORAMA_KEY"
+    [ -n "$PANORAMA_HOST" ] && set_env "PANORAMA_HOST" "$PANORAMA_HOST"
+    [ -n "$PANORAMA_KEY" ] && set_env "PANORAMA_API_KEY" "$PANORAMA_KEY"
     ok "Palo Alto Panorama configured"
 else
     skip "Palo Alto Panorama"

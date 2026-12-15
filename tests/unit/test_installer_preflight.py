@@ -64,7 +64,8 @@ def test_host_platforms(system, arch, ok):
 
 
 @pytest.mark.parametrize('component,version,ok', [
-    ('panorama',(3,12),True), ('panorama',(3,13),False), ('panorama',(3,14),False),
+    ('netconverter',(3,12),True), ('netconverter',(3,13),False), ('netconverter',(3,14),False),
+    ('panorama',(3,14),True),  # spec 228: the vendored server has no upper bound
     ('zoom-rtms',(3,13),True), ('zoom-rtms',(3,14),False),
     ('memory-mcp',(3,10),False), ('memory-mcp',(3,11),True),
     ('cml',(3,11),False), ('cml',(3,12),True), ('zabbix',(3,14),True), ('zabbix',(3,9),False),
@@ -120,7 +121,7 @@ def test_docker_daemon_readiness_and_selection_isolation():
 
 
 def test_aggregate_blockers_and_supported_linux_desktop():
-    report = evaluate('panorama zoom-rtms computer-use', FixtureHost(version=(3,14)))
+    report = evaluate('netconverter zoom-rtms computer-use', FixtureHost(version=(3,14)))
     assert all(row['errors'] for row in report['components'])
     assert evaluate('computer-use', system='Linux', arch='x86_64')['ok']
 
@@ -141,7 +142,7 @@ def test_vendor_sdk_source_config_and_no_secret_disclosure(tmp_path):
 def test_explicit_venv_is_checked_instead_of_base():
     host = FixtureHost(version=(3,14))
     host.outputs[('/operator/venv/bin/python','-m','pip','--version')] = 'pip 25'
-    report = evaluate('panorama', host, explicit_venv='/operator/venv')
+    report = evaluate('netconverter', host, explicit_venv='/operator/venv')
     assert not report['ok']
     assert report['python'] == '/operator/venv/bin/python'
 
@@ -291,7 +292,7 @@ netclaw_component_venv "$FIXTURE_SOURCE/.venv"
     result = subprocess.run(['/bin/bash','-c',script],cwd=ROOT,capture_output=True,text=True,
         env={**os.environ,'NETCLAW_DIR':'','NETCLAW_INSTALL_FAILURE_FILE':'',
              'NETCLAW_PY':str(tmp_path/'base-python'),
-             'NETCLAW_INSTALL_COMPONENT':'panorama','FIXTURE_SOURCE':str(old.parent),
+             'NETCLAW_INSTALL_COMPONENT':'netconverter','FIXTURE_SOURCE':str(old.parent),
              'NETCLAW_VENV':str(old) if explicit else ''})
     assert (result.returncode == 0) != explicit, result.stdout + result.stderr
     assert (old/'sentinel').read_text() == 'preserve existing environment'

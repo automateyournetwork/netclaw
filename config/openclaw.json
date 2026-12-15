@@ -892,6 +892,29 @@
     "cisco-fmc-mcp": {
       "url": "http://localhost:8000/mcp"
     },
+    "panorama-mcp": {
+      "command": "python3",
+      "args": [
+        "-u",
+        "scripts/component-launch.py",
+        "panorama",
+        "--server",
+        "panorama-mcp"
+      ],
+      "transport": "stdio",
+      "env": {
+        "PANORAMA_HOST": "${PANORAMA_HOST}",
+        "PANORAMA_API_KEY": "${PANORAMA_API_KEY}",
+        "PANORAMA_KEY_USER": "${PANORAMA_KEY_USER}",
+        "PANORAMA_CA_BUNDLE": "${PANORAMA_CA_BUNDLE}",
+        "PANORAMA_VERIFY_TLS": "${PANORAMA_VERIFY_TLS}",
+        "PANORAMA_TIMEOUT": "${PANORAMA_TIMEOUT}",
+        "PANORAMA_AUDIT_REQUIRED_SINCE": "${PANORAMA_AUDIT_REQUIRED_SINCE}",
+        "PANORAMA_AUDIT_TICKET_REGEX": "${PANORAMA_AUDIT_TICKET_REGEX}",
+        "PANOS_HOSTNAME": "${PANOS_HOSTNAME}",
+        "PANOS_API_KEY": "${PANOS_API_KEY}"
+      }
+    },
     "thousandeyes-mcp": {
       "command": "python3",
       "args": [

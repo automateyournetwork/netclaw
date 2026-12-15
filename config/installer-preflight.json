@@ -102,13 +102,6 @@
         11
       ]
     },
-    "panorama": {
-      "python_max_exclusive": [
-        3,
-        13
-      ],
-      "source": "https://pypi.org/project/iflow-mcp-cdot65-palo-alto-mcp/"
-    },
     "zoom-rtms": {
       "python_max_exclusive": [
         3,

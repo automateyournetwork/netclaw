@@ -213,8 +213,6 @@ define_paths() {
     # Console-script detection defaults (components refine these when installed)
     INFOBLOX_MCP_CMD_DETECTED="infoblox-ddi-mcp"
     command -v infoblox-ddi-mcp &> /dev/null || INFOBLOX_MCP_CMD_DETECTED="python3 -m infoblox_ddi_mcp"
-    PANOS_MCP_CMD_DETECTED="palo-alto-mcp"
-    command -v palo-alto-mcp &> /dev/null || PANOS_MCP_CMD_DETECTED="python3 -m palo_alto_mcp"
     FORTIMANAGER_MCP_CMD_DETECTED="python3 -m fortimanager_mcp"
 }
 

@@ -1995,3 +1995,28 @@ account whose NSM role is ReadOnly. Skill: `sonicwall-nsm-ops`.
 Every answer carries `data_status: ok | unavailable` (unavailable has no data keys), and partial
 answers name `areas_unavailable`. No write tools: the upstream client refuses non-GET methods before
 any I/O. Offline contract tests: `tests/sonicwall/`.
+
+## Palo Alto Panorama (`panorama-mcp`, spec 228)
+
+NetClaw-authored, `mcp-servers/panorama-mcp/`, stdio. PAN-OS XML API on Panorama, GET only; managed
+firewalls are reached through Panorama by serial. Credential: `PANORAMA_HOST` and `PANORAMA_API_KEY`
+(a PAN-OS API key made by `keygen.py`; the password is never stored). Account: a Panorama admin role with
+XML API Report, Log, Configuration and Operational Requests only. Skill: `paloalto-panorama`.
+
+| Tool | Use |
+|---|---|
+| `panorama_health()` | PAN-OS version, HA and config sync, firewalls connected, pushes out of sync, failed jobs (24 h) |
+| `panorama_firewalls(name, disconnected, out_of_sync, model, version)` | Managed firewalls and their sync state |
+| `panorama_device_groups(name)` | Device groups and template stacks, members, sync, last push |
+| `panorama_jobs(result, type, device, since)` | Jobs with the firewalls that failed |
+| `panorama_find_rules(address, source, destination, zone, application, service, port, tag, action, device_group, rulebase, ...)` | Rules in Shared and every device group, objects and nested groups resolved |
+| `panorama_find_object(query, device_group)` | Objects and groups that contain an IP, or what an object expands to |
+| `panorama_policy_match(firewall, source, destination, destination_port, protocol, ...)` | The firewall's own `test security-policy-match` answer |
+| `panorama_firewall_show(firewall, what, filter)` | Interfaces, routes, ARP, sessions, HA, resources, VPN, BGP, system on one firewall |
+| `panorama_logs(log_type, address, source, destination, port, application, action, rule, firewall, zone, user, severity, contains, since)` | Traffic, threat, URL, system and config logs |
+| `panorama_top_report(report, period, start, end, top, device_group)` | Predefined top-N reports |
+| `panorama_rule_audit_comments(rule, device_group, since)` | One rule's change history and audit comments, renames followed |
+| `panorama_audit_check(since, device_group, verdict, never_commented)` | Audit-comment compliance across rules |
+
+No write tools: a deny-by-default guard allows only op `show`/`test`, config `get`/`show`, logs and
+predefined reports, and refuses everything else before any I/O. Offline contract tests: `tests/panorama/`.
