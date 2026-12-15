@@ -28,6 +28,7 @@ ENTITIES = {  # entity URN name -> component schema
     "asset.physicalAsset": "asset.PhysicalAsset",
     "asset.virtualAsset": "asset.VirtualAsset",
     "asset.coverage": "asset.Coverage",
+    "asset.coverageSource": "asset.CoverageSource",
     "product.securityAdvisory": "product.SecurityAdvisory",
     "product.advisoryVulnerability": "product.AdvisoryVulnerability",
     "product.fieldNotice": "product.FieldNotice",
@@ -43,7 +44,7 @@ TYPES = ("system.QueryRequest", "system.QueryResponse", "system.SecurityAdvisory
          "assessment.SecurityAdvisoryDetails", "assessment.FieldNoticeDetails", "system.ExpandRelationship")
 ENUMS = ("assessment.FindingResult", "assessment.FindingSeverity", "assessment.FindingType",
          "product.AdvisoryStatus", "product.AdvisorySeverity", "product.FieldNoticeImpactRating",
-         "asset.CoverageStatus", "asset.SoftwareLifecycleResolution", "std.ErrorCode")
+         "asset.CoverageStatus", "asset.CoverageLineStatus", "asset.SoftwareLifecycleResolution", "std.ErrorCode")
 
 
 def main(directory: str, fetched: str) -> int:

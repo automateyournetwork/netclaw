@@ -28,3 +28,12 @@
 
 - A keyword dispatch table or per-question workflows: explicitly not wanted by the issue.
 - A REST client fallback: changes the authorization and audit surface; needs its own owner decision.
+
+## Drift since 2026-12-11
+
+Regenerating `tests/cisco-iq/fixtures/openapi-fields.json` on 2026-12-15 showed:
+
+- `system.QueryRequest` gained two members, `range` and `series`.
+- Two new listable entities: `asset.connectedSystem` and `iam.accountAccessRequest`.
+
+No field the skill uses was removed. Specs 224 and 226 own the query-language and contract-fixture follow-ups.
