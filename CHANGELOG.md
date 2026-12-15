@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.1] - 2026-12-15
+
+Cisco IQ schema-driven queries (issue #442): the `cisco-iq` skill plans any question from the schema (no fixed starting entity). It tries up to three equivalent paths per fact, treats `FORBIDDEN` as terminal, never joins on hostname alone, and reports a ledger of requested, covered and unresolved records with sources. Coverage and entitlement follow Cisco's schema (source line status governs, inclusive UTC dates, highest tier by ordinal, a null tier hides findings), with a new offline `explain-coverage` command. A route matrix lists all 171 documented reads across the seven OpenAPI specs, with 10 named gaps. Mock-tested, not live-validated.
+[Spec 223](specs/223-cisco-iq-schema-driven-queries/spec.md) · [Release notes](docs/releases/2.1.1.md)
+
 ## [2.1.0] - 2026-12-15
 
 NetClaw on the Itential Platform (spec 222, experimental). An image built from the Itential Gateway 5 image runs the gateway, a NetClaw Border and its loopback Risk members (NetBox, pyATS, CML, Itential) in one container. The Platform sees only the Border, through `netclaw-border-mcp` (7 tools plus one Border-fronted tool per member, every call audited, change-shaped capabilities refused). The image also ships gateway services (Python, OpenTofu, Ansible) with encrypted gateway secrets, Itential sign-in for the HUD and VS Code, models from the Platform's Model Registry, a read-only itential member and a FlowAI delegation skill. Live-verified on a sandbox Platform; Slack not yet. Guide: `docs/NETCLAW-ON-ITENTIAL-GATEWAY.md`.
