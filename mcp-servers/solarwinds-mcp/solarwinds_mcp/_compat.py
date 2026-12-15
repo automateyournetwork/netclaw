@@ -137,4 +137,3 @@ class Targets:
 
     def current(self):
         return self.resolve()
-

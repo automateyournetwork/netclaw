@@ -75,4 +75,4 @@ python3 mcp-servers/solarwinds-mcp/probe.py
 ## Tests
 
 Offline, with a fake SWIS: `python3 -m pytest tests/solarwinds` (contract suite `solarwinds`).
-Not yet run against a live Orion.
+The contributor [ran the probe, all four tools and all nine skill recipes on SolarWinds Platform 2026.2.3](../../specs/229-solarwinds-readonly-mcp/live-results.md).
