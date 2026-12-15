@@ -388,6 +388,17 @@ class ClientTests(Base):
             self.assertNotIn("SECRETPASS", str(ctx.exception))
             self.assertNotIn("svc-test", str(ctx.exception))
 
+    def test_upstream_diagnostics_do_not_echo_private_response_text(self):
+        detail = "Cannot resolve property Nope on core-sw-01 with SECRETPASS"
+        for status in (400, 500):
+            self.s.fail = {"COUNT": FakeResponse(status, text=detail)}
+            with self.assertRaises(swis.SwisError) as ctx:
+                tools.solarwinds_health()
+            for private in ("SECRETPASS", "core-sw-01"):
+                self.assertNotIn(private, str(ctx.exception))
+            if status == 400:
+                self.assertIn("Cannot resolve property", str(ctx.exception))
+
     def test_answers_are_redacted(self):
         row = swis.get_client().query("SELECT TOP 1 Caption, Notes FROM Orion.Nodes WHERE Vendor = 'leaky'")[0]
         self.assertEqual((row["Community"], row["RWCommunity"], row["SNMPV3AuthKey"]), ("<redacted>",) * 3)
@@ -486,6 +497,11 @@ class PinningTests(unittest.TestCase):
     def test_adapter_hands_the_fingerprint_to_urllib3(self):
         a = swis.PinnedAdapter(self.fp)
         self.assertEqual(a.poolmanager.connection_pool_kw.get("assert_fingerprint"), self.fp)
+
+    def test_proxy_pool_uses_the_same_certificate_pin(self):
+        adapter = swis.PinnedAdapter(self.fp)
+        pool = adapter.proxy_manager_for("http://proxy.test:8080")
+        self.assertEqual(pool.connection_pool_kw.get("assert_fingerprint"), self.fp)
 
     def test_peer_fingerprint_reads_the_presented_certificate(self):
         with mock.patch.object(swis.ssl, "get_server_certificate", return_value=_pem(self.OWN)) as get:
@@ -635,6 +651,14 @@ class ToolTests(Base):
         self.assertLess(len(json.dumps(out["results"])), 3000)
         self.assertIn("answer cut at 2 rows", out["note"])
 
+    def test_oversized_first_row_is_reported_without_returning_it(self):
+        with mock.patch.object(tools, "get_settings", lambda: settings.Settings(query_max_chars=512)):
+            out = tools.query_swql("SELECT TOP 50 NodeID, Caption FROM Orion.Nodes WHERE Vendor = 'wide'")
+        self.assertTrue(out["truncated"])
+        self.assertEqual(out["results"], [])
+        self.assertIn("answer cut at 0 rows", out["note"])
+        self.assertLessEqual(len(json.dumps(out)), 512)
+
     def test_query_refusals_send_nothing(self):
         for swql, params in (("SELECT * FROM Orion.Nodes", None), ("UPDATE Orion.Nodes SET Caption = 'x'", None),
                              ("SELECT TOP 1 PasswordHash FROM Orion.Accounts", None),
@@ -681,6 +705,13 @@ class ProbeTests(Base):
         self.assertEqual(r["tools"]["solarwinds_describe_entity"], {"ok": False, "needs": ["metadata"]})
         self.assertEqual(r["tools"]["solarwinds_query"], {"ok": True})
         self.assertEqual(r["tools"]["solarwinds_health"], {"ok": True})
+
+    def test_probe_connection_errors_omit_host(self):
+        for exc in (requests.exceptions.SSLError(), requests.exceptions.ConnectTimeout()):
+            self.s.fail = {"SELECT": exc}
+            report = probe.probe()
+            self.assertFalse(report["apis"]["swis"]["ok"])
+            self.assertNotIn("orion.test", json.dumps(report))
 
     def test_login_failure_and_exit_code(self):
         self.s.fail = {"SELECT": FakeResponse(401, text="no")}

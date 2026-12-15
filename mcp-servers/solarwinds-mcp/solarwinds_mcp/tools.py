@@ -22,7 +22,7 @@ def query_swql(swql, parameters=None, max_rows=500):
     results, size, cut = [], 2, False
     for row in rows[:max_rows]:
         size += len(json.dumps(row, default=str)) + 2
-        if size > s.query_max_chars and results:
+        if size > s.query_max_chars:
             cut = True
             break
         results.append(row)

@@ -56,7 +56,7 @@ Verbs, multiple statements, comments, `SELECT *` and every credential, account, 
 ### Edge Cases
 
 - Wrong credentials (401/403): a clear error naming `SOLARWINDS_USERNAME` / `SOLARWINDS_PASSWORD`, never the values.
-- Bad column (400): SWIS's own message is returned so the query can be corrected.
+- Bad column (400): Report the query error and suggest how to check column names. Keep raw response bodies out of tool errors and probe reports.
 - Self-signed SWIS certificate: refused unless `SOLARWINDS_CA_BUNDLE` holds it (then it is pinned by fingerprint, research R4) or `SOLARWINDS_VERIFY_TLS=false` is set explicitly (reported by `solarwinds_health` and the probe).
 - Huge answers: `TOP n` capped at `SOLARWINDS_QUERY_MAX_ROWS`, JSON cut at `SOLARWINDS_QUERY_MAX_CHARS`, truncation reported.
 - Captions, alert messages and event text: returned as data, labelled untrusted in the server instructions and skill.

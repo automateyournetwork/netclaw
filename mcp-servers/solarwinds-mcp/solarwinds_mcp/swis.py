@@ -80,6 +80,11 @@ class PinnedAdapter(HTTPAdapter):
         kwargs["assert_fingerprint"] = self.fingerprint
         return super().init_poolmanager(*args, **kwargs)
 
+    def proxy_manager_for(self, proxy, **proxy_kwargs):
+        # Requests creates separate urllib3 pools for proxies, including HTTPS_PROXY.
+        proxy_kwargs["assert_fingerprint"] = self.fingerprint
+        return super().proxy_manager_for(proxy, **proxy_kwargs)
+
 
 class Swis:
     def __init__(self, target=None, settings=None, session=None):
@@ -115,20 +120,23 @@ class Swis:
                 resp = self._post(swql, params)
         except requests.exceptions.SSLError as e:
             self.last_error = "TLS error"
-            raise SwisError(f"TLS error talking to SolarWinds ({self.host}); check SOLARWINDS_CA_BUNDLE"
+            raise SwisError("TLS error talking to SolarWinds. Check SOLARWINDS_CA_BUNDLE"
                             f": {type(e).__name__}") from None
         except requests.RequestException as e:
             self.last_error = type(e).__name__
-            raise SwisError(f"Cannot reach SolarWinds at {self.host}; check host, port and firewall: "
+            raise SwisError("Cannot reach SolarWinds. Check host, port and firewall. "
                             f"{type(e).__name__}", 504) from None
         if resp.status_code in (401, 403):
             self.last_error = str(resp.status_code)
             raise SwisError("SolarWinds rejected the credentials of the service account (SOLARWINDS_USERNAME / SOLARWINDS_PASSWORD)", 502)
         if resp.status_code == 400:
-            raise SwisError(f"SolarWinds rejected the query: {resp.text[:500]}", 400)
+            # Return useful schema guidance without forwarding private request data or stack traces.
+            if "cannot resolve property" in resp.text[:500].lower():
+                raise SwisError("Cannot resolve property. Check column names with solarwinds_describe_entity.", 400)
+            raise SwisError("SolarWinds rejected the query. Check the SWQL syntax, entity and column names.", 400)
         if not 200 <= resp.status_code < 300:
             self.last_error = str(resp.status_code)
-            raise SwisError(f"SolarWinds returned HTTP {resp.status_code}: {resp.text[:500]}")
+            raise SwisError(f"SolarWinds returned HTTP {resp.status_code}")
         try:
             rows = resp.json()["results"]
         except (ValueError, KeyError, TypeError):
