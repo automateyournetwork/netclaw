@@ -3,17 +3,17 @@
 **Feature Branch**: `221-netops-skills`
 **Created**: 2026-12-14
 **Status**: Draft (proposed for maintainer scope review before plan and implementation)
-**Input**: Contributor proposal (Garrett Masters, G Talks Tech). Make two read-only skills from the MIT-licensed `GTalksTech/netops-skills` Claude Code plugin (`plugins/network-ops`, version 0.4.0) available in NetClaw: **network-snapshot** (multi-vendor read-only state collection saved to git, with a plain-language "what changed" and a host table) and **network-vuln-scan** (CVE matching from those snapshots, with exposure checks and patch-first ranking). NetClaw has no skill that commits multi-vendor device state to git and explains the diff, and its advisory skills (cisco-psirt-advisories, nvd-cve) answer per-version lookups rather than scanning a fleet from collected evidence.
+**Input**: Contributor proposal (Garrett Masters, G Talks Tech). Make two read-only skills from the MIT-licensed `GTalksTech/netops-skills` Claude Code plugin (`plugins/network-ops`, version 0.4.1) available in NetClaw: **network-snapshot** (multi-vendor read-only state collection saved to git, with a plain-language "what changed" and a host table) and **network-vuln-scan** (CVE matching from those snapshots, with exposure checks and patch-first ranking). NetClaw has no skill that commits multi-vendor device state to git and explains the diff, and its advisory skills (cisco-psirt-advisories, nvd-cve) answer per-version lookups rather than scanning a fleet from collected evidence.
 
 ## Contract Provenance *(read first)*
 
-Facts below come from `GTalksTech/netops-skills` at commit `6e3cc16` (plugin `network-ops` 0.4.0). The contributor is the upstream author.
+Facts below come from `GTalksTech/netops-skills` at commit `b500632` (plugin `network-ops` 0.4.1, upstream PR #79). The contributor is the upstream author.
 
 | Item | Value |
 |---|---|
 | Upstream | `https://github.com/GTalksTech/netops-skills`, MIT, Python |
 | Layout | Each skill is a folder with `SKILL.md`, `scripts/`, `references/`; skills share `plugins/network-ops/lib/` (located at run time by `scripts/pluginlib.py`), so the plugin must be installed as a whole |
-| network-snapshot | SSH with a read-only account (netmiko), fixed per-vendor show-command lists for 17 platform types (Cisco IOS/XE/XR/NX-OS/ASA/FTD/ISE, FortiGate, PAN-OS, Junos, EOS, AOS-CX, ArubaOS, EXOS, ProCurve, SonicOS, VRP, SR OS); drops self-changing lines (clocks, counters) so a quiet network diffs clean; commits stable output to a git repo; keeps volatile state (ARP, MAC, DHCP) outside git; builds `hosts.csv`; GET-only REST reads for FMC and FortiGate where configured |
+| network-snapshot | SSH with a read-only account (netmiko), fixed per-vendor show-command lists for 17 platform types (Cisco IOS/XE/XR/NX-OS/ASA/FTD/ISE, FortiGate, PAN-OS, Junos, EOS, AOS-CX, ArubaOS, EXOS, ProCurve, SonicOS, VRP, SR OS); drops self-changing lines (clocks, counters) so a quiet network diffs clean; hides every secret value in configs before commit (0.4.1, below); commits stable output to a git repo; keeps volatile state (ARP, MAC, DHCP) outside git; builds `hosts.csv`; GET-only REST reads for FMC and FortiGate where configured |
 | network-vuln-scan | Reads snapshot files only (no device access); matches versions to CVE.org, NVD, CISA KEV, FIRST EPSS and vendor advisory feeds fetched at run time; checks whether the affected feature is configured and internet-facing; ranks findings; optional `NVD_API_KEY` and Cisco PSIRT keys from the operator's shell |
 | Credentials | Per inventory: `NETOPS_SECRET_<NAME>` environment variable, an operator-supplied vault command, or the OS credential store; never written to the repo |
 | Not in scope | `network-push` (writes to devices; NetClaw's ITSM-gated change workflows own writes), `network-health-check` and `network-diagram` (overlap with pyats-health-check and drawio-diagram; candidates for a later spec) |
@@ -21,6 +21,8 @@ Facts below come from `GTalksTech/netops-skills` at commit `6e3cc16` (plugin `ne
 ## Clarifications
 
 ### Session 2026-12-14 (contributor proposals, pending maintainer review)
+
+- Q: Is it safe to commit device configs to git? -> Yes, from upstream 0.4.1: secret values are redacted before commit (netops-skills #56, ADR 0005). This spec waited for that release.
 
 - Q: Vendor the skills into `workspace/skills/`, or install from upstream? -> Proposed: an installer component `netops-skills` clones the upstream repository at a pinned release tag (the `clone_or_pull` pattern used for NetBox and Junos) into NetClaw's runtime home and installs its Python requirements in an isolated environment. `workspace/skills/` gets two thin NetClaw-format skills (`netops-network-snapshot`, `netops-vuln-scan`) whose metadata requires the installed path and which run the upstream scripts. Upstream releases reach NetClaw by moving the pin in a small follow-up PR; the skill logic is not duplicated.
 - Q: Where does the device list come from? -> NetClaw's own pyATS testbed (`testbed/testbed.yaml` or the operator's dynamic testbed), so operators keep one device list. The wrapper translates each testbed device (`os`, `platform`, `connections.ssh.ip`/`port`) into the upstream inventory format at run time, maps pyATS `os` values to the upstream platform types, and reads credentials from the same `NETCLAW_*` environment variables the testbed's `%ENV{}` placeholders use. Devices whose `os` has no upstream platform are reported as unsupported. The generated inventory is never committed. (Garrett, 2026-12-14.)
@@ -75,7 +77,7 @@ A security engineer asks "scan the network for vulnerabilities". NetClaw runs th
 - Upstream not installed or wrong version: the skills report the missing component and the install step instead of failing obscurely.
 - Platform type not in the upstream list: the device is reported as unsupported, not skipped silently.
 - A snapshot repository that has a remote: the skill never pushes unless the operator configured it to.
-- Secrets in configs: upstream redaction of committed configs is in progress (netops-skills issue #56). Until it ships, the skill MUST tell the operator the snapshot repository holds configs with secrets and hashes and must stay private, and NetClaw adds no path that writes raw config text to GAIT or memory.
+- Secrets in configs: since 0.4.1 the upstream hides every secret value before anything is committed, one-way hashes included (SNMP communities, passwords, pre-shared keys, routing/NTP/TACACS/RADIUS keys), keeping the line, keyword and type digit (`enable secret 9 <hidden>`). Running and startup configs are redacted; other show output is left as is. A snapshot repository that already holds older, unredacted commits gets a one-time warning; cleaning that history and rotating secrets is the operator's call (upstream README). NetClaw still adds no path that writes raw config text to GAIT or memory.
 
 ## Requirements *(mandatory)*
 
@@ -111,7 +113,7 @@ A security engineer asks "scan the network for vulnerabilities". NetClaw runs th
 
 ## Assumptions
 
-- The upstream stays MIT-licensed and maintained by the contributor; it will publish release tags (none exist yet at `6e3cc16`) and NetClaw pins them.
+- The upstream stays MIT-licensed and maintained by the contributor. NetClaw pins the reviewed commit `b500632` (0.4.1), as spec 219 pins SonicWall by commit, until upstream publishes release tags.
 - Operators run NetClaw on a host that can reach their devices over SSH.
 - Live verification uses the contributor's own lab; verification.md records results only, with no hostnames, addresses or other identifying data.
 - `network-health-check` and `network-diagram` are out of scope here and may follow as separate specs.
