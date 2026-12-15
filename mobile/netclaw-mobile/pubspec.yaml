@@ -42,9 +42,9 @@ dependencies:
   speech_to_text: ^7.5.0
   crypto: ^3.0.8
   app_links: ^7.2.2
-  local_auth: ^3.0.2
-  flutter_markdown_plus: ^1.0.12
-  markdown: ^7.3.1
+  local_auth: ^3.0.3
+  flutter_markdown_plus: ^1.1.0
+  markdown: ^7.4.0
   share_plus: ^13.3.1
   camera: ^0.12.2
   flutter_local_notifications: ^22.2.0
