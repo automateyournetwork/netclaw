@@ -103,6 +103,36 @@ class Lifecycle(unittest.TestCase):
         self.assertTrue(all(h.get("Mcp-Session-Id") == "sess-1" for h in seen["headers"][1:]))
 
 
+    def test_protocol_and_unique_ids_on_paginated_stateless_or_sessionful_transport(self):
+        for session_id in ("sess", None):
+            rep, seen = diag(tool_pages=[(mock_server.DOCUMENTED[:1], "c-1"),
+                                         (mock_server.DOCUMENTED[1:], None)],
+                             protocol="2025-06-18", session_id=session_id)
+            self.assertEqual(rep["status"], "OK")
+            self.assertEqual(seen["ids"], [1, None, 2, 3, 4])
+            for headers in seen["headers"][1:]:
+                self.assertEqual(headers.get("Mcp-Protocol-Version"), "2025-06-18")
+                self.assertEqual(headers.get("Mcp-Session-Id"), session_id)
+
+    def test_identity_and_envelope_for_json_and_sse(self):
+        for sse in (False, True):
+            for method, reply in (
+                ("initialize", {"jsonrpc": "2.0", "id": True, "result": {"protocolVersion": "2025-06-18"}}),
+                ("tools/list", {"jsonrpc": "2.0", "id": "2", "result": {"tools": []}}),
+                ("tools/list", {"jsonrpc": "1.0", "id": 2, "result": {"tools": []}}),
+                ("describe", {"jsonrpc": "2.0", "id": 3, "result": {"content": []}, "error": {}}),
+                ("describe", {"jsonrpc": "2.0", "id": 2, "result": {"content": []}}),
+            ):
+                with self.subTest(sse=sse, method=method, reply=reply):
+                    rep, _ = diag(tools=mock_server.DOCUMENTED, sse=sse, raw_replies={method: reply})
+                    self.assertEqual(rep["status"], "MALFORMED_RESPONSE")
+
+    def test_multiline_sse_and_duplicate_matches(self):
+        body = b'data: {"jsonrpc":"2.0",\r\ndata: "id": 4, "result":{}}\r\n\r\n'
+        self.assertEqual(cisco_iq._parse_body(body, "text/event-stream", 4)["id"], 4)
+        self.assertIsNone(cisco_iq._parse_body(body + body, "text/event-stream", 4))
+
+
 class ToolInputs(unittest.TestCase):
     def test_mock_requires_intent_for_discover_and_name_for_describe(self):
         srv, url, _ = mock_server.make(tools=mock_server.DOCUMENTED)
@@ -149,10 +179,11 @@ class HttpEvidence(unittest.TestCase):
 
 
 class Extractor(unittest.TestCase):
-    def test_all_seven_namespaces_and_hyphenated_actions(self):
+    def test_published_namespaces_and_hyphenated_actions(self):
         self.assertEqual(set(FIELDS["files"]), set(extractor.NAMES))
-        self.assertEqual(len(extractor.NAMES), 7)
-        for name in ("service-delivery.workspace", "automation.testcase"):
+        self.assertEqual(len(extractor.NAMES), 5)
+        self.assertIn("fieldLabels", FIELDS["types"]["system.QueryRequest"])
+        for name in ("asset.uploadJob", "asset.uploadRow", "iam.consentNotice", "iam.consentRecord"):
             self.assertIn(name, FIELDS["listable_entities"])
         doc = {"paths": {"/a": {"get": {"x-actions": ["list:service-delivery.workspace", "read:x.y"]}}}}
         self.assertEqual(extractor.list_actions(doc), {"service-delivery.workspace"})

@@ -1744,9 +1744,9 @@ Official Cisco IQ server over Streamable HTTP (`transport: streamable-http`). Th
 EMEA `https://eu-central-1.iq.cisco.com/mcp`, US `https://us-west-2.iq.cisco.com/mcp`, APJC `https://ap-southeast-2.iq.cisco.com/mcp`
 (or the global host `https://iq.cisco.com/mcp` with `X-IQ-Region`, via `--host global`).
 Auth is one `Authorization: Bearer ${CISCO_IQ_API_KEY}` header (key in the private `.env`, starts with `iqb_`). For an unattended
-agent use a service-account-owned key whose owner has exactly the needed role: it receives `discover`, `describe`, `query`, never
-`mutate`. Keys act as their owner, are checked on every call and expire. Registered at enable time, not in `config/openclaw.json`.
-Admin: `scripts/cisco-iq-enable.sh enable|update|rotate|disable|status|diagnose|policy-check`. Read-only deny-by-default policy
+agent use a dedicated service-account-owned key. Verify the key assignment and resource groups. An owner role change alone cannot
+prove revocation. Keys expire. Require one matching `CISCO_IQ_ACCOUNT_ID` and fresh qualification. Never call `mutate`.
+Use `scripts/cisco-iq-enable.sh enable|update|rotate|disable|status|diagnose|policy-check|qualify|read`. Read-only deny-by-default policy
 `config/cisco-iq-policy.json`: allows `discover`, `describe`, `query`; denies `mutate` by name and pattern. Contract: the official
 guide as quoted in issue #391 (read 2026-12-08; the page returns 403 to automation). See `docs/CISCO-IQ.md`.
 

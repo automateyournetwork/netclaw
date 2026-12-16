@@ -65,7 +65,7 @@ class DocTests(unittest.TestCase):
 
     def test_docs_state_credential_facts(self):
         d = TEXT("docs/CISCO-IQ.md").lower()
-        for needle in ("service-account-owned key", "exactly the role", "expire", "acts as its owner", "403",
+        for needle in ("service-account-owned key", "exactly the role", "expire", "iam.apikey.roleassignment", "resource groups", "not establish revocation", "403",
                        "returns http 403 to automated", "never inferred", "rotate", "disable", "diagnose",
                        "defenseclaw", "iqb_", "x-iq-region", "streamable-http"):
             self.assertIn(needle, d)

@@ -1,0 +1,250 @@
+{
+  "gateway": {
+    "openclaw": "2026.10.35",
+    "tokenizer": "cl100k_base",
+    "native": {
+      "skillSavedBytes": 11749,
+      "skillChars": 11458,
+      "discoverySavedBytes": 86082,
+      "discoveryRows": 400,
+      "scriptedResponses": 5,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "inputTokens": 21391,
+      "outputTokens": 418,
+      "presentedBytes": [
+        831,
+        321,
+        1192,
+        333
+      ],
+      "gatewayDurationMs": 932,
+      "discoveryInvocations": 1
+    },
+    "expired": {
+      "expired": true,
+      "scriptedResponses": 2,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "inputTokens": 10648,
+      "outputTokens": 112,
+      "presentedBytes": [
+        327
+      ],
+      "gatewayDurationMs": 109
+    },
+    "border": {
+      "mcpTools": 0,
+      "scriptedResponses": 2,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "inputTokens": 6693,
+      "outputTokens": 99,
+      "presentedBytes": [
+        302
+      ],
+      "gatewayDurationMs": 162
+    },
+    "normal": {
+      "nestedCalls": 3,
+      "scriptedResponses": 2,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "inputTokens": 7282,
+      "outputTokens": 133,
+      "presentedBytes": [
+        677
+      ],
+      "gatewayDurationMs": 1118,
+      "status": "COMPLETE",
+      "backendCalls": 50,
+      "retries": 0,
+      "completedReads": 26,
+      "requested": 360,
+      "unresolved": 180,
+      "rawBytes": 146130,
+      "A": 180,
+      "B": 36,
+      "C": 144,
+      "visible": 324,
+      "uniqueIds": 324,
+      "findings": 252,
+      "groups": 2,
+      "coverageRows": 2,
+      "freshness": "unknown",
+      "sourcePages": 49
+    },
+    "one": {
+      "nestedCalls": 3,
+      "scriptedResponses": 2,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "inputTokens": 7195,
+      "outputTokens": 133,
+      "presentedBytes": [
+        359
+      ],
+      "gatewayDurationMs": 156,
+      "status": "BUDGET_EXHAUSTED",
+      "backendCalls": 1
+    },
+    "throttle": {
+      "nestedCalls": 3,
+      "scriptedResponses": 2,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "inputTokens": 7192,
+      "outputTokens": 133,
+      "presentedBytes": [
+        341
+      ],
+      "gatewayDurationMs": 170,
+      "status": "TOOL_ERROR",
+      "backendCalls": 8
+    },
+    "local": {
+      "nestedCalls": 3,
+      "scriptedResponses": 2,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "inputTokens": 7188,
+      "outputTokens": 133,
+      "presentedBytes": [
+        383
+      ],
+      "gatewayDurationMs": 120,
+      "status": "LOCAL_RESULT_UNAVAILABLE",
+      "backendCalls": 0
+    },
+    "account": {
+      "nestedCalls": 3,
+      "scriptedResponses": 2,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "inputTokens": 7186,
+      "outputTokens": 133,
+      "presentedBytes": [
+        359
+      ],
+      "gatewayDurationMs": 138,
+      "status": "ACCOUNT_MISMATCH",
+      "backendCalls": 1
+    }
+  },
+  "loopback": {
+    "normal": {
+      "status": "COMPLETE",
+      "backendCalls": 50,
+      "retries": 0,
+      "completedReads": 26,
+      "requested": 360,
+      "unresolved": 180,
+      "rawBytes": 146130,
+      "A": 180,
+      "B": 36,
+      "C": 144,
+      "visible": 324,
+      "uniqueIds": 324,
+      "findings": 252,
+      "groups": 2,
+      "coverageRows": 2,
+      "freshness": "unknown",
+      "sourcePages": 49,
+      "durationMs": 240.7,
+      "summaryBytes": 311
+    },
+    "recover": {
+      "status": "COMPLETE",
+      "backendCalls": 51,
+      "retries": 1,
+      "completedReads": 26,
+      "requested": 360,
+      "unresolved": 180,
+      "rawBytes": 146130,
+      "A": 180,
+      "B": 36,
+      "C": 144,
+      "visible": 324,
+      "uniqueIds": 324,
+      "findings": 252,
+      "groups": 2,
+      "coverageRows": 2,
+      "freshness": "unknown",
+      "sourcePages": 49,
+      "durationMs": 1293.6,
+      "summaryBytes": 312
+    },
+    "budget": {
+      "status": "BUDGET_EXHAUSTED",
+      "backendCalls": 5,
+      "retries": 0,
+      "completedReads": 4,
+      "requested": 360,
+      "unresolved": 360,
+      "rawBytes": 41718,
+      "reason": "incomplete run",
+      "durationMs": 32.8,
+      "summaryBytes": 188
+    },
+    "throttle": {
+      "status": "TOOL_ERROR",
+      "backendCalls": 8,
+      "retries": 0,
+      "completedReads": 6,
+      "requested": 360,
+      "unresolved": 360,
+      "rawBytes": 41936,
+      "reason": "incomplete run",
+      "durationMs": 46.7,
+      "summaryBytes": 182
+    },
+    "cycle": {
+      "status": "INCOMPLETE_PAGE",
+      "backendCalls": 9,
+      "retries": 0,
+      "completedReads": 6,
+      "requested": 360,
+      "unresolved": 360,
+      "rawBytes": 45888,
+      "reason": "incomplete run",
+      "durationMs": 48.7,
+      "summaryBytes": 187
+    },
+    "duplicate": {
+      "status": "INCOMPLETE_PAGE",
+      "backendCalls": 9,
+      "retries": 0,
+      "completedReads": 6,
+      "requested": 360,
+      "unresolved": 360,
+      "rawBytes": 45888,
+      "reason": "incomplete run",
+      "durationMs": 48.1,
+      "summaryBytes": 187
+    },
+    "truncated": {
+      "status": "INCOMPLETE_PAGE",
+      "backendCalls": 8,
+      "retries": 0,
+      "completedReads": 6,
+      "requested": 360,
+      "unresolved": 360,
+      "rawBytes": 41936,
+      "reason": "incomplete run",
+      "durationMs": 45.5,
+      "summaryBytes": 187
+    },
+    "account": {
+      "status": "ACCOUNT_MISMATCH",
+      "backendCalls": 1,
+      "retries": 0,
+      "completedReads": 0,
+      "requested": 360,
+      "unresolved": 360,
+      "rawBytes": 0,
+      "reason": "incomplete run",
+      "durationMs": 14.9,
+      "summaryBytes": 184
+    }
+  }
+}

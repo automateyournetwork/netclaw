@@ -1,33 +1,216 @@
 {
  "_comment": "Derived from the Cisco IQ OpenAPI specs by tests/cisco-iq/extract_read_routes.py. Documented reads and their candidate MCP routes. Do not edit by hand.",
- "fetched": "2026-12-15",
+ "comparison": {
+  "added": [
+   [
+    "asset",
+    "GET",
+    "/v1/uploadJobs"
+   ],
+   [
+    "asset",
+    "GET",
+    "/v1/uploadJobs/{id}"
+   ],
+   [
+    "asset",
+    "GET",
+    "/v1/uploadRows"
+   ],
+   [
+    "asset",
+    "GET",
+    "/v1/uploadRows/{id}"
+   ],
+   [
+    "iam",
+    "GET",
+    "/v1/consentNotices"
+   ],
+   [
+    "iam",
+    "GET",
+    "/v1/consentNotices/{id}"
+   ],
+   [
+    "iam",
+    "GET",
+    "/v1/consentRecords"
+   ],
+   [
+    "iam",
+    "GET",
+    "/v1/consentRecords/{id}"
+   ]
+  ],
+  "baseline": "2026-12-15",
+  "historical_only": [
+   {
+    "actions": [
+     "list:automation.celAutomation"
+    ],
+    "method": "GET",
+    "namespace": "automation",
+    "operationId": "listAutomationCelAutomations",
+    "path": "/v1/celAutomations",
+    "route": "root",
+    "target": "entity:automation.celAutomation"
+   },
+   {
+    "actions": [
+     "read:automation.celAutomation"
+    ],
+    "method": "GET",
+    "namespace": "automation",
+    "operationId": "getAutomationCelAutomation",
+    "path": "/v1/celAutomations/{id}",
+    "route": "record",
+    "target": "entity:automation.celAutomation"
+   },
+   {
+    "actions": [
+     "list:automation.scriptAutomation"
+    ],
+    "method": "GET",
+    "namespace": "automation",
+    "operationId": "listAutomationScriptAutomations",
+    "path": "/v1/scriptAutomations",
+    "route": "root",
+    "target": "entity:automation.scriptAutomation"
+   },
+   {
+    "actions": [
+     "read:automation.scriptAutomation"
+    ],
+    "method": "GET",
+    "namespace": "automation",
+    "operationId": "getAutomationScriptAutomation",
+    "path": "/v1/scriptAutomations/{id}",
+    "route": "record",
+    "target": "entity:automation.scriptAutomation"
+   },
+   {
+    "actions": [
+     "list:automation.testRequirement"
+    ],
+    "method": "GET",
+    "namespace": "automation",
+    "operationId": "listAutomationTestRequirements",
+    "path": "/v1/testRequirements",
+    "route": "root",
+    "target": "entity:automation.testRequirement"
+   },
+   {
+    "actions": [
+     "read:automation.testRequirement"
+    ],
+    "method": "GET",
+    "namespace": "automation",
+    "operationId": "getAutomationTestRequirement",
+    "path": "/v1/testRequirements/{id}",
+    "route": "record",
+    "target": "entity:automation.testRequirement"
+   },
+   {
+    "actions": [
+     "read:automation.testRequirement"
+    ],
+    "method": "GET",
+    "namespace": "automation",
+    "operationId": "listAutomationTestcasesForTestRequirement",
+    "path": "/v1/testRequirements/{id}/testcases",
+    "route": "expand",
+    "target": "entity:automation.testRequirement -> testcases"
+   },
+   {
+    "actions": [
+     "list:automation.testcaseRun"
+    ],
+    "method": "GET",
+    "namespace": "automation",
+    "operationId": "listAutomationTestcaseRuns",
+    "path": "/v1/testcaseRuns",
+    "route": "root",
+    "target": "entity:automation.testcaseRun"
+   },
+   {
+    "actions": [
+     "read:automation.testcaseRun"
+    ],
+    "method": "GET",
+    "namespace": "automation",
+    "operationId": "getAutomationTestcaseRun",
+    "path": "/v1/testcaseRuns/{id}",
+    "route": "record",
+    "target": "entity:automation.testcaseRun"
+   },
+   {
+    "actions": [
+     "list:automation.testcase"
+    ],
+    "method": "GET",
+    "namespace": "automation",
+    "operationId": "listAutomationTestcases",
+    "path": "/v1/testcases",
+    "route": "root",
+    "target": "entity:automation.testcase"
+   },
+   {
+    "actions": [
+     "read:automation.testcase"
+    ],
+    "method": "GET",
+    "namespace": "automation",
+    "operationId": "getAutomationTestcase",
+    "path": "/v1/testcases/{id}",
+    "route": "record",
+    "target": "entity:automation.testcase"
+   },
+   {
+    "actions": [
+     "list:service-delivery.workspace"
+    ],
+    "method": "GET",
+    "namespace": "service-delivery",
+    "operationId": "listServiceDeliveryWorkspaces",
+    "path": "/v1/workspaces",
+    "route": "root",
+    "target": "entity:service-delivery.workspace"
+   },
+   {
+    "actions": [
+     "read:service-delivery.workspace"
+    ],
+    "method": "GET",
+    "namespace": "service-delivery",
+    "operationId": "getServiceDeliveryWorkspace",
+    "path": "/v1/workspaces/{id}",
+    "route": "record",
+    "target": "entity:service-delivery.workspace"
+   }
+  ],
+  "historical_total": 171
+ },
+ "fetched": "2026-12-16",
  "files": {
   "assessment": {
    "sha256": "3bf1eee9105a55b65b1b6c540f3822681c02534f0d1f5de837cfd90efeccefba",
    "url": "https://iq.cisco.com/model/openapi/en/iq-assessment.openapi-en.yaml"
   },
   "asset": {
-   "sha256": "3cf5f13c1944e3b76d5c12da8877f72a05355f2321b3f11f9e7bf97e8acc7ff4",
+   "sha256": "7e14c78fa0e7cd5cd24dfd04e1c4c111bc973881496a43d4ff47d27c2d3d41d5",
    "url": "https://iq.cisco.com/model/openapi/en/iq-asset.openapi-en.yaml"
   },
-  "automation": {
-   "sha256": "c97de32df1a226f319cbcaed8993b344ab13c6829e58d92ba8e204f758dab4cb",
-   "url": "https://iq.cisco.com/model/openapi/en/iq-automation.openapi-en.yaml"
-  },
   "iam": {
-   "sha256": "798c93d8f916921d9e65b69f7856a3deae83d4107a7e9e178c3ec98efbe2cd24",
+   "sha256": "a8a3bf1ac0b2b66fe8624dcbbb87dc53f6fe746457e8c2adafca00d4575a1ffd",
    "url": "https://iq.cisco.com/model/openapi/en/iq-iam.openapi-en.yaml"
   },
   "product": {
    "sha256": "21855526024b860d7434d81cdbe220936690085cd1fc06b69fd39e2f238750d8",
    "url": "https://iq.cisco.com/model/openapi/en/iq-product.openapi-en.yaml"
   },
-  "service-delivery": {
-   "sha256": "752c75379641ac7b35ec9a93261fec1e139060c9b7e49c86164ea2343798feba",
-   "url": "https://iq.cisco.com/model/openapi/en/iq-service-delivery.openapi-en.yaml"
-  },
   "system": {
-   "sha256": "8938028616a63d10a3a94217b69cfd7ec22effe232820987eed11bed5ea26665",
+   "sha256": "14f14bcde3c92dd7ea4c151230ebd20ab10dc74af458ec9d8f9e476cc5bf0d41",
    "url": "https://iq.cisco.com/model/openapi/en/iq-system.openapi-en.yaml"
   }
  },
@@ -496,6 +679,50 @@
   },
   {
    "actions": [
+    "list:asset.uploadJob"
+   ],
+   "method": "GET",
+   "namespace": "asset",
+   "operationId": "listAssetUploadJobs",
+   "path": "/v1/uploadJobs",
+   "route": "root",
+   "target": "entity:asset.uploadJob"
+  },
+  {
+   "actions": [
+    "read:asset.uploadJob"
+   ],
+   "method": "GET",
+   "namespace": "asset",
+   "operationId": "getAssetUploadJob",
+   "path": "/v1/uploadJobs/{id}",
+   "route": "record",
+   "target": "entity:asset.uploadJob"
+  },
+  {
+   "actions": [
+    "list:asset.uploadRow"
+   ],
+   "method": "GET",
+   "namespace": "asset",
+   "operationId": "listAssetUploadRows",
+   "path": "/v1/uploadRows",
+   "route": "root",
+   "target": "entity:asset.uploadRow"
+  },
+  {
+   "actions": [
+    "read:asset.uploadRow"
+   ],
+   "method": "GET",
+   "namespace": "asset",
+   "operationId": "getAssetUploadRow",
+   "path": "/v1/uploadRows/{id}",
+   "route": "record",
+   "target": "entity:asset.uploadRow"
+  },
+  {
+   "actions": [
     "list:asset.virtualAsset"
    ],
    "method": "GET",
@@ -559,127 +786,6 @@
    "path": "/v1/virtualAssets/{id}/featureAccessOverrides",
    "route": "expand",
    "target": "entity:asset.virtualAsset -> featureAccessOverrides"
-  },
-  {
-   "actions": [
-    "list:automation.celAutomation"
-   ],
-   "method": "GET",
-   "namespace": "automation",
-   "operationId": "listAutomationCelAutomations",
-   "path": "/v1/celAutomations",
-   "route": "root",
-   "target": "entity:automation.celAutomation"
-  },
-  {
-   "actions": [
-    "read:automation.celAutomation"
-   ],
-   "method": "GET",
-   "namespace": "automation",
-   "operationId": "getAutomationCelAutomation",
-   "path": "/v1/celAutomations/{id}",
-   "route": "record",
-   "target": "entity:automation.celAutomation"
-  },
-  {
-   "actions": [
-    "list:automation.scriptAutomation"
-   ],
-   "method": "GET",
-   "namespace": "automation",
-   "operationId": "listAutomationScriptAutomations",
-   "path": "/v1/scriptAutomations",
-   "route": "root",
-   "target": "entity:automation.scriptAutomation"
-  },
-  {
-   "actions": [
-    "read:automation.scriptAutomation"
-   ],
-   "method": "GET",
-   "namespace": "automation",
-   "operationId": "getAutomationScriptAutomation",
-   "path": "/v1/scriptAutomations/{id}",
-   "route": "record",
-   "target": "entity:automation.scriptAutomation"
-  },
-  {
-   "actions": [
-    "list:automation.testRequirement"
-   ],
-   "method": "GET",
-   "namespace": "automation",
-   "operationId": "listAutomationTestRequirements",
-   "path": "/v1/testRequirements",
-   "route": "root",
-   "target": "entity:automation.testRequirement"
-  },
-  {
-   "actions": [
-    "read:automation.testRequirement"
-   ],
-   "method": "GET",
-   "namespace": "automation",
-   "operationId": "getAutomationTestRequirement",
-   "path": "/v1/testRequirements/{id}",
-   "route": "record",
-   "target": "entity:automation.testRequirement"
-  },
-  {
-   "actions": [
-    "read:automation.testRequirement"
-   ],
-   "method": "GET",
-   "namespace": "automation",
-   "operationId": "listAutomationTestcasesForTestRequirement",
-   "path": "/v1/testRequirements/{id}/testcases",
-   "route": "expand",
-   "target": "entity:automation.testRequirement -> testcases"
-  },
-  {
-   "actions": [
-    "list:automation.testcaseRun"
-   ],
-   "method": "GET",
-   "namespace": "automation",
-   "operationId": "listAutomationTestcaseRuns",
-   "path": "/v1/testcaseRuns",
-   "route": "root",
-   "target": "entity:automation.testcaseRun"
-  },
-  {
-   "actions": [
-    "read:automation.testcaseRun"
-   ],
-   "method": "GET",
-   "namespace": "automation",
-   "operationId": "getAutomationTestcaseRun",
-   "path": "/v1/testcaseRuns/{id}",
-   "route": "record",
-   "target": "entity:automation.testcaseRun"
-  },
-  {
-   "actions": [
-    "list:automation.testcase"
-   ],
-   "method": "GET",
-   "namespace": "automation",
-   "operationId": "listAutomationTestcases",
-   "path": "/v1/testcases",
-   "route": "root",
-   "target": "entity:automation.testcase"
-  },
-  {
-   "actions": [
-    "read:automation.testcase"
-   ],
-   "method": "GET",
-   "namespace": "automation",
-   "operationId": "getAutomationTestcase",
-   "path": "/v1/testcases/{id}",
-   "route": "record",
-   "target": "entity:automation.testcase"
   },
   {
    "actions": [
@@ -812,6 +918,50 @@
    "path": "/v1/auditRecords/{id}",
    "route": "record",
    "target": "entity:iam.auditRecord"
+  },
+  {
+   "actions": [
+    "list:iam.consentNotice"
+   ],
+   "method": "GET",
+   "namespace": "iam",
+   "operationId": "listIamConsentNotices",
+   "path": "/v1/consentNotices",
+   "route": "root",
+   "target": "entity:iam.consentNotice"
+  },
+  {
+   "actions": [
+    "read:iam.consentNotice"
+   ],
+   "method": "GET",
+   "namespace": "iam",
+   "operationId": "getIamConsentNotice",
+   "path": "/v1/consentNotices/{id}",
+   "route": "record",
+   "target": "entity:iam.consentNotice"
+  },
+  {
+   "actions": [
+    "list:iam.consentRecord"
+   ],
+   "method": "GET",
+   "namespace": "iam",
+   "operationId": "listIamConsentRecords",
+   "path": "/v1/consentRecords",
+   "route": "root",
+   "target": "entity:iam.consentRecord"
+  },
+  {
+   "actions": [
+    "read:iam.consentRecord"
+   ],
+   "method": "GET",
+   "namespace": "iam",
+   "operationId": "getIamConsentRecord",
+   "path": "/v1/consentRecords/{id}",
+   "route": "record",
+   "target": "entity:iam.consentRecord"
   },
   {
    "actions": [
@@ -1468,28 +1618,6 @@
    "path": "/v1/zeroTrustMaturityLevels/{id}",
    "route": "record",
    "target": "entity:product.zeroTrustMaturityLevel"
-  },
-  {
-   "actions": [
-    "list:service-delivery.workspace"
-   ],
-   "method": "GET",
-   "namespace": "service-delivery",
-   "operationId": "listServiceDeliveryWorkspaces",
-   "path": "/v1/workspaces",
-   "route": "root",
-   "target": "entity:service-delivery.workspace"
-  },
-  {
-   "actions": [
-    "read:service-delivery.workspace"
-   ],
-   "method": "GET",
-   "namespace": "service-delivery",
-   "operationId": "getServiceDeliveryWorkspace",
-   "path": "/v1/workspaces/{id}",
-   "route": "record",
-   "target": "entity:service-delivery.workspace"
   },
   {
    "actions": [

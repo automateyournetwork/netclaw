@@ -40,7 +40,7 @@ class KeyOwnershipTests(unittest.TestCase):
         files = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout
         hits = []
         for rel in files.splitlines():
-            if rel.startswith(SCAN_EXCLUDE) or not rel.endswith((".md", ".py", ".sh", ".json", ".js", ".txt", ".yaml", ".yml")):
+            if rel.startswith(SCAN_EXCLUDE) or not rel.endswith((".env.example", ".md", ".py", ".sh", ".json", ".js", ".txt", ".yaml", ".yml")):
                 continue
             try:
                 text = (ROOT / rel).read_text(errors="ignore")
@@ -131,7 +131,7 @@ class DiagnoseStatusTests(unittest.TestCase):
         self.assertIs(rep["invalid_token"], True)
         self.assertIn('error="invalid_token"', rep["www_authenticate"])
         hints = " ".join(rep["hints"])
-        for needle in ("expired", "owner has no role", "region", "more than one Authorization header"):
+        for needle in ("expired", "key assignment", "region", "more than one Authorization header"):
             self.assertIn(needle, hints)
 
     def test_401_without_invalid_token_points_at_missing_header(self):

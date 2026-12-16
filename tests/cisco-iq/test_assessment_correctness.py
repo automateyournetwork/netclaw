@@ -30,6 +30,7 @@ DONE = {"a1": True, "a2": True, "a3": True}
 class Evidence(unittest.TestCase):
     CASES = [
         # (name, findings for a1, expected state for R1)
+        ("null is not assessed", [(None, CHECK)], ("C", "no evaluation evidence for the check")),
         ("empty list is not assessed", [], ("C", "no evaluation evidence for the check")),
         ("ERROR only is incomplete", [("ERROR", CHECK)], ("C", "ERROR only: not evaluated")),
         ("PASS for the check", [("PASS", CHECK)], ("A", "PASS")),
@@ -92,11 +93,39 @@ class Paging(unittest.TestCase):
     def test_short_page_with_cursor_continues(self):
         self.assertIsNotNone(cisco_iq.next_page_request(self.ORDINARY, {"items": [], "after": "c2"}))
 
+    def test_missing_invalid_and_repeated_cursor_are_incomplete(self):
+        for response in ({"items": []}, {"after": None}, {"after": None, "items": [0]},
+                         {"items": [], "after": None, "truncated": True},
+                         *({"items": [], "after": c} for c in (False, 2, {}, [], "", " "))):
+            with self.subTest(response=response), self.assertRaises(ValueError):
+                cisco_iq.next_page_request(self.ORDINARY, response)
+        with self.assertRaises(ValueError):
+            cisco_iq.next_page_request(dict(self.ORDINARY, after="c"), {"items": [], "after": "c"})
+        with self.assertRaises(ValueError):
+            cisco_iq.next_page_request(self.ORDINARY, {"items": [], "after": "old"}, seen={"old"})
+
+    def test_single_parent_child_page_preserves_the_approved_request(self):
+        req = {**self.ORDINARY, "filter": "id == 'a1'", "select": ["id", "coverages", "other"],
+               "expand": {"coverages": {"max": 1, "count": True, "select": ["id"]}, "other": {"max": 2}}}
+        parent = {"id": "a1", "coverages": {"items": [{"id": "c1"}], "next": "next-child"},
+                  "other": {"items": [{"id": "d1"}], "next": "other-child"}}
+        nxt = cisco_iq.next_relationship_request(req, parent, "coverages")
+        self.assertEqual(nxt["expand"]["coverages"], {"max": 1, "select": ["id"], "after": "next-child"})
+        self.assertEqual(nxt["expand"]["other"], {"max": 2})
+        self.assertTrue(nxt["count"])
+        self.assertNotIn("after", nxt)
+        self.assertNotIn("after", req["expand"]["coverages"])
+        with self.assertRaises(ValueError):
+            cisco_iq.next_relationship_request(nxt, parent, "coverages")
+        for unsafe in (dict(req, max=2), dict(req, filter="id == 'b1'"), dict(req, after="outer")):
+            with self.assertRaises(ValueError):
+                cisco_iq.next_relationship_request(unsafe, parent, "coverages")
+
     def test_two_parents_independent_child_cursors(self):
         """Nested continuation is tracked per parent and relationship; never shared."""
         resp = {"items": [{"id": "p1", "coverages": {"items": [{}], "next": "n1"}},
                           {"id": "p2", "coverages": {"items": [{}], "next": None}}], "after": None}
-        pending = {(i["id"], "coverages"): i["coverages"]["next"] for i in resp["items"] if i["coverages"]["next"]}
+        pending = cisco_iq.relationship_cursors(resp["items"], ("coverages",))
         self.assertEqual(pending, {("p1", "coverages"): "n1"})
         self.assertIn("next", QL)
         self.assertIn("per parent and per relationship", QL)

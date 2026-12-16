@@ -1,7 +1,7 @@
 # Cisco IQ `query`: request shape, filters and paging
 
-Sources (spec 224 re-checked the filter, paging and grouped-read rules against the OpenAPI text, fetched 2026-12-15):
-- The `system.QueryRequest` and `system.QueryResponse` schemas in the iq-system OpenAPI spec (fetched 2026-12-11).
+Sources (spec 224 re-checked the filter, paging and grouped-read rules against the OpenAPI text, fetched 2026-12-16):
+- The `system.QueryRequest` and `system.QueryResponse` schemas in the iq-system OpenAPI spec (fetched 2026-12-16).
 - The guide pages `/apidocs/mcp-server`, `/apidocs/browsing` and `/apidocs/relationships`, as quoted in issue #392 (read 2026-12-08).
 
 The `query` tool's body mirrors `POST /api/system/v1/query`. The live server is authoritative: call `describe` first (see SKILL.md, "Describe first").
@@ -11,6 +11,7 @@ The `query` tool's body mirrors `POST /api/system/v1/query`. The live server is 
 | Member | Meaning |
 |---|---|
 | `from` (required) | Entity type as `entity:<namespace>.<entityName>`, for example `entity:assessment.finding`, `entity:asset.physicalAsset` |
+| `fieldLabels` | Structured file exports only. Reject in JSON and grouped queries |
 | `filter` | CEL expression, same grammar as a collection's `filter` parameter. Null means every resource the key may read |
 | `select` | Field names relative to `from`. Null or empty returns the default projection. Rejected on grouped requests |
 | `orderby` | Comma-separated `field asc|desc` terms. When null, the order is still stable (by resource id), so paging works |
@@ -18,7 +19,7 @@ The `query` tool's body mirrors `POST /api/system/v1/query`. The live server is 
 | `after` | Opaque cursor from the previous response. It is positional over `orderby`, so it only works with the request that produced it |
 | `count` | Adds the full filtered total. On an ordinary read it is rejected together with `after`: send it on the first page only, and remove it when adding `after`. A grouped read counts buckets and accepts `count` with `after` |
 | `expand` | Related resources to nest, keyed by alias: an object for to-one, an array for to-many. Each entry (`system.ExpandRelationship`) may carry `select`, `filter`, `orderby`, `max` (1-100), `expand`, `relationship`, `after`, `count` |
-| `range`, `series` | Metric reads only (`from: metric:<name>`); an entity read rejects them. New in the 2026-12-15 schema |
+| `range`, `series` | Metric reads only (`from: metric:<name>`); an entity read rejects them. New in the 2026-12-16 schema |
 | `groupby`, `apply`, `having`, `compute` | Aggregation. `apply` functions: `COUNT`, `SUM`, `AVG`, `MIN`, `MAX`, and `COUNT_DISTINCT` (used in the guide's example). `apply` keys start with `_` (`_count`). `having` filters buckets, for example `_failed > 0` |
 
 Response (`system.QueryResponse`): `items[]` (required), `after` (null on the last page), and `count` (only when requested).
@@ -28,10 +29,10 @@ Response (`system.QueryResponse`): `items[]` (required), `after` (null on the la
 1. Always send an explicit `max` of 100 or less and a stable `orderby`. When the sort key can tie across a page boundary, add `id` as the last term.
 2. Copy `after` from the response into the next request. On an **ordinary read**, remove `count` and change nothing else (`filter`, `select`, `orderby`, `max` stay). Repeat until `after` is `null`.
 3. On a **grouped read** (`groupby`/`apply`), `count` (buckets) may stay with `after`. A grouped read rejects `select` and `max: 0`, and orders only by its `groupby` or `apply` keys. A grouped read with no `groupby` returns one bucket and no cursor.
-4. Never infer the last page from a short page; only a `null` cursor ends paging.
+4. Require both `items` and `after` on every root page. Only an explicit `after: null` ends paging. Missing, malformed or repeated cursors are incomplete evidence.
 5. If you stop early (error, time, size), the answer is **incomplete**. Say so, and give how many pages were read and that more exist.
 
-**Nested lists.** Each to-many `expand` pages on its own, per parent and per relationship. Its `max` is 1-100. The response's `next` for that nested list goes into the same expand's `after` on a follow-up request for that parent. Keep the same expand and `orderby`. `count` on an expand is rejected together with `after`. A parent whose nested list has an unread page is incomplete.
+**Nested lists.** Each to-many `expand` pages on its own, per parent and per relationship. Its `max` is 1-100. The response's `next` for that nested list goes into the same expand's `after` on a follow-up request for that parent. Keep the same expand and `orderby`. `count` on an expand is rejected together with `after`. A parent whose nested list has an unread page is incomplete. Never move a child cursor to the outer query or a sibling. Each structured expansion alias must be in its immediate parent’s `select`. Grouped joins use aliases without structured selections.
 
 Example, page two of an ordinary read:
 
@@ -54,7 +55,7 @@ From the `filter` parameter text in the OpenAPI specs:
 
 ## Null semantics (state them explicitly)
 
-Cisco's documentation describes null handling as path-dependent (issue #443). The published OpenAPI text documents `x == null` and `x != null` for nullable relationships, and forbids `null` inside `in` lists. The sources available to NetClaw disagree on whether `x != 'v'` matches a null `x` on an ordinary scalar. Two reporters' quotations of the browsing guide conflict, and the guide returns 403 to automation. So never rely on it:
+The [Browsing guide](https://iq.cisco.com/apidocs/browsing), as reviewed in [#465](https://github.com/automateyournetwork/netclaw/issues/465), includes null rows for inequality and negated comparisons on ordinary nullable scalar paths. Certain relationship paths have different rules. Make the intended treatment explicit during approval. Never change an approved expression at runtime. Keep `null` out of `in` lists.
 
 - To include nulls: `softwareType != 'NX-OS' || softwareType == null`.
 - To exclude nulls: `softwareType != 'NX-OS' && softwareType != null`.
@@ -63,8 +64,8 @@ Cisco's documentation describes null handling as path-dependent (issue #443). Th
 
 ## Errors that mean "wrong field"
 
-422 / `VALIDATION_FAILED`: "The expression names a field that the resource does not have or cannot filter on, or compares a field with a value of the wrong type or an enum value that the schema does not declare." Unknown names are rejected, never ignored. Call `describe` on the entity and fix the field. Do not guess a different name.
+422 / `VALIDATION_FAILED`: "The expression names a field that the resource does not have or cannot filter on, or compares a field with a value of the wrong type or an enum value that the schema does not declare." Unknown names are rejected, never ignored. Review the schema within the stop and budget policy. Changes require approval. Do not guess a different name.
 
 ## Empty results
 
-An empty `items[]` is a successful answer. Row-level policy can hide records the key's owner may not read. An empty answer is therefore **not proof of absence**. See the coverage rule in SKILL.md.
+An empty `items[]` is a successful answer. Row-level policy can hide records outside the key's effective access. An empty answer is therefore **not proof of absence**. See the coverage rule in SKILL.md.

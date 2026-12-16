@@ -154,6 +154,63 @@
    "sys",
    "tags"
   ],
+  "iam.account": [
+   "_type",
+   "assetVisibilityGracePeriod",
+   "beGeoId",
+   "bootstrapUser",
+   "collationPreferences",
+   "defaultLocale",
+   "emailDomain",
+   "id",
+   "kind",
+   "name",
+   "partnerType",
+   "region",
+   "status",
+   "sys",
+   "tags"
+  ],
+  "iam.coverageTemplate": [
+   "_type",
+   "allocatedServiceGroup",
+   "businessProcessName",
+   "contractTypeSummary",
+   "coverageTemplateLineId",
+   "description",
+   "entitlementTier",
+   "gspAttachmentLevel",
+   "gspItemDescription",
+   "gspItemId",
+   "gspPoolName",
+   "gspProgramName",
+   "id",
+   "ihSwSubscriptionType",
+   "name",
+   "prioritizedCaseHandling",
+   "productUpgradeEligible",
+   "programCode",
+   "salesChannel",
+   "serviceBrand",
+   "serviceCategory",
+   "serviceLevelGroup",
+   "servicePillar",
+   "serviceProgram",
+   "serviceProgramDescription",
+   "skuDescriptionPrefix",
+   "softwareServiceCategory",
+   "sys",
+   "thirdPartyCoordination"
+  ],
+  "iam.entitlementTier": [
+   "_type",
+   "description",
+   "id",
+   "name",
+   "ordinal",
+   "slug",
+   "sys"
+  ],
   "product.advisoryVulnerability": [
    "_type",
    "advisory",
@@ -418,34 +475,26 @@
    "VALIDATION_FAILED"
   ]
  },
- "fetched": "2026-12-15",
+ "fetched": "2026-12-16",
  "files": {
   "assessment": {
    "sha256": "3bf1eee9105a55b65b1b6c540f3822681c02534f0d1f5de837cfd90efeccefba",
    "url": "https://iq.cisco.com/model/openapi/en/iq-assessment.openapi-en.yaml"
   },
   "asset": {
-   "sha256": "3cf5f13c1944e3b76d5c12da8877f72a05355f2321b3f11f9e7bf97e8acc7ff4",
+   "sha256": "7e14c78fa0e7cd5cd24dfd04e1c4c111bc973881496a43d4ff47d27c2d3d41d5",
    "url": "https://iq.cisco.com/model/openapi/en/iq-asset.openapi-en.yaml"
   },
-  "automation": {
-   "sha256": "c97de32df1a226f319cbcaed8993b344ab13c6829e58d92ba8e204f758dab4cb",
-   "url": "https://iq.cisco.com/model/openapi/en/iq-automation.openapi-en.yaml"
-  },
   "iam": {
-   "sha256": "798c93d8f916921d9e65b69f7856a3deae83d4107a7e9e178c3ec98efbe2cd24",
+   "sha256": "a8a3bf1ac0b2b66fe8624dcbbb87dc53f6fe746457e8c2adafca00d4575a1ffd",
    "url": "https://iq.cisco.com/model/openapi/en/iq-iam.openapi-en.yaml"
   },
   "product": {
    "sha256": "21855526024b860d7434d81cdbe220936690085cd1fc06b69fd39e2f238750d8",
    "url": "https://iq.cisco.com/model/openapi/en/iq-product.openapi-en.yaml"
   },
-  "service-delivery": {
-   "sha256": "752c75379641ac7b35ec9a93261fec1e139060c9b7e49c86164ea2343798feba",
-   "url": "https://iq.cisco.com/model/openapi/en/iq-service-delivery.openapi-en.yaml"
-  },
   "system": {
-   "sha256": "8938028616a63d10a3a94217b69cfd7ec22effe232820987eed11bed5ea26665",
+   "sha256": "14f14bcde3c92dd7ea4c151230ebd20ab10dc74af458ec9d8f9e476cc5bf0d41",
    "url": "https://iq.cisco.com/model/openapi/en/iq-system.openapi-en.yaml"
   }
  },
@@ -477,18 +526,17 @@
   "asset.growthReportResult",
   "asset.licensingAccount",
   "asset.physicalAsset",
+  "asset.uploadJob",
+  "asset.uploadRow",
   "asset.virtualAsset",
-  "automation.celAutomation",
-  "automation.scriptAutomation",
-  "automation.testRequirement",
-  "automation.testcase",
-  "automation.testcaseRun",
   "iam.account",
   "iam.accountAccessRequest",
   "iam.action",
   "iam.apiKey",
   "iam.apiKeyPolicy",
   "iam.auditRecord",
+  "iam.consentNotice",
+  "iam.consentRecord",
   "iam.entitlementTier",
   "iam.featureAccessOverride",
   "iam.identityProvider",
@@ -513,7 +561,6 @@
   "product.zeroTrustCisaPillar",
   "product.zeroTrustCiscoPillar",
   "product.zeroTrustMaturityLevel",
-  "service-delivery.workspace",
   "system.contactRequest",
   "system.feedback",
   "system.platformNotice",
@@ -690,6 +737,13 @@
     "product.SoftwareEndOfLifeBulletin"
    ]
   },
+  "iam.account": {
+   "region": [
+    "iam.Region"
+   ]
+  },
+  "iam.coverageTemplate": {},
+  "iam.entitlementTier": {},
   "product.advisoryVulnerability": {
    "advisory": [
     "product.SecurityAdvisory"
@@ -799,6 +853,7 @@
    "compute",
    "count",
    "expand",
+   "fieldLabels",
    "filter",
    "from",
    "groupby",

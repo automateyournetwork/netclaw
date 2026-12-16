@@ -4,7 +4,6 @@ Offline: loopback mock only. Error fixtures follow the documented members but th
 is unverified-wire-shape (no real error response has been captured; no live key).
 """
 import json
-import re
 import unittest
 
 import mock_server
@@ -73,19 +72,19 @@ class ParseAndActionTests(unittest.TestCase):
         warn = {"problems": [{"code": "query.note", "severity": "warning", "at": "/max"}]}
         self.assertEqual(cisco_iq.error_action(warn)["action"], "continue_with_note")
 
-    def test_suggested_request_first(self):
+    def test_missing_approval_requires_review(self):
         e = cisco_iq.parse_tool_error(QUERY_ERR)
-        self.assertEqual(cisco_iq.error_action(e)["action"], "send_suggested_request")
+        self.assertEqual(cisco_iq.error_action(e)["action"], "review_suggested_request")
         without = dict(e, suggestedRequest=None)
-        self.assertEqual(cisco_iq.error_action(without)["action"], "apply_fix")
+        self.assertEqual(cisco_iq.error_action(without)["action"], "review_suggested_request")
 
-    def test_stop_rule_same_code_same_at_twice_then_describe_then_stop(self):
+    def test_same_code_same_at_twice_requires_review_then_stop(self):
         e = cisco_iq.parse_tool_error(QUERY_ERR)
         first = ("query.member_not_accessible", "/filter")
-        self.assertEqual(cisco_iq.error_action(e, [first])["action"], "describe_then_retry")
+        self.assertEqual(cisco_iq.error_action(e, [first])["action"], "review_suggested_request")
         self.assertEqual(cisco_iq.error_action(e, [first, first])["action"], "stop_report")
         other_at = ("query.member_not_accessible", "/select/0")
-        self.assertEqual(cisco_iq.error_action(e, [other_at])["action"], "send_suggested_request")
+        self.assertEqual(cisco_iq.error_action(e, [other_at])["action"], "review_suggested_request")
 
     def test_code_table_actions(self):
         expected = {"FORBIDDEN": "stop_admin", "RATE_LIMITED": "wait", "TIMEOUT": "wait_and_shrink",
@@ -116,10 +115,10 @@ class ParseAndActionTests(unittest.TestCase):
         home = fixture_home(); f = home / "r.json"
         f.write_text(json.dumps({"jsonrpc": "2.0", "id": 9, "result": QUERY_ERR}))
         out = json.loads(run(["explain-error", "--file", str(f), "--json"], None, home).out)
-        self.assertEqual(out["action"], "send_suggested_request"); self.assertIs(out["suggestedRequest"], True)
+        self.assertEqual(out["action"], "review_suggested_request"); self.assertIs(out["suggestedRequest"], True)
         out = json.loads(run(["explain-error", "--file", str(f), "--json", "--seen",
                               '[["filter.invalid_enum_value", "/filter"]]'], None, home).out)
-        self.assertEqual(out["action"], "describe_then_retry")
+        self.assertEqual(out["action"], "review_suggested_request")
         f.write_text(json.dumps({"content": [], "structuredContent": {"items": []}}))
         out = json.loads(run(["explain-error", "--file", str(f), "--json"], None, home).out)
         self.assertIs(out["isError"], False); self.assertIn("coverage statement", out["reason"])
@@ -197,7 +196,7 @@ class SkillErrorTextTests(unittest.TestCase):
         self.assertRegex(s, r"same `code` at the same `at` (two times|twice)")
         self.assertIn("call `describe`", s)
         self.assertRegex(s, r"`FORBIDDEN` is terminal")
-        self.assertRegex(s.lower(), r"wait.{0,40}(smaller|shrink)")
+        self.assertIn("wait before one identical retry", s)
         self.assertIn("never a tight retry loop", s)
         self.assertIn("references/tool-errors.md", s)
 

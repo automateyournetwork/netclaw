@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.9] - 2026-12-16
+
+Cisco IQ now checks one complete account response, protects approved predicates and expanded fields, and enforces call limits in the bounded read command. The workflow examples, current read matrix and selective upgrade guide address [BMWfan's report](https://github.com/automateyournetwork/netclaw/issues/465).
+[Spec 232](specs/232-cisco-iq-read-reliability/spec.md) · [Release notes](docs/releases/2.1.9.md)
+
 ## [2.1.8] - 2026-12-16
 
 Fix Slack channel and plugin activation on Itential Gateway Borders. Operators who opt in can request one reviewed, read-only Network Ops report and follow its Work Center review in the same Slack thread. Decisions stay in Work Center.
