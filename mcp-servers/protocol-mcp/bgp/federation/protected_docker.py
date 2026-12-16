@@ -15,6 +15,7 @@ import time
 from urllib.parse import urlparse
 
 from . import protected_runtime as _runtime_source
+from . import protected_openclaw as _openclaw
 from . import protected_mcp as _mcp_source
 from . import protected_hosted as _hosted
 from . import protected_ollama as _ollama
@@ -27,6 +28,7 @@ from .protected_runtime import (ExactToolBroker, InferenceFence, RuntimeRefused,
 
 
 _HOST_SOURCE_PATHS = {"protected_docker.py": Path(__file__),
+                      "protected_openclaw.py": Path(_openclaw.__file__),
                       "protected_runtime.py": Path(_runtime_source.__file__),
                       "protected_selection.py": Path(__file__).with_name("protected_selection.py"),
                       "protected_mcp.py": Path(_mcp_source.__file__)}
@@ -105,7 +107,7 @@ def validate_runtime_fields(config):
 
 # These are the qualified R02 profiles. Exact immutable image/version pairs are
 # supplied by the separately reviewed runtime packet, not inferred from labels.
-_QUALIFIED_HARNESSES = {"openclaw": "2026.7.1-2", "hermes": "v0.21.6"}
+_QUALIFIED_HARNESSES = {"openclaw": _openclaw.LEGACY, "hermes": "v0.21.6"}
 
 
 def _digest(value):
@@ -185,13 +187,17 @@ def runtime_profile_revision(config):
     profile = config["model_profile"]
     validate_runtime_fields(config)
     if not isinstance(profile, dict): raise RuntimeRefused("unqualified_execution_profile")
+    image_error = _openclaw.image_error(profile, config["agent_image"], config.get("ollama"))
+    if image_error:
+        raise RuntimeRefused(image_error)
     if 'ollama' in config:
         local = config['ollama']
         if hashlib.sha256(_public_bytes(Path(_ollama.__file__))).hexdigest() != _OLLAMA_SOURCE_PIN:
             raise RuntimeRefused('loaded_runtime_source_changed')
         if (profile.get('provider') != 'ollama' or profile.get('model') != _ollama.MODEL
                 or profile.get('profile_id') != _ollama.profile_id(local)
-                or profile.get('runtime_kind') != 'openclaw' or profile.get('runtime_version') != _QUALIFIED_HARNESSES['openclaw']):
+                or profile.get('runtime_kind') != 'openclaw'
+                or not _openclaw.supports_calculator(profile.get('runtime_version'), local['family'])):
             raise RuntimeRefused('unqualified_ollama_execution_profile')
     elif 'hosted' in config:
         local = config['hosted']
@@ -506,6 +512,20 @@ def inspect_agent(container, network, *, image, mounts, uid=None, gid=None, harn
                    "PYTHONDONTWRITEBYTECODE", "PYTHONUNBUFFERED", "NETCLAW_OPERATION_TOKEN", "NO_COLOR"}
     elif harness != "openclaw":
         raise RuntimeRefused("unqualified_harness")
+    if any(image == entry['image'] for entry in _openclaw.IMAGES.values()):
+        # Official image defaults to a long-running Gateway. Only the exact CLI
+        # and the two additional constant environment entries were reviewed.
+        if (harness != 'openclaw' or not ollama
+                or _openclaw.IMAGES.get(ollama['family'], {}).get('image') != image
+                or config.get('Entrypoint') != [_openclaw.NODE]
+                or (config.get('Cmd') or [])[:4] != [_openclaw.CLI, 'agent', '--local', '--json']
+                or (config.get('Healthcheck') or {}).get('Test') != ['NONE']):
+            raise RuntimeRefused('protected_openclaw_launch_mismatch')
+        env = config.get('Env', [])
+        if (len(env) != len(keys) or 'COREPACK_HOME=/usr/local/share/corepack' not in env
+                or 'PLAYWRIGHT_BROWSERS_PATH=/home/node/.cache/ms-playwright' not in env):
+            raise RuntimeRefused('agent_environment_not_allowlisted')
+        allowed |= {'COREPACK_HOME', 'PLAYWRIGHT_BROWSERS_PATH'}
     if keys - allowed:
         raise RuntimeRefused("agent_environment_not_allowlisted")
     return {"image": image, "user": config["User"], "read_only": True,
@@ -517,6 +537,7 @@ def inspect_agent(container, network, *, image, mounts, uid=None, gid=None, harn
 
 def openclaw_config(payload, relay, *, ollama=None):
     model = payload["model_profile"]["model"]
+    modern = payload["model_profile"].get("runtime_version") == _openclaw.VERSION
     tool = payload["tool_call"]["tool"]
     return {
         "models": {"mode": "replace", "providers": {"defenseclaw": {
@@ -529,10 +550,12 @@ def openclaw_config(payload, relay, *, ollama=None):
                                 "maxConcurrent": 1}},
         "mcp": {"servers": {"approved": {"url": f"http://{relay}:8090/mcp",
                 "transport": "streamable-http", "supportsParallelToolCalls": False,
-                "timeout": 150, "connectTimeout": 10,
+                **({"requestTimeoutMs": 150000, "connectionTimeoutMs": 10000} if modern else
+                   {"timeout": 150, "connectTimeout": 10}),
                 "headers": {"Authorization": "Bearer ${NETCLAW_OPERATION_TOKEN}"},
                 "toolFilter": {"include": [tool]}}}},
         "tools": {"allow": ["approved__" + tool],
+                  **({"codeMode": False, "toolSearch": False} if modern else {}),
                   "deny": ["group:runtime", "group:fs", "group:web", "group:ui",
                            "group:sessions", "group:messaging", "group:automation", "nodes"]},
         "plugins": {"allow": []}, "gateway": {"mode": "local"},
@@ -819,6 +842,8 @@ class DockerExecutor:
 
         broker = ExactToolBroker(payload, gate, invoke)
         def local_request(request):
+            if payload["model_profile"]["runtime_version"] == _openclaw.VERSION:
+                request = _openclaw.calculator_context(request)
             request = _ollama.validate_history(request, self.fence.first_response(operation_id), broker.evidence)
             return _ollama.calculator_request(request, payload, self.ollama)
         facade = ScopedInference(payload, token, self.fence,
@@ -956,6 +981,9 @@ class DockerExecutor:
                                "--env", "OPENCLAW_STATE_DIR=/home/agent/state"] if harness == "openclaw" else [])
                 native_args = (["agent", "--local", "--json", "--session-id", operation_id,
                                 "--message", prompt, "--timeout", "180"] if harness == "openclaw" else [])
+                if harness == 'openclaw' and payload['model_profile']['runtime_version'] == _openclaw.VERSION:
+                    native_env.extend(['--entrypoint', _openclaw.NODE, '--no-healthcheck'])
+                    native_args.insert(0, _openclaw.CLI)
                 await self.command("create", "--name", agent, "--network", network, "--read-only",
                      "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--user", str(os.getuid()),
                      "--pids-limit", "256", "--memory", "1536m" if self.ollama else "4g",
