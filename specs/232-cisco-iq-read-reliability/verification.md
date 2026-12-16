@@ -11,6 +11,8 @@ All 18 local engineering tasks passed. The current evidence covers a real OpenCl
 - `bash tests/netapi/run-tests.sh` passed 66 checks. `python3 scripts/run-contract-tests.py --suite cisco-iq` and the equivalent `netapi` run passed offline. Both live gates reported `NEEDS_LIVE_CREDENTIALS`. No key, alternate transport, customer copy or mutation probe was used.
 - Python and Node catalog generation, skill limits and metadata, inventory counts, catalog coverage, MCP reconciliation, spec artifacts, release preparation checks and tests, Bash syntax, Ruff F/E9 and `git diff --check` passed. The [manufacturer review](research.md) records all five download hashes and accounts for each historical route. The existing matrix lists all 166 current reads and the 13 historical-only entries.
 
+- The first CI run caught stale installer audit hashes after three Cisco IQ help lines changed. Verified all 125 function hashes against the base, confirmed only the Cisco IQ function differed, and renewed its hash and the whole script hash in `config/components/effects.json`. The original failing check, all 156 Genie Worlds Python checks, and both `setup-installer` and `netconverter` suites passed locally after the correction.
+
 ## Native client and deployment
 
 OpenClaw 2026.10.35 (eff307f), Node 26.15.0 and Python 3.12 ran with temporary homes on macOS. See [the harness](../../tests/cisco-iq/gateway_acceptance.py). Both Gateways used authentication, an isolated workspace and a deterministic local OpenAI-compatible provider. Neither received an owner's configuration or a model credential.
