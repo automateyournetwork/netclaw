@@ -2093,6 +2093,15 @@ else
 fi
 }
 
+# ── Tines stories MCP (spec 231): read, write and run, writes and runs off by default ─────────────
+component_install_tines() {
+    log_step "Installing the Tines stories MCP..."
+    netclaw_pip_install -r "$NETCLAW_DIR/mcp-servers/tines-mcp/requirements.txt" || return 1
+    log_info "Set TINES_TENANT, TINES_API_TOKEN (a team API key) and TINES_TEAM_ID."
+    log_info "Writes and runs are off until TINES_ALLOW_WRITES=true / TINES_ALLOW_RUN=true."
+    log_info "Check access with: python3 mcp-servers/tines-mcp/probe.py"
+}
+
 # ── FortiManager MCP backend ────────────────────────────────────
 component_install_fortinet() {
 log_step "Installing Fortinet MCP Server (FortiManager / FortiGate / FortiAnalyzer)..."

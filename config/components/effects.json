@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "sourceSha256": "abc7835ef6675a84ccdfe5cd64300f31936975f1f50d3a09b288c562373e0323",
+  "sourceSha256": "3d47cf17895f84db8dbc37cc1ecf5f1a51a1c8bbc99d87e99053ec8b09712708",
   "components": [
     {
       "id": "hermes-hud",
@@ -1139,6 +1139,15 @@
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
       "source": "scripts/lib/install-steps.sh#component_install_solarwinds"
+    },
+    {
+      "id": "tines",
+      "function": "component_install_tines",
+      "sha256": "751315a9d923d29b339b7e2ca1751a358eceae1048d136f3a8fb85420a79cd89",
+      "adapter": "isolated-shell",
+      "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
+      "postcondition": "selected-registration-artifacts-and-discovery",
+      "source": "scripts/lib/install-steps.sh#component_install_tines"
     }
   ]
 }

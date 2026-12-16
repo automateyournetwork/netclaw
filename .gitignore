@@ -157,6 +157,7 @@ mcp-servers/jev-mcp/.venv/
 mcp-servers/netconverter-mcp/.venv/
 # Spec 228: NetClaw-authored read-only Panorama server.
 !mcp-servers/panorama-mcp/
+!mcp-servers/tines-mcp/
 # Spec 122: World Labs Marble fantastical topology viz, NetClaw-authored, not vendored.
 
 # Traces

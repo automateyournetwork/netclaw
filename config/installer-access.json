@@ -308,6 +308,38 @@
         "PANOS_API_KEY"
       ]
     },
+    "tines": {
+      "servers": [
+        "tines-mcp"
+      ],
+      "script": "mcp-servers/tines-mcp/server.py",
+      "expected_tools": [
+        "tines_health",
+        "tines_list_teams",
+        "tines_list_stories",
+        "tines_get_story",
+        "tines_export_story",
+        "tines_list_runs",
+        "tines_get_run",
+        "tines_get_event",
+        "tines_create_story",
+        "tines_update_story",
+        "tines_replace_story",
+        "tines_run_story",
+        "tines_reemit_event"
+      ],
+      "environment_keys": [
+        "TINES_TENANT",
+        "TINES_API_TOKEN",
+        "TINES_TEAM_ID",
+        "TINES_ALLOW_WRITES",
+        "TINES_ALLOW_RUN",
+        "TINES_ALLOWED_TEAM_IDS",
+        "TINES_RUN_STORY_IDS",
+        "TINES_TIMEOUT",
+        "TINES_MAX_CHARS"
+      ]
+    },
     "netscaler": {
       "servers": [
         "netscaler-mcp"

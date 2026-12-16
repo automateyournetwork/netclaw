@@ -915,6 +915,28 @@
         "PANOS_API_KEY": "${PANOS_API_KEY}"
       }
     },
+    "tines-mcp": {
+      "command": "python3",
+      "args": [
+        "-u",
+        "scripts/component-launch.py",
+        "tines",
+        "--server",
+        "tines-mcp"
+      ],
+      "transport": "stdio",
+      "env": {
+        "TINES_TENANT": "${TINES_TENANT}",
+        "TINES_API_TOKEN": "${TINES_API_TOKEN}",
+        "TINES_TEAM_ID": "${TINES_TEAM_ID}",
+        "TINES_ALLOW_WRITES": "${TINES_ALLOW_WRITES}",
+        "TINES_ALLOW_RUN": "${TINES_ALLOW_RUN}",
+        "TINES_ALLOWED_TEAM_IDS": "${TINES_ALLOWED_TEAM_IDS}",
+        "TINES_RUN_STORY_IDS": "${TINES_RUN_STORY_IDS}",
+        "TINES_TIMEOUT": "${TINES_TIMEOUT}",
+        "TINES_MAX_CHARS": "${TINES_MAX_CHARS}"
+      }
+    },
     "thousandeyes-mcp": {
       "command": "python3",
       "args": [

@@ -28,7 +28,7 @@
       "f5",
       "Device Automation",
       "F5 BIG-IP",
-      "iControl REST \u2014 virtuals, pools, iRules"
+      "iControl REST — virtuals, pools, iRules"
     ],
     [
       "catc",
@@ -40,13 +40,13 @@
       "aruba-cx",
       "Device Automation",
       "Aruba CX",
-      "Switch management \u2014 16 tools (11 read, 5 write)"
+      "Switch management — 16 tools (11 read, 5 write)"
     ],
     [
       "gnmi",
       "Device Automation",
       "gNMI Telemetry",
-      "Streaming telemetry \u2014 Get/Set/Subscribe, YANG (bundled)"
+      "Streaming telemetry — Get/Set/Subscribe, YANG (bundled)"
     ],
     [
       "radkit",
@@ -58,19 +58,19 @@
       "multivendor-cli",
       "Device Automation",
       "Multivendor CLI Driver",
-      "Nornir/NAPALM/Netmiko \u2014 ~90 platform families Cisco/Juniper servers cannot reach (read-only)"
+      "Nornir/NAPALM/Netmiko — ~90 platform families Cisco/Juniper servers cannot reach (read-only)"
     ],
     [
       "percepxion",
       "Out-of-Band",
       "Lantronix Percepxion",
-      "Fleet-wide OOB console-server SaaS \u2014 device inventory, firmware compliance/rollout, config mgmt, Smart Groups, security audit, async CLI dispatch (38 tools, external/on-demand)"
+      "Fleet-wide OOB console-server SaaS — device inventory, firmware compliance/rollout, config mgmt, Smart Groups, security audit, async CLI dispatch (38 tools, external/on-demand)"
     ],
     [
       "slc",
       "Out-of-Band",
       "Lantronix SLC direct",
-      "Direct, synchronous single-device OOB console-server access \u2014 port status, session mgmt, sync CLI output, cellular status (37 tools, external/on-demand)"
+      "Direct, synchronous single-device OOB console-server access — port status, session mgmt, sync CLI output, cellular status (37 tools, external/on-demand)"
     ],
     [
       "netbox",
@@ -82,7 +82,7 @@
       "nautobot",
       "Source of Truth",
       "Nautobot",
-      "IPAM \u2014 IPs, prefixes, VRF/tenant/site (5 tools)"
+      "IPAM — IPs, prefixes, VRF/tenant/site (5 tools)"
     ],
     [
       "nautobot-golden-config",
@@ -130,13 +130,13 @@
       "meraki",
       "Fabric & Orchestration",
       "Cisco Meraki",
-      "Official remote MCP \u2014 494 read-only Dashboard capabilities via 2 tools"
+      "Official remote MCP — 494 read-only Dashboard capabilities via 2 tools"
     ],
     [
       "nsm",
       "Observability & Telemetry",
       "Zeek + Suricata NSM",
-      "Offline PCAP analysis \u2014 session metadata and IDS alerting (6 tools)"
+      "Offline PCAP analysis — session metadata and IDS alerting (6 tools)"
     ],
     [
       "analysis",
@@ -154,13 +154,13 @@
       "anta",
       "Observability & Telemetry",
       "Arista ANTA Validation",
-      "Structured network-state validation for EOS \u2014 208 tests behind 4 tools, read-only. A test for a feature the device does not run reports not_applicable, never a failure"
+      "Structured network-state validation for EOS — 208 tests behind 4 tools, read-only. A test for a feature the device does not run reports not_applicable, never a failure"
     ],
     [
       "elastic",
       "Observability & Telemetry",
       "Elasticsearch Logs",
-      "Log search over an existing Elasticsearch 8.x/9.x (5 tools, read-only). Counts go through ESQL \u2014 a search total silently caps at 10,000 and reads as exact"
+      "Log search over an existing Elasticsearch 8.x/9.x (5 tools, read-only). Counts go through ESQL — a search total silently caps at 10,000 and reads as exact"
     ],
     [
       "sdwan",
@@ -172,7 +172,7 @@
       "prisma-sdwan",
       "Fabric & Orchestration",
       "Prisma SD-WAN",
-      "Palo Alto SASE \u2014 sites, topology, alarms (15+ tools)"
+      "Palo Alto SASE — sites, topology, alarms (15+ tools)"
     ],
     [
       "aap",
@@ -214,7 +214,7 @@
       "zscaler",
       "Security",
       "Zscaler",
-      "Zero Trust \u2014 ZIA, ZPA, ZDX (remote, 300+ tools)"
+      "Zero Trust — ZIA, ZPA, ZDX (remote, 300+ tools)"
     ],
     [
       "claroty",
@@ -340,7 +340,7 @@
       "forward",
       "Observability",
       "Forward Networks",
-      "Forward's official MCP \u2014 read-only path search, device/interface/VLAN/VRF/host lookups, vulnerabilities, NQE (remote HTTP, no install)"
+      "Forward's official MCP — read-only path search, device/interface/VLAN/VRF/host lookups, vulnerabilities, NQE (remote HTTP, no install)"
     ],
     [
       "suzieq",
@@ -364,13 +364,13 @@
       "k8s",
       "Observability",
       "Kubernetes (read-only)",
-      "Pods, services, ingresses, EndpointSlices and NetworkPolicies. Strictly read-only, Secrets denied. An empty list is not evidence of absence \u2014 the server narrows silently on insufficient RBAC"
+      "Pods, services, ingresses, EndpointSlices and NetworkPolicies. Strictly read-only, Secrets denied. An empty list is not evidence of absence — the server narrows silently on insufficient RBAC"
     ],
     [
       "zabbix",
       "Observability",
       "Zabbix SNMP-Poller NMS",
-      "Polled metric history, problems and device availability from a self-hosted Zabbix. Read-only. Answers what something WAS doing over time \u2014 the layer NetClaw had no source for"
+      "Polled metric history, problems and device availability from a self-hosted Zabbix. Read-only. Answers what something WAS doing over time — the layer NetClaw had no source for"
     ],
     [
       "bgp-intel",
@@ -382,13 +382,13 @@
       "globalping",
       "Observability",
       "Globalping",
-      "Outside-in measurement from ~4800 global probes \u2014 ping, traceroute, DNS, MTR, HTTP (remote, no install)"
+      "Outside-in measurement from ~4800 global probes — ping, traceroute, DNS, MTR, HTTP (remote, no install)"
     ],
     [
       "topolograph",
       "Observability",
       "Topolograph",
-      "OSPF/IS-IS link-state and BGP topology analysis \u2014 shortest/backup path, edge/node failure simulation, MPLS-TE/CSPF, event timeline, BGP sessions/routes/VRF inventory (remote HTTP, read-only, no install)"
+      "OSPF/IS-IS link-state and BGP topology analysis — shortest/backup path, edge/node failure simulation, MPLS-TE/CSPF, event timeline, BGP sessions/routes/VRF inventory (remote HTTP, read-only, no install)"
     ],
     [
       "telemetry-receivers",
@@ -400,7 +400,7 @@
       "auvik",
       "Observability",
       "Auvik",
-      "Read-only network monitoring \u2014 inventory, alerts, lifecycle, performance (bundled, 20 tools)"
+      "Read-only network monitoring — inventory, alerts, lifecycle, performance (bundled, 20 tools)"
     ],
     [
       "cml",
@@ -418,7 +418,7 @@
       "containerlab",
       "Labs & Simulation",
       "ContainerLab",
-      "Containerized labs \u2014 SR Linux, cEOS, FRR"
+      "Containerized labs — SR Linux, cEOS, FRR"
     ],
     [
       "batfish",
@@ -538,7 +538,7 @@
       "devnet-content-search",
       "Analysis & Diagrams",
       "DevNet Content Search",
-      "Cisco DevNet API doc search \u2014 Meraki, Catalyst Center (remote, 3 tools)"
+      "Cisco DevNet API doc search — Meraki, Catalyst Center (remote, 3 tools)"
     ],
     [
       "blender",
@@ -574,13 +574,13 @@
       "chrome-devtools",
       "Analysis & Diagrams",
       "Chrome DevTools",
-      "Browser automation/inspection \u2014 visualization QA, controller GUI gap-fill, API discovery, Watch Mode (2 servers)"
+      "Browser automation/inspection — visualization QA, controller GUI gap-fill, API discovery, Watch Mode (2 servers)"
     ],
     [
       "computer-use",
       "Analysis & Diagrams",
       "Computer Use",
-      "Full-desktop automation for API-less/browser-less targets \u2014 Xvfb+XFCE virtual desktop, 17 actions, VNC Watch Mode (via ClawHub)"
+      "Full-desktop automation for API-less/browser-less targets — Xvfb+XFCE virtual desktop, 17 actions, VNC Watch Mode (via ClawHub)"
     ],
     [
       "tts",
@@ -622,25 +622,25 @@
       "mempalace",
       "Platform Services",
       "MemPalace Memory",
-      "Local AI memory \u2014 19 tools, no API keys"
+      "Local AI memory — 19 tools, no API keys"
     ],
     [
       "memory-mcp",
       "Platform Services",
       "Memory MCP",
-      "Hybrid persistent memory \u2014 structured facts (SQLite), semantic search (ChromaDB), decision log"
+      "Hybrid persistent memory — structured facts (SQLite), semantic search (ChromaDB), decision log"
     ],
     [
       "document",
       "Platform Services",
       "Document Generation",
-      "Change-record .docx, audit .xlsx, exec .pptx and PDF form filling from real NetClaw data \u2014 per-element provenance, never fabricates a blank"
+      "Change-record .docx, audit .xlsx, exec .pptx and PDF form filling from real NetClaw data — per-element provenance, never fabricates a blank"
     ],
     [
       "rag-mcp",
       "Platform Services",
       "RAG Knowledge Base",
-      "Offline document knowledge base \u2014 hybrid retrieval, citations, opt-in snapshots (ChromaDB + BM25 + local reranker)"
+      "Offline document knowledge base — hybrid retrieval, citations, opt-in snapshots (ChromaDB + BM25 + local reranker)"
     ],
     [
       "ollama",
@@ -652,7 +652,7 @@
       "jev",
       "Platform Services",
       "Jev Science Officer",
-      "Optional probabilistic advisor \u2014 dynamic Noul, Choice and Score assessments; explicit activation, bounded budgets"
+      "Optional probabilistic advisor — dynamic Noul, Choice and Score assessments; explicit activation, bounded budgets"
     ],
     [
       "humanrail",
@@ -682,7 +682,7 @@
       "cisco-iq",
       "Fabric & Orchestration",
       "Cisco IQ",
-      "Official remote MCP \u2014 assets, lifecycle/coverage, bugs (administrator-selected region, read-only policy)"
+      "Official remote MCP — assets, lifecycle/coverage, bugs (administrator-selected region, read-only policy)"
     ],
     [
       "greynoise-community",
@@ -706,7 +706,7 @@
       "nerdgram",
       "Analysis & Diagrams",
       "NerdGram",
-      "Your own NerdGram1337 Mermaid diagram library \u2014 list, search, lint, render, diff; with a read-write token create and refresh diagrams from CDP/LLDP/route/ARP-MAC/CSV/JSON, link sites, tag layers (remote HTTP, bearer token, no install)"
+      "Your own NerdGram1337 Mermaid diagram library — list, search, lint, render, diff; with a read-write token create and refresh diagrams from CDP/LLDP/route/ARP-MAC/CSV/JSON, link sites, tag layers (remote HTTP, bearer token, no install)"
     ],
     [
       "navigator",
@@ -730,13 +730,13 @@
       "qualys",
       "Security",
       "Qualys VM & Policy Compliance",
-      "Official Qualys MCP (qualys-cli-mcp, pinned) behind a NetClaw allowlist \u2014 VM/VMDR findings, Policy Compliance failures and assessment coverage for routers, switches and firewalls. Read-only; mock-tested, not live-validated"
+      "Official Qualys MCP (qualys-cli-mcp, pinned) behind a NetClaw allowlist — VM/VMDR findings, Policy Compliance failures and assessment coverage for routers, switches and firewalls. Read-only; mock-tested, not live-validated"
     ],
     [
       "elastic-agent-builder",
       "Observability & Telemetry",
       "Elastic Agent Builder MCP",
-      "Elastic's official Agent Builder MCP endpoint in Kibana 9.2+/Serverless \u2014 read-only network log investigation (IPsec, firewall, auth, interface/routing, recurring errors); API key, optional Space"
+      "Elastic's official Agent Builder MCP endpoint in Kibana 9.2+/Serverless — read-only network log investigation (IPsec, firewall, auth, interface/routing, recurring errors); API key, optional Space"
     ],
     [
       "sonicwall",
@@ -749,6 +749,12 @@
       "Observability",
       "SolarWinds Orion (NPM)",
       "Read-only SolarWinds Orion through SWIS: SWQL queries for node status, alerts, interfaces, traffic, response time and events (4 tools)"
+    ],
+    [
+      "tines",
+      "ITSM & DevOps",
+      "Tines Stories",
+      "Tines automation stories: list, read, export, runs and events; create, update and replace stories; run them through their webhook. Writes and runs off by default, previewed and confirmed (13 tools)"
     ]
   ],
   "profiles": {
@@ -860,7 +866,8 @@
       "greynoise-community",
       "threatintel",
       "qualys",
-      "sonicwall"
+      "sonicwall",
+      "tines"
     ],
     "labs": [
       "cml",
@@ -1023,7 +1030,8 @@
       "qualys",
       "elastic-agent-builder",
       "sonicwall",
-      "solarwinds"
+      "solarwinds",
+      "tines"
     ]
   },
   "skillIds": [
@@ -1246,6 +1254,7 @@
     "terraform-registry",
     "terraform-workspaces",
     "threejs-network-viz",
+    "tines-story-ops",
     "token-tracker",
     "topolograph-bgp-analysis",
     "topolograph-igp-analysis",

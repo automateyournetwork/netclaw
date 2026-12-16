@@ -114,6 +114,10 @@ EXTERNAL_INTEGRATIONS = [
     # Remote Streamable HTTP served by the operator's own Kibana (spec 212): the Kibana URL and
     # optional Space are per deployment, so scripts/elastic-enable.sh writes the registration.
     "Elastic Agent Builder",
+    # Remote/OAuth: Tines' own hosted Tines Stories MCP at https://<tenant>.tines.com/mcp (spec 231).
+    # OAuth only, so it is connected from an MCP client rather than pre-registered; the NetClaw-authored
+    # tines-mcp (registered) is the gated, API-key alternative.
+    "Tines Stories MCP (hosted)",
 ]
 
 

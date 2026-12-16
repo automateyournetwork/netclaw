@@ -68,6 +68,25 @@ test("Panorama and SolarWinds expose separate settings without disclosing creden
   assert.equal(orion.fields.find(f => f.key === "SOLARWINDS_VERIFY_TLS").kind, "boolean");
   assert.doesNotMatch(JSON.stringify(snapshot), /fixture-key|fixture-password/);
 });
+test("Tines exposes its settings with the API key as a secret and write/run switches as booleans", () => {
+  const snapshot = createMcpConfiguration({
+    getFile: () => "/missing/fixture.env",
+    getValues: () => ({ TINES_API_TOKEN: "fixture-tines-key" }),
+    mapping: ENV_MAP,
+    installationId: "x",
+  }).snapshot();
+  const tines = snapshot.integrations.find(d => d.id === "tines");
+  assert.deepEqual(tines?.components, ["tines"]);
+  assert.deepEqual(tines.fields.filter(f => f.requirement === "required").map(f => f.key),
+    ["TINES_TENANT", "TINES_API_TOKEN"]);
+  const key = tines.fields.find(f => f.key === "TINES_API_TOKEN");
+  assert.equal(key.kind, "secret");
+  assert.equal(key.isSet, true);
+  for (const flag of ["TINES_ALLOW_WRITES", "TINES_ALLOW_RUN"]) {
+    assert.equal(tines.fields.find(f => f.key === flag).kind, "boolean");
+  }
+  assert.doesNotMatch(JSON.stringify(snapshot), /fixture-tines-key/);
+});
 test("scoped save preserves unrelated values, verifies replacement, rejects stale and cross-card changes", (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nc151-env-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

@@ -330,6 +330,17 @@
       "PANOS_HOSTNAME": "",
       "PANOS_API_KEY": ""
     },
+    "tines-mcp": {
+      "TINES_TENANT": "",
+      "TINES_API_TOKEN": "",
+      "TINES_TEAM_ID": "",
+      "TINES_ALLOW_WRITES": "false",
+      "TINES_ALLOW_RUN": "false",
+      "TINES_ALLOWED_TEAM_IDS": "",
+      "TINES_RUN_STORY_IDS": "",
+      "TINES_TIMEOUT": "30",
+      "TINES_MAX_CHARS": "100000"
+    },
     "netscaler-mcp": {
       "NETSCALER_MCP_URL": "https://127.0.0.1:10443/mcp",
       "NETSCALER_MCP_CA_BUNDLE": "",

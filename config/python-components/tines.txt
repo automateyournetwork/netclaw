@@ -1,0 +1,7 @@
+# Spec 231: isolated FastMCP runtime for the NetClaw-authored tines-mcp server.
+fastmcp==4.1.2
+mcp==2.3.0
+requests==2.34.2
+# Security floor (spec 211, GHSA-6q48-6c7w-9gw2): certifi < 2026.10.18 trusts
+# compromised emSign CAs. Upgrades existing runtimes on the next install.
+certifi>=2026.10.18
