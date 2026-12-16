@@ -260,7 +260,7 @@ def slack_channel_config() -> dict:
             "appToken": {"source": "env", "provider": "default", "id": "SLACK_APP_TOKEN"},
             "botToken": {"source": "env", "provider": "default", "id": "SLACK_BOT_TOKEN"},
             "dmPolicy": "pairing", "groupPolicy": "allowlist",
-            "channels": {room: {"allow": True, "requireMention": True} for room in rooms}}
+            "channels": {room: {"enabled": True, "requireMention": True} for room in rooms}}
 
 
 def openclaw_config(home: Path, workspace: Path, model: str, *, border: bool, servers: dict) -> dict:
@@ -278,8 +278,14 @@ def openclaw_config(home: Path, workspace: Path, model: str, *, border: bool, se
                              "auth": {"mode": "token", "token": {"source": "env", "provider": "default",
                                                                   "id": "OPENCLAW_GATEWAY_TOKEN"}}}
         if slack_tokens() and SLACK_PLUGIN.is_dir():
-            config["plugins"] = {"load": {"paths": [str(SLACK_PLUGIN)]}}
+            config["plugins"] = {"load": {"paths": [str(SLACK_PLUGIN)]}, "entries": {"slack": {"enabled": True}}}
             config["channels"]["slack"] = slack_channel_config()
+            # Optional private Slack dispatch plugin. Never expose its launch tool
+            # to a model, the HTTP Border MCP or the read-only Itential member.
+            if (SECRETS / "network-ops.json").is_file():
+                plugin = SOURCE / "mcp-servers/netclaw-border-mcp/slack_ops"
+                config["plugins"]["load"]["paths"].append(str(plugin))
+                config["plugins"]["entries"]["netclaw-network-ops"] = {"enabled": True}
     return config
 
 

@@ -26,4 +26,19 @@ its own `mcp_servers` as `netclaw-border` (streamable-http, `http://127.0.0.1:87
   If the audit cannot be written, the call is refused.
 - **Tests:** `tests/itential-gateway/test_border_mcp.py`.
 
-See `docs/NETCLAW-ON-ITENTIAL-GATEWAY.md`.
+## Optional Slack Network Ops integration
+
+The [gateway setup guide](../../docs/NETCLAW-ON-ITENTIAL-GATEWAY.md#request-netclaw-network-ops-from-slack)
+describes the opt-in binding and rollback. The Border starts `slack_ops/index.js` only when
+Slack and the private binding are configured. The plugin owns a separate stdio session
+with `slack_ops/server.py` using the installed MCP SDK.
+
+- `slack_report` takes the bound Slack identifiers and timestamps. It verifies an original
+  mention, checks the reviewed agent tree and starts at most one read-only report for it.
+- `check_reports` checks the local ledger. It resumes known sessions and delivers pending
+  Work Center links and final states in their original threads.
+
+Both calls are private to the plugin. Keep them out of the HTTP tool list, model tool
+configuration and Risk member allowlists. The plugin never writes Work Center decisions.
+The private receipt database has a seven-day retention period. See
+[verification](../../specs/230-slack-network-ops/verification.md) for the test boundaries.

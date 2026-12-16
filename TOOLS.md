@@ -141,6 +141,8 @@ For **detailed infrastructure notes on specific MCP servers/skills** (GitLab, Ch
 
 ## Slack Integration
 
+On an opted-in Itential Gateway, the bound operator can mention the bot with `run NetClaw Network Ops for <report subject>` or `NetClaw Network Ops status` in the original thread. The private plugin handles session starts and verified Work Center links. Never substitute an old session or decide a task from chat.
+
 ```
 ### Channels
 - #netclaw-alerts     → P1/P2 critical alerts

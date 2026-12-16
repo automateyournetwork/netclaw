@@ -27918,7 +27918,7 @@
       "title": "itential-automation",
       "description": "Itential Automation Platform (IAP) — network automation orchestration, device configuration management, compliance enforcement, workflow execution, golden config, lifecycle management, and gateway services via 65+ MCP tools. Use when the change should go through IAP's governed workflow/golden-config engine: automating network changes through Itential, running compliance plans, deploying golden configs, or orchestrating IAP workflows. For a direct, ad-hoc pyATS-based config push/baseline/rollback outside Itential governance, use `pyats-config-mgmt` instead.",
       "path": "workspace/skills/itential-automation/SKILL.md",
-      "sha256": "1108579a509bbb9e95818e310ce4befb3844c257fd892ce46422772d8ea2a29d",
+      "sha256": "c614dd3fbaf1222c331af9abe1a2344a7a83c1ab90fa62b05eece94733f59f1e",
       "components": [
         "itential"
       ],

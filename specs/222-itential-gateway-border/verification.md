@@ -25,7 +25,7 @@ and certificates are kept in local, untracked notes (FR-017).
 - **Mobile:** an iPhone enrolled to the Border over a LAN listener with a publicly trusted certificate.
   This found and fixed an app bug: a pending enrollment was stranded when iOS's Local Network prompt
   blocked the first connection (`test/enrollment_not_sent_test.dart`). Local development build only.
-- **Slack:** not verified; waiting on workspace admin approval for the app.
+- **Slack:** waiting on workspace admin approval at release. The [Spec 230 follow-up](../230-slack-network-ops/verification.md) records the later Gateway channel and plugin fixes, a read-only report and the limits of the live check.
 - **FlowAI:** a parent agent with three child agents calling the Border; skill
   `itential/agent-skills/network-agent-delegation` imported and pinned.
 

@@ -172,7 +172,100 @@ One Slack app per Border, in Socket Mode, so no inbound port is needed.
 4. Restart the container.
 
 Slack is turned on only for the Border, and only when both tokens are present. In channels the
-Border answers only when mentioned; direct messages need pairing first.
+Border answers only when mentioned. Direct messages need pairing first.
+
+### Request NetClaw Network Ops from Slack
+
+This optional Border integration lets one Slack operator request a report from one saved
+**NetClaw Network Ops** agent. A private plugin handles explicit mentions before model dispatch.
+The general Itential member keeps its read-only tools. The plugin cannot issue a general
+automation trigger, change a device, claim a task or submit a review.
+
+#### Prepare the binding
+
+1. Use a gateway built with the [Network Ops integration](../specs/230-slack-network-ops/quickstart.md).
+   Confirm that ordinary Slack mentions work. The bot needs channel history for the selected
+   conversation, including thread replies, and permission to post replies. Use an internal
+   channel whose participants may see a session reference and a Work Center link.
+2. Review the parent and both children in Itential. The parent must take one required string
+   named `request`, call two agent children, and present a Work Center interactive HTML view.
+   Verify that the child instructions, Border services, credentials and underlying member grants
+   restrict both children to read-only work. The integration accepts the Border delegation,
+   job result, member list and member capability tools. It checks the reviewed definitions
+   again before each launch. Keep the review and decision with a human in Work Center.
+3. For a dedicated operator account, put `ITENTIAL_MCP_PLATFORM_HOST`, `ITENTIAL_MCP_PLATFORM_PORT`,
+   `ITENTIAL_MCP_PLATFORM_CLIENT_ID` and `ITENTIAL_MCP_PLATFORM_CLIENT_SECRET` in
+   `secrets/network-ops.env` (`0600`). The client needs OAuth client credentials, read access
+   to the three agent definitions, session start and status, and Work Center history and item
+   access. Use verified HTTPS. If the file is absent the integration uses `itential.env`.
+   Keep the member account read-only when provisioning a separate operator. No one needs to
+   grant NetClaw permission to approve work.
+4. Create `secrets/network-ops.json` (`0600`) in the mounted secrets directory. Replace these
+   sample IDs with the Slack workspace ID, allowed channel ID, operator's Slack user ID,
+   bot **user** ID and saved Itential agent UUID. The channel must already appear in
+   `NETCLAW_SLACK_CHANNELS`. Use this placeholder for the initial fingerprint only.
+
+```json
+{
+  "team": "T00000001",
+  "channel": "C00000001",
+  "owner": "U00000001",
+  "bot": "U00000002",
+  "agent": "00000000-0000-4000-8000-000000000001",
+  "review": "0000000000000000000000000000000000000000000000000000000000000000",
+  "inventory_default": false
+}
+```
+
+5. Run the first command below in the configured gateway. After reviewing the definitions
+   and destination, set `review` to the printed SHA-256 fingerprint. Run the second command
+   to verify the bot identity, workspace, fingerprint, Platform operator method and Work Center
+   route. Both checks are read-only. They leave the files untouched and start no session.
+
+```bash
+worker=/opt/netclaw/source/mcp-servers/netclaw-border-mcp/slack_ops/server.py
+docker exec netclaw-gateway /opt/netclaw/venvs/n2n/bin/python -B "$worker" --review
+docker exec netclaw-gateway /opt/netclaw/venvs/n2n/bin/python -B "$worker" --check
+```
+
+6. Restart this gateway during a maintenance window to load the reviewed settings. Recheck
+   the gateway health and Slack connection. Repeat the review before accepting changes to
+   the saved agent or either child. To disable, move only `network-ops.json` outside the
+   mount and restart this gateway. Preserve the data volume and follow any open sessions
+   directly in Itential. Restore the previous image selection if reverting the image.
+
+#### Request and review a report
+
+In the configured channel, explicitly mention the bot at the beginning of a new message.
+
+> @NetClaw run NetClaw Network Ops for a read-only summary of lab inventory counts
+
+For a request without a subject the bot asks what to investigate. If the operator sets
+`inventory_default` to `true`, a bare request such as **@NetClaw run NetClaw Network Ops**
+requests NetBox device counts and CML lab counts only. Explicit requests may include a
+short read-only subject of up to 600 characters. Keep credentials, change requests, links
+and approval instructions out of the message.
+
+The bot verifies the original human message in Slack. It accepts a fresh, unedited mention
+for up to five minutes. Direct messages, bot messages and bundled messages cannot start a run.
+It records a request before making one session start attempt. It replies in that same thread
+with the session reference and a link for each visible pending work item. The link uses
+`/work-center/#/<work-item-id>` on the reviewed host. Report content and reviewer comments
+stay in Itential. Sign in to review and make the decision there. A finished session alone
+does not tell you the decision.
+
+To look up the current report, reply in **that thread** with the following message.
+
+> @NetClaw NetClaw Network Ops status
+
+A second run request in a busy thread returns status. If the start is uncertain, check
+Agent Sessions before making a new request. A gateway restart resumes checks on confirmed
+sessions without replaying a start. A missing history before the first manual step is normal.
+After two minutes of continuous errors the bot can post a warning and keep checking.
+Monitoring lasts up to 24 hours per report, with less frequent checks for long waits.
+Receipts are retained for seven days in a private SQLite file under
+`/var/lib/netclaw/slack-network-ops/`. They include identifiers and delivery state only.
+Use the status command to recover a notice whose Slack delivery could not be confirmed.
 
 ## VS Code
 

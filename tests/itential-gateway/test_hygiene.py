@@ -5,6 +5,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 FILES = [*(ROOT / "deploy/itential-gateway").rglob("*"), *(ROOT / "itential/gateway-services").rglob("*"),
          *(ROOT / "mcp-servers/netclaw-border-mcp").rglob("*"), *(ROOT / "specs/222-itential-gateway-border").rglob("*.md"),
+         *(ROOT / "specs/230-slack-network-ops").rglob("*.md"),
+         *(ROOT / "tests/itential-gateway").glob("*slack_ops*"),
          ROOT / "docs/NETCLAW-ON-ITENTIAL-GATEWAY.md"]
 import hashlib
 

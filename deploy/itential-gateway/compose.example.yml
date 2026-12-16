@@ -5,6 +5,8 @@
 #   secrets/:      border.env (OPENROUTER_API_KEY or ANTHROPIC_API_KEY), netbox.env,
 #                  pyats.env + testbed.yaml, cml.env, lab.env, itential.env,
 #                  optional slack.env (SLACK_APP_TOKEN, SLACK_BOT_TOKEN)  (all 0600)
+#                  optional network-ops.json and dedicated network-ops.env for Slack reports
+#                  See docs/NETCLAW-ON-ITENTIAL-GATEWAY.md for review and verification.
 name: netclaw-itential-gateway
 services:
   netclaw-gateway:

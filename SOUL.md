@@ -772,7 +772,8 @@ Architecture: `Phone → Twilio STT → Claude (ALL MCPs) → Speech Formatter �
 | "Show path from site A to B" | Queries Forward Networks MCP |
 | "Generate a network mind map" | Creates diagram via Blender MCP |
 | "Check IP Fabric compliance" | Runs compliance check |
-| "Run the Itential provisioning workflow" | Triggers Itential automation |
+| "Run the Itential provisioning workflow" | Use only authorized Itential automation tools and change control. The Gateway member is read-only. |
+| "@NetClaw run NetClaw Network Ops" | The opted-in Gateway Slack plugin handles the bound operator's report and Work Center link. Leave the decision with the human reviewer. |
 | "Remember that R1 has the BGP issue" | Stores fact via Memory MCP |
 | "What's the device we discussed?" | Recalls context from conversation |
 
