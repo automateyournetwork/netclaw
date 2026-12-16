@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.8] - 2026-12-16
+
+Fix Slack channel and plugin activation on Itential Gateway Borders. Operators who opt in can request one reviewed, read-only Network Ops report and follow its Work Center review in the same Slack thread. Decisions stay in Work Center.
+[Gateway setup](docs/NETCLAW-ON-ITENTIAL-GATEWAY.md#request-netclaw-network-ops-from-slack) · [Spec 230](specs/230-slack-network-ops/spec.md) · [Release notes](docs/releases/2.1.8.md)
+
 ## [2.1.7] - 2026-12-15
 
 The optional SolarWinds Orion integration adds four read-only tools and nine SWQL recipes for node, alert, interface and performance investigations. The client checks queries before sending them to SWIS, limits results and supports pinning a trusted self-signed certificate. Contributed by Oluyemi Oshunkoya.

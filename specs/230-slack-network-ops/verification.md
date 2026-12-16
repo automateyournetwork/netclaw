@@ -75,3 +75,18 @@ skill limits and token budget checks passed.
 
 This feature has a separate source branch. The published 2.1.6 and 2.1.7 releases cover
 the Panorama and SolarWinds integrations respectively.
+
+## Gateway source closeout, 2026-12-16
+
+The original Itential Gateway development branch used number 219. Its implementation
+landed as [Spec 222](../222-itential-gateway-border/verification.md) in [PR 453](https://github.com/automateyournetwork/netclaw/pull/453).
+The final Slack fixes use the channel's `enabled` flag and explicitly enable the external
+Slack plugin. The Border still requires both tokens, a channel on the allowlist and a
+mention. The disabled report path works without the optional configuration.
+
+The two fixes in isolation passed all 57 Gateway tests on the 2.1.7 base.
+With the complete opt-in handler, 128 Gateway tests and three Node tests passed.
+The disconnected image test passed again with one start, duplicate suppression,
+one verified review link, a status lookup and completion. No additional live
+session or Slack message was sent. The source changes leave the local device
+inventory and mobile dependencies outside this delivery.
