@@ -24,11 +24,12 @@ An administrator can introduce protected execution on a separate member without 
 
 ### US3 · Execute an attributable read (P1)
 
-A named user enters through the HUD. A Border authorizes the requested read, delegates to the enrolled member and returns the verified result. Test the full path and negative cases with synthetic inputs.
+An authenticated local owner enters through the HUD and explicitly approves one reviewed operation. A Border authorizes the requested read, delegates to the enrolled member and returns the verified result. Test the full path and negative cases with synthetic inputs.
 
 1. A signed request reaches the chosen worker, traverses the guard, runs only the approved read and returns evidence attributable to the initiating user.
 2. Missing authentication, missing authorization, changed bindings or an unavailable guard block work. The worker exposes no human sign-in or general execution endpoint.
-3. The operator can distinguish actual runtime evidence from offline checks, including which provider, platform and tool were exercised.
+3. After a separate transition to named accounts, preserve their existing resource grants and machine boundary. An authorized named diagnostic can exercise the same native read. It cannot inherit the owner’s model permission.
+4. The operator can distinguish actual runtime evidence from offline checks, including which provider, platform and tool were exercised.
 
 ### Edge cases
 
@@ -40,7 +41,7 @@ Reject an unsupported patch, a plausible version string attached to the wrong im
 - **FR-002** Bind the immutable image, runtime identity, guard, relay and tool constraints to the reviewed execution revision. Revalidate the authoritative bindings before use. No tag, inferred alias or relaxed version range is sufficient.
 - **FR-003** Keep supported versions, diagnostics, installation metadata, calculator decisions and signed profile checks consistent. Show a safe, actionable mismatch without exposing private paths, prompts, keys or tenant data.
 - **FR-004** Document and test adoption alongside an existing customized installation. Require no global downgrade, automatic rewrite or replacement of prior authority.
-- **FR-005** Require a named authenticated HUD session, explicit authorization, member enrollment, isolated execution, DefenseClaw and attributable result verification. The new path retains the existing guard, budget and fail-closed behavior.
+- **FR-005** Require a personally attributable, authenticated HUD session, explicit authorization, member enrollment, isolated execution, DefenseClaw and attributable result verification. The new path retains the existing guard, budget and fail-closed behavior.
 - **FR-006** Provide repeatable local tests and a sanitized live qualification record for the supported route. Explicitly mark any simulated inputs or untested combinations and finish owned cleanup.
 
 ### Key entities
@@ -49,7 +50,7 @@ A host installation contains personal configuration and interactive agents. A me
 
 ## Success criteria
 
-- **SC-001** A fresh named HUD session can complete at least one authorized read through a freshly enrolled protected member running 2026.10.35. The result matches an independent expectation and carries verifiable attribution.
+- **SC-001** A fresh authenticated HUD session with an identified subject can complete at least one authorized read through a freshly enrolled protected member running 2026.10.35. The result matches an independent expectation and carries verifiable attribution.
 - **SC-002** Every tested unsupported pairing and every failed authorization is refused. No out-of-scope tool operation or guard bypass occurs.
 - **SC-003** A before and after comparison finds zero changes to pre-existing interactive files, policies or agent workspaces during side-by-side adoption.
 - **SC-004** All existing qualified families retain their prior admission behavior. Negative diagnostics name both the observed and supported versions when the observed value is safe.
@@ -58,3 +59,5 @@ A host installation contains personal configuration and interactive agents. A me
 ## Assumptions
 
 The reported deployment uses a newer interactive program. The exact original failure stage remains unknown. The qualification campaign uses an isolated local laboratory, test identities and non-sensitive read inputs. It needs no tenant modification, external messaging, production device, new cloud allocation or billable inference. Enterprise single sign-on administration and an unbounded host installer upgrade are outside this compatibility fix.
+
+The existing named diagnostic contract permits a native tool only. Its separate enrollment and grant checks cannot stand in for the owner-approved model run. This compatibility patch grants no new model authority to a named viewer or an identity provider.
