@@ -2040,3 +2040,7 @@ port 17774: one guarded SWQL `SELECT` per call, POSTed to the Query endpoint. Cr
 No write tools: the client has no path to the Invoke, Create, Update or Delete endpoints, and a guard
 refuses verbs, `SELECT *`, comments, multiple statements and every credential, settings, account and NCM
 configuration entity or column before any I/O. Offline contract tests: `tests/solarwinds/`.
+
+## Protected OpenClaw runtime selection (Spec 233)
+
+Use [the migration and troubleshooting guide](docs/PROTECTED-OPENCLAW.md) before changing a member. The interactive OpenClaw executable never selects a protected worker. The 2026.10.35 qualification covers the exact ARM64 IPv4 and AMD64 IPv6 CPU calculator images with DefenseClaw, Ollama and one native read. Inspect the public acquisition plan with `scripts/protected-openclaw.py --family 4` or `--family 6` using the isolated federation Python. Review each changed source or image revision. The named Viewer diagnostic uses its own scoped native authority. Preserve original operations and acknowledgements. [Qualification](specs/233-protected-openclaw-runtime/verification.md).

@@ -11,6 +11,10 @@ artifact inventories and Qwen3 manifest are retained with their notices. NetClaw
 builds and qualifies its own images and operations. Historical Thermidor outcomes
 do not count as NetClaw acceptance.
 
+## Protected OpenClaw updates
+
+The [Spec 233 migration guide](../../docs/PROTECTED-OPENCLAW.md) adds two exact 2026.10.35 images with the same CPU, guard and native read boundaries. Use the platform manifest for acquisition and the Docker image ID in the packet. The [offline receipt check](../../specs/233-protected-openclaw-runtime/quickstart.md#check-a-completed-read) applies to completed standalone owner reads on those two profiles. Earlier qualification and recovery records remain historical.
+
 ## Immutable artifacts
 
 `artifacts.py` verifies the entire selected public model/CPU closure before

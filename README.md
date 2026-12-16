@@ -10,7 +10,7 @@ Work from chat, the visual HUD, your phone, or a Zoom meeting. Start with one Ne
 
 **Start here:** [Choose a runtime](#hermes-or-openclaw) · [Install](#quick-install) · [Capabilities](#what-it-does) · [RAG](#rag--answers-grounded-in-your-documents) · [GCF](#gcf--compact-network-evidence) · [Mobile](#netclaw-mobile--your-network-in-your-pocket) · [Zoom](#zoom--network-investigations-in-the-meeting) · [VS Code](#vs-code-extension) · [HUD](#visual-hud) · [Jev](#optional-jev-science-officer)
 
-**Project:** [Source version 2.1.9](VERSION) · [Release notes](docs/releases/2.1.9.md) · [Contributing — numbered specs + Spec Kit](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
+**Project:** [Source version 2.1.10](VERSION) · [Release notes](docs/releases/2.1.10.md) · [Contributing — numbered specs + Spec Kit](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
 
 **New in 2.0.0 — one NetClaw for the whole team, with security hardening:** named sign-in and SSO, private workspaces and memory, reviewed team knowledge, roles, approvals and full audit ([below](#netclaw-20--one-netclaw-for-the-whole-team)), plus the spec 211 security remediation, which changes several defaults. [Release notes](docs/releases/2.0.0.md) · [Upgrading to 2.0](docs/UPGRADE-2.0.md).
 
@@ -311,6 +311,8 @@ NETCLAW_RUNTIME=hermes ./scripts/install.sh --all
 | Skills | `workspace/skills/` | `skills/` |
 | Onboard | `openclaw onboard --install-daemon` | `hermes setup` + `hermes gateway install` |
 | Talk to it | `openclaw tui` | `hermes --tui` / `hermes chat` |
+
+**Using an existing OpenClaw installation with a protected member?** Keep the interactive binary and workspace. A separate member can use the pinned OpenClaw 2026.10.35 CPU calculator images for ARM64 IPv4 or AMD64 IPv6. The [protected runtime guide](docs/PROTECTED-OPENCLAW.md) covers version checks, preview, enrollment, HUD approval and the separate named-user diagnostic path.
 
 On a Hermes install the installer still deploys the same **MCP servers, skills,
 SOUL, and platform credentials** — NetClaw's MCP registrations

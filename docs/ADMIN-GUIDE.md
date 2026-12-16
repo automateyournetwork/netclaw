@@ -166,6 +166,8 @@ On Mobile, an approval is confirmed with Face ID, Touch ID or the device passcod
 
 ## 7. Named member execution
 
+[Protected OpenClaw compatibility and migration](PROTECTED-OPENCLAW.md) covers 2026.10.35 on two pinned CPU calculator images. The interactive installation can keep its customized global runtime. A named Viewer may receive a scoped IPv4 diagnostic through the native tool. The owner-only guarded model path is disabled on a named Border.
+
 In 2.0, **a member running device tools on behalf of a signed-in person** is **on by default** wherever a qualified protected role contract allows it. The work runs under that person's identity and roles, so every grant, approval and audit record names them. It sits alongside the rest of multi-user NetClaw: sign-in, private workspaces, personal memory, team knowledge, and role decisions.
 
 The protected launcher decides the value for each installation and writes it into the service environment:

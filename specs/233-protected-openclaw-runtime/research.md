@@ -21,3 +21,11 @@ Use the platform manifest digest for acquisition and the exact configuration ID 
 ## Evidence and provenance
 
 The local ARM64 DefenseClaw 1.0.4 archive matches the [recorded release digest](../171-execution-parity/verification.md). The gateway binary matched the archive, all 80 policy files matched the verified manifest and the binary reported commit `be69263d5f1fc5d5a9cc2f61769f82056d3b67fe`. The CPU artifact verifier checked both architectures and all five model layers against the [existing lock](../../labs/ollama/model-lock.json) before copying public bytes. Use fresh homes, state, certificates, credentials and operation IDs. No prior operation or private runtime is a fixture.
+
+## Native agent observations
+
+Both public image configurations include fixed Corepack and Playwright directories and a Gateway healthcheck. A protected read never starts the Gateway. Inspect the complete agent command, one-shot entry point, disabled Gateway probe, allowlisted environment and containment before start. Never substitute a different tag or platform.
+
+The [MCP transport options](https://docs.openclaw.ai/cli/mcp/transports) and [tool search documentation](https://docs.openclaw.ai/tools/tool-search) were checked against the installed runtime. The new CLI refused the earlier timeout names. Millisecond request and connection limits preserve the previous durations. Disable both discovery and Code Mode for this single approved tool. An earlier probe offered an additional discovery tool, which the one-tool adapter correctly refused.
+
+A fresh session added a second user-role message with an [OpenClaw runtime context](https://docs.openclaw.ai/concepts/context) envelope. Qualification observed only an empty interrupted-input page and a UTC calendar date. Match that exact structure and position, then apply the existing first-response and tool-evidence checks. An additional user message, a nonempty page, a different role, an invalid date or changed assistant/tool history fails closed. Never forward context as a separate instruction. Prior versions retain their own configuration and history rules.

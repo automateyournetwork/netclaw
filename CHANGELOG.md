@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.10] - 2026-12-16
+
+Protected members can run OpenClaw 2026.10.35 on two pinned CPU calculator profiles alongside an existing interactive installation. Read-only compatibility checks identify the required image and version. Thanks to BMWfan for [the compatibility report](https://github.com/automateyournetwork/netclaw/issues/466).
+[Migration guide](docs/PROTECTED-OPENCLAW.md) · [Spec 233](specs/233-protected-openclaw-runtime/spec.md) · [Release notes](docs/releases/2.1.10.md)
+
 ## [2.1.9] - 2026-12-16
 
 Cisco IQ now checks one complete account response, protects approved predicates and expanded fields, and enforces call limits in the bounded read command. The workflow examples, current read matrix and selective upgrade guide address [BMWfan's report](https://github.com/automateyournetwork/netclaw/issues/465).
