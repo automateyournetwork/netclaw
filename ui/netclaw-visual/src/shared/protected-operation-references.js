@@ -32,6 +32,13 @@ export function removableOperation(value) {
   if (['refused', 'revoked', 'denied'].includes(value.state) && value.attempt_count === 0 && value.may_have_executed === false && !value.result) return true;
   return ['completed', 'refused', 'failed'].includes(value.state) && value.result?.verified === true && value.result?.durable_ack === true && value.result?.ack_delivery_pending === false;
 }
+/** Display the version selected by the member. The browser never chooses a runtime from this text. */
+export function protectedRuntimeLabel(profile) {
+  const kind = field(profile?.runtime_kind);
+  if (!kind) return 'Unavailable';
+  const version = field(profile.runtime_version);
+  return version && /^v?\d+\.\d+\.\d+(?:-\d+)?$/.test(version) ? `${kind} ${version}` : kind;
+}
 export function parsedVersion(operation) {
   const tool = operation?.result?.evidence?.output?.tool;
   if (operation?.result?.verified !== true || !plain(tool) || tool.parsed !== true || !plain(tool.output) || !plain(tool.output.version)) return { version: null, os: null };

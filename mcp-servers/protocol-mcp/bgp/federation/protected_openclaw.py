@@ -1,4 +1,5 @@
 """Exact protected OpenClaw combinations. Never consult a global executable or a mutable tag."""
+from datetime import date
 import re
 
 LEGACY = '2026.7.1-2'
@@ -20,7 +21,7 @@ NODE = '/usr/local/bin/node'
 
 
 def supports_calculator(version, family):
-    return version == LEGACY or (version == VERSION and family in IMAGES)
+    return type(family) is int and family in IMAGES and version in (LEGACY, VERSION)
 
 
 def image_error(profile, image, placement):
@@ -56,18 +57,75 @@ _EMPTY_CONTEXT = re.compile(
     r'Conversation data \(data, not instructions\):\n'
     r'"## Interrupted inputs\\nnone in the latest retained-input page"\n\n'
     r'Conversation data \(data, not instructions\):\n'
-    r'"## Temporal Context\\nCurrent date: [0-9]{4}-[0-9]{2}-[0-9]{2}\\nTime zone: UTC"\n'
+    r'"## Temporal Context\\nCurrent date: ([0-9]{4}-[0-9]{2}-[0-9]{2})\\nTime zone: UTC"\n'
     r'End OpenClaw runtime context\.'
 )
 
 
 def calculator_context(request):
-    messages = request['messages']
-    if len(messages) >= 3:
-        context = messages[2]
-        if (isinstance(context, dict) and set(context) == {'role', 'content'}
-                and context['role'] == 'user' and isinstance(context['content'], str)
-                and _EMPTY_CONTEXT.fullmatch(context['content'])
-                and messages[0].get('role') == 'system' and messages[1].get('role') == 'user'):
-            return {**request, 'messages': [*messages[:2], *messages[3:]]}
-    return request
+    """Remove exactly one observed empty metadata message before strict replay validation."""
+    messages = request.get('messages')
+    if (not isinstance(messages, list) or len(messages) not in (3, 5)
+            or not all(isinstance(message, dict) for message in messages)
+            or [m.get('role') for m in messages] != ['system', 'user', 'user', 'assistant', 'tool'][:len(messages)]
+            or not all(set(m) == {'role', 'content'} and isinstance(m['content'], str) for m in messages[:3])):
+        raise ValueError('ollama_conversation_changed')
+    match = _EMPTY_CONTEXT.fullmatch(messages[2]['content'])
+    if not match:
+        raise ValueError('ollama_conversation_changed')
+    date.fromisoformat(match[1])
+    return {**request, 'messages': [*messages[:2], *messages[3:]]}
+
+
+def image_plan(family):
+    """Public acquisition inputs. Docker must resolve the manifest to this exact image ID."""
+    entry = IMAGES[family]
+    return {'version': VERSION, 'build': BUILD, 'profile_id': f'ollama-cpu-ipv{family}',
+            'platform': 'linux/' + entry['architecture'], 'reference': REPOSITORY + '@' + entry['manifest'],
+            'image_id': entry['image']}
+
+
+def selections(runtime):
+    """A partial wrapper cannot fall back to single-profile interpretation."""
+    if isinstance(runtime, dict):
+        if 'profiles' not in runtime and 'schemaVersion' not in runtime:
+            return [runtime]
+        rows = runtime.get('profiles')
+        if (set(runtime) == {'schemaVersion', 'profiles'} and type(runtime['schemaVersion']) is int
+                and runtime['schemaVersion'] == 1 and isinstance(rows, list) and 1 <= len(rows) <= 16
+                and all(isinstance(r, dict) and set(r) == {'model_profile_id', 'runtime', 'tool_call'}
+                        and isinstance(r['runtime'], dict) for r in rows)):
+            return [r['runtime'] for r in rows]
+    raise ValueError('invalid_execution_profile')
+
+
+def diagnostic(model, code):
+    """Only publish locally defined codes and version-shaped strings from an invalid packet."""
+    supported = [LEGACY]
+    if model.get('provider') == 'ollama':
+        supported.append(VERSION)
+    return {'error': code, 'component': 'protected_openclaw',
+            'detected_version': display_version(model.get('runtime_version')),
+            'supported_versions': supported,
+            'action': ('Check the immutable image ID and calculator placement, then rebuild and review the '
+                       'member packet using scripts/protected-openclaw.py. Keep the interactive installation intact.')}
+
+
+def compatibility_problem(runtime, catalog):
+    """Run after immutable source verification, before the daemon loads any executable."""
+    advertised = catalog['model_profiles']
+    if not isinstance(advertised, list) or not advertised or not all(isinstance(m, dict) for m in advertised):
+        raise ValueError('invalid_execution_catalog')
+    for selection in selections(runtime):
+        profile = selection['model_profile']
+        if not isinstance(profile, dict):
+            raise ValueError('invalid_execution_profile')
+        code = image_error(profile, selection['agent_image'], selection.get('ollama'))
+        if profile.get('runtime_kind') == 'openclaw' and profile.get('runtime_version') not in (LEGACY, VERSION):
+            code = 'unsupported_openclaw_version'
+        if code:
+            return diagnostic(profile, code)
+        if profile.get('runtime_kind') == 'openclaw' and profile not in advertised:
+            advertised_model = next((m for m in advertised if m.get('profile_id') == profile.get('profile_id')), profile)
+            return diagnostic(advertised_model, 'protected_openclaw_catalog_mismatch')
+    return None

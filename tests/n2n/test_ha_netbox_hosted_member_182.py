@@ -24,7 +24,7 @@ from bgp.federation import protected_docker as docker
 from bgp.federation import protected_hosted as hosted
 from bgp.federation import protected_mcp as mcp
 from bgp.federation.ha.config import HAError
-from bgp.federation.protected_runtime import RuntimeRefused, canonical, sha
+from bgp.federation.protected_runtime import RuntimeRefused, sha
 
 ORIGIN = 'https://demo.netbox.dev'
 DEVICE = {'object_type': 'dcim.device', 'object_id': 27, 'fields': contract.NETBOX_FIELDS['dcim.device'], 'brief': False}
@@ -195,7 +195,6 @@ def test_hosted_netbox_catalog_refuses_any_changed_selection(arguments):
 
 # ---- hosted freshness window (independent of the Ollama 3000 ms ceiling) -----------------------------
 
-import asyncio  # noqa: E402
 from types import SimpleNamespace  # noqa: E402
 
 from bgp.federation.ha.effect import CURRENT, EffectScope  # noqa: E402
@@ -307,10 +306,11 @@ def test_nothing_else_is_unwrapped(group):
     assert docker._single_protected_error(group) is None
 
 
-def test_unwrapping_is_wired_for_the_hosted_path_only():
+def test_unwrapping_is_wired_for_hosted_and_qualified_upstream_paths_only():
     import inspect
     source = inspect.getsource(docker.DockerExecutor.run)
-    assert "_single_protected_error(group) if getattr(self, 'hosted', None) is not None else None" in source
+    assert "_single_protected_error(group)" in source
+    assert "if getattr(self, 'hosted', None) is not None or upstream_openclaw else None" in source
     assert source.index('except BaseException as group') < source.index('finally:\n            # No retries')
 
 
