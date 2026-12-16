@@ -13,9 +13,9 @@
 
 ## US2 · Single account and session (FR-003, FR-004, SC-002)
 
-- [ ] T006 [US2] Test malformed configuration, incomplete identities, negotiated versions and response correlation in tests/cisco-iq/test_runtime_security.py and test_contract_validation.py.
-- [ ] T007 [US2] Preserve one layout and reject unsafe configuration in scripts/cisco_iq.py. Verify compatibility with scripts/netapi.py.
-- [ ] T008 [US2] Enforce session identity, complete catalog and one-account qualification in scripts/cisco_iq.py.
+- [x] T006 [US2] Test malformed configuration, incomplete identities, negotiated versions and response correlation in tests/cisco-iq/test_runtime_security.py and test_contract_validation.py.
+- [x] T007 [US2] Preserve one layout and reject unsafe configuration in scripts/cisco_iq.py. Verify compatibility with scripts/netapi.py.
+- [x] T008 [US2] Enforce session identity, complete catalog and one-account qualification in scripts/cisco_iq.py.
 
 ## US3 · Bounded execution (FR-004–006, SC-002–003)
 

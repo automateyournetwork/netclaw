@@ -132,6 +132,11 @@ def make(tools=None, sse=False, require_key=GOOD_KEY, status_override=None,
                 data = payload.encode(); ctype = "application/json"
             self._send(200, data, ctype, {"Mcp-Session-Id": session_id} if session_id else {})
 
-    srv = HTTPServer(("127.0.0.1", 0), H)
+    class LocalServer(HTTPServer):
+        def shutdown(self):
+            super().shutdown()
+            self.server_close()
+
+    srv = LocalServer(("127.0.0.1", 0), H)
     threading.Thread(target=srv.serve_forever, args=(0.01,), daemon=True).start()
     return srv, "http://127.0.0.1:%d/mcp" % srv.server_address[1], seen

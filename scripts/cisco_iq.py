@@ -19,6 +19,7 @@ import argparse
 import copy
 import getpass
 import hashlib
+import itertools
 import json
 import os
 import re
@@ -137,6 +138,8 @@ def validate_region(value: str | None) -> str:
 
 def check_endpoint(url: str, allow_loopback_http: bool = False) -> str:
     parsed = urllib.parse.urlparse(url)
+    if parsed.username is not None or parsed.password is not None or (allow_loopback_http and parsed.hostname not in LOOPBACK):
+        raise AdminError("Endpoint overrides must be loopback test URLs without user information.", 2)
     if parsed.scheme == "https":
         return url
     if parsed.scheme == "http" and allow_loopback_http and parsed.hostname in LOOPBACK:
@@ -146,7 +149,7 @@ def check_endpoint(url: str, allow_loopback_http: bool = False) -> str:
 
 # ------------------------------------------------------------- paths + files
 def runtime_home(home: str | None) -> Path:
-    return Path(home or os.environ.get("OPENCLAW_HOME") or Path.home() / ".openclaw").expanduser()
+    return Path(home or os.environ.get("OPENCLAW_STATE_DIR") or os.environ.get("OPENCLAW_HOME") or Path.home() / ".openclaw").expanduser()
 
 
 def env_path(home: Path) -> Path:
@@ -158,7 +161,7 @@ def config_path(home: Path) -> Path:
     locations are supported; otherwise default to <home>/openclaw.json."""
     override = os.environ.get("OPENCLAW_CONFIG_PATH")
     if override:
-        return Path(override)
+        return Path(override).expanduser()
     for candidate in (home / "openclaw.json", home / "config" / "openclaw.json"):
         if candidate.exists():
             return candidate
@@ -247,7 +250,7 @@ def load_config(path: Path) -> dict:
     if not path.exists():
         return {}
     try:
-        data = json.loads(path.read_text())
+        data = json.loads(path.read_text(), object_pairs_hook=_unique_object)
     except ValueError:
         raise AdminError(f"{path.name} is not valid JSON; refusing to modify it.")
     if not isinstance(data, dict):
@@ -316,10 +319,75 @@ def reject_secret_args(argv: list[str]) -> None:
 
 
 # ------------------------------------------------------------------ commands
+def _servers(cfg):
+    """Select one installed layout. New OpenClaw configurations use mcp.servers."""
+    native = cfg.get("mcp", {})
+    if not isinstance(native, dict) or ("servers" in native and "mcpServers" in cfg):
+        raise AdminError("Conflicting or invalid MCP server layouts.")
+    if "mcpServers" in cfg:
+        servers = cfg["mcpServers"]
+    else:
+        if cfg and not cfg.keys() & {"mcp", "agents", "gateway", "meta", "skills", "tools", "plugins"}:
+            raise AdminError("Unknown configuration layout. Refusing to guess the server container.")
+        servers = cfg.setdefault("mcp", {}).setdefault("servers", {})
+    if not isinstance(servers, dict):
+        raise AdminError("The MCP server container must be an object.")
+    reg = servers.get(SERVER_KEY, {})
+    if not isinstance(reg, dict) or not all(isinstance(reg.get(k, {}), dict) for k in ("headers", "env", "toolFilter")):
+        raise AdminError("Malformed Cisco IQ registration.")
+    return servers
+
+
+def _configure(cfg, region, host):
+    servers = _servers(cfg)
+    previous = servers.get(SERVER_KEY, {})
+    if "command" in previous or "args" in previous:
+        raise AdminError("The existing Cisco IQ registration uses a different transport.")
+    reg = registration(region, host)
+    headers = {k: v for k, v in previous.get("headers", {}).items()
+               if k.lower() not in ("authorization", REGION_HEADER.lower())}
+    reg["headers"] = {**headers, **reg["headers"]}
+    reg["env"] = {**previous.get("env", {}), **reg["env"]}
+    if "mcpServers" not in cfg and "toolFilter" not in previous:
+        reg["toolFilter"] = {"include": list(READ_TOOLS)}
+    servers[SERVER_KEY] = {**previous, **reg}
+    return servers[SERVER_KEY]
+
+
+def _check_local_inputs(home, account=None):
+    conflict = config_override_conflict(home)
+    if conflict:
+        raise AdminError(conflict)
+    if account is not None:
+        validate_account(account)
+    _regular(env_path(home))
+
+
+def _duplicate_binding(path):
+    found = set()
+    for line in path.read_text().splitlines() if path.exists() else ():
+        match = ASSIGNMENT.match(line.strip())
+        if match and match[1] in (KEY_VAR, ACCOUNT_VAR, REGION_VAR):
+            if match[1] in found:
+                return True
+            found.add(match[1])
+    return False
+
+
+def _allows_reads(reg):
+    policy = reg.get("toolFilter", {})
+    include = policy.get("include", list(READ_TOOLS))
+    exclude = policy.get("exclude", [])
+    return (reg.get("enabled", True) is True and not policy.keys() - {"include", "exclude"}
+            and isinstance(include, list) and isinstance(exclude, list)
+            and all(isinstance(n, str) for n in include + exclude)
+            and set(include) == set(READ_TOOLS) and not set(READ_TOOLS).intersection(exclude))
+
+
 def state(home: Path) -> dict:
     cfg_path = config_path(home)
     cfg = load_config(cfg_path)
-    reg = (cfg.get("mcpServers") or {}).get(SERVER_KEY)
+    reg = _servers(cfg).get(SERVER_KEY)
     env = env_path(home)
     mode = None
     if env.exists() and not env.is_symlink():
@@ -329,7 +397,7 @@ def state(home: Path) -> dict:
     return {
         "config_path": str(cfg_path), "env_path": str(env), "registered": reg is not None,
         "registration": reg, "region": dotenv_get(env, REGION_VAR),
-        "key_set": bool(key), "env_mode": mode, "host": host_of(reg),
+        "duplicate_binding": _duplicate_binding(env), "key_set": bool(key), "env_mode": mode, "host": host_of(reg),
         "key_prefix_ok": (key.startswith(KEY_PREFIX) if key else None),
     }
 
@@ -368,9 +436,7 @@ def cmd_enable(args) -> int:
     args.need_key_prompt = not args.dry_run and dotenv_get(env, KEY_VAR) is None
     key = read_key(args)
     cfg = load_config(cfgp)
-    if cfgp.exists() and "mcpServers" not in cfg:
-        raise AdminError(f"{cfgp.name} has no mcpServers container; refusing to guess its layout.")
-    reg = registration(region, host)
+    reg = _configure(cfg, region, host)
     say(f"Cisco IQ enable (region={region}, host={host})")
     say(f"  endpoint : {reg['url']}   (transport: {TRANSPORT})")
     say(f"  header   : Authorization: {AUTH_TEMPLATE}   (resolved at runtime, never written)")
@@ -390,11 +456,10 @@ def cmd_enable(args) -> int:
     dotenv_set(env, REGION_VAR, region)
     if getattr(args, "account", None):
         dotenv_set(env, ACCOUNT_VAR, validate_account(args.account))
-    cfg.setdefault("mcpServers", {})[SERVER_KEY] = reg
     write_private(cfgp, json.dumps(cfg, indent=2) + "\n")
     say("Enabled. Reload the OpenClaw MCP runtime, then run: scripts/cisco-iq-enable.sh diagnose")
-    say("Key guidance: for an unattended agent use a service-account-owned key whose owner has exactly "
-        "the role the agent needs; it receives discover, describe and query, never mutate.")
+    say("Use a service-account-owned key with the minimum role and resource groups. "
+        "Verify discover, describe and query, never mutate. Qualify after rotation.")
     return 0
 
 
@@ -410,7 +475,7 @@ def cmd_update(args) -> int:
         return 0
     cfgp = config_path(home)
     cfg = load_config(cfgp)
-    cfg.setdefault("mcpServers", {})[SERVER_KEY] = registration(region, host)
+    _configure(cfg, region, host)
     write_private(cfgp, json.dumps(cfg, indent=2) + "\n")
     dotenv_set(env_path(home), REGION_VAR, region)
     if getattr(args, "account", None):
@@ -441,24 +506,26 @@ def cmd_disable(args) -> int:
     home = runtime_home(args.home)
     cfgp = config_path(home)
     cfg = load_config(cfgp)
-    present = SERVER_KEY in (cfg.get("mcpServers") or {})
+    servers = _servers(cfg)
+    present = SERVER_KEY in servers
     if args.dry_run:
         say(f"Dry run: would remove registration ({'present' if present else 'absent'})"
             + (" and purge credential." if args.purge_credential else "; credential kept."))
         return 0
     if present:
-        del cfg["mcpServers"][SERVER_KEY]
+        del servers[SERVER_KEY]
         write_private(cfgp, json.dumps(cfg, indent=2) + "\n")
         say("Registration removed.")
     else:
         say("Registration already absent (no change).")
     env = env_path(home)
     if args.purge_credential:
-        if dotenv_get(env, KEY_VAR) is not None or dotenv_get(env, REGION_VAR) is not None:
+        if any(dotenv_get(env, k) is not None for k in (KEY_VAR, REGION_VAR, ACCOUNT_VAR)):
             backup(env)
             dotenv_set(env, KEY_VAR, None)
             dotenv_set(env, REGION_VAR, None)
-        say("Credential and region purged from the private env file.")
+            dotenv_set(env, ACCOUNT_VAR, None)
+        say("Credential, account and region purged from the private env file.")
     else:
         say("Credential kept (use --purge-credential to remove it).")
     return 0
@@ -496,39 +563,66 @@ SUPPORTED_PROTOCOLS = ("2024-11-05", "2025-03-26", "2025-06-18")
 MAX_TOOL_PAGES = 20
 
 
+MAX_RESPONSE_BYTES = 8 * 1024 * 1024
+
+
+class RpcSession:
+    """One allocator per initialized session, even when no HTTP session ID was issued."""
+
+    def __init__(self, session_id, version):
+        self.session_id = session_id
+        self.version = version
+        self.ids = itertools.count(2)  # initialize used 1
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None  # Never forward a credential to a redirect target.
+
+
+def _unique_object(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("duplicate JSON member")
+    return result
+
+
 def _parse_body(raw: bytes, content_type: str, want_id=None):
-    """Parse a JSON or SSE body. On SSE, return the message whose `id` matches the request (spec 226):
-    notifications and other ids before it are skipped."""
-    text = raw.decode("utf-8", "replace")
-    if "text/event-stream" in content_type:
-        fallback = None
-        for line in text.splitlines():
-            if not line.startswith("data:"):
-                continue
-            try:
-                msg = json.loads(line[5:].strip())
-            except ValueError:
-                continue
-            if not isinstance(msg, dict):
-                continue
-            if want_id is not None and msg.get("id") == want_id:
-                return msg
-            if want_id is None and fallback is None:
-                fallback = msg
-        return fallback
+    """Read one correlated JSON or SSE response. NetAPI uses the uncorrelated legacy form."""
     try:
-        return json.loads(text) if text.strip() else None
-    except ValueError:
+        text = raw.decode("utf-8")
+        if "text/event-stream" in content_type.lower():
+            events = re.split(r"\n\n+", text.replace("\r\n", "\n").replace("\r", "\n"))
+            bodies = ["\n".join(line[5:].lstrip(" ") for line in event.split("\n") if line.startswith("data:"))
+                      for event in events]
+        else:
+            bodies = [text]
+        match = None
+        for body in bodies:
+            if not body.strip():
+                continue
+            msg = json.loads(body, object_pairs_hook=_unique_object)
+            if want_id is None:
+                return msg
+            if (not isinstance(msg, dict) or type(msg.get("id")) is not type(want_id)
+                    or msg["id"] != want_id):
+                continue
+            if (match is not None or msg.get("jsonrpc") != "2.0" or "method" in msg
+                    or ("result" in msg) == ("error" in msg)
+                    or not isinstance(msg.get("error", msg.get("result")), dict)):
+                return None
+            match = msg
+        return match
+    except (ValueError, RecursionError):
         return None
 
 
 def rpc_result(body, method: str) -> dict:
-    """The `result` of a JSON-RPC reply, or RpcFailure: an error object or a missing result is never success."""
     if not isinstance(body, dict):
-        raise RpcFailure("MALFORMED_RESPONSE", f"{method}: no JSON-RPC message in the response.")
+        raise RpcFailure("MALFORMED_RESPONSE", f"{method}: missing or mismatched JSON-RPC response.")
     if "error" in body:
-        err = body.get("error") or {}
-        raise RpcFailure("RPC_ERROR", f"{method}: JSON-RPC error {err.get('code')}: {err.get('message')}")
+        code = body["error"].get("code")
+        raise RpcFailure("RPC_ERROR", f"{method}: JSON-RPC error {code if type(code) is int else 'unknown'}.")
     if not isinstance(body.get("result"), dict):
         raise RpcFailure("MALFORMED_RESPONSE", f"{method}: the reply has no result object.")
     return body["result"]
@@ -540,58 +634,70 @@ def extra_headers(reg: dict | None) -> dict:
     return {REGION_HEADER: values[0]} if len(values) == 1 else {}
 
 
-def rpc(url: str, key: str, payload: dict, session: str | None, timeout: float = 10.0,
+def rpc(url: str, key: str, payload: dict, session: RpcSession | None, timeout: float = 10.0,
         headers_extra: dict | None = None):
-    headers = {"Content-Type": "application/json",
-               "Accept": "application/json, text/event-stream",
-               "Authorization": "Bearer " + key}
-    headers.update(headers_extra or {})
+    headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream",
+               "Authorization": "Bearer " + key, **(headers_extra or {})}
     if session:
-        headers["Mcp-Session-Id"] = session
+        headers["MCP-Protocol-Version"] = session.version
+        if session.session_id:
+            headers["Mcp-Session-Id"] = session.session_id
     req = urllib.request.Request(url, data=json.dumps(payload).encode(), headers=headers, method="POST")
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return (_parse_body(resp.read(), resp.headers.get("Content-Type", ""), payload.get("id")),
-                resp.headers.get("Mcp-Session-Id") or session)
+    with urllib.request.build_opener(_NoRedirect).open(req, timeout=timeout) as resp:
+        raw = resp.read(MAX_RESPONSE_BYTES + 1)
+        if len(raw) > MAX_RESPONSE_BYTES:
+            raise RpcFailure("MALFORMED_RESPONSE", "Response exceeds the local limit. Evidence is incomplete.")
+        sid = resp.headers.get("Mcp-Session-Id")
+        if sid is not None and (not re.fullmatch(r"[!-~]{1,1024}", sid) or session and sid != session.session_id):
+            raise RpcFailure("MALFORMED_RESPONSE", "Invalid or changed session identifier.")
+        if "id" not in payload:
+            if resp.status != 202 or raw.strip():
+                raise RpcFailure("MALFORMED_RESPONSE", "Expected an empty notification acknowledgement.")
+            return None, sid
+        ctype = resp.headers.get("Content-Type", "").split(";")[0].strip().lower()
+        if ctype not in ("application/json", "text/event-stream"):
+            raise RpcFailure("MALFORMED_RESPONSE", "Unexpected response content type.")
+        body = _parse_body(raw, ctype, payload["id"])
+        if body is None:
+            raise RpcFailure("MALFORMED_RESPONSE", "Missing, ambiguous or mismatched JSON-RPC response.")
+        return body, sid
 
 
-def open_session(url: str, key: str, headers_extra: dict | None = None) -> str | None:
-    """MCP initialize + notifications/initialized. Raises urllib errors, or RpcFailure when
-    initialization fails or negotiates a protocol version this client does not speak (spec 226)."""
+def open_session(url: str, key: str, headers_extra: dict | None = None) -> RpcSession:
     init = {"jsonrpc": "2.0", "id": 1, "method": "initialize",
-            "params": {"protocolVersion": "2025-03-26", "capabilities": {},
+            "params": {"protocolVersion": "2025-06-18", "capabilities": {},
                        "clientInfo": {"name": "netclaw-cisco-iq-diagnose", "version": "1"}}}
-    body, session = rpc(url, key, init, None, headers_extra=headers_extra)
-    result = rpc_result(body, "initialize")
-    version = result.get("protocolVersion")
+    body, sid = rpc(url, key, init, None, headers_extra=headers_extra)
+    version = rpc_result(body, "initialize").get("protocolVersion")
     if version not in SUPPORTED_PROTOCOLS:
-        raise RpcFailure("INCOMPATIBLE_PROTOCOL", f"initialize: server negotiated protocol {version!r}; "
-                                                  f"this client speaks {', '.join(SUPPORTED_PROTOCOLS)}.")
-    try:
-        rpc(url, key, {"jsonrpc": "2.0", "method": "notifications/initialized"}, session,
-            headers_extra=headers_extra)
-    except urllib.error.HTTPError as err:
-        if err.code not in (202, 400, 404, 405):
-            raise
+        raise RpcFailure("INCOMPATIBLE_PROTOCOL", "The server selected an unsupported protocol version.")
+    session = RpcSession(sid, version)
+    rpc(url, key, {"jsonrpc": "2.0", "method": "notifications/initialized"}, session,
+        headers_extra=headers_extra)
     return session
 
 
-def list_tools_paged(url: str, key: str, session: str | None, headers_extra: dict | None = None) -> list[dict]:
-    """tools/list across every page (nextCursor). A repeated cursor or an over-long chain is a failure."""
+def list_tools_paged(url: str, key: str, session: RpcSession, headers_extra: dict | None = None) -> list[dict]:
+    """Read every page. Never drop malformed entries that might conceal additional capabilities."""
     tools, cursor, seen = [], None, set()
-    for page in range(MAX_TOOL_PAGES):
-        payload = {"jsonrpc": "2.0", "id": 2 + page, "method": "tools/list"}
+    for _ in range(MAX_TOOL_PAGES):
+        payload = {"jsonrpc": "2.0", "id": next(session.ids), "method": "tools/list"}
         if cursor:
             payload["params"] = {"cursor": cursor}
         result = rpc_result(rpc(url, key, payload, session, headers_extra=headers_extra)[0], "tools/list")
         page_tools = result.get("tools")
-        if not isinstance(page_tools, list):
-            raise RpcFailure("MALFORMED_RESPONSE", "tools/list: result has no tools array.")
-        tools += [t for t in page_tools if isinstance(t, dict)]
+        if not isinstance(page_tools, list) or not all(
+                isinstance(t, dict) and isinstance(t.get("name"), str) and t["name"].strip()
+                for t in page_tools):
+            raise RpcFailure("MALFORMED_RESPONSE", "tools/list: invalid catalog.")
+        tools.extend(page_tools)
         cursor = result.get("nextCursor")
-        if not cursor:
+        if cursor is None:
+            if len({t["name"] for t in tools}) != len(tools):
+                raise RpcFailure("MALFORMED_RESPONSE", "tools/list: duplicate tool name.")
             return tools
-        if cursor in seen:
-            raise RpcFailure("MALFORMED_RESPONSE", "tools/list: the server repeated a cursor.")
+        if not _valid_cursor(cursor) or cursor in seen:
+            raise RpcFailure("MALFORMED_RESPONSE", "tools/list: the server sent an invalid or repeated a cursor.")
         seen.add(cursor)
     raise RpcFailure("MALFORMED_RESPONSE", f"tools/list: more than {MAX_TOOL_PAGES} pages.")
 
@@ -619,7 +725,7 @@ def diagnose_state(args) -> tuple[dict, dict, str | None, str | None]:
     return st, {}, key, url
 
 
-def offline_finding(st: dict, key: str | None, args) -> dict | None:
+def offline_finding(st: dict, key: str | None, args=None) -> dict | None:
     """Checks that need no network, in contract order (specs/213 contracts/diagnose.md)."""
     reg = st["registration"]
     mode = st["env_mode"]
@@ -632,7 +738,7 @@ def offline_finding(st: dict, key: str | None, args) -> dict | None:
     if mode is not None and mode & 0o077:
         return finding("ENV_PERMISSIONS", f"Env file mode is {oct(mode)}; expected 0600.",
                        [f"chmod 600 {st['env_path']}"])
-    if st["host"] is None and not args.endpoint_override:
+    if st["host"] is None:
         return finding("NOT_ENABLED", "Registered URL is neither a regional endpoint nor the global host.",
                        ["Run enable/update with an explicit region."])
     if len(header_values(reg, "Authorization")) > 1:
@@ -645,6 +751,13 @@ def offline_finding(st: dict, key: str | None, args) -> dict | None:
                        "Cisco IQ answers 400 'Missing required region signal'.",
                        ["Run: scripts/cisco-iq-enable.sh update --region <emea|us|apjc> "
                         "(or --host regional to use the regional host)."])
+    if (st.get("duplicate_binding") or header_values(reg, "Authorization") != [AUTH_TEMPLATE]
+            or reg.get("transport") != TRANSPORT or st["region"] not in REGIONS
+            or region_of_registration(reg) != st["region"]
+            or st["host"] == "regional" and header_values(reg, REGION_HEADER)
+            or reg.get("env", {}).get(KEY_VAR, "$" + "{" + KEY_VAR + "}") != "$" + "{" + KEY_VAR + "}"
+            or "command" in reg or "args" in reg or not _allows_reads(reg)):
+        return finding("NOT_ENABLED", "The registration, region, credential source or read filter is inconsistent.")
     return None
 
 
@@ -870,9 +983,9 @@ def error_action(error: dict, seen: list | None = None, original: dict | None = 
     return {"action": "stop_report", "reason": "Report the undocumented error."}
 
 
-def call_tool(url: str, key: str, session: str | None, name: str, arguments: dict,
+def call_tool(url: str, key: str, session: RpcSession, name: str, arguments: dict,
               headers_extra: dict | None = None) -> dict:
-    body, _ = rpc(url, key, {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+    body, _ = rpc(url, key, {"jsonrpc": "2.0", "id": next(session.ids), "method": "tools/call",
                              "params": {"name": name, "arguments": arguments}}, session,
                   headers_extra=headers_extra)
     return body or {}
@@ -973,12 +1086,16 @@ def live_finding(url: str, key: str, st: dict, probe: bool) -> dict:
 def cmd_diagnose(args) -> int:
     st, _, key, url = diagnose_state(args)
     result = offline_finding(st, key, args)
+    if config_override_conflict(runtime_home(args.home)):
+        result = finding("NOT_ENABLED", "The configuration is outside the selected installation.")
     if result is None and not args.live:
         result = finding("OK", "Offline checks passed (registration, key present, permissions, headers). "
                                "No network check was performed; use --live.")
     elif result is None:
         try:
             result = live_finding(url, key, st, probe=not args.no_tool_probe)
+        except RpcFailure as fail:
+            result = finding(fail.status, fail.detail)
         except urllib.error.HTTPError as err:
             result = http_finding(err, st, url)
         except (urllib.error.URLError, OSError, TimeoutError) as err:
@@ -1273,77 +1390,154 @@ def cmd_lint_query(args) -> int:
 ACCOUNT_PROBE = {"from": "entity:iam.account", "select": ["id"], "orderby": "id asc", "max": 2}
 
 
-def _result_items(result) -> list | None:
-    """Items of a successful query tool result (structuredContent or a JSON text block)."""
-    if not isinstance(result, dict) or result.get("isError") is True:
+def _payload(result):
+    """One complete structured result or a single JSON text representation of it."""
+    if not isinstance(result, dict) or result.get("isError", False) is not False:
+        return None
+    content = result.get("content", [])
+    if not isinstance(content, list):
         return None
     payload = result.get("structuredContent")
-    if not isinstance(payload, dict):
-        for block in result.get("content") or []:
-            if isinstance(block, dict) and block.get("type") == "text":
-                payload = _json_or_none(block.get("text"))
-                break
-    items = (payload or {}).get("items") if isinstance(payload, dict) else None
-    return items if isinstance(items, list) else None
+    if "structuredContent" in result and not isinstance(payload, dict):
+        return None
+    for block in content:
+        if not isinstance(block, dict) or block.get("type") != "text" or not isinstance(block.get("text"), str):
+            return None
+        text = block["text"]
+        try:
+            other = json.loads(text, object_pairs_hook=_unique_object)
+        except (ValueError, RecursionError):
+            if not payload or text.lstrip().startswith(("{", "[")):
+                return None
+            continue
+        if not isinstance(other, dict):
+            return None
+        if payload is None:
+            payload = other
+        elif other and not _identical(payload, other):
+            return None
+    if not isinstance(payload, dict) or any(payload.get(k) for k in (
+            "truncated", "partial", "incomplete", "hasMore", "next", "nextCursor", "error", "errors", "problems")):
+        return None
+    return payload
+
+
+def _account_evidence(result):
+    payload = _payload(result)
+    if (payload is None or "after" not in payload or payload["after"] is not None
+            or not isinstance(payload.get("items"), list)):
+        return None
+    rows = payload["items"]
+    if "count" in payload and (type(payload["count"]) is not int or payload["count"] != len(rows)):
+        return None
+    if not all(isinstance(row, dict) and isinstance(row.get("id"), str) and row["id"].strip() for row in rows):
+        return None
+    return [row["id"] for row in rows]  # Never discard duplicates or malformed evidence.
 
 
 def config_override_conflict(home: Path) -> str | None:
     """An OPENCLAW_CONFIG_PATH outside this home redirects the registration away from this binding."""
-    override = os.environ.get("OPENCLAW_CONFIG_PATH")
-    if not override:
-        return None
     try:
-        Path(override).expanduser().resolve().relative_to(home.resolve())
+        config_path(home).expanduser().resolve().relative_to(home.resolve())
         return None
     except ValueError:
-        return f"OPENCLAW_CONFIG_PATH points outside this home ({home}); the registration is not this binding's."
+        return "The configuration path is outside the selected installation."
 
 
-def qualify(home: Path, url: str | None, key: str | None, st: dict, expected: str | None) -> dict:
-    """Qualify one binding before any business query: connectivity, read-only readiness, account."""
+class _ReadChannel:
+    """The serialized run owns one channel and one allowance for every tools/call, including qualification."""
+
+    def __init__(self, home, url, key, st, limit):
+        self.home, self.url, self._key, self._state = home, url, key, st
+        self.headers = extra_headers(st["registration"])
+        self.limit, self.spent = limit, 0
+        self.session = None
+        self.bound = None
+        self.expected = dotenv_get(env_path(home), ACCOUNT_VAR)
+
+    def dispatch(self, name, arguments):
+        if self.spent >= self.limit:
+            raise RpcFailure("BUDGET_EXHAUSTED", "The backend call allowance is exhausted.")
+        if (not self.session or name not in READ_TOOLS or
+                (not self.bound and (self.spent or name != "query" or not _identical(arguments, ACCOUNT_PROBE)))):
+            raise RpcFailure("ACCOUNT_UNVERIFIED", "This dispatch is outside the qualified read boundary.")
+        if (config_override_conflict(self.home) or self._state != state(self.home)
+                or self._key != dotenv_get(env_path(self.home), KEY_VAR)
+                or self.expected != dotenv_get(env_path(self.home), ACCOUNT_VAR)):
+            raise RpcFailure("BINDING_CHANGED", "Configuration or credentials changed. Qualify again.")
+        self.spent += 1  # A timeout or uncertain transport result still consumes a call.
+        return rpc_result(call_tool(self.url, self._key, self.session, name, arguments, self.headers), "tools/call")
+
+
+def _supports_reads(tools):
+    expected = {"query": "from", "describe": "name", "discover": "intent"}
+    for tool in tools:
+        schema = tool.get("inputSchema")
+        if not isinstance(schema, dict) or schema.get("type") != "object":
+            return False
+        props, required = schema.get("properties"), schema.get("required", [])
+        if not isinstance(props, dict) or not isinstance(required, list):
+            return False
+        field = expected[tool["name"]]
+        if not isinstance(props.get(field), dict) or any(k not in props for k in required if isinstance(k, str)):
+            return False
+        if not all(isinstance(k, str) and k in (ACCOUNT_PROBE if field == "from" else (field,)) for k in required):
+            return False
+    return True
+
+
+def qualify(home: Path, url: str | None, key: str | None, st: dict, expected: str | None, *, channel=None) -> dict:
+    """Establish a single-account binding for this connection only. Never persist a readiness flag."""
     out = {"connectivity": "not checked", "read_only": None, "binding": "unknown", "ready": False, "reasons": []}
+
+    def fail(binding, reason):
+        out["binding"] = binding
+        out["reasons"].append(reason)
+        return out
+
     conflict = config_override_conflict(home)
     if conflict:
-        out["binding"] = "CONFIG_OVERRIDE_CONFLICT"; out["reasons"].append(conflict); return out
+        return fail("CONFIG_OVERRIDE_CONFLICT", conflict)
     if not expected:
-        out["binding"] = "BINDING_UNKNOWN"
-        out["reasons"].append(f"No expected account: set it with enable/update --account (stored as {ACCOUNT_VAR}).")
-        return out
-    if not url or not key:
-        out["reasons"].append("Not enabled or key unset."); return out
-    headers = extra_headers(st["registration"])
+        return fail("BINDING_UNKNOWN", f"Set the expected account with enable/update --account ({ACCOUNT_VAR}).")
+    validate_account(expected)
+    configured = dotenv_get(env_path(home), ACCOUNT_VAR)
+    if configured is not None and configured != expected:
+        return fail("ACCOUNT_MISMATCH", "The request conflicts with the configured account.")
+    unsafe = offline_finding(st, key)
+    if unsafe:
+        return fail(unsafe["status"], unsafe["detail"])
+    if not url or (url != st["registration"]["url"] and urllib.parse.urlparse(url).hostname not in LOOPBACK):
+        return fail("NOT_ENABLED", "The endpoint does not match the selected registration.")
+    channel = channel or _ReadChannel(home, url, key, st, 1)
     try:
-        session = open_session(url, key, headers)
-        tools = list_tools_paged(url, key, session, headers)
-    except RpcFailure as fail:
-        out["connectivity"] = fail.status; out["reasons"].append(fail.detail); return out
+        channel.session = open_session(url, key, channel.headers)
+        tools = list_tools_paged(url, key, channel.session, channel.headers)
+        out["connectivity"] = "OK"
+        readiness = read_only_readiness(classify([tool["name"] for tool in tools], load_policy()))
+        out["read_only"] = readiness["read_only_ready"]
+        out["reasons"] += readiness["reasons"]
+        if not out["read_only"]:
+            return out
+        if not _supports_reads(tools):
+            out["read_only"] = False
+            return fail("ACCOUNT_UNVERIFIED", "The advertised read input schemas are incomplete or incompatible.")
+        ids = _account_evidence(channel.dispatch("query", ACCOUNT_PROBE))
+    except RpcFailure as fail_rpc:
+        out["connectivity"] = fail_rpc.status
+        return fail("ACCOUNT_UNVERIFIED", fail_rpc.detail)
     except urllib.error.HTTPError as err:
-        out["connectivity"] = f"HTTP {err.code}"; out["reasons"].append("Run diagnose --live."); return out
-    except (urllib.error.URLError, OSError, TimeoutError) as err:
-        out["connectivity"] = f"TRANSPORT_FAILURE ({type(err).__name__})"; return out
-    out["connectivity"] = "OK"
-    names = [t.get("name", "") for t in tools]
-    readiness = read_only_readiness(classify(names, load_policy()))
-    out["read_only"] = readiness["read_only_ready"]
-    out["reasons"] += readiness["reasons"]
-    if not readiness["read_only_ready"]:
-        return out                                   # no further read unless read-only is established
-    reply = call_tool(url, key, session, "query", ACCOUNT_PROBE, headers)
-    items = _result_items(reply.get("result")) if "error" not in reply else None
-    if items is None:
-        error = parse_tool_error(reply.get("result")) if "error" not in reply else None
-        out["binding"] = "ACCOUNT_UNVERIFIED"
-        out["reasons"].append("The account read failed" + (f" ({error['code']})" if error and error.get("code") else "") +
-                              ": the binding cannot be established, so the member is not ready.")
-        return out
-    ids = sorted({str(i.get("id")) for i in items if isinstance(i, dict)})
-    if ids == [expected]:
-        out["binding"] = "BOUND"
-    else:
-        out["binding"] = "ACCOUNT_MISMATCH"
-        out["reasons"].append(f"Expected exactly account {expected}; the key sees {len(ids)} account(s)"
-                              + (f": {', '.join(ids)}" if ids else "") + ".")
-    out["ready"] = out["binding"] == "BOUND"
+        out["connectivity"] = f"HTTP {err.code}"
+        return fail("ACCOUNT_UNVERIFIED", "Run diagnose --live.")
+    except (urllib.error.URLError, OSError, TimeoutError):
+        out["connectivity"] = "TRANSPORT_FAILURE"
+        return fail("ACCOUNT_UNVERIFIED", "The account read could not be verified.")
+    if ids is None:
+        return fail("ACCOUNT_UNVERIFIED", "Account evidence was incomplete, invalid or refused.")
+    if ids != [expected]:
+        return fail("ACCOUNT_MISMATCH", "Expected one matching account on one complete page.")
+    channel.bound = expected
+    out.update(binding="BOUND", ready=True)
     return out
 
 
@@ -1407,8 +1601,9 @@ def read_only_readiness(classified: dict) -> dict:
     without DefenseClaw the policy is enforced by instructions, not by a technical gate.
     """
     reasons = []
-    if not classified["allowed"]:
-        reasons.append("no verified read tool advertised")
+    missing = sorted(set(READ_TOOLS) - set(classified["allowed"]))
+    if missing:
+        reasons.append("missing verified read tools (" + ", ".join(missing) + ")")
     if classified["denied"]:
         reasons.append("write-capable tool advertised (" + ", ".join(classified["denied"]) +
                        "): the key owner can change data; use a service-account key without mutate")
@@ -1430,8 +1625,8 @@ def cmd_policy_check(args) -> int:
         names = [t["name"] if isinstance(t, dict) else str(t) for t in data]
     elif args.live:
         st, _, key, url = diagnose_state(args)
-        if not key or not url:
-            raise AdminError("Not enabled or key unset; cannot list tools.")
+        if offline_finding(st, key, args) or config_override_conflict(runtime_home(args.home)):
+            raise AdminError("Unsafe or incomplete registration. Run diagnose.")
         try:
             names = [t.get("name", "") for t in list_tools(url, key, extra_headers(st["registration"]))]
         except (urllib.error.URLError, OSError) as err:
@@ -1494,6 +1689,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         reject_secret_args(argv)
         args = build_parser().parse_args(argv)
+        if args.cmd in ("enable", "update", "rotate", "disable"):
+            _check_local_inputs(runtime_home(args.home), getattr(args, "account", None))
         return args.fn(args)
     except AdminError as err:
         say("ERROR: " + str(err), sys.stderr)
