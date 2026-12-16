@@ -1,6 +1,6 @@
 # Implementation plan for Cisco IQ read reliability
 
-Branch `231-cisco-iq-read-reliability` · 2026-12-16 · [Specification](spec.md)
+Branch `232-cisco-iq-read-reliability` · 2026-12-16 · [Specification](spec.md)
 
 ## Summary
 

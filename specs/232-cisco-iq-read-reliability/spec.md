@@ -1,6 +1,6 @@
 # Cisco IQ read reliability for enterprise and MSP teams
 
-Branch `231-cisco-iq-read-reliability` · 2026-12-16 · [Issue 465 and follow-up](https://github.com/automateyournetwork/netclaw/issues/465)
+Branch `232-cisco-iq-read-reliability` · 2026-12-16 · [Issue 465 and follow-up](https://github.com/automateyournetwork/netclaw/issues/465)
 
 ## User scenarios and testing
 

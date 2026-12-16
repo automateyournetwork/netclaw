@@ -1,6 +1,6 @@
 # Specification quality review
 
-[Spec 231](../spec.md) · 2026-12-16
+[Spec 232](../spec.md) · 2026-12-16
 
 - [x] The five stories name users, value and independently checkable outcomes.
 - [x] Mandatory sections are present. Design and implementation are separate.

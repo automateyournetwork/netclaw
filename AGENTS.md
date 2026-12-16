@@ -310,8 +310,8 @@ When unsure about severity or approach: escalate. Say "I'd recommend verifying t
 - Explicitly designated team cohort stores confirmed projections and their vectors. Independent named authority holds immutable publication pointers, reviewer decisions and resource grants. (208-shared-knowledge)
 - Python 3.12 and Node 24 in the Itential Gateway image + Existing FastMCP, HTTPX, OpenClaw Slack plugin and OpenClaw's official MCP SDK (230-slack-network-ops)
 - Private SQLite alongside the Border home. Secret mounts stay read-only. (230-slack-network-ops)
-- Python 3.10+ and the installed OpenClaw Node runtime for opt-in tests + Python standard library, existing tools and optional PyYAML for offline fixture regeneration (231-cisco-iq-read-reliability)
-- Installation-private environment and configuration, in-memory request state, private qualification output (231-cisco-iq-read-reliability)
+- Python 3.10+ and the installed OpenClaw Node runtime for opt-in tests + Python standard library, existing tools and optional PyYAML for offline fixture regeneration (232-cisco-iq-read-reliability)
+- Installation-private environment and configuration, in-memory request state, private qualification output (232-cisco-iq-read-reliability)
 
 - Spec 148 implementation: JavaScript ESM/Express/React HUD; HUD Node >=24.19 <25 or >=26.1; isolated bridge/tool Python 3.12 and companion Python 3.14; official MCP Node client 2.3.1 and isolated FastMCP 4.0.11/MCP Python SDK 2.3.0. General OpenClaw installer Node policy remains >=24.16 <25 or >=26.1.
 - Qualified Hermes baseline: v0.21.6, source 818c13be1dc4fd28987e1e881a9408224afd4535. Private MCP bridge/protected companion, schema-2 owned HUD bindings, SQLite admission/evidence records and installation-scoped browser storage. Mac and Ubuntu 26.04 WSL live/browser qualification is recorded in specs/148-hermes-hud-integration/closure.md; broader tool and platform qualification is not implied.
