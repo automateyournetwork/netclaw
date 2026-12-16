@@ -46,8 +46,13 @@ jobs:
           "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps chromium
       - name: Real demo and host flow evidence, native projection, MCP and browser
         env:
+          # This fixture uses only public base images. Keep the runner's
+          # Docker Hub credentials out of the external Compose project.
+          DOCKER_CONFIG: ${{ runner.temp }}/convergence-docker
           CONVERGENCE_PLAYWRIGHT_MODULE: ${{ runner.temp }}/browser/node_modules/playwright/index.mjs
         run: |
+          mkdir -m 700 "$DOCKER_CONFIG"
+          printf '{}\n' > "$DOCKER_CONFIG/config.json"
           "$RUNNER_TEMP/connector-test/bin/python" tests/convergence-read-integration/run-tests.py \
             --service-checkout external-service --evidence-dir "$RUNNER_TEMP/convergence-read-evidence"
       - name: Convergence evidence handoff through Dashboard and Canvas
