@@ -37,6 +37,6 @@
 ## Integration
 
 - [x] T017 Align docs/CISCO-IQ.md, workspace/skills/cisco-iq/SKILL.md, installer metadata, agent guidance and release notes. Verify catalog regeneration.
-- [ ] T018 Rerun contract, native, compatibility and repository checks. Record exact results and pending tenant checks in specs/232-cisco-iq-read-reliability/verification.md.
+- [x] T018 Rerun contract, native, compatibility and repository checks. Record exact results and pending tenant checks in specs/232-cisco-iq-read-reliability/verification.md.
 
 T002 precedes protocol fixtures. US1 and US2 precede the shared run. Metadata refresh and deployment tests are independent. US3 and US4 precede the scale run. All five stories precede final verification. Each story has a separate regression or runtime check.
