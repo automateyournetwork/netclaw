@@ -3075,13 +3075,13 @@ component_install_cisco_iq() {
 log_step "Preparing Cisco IQ (official remote MCP)..."
 echo "  Source: Cisco IQ remote MCP, Streamable HTTP (regions: emea, us, apjc)"
 echo "  Read-only by NetClaw policy (discover, describe, query; mutate denied)"
-echo "  Unattended agents: use a service-account-owned key with exactly the needed role"
+echo "  Unattended agents: use a service-account-owned key with the minimum role and resource groups"
 
 # Nothing to clone or pip install. The registration needs an explicit region and a
 # credential, so it is written by the administrator script, never pre-seeded or guessed.
 log_info "Remote HTTP MCP — no local install. Enable it with:"
-echo "    printf '%s' \"\$CISCO_IQ_KEY\" | scripts/cisco-iq-enable.sh enable --region <emea|us|apjc> --key-stdin"
-echo "    scripts/cisco-iq-enable.sh diagnose    # also: rotate, update, disable, policy-check"
+echo "    printf '%s' \"\$CISCO_IQ_KEY\" | scripts/cisco-iq-enable.sh enable --region <emea|us|apjc> --account <account-id> --key-stdin"
+echo "    scripts/cisco-iq-enable.sh diagnose    # then qualify before read. See docs/CISCO-IQ.md"
 echo "  Guide: docs/CISCO-IQ.md"
 
 echo ""

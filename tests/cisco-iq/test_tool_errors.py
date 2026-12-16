@@ -4,7 +4,6 @@ Offline: loopback mock only. Error fixtures follow the documented members but th
 is unverified-wire-shape (no real error response has been captured; no live key).
 """
 import json
-import re
 import unittest
 
 import mock_server
@@ -197,7 +196,7 @@ class SkillErrorTextTests(unittest.TestCase):
         self.assertRegex(s, r"same `code` at the same `at` (two times|twice)")
         self.assertIn("call `describe`", s)
         self.assertRegex(s, r"`FORBIDDEN` is terminal")
-        self.assertRegex(s.lower(), r"wait.{0,40}(smaller|shrink)")
+        self.assertIn("wait before one identical retry", s)
         self.assertIn("never a tight retry loop", s)
         self.assertIn("references/tool-errors.md", s)
 

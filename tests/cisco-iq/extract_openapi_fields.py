@@ -15,7 +15,6 @@ the 3 MB of YAML.
 """
 import hashlib
 import json
-import re
 import sys
 from pathlib import Path
 
@@ -28,6 +27,8 @@ ENTITIES = {  # entity URN name -> component schema
     "assessment.finding": "assessment.Finding",
     "asset.physicalAsset": "asset.PhysicalAsset",
     "asset.virtualAsset": "asset.VirtualAsset",
+    "iam.account": "iam.Account",
+    "iam.coverageTemplate": "iam.CoverageTemplate",
     "iam.entitlementTier": "iam.EntitlementTier",
     "asset.coverage": "asset.Coverage",
     "asset.coverageSource": "asset.CoverageSource",

@@ -154,6 +154,54 @@
    "sys",
    "tags"
   ],
+  "iam.account": [
+   "_type",
+   "assetVisibilityGracePeriod",
+   "beGeoId",
+   "bootstrapUser",
+   "collationPreferences",
+   "defaultLocale",
+   "emailDomain",
+   "id",
+   "kind",
+   "name",
+   "partnerType",
+   "region",
+   "status",
+   "sys",
+   "tags"
+  ],
+  "iam.coverageTemplate": [
+   "_type",
+   "allocatedServiceGroup",
+   "businessProcessName",
+   "contractTypeSummary",
+   "coverageTemplateLineId",
+   "description",
+   "entitlementTier",
+   "gspAttachmentLevel",
+   "gspItemDescription",
+   "gspItemId",
+   "gspPoolName",
+   "gspProgramName",
+   "id",
+   "ihSwSubscriptionType",
+   "name",
+   "prioritizedCaseHandling",
+   "productUpgradeEligible",
+   "programCode",
+   "salesChannel",
+   "serviceBrand",
+   "serviceCategory",
+   "serviceLevelGroup",
+   "servicePillar",
+   "serviceProgram",
+   "serviceProgramDescription",
+   "skuDescriptionPrefix",
+   "softwareServiceCategory",
+   "sys",
+   "thirdPartyCoordination"
+  ],
   "iam.entitlementTier": [
    "_type",
    "description",
@@ -689,6 +737,12 @@
     "product.SoftwareEndOfLifeBulletin"
    ]
   },
+  "iam.account": {
+   "region": [
+    "iam.Region"
+   ]
+  },
+  "iam.coverageTemplate": {},
   "iam.entitlementTier": {},
   "product.advisoryVulnerability": {
    "advisory": [

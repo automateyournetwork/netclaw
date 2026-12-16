@@ -103,21 +103,23 @@ Start from the asset (W1) and expand what the asset links to. All relationships 
   "from": "entity:asset.physicalAsset",
   "filter": "id == '<asset-id>'",
   "select": ["id", "hostname", "productId", "softwareType", "softwareVersion", "softwareLifecycleResolution",
-             "softwareEndOfLifeBulletin", "product", "coverages", "effectiveEntitlementTier"],
+             "softwareEndOfLifeBulletin", "product", "coverages", "effectiveEntitlementTier", "account"],
   "expand": {
     "softwareEndOfLifeBulletin": {"select": ["bulletinNumber", "title", "bulletinUrl", "milestones"]},
+    "account": {"select": ["kind"]},
     "effectiveEntitlementTier": {"select": ["id", "ordinal"]},
     "product": {"select": ["productId", "family", "hardwareEndOfLifeBulletin"], "expand": {"hardwareEndOfLifeBulletin": {"select": ["bulletinNumber", "title", "bulletinUrl", "milestones", "migrationInfo"]}}},
     "coverages": {"select": ["id", "source", "type", "status", "startDate", "endDate", "serviceLevelDescription", "warrantyType", "entitlementTier"], "max": 100,
                   "expand": {"entitlementTier": {"select": ["id", "ordinal"]},
-                             "source": {"select": ["status", "sourceType", "startDate", "endDate", "coverageLineStatus"]}}}
+                             "source": {"select": ["status", "sourceType", "startDate", "endDate", "coverageLineStatus", "coverageTemplate"],
+                                        "expand": {"coverageTemplate": {"select": ["serviceBrand"]}}}}}
   },
   "orderby": "id asc",
   "max": 1
 }
 ```
 
-- `softwareLifecycleResolution` says whether Cisco IQ matched the software to a bulletin: `MATCHED`, `NO_VERSION`, `UNMATCHED` or `UNRESOLVED`. Only `MATCHED` with an empty bulletin means no software end-of-life bulletin applies. Every other value is "not determined", never "not end-of-life".
+- `softwareLifecycleResolution` says whether Cisco IQ matched the software to a bulletin: `MATCHED`, `NO_VERSION`, `UNMATCHED` or `UNRESOLVED`. Confirm the linked bulletin and its dated milestones. A missing expansion cannot prove there is no applicable bulletin. Other resolution values leave the dates undetermined.
 - `milestones` holds dated milestones such as `endOfSaleDate`, `endOfSecuritySupportDate` and `lastDateOfSupport`. Report the dates exactly as returned.
 - Coverage: the source's `coverageLineStatus` governs whether a line is in force, even under a live agreement; the row `status` (`ACTIVE`, `EXPIRED`, `OVERDUE`, `SIGNED`, `TERMINATED`) asserts coverage only when `ACTIVE`; dates are inclusive. Rules and the offline check: `coverage-entitlement.md`. Do not infer entitlement, renewal need or support eligibility beyond the returned rows. If `coverages` returns 100 rows, the nested list may be truncated; page it with the expand's own `after`.
 - Security advisories and field notices **evaluated against this device** come from W2 (use the `cisco.assessment.fieldNotices` tag for field notices). A catalog lookup by product, without an evaluation, can use `affectedProducts.exists(p, p.productId == '<product-id>')` on `entity:product.securityAdvisory` or `entity:product.fieldNotice`. That form is **confirm via describe**. A catalog hit means the product is named in the bulletin, not that this device is affected; say so.
@@ -128,7 +130,7 @@ Start from the asset (W1) and expand what the asset links to. All relationships 
 
 | Entity | Field | Status |
 |---|---|---|
-| `asset.physicalAsset` | `id`, `hostname`, `serial`, `vendor`, `model`, `effectiveEntitlementTier`, `productId`, `softwareType`, `softwareVersion`, `status`, `softwareLifecycleResolution`, `softwareEndOfLifeBulletin`, `product`, `coverages`, `tags` | verified |
+| `asset.physicalAsset` | `id`, `hostname`, `serial`, `vendor`, `model`, `account`, `effectiveEntitlementTier`, `productId`, `softwareType`, `softwareVersion`, `status`, `softwareLifecycleResolution`, `softwareEndOfLifeBulletin`, `product`, `coverages`, `tags` | verified |
 | `asset.virtualAsset` | `id`, `hostname`, `serial`, `deviceIdentifier`, `productId`, `softwareType`, `softwareVersion`, `status`, `softwareLifecycleResolution`, `softwareEndOfLifeBulletin`, `product`, `coverages` | verified |
 | `assessment.finding` | `id`, `asset`, `severity`, `result`, `identifiedAt`, `title`, `evaluationKey`, `procedure`, `tags`, `detail`, `type` | verified |
 | `assessment.finding` | `asset.id` (filter traversal) | confirm via describe |
@@ -147,5 +149,7 @@ Start from the asset (W1) and expand what the asset links to. All relationships 
 | `product.hardwareEndOfLifeBulletin` | `bulletinNumber`, `title`, `bulletinUrl`, `milestones`, `migrationInfo` | verified |
 | `iam.entitlementTier` | `id`, `ordinal` | verified |
 | `asset.coverage` | `id`, `type`, `status`, `startDate`, `endDate`, `serviceLevelDescription`, `warrantyType`, `entitlementTier`, `source` | verified |
-| `asset.coverageSource` | `status`, `sourceType`, `startDate`, `endDate`, `coverageLineStatus` | verified |
+| `asset.coverageSource` | `status`, `sourceType`, `startDate`, `endDate`, `coverageLineStatus`, `coverageTemplate` | verified |
+| `iam.account` | `kind` | verified |
+| `iam.coverageTemplate` | `serviceBrand` | verified |
 | `product.securityAdvisory`, `product.fieldNotice` | `affectedProducts.exists(p, p.productId == ...)` (catalog lookup) | confirm via describe |

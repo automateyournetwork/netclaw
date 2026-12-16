@@ -101,7 +101,8 @@ def make(tools=None, sse=False, require_key=GOOD_KEY, status_override=None,
                 if method == "tools/call":
                     seen["calls"].append(params)
             elif method == "initialize":
-                reply["result"] = {"protocolVersion": protocol, "capabilities": {}}
+                reply["result"] = {"protocolVersion": protocol, "capabilities": {"tools": {}},
+                                   "serverInfo": {"name": "synthetic-iq", "version": "1"}}
             elif method == "tools/call":
                 seen["calls"].append(params)
                 missing = [k for k in REQUIRED.get(name, []) if k not in (params.get("arguments") or {})]

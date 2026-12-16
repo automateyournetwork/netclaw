@@ -85,13 +85,21 @@ class EquivalentPaths(unittest.TestCase):
 
 
 class IdentityJoins(unittest.TestCase):
-    ASSETS = [{"id": "a1", "serial": "FOC1", "vendor": "Cisco", "hostname": "rtr-1"},
+    ASSETS = [{"id": "a1", "serial": "FOC1", "model": "model-A", "vendor": "Cisco", "hostname": "rtr-1"},
               {"id": "a2", "serial": "FOC2", "vendor": "Cisco", "hostname": "rtr-2"},
               {"id": "a3", "serial": "FOC2", "vendor": "Cisco", "hostname": "rtr-2b"}]
 
-    def test_vendor_and_serial_join(self):
-        got = rp.join_population([{"name": "R1", "serial": "foc1", "vendor": "cisco"}], self.ASSETS)
+    def test_physical_natural_key_join(self):
+        got = rp.join_population([{"name": "R1", "serial": "foc1", "model": "model-A", "vendor": "cisco"}], self.ASSETS)
         self.assertEqual(got, {"R1": "a1"})
+
+    def test_serial_candidates_and_virtual_identity(self):
+        assets = self.ASSETS + [{"id": "v1", "deviceIdentifier": "vm-A", "serial": None}]
+        records = [{"name": "physical", "serial": "FOC1", "vendor": "Cisco"},
+                   {"name": "wrong", "serial": "FOC1", "model": "model-B", "vendor": "Cisco"},
+                   {"name": "virtual", "deviceIdentifier": "vm-A"}]
+        self.assertEqual(rp.join_population(records, assets),
+                         {"physical": "ambiguous", "wrong": "ambiguous", "virtual": "v1"})
 
     def test_hostname_alone_never_joins(self):
         got = rp.join_population([{"name": "R1", "hostname": "rtr-1"}], self.ASSETS)

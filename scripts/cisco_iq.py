@@ -17,8 +17,10 @@ from __future__ import annotations
 
 import argparse
 import copy
+import fnmatch
 import getpass
 import hashlib
+import http.client
 import itertools
 import json
 import os
@@ -26,17 +28,20 @@ import re
 import stat
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import date
 from pathlib import Path
 
 SERVER_KEY = "cisco-iq-mcp"
 KEY_VAR = "CISCO_IQ_API_KEY"
 REGION_VAR = "CISCO_IQ_REGION"
 ACCOUNT_VAR = "CISCO_IQ_ACCOUNT_ID"   # expected account binding (spec 225); not a secret
-AUTH_TEMPLATE = "Bearer ${" + KEY_VAR + "}"
+KEY_TEMPLATE = "${" + KEY_VAR + "}"
+AUTH_TEMPLATE = "Bearer " + KEY_TEMPLATE
 
 # Single source of truth for regional endpoints (issue #346). Mirrored in docs,
 # catalog and the skill; tests assert they agree.
@@ -78,8 +83,7 @@ FINDINGS = ("NOT_ENABLED", "KEY_UNSET", "ENV_PERMISSIONS", "DUPLICATE_AUTH_HEADE
 AUTH_401_CAUSES = (
     "Key malformed, unknown, expired, revoked, or deactivated: check the key's status and "
     "expiresAt in Cisco IQ; create a new key if needed, then rotate.",
-    "Key owner not active, account not active, or owner has no role: ask a Cisco IQ "
-    "administrator to check the owner and the account.",
+    "Ask an administrator to check the owner and account status, key assignment and resource groups.",
     "Host (or X-IQ-Region value) is not the region that holds the key's account: use the "
     "account's region (update --region).",
     "The client sent more than one Authorization header: send it once.",
@@ -260,7 +264,7 @@ def load_config(path: Path) -> dict:
 
 def validate_account(value: str) -> str:
     """An expected Cisco IQ account id: an opaque identifier, never a secret (spec 225)."""
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", value or ""):
+    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", value):
         raise AdminError("--account must be the Cisco IQ account id (letters, digits, . _ : -).", 2)
     return value
 
@@ -280,7 +284,7 @@ def registration(region: str, host: str = "regional") -> dict:
         "url": GLOBAL_ENDPOINT if host == "global" else REGIONS[region],
         "transport": TRANSPORT,
         "headers": headers,
-        "env": {KEY_VAR: "${" + KEY_VAR + "}"},
+        "env": {KEY_VAR: KEY_TEMPLATE},
     }
 
 
@@ -381,7 +385,7 @@ def _allows_reads(reg):
     return (reg.get("enabled", True) is True and not policy.keys() - {"include", "exclude"}
             and isinstance(include, list) and isinstance(exclude, list)
             and all(isinstance(n, str) for n in include + exclude)
-            and set(include) == set(READ_TOOLS) and not set(READ_TOOLS).intersection(exclude))
+            and set(include) == set(READ_TOOLS) and not any(fnmatch.fnmatchcase(n, pat) for n in READ_TOOLS for pat in exclude))
 
 
 def state(home: Path) -> dict:
@@ -424,7 +428,7 @@ def region_of_registration(reg: dict | None) -> str | None:
     if url == GLOBAL_ENDPOINT:
         signals = header_values(reg, REGION_HEADER)
         inverse = {v: k for k, v in REGION_SIGNAL.items()}
-        return inverse.get(signals[0]) if len(signals) == 1 else None
+        return inverse.get(signals[0]) if len(signals) == 1 and isinstance(signals[0], str) else None
     return region_of_url(url)
 
 
@@ -725,7 +729,7 @@ def diagnose_state(args) -> tuple[dict, dict, str | None, str | None]:
     return st, {}, key, url
 
 
-def offline_finding(st: dict, key: str | None, args=None) -> dict | None:
+def offline_finding(st: dict, key: str | None) -> dict | None:
     """Checks that need no network, in contract order (specs/213 contracts/diagnose.md)."""
     reg = st["registration"]
     mode = st["env_mode"]
@@ -755,7 +759,7 @@ def offline_finding(st: dict, key: str | None, args=None) -> dict | None:
             or reg.get("transport") != TRANSPORT or st["region"] not in REGIONS
             or region_of_registration(reg) != st["region"]
             or st["host"] == "regional" and header_values(reg, REGION_HEADER)
-            or reg.get("env", {}).get(KEY_VAR, "$" + "{" + KEY_VAR + "}") != "$" + "{" + KEY_VAR + "}"
+            or reg.get("env", {}).get(KEY_VAR, KEY_TEMPLATE) != KEY_TEMPLATE
             or "command" in reg or "args" in reg or not _allows_reads(reg)):
         return finding("NOT_ENABLED", "The registration, region, credential source or read filter is inconsistent.")
     return None
@@ -851,9 +855,14 @@ def parse_tool_error(result) -> dict | None:
 
     Looks in structuredContent first, then in JSON text content blocks (unverified-wire-shape).
     """
-    if not isinstance(result, dict) or result.get("isError") is not True:
+    if not isinstance(result, dict) or result.get("isError", False) is False:
         return None
+    if result.get("isError") is not True:
+        return {"code": "MALFORMED_RESPONSE", "problems": [], "wire": "unknown", "suggestedRequest": None}
     payload, wire = None, "unknown"
+    blocks = result.get("content", [])
+    if not isinstance(blocks, list):
+        return {"code": "MALFORMED_RESPONSE", "problems": [], "wire": wire, "suggestedRequest": None}
     if isinstance(result.get("structuredContent"), dict):
         payload, wire = result["structuredContent"], "structuredContent"
     else:
@@ -865,7 +874,18 @@ def parse_tool_error(result) -> dict | None:
                     break
     payload = payload or {}
     texts = [b.get("text", "") for b in result.get("content") or [] if isinstance(b, dict)]
-    problems = [p for p in payload.get("problems") or [] if isinstance(p, dict)]
+    problems = payload.get("problems", [])
+    if not isinstance(problems, list) or not all(isinstance(p, dict) for p in problems):
+        payload, problems = {"code": "MALFORMED_RESPONSE"}, []
+    for text in texts:
+        alternate = _json_or_none(text)
+        if isinstance(alternate, dict) and alternate and alternate != payload:
+            # Never retry an ambiguous tool failure, even if another representation suggests recovery.
+            other = alternate.get("problems")
+            forbidden = alternate.get("code") == "FORBIDDEN" or payload.get("code") == "FORBIDDEN"
+            if isinstance(other, list):
+                forbidden |= any(isinstance(p, dict) and p.get("code") == "FORBIDDEN" for p in other)
+            payload = {"code": "FORBIDDEN" if forbidden else "MALFORMED_RESPONSE"}
     return {
         "code": payload.get("code") or (problems[0].get("code") if problems else None),
         "message": payload.get("message") or (texts[0] if texts else None),
@@ -963,7 +983,7 @@ def error_action(error: dict, seen: list | None = None, original: dict | None = 
         review = {"action": "review_suggested_request",
                   "reason": "Review the original request, account, exact selection repair and retry allowance."}
         if (allow_projection_repair is not True or not isinstance(bound_account, str)
-                or not bound_account.strip() or bound_account != approved_account
+                or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", bound_account) or bound_account != approved_account
                 or type(remaining_calls) is not int or remaining_calls < 1
                 or original is None or "query.expand_not_selected" not in codes
                 or any(c not in (None, "query.expand_not_selected", "VALIDATION_FAILED") for c in codes)):
@@ -1024,16 +1044,14 @@ def live_finding(url: str, key: str, st: dict, probe: bool) -> dict:
     names = [t.get("name", "") for t in tools if isinstance(t, dict)]
     if not names:
         return finding("ZERO_TOOLS", "Authenticated but the server lists no tools.",
-                       ["Not a documented outcome: every supported role receives at least discover, "
-                        "describe and query, with a user-owned or a service-account-owned key.",
-                        "Ask a Cisco IQ administrator to check that the key's owner is active and has "
-                        "exactly one supported role.",
+                       ["An empty catalog is not a documented outcome. Expect discover, describe and query.",
+                        "Check account status, region, the key assignment and effective resource groups.",
                         "Then run: scripts/cisco-iq-enable.sh policy-check --live"], tools=[])
     drift = tool_list_drift(names)
     notes = []
     if drift["mutate_exposed"]:
-        notes.append("The key exposes mutate (a user-owned key with an administrator role). NetClaw denies it by "
-                     "policy; prefer a service-account-owned key with exactly the needed role.")
+        notes.append("The key exposes mutate. NetClaw denies it. Use a dedicated least-privilege "
+                     "service-account-owned key and verify its assignment.")
     if drift["missing"] or drift["unexpected"]:
         return finding("TOOL_LIST_DRIFT",
                        "Advertised tools differ from the documented set (discover, describe, query[, mutate]).",
@@ -1056,7 +1074,7 @@ def live_finding(url: str, key: str, st: dict, probe: bool) -> dict:
             if "error" in reply:
                 err = reply.get("error") or {}
                 return finding("TOOL_ERROR", "The describe probe failed with a JSON-RPC error.",
-                               [f"JSON-RPC error {err.get('code')}: {err.get('message')}"], tools=names,
+                               [f"JSON-RPC error {err.get('code')}."], tools=names,
                                probe={"tool": "describe", "jsonrpc_error": err.get("code")})
             error = parse_tool_error(reply.get("result"))
             if error is None:
@@ -1066,14 +1084,14 @@ def live_finding(url: str, key: str, st: dict, probe: bool) -> dict:
                 probe_result = {"tool": "describe", "arguments": arguments, "isError": True, "code": "NOT_FOUND",
                                 "evidence": "connectivity only: the name was not resolved"}
                 notes.append(f"describe reached Cisco IQ but has no record named '{TOOL_PROBE_ENTITY}' (NOT_FOUND). "
-                             "The tool path and permissions work; the probe name may not match Cisco IQ's naming.")
+                             "This establishes connectivity only. Check names and permissions separately.")
             else:
                 action = error_action(error)
-                hints = [f"Tool-level error {error['code']}: {error['message']}",
+                hints = [f"Tool-level error {error['code']}.",
                          "Documented action: " + action["reason"],
                          "The MCP request itself succeeded (HTTP 200); this is not an HTTP or transport failure."]
                 if error["code"] == "FORBIDDEN":
-                    hints.append("FORBIDDEN is terminal for the agent: check the key owner's role "
+                    hints.append("FORBIDDEN is terminal for the agent: check the effective key assignment "
                                  "(docs/CISCO-IQ.md, 'Which key to use').")
                 return finding("TOOL_ERROR", "The describe probe returned a tool result marked isError.", hints,
                                tools=names, probe={"tool": "describe", "arguments": arguments, "isError": True,
@@ -1085,9 +1103,7 @@ def live_finding(url: str, key: str, st: dict, probe: bool) -> dict:
 
 def cmd_diagnose(args) -> int:
     st, _, key, url = diagnose_state(args)
-    result = offline_finding(st, key, args)
-    if config_override_conflict(runtime_home(args.home)):
-        result = finding("NOT_ENABLED", "The configuration is outside the selected installation.")
+    result = offline_finding(st, key)
     if result is None and not args.live:
         result = finding("OK", "Offline checks passed (registration, key present, permissions, headers). "
                                "No network check was performed; use --live.")
@@ -1119,7 +1135,7 @@ def cmd_diagnose(args) -> int:
 
 def cmd_explain_error(args) -> int:
     """Classify a captured tool result (JSON file) with the documented error model. Offline."""
-    data = json.loads(Path(args.file).read_text())
+    data = json.loads(Path(args.file).read_text(), object_pairs_hook=_unique_object)
     result = data.get("result", data) if isinstance(data, dict) else data
     error = parse_tool_error(result)
     if error is None:
@@ -1127,7 +1143,8 @@ def cmd_explain_error(args) -> int:
                "reason": "Not an error result. An empty result is a coverage statement, not an error."}
     else:
         seen = [tuple(x) for x in json.loads(args.seen)] if args.seen else []
-        original = json.loads(Path(args.request).read_text()) if getattr(args, "request", None) else None
+        original = (json.loads(Path(args.request).read_text(), object_pairs_hook=_unique_object)
+                    if getattr(args, "request", None) else None)
         out = {"isError": True, **error, **error_action(
                    error, seen, original, approved_account=args.approved_account, bound_account=args.bound_account,
                    remaining_calls=args.remaining_calls, allow_projection_repair=args.allow_projection_repair,
@@ -1149,68 +1166,117 @@ _ROW_KNOWN = {"ACTIVE", "EXPIRED", "OVERDUE", "SIGNED", "TERMINATED"}   # asset.
 _LINE_KNOWN = {"ACTIVE", "EXPIRED", "INACTIVE"}                         # asset.CoverageLineStatus
 
 
-def _in_window(start, end, day: str) -> bool:
-    """Inclusive UTC date window; a missing bound is open (asset.Coverage start/endDate)."""
-    start, end = (str(start)[:10] if start else None), (str(end)[:10] if end else None)
-    return (start is None or start <= day) and (end is None or day <= end)
+def _in_window(start, end, day: str) -> bool | None:
+    """Inclusive dates. Null bounds are open, malformed bounds are unknown."""
+    try:
+        lo, hi = (date.fromisoformat(v[:10]) if v is not None else None for v in (start, end))
+        on = date.fromisoformat(day)
+        if lo and hi and lo > hi:
+            return None
+        return (lo is None or lo <= on) and (hi is None or on <= hi)
+    except (ValueError, TypeError):
+        return None
+
+
+def _coverage_rows(raw):
+    if raw is None or isinstance(raw, dict) and "items" not in raw and "href" in raw:
+        return [], "unavailable"
+    envelope = raw if isinstance(raw, dict) else {"items": raw}
+    items = envelope.get("items")
+    if not isinstance(items, list):
+        return [], "incomplete"
+    valid = [row for row in items if isinstance(row, dict)]
+    ids = [row.get("id") for row in valid]
+    if (len(valid) != len(items) or not all(isinstance(i, str) and i for i in ids) or len(set(ids)) != len(ids)
+            or any(envelope.get(k) is not None for k in ("next", "after", "nextCursor"))
+            or any(envelope.get(k) for k in ("partial", "truncated", "incomplete", "hasMore", "errors"))
+            or "count" in envelope and (type(envelope["count"]) is not int or envelope["count"] != len(items))):
+        return valid, "incomplete"
+    return valid, "complete" if items else "empty"
+
+
+def _tier_contribution(row, src, kind, in_force, as_of):
+    """Return true, false or unknown. A missing prerequisite cannot establish the highest tier."""
+    if in_force == "no" or row.get("type") == "WARRANTY" or src.get("sourceType") == "WARRANTY":
+        return False
+    if in_force != "yes" or "entitlementTier" not in row:
+        return None
+    tier = row["entitlementTier"]
+    if tier is None:
+        return False
+    if (not isinstance(tier, dict) or type(tier.get("ordinal")) is not int
+            or not row.get("type") or not src.get("sourceType") or not src.get("status")):
+        return None
+    dates = _in_window(src.get("startDate"), src.get("endDate"), as_of)
+    if dates is None:
+        return None
+    if not dates or src["status"] != "ACTIVE":
+        return False
+    template = src.get("coverageTemplate")
+    brand = template.get("serviceBrand") if isinstance(template, dict) else None
+    if kind == "PARTNER" or brand == "CISCO_BRANDED":
+        return True
+    if kind in ("CUSTOMER", "PLATFORM_ADMIN") and brand in (
+            "COLLABORATIVE_PROFESSIONAL_SERVICES", "CO_BRANDED", "PARTNER_BRANDED"):
+        return False
+    return None
 
 
 def coverage_assessment(asset: dict, as_of: str) -> dict:
-    """Apply the published coverage and entitlement rules to one saved asset (offline, spec 223)."""
+    """Report visible lines independently from completeness and effective entitlement."""
+    items, collection = _coverage_rows(asset.get("coverages"))
     rows, contributing = [], []
-    for row in asset.get("coverages") or []:
+    uncertain = collection != "complete"
+    account = asset.get("account")
+    kind = account.get("kind") if isinstance(account, dict) else None
+    for row in items:
         src = row.get("source") if isinstance(row.get("source"), dict) else {}
         status, line = row.get("status"), src.get("coverageLineStatus")
-        unclassified = [f"status={status}"] if status is not None and status not in _ROW_KNOWN else []
-        if line is not None and line not in _LINE_KNOWN:
-            unclassified.append(f"source.coverageLineStatus={line}")
-        reasons, dated = [], _in_window(row.get("startDate"), row.get("endDate"), as_of)
+        unclassified = []
+        for key, value, known in (("status", status, _ROW_KNOWN), ("source.coverageLineStatus", line, _LINE_KNOWN)):
+            if value is not None and (not isinstance(value, str) or value not in known):
+                unclassified.append(f"{key}={value}")
+        dated = _in_window(row.get("startDate"), row.get("endDate"), as_of)
         if unclassified:
-            in_force = "unknown"; reasons.append("unfamiliar status value: kept raw, nothing inferred")
+            in_force, reason = "unknown", "unfamiliar status value"
         elif status in ("EXPIRED", "TERMINATED"):
-            in_force = "no"; reasons.append(f"row status {status}")
+            in_force, reason = "no", f"row status {status}"
         elif line in ("EXPIRED", "INACTIVE"):
-            in_force = "no"; reasons.append(f"source line {line} governs, even under a live agreement")
-        elif not dated:
-            in_force = "no"; reasons.append(f"{as_of} is outside the row dates (inclusive)")
-        elif status != "ACTIVE":
-            in_force = "unknown"; reasons.append(f"row status {status} does not assert coverage")
-        elif line is None:
-            in_force = "unknown"; reasons.append("source line status not supplied")
+            in_force, reason = "no", f"source line {line} governs, even under a live agreement"
+        elif dated is False:
+            in_force, reason = "no", f"{as_of} is outside the inclusive row dates"
+        elif status != "ACTIVE" or line is None or dated is None:
+            in_force, reason = "unknown", "insufficient row status, line status or date evidence"
         else:
-            in_force = "yes"; reasons.append("row ACTIVE, source line ACTIVE, dates include the as-of day")
-        tier = row.get("entitlementTier")
-        contributes = (in_force == "yes" and tier is not None and row.get("type") != "WARRANTY"
-                       and src.get("sourceType") != "WARRANTY" and src.get("status") == "ACTIVE"
-                       and _in_window(src.get("startDate"), src.get("endDate"), as_of))
-        if contributes:
-            contributing.append(tier)
-        rows.append({"id": row.get("id"), "type": row.get("type"), "in_force": in_force, "reasons": reasons,
-                     "contributes_tier": contributes, "unclassified": unclassified})
-    ordered = [t for t in contributing if isinstance(t, dict) and isinstance(t.get("ordinal"), (int, float))]
-    expected = max(ordered, key=lambda t: t["ordinal"]) if ordered else None
+            in_force, reason = "yes", "row and line ACTIVE, dates include the as-of day"
+        contribution = _tier_contribution(row, src, kind, in_force, as_of)
+        uncertain |= contribution is None
+        if contribution:
+            contributing.append(row["entitlementTier"])
+        rows.append({"id": row.get("id"), "type": row.get("type"), "in_force": in_force, "reasons": [reason],
+                     "contributes_tier": contribution is True, "grant_unknown": contribution is None, "unclassified": unclassified})
+    expected = max(contributing, key=lambda t: t["ordinal"]) if contributing and not uncertain else None
     returned = asset.get("effectiveEntitlementTier")
-    if returned is None:
-        note = ("effectiveEntitlementTier is null: not No Support. Every finding of this asset is hidden "
-                "until the tier is derived, so an empty findings list proves nothing.")
-    elif contributing and not ordered:
-        note = "contributing tiers carry no ordinal; expand entitlementTier with ordinal to compare."
+    if "effectiveEntitlementTier" not in asset:
+        note = "Effective tier was not returned. Finding visibility is unknown."
+    elif returned is None:
+        note = "Explicit null is not No Support. Findings are hidden until the effective tier is derived."
+    elif uncertain or not isinstance(returned, dict) or type(returned.get("ordinal")) is not int:
+        note = "Insufficient coverage or tier evidence. No conclusion about contracts or effective entitlement."
     elif expected is None:
-        note = "no visible grant qualifies; Cisco applies the No Support floor. Report the returned tier."
-    elif isinstance(returned, dict) and returned.get("ordinal") == expected["ordinal"]:
-        note = "returned tier matches the highest visible grant."
+        note = "No qualifying grant in these visible rows. Report the returned tier."
+    elif returned["ordinal"] == expected["ordinal"]:
+        note = "Returned tier matches the highest visible qualifying grant."
     else:
-        note = ("returned tier differs from the highest visible grant. Report the returned value; the brand "
-                "rule (Partner accounts count every brand, others only Cisco-branded templates) is not "
-                "visible offline.")
-    return {"asset": asset.get("id"), "as_of": as_of, "rows": rows,
+        note = "Returned tier differs from visible grants. Report it unchanged and check visibility and the brand rule."
+    return {"asset": asset.get("id"), "as_of": as_of, "collection": collection, "rows": rows,
             "returned_effective_tier": returned, "expected_effective_tier": expected, "tier_note": note}
 
 
 def cmd_explain_coverage(args) -> int:
     """Explain coverage and entitlement for a saved asset (offline; never contacts Cisco IQ)."""
     try:
-        data = json.loads(Path(args.file).read_text())
+        data = json.loads(Path(args.file).read_text(), object_pairs_hook=_unique_object)
     except (OSError, ValueError) as exc:
         say(f"error: cannot read {args.file}: {exc.__class__.__name__}", sys.stderr)
         return 2
@@ -1359,22 +1425,77 @@ def lint_query(req: dict) -> list[str]:
     return problems
 
 
-def next_page_request(req: dict, resp: dict) -> dict | None:
-    """The documented next-page request, or None when the cursor is null (spec 224)."""
-    cursor = resp.get("after")
+def _page_rows(resp):
+    if (not isinstance(resp, dict) or not isinstance(resp.get("items"), list)
+            or not all(isinstance(row, dict) for row in resp["items"])
+            or any(resp.get(flag) for flag in ("truncated", "partial", "incomplete", "hasMore", "error", "errors"))
+            or "count" in resp and (type(resp["count"]) is not int or resp["count"] < len(resp["items"]))):
+        raise ValueError("Incomplete or malformed page")
+    return resp["items"]
+
+
+def next_page_request(req: dict, resp: dict, *, seen=()) -> dict | None:
+    """Continue one root query. Only an explicit null after establishes its last page."""
+    _page_rows(resp)
+    if "after" not in resp or resp.get("next") is not None or resp.get("nextCursor") is not None:
+        raise ValueError("Missing or conflicting root cursor")
+    cursor = resp["after"]
     if cursor is None:
         return None
-    nxt = dict(req)
+    if not _valid_cursor(cursor) or cursor == req.get("after") or cursor in seen:
+        raise ValueError("Invalid or repeated root cursor")
+    nxt = copy.deepcopy(req)
     nxt["after"] = cursor
     if not _grouped(req):
-        nxt.pop("count", None)  # rejected together with after on an ordinary read
+        nxt.pop("count", None)
+    return nxt
+
+
+def relationship_cursors(parents, aliases):
+    """Extract child continuations by (parent ID, alias). Never substitute a root cursor."""
+    cursors = {}
+    for parent in parents:
+        for alias in aliases:
+            child = parent.get(alias)
+            if not isinstance(child, dict) or not any(k in child for k in ("items", "next", "href")):
+                continue
+            _page_rows(child)
+            if child.get("after") is not None:
+                raise ValueError("Unexpected cursor inside relationship")
+            cursor = child.get("next")
+            if cursor is None:
+                continue
+            pid = parent.get("id")
+            if (not isinstance(pid, str) or not pid or not _valid_cursor(cursor) or (pid, alias) in cursors):
+                raise ValueError("Invalid or ambiguous relationship continuation")
+            cursors[pid, alias] = cursor
+    return cursors
+
+
+def next_relationship_request(req, parent, alias, *, seen=()):
+    """Continue only a preapproved, single-parent query. Splitting a population changes the predicate."""
+    pid = parent.get("id")
+    if (not isinstance(pid, str) or not re.fullmatch(r"[\w.:-]+", pid) or req.get("filter") != f"id == '{pid}'"
+            or req.get("max") != 1 or "after" in req or alias not in req.get("expand", {})
+            or alias not in parent or not isinstance(parent[alias], dict)):
+        raise ValueError("A separate approved single-parent request is required")
+    _page_rows(parent[alias])
+    cursor = relationship_cursors([parent], [alias]).get((pid, alias))
+    if cursor is None:
+        return None
+    nxt = copy.deepcopy(req)
+    child = nxt["expand"][alias]
+    if cursor == child.get("after") or cursor in seen:
+        raise ValueError("Repeated relationship cursor")
+    child.pop("count", None)
+    child["after"] = cursor
     return nxt
 
 
 def cmd_lint_query(args) -> int:
     """Lint a saved structured query body against the documented rules (offline)."""
     try:
-        req = json.loads(Path(args.file).read_text())
+        req = json.loads(Path(args.file).read_text(), object_pairs_hook=_unique_object)
     except (OSError, ValueError) as exc:
         say(f"error: cannot read {args.file}: {exc.__class__.__name__}", sys.stderr)
         return 2
@@ -1392,7 +1513,7 @@ ACCOUNT_PROBE = {"from": "entity:iam.account", "select": ["id"], "orderby": "id 
 
 def _payload(result):
     """One complete structured result or a single JSON text representation of it."""
-    if not isinstance(result, dict) or result.get("isError", False) is not False:
+    if not isinstance(result, dict) or result.get("isError", False) is not False or _has_cap(result):
         return None
     content = result.get("content", [])
     if not isinstance(content, list):
@@ -1479,7 +1600,8 @@ def _supports_reads(tools):
         if not isinstance(props, dict) or not isinstance(required, list):
             return False
         field = expected[tool["name"]]
-        if not isinstance(props.get(field), dict) or any(k not in props for k in required if isinstance(k, str)):
+        if (not isinstance(props.get(field), dict) or props[field].get("type", "string") != "string"
+                or any(not isinstance(k, str) or k not in props for k in required)):
             return False
         if not all(isinstance(k, str) and k in (ACCOUNT_PROBE if field == "from" else (field,)) for k in required):
             return False
@@ -1544,10 +1666,15 @@ def qualify(home: Path, url: str | None, key: str | None, st: dict, expected: st
 def cmd_qualify(args) -> int:
     """Qualify this binding (live, read-only): connectivity, read-only readiness, account identity."""
     home = runtime_home(args.home)
-    st, _, key, url = diagnose_state(args)
-    expected = args.expect_account or dotenv_get(env_path(home), ACCOUNT_VAR)
-    result = qualify(home, url, key, st, expected)
-    result["expected_account"] = expected
+    conflict = config_override_conflict(home)
+    if conflict:
+        result = {"connectivity": "not checked", "read_only": None, "binding": "CONFIG_OVERRIDE_CONFLICT",
+                  "ready": False, "reasons": [conflict]}
+    else:
+        st, _, key, url = diagnose_state(args)
+        expected = args.expect_account or dotenv_get(env_path(home), ACCOUNT_VAR)
+        result = qualify(home, url, key, st, expected)
+        result["expected_account"] = expected
     if args.json:
         say(json.dumps(result, indent=2))
     else:
@@ -1556,6 +1683,344 @@ def cmd_qualify(args) -> int:
         for r in result["reasons"]:
             say(f"  reason : {r}")
     return 0 if result["ready"] else 1
+
+
+# ---------------------------------------------------------- bounded reads (232)
+_DISPLAY_CAP = re.compile(r"\[(?:[^\]]{0,40})?(?:display cap|truncat|omitted due to size)", re.I)
+
+
+def _has_cap(value):
+    if isinstance(value, dict):
+        return any(value.get(k) is True for k in ("truncated", "partial", "incomplete", "hasMore")) or any(
+            _has_cap(v) for v in value.values())
+    if isinstance(value, list):
+        return any(_has_cap(v) for v in value)
+    return isinstance(value, str) and bool(_DISPLAY_CAP.search(value))
+
+
+def _extract_fields(entry, wanted):
+    fields = entry.get("fields")
+    if isinstance(fields, dict):
+        fields = [{**(value if isinstance(value, dict) else {}), "name": key} for key, value in fields.items()]
+    if not isinstance(fields, list):
+        raise RpcFailure("INCOMPLETE_SCHEMA", "Field metadata unavailable.")
+    selected = []
+    for name in wanted:
+        hits = [({"name": f} if isinstance(f, str) else f) for f in fields
+                if f == name or isinstance(f, dict) and f.get("name") == name]
+        if len(hits) != 1:
+            raise RpcFailure("INCOMPLETE_SCHEMA", "A required field was absent or ambiguous.")
+        selected.append({k: v for k, v in hits[0].items()
+                         if k in ("name", "type", "kind", "target", "nullable", "filterable")
+                         and (isinstance(v, str) and len(v) <= 160 or isinstance(v, bool))})
+    return selected
+
+
+def _name_list(names):
+    return (isinstance(names, list) and 1 <= len(names) <= 12
+            and all(isinstance(f, str) and 0 < len(f) <= 128 for f in names) and len(set(names)) == len(names))
+
+
+def _schema_evidence(name, call, payload):
+    """Extract exact names without treating a discriminator, substring or missing preview as a root."""
+    if not payload or payload.get("after") is not None:
+        raise RpcFailure("INCOMPLETE_SCHEMA", "Discovery or description was incomplete.")
+    targets = call["focus"] if name == "discover" else [call["arguments"]["name"]]
+    matches = {target: [] for target in targets}
+    stack = [payload]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, list):
+            stack.extend(item)
+        elif isinstance(item, dict):
+            candidate = item.get("name")
+            if isinstance(candidate, str) and candidate in matches:
+                matches[candidate].append(item)
+            stack.extend(item.values())
+    evidence = []
+    for target, found in matches.items():
+        if len(found) != 1:
+            raise RpcFailure("INCOMPLETE_SCHEMA", "An exact schema name was absent or ambiguous.")
+        entry = found[0]
+        if name == "describe" and (entry.get("kind") != "entity" or entry.get("urn") != "entity:" + target
+                                   or entry.get("queryable", True) is not True):
+            raise RpcFailure("INCOMPLETE_SCHEMA", "The description did not confirm the requested entity.")
+        evidence.append({k: v for k, v in entry.items() if k in ("name", "kind", "urn")
+                         and isinstance(v, str) and len(v) <= 160})
+        if "fields" in call:
+            evidence[-1]["fields"] = _extract_fields(entry, call["fields"])
+    return evidence
+
+
+def _initial_request(node):
+    return "after" not in node and all(_initial_request(v) for v in node.get("expand", {}).values())
+
+
+def _validate_read(work):
+    if not isinstance(work, dict) or work.keys() - {"account", "maxCalls", "calls", "stopOnError", "retryAfterSeconds"}:
+        raise AdminError("Expected an approved single-account read request.", 2)
+    validate_account(work.get("account"))
+    limit = work.get("maxCalls")
+    calls = work.get("calls")
+    if (type(limit) is not int or not 1 <= limit <= 256 or not isinstance(calls, list)
+            or not 1 <= len(calls) <= 256):
+        raise AdminError("Provide 1-256 approved reads and an integer maxCalls of 1-256.", 2)
+    stop, delay = work.get("stopOnError", True), work.get("retryAfterSeconds")
+    if type(stop) is not bool or (stop and "retryAfterSeconds" in work) or (
+            not stop and (type(delay) is not int or not 1 <= delay <= 60)):
+        raise AdminError("Recovery requires stopOnError false and a retry delay of 1-60 seconds.", 2)
+    described = set()
+    for call in calls:
+        if not isinstance(call, dict) or not isinstance(call.get("arguments"), dict) or call.get("name") not in READ_TOOLS:
+            raise AdminError("Expected a named read and an arguments object.", 2)
+        name, args = call["name"], call["arguments"]
+        extras = call.keys() - {"name", "arguments"}
+        if name == "discover":
+            focus = call.get("focus")
+            if (extras != {"focus"} or set(args) != {"intent"} or not isinstance(args["intent"], str)
+                    or not args["intent"].strip() or not _name_list(focus)):
+                raise AdminError("Discovery requires intent and 1-12 distinct exact focus names.", 2)
+        elif name == "describe":
+            if (extras - {"fields"} or "fields" in call and not _name_list(call["fields"])
+                    or set(args) != {"name"} or not isinstance(args["name"], str)
+                    or not _ENTITY.fullmatch("entity:" + args["name"]) or len(args["name"]) > 128):
+                raise AdminError("Describe one bare entity name.", 2)
+            described.add("entity:" + args["name"])
+        else:
+            if (extras - {"followRelationship"} or lint_query(args) or not _initial_request(args)
+                    or args["from"] not in described or args["from"] == ACCOUNT_PROBE["from"]
+                    or not (_grouped(args) or args.get("select") or args["max"] == 0)):
+                raise AdminError("Approve an initial, projected, valid query after its exact description.", 2)
+            if "followRelationship" in call:
+                alias = call["followRelationship"]
+                if (not isinstance(alias, str) or alias not in args.get("expand", {}) or args["max"] != 1
+                        or "id" not in args.get("select", []) or not re.fullmatch(r"id == '[\w.:-]+'", args.get("filter", ""))):
+                    raise AdminError("Child pagination requires a reviewed single-parent request.", 2)
+
+
+def _validate_children(rows, node, continuing=None):
+    """Deeper pending lists are incomplete even when the outer query and first child have ended."""
+    for alias, child_query in node.get("expand", {}).items():
+        for parent in rows:
+            if alias not in parent:
+                raise ValueError("Requested expansion missing")
+            raw = parent[alias]
+            if raw is None:
+                continue  # explicit null is a returned value, never positive evidence
+            if isinstance(raw, list):
+                if len(raw) >= child_query.get("max", 100):
+                    raise ValueError("Full child array without pagination evidence")
+                children = raw
+            elif isinstance(raw, dict) and any(k in raw for k in ("items", "next", "href")):
+                children = _page_rows(raw)
+                if (raw.get("after") is not None or raw.get("nextCursor") is not None
+                        or alias != continuing and (raw.get("next") is not None
+                                                    or raw.get("count", len(children)) != len(children))):
+                    raise ValueError("Incomplete child collection")
+            elif isinstance(raw, dict):
+                children = [raw]
+            else:
+                raise ValueError("Child evidence requires expanded rows")
+            if not all(isinstance(c, dict) for c in children):
+                raise ValueError("Unexpanded child references")
+            ids = [item["id"] for item in children if "id" in item]
+            if (len(children) > child_query.get("max", 100)
+                    or not all(isinstance(i, str) and i for i in ids)
+                    or len(set(ids)) != len(ids)
+                    or "id" in child_query.get("select", []) and len(ids) != len(children)):
+                raise ValueError("Inconsistent child records")
+            _validate_children(children, child_query)
+
+
+class _Pages:
+    """Progress belongs to just one approved query, including one optional parent-specific expansion."""
+
+    def __init__(self):
+        self.seen = set()
+        self.identities = set()
+        self.total = None
+        self.rows = 0
+        self.next = None
+
+    def accept(self, call, args, payload):
+        if not payload:
+            raise ValueError("Missing or incomplete result")
+        root = next_page_request(args, payload, seen=self.seen)
+        rows = payload["items"]
+        if len(rows) > args["max"]:
+            raise ValueError("Unexpected page length")
+        alias = call.get("followRelationship")
+        if not _grouped(args):
+            _validate_children(rows, args, alias)
+        if alias:
+            if root or len(rows) != 1:
+                raise ValueError("Ambiguous parent or unfinished sibling")
+            self.next = next_relationship_request(args, rows[0], alias, seen=self.seen)
+            payload = rows[0][alias]
+            rows = payload["items"]
+            args = args["expand"][alias]
+            if len(rows) > args.get("max", 100):
+                raise ValueError("Unexpected child page length")
+            if self.next:
+                self.seen.add(payload["next"])
+        else:
+            self.next = root
+            if root:
+                self.seen.add(payload["after"])
+        if args.get("count") and "count" not in payload:
+            raise ValueError("Missing requested count")
+        if "count" in payload:
+            if self.total is not None and self.total != payload["count"]:
+                raise ValueError("Inconsistent count")
+            self.total = payload["count"]
+        self.rows += len(rows)
+        for row in rows:
+            if _grouped(args):
+                keys = args.get("groupby", {}).keys()
+                if not keys <= row.keys():
+                    raise ValueError("Incomplete group key")
+                group = json.dumps([row[k] for k in keys], sort_keys=True)
+                if group in self.identities:
+                    raise ValueError("Repeated group")
+                self.identities.add(group)
+            elif "id" in args.get("select", []) or "id" in row:
+                identity = row.get("id")
+                if not isinstance(identity, str) or not identity or identity in self.identities:
+                    raise ValueError("Missing or repeated record identity")
+                self.identities.add(identity)
+        if self.total is not None and args.get("max") != 0 and (
+                self.rows > self.total or self.next is None and self.total != self.rows):
+            raise ValueError("Result does not reconcile with count")
+        return len(rows)
+
+
+class ReadRun:
+    """One operator-owned sequence. Delegates may advance it, never supply new inputs or reset its budget."""
+
+    def __init__(self, home, work, *, endpoint_override=None, retain=None):
+        self._work = copy.deepcopy(work)
+        _validate_read(self._work)
+        _check_local_inputs(home)
+        expected = self._work["account"]
+        if dotenv_get(env_path(home), ACCOUNT_VAR) != expected:
+            raise AdminError("An identical configured account is required.", 2)
+        st = state(home)
+        url = (check_endpoint(endpoint_override, True) if endpoint_override else
+               (st["registration"] or {}).get("url"))
+        self._channel = _ReadChannel(home, url, dotenv_get(env_path(home), KEY_VAR), st, self._work["maxCalls"])
+        self._lock = threading.Lock()
+        self._retain = retain
+        self._status, self._index, self._retries = "ACTIVE", 0, 0
+        self._pages, self._summaries = _Pages(), []
+
+    def report(self):
+        with self._lock:
+            return {"status": self._status, "backendCalls": self._channel.spent, "maxCalls": self._channel.limit,
+                    "retries": self._retries, "completedReads": self._index, "requestedReads": len(self._work["calls"]),
+                    "evidence": copy.deepcopy(self._summaries)}
+
+    def stop_local(self):
+        with self._lock:
+            if self._status == "ACTIVE":
+                self._status = "LOCAL_RESULT_UNAVAILABLE"
+
+    def execute(self):
+        while self.step() == "ACTIVE":
+            pass
+        return self.report()
+
+    def step(self):
+        """Serialize authorization, dispatch and validation. Every failure closes the gate before unlock."""
+        with self._lock:
+            if self._status != "ACTIVE":
+                return self._status
+            channel = self._channel
+            self._status = "LOCAL_FAILURE"  # also terminal if a callback or unexpected exception escapes
+            try:
+                if not channel.bound:
+                    report = qualify(channel.home, channel.url, channel._key, channel._state,
+                                     self._work["account"], channel=channel)
+                    if not report["ready"]:
+                        self._status = report["binding"] if report["binding"] != "unknown" else "CATALOG_REFUSED"
+                        return self._status
+                else:
+                    self._advance()
+                self._status = "COMPLETE" if self._index == len(self._work["calls"]) else "ACTIVE"
+            except RpcFailure as fail:
+                self._status = fail.status
+            except urllib.error.HTTPError as err:
+                self._status = f"HTTP_{err.code}"
+            except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException):
+                self._status = "TRANSPORT_FAILURE"
+            except (AdminError, OSError, RecursionError):
+                self._status = "LOCAL_FAILURE"
+            return self._status
+
+    def _advance(self):
+        call = self._work["calls"][self._index]
+        name = call["name"]
+        args = self._pages.next or call["arguments"]
+        channel = self._channel
+        while True:
+            result = channel.dispatch(name, args)
+            error = parse_tool_error(result)
+            if not error:
+                break
+            codes = [error["code"], *(p.get("code") for p in error["problems"])]
+            if "FORBIDDEN" in codes:
+                raise RpcFailure("FORBIDDEN", "Access refused.")
+            if (self._work.get("stopOnError", True) or self._retries or not all(c == "RATE_LIMITED" for c in codes)
+                    or channel.spent >= channel.limit):
+                raise RpcFailure("TOOL_ERROR", "Read refused or unsuccessful.")
+            time.sleep(self._work["retryAfterSeconds"])
+            self._retries += 1
+        payload = _payload(result)
+        stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        summary = {"name": name, "retrievedAt": stamp, "call": channel.spent}
+        if name == "query":
+            try:
+                summary["rows"] = self._pages.accept(call, args, payload)
+            except ValueError as err:
+                raise RpcFailure("INCOMPLETE_PAGE", str(err)) from err
+            summary["from"] = args["from"]
+            summary["more"] = self._pages.next is not None
+        else:
+            summary["matches"] = _schema_evidence(name, call, payload)
+        if self._retain:
+            self._retain({**summary, "account": channel.bound, "arguments": copy.deepcopy(args), "payload": payload})
+        self._summaries.append(summary)
+        if self._pages.next is None:
+            self._index += 1
+            self._pages = _Pages()
+
+
+def cmd_read(args):
+    try:
+        path = Path(args.file)
+        _regular(path)
+        if path.stat().st_size > 1024 * 1024:
+            raise AdminError("The approved read file exceeds 1 MiB.", 2)
+        work = json.loads(path.read_text(), object_pairs_hook=_unique_object)
+    except (OSError, ValueError, RecursionError):
+        raise AdminError("Cannot read an unambiguous JSON request.", 2)
+    folder = Path(args.evidence_dir) if args.evidence_dir else None
+
+    def retain(record):
+        write_private(folder / f"call-{record['call']:03d}.json", json.dumps(record) + "\n")
+
+    owner = ReadRun(runtime_home(args.home), work, endpoint_override=args.endpoint_override,
+                    retain=retain if folder else None)
+    if args.dry_run:
+        say("Validated the read inputs locally. No qualification or reads performed.")
+        return 0
+    if folder:
+        try:
+            folder.mkdir(mode=0o700)
+        except OSError:
+            raise AdminError("Choose a new evidence directory under a private existing parent.", 2)
+    report = owner.execute()
+    say(json.dumps(report, indent=2 if args.json else None))
+    return 0 if report["status"] == "COMPLETE" else 1
 
 
 # --------------------------------------------------------------------- policy
@@ -1606,7 +2071,7 @@ def read_only_readiness(classified: dict) -> dict:
         reasons.append("missing verified read tools (" + ", ".join(missing) + ")")
     if classified["denied"]:
         reasons.append("write-capable tool advertised (" + ", ".join(classified["denied"]) +
-                       "): the key owner can change data; use a service-account key without mutate")
+                       "): use a key without mutate")
     if classified["unverified"]:
         reasons.append("unverified allowlist entries advertised: " + ", ".join(classified["unverified"]))
     if classified["unlisted"]:
@@ -1625,7 +2090,7 @@ def cmd_policy_check(args) -> int:
         names = [t["name"] if isinstance(t, dict) else str(t) for t in data]
     elif args.live:
         st, _, key, url = diagnose_state(args)
-        if offline_finding(st, key, args) or config_override_conflict(runtime_home(args.home)):
+        if offline_finding(st, key):
             raise AdminError("Unsafe or incomplete registration. Run diagnose.")
         try:
             names = [t.get("name", "") for t in list_tools(url, key, extra_headers(st["registration"]))]
@@ -1679,6 +2144,11 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(fn=cmd_explain_error)
     s = sub.add_parser("explain-coverage", parents=[common]); s.add_argument("--file", required=True, help="saved asset with coverages and their source expanded (JSON)"); s.add_argument("--as-of", help="UTC date YYYY-MM-DD (default: today)"); s.set_defaults(fn=cmd_explain_coverage)
     s = sub.add_parser("lint-query", parents=[common]); s.add_argument("--file", required=True, help="structured query body (JSON)"); s.set_defaults(fn=cmd_lint_query)
+    s = sub.add_parser("read", parents=[common], help="run one approved, bounded read sequence")
+    s.add_argument("--file", required=True, help="operator-approved JSON request")
+    s.add_argument("--evidence-dir", help="new private folder for raw page evidence")
+    s.add_argument("--endpoint-override", help="loopback test URL")
+    s.set_defaults(fn=cmd_read)
     s = sub.add_parser("qualify", parents=[common]); s.add_argument("--expect-account"); s.add_argument("--endpoint-override", help="loopback http(s) URL for tests"); s.set_defaults(fn=cmd_qualify)
     s = sub.add_parser("policy-check", parents=[common]); s.add_argument("--documented", action="store_true", help="classify the documented tool set (discover, describe, query, mutate)"); s.add_argument("--tools-file"); s.add_argument("--live", action="store_true"); s.add_argument("--policy"); s.add_argument("--endpoint-override"); s.set_defaults(fn=cmd_policy_check)
     return p
@@ -1689,6 +2159,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         reject_secret_args(argv)
         args = build_parser().parse_args(argv)
+        if args.cmd in ("status", "diagnose", "policy-check") and config_override_conflict(runtime_home(args.home)):
+            raise AdminError("The configuration is outside the selected installation.")
         if args.cmd in ("enable", "update", "rotate", "disable"):
             _check_local_inputs(runtime_home(args.home), getattr(args, "account", None))
         return args.fn(args)

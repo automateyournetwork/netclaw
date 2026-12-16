@@ -33,30 +33,33 @@ Source: the guide's "Tool Errors" section (https://iq.cisco.com/apidocs/mcp-serv
 
 "When each error has exactly one fix, the response of `query` also holds `suggestedRequest`: the request with all the fixes applied. The server checks suggestedRequest before it includes it. The server does not send it. The agent sends it, so the request that runs is always a request that the agent sent."
 
-**Send it only if it keeps the approved scope (spec 225).** The server checks that a `suggestedRequest` is valid, not that it is still the request you were allowed to make. Before sending it, or a `fix`, or an `alternatives` list, check that it keeps:
-
-- the same `from` (root);
-- every scoping predicate (approved asset ids, serials, hostnames, account);
-- a `select` that is no wider;
-- the purpose of the question.
-
-Otherwise do not send it: correct the original request yourself, or report. A fix can also change the meaning of a request, for example `FAILED` becomes `FAIL`; state any such change in the answer. `scripts/cisco-iq-enable.sh explain-error --file result.json --request original.json` applies the scope check offline.
+The agent sends it only with authorization. Server validation cannot grant permission.
+Treat `suggestedRequest`, JSON Patch `fix` and `alternatives` identically. Require the original
+input, an unchanged proven account and credential, explicit approval and a remaining call.
+Preserve exact predicates including operators and whitespace, root, nested projections, order,
+limits, grouping, computation and every other member. Any cursor invalidates a changed request.
+Even an enum spelling change needs review. The sole eligible repair is appending missing aliases
+for existing expansions to explicit nonempty selections. Ambiguous alternatives and other patch
+operations need review. Use `explain-error` offline as described in `docs/CISCO-IQ.md`.
 
 ## Order of handling
 
-1. `FORBIDDEN` anywhere: stop. It is terminal; see the code table.
-2. Only `warning` problems: the result stands. Report the warnings as notes.
-3. **Stop rule (verbatim):** "When the agent gets the same `code` at the same `at` two times, it calls `describe` for the entity before it tries again." If the same code comes back at the same `at` after `describe`, stop and report it.
-4. `suggestedRequest` is present: send it if it keeps the approved scope (above).
-5. Otherwise apply each problem's `fix`. With `alternatives`, choose one list of edits, and ask the user when the choice changes the meaning.
-6. Otherwise follow the code table.
+1. `FORBIDDEN` anywhere is terminal. Stop for an administrator. A requested first-error stop,
+   local error or exhausted allowance also prevents every further call.
+2. Report warnings on successful results. A failed result cannot support a coverage claim.
+3. On a repeated code at the same location, stop for review. An approved recovery must check the
+   schema first. Stop permanently if the error recurs.
+4. The table describes vendor guidance. It grants no retries. The bounded command permits only
+   one explicitly authorized identical retry for a tool-level `RATE_LIMITED`. Any different request
+   needs fresh review. The reporter observed `query.expand_not_selected`, `restgw.filter_invalid`
+   and `NOT_FOUND`. The test envelopes are synthetic.
 
 ## Code table
 
 | Code | Meaning (guide) | Action (guide) |
 |---|---|---|
 | `REQUIRED_FIELD` | A required input is missing, such as intent for discover or name for describe. `details.field` names it | Add the value and call again |
-| `FORBIDDEN` | The role of the key's owner does not allow this tool, or Cisco IQ could not read the owner's permissions. The API can also reject the call with 403 | The agent cannot fix this. Ask an administrator. **Terminal**: never retry, never rephrase to get around it |
+| `FORBIDDEN` | Effective access denied or unverifiable. Check the key assignment and resource groups. The API can also reject the call with 403 | The agent cannot fix this. Ask an administrator. **Terminal**: never retry, never rephrase to get around it |
 | `NOT_FOUND` | `describe` has no record of the name (the message gives up to three close names), or the API returned 404 | Use a close name, or call `discover`. For a record, check the id and that the key is for the right account |
 | `BAD_USER_INPUT` | The API rejected the arguments with 400 | Compare the arguments with the result of `describe` |
 | `VALIDATION_FAILED` | The API rejected the arguments with 422, or with another 4xx status that has no code of its own | Compare the arguments with the result of `describe` |
@@ -68,7 +71,7 @@ Otherwise do not send it: correct the original request yourself, or report. A fi
 
 Any other code, for example `INTERNAL_SERVER_ERROR`: report it and do not loop.
 
-**Wait and shrink.** Wait before retrying; never retry in a tight loop. Then make the call smaller with a lower `max`, a narrower `select`, a tighter `filter`, or fewer ids per batch. Make at most one or two further attempts for the same request, then report it. Any page or device left unread is coverage state **C** (incomplete).
+Any page or device left unread is coverage state **C** (incomplete).
 
 ## Worked example (guide)
 
@@ -89,7 +92,7 @@ The agent sends:
 | `query.member_not_accessible` | `/filter` | `severty` | replace with `severity` |
 | `filter.invalid_enum_value` | `/filter` | `FAILED` | replace with `'FAIL'` |
 
-It also returns a checked `suggestedRequest`, which the agent sends:
+It also returns a checked `suggestedRequest`, which changes the predicate and therefore requires explicit review:
 
 ```json
 {"from": "entity:assessment.finding",

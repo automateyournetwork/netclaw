@@ -134,20 +134,19 @@ def resolve_related(contract: SyntheticContract, parent_root: str, parent_ids: l
 
 
 def join_population(inventory: list[dict], assets: list[dict]) -> dict:
-    """Map each inventory record to a Cisco IQ asset id on vendor + serial only.
-
-    Returns {inventory name: asset id | "ambiguous" | "not_found"}. A hostname-only match is
-    "ambiguous": it can neither prove presence nor absence.
-    """
+    """Use a full physical natural key or the virtual device identifier. Treat candidates as ambiguous."""
     out = {}
     for dev in inventory:
         serial, vendor = (dev.get("serial") or "").upper(), (dev.get("vendor") or "").lower()
         by_serial = [a for a in assets if serial and (a.get("serial") or "").upper() == serial
                      and (a.get("vendor") or "").lower() == vendor]
-        by_host = [a for a in assets if dev.get("hostname") and a.get("hostname") == dev.get("hostname")]
-        if len(by_serial) == 1:
-            out[dev["name"]] = by_serial[0]["id"]
-        elif len(by_serial) > 1 or by_host:
+        if dev.get("deviceIdentifier"):
+            exact = [a for a in assets if a.get("deviceIdentifier") == dev["deviceIdentifier"]]
+        else:
+            exact = [a for a in by_serial if dev.get("model") and a.get("model") == dev["model"]]
+        if len(exact) == 1 and exact[0].get("id"):
+            out[dev["name"]] = exact[0]["id"]
+        elif exact or by_serial or any(dev.get("hostname") and a.get("hostname") == dev["hostname"] for a in assets):
             out[dev["name"]] = "ambiguous"
         else:
             out[dev["name"]] = "not_found"
