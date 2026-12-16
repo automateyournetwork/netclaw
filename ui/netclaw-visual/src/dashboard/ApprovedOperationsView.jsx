@@ -6,6 +6,7 @@ import OwnerSessionGate from './OwnerSessionGate.jsx';
 import CombinedOperationsView from './CombinedOperationsView.jsx';
 import RetainedOperationsView from './RetainedOperationsView.jsx';
 import { operationReference, createProtectedOperationsApi, isOpenLabAccess } from '../shared/protected-operations-client.js';
+import { protectedRuntimeLabel } from '../shared/protected-operation-references.js';
 import './protected-operations.css';
 
 const terminal = new Set(['completed', 'refused', 'failed', 'denied', 'cancelled', 'revoked']);
@@ -74,7 +75,7 @@ function Operations({ api, principal, installationId, referenceAudience = instal
     {!reference && <section className="panel"><h2>Prepare an exact operation</h2><p>Select a qualified member, model and read-only call. Preparing a review does not execute it.</p>
       {!catalog ? <p>Reading eligible profiles…</p> : !members.length ? <p>No eligible protected member profiles are available.</p> : <div className="protected-selectors">
         <label>Member<select value={memberIndex} onChange={event => { setMemberIndex(Number(event.target.value)); setProfileIndex(0); setToolIndex(0); }}>{members.map((value, index) => <option value={index} key={value.member.member_id}>{value.member.member_id}</option>)}</select></label>
-        <label>Model profile<select value={profileIndex} onChange={event => setProfileIndex(Number(event.target.value))}>{selected.model_profiles.map((value, index) => <option value={index} key={value.profile_id}>{value.profile_id} · {value.runtime_kind} · {value.provider} / {value.model}</option>)}</select></label>
+        <label>Model profile<select value={profileIndex} onChange={event => setProfileIndex(Number(event.target.value))}>{selected.model_profiles.map((value, index) => <option value={index} key={value.profile_id}>{value.profile_id} · {protectedRuntimeLabel(value)} · {value.provider} / {value.model}</option>)}</select></label>
         <label>Read-only call<select value={toolIndex} onChange={event => setToolIndex(Number(event.target.value))}>{selected.tools.map((value, index) => <option value={index} key={index}>{value.tool} · {value.device_ref}</option>)}</select></label>
         {tool && <><h3>Exact arguments</h3><pre aria-label="Candidate arguments">{json(tool.arguments)}</pre></>}
         <button className="primary" disabled={busy || !tool || !profile} onClick={prepare}>Prepare review</button>

@@ -2,14 +2,13 @@
 import asyncio
 import hmac
 import inspect
-import os
 from pathlib import Path
 import secrets
 import time
 import uuid
-from .protected_contract import (APPROVAL, RESULT, ACK, MAX_OUTPUT, ProtectedError, ProtectedOutcomeUnknown, canonical_bytes,
+from .protected_contract import (APPROVAL, RESULT, ACK, ProtectedError, ProtectedOutcomeUnknown,
     confirmation_method, decode, digest, encode, exact, ident, key_id, require, review_from_payload, sha256,
-    sign, validate_binding, validate_model, validate_review, validate_tool, verify, uuid_field, digest_field,
+    sign, validate_binding, validate_review, verify, uuid_field, digest_field,
     validate_catalog_entry)
 from .protected_store import ProtectedStore
 from .protected_access import (OpenLabAccess, read_only_execution, require_lab_execution,
@@ -1030,6 +1029,12 @@ def from_service(service):
         from .protected_runtime import build_executor
         validate_catalog_entry(config['catalog'])
         require(config['catalog']['member'] == identity, 'catalog_identity_mismatch')
+        # A flat executor historically checked its signed revision only on execution.
+        # Never advertise an unbound upstream calculator, even before the first approval.
+        from . import protected_openclaw
+        if any(m['runtime_version'] == protected_openclaw.VERSION for m in config['catalog']['model_profiles']):
+            from .protected_selection import check_member_bindings
+            check_member_bindings(config['catalog'], config['runtime'])
         executor = build_executor(config['runtime'], manager=service.manager)
         try:
             if hasattr(executor, 'validate_catalog'):

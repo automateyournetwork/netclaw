@@ -7,6 +7,7 @@ child-operation authority remain the only execution path.
 import asyncio
 import ipaddress
 import uuid
+from .protected_openclaw import supports_calculator
 from .protected_contract import (ProtectedError, encode, exact, ident, require,
     sha256, uuid_field, validate_review)
 
@@ -92,7 +93,7 @@ def ollama_family(model):
     family = PROFILE_FAMILIES.get(model.get('profile_id'))
     require(family is not None and model.get('model') == 'qwen3:0.6b'
             and model.get('runtime_kind') == 'openclaw'
-            and model.get('runtime_version') == '2026.7.1-2', 'unsupported_ollama_profile')
+            and supports_calculator(model.get('runtime_version'), family), 'unsupported_ollama_profile')
     return family
 
 
