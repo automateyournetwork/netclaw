@@ -49,6 +49,12 @@ The [receipt index](qualification.json) contains opaque digests of the final run
 
 The full offline runner used temporary directories under `/tmp` and a normal `022` test umask. A restrictive shell umask invalidated an intentional permissions fixture on the first run. On macOS the unit suite's minimal Bash path selected Apple's Python 3.9. A local Bash initialization restored the isolated Python 3.12 when that interpreter would otherwise be selected. The optional NetBox fixture initially lacked its ignored upstream package. For the full rerun, stage `src/netbox_mcp_server` from the [reviewed upstream commit](https://github.com/netboxlabs/netbox-mcp-server/tree/14ec2fe7fb7d1f998eb2bfc50aaa67382447cdd5/src/netbox_mcp_server) under `mcp-servers/netbox-mcp-server` in a disposable checkout. Check the client digest against `scripts/netbox-compat.py`. No credentials, live NetBox, vendored upstream source or relaxed assertions were used.
 
+## Coexistence checks on the combined source
+
+The separate [Spec 232 Gateway check](../232-cisco-iq-read-reliability/quickstart.md#reproduce-local-runtime-qualification) passed twice on this branch with the interactive OpenClaw 2026.10.35 package, fresh homes, a scripted loopback provider and synthetic Cisco IQ data. The same reply recovered all 11,458 skill characters and the 400-entity discovery. A new reply refused the expired reference. The Border exposed zero MCP tools. Three nested calls under a one-call allowance still made one backend call. Changing the temporary directory shortened the saved skill envelope by precisely the 44-byte path difference. Using the original path length reproduced the original 11,749-byte measurement. This exercises the independent interactive path without invoking a customer tenant.
+
+`bash tests/cisco-iq/run-tests.sh` passed 243 cases across 15 suites. The NetAPI harness passed 66 checks, the `itential-gateway` contract passed and `node --test tests/itential-gateway/slack_ops.test.cjs` passed three cases. The Cisco IQ test header now points to its final spec number, 232. The correction changes no test logic.
+
 ## Coverage and limits
 
 - **FR-001, FR-002, SC-001, SC-004** are covered by the image review, selection tests, two distinct enrolled members, two completed reads and matched original receipts.
