@@ -3,13 +3,13 @@
 ## Foundation
 
 - [x] T001 Record the 192-test baseline, published document hashes and isolated runtime decisions in specs/231-cisco-iq-read-reliability/research.md and the verification record.
-- [ ] T002 Add reusable protocol captures and synthetic replies to tests/cisco-iq/mock_server.py and register regression suites in tests/cisco-iq/run-tests.sh.
+- [x] T002 Add reusable protocol captures and synthetic replies to tests/cisco-iq/mock_server.py and register regression suites in tests/cisco-iq/run-tests.sh.
 
 ## US1 · Correct requests (FR-001, FR-002, SC-001–002)
 
-- [ ] T003 [US1] Reproduce missing recursive selections, invalid requests and widened suggestions in tests/cisco-iq/test_query_workflows.py and test_tool_errors.py.
-- [ ] T004 [US1] Correct existing examples and add virtual inventory in workspace/skills/cisco-iq/references/query-workflows.md and the recursive lint checks in scripts/cisco_iq.py.
-- [ ] T005 [US1] Replace literal matching with full input, approval and allowance checks for suggestions, patches and alternatives in scripts/cisco_iq.py.
+- [x] T003 [US1] Reproduce missing recursive selections, invalid requests and widened suggestions in tests/cisco-iq/test_query_workflows.py and test_tool_errors.py.
+- [x] T004 [US1] Correct existing examples and add virtual inventory in workspace/skills/cisco-iq/references/query-workflows.md and the recursive lint checks in scripts/cisco_iq.py.
+- [x] T005 [US1] Replace literal matching with full input, approval and allowance checks for suggestions, patches and alternatives in scripts/cisco_iq.py.
 
 ## US2 · Single account and session (FR-003, FR-004, SC-002)
 
@@ -25,7 +25,7 @@
 
 ## US4 · Evidence (FR-007, FR-008, SC-004)
 
-- [ ] T012 [P] [US4] Refresh tests/cisco-iq/fixtures/ through existing extractors, update assertions and regenerate workspace/skills/cisco-iq/references/api-coverage.md.
+- [x] T012 [P] [US4] Refresh tests/cisco-iq/fixtures/ through existing extractors, update assertions and regenerate workspace/skills/cisco-iq/references/api-coverage.md.
 - [ ] T013 [US4] Test ordinary, grouped, child and incomplete evidence in tests/cisco-iq/test_coverage_rules.py and the assessment and planner tests.
 - [ ] T014 [US4] Harden page and coverage interpretation in scripts/cisco_iq.py and update workspace/skills/cisco-iq/references/ for identity, authorization, null semantics and evidence.
 

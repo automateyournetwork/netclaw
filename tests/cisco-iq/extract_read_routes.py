@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Regenerate tests/cisco-iq/fixtures/api-read-routes.json from the seven Cisco IQ OpenAPI specs (spec 223).
+"""Regenerate tests/cisco-iq/fixtures/api-read-routes.json from the five Cisco IQ OpenAPI specs (spec 223).
 
 Maintenance tool, not part of the offline suite. Needs PyYAML. Download the specs first
 (unauthenticated, no key):
 
-    for n in assessment asset automation iam product service-delivery system; do
+    for n in assessment asset iam product system; do
       curl -fsS -o "$DIR/iq-$n.yaml" "https://iq.cisco.com/model/openapi/en/iq-$n.openapi-en.yaml"
     done
-    python3 tests/cisco-iq/extract_read_routes.py "$DIR" 2026-12-15
+    git show 8ea69773214946702dbad7c20e22e6641bd04abc:tests/cisco-iq/fixtures/api-read-routes.json > "$DIR/previous.json"
+    python3 tests/cisco-iq/extract_read_routes.py "$DIR" 2026-12-16
 
 For every documented read (GET/HEAD operation) it records the operation's declared `x-actions`
 and how NetClaw can reach it through the MCP `query` tool:
@@ -29,7 +30,7 @@ from pathlib import Path
 import yaml  # maintenance-only dependency
 
 URL = "https://iq.cisco.com/model/openapi/en/iq-{}.openapi-en.yaml"
-NAMES = ("assessment", "asset", "automation", "iam", "product", "service-delivery", "system")
+NAMES = ("assessment", "asset", "iam", "product", "system")
 READ = ("get", "head")
 
 
@@ -61,7 +62,25 @@ def main(directory: str, fetched: str) -> int:
                 routes.append({"namespace": name, "method": method.upper(), "path": path,
                                "operationId": op.get("operationId"), "actions": actions,
                                "route": kind, "target": target})
+    # Preserve only the difference from the pinned v2.1.7 snapshot in this same fixture.
+    previous = (Path(directory) / "previous.json").read_bytes()
+    if hashlib.sha256(previous).hexdigest() != "c15ed9715639986810a4228a8b38e7c529c98679522405211aa2c520da3e9b5d":
+        raise ValueError("Expected the original v2.1.7 read snapshot")
+    prior = json.loads(previous)
+
+    def identity(row):
+        return row["namespace"], row["method"], row["path"]
+
+    old = {identity(row): row for row in prior["routes"]}
+    new = {identity(row): row for row in routes}
+    if len(routes) != len(new) or any(new[k] != old[k] for k in new.keys() & old.keys()):
+        raise ValueError("Review duplicate operations or changed routes before updating the snapshot")
     out = {
+        "comparison": {
+            "baseline": prior["fetched"], "historical_total": len(old),
+            "added": [list(k) for k in sorted(new.keys() - old.keys())],
+            "historical_only": [old[k] for k in sorted(old.keys() - new.keys())],
+        },
         "_comment": "Derived from the Cisco IQ OpenAPI specs by tests/cisco-iq/extract_read_routes.py. "
                     "Documented reads and their candidate MCP routes. Do not edit by hand.",
         "fetched": fetched, "files": files, "routes": routes,

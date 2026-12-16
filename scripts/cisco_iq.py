@@ -16,6 +16,7 @@ only to the private .env, and every printed string passes through redact().
 from __future__ import annotations
 
 import argparse
+import copy
 import getpass
 import hashlib
 import json
@@ -762,70 +763,111 @@ def parse_tool_error(result) -> dict | None:
     }
 
 
-def error_action(error: dict, seen: list | None = None, original: dict | None = None) -> dict:
-    """The documented next step for a tool error. `seen` holds (code, at) pairs from earlier attempts.
+def _projection_repair(original):
+    """Construct the sole permitted change. No defaults, cursor reuse or arbitrary patch execution."""
+    if not isinstance(original, dict) or _grouped(original):
+        return None
+    problems = lint_query(original)
+    if not problems or any("query.expand_not_selected" not in p for p in problems):
+        return None
+    candidate = copy.deepcopy(original)
+    stack = [candidate]
+    while stack:
+        node = stack.pop()
+        if "after" in node:
+            return None
+        for alias, child in node.get("expand", {}).items():
+            # An omitted or empty selection requests the default fields. Replacing it changes scope.
+            if not node.get("select"):
+                return None
+            if alias not in node["select"]:
+                node["select"].append(alias)
+            stack.append(child)
+    return candidate if not lint_query(candidate) else None
 
-    Order: FORBIDDEN is terminal; the same code at the same `at` a second time means describe first,
-    a third time means stop and report; then suggestedRequest, then fixes, then the code table.
-    """
-    seen = list(seen or [])
+
+def _identical(left, right):
+    # Python == would accept JSON true for 1 or false for 0.
+    return json.dumps(left, sort_keys=True, allow_nan=False) == json.dumps(right, sort_keys=True, allow_nan=False)
+
+
+def suggestion_keeps_scope(original: dict, suggested: dict) -> tuple[bool, list[str]]:
+    """Compare the entire effective request. This comparison alone is never permission to send."""
+    candidate = _projection_repair(original)
+    if candidate is not None and isinstance(suggested, dict) and _identical(candidate, suggested):
+        return True, []
+    return False, ["cannot prove an exact selection repair on the original request"]
+
+
+def _patched_selection(original, errors):
+    """Evaluate only unambiguous append operations to selection lists. Review other RFC 6902 edits."""
+    candidate = copy.deepcopy(original)
+    for problem in errors:
+        edits = problem.get("fix")
+        if "alternatives" in problem:
+            alternatives = problem["alternatives"]
+            if edits is not None or not isinstance(alternatives, list) or len(alternatives) != 1:
+                return None
+            edits = alternatives[0]
+        if not isinstance(edits, list) or not edits:
+            return None
+        for op in edits:
+            if (not isinstance(op, dict) or set(op) != {"op", "path", "value"} or op["op"] != "add"
+                    or not isinstance(op["path"], str) or not isinstance(op["value"], str)
+                    or not re.fullmatch(r"(?:/expand/[\w-]+)*/select/-", op["path"])):
+                return None
+            node = candidate
+            for part in op["path"].split("/")[1:-1]:
+                node = node.get(part) if isinstance(node, dict) else None
+            if not isinstance(node, list):
+                return None
+            node.append(op["value"])
+    return candidate
+
+
+def error_action(error: dict, seen: list | None = None, original: dict | None = None, *,
+                 approved_account=None, bound_account=None, remaining_calls=None,
+                 allow_projection_repair=False, stop_on_error=False) -> dict:
+    """Classify an error. Only a preapproved, in-budget selection repair can permit resubmission."""
     problems = error.get("problems") or []
-    errors = [p for p in problems if p.get("severity", "error") == "error"]
-    codes = {error.get("code")} | {p.get("code") for p in problems}
+    if not isinstance(problems, list) or not all(isinstance(p, dict) for p in problems):
+        return {"action": "stop_report", "reason": "Malformed error details."}
+    codes = [error.get("code"), *(p.get("code") for p in problems)]
     if "FORBIDDEN" in codes:
         return {"action": "stop_admin", "reason": ERROR_CODES["FORBIDDEN"][1]}
-    if problems and not errors:
-        return {"action": "continue_with_note", "reason": "Only warnings: the result stands; report them as notes."}
-    for p in errors:
-        repeats = seen.count((p.get("code"), p.get("at")))
-        if repeats >= 2:
-            return {"action": "stop_report", "reason": f"{p.get('code')} at {p.get('at')} recurred after describe."}
-        if repeats == 1:
-            return {"action": "describe_then_retry",
-                    "reason": f"Same code {p.get('code')} at the same {p.get('at')} twice: call describe first."}
-    if error.get("suggestedRequest") is not None:
-        if original is not None:
-            ok, why = suggestion_keeps_scope(original, error["suggestedRequest"])
-            if not ok:
-                return {"action": "review_suggested_request",
-                        "reason": "suggestedRequest changes the approved scope (" + "; ".join(why) +
-                                  "): do not send it; correct the original request instead."}
-        return {"action": "send_suggested_request",
-                "reason": "Every error has one fix; send suggestedRequest (the server checked it; the agent sends it)."}
-    if errors and all(p.get("alternatives") for p in errors if not p.get("fix")) and any(p.get("alternatives") for p in errors):
-        return {"action": "choose_alternative", "reason": "Pick one list of edits from alternatives (ask the user if unclear)."}
-    if errors and all(p.get("fix") for p in errors):
-        return {"action": "apply_fix", "reason": "Apply each problem's fix (JSON Patch) and send the request again."}
-    action = ERROR_CODES.get(error.get("code"))
+    if stop_on_error or (remaining_calls is not None and (type(remaining_calls) is not int or remaining_calls <= 0)):
+        return {"action": "stop_report", "reason": "The stop policy or call limit prevents another call."}
+    errors = [p for p in problems if p.get("severity", "error") != "warning"]
+    if problems and not errors and not error.get("code"):
+        return {"action": "continue_with_note", "reason": "Report the warnings."}
+    repeats = max(((seen or []).count((p.get("code"), p.get("at"))) for p in errors), default=0)
+    if repeats:
+        return {"action": "stop_report" if repeats > 1 else "review_suggested_request",
+                "reason": "The same failure recurred. Review the schema and obtain approval before another call."}
+    suggestion = error.get("suggestedRequest")
+    has_edits = any("fix" in p or "alternatives" in p for p in errors)
+    if suggestion is not None or has_edits:
+        review = {"action": "review_suggested_request",
+                  "reason": "Review the original request, account, exact selection repair and retry allowance."}
+        if (allow_projection_repair is not True or not isinstance(bound_account, str)
+                or not bound_account.strip() or bound_account != approved_account
+                or type(remaining_calls) is not int or remaining_calls < 1
+                or original is None or "query.expand_not_selected" not in codes
+                or any(c not in (None, "query.expand_not_selected", "VALIDATION_FAILED") for c in codes)):
+            return review
+        if has_edits and not suggestion_keeps_scope(original, _patched_selection(original, errors))[0]:
+            return review
+        if suggestion is not None and not suggestion_keeps_scope(original, suggestion)[0]:
+            return review
+        return {"action": "send_suggested_request" if suggestion is not None else "apply_fix",
+                "reason": "Only the approved missing selections were appended. One retry is permitted."}
+    code = error.get("code")
+    action = ERROR_CODES.get(code) if isinstance(code, str) else None
     if action:
         return {"action": action[0], "reason": action[1]}
     if errors:
         return {"action": "describe", "reason": ERROR_CODES["VALIDATION_FAILED"][1]}
-    return {"action": "stop_report", "reason": "Undocumented code: report it, do not loop."}
-
-
-_SCOPE_LITERAL = re.compile(r"""(['"])([^'"]+)\1""")
-
-
-def suggestion_keeps_scope(original: dict, suggested: dict) -> tuple[bool, list[str]]:
-    """Whether a suggestedRequest keeps the approved scope of the request it corrects (spec 225).
-
-    It must keep `from`, every quoted literal of the original filter that scopes records to an
-    identifier (ids, assets, serials, hostnames), and must not widen `select`. Enum and field-name
-    corrections pass; dropping an approved-asset predicate does not.
-    """
-    why = []
-    if original.get("from") != suggested.get("from"):
-        why.append("from changed")
-    scoping = re.compile(r"(?:\b(?:id|asset\.id|serial|hostname|account)\b[^&|]*?)(['\"])([^'\"]+)\1")
-    kept = suggested.get("filter") or ""
-    for _, lit in scoping.findall(original.get("filter") or ""):
-        if lit not in kept:
-            why.append(f"scope literal dropped: {lit}")
-    osel, ssel = original.get("select"), suggested.get("select")
-    if osel and (not ssel or set(ssel) - set(osel)):
-        why.append("select widened")
-    return (not why), why
+    return {"action": "stop_report", "reason": "Report the undocumented error."}
 
 
 def call_tool(url: str, key: str, session: str | None, name: str, arguments: dict,
@@ -969,7 +1011,10 @@ def cmd_explain_error(args) -> int:
     else:
         seen = [tuple(x) for x in json.loads(args.seen)] if args.seen else []
         original = json.loads(Path(args.request).read_text()) if getattr(args, "request", None) else None
-        out = {"isError": True, **error, **error_action(error, seen, original),
+        out = {"isError": True, **error, **error_action(
+                   error, seen, original, approved_account=args.approved_account, bound_account=args.bound_account,
+                   remaining_calls=args.remaining_calls, allow_projection_repair=args.allow_projection_repair,
+                   stop_on_error=args.stop_on_error),
                "suggestedRequest": error["suggestedRequest"] is not None}
     if args.json:
         say(json.dumps(out, indent=2))
@@ -1077,43 +1122,123 @@ def _grouped(req: dict) -> bool:
     return bool(req.get("groupby") or req.get("apply"))
 
 
+_CEL_LITERAL = re.compile(r"""'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`""")
+_BAD_OPERATOR = re.compile(r"(?i)\.(?:eq|ne|gt|ge|lt|le|and|or|not)\.|\b(?:AND|OR|NOT)\b|(?<![!<>=])=(?!=)")
+_ENTITY = re.compile(r"entity:[A-Za-z_][\w-]*\.[A-Za-z_]\w*")
+_EXPAND_KEYS = {"after", "count", "filter", "max", "select", "orderby", "expand", "relationship"}
+_QUERY_KEYS = (_EXPAND_KEYS - {"relationship"}) | {"from", "groupby", "having", "apply", "compute",
+                                                  "fieldLabels", "range", "series"}
+
+
+def _lint_filter(value, location, problems):
+    if not isinstance(value, str) or not value.strip():
+        problems.append(f"{location}: expected a nonempty CEL expression")
+        return
+    # Ignore quoted strings and tag keys. Never normalize or rewrite the approved expression.
+    expr = _CEL_LITERAL.sub("`literal`", value)
+    if _BAD_OPERATOR.search(expr):
+        problems.append(f"{location}: restgw.filter_invalid (use CEL ==, &&, || and !)")
+    for method in _UNSUPPORTED_METHODS.findall(expr):
+        problems.append(f"{location}: plain {method}() is not supported. Check the case-insensitive form.")
+    if _TAG_STRING_METHOD.search(expr):
+        problems.append(f"{location}: tag values accept only == and list membership, not string methods")
+    if _IN_NULL.search(expr):
+        problems.append(f"{location}: null is not allowed in an `in` list")
+
+
+def _valid_cursor(value):
+    return isinstance(value, str) and bool(value.strip()) and len(value) <= 8192
+
+
+def _lint_projection(node, path, grouped, problems, depth=0):
+    if depth > 16 or not isinstance(node, dict):
+        problems.append(f"{path}expected a bounded expansion object")
+        return
+    if node.keys() - (_EXPAND_KEYS if depth else _QUERY_KEYS):
+        problems.append(f"{path}unknown request member")
+    if "filter" in node:
+        _lint_filter(node["filter"], path + "filter", problems)
+    if "orderby" in node and (not isinstance(node["orderby"], str) or not node["orderby"].strip()):
+        problems.append(f"{path}orderby: expected a nonempty string")
+    if "relationship" in node and not (isinstance(node["relationship"], str) and node["relationship"].strip()):
+        problems.append(f"{path}relationship: expected a name")
+    if "count" in node and type(node["count"]) is not bool:
+        problems.append(f"{path}count: expected a boolean")
+    if "after" in node:
+        if not _valid_cursor(node["after"]):
+            problems.append(f"{path}after: invalid cursor")
+        if "count" in node and (depth or not grouped):
+            problems.append(f"{path}count: remove count when sending after on an ordinary or nested read")
+    if depth and "max" in node and (type(node["max"]) is not int or not 1 <= node["max"] <= 100):
+        problems.append(f"{path}max must be 1-100")
+    selected = node.get("select", [])
+    if (not isinstance(selected, list) or not all(isinstance(f, str) and f.strip() for f in selected)
+            or len(set(selected)) != len(selected)):
+        problems.append(f"{path}select: expected a list of distinct field names")
+        selected = []
+    expanded = node.get("expand", {})
+    if not isinstance(expanded, dict):
+        problems.append(f"{path}expand: expected an object keyed by relationship alias")
+        return
+    for alias, child in expanded.items():
+        if not isinstance(alias, str) or not alias.strip():
+            problems.append(f"{path}expand: invalid alias")
+            continue
+        where = f"{path}expand.{alias}."
+        if not grouped and alias not in selected:
+            problems.append(f"{where}query.expand_not_selected (include {alias} in {path}select)")
+        _lint_projection(child, where, grouped, problems, depth + 1)
+
+
 def lint_query(req: dict) -> list[str]:
-    """Check a structured `query` body against the documented rules (offline, spec 224)."""
+    """Check documented JSON request rules without changing any input or inferring a live schema."""
+    if not isinstance(req, dict):
+        return ["expected a query object"]
     problems = []
-    flt = req.get("filter") or ""
-    if not str(req.get("from") or "").startswith(("entity:", "metric:")):
-        problems.append("from: must be entity:<ns>.<name> (or metric:<name> with range)")
-    for m in _UNSUPPORTED_METHODS.findall(flt):
-        problems.append(f"filter: plain {m}() is not supported; use istartsWith/iendsWith (case-insensitive) and say so")
-    if _TAG_STRING_METHOD.search(flt):
-        problems.append("filter: tag values accept only == and list membership, not string methods")
-    if _IN_NULL.search(flt):
-        problems.append("filter: null is not allowed in an `in` list; use x == null")
+    source = req.get("from")
+    metric = isinstance(source, str) and re.fullmatch(r"metric:[\w.-]+", source)
+    if metric:
+        if not isinstance(req.get("range"), dict) or not req["range"]:
+            problems.append("range: required for metric reads")
+        if any(k in req for k in ("select", "expand", "compute", "after")) or req.get("count"):
+            problems.append("metric: incompatible projection or pagination")
+    else:
+        if not isinstance(source, str) or not _ENTITY.fullmatch(source):
+            problems.append("from: must be entity:<ns>.<name> (or metric:<name> with range)")
+        if "range" in req or "series" in req:
+            problems.append("range and series are only valid on metric reads")
+    if "fieldLabels" in req:
+        problems.append("fieldLabels: only valid on structured file exports, never on JSON or grouped reads")
+    grouped = _grouped(req)
+    for member in ("groupby", "apply", "compute"):
+        if member in req and (not isinstance(req[member], dict) or not req[member]):
+            problems.append(f"{member}: expected a nonempty object")
+    if isinstance(req.get("apply"), dict):
+        for alias, action in req["apply"].items():
+            if not isinstance(action, dict):
+                problems.append("apply: expected an aggregation")
+            elif "filter" in action:
+                _lint_filter(action["filter"], f"apply.{alias}.filter", problems)
+    if "having" in req:
+        if not grouped:
+            problems.append("having: requires an aggregation")
+        _lint_filter(req["having"], "having", problems)
     mx = req.get("max")
-    if mx is None:
-        problems.append("max: set an explicit max of 100 or less")
-    elif not isinstance(mx, int) or mx < 0 or mx > 100:
-        problems.append("max: must be 0-100 on the query tool")
-    if not req.get("orderby") and not _grouped(req):
-        problems.append("orderby: set a stable orderby (add id as a tie-breaker)")
-    if _grouped(req):
-        if req.get("select"):
+    if type(mx) is not int or not 0 <= mx <= 100:
+        problems.append("max: set an explicit integer from 0-100 on the query tool")
+    if grouped:
+        if "select" in req:
             problems.append("select: rejected on a grouped read")
         if mx == 0:
             problems.append("max: 0 is refused on a grouped read")
-    else:
-        if req.get("count") and req.get("after"):
-            problems.append("count: remove count when sending after on an ordinary read")
-        if mx == 0 and not req.get("count"):
+        if "after" in req and not req.get("groupby"):
+            problems.append("after: a single bucket does not page")
+    elif not metric:
+        if not req.get("orderby"):
+            problems.append("orderby: set a stable orderby (add id as a tie-breaker)")
+        if mx == 0 and req.get("count") is not True:
             problems.append("max: 0 needs count: true")
-    for alias, exp in (req.get("expand") or {}).items():
-        exps = exp if isinstance(exp, list) else [exp]
-        for e in exps:
-            if isinstance(e, dict):
-                if e.get("count") and e.get("after"):
-                    problems.append(f"expand.{alias}: count is rejected together with after")
-                if e.get("max") is not None and not 1 <= e["max"] <= 100:
-                    problems.append(f"expand.{alias}: max must be 1-100")
+    _lint_projection(req, "", grouped, problems)
     return problems
 
 
@@ -1350,7 +1475,13 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("disable", parents=[common]); s.add_argument("--purge-credential", action="store_true"); s.set_defaults(fn=cmd_disable)
     s = sub.add_parser("status", parents=[common]); s.set_defaults(fn=cmd_status)
     s = sub.add_parser("diagnose", parents=[common]); s.add_argument("--live", action="store_true"); s.add_argument("--no-tool-probe", action="store_true", help="with --live: skip the read-only describe probe"); s.add_argument("--endpoint-override", help="loopback http(s) URL for tests"); s.set_defaults(fn=cmd_diagnose)
-    s = sub.add_parser("explain-error", parents=[common]); s.add_argument("--file", required=True, help="captured MCP tool result (JSON)"); s.add_argument("--seen", help="JSON list of earlier [code, at] pairs"); s.add_argument("--request", help="the original query body (JSON): checks that suggestedRequest keeps its scope"); s.set_defaults(fn=cmd_explain_error)
+    s = sub.add_parser("explain-error", parents=[common]); s.add_argument("--file", required=True, help="captured MCP tool result (JSON)"); s.add_argument("--seen", help="JSON list of earlier [code, at] pairs"); s.add_argument("--request", help="the original query body (JSON): checks that suggestedRequest keeps its scope")
+    s.add_argument("--approved-account", help="account in the reviewed original request")
+    s.add_argument("--bound-account", help="account proven by the same runtime session")
+    s.add_argument("--remaining-calls", type=int)
+    s.add_argument("--allow-projection-repair", action="store_true", help="already approved for this request")
+    s.add_argument("--stop-on-error", action="store_true")
+    s.set_defaults(fn=cmd_explain_error)
     s = sub.add_parser("explain-coverage", parents=[common]); s.add_argument("--file", required=True, help="saved asset with coverages and their source expanded (JSON)"); s.add_argument("--as-of", help="UTC date YYYY-MM-DD (default: today)"); s.set_defaults(fn=cmd_explain_coverage)
     s = sub.add_parser("lint-query", parents=[common]); s.add_argument("--file", required=True, help="structured query body (JSON)"); s.set_defaults(fn=cmd_lint_query)
     s = sub.add_parser("qualify", parents=[common]); s.add_argument("--expect-account"); s.add_argument("--endpoint-override", help="loopback http(s) URL for tests"); s.set_defaults(fn=cmd_qualify)

@@ -128,9 +128,9 @@ class RouteMatrix(unittest.TestCase):
         text = (SKILL_DIR / "references/api-coverage.md").read_text()
         self.assertEqual(text, render_read_routes.render(ROUTES))
 
-    def test_all_seven_namespaces_and_every_gap_named(self):
+    def test_current_namespaces_and_every_gap_named(self):
         self.assertEqual({r["namespace"] for r in ROUTES["routes"]},
-                         {"assessment", "asset", "automation", "iam", "product", "service-delivery", "system"})
+                         {"assessment", "asset", "iam", "product", "system"})
         text = (SKILL_DIR / "references/api-coverage.md").read_text()
         for r in ROUTES["routes"]:
             if r["route"] == "gap":
@@ -141,8 +141,21 @@ class RouteMatrix(unittest.TestCase):
         self.assertIn("entity:product.securityAdvisory", roots)
         self.assertNotIn("entity:product.product", roots)
 
-    def test_hyphenated_namespace_is_a_root(self):
-        roots = {r["target"] for r in ROUTES["routes"] if r["route"] == "root"}
+    def test_current_and_historical_totals(self):
+        from collections import Counter
+        rows = ROUTES["routes"]
+        delta = ROUTES["comparison"]
+        self.assertEqual(Counter(r["route"] for r in rows), dict(root=64, expand=28, record=64, gap=10))
+        self.assertEqual(len({(r["namespace"], r["method"], r["path"]) for r in rows}), 166)
+        self.assertEqual(len(delta["added"]), 8)
+        self.assertEqual(len(delta["historical_only"]), 13)
+        prior = [r for r in rows if [r["namespace"], r["method"], r["path"]] not in delta["added"]]
+        prior += delta["historical_only"]
+        self.assertEqual(len(prior), 171)
+        self.assertEqual(Counter(r["route"] for r in prior), dict(root=66, expand=29, record=66, gap=10))
+
+    def test_hyphenated_namespace_is_a_historical_root(self):
+        roots = {r["target"] for r in ROUTES["comparison"]["historical_only"] if r["route"] == "root"}
         self.assertIn("entity:service-delivery.workspace", roots)
         self.assertIn("entity:automation.testcase", roots)
 

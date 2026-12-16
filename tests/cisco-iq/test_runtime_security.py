@@ -136,15 +136,15 @@ class ScopeKeeping(unittest.TestCase):
         return {"code": "VALIDATION_FAILED", "problems": [{"code": "filter.invalid_enum_value", "at": "/filter",
                                                            "severity": "error"}], "suggestedRequest": suggested}
 
-    def test_enum_fix_is_sent(self):
+    def test_enum_change_needs_review(self):
         sugg = {**self.ORIG, "filter": "(asset.id == 'a1' || asset.id == 'a2') && result == 'FAIL'"}
-        self.assertEqual(cisco_iq.error_action(self.err(sugg), [], self.ORIG)["action"], "send_suggested_request")
+        self.assertEqual(cisco_iq.error_action(self.err(sugg), [], self.ORIG)["action"], "review_suggested_request")
 
     def test_dropped_asset_predicate_is_not_sent(self):
         sugg = {**self.ORIG, "filter": "result == 'FAIL'"}
         a = cisco_iq.error_action(self.err(sugg), [], self.ORIG)
         self.assertEqual(a["action"], "review_suggested_request")
-        self.assertIn("a1", a["reason"])
+        self.assertNotIn("a1", a["reason"])
 
     def test_widened_projection_and_changed_root_are_not_sent(self):
         for sugg in ({**self.ORIG, "select": ["id", "result", "evidenceLogs"]},

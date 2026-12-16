@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Regenerate tests/cisco-iq/fixtures/openapi-fields.json from the Cisco IQ OpenAPI specs (spec 214).
 
-Maintenance tool, not part of the offline suite. Needs PyYAML. Download the seven specs first
-(unauthenticated, no key; spec 226 added automation and service-delivery):
+Maintenance tool, not part of the offline suite. Needs PyYAML. Download the five specs first
+(unauthenticated, no key, as of 2026-12-16):
 
-    for n in assessment asset automation iam product service-delivery system; do
+    for n in assessment asset iam product system; do
       curl -fsS -o "$DIR/iq-$n.yaml" "https://iq.cisco.com/model/openapi/en/iq-$n.openapi-en.yaml"
     done
-    python3 tests/cisco-iq/extract_openapi_fields.py "$DIR" 2026-12-11
+    python3 tests/cisco-iq/extract_openapi_fields.py "$DIR" 2026-12-16
 
 The fixture holds only field names, enum values, entity names and file hashes: enough for the
 offline tests to check that every field the cisco-iq skill uses is published, without vendoring
@@ -21,13 +21,14 @@ from pathlib import Path
 
 
 URL = "https://iq.cisco.com/model/openapi/en/iq-{}.openapi-en.yaml"
-NAMES = ("assessment", "asset", "automation", "iam", "product", "service-delivery", "system")
+NAMES = ("assessment", "asset", "iam", "product", "system")
 # Components that more than one spec declares with different relationship annotations (spec 226, C1).
 VARIANT_COMPONENTS = ("iam.EntitlementTierListResponse", "iam.FeatureAccessOverrideListResponse")
 ENTITIES = {  # entity URN name -> component schema
     "assessment.finding": "assessment.Finding",
     "asset.physicalAsset": "asset.PhysicalAsset",
     "asset.virtualAsset": "asset.VirtualAsset",
+    "iam.entitlementTier": "iam.EntitlementTier",
     "asset.coverage": "asset.Coverage",
     "asset.coverageSource": "asset.CoverageSource",
     "product.securityAdvisory": "product.SecurityAdvisory",

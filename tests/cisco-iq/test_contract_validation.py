@@ -149,10 +149,11 @@ class HttpEvidence(unittest.TestCase):
 
 
 class Extractor(unittest.TestCase):
-    def test_all_seven_namespaces_and_hyphenated_actions(self):
+    def test_published_namespaces_and_hyphenated_actions(self):
         self.assertEqual(set(FIELDS["files"]), set(extractor.NAMES))
-        self.assertEqual(len(extractor.NAMES), 7)
-        for name in ("service-delivery.workspace", "automation.testcase"):
+        self.assertEqual(len(extractor.NAMES), 5)
+        self.assertIn("fieldLabels", FIELDS["types"]["system.QueryRequest"])
+        for name in ("asset.uploadJob", "asset.uploadRow", "iam.consentNotice", "iam.consentRecord"):
             self.assertIn(name, FIELDS["listable_entities"])
         doc = {"paths": {"/a": {"get": {"x-actions": ["list:service-delivery.workspace", "read:x.y"]}}}}
         self.assertEqual(extractor.list_actions(doc), {"service-delivery.workspace"})

@@ -45,7 +45,7 @@ def as_text_block(result):
 def make(tools=None, sse=False, require_key=GOOD_KEY, status_override=None,
          override_headers=None, override_body=None, www_authenticate=WWW_INVALID,
          tool_results=None, rpc_errors=None, method_errors=None, raw_replies=None, tool_pages=None,
-         sse_notification_first=False, protocol="2025-03-26"):
+         sse_notification_first=False, protocol="2025-03-26", session_id="sess-1"):
     """method_errors: {method: JSON-RPC error} for initialize / tools/list.
     raw_replies: {method or tool name: exact body dict} sent instead of a normal reply (malformed tests).
     tool_pages: list of (tools, nextCursor) pages served in order of the `cursor` param.
@@ -57,6 +57,7 @@ def make(tools=None, sse=False, require_key=GOOD_KEY, status_override=None,
     method_errors = method_errors or {}
     raw_replies = raw_replies or {}
     seen["cursors"] = []
+    seen["ids"] = []
 
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -75,6 +76,7 @@ def make(tools=None, sse=False, require_key=GOOD_KEY, status_override=None,
 
         def do_POST(self):
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+            seen["ids"].append(body.get("id"))
             seen["auth"].append(self.headers.get("Authorization"))
             seen["methods"].append(body.get("method"))
             seen["headers"].append(dict(self.headers.items()))
@@ -94,6 +96,8 @@ def make(tools=None, sse=False, require_key=GOOD_KEY, status_override=None,
                 reply["error"] = method_errors[method]
             elif (name or method) in raw_replies:
                 reply = raw_replies[name or method]
+                if callable(reply):
+                    reply = reply(body)
                 if method == "tools/call":
                     seen["calls"].append(params)
             elif method == "initialize":
@@ -108,6 +112,8 @@ def make(tools=None, sse=False, require_key=GOOD_KEY, status_override=None,
                 else:
                     reply["result"] = tool_results.get(name, {"content": [{"type": "text", "text": "{}"}],
                                                               "structuredContent": {}})
+                    if callable(reply["result"]):
+                        reply["result"] = reply["result"](params["arguments"])
             elif tool_pages is not None:
                 cursor = params.get("cursor")
                 seen["cursors"].append(cursor)
@@ -124,8 +130,8 @@ def make(tools=None, sse=False, require_key=GOOD_KEY, status_override=None,
                 data = (events + "event: message\ndata: " + payload + "\n\n").encode(); ctype = "text/event-stream"
             else:
                 data = payload.encode(); ctype = "application/json"
-            self._send(200, data, ctype, {"Mcp-Session-Id": "sess-1"})
+            self._send(200, data, ctype, {"Mcp-Session-Id": session_id} if session_id else {})
 
     srv = HTTPServer(("127.0.0.1", 0), H)
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    threading.Thread(target=srv.serve_forever, args=(0.01,), daemon=True).start()
     return srv, "http://127.0.0.1:%d/mcp" % srv.server_address[1], seen
