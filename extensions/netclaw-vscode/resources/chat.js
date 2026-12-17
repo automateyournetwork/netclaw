@@ -50,12 +50,13 @@
     el("status").textContent = "Admitting request…";
     post("send", { text: el("prompt").value, contextIds: [...selected] });
   });
-  const message = (role, text) => {
+  const message = (role, text, html) => {
     const article = document.createElement("article"),
       heading = document.createElement("h2"),
-      body = document.createElement("pre");
+      body = document.createElement(html ? "div" : "pre");
     heading.textContent = role;
-    body.textContent = text;
+    if (html) body.innerHTML = html;
+    else body.textContent = text;
     article.append(heading, body);
     el("transcript").append(article);
   };
@@ -93,7 +94,7 @@
     }
     el("transcript").replaceChildren();
     for (const m of data.messages || [])
-      message(m.role === "user" ? "You" : "NetClaw", m.content);
+      message(m.role === "user" ? "You" : "NetClaw", m.content, m.html);
     const active = ![
       "completed",
       "failed",

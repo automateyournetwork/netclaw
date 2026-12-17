@@ -631,6 +631,16 @@ article,
 #transcript pre {
   font: inherit;
 }
+#transcript code {
+  font-family: var(--vscode-editor-font-family);
+}
+#transcript table {
+  border-collapse: collapse;
+}
+#transcript :is(th, td) {
+  border: 1px solid var(--nc-border);
+  padding: 4px 10px;
+}
 #transcript article:has(h3) {
   border-left: 3px solid var(--nc-blue);
 }
