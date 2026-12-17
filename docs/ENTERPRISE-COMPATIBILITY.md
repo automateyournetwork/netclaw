@@ -41,6 +41,17 @@ Add a row to `config/enterprise-qualifications.json` with the state, the executi
 
 `bgp/federation/enterprise_namespace.py` (spec 241): private per-user memory (0700/0600, no symlinks, size caps), session-bound so the namespace is the grantee, scoped discovery, and `purge` for offboarding. Not wired into memory-mcp yet.
 
+## Staged adoption
+
+```bash
+python3 scripts/enterprise-adopt.py status
+python3 scripts/enterprise-adopt.py promote --to 1 --evidence pilot-acceptance.md
+python3 scripts/enterprise-adopt.py promote --to 2 --evidence shared-acceptance.md --pubkey operator.pub.pem
+python3 scripts/enterprise-adopt.py rollback
+```
+
+Stages: 0 observe, 1 pilot, 2 shared, 3 general. One step at a time; evidence digest recorded; stage 2 and up need a registry signature that verifies against your pinned key. `rollback` restores the pre-promotion `openclaw.json` only if its snapshot digest still matches.
+
 ## Issue #472 status
 
 | Area | Status |
@@ -54,5 +65,5 @@ Add a row to `config/enterprise-qualifications.json` with the state, the executi
 | Sub-agents, Code Mode, background tasks (7.6; AC9, AC14) | not implemented / not verified |
 | Memory and discovery namespaces (7.7; AC17-19) | tested core (2.1.18); not wired into memory-mcp or a Border |
 | Concurrent-user isolation, revocation, audit linkage (AC10-13, 15, 16, 22) | not started |
-| Staged adoption, rollback (AC24) | not started |
+| Staged adoption, rollback (AC24) | `enterprise-adopt.py` (2.1.19); records stages, enforces nothing |
 | Live Entra qualification (AC25) | not verified for an organisation tenant |
