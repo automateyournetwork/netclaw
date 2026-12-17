@@ -61,7 +61,7 @@ Stages: 0 observe, 1 pilot, 2 shared, 3 general. One step at a time; evidence di
 | Foundry Responses API, Model Router (7.2; AC3, AC28) | not implemented |
 | Current OpenClaw enterprise path for hosted models on x86_64 (7.3; AC4) | not implemented; 2026.10.35 is calculator-only |
 | Shared-agent execution for non-owner HUD users (7.1; AC1, AC2, AC9-16, AC22) | tested core: grants, sessions, revocation, audit (2.1.17); not wired into the contract |
-| Enforced multi-step budgets (7.5; AC8) | accounting core and tests (2.1.16); not wired into the contract |
+| Enforced multi-step budgets (7.5; AC8) | accounting core (2.1.16); v3 design and inert limits validator (2.1.20); not wired into the contract |
 | Sub-agents, Code Mode, background tasks (7.6; AC9, AC14) | not implemented / not verified |
 | Memory and discovery namespaces (7.7; AC17-19) | tested core (2.1.18); not wired into memory-mcp or a Border |
 | Concurrent-user isolation, revocation, audit linkage (AC10-13, 15, 16, 22) | not started |
