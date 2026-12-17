@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "enforced": false,
+  "note": "Target budget policy for multi-step enterprise execution (issue #472, 7.5). A validated schema only: the signed protected contract still fixes 2 inference calls and 1 tool call. Wiring this into the contract needs a new reviewed contract version and live qualification.",
+  "ceilings": {"max_model_calls": 200, "max_input_tokens": 4000000, "max_output_tokens": 1000000, "max_tool_calls": 500, "max_wall_seconds": 3600, "max_output_bytes": 16777216, "max_devices": 256},
+  "default": {"max_model_calls": 20, "max_input_tokens": 200000, "max_output_tokens": 50000, "max_tool_calls": 25, "max_wall_seconds": 600, "max_output_bytes": 1048576, "max_devices": 16}
+}

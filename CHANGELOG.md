@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.13] - 2026-12-17
+
+First part of the enterprise compatibility request: a coverage matrix of every configured MCP server and skill, a reviewed qualification registry, a read-only migration preview and a budget policy schema. Enforcement is unchanged and the issue stays open for the rest. Thanks to BMWfan for [the request](https://github.com/automateyournetwork/netclaw/issues/472).
+[Spec 236](specs/236-enterprise-compat-foundation/spec.md) · [Guide](docs/ENTERPRISE-COMPATIBILITY.md) · [Release notes](docs/releases/2.1.13.md)
+
 ## [2.1.12] - 2026-12-17
 
 ISE MCP tools that returned lists, needed a node name, or used a CA bundle path with capital letters now work with FastMCP 4.x and ISE 3.4. Two endpoints ISE 3.4 no longer serves are removed. Thanks to slgfire for [the report](https://github.com/automateyournetwork/netclaw/issues/473).
