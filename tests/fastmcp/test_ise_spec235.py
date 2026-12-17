@@ -36,3 +36,13 @@ def test_patched_content():
     text = json.dumps(urls)
     assert 'transport-gateway' not in text and 'nbarapp' not in text
     assert text.count('self.no_https_url') == 3  # still resolved per node by the factory
+
+
+@needs_source
+def test_get_by_id_tool_is_read_only_and_validated():
+    files = patched()
+    assert 'ers_get_by_id' in files['server.py'] and 'create_ers_get_by_id_function' in files['factory.py']
+    factory = files['factory.py']
+    assert '_ID_RE = re.compile(r"[A-Za-z0-9-]{1,64}")' in factory
+    assert 'f"/ers/config/{resource}/{id}"' in factory and 'auto_paginate=False' in factory
+    assert 'resource not in resources' in factory

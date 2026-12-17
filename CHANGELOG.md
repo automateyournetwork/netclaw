@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.15] - 2026-12-17
+
+ISE MCP gains a read-only `ers_get_by_id` tool and a guide to the admin groups each API family needs. Follow-up to the 2.1.12 fixes.
+[Spec 238](specs/238-ise-get-by-id/spec.md) · [Guide](docs/ISE-MCP.md) · [Release notes](docs/releases/2.1.15.md)
+
 ## [2.1.14] - 2026-12-17
 
 An optional VAID example shows a Border named assertion carried past NetClaw's edge as a credential an independent MCP server can verify, narrowed at each hop and refused after revocation. A new fail-closed gate checks the whole chain and every link's revocation. Adapted from the VAID project's example (Apache-2.0).
