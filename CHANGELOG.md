@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.14] - 2026-12-17
+
+An optional VAID example shows a Border named assertion carried past NetClaw's edge as a credential an independent MCP server can verify, narrowed at each hop and refused after revocation. A new fail-closed gate checks the whole chain and every link's revocation. Adapted from the VAID project's example (Apache-2.0).
+[Spec 237](specs/237-vaid-integration/spec.md) · [Example](examples/netclaw-vaid/README.md) · [Release notes](docs/releases/2.1.14.md)
+
 ## [2.1.13] - 2026-12-17
 
 First part of the enterprise compatibility request: a coverage matrix of every configured MCP server and skill, a reviewed qualification registry, a read-only migration preview and a budget policy schema. Enforcement is unchanged and the issue stays open for the rest. Thanks to BMWfan for [the request](https://github.com/automateyournetwork/netclaw/issues/472).
