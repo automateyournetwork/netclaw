@@ -148,3 +148,22 @@ test("normal remote panels expose only actions supported by their host transport
   assert.equal([...w.document.querySelectorAll("#content button")].some(b=>/Configure/i.test(b.textContent)),false);
   dom.window.close();
 });
+
+test("Chat replies render as Markdown; raw HTML, links and images stay text", async () => {
+  const { markdown } = await load("src/webview/markdown.ts");
+  assert.match(
+    markdown("| **Command** |\n|---|\n| `show run \\| include ospf` |"),
+    /<strong>Command<\/strong>[^]*<td><code>show run \| include ospf<\/code><\/td>/,
+  );
+  for (const raw of [
+    "<img src=x onerror=alert(1)>",
+    "<script><svg/onload=alert(1)>",
+    "[x](javascript:alert(1))",
+    "![x](https://example.com/x.png)",
+    "[1]: https://example.com",
+  ]) {
+    const body = new JSDOM(markdown(raw)).window.document.body;
+    assert.equal(body.textContent.trim(), raw);
+    assert.equal(body.querySelector(":not(p)"), null);
+  }
+});

@@ -86,3 +86,7 @@ Validate US1 as the first local visual checkpoint, then complete connection, tes
 - [x] T036 Run both-page DOM/editor acceptance, regression checks and final analysis; refresh documentation/evidence/preview and audit without distribution actions (SC-009, SC-007–008).
 
 Dependencies: T033 → T034 → T035 → T036. Original T032 handoff remains open until this amendment is included.
+
+## Follow-up: readable Chat replies
+
+- [x] T037 [US1] Follow-up to T008: show NetClaw replies in Chat and Avatar as formatted Markdown. Raw HTML, links and images stay visible as text; the operator's own messages are unchanged (FR-023).

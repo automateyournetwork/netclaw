@@ -4,6 +4,7 @@ import { Connection } from "../connection/connect";
 import { Conversation, terminalStates, Json } from "../client/hud";
 import { LocalState } from "../state/local";
 import { panel } from "../webview/panel";
+import { markdown } from "../webview/markdown";
 import { scopeOf, scopeBadgeHtml, scopedTitle } from "./scope-labels";
 const active = new Map<
   string,
@@ -121,7 +122,9 @@ export function openChat(
             : undefined,
         operationId: c?.requestId || c?.thread,
       },
-      messages: c?.messages || [],
+      messages: (c?.messages || []).map((m) =>
+        m.role === "user" ? m : { ...m, html: markdown(m.content) },
+      ),
       contexts: [...connection.contexts.values()].map(
         ({ content, ...rest }) => rest,
       ),

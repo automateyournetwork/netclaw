@@ -68,6 +68,19 @@ test("Chat serializes toolbar and Send, recovers cancellation/errors, and ignore
     assert.equal(h.messages.length, count);
     receive(ready);
   }
+  receive({
+    ...ready,
+    messages: [
+      { role: "user", content: "**mine**" },
+      {
+        role: "assistant",
+        content: "**reply**",
+        html: "<strong>reply</strong>",
+      },
+    ],
+  });
+  assert.equal($("transcript").querySelector("pre").textContent, "**mine**");
+  assert.equal($("transcript").querySelector("strong").textContent, "reply");
   $("prompt").value = "Explicit fixture request";
   $("composer").dispatchEvent(new w.Event("submit", { cancelable: true }));
   assert.equal(h.messages.at(-1).type, "send");

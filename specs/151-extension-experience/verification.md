@@ -59,3 +59,12 @@ No packaging, push, PR creation, live deployment, Marketplace/release or blog pu
 ## Subsequent merge authorization
 
 The no-push/no-PR statements above describe the completed local implementation checkpoint. The owner subsequently authorized committing, pushing, creating a PR and merging it into main. See [merge readiness](merge-readiness.md) for that phase; no package, release or runtime deployment is included.
+
+## T037 follow-up: readable Chat replies (2026-12-17)
+
+Models answer in Markdown, and Chat showed its source. With a local Qwen3.6 model, a command in a table read `show ip route \| begin 10.0.0.`: the backslash is Markdown's table escape, not part of the command, and was copied with it.
+
+- HTML, link and image parsing is switched off in `marked`, so that markup stays visible as text.
+- Tests first: the new cases in `experience.test.mjs` and `button-recovery.test.mjs` failed on main 9e916aad and pass with the change. Extension suite: 260 passed, 0 failed, 3 skipped (optional).
+- Real editor: the `editor.cjs` suite passed in VS Code 1.109.0 on Linux. Qwen's tables, lists, headings and code blocks were also checked there, with the table in the dark, light and high-contrast themes.
+- Not run: macOS, Windows, Hermes or a packaged VSIX in the editor.
