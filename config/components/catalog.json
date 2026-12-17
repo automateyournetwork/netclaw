@@ -24838,6 +24838,259 @@
         "note": "The client only POSTs guarded SWQL SELECT statements to the SWIS Query endpoint; it has no path to Invoke, Create, Update or Delete. Credential, settings and NCM configuration entities and columns are refused.",
         "source": "mcp-servers/solarwinds-mcp/solarwinds_mcp/guard.py"
       }
+    },
+    {
+      "id": "tines",
+      "category": "ITSM & DevOps",
+      "title": "Tines Stories",
+      "description": "Tines automation stories: list, read, export, runs and events; create, update and replace stories; run them through their webhook. Writes and runs off by default, previewed and confirmed (13 tools)",
+      "whenToChoose": "You automate with Tines and want NetClaw to find and explain stories, look at their runs, build or change a story, or run one (for example to open a ticket or notify a team). Reads always; writes and runs only when switched on, limited to allowed teams, and confirmed after a preview (13 tools)",
+      "order": 125,
+      "platforms": [
+        "macos",
+        "wsl2"
+      ],
+      "platformReason": "Target platform per installer-preflight policy; native dependencies and actual discovery are checked separately.",
+      "dependencies": [],
+      "prerequisites": [
+        "Python 3.10 or newer for the isolated component runtime.",
+        "A Tines API key (a team key is recommended) and the tenant domain; the team ID for writes and runs."
+      ],
+      "installer": {
+        "function": "component_install_tines",
+        "mode": "scoped",
+        "effects": [
+          "runtime-home",
+          "owned-source",
+          "download"
+        ],
+        "reason": "Uses the fixed component function with owned source/runtime paths; execution requires the scoped bridge and postcondition checks."
+      },
+      "servers": [
+        "tines-mcp"
+      ],
+      "skills": [
+        "tines-story-ops"
+      ],
+      "settings": [
+        {
+          "key": "TINES_TENANT",
+          "label": "Tines Tenant",
+          "help": "Your Tines tenant domain, e.g. example-tenant-1234.tines.com (https:// optional).",
+          "classification": "private",
+          "valueType": "string",
+          "required": "always",
+          "condition": null,
+          "example": "example-tenant-1234.tines.com",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/tines-mcp/tines_mcp/settings.py",
+              "checkedAt": "2026-12-16",
+              "note": "Component environment configuration (spec 231)."
+            }
+          ]
+        },
+        {
+          "key": "TINES_API_TOKEN",
+          "label": "Tines API Key",
+          "help": "A Tines API key, preferably a team key: Viewer role for reads, Editor when writes are on. Sent as a Bearer header.",
+          "classification": "secret",
+          "valueType": "string",
+          "required": "always",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/tines-mcp/tines_mcp/settings.py",
+              "checkedAt": "2026-12-16",
+              "note": "Component environment configuration (spec 231)."
+            }
+          ]
+        },
+        {
+          "key": "TINES_TEAM_ID",
+          "label": "Tines Team ID",
+          "help": "Default team for listings and new stories; also the only team writes and runs may touch unless Allowed Team IDs is set.",
+          "classification": "private",
+          "valueType": "integer",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/tines-mcp/tines_mcp/settings.py",
+              "checkedAt": "2026-12-16",
+              "note": "Component environment configuration (spec 231)."
+            }
+          ]
+        },
+        {
+          "key": "TINES_ALLOW_WRITES",
+          "label": "Tines Allow Writes",
+          "help": "Default false. true allows creating, importing and updating stories (each still needs a confirmed preview).",
+          "classification": "public",
+          "valueType": "boolean",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/tines-mcp/tines_mcp/settings.py",
+              "checkedAt": "2026-12-16",
+              "note": "Component environment configuration (spec 231)."
+            }
+          ]
+        },
+        {
+          "key": "TINES_ALLOW_RUN",
+          "label": "Tines Allow Runs",
+          "help": "Default false. true allows running stories through their webhook and re-emitting events (each still needs a confirmed preview).",
+          "classification": "public",
+          "valueType": "boolean",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/tines-mcp/tines_mcp/settings.py",
+              "checkedAt": "2026-12-16",
+              "note": "Component environment configuration (spec 231)."
+            }
+          ]
+        },
+        {
+          "key": "TINES_ALLOWED_TEAM_IDS",
+          "label": "Tines Allowed Team IDs",
+          "help": "Comma-separated team IDs writes and runs may touch (default: the Team ID only).",
+          "classification": "private",
+          "valueType": "string",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/tines-mcp/tines_mcp/settings.py",
+              "checkedAt": "2026-12-16",
+              "note": "Component environment configuration (spec 231)."
+            }
+          ]
+        },
+        {
+          "key": "TINES_RUN_STORY_IDS",
+          "label": "Tines Runnable Story IDs",
+          "help": "Comma-separated story IDs that may be run; empty = any story in an allowed team.",
+          "classification": "private",
+          "valueType": "string",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/tines-mcp/tines_mcp/settings.py",
+              "checkedAt": "2026-12-16",
+              "note": "Component environment configuration (spec 231)."
+            }
+          ]
+        },
+        {
+          "key": "TINES_TIMEOUT",
+          "label": "Tines Timeout",
+          "help": "Seconds per Tines request (default 30).",
+          "classification": "public",
+          "valueType": "integer",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/tines-mcp/tines_mcp/settings.py",
+              "checkedAt": "2026-12-16",
+              "note": "Component environment configuration (spec 231)."
+            }
+          ]
+        },
+        {
+          "key": "TINES_MAX_CHARS",
+          "label": "Tines Max Characters",
+          "help": "Answers are cut to this many characters of JSON (default 100000); cuts are reported.",
+          "classification": "public",
+          "valueType": "integer",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/tines-mcp/tines_mcp/settings.py",
+              "checkedAt": "2026-12-16",
+              "note": "Component environment configuration (spec 231)."
+            }
+          ]
+        }
+      ],
+      "links": [
+        {
+          "role": "upstream",
+          "target": "mcp-servers/tines-mcp/README.md",
+          "unavailableReason": ""
+        },
+        {
+          "role": "netclaw",
+          "target": "mcp-servers/tines-mcp/README.md",
+          "unavailableReason": ""
+        },
+        {
+          "role": "vendor",
+          "target": "https://www.tines.com/api/",
+          "unavailableReason": ""
+        }
+      ],
+      "verification": {
+        "adapter": "tines",
+        "level": "discovery",
+        "reason": "Verify the expected tools over stdio."
+      },
+      "estimate": {
+        "schemas": null,
+        "method": "unknown",
+        "source": "mcp-servers/tines-mcp/README.md",
+        "reason": "The server exposes 13 tools: 8 read, 3 write, 2 run."
+      },
+      "provenance": [
+        {
+          "source": "scripts/lib/install-steps.sh#component_install_tines",
+          "checkedAt": "2026-12-16",
+          "note": "Component installer and pinned dependencies (spec 231)."
+        },
+        {
+          "source": "mcp-servers/tines-mcp/README.md",
+          "checkedAt": "2026-12-16",
+          "note": "Integration documentation."
+        }
+      ],
+      "kind": "mcp-integration",
+      "access": {
+        "mode": "unknown",
+        "note": "Read-write and run-capable. The client calls only the routes it lists (no delete, no credentials or resources). Writes need TINES_ALLOW_WRITES=true and runs TINES_ALLOW_RUN=true (both default false), both are limited to the allowed teams, and every write or run returns a preview unless confirm=true. The API key's Tines role is the backstop.",
+        "source": "mcp-servers/tines-mcp/tines_mcp/client.py"
+      }
     }
   ],
   "skills": [
@@ -31827,6 +32080,34 @@
         "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
         "source": "workspace/skills/solarwinds-npm-ops/SKILL.md"
       }
+    },
+    {
+      "id": "tines-story-ops",
+      "title": "tines-story-ops",
+      "description": "Tines stories through the tines-mcp server: find and explain stories, read runs and events, build a story from a description, change one from its export, and run one through its webhook, always previewing and getting approval before any change or run.",
+      "path": "workspace/skills/tines-story-ops/SKILL.md",
+      "sha256": "21b49ffce9278dabaabc14fa642225878646c025640b0afa1a3a3ce68925b766",
+      "components": [
+        "tines"
+      ],
+      "servers": [
+        "tines-mcp"
+      ],
+      "availability": "supported",
+      "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/tines-story-ops/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/tines-story-ops/SKILL.md"
+      }
     }
   ],
   "profiles": [
@@ -31967,7 +32248,8 @@
         "greynoise-community",
         "threatintel",
         "qualys",
-        "sonicwall"
+        "sonicwall",
+        "tines"
       ]
     },
     {
@@ -32145,7 +32427,8 @@
         "qualys",
         "elastic-agent-builder",
         "sonicwall",
-        "solarwinds"
+        "solarwinds",
+        "tines"
       ]
     }
   ],
@@ -34458,6 +34741,26 @@
         "scripts/netapi-enable.sh",
         "config/netapi-policy.json"
       ]
+    },
+    {
+      "surface": "tines",
+      "components": [
+        "tines"
+      ],
+      "role": "install",
+      "reason": "Tines stories. Use a team API key; writes and runs stay off until switched on, and are limited to the allowed teams.",
+      "fieldKeys": [
+        "TINES_TENANT",
+        "TINES_API_TOKEN",
+        "TINES_TEAM_ID",
+        "TINES_ALLOW_WRITES",
+        "TINES_ALLOW_RUN",
+        "TINES_ALLOWED_TEAM_IDS",
+        "TINES_RUN_STORY_IDS",
+        "TINES_TIMEOUT",
+        "TINES_MAX_CHARS"
+      ],
+      "files": []
     }
   ],
   "choices": [
@@ -41075,6 +41378,13 @@
         "elastic-agent-builder"
       ],
       "reason": "Remote Streamable HTTP served by the operator's own Kibana; the URL and optional Space are per deployment, so the registration is written by scripts/elastic-enable.sh rather than pre-seeded."
+    },
+    {
+      "name": "Tines Stories MCP (hosted)",
+      "components": [
+        "tines"
+      ],
+      "reason": "Remote/OAuth: Tines' own hosted server at https://<tenant>.tines.com/mcp; connected from an MCP client with OAuth, no config/openclaw.json entry (spec 231)."
     }
   ]
 }

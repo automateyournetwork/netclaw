@@ -992,6 +992,21 @@ export const ENV_MAP = {
       "config/netapi-policy.json"
     ],
     "notes": "Keyless remote Streamable HTTP MCP (spec 217, issue #397) at https://mcp.netapi.com/mcp/public, registered in config/openclaw.json with transport streamable-http (OpenClaw would pick legacy SSE without it). 9 read-only tools: check_compromised (IP seen attacking NetAPI's own honeypot sensors in the last 48 h, or a malware/phishing domain), search_new_domains (domains registered in the last 1-7 days containing a string), domain_rank, registrar_info, dns_provider_info, tld_stats, top_websites, top_1m, list_zones. Anonymous limits per client IP: 30/min and 1000/day for lookups, 6/min and 50/day for search_new_domains. Optional NETAPI_TOKEN switches the runtime registration to the account endpoint via scripts/netapi-enable.sh. Lookups send indicators to a third party; the netapi-threat-check skill never sends private/reserved ranges. The issue author operates NetAPI (disclosed). Data CC BY 4.0. Policy: config/netapi-policy.json denies get_download_url."
+  },
+  "tines": {
+    "env": [
+      "TINES_TENANT",
+      "TINES_API_TOKEN",
+      "TINES_TEAM_ID",
+      "TINES_ALLOW_WRITES",
+      "TINES_ALLOW_RUN",
+      "TINES_ALLOWED_TEAM_IDS",
+      "TINES_RUN_STORY_IDS",
+      "TINES_TIMEOUT",
+      "TINES_MAX_CHARS"
+    ],
+    "files": [],
+    "notes": "Tines stories. Use a team API key; writes and runs stay off until switched on, and are limited to the allowed teams."
   }
 };
 export const COMPONENT_ALIASES = {
@@ -1267,6 +1282,9 @@ export const COMPONENT_ALIASES = {
   ],
   "netapi": [
     "netapi"
+  ],
+  "tines": [
+    "tines"
   ]
 };
 export const COMPONENT_SETTINGS = {
@@ -15548,6 +15566,179 @@ export const COMPONENT_SETTINGS = {
           "source": "mcp-servers/solarwinds-mcp/solarwinds_mcp/settings.py",
           "checkedAt": "2026-12-15",
           "note": "Component environment configuration (spec 229)."
+        }
+      ]
+    }
+  ],
+  "tines": [
+    {
+      "key": "TINES_TENANT",
+      "label": "Tines Tenant",
+      "help": "Your Tines tenant domain, e.g. example-tenant-1234.tines.com (https:// optional).",
+      "classification": "private",
+      "valueType": "string",
+      "required": "always",
+      "condition": null,
+      "example": "example-tenant-1234.tines.com",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/tines-mcp/tines_mcp/settings.py",
+          "checkedAt": "2026-12-16",
+          "note": "Component environment configuration (spec 231)."
+        }
+      ]
+    },
+    {
+      "key": "TINES_API_TOKEN",
+      "label": "Tines API Key",
+      "help": "A Tines API key, preferably a team key: Viewer role for reads, Editor when writes are on. Sent as a Bearer header.",
+      "classification": "secret",
+      "valueType": "string",
+      "required": "always",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/tines-mcp/tines_mcp/settings.py",
+          "checkedAt": "2026-12-16",
+          "note": "Component environment configuration (spec 231)."
+        }
+      ]
+    },
+    {
+      "key": "TINES_TEAM_ID",
+      "label": "Tines Team ID",
+      "help": "Default team for listings and new stories; also the only team writes and runs may touch unless Allowed Team IDs is set.",
+      "classification": "private",
+      "valueType": "integer",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/tines-mcp/tines_mcp/settings.py",
+          "checkedAt": "2026-12-16",
+          "note": "Component environment configuration (spec 231)."
+        }
+      ]
+    },
+    {
+      "key": "TINES_ALLOW_WRITES",
+      "label": "Tines Allow Writes",
+      "help": "Default false. true allows creating, importing and updating stories (each still needs a confirmed preview).",
+      "classification": "public",
+      "valueType": "boolean",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/tines-mcp/tines_mcp/settings.py",
+          "checkedAt": "2026-12-16",
+          "note": "Component environment configuration (spec 231)."
+        }
+      ]
+    },
+    {
+      "key": "TINES_ALLOW_RUN",
+      "label": "Tines Allow Runs",
+      "help": "Default false. true allows running stories through their webhook and re-emitting events (each still needs a confirmed preview).",
+      "classification": "public",
+      "valueType": "boolean",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/tines-mcp/tines_mcp/settings.py",
+          "checkedAt": "2026-12-16",
+          "note": "Component environment configuration (spec 231)."
+        }
+      ]
+    },
+    {
+      "key": "TINES_ALLOWED_TEAM_IDS",
+      "label": "Tines Allowed Team IDs",
+      "help": "Comma-separated team IDs writes and runs may touch (default: the Team ID only).",
+      "classification": "private",
+      "valueType": "string",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/tines-mcp/tines_mcp/settings.py",
+          "checkedAt": "2026-12-16",
+          "note": "Component environment configuration (spec 231)."
+        }
+      ]
+    },
+    {
+      "key": "TINES_RUN_STORY_IDS",
+      "label": "Tines Runnable Story IDs",
+      "help": "Comma-separated story IDs that may be run; empty = any story in an allowed team.",
+      "classification": "private",
+      "valueType": "string",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/tines-mcp/tines_mcp/settings.py",
+          "checkedAt": "2026-12-16",
+          "note": "Component environment configuration (spec 231)."
+        }
+      ]
+    },
+    {
+      "key": "TINES_TIMEOUT",
+      "label": "Tines Timeout",
+      "help": "Seconds per Tines request (default 30).",
+      "classification": "public",
+      "valueType": "integer",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/tines-mcp/tines_mcp/settings.py",
+          "checkedAt": "2026-12-16",
+          "note": "Component environment configuration (spec 231)."
+        }
+      ]
+    },
+    {
+      "key": "TINES_MAX_CHARS",
+      "label": "Tines Max Characters",
+      "help": "Answers are cut to this many characters of JSON (default 100000); cuts are reported.",
+      "classification": "public",
+      "valueType": "integer",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/tines-mcp/tines_mcp/settings.py",
+          "checkedAt": "2026-12-16",
+          "note": "Component environment configuration (spec 231)."
         }
       ]
     }

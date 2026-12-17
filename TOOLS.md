@@ -2044,3 +2044,27 @@ configuration entity or column before any I/O. Offline contract tests: `tests/so
 ## Protected OpenClaw runtime selection (Spec 233)
 
 Use [the migration and troubleshooting guide](docs/PROTECTED-OPENCLAW.md) before changing a member. The interactive OpenClaw executable never selects a protected worker. The 2026.10.35 qualification covers the exact ARM64 IPv4 and AMD64 IPv6 CPU calculator images with DefenseClaw, Ollama and one native read. Inspect the public acquisition plan with `scripts/protected-openclaw.py --family 4` or `--family 6` using the isolated federation Python. Review each changed source or image revision. The named Viewer diagnostic uses its own scoped native authority. Preserve original operations and acknowledgements. [Qualification](specs/233-protected-openclaw-runtime/verification.md).
+
+## Tines stories (`tines-mcp`, spec 231)
+
+NetClaw-authored, `mcp-servers/tines-mcp/`, stdio. Tines REST API v1 with `TINES_TENANT` and
+`TINES_API_TOKEN` (a team API key); `TINES_TEAM_ID` is the default team. Skill: `tines-story-ops`.
+
+| Tool | Kind | Use |
+|---|---|---|
+| `tines_health()` | read | Key works, teams, story count, write/run switches |
+| `tines_list_teams(include_folders)` | read | Team and folder IDs |
+| `tines_list_stories(team_id, search, status, tag, order)` | read | Find stories |
+| `tines_get_story(story_id)` / `tines_export_story(story_id)` | read | Flow summary / full export (secrets redacted) |
+| `tines_list_runs(story_id)` / `tines_get_run(story_id, run_guid)` / `tines_get_event(event_id)` | read | Runs, run events, one event |
+| `tines_create_story(name, story, confirm)` | write | Empty story or one imported from export JSON |
+| `tines_update_story(story_id, changes, confirm)` | write | Settings: name, description, disabled, priority, tags, folder, retention |
+| `tines_replace_story(story_id, story, confirm)` | write | Replace from an edited export; diff, secrets restored, drafts under change control |
+| `tines_run_story(story_id, payload, confirm)` | run | POST to the story's webhook |
+| `tines_reemit_event(event_id, confirm)` | run | Re-run what follows one event |
+
+Writes need `TINES_ALLOW_WRITES=true`, runs `TINES_ALLOW_RUN=true` (both default false); both only touch
+stories in `TINES_ALLOWED_TEAM_IDS` (default `TINES_TEAM_ID`), runs optionally only `TINES_RUN_STORY_IDS`.
+Without `confirm=true` every write and run returns a preview. The client lists every route it may call:
+no delete, credential or resource routes, no redirects. Offline contract tests: `tests/tines/`.
+Tines' hosted Tines Stories MCP (`https://<tenant>.tines.com/mcp`, OAuth) is an optional, ungated alternative.

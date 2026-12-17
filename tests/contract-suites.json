@@ -1279,6 +1279,29 @@
       },
       "timeout_seconds": 300
     },
+    "tines": {
+      "kind": "pytest",
+      "paths": [
+        "tests/tines"
+      ],
+      "environment": {
+        "path": ".contract-test-envs/tines",
+        "requirements": [
+          "config/python-components/tines.txt"
+        ],
+        "packages": [
+          "pytest>=8,<9"
+        ],
+        "required_imports": [
+          "pytest",
+          "fastmcp",
+          "mcp",
+          "requests"
+        ],
+        "prepend_path": true
+      },
+      "timeout_seconds": 300
+    },
     "itential-gateway": {
       "kind": "pytest",
       "paths": [

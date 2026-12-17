@@ -44,6 +44,7 @@ case "$component" in
   ise) function_name=component_install_ise ;;
   fmc) function_name=component_install_fmc ;;
   panorama) function_name=component_install_panorama ;;
+  tines) function_name=component_install_tines ;;
   fortinet) function_name=component_install_fortinet ;;
   zscaler) function_name=component_install_zscaler ;;
   claroty) function_name=component_install_claroty ;;
