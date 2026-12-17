@@ -62,6 +62,16 @@
       "restrictions": "No protected execution path for the OpenAI Responses API or Model Router deployments (issue #472, 7.2)."
     },
     {
+      "id": "capability:shared-agent-execution",
+      "type": "capability",
+      "state": "NOT_IMPLEMENTED",
+      "execution_path": "",
+      "permissions": "",
+      "runtime_compat": "",
+      "evidence": [],
+      "restrictions": "Non-owner users cannot run shared agents through the signed protected contract. A tested core exists (bgp/federation/enterprise_shared.py, spec 240): owner-only grants, grantee-only sessions, tool/device/budget scope, expiry, cascading revocation and a hash-chained audit. It is not wired into the contract and has no live qualification."
+    },
+    {
       "id": "capability:multi-step-budgets",
       "type": "capability",
       "state": "NOT_IMPLEMENTED",
@@ -79,7 +89,7 @@
       "permissions": "",
       "runtime_compat": "",
       "evidence": [],
-      "restrictions": "Session-based delegation is disabled inside the protected worker."
+      "restrictions": "Session-based delegation is disabled inside the protected worker. Parent-capped child sessions with cascading revocation exist in bgp/federation/enterprise_shared.py (spec 240) but are not wired into the contract."
     },
     {
       "id": "capability:code-mode",
