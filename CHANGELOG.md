@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.11] - 2026-12-16
+
+The optional Tines component ships a NetClaw-authored server with 13 tools to list, read and export stories, inspect runs and events, and, when switched on, create, update, replace and run them. Writes and runs are off by default, limited to approved teams, and previewed until confirmed. Contributed by Sif Baksh.
+[PR #468](https://github.com/automateyournetwork/netclaw/pull/468) · [Spec 231](specs/231-tines-stories-mcp/spec.md) · [Release notes](docs/releases/2.1.11.md)
+
 ## [2.1.10] - 2026-12-16
 
 Protected members can run OpenClaw 2026.10.35 on two pinned CPU calculator profiles alongside an existing interactive installation. Read-only compatibility checks identify the required image and version. Thanks to BMWfan for [the compatibility report](https://github.com/automateyournetwork/netclaw/issues/466).
