@@ -13,23 +13,36 @@ python3 scripts/enterprise-compat.py preview               # read-only look at ~
 
 States: `SUPPORTED`, `PARTIALLY_SUPPORTED`, `NOT_IMPLEMENTED`, `NOT_QUALIFIED`, `NOT_VERIFIED`, `NOT_APPLICABLE`. An MCP server or skill that is not in `config/enterprise-qualifications.json` is `NOT_QUALIFIED`. The registry records qualification; it does not grant access, and enforcement stays in the signed protected contract. `preview` writes nothing, re-signs nothing and does not read credentials, memory or audit data.
 
+## Signing the registry (operator key)
+
+The registry can be signed with the operator's own P-256 key, so a deployment accepts only rows it reviewed. Needs the `cryptography` package.
+
+```bash
+python3 scripts/enterprise-compat.py keygen --out ~/.netclaw-qualification   # private key stays with the operator
+python3 scripts/enterprise-compat.py sign --key ~/.netclaw-qualification/enterprise-qualifications.key.pem
+python3 scripts/enterprise-compat.py validate --require-signed --pubkey ~/.netclaw-qualification/enterprise-qualifications.pub.pem
+```
+
+`validate --require-signed` checks the detached signature (`config/enterprise-qualifications.sig.json`) against the public key you pin, never a key taken from the signature file. A changed registry, a different key or an unsupported algorithm fails. The shipped registry is unsigned: NetClaw holds no operator key.
+
 ## Adding a qualified combination
 
 Add a row to `config/enterprise-qualifications.json` with the state, the execution path, restrictions and evidence files that exist in the repository, then run `validate`. A row cannot make something work; the execution path must already exist and be reviewed.
 
 ## Budgets
 
-`config/enterprise-budgets.json` defines the target per-operation budgets (model calls, tokens, tool calls, seconds, output bytes, devices) and hard ceilings. It is **not enforced**: the protected contract still allows two inference calls and one tool call. Wiring it in needs a new reviewed contract version and live qualification.
+`config/enterprise-budgets.json` defines the target per-operation budgets (model calls, tokens, tool calls, seconds, output bytes, devices) and hard ceilings. `bgp/federation/enterprise_budget.py` is the tested accounting core: the first breach latches the budget and later charges are refused, refusals carry fixed codes, an unknown outcome blocks replay, and a sub-agent budget is carved from the parent so it cannot spend more than the initiator has left. It is **not wired into the protected contract**, which still allows two inference calls and one tool call. Wiring it in needs a new reviewed contract version and live qualification.
 
 ## Issue #472 status
 
 | Area | Status |
 |---|---|
-| Coverage matrix, registry, read-only migration preview, budget schema (7.8, 9, 10; AC5, AC23 preview, AC26 partly) | 2.1.13 |
+| Coverage matrix, registry, read-only migration preview, budget schema (7.8, 9, 10; AC5, AC23 preview) | 2.1.13 |
+| Operator-signed registry; qualification without editing security-critical code (7.8; AC26) | 2.1.16 |
 | Foundry Responses API, Model Router (7.2; AC3, AC28) | not implemented |
 | Current OpenClaw enterprise path for hosted models on x86_64 (7.3; AC4) | not implemented; 2026.10.35 is calculator-only |
 | Shared-agent execution for non-owner HUD users (7.1; AC1, AC2) | not implemented |
-| Enforced multi-step budgets (7.5; AC8) | schema only |
+| Enforced multi-step budgets (7.5; AC8) | accounting core and tests (2.1.16); not wired into the contract |
 | Sub-agents, Code Mode, background tasks (7.6; AC9, AC14) | not implemented / not verified |
 | Memory and discovery namespaces (7.7; AC17-19) | not qualified |
 | Concurrent-user isolation, revocation, audit linkage (AC10-13, 15, 16, 22) | not started |

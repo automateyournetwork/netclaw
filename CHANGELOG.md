@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.16] - 2026-12-17
+
+Enterprise compatibility, part 2: operators can sign the qualification registry with their own key and require the signature, and a tested budget tracker covers model calls, tokens, tool calls, time, output and device scope, including capped delegation to sub-agents. Not yet wired into protected execution; #472 stays open.
+[Spec 239](specs/239-enterprise-signing-budgets/spec.md) · [Guide](docs/ENTERPRISE-COMPATIBILITY.md) · [Release notes](docs/releases/2.1.16.md)
+
 ## [2.1.15] - 2026-12-17
 
 ISE MCP gains a read-only `ers_get_by_id` tool and a guide to the admin groups each API family needs. Follow-up to the 2.1.12 fixes.

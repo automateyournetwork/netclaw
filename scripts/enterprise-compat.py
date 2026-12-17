@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Enterprise compatibility tooling (spec 236, issue #472). Standard library only.
 
-  validate  check the qualification registry and the budget policy
+  validate  check the qualification registry and the budget policy (--require-signed --pubkey PEM
+            also verifies the operator signature)
+  keygen    create an operator P-256 signing key pair (needs `cryptography`)
+  sign      sign the registry with the operator key, writing a detached signature file
   matrix    coverage matrix of every configured MCP server, skill and capability
   preview   read-only migration preview of an existing installation
 
@@ -10,7 +13,10 @@ authoritative. `preview` never writes a file.
 """
 from __future__ import annotations
 import argparse
+import base64
+import hashlib
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -18,6 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 STATES = ('SUPPORTED', 'PARTIALLY_SUPPORTED', 'NOT_IMPLEMENTED', 'NOT_QUALIFIED', 'NOT_VERIFIED', 'NOT_APPLICABLE')
 EVIDENCE_REQUIRED = ('SUPPORTED', 'PARTIALLY_SUPPORTED')
 ENTRY_FIELDS = {'id', 'type', 'state', 'execution_path', 'permissions', 'runtime_compat', 'evidence', 'restrictions'}
+SIG_FILE = 'config/enterprise-qualifications.sig.json'
 BUDGET_KEYS = ('max_model_calls', 'max_input_tokens', 'max_output_tokens', 'max_tool_calls',
                'max_wall_seconds', 'max_output_bytes', 'max_devices')
 
@@ -50,6 +57,70 @@ def validate_registry(registry, root=ROOT):
             if not target.is_relative_to(root.resolve()) or not target.exists():
                 errors.append(f'{name}: evidence not found: {ref}')
     return errors
+
+
+def canonical(value):
+    return json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=False, allow_nan=False).encode()
+
+
+def _crypto():
+    try:
+        from cryptography.hazmat.primitives import hashes, serialization
+        from cryptography.hazmat.primitives.asymmetric import ec
+        from cryptography.exceptions import InvalidSignature
+    except ImportError:
+        raise SystemExit('signing needs the "cryptography" package')
+    return hashes, serialization, ec, InvalidSignature
+
+
+def key_id(public_key):
+    _, serialization, _, _ = _crypto()
+    der = public_key.public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+    return hashlib.sha256(der).hexdigest()
+
+
+def keygen(out_dir):
+    hashes, serialization, ec, _ = _crypto()
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    key = ec.generate_private_key(ec.SECP256R1())
+    priv, pub = out / 'enterprise-qualifications.key.pem', out / 'enterprise-qualifications.pub.pem'
+    fd = os.open(priv, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, 'wb') as stream:
+        stream.write(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+    pub.write_bytes(key.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo))
+    return priv, pub
+
+
+def sign_registry(registry, private_pem):
+    hashes, serialization, ec, _ = _crypto()
+    key = serialization.load_pem_private_key(Path(private_pem).read_bytes(), password=None)
+    if not isinstance(key, ec.EllipticCurvePrivateKey) or key.curve.name != 'secp256r1':
+        raise ValueError('operator key must be P-256')
+    body = canonical(registry)
+    return {'schema': 'netclaw.enterprise-qualifications.signature.v1', 'alg': 'ecdsa-p256-sha256',
+            'key_id': key_id(key.public_key()), 'registry_sha256': hashlib.sha256(body).hexdigest(),
+            'signature': base64.b64encode(key.sign(body, ec.ECDSA(hashes.SHA256()))).decode()}
+
+
+def verify_signature(registry, signature, public_pem):
+    """Return a list of errors. The key is the operator-pinned public key, never one from the signature file."""
+    hashes, serialization, ec, InvalidSignature = _crypto()
+    try:
+        pub = serialization.load_pem_public_key(Path(public_pem).read_bytes())
+        if not isinstance(pub, ec.EllipticCurvePublicKey) or pub.curve.name != 'secp256r1':
+            return ['signature: pinned public key must be P-256']
+        if signature.get('alg') != 'ecdsa-p256-sha256' or signature.get('schema') != 'netclaw.enterprise-qualifications.signature.v1':
+            return ['signature: unsupported algorithm or schema']
+        if signature.get('key_id') != key_id(pub):
+            return ['signature: signed by a different key than the pinned one']
+        body = canonical(registry)
+        if signature.get('registry_sha256') != hashlib.sha256(body).hexdigest():
+            return ['signature: registry changed since it was signed']
+        pub.verify(base64.b64decode(signature['signature'], validate=True), body, ec.ECDSA(hashes.SHA256()))
+    except (InvalidSignature, ValueError, KeyError, TypeError, OSError):
+        return ['signature: invalid or unreadable']
+    return []
 
 
 def validate_budgets(policy):
@@ -139,11 +210,15 @@ def preview(runtime_config, registry, skills_dir=None):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('command', choices=('validate', 'matrix', 'preview'))
+    parser.add_argument('command', choices=('validate', 'matrix', 'preview', 'keygen', 'sign'))
     parser.add_argument('--root', type=Path, default=ROOT)
     parser.add_argument('--config', type=Path, help='openclaw.json to read (default: <root>/config/openclaw.json; preview: ~/.openclaw/openclaw.json)')
     parser.add_argument('--skills', type=Path, help='skills directory (default: <root>/workspace/skills)')
     parser.add_argument('--format', choices=('json', 'markdown'), default='markdown')
+    parser.add_argument('--require-signed', action='store_true')
+    parser.add_argument('--pubkey', type=Path, help='operator public key PEM pinned for signature checks')
+    parser.add_argument('--key', type=Path, help='operator private key PEM (sign)')
+    parser.add_argument('--out', type=Path, help='directory for keygen output')
     args = parser.parse_args(argv)
     root = args.root.resolve()
     registry = load(root, 'config/enterprise-qualifications.json')
@@ -151,7 +226,27 @@ def main(argv=None):
     if errors:
         print('\n'.join(errors), file=sys.stderr)
         return 1
+    if args.command == 'keygen':
+        priv, pub = keygen(args.out or Path.cwd())
+        print(f'wrote {priv} (keep private) and {pub} (pin this)')
+        return 0
+    if args.command == 'sign':
+        if not args.key:
+            print('sign needs --key', file=sys.stderr)
+            return 1
+        (root / SIG_FILE).write_text(json.dumps(sign_registry(registry, args.key), indent=2) + '\n')
+        print(f'wrote {SIG_FILE}')
+        return 0
     if args.command == 'validate':
+        if args.require_signed:
+            sig_path = root / SIG_FILE
+            if not args.pubkey or not sig_path.is_file():
+                print('signature: --pubkey and a signature file are required', file=sys.stderr)
+                return 1
+            problems = verify_signature(registry, json.loads(sig_path.read_text()), args.pubkey)
+            if problems:
+                print('\n'.join(problems), file=sys.stderr)
+                return 1
         print(f'registry: {len(registry["entries"])} entries valid; budget policy valid')
         return 0
     if args.command == 'preview':
