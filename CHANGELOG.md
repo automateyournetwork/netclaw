@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.19] - 2026-12-17
+
+Enterprise compatibility, part 5: staged adoption (observe, pilot, shared, general) with evidence-gated promotion, a signed-registry requirement from the shared stage, and checksum-verified rollback. Records stages only; enables nothing. #472 stays open.
+[Spec 242](specs/242-staged-adoption/spec.md) · [Guide](docs/ENTERPRISE-COMPATIBILITY.md) · [Release notes](docs/releases/2.1.19.md)
+
 ## [2.1.18] - 2026-12-17
 
 Enterprise compatibility, part 4: per-user memory and discovery namespaces for shared agents, with no cross-user reads, path-escape or symlink access, scoped discovery, and offboarding purge. Not yet wired into memory-mcp or protected execution; #472 stays open.
