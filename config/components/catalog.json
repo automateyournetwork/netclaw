@@ -25091,6 +25091,87 @@
         "note": "Read-write and run-capable. The client calls only the routes it lists (no delete, no credentials or resources). Writes need TINES_ALLOW_WRITES=true and runs TINES_ALLOW_RUN=true (both default false), both are limited to the allowed teams, and every write or run returns a preview unless confirm=true. The API key's Tines role is the backstop.",
         "source": "mcp-servers/tines-mcp/tines_mcp/client.py"
       }
+    },
+    {
+      "id": "holddown",
+      "category": "Device Automation",
+      "title": "Holddown change firewall",
+      "description": "Change firewall in front of junos-mcp: dry run first, a person's approval of the diff, commit confirmed, checks before the confirm (adds 4 tools; installed separately)",
+      "whenToChoose": "Changes on Juniper routers through junos-mcp must be held to rules in code rather than to the agent's instructions: a person approves the diff the router reports, and the router takes an unconfirmed change back. Keeps junos-mcp's tools and device list. Enforced when Holddown runs on a bastion, advisory on NetClaw's own machine.",
+      "order": 126,
+      "platforms": [
+        "wsl2"
+      ],
+      "platformReason": "Run on Linux (WSL2 here); not tried on macOS.",
+      "dependencies": [],
+      "prerequisites": [
+        "The Junos component (junos-mcp).",
+        "Holddown installed and set up by the administrator (docs/HOLDDOWN.md)."
+      ],
+      "installer": {
+        "function": "component_install_holddown",
+        "mode": "scoped",
+        "effects": [
+          "runtime-home"
+        ],
+        "reason": "Uses the fixed component function with owned source/runtime paths; execution requires the scoped bridge and postcondition checks."
+      },
+      "servers": [],
+      "skills": [
+        "holddown"
+      ],
+      "settings": [],
+      "links": [
+        {
+          "role": "upstream",
+          "target": "https://github.com/Jitter00/holddown",
+          "unavailableReason": ""
+        },
+        {
+          "role": "netclaw",
+          "target": "workspace/skills/holddown/SKILL.md",
+          "unavailableReason": ""
+        },
+        {
+          "role": "vendor",
+          "target": "https://pypi.org/project/holddown/",
+          "unavailableReason": ""
+        }
+      ],
+      "verification": {
+        "adapter": "native-discovery",
+        "level": "discovery",
+        "reason": "Verify this component through its selected-harness registration; artifact presence alone is insufficient."
+      },
+      "estimate": {
+        "schemas": 4,
+        "method": "documented",
+        "source": "specs/234-holddown-integration/verification.md",
+        "reason": "tools/list of Holddown 0.48.0 in front of junos-mcp-server: the 4 tools it adds to those of the Junos component."
+      },
+      "provenance": [
+        {
+          "source": "scripts/lib/install-steps.sh#component_install_holddown",
+          "checkedAt": "2026-12-17",
+          "note": "Installer function."
+        },
+        {
+          "source": "specs/234-holddown-integration/spec.md",
+          "checkedAt": "2026-12-17",
+          "note": "Integration contract."
+        },
+        {
+          "source": "workspace/skills/holddown/SKILL.md",
+          "checkedAt": "2026-12-17",
+          "note": "Integration documentation."
+        }
+      ],
+      "kind": "mcp-integration",
+      "access": {
+        "mode": "unknown",
+        "note": "Passes reads and writes to junos-mcp. On routers its policy labels production, a write needs a dry run, a person's approval unless its kind is allowlisted, and a confirm; enforcement is Holddown's, not NetClaw's. Review its policy.",
+        "source": "scripts/lib/install-steps.sh#component_install_holddown"
+      }
     }
   ],
   "skills": [
@@ -32108,6 +32189,32 @@
         "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
         "source": "workspace/skills/tines-story-ops/SKILL.md"
       }
+    },
+    {
+      "id": "holddown",
+      "title": "holddown",
+      "description": "Read this before any configuration change on a Juniper router, and before advising whether one is safe, when junos-mcp lists holddown_* tools, and whenever a call is refused with \"Holddown refused this call\". Holddown is a change firewall in front of junos-mcp. Covers the order of a change (dry run, a person's approval, commit confirmed, check, confirm), changes that are never allowed, what each refusal means, and change sets over several routers. The agent never approves a change and never takes another way to a guarded router.",
+      "path": "workspace/skills/holddown/SKILL.md",
+      "sha256": "8df20c47b248bba6d4fd5954b777b54bafdc90f58491109fed586ca3073763b4",
+      "components": [
+        "holddown"
+      ],
+      "servers": [],
+      "availability": "supported",
+      "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/holddown/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/holddown/SKILL.md"
+      }
     }
   ],
   "profiles": [
@@ -32428,7 +32535,8 @@
         "elastic-agent-builder",
         "sonicwall",
         "solarwinds",
-        "tines"
+        "tines",
+        "holddown"
       ]
     }
   ],
@@ -41385,6 +41493,13 @@
         "tines"
       ],
       "reason": "Remote/OAuth: Tines' own hosted server at https://<tenant>.tines.com/mcp; connected from an MCP client with OAuth, no config/openclaw.json entry (spec 231)."
+    },
+    {
+      "name": "Holddown",
+      "components": [
+        "holddown"
+      ],
+      "reason": "External stdio proxy installed and configured by the administrator. It has no entry of its own: scripts/holddown-enable.sh changes the junos-mcp entry to start it, so nothing is pre-seeded."
     }
   ]
 }

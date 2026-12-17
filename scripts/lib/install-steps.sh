@@ -3114,6 +3114,23 @@ echo "  Guide: docs/NAVIGATOR.md"
 echo ""
 }
 
+# ── Holddown change firewall in front of junos-mcp (spec 234) ─
+component_install_holddown() {
+log_step "Preparing Holddown (change firewall in front of junos-mcp)..."
+echo "  Source: holddown (PyPI, MIT), an MCP proxy between the agent and the Junos server"
+echo "  Production routers: dry run first, approval by a person, commit confirmed, checks before the confirm"
+
+# Nothing to install here: the policy, the topology and the approver key are the administrator's, and the
+# entry it changes is the one the Junos component registers.
+log_info "Optional. Install the Junos component, then Holddown, then put it in front:"
+echo "    uv tool install holddown==0.48.0"
+echo "    scripts/holddown-enable.sh enable            # without a policy, prints the command that makes one"
+echo "    scripts/holddown-enable.sh diagnose --live"
+echo "  Guide: docs/HOLDDOWN.md"
+
+echo ""
+}
+
 # ── Elastic Agent Builder MCP (spec 212, issue #358) ─
 component_install_elastic_agent_builder() {
 log_step "Preparing Elastic Agent Builder (official remote MCP in Kibana)..."

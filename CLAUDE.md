@@ -164,6 +164,7 @@ Azure and multi-cloud (spec 198, operator path, read-only installer step): [NetC
 - files only (`config/skill-limits.json`; runtime `openclaw.json` edited in place by the existing atomic private writer) (188-skill-load-limits)
 - Python 3.10+ (stdlib only), Bash wrapper + none new. Reuses semantics of `scripts/write-env.py` (private atomic dotenv writes; value from stdin only) (191-cisco-iq-mcp)
 - Python 3.10+ (stdlib only), Bash wrapper; external navigator-mcp, registered in the runtime `openclaw.json` by `scripts/navigator-enable.sh` (204-navigator-integration)
+- Python 3.10+ (stdlib only), Bash wrapper; external holddown, put in front of the runtime `junos-mcp` entry by `scripts/holddown-enable.sh` (234-holddown-integration)
 - runtime `~/.openclaw/.env` (key, region), runtime `~/.openclaw/openclaw.json` (registration), private backups (0600) beside them; no database (191-cisco-iq-mcp)
 - Python 3.10+ source (tests run on 3.12 venv) + stdlib only (sqlite3, time, os, asyncio); existing FederationManager/Auditor/FederationService (189-peer-limit-semantics)
 - existing `~/.openclaw/n2n/federation.db`; new additive tables (see data-model.md); `CREATE TABLE IF NOT EXISTS`, idempoten (189-peer-limit-semantics)

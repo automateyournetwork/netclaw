@@ -15742,5 +15742,6 @@ export const COMPONENT_SETTINGS = {
         }
       ]
     }
-  ]
+  ],
+  "holddown": []
 };

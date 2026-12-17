@@ -2,7 +2,7 @@
 
 **Feature Branch**: `234-holddown-integration`
 **Created**: 2026-12-17
-**Status**: Draft
+**Status**: Implemented, in review
 **Input**: Contribute an optional integration with [Holddown](https://github.com/Jitter00/holddown) (MIT, `holddown`
 on PyPI), an MCP proxy that sits between the agent and an MCP server for network devices. Start with Junos: put it
 in front of the `junos-mcp` server NetClaw already ships.
