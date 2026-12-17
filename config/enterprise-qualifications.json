@@ -119,7 +119,7 @@
       "permissions": "",
       "runtime_compat": "",
       "evidence": [],
-      "restrictions": "No qualified per-user memory namespace for protected agent execution."
+      "restrictions": "No qualified per-user memory namespace for protected agent execution. A tested per-user namespace core exists (bgp/federation/enterprise_namespace.py, spec 241) but is not wired into memory-mcp."
     },
     {
       "id": "capability:discovery",
@@ -129,7 +129,7 @@
       "permissions": "",
       "runtime_compat": "",
       "evidence": [],
-      "restrictions": "Discovery results are not exposed to protected execution."
+      "restrictions": "Discovery results are not exposed to protected execution. A tested scoped-discovery filter exists (enterprise_namespace.discover, spec 241) but is not wired into a Border."
     },
     {
       "id": "capability:skills",

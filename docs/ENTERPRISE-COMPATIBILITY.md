@@ -37,6 +37,10 @@ Add a row to `config/enterprise-qualifications.json` with the state, the executi
 
 `bgp/federation/enterprise_shared.py` (spec 240) is the tested core: owner-only grants, grantee-only sessions, tool/device/budget scope, expiry, cascading revocation to sub-agents and a hash-chained audit log. It is **not wired into the protected contract** and has no persistence or HUD screen yet.
 
+## Per-user namespaces
+
+`bgp/federation/enterprise_namespace.py` (spec 241): private per-user memory (0700/0600, no symlinks, size caps), session-bound so the namespace is the grantee, scoped discovery, and `purge` for offboarding. Not wired into memory-mcp yet.
+
 ## Issue #472 status
 
 | Area | Status |
@@ -48,7 +52,7 @@ Add a row to `config/enterprise-qualifications.json` with the state, the executi
 | Shared-agent execution for non-owner HUD users (7.1; AC1, AC2, AC9-16, AC22) | tested core: grants, sessions, revocation, audit (2.1.17); not wired into the contract |
 | Enforced multi-step budgets (7.5; AC8) | accounting core and tests (2.1.16); not wired into the contract |
 | Sub-agents, Code Mode, background tasks (7.6; AC9, AC14) | not implemented / not verified |
-| Memory and discovery namespaces (7.7; AC17-19) | not qualified |
+| Memory and discovery namespaces (7.7; AC17-19) | tested core (2.1.18); not wired into memory-mcp or a Border |
 | Concurrent-user isolation, revocation, audit linkage (AC10-13, 15, 16, 22) | not started |
 | Staged adoption, rollback (AC24) | not started |
 | Live Entra qualification (AC25) | not verified for an organisation tenant |
