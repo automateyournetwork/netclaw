@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "sourceSha256": "6e734e3a833ecc5ccc2af6fddad7c5f8a84b13454a4346b51420163ab6355950",
+  "sourceSha256": "05f4a21890c63b1eb663e0f32a85c1f6d3e820bd676e8a4ae7d93acf0a15107b",
   "components": [
     {
       "id": "hermes-hud",
@@ -1139,6 +1139,15 @@
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
       "source": "scripts/lib/install-steps.sh#component_install_solarwinds"
+    },
+    {
+      "id": "holddown",
+      "function": "component_install_holddown",
+      "sha256": "018d7a4728b5fa310f15b7d5542f3cd1fbde8e1c2edafc7ce8f5fcb180c93897",
+      "adapter": "isolated-shell",
+      "reason": "Prints administrator instructions only; no install, download or credential access during setup. The junos-mcp entry is changed by scripts/holddown-enable.sh.",
+      "postcondition": "selected-registration-artifacts-and-discovery",
+      "source": "scripts/lib/install-steps.sh#component_install_holddown"
     }
   ]
 }

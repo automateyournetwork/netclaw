@@ -2068,3 +2068,12 @@ stories in `TINES_ALLOWED_TEAM_IDS` (default `TINES_TEAM_ID`), runs optionally o
 Without `confirm=true` every write and run returns a preview. The client lists every route it may call:
 no delete, credential or resource routes, no redirects. Offline contract tests: `tests/tines/`.
 Tines' hosted Tines Stories MCP (`https://<tenant>.tines.com/mcp`, OAuth) is an optional, ungated alternative.
+
+## Holddown change firewall (`junos-mcp`, spec 234)
+
+External stdio proxy (`holddown` on PyPI) that the administrator installs and puts in front of `junos-mcp` with
+`scripts/holddown-enable.sh enable` (or `--bastion USER@HOST --identity KEY`, over SSH). The entry keeps its name and
+tools; Holddown adds `holddown_wait_for_approval`, `holddown_change_set`, `holddown_commit_change_set` and
+`holddown_confirm_change_set`. On production routers: dry run -> a person's `holddown approve <id>` outside the agent ->
+`commit confirmed` -> check -> confirm. No tool can approve; `diagnose --live` checks that, and that Holddown is what
+answers. `disable` puts the direct entry back. See `docs/HOLDDOWN.md`.

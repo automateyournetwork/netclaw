@@ -118,6 +118,9 @@ EXTERNAL_INTEGRATIONS = [
     # OAuth only, so it is connected from an MCP client rather than pre-registered; the NetClaw-authored
     # tines-mcp (registered) is the gated, API-key alternative.
     "Tines Stories MCP (hosted)",
+    # External stdio proxy in front of junos-mcp (spec 234): no entry of its own; scripts/holddown-enable.sh
+    # changes the registered junos-mcp entry to start it.
+    "Holddown",
 ]
 
 

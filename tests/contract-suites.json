@@ -1324,6 +1324,33 @@
         "prepend_path": true
       },
       "timeout_seconds": 300
+    },
+    "holddown": {
+      "kind": "shell",
+      "command": [
+        "bash",
+        "tests/holddown/run-tests.sh"
+      ],
+      "environment": {
+        "path": null,
+        "requirements": [],
+        "packages": [],
+        "required_imports": [],
+        "prepend_path": false
+      },
+      "live": {
+        "mode": "all",
+        "env": [
+          "HOLDDOWN_POLICY"
+        ],
+        "command": [
+          "bash",
+          "-c",
+          "scripts/holddown-enable.sh diagnose --live"
+        ],
+        "description": "opt-in: start the registered junos-mcp entry and check that Holddown answers (tools/list only)"
+      },
+      "timeout_seconds": 120
     }
   }
 }

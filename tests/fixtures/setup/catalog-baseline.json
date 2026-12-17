@@ -755,6 +755,12 @@
       "ITSM & DevOps",
       "Tines Stories",
       "Tines automation stories: list, read, export, runs and events; create, update and replace stories; run them through their webhook. Writes and runs off by default, previewed and confirmed (13 tools)"
+    ],
+    [
+      "holddown",
+      "Device Automation",
+      "Holddown change firewall",
+      "Change firewall in front of junos-mcp: dry run first, a person's approval of the diff, commit confirmed, checks before the confirm (adds 4 tools; installed separately)"
     ]
   ],
   "profiles": {
@@ -1031,7 +1037,8 @@
       "elastic-agent-builder",
       "sonicwall",
       "solarwinds",
-      "tines"
+      "tines",
+      "holddown"
     ]
   },
   "skillIds": [
@@ -1142,6 +1149,7 @@
     "halo-ticket-context",
     "hardware-health-check",
     "hermes-hud-diagnostics",
+    "holddown",
     "humanrail-escalation",
     "infoblox-ddi",
     "infrahub-sot",
