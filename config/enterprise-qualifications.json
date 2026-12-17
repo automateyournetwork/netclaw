@@ -2,65 +2,195 @@
   "schema_version": 1,
   "note": "Reviewed qualification registry for enterprise (protected, named-account) execution. It records what is qualified; it does not grant or enforce anything. Enforcement stays in the signed protected contract (mcp-servers/protocol-mcp/bgp/federation/protected_*.py). Add a row here only with evidence that exists in the repository.",
   "entries": [
-    {"id": "runtime:openclaw-2026.7.1-2", "type": "runtime", "state": "SUPPORTED",
-     "execution_path": "Protected Docker member, legacy runtime", "permissions": "protected execution; read-only tools",
-     "runtime_compat": "x86_64 and arm64 images per spec 185", "evidence": ["specs/185-openshell-defenseclaw-gcp/spec.md"],
-     "restrictions": "Fixed four-tool allowlist; two inference calls and one tool call per operation."},
-    {"id": "runtime:openclaw-2026.10.35", "type": "runtime", "state": "PARTIALLY_SUPPORTED",
-     "execution_path": "Protected Docker member, two pinned Ollama CPU calculator profiles", "permissions": "protected execution; calculator only",
-     "runtime_compat": "amd64 and arm64 images pinned by digest", "evidence": ["specs/233-protected-openclaw-runtime/verification.md", "docs/PROTECTED-OPENCLAW.md"],
-     "restrictions": "Ollama provider and qwen3:0.6b only; Code Mode, plugins and delegation disabled."},
-    {"id": "provider:ollama", "type": "model-provider", "state": "PARTIALLY_SUPPORTED",
-     "execution_path": "Local Ollama calculator profiles", "permissions": "none beyond the profile",
-     "runtime_compat": "OpenClaw 2026.10.35", "evidence": ["specs/233-protected-openclaw-runtime/verification.md"],
-     "restrictions": "Calculator profiles only."},
-    {"id": "provider:anthropic", "type": "model-provider", "state": "PARTIALLY_SUPPORTED",
-     "execution_path": "Hosted profile through the DefenseClaw guard", "permissions": "guard-held provider key",
-     "runtime_compat": "OpenClaw 2026.7.1-2", "evidence": ["specs/182-multi-region-ha-borders/model-transport.md"],
-     "restrictions": "Parity-minded, not qualified: guard upstream target, egress filtering and REAL evidence are open."},
-    {"id": "provider:microsoft-foundry-responses", "type": "model-provider", "state": "NOT_IMPLEMENTED",
-     "execution_path": "", "permissions": "", "runtime_compat": "", "evidence": [],
-     "restrictions": "No protected execution path for the OpenAI Responses API or Model Router deployments (issue #472, 7.2)."},
-    {"id": "capability:multi-step-budgets", "type": "capability", "state": "NOT_IMPLEMENTED",
-     "execution_path": "", "permissions": "", "runtime_compat": "", "evidence": [],
-     "restrictions": "The signed contract fixes two inference calls and one tool call. config/enterprise-budgets.json defines the target policy but is not enforced."},
-    {"id": "capability:sub-agent-delegation", "type": "capability", "state": "NOT_IMPLEMENTED",
-     "execution_path": "", "permissions": "", "runtime_compat": "", "evidence": [],
-     "restrictions": "Session-based delegation is disabled inside the protected worker."},
-    {"id": "capability:code-mode", "type": "capability", "state": "NOT_IMPLEMENTED",
-     "execution_path": "", "permissions": "", "runtime_compat": "", "evidence": [],
-     "restrictions": "Disabled for the OpenClaw 2026.10.35 protected path."},
-    {"id": "capability:background-tasks", "type": "capability", "state": "NOT_VERIFIED",
-     "execution_path": "Border TaskManager delegated tasks", "permissions": "", "runtime_compat": "", "evidence": [],
-     "restrictions": "Not shown to inherit the initiating user's identity and budget for enterprise agents."},
-    {"id": "capability:memory", "type": "capability", "state": "NOT_QUALIFIED",
-     "execution_path": "", "permissions": "", "runtime_compat": "", "evidence": [],
-     "restrictions": "No qualified per-user memory namespace for protected agent execution."},
-    {"id": "capability:discovery", "type": "capability", "state": "NOT_QUALIFIED",
-     "execution_path": "", "permissions": "", "runtime_compat": "", "evidence": [],
-     "restrictions": "Discovery results are not exposed to protected execution."},
-    {"id": "capability:skills", "type": "capability", "state": "NOT_QUALIFIED",
-     "execution_path": "", "permissions": "", "runtime_compat": "", "evidence": [],
-     "restrictions": "Workspace skills are not loaded by protected execution (skills are listed individually)."},
-    {"id": "auth:entra-sso", "type": "authentication", "state": "PARTIALLY_SUPPORTED",
-     "execution_path": "HUD named accounts, group/app-role mapping", "permissions": "named operator roles",
-     "runtime_compat": "n/a", "evidence": ["specs/227-entra-sso-wizard", "specs/205-enterprise-sso"],
-     "restrictions": "Not qualified against the reporter's organisation tenant (issue #472, AC25)."},
-    {"id": "mcp:netbox-mcp", "type": "mcp-server", "state": "PARTIALLY_SUPPORTED",
-     "execution_path": "Protected MCP adapter, netbox_get_object_by_id", "permissions": "read-only",
-     "runtime_compat": "OpenClaw 2026.7.1-2", "evidence": ["mcp-servers/protocol-mcp/bgp/federation/protected_mcp.py"],
-     "restrictions": "dcim.device and ipam.prefix by id only."},
-    {"id": "mcp:pyats-mcp", "type": "mcp-server", "state": "PARTIALLY_SUPPORTED",
-     "execution_path": "Protected tool pyats_run_show_command", "permissions": "read-only",
-     "runtime_compat": "OpenClaw 2026.7.1-2", "evidence": ["mcp-servers/protocol-mcp/bgp/federation/protected_contract.py"],
-     "restrictions": "show version only."},
-    {"id": "mcp:ise-mcp", "type": "mcp-server", "state": "PARTIALLY_SUPPORTED",
-     "execution_path": "Named integration read, authentication observation", "permissions": "read-only",
-     "runtime_compat": "named-account path (no model)", "evidence": ["mcp-servers/protocol-mcp/bgp/federation/named_integration_read.py"],
-     "restrictions": "One observation operation."},
-    {"id": "mcp:subnet-calc-mcp", "type": "mcp-server", "state": "PARTIALLY_SUPPORTED",
-     "execution_path": "Protected calculator profiles", "permissions": "pure computation",
-     "runtime_compat": "OpenClaw 2026.7.1-2 and 2026.10.35", "evidence": ["specs/233-protected-openclaw-runtime/verification.md"],
-     "restrictions": "IPv4 /24-/30 and the IPv6 summary only."}
+    {
+      "id": "runtime:openclaw-2026.7.1-2",
+      "type": "runtime",
+      "state": "SUPPORTED",
+      "execution_path": "Protected Docker member, legacy runtime",
+      "permissions": "protected execution; read-only tools",
+      "runtime_compat": "x86_64 and arm64 images per spec 185",
+      "evidence": [
+        "specs/185-openshell-defenseclaw-gcp/spec.md"
+      ],
+      "restrictions": "Fixed four-tool allowlist; two inference calls and one tool call per operation."
+    },
+    {
+      "id": "runtime:openclaw-2026.10.35",
+      "type": "runtime",
+      "state": "PARTIALLY_SUPPORTED",
+      "execution_path": "Protected Docker member, two pinned Ollama CPU calculator profiles",
+      "permissions": "protected execution; calculator only",
+      "runtime_compat": "amd64 and arm64 images pinned by digest",
+      "evidence": [
+        "specs/233-protected-openclaw-runtime/verification.md",
+        "docs/PROTECTED-OPENCLAW.md"
+      ],
+      "restrictions": "Ollama provider and qwen3:0.6b only; Code Mode, plugins and delegation disabled."
+    },
+    {
+      "id": "provider:ollama",
+      "type": "model-provider",
+      "state": "PARTIALLY_SUPPORTED",
+      "execution_path": "Local Ollama calculator profiles",
+      "permissions": "none beyond the profile",
+      "runtime_compat": "OpenClaw 2026.10.35",
+      "evidence": [
+        "specs/233-protected-openclaw-runtime/verification.md"
+      ],
+      "restrictions": "Calculator profiles only."
+    },
+    {
+      "id": "provider:anthropic",
+      "type": "model-provider",
+      "state": "PARTIALLY_SUPPORTED",
+      "execution_path": "Hosted profile through the DefenseClaw guard",
+      "permissions": "guard-held provider key",
+      "runtime_compat": "OpenClaw 2026.7.1-2",
+      "evidence": [
+        "specs/182-multi-region-ha-borders/model-transport.md"
+      ],
+      "restrictions": "Parity-minded, not qualified: guard upstream target, egress filtering and REAL evidence are open."
+    },
+    {
+      "id": "provider:microsoft-foundry-responses",
+      "type": "model-provider",
+      "state": "NOT_IMPLEMENTED",
+      "execution_path": "",
+      "permissions": "",
+      "runtime_compat": "",
+      "evidence": [],
+      "restrictions": "No protected execution path for the OpenAI Responses API or Model Router deployments (issue #472, 7.2)."
+    },
+    {
+      "id": "capability:multi-step-budgets",
+      "type": "capability",
+      "state": "NOT_IMPLEMENTED",
+      "execution_path": "",
+      "permissions": "",
+      "runtime_compat": "",
+      "evidence": [],
+      "restrictions": "The signed contract still fixes two inference calls and one tool call. A tested server-side budget tracker exists (bgp/federation/enterprise_budget.py, spec 239) but is not wired into the contract; config/enterprise-budgets.json defines the target policy."
+    },
+    {
+      "id": "capability:sub-agent-delegation",
+      "type": "capability",
+      "state": "NOT_IMPLEMENTED",
+      "execution_path": "",
+      "permissions": "",
+      "runtime_compat": "",
+      "evidence": [],
+      "restrictions": "Session-based delegation is disabled inside the protected worker."
+    },
+    {
+      "id": "capability:code-mode",
+      "type": "capability",
+      "state": "NOT_IMPLEMENTED",
+      "execution_path": "",
+      "permissions": "",
+      "runtime_compat": "",
+      "evidence": [],
+      "restrictions": "Disabled for the OpenClaw 2026.10.35 protected path."
+    },
+    {
+      "id": "capability:background-tasks",
+      "type": "capability",
+      "state": "NOT_VERIFIED",
+      "execution_path": "Border TaskManager delegated tasks",
+      "permissions": "",
+      "runtime_compat": "",
+      "evidence": [],
+      "restrictions": "Not shown to inherit the initiating user's identity and budget for enterprise agents."
+    },
+    {
+      "id": "capability:memory",
+      "type": "capability",
+      "state": "NOT_QUALIFIED",
+      "execution_path": "",
+      "permissions": "",
+      "runtime_compat": "",
+      "evidence": [],
+      "restrictions": "No qualified per-user memory namespace for protected agent execution."
+    },
+    {
+      "id": "capability:discovery",
+      "type": "capability",
+      "state": "NOT_QUALIFIED",
+      "execution_path": "",
+      "permissions": "",
+      "runtime_compat": "",
+      "evidence": [],
+      "restrictions": "Discovery results are not exposed to protected execution."
+    },
+    {
+      "id": "capability:skills",
+      "type": "capability",
+      "state": "NOT_QUALIFIED",
+      "execution_path": "",
+      "permissions": "",
+      "runtime_compat": "",
+      "evidence": [],
+      "restrictions": "Workspace skills are not loaded by protected execution (skills are listed individually)."
+    },
+    {
+      "id": "auth:entra-sso",
+      "type": "authentication",
+      "state": "PARTIALLY_SUPPORTED",
+      "execution_path": "HUD named accounts, group/app-role mapping",
+      "permissions": "named operator roles",
+      "runtime_compat": "n/a",
+      "evidence": [
+        "specs/227-entra-sso-wizard",
+        "specs/205-enterprise-sso"
+      ],
+      "restrictions": "Not qualified against the reporter's organisation tenant (issue #472, AC25)."
+    },
+    {
+      "id": "mcp:netbox-mcp",
+      "type": "mcp-server",
+      "state": "PARTIALLY_SUPPORTED",
+      "execution_path": "Protected MCP adapter, netbox_get_object_by_id",
+      "permissions": "read-only",
+      "runtime_compat": "OpenClaw 2026.7.1-2",
+      "evidence": [
+        "mcp-servers/protocol-mcp/bgp/federation/protected_mcp.py"
+      ],
+      "restrictions": "dcim.device and ipam.prefix by id only."
+    },
+    {
+      "id": "mcp:pyats-mcp",
+      "type": "mcp-server",
+      "state": "PARTIALLY_SUPPORTED",
+      "execution_path": "Protected tool pyats_run_show_command",
+      "permissions": "read-only",
+      "runtime_compat": "OpenClaw 2026.7.1-2",
+      "evidence": [
+        "mcp-servers/protocol-mcp/bgp/federation/protected_contract.py"
+      ],
+      "restrictions": "show version only."
+    },
+    {
+      "id": "mcp:ise-mcp",
+      "type": "mcp-server",
+      "state": "PARTIALLY_SUPPORTED",
+      "execution_path": "Named integration read, authentication observation",
+      "permissions": "read-only",
+      "runtime_compat": "named-account path (no model)",
+      "evidence": [
+        "mcp-servers/protocol-mcp/bgp/federation/named_integration_read.py"
+      ],
+      "restrictions": "One observation operation."
+    },
+    {
+      "id": "mcp:subnet-calc-mcp",
+      "type": "mcp-server",
+      "state": "PARTIALLY_SUPPORTED",
+      "execution_path": "Protected calculator profiles",
+      "permissions": "pure computation",
+      "runtime_compat": "OpenClaw 2026.7.1-2 and 2026.10.35",
+      "evidence": [
+        "specs/233-protected-openclaw-runtime/verification.md"
+      ],
+      "restrictions": "IPv4 /24-/30 and the IPv6 summary only."
+    }
   ]
 }
