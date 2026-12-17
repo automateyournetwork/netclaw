@@ -1,0 +1,7 @@
+This directory is adapted from the VAID project's examples/netclaw-vaid
+(https://github.com/solara-associates/vaid), licensed under the Apache License,
+Version 2.0. NetClaw is also Apache-2.0; see the repository LICENSE.
+
+Changes: netclaw_checkout.py now imports this repository's in-tree NetClaw code instead of
+cloning a pinned commit; gate.py and its tests were added; run.py calls gate.authorize;
+source files carry an attribution header; README gained a NetClaw note.
