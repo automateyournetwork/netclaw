@@ -111,6 +111,10 @@ class Session:
             return 'grant_expired'
         return None
 
+    def is_live(self):
+        """True while the session, its ancestors and its grant are all still usable."""
+        return self._live() is None
+
     def _audit(self, decision, code, **extra):
         self._a.audit.append(event=extra.pop('event', 'authorize'), decision=decision, code=code,
                              principal=self.grant.grantee, grant=self.grant.grant_id,

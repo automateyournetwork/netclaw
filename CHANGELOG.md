@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.18] - 2026-12-17
+
+Enterprise compatibility, part 4: per-user memory and discovery namespaces for shared agents, with no cross-user reads, path-escape or symlink access, scoped discovery, and offboarding purge. Not yet wired into memory-mcp or protected execution; #472 stays open.
+[Spec 241](specs/241-user-namespaces/spec.md) · [Guide](docs/ENTERPRISE-COMPATIBILITY.md) · [Release notes](docs/releases/2.1.18.md)
+
 ## [2.1.17] - 2026-12-17
 
 Enterprise compatibility, part 3: a tested core for shared agents. The owner grants a named user an agent with fixed tools, devices, budget and expiry; the user can only use their own grant; revoking or expiring it stops every sub-agent under it; every decision is in a tamper-evident audit log. Not wired into protected execution; #472 stays open.
