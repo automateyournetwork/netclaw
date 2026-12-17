@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.12] - 2026-12-17
+
+ISE MCP tools that returned lists, needed a node name, or used a CA bundle path with capital letters now work with FastMCP 4.x and ISE 3.4. Two endpoints ISE 3.4 no longer serves are removed. Thanks to slgfire for [the report](https://github.com/automateyournetwork/netclaw/issues/473).
+[Spec 235](specs/235-ise-mcp-fastmcp4-fixes/spec.md) · [Release notes](docs/releases/2.1.12.md)
+
 ## [2.1.11] - 2026-12-16
 
 The optional Tines component ships a NetClaw-authored server with 13 tools to list, read and export stories, inspect runs and events, and, when switched on, create, update, replace and run them. Writes and runs are off by default, limited to approved teams, and previewed until confirmed. Contributed by Sif Baksh.
