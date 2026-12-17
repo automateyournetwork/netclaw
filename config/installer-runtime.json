@@ -59,5 +59,26 @@
     "hud": ">=24.19.0 <25 or >=26.1.0"
   },
   "checked": "2026-10-10",
-  "source": "https://docs.openclaw.ai/install/node-compatibility"
+  "source": "https://docs.openclaw.ai/install/node-compatibility",
+  "protected_openclaw": {
+    "general_version": "2026.7.1-2",
+    "ollama_calculator_images": [
+      {
+        "version": "2026.10.35",
+        "build": "eff307f",
+        "profile_id": "ollama-cpu-ipv4",
+        "platform": "linux/arm64",
+        "reference": "ghcr.io/openclaw/openclaw@sha256:688abd410d0721f73ff890c873cc9315a62c66e3d7b658ac6518d0b8b8460678",
+        "image_id": "sha256:fead2e6fc195c33f61776396622c9a53a51fd0dde04631f3f7ec5c7bc050b94a"
+      },
+      {
+        "version": "2026.10.35",
+        "build": "eff307f",
+        "profile_id": "ollama-cpu-ipv6",
+        "platform": "linux/amd64",
+        "reference": "ghcr.io/openclaw/openclaw@sha256:a139127e74e1899852b67bfeaeeaf3f2df790fac11d22180dcfce91dba5eada1",
+        "image_id": "sha256:3451819cb67e6f6118ffd1a9965a671151a4916a7e5174894347715ba0cbd06b"
+      }
+    ]
+  }
 }

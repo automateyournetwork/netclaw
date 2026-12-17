@@ -6,6 +6,8 @@ import ipaddress
 import re
 import uuid
 
+from . import protected_openclaw
+
 APPROVAL = 'netclaw.execution.approval.v1'
 RESULT = 'netclaw.execution.result.v1'
 ACK = 'netclaw.execution.ack.v1'
@@ -155,6 +157,8 @@ def validate_model(value):
     for item in value.values():
         ident(item)
     digest_field(value['guard_policy_sha256'])
+    if value['runtime_version'] == protected_openclaw.VERSION:
+        require(value['provider'] == 'ollama', 'unqualified_execution_profile')
     if value['provider'] == 'ollama':
         from .protected_calculator import ollama_family
         ollama_family(value)

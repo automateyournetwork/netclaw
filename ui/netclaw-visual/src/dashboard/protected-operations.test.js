@@ -571,3 +571,15 @@ test('HUD shows configured SSO providers and refuses an off-Border authorization
   await until(() => f.body().includes('Invalid Border sign-in destination.'));
   assert.equal(f.w.sessionStorage.length,0);
 });
+
+for (const retainMultiple of [false, true]) {
+  test(`member runtime version is visible before preparing a review (retained=${retainMultiple})`, async t => {
+    const data = structuredClone(combinedCatalog);
+    Object.assign(data.members[0].model_profiles[0], { runtime_kind: 'openclaw', runtime_version: '2026.10.35' });
+    const f = await setup(t, url => url.endsWith('/catalog') ? data : undefined, { retainMultiple });
+    await until(() => f.button('Prepare review'));
+    const profile = [...f.w.document.querySelectorAll('option')].find(option => option.textContent.includes('ollama-cpu-ipv4'));
+    assert.match(profile.textContent, /openclaw 2026\.10\.35/);
+    assert.ok(!f.calls.some(call => call.method === 'POST'));
+  });
+}

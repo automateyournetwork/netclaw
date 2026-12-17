@@ -1744,9 +1744,9 @@ Official Cisco IQ server over Streamable HTTP (`transport: streamable-http`). Th
 EMEA `https://eu-central-1.iq.cisco.com/mcp`, US `https://us-west-2.iq.cisco.com/mcp`, APJC `https://ap-southeast-2.iq.cisco.com/mcp`
 (or the global host `https://iq.cisco.com/mcp` with `X-IQ-Region`, via `--host global`).
 Auth is one `Authorization: Bearer ${CISCO_IQ_API_KEY}` header (key in the private `.env`, starts with `iqb_`). For an unattended
-agent use a service-account-owned key whose owner has exactly the needed role: it receives `discover`, `describe`, `query`, never
-`mutate`. Keys act as their owner, are checked on every call and expire. Registered at enable time, not in `config/openclaw.json`.
-Admin: `scripts/cisco-iq-enable.sh enable|update|rotate|disable|status|diagnose|policy-check`. Read-only deny-by-default policy
+agent use a dedicated service-account-owned key. Verify the key assignment and resource groups. An owner role change alone cannot
+prove revocation. Keys expire. Require one matching `CISCO_IQ_ACCOUNT_ID` and fresh qualification. Never call `mutate`.
+Use `scripts/cisco-iq-enable.sh enable|update|rotate|disable|status|diagnose|policy-check|qualify|read`. Read-only deny-by-default policy
 `config/cisco-iq-policy.json`: allows `discover`, `describe`, `query`; denies `mutate` by name and pattern. Contract: the official
 guide as quoted in issue #391 (read 2026-12-08; the page returns 403 to automation). See `docs/CISCO-IQ.md`.
 
@@ -2040,6 +2040,10 @@ port 17774: one guarded SWQL `SELECT` per call, POSTed to the Query endpoint. Cr
 No write tools: the client has no path to the Invoke, Create, Update or Delete endpoints, and a guard
 refuses verbs, `SELECT *`, comments, multiple statements and every credential, settings, account and NCM
 configuration entity or column before any I/O. Offline contract tests: `tests/solarwinds/`.
+
+## Protected OpenClaw runtime selection (Spec 233)
+
+Use [the migration and troubleshooting guide](docs/PROTECTED-OPENCLAW.md) before changing a member. The interactive OpenClaw executable never selects a protected worker. The 2026.10.35 qualification covers the exact ARM64 IPv4 and AMD64 IPv6 CPU calculator images with DefenseClaw, Ollama and one native read. Inspect the public acquisition plan with `scripts/protected-openclaw.py --family 4` or `--family 6` using the isolated federation Python. Review each changed source or image revision. The named Viewer diagnostic uses its own scoped native authority. Preserve original operations and acknowledgements. [Qualification](specs/233-protected-openclaw-runtime/verification.md).
 
 ## Tines stories (`tines-mcp`, spec 231)
 

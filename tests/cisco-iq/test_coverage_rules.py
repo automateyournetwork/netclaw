@@ -20,7 +20,7 @@ BASIC, STANDARD, SIGNATURE = ({"name": n, "ordinal": o} for n, o in (("Basic", 1
 
 
 def src(line="ACTIVE", status="ACTIVE", stype="CONTRACT", start=None, end=None):
-    return {"coverageLineStatus": line, "status": status, "sourceType": stype, "startDate": start, "endDate": end}
+    return {"coverageTemplate": {"serviceBrand": "CISCO_BRANDED"}, "coverageLineStatus": line, "status": status, "sourceType": stype, "startDate": start, "endDate": end}
 
 
 def row(rid, status="ACTIVE", line="ACTIVE", start="2026-01-01", end="2027-01-01", type_="SUPPORT", tier=None, **s):
@@ -93,6 +93,49 @@ class Tier(unittest.TestCase):
         a = run(row("c1", tier=SIGNATURE), eff=BASIC)
         self.assertEqual(a["returned_effective_tier"], BASIC)
         self.assertIn("brand rule", a["tier_note"])
+
+
+class CollectionEvidence(unittest.TestCase):
+    def test_envelope_preserves_visible_rows_and_withholds_global_tier(self):
+        good = row("c1", tier=SIGNATURE)
+        for extra in ({"next": "p2"}, {"count": 2}, {"truncated": True}, {"next": 0}):
+            got = cisco_iq.coverage_assessment(
+                {"coverages": {"items": [good], **extra}, "effectiveEntitlementTier": SIGNATURE}, DAY)
+            self.assertEqual(got["collection"], "incomplete")
+            self.assertEqual(got["rows"][0]["in_force"], "yes")
+            self.assertIsNone(got["expected_effective_tier"])
+            self.assertNotIn("matches", got["tier_note"])
+        for complete in ({"items": [good]}, {"items": [good], "next": None, "count": 1}):
+            got = cisco_iq.coverage_assessment(
+                {"coverages": complete, "effectiveEntitlementTier": SIGNATURE}, DAY)
+            self.assertEqual(got["collection"], "complete")
+            self.assertEqual(got["expected_effective_tier"], SIGNATURE)
+
+    def test_missing_empty_unexpanded_and_malformed_are_distinct(self):
+        self.assertEqual(cisco_iq.coverage_assessment({}, DAY)["collection"], "unavailable")
+        for value, want in (([], "empty"), ({"items": []}, "empty"), (None, "unavailable"),
+                            ({"href": "/other"}, "unavailable"), ({"items": ["/uri"]}, "incomplete"),
+                            ("not-rows", "incomplete"), ([None], "incomplete"),
+                            ([row("c1"), row("c1")], "incomplete")):
+            got = cisco_iq.coverage_assessment({"coverages": value}, DAY)
+            self.assertEqual(got["collection"], want)
+            self.assertNotIn("hidden", got["tier_note"])
+            self.assertIsNone(got["expected_effective_tier"])
+
+    def test_unknown_grant_dates_and_ordinal_are_not_authoritative(self):
+        for change in ({"endDate": "not-a-date"}, {"entitlementTier": {"ordinal": True}},
+                       {"entitlementTier": "/unexpanded"}, {"source": {}}, {"status": []}):
+            got = run({**row("c1", tier=SIGNATURE), **change}, row("c2", tier=BASIC))
+            self.assertIsNone(got["expected_effective_tier"])
+            self.assertNotIn("matches", got["tier_note"])
+
+    def test_aggregate_requires_matching_source_brand_where_known(self):
+        grant = row("c1", tier=SIGNATURE)
+        grant["source"]["coverageTemplate"] = {"serviceBrand": "PARTNER_BRANDED"}
+        for kind, allowed in (("CUSTOMER", False), ("PARTNER", True)):
+            got = cisco_iq.coverage_assessment({"account": {"kind": kind}, "coverages": [grant],
+                                               "effectiveEntitlementTier": SIGNATURE}, DAY)
+            self.assertEqual(got["rows"][0]["contributes_tier"], allowed)
 
 
 class Cli(unittest.TestCase):

@@ -1,0 +1,119 @@
+{
+  "date": "2026-12-16",
+  "scope": "Isolated local owner HUD, two newly enrolled members, synthetic inputs",
+  "openclaw_build": "eff307f",
+  "ollama": "0.40.11",
+  "model": "qwen3:0.6b",
+  "cpu_only": true,
+  "browser": {
+    "chrome": "159.0.8154.107",
+    "profile_count": 2,
+    "https": true,
+    "pinned_tls": true,
+    "restricted_cookie": true,
+    "exact_reviews": 2,
+    "decisions": 2,
+    "reload_submissions": 0,
+    "retained_references": 2,
+    "page_errors": 0
+  },
+  "reads": [
+    {
+      "image": "sha256:fead2e6fc195c33f61776396622c9a53a51fd0dde04631f3f7ec5c7bc050b94a",
+      "version": "2026.10.35",
+      "defenseclaw": "1.0.4",
+      "profile_revision": "20bf38bd9028b9fe45131ef7f7bd75352f3a81e4853190ccaf6808ee372cadd3",
+      "outcome": "succeeded",
+      "effect": "finished",
+      "hud_summary": "192.0.2.0/26 · 62 usable hosts",
+      "inference_calls": 2,
+      "mcp_calls": 1,
+      "provider_api_charges_microusd": 0,
+      "matching_audit_events": {
+        "border": 3,
+        "member": 3
+      },
+      "approval_sha256": "6410b15964bdc8282e204c81b207766bce043746e105cedbf584a9262e709aba",
+      "receipt_sha256": "6f3b62fd639b4805016dd5654b0f71c1a9ab638f8e4ecd08b00b0762010df972",
+      "ack_sha256": "93751bfe11ea4a134b7d20f3a237852b54cdfe9806e9b4667ea3d5f62c3d42fa",
+      "platform": "linux/arm64",
+      "emulated": false,
+      "profile_id": "ollama-cpu-ipv4",
+      "artifact_sha256": {
+        "cleanup.json": "6ef952df3acdf38df3add9e3a38b4aca45bab839850cb93ad709aed769b7268f",
+        "containment.json": "b5bb4cd37b8b5ab40f2e3d973779b5b74ce4996690c00296952a619782dae810",
+        "guard/provider-receipt.json": "d86a86b64e62d0cab5084176375e6990cee40fa0be4f7e27640e84c9f02e965f",
+        "guard/qualified-health.json": "185cfb8d336b98409176bfb8b2088eade7bc2bedf6054eb17f7ce4980a3a5767",
+        "ollama-accounting.json": "a7f28d031d8306f82222ab5340576adb232d30319c1c09d9b328c84c87892e97",
+        "tool/native-mcp-result.json": "15975ecb05a44b0e5d0511337a8842fbe0890635623cb5765f7e8dfa13867b2b",
+        "tool/tool-evidence.json": "e789194ed7d4953f74b603b1b0adcf2d9a8a0d239b249be81d9d6bd95b68a018"
+      }
+    },
+    {
+      "image": "sha256:3451819cb67e6f6118ffd1a9965a671151a4916a7e5174894347715ba0cbd06b",
+      "version": "2026.10.35",
+      "defenseclaw": "1.0.4",
+      "profile_revision": "d2725dbff038be959d1c64c5bc6a4250f5af4800fb7aa9402f07b629a3f8aa90",
+      "outcome": "succeeded",
+      "effect": "finished",
+      "hud_summary": "2001:db8:1234::/48 · 1208925819614629174706176 addresses",
+      "inference_calls": 2,
+      "mcp_calls": 1,
+      "provider_api_charges_microusd": 0,
+      "matching_audit_events": {
+        "border": 3,
+        "member": 3
+      },
+      "approval_sha256": "1e02a4196269c2572add9ee4c50611091a393c1f35d041f473c075f43c353278",
+      "receipt_sha256": "3a569dac98768ede5d96e7e883c78b4fcd2b5033f99311bf4285f2b6056dba66",
+      "ack_sha256": "153725230bf778b6fd565417b52279d4ea668617b5cde832282c5eb01228912e",
+      "platform": "linux/amd64",
+      "emulated": true,
+      "profile_id": "ollama-cpu-ipv6",
+      "artifact_sha256": {
+        "cleanup.json": "6a78db6547dcb3db3575a79f7f127a5d36349911594132ab6eadaa4e32968dda",
+        "containment.json": "c9a91c53222745fac2f67cab8e1683576a2646169fd370211c050771a6d8dc09",
+        "guard/provider-receipt.json": "c1c43648b4746c54fe75ae4c4f32d1f207edc4b2c268bf3902af1eae4c4e1788",
+        "guard/qualified-health.json": "7c2405196aed1fd654fd4f83315c0329b6356046635b8e68da47eca34522ea5f",
+        "ollama-accounting.json": "e772a3d8c4d8a4f18549b11525575c8c3560df121d3b0a5642f46b518c58ca48",
+        "tool/native-mcp-result.json": "1225a834663ba7df799322c1bd087e50f434f7d4ebd4fc3d54b36e2fc3035e1f",
+        "tool/tool-evidence.json": "5c11fc6c80e1b4c1e17b56cefa0a54b24e9ceaf87374c6af4cea5f05a546b615"
+      }
+    }
+  ],
+  "independent_backup_checks": {
+    "sides": [
+      "border",
+      "member"
+    ],
+    "matching_originals": 2,
+    "substituted_digests_refused": 4
+  },
+  "separate_guard_test": {
+    "error": "guard_not_ready",
+    "state": "refused",
+    "effect": "not_started",
+    "durable_ack": true,
+    "inference_calls": 0,
+    "mcp_calls": 0
+  },
+  "named_local_viewer": {
+    "signed_native_reads": 1,
+    "inference_calls": 0,
+    "model_catalog_http": 403,
+    "after_withdrawal_http": 403
+  },
+  "final_roles_exit_status": {
+    "amd64": 0,
+    "arm64": 0,
+    "border": 0,
+    "hud": 0
+  },
+  "campaign_cleanup": {
+    "manifest_sha256": "a646aaa472898b97a75f144b09f11c724146d450e27393f8c04a137a234a6ed7",
+    "remaining": 0,
+    "removed_containers": 41,
+    "removed_networks": 14,
+    "verified": "names and full IDs"
+  }
+}

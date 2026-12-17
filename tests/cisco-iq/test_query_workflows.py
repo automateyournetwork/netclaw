@@ -1,7 +1,7 @@
 """Spec 214 (issue #392): query workflows in the cisco-iq skill.
 
 Offline: checks the skill text and every request example against field names extracted from the
-published Cisco IQ OpenAPI specs (tests/cisco-iq/fixtures/openapi-fields.json, fetched 2026-12-11).
+published Cisco IQ OpenAPI specs (tests/cisco-iq/fixtures/openapi-fields.json, fetched 2026-12-16).
 """
 import json
 import re
@@ -205,6 +205,29 @@ class FieldVerificationTests(unittest.TestCase):
                         walk(t, entry.get("expand"))
             walk(root, ex.get("expand"))
 
+    def test_all_expansions_are_selected_at_every_level(self):
+        import copy
+
+        def check(query, path=()):
+            parent = query
+            for part in path:
+                parent = parent["expand"][part]
+            for alias in parent.get("expand", {}):
+                with self.subTest(path=path, alias=alias):
+                    self.assertIn(alias, parent.get("select", []))
+                    broken = copy.deepcopy(query)
+                    node = broken
+                    for part in path:
+                        node = node["expand"][part]
+                    node["select"].remove(alias)
+                    self.assertTrue(any("expand_not_selected" in p for p in cisco_iq.lint_query(broken)))
+                check(query, (*path, alias))
+
+        for name, example in json_examples():
+            with self.subTest(name=name, root=example["from"]):
+                check(example)
+                self.assertEqual(cisco_iq.lint_query(example), [])
+
     def test_checker_rejects_invented_fields(self):
         with self.assertRaises(AssertionError):
             self.check_field("assessment.finding", "name", "self-test")       # doc example field, not in schema
@@ -246,7 +269,7 @@ class FieldVerificationTests(unittest.TestCase):
         self.assertNotIn("name", FIELDS["entities"]["assessment.finding"])
 
     def test_fixture_records_its_sources(self):
-        self.assertEqual(FIELDS["fetched"], "2026-12-15")
+        self.assertEqual(FIELDS["fetched"], "2026-12-16")
         for name in ("assessment", "asset", "product", "system", "iam"):
             self.assertRegex(FIELDS["files"][name]["sha256"], r"^[0-9a-f]{64}$")
             self.assertIn(f"iq-{name}.openapi-en.yaml", FIELDS["files"][name]["url"])

@@ -39,6 +39,39 @@ def _private_path(value, *, directory=False, may_be_absent=False):
             'unsafe_execution_profile_path', 503)
 
 
+def check_member_bindings(catalog, runtime):
+    """Read-only preflight for flat and profiled members. No executor, credentials or new state."""
+    from .protected_docker import validate_catalog_bindings
+    from .protected_openclaw import selections
+    from .protected_ollama import limits
+
+    validate_catalog_entry(catalog)
+    models, tools = catalog['model_profiles'], catalog['tools']
+    configs = selections(runtime)
+    mismatch = 'execution_catalog_mismatch'
+    require(len(models) * len(tools) == len(configs), mismatch, 503)
+    advertised = {_selection(m, {k: v for k, v in t.items() if k != 'limits'}): t['limits']
+                  for m in models for t in tools}
+    states = set()
+    for index, cfg in enumerate(configs):
+        model = cfg['model_profile']
+        if 'profiles' in runtime:
+            row = runtime['profiles'][index]
+            require(row['model_profile_id'] == model['profile_id'], mismatch, 503)
+            call = row['tool_call']
+        else:
+            call = {k: v for k, v in tools[0].items() if k != 'limits'}
+        signed_limits = advertised.pop(_selection(model, call), None)
+        require(signed_limits is not None, mismatch, 503)
+        validate_catalog_bindings(cfg, {'model_profile': model, 'tool_call': call})
+        if 'ollama' in cfg:
+            require(signed_limits['inference_timeout_ms'] <= limits(cfg['ollama'])['call_timeout_seconds'] * 1000,
+                    'ollama_operation_limits_changed', 503)
+        _private_path(cfg['state_dir'], directory=True, may_be_absent=True)
+        states.add(cfg['state_dir'])
+    require(not advertised and len(states) == 1, mismatch, 503)
+
+
 class ProfiledExecutor:
     """Select a full approved model/tool pair from bounded private snapshots."""
 

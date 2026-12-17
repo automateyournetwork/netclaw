@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "sourceSha256": "3d47cf17895f84db8dbc37cc1ecf5f1a51a1c8bbc99d87e99053ec8b09712708",
+  "sourceSha256": "6e734e3a833ecc5ccc2af6fddad7c5f8a84b13454a4346b51420163ab6355950",
   "components": [
     {
       "id": "hermes-hud",
@@ -1044,7 +1044,7 @@
     {
       "id": "cisco-iq",
       "function": "component_install_cisco_iq",
-      "sha256": "d18d7c7aa1f50556cf6a2cfcb3ef2804c510edc8013d0ee8e0b66d083517ec00",
+      "sha256": "effb0e231a1e8b4b2bf30e7ad0cf1cc39fff068e86810448373bb9124e99b4e8",
       "adapter": "isolated-shell",
       "reason": "Prints administrator instructions only; no install, download or credential access during setup. Registration is written by scripts/cisco-iq-enable.sh.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -1139,15 +1139,6 @@
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
       "source": "scripts/lib/install-steps.sh#component_install_solarwinds"
-    },
-    {
-      "id": "tines",
-      "function": "component_install_tines",
-      "sha256": "751315a9d923d29b339b7e2ca1751a358eceae1048d136f3a8fb85420a79cd89",
-      "adapter": "isolated-shell",
-      "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
-      "postcondition": "selected-registration-artifacts-and-discovery",
-      "source": "scripts/lib/install-steps.sh#component_install_tines"
     }
   ]
 }

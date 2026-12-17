@@ -4,7 +4,7 @@ from pathlib import Path
 import sqlite3
 
 import pytest
-from test_protected_role_172 import selected, role, write
+from test_protected_role_172 import selected as selected, role, write
 
 
 @pytest.fixture
@@ -69,3 +69,48 @@ def test_member_dial_target_bound_to_border_identity(member):
     profile['border']['identity'] = 'foreign/border'
     cfg['profile_sha256'] = write(Path(cfg['home']) / 'netclaw-federation/protected-profile.json', profile); write(file, cfg)
     with pytest.raises(role.RoleRefused, match='border_identity'): role.validate(file)
+
+
+def test_local_role_reports_compatibility_only_after_verifying_the_source_and_profile(member):
+    """The -I -S launcher must fail before exec and omit private packet contents."""
+    import subprocess
+    import sys
+
+    file, cfg, profile = member
+    root = Path(__file__).resolve().parents[2]
+    name = 'mcp-servers/protocol-mcp/bgp/federation/protected_openclaw.py'
+    frozen = Path(cfg['source_root']) / name
+    frozen.parent.chmod(0o755)
+    pin = write(frozen, (root / name).read_bytes())
+    frozen.chmod(0o444)
+    frozen.parent.chmod(0o555)
+    manifest = Path(cfg['source_manifest'])
+    contents = json.loads(manifest.read_bytes())
+    contents['files'][name] = pin
+    cfg['source_manifest_sha256'] = write(manifest, contents)
+    packet = Path(cfg['home']) / 'netclaw-federation/protected-profile.json'
+    model = {'profile_id': 'ollama-cpu-ipv4', 'provider': 'ollama', 'runtime_kind': 'openclaw',
+             'runtime_version': '2026.10.9', 'model': 'qwen3:0.6b'}
+    profile['catalog']['model_profiles'] = [model]
+    profile['runtime'] = {'model_profile': model, 'agent_image': 'sha256:' + 'a' * 64}
+    cfg['profile_sha256'] = write(packet, profile)
+    write(file, cfg)
+
+    def invoke(action):
+        proc = subprocess.run([sys.executable, '-I', '-S', '-B', str(root / 'scripts/protected-role.py'),
+                               '--contract', str(file), action], timeout=10, capture_output=True, text=True)
+        assert proc.returncode == 1 and not proc.stdout and cfg['home'] not in proc.stderr
+        return json.loads(proc.stderr)
+
+    for action in ('validate', 'run'):
+        error = invoke(action)
+        assert error['error'] == 'unsupported_openclaw_version'
+        assert error['detected_version'] == '2026.10.9'
+        assert error['supported_versions'] == ['2026.7.1-2', '2026.10.35']
+    model['runtime_version'] = '2026.10.36'
+    write(packet, profile)
+    assert invoke('validate') == {'error': 'protected_role_refused'}
+    cfg['profile_sha256'] = write(packet, profile)
+    write(file, cfg)
+    frozen.chmod(0o644)
+    assert invoke('validate') == {'error': 'protected_role_refused'}

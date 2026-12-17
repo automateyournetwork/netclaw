@@ -60,7 +60,8 @@ class Classification(unittest.TestCase):
         self.assertIn("unverified: -", r.out)
 
 
-class Qualify(unittest.TestCase):
+class QualificationFixture:
+
     def q(self, home, tools=READ, results=None, extra=()):
         srv, url, seen = mock_server.make(tools=tools, tool_results=results or {})
         try:
@@ -69,6 +70,8 @@ class Qualify(unittest.TestCase):
             srv.shutdown()
         return r, json.loads(r.out), seen
 
+
+class Qualify(QualificationFixture, unittest.TestCase):
     def test_bound(self):
         r, out, seen = self.q(enabled(), results=accounts("acct-A"))
         self.assertEqual((r.rc, out["binding"], out["ready"]), (0, "BOUND", True))
@@ -109,8 +112,11 @@ class Qualify(unittest.TestCase):
         self.assertEqual((r.rc, out["binding"]), (1, "CONFIG_OVERRIDE_CONFLICT"))
         self.assertEqual(seen["methods"], [])
 
-    def test_expect_account_flag_overrides_env(self):
-        _, out, _ = self.q(enabled(), results=accounts("acct-C"), extra=("--expect-account", "acct-C"))
+    def test_expect_account_flag_cannot_replace_an_existing_binding(self):
+        _, out, seen = self.q(enabled(), results=accounts("acct-C"), extra=("--expect-account", "acct-C"))
+        self.assertEqual(out["binding"], "ACCOUNT_MISMATCH")
+        self.assertEqual(seen["methods"], [])
+        _, out, _ = self.q(enabled(None), results=accounts("acct-C"), extra=("--expect-account", "acct-C"))
         self.assertEqual(out["binding"], "BOUND")
 
 
@@ -136,15 +142,15 @@ class ScopeKeeping(unittest.TestCase):
         return {"code": "VALIDATION_FAILED", "problems": [{"code": "filter.invalid_enum_value", "at": "/filter",
                                                            "severity": "error"}], "suggestedRequest": suggested}
 
-    def test_enum_fix_is_sent(self):
+    def test_enum_change_needs_review(self):
         sugg = {**self.ORIG, "filter": "(asset.id == 'a1' || asset.id == 'a2') && result == 'FAIL'"}
-        self.assertEqual(cisco_iq.error_action(self.err(sugg), [], self.ORIG)["action"], "send_suggested_request")
+        self.assertEqual(cisco_iq.error_action(self.err(sugg), [], self.ORIG)["action"], "review_suggested_request")
 
     def test_dropped_asset_predicate_is_not_sent(self):
         sugg = {**self.ORIG, "filter": "result == 'FAIL'"}
         a = cisco_iq.error_action(self.err(sugg), [], self.ORIG)
         self.assertEqual(a["action"], "review_suggested_request")
-        self.assertIn("a1", a["reason"])
+        self.assertNotIn("a1", a["reason"])
 
     def test_widened_projection_and_changed_root_are_not_sent(self):
         for sugg in ({**self.ORIG, "select": ["id", "result", "evidenceLogs"]},
@@ -158,6 +164,132 @@ class ScopeKeeping(unittest.TestCase):
         skill = (ROOT / "workspace/skills/cisco-iq/SKILL.md").read_text()
         self.assertIn("keeps the approved account, scope, projection and purpose", skill)
         self.assertNotIn("If `suggestedRequest` is present, send it (", skill)
+
+
+class FailClosed(QualificationFixture, unittest.TestCase):
+    """Use the shared loopback setup with hostile or incomplete evidence."""
+
+    def test_partial_duplicate_malformed_and_inconsistent_pages(self):
+        good = {"id": "acct-A"}
+        valid = {"items": [good], "after": None}
+        for payload in ({"items": [good]}, dict(valid, after="more"), dict(valid, after=0),
+                        dict(valid, count=2), dict(valid, count=True), dict(valid, truncated=True),
+                        dict(valid, next="more"), dict(valid, errors=["partial"]),
+                        dict(valid, items=[good, good]), dict(valid, items=[good, 1]),
+                        dict(valid, items=[good, {}]), dict(valid, items=[good, {"id": None}]),
+                        dict(valid, items=[{"id": 12}]), dict(valid, items=[{"id": ""}])):
+            with self.subTest(payload=payload):
+                result = {"query": {"structuredContent": payload}}
+                r, out, _ = self.q(enabled(), results=result)
+                self.assertEqual(r.rc, 1)
+                self.assertFalse(out["ready"])
+                self.assertNotIn(CANARY, r.text)
+        for extra in ({"isError": 0}, {"content": [{"type": "text", "text": '{"items":[],"after":null}'}]}):
+            result = {"query": {"structuredContent": valid, **extra}}
+            _, out, _ = self.q(enabled(), results=result)
+            self.assertFalse(out["ready"])
+
+    def test_complete_text_only_is_accepted(self):
+        result = {"query": {"content": [{"type": "text", "text": json.dumps(
+            {"items": [{"id": "acct-A"}], "after": None, "count": 1})}]}}
+        self.assertTrue(self.q(enabled(), results=result)[1]["ready"])
+
+    def test_query_must_be_advertised_and_catalog_unambiguous(self):
+        for names in (READ[:2], READ + [READ[0]], READ + [None], READ + [{}], READ + [{"name": 123}],
+                      READ[:2] + [{"name": "query", "inputSchema": {"type": "string"}}]):
+            with self.subTest(names=names):
+                r, out, seen = self.q(enabled(), tools=names, results=accounts("acct-A"))
+                self.assertFalse(out["ready"])
+                self.assertEqual(seen["calls"], [])
+                self.assertEqual(r.rc, 1)
+
+    def test_local_failures_open_no_session(self):
+        for change in ("permissions", "duplicate", "missing", "literal", "wrong-region", "wrong-host",
+                       "blocked", "repeated-key", "disabled", "wrong-transport"):
+            home = enabled()
+            path = home / "openclaw.json"
+            cfg = json.loads(path.read_text())
+            reg = cfg["mcpServers"][cisco_iq.SERVER_KEY]
+            if change == "permissions":
+                (home / ".env").chmod(0o644)
+            elif change == "repeated-key":
+                with (home / ".env").open("a") as f:
+                    f.write("CISCO_IQ_API_KEY=" + CANARY + "\n")
+            elif change == "duplicate":
+                reg["headers"]["authorization"] = "duplicate"
+            elif change == "missing":
+                reg["headers"].clear()
+            elif change == "literal":
+                reg["headers"]["Authorization"] = "Bearer " + CANARY
+            elif change == "wrong-region":
+                reg["url"] = cisco_iq.REGIONS["emea"]
+            elif change == "blocked":
+                reg["toolFilter"] = {"include": ["discover", "describe"]}
+            elif change == "disabled":
+                reg["enabled"] = False
+            elif change == "wrong-transport":
+                reg["transport"] = "sse"
+            else:
+                reg["url"] = "https://invalid.invalid/mcp"
+            path.write_text(json.dumps(cfg))
+            with self.subTest(change=change):
+                r, out, seen = self.q(home, results=accounts("acct-A"))
+                self.assertFalse(out["ready"])
+                self.assertEqual(seen["methods"], [])
+                self.assertNotIn(CANARY, r.text)
+
+
+class NativeLayout(unittest.TestCase):
+    def test_native_lifecycle_preserves_existing_policy(self):
+        home = fixture_home(False)
+        path = home / "openclaw.json"
+        config = {"agents": {"entries": {"other": {"skills": ["other"]}}},
+                  "mcp": {"servers": {"other": {"url": "https://example.invalid"}}}}
+        path.write_text(json.dumps(config))
+        self.assertEqual(run(["enable", "--region", "us", "--key-stdin", "--account", "A"], CANARY, home).rc, 0)
+        data = json.loads(path.read_text())
+        entry = data["mcp"]["servers"][cisco_iq.SERVER_KEY]
+        self.assertEqual(entry["toolFilter"]["include"], list(cisco_iq.READ_TOOLS))
+        entry["toolFilter"]["include"] = ["describe"]
+        entry["headers"]["X-Custom"] = "keep"
+        entry["enabled"] = False
+        path.write_text(json.dumps(data))
+        self.assertEqual(run(["update", "--host", "global"], home=home).rc, 0)
+        reg = cisco_iq.state(home)["registration"]
+        self.assertEqual(reg["toolFilter"]["include"], ["describe"])
+        self.assertEqual(reg["headers"]["X-Custom"], "keep")
+        self.assertIs(reg["enabled"], False)
+        self.assertIn("X-IQ-Region", reg["headers"])
+        self.assertEqual(run(["disable", "--purge-credential"], home=home).rc, 0)
+        self.assertEqual(json.loads(path.read_text()), config)
+        self.assertNotIn("CISCO_IQ", (home / ".env").read_text())
+
+    def test_unknown_ambiguous_or_invalid_inputs_do_not_mutate(self):
+        for config, account in (({"mcpServers": {}, "mcp": {"servers": {}}}, "A"),
+                                ({"mcp": {"servers": []}}, "A"), ({"mcpServers": {}}, "bad id"),
+                                ({"mcp": {"servers": {cisco_iq.SERVER_KEY: []}}}, "A")):
+            home = fixture_home(False)
+            path = home / "openclaw.json"
+            original = json.dumps(config)
+            path.write_text(original)
+            r = run(["enable", "--region", "us", "--key-stdin", "--account", account], CANARY, home)
+            self.assertNotEqual(r.rc, 0)
+            self.assertFalse((home / ".env").exists())
+            self.assertEqual(path.read_text(), original)
+
+    def test_foreign_writes_and_non_loopback_overrides_refused(self):
+        from unittest.mock import patch
+        home, other = enabled(), enabled()
+        files = [d / f for d in (home, other) for f in (".env", "openclaw.json")]
+        before = [p.read_bytes() for p in files]
+        with patch.dict(os.environ, OPENCLAW_CONFIG_PATH=str(other / "openclaw.json")):
+            for op in (["enable", "--region", "us", "--key-stdin"], ["update", "--region", "apjc"],
+                       ["disable", "--purge-credential"], ["rotate", "--key-stdin"]):
+                self.assertNotEqual(run(op, "rotated", home).rc, 0)
+        self.assertEqual([p.read_bytes() for p in files], before)
+        for url in ("https://example.invalid/mcp", "https://a@127.0.0.1:4/mcp", "http://127.0.0.1.invalid"):
+            with self.assertRaises(cisco_iq.AdminError):
+                cisco_iq.check_endpoint(url, allow_loopback_http=True)
 
 
 if __name__ == "__main__":

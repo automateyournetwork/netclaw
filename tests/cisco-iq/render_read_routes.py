@@ -13,11 +13,11 @@ def render(data: dict) -> str:
     out = [
         "# Cisco IQ documented reads and MCP routes (spec 223)",
         "",
-        f"Generated from the seven Cisco IQ OpenAPI specs (fetched {data['fetched']}) by "
+        f"Generated from the five published Cisco IQ OpenAPI specs (fetched {data['fetched']}) by "
         "`tests/cisco-iq/render_read_routes.py`. Do not edit by hand.",
         "",
         "**Documented, not live-verified.** A route here is a candidate. `describe` must confirm it, and "
-        "the key owner's permissions decide whether it returns rows. No full-coverage claim can be made "
+        "the effective key permissions determine access. No full-coverage claim can be made "
         "until a live run checks each route.",
         "",
         "Route kinds:",
@@ -55,6 +55,19 @@ def render(data: dict) -> str:
                 acts = ", ".join(f"`{a}`" for a in g["actions"]) or "no action declared"
                 out.append(f"- `{g['method']} {g['path']}` ({acts})")
             out.append("")
+    delta = data["comparison"]
+    out.extend(["## Changes since " + delta["baseline"], "",
+                "The [v2.1.7 snapshot](https://github.com/automateyournetwork/netclaw/blob/"
+                "8ea69773214946702dbad7c20e22e6641bd04abc/tests/cisco-iq/fixtures/api-read-routes.json) "
+                f"covered {delta['historical_total']} reads across seven schemas. "
+                "An absent download does not establish that an API was removed. "
+                "Confirm advertised capabilities, effective permissions and runtime results separately.",
+                "", f"### New in this comparison ({len(delta['added'])})", ""])
+    for ns, method, path in delta["added"]:
+        out.append(f"- {ns} `{method} {path}`")
+    out.extend(["", f"### Historical only ({len(delta['historical_only'])})", ""])
+    for r in delta["historical_only"]:
+        out.append(f"- {r['namespace']} `{r['method']} {r['path']}` ({r['route']}, `{r['target']}`)")
     return "\n".join(out).rstrip() + "\n"
 
 

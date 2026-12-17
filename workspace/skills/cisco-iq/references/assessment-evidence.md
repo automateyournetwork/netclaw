@@ -6,7 +6,7 @@ Sources: `assessment.FindingResult`, `assessment.Assessment.supportTiers`, `asse
 
 | Question | Evidence | Not evidence |
 |---|---|---|
-| Is the device **visible**? | Resolved to exactly one asset by vendor + serial or a typed id | A hostname-only match, two candidates |
+| Is the device **visible**? | Resolved to exactly one asset by vendor, model and serial, virtual `deviceIdentifier` or a typed ID | A hostname-only match, two candidates |
 | Is the read **complete**? | Every page read until the cursor was `null`, every nested list finished, no tool error | An exact visible `count`; a short page; HTTP 200 |
 | Was the check **evaluated**? | A finding for that check (`procedure`) with `PASS`, `FAIL`, `WARNING` or `NOT_APPLICABLE` | `ERROR`; no finding; an empty list; an entitled tier; an asset with a null `effectiveEntitlementTier` (its findings are hidden) |
 
