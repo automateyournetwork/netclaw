@@ -55,7 +55,7 @@ def main():
     document = {'testbed': {'name': 'lab251-device', 'credentials': {
                     'default': {'username': '%ENV{PYATS_R02_USERNAME}', 'password': '%ENV{PYATS_R02_PASSWORD}'},
                     'enable': {'password': '%ENV{PYATS_R02_ENABLE_PASSWORD}'}}},
-                'devices': {a.device: {'os': 'iosxe', 'type': 'router', 'connections': connections}}}
+                'devices': {a.device: {'os': 'iosxe', 'platform': 'iol', 'type': 'router', 'connections': connections}}}
     adapter.validate_document(document, a.device)
     import yaml
     testbed_sha = private(lab / 'testbed.yaml', yaml.safe_dump(document, sort_keys=False).encode())

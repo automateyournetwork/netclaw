@@ -156,3 +156,30 @@ def test_invoke_pyats_analysis_mode_needs_its_own_pinned_adapters(tmp_path):
     # analysis branch directly: HA and the named-device gate are never combined with it.
     source = Path(runtime.__file__).read_text()
     assert "if ha_required or named_command is not None:" in source and '"analysis_adapter_required"' in source
+
+
+def test_v3_native_policy_accepts_exactly_the_two_qualified_unicon_manifests(monkeypatch):
+    assert v1_adapter.UNICON_SOURCE_SHA256 in v3_adapter.UNICON_MANIFESTS and len(v3_adapter.UNICON_MANIFESTS) == 2
+    seen = []
+
+    def fake(document, device_name):
+        seen.append(v1_adapter.UNICON_SOURCE_SHA256)
+        if v1_adapter.UNICON_SOURCE_SHA256 != 'adc8ac4e010199f5ce4e2004c93728b9bf05e84d6bd402a7156a4c650654e830':
+            raise v1_adapter.ProtectedPyatsRefused('native_dependency_source_changed')
+    original = v1_adapter.UNICON_SOURCE_SHA256
+    monkeypatch.setattr(v1_adapter, 'validate_native_policy', fake)
+    v3_adapter.validate_native_policy({}, 'd')
+    assert v1_adapter.UNICON_SOURCE_SHA256 == original and len(seen) <= 2
+
+    def other(document, device_name):
+        raise v1_adapter.ProtectedPyatsRefused('native_dependency_source_changed')
+    monkeypatch.setattr(v1_adapter, 'validate_native_policy', other)
+    with pytest.raises(v1_adapter.ProtectedPyatsRefused, match='native_dependency_source_changed'):
+        v3_adapter.validate_native_policy({}, 'd')
+
+    def plugin(document, device_name):
+        raise v1_adapter.ProtectedPyatsRefused('unqualified_connection_plugin')
+    monkeypatch.setattr(v1_adapter, 'validate_native_policy', plugin)
+    with pytest.raises(v1_adapter.ProtectedPyatsRefused, match='unqualified_connection_plugin'):
+        v3_adapter.validate_native_policy({}, 'd')
+    assert v1_adapter.UNICON_SOURCE_SHA256 == original

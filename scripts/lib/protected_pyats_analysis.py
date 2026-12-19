@@ -12,6 +12,29 @@ V3_SHOW_COMMANDS = ('show access-lists', 'show cdp neighbors', 'show interfaces'
                     'show ip interface brief', 'show ip protocols', 'show ip route', 'show version')
 
 
+# Spec 251: the Unicon 25.2 install manifests qualified for the v3 device read. The macOS arm64 one is the
+# v1 adapter's own pin. The Linux x86_64 one (manylinux wheels) was compared with it on 2026-12-19: all 536
+# .py files are byte-identical, and the 44 compiled modules are the same modules built for x86_64.
+UNICON_MANIFESTS = frozenset({base.UNICON_SOURCE_SHA256,
+                              "adc8ac4e010199f5ce4e2004c93728b9bf05e84d6bd402a7156a4c650654e830"})
+
+
+def validate_native_policy(document, device_name):
+    """`base.validate_native_policy` (plugin, versions, manifest) accepting either qualified manifest."""
+    original = base.UNICON_SOURCE_SHA256
+    try:
+        for manifest in sorted(UNICON_MANIFESTS):
+            base.UNICON_SOURCE_SHA256 = manifest
+            try:
+                return base.validate_native_policy(document, device_name)
+            except base.ProtectedPyatsRefused as exc:
+                if str(exc) != "native_dependency_source_changed":
+                    raise
+        raise base.ProtectedPyatsRefused("native_dependency_source_changed")
+    finally:
+        base.UNICON_SOURCE_SHA256 = original
+
+
 def validate_arguments(arguments):
     if not isinstance(arguments, dict) or set(arguments) != base.ARGUMENT_KEYS:
         raise base.ProtectedPyatsRefused("exact_arguments_required")

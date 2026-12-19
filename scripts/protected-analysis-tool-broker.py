@@ -14,8 +14,8 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
-from protected_pyats import validate_document, validate_native_policy
-from protected_pyats_analysis import execute_once, validate_arguments
+from protected_pyats import validate_document
+from protected_pyats_analysis import execute_once, validate_arguments, validate_native_policy
 
 
 def main():

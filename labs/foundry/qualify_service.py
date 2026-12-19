@@ -123,13 +123,13 @@ async def main(a):
     approved = dict(zip(users, await asyncio.gather(*(approve(n, prepared[n]) for n in users))))
     watcher = None
     if a.scenario == 'revoke':
-        async def revoke_after_two():
+        async def revoke_after_steps():
             op = prepared['alice']['operation_id']
-            while store.budget(op)['used']['tool_calls'] < 2:
+            while store.budget(op)['used']['tool_calls'] < (1 if device else 2):
                 await asyncio.sleep(0.2)
             await border.analysis_revoke_grant({'auth_context': sessions['owner'], 'grant_id': grants['alice']['grant_id']})
             return round(time.monotonic() - started, 1)
-        watcher = asyncio.create_task(revoke_after_two())
+        watcher = asyncio.create_task(revoke_after_steps())
     while member.workers:
         await asyncio.gather(*tuple(member.workers), return_exceptions=True)
     revoked_at = None
