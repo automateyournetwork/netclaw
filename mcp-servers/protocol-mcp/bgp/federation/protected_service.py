@@ -131,8 +131,20 @@ class ProtectedOperations:
             if ceilings is None:
                 source = Path(__file__).resolve().parents[4] / 'config' / 'enterprise-budgets.json'
                 ceilings = json.loads(source.read_text())['ceilings']
-            self._analysis_border = AnalysisBorder(self, GrantStore(self.manager.db_path, ceilings, clock_ms=self.now))
+            grants = GrantStore(self.manager.db_path, ceilings, clock_ms=self.now)
+            grants.subject_active = self._subject_active
+            self._analysis_border = AnalysisBorder(self, grants)
         return self._analysis_border
+
+    def _subject_active(self, subject):
+        """Spec 253 (AC14): an analysis, a sub-agent or background work continues only while the account
+        that started it exists and is enabled."""
+        local = getattr(self.owner, 'local', None)
+        if local is None or not hasattr(self.owner, 'locked'):
+            return True
+        with self.owner.locked() as db:
+            row = db.execute('SELECT disabled FROM local_account WHERE subject=?', (subject,)).fetchone()
+        return row is not None and not row[0]
 
     @property
     def analysis_member(self):
@@ -152,6 +164,7 @@ class ProtectedOperations:
     async def analysis_step(self, channel, params): return await self.analysis_border.step(channel, params)
     async def analysis_model(self, channel, params): return await self.analysis_border.model(channel, params)
     async def analysis_memory(self, channel, params): return await self.analysis_border.memory(channel, params)
+    async def analysis_delegate(self, channel, params): return await self.analysis_border.delegate(channel, params)
 
     def _audit_default(self, event, record):
         from .gait import emit_protected
@@ -251,7 +264,15 @@ class ProtectedOperations:
                 'may_have_executed': bool(row['attempt_id'] or row['effect_authorization'] or row['state'] in ('dispatch_pending', 'member_admitted', 'reconciliation_required')),
                 'result': None if not receipt else self._result_view(row, receipt, ack),
                 'error_code': row['error_code'], 'allowed_actions':
-                    (['approve', 'deny'] if row['state'] == 'review_pending' else ['reconcile']) + ([] if row['revoked'] else ['revoke'])}
+                    (['approve', 'deny'] if row['state'] == 'review_pending' else ['reconcile']) + ([] if row['revoked'] else ['revoke']),
+                **self._lineage(row)}
+
+    def _lineage(self, row):
+        """Spec 253: a v3 analysis on the Border names its parent (if it is a sub-agent) and its sub-agents."""
+        if self.role != 'border' or 'analysis' not in (row.get('review') or {}):
+            return {}
+        grants = self.analysis_border.grants
+        return {'parent_operation_id': grants.parent(row['operation_id']), 'subagents': grants.children(row['operation_id'])}
 
     def _result_view(self, row, receipt, ack):
         view = {'verified': ack is not None, 'digest': row['receipt_digest'], 'durable_ack': ack is not None,
@@ -422,6 +443,12 @@ class ProtectedOperations:
         exact(params, 'auth_context operation_id')
         with self._owner(params['auth_context']) as principal:
             row = self._owned(params['operation_id'], principal, historical=True)
+        if self.role == 'border' and 'analysis' in row['review']:
+            # Spec 253: a parent's sub-agents are reconciled first (same user, so the same authority), so a
+            # sub-agent's result is judged against its own scope, not its parent's completion.
+            for child in self.analysis_border.grants.children(row['operation_id']):
+                await self.reconcile({'auth_context': params['auth_context'], 'operation_id': child})
+            row = self.store.get('border', row['operation_id'])
         if row['approval'] is not None:
             try:
                 member = row['review']['member']['member_id']

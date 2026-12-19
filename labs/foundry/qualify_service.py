@@ -38,6 +38,14 @@ DEVICE_TASKS = {'alice': ('Run show ip route on {device}. Then, for each directl
                           'connected network with its interface, first and last address, from the tool results only.'),
                 'bob': ('Run show version and then show ip interface brief on {device}. Report the software version, '
                         'the uptime, and each interface that is up with its IPv4 address, from the tool results only.')}
+# Spec 253: a sub-agent under the same user, grant and budget; and the user cancelling while it runs.
+DELEGATE_TASKS = {'delegate': ('Call subnet_calculator with 10.60.0.0/24. Then call delegate_task exactly once with task '
+                               '"Call subnet_calculator with 10.60.1.0/24 and report its first and last address.", resources '
+                               '["calculator"] and max_tool_calls 1. Then report both networks with their first and last '
+                               'addresses, from the tool results only.'),
+                  'cancel': ('Call delegate_task exactly once with task "Call subnet_calculator on 10.61.0.0/24, then on '
+                             '10.61.1.0/24, then on 10.61.2.0/24, one at a time, and report each first and last address.", '
+                             'resources ["calculator"] and max_tool_calls 3. Then report what the sub-agent returned.')}
 # Spec 252: private memory across analyses, per user.
 MEMORY_TASKS = {'write': ('Call subnet_calculator with 10.40.0.0/24. Then call memory_put once with key lab-core and, as the '
                           'value, one line: the network, its first address and its last address from the tool result. '
@@ -69,6 +77,10 @@ async def main(a):
         tools = sorted(tools + ['memory_get', 'memory_put'])
         scope = {n: sorted(scope['alice'] + [pa.MEMORY]) for n in ('alice', 'bob')}
         tasks = {'alice': MEMORY_TASKS['read'], 'bob': MEMORY_TASKS['read']}
+    if a.scenario in DELEGATE_TASKS:
+        tools = sorted(tools + ['delegate_task'])
+        scope = {'alice': sorted(scope['alice'] + [pa.SUBAGENT])}
+        tasks = {'alice': DELEGATE_TASKS[a.scenario]}
     ceilings = json.loads((REPO / 'config/enterprise-budgets.json').read_text())['ceilings']
 
     class LivePair(OperationPair):
@@ -99,7 +111,8 @@ async def main(a):
 
     async def to_border(method, params):
         handler = {'execution/analysis-step': border.analysis_step, 'execution/analysis-model': border.analysis_model,
-                   'execution/analysis-memory': border.analysis_memory}[method]
+                   'execution/analysis-memory': border.analysis_memory,
+                   'execution/analysis-delegate': border.analysis_delegate}[method]
         return await handler(pair.to_border, params)
     pair.to_member.call = to_border
     member_id = pair.template['member']['member_id']
@@ -141,6 +154,15 @@ async def main(a):
     prepared = dict(zip(users, await asyncio.gather(*(prepare(n, grants[n]['grant_id']) for n in users))))
     approved = dict(zip(users, await asyncio.gather(*(approve(n, prepared[n]) for n in users))))
     watcher = None
+    if a.scenario == 'cancel':
+        async def cancel_while_subagent_runs():
+            # The initiating user cancels their own background analysis once its sub-agent has read once.
+            op = prepared['alice']['operation_id']
+            while not store.children(op) or store.budget(store.children(op)[0])['used']['tool_calls'] < 1:
+                await asyncio.sleep(0.2)
+            await border.revoke({'auth_context': sessions['alice'], 'operation_id': op})
+            return round(time.monotonic() - started, 1)
+        watcher = asyncio.create_task(cancel_while_subagent_runs())
     if a.scenario in ('revoke', 'amend'):
         async def revoke_after_steps():
             op = prepared['alice']['operation_id']
@@ -199,6 +221,12 @@ async def main(a):
                            'model_answer': ((r.get('output') or {}).get('model_answer') or '')[:1200],
                            'withheld': (v.get('result') or {}).get('withheld'),
                            'budget': store.budget(v['operation_id'])['used'],
+                           'subagents': [summary(await border.status({'auth_context': sessions[n], 'operation_id': child}))
+                                         | {'parent': store.parent(child), 'budget': store.budget(child)['used'],
+                                            'principal': ((await border.status({'auth_context': sessions[n], 'operation_id': child}))
+                                                          .get('result') or {}).get('evidence', {}).get('principal', {}).get('subject')
+                                            == sessions[n]['principal']['subject']}
+                                         for child in v.get('subagents') or []],
                            'member_state': member.store.get('member', v['operation_id'])['state']}
     await border.close(); await member.close()
     print(json.dumps(out, indent=1, default=str))
@@ -209,7 +237,7 @@ if __name__ == '__main__':
     p.add_argument('lab', type=Path)
     for flag in ('--host', '--deployment', '--agent-image', '--relay-image', '--guard-image', '--policy-manifest-sha256'):
         p.add_argument(flag, required=True)
-    p.add_argument('--scenario', choices=('concurrent', 'revoke', 'memory', 'amend'), default='concurrent')
+    p.add_argument('--scenario', choices=('concurrent', 'revoke', 'memory', 'amend', 'delegate', 'cancel'), default='concurrent')
     p.add_argument('--device-config', type=Path, help='spec 251: pyats-config.json from prepare_device.py')
     os.umask(0o077)
     asyncio.run(main(p.parse_args()))

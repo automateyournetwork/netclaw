@@ -55,13 +55,41 @@ MEMORY_VALUE_MAX = 16 * 1024
 _MEMORY_KEY = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$')
 
 
+# Spec 253: a sub-agent. `delegate_task` starts a child analysis under the same user, grant and budget.
+SUBAGENT = 'subagent'
+DELEGATION_TOOLS = ('delegate_task',)
+BORDER_TOOLS = PERSONAL_TOOLS + DELEGATION_TOOLS
+MAX_DELEGATE_ANSWER = 4000
+
+
 def analysis_tools():
-    return frozenset(_c().READ_ONLY_TOOLS) | frozenset(PERSONAL_TOOLS)
+    return frozenset(_c().READ_ONLY_TOOLS) | frozenset(BORDER_TOOLS)
 
 
 def network_tools(tools):
-    """The member-provided tools of an analysis (personal tools run on the Border)."""
-    return [t for t in tools if t not in PERSONAL_TOOLS]
+    """The member-provided tools of an analysis (personal and delegation tools are the Border's)."""
+    return [t for t in tools if t not in BORDER_TOOLS]
+
+
+def network_resources(resources):
+    return [r for r in resources if r not in (MEMORY, SUBAGENT)]
+
+
+def validate_delegate_call(arguments):
+    """`delegate_task(task, resources, max_tool_calls)`: the sub-agent's own task, the network resources it
+    may touch and its share of the tool calls. Everything else is the parent's."""
+    c = _c()
+    c.require(isinstance(arguments, dict) and set(arguments) == {'task', 'resources', 'max_tool_calls'}, 'unsupported_tool_policy')
+    task = arguments['task']
+    c.require(isinstance(task, str) and 1 <= len(task) <= MAX_TASK and task.strip() == task
+              and _TASK_CHARS.match(task) is not None, 'invalid_task')
+    resources = arguments['resources']
+    c.require(isinstance(resources, list) and 1 <= len(resources) <= CAPS['max_devices']
+              and all(isinstance(r, str) for r in resources) and resources == sorted(set(resources))
+              and not set(resources) & {MEMORY, SUBAGENT}, 'invalid_resources')
+    for item in resources:
+        c.ident(item)
+    c.require(type(arguments['max_tool_calls']) is int and 1 <= arguments['max_tool_calls'] <= MAX_STEPS, 'tool_limit_refused')
 
 
 def validate_memory_call(tool, arguments):
@@ -79,6 +107,8 @@ def resource_of(tool, arguments):
     """The resource a read touches. Grants and analyses scope resources by these names."""
     if tool in PERSONAL_TOOLS:
         return MEMORY
+    if tool in DELEGATION_TOOLS:
+        return SUBAGENT
     if tool == 'pyats_run_show_command':
         return arguments['device_name']
     if tool == 'netbox_get_object_by_id':
@@ -118,6 +148,8 @@ def validate_step_arguments(tool, arguments, *, summary=False):
         validate_device_read(arguments)
     elif tool in PERSONAL_TOOLS:
         validate_memory_call(tool, arguments)
+    elif tool in DELEGATION_TOOLS:
+        validate_delegate_call(arguments)
     else:
         c.validate_tool_arguments(tool, arguments, summary=summary and tool in SUMMARY_TOOLS)
     return resource_of(tool, arguments)
@@ -138,10 +170,12 @@ def validate_analysis(value):
               and _TASK_CHARS.match(task) is not None, 'invalid_task')
     def tool(name):
         c.require(isinstance(name, str) and name in analysis_tools(), 'unsupported_tool')
-    _sorted_unique(value['tools'], tool, 1, 4, 'invalid_tools')
+    _sorted_unique(value['tools'], tool, 1, 6, 'invalid_tools')
     _sorted_unique(value['resources'], c.ident, 1, CAPS['max_devices'], 'invalid_resources')
     c.require(network_tools(value['tools']) != [], 'invalid_tools')       # memory alone is not an analysis
     c.require((MEMORY in value['resources']) == any(t in PERSONAL_TOOLS for t in value['tools']), 'invalid_resources')
+    c.require((SUBAGENT in value['resources']) == any(t in DELEGATION_TOOLS for t in value['tools']), 'invalid_resources')
+    c.require(network_resources(value['resources']) != [], 'invalid_resources')
     c.digest_field(value['tool_schema_sha256']); c.digest_field(value['endpoint_sha256'])
     c.ident(value['inventory_revision'])
 
@@ -513,6 +547,8 @@ class AnalysisBroker:
             raise RuntimeRefused(getattr(exc, 'code', 'unsupported_tool_policy')) from None
         if resource not in self.analysis['resources']:
             raise RuntimeRefused('resource_not_in_analysis')
+        if tool in DELEGATION_TOOLS and not set(arguments['resources']) <= set(network_resources(self.analysis['resources'])):
+            raise RuntimeRefused('resource_not_in_analysis')      # spec 253: a sub-agent stays inside its parent
         try:
             ordinal, hashed = self.ledger.claim(self.operation_id, tool, arguments, resource, self.payload['limits']['max_tool_calls'])
         except AnalysisRefused as exc:
@@ -532,7 +568,8 @@ class AnalysisBroker:
         try:
             evidence = await self.gate(step, effect)
         except BaseException as exc:
-            if not started:
+            # A Border-run effect (memory, delegation) that the Border refused did not run (spec 253).
+            if not started or getattr(exc, 'effect_not_run', False):
                 self.ledger.refuse(self.operation_id, ordinal)
                 code = getattr(exc, 'code', 'step_not_authorized')
                 self.stopped = self.stopped or code

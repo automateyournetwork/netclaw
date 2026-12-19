@@ -22,3 +22,14 @@ test('memory permissions add the personal tools and the memory resource, sorted'
   assert.deepEqual(withMemory(['pyats_run_show_command', 'subnet_calculator'], ['calculator', 'poc-1kv'], 'write'),
     { tools: ['memory_get', 'memory_put', 'pyats_run_show_command', 'subnet_calculator'], resources: ['calculator', 'memory', 'poc-1kv'] });
 });
+
+test('sub-agent permission adds delegate_task and the subagent resource; references stay valid', async () => {
+  const { withDelegation, withMemory, subagentReference } = await import('./analyses-memory.js');
+  const scope = withMemory(['subnet_calculator'], ['calculator'], 'read');
+  assert.deepEqual(withDelegation(scope, false), scope);
+  assert.deepEqual(withDelegation(scope, true), { tools: ['delegate_task', 'memory_get', 'subnet_calculator'], resources: ['calculator', 'memory', 'subagent'] });
+  const ref = subagentReference('0b6f4f8e-2a55-4c5e-9a7e-1d2c3b4a5f60');
+  assert.equal(ref.operation_id, '0b6f4f8e-2a55-4c5e-9a7e-1d2c3b4a5f60');
+  assert.match(ref.client_nonce, /^[A-Za-z0-9_.:-]{1,200}$/);
+  assert.ok(ref.label.length <= 80);
+});

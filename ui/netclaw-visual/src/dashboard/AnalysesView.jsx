@@ -3,7 +3,7 @@
 // grant. Every step is authorized by the Border; this screen holds identifiers only, never authority.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { analysisReferences } from '../shared/protected-operations-client.js';
-import { withMemory } from './analyses-memory.js';
+import { withMemory, withDelegation, subagentReference } from './analyses-memory.js';
 
 const terminal = new Set(['completed', 'refused', 'failed']);
 const json = value => JSON.stringify(value, null, 2);
@@ -26,7 +26,7 @@ export function analysisLimits(grant, toolCalls, wallSeconds) {
 
 function Grants({ api, principal, grants, refresh, setError }) {
   const owner = principal.roles[0] === 'owner';
-  const [accounts, setAccounts] = useState([]), [form, setForm] = useState({ grantee: '', member: '', binding: 0, hours: 8, memory: 'none' });
+  const [accounts, setAccounts] = useState([]), [form, setForm] = useState({ grantee: '', member: '', binding: 0, hours: 8, memory: 'none', subagents: false });
   const [catalog, setCatalog] = useState(null), [busy, setBusy] = useState(false);
   useEffect(() => { if (owner) api.accounts().then(value => setAccounts((value.accounts || []).filter(a => !a.admin && !a.disabled))).catch(e => setError(e.message)); }, [api, owner]);
   const load = () => api.analysisCatalog(form.member).then(setCatalog).catch(e => { setCatalog(null); setError(e.message); });
@@ -34,7 +34,7 @@ function Grants({ api, principal, grants, refresh, setError }) {
     const binding = catalog?.bindings?.[form.binding]; if (!binding || !form.grantee || busy) return;
     setBusy(true); setError('');
     try {
-      await api.analysisGrant({ grantee_subject: form.grantee, member_id: form.member, ...withMemory(binding.tools, binding.resources, form.memory),
+      await api.analysisGrant({ grantee_subject: form.grantee, member_id: form.member, ...withDelegation(withMemory(binding.tools, binding.resources, form.memory), form.subagents),
         limits: GRANT_DEFAULTS, ttl_ms: Math.round(Number(form.hours) * 3600000) });
       await refresh();
     } catch (e) { setError(e.message); } finally { setBusy(false); }
@@ -43,7 +43,7 @@ function Grants({ api, principal, grants, refresh, setError }) {
     // The selected member tools and memory permission replace this grant's scope; running analyses stop.
     const binding = catalog?.bindings?.[form.binding]; if (!binding || busy) return;
     setBusy(true); setError('');
-    try { await api.analysisAmendGrant(grant.grant_id, { member_id: form.member, ...withMemory(binding.tools, binding.resources, form.memory), limits: grant.limits }); await refresh(); }
+    try { await api.analysisAmendGrant(grant.grant_id, { member_id: form.member, ...withDelegation(withMemory(binding.tools, binding.resources, form.memory), form.subagents), limits: grant.limits }); await refresh(); }
     catch (e) { setError(e.message); } finally { setBusy(false); }
   };
   const revoke = async id => { setBusy(true); try { await api.analysisRevokeGrant(id); await refresh(); } catch (e) { setError(e.message); } finally { setBusy(false); } };
@@ -60,13 +60,14 @@ function Grants({ api, principal, grants, refresh, setError }) {
       <button disabled={!form.member} onClick={load}>Read member tools</button>
       {catalog && <label>Tools<select value={form.binding} onChange={e => setForm({ ...form, binding: Number(e.target.value) })}>{catalog.bindings.map((b, i) => <option key={i} value={i}>{b.tools.join(', ')} · {b.resources.join(', ')}</option>)}</select></label>}
       <label>Private memory<select value={form.memory} onChange={e => setForm({ ...form, memory: e.target.value })}><option value="none">None</option><option value="read">Read</option><option value="write">Read and write</option></select></label>
+      <label title="A sub-agent runs as the same user, under the same grant and budget, on a subset of the analysis's resources."><input type="checkbox" checked={form.subagents} onChange={e => setForm({ ...form, subagents: e.target.checked })}/> Sub-agents</label>
       <label>Valid for (hours)<input type="number" min="1" max="720" value={form.hours} onChange={e => setForm({ ...form, hours: e.target.value })}/></label>
       <button className="primary" disabled={busy || !catalog || !form.grantee} onClick={issue}>Issue grant</button>
     </div></>}
   </section>;
 }
 
-function Analysis({ api, reference, onUpdate }) {
+function Analysis({ api, reference, onUpdate, onOpen }) {
   const [operation, setOperation] = useState(null), [busy, setBusy] = useState(false), [error, setError] = useState('');
   const sent = useRef(false);
   const act = useCallback(async action => {
@@ -97,6 +98,8 @@ function Analysis({ api, reference, onUpdate }) {
     {operation && !terminal.has(operation.state) && operation.state !== 'review_pending' && <div className="protected-actions">
       <button disabled={busy} onClick={() => act(() => api.reconcile(operation.operation_id))}>Check now</button>
       {operation.allowed_actions?.includes('revoke') && <button disabled={busy} onClick={() => act(() => api.revoke(operation.operation_id))}>Stop</button>}</div>}
+    {operation?.parent_operation_id && <p>Sub-agent of analysis <button className="link" onClick={() => onOpen(operation.parent_operation_id)}>{operation.parent_operation_id.slice(0, 8)}</button>, same user, grant and budget.</p>}
+    {operation?.subagents?.length > 0 && <p>Sub-agents: {operation.subagents.map(id => <button key={id} className="link" onClick={() => onOpen(id)}>{id.slice(0, 8)}</button>)}. Stopping this analysis stops them.</p>}
     {operation?.result?.withheld && <p role="status">This result arrived after its access ended ({operation.result.withheld}). Its data is withheld; the signed receipt is kept for audit.</p>}
     {evidence && <>
       <p>{evidence.outcome === 'succeeded' ? 'Completed.' : `Ended: ${evidence.error_code}.`} Signature verified: {operation.result.verified ? 'yes' : 'not confirmed'}.</p>
@@ -128,7 +131,7 @@ export default function AnalysesView({ api, principal, audience }) {
     update({ client_nonce, label }); setBusy(true); setError('');
     try {
       const value = await api.analysisPrepare({ client_nonce, grant_id: grant.grant_id, member_id: grant.member_id, model_profile_id: profile.profile_id,
-        task: draft.task.trim(), ...withMemory(binding.tools, binding.resources.filter(r => grant.resources.includes(r)), memory),
+        task: draft.task.trim(), ...withDelegation(withMemory(binding.tools, binding.resources.filter(r => grant.resources.includes(r)), memory), grant.tools.includes('delegate_task')),
         limits: analysisLimits(grant, Number(draft.tools), Number(draft.wall)) });
       update({ client_nonce, label, operation_id: value.operation_id }); setDraft({ ...draft, task: '' });
     } catch (e) { if (e.prepareNotSubmitted) references.remove(client_nonce); setRows(references.list()); setError(e.message); }
@@ -148,6 +151,6 @@ export default function AnalysesView({ api, principal, audience }) {
         <button className="primary" disabled={busy || !catalog || !binding || !draft.task.trim()} onClick={prepare}>Prepare review</button>
       </div></section>}
     {rows.length > 0 && <section className="panel"><h2>My analyses</h2>
-      {rows.map(row => <Analysis key={row.client_nonce} api={api} reference={row} onUpdate={update}/>)}</section>}
+      {rows.map(row => <Analysis key={row.client_nonce} api={api} reference={row} onUpdate={update} onOpen={id => update(subagentReference(id))}/>)}</section>}
   </>;
 }
