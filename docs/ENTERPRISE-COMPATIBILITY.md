@@ -39,7 +39,7 @@ Add a row to `config/enterprise-qualifications.json` with the state, the executi
 
 ## Per-user namespaces
 
-`bgp/federation/enterprise_namespace.py` (spec 241): private per-user memory (0700/0600, no symlinks, size caps), session-bound so the namespace is the grantee, scoped discovery, and `purge` for offboarding. Not wired into memory-mcp yet.
+`bgp/federation/enterprise_namespace.py` (spec 241): private per-user memory (0700/0600, no symlinks, size caps), session-bound so the namespace is the grantee, scoped discovery, and `purge` for offboarding. Since 2.1.29 (spec 252) contract v3 analyses use it: `memory_get` and `memory_put` run on the Border, on the analysing user's own namespace, only for a step the Border authorized and only when the owner's grant names the tool (writes need `memory_put` explicitly). The analysis catalog a non-owner sees is filtered to their grants. The existing memory-mcp store is not migrated into these namespaces.
 
 ## Staged adoption
 
@@ -66,6 +66,7 @@ Stages: 0 observe, 1 pilot, 2 shared, 3 general. One step at a time; evidence di
 | Revocation during an analysis; unknown outcomes (AC15, AC21) | 2.1.26: live. Revoking the grant after step 2 refused the next model call (`grant_revoked`); a lost step result stopped the analysis, and a restarted member's retry was refused (`prior_step_outcome_unknown`) |
 | Sub-agents, Code Mode, background tasks (7.6; AC9, AC14) | not implemented / not verified |
 | Memory and discovery namespaces (7.7; AC17-19) | tested core (2.1.18); not wired into memory-mcp or a Border |
+| Private memory, discovery and reauthorization (AC12, AC13, AC17, AC19, AC20) | 2.1.29: per-user memory in analyses (explicit write permission), grant-filtered discovery, owner grant amendment stops running analyses (`grant_changed`), and results arriving after their scope ended are withheld (receipt kept). Live on x86_64 with Foundry: a note written in one analysis was read in a later one by the same user and not found by another; an amendment mid-run stopped the analysis and withheld its result. memory-mcp itself not migrated |
 | Concurrent-user isolation, revocation, audit linkage (AC10-13, 15, 16, 22) | 2.1.27: two named operators concurrently, live; each other's operations and grants are invisible (`operation_not_found`, `unknown_grant`); several conversations per user, resumed by nonce (tests); owner revocation through the service stops the run with a signed partial receipt; one hash-chained audit. Reauthorization on context change (AC13) and memory/files isolation (AC12 beyond operations) not yet |
 | Staged adoption, rollback (AC24) | `enterprise-adopt.py` (2.1.19); records stages, enforces nothing |
 | Live Entra qualification (AC25) | not verified for an organisation tenant |

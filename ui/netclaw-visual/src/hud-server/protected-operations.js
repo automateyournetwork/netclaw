@@ -297,6 +297,12 @@ export function mountProtectedOperations(app, { installation, config = protected
     if (!exact(body, ['grantee_subject', 'member_id', 'tools', 'resources', 'limits', 'ttl_ms']) || !uuid(body.grantee_subject) || !memberIdentifier(body.member_id) || !sortedNames(body.tools, 4) || !sortedNames(body.resources, 256) || !positiveIntegers(body.limits, GRANT_LIMIT_KEYS) || !Number.isSafeInteger(body.ttl_ms) || body.ttl_ms <= 0) throw new ProtectedError('invalid_argument', 400);
     return body;
   }));
+  // Spec 252 (AC13): the owner changes a grant's context; analyses approved under the old one stop.
+  router.post(`${ANALYSES}/grants/:grant/amend`, operation('analysis_amend_grant', req => {
+    noQuery(req); const body = req.body;
+    if (!uuid(req.params.grant) || !exact(body, ['member_id', 'tools', 'resources', 'limits']) || !memberIdentifier(body.member_id) || !sortedNames(body.tools, 4) || !sortedNames(body.resources, 256) || !positiveIntegers(body.limits, GRANT_LIMIT_KEYS)) throw new ProtectedError('invalid_argument', 400);
+    return { grant_id: req.params.grant, ...body };
+  }));
   router.post(`${ANALYSES}/grants/:grant/revoke`, operation('analysis_revoke_grant', req => {
     noQuery(req); if (!uuid(req.params.grant) || !exact(req.body, [])) throw new ProtectedError('invalid_argument', 400);
     return { grant_id: req.params.grant };

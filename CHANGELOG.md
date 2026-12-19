@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.29] - 2026-12-19
+
+Enterprise compatibility, part 13 (issue #472: AC12, AC13, AC17, AC19, AC20): contract v3 analyses get private per-user memory (`memory_get`, `memory_put`), run on the Border only for authorized steps and with explicit write permission; network writes stay refused. The analysis catalog is filtered to each user's grants. The owner can amend a grant, which stops analyses approved under the old version (`grant_changed`), and results that arrive after their access ended are withheld (receipt kept). Qualified live on x86_64 with Foundry: memory across one user's analyses and not across users; an amendment mid-run. #472 stays open.
+[Spec 252](specs/252-v3-memory-reauth/spec.md) · [Release notes](docs/releases/2.1.29.md)
+
 ## [2.1.28] - 2026-12-19
 
 Enterprise compatibility, part 12 (issue #472: AC28 in part): contract v3 analyses can read an IOS-XE device with a fixed set of read-only show commands (no configuration or secrets), alone or together with the subnet calculator in one analysis. A separate pinned adapter reuses the v1 pyATS adapter unchanged; v1/v2 and the named-device path stay `show version` only. The Linux x86_64 Unicon 25.2 build is qualified for v3 next to the macOS one. Qualified live on x86_64 with Foundry gpt-oss-120b against a real CSR1000v: concurrent device-centric and cross-integration analyses by two named operators, isolated; owner revocation mid-run. #472 stays open.

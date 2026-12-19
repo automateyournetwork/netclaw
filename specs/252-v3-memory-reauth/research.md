@@ -1,0 +1,8 @@
+# Research
+
+- **Why memory runs on the Border.** The namespace belongs to the named user, whose identity the Border holds. Running it on the member would put every user's notes on every member they use. The member asks over the same authenticated per-step channel it already uses. The Border refuses any memory call that does not match a step it authorized itself, so a member cannot read or write a namespace on its own.
+- **Why a separate tool class.** The contract's read-only tool list is also used by v1 and the open lab. Memory is a write, though only to the user's own space, so it is not added there. AC20 asks for authorized personal writes while production network changes stay refused; both hold.
+- **Discovery.** A filtered catalog matters because the catalog itself reveals what a member can reach. A user without a grant learns nothing, not even that the member exists (same answer as an unknown member). Prepare checks grant ownership first so the error a user sees does not depend on whether the member is visible to them.
+- **Late results.** A step authorized before a revocation can finish after it. Withholding the whole result's data once the scope has ended is the simple, strict rule. The signed receipt is still verified and kept, so the audit and the member's state stay complete. Deciding once, at acceptance, keeps earlier results visible after a later revocation.
+- **Amendment instead of re-issue.** Re-issuing would leave the old grant usable. An amendment changes the one grant in place, so analyses bound to the old digest stop at once, and the same grant id keeps its audit history.
+- **Live note.** In the first live memory run the lab qualifier's own summary crashed on memory evidence; the runs themselves completed. Fixed and rerun.

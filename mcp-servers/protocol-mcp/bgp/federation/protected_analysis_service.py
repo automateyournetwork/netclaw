@@ -20,6 +20,7 @@ Every refusal is a fixed code; caller values are never echoed. v1/v2 routes are 
 """
 import asyncio
 import hashlib
+from pathlib import Path
 import json
 import secrets
 import sqlite3
@@ -46,7 +47,15 @@ CREATE TABLE IF NOT EXISTS analysis_audit (
   seq INTEGER PRIMARY KEY, at_ms INTEGER NOT NULL, event TEXT NOT NULL, decision TEXT NOT NULL, code TEXT NOT NULL,
   subject TEXT, grant_id TEXT, operation_id TEXT, ordinal INTEGER, tool TEXT, resource TEXT,
   prev TEXT NOT NULL, hash TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS analysis_step (
+  operation_id TEXT NOT NULL, ordinal INTEGER NOT NULL, tool TEXT NOT NULL, arguments_sha256 TEXT NOT NULL,
+  resource TEXT NOT NULL, executed INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (operation_id, ordinal));
 """
+# Spec 252: additive columns, idempotent. grant_sha256 binds a running analysis to the grant revision it
+# was approved under; withheld records a result that arrived after its scope ended.
+_COLUMNS = ("ALTER TABLE analysis_budget ADD COLUMN grant_sha256 TEXT",
+            "ALTER TABLE analysis_budget ADD COLUMN withheld TEXT",
+            "ALTER TABLE analysis_grant ADD COLUMN revision INTEGER NOT NULL DEFAULT 1")
 _USED = ('model_calls', 'input_tokens', 'output_tokens', 'tool_calls', 'output_bytes')
 
 
@@ -64,6 +73,13 @@ class GrantStore:
         self.now = clock_ms or (lambda: int(time.time() * 1000))
         with self._conn() as conn:
             conn.executescript(_SCHEMA)
+            for statement in _COLUMNS:
+                try:
+                    conn.execute(statement)
+                except sqlite3.OperationalError:
+                    pass       # already present
+        from .enterprise_namespace import NamespacedMemory
+        self.namespaces = NamespacedMemory(Path(self.db_path).parent / 'analysis-memory')
 
     @contextmanager
     def _conn(self):
@@ -119,24 +135,29 @@ class GrantStore:
         return True
 
     # -- grants ------------------------------------------------------------------
+    def _validate_scope(self, tools, resources, limits):
+        c.require(isinstance(tools, list) and tools == sorted(set(tools)) and 1 <= len(tools) <= 4
+                  and all(t in pa.analysis_tools() for t in tools) and pa.network_tools(tools), 'invalid_tools')
+        c.require(isinstance(resources, list) and resources == sorted(set(resources)) and 1 <= len(resources) <= 256, 'invalid_resources')
+        for item in resources:
+            c.ident(item)
+        c.require((pa.MEMORY in resources) == any(t in pa.PERSONAL_TOOLS for t in tools), 'invalid_resources')
+        c.require(isinstance(limits, dict) and set(limits) == set(BUDGET_KEYS)
+                  and all(type(v) is int and 0 < v <= self.ceilings[k] for k, v in limits.items()), 'grant_limits_invalid')
+
     def issue(self, owner, *, grantee_subject, member_id, tools, resources, limits, ttl_ms):
         c.require(owner.get('roles') == ['owner'] and owner.get('issuer') == 'local', 'owner_only', 403)
         try:
             c.uuid_field(grantee_subject); c.ident(member_id)
             c.require(grantee_subject != owner['subject'], 'grantee_is_owner', 403)
-            c.require(isinstance(tools, list) and tools == sorted(set(tools)) and 1 <= len(tools) <= 4
-                      and all(t in c.READ_ONLY_TOOLS for t in tools), 'invalid_tools')
-            c.require(isinstance(resources, list) and resources == sorted(set(resources)) and 1 <= len(resources) <= 256, 'invalid_resources')
-            for item in resources:
-                c.ident(item)
-            c.require(isinstance(limits, dict) and set(limits) == set(BUDGET_KEYS)
-                      and all(type(v) is int and 0 < v <= self.ceilings[k] for k, v in limits.items()), 'grant_limits_invalid')
+            self._validate_scope(tools, resources, limits)
             c.require(type(ttl_ms) is int and 0 < ttl_ms <= MAX_GRANT_TTL_MS, 'ttl_invalid')
         except c.ProtectedError as exc:
             self._refuse('grant', exc.code, subject=owner.get('subject'))
         grant_id, now = str(uuid.uuid4()), self.now()
         with self._tx() as conn:
-            conn.execute('INSERT INTO analysis_grant VALUES(?,?,?,?,?,?,?,?,?,NULL)',
+            conn.execute('INSERT INTO analysis_grant(grant_id, owner_subject, grantee_subject, member_id, tools, resources, '
+                         'limits, created_ms, not_after_ms, revoked_ms) VALUES(?,?,?,?,?,?,?,?,?,NULL)',
                          (grant_id, owner['subject'], grantee_subject, member_id, _j(tools), _j(resources), _j(limits),
                           now, now + ttl_ms))
             self._audit(conn, 'grant', 'allow', 'ok', subject=owner['subject'], grant_id=grant_id)
@@ -145,6 +166,9 @@ class GrantStore:
     def grant(self, grant_id):
         with self._conn() as conn:
             row = conn.execute('SELECT * FROM analysis_grant WHERE grant_id=?', (grant_id,)).fetchone()
+        return self._grant_value(row)
+
+    def _grant_value(self, row):
         if row is None:
             return None
         value = dict(row)
@@ -153,8 +177,30 @@ class GrantStore:
         value['state'] = ('revoked' if value['revoked_ms'] is not None else
                           'expired' if self.now() >= value['not_after_ms'] else 'active')
         value['grant_sha256'] = c.sha256({k: value[k] for k in ('grant_id', 'owner_subject', 'grantee_subject', 'member_id',
-                                                                'tools', 'resources', 'limits', 'not_after_ms')})
+                                                                'tools', 'resources', 'limits', 'not_after_ms')}
+                                         | ({'revision': value['revision']} if value['revision'] > 1 else {}))
         return value
+
+    def amend(self, owner, grant_id, *, member_id, tools, resources, limits):
+        """Spec 252 (AC13): the owner changes a grant's context (agent, tools, resources, budget). Its digest
+        changes, so every analysis approved under the old revision is refused at its next step or model
+        call (`grant_changed`) and must be prepared and approved again."""
+        c.require(owner.get('roles') == ['owner'] and owner.get('issuer') == 'local', 'owner_only', 403)
+        current = self.grant(grant_id) if isinstance(grant_id, str) else None
+        c.require(current is not None, 'unknown_grant', 404)
+        try:
+            c.ident(member_id)
+            self._validate_scope(tools, resources, limits)
+            c.require(current['state'] == 'active', 'grant_' + current['state'], 403)
+        except c.ProtectedError as exc:
+            self._refuse('amend', exc.code, subject=owner.get('subject'), grant_id=grant_id)
+        with self._tx() as conn:
+            changed = conn.execute('UPDATE analysis_grant SET member_id=?, tools=?, resources=?, limits=?, revision=revision+1 '
+                                   'WHERE grant_id=? AND revoked_ms IS NULL AND revision=?',
+                                   (member_id, _j(tools), _j(resources), _j(limits), grant_id, current['revision'])).rowcount
+            c.require(changed == 1, 'grant_conflict', 409)
+            self._audit(conn, 'amend', 'allow', 'ok', subject=owner['subject'], grant_id=grant_id)
+        return self.grant(grant_id)
 
     def grants(self, principal):
         with self._conn() as conn:
@@ -202,9 +248,10 @@ class GrantStore:
             live = conn.execute('SELECT revoked_ms, not_after_ms FROM analysis_grant WHERE grant_id=?', (grant_id,)).fetchone()
             c.require(live['revoked_ms'] is None and self.now() < live['not_after_ms'], 'grant_revoked', 403)
             try:
-                conn.execute('INSERT INTO analysis_budget VALUES(?,?,?,?,?,?,?,?,NULL,0)',
+                conn.execute('INSERT INTO analysis_budget(operation_id, grant_id, grantee_subject, analysis, limits, used, '
+                             'devices, started_ms, latched, closed, grant_sha256) VALUES(?,?,?,?,?,?,?,?,NULL,0,?)',
                              (operation_id, grant_id, principal['subject'], _j(analysis), _j(budget),
-                              _j({k: 0 for k in _USED}), _j([]), self.now()))
+                              _j({k: 0 for k in _USED}), _j([]), self.now(), grant['grant_sha256']))
             except sqlite3.IntegrityError:
                 raise c.ProtectedError('operation_conflict', 409) from None
             self._audit(conn, 'open', 'allow', 'ok', subject=principal['subject'], grant_id=grant_id, operation_id=operation_id)
@@ -218,8 +265,12 @@ class GrantStore:
         revoked = conn.execute("SELECT revoked FROM protected_operation WHERE side='border' AND operation_id=?",
                                (operation_id,)).fetchone()
         limits, used = json.loads(row['limits']), json.loads(row['used'])
+        bound = row['grant_sha256']
+        changed = bound is not None and self._grant_value(conn.execute(
+            'SELECT * FROM analysis_grant WHERE grant_id=?', (row['grant_id'],)).fetchone())['grant_sha256'] != bound
         code = (row['latched'] or ('session_closed' if row['closed'] else None)
                 or ('grant_revoked' if row['revoked_ms'] is not None else None)
+                or ('grant_changed' if changed else None)
                 or ('operation_revoked' if revoked is not None and revoked['revoked'] else None)
                 or ('grant_expired' if self.now() >= row['not_after_ms'] else None)
                 or ('wall_time_exceeded' if self.now() - row['started_ms'] > limits['max_wall_seconds'] * 1000 else None))
@@ -260,6 +311,8 @@ class GrantStore:
             used['tool_calls'] += 1
             if step['resource'] not in devices:
                 devices.append(step['resource'])
+            conn.execute('INSERT INTO analysis_step(operation_id, ordinal, tool, arguments_sha256, resource) VALUES(?,?,?,?,?)',
+                         (operation_id, step['ordinal'], step['tool'], step['arguments_sha256'], step['resource']))
             conn.execute('UPDATE analysis_budget SET used=?, devices=? WHERE operation_id=?', (_j(used), _j(sorted(devices)), operation_id))
             return None
         self._decide('step', operation_id, decide, ordinal=step['ordinal'], tool=step['tool'], resource=step['resource'])
@@ -287,6 +340,63 @@ class GrantStore:
             return None
         self._decide('model_charge', operation_id, decide)
 
+    def memory(self, operation_id, ordinal, tool, arguments):
+        """Spec 252: run one authorized memory step on the analysing user's own namespace. Only a step the
+        Border authorized, with these exact arguments, once, and only while the analysis is still live."""
+        from .enterprise_namespace import NamespaceError
+        pa.validate_memory_call(tool, arguments)
+        with self._tx() as conn:
+            row, limits, used, code = self._live(conn, operation_id)
+            step = conn.execute('SELECT * FROM analysis_step WHERE operation_id=? AND ordinal=?', (operation_id, ordinal)).fetchone()
+            fields = dict(subject=row['grantee_subject'], grant_id=row['grant_id'], operation_id=operation_id,
+                          ordinal=ordinal, tool=tool, resource=pa.MEMORY)
+            denial = (code or ('step_not_authorized' if step is None or step['tool'] != tool or step['resource'] != pa.MEMORY
+                               or step['arguments_sha256'] != c.sha256(arguments) else None)
+                      or ('step_already_executed' if step['executed'] else None))
+            if denial:
+                self._audit(conn, 'memory', 'deny', denial, **fields)
+            else:
+                conn.execute('UPDATE analysis_step SET executed=1 WHERE operation_id=? AND ordinal=?', (operation_id, ordinal))
+                self._audit(conn, 'memory', 'allow', 'ok', **fields)
+                namespace = memory_namespace(row['grantee_subject'])
+        if denial:
+            raise c.ProtectedError(denial, 403)
+        try:
+            if tool == 'memory_put':
+                self.namespaces.put(namespace, arguments['key'], arguments['value'])
+                return {'key': arguments['key'], 'stored': True}
+            try:
+                return {'key': arguments['key'], 'found': True, 'value': self.namespaces.get(namespace, arguments['key'])}
+            except NamespaceError as exc:
+                if exc.code != 'not_found':
+                    raise
+                return {'key': arguments['key'], 'found': False}
+        except NamespaceError as exc:
+            raise c.ProtectedError(exc.code, 409) from None
+
+    def memory_keys(self, subject):
+        return self.namespaces.keys(memory_namespace(subject))
+
+    def withhold_if_out_of_scope(self, operation_id):
+        """Spec 252 (AC13): called when a result arrives. If the analysis's scope ended before it arrived
+        (grant revoked, changed or expired, or the operation revoked), its data is withheld from users;
+        the signed receipt is kept for audit. Decided once and recorded."""
+        with self._tx() as conn:
+            row, limits, used, code = self._live(conn, operation_id)
+            if row['withheld'] is not None:
+                return row['withheld']
+            late = code if code in ('grant_revoked', 'grant_changed', 'grant_expired', 'operation_revoked') else None
+            if late:
+                conn.execute('UPDATE analysis_budget SET withheld=? WHERE operation_id=?', (late, operation_id))
+                self._audit(conn, 'late_result', 'deny', late, subject=row['grantee_subject'], grant_id=row['grant_id'],
+                            operation_id=operation_id)
+            return late
+
+    def withheld(self, operation_id):
+        with self._conn() as conn:
+            row = conn.execute('SELECT withheld FROM analysis_budget WHERE operation_id=?', (operation_id,)).fetchone()
+        return row['withheld'] if row else None
+
     def close(self, operation_id):
         with self._tx() as conn:
             conn.execute('UPDATE analysis_budget SET closed=1 WHERE operation_id=?', (operation_id,))
@@ -295,6 +405,11 @@ class GrantStore:
         with self._conn() as conn:
             row, limits, used, code = self._live(conn, operation_id)
             return {'limits': limits, 'used': used, 'devices': json.loads(row['devices']), 'stopped': code}
+
+
+def memory_namespace(subject):
+    """The private namespace key of a named local account (32 hex, as enterprise_namespace requires)."""
+    return hashlib.sha256(('local\0' + subject).encode()).hexdigest()[:32]
 
 
 def _binding_entry(entry):
@@ -336,20 +451,38 @@ class AnalysisBorder:
         owner = self._principal(params['auth_context'])
         return self.grants.revoke(owner, params['grant_id'])
 
+    async def amend_grant(self, params):
+        c.exact(params, 'auth_context grant_id member_id tools resources limits')
+        owner = self._principal(params['auth_context'])
+        return self.grants.amend(owner, params['grant_id'], **{k: params[k] for k in ('member_id', 'tools', 'resources', 'limits')})
+
     async def list_grants(self, params):
         c.exact(params, 'auth_context')
         return {'grants': self.grants.grants(self._principal(params['auth_context']))}
 
     # -- grantee -----------------------------------------------------------------
     async def catalog(self, params):
+        """Spec 250/252 (AC19): what a member offers. The owner sees all of it. Anyone else sees only what
+        their active grants allow, and a member they hold no grant for answers like one that does not exist."""
         c.exact(params, 'auth_context member_id')
-        self._principal(params['auth_context'])
+        principal = self._principal(params['auth_context'])
         c.ident(params['member_id'])
+        owner = principal['roles'] == ['owner']
+        granted = [g for g in self.grants.grants(principal)
+                   if g['state'] == 'active' and g['member_id'] == params['member_id']] if not owner else None
+        c.require(owner or granted, 'unknown_member', 404)
         value = await self.ops._send(params['member_id'], 'execution/analysis-catalog', {})
         validate_analysis_catalog(value)
         c.require(value['member']['member_id'] == params['member_id'], 'catalog_identity_mismatch', 409)
         self.ops._trust(value['member'])
-        return value
+        if owner:
+            return value
+        tools = set().union(*(g['tools'] for g in granted))
+        resources = set().union(*(g['resources'] for g in granted))
+        bindings = [dict(b, resources=sorted(set(b['resources']) & resources)) for b in value['bindings']
+                    if set(b['tools']) <= tools and set(b['resources']) & resources]
+        c.require(bindings, 'unknown_member', 404)
+        return dict(value, bindings=bindings)
 
     async def prepare(self, params):
         c.exact(params, 'auth_context client_nonce grant_id member_id model_profile_id task tools resources limits')
@@ -361,11 +494,20 @@ class AnalysisBorder:
         if old:
             c.require(old['candidate_digest'] == candidate, 'client_nonce_conflict', 409)
             return self.ops._dto(old)
+        # A grant that is missing or another user's answers `unknown_grant` before anything else is consulted.
+        owned = self.grants.grant(params['grant_id']) if isinstance(params['grant_id'], str) else None
+        if owned is None or owned['grantee_subject'] != principal['subject']:
+            self.grants._refuse('prepare', 'unknown_grant', subject=principal['subject'])
+        if owned['state'] != 'active':
+            self.grants._refuse('prepare', 'grant_' + owned['state'], subject=principal['subject'], grant_id=owned['grant_id'])
         catalog = await self.catalog({'auth_context': params['auth_context'], 'member_id': params['member_id']})
         model = next((m for m in catalog['model_profiles'] if m['profile_id'] == params['model_profile_id']), None)
-        binding = next((b for b in catalog['bindings'] if b['tools'] == params['tools']), None)
-        c.require(model is not None and binding is not None and isinstance(params['resources'], list)
-                  and set(params['resources']) <= set(binding['resources']), 'selection_not_supported', 403)
+        c.require(isinstance(params['tools'], list) and isinstance(params['resources'], list), 'selection_not_supported', 403)
+        binding = next((b for b in catalog['bindings'] if b['tools'] == pa.network_tools(params['tools'])), None)
+        personal = [t for t in params['tools'] if t in pa.PERSONAL_TOOLS]
+        c.require(model is not None and binding is not None
+                  and set(params['resources']) <= set(binding['resources']) | ({pa.MEMORY} if personal else set()),
+                  'selection_not_supported', 403)
         analysis = {'task': params['task'], 'tools': params['tools'], 'resources': params['resources'],
                     **{k: binding[k] for k in ('tool_schema_sha256', 'endpoint_sha256', 'inventory_revision')}}
         c.require(isinstance(params['limits'], dict) and 'expires_at_ms' not in params['limits'], 'invalid_limits')
@@ -442,10 +584,18 @@ class AnalysisBorder:
     async def step(self, channel, params):
         self._running(channel, params, 'operation_id approval_digest attempt_id ordinal tool arguments_sha256 resource')
         c.require(type(params['ordinal']) is int and 1 <= params['ordinal'] <= pa.MAX_STEPS, 'invalid_step')
-        c.require(params['tool'] in c.READ_ONLY_TOOLS, 'unsupported_tool')
+        c.require(params['tool'] in pa.analysis_tools(), 'unsupported_tool')
         c.digest_field(params['arguments_sha256']); c.ident(params['resource'])
         self.grants.authorize_step(params['operation_id'], params)
         return {'operation_id': params['operation_id'], 'ordinal': params['ordinal'], 'authorized': True}
+
+    async def memory(self, channel, params):
+        """Spec 252: a memory step runs here, on the analysing user's namespace, after its step was authorized."""
+        self._running(channel, params, 'operation_id approval_digest attempt_id ordinal tool arguments')
+        c.require(type(params['ordinal']) is int and 1 <= params['ordinal'] <= pa.MAX_STEPS, 'invalid_step')
+        c.require(params['tool'] in pa.PERSONAL_TOOLS, 'unsupported_tool')
+        result = self.grants.memory(params['operation_id'], params['ordinal'], params['tool'], params['arguments'])
+        return {'operation_id': params['operation_id'], 'ordinal': params['ordinal'], 'authorized': True, 'result': result}
 
     async def model(self, channel, params):
         self._running(channel, params, 'operation_id approval_digest attempt_id phase usage')
@@ -481,6 +631,7 @@ class AnalysisBorder:
         ack = ops.signer(pa.ACK_V3, ack_payload)
         c.verify(ack, row['trust_snapshot']['border'], pa.ACK_V3)
         state = {'succeeded': 'completed', 'failed': 'failed', 'refused': 'refused'}[p['outcome']]
+        self.grants.withhold_if_out_of_scope(row['operation_id'])
         self.grants.close(row['operation_id'])
         return ops.store.transition('border', row['operation_id'], row['state'], state=state, receipt=envelope, receipt_digest=rd,
                                     ack=ack, ack_pending=1, attempt_id=p['attempt_id'], error_code=p['error_code'],
@@ -514,7 +665,7 @@ class AnalysisMember:
         catalog = self.catalog()
         c.require(payload['model_profile'] in catalog['model_profiles'], 'profile_changed', 403)
         a = payload['analysis']
-        c.require(any(b['tools'] == a['tools'] and all(b[k] == a[k] for k in ('tool_schema_sha256', 'endpoint_sha256', 'inventory_revision'))
+        c.require(any(b['tools'] == pa.network_tools(a['tools']) and all(b[k] == a[k] for k in ('tool_schema_sha256', 'endpoint_sha256', 'inventory_revision'))
                       for b in catalog['bindings']), 'tool_profile_changed', 403)
 
     async def submit(self, channel, envelope):
@@ -584,8 +735,18 @@ class AnalysisMember:
             async def charge(self, usage):
                 await ask('execution/analysis-model', {'phase': 'charge', 'usage': usage if isinstance(usage, dict) else None})
 
+        async def memory(tool, arguments, ordinal):
+            effect_channel = ops._execution_channel(channel)
+            ops._channel(effect_channel, payload['border'])
+            reply = await effect_channel.call('execution/analysis-memory',
+                                              dict(binding, ordinal=ordinal, tool=tool, arguments=arguments))
+            c.require(isinstance(reply, dict) and reply.get('authorized') is True and reply.get('operation_id') == operation_id
+                      and isinstance(reply.get('result'), dict), 'step_not_authorized', 403)
+            return reply['result']
+
         try:
-            result = await ops.executor.run(payload, gate, model_gate=ModelGate())
+            result = await ops.executor.run(payload, gate, model_gate=ModelGate(),
+                                            **({'memory': memory} if any(t in pa.PERSONAL_TOOLS for t in payload['analysis']['tools']) else {}))
             steps = result['steps']
             terminal = {'output': result['output'], 'tool_evidence': result['tool_evidence'], 'usage': result['usage'],
                         'steps': steps, 'outcome': 'succeeded', 'effect_status': 'finished', 'error_code': None}

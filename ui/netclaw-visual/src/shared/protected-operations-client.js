@@ -116,6 +116,7 @@ export function createProtectedOperationsApi(installationId, onSessionLost = () 
     // Spec 250: contract v3 analyses for named users. Status, reconcile and revoke use the routes above.
     analysisGrants: () => request('/api/hud/analyses/grants'),
     analysisGrant: body => request('/api/hud/analyses/grants', 'POST', body),
+    analysisAmendGrant: (id, body) => request('/api/hud/analyses/grants/' + encodeURIComponent(id) + '/amend', 'POST', body),
     analysisRevokeGrant: id => request('/api/hud/analyses/grants/' + encodeURIComponent(id) + '/revoke', 'POST', {}),
     analysisCatalog: memberId => request('/api/hud/analyses/catalog?member_id=' + encodeURIComponent(memberId)),
     analysisPrepare: body => request('/api/hud/analyses', 'POST', body),

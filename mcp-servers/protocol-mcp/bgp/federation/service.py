@@ -279,6 +279,7 @@ class FederationService:
             self._in2n_member_handlers['execution/analysis-catalog'] = self._protected_handler('member_analysis_catalog')
             self._in2n_border_handlers['execution/analysis-step'] = self._protected_handler('analysis_step')
             self._in2n_border_handlers['execution/analysis-model'] = self._protected_handler('analysis_model')
+            self._in2n_border_handlers['execution/analysis-memory'] = self._protected_handler('analysis_memory')
         # feature 066: Border-side handlers for edge (phone) connections. Only
         # the handshake + built-in health methods (FR-012) — never BGP/eN2N/
         # inventory. n2n/edge/message has no server-side handler because it is
