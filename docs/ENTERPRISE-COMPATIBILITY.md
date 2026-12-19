@@ -31,11 +31,11 @@ Add a row to `config/enterprise-qualifications.json` with the state, the executi
 
 ## Budgets
 
-`config/enterprise-budgets.json` defines the target per-operation budgets (model calls, tokens, tool calls, seconds, output bytes, devices) and hard ceilings. `bgp/federation/enterprise_budget.py` is the tested accounting core: the first breach latches the budget and later charges are refused, refusals carry fixed codes, an unknown outcome blocks replay, and a sub-agent budget is carved from the parent so it cannot spend more than the initiator has left. It is **not wired into the protected contract**, which still allows two inference calls and one tool call. Wiring it in needs a new reviewed contract version and live qualification.
+`config/enterprise-budgets.json` defines the target per-operation budgets (model calls, tokens, tool calls, seconds, output bytes, devices) and hard ceilings. `bgp/federation/enterprise_budget.py` is the tested accounting core: the first breach latches the budget and later charges are refused, refusals carry fixed codes, an unknown outcome blocks replay, and a sub-agent budget is carved from the parent so it cannot spend more than the initiator has left. Contract v1/v2 still allow two inference calls and one tool call. **Contract v3** (spec 249, 2.1.26) enforces it: one approved analysis gets a budget carved from the user's grant and capped by these ceilings. The Border authorizes every tool step and every model call, charges real token usage, and latches on the first breach. See `protected_analysis.py`.
 
 ## Shared agents
 
-`bgp/federation/enterprise_shared.py` (spec 240) is the tested core: owner-only grants, grantee-only sessions, tool/device/budget scope, expiry, cascading revocation to sub-agents and a hash-chained audit log. It is **not wired into the protected contract** and has no persistence or HUD screen yet.
+`bgp/federation/enterprise_shared.py` (spec 240) is the tested core: owner-only grants, grantee-only sessions, tool/device/budget scope, expiry, cascading revocation to sub-agents and a hash-chained audit log. Contract v3 (spec 249) binds each analysis to a live grant and checks it on every step, so revoking the grant stops a running analysis at its next step or model call. It has no persistence or HUD screen yet (spec 250).
 
 ## Per-user namespaces
 
@@ -60,8 +60,9 @@ Stages: 0 observe, 1 pilot, 2 shared, 3 general. One step at a time; evidence di
 | Operator-signed registry; qualification without editing security-critical code (7.8; AC26) | 2.1.16 |
 | Foundry Responses API, Model Router (7.2; AC3, AC28) | guard (2.1.21), guard runner behind DefenseClaw (2.1.22) and the hosted `microsoft-foundry` profile (2.1.25) qualified live on x86_64; Model Router blocked on quota |
 | Current OpenClaw enterprise path for hosted models on x86_64 (7.3; AC4) | 2.1.25: OpenClaw 2026.12.16 runs the hosted Foundry profile as a protected member, live on x86_64 (subnet-summary read); Anthropic stays on 2026.7.1-2 |
-| Shared-agent execution for non-owner HUD users (7.1; AC1, AC2, AC9-16, AC22) | tested core: grants, sessions, revocation, audit (2.1.17); not wired into the contract |
-| Enforced multi-step budgets (7.5; AC8) | accounting core (2.1.16); v3 design and inert limits validator (2.1.20); not wired into the contract |
+| Shared-agent execution for non-owner HUD users (7.1; AC1, AC2, AC9-16, AC22) | tested core (2.1.17). 2.1.26 (contract v3): a named non-owner's analysis is bound to their grant; dynamically chosen tools and resources are checked server-side before each runs (AC2); audit links user, grant, session, step and resource (AC22, without conversations yet). Border service, HUD and Entra principals: spec 250 |
+| Enforced multi-step budgets (7.5; AC8) | 2.1.26: contract v3 enforces per-analysis budgets at every step. Live on x86_64 with Foundry: 5 dependent tool calls in one analysis, and a token budget latched mid-run. Run by the executor with the Border's policy object; Border service wiring: spec 250 |
+| Revocation during an analysis; unknown outcomes (AC15, AC21) | 2.1.26: live. Revoking the grant after step 2 refused the next model call (`grant_revoked`); a lost step result stopped the analysis, and a restarted member's retry was refused (`prior_step_outcome_unknown`) |
 | Sub-agents, Code Mode, background tasks (7.6; AC9, AC14) | not implemented / not verified |
 | Memory and discovery namespaces (7.7; AC17-19) | tested core (2.1.18); not wired into memory-mcp or a Border |
 | Concurrent-user isolation, revocation, audit linkage (AC10-13, 15, 16, 22) | not started |
