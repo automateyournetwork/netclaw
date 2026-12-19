@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.33] - 2026-12-19
+
+Communication analysis, milestone 4 part 1 (issue #481: AC24, AC25, AC31). IOS and IOS-XE IPv4 access lists are now evaluated in order with the implicit deny, including object-groups, port operators and `established`. Each list is checked where IOS applies it, on both the forward and return paths. An undefined or empty list permits; outbound lists skip router-originated traffic. Unknowns stay conditional, and a deny is reported as a root cause with advisory remediation. Verified read-only on the DevNet IOS XE 17.15 sandbox. #481 stays open.
+[Spec 256](specs/256-ios-acl-eval/spec.md) · [Release notes](docs/releases/2.1.33.md)
+
 ## [2.1.32] - 2026-12-19
 
 Enterprise compatibility, part 16 (issue #472: AC23, AC24): `enterprise-adopt.py preview` shows a promotion or rollback without changing anything. Promotions record the security records head. Rollback restores configuration only: it refuses if audit records were lost or rewritten, an uncertain operation is missing or GAIT history was rewritten, proves the record stores are untouched, and keeps an append-only adoption history. Tested on real stores, and run on the lab VM against a live-run database. #472 stays open.

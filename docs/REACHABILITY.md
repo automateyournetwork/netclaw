@@ -4,7 +4,7 @@ NetClaw is building the end-to-end reachability, root-cause and remediation work
 [issue #481](https://github.com/automateyournetwork/netclaw/issues/481) in milestones. The issue stays open
 until every mandatory criterion is met; this page is its acceptance matrix (section 51.14).
 
-## What works now (2.1.24, spec 248)
+## What works now (2.1.33, specs 248 and 256)
 
 The engine is in `mcp-servers/reachability-mcp/reachability/` (standard library only) with a read-only CLI,
 `mcp-servers/reachability-mcp/analyze.py`.
@@ -18,9 +18,18 @@ The engine is in `mcp-servers/reachability-mcp/reachability/` (standard library 
 - F5 BIG-IP load balancing as two legs, client to virtual server and virtual server to each pool member, with
   member health, address and port translation and SNAT. A working virtual server never hides failed backends.
   Self-IP port lockdown is evaluated.
+- IOS and IOS-XE IPv4 access lists (2.1.33, spec 256):
+  - **Coverage:** standard, extended and numbered lists, evaluated in order with the implicit deny. Wildcards (including non-contiguous ones), port operators and named ports, network and service object-groups, and `established` are all handled.
+  - **Where they apply:** each list is checked where IOS applies it. On the forward path that is ingress on the first hop, egress at each device and ingress at the next device. The return path is checked with the reply's identity (`established` matches).
+  - **IOS rules encoded:**
+    - an applied list that is undefined or empty permits everything (and is reported);
+    - outbound lists do not filter router-originated packets;
+    - standard lists match the source only.
+  - **Unknowns are never decided silently.** An entry that cannot be decided from the request (an unknown client port, an unsupported keyword, an undefined object-group, an interface where NAT could change the address) makes the result conditional and names the entry.
+  - **Evidence and output:** `show ip access-lists` is preferred, with its sequence numbers and hit counts. A deny names the list, interface, direction and entry as the root cause, with advisory remediation.
 - Every hop cites evidence with a classification, timestamps and freshness. Stale evidence never confirms a
   root cause. The verdict is ALLOWED, BLOCKED, CONDITIONAL or INDETERMINATE with its scope; anything on the
-  path that is not evaluated yet (ACLs, NAT rules) makes an ALLOWED conditional instead of being assumed.
+  path that is not evaluated yet (NAT rules, IPv6 access lists) makes an ALLOWED conditional instead of being assumed.
 - Collection runs only allowlisted show commands and REST GETs, reuses fresh cached evidence, charges a
   device and command budget, and stores no credentials.
 
@@ -37,7 +46,7 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 
 ## Acceptance matrix
 
-25 done and 21 partial of 82 mandatory criteria. The issue remains open.
+25 done and 22 partial of 82 mandatory criteria. The issue remains open.
 
 | Criterion | Requirement | Status | Reference |
 |---|---|---|---|
@@ -64,14 +73,14 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 | AC21 | Account for ECMP, redundant paths and high-availability relationships. | Partial | ECMP yes; HA pairs not yet |
 | AC22 | Detect applicable routing loops, discard routes and unresolved forwarding dependencies. | Done | loops, Null0 discard, recursion limit and unresolved next hops |
 | AC23 | Evaluate asymmetric routing and stateful return-path implications. | Done | asymmetric forward/return detection makes ALLOWED conditional |
-| AC24 | Evaluate ordered firewall rules, ACLs, network objects and service objects. | Partial | BIG-IP self-IP port lockdown is evaluated; ACLs and firewall rules are reported as not evaluated (milestone 4) |
-| AC25 | Identify effective security decisions, including implicit deny behavior where supported. | Partial | port lockdown decision only; implicit deny elsewhere in milestone 4 |
+| AC24 | Evaluate ordered firewall rules, ACLs, network objects and service objects. | Partial | IOS/IOS-XE IPv4 access lists evaluated in order, with network and service object-groups (2.1.33); BIG-IP self-IP port lockdown. ASA, FTD and other firewall rule bases and IPv6 lists are not yet |
+| AC25 | Identify effective security decisions, including implicit deny behavior where supported. | Partial | IOS implicit deny, and the IOS permit-all behavior of undefined or empty lists (2.1.33); BIG-IP port lockdown. Firewall platforms not yet |
 | AC26 | Support relevant ASA single-context, multi-context and high-availability analysis. | Not started |  |
 | AC27 | Integrate applicable ASA packet-tracer results while identifying them as simulations. | Not started |  |
 | AC28 | Distinguish configured FMC policy from deployed FTD policy. | Not started |  |
 | AC29 | Evaluate relevant ACI tenant, EPG, L3Out and contract relationships. | Not started |  |
 | AC30 | Incorporate relevant ISE identity and authorization evidence. | Not started |  |
-| AC31 | Evaluate firewall policies using the applicable platform-specific packet identity. | Not started |  |
+| AC31 | Evaluate firewall policies using the applicable platform-specific packet identity. | Partial | IOS: ingress lists before routing, egress lists after, the reply identity on the return path, router-originated traffic exempt from outbound lists; lists on NAT interfaces stay undecided until NAT is evaluated (2.1.33). Firewall platforms not yet |
 | AC32 | Identify relevant load-balancer virtual IPs and backend services. | Done | `f5.virtuals`, `f5.match_virtual` |
 | AC33 | Represent client-to-VIP and VIP-to-backend communication as separate legs where applicable. | Done | client-to-vip and vip-to-backend legs |
 | AC34 | Incorporate relevant NetScaler and other supported application delivery evidence. | Partial | F5 BIG-IP only; NetScaler later |
@@ -120,13 +129,16 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 | AC77 | Reuse VPN topology and reference-flow evidence through existing memory capabilities. | Not started |  |
 | AC78 | Respect configured analysis budgets when investigating reference flows. | Not started |  |
 | AC79 | Provide remediation recommendations without executing configuration changes. | Done | remediation is advisory only |
-| AC80 | Provide automated regression coverage for successful, failing, partially observable and ambiguous scenarios. | Partial | regression tests for successful, failing, partially observable and ambiguous routing cases |
+| AC80 | Provide automated regression coverage for successful, failing, partially observable and ambiguous scenarios. | Partial | regression tests for successful, failing, partially observable and ambiguous routing and access-list cases |
 | AC81 | Do not misclassify stale, inferred or incomplete evidence as a verified root cause. | Done | stale evidence moves root causes to hypotheses |
 | AC82 | Distinguish confirmed root causes, plausible contributing factors and unverified hypotheses. | Done | root causes, contributing factors and hypotheses are separate |
 
 ## Known limitations
 
-IPv6 routing tables, NAT rules, interface ACLs, firewalls (ASA, FTD/FMC), ACI, ISE, VPN, NetScaler, the HUD,
-protected execution and memory reuse are later milestones. Lab qualification so far covers one IOS-XE
-CSR1000v (17.03.05) and one BIG-IP (14.1.5.2) in the workshop lab. ASA has no lab image available; ISE needs a
+IPv6 routing tables and access lists, NAT rules, firewalls (ASA, FTD/FMC), ACI, ISE, VPN, NetScaler, the HUD,
+protected execution and memory reuse are later milestones. Lab qualification so far covers:
+- one IOS-XE CSR1000v (17.03.05) and one BIG-IP (14.1.5.2) in the workshop lab;
+- read-only collection of access lists from Cisco's public DevNet IOS XE 17.15 sandbox (spec 256). Its lists are defined but empty and applied nowhere.
+
+Deny and permit decisions are therefore qualified on fixtures, not yet on a live device with an applied list. No lab device that may be configured has been available. ASA has no lab image available; ISE needs a
 separate lab and is planned after the DevNet sandbox milestones.
