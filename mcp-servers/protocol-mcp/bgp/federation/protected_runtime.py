@@ -342,7 +342,8 @@ def pyats_credentials(config):
     return found
 
 
-async def invoke_pyats(config, arguments, operation_root, *, ha_required=False, ha_admission=None, named_command=None):
+async def invoke_pyats(config, arguments, operation_root, *, ha_required=False, ha_admission=None, named_command=None,
+                       analysis=False):
     """The approved effect is a private official MCP stdio invocation.
 
     Spec 182 (HA member): with `ha_required` the single tools/call is written through the HA stdio transport after a fresh
@@ -414,6 +415,14 @@ async def invoke_pyats(config, arguments, operation_root, *, ha_required=False, 
     adapters = config["adapter_sha256"]
     if set(adapters) != {"protected-tool-broker.py", "lib/protected_pyats.py"}:
         raise RuntimeRefused("adapter_source_closure_required")
+    if analysis:
+        # Spec 251: one v3 step. The v3 pair is pinned separately; the v1 adapter it builds on stays pinned.
+        if ha_required or named_command is not None:
+            raise RuntimeRefused("analysis_runtime_unqualified")
+        extra = config.get("analysis_adapter_sha256")
+        if not isinstance(extra, dict) or set(extra) != {"protected-analysis-tool-broker.py", "lib/protected_pyats_analysis.py"}:
+            raise RuntimeRefused("analysis_adapter_required")
+        adapters = {**adapters, **extra}
     adapter_root = private_directory(operation_root / "adapter")
     private_directory(adapter_root / "lib")
     for name, expected in adapters.items():
@@ -422,7 +431,7 @@ async def invoke_pyats(config, arguments, operation_root, *, ha_required=False, 
             raise RuntimeRefused("adapter_revision_changed")
         private_write(adapter_root / name, raw_adapter)
         os.chmod(adapter_root / name, 0o400)
-    script = adapter_root / "protected-tool-broker.py"
+    script = adapter_root / ("protected-analysis-tool-broker.py" if analysis else "protected-tool-broker.py")
     # Explicit small environment; no inherited provider keys, profiles or proxies.
     environment = {"PATH": os.defpath, "HOME": str(operation_root),
                    "PYTHONUNBUFFERED": "1", "PYTHON_DOTENV_DISABLED": "1",

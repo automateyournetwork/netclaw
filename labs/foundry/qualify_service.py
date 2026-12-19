@@ -8,6 +8,10 @@ hosted Foundry model. The iN2N link between the two services is the in-process s
 tool, not an installer.
 
   qualify_service.py LAB --scenario concurrent|revoke  (image and host flags as qualify_member.py)
+
+Spec 251: with --device-config (from prepare_device.py) the member runs the combined runtime, a
+reviewed IOS-XE device read plus the summary calculator. Alice's analysis reads the device and computes
+on what it returned (cross-integration); Bob's reads the device only, and his scope omits the calculator.
 """
 import argparse
 import asyncio
@@ -29,6 +33,11 @@ TASKS = {'alice': ('Make exactly five subnet_calculator calls, one at a time. Ca
          'bob': ('Make exactly five subnet_calculator calls, one at a time. Call 1: 172.16.0.0/25. Each later call: the /25 '
                  "whose network address is one address after the previous result's last_address. Then list each subnet "
                  'with its first and last address, using only results the tool returned.')}
+DEVICE_TASKS = {'alice': ('Run show ip route on {device}. Then, for each directly connected (C) IPv4 network in that output '
+                          '(at most three), call subnet_calculator with exactly that network in CIDR form. Report each '
+                          'connected network with its interface, first and last address, from the tool results only.'),
+                'bob': ('Run show version and then show ip interface brief on {device}. Report the software version, '
+                        'the uptime, and each interface that is up with its IPv4 address, from the tool results only.')}
 
 
 async def main(a):
@@ -38,8 +47,18 @@ async def main(a):
     from bgp.federation import protected_docker as d
     from bgp.federation.protected_analysis_service import GrantStore
 
+    from bgp.federation import protected_docker as dk
     lab = a.lab.resolve()
     config, mcp, _ = qualify_member.build_config(lab, a)
+    device = None
+    if a.device_config:
+        config['pyats'] = json.loads(a.device_config.read_text())
+        dk.validate_runtime_fields(config)
+        config['model_profile'].update({k: dk.revision_bindings(config)[k] for k in ('guard_policy_sha256', 'profile_revision')})
+        device = dk.analysis_devices(config['pyats'])[0]
+    tools = sorted([mcp['tool']] + (['pyats_run_show_command'] if device else []))
+    scope = {'alice': sorted([pa.CALCULATOR] + ([device] if device else [])), 'bob': [device] if device else [pa.CALCULATOR]}
+    tasks = {n: DEVICE_TASKS[n].format(device=device) for n in DEVICE_TASKS} if device else TASKS
     ceilings = json.loads((REPO / 'config/enterprise-budgets.json').read_text())['ceilings']
 
     class LivePair(OperationPair):
@@ -76,20 +95,20 @@ async def main(a):
 
     async def grant(name):
         return await border.analysis_grant({'auth_context': sessions['owner'], 'grantee_subject': sessions[name]['principal']['subject'],
-                                            'member_id': member_id, 'tools': [mcp['tool']], 'resources': [pa.CALCULATOR],
+                                            'member_id': member_id, 'tools': tools, 'resources': scope[name],
                                             'limits': {'max_model_calls': 10, 'max_input_tokens': 400000, 'max_output_tokens': 40000,
                                                        'max_tool_calls': 8, 'max_wall_seconds': 900, 'max_output_bytes': 1048576,
-                                                       'max_devices': 1}, 'ttl_ms': 3_600_000})
+                                                       'max_devices': 2}, 'ttl_ms': 3_600_000})
 
     async def prepare(name, grant_id):
         catalog = await border.analysis_catalog({'auth_context': sessions[name], 'member_id': member_id})
         return await border.analysis_prepare({
             'auth_context': sessions[name], 'client_nonce': name + '-' + os.urandom(4).hex(), 'grant_id': grant_id,
-            'member_id': member_id, 'model_profile_id': catalog['model_profiles'][0]['profile_id'], 'task': TASKS[name],
-            'tools': [mcp['tool']], 'resources': [pa.CALCULATOR],
+            'member_id': member_id, 'model_profile_id': catalog['model_profiles'][0]['profile_id'], 'task': tasks[name],
+            'tools': tools, 'resources': scope[name],
             'limits': {'inference_timeout_ms': 90000, 'tool_timeout_ms': 30000, 'max_inference_calls': 7, 'max_tool_calls': 6,
                        'max_output_bytes': 262144, 'max_input_tokens': 300000, 'max_output_tokens': 30000,
-                       'max_wall_seconds': 600, 'max_devices': 1}})
+                       'max_wall_seconds': 600, 'max_devices': len(scope[name])}})
 
     async def approve(name, prepared):
         return await border.analysis_decision({'auth_context': sessions[name], 'operation_id': prepared['operation_id'],
@@ -104,13 +123,13 @@ async def main(a):
     approved = dict(zip(users, await asyncio.gather(*(approve(n, prepared[n]) for n in users))))
     watcher = None
     if a.scenario == 'revoke':
-        async def revoke_after_two():
+        async def revoke_after_steps():
             op = prepared['alice']['operation_id']
-            while store.budget(op)['used']['tool_calls'] < 2:
+            while store.budget(op)['used']['tool_calls'] < (1 if device else 2):
                 await asyncio.sleep(0.2)
             await border.analysis_revoke_grant({'auth_context': sessions['owner'], 'grant_id': grants['alice']['grant_id']})
             return round(time.monotonic() - started, 1)
-        watcher = asyncio.create_task(revoke_after_two())
+        watcher = asyncio.create_task(revoke_after_steps())
     while member.workers:
         await asyncio.gather(*tuple(member.workers), return_exceptions=True)
     revoked_at = None
@@ -142,8 +161,10 @@ async def main(a):
                            'approved_state': approved[n]['state'], 'verified': (v.get('result') or {}).get('verified'),
                            'durable_ack': (v.get('result') or {}).get('durable_ack'), 'outcome': r.get('outcome'),
                            'error_code': r.get('error_code'), 'effect_status': r.get('effect_status'),
-                           'steps': [(s['ordinal'], s['outcome']) for s in r.get('steps', [])],
-                           'evidence': [e['output'].get('network') for e in ((r.get('output') or {}).get('tool') or [])],
+                           'steps': [(s['ordinal'], s['tool'], s['resource'], s['outcome']) for s in r.get('steps', [])],
+                           'evidence': [(e.get('command'), e.get('parsed'), len(e.get('raw_output') or '')) if 'command' in e
+                                        else e['output'].get('network')
+                                        for e in ((r.get('output') or {}).get('tool') or [])],
                            'model_answer': ((r.get('output') or {}).get('model_answer') or '')[:1200],
                            'budget': store.budget(v['operation_id'])['used'],
                            'member_state': member.store.get('member', v['operation_id'])['state']}
@@ -157,5 +178,6 @@ if __name__ == '__main__':
     for flag in ('--host', '--deployment', '--agent-image', '--relay-image', '--guard-image', '--policy-manifest-sha256'):
         p.add_argument(flag, required=True)
     p.add_argument('--scenario', choices=('concurrent', 'revoke'), default='concurrent')
+    p.add_argument('--device-config', type=Path, help='spec 251: pyats-config.json from prepare_device.py')
     os.umask(0o077)
     asyncio.run(main(p.parse_args()))
