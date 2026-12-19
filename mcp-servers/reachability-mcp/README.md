@@ -28,6 +28,9 @@ The operator decides what the server may reach; the agent passes only the questi
 | `REACHABILITY_CACHE` | Evidence cache directory |
 | `REACHABILITY_INSECURE` | `1` accepts a self-signed BIG-IP certificate (lab only) |
 
+Routing recommendations (spec 264): `remediation` entries with `category: routing` give the prefix, VRF, next hop,
+mechanism, dependencies and `needs` for a confirmed routing root cause. Advisory only.
+
 Memory (spec 263): `remembered` takes the memory MCP's `memory_get_facts` responses; each result returns
 `memory_facts` to store with `memory_record_fact`. Current evidence always wins over memory.
 

@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.41] - 2026-12-19
+
+Communication analysis, milestone 12 (issue #481: AC59, AC60). Evidence-based routing recommendations for confirmed routing root causes (no route, discard route, down egress interface, unresolved recursive next hop, forwarding loop). Each names the prefix, VRF (route leaking when needed), next hop, mechanism (static or a dynamic protocol both sides run) and dependencies. Whatever the evidence cannot supply is listed under `needs`, never guessed. #481 stays open.
+[Spec 264](specs/264-routing-remediation/spec.md) · [Release notes](docs/releases/2.1.41.md)
+
 ## [2.1.40] - 2026-12-19
 
 Communication analysis, milestone 11 (issue #481: AC11, AC77). Reuse through NetClaw's existing memory MCP. Each result returns memory-ready facts (VPN topology, working reference, verdict), and `remembered` takes `memory_get_facts` responses back. Remembered references are tried first but used only if they still work. A remembered VPN shows what changed or where to collect next. Memory never confirms a root cause. Verified live with the real reachability and memory MCP servers. #481 stays open.
