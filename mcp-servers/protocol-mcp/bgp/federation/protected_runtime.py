@@ -7,6 +7,7 @@ listener. The agent never receives the guard credential, Docker socket or testbe
 import asyncio
 import contextlib
 import hashlib
+import inspect
 import hmac
 import json
 import os
@@ -221,7 +222,9 @@ class ScopedInference:
             except ValueError as exc: raise RuntimeRefused(getattr(exc, 'code', 'inference_profile_refused')) from None
         if self.analysis is not None:
             try:
-                self.analysis['authorize']()   # grant live and a model call left, before any dispatch
+                checked = self.analysis['authorize']()   # grant live and a model call left, before any dispatch
+                if inspect.isawaitable(checked):
+                    await checked
             except Exception as exc:
                 raise RuntimeRefused(getattr(exc, 'code', 'model_call_not_authorized')) from None
             ordinal = self.fence.claim(self.payload["operation_id"], request,
@@ -257,7 +260,9 @@ class ScopedInference:
             # A known outcome: charge its real usage. A breach latches the budget and the
             # response is not delivered, so the agent cannot act on it.
             try:
-                self.analysis['charge'](response.get('usage'))
+                charged = self.analysis['charge'](response.get('usage'))
+                if inspect.isawaitable(charged):
+                    await charged
             except Exception as exc:
                 raise RuntimeRefused(getattr(exc, 'code', 'budget_exceeded')) from None
         return response

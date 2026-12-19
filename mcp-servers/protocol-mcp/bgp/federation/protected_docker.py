@@ -1,6 +1,7 @@
 """Owned Docker adapter for R02. Inspection is evidence, not a systemd claim."""
 import asyncio
 import hashlib
+import inspect
 import hmac
 import ipaddress
 import json
@@ -882,6 +883,51 @@ class DockerExecutor:
                         raise RuntimeUnknown("guard_response_bound")
                 return json.loads(output)
 
+    def analysis_catalog(self):
+        """Spec 250: what this member can run as a v3 analysis, or None. Hosted MCP runtimes only."""
+        from . import protected_analysis as _analysis
+        if 'hosted' not in self.config or 'mcp' not in self.config or self.ollama:
+            return None
+        bindings = revision_bindings(self.config)
+        mcp = self.config['mcp']
+        resources = [_analysis.CALCULATOR] if mcp['kind'] == 'subnet_summary' else []
+        if not resources:
+            return None
+        return {'model_profiles': [self.config['model_profile']],
+                'bindings': [{'tools': [mcp['tool']], 'resources': resources,
+                              'tool_schema_sha256': bindings['tool_schema_sha256'],
+                              'endpoint_sha256': mcp['endpoint_sha256'],
+                              'inventory_revision': _analysis.policy_revision(mcp)}]}
+
+    def analysis_steps(self, operation_id):
+        """Spec 250: the durable step ledger of one analysis (empty if none started)."""
+        from .protected_analysis import StepLedger
+        path = self.state / "analysis-steps.sqlite"
+        if not path.exists():
+            return []
+        ledger = StepLedger(path)
+        try:
+            return ledger.steps(operation_id)
+        finally:
+            ledger.close()
+
+    def analysis_evidence(self, operation_id, steps):
+        """Spec 250: recorded evidence of the finished steps of an analysis that did not complete, so a
+        partial receipt still carries what was legitimately read. Only steps the ledger marks finished."""
+        out = []
+        for step in steps:
+            if step['outcome'] != 'finished':
+                continue
+            path = self.state / operation_id / 'tool' / ('step-%02d' % step['ordinal']) / 'tool-evidence.json'
+            try:
+                evidence = json.loads(path.read_bytes())
+            except (OSError, ValueError):
+                return None   # incomplete evidence is reported as absent, never guessed
+            if sha(evidence) != step['evidence_sha256']:
+                return None
+            out.append(evidence)
+        return out
+
     async def run(self, payload, gate, *, ha_admission=None, model_gate=None):
         """v1/v2: ``gate(tool_call, effect)`` for the one approved call. v3 (spec 249): ``gate(step, effect)``
         before every tool step and ``model_gate`` (``authorize()`` before, ``charge(usage)`` after) around
@@ -961,9 +1007,14 @@ class DockerExecutor:
             ledger = StepLedger(self.state / "analysis-steps.sqlite")
             broker = AnalysisBroker(payload, gate, invoke, ledger, summary=self.config["mcp"]["kind"] == "subnet_summary")
             def stop_on(check):
-                def checked(*args):
+                # The Border's gate may be local (sync) or a channel call (async): record its
+                # refusal either way, so it becomes the analysis outcome.
+                async def checked(*args):
                     try:
-                        return check(*args)
+                        value = check(*args)
+                        if inspect.isawaitable(value):
+                            value = await value
+                        return value
                     except BaseException as exc:
                         broker.stopped = broker.stopped or getattr(exc, 'code', 'model_call_not_authorized')
                         raise

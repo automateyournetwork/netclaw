@@ -64,10 +64,10 @@ def test_request_cannot_exceed_grant():
 
 
 def test_module_is_used_only_by_the_v3_contract():
-    """Spec 249 wires the limits into contract v3 only. Before it, nothing imported this module (spec 243)."""
-    hits = [p.name for p in (ROOT / 'mcp-servers/protocol-mcp').rglob('*.py')
-            if 'enterprise_contract_v3' in p.read_text(errors='ignore') and p.name != 'enterprise_contract_v3.py']
-    assert hits == ['protected_analysis.py']
+    """Spec 249/250 wire the limits into contract v3 only. Before them, nothing imported this module (spec 243)."""
+    hits = sorted(p.name for p in (ROOT / 'mcp-servers/protocol-mcp').rglob('*.py')
+                  if 'enterprise_contract_v3' in p.read_text(errors='ignore') and p.name != 'enterprise_contract_v3.py')
+    assert hits == ['protected_analysis.py', 'protected_analysis_service.py']
     contract = (ROOT / 'mcp-servers/protocol-mcp/bgp/federation/protected_contract.py').read_text()
     # The v1/v2 validator reaches v3 only through the three domain-separated v3 schema ids.
     assert contract.count('protected_analysis.validate(') == 1

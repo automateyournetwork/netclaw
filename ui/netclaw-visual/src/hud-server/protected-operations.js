@@ -7,6 +7,10 @@ import { confirmationMethod, createProtectedClient, ProtectedError, strictJson }
 import { clientAddress, createRateLimiter, retryAfterHeader } from './rate-limit.js';
 
 const SESSION = '/api/hud/owner/session', OPERATIONS = '/api/hud/operations';
+// Spec 250: contract v3 analyses for named users. Status, reconcile and revoke use OPERATIONS/:id.
+export const ANALYSES = '/api/hud/analyses';
+export const ANALYSIS_LIMIT_KEYS = ['inference_timeout_ms', 'tool_timeout_ms', 'max_inference_calls', 'max_tool_calls', 'max_output_bytes', 'max_input_tokens', 'max_output_tokens', 'max_wall_seconds', 'max_devices'];
+export const GRANT_LIMIT_KEYS = ['max_model_calls', 'max_input_tokens', 'max_output_tokens', 'max_tool_calls', 'max_wall_seconds', 'max_output_bytes', 'max_devices'];
 const ACCOUNTS = '/api/hud/owner/accounts';
 export const RESOURCE_ACCESS = '/api/hud/operator/access';
 const DEVICE_ACTIONS = new Set(['device_bind_ticket', 'device_list', 'device_revoke']);
@@ -22,6 +26,10 @@ const identifier = value => typeof value === 'string' && /^[A-Za-z0-9_.:-]{1,200
 const memberIdentifier = value => typeof value === 'string' && value.length > 0 && value.length <= 200 && !/[\u0000-\u001f\u007f]/.test(value);
 const object = value => value && typeof value === 'object' && !Array.isArray(value);
 const exact = (value, keys) => object(value) && Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
+const positiveIntegers = (value, keys) => exact(value, keys) && keys.every(key => Number.isSafeInteger(value[key]) && value[key] > 0);
+const sortedNames = (value, max) => Array.isArray(value) && value.length >= 1 && value.length <= max && value.every(identifier) && value.every((item, index) => index === 0 || value[index - 1] < item);
+const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
+const task = value => typeof value === 'string' && value.length >= 1 && value.length <= 2000 && value.trim() === value && !/[\u0000-\u0008\u000b-\u001f\u007f]/.test(value);
 const equal = (a, b) => typeof a === 'string' && typeof b === 'string' && a.length <= 256 && b.length <= 256 && Buffer.byteLength(a) === Buffer.byteLength(b) && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
 export function protectedHudConfig(environment = process.env) {
@@ -239,7 +247,7 @@ export function mountProtectedOperations(app, { installation, config = protected
     const params = parameters(req), auth = openLab ? { auth_context: { access_mode: 'open-lab', installation_id: installation.installationId, ...(config.cluster ? { cluster_id: config.cluster.cluster_id, generation: config.cluster.generation } : {}) } } : await authenticate(req);
     // Once the bridge is called, even an error may follow durable admission.
     // Only this process's refusal before that boundary permits draft discard.
-    if (['prepare', 'combined_prepare'].includes(method)) req[prepareForwarded] = true;
+    if (['prepare', 'combined_prepare', 'analysis_prepare'].includes(method)) req[prepareForwarded] = true;
     const result = await client.call(method, { ...params, auth_context: auth.auth_context });
     if (!openLab) await session(auth.raw); // Revoked/expired sessions cannot receive late private output.
     res.json(result);
@@ -281,16 +289,42 @@ export function mountProtectedOperations(app, { installation, config = protected
   for (const method of ['reconcile', 'revoke']) router.post(`${OPERATIONS}/:id/${method}`, operation(method, req => {
     const id = operationId(req); if (!exact(req.body, [])) throw new ProtectedError('invalid_argument', 400); return id;
   }));
+  // Spec 250: analyses. The Border decides who may do what (owner-only grants, grantee-only use); this
+  // layer only refuses malformed input before the bridge, and never holds authority.
+  router.get(`${ANALYSES}/grants`, operation('analysis_grants', req => { noQuery(req); return {}; }));
+  router.post(`${ANALYSES}/grants`, operation('analysis_grant', req => {
+    noQuery(req); const body = req.body;
+    if (!exact(body, ['grantee_subject', 'member_id', 'tools', 'resources', 'limits', 'ttl_ms']) || !uuid(body.grantee_subject) || !memberIdentifier(body.member_id) || !sortedNames(body.tools, 4) || !sortedNames(body.resources, 256) || !positiveIntegers(body.limits, GRANT_LIMIT_KEYS) || !Number.isSafeInteger(body.ttl_ms) || body.ttl_ms <= 0) throw new ProtectedError('invalid_argument', 400);
+    return body;
+  }));
+  router.post(`${ANALYSES}/grants/:grant/revoke`, operation('analysis_revoke_grant', req => {
+    noQuery(req); if (!uuid(req.params.grant) || !exact(req.body, [])) throw new ProtectedError('invalid_argument', 400);
+    return { grant_id: req.params.grant };
+  }));
+  router.get(`${ANALYSES}/catalog`, operation('analysis_catalog', req => {
+    if (!exact(req.query, ['member_id']) || !memberIdentifier(req.query.member_id)) throw new ProtectedError('invalid_argument', 400);
+    return { member_id: req.query.member_id };
+  }));
+  router.post(ANALYSES, operation('analysis_prepare', req => {
+    noQuery(req); const body = req.body;
+    if (!exact(body, ['client_nonce', 'grant_id', 'member_id', 'model_profile_id', 'task', 'tools', 'resources', 'limits']) || !identifier(body.client_nonce) || !uuid(body.grant_id) || !memberIdentifier(body.member_id) || !identifier(body.model_profile_id) || !task(body.task) || !sortedNames(body.tools, 4) || !sortedNames(body.resources, 256) || !positiveIntegers(body.limits, ANALYSIS_LIMIT_KEYS)) throw new ProtectedError('invalid_argument', 400);
+    return body;
+  }));
+  router.post(`${ANALYSES}/:id/decision`, operation('analysis_decision', req => {
+    noQuery(req); const body = req.body;
+    if (!uuid(req.params.id) || !exact(body, ['revision', 'review_digest', 'decision']) || !Number.isSafeInteger(body.revision) || body.revision < 0 || !/^[a-f0-9]{64}$/.test(body.review_digest) || !['approve', 'deny'].includes(body.decision)) throw new ProtectedError('invalid_argument', 400);
+    return { operation_id: req.params.id, ...body };
+  }));
   router.use((_req, res) => res.status(404).json({ code: 'protected_route_unavailable', error: 'The protected route is unavailable.' }));
   router.use((error, req, res, _next) => {
     const status = error?.type === 'entity.too.large' ? 413 : error instanceof ProtectedError ? error.status : 503;
     const code = error?.type === 'entity.too.large' ? 'payload_too_large' : error instanceof ProtectedError ? error.code : 'protected_operations_unavailable';
     retryAfterHeader(res, error);
-    const notSubmitted = req.method === 'POST' && [OPERATIONS, `${OPERATIONS}/combined`].includes(req.path) && !req[prepareForwarded];
+    const notSubmitted = req.method === 'POST' && [OPERATIONS, `${OPERATIONS}/combined`, ANALYSES].includes(req.path) && !req[prepareForwarded];
     res.status(status).json({ code, ...(notSubmitted || req.path === PRIVATE_WORKSPACE && error instanceof ProtectedError && error.admission === 'not_submitted' ? { admission: 'not_submitted' } : {}), error: status === 401 ? 'Owner session expired or is unavailable. Sign in again.' : status === 503 ? 'Status is unavailable. The operation may have been accepted; check the same operation before continuing.' : 'The protected request was refused.' });
   });
   // Must precede express.json and the legacy conversation cookie rewrite.
-  app.use((req, res, next) => ['/api/hud/cluster', SESSION, ACCOUNTS, OPERATIONS, PRIVATE_WORKSPACE, RESOURCE_ACCESS, SSO_WIZARD].includes(req.path) || req.path.startsWith(OPERATIONS + '/') ? router(req, res, next) : next());
+  app.use((req, res, next) => ['/api/hud/cluster', SESSION, ACCOUNTS, OPERATIONS, PRIVATE_WORKSPACE, RESOURCE_ACCESS, SSO_WIZARD, ANALYSES].includes(req.path) || req.path.startsWith(OPERATIONS + '/') || req.path.startsWith(ANALYSES + '/') ? router(req, res, next) : next());
   if (config.enabled && config.secure && config.sso && !openLab) {
     ssoRoutes = mountSso(app,{sso:config.sso,origin:config.origins[0],installation,cluster:config.cluster,
       client,namedAvailable:async()=>Boolean((await identityCapabilities(client)).identityAdministration),

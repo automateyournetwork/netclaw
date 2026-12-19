@@ -35,7 +35,7 @@ Add a row to `config/enterprise-qualifications.json` with the state, the executi
 
 ## Shared agents
 
-`bgp/federation/enterprise_shared.py` (spec 240) is the tested core: owner-only grants, grantee-only sessions, tool/device/budget scope, expiry, cascading revocation to sub-agents and a hash-chained audit log. Contract v3 (spec 249) binds each analysis to a live grant and checks it on every step, so revoking the grant stops a running analysis at its next step or model call. It has no persistence or HUD screen yet (spec 250).
+`bgp/federation/enterprise_shared.py` (spec 240) is the tested core: owner-only grants, grantee-only sessions, tool/device/budget scope, expiry, cascading revocation to sub-agents and a hash-chained audit log. Contract v3 (spec 249) binds each analysis to a live grant and checks it on every step, so revoking the grant stops a running analysis at its next step or model call. Since 2.1.27 (spec 250) the Border runs this as a service: grants, budgets and the audit chain are durable (`protected_analysis_service.py`, SQLite beside the operations store), the owner issues and revokes grants in the HUD, and named users prepare, approve and follow their analyses there. Principals are named local accounts; Entra-backed principals are not yet admitted to v3.
 
 ## Per-user namespaces
 
@@ -60,11 +60,11 @@ Stages: 0 observe, 1 pilot, 2 shared, 3 general. One step at a time; evidence di
 | Operator-signed registry; qualification without editing security-critical code (7.8; AC26) | 2.1.16 |
 | Foundry Responses API, Model Router (7.2; AC3, AC28) | guard (2.1.21), guard runner behind DefenseClaw (2.1.22) and the hosted `microsoft-foundry` profile (2.1.25) qualified live on x86_64; Model Router blocked on quota |
 | Current OpenClaw enterprise path for hosted models on x86_64 (7.3; AC4) | 2.1.25: OpenClaw 2026.12.16 runs the hosted Foundry profile as a protected member, live on x86_64 (subnet-summary read); Anthropic stays on 2026.7.1-2 |
-| Shared-agent execution for non-owner HUD users (7.1; AC1, AC2, AC9-16, AC22) | tested core (2.1.17). 2.1.26 (contract v3): a named non-owner's analysis is bound to their grant; dynamically chosen tools and resources are checked server-side before each runs (AC2); audit links user, grant, session, step and resource (AC22, without conversations yet). Border service, HUD and Entra principals: spec 250 |
-| Enforced multi-step budgets (7.5; AC8) | 2.1.26: contract v3 enforces per-analysis budgets at every step. Live on x86_64 with Foundry: 5 dependent tool calls in one analysis, and a token budget latched mid-run. Run by the executor with the Border's policy object; Border service wiring: spec 250 |
+| Shared-agent execution for non-owner HUD users (7.1; AC1, AC2, AC9-16, AC22) | tested core (2.1.17). 2.1.26 (contract v3): a named non-owner's analysis is bound to their grant; dynamically chosen tools and resources are checked server-side before each runs (AC2); audit links user, grant, session, step and resource (AC22). 2.1.27: Border service, durable grant store and HUD screen; live, two named operators ran concurrent analyses through the Border and member services (AC10). Entra principals (AC1) not yet |
+| Enforced multi-step budgets (7.5; AC8) | 2.1.26: contract v3 enforces per-analysis budgets at every step. Live on x86_64 with Foundry: 5 dependent tool calls in one analysis, and a token budget latched mid-run. 2.1.27: enforced by the Border service from a durable budget that survives restart |
 | Revocation during an analysis; unknown outcomes (AC15, AC21) | 2.1.26: live. Revoking the grant after step 2 refused the next model call (`grant_revoked`); a lost step result stopped the analysis, and a restarted member's retry was refused (`prior_step_outcome_unknown`) |
 | Sub-agents, Code Mode, background tasks (7.6; AC9, AC14) | not implemented / not verified |
 | Memory and discovery namespaces (7.7; AC17-19) | tested core (2.1.18); not wired into memory-mcp or a Border |
-| Concurrent-user isolation, revocation, audit linkage (AC10-13, 15, 16, 22) | not started |
+| Concurrent-user isolation, revocation, audit linkage (AC10-13, 15, 16, 22) | 2.1.27: two named operators concurrently, live; each other's operations and grants are invisible (`operation_not_found`, `unknown_grant`); several conversations per user, resumed by nonce (tests); owner revocation through the service stops the run with a signed partial receipt; one hash-chained audit. Reauthorization on context change (AC13) and memory/files isolation (AC12 beyond operations) not yet |
 | Staged adoption, rollback (AC24) | `enterprise-adopt.py` (2.1.19); records stages, enforces nothing |
 | Live Entra qualification (AC25) | not verified for an organisation tenant |

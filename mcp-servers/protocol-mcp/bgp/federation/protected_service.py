@@ -1,6 +1,7 @@
 """Opt-in owner-approved operations over trusted iN2N; no legacy fallback."""
 import asyncio
 import hmac
+import json
 import inspect
 from pathlib import Path
 import secrets
@@ -118,6 +119,37 @@ class ProtectedOperations:
         self.retention, self.retention_task = None, None   # spec 209 T026
         from .protected_calculator import CombinedCoordinator
         self.combined = CombinedCoordinator(self)
+        self._analysis_border = None   # spec 250: contract v3, created on first use
+        self.analysis_ceilings = None
+
+    @property
+    def analysis_border(self):
+        from .protected_analysis_service import AnalysisBorder, GrantStore
+        require(self.role == 'border', 'wrong_role')
+        if self._analysis_border is None:
+            ceilings = self.analysis_ceilings
+            if ceilings is None:
+                source = Path(__file__).resolve().parents[4] / 'config' / 'enterprise-budgets.json'
+                ceilings = json.loads(source.read_text())['ceilings']
+            self._analysis_border = AnalysisBorder(self, GrantStore(self.manager.db_path, ceilings, clock_ms=self.now))
+        return self._analysis_border
+
+    @property
+    def analysis_member(self):
+        from .protected_analysis_service import AnalysisMember
+        require(self.role == 'member', 'wrong_role')
+        return AnalysisMember(self)
+
+    # Spec 250: operator-bridge methods for contract v3 analyses.
+    async def analysis_grant(self, params): return await self.analysis_border.grant(params)
+    async def analysis_revoke_grant(self, params): return await self.analysis_border.revoke_grant(params)
+    async def analysis_grants(self, params): return await self.analysis_border.list_grants(params)
+    async def analysis_catalog(self, params): return await self.analysis_border.catalog(params)
+    async def member_analysis_catalog(self, channel, params): return await self.analysis_member.analysis_catalog(channel, params)
+    async def analysis_prepare(self, params): return await self.analysis_border.prepare(params)
+    async def analysis_decision(self, params): return await self.analysis_border.decision(params)
+    async def analysis_step(self, channel, params): return await self.analysis_border.step(channel, params)
+    async def analysis_model(self, channel, params): return await self.analysis_border.model(channel, params)
 
     def _audit_default(self, event, record):
         from .gait import emit_protected
@@ -399,6 +431,9 @@ class ProtectedOperations:
             return self._view(self._owned(row['operation_id'], principal, historical=True), principal)
 
     def _accept_result(self, row, envelope):
+        from .protected_analysis import APPROVAL_V3
+        if row['approval'] and row['approval']['schema'] == APPROVAL_V3:   # spec 250
+            return self.analysis_border.accept_result(row, envelope)
         p = verify(envelope, row['trust_snapshot']['member'], self.result_schema)
         a = row['approval']['payload']
         require(all(p[k] == a[k] for k in ('operation_id', 'approval_id', 'principal', 'border', 'member', 'model_profile')), 'result_binding_mismatch', 409)
@@ -503,6 +538,9 @@ class ProtectedOperations:
         require(self.role == 'member', 'wrong_role')
         envelope = params['approval']
         require(isinstance(envelope, dict) and isinstance(envelope.get('payload'), dict))
+        from .protected_analysis import APPROVAL_V3
+        if envelope.get('schema') == APPROVAL_V3:   # spec 250: contract v3 analysis
+            return await self.analysis_member.submit(channel, envelope)
         claimed = envelope['payload'].get('border')
         self._channel(channel, claimed)
         cert = self._trust(claimed)
@@ -604,12 +642,13 @@ class ProtectedOperations:
         envelope = params['ack']
         require(isinstance(envelope, dict) and isinstance(envelope.get('payload'), dict))
         row = self._member_lookup(channel, envelope['payload'].get('operation_id'))
-        p = verify(envelope, row['trust_snapshot']['border'], self.ack_schema)
+        from .protected_analysis import ACK_V3, APPROVAL_V3
+        p = verify(envelope, row['trust_snapshot']['border'], ACK_V3 if row['approval']['schema'] == APPROVAL_V3 else self.ack_schema)
         require(row['receipt'] is not None, 'result_not_ready', 409)
         receipt = row['receipt']['payload']
         require(all(p[k] == receipt[k] for k in ('operation_id', 'approval_id', 'attempt_id', 'receipt_id', 'border', 'member')) and p['receipt_sha256'] == row['receipt_digest'], 'ack_binding_mismatch', 409)
         if row['ack']:
-            require(digest(self.ack_schema, row['ack']['payload']) == digest(self.ack_schema, p), 'ack_conflict', 409)
+            require(row['ack']['payload'] == p, 'ack_conflict', 409)
         else:
             row = self.store.transition('member', row['operation_id'], 'result_ready', state='acknowledged', ack=envelope)
         return self._member_dto(row)
@@ -876,7 +915,9 @@ class OperatorBridge:
                 exact(params, 'cookie csrf_token')
                 result = await asyncio.to_thread(self.service.owner.logout, params['cookie'], params['csrf_token'])
             else:
-                require(method in ('catalog', 'prepare', 'decision', 'status', 'reconcile', 'revoke', 'combined_prepare', 'combined_status', 'combined_cancel'), 'method_refused', 403)
+                require(method in ('catalog', 'prepare', 'decision', 'status', 'reconcile', 'revoke', 'combined_prepare', 'combined_status', 'combined_cancel',
+                                   'analysis_grant', 'analysis_revoke_grant', 'analysis_grants', 'analysis_catalog',
+                                   'analysis_prepare', 'analysis_decision'), 'method_refused', 403)
                 result = await getattr(self.service, method)(params)
             response = {'ok': True, 'result': result}
         except ProtectedError as exc:
