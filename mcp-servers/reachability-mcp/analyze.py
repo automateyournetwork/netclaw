@@ -41,7 +41,8 @@ def live_snapshot(args, budget):
             conn = next(v for v in d['connections'].values() if isinstance(v, dict) and v.get('ip'))
             run = collect.ssh_runner(conn['ip'], _env(cred.get('username')), _env(cred.get('password')), port=int(conn.get('port', 22)),
                                      known_hosts=os.environ.get('REACHABILITY_KNOWN_HOSTS') or None)
-            iosxe.append((name, collect.collect_iosxe(name, run, budget=budget, cache=args.cache, tenant=args.tenant)))
+            iosxe.append((name, collect.collect_iosxe(name, run, budget=budget, cache=args.cache, tenant=args.tenant,
+                                                      ipv6=getattr(args, 'ipv6', False))))
     for entry in args.bigip or []:
         # `name=host[:port]` names the device (spec 262); a bare host keeps the CLI's BIGIP_<host> name.
         name, _, host = entry.rpartition('=') if '=' in entry else (f'BIGIP_{entry.split(":")[0]}', '', entry)
@@ -67,7 +68,8 @@ def targeted_fetch(args, budget):
         run = collect.ssh_runner(entry.get('host') or conn['ip'], _env(cred.get('username')), _env(cred.get('password')),
                                  port=int(entry.get('port') or conn.get('port', 22)),
                                  known_hosts=os.environ.get('REACHABILITY_KNOWN_HOSTS') or None)
-        return collect.collect_iosxe(name, run, budget=budget, cache=args.cache, tenant=entry.get('tenant'))
+        return collect.collect_iosxe(name, run, budget=budget, cache=args.cache, tenant=entry.get('tenant'),
+                                     ipv6=getattr(args, 'ipv6', False))
     return fetch
 
 
@@ -121,6 +123,7 @@ def run(a, raw):
     budget = Budget(max_device_queries=a.max_devices, max_commands=a.max_commands)
     try:
         request = normalize(raw)
+        a.ipv6 = request.source.family == 6            # spec 265: collect IPv6 evidence only for IPv6 questions
         if a.inventory:
             from reachability.targeted import Inventory, analyze_targeted
             inv = Inventory(json.loads(Path(a.inventory).read_text()))

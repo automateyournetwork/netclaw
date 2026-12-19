@@ -2,6 +2,17 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.42] - 2026-12-19
+
+Communication analysis, milestone 13 (issue #481: AC02). IPv6 end to end on IOS-XE:
+- IPv6 routing tables (default and per configured VRF) and IPv6 interfaces, collected only for IPv6 questions;
+- link-local next hops resolved only on their own link, never guessed;
+- IPv4 access lists no longer applied to IPv6; IPv6 traffic filters named as not evaluated;
+- BIG-IP `default-inet6` routes.
+
+Fixes the IPv6 allowlist entry `show ipv6 route vrf *`, which IOS-XE rejects. #481 stays open.
+[Spec 265](specs/265-reachability-ipv6/spec.md) · [Release notes](docs/releases/2.1.42.md)
+
 ## [2.1.41] - 2026-12-19
 
 Communication analysis, milestone 12 (issue #481: AC59, AC60). Evidence-based routing recommendations for confirmed routing root causes (no route, discard route, down egress interface, unresolved recursive next hop, forwarding loop). Each names the prefix, VRF (route leaking when needed), next hop, mechanism (static or a dynamic protocol both sides run) and dependencies. Whatever the evidence cannot supply is listed under `needs`, never guessed. #481 stays open.
