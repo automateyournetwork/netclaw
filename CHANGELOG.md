@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.21] - 2026-12-19
+
+Enterprise compatibility, part 7: a protected-execution guard for Microsoft Foundry over the OpenAI Responses API (pinned host and deployment, no server-side storage or state, function tools only), qualified live against Foundry. Fixes a read loop in the Anthropic and Foundry guards that turned a self-closing response into an unknown outcome. Model Router and the runner wiring remain; #472 stays open.
+[Spec 244](specs/244-foundry-responses-guard/spec.md) · [Release notes](docs/releases/2.1.21.md)
+
 ## [2.1.20] - 2026-12-17
 
 Enterprise compatibility, part 6: a reviewable design for protected contract v3 (multi-step limits, grant binding, budget charging, revocation, audit) and an inert, tested limits validator. Nothing enforces it; the signed contract is unchanged. #472 stays open.

@@ -55,11 +55,14 @@
       "id": "provider:microsoft-foundry-responses",
       "type": "model-provider",
       "state": "NOT_IMPLEMENTED",
-      "execution_path": "",
+      "execution_path": "scripts/lib/protected_foundry.py (guard component; not started by the guard runner)",
       "permissions": "",
       "runtime_compat": "",
-      "evidence": [],
-      "restrictions": "No protected execution path for the OpenAI Responses API or Model Router deployments (issue #472, 7.2)."
+      "evidence": [
+        "specs/244-foundry-responses-guard/verification.md",
+        "tests/n2n/test_protected_foundry.py"
+      ],
+      "restrictions": "Guard qualified live against a Foundry gpt-oss-120b deployment over the Responses API (spec 244). Not wired into the guard runner, DefenseClaw or the hosted profile, so protected execution cannot use it yet. Model Router not qualified (no quota on the test subscription)."
     },
     {
       "id": "capability:shared-agent-execution",
