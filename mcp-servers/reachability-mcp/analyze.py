@@ -61,6 +61,9 @@ def main(argv=None):
     p.add_argument('--max-devices', type=int, default=20)
     p.add_argument('--max-commands', type=int, default=60)
     p.add_argument('--output', choices=('text', 'json'), default='text')
+    p.add_argument('--reference', help='a known-working flow as JSON, e.g. {"source":..., "destination":..., "port":...} (spec 258)')
+    p.add_argument('--compare', action='store_true', help='derive a working reference flow from the evidence and compare (spec 258)')
+    p.add_argument('--max-references', type=int, default=4, help='reference analyses allowed when deriving (spec 258)')
     a = p.parse_args(argv)
     raw = json.loads(a.request) if a.json else parse_natural(a.request)
     if a.tenant and 'tenant' not in raw:
@@ -69,7 +72,12 @@ def main(argv=None):
     try:
         request = normalize(raw)
         snap = json.loads(Path(a.snapshot).read_text()) if a.snapshot else live_snapshot(a, budget)
-        result = analyze(request, snap, max_age_ms=a.max_age_min * 60000, mode='snapshot' if a.snapshot else 'targeted-live', budget=budget)
+        kw = dict(max_age_ms=a.max_age_min * 60000, mode='snapshot' if a.snapshot else 'targeted-live', budget=budget)
+        if a.reference or a.compare:
+            from reachability.reference import compare
+            result = compare(request, snap, json.loads(a.reference) if a.reference else None, max_references=a.max_references, **kw)
+        else:
+            result = analyze(request, snap, **kw)
     except Clarification as c:
         print(json.dumps({'clarification': c.as_dict()}, indent=2))
         return 3

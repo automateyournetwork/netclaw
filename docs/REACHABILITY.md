@@ -4,7 +4,7 @@ NetClaw is building the end-to-end reachability, root-cause and remediation work
 [issue #481](https://github.com/automateyournetwork/netclaw/issues/481) in milestones. The issue stays open
 until every mandatory criterion is met; this page is its acceptance matrix (section 51.14).
 
-## What works now (2.1.34, specs 248, 256 and 257)
+## What works now (2.1.35, specs 248 and 256-258)
 
 The engine is in `mcp-servers/reachability-mcp/reachability/` (standard library only) with a read-only CLI,
 `mcp-servers/reachability-mcp/analyze.py`.
@@ -35,6 +35,13 @@ The engine is in `mcp-servers/reachability-mcp/reachability/` (standard library 
   - **Exemptions and unintended translation:** a deny in a dynamic rule's list is reported as an exemption. A dynamic translation between two private networks is flagged as a possible missing exemption.
   - **Replies:** a reply is translated back by the translation the forward packet created. A reply that cannot route back to the translated address, or that arrives without reverse translation, is a return-path root cause.
   - **Unknowns:** a list that is undefined or might not decide leaves the source unknown, never guessed. Route-map, NVI and `inside destination` rules are reported as not evaluated.
+- Reference flows (2.1.35, spec 258):
+  - A failing flow is compared with a known-working one, either supplied (`--reference`) or derived from authorized evidence (`--compare`).
+  - Derived candidates are the same source and destination on a port the evidence shows permitted (access-list permits, BIG-IP port lockdown), nearest first.
+  - A supplied reference is used only if the evidence shows it working.
+  - The analyses are aligned hop by hop: the earliest divergence (routing, security policy, NAT or load balancing) comes first, marked confirmed when it matches the root cause on fresh evidence, and every other difference is a contributing factor.
+  - Remediation never copies the reference's configuration.
+  - Reference analyses have their own budget, and collected evidence is reused.
 - Every hop cites evidence with a classification, timestamps and freshness. Stale evidence never confirms a
   root cause. The verdict is ALLOWED, BLOCKED, CONDITIONAL or INDETERMINATE with its scope; anything on the
   path that is not evaluated yet (route-map NAT, IPv6 access lists) makes an ALLOWED conditional instead of being assumed.
@@ -45,6 +52,7 @@ The engine is in `mcp-servers/reachability-mcp/reachability/` (standard library 
 
 ```bash
 cd mcp-servers/reachability-mcp
+# add --compare to find a working reference flow in the evidence and show where the two part
 python3 analyze.py --testbed ~/lab/testbed.yaml --bigip 192.0.2.10:8443 --insecure \
     --cache ~/.local/share/netclaw/reachability "can 10.0.12.85 reach 10.0.13.212 on tcp 443"
 ```
@@ -54,7 +62,7 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 
 ## Acceptance matrix
 
-25 done and 26 partial of 82 mandatory criteria. The issue remains open.
+28 done and 29 partial of 82 mandatory criteria. The issue remains open.
 
 | Criterion | Requirement | Status | Reference |
 |---|---|---|---|
@@ -112,10 +120,10 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 | AC52 | Prevent budget, authorization or approval bypass through nested tools and agent delegation. | Not started |  |
 | AC53 | Treat untrusted tool output and model-generated instructions as untrusted across security boundaries. | Partial | device output is data and is redacted; the engine never executes it |
 | AC54 | Preserve existing security controls and auditability. | Not started |  |
-| AC55 | Accept a known-working reference flow alongside a failing communication flow. | Not started |  |
-| AC56 | Identify suitable reference flows from existing authorized evidence. | Not started |  |
-| AC57 | Compare routing, security policy, NAT, VPN and identity-related differences between reference and failing flows. | Not started |  |
-| AC58 | Identify the earliest confirmed divergence and investigate additional contributing factors. | Not started |  |
+| AC55 | Accept a known-working reference flow alongside a failing communication flow. | Done | a supplied reference flow (`--reference`, `reference.compare`) is analyzed alongside the failing flow and used only if the evidence shows it working (2.1.35) |
+| AC56 | Identify suitable reference flows from existing authorized evidence. | Partial | references derived from access-list permits and BIG-IP port lockdown in authorized evidence (2.1.35); other hosts and memory reuse not yet |
+| AC57 | Compare routing, security policy, NAT, VPN and identity-related differences between reference and failing flows. | Partial | routing, security policy (access lists, port lockdown), NAT and load-balancing legs compared hop by hop (2.1.35); VPN and identity when those are evaluated |
+| AC58 | Identify the earliest confirmed divergence and investigate additional contributing factors. | Done | the earliest divergence is first, marked confirmed when it matches the root cause on fresh evidence; every other difference is a contributing factor (2.1.35) |
 | AC59 | Provide evidence-based remediation recommendations for confirmed routing problems. | Not started |  |
 | AC60 | Routing recommendations include the correct prefix, VRF, next hop, routing mechanism and relevant dependencies. | Not started |  |
 | AC61 | Do not blindly copy configuration from a reference flow. | Done | remediation is advisory and never copies configuration |
@@ -123,7 +131,7 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 | AC63 | Identify relevant NAT rules and platform-specific processing behavior. | Partial | IOS NAT rules and the IOS order of operations (routing then translation inside to outside, the reverse outside to inside); route-map, NVI and inside-destination rules reported as not evaluated (2.1.34) |
 | AC64 | Detect missing NAT exemptions and unintended address or port translations when sufficient evidence exists. | Partial | IOS: NAT exemptions from list denies; a dynamic translation between private networks is flagged as a possible missing exemption (2.1.34). VPN-aware exemption checks come with VPN |
 | AC65 | Detect NAT-related VPN selector mismatches. | Not started |  |
-| AC66 | Compare NAT behavior between verified working and failing reference flows. | Not started |  |
+| AC66 | Compare NAT behavior between verified working and failing reference flows. | Partial | IOS NAT compared between the working and failing flows, including exemption versus translation (2.1.35) |
 | AC67 | Evaluate reverse translation and NAT-related return-path problems. | Partial | IOS: replies reverse-translated by the forward translation; no route back to a translated address, or a reply without reverse translation, is a return-path root cause (2.1.34) |
 | AC68 | Discover remote VPN prefixes without requiring management access to the remote network. | Not started |  |
 | AC69 | Support policy-based and route-based VPN discovery. | Not started |  |
@@ -135,7 +143,7 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 | AC75 | Identify the last verified hop when the remote network cannot be inspected. | Not started |  |
 | AC76 | Do not classify an established IPsec tunnel as proof of end-to-end application reachability. | Not started |  |
 | AC77 | Reuse VPN topology and reference-flow evidence through existing memory capabilities. | Not started |  |
-| AC78 | Respect configured analysis budgets when investigating reference flows. | Not started |  |
+| AC78 | Respect configured analysis budgets when investigating reference flows. | Done | a separate reference-analysis budget (`--max-references`); evidence collected once under the device and command budget is reused (2.1.35) |
 | AC79 | Provide remediation recommendations without executing configuration changes. | Done | remediation is advisory only |
 | AC80 | Provide automated regression coverage for successful, failing, partially observable and ambiguous scenarios. | Partial | regression tests for successful, failing, partially observable and ambiguous routing and access-list cases |
 | AC81 | Do not misclassify stale, inferred or incomplete evidence as a verified root cause. | Done | stale evidence moves root causes to hypotheses |

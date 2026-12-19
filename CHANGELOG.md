@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.35] - 2026-12-19
+
+Communication analysis, milestone 6 (issue #481: AC55, AC56, AC57, AC58, AC66, AC78). A failing flow can now be compared with a working reference flow, supplied or derived from permits in the evidence, and a supplied one is used only if it works. The comparison covers routing, security policy, NAT and load-balancing legs. It reports the earliest divergence (confirmed when it matches the root cause), lists other differences as contributing factors, gives remediation that never copies the reference, and runs under a reference budget. Verified live on the workshop CSR and BIG-IP. #481 stays open.
+[Spec 258](specs/258-reference-flows/spec.md) · [Release notes](docs/releases/2.1.35.md)
+
 ## [2.1.34] - 2026-12-19
 
 Communication analysis, milestone 5 (issue #481: AC62, AC63, AC64, AC67). The engine now models IOS and IOS-XE NAT: per-hop packet identity, the IOS order of operations, static, port-forward, network, dynamic pool and overload, outside static and existing translations. A NAT exemption is recognized, and a dynamic translation between private networks is flagged as a possible missing exemption. Replies are reverse-translated, and NAT return-path failures become root causes. Access lists now see the translated identity. Unknowns stay unknown. #481 stays open.
