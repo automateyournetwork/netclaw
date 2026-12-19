@@ -15,6 +15,7 @@ import time
 from . import acl as _acl
 from . import f5 as _f5
 from . import iosxe
+from . import nat as _nat
 from .model import (AnalysisResult, Clarification, Evidence, EvidenceClass, Hop, Path, Scope, Verdict, redact)
 from .routing import Device, Route, walk
 
@@ -89,6 +90,14 @@ def build(snapshot, result, counter, tenant):
                 collected, collected, platform=dev.platform, version=ver['version'])
         devices[name] = dev
         configs[name] = cfg
+        if cfg is not None:
+            cfg['nat_table'] = iosxe.parse_nat_translations(out.get('show ip nat translations', ''))
+            if cfg['nat'] or any(i.get('nat') for i in cfg['interfaces'].values()):
+                dev.evidence_ids['nat'] = _ev(result, counter, EvidenceClass.OPERATIONAL if 'show ip nat translations' in out else EvidenceClass.CONFIGURATION,
+                    name, src, 'show ip nat translations' if 'show ip nat translations' in out else cfg_cmd,
+                    f"{len(cfg['nat'])} NAT statement(s); {len(cfg['nat_table'])} active translation(s); roles: "
+                    + ', '.join(f"{k} {v['nat']}" for k, v in cfg['interfaces'].items() if v.get('nat')),
+                    collected, collected, platform=dev.platform, version=ver['version'])
     for name, d in (snapshot.get('bigip') or {}).items():
         if tenant is not None and d.get('tenant') not in (None, tenant):
             continue
@@ -159,8 +168,22 @@ def locate(devices, endpoint, vrf):
     return hits
 
 
+def _ident(state):
+    if not state:
+        return None
+    out = {k: state.get(k) for k in ('src', 'dst', 'protocol', 'sport', 'dport')}
+    for k in ('sport', 'dport'):
+        if out[k] is not None:
+            out[k] = str(out[k][0]) if out[k][0] == out[k][1] else f'{out[k][0]}-{out[k][1]}'
+    if state.get('src_unknown'):
+        out['src'] = 'unknown (translated)'
+    return out
+
+
 def _hops(steps):
-    return [Hop(s.device, s.vrf, s.decision, s.detail, list(filter(None, s.evidence)), s.egress, s.next_hop) for s in steps]
+    return [Hop(s.device, s.vrf, s.decision, s.detail, list(filter(None, s.evidence)), s.egress, s.next_hop,
+                {'in': _ident(s.packet_in), 'out': _ident(s.packet_out), 'ingress': s.ingress} if s.packet_in else None)
+            for s in steps]
 
 
 def _status(steps):
@@ -169,23 +192,23 @@ def _status(steps):
 
 
 def _path_features(devices, configs, steps):
-    """NAT roles on traversed interfaces: not evaluated yet (access lists are, in _path_policy)."""
+    """NAT rules on traversed devices that the NAT model cannot evaluate (spec 257); access lists are in _path_policy."""
     unevaluated = []
     for s in steps:
         cfg = configs.get(s.device)
         if not cfg or not s.egress:
             continue
         i = cfg['interfaces'].get(s.egress, {})
-        if i.get('nat') and cfg['nat']:
-            unevaluated.append(f"NAT ({i['nat']}) on {s.device} {s.egress}")
+        if i.get('nat'):
+            unevaluated += [f'NAT rule on {s.device}: {line}' for line in _nat.parse_rules(cfg['nat'])['unsupported']]
     for prev, nxt in zip(steps, steps[1:]):
         cfg = configs.get(nxt.device)
         if not cfg:
             continue
         for iname, i in cfg['interfaces'].items():
             if prev.next_hop and any(a.startswith(prev.next_hop + '/') for a in i.get('addresses', [])):
-                if i.get('nat') and cfg['nat']:
-                    unevaluated.append(f"NAT ({i['nat']}) on {nxt.device} {iname}")
+                if i.get('nat'):
+                    unevaluated += [f'NAT rule on {nxt.device}: {line}' for line in _nat.parse_rules(cfg['nat'])['unsupported']]
     return unevaluated
 
 
@@ -213,7 +236,7 @@ def attached_interface(dev, address, vrf):
     return None
 
 
-def _path_policy(devices, configs, steps, pkt, *, first_ingress=None, originated=False):
+def _path_policy(devices, configs, steps, established, *, first_ingress=None, originated=False):
     """IOS access lists in the order a packet meets them: ingress then egress at each device (AC24, AC25, AC31).
     Returns the checks made, stopping at the first certain deny."""
     positions = []
@@ -243,6 +266,11 @@ def _path_policy(devices, configs, steps, pkt, *, first_ingress=None, originated
             checks.append(check)
             continue
         acl = cfg['acl_eval']['acls'].get(name)
+        # AC31: an ingress list sees the packet as it arrives (before outside-to-inside NAT); an egress list sees it
+        # as it leaves (after inside-to-outside NAT).
+        state = steps[idx].packet_in if direction == 'in' else steps[idx].packet_out
+        pkt = _nat.acl_packet(state or {}, established=established)
+        check['identity'] = _ident(state)
         r = _acl.evaluate(acl, pkt, cfg['acl_eval']['groups'])
         check['decision'] = r['decision']
         if r.get('undefined'):
@@ -257,11 +285,10 @@ def _path_policy(devices, configs, steps, pkt, *, first_ingress=None, originated
             check['undecided'] = [x['text'] + (f" ({x['unsupported']})" if x.get('unsupported') else '') for x in r['undecided']]
         if r.get('reason'):
             check['note'] = r['reason']
-        if i.get('nat') and cfg['nat'] and check['decision'] in ('permit', 'deny'):
-            # AC31: on IOS the inside-to-outside translation happens after an inside inbound list and before an
-            # outside outbound list; without NAT evaluation the identity this list sees is not certain.
+        if i.get('nat') and _nat.parse_rules(cfg['nat'])['unsupported'] and check['decision'] in ('permit', 'deny'):
+            # A NAT rule the model cannot evaluate may change the identity this list sees.
             check['decision'] = 'unknown'
-            check['note'] = f"interface is NAT {i['nat']}; the address this access list sees may be translated (NAT is not evaluated yet)"
+            check['note'] = f"interface is NAT {i['nat']} and a NAT rule here is not evaluated; the address this access list sees may differ"
         checks.append(check)
         if check['decision'] == 'deny':
             break
@@ -303,20 +330,56 @@ def _apply_policy(result, path, checks, request, *, direction_label='forward'):
             result.contributing.append({'statement': f"{c['device']} {c['interface']}: {c['note']}", 'evidence': c['evidence']})
 
 
-def _forward_packet(request):
-    p = request.destination_ports
-    s = request.source_ports
-    return _acl.packet(request.source.address, request.destination.address, request.protocol,
-                       (p.low, p.high) if p else None, (s.low, s.high) if s else None,
-                       established=False if request.protocol == 'tcp' else None)
+def _forward_state(request):
+    p, s = request.destination_ports, request.source_ports
+    return {'src': request.source.address, 'protocol': request.protocol,
+            'dport': (p.low, p.high) if p else None, 'sport': (s.low, s.high) if s else None}
 
 
-def _return_packet(request):
-    p = request.destination_ports
-    s = request.source_ports
-    return _acl.packet(request.destination.address, request.source.address, request.protocol,
-                       (s.low, s.high) if s else None, (p.low, p.high) if p else None,
-                       established=True if request.protocol == 'tcp' else None)
+def _record_nat(result, devices, path, steps, request):
+    """Translations on a path, in order (AC62, AC63), and a likely missing exemption (AC64)."""
+    for idx, s in enumerate(steps):
+        for rec in s.nat:
+            ev = list(filter(None, [devices[s.device].evidence_ids.get('nat'), devices[s.device].evidence_ids.get('config')])) if s.device in devices else []
+            entry = dict(rec, path=path.id, hop=idx, evidence=ev)
+            entry['original'], entry['translated'] = _ident(rec['original']), _ident(rec['translated'])
+            result.transformations.append(entry)
+            if rec['kind'] == 'inside-dynamic' and path.direction == 'forward':
+                src = ipaddress.ip_address(request.source.host)
+                dst = ipaddress.ip_address(request.destination.host)
+                if src.is_private and dst.is_private:
+                    result.hypotheses.append({'statement': f"{s.device} translates {request.source.address} by `{rec['rule']}` although {request.destination.address} "
+                                                           'is a private address; if this traffic should keep its address (an internal network or a VPN peer), '
+                                                           'the NAT exemption (a deny for this destination in the rule\'s access list) is missing',
+                                              'needs': 'the intended addressing between these networks', 'evidence': ev})
+            if rec['kind'] == 'no-translation' and path.direction == 'forward':
+                result.hypotheses.append({'statement': f"{s.device}: {rec.get('note')}", 'needs': 'a static rule or port forward for this destination, if inbound access is intended',
+                                          'evidence': ev})
+
+
+def _check_reverse(result, fwd, rp, steps, request, verdict):
+    """AC67: the reply must be translated back so the client sees the address it sent to."""
+    if rp.status is not Verdict.ALLOWED or not steps or not steps[-1].packet_out:
+        return verdict
+    got = steps[-1].packet_out
+    nat_devs = sorted({t['device'] for t in result.transformations if t.get('path') == fwd.id and t.get('kind') not in ('exempt', 'no-translation')})
+    if not nat_devs:
+        return verdict
+    problems = []
+    if got.get('src') != request.destination.address:
+        problems.append(f"the reply reaches {request.source.address} from {got.get('src')}, not from {request.destination.address}, the address the client used")
+    if got.get('dst') != request.source.address and not request.source.is_network:
+        problems.append(f"the reply is addressed to {got.get('dst')}, not {request.source.address}")
+    if problems:
+        missing = [d for d in nat_devs if d not in [h.device for h in rp.hops]]
+        result.root_causes.append({'device': (missing or nat_devs)[0], 'path': rp.id,
+                                   'statement': 'return path: reverse translation not applied: ' + '; '.join(problems)
+                                                + (f"; the reply does not pass through {', '.join(missing)}, which translated the forward packet" if missing else ''),
+                                   'evidence': [e for t in result.transformations if t.get('path') == fwd.id for e in t.get('evidence', [])]})
+        rp.status = Verdict.BLOCKED
+        rp.reason = 'reverse translation not applied'
+        return Verdict.BLOCKED
+    return verdict
 
 
 def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode='snapshot', budget=None):
@@ -368,13 +431,18 @@ def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode
     # Load-balanced destination: two legs (AC32/AC33).
     vip = vips.get((request.destination.address, start_vrf)) or vips.get((request.destination.address, 'default'))
     unevaluated = []
-    forward_paths = walk(devices, start, start_vrf, request.destination.address,
-                         interface_up=lambda d, i: (d.interfaces.get(i) or {}).get('up', True) if not i.startswith(('self:', 'vip:')) else True)
+    nat = _nat.IosNat(devices, configs, {n: (c or {}).get('nat_table', []) for n, c in configs.items()})
+    up = lambda d, i: (d.interfaces.get(i) or {}).get('up', True) if not i.startswith(('self:', 'vip:')) else True  # noqa: E731
+    forward_paths = walk(devices, start, start_vrf, request.destination.address, interface_up=up, nat=nat,
+                         packet=_forward_state(request), first_ingress=first_ingress)
+    steps_of = {}
     for n, steps in enumerate(forward_paths, 1):
         path = Path(f'forward-{n}', 'forward', _hops(steps), _status(steps), steps[-1].detail)
         result.paths.append(path)
+        steps_of[path.id] = steps
         unevaluated += _path_features(devices, configs, steps)
-        _apply_policy(result, path, _path_policy(devices, configs, steps, _forward_packet(request),
+        _record_nat(result, devices, path, steps, request)
+        _apply_policy(result, path, _path_policy(devices, configs, steps, False if request.protocol == 'tcp' else None,
                                                  first_ingress=first_ingress, originated=how == 'owned'), request)
 
     _self_ip_policy(result, devices, request)
@@ -425,15 +493,33 @@ def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode
         end = p.hops[-1].device
         if end not in devices:
             continue
-        ret = walk(devices, end, p.hops[-1].vrf or 'default', request.source.address,
-                   interface_up=lambda d, i: (d.interfaces.get(i) or {}).get('up', True) if not i.startswith(('self:', 'vip:')) else True)
-        dest_owned = devices[end].owns(request.destination.address, p.hops[-1].vrf) is not None
-        ret_ingress = None if dest_owned else (p.hops[-1].egress or attached_interface(devices[end], request.destination.address, p.hops[-1].vrf))
+        last = (steps_of.get(p.id) or [None])[-1]
+        final = (last.packet_out if last is not None and last.packet_out else None) or {'src': request.source.address, 'dst': request.destination.address,
+                                                                                         **_forward_state(request)}
+        if final.get('src_unknown') or final.get('src_range'):
+            result.limitations.append(f"{p.id}: the source is translated to {'an unknown address' if final.get('src_unknown') else 'one address of ' + final['src']}; "
+                                      'the return path is computed to the first address only' if final.get('src_range') else
+                                      f"{p.id}: the source after translation is not known; the return path is not computed")
+            if final.get('src_unknown'):
+                if verdict is Verdict.ALLOWED:
+                    verdict = Verdict.CONDITIONAL
+                continue
+        reply_to = final['src'].split('-')[0]
+        reply = {'src': final['dst'], 'protocol': final.get('protocol'), 'sport': final.get('dport'), 'dport': final.get('sport')}
+        ret = walk(devices, end, p.hops[-1].vrf or 'default', reply_to, interface_up=up, nat=nat, packet=reply,
+                   first_ingress=None)
+        dest_owned = devices[end].owns(final['dst'], p.hops[-1].vrf) is not None
+        ret_ingress = None if dest_owned else (p.hops[-1].egress or attached_interface(devices[end], final['dst'], p.hops[-1].vrf))
+        if ret_ingress:
+            ret = walk(devices, end, p.hops[-1].vrf or 'default', reply_to, interface_up=up, nat=nat, packet=reply,
+                       first_ingress=ret_ingress)
         for n, steps in enumerate(ret, 1):
             rp = Path(f'return-{p.id.split("-")[1]}-{n}', 'return', _hops(steps), _status(steps), steps[-1].detail)
             result.paths.append(rp)
-            _apply_policy(result, rp, _path_policy(devices, configs, steps, _return_packet(request),
+            _record_nat(result, devices, rp, steps, request)
+            _apply_policy(result, rp, _path_policy(devices, configs, steps, True if request.protocol == 'tcp' else None,
                                                    first_ingress=ret_ingress, originated=dest_owned), request, direction_label='return')
+            verdict = _check_reverse(result, p, rp, steps, request, verdict)
             fwd_devs = [h.device for h in p.hops if h.decision != 'unmanaged']
             ret_devs = [h.device for h in rp.hops if h.decision != 'unmanaged']
             if set(fwd_devs) != set(ret_devs) and rp.status is Verdict.ALLOWED:
@@ -559,6 +645,11 @@ def _explain(r):
         lines.append(f"{p.id}: " + ' -> '.join(f"{h.device}[{h.decision}]" for h in p.hops) + f" ({p.reason})")
     for l in r.legs:
         lines.append(f"leg {l['leg']} {l.get('member', l.get('virtual', ''))}: {l['status']}" + (f" ({l['reason']})" if l.get('reason') else ''))
+    for t in r.transformations:
+        if t.get('kind') and t.get('order'):
+            o, n = t['original'], t['translated']
+            change = ', '.join(f"{k} {o.get(k)} -> {n.get(k)}" for k in ('src', 'dst', 'sport', 'dport') if o.get(k) != n.get(k)) or 'unchanged'
+            lines.append(f"{t['path']} NAT on {t['device']} ({t['kind']}, {t['order']}): {change}" + (f" [{t['note']}]" if t.get('note') else ''))
     for c in r.root_causes:
         lines.append('root cause: ' + c['statement'])
     for c in r.contributing:

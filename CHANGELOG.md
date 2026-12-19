@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.34] - 2026-12-19
+
+Communication analysis, milestone 5 (issue #481: AC62, AC63, AC64, AC67). The engine now models IOS and IOS-XE NAT: per-hop packet identity, the IOS order of operations, static, port-forward, network, dynamic pool and overload, outside static and existing translations. A NAT exemption is recognized, and a dynamic translation between private networks is flagged as a possible missing exemption. Replies are reverse-translated, and NAT return-path failures become root causes. Access lists now see the translated identity. Unknowns stay unknown. #481 stays open.
+[Spec 257](specs/257-ios-nat/spec.md) · [Release notes](docs/releases/2.1.34.md)
+
 ## [2.1.33] - 2026-12-19
 
 Communication analysis, milestone 4 part 1 (issue #481: AC24, AC25, AC31). IOS and IOS-XE IPv4 access lists are now evaluated in order with the implicit deny, including object-groups, port operators and `established`. Each list is checked where IOS applies it, on both the forward and return paths. An undefined or empty list permits; outbound lists skip router-originated traffic. Unknowns stay conditional, and a deny is reported as a root cause with advisory remediation. Verified read-only on the DevNet IOS XE 17.15 sandbox. #481 stays open.

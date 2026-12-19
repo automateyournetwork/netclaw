@@ -169,11 +169,12 @@ def test_an_unknown_source_port_makes_the_verdict_conditional():
     assert any('EDGE on R1 Gi2 may deny' in h['statement'] for h in r.hypotheses)
 
 
-def test_a_nat_interface_keeps_the_decision_open():
+def test_a_nat_interface_with_an_unevaluated_rule_keeps_the_decision_open():
+    # Spec 257 evaluates list, pool, interface and static NAT; a route-map rule is still not evaluated.
     r1 = cfg(gi('Gi2', '10.12.0.1', 'ip access-group EDGE out', 'ip nat outside'), ext('EDGE', 'permit ip any any'),
-             'ip nat inside source list 1 interface Gi2 overload\n')
+             'ip nat inside source route-map RM interface Gi2 overload\n')
     r = analyze(req(source='10.1.1.10', destination='10.2.2.20'), snap(r1), now_ms=NOW)
-    assert r.verdict.value == 'CONDITIONAL' and 'may be translated' in r.paths[0].policy[0]['note']
+    assert r.verdict.value == 'CONDITIONAL' and 'not evaluated' in r.paths[0].policy[0]['note']
 
 
 def test_outbound_lists_do_not_filter_router_originated_traffic():
