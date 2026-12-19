@@ -1,0 +1,132 @@
+# Communication analysis (issue #481)
+
+NetClaw is building the end-to-end reachability, root-cause and remediation workflow requested in
+[issue #481](https://github.com/automateyournetwork/netclaw/issues/481) in milestones. The issue stays open
+until every mandatory criterion is met; this page is its acceptance matrix (section 51.14).
+
+## What works now (2.1.24, spec 248)
+
+The engine is in `mcp-servers/reachability-mcp/reachability/` (standard library only) with a read-only CLI,
+`mcp-servers/reachability-mcp/analyze.py`.
+
+- Requests in plain language or JSON, IPv4 or IPv6, with protocol, ports, tenant and VRF. What cannot be
+  derived becomes a targeted question: no port is never "every port", and a name with several addresses,
+  several VRFs or several possible gateways are never chosen silently.
+- Routing on Cisco IOS and IOS-XE and on F5 BIG-IP: longest-prefix match, recursive next hops, ECMP,
+  discard routes, loops, down interfaces, VRFs, forward and return paths, asymmetric routing, and configuration
+  that the routing table does not reflect.
+- F5 BIG-IP load balancing as two legs, client to virtual server and virtual server to each pool member, with
+  member health, address and port translation and SNAT. A working virtual server never hides failed backends.
+  Self-IP port lockdown is evaluated.
+- Every hop cites evidence with a classification, timestamps and freshness. Stale evidence never confirms a
+  root cause. The verdict is ALLOWED, BLOCKED, CONDITIONAL or INDETERMINATE with its scope; anything on the
+  path that is not evaluated yet (ACLs, NAT rules) makes an ALLOWED conditional instead of being assumed.
+- Collection runs only allowlisted show commands and REST GETs, reuses fresh cached evidence, charges a
+  device and command budget, and stores no credentials.
+
+## Example
+
+```bash
+cd mcp-servers/reachability-mcp
+python3 analyze.py --testbed ~/lab/testbed.yaml --bigip 192.0.2.10:8443 --insecure \
+    --cache ~/.local/share/netclaw/reachability "can 10.0.12.85 reach 10.0.13.212 on tcp 443"
+```
+
+On the workshop lab this answers BLOCKED: the router forwards to the BIG-IP, whose self IP port lockdown
+allows tcp 22, 53, 161, 4353 and 8443 but not 443.
+
+## Acceptance matrix
+
+25 done and 21 partial of 82 mandatory criteria. The issue remains open.
+
+| Criterion | Requirement | Status | Reference |
+|---|---|---|---|
+| AC01 | Accept natural-language and structured communication requests. | Done | `model.parse_natural`, `model.normalize`; CLI |
+| AC02 | Normalize source, destination, protocol and port information, including applicable IPv4 and IPv6 cases. | Partial | IPv4 and IPv6 requests normalize; IPv6 routing tables are not parsed yet |
+| AC03 | Resolve tenant, VRF and logical context or request targeted clarification. | Done | tenant filter and VRF/tenant/first-hop clarifications in `engine.analyze` |
+| AC04 | Identify source and destination networks using authorized available evidence. | Done | `engine.locate` (owned or attached networks) |
+| AC05 | Automatically identify relevant devices and integrations. | Partial | devices are selected by the forwarding walk among collected evidence; targeted discovery comes later |
+| AC06 | Construct ordered candidate communication paths. | Done | `routing.walk` ordered hops |
+| AC07 | Represent multiple and ambiguous forwarding paths without inventing certainty. | Done | ECMP and alternative paths kept separate; mixed outcomes are CONDITIONAL |
+| AC08 | Evaluate forward and applicable return paths. | Done | forward and return paths |
+| AC09 | Distinguish configuration, operational, simulated, historical and inferred evidence. | Partial | all seven classes in the model; this release produces operational, configuration and derived evidence |
+| AC10 | Produce standardized ALLOWED, BLOCKED, CONDITIONAL and INDETERMINATE verdicts with explicit scope. | Done | `Verdict`, `Scope`; ALLOWED states its scope |
+| AC11 | Reuse sufficiently fresh existing discovery and memory information before live querying. | Partial | collector reuses fresh cached evidence; memory MCP reuse comes later |
+| AC12 | Represent devices, interfaces, subnets, VRFs, security zones and logical contexts. | Partial | devices, interfaces, subnets and VRFs; zones and logical contexts later |
+| AC13 | Preserve provenance and observation timestamps for topology relationships. | Partial | every evidence item carries observation and collection times; topology relationships later |
+| AC14 | Represent partially discovered and unmanaged network segments. | Done | unmanaged next hop ends the path and names the last verified hop |
+| AC15 | Keep overlapping customer and VRF network identities separate. | Done | per-VRF tables; overlapping VRF test |
+| AC16 | Refresh and invalidate outdated evidence and affected conclusions. | Partial | stale and unknown-age evidence is flagged and cannot confirm a root cause; persisted conclusions later |
+| AC17 | Evaluate connected, static, default and dynamic routing information. | Done | IOS-XE connected, local, static, default and dynamic RIB entries; BIG-IP self and static routes |
+| AC18 | Perform applicable longest-prefix matching and recursive next-hop resolution. | Done | `routing.lookup`, `routing.resolve` |
+| AC19 | Evaluate VRF routing, route leaking and policy-based routing. | Partial | VRF routing yes; route leaking and PBR not yet |
+| AC20 | Distinguish configured routes from effective operational forwarding. | Done | configured-but-not-installed connected and static routes reported as conflicts (live: Gi1.800) |
+| AC21 | Account for ECMP, redundant paths and high-availability relationships. | Partial | ECMP yes; HA pairs not yet |
+| AC22 | Detect applicable routing loops, discard routes and unresolved forwarding dependencies. | Done | loops, Null0 discard, recursion limit and unresolved next hops |
+| AC23 | Evaluate asymmetric routing and stateful return-path implications. | Done | asymmetric forward/return detection makes ALLOWED conditional |
+| AC24 | Evaluate ordered firewall rules, ACLs, network objects and service objects. | Partial | BIG-IP self-IP port lockdown is evaluated; ACLs and firewall rules are reported as not evaluated (milestone 4) |
+| AC25 | Identify effective security decisions, including implicit deny behavior where supported. | Partial | port lockdown decision only; implicit deny elsewhere in milestone 4 |
+| AC26 | Support relevant ASA single-context, multi-context and high-availability analysis. | Not started |  |
+| AC27 | Integrate applicable ASA packet-tracer results while identifying them as simulations. | Not started |  |
+| AC28 | Distinguish configured FMC policy from deployed FTD policy. | Not started |  |
+| AC29 | Evaluate relevant ACI tenant, EPG, L3Out and contract relationships. | Not started |  |
+| AC30 | Incorporate relevant ISE identity and authorization evidence. | Not started |  |
+| AC31 | Evaluate firewall policies using the applicable platform-specific packet identity. | Not started |  |
+| AC32 | Identify relevant load-balancer virtual IPs and backend services. | Done | `f5.virtuals`, `f5.match_virtual` |
+| AC33 | Represent client-to-VIP and VIP-to-backend communication as separate legs where applicable. | Done | client-to-vip and vip-to-backend legs |
+| AC34 | Incorporate relevant NetScaler and other supported application delivery evidence. | Partial | F5 BIG-IP only; NetScaler later |
+| AC35 | Integrate existing analysis capabilities through a reusable, extensible capability architecture. | Partial | reusable package; MCP and skill wiring in milestone 9 |
+| AC36 | Provide structured, human-readable and visual outputs with supporting evidence. | Partial | structured JSON and text; visual output later |
+| AC37 | Avoid mandatory full-inventory polling for individual communication requests. | Done | only devices on the walked path are needed; no inventory poll |
+| AC38 | Enforce configurable device, command, tool, model and token budgets. | Partial | device, command and time budgets; tool, model and token budgets later |
+| AC39 | Count actual underlying commands and nested operations accurately. | Done | each underlying command is charged (`Budget.charge`) |
+| AC40 | Apply concurrency, time and retry limits. | Partial | time and per-command timeouts; concurrency and retries later |
+| AC41 | Reuse cached and previously collected evidence instead of unnecessary duplicate queries. | Done | private cache reused while fresh (live: second run used 0 queries) |
+| AC42 | Stop safely when an analysis budget is exhausted and return a scoped result. | Partial | collection stops at the budget and reports consumption; a scoped partial result later |
+| AC43 | Demonstrate bounded targeted analysis against a synthetic inventory of at least 300 device identities. | Not started |  |
+| AC44 | Report measurable evidence reuse and actual budget consumption. | Done | budget consumption and reuse flags in the result |
+| AC45 | Provide the workflow to authenticated and authorized HUD users. | Not started |  |
+| AC46 | Operate through supported protected execution without requiring open-lab mode. | Not started |  |
+| AC47 | Enforce permissions throughout discovery, analysis, delegation and reporting. | Not started |  |
+| AC48 | Prevent cross-tenant information leakage through overlapping addresses, shared memory or references. | Partial | other tenants' evidence is never loaded; shared memory later |
+| AC49 | Protect credentials and secrets throughout the workflow. | Partial | credentials only in the session; cache and evidence redacted; cache 0600; HUD and protected paths later |
+| AC50 | Enforce read-only behavior by default and prevent unauthorized writes. | Done | show-command and GET allowlists; no write path exists |
+| AC51 | Require appropriate independent authorization for active verification. | Not started |  |
+| AC52 | Prevent budget, authorization or approval bypass through nested tools and agent delegation. | Not started |  |
+| AC53 | Treat untrusted tool output and model-generated instructions as untrusted across security boundaries. | Partial | device output is data and is redacted; the engine never executes it |
+| AC54 | Preserve existing security controls and auditability. | Not started |  |
+| AC55 | Accept a known-working reference flow alongside a failing communication flow. | Not started |  |
+| AC56 | Identify suitable reference flows from existing authorized evidence. | Not started |  |
+| AC57 | Compare routing, security policy, NAT, VPN and identity-related differences between reference and failing flows. | Not started |  |
+| AC58 | Identify the earliest confirmed divergence and investigate additional contributing factors. | Not started |  |
+| AC59 | Provide evidence-based remediation recommendations for confirmed routing problems. | Not started |  |
+| AC60 | Routing recommendations include the correct prefix, VRF, next hop, routing mechanism and relevant dependencies. | Not started |  |
+| AC61 | Do not blindly copy configuration from a reference flow. | Done | remediation is advisory and never copies configuration |
+| AC62 | Track original and translated packet identities across multiple network devices. | Not started |  |
+| AC63 | Identify relevant NAT rules and platform-specific processing behavior. | Not started |  |
+| AC64 | Detect missing NAT exemptions and unintended address or port translations when sufficient evidence exists. | Not started |  |
+| AC65 | Detect NAT-related VPN selector mismatches. | Not started |  |
+| AC66 | Compare NAT behavior between verified working and failing reference flows. | Not started |  |
+| AC67 | Evaluate reverse translation and NAT-related return-path problems. | Not started |  |
+| AC68 | Discover remote VPN prefixes without requiring management access to the remote network. | Not started |  |
+| AC69 | Support policy-based and route-based VPN discovery. | Not started |  |
+| AC70 | Include configured but currently inactive VPN tunnels in topology representations. | Not started |  |
+| AC71 | Identify VPN relationships for remote sources and remote destinations. | Not started |  |
+| AC72 | Correlate routing, VPN selectors, NAT behavior and tunnel state. | Not started |  |
+| AC73 | Distinguish configured, inferred, operational and verified VPN information. | Not started |  |
+| AC74 | Preserve customer and VRF separation for overlapping VPN-connected networks. | Not started |  |
+| AC75 | Identify the last verified hop when the remote network cannot be inspected. | Not started |  |
+| AC76 | Do not classify an established IPsec tunnel as proof of end-to-end application reachability. | Not started |  |
+| AC77 | Reuse VPN topology and reference-flow evidence through existing memory capabilities. | Not started |  |
+| AC78 | Respect configured analysis budgets when investigating reference flows. | Not started |  |
+| AC79 | Provide remediation recommendations without executing configuration changes. | Done | remediation is advisory only |
+| AC80 | Provide automated regression coverage for successful, failing, partially observable and ambiguous scenarios. | Partial | regression tests for successful, failing, partially observable and ambiguous routing cases |
+| AC81 | Do not misclassify stale, inferred or incomplete evidence as a verified root cause. | Done | stale evidence moves root causes to hypotheses |
+| AC82 | Distinguish confirmed root causes, plausible contributing factors and unverified hypotheses. | Done | root causes, contributing factors and hypotheses are separate |
+
+## Known limitations
+
+IPv6 routing tables, NAT rules, interface ACLs, firewalls (ASA, FTD/FMC), ACI, ISE, VPN, NetScaler, the HUD,
+protected execution and memory reuse are later milestones. Lab qualification so far covers one IOS-XE
+CSR1000v (17.03.05) and one BIG-IP (14.1.5.2) in the workshop lab. ASA has no lab image available; ISE needs a
+separate lab and is planned after the DevNet sandbox milestones.

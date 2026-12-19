@@ -1,0 +1,384 @@
+# NetClaw communication analysis (issue #481), Apache-2.0. Standard library only.
+"""Communication requests, evidence and analysis results.
+
+A request is normalized before any analysis. When something cannot be derived
+reliably the result is a targeted clarification, never an arbitrary choice
+(issue #481 section 4). Every conclusion carries evidence with a classification,
+timestamps and freshness (section 37), and the result has an explicit verdict
+and scope (section 38).
+"""
+
+from __future__ import annotations
+
+import ipaddress
+import re
+import time
+import uuid
+from dataclasses import asdict, dataclass, field
+from enum import Enum
+
+PROTOCOLS = {'tcp': 6, 'udp': 17, 'icmp': 1, 'icmpv6': 58, 'gre': 47, 'esp': 50, 'ah': 51, 'sctp': 132}
+PORTED = ('tcp', 'udp', 'sctp')
+SERVICES = {'https': ('tcp', 443), 'http': ('tcp', 80), 'ssh': ('tcp', 22), 'dns': ('udp', 53),
+            'ntp': ('udp', 123), 'snmp': ('udp', 161), 'ldap': ('tcp', 389), 'ldaps': ('tcp', 636),
+            'rdp': ('tcp', 3389), 'smtp': ('tcp', 25), 'telnet': ('tcp', 23), 'syslog': ('udp', 514)}
+
+
+class Clarification(Exception):
+    """The request cannot be normalized without the operator choosing."""
+
+    def __init__(self, field_name, question, candidates=()):
+        super().__init__(question)
+        self.field = field_name
+        self.question = question
+        self.candidates = list(candidates)
+
+    def as_dict(self):
+        return {'field': self.field, 'question': self.question, 'candidates': self.candidates}
+
+
+@dataclass(frozen=True)
+class PortRange:
+    low: int
+    high: int
+
+    def __post_init__(self):
+        if not (0 <= self.low <= self.high <= 65535):
+            raise ValueError('port_range_invalid')
+
+    def contains(self, port):
+        return self.low <= port <= self.high
+
+    def __str__(self):
+        return str(self.low) if self.low == self.high else f'{self.low}-{self.high}'
+
+
+def parse_ports(value):
+    if value is None or value == '':
+        return None
+    if isinstance(value, int):
+        return PortRange(value, value)
+    text = str(value).strip()
+    m = re.fullmatch(r'(\d{1,5})(?:\s*-\s*(\d{1,5}))?', text)
+    if not m:
+        raise Clarification('port', f'Port {text!r} is not a port or port range. Which port should be analyzed?')
+    low = int(m.group(1)); high = int(m.group(2) or low)
+    try:
+        return PortRange(low, high)
+    except ValueError:
+        raise Clarification('port', f'Port range {text!r} is invalid. Which port should be analyzed?') from None
+
+
+@dataclass(frozen=True)
+class Endpoint:
+    address: str            # one host address or a network, normalized
+    is_network: bool
+    family: int             # 4 or 6
+    original: str           # what the operator asked for
+    device: str | None = None
+
+    @property
+    def network(self):
+        return ipaddress.ip_network(self.address, strict=False)
+
+    @property
+    def host(self):
+        return self.network.network_address if self.is_network else ipaddress.ip_address(self.address)
+
+
+@dataclass(frozen=True)
+class CommunicationRequest:
+    source: Endpoint
+    destination: Endpoint
+    protocol: str
+    destination_ports: PortRange | None
+    source_ports: PortRange | None = None
+    tenant: str | None = None
+    vrf: str | None = None
+    security_context: str | None = None
+    application: str | None = None
+    reference: dict | None = None
+    failed_flow_evidence: str | None = None
+    at: str | None = None
+
+    def key(self):
+        return (self.tenant, self.vrf, self.source.address, self.destination.address, self.protocol,
+                str(self.destination_ports) if self.destination_ports else None)
+
+    def as_dict(self):
+        d = asdict(self)
+        d['destination_ports'] = str(self.destination_ports) if self.destination_ports else None
+        d['source_ports'] = str(self.source_ports) if self.source_ports else None
+        return d
+
+
+def resolve_endpoint(value, role, *, resolver=None, device=None):
+    """An address, a network or a name. A name that resolves to several addresses is not chosen silently."""
+    if value is None or str(value).strip() == '':
+        raise Clarification(role, f'What is the {role} address, subnet or host name?')
+    text = str(value).strip()
+    try:
+        if '/' in text:
+            net = ipaddress.ip_network(text, strict=False)
+            if net.num_addresses == 1:
+                return Endpoint(str(net.network_address), False, net.version, text, device)
+            return Endpoint(str(net), True, net.version, text, device)
+        addr = ipaddress.ip_address(text)
+        return Endpoint(str(addr), False, addr.version, text, device)
+    except ValueError:
+        pass
+    if not re.fullmatch(r'[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?', text):
+        raise Clarification(role, f'{text!r} is not an address, subnet or host name. What is the {role}?')
+    if resolver is None:
+        raise Clarification(role, f'{text!r} needs name resolution, which is not available. What is its address?')
+    addresses = sorted(set(resolver(text)))
+    if not addresses:
+        raise Clarification(role, f'{text!r} does not resolve. What is its address?')
+    if len(addresses) > 1:
+        raise Clarification(role, f'{text!r} resolves to {len(addresses)} addresses. Which one should be analyzed?', addresses)
+    addr = ipaddress.ip_address(addresses[0])
+    return Endpoint(str(addr), False, addr.version, text, device)
+
+
+def normalize(structured, *, resolver=None, known_vrfs=None, known_tenants=None):
+    """Validate a structured request. Raises Clarification instead of guessing."""
+    s = dict(structured)
+    src = resolve_endpoint(s.get('source'), 'source', resolver=resolver, device=s.get('source_device'))
+    dst = resolve_endpoint(s.get('destination'), 'destination', resolver=resolver, device=s.get('destination_device'))
+    if src.family != dst.family:
+        raise Clarification('destination', 'The source and destination are different IP versions. Which address family applies?')
+    application = s.get('application')
+    protocol = (s.get('protocol') or '').lower() or None
+    port = s.get('destination_port', s.get('port'))
+    if application and application.lower() in SERVICES and (protocol is None or port is None):
+        sp, sport = SERVICES[application.lower()]
+        protocol = protocol or sp
+        port = sport if port is None else port
+    if protocol is None:
+        raise Clarification('protocol', 'Which protocol should be analyzed (for example TCP, UDP or ICMP)?')
+    if protocol == 'icmp' and src.family == 6:
+        protocol = 'icmpv6'
+    if protocol not in PROTOCOLS and not (protocol.isdigit() and 0 <= int(protocol) <= 255):
+        raise Clarification('protocol', f'Protocol {protocol!r} is not recognized. Which protocol should be analyzed?')
+    ports = parse_ports(port)
+    if protocol in PORTED and ports is None:
+        # Section 4: no port does not mean every port.
+        raise Clarification('port', f'Which {protocol.upper()} destination port should be analyzed? A request without a port is not analyzed as every port.')
+    if protocol not in PORTED and ports is not None:
+        raise Clarification('port', f'{protocol.upper()} has no ports. Should the protocol be TCP or UDP instead?')
+    vrf, tenant = s.get('vrf'), s.get('tenant')
+    if vrf is None and known_vrfs is not None and len(set(known_vrfs)) > 1:
+        raise Clarification('vrf', 'Several routing domains are known. Which VRF applies?', sorted(set(known_vrfs)))
+    if tenant is None and known_tenants is not None and len(set(known_tenants)) > 1:
+        raise Clarification('tenant', 'Several tenants are known. Which tenant or customer applies?', sorted(set(known_tenants)))
+    return CommunicationRequest(src, dst, protocol, ports, parse_ports(s.get('source_port')), tenant, vrf,
+                                s.get('security_context'), application, s.get('reference'),
+                                s.get('failed_flow_evidence'), s.get('at'))
+
+
+_ADDR = r'([0-9A-Fa-f:.]+(?:/\d{1,3})?|[A-Za-z0-9][A-Za-z0-9.-]*[A-Za-z0-9])'
+
+
+def parse_natural(text):
+    """Extract a structured request from plain language. Unclear parts stay unset and become questions."""
+    t = ' '.join(text.strip().split())
+    out = {}
+    m = re.search(r'\bfrom\s+' + _ADDR + r'\s+to\s+' + _ADDR, t, re.I) or \
+        re.search(_ADDR + r'\s+(?:reach|connect to|talk to|access|get to)\s+' + _ADDR, t, re.I)
+    if m:
+        out['source'], out['destination'] = m.group(1).rstrip('.?'), m.group(2).rstrip('.?')
+    m = re.search(r'\b(tcp|udp|icmp|sctp)\b(?:\s*(?:port\s*)?(\d{1,5}(?:-\d{1,5})?))?', t, re.I)
+    if m:
+        out['protocol'] = m.group(1).lower()
+        if m.group(2):
+            out['destination_port'] = m.group(2)
+    m = re.search(r'\bport\s+(\d{1,5}(?:-\d{1,5})?)', t, re.I)
+    if m and 'destination_port' not in out:
+        out['destination_port'] = m.group(1)
+    for name in SERVICES:
+        if re.search(r'\b' + name + r'\b', t, re.I) and 'application' not in out:
+            out['application'] = name
+    m = re.search(r'\bvrf\s+([A-Za-z0-9_.:-]+)', t, re.I)
+    if m:
+        out['vrf'] = m.group(1)
+    m = re.search(r'\b(?:tenant|customer)\s+([A-Za-z0-9_.:-]+)', t, re.I)
+    if m:
+        out['tenant'] = m.group(1)
+    return out
+
+
+class EvidenceClass(str, Enum):
+    CONFIGURATION = 'configuration'
+    OPERATIONAL = 'operational'
+    HISTORICAL = 'historical'
+    SIMULATION = 'simulation'
+    DERIVED = 'derived'
+    INFERRED = 'inferred'
+    HYPOTHESIS = 'hypothesis'
+
+
+_SECRET = re.compile(r'\b(secret|password|passwd|key|key-string|pre-shared-key|community|authentication-key|'
+                     r'md5|psk|token|api[-_]?key)\b', re.I)
+
+
+def redact(text):
+    """Drop the value of every line that can hold a credential before anything is stored or shown."""
+    out = []
+    for line in (text or '').splitlines():
+        if _SECRET.search(line):
+            indent = line[:len(line) - len(line.lstrip())]
+            words = line.split()
+            out.append(indent + (words[0] if words else '') + ' <redacted>')
+        else:
+            out.append(line)
+    return '\n'.join(out) + ('\n' if (text or '').endswith('\n') else '')
+
+
+@dataclass
+class Evidence:
+    id: str
+    classification: EvidenceClass
+    device: str | None
+    source: str                # integration, e.g. 'iosxe-ssh', 'f5-icontrol', 'snapshot'
+    observation: str           # command, API path or derivation
+    summary: str
+    observed_at_ms: int | None
+    collected_at_ms: int
+    platform: str | None = None
+    version: str | None = None
+    vrf: str | None = None
+    tenant: str | None = None
+    rule: str | None = None
+    route: str | None = None
+    artifact: str | None = None
+    confidence: str = 'high'
+
+    def age_ms(self, now_ms=None):
+        ref = self.observed_at_ms or self.collected_at_ms
+        if not ref:
+            return float('inf')            # unknown age is treated as stale
+        return (now_ms or int(time.time() * 1000)) - ref
+
+    def as_dict(self, now_ms=None, max_age_ms=None):
+        d = asdict(self)
+        d['classification'] = self.classification.value
+        age = self.age_ms(now_ms)
+        d['freshness'] = {'age_ms': None if age == float('inf') else age,
+                          'stale': age == float('inf') or (max_age_ms is not None and age > max_age_ms)}
+        return d
+
+
+class Verdict(str, Enum):
+    ALLOWED = 'ALLOWED'
+    BLOCKED = 'BLOCKED'
+    CONDITIONAL = 'CONDITIONAL'
+    INDETERMINATE = 'INDETERMINATE'
+
+
+class Scope(str, Enum):
+    CONFIGURATION = 'configuration-derived'
+    SIMULATED = 'simulated'
+    OPERATIONAL = 'operationally-supported'
+    OBSERVED = 'observed-communication'
+    APPLICATION = 'verified-application'
+
+
+@dataclass
+class Hop:
+    device: str
+    vrf: str | None
+    decision: str               # forward | deliver | drop | unknown | unmanaged
+    detail: str
+    evidence: list = field(default_factory=list)
+    egress: str | None = None
+    next_hop: str | None = None
+    packet: dict | None = None  # identity at this hop (src, dst, ports) for NAT tracking
+
+
+@dataclass
+class Path:
+    id: str
+    direction: str              # forward | return | leg:<name>
+    hops: list
+    status: Verdict
+    reason: str
+
+
+@dataclass
+class Budget:
+    max_device_queries: int = 20
+    max_commands: int = 60
+    max_seconds: float = 120.0
+    device_queries: int = 0
+    commands: int = 0
+    started: float = field(default_factory=time.monotonic)
+
+    def charge(self, commands=1, new_device=False):
+        if new_device:
+            if self.device_queries + 1 > self.max_device_queries:
+                raise BudgetExhausted('device_query_budget')
+            self.device_queries += 1
+        if self.commands + commands > self.max_commands:
+            raise BudgetExhausted('command_budget')
+        if time.monotonic() - self.started > self.max_seconds:
+            raise BudgetExhausted('time_budget')
+        self.commands += commands
+
+    def as_dict(self):
+        return {'device_queries': self.device_queries, 'max_device_queries': self.max_device_queries,
+                'commands': self.commands, 'max_commands': self.max_commands,
+                'seconds': round(time.monotonic() - self.started, 3), 'max_seconds': self.max_seconds}
+
+
+class BudgetExhausted(Exception):
+    def __init__(self, which):
+        super().__init__(which)
+        self.which = which
+
+
+@dataclass
+class AnalysisResult:
+    request: CommunicationRequest
+    mode: str
+    verdict: Verdict = Verdict.INDETERMINATE
+    scope: Scope = Scope.CONFIGURATION
+    id: str = field(default_factory=lambda: 'ra-' + uuid.uuid4().hex[:16])
+    created_ms: int = field(default_factory=lambda: int(time.time() * 1000))
+    integrations: list = field(default_factory=list)
+    paths: list = field(default_factory=list)
+    transformations: list = field(default_factory=list)
+    vpn: list = field(default_factory=list)
+    legs: list = field(default_factory=list)
+    evidence: list = field(default_factory=list)
+    references: list = field(default_factory=list)
+    divergences: list = field(default_factory=list)
+    root_causes: list = field(default_factory=list)
+    contributing: list = field(default_factory=list)
+    hypotheses: list = field(default_factory=list)
+    remediation: list = field(default_factory=list)
+    limitations: list = field(default_factory=list)
+    conflicts: list = field(default_factory=list)
+    budget: Budget = field(default_factory=Budget)
+    explanation: str = ''
+
+    def add_evidence(self, ev):
+        self.evidence.append(ev)
+        return ev.id
+
+    def as_dict(self, max_age_ms=None):
+        now = int(time.time() * 1000)
+        return {
+            'id': self.id, 'request': self.request.as_dict(), 'mode': self.mode,
+            'tenant': self.request.tenant, 'vrf': self.request.vrf,
+            'verdict': self.verdict.value, 'verdict_scope': self.scope.value,
+            'integrations': self.integrations,
+            'paths': [{'id': p.id, 'direction': p.direction, 'status': p.status.value, 'reason': p.reason,
+                       'hops': [asdict(h) for h in p.hops]} for p in self.paths],
+            'transformations': self.transformations, 'vpn': self.vpn, 'legs': self.legs,
+            'evidence': [e.as_dict(now, max_age_ms) for e in self.evidence],
+            'references': self.references, 'divergences': self.divergences,
+            'root_causes': self.root_causes, 'contributing': self.contributing,
+            'hypotheses': self.hypotheses, 'remediation': self.remediation,
+            'limitations': self.limitations, 'conflicts': self.conflicts,
+            'budget': self.budget.as_dict(), 'created_ms': self.created_ms, 'explanation': self.explanation,
+        }
