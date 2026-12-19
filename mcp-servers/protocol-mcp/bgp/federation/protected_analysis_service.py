@@ -55,7 +55,13 @@ CREATE TABLE IF NOT EXISTS analysis_step (
 # was approved under; withheld records a result that arrived after its scope ended.
 _COLUMNS = ("ALTER TABLE analysis_budget ADD COLUMN grant_sha256 TEXT",
             "ALTER TABLE analysis_budget ADD COLUMN withheld TEXT",
-            "ALTER TABLE analysis_grant ADD COLUMN revision INTEGER NOT NULL DEFAULT 1")
+            "ALTER TABLE analysis_grant ADD COLUMN revision INTEGER NOT NULL DEFAULT 1",
+            "ALTER TABLE analysis_budget ADD COLUMN parent_operation_id TEXT")
+# Spec 253: what a sub-agent spends, its parent's pool spends too.
+_POOL = (('tool_calls', 'max_tool_calls'), ('model_calls', 'max_model_calls'),
+         ('input_tokens', 'max_input_tokens'), ('output_tokens', 'max_output_tokens'))
+# Codes after which a result that arrives is withheld (spec 252), including a sub-agent's parent stopping.
+LATE_CODES = ('grant_revoked', 'grant_changed', 'grant_expired', 'operation_revoked', 'principal_disabled', 'parent_closed')
 _USED = ('model_calls', 'input_tokens', 'output_tokens', 'tool_calls', 'output_bytes')
 
 
@@ -80,6 +86,8 @@ class GrantStore:
                     pass       # already present
         from .enterprise_namespace import NamespacedMemory
         self.namespaces = NamespacedMemory(Path(self.db_path).parent / 'analysis-memory')
+        # Spec 253 (AC14): set by the Border; False once the analysing account is disabled or removed.
+        self.subject_active = None
 
     @contextmanager
     def _conn(self):
@@ -136,12 +144,14 @@ class GrantStore:
 
     # -- grants ------------------------------------------------------------------
     def _validate_scope(self, tools, resources, limits):
-        c.require(isinstance(tools, list) and tools == sorted(set(tools)) and 1 <= len(tools) <= 4
+        c.require(isinstance(tools, list) and tools == sorted(set(tools)) and 1 <= len(tools) <= 6
                   and all(t in pa.analysis_tools() for t in tools) and pa.network_tools(tools), 'invalid_tools')
         c.require(isinstance(resources, list) and resources == sorted(set(resources)) and 1 <= len(resources) <= 256, 'invalid_resources')
         for item in resources:
             c.ident(item)
         c.require((pa.MEMORY in resources) == any(t in pa.PERSONAL_TOOLS for t in tools), 'invalid_resources')
+        c.require((pa.SUBAGENT in resources) == any(t in pa.DELEGATION_TOOLS for t in tools), 'invalid_resources')
+        c.require(pa.network_resources(resources) != [], 'invalid_resources')
         c.require(isinstance(limits, dict) and set(limits) == set(BUDGET_KEYS)
                   and all(type(v) is int and 0 < v <= self.ceilings[k] for k, v in limits.items()), 'grant_limits_invalid')
 
@@ -274,19 +284,54 @@ class GrantStore:
                 or ('operation_revoked' if revoked is not None and revoked['revoked'] else None)
                 or ('grant_expired' if self.now() >= row['not_after_ms'] else None)
                 or ('wall_time_exceeded' if self.now() - row['started_ms'] > limits['max_wall_seconds'] * 1000 else None))
+        if code is None and self.subject_active is not None and not self.subject_active(row['grantee_subject']):
+            code = 'principal_disabled'       # spec 253: background work stops with its user's account
+        if code is None and row['parent_operation_id']:
+            # Spec 253: a sub-agent lives only while its parent does (cancel, revoke, grant change, budget).
+            parent = self._live(conn, row['parent_operation_id'])[3]
+            code = 'parent_closed' if parent == 'session_closed' else parent
         return row, limits, used, code
 
     def _latch(self, conn, operation_id, code):
         conn.execute('UPDATE analysis_budget SET latched=COALESCE(latched, ?) WHERE operation_id=?', (code, operation_id))
 
-    def _decide(self, event, operation_id, decide, **fields):
-        """Run one decision in a transaction; a refusal latches budget breaches and is audited durably."""
+    def _pool(self, conn, parent_id, delta, devices, *, pending, record):
+        """Spec 253: apply a sub-agent's spend to its parent's budget. ``pending`` is a preflight (the call
+        about to be made); ``record`` writes the spend even past a limit (it already happened) and latches."""
+        prow = conn.execute('SELECT limits, used, devices FROM analysis_budget WHERE operation_id=?', (parent_id,)).fetchone()
+        plimits, pused = json.loads(prow['limits']), json.loads(prow['used'])
+        pdevices = sorted(set(json.loads(prow['devices'])) | set(devices))
+        for key, value in delta.items():
+            pused[key] = pused.get(key, 0) + value
+        code = next((key + '_exceeded' for key, limit in _POOL if pused[key] + pending.get(key, 0) > plimits[limit]), None)
+        if code is None and len(pdevices) > plimits['max_devices']:
+            code = 'device_scope_exceeded'
+        if code is None or record:
+            conn.execute('UPDATE analysis_budget SET used=?, devices=? WHERE operation_id=?', (_j(pused), _j(pdevices), parent_id))
+        if code and record:
+            self._latch(conn, parent_id, code)
+        return code
+
+    def _decide(self, event, operation_id, decide, *, pending=None, record=False, **fields):
+        """Run one decision in a transaction; a refusal latches budget breaches and is audited durably.
+        A sub-agent's decision also spends its parent's pool, in the same transaction (spec 253)."""
         refusal = None
         with self._tx() as conn:
             row, limits, used, code = self._live(conn, operation_id)
             fields = dict(fields, subject=row['grantee_subject'], grant_id=row['grant_id'], operation_id=operation_id)
             if code is None:
+                before, devices = dict(used), set(json.loads(row['devices']))
+                conn.execute('SAVEPOINT decision')
                 code = decide(conn, row, limits, used)
+                if row['parent_operation_id'] and (code is None or record):
+                    now = json.loads(conn.execute('SELECT devices FROM analysis_budget WHERE operation_id=?',
+                                                  (operation_id,)).fetchone()['devices'])
+                    pooled = self._pool(conn, row['parent_operation_id'], {k: used[k] - before.get(k, 0) for k in used},
+                                        set(now) - devices, pending=pending or {}, record=record)
+                    if pooled and not record:
+                        conn.execute('ROLLBACK TO decision')
+                    code = code or pooled
+                conn.execute('RELEASE decision')
             if code is None:
                 self._audit(conn, event, 'allow', 'ok', **fields)
                 return
@@ -317,10 +362,58 @@ class GrantStore:
             return None
         self._decide('step', operation_id, decide, ordinal=step['ordinal'], tool=step['tool'], resource=step['resource'])
 
+    def delegate(self, operation_id, ordinal, arguments, child_operation_id, child_analysis, child_limits):
+        """Spec 253 (AC9, AC14): start a sub-agent for one authorized `delegate_task` step. The child is the
+        same user under the same grant (bound to the same grant digest) and spends the parent's pool; it
+        may touch only the parent's network resources and may not delegate again."""
+        pa.validate_delegate_call(arguments)
+        with self._tx() as conn:
+            row, limits, used, code = self._live(conn, operation_id)
+            step = conn.execute('SELECT * FROM analysis_step WHERE operation_id=? AND ordinal=?', (operation_id, ordinal)).fetchone()
+            analysis = json.loads(row['analysis'])
+            fields = dict(subject=row['grantee_subject'], grant_id=row['grant_id'], operation_id=operation_id,
+                          ordinal=ordinal, tool='delegate_task', resource=pa.SUBAGENT)
+            denial = (code or ('nested_delegation' if row['parent_operation_id'] else None)
+                      or ('step_not_authorized' if step is None or step['tool'] != 'delegate_task' or step['resource'] != pa.SUBAGENT
+                          or step['arguments_sha256'] != c.sha256(arguments) else None)
+                      or ('step_already_executed' if step['executed'] else None)
+                      or ('resource_not_granted' if not set(arguments['resources']) <= set(pa.network_resources(analysis['resources']))
+                          else None)
+                      or ('tool_calls_exceeded' if used['tool_calls'] + 1 > limits['max_tool_calls'] else None))
+            if denial is None:
+                try:
+                    budget = to_budget_limits(child_limits, self.ceilings)
+                except ContractV3Error as exc:
+                    denial = exc.code
+            if denial:
+                self._audit(conn, 'delegate', 'deny', denial, **fields)
+            else:
+                conn.execute('UPDATE analysis_step SET executed=1 WHERE operation_id=? AND ordinal=?', (operation_id, ordinal))
+                conn.execute('INSERT INTO analysis_budget(operation_id, grant_id, grantee_subject, analysis, limits, used, '
+                             'devices, started_ms, latched, closed, grant_sha256, parent_operation_id) '
+                             'VALUES(?,?,?,?,?,?,?,?,NULL,0,?,?)',
+                             (child_operation_id, row['grant_id'], row['grantee_subject'], _j(child_analysis), _j(budget),
+                              _j({k: 0 for k in _USED}), _j([]), self.now(), row['grant_sha256'], operation_id))
+                self._audit(conn, 'delegate', 'allow', 'ok', **fields)
+                self._audit(conn, 'open', 'allow', 'ok', subject=row['grantee_subject'], grant_id=row['grant_id'],
+                            operation_id=child_operation_id)
+        if denial:
+            raise c.ProtectedError(denial, 403)
+
+    def children(self, operation_id):
+        with self._conn() as conn:
+            return [r['operation_id'] for r in conn.execute(
+                'SELECT operation_id FROM analysis_budget WHERE parent_operation_id=? ORDER BY started_ms, operation_id', (operation_id,))]
+
+    def parent(self, operation_id):
+        with self._conn() as conn:
+            row = conn.execute('SELECT parent_operation_id FROM analysis_budget WHERE operation_id=?', (operation_id,)).fetchone()
+        return row['parent_operation_id'] if row else None
+
     def authorize_model(self, operation_id):
         def decide(conn, row, limits, used):
             return 'model_calls_exceeded' if used['model_calls'] + 1 > limits['max_model_calls'] else None
-        self._decide('model_authorize', operation_id, decide)
+        self._decide('model_authorize', operation_id, decide, pending={'model_calls': 1})
 
     def charge_model(self, operation_id, usage):
         prompt = usage.get('prompt_tokens') if isinstance(usage, dict) else None
@@ -338,7 +431,7 @@ class GrantStore:
                 if used[key] > limits[limit]:
                     return key + '_exceeded'
             return None
-        self._decide('model_charge', operation_id, decide)
+        self._decide('model_charge', operation_id, decide, record=True)
 
     def memory(self, operation_id, ordinal, tool, arguments):
         """Spec 252: run one authorized memory step on the analysing user's own namespace. Only a step the
@@ -385,7 +478,7 @@ class GrantStore:
             row, limits, used, code = self._live(conn, operation_id)
             if row['withheld'] is not None:
                 return row['withheld']
-            late = code if code in ('grant_revoked', 'grant_changed', 'grant_expired', 'operation_revoked') else None
+            late = code if code in LATE_CODES else None
             if late:
                 conn.execute('UPDATE analysis_budget SET withheld=? WHERE operation_id=?', (late, operation_id))
                 self._audit(conn, 'late_result', 'deny', late, subject=row['grantee_subject'], grant_id=row['grant_id'],
@@ -505,8 +598,10 @@ class AnalysisBorder:
         c.require(isinstance(params['tools'], list) and isinstance(params['resources'], list), 'selection_not_supported', 403)
         binding = next((b for b in catalog['bindings'] if b['tools'] == pa.network_tools(params['tools'])), None)
         personal = [t for t in params['tools'] if t in pa.PERSONAL_TOOLS]
+        delegation = [t for t in params['tools'] if t in pa.DELEGATION_TOOLS]
         c.require(model is not None and binding is not None
-                  and set(params['resources']) <= set(binding['resources']) | ({pa.MEMORY} if personal else set()),
+                  and set(params['resources']) <= (set(binding['resources']) | ({pa.MEMORY} if personal else set())
+                                                   | ({pa.SUBAGENT} if delegation else set())),
                   'selection_not_supported', 403)
         analysis = {'task': params['task'], 'tools': params['tools'], 'resources': params['resources'],
                     **{k: binding[k] for k in ('tool_schema_sha256', 'endpoint_sha256', 'inventory_revision')}}
@@ -548,6 +643,12 @@ class AnalysisBorder:
         self.grants.open(principal, row['operation_id'], review['grant']['grant_id'], review['member']['member_id'],
                          review['analysis'], review['limits'])
         c.require(self.grants.grant(review['grant']['grant_id'])['grant_sha256'] == review['grant']['grant_sha256'], 'grant_changed', 409)
+        row = await self._dispatch(row)
+        return ops._dto(ops._owned(row['operation_id'], principal))
+
+    async def _dispatch(self, row):
+        """Sign the v3 approval for an opened analysis and submit it to its member."""
+        ops, review = self.ops, row['review']
         payload = dict(review, approval_id=str(uuid.uuid4()), operation_id=row['operation_id'],
                        nonce=secrets.token_urlsafe(32), issued_at_ms=ops.now(), review_sha256=row['review_digest'])
         approval_digest = c.digest(pa.APPROVAL_V3, payload)
@@ -567,7 +668,7 @@ class AnalysisBorder:
             current = ops.store.get('border', row['operation_id'])
             if current['state'] == 'dispatch_pending':
                 row = store_transition(ops, current, 'dispatch_pending', state='reconciliation_required', error_code='submit_outcome_unknown')
-        return ops._dto(ops._owned(row['operation_id'], principal))
+        return row
 
     # -- member-facing, per step -------------------------------------------------
     def _running(self, channel, params, fields):
@@ -596,6 +697,49 @@ class AnalysisBorder:
         c.require(params['tool'] in pa.PERSONAL_TOOLS, 'unsupported_tool')
         result = self.grants.memory(params['operation_id'], params['ordinal'], params['tool'], params['arguments'])
         return {'operation_id': params['operation_id'], 'ordinal': params['ordinal'], 'authorized': True, 'result': result}
+
+    async def delegate(self, channel, params):
+        """Spec 253 (AC9, AC14): a running analysis starts a sub-agent. The user approved the parent with
+        `delegate_task` in it, under a grant that names it; the child is that same user, grant, member,
+        model and tools (less `delegate_task`), on a subset of the parent's network resources, with limits
+        inside what the parent has left. It is signed here and runs as its own analysis on the member."""
+        row = self._running(channel, params, 'operation_id approval_digest attempt_id ordinal arguments')
+        c.require(type(params['ordinal']) is int and 1 <= params['ordinal'] <= pa.MAX_STEPS, 'invalid_step')
+        arguments = params['arguments']
+        pa.validate_delegate_call(arguments)
+        parent = row['approval']['payload']
+        tools = [t for t in parent['analysis']['tools'] if t not in pa.DELEGATION_TOOLS]
+        personal = any(t in pa.PERSONAL_TOOLS for t in tools)
+        analysis = {'task': arguments['task'], 'tools': tools,
+                    'resources': sorted(set(arguments['resources']) | ({pa.MEMORY} if personal else set())),
+                    **{k: parent['analysis'][k] for k in ('tool_schema_sha256', 'endpoint_sha256', 'inventory_revision')}}
+        budget = self.grants.budget(row['operation_id'])
+        bl, bu, pl = budget['limits'], budget['used'], parent['limits']
+        now = self.ops.now()
+        wall = (pl['expires_at_ms'] - now) // 1000
+        # The child's approval is issued after `now`, so expires - issued stays within its signed wall time.
+        limits = {'expires_at_ms': now + wall * 1000, 'inference_timeout_ms': pl['inference_timeout_ms'],
+                  'tool_timeout_ms': pl['tool_timeout_ms'], 'max_tool_calls': arguments['max_tool_calls'],
+                  'max_inference_calls': arguments['max_tool_calls'] + 1, 'max_output_bytes': pl['max_output_bytes'],
+                  'max_input_tokens': bl['max_input_tokens'] - bu['input_tokens'],
+                  'max_output_tokens': bl['max_output_tokens'] - bu['output_tokens'],
+                  'max_wall_seconds': wall, 'max_devices': len(analysis['resources'])}
+        try:
+            c.require(budget['stopped'] is None, budget['stopped'] or 'stopped', 403)
+            c.require(limits['max_input_tokens'] > 0 and limits['max_output_tokens'] > 0, 'input_tokens_exceeded', 403)
+            c.require(wall * 1000 >= max(pl['inference_timeout_ms'], pl['tool_timeout_ms']), 'wall_time_exceeded', 403)
+            review = {k: parent[k] for k in ('principal', 'border', 'member', 'model_profile', 'grant')}
+            review.update(analysis=analysis, limits=limits, change_request_ref=None)
+            pa.validate_review(review)
+        except (c.ProtectedError, ContractV3Error) as exc:
+            self.grants._refuse('delegate', exc.code, subject=row['owner_subject'], grant_id=parent['grant']['grant_id'],
+                                operation_id=row['operation_id'], ordinal=params['ordinal'], tool='delegate_task', resource=pa.SUBAGENT)
+        child_id = str(uuid.uuid4())
+        self.grants.delegate(row['operation_id'], params['ordinal'], arguments, child_id, analysis, limits)
+        child = self.ops.store.create('border', child_id, owner_subject=row['owner_subject'], review=review,
+                                      review_digest=c.sha256(review), trust_snapshot=row['trust_snapshot'])
+        await self._dispatch(child)
+        return {'operation_id': row['operation_id'], 'ordinal': params['ordinal'], 'authorized': True, 'child_operation_id': child_id}
 
     async def model(self, channel, params):
         self._running(channel, params, 'operation_id approval_digest attempt_id phase usage')
@@ -735,18 +879,59 @@ class AnalysisMember:
             async def charge(self, usage):
                 await ask('execution/analysis-model', {'phase': 'charge', 'usage': usage if isinstance(usage, dict) else None})
 
+        def not_run(exc):
+            # The Border answered with a definitive refusal: the Border-run effect did not happen.
+            from .protected_runtime import RuntimeRefused
+            refused = RuntimeRefused(exc.code)
+            refused.effect_not_run = True
+            return refused
+
         async def memory(tool, arguments, ordinal):
             effect_channel = ops._execution_channel(channel)
             ops._channel(effect_channel, payload['border'])
-            reply = await effect_channel.call('execution/analysis-memory',
-                                              dict(binding, ordinal=ordinal, tool=tool, arguments=arguments))
+            try:
+                reply = await effect_channel.call('execution/analysis-memory',
+                                                  dict(binding, ordinal=ordinal, tool=tool, arguments=arguments))
+            except c.ProtectedError as exc:
+                raise not_run(exc) from None
             c.require(isinstance(reply, dict) and reply.get('authorized') is True and reply.get('operation_id') == operation_id
                       and isinstance(reply.get('result'), dict), 'step_not_authorized', 403)
             return reply['result']
 
+        async def delegate(arguments, ordinal):
+            """Spec 253: the Border signs the sub-agent's approval and submits it here; wait for its receipt."""
+            effect_channel = ops._execution_channel(channel)
+            ops._channel(effect_channel, payload['border'])
+            try:
+                reply = await effect_channel.call('execution/analysis-delegate', dict(binding, ordinal=ordinal, arguments=arguments))
+            except c.ProtectedError as exc:
+                raise not_run(exc) from None
+            c.require(isinstance(reply, dict) and reply.get('authorized') is True and reply.get('operation_id') == operation_id
+                      and isinstance(reply.get('child_operation_id'), str), 'step_not_authorized', 403)
+            child = reply['child_operation_id']
+            c.uuid_field(child)
+            deadline = time.monotonic() + max(0, payload['limits']['expires_at_ms'] - ops.now()) / 1000
+            while True:
+                crow = ops.store.get('member', child)
+                if crow is not None and crow['receipt'] is not None:
+                    r = crow['receipt']['payload']
+                    output = r['output'] if isinstance(r['output'], dict) else {}
+                    answer = output.get('model_answer') if isinstance(output.get('model_answer'), str) else ''
+                    return {'child_operation_id': child, 'outcome': r['outcome'], 'error_code': r['error_code'],
+                            'steps': [[s['ordinal'], s['tool'], s['resource'], s['outcome']] for s in r['steps']],
+                            'answer': answer[:pa.MAX_DELEGATE_ANSWER]}
+                if crow is not None and crow['state'] in ('refused', 'outcome_unknown'):
+                    return {'child_operation_id': child, 'outcome': crow['state'], 'error_code': crow['error_code'],
+                            'steps': [], 'answer': ''}
+                if time.monotonic() >= deadline:
+                    raise RuntimeUnknown('subagent_outcome_unknown')
+                await asyncio.sleep(0.2)
+
+        tools = payload['analysis']['tools']
+        extra = {**({'memory': memory} if any(t in pa.PERSONAL_TOOLS for t in tools) else {}),
+                 **({'delegate': delegate} if any(t in pa.DELEGATION_TOOLS for t in tools) else {})}
         try:
-            result = await ops.executor.run(payload, gate, model_gate=ModelGate(),
-                                            **({'memory': memory} if any(t in pa.PERSONAL_TOOLS for t in payload['analysis']['tools']) else {}))
+            result = await ops.executor.run(payload, gate, model_gate=ModelGate(), **extra)
             steps = result['steps']
             terminal = {'output': result['output'], 'tool_evidence': result['tool_evidence'], 'usage': result['usage'],
                         'steps': steps, 'outcome': 'succeeded', 'effect_status': 'finished', 'error_code': None}

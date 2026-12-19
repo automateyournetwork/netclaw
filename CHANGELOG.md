@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.30] - 2026-12-19
+
+Enterprise compatibility, part 14 (issue #472: AC9, AC14): contract v3 analyses can delegate to sub-agents (`delegate_task`). The Border signs each sub-agent as a child analysis with the same user, grant, member, model and tools, on a subset of the parent's resources. Its spend is charged to the parent's budget in the same transaction, and it cannot delegate again. Sub-agents stop when their parent stops (user cancel, grant revoke or change, budget). Any analysis stops once its user's account is disabled. Late results are withheld. HUD grants sub-agents and links them. Qualified live on x86_64 with Foundry: a delegation, and a user cancelling while the sub-agent ran. #472 stays open.
+[Spec 253](specs/253-v3-subagents/spec.md) · [Release notes](docs/releases/2.1.30.md)
+
 ## [2.1.29] - 2026-12-19
 
 Enterprise compatibility, part 13 (issue #472: AC12, AC13, AC17, AC19, AC20): contract v3 analyses get private per-user memory (`memory_get`, `memory_put`), run on the Border only for authorized steps and with explicit write permission; network writes stay refused. The analysis catalog is filtered to each user's grants. The owner can amend a grant, which stops analyses approved under the old version (`grant_changed`), and results that arrive after their access ended are withheld (receipt kept). Qualified live on x86_64 with Foundry: memory across one user's analyses and not across users; an amendment mid-run. #472 stays open.
