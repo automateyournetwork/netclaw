@@ -257,12 +257,14 @@ def test_down_egress_interface_drops():
     assert r.verdict.value == 'BLOCKED' and 'Gi2 is down' in r.root_causes[0]['statement']
 
 
-def test_configured_acl_on_the_path_makes_allowed_conditional_not_assumed():
+def test_an_applied_but_undefined_acl_permits_and_is_reported():
+    # Spec 256: IOS permits all traffic through an access-group whose list is not defined; that is reported,
+    # never assumed silently. (Milestone 1 reported the list as not evaluated.)
     cfg = 'interface Gi2\n ip address 10.12.0.1 255.255.255.252\n ip access-group EDGE out\n'
     snap = two_routers('S        10.2.0.0/16 [1/0] via 10.12.0.2\n', 'S        10.1.0.0/16 [1/0] via 10.12.0.1\n', r1_cfg=cfg)
     r = analyze(req(source='10.1.1.10', destination='10.2.2.20'), snap, now_ms=NOW)
-    assert r.verdict.value == 'CONDITIONAL'
-    assert any('ACL EDGE outbound on R1 Gi2' in l for l in r.limitations)
+    assert r.verdict.value == 'ALLOWED'
+    assert any('EDGE is applied but not defined' in c['statement'] for c in r.contributing)
 
 
 def test_vrfs_keep_overlapping_networks_separate():
@@ -389,12 +391,12 @@ def test_fresh_evidence_is_reused_and_cache_is_private_and_redacted(tmp_path):
     collect.collect_iosxe('R', run, budget=b1, cache=tmp_path)
     b2 = Budget()
     again = collect.collect_iosxe('R', run, budget=b2, cache=tmp_path)
-    assert again['reused'] and b2.commands == 0 and len(calls) == 5
+    assert again['reused'] and b2.commands == 0 and len(calls) == 6   # spec 256 adds show ip access-lists
     f = tmp_path / 'R.json'
     assert oct(f.stat().st_mode & 0o777) == '0o600'
     assert '$hash' not in f.read_text()
     stale = collect.collect_iosxe('R', run, budget=Budget(), cache=tmp_path, max_age_ms=-1)
-    assert 'reused' not in stale and len(calls) == 10
+    assert 'reused' not in stale and len(calls) == 12
 
 
 def test_evidence_without_a_timestamp_is_stale_not_a_crash():

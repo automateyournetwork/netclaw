@@ -17,7 +17,7 @@ COMMANDS = (
     'show vrf',
     'show ip route vrf *',
     'show ipv6 route vrf *',
-    'show running-config | section ^interface|^ip route|^ipv6 route|^ip nat|^ip access-list|^access-list|^vrf definition|^route-map|^router',
+    'show running-config | section ^interface|^ip route|^ipv6 route|^ip nat|^ip access-list|^access-list|^vrf definition|^route-map|^router|^object-group',
     'show ip nat translations',
     'show ip nat statistics',
     'show ip access-lists',

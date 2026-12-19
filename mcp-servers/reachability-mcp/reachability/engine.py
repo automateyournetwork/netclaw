@@ -12,6 +12,7 @@ from __future__ import annotations
 import ipaddress
 import time
 
+from . import acl as _acl
 from . import f5 as _f5
 from . import iosxe
 from .model import (AnalysisResult, Clarification, Evidence, EvidenceClass, Hop, Path, Scope, Verdict, redact)
@@ -68,6 +69,21 @@ def build(snapshot, result, counter, tenant):
         dev.evidence_ids['interfaces'] = _ev(result, counter, EvidenceClass.OPERATIONAL, name, src, 'show ip interface brief',
             ', '.join(f"{k} {v['status']}" for k, v in brief.items()), collected, collected, platform=dev.platform, version=ver['version'])
         if cfg is not None:
+            groups = _acl.parse_object_groups(out[cfg_cmd])
+            if 'show ip access-lists' in out:
+                acls, acl_src, acl_cls = _acl.parse_show_access_lists(out['show ip access-lists']), 'show ip access-lists', EvidenceClass.OPERATIONAL
+                missing = sorted(set(cfg['acls']) - set(acls))
+                if missing:
+                    result.conflicts.append({'kind': 'acl_config_vs_operational', 'device': name, 'acls': missing,
+                                             'explanation': 'configured access lists are absent from show ip access-lists; the operational list is used'})
+            else:
+                acls, acl_src, acl_cls = _acl.from_config(cfg), cfg_cmd, EvidenceClass.CONFIGURATION
+            cfg['acl_eval'] = {'acls': acls, 'groups': groups, 'source': acl_src}
+            if acls:
+                dev.evidence_ids['acl'] = _ev(result, counter, acl_cls, name, src, acl_src,
+                    f"{len(acls)} IPv4 access list(s), {sum(len(a['entries']) for a in acls.values())} entries; "
+                    f"{sum(len(v) for v in groups['network'].values()) + sum(len(v) for v in groups['service'].values())} object-group member(s)",
+                    collected, collected, platform=dev.platform, version=ver['version'])
             dev.evidence_ids['config'] = _ev(result, counter, EvidenceClass.CONFIGURATION, name, src, cfg_cmd,
                 f"{len(cfg['interfaces'])} interfaces, {len(cfg['static_routes'])} static routes, {len(cfg['nat'])} NAT statements, {len(cfg['acls'])} ACLs",
                 collected, collected, platform=dev.platform, version=ver['version'])
@@ -153,15 +169,13 @@ def _status(steps):
 
 
 def _path_features(devices, configs, steps):
-    """Interface ACLs and NAT roles on traversed interfaces: not evaluated in this milestone."""
+    """NAT roles on traversed interfaces: not evaluated yet (access lists are, in _path_policy)."""
     unevaluated = []
     for s in steps:
         cfg = configs.get(s.device)
         if not cfg or not s.egress:
             continue
         i = cfg['interfaces'].get(s.egress, {})
-        if i.get('acl_out'):
-            unevaluated.append(f"ACL {i['acl_out']} outbound on {s.device} {s.egress}")
         if i.get('nat') and cfg['nat']:
             unevaluated.append(f"NAT ({i['nat']}) on {s.device} {s.egress}")
     for prev, nxt in zip(steps, steps[1:]):
@@ -170,11 +184,139 @@ def _path_features(devices, configs, steps):
             continue
         for iname, i in cfg['interfaces'].items():
             if prev.next_hop and any(a.startswith(prev.next_hop + '/') for a in i.get('addresses', [])):
-                if i.get('acl_in'):
-                    unevaluated.append(f"ACL {i['acl_in']} inbound on {nxt.device} {iname}")
                 if i.get('nat') and cfg['nat']:
                     unevaluated.append(f"NAT ({i['nat']}) on {nxt.device} {iname}")
     return unevaluated
+
+
+def _ingress(devices, configs, prev, nxt):
+    cfg = configs.get(nxt.device)
+    if not cfg or not prev.next_hop:
+        return None
+    for iname, i in cfg['interfaces'].items():
+        if any(a.startswith(prev.next_hop + '/') for a in i.get('addresses', [])):
+            return iname
+    # The next hop may hold an address learned by DHCP, known only from the operational interface list.
+    dev = devices.get(nxt.device)
+    for iname, i in (dev.interfaces if dev else {}).items():
+        if any(a.startswith(prev.next_hop + '/') for a in i.get('addresses', [])):
+            return iname
+    return None
+
+
+def attached_interface(dev, address, vrf):
+    """The interface whose connected network holds address (the first-hop ingress for an attached host)."""
+    host = ipaddress.ip_network(address, strict=False).network_address
+    for r in dev.ribs.get(vrf or 'default', []):
+        if r.protocol == 'connected' and host in r.prefix:
+            return r.next_hops[0].get('interface')
+    return None
+
+
+def _path_policy(devices, configs, steps, pkt, *, first_ingress=None, originated=False):
+    """IOS access lists in the order a packet meets them: ingress then egress at each device (AC24, AC25, AC31).
+    Returns the checks made, stopping at the first certain deny."""
+    positions = []
+    for idx, s in enumerate(steps):
+        if idx == 0 and first_ingress:
+            positions.append((idx, s.device, first_ingress, 'in'))
+        elif idx > 0:
+            iface = _ingress(devices, configs, steps[idx - 1], s)
+            if iface:
+                positions.append((idx, s.device, iface, 'in'))
+        if s.egress and not s.egress.startswith(('self:', 'vip:', 'Null')) and s.decision in ('forward', 'deliver'):
+            positions.append((idx, s.device, s.egress, 'out'))
+    checks = []
+    for idx, device, iface, direction in positions:
+        cfg = configs.get(device)
+        if not cfg or 'acl_eval' not in cfg:
+            continue
+        i = cfg['interfaces'].get(iface) or {}
+        name = i.get('acl_in' if direction == 'in' else 'acl_out')
+        if not name:
+            continue
+        dev = devices[device]
+        check = {'step': idx, 'device': device, 'interface': iface, 'direction': direction, 'acl': name,
+                 'source': cfg['acl_eval']['source'], 'evidence': list(filter(None, [dev.evidence_ids.get('acl'), dev.evidence_ids.get('config')]))}
+        if direction == 'out' and idx == 0 and originated:
+            check.update(decision='not_applied', note='IOS outbound access lists do not filter packets the router originates')
+            checks.append(check)
+            continue
+        acl = cfg['acl_eval']['acls'].get(name)
+        r = _acl.evaluate(acl, pkt, cfg['acl_eval']['groups'])
+        check['decision'] = r['decision']
+        if r.get('undefined'):
+            check['note'] = f'access list {name} is applied but not defined; IOS permits all traffic through an undefined access list'
+        if r.get('empty'):
+            check['note'] = f'access list {name} is applied but has no entries; IOS permits all traffic through an empty access list (no implicit deny)'
+        if r['entry'] is not None:
+            check['entry'] = {k: r['entry'].get(k) for k in ('seq', 'text', 'hits')}
+        if r['implicit']:
+            check['entry'] = {'seq': None, 'text': 'implicit deny (end of list)', 'hits': None}
+        if r['undecided']:
+            check['undecided'] = [x['text'] + (f" ({x['unsupported']})" if x.get('unsupported') else '') for x in r['undecided']]
+        if r.get('reason'):
+            check['note'] = r['reason']
+        if i.get('nat') and cfg['nat'] and check['decision'] in ('permit', 'deny'):
+            # AC31: on IOS the inside-to-outside translation happens after an inside inbound list and before an
+            # outside outbound list; without NAT evaluation the identity this list sees is not certain.
+            check['decision'] = 'unknown'
+            check['note'] = f"interface is NAT {i['nat']}; the address this access list sees may be translated (NAT is not evaluated yet)"
+        checks.append(check)
+        if check['decision'] == 'deny':
+            break
+    return checks
+
+
+def _apply_policy(result, path, checks, request, *, direction_label='forward'):
+    path.policy = checks
+    deny = next((c for c in checks if c['decision'] == 'deny'), None)
+    if deny is not None:
+        hop = path.hops[deny['step']]
+        path.hops = path.hops[:deny['step'] + 1]
+        where = f"{deny['direction']}bound access list {deny['acl']} on {deny['device']} {deny['interface']}"
+        what = deny['entry']['text'] if deny.get('entry') else 'deny'
+        hop.decision = 'drop'
+        hop.detail = f'{where} denies the packet: {what}'
+        hop.evidence = list(dict.fromkeys(hop.evidence + deny['evidence']))
+        path.status = Verdict.BLOCKED
+        path.reason = hop.detail
+        seq = deny['entry'].get('seq') if deny.get('entry') else None
+        hits = deny['entry'].get('hits') if deny.get('entry') else None
+        result.remediation.append({'kind': 'advisory', 'device': deny['device'], 'acl': deny['acl'], 'path': path.id,
+            'action': (f"If this {direction_label} traffic is intended, {deny['acl']} ({deny['direction']}bound on {deny['interface']}) needs a permit entry "
+                       + (f'before sequence {seq}' if seq else 'before the entry that denies it' if not deny['entry']['text'].startswith('implicit') else 'before the end of the list')
+                       + '. Confirm the intent with the policy owner; this analysis changes nothing.'
+                       + (f' The denying entry has {hits} recorded matches.' if hits else '')),
+            'evidence': deny['evidence']})
+        return
+    unknown = [c for c in checks if c['decision'] == 'unknown']
+    if unknown:
+        if path.status is Verdict.ALLOWED:
+            path.status = Verdict.CONDITIONAL
+        for c in unknown:
+            result.hypotheses.append({'statement': f"{c['direction']}bound access list {c['acl']} on {c['device']} {c['interface']} may deny this traffic"
+                                                   + (f": {c['note']}" if c.get('note') else ''),
+                                      'needs': c.get('undecided') or 'the exact packet identity (source port, translated address)'})
+    for c in checks:
+        if c.get('note') and ('not defined' in c['note'] or 'no entries' in c['note']):
+            result.contributing.append({'statement': f"{c['device']} {c['interface']}: {c['note']}", 'evidence': c['evidence']})
+
+
+def _forward_packet(request):
+    p = request.destination_ports
+    s = request.source_ports
+    return _acl.packet(request.source.address, request.destination.address, request.protocol,
+                       (p.low, p.high) if p else None, (s.low, s.high) if s else None,
+                       established=False if request.protocol == 'tcp' else None)
+
+
+def _return_packet(request):
+    p = request.destination_ports
+    s = request.source_ports
+    return _acl.packet(request.destination.address, request.source.address, request.protocol,
+                       (s.low, s.high) if s else None, (p.low, p.high) if p else None,
+                       established=True if request.protocol == 'tcp' else None)
 
 
 def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode='snapshot', budget=None):
@@ -221,15 +363,19 @@ def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode
                                   'needs': 'the first-hop device or a discovery of the source network'})
         return result
 
-    start, start_vrf, _how = sources[0]
+    start, start_vrf, how = sources[0]
+    first_ingress = None if how == 'owned' else attached_interface(devices[start], request.source.address, start_vrf)
     # Load-balanced destination: two legs (AC32/AC33).
     vip = vips.get((request.destination.address, start_vrf)) or vips.get((request.destination.address, 'default'))
     unevaluated = []
     forward_paths = walk(devices, start, start_vrf, request.destination.address,
                          interface_up=lambda d, i: (d.interfaces.get(i) or {}).get('up', True) if not i.startswith(('self:', 'vip:')) else True)
     for n, steps in enumerate(forward_paths, 1):
-        result.paths.append(Path(f'forward-{n}', 'forward', _hops(steps), _status(steps), steps[-1].detail))
+        path = Path(f'forward-{n}', 'forward', _hops(steps), _status(steps), steps[-1].detail)
+        result.paths.append(path)
         unevaluated += _path_features(devices, configs, steps)
+        _apply_policy(result, path, _path_policy(devices, configs, steps, _forward_packet(request),
+                                                 first_ingress=first_ingress, originated=how == 'owned'), request)
 
     _self_ip_policy(result, devices, request)
     fwd = [p.status for p in result.paths if p.direction == 'forward']
@@ -238,6 +384,8 @@ def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode
         verdict = Verdict.ALLOWED
     elif fwd and all(s is Verdict.BLOCKED for s in fwd):
         verdict = Verdict.BLOCKED
+    elif fwd and Verdict.BLOCKED not in fwd and all(s in (Verdict.ALLOWED, Verdict.CONDITIONAL) for s in fwd):
+        verdict = Verdict.CONDITIONAL
     elif Verdict.ALLOWED in fwd and Verdict.BLOCKED in fwd:
         verdict = Verdict.CONDITIONAL
         result.contributing.append({'statement': 'equal-cost or alternative paths have different outcomes',
@@ -279,9 +427,13 @@ def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode
             continue
         ret = walk(devices, end, p.hops[-1].vrf or 'default', request.source.address,
                    interface_up=lambda d, i: (d.interfaces.get(i) or {}).get('up', True) if not i.startswith(('self:', 'vip:')) else True)
+        dest_owned = devices[end].owns(request.destination.address, p.hops[-1].vrf) is not None
+        ret_ingress = None if dest_owned else (p.hops[-1].egress or attached_interface(devices[end], request.destination.address, p.hops[-1].vrf))
         for n, steps in enumerate(ret, 1):
             rp = Path(f'return-{p.id.split("-")[1]}-{n}', 'return', _hops(steps), _status(steps), steps[-1].detail)
             result.paths.append(rp)
+            _apply_policy(result, rp, _path_policy(devices, configs, steps, _return_packet(request),
+                                                   first_ingress=ret_ingress, originated=dest_owned), request, direction_label='return')
             fwd_devs = [h.device for h in p.hops if h.decision != 'unmanaged']
             ret_devs = [h.device for h in rp.hops if h.decision != 'unmanaged']
             if set(fwd_devs) != set(ret_devs) and rp.status is Verdict.ALLOWED:

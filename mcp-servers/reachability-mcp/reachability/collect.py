@@ -79,7 +79,7 @@ def collect_iosxe(name, run, *, budget: Budget, cache=None, max_age_ms=15 * 60 *
     if cached is not None:
         return cached
     wanted = list(commands or ('show version', 'show ip interface brief', 'show ip route vrf *', iosxe.COMMANDS[5],
-                               'show ip nat statistics'))
+                               'show ip nat statistics', 'show ip access-lists'))
     for c in wanted:
         if c not in iosxe.COMMANDS:
             raise CollectionRefused(f'command not allowlisted: {c!r}')

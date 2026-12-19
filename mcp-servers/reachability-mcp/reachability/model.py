@@ -302,6 +302,7 @@ class Path:
     hops: list
     status: Verdict
     reason: str
+    policy: list = field(default_factory=list)   # access-list decisions along this path
 
 
 @dataclass
@@ -373,7 +374,7 @@ class AnalysisResult:
             'verdict': self.verdict.value, 'verdict_scope': self.scope.value,
             'integrations': self.integrations,
             'paths': [{'id': p.id, 'direction': p.direction, 'status': p.status.value, 'reason': p.reason,
-                       'hops': [asdict(h) for h in p.hops]} for p in self.paths],
+                       'hops': [asdict(h) for h in p.hops], 'policy': p.policy} for p in self.paths],
             'transformations': self.transformations, 'vpn': self.vpn, 'legs': self.legs,
             'evidence': [e.as_dict(now, max_age_ms) for e in self.evidence],
             'references': self.references, 'divergences': self.divergences,
