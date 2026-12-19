@@ -15,10 +15,10 @@ example's build plan found is offline-provable, and nothing more:
     the VAID's own (signed) capability_set
 
 It explicitly does **not** check revocation, and says so. VAID's revocation
-seam (``vaid_mint.revocation.RevocationCheck``) is an in-process, non-durable
-check consulted live at verification time (``docs/spec/revocation.md`` R.4) —
-there is no signed or exportable revocation state in this reference
-implementation for an offline party to check. An auditor that claimed
+seam (``vaid_mint.revocation.RevocationCheck``) is pluggable and consulted live
+at verification time (``docs/spec/revocation.md`` R.4); only its default in-memory
+revocation list is non-durable. Either way there is no signed or exportable
+revocation state for an offline party to check. An auditor that claimed
 otherwise would be the thing this module exists to avoid being.
 """
 
@@ -144,9 +144,9 @@ def audit_offline(bundle: dict, *, use_netclaw_for_digest: bool = True) -> Audit
 
     not_proved.append(
         "REVOCATION: not checked, and cannot be, from this bundle alone. VAID's "
-        "revocation seam (RevocationCheck) is an in-process, non-durable check "
-        "consulted live at verification time; no signed or exportable revocation "
-        "state exists in this reference implementation. A VALID verdict above means "
+        "revocation seam (RevocationCheck) is pluggable and consulted live at "
+        "verification time (only its default in-memory list is non-durable); no "
+        "signed or exportable revocation state exists for an offline party. A VALID verdict above means "
         "'genuinely issued and contained' — it does NOT mean 'not revoked'. Only a "
         "live call to the issuer's revocation_status() can answer that."
     )

@@ -350,3 +350,56 @@ def test_gate_refuses_missing_capability_and_out_of_scope_resource(minted_chain)
                          resource=_resource(verified))[0]
     assert not authorize(kernel, child, [root], issuer.revocation_status, capability="diagnose",
                          resource="netclaw.tool.pyats_run_show_command")[0]
+
+
+# ── three hops: a revoked middle link stops its descendant (review follow-up) ──
+
+
+@pytest.fixture
+def three_hop_chain(minted_chain):
+    """root -> A -> B. A is the middle link."""
+    issuer, mint, verified, root, a = minted_chain
+    b_key, b_pub = _holder_keypair()
+    narrower = [e for e in a["scope_boundary"] if "tool." in e["value"]]
+    seed = VaidSeed(
+        agent_class="netclaw-diagnostic-subsubagent",
+        version="1.0.0",
+        tenant_id="netclaw-border-ops",
+        parent_vaid=a["vaid_id"],
+        scope_boundary=narrower,
+        capability_set=a["capability_set"],
+        public_key_der=b_pub,
+    )
+    b = mint.mint_child(seed, a, _pop(seed, b_key, b_pub)).vaid
+    return issuer, verified, root, a, b
+
+
+def _ok3(chain, status=None):
+    issuer, verified, root, a, b = chain
+    return authorize(issuer.kernel_public_key(), b, [a, root], status or issuer.revocation_status,
+                     capability="diagnose", resource=_resource(verified))
+
+
+def test_three_hop_chain_is_allowed_before_revocation(three_hop_chain):
+    _issuer, _verified, root, a, b = three_hop_chain
+    assert b["parent_vaid"] == a["vaid_id"] and a["parent_vaid"] == root["vaid_id"]
+    assert _ok3(three_hop_chain) == (True, "allowed")
+
+
+def test_revoking_the_middle_link_refuses_its_descendant(three_hop_chain):
+    issuer, _verified, root, a, b = three_hop_chain
+    issuer.revoke(a["vaid_id"])
+    allowed, reason = _ok3(three_hop_chain)
+    assert not allowed and "revocation" in reason
+    assert issuer.revocation_status(root) is RevocationStatus.NOT_REVOKED  # the root is untouched
+
+
+def test_middle_link_revocation_holds_without_issuer_cascade(three_hop_chain):
+    """Only A reports REVOKED; B and the root report NOT_REVOKED. The gate still refuses B."""
+    _issuer, _verified, _root, a, _b = three_hop_chain
+
+    def only_middle_revoked(link):
+        return RevocationStatus.REVOKED if link["vaid_id"] == a["vaid_id"] else RevocationStatus.NOT_REVOKED
+
+    allowed, reason = _ok3(three_hop_chain, only_middle_revoked)
+    assert not allowed and a["vaid_id"] in reason
