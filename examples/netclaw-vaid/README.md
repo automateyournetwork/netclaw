@@ -55,15 +55,16 @@ sequenceDiagram
 
 ```bash
 cd examples/netclaw-vaid
-python -m pip install vaid-mint vaid-pop cryptography pytest
+python -m pip install vaid-mint==0.12.0 vaid-pop==0.3.0 cryptography pytest
 python run.py
 python -m pytest tests
 python auditor.py netclaw_vaid_audit_bundle.json
 ```
 
-The first run shallow-clones NetClaw (Apache-2.0) at the pinned commit into
-`.netclaw-cache/` so this example can call its real `sign`/`verify` directly —
-nothing here reimplements NetClaw's canonicalization or signing. See
+The VAID versions are the ones this example was tested with. Inside this
+repository the example imports NetClaw's own in-tree code (no clone, no cache), so
+it calls the real `sign`/`verify` directly; nothing here reimplements NetClaw's
+canonicalization or signing. Set `NETCLAW_ROOT` to use another checkout. See
 `netclaw_checkout.py`.
 
 ## What this proves
@@ -95,9 +96,10 @@ nothing here reimplements NetClaw's canonicalization or signing. See
 ## What this does NOT prove
 
 - **Offline-provable revocation.** VAID's `RevocationCheck` seam
-  (`docs/spec/revocation.md` R.4) is, in this reference implementation, an
-  in-process, non-durable check consulted **live** at verification time. There
-  is no signed or exportable revocation state. The independently operated MCP
+  (`docs/spec/revocation.md` R.4) is pluggable and is consulted **live** at
+  verification time. Only its default, the reference issuer's in-memory
+  revocation list used here, is non-durable. There is no signed or exportable
+  revocation state for an offline party to check. The independently operated MCP
   server in Step 4/6 can check revocation only because it holds a live
   connection to the issuer's revocation status — the same thing a CRL/OCSP
   check is for an X.509 certificate. The standalone auditor in Step 7 has

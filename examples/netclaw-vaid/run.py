@@ -31,7 +31,7 @@ not run NetClaw at all. This example shows exactly that hop:
 Run it:
 
     cd examples/netclaw-vaid
-    python -m pip install -e ../../python/vaid-pop -e ../../python/vaid-mint
+    python -m pip install vaid-mint==0.12.0 vaid-pop==0.3.0 cryptography pytest
     python run.py
 
 This script imports NetClaw's in-repository code so it can call its real ``sign``/``verify``
