@@ -55,14 +55,15 @@
       "id": "provider:microsoft-foundry-responses",
       "type": "model-provider",
       "state": "NOT_IMPLEMENTED",
-      "execution_path": "scripts/lib/protected_foundry.py (guard component; not started by the guard runner)",
+      "execution_path": "scripts/protected-guard.py --provider foundry (DefenseClaw 1.0.4 -> scripts/lib/protected_foundry.py ChatResponsesProxy)",
       "permissions": "",
       "runtime_compat": "",
       "evidence": [
         "specs/244-foundry-responses-guard/verification.md",
+        "specs/245-foundry-guard-runner/verification.md",
         "tests/n2n/test_protected_foundry.py"
       ],
-      "restrictions": "Guard qualified live against a Foundry gpt-oss-120b deployment over the Responses API (spec 244). Not wired into the guard runner, DefenseClaw or the hosted profile, so protected execution cannot use it yet. Model Router not qualified (no quota on the test subscription)."
+      "restrictions": "The guard runner can run a Foundry operation behind DefenseClaw and was qualified live on x86_64 (spec 245), but protected execution cannot select it: protected_hosted.py has no Foundry profile and no member has been qualified on it. Model Router not qualified (no quota)."
     },
     {
       "id": "capability:shared-agent-execution",

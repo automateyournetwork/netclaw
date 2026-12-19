@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.22] - 2026-12-19
+
+Enterprise compatibility, part 8: the protected guard runner can run Microsoft Foundry behind DefenseClaw. DefenseClaw inspects Chat Completions; the fence translates strictly to the Foundry Responses API. Qualified live on native x86_64 with the real runner container and a real Foundry deployment. #472 stays open.
+[Spec 245](specs/245-foundry-guard-runner/spec.md) · [Release notes](docs/releases/2.1.22.md)
+
 ## [2.1.21] - 2026-12-19
 
 Enterprise compatibility, part 7: a protected-execution guard for Microsoft Foundry over the OpenAI Responses API (pinned host and deployment, no server-side storage or state, function tools only), qualified live against Foundry. Fixes a read loop in the Anthropic and Foundry guards that turned a self-closing response into an unknown outcome. Model Router and the runner wiring remain; #472 stays open.

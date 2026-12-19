@@ -24,7 +24,12 @@ from protected_provider import (MODEL,ProviderFence,ProviderProxy,ProviderRefuse
     canonical,private_directory,private_read,private_write,require)
 
 
-def load_guard_env(home, *, local=False):
+# Spec 245: a Foundry guard keeps its own key name, never ANTHROPIC_API_KEY.
+_HOSTED_KEY={'anthropic':'ANTHROPIC_API_KEY','foundry':'FOUNDRY_API_KEY'}
+
+
+def load_guard_env(home, *, local=False, provider='anthropic'):
+    hosted_key=_HOSTED_KEY.get(provider,'ANTHROPIC_API_KEY')
     raw=private_read(home/'guard.env',16384)
     try:lines=raw.decode('utf-8','strict').splitlines()
     except UnicodeError:raise ProviderRefused('guard_env_invalid',503) from None
@@ -34,17 +39,17 @@ def load_guard_env(home, *, local=False):
         if not line or line.startswith('#'):continue
         require('=' in line,'guard_env_invalid',503)
         key,value=line.split('=',1)
-        require(key in (('DEFENSECLAW_GATEWAY_TOKEN',) if local else ('ANTHROPIC_API_KEY','DEFENSECLAW_GATEWAY_TOKEN')) and key not in values,'guard_env_invalid',503)
+        require(key in (('DEFENSECLAW_GATEWAY_TOKEN',) if local else (hosted_key,'DEFENSECLAW_GATEWAY_TOKEN')) and key not in values,'guard_env_invalid',503)
         if value.startswith(('"',"'")):
             require(len(value)>=2 and value[-1]==value[0],'guard_env_invalid',503);value=value[1:-1]
         require(value and value.isascii() and '\n' not in value and '\r' not in value and len(value)<=4096,'guard_env_invalid',503)
         values[key]=value
-    require(set(values)==({'DEFENSECLAW_GATEWAY_TOKEN'} if local else {'ANTHROPIC_API_KEY','DEFENSECLAW_GATEWAY_TOKEN'}),'guard_credentials_missing',503)
-    if not local: require(values['ANTHROPIC_API_KEY']!=values['DEFENSECLAW_GATEWAY_TOKEN'],'distinct_guard_credentials_required',503)
+    require(set(values)==({'DEFENSECLAW_GATEWAY_TOKEN'} if local else {hosted_key,'DEFENSECLAW_GATEWAY_TOKEN'}),'guard_credentials_missing',503)
+    if not local: require(values[hosted_key]!=values['DEFENSECLAW_GATEWAY_TOKEN'],'distinct_guard_credentials_required',503)
     return values
 
 
-def verify_config(home,expected,key):
+def verify_config(home,expected,key,*,guard_model=None):
     require(isinstance(expected,str) and re.fullmatch('[0-9a-f]{64}',expected),'guard_config_pin_required',503)
     raw=private_read(home/'config.yaml',1024*1024)
     require(hashlib.sha256(raw).hexdigest()==expected,'guard_config_changed',503)
@@ -58,7 +63,7 @@ def verify_config(home,expected,key):
     models=re.findall(r'^\s*model:\s*(\S+)\s*$',text,re.M)
     require(base_urls and all(value=='http://127.0.0.1:18888' for value in base_urls),'guard_must_use_provider_fence',503)
     require(keys and set(keys)=={'DEFENSECLAW_LLM_KEY'},'guard_credential_route_refused',503)
-    require(models and set(models)=={'anthropic/'+MODEL},'guard_model_mismatch',503)
+    require(models and set(models)=={guard_model or 'anthropic/'+MODEL},'guard_model_mismatch',503)
     require(re.search(r'^data_dir:\s*'+re.escape(str(home))+r'\s*$',text,re.M),'guard_data_directory_mismatch',503)
     require(not re.search(r'^\s*(api_key|forward_custom_headers):\s*(?!false\s*$)\S+',text,re.M),'guard_inline_or_forwarded_credential_refused',503)
     return hashlib.sha256(raw).hexdigest()
@@ -125,7 +130,7 @@ def bootstrap_policies(home,expected,source):
 def child_environment(home,secrets):
     user=private_directory(home/'official-user')
     return {'PATH':'/usr/local/bin:/usr/bin:/bin','HOME':str(user),'DEFENSECLAW_HOME':str(home),
-            **({'DEFENSECLAW_LLM_KEY':'netclaw-operation-proxy'} if 'ANTHROPIC_API_KEY' in secrets else {}),
+            **({'DEFENSECLAW_LLM_KEY':'netclaw-operation-proxy'} if set(_HOSTED_KEY.values())&set(secrets) else {}),
             'DEFENSECLAW_GATEWAY_TOKEN':secrets['DEFENSECLAW_GATEWAY_TOKEN']}
 
 
@@ -162,22 +167,33 @@ async def run(args):
         if key.lower() in ('http_proxy','https_proxy','all_proxy','no_proxy') or key in ('SSL_CERT_FILE','SSL_CERT_DIR','REQUESTS_CA_BUNDLE','CURL_CA_BUNDLE','ANTHROPIC_BASE_URL','OPENAI_BASE_URL'):
             os.environ.pop(key,None)
     home=private_directory(args.home)
-    local = getattr(args, 'provider', 'anthropic') == 'ollama'
-    secret_values=load_guard_env(home, local=local)
-    if local:
+    provider=getattr(args, 'provider', 'anthropic')
+    local = provider == 'ollama'
+    foundry = provider == 'foundry'
+    secret_values=load_guard_env(home, local=local, provider=provider)
+    if foundry:
+        import protected_foundry
+        require(isinstance(args.model,str) and protected_foundry.DEPLOYMENT.fullmatch(args.model) is not None,'unqualified_provider_profile',503)
+        foundry_host=protected_foundry.validate_host(getattr(args,'foundry_host',None))
+        config_pin=verify_config(home,args.config_sha256,secret_values['FOUNDRY_API_KEY'],guard_model='openai/'+args.model)
+    elif local:
         from protected_ollama import verify_config as verify_local_config
         config_pin=verify_local_config(home,args.config_sha256)
     else:
         config_pin=verify_config(home,args.config_sha256,secret_values['ANTHROPIC_API_KEY'])
     policy_pin=bootstrap_policies(home,args.policy_manifest_sha256,args.policy_source)
-    require(args.model==('qwen3:0.6b' if local else MODEL) and args.maximum_calls==2,'unqualified_provider_profile',503)
+    require((foundry or args.model==('qwen3:0.6b' if local else MODEL)) and args.maximum_calls==2,'unqualified_provider_profile',503)
     require(args.expires_at_ms>int(time.time()*1000),'operation_expired',403)
     binary=Path(args.binary).absolute();info=binary.lstat()
     require(binary==binary.resolve() and stat.S_ISREG(info.st_mode) and not info.st_mode&0o022 and os.access(binary,os.X_OK),'unsafe_guard_binary',503)
     # Guard image/binary provenance is frozen by the coordinator's image pin.
     binary_pin=hashlib.sha256(binary.read_bytes()).hexdigest()
     fence=None;proxy=None
-    if not local:
+    if foundry:
+        fence=protected_foundry.ChatResponsesFence(home/'provider.sqlite',operation_id=args.operation_id,expires_at_ms=args.expires_at_ms,model=args.model,maximum_calls=args.maximum_calls)
+        proxy=protected_foundry.ChatResponsesProxy(fence,secret_values['FOUNDRY_API_KEY'],foundry_host)
+        await proxy.start('127.0.0.1',18888)
+    elif not local:
         fence=ProviderFence(home/'provider.sqlite',operation_id=args.operation_id,expires_at_ms=args.expires_at_ms,model=args.model,maximum_calls=args.maximum_calls)
         proxy=ProviderProxy(fence,secret_values['ANTHROPIC_API_KEY'])
         await proxy.start('127.0.0.1',18888)
@@ -193,7 +209,7 @@ async def run(args):
         log_task=asyncio.create_task(drain_guard_log(process.stdout,log,secret_values))
         private_write(home/'provider-runner.json',{'schemaVersion':1,'operation_id':args.operation_id,'proxy_host':None if local else '127.0.0.1','proxy_port':None if local else 18888,
             'runner_pid':os.getpid(),'guard_pid':process.pid,'config_sha256':config_pin,'policy_manifest_sha256':policy_pin,
-            'binary_sha256':binary_pin,'model':args.model,'provider':'ollama' if local else 'anthropic','maximum_provider_calls':2,'expires_at_ms':args.expires_at_ms})
+            'binary_sha256':binary_pin,'model':args.model,'provider':provider,**({'foundry_host':foundry_host} if foundry else {}),'maximum_provider_calls':2,'expires_at_ms':args.expires_at_ms})
         process_wait=asyncio.create_task(process.wait());stop_wait=asyncio.create_task(stop.wait())
         expiry_wait=asyncio.create_task(asyncio.sleep(max(0,(args.expires_at_ms-int(time.time()*1000))/1000)))
         waiters=[process_wait,stop_wait,expiry_wait]
@@ -225,7 +241,8 @@ def main():
     parser.add_argument('--policy-manifest-sha256',required=True)
     parser.add_argument('--operation-id',default=os.environ.get('NETCLAW_OPERATION_ID'))
     parser.add_argument('--expires-at-ms',type=int,default=os.environ.get('NETCLAW_OPERATION_EXPIRES_MS'))
-    parser.add_argument('--provider', choices=('anthropic','ollama'), default='anthropic')
+    parser.add_argument('--provider', choices=('anthropic','ollama','foundry'), default='anthropic')
+    parser.add_argument('--foundry-host',default=None,help='pinned Foundry host (provider foundry only)')
     parser.add_argument('--model',default=os.environ.get('NETCLAW_OPERATION_MODEL',MODEL))
     parser.add_argument('--maximum-calls',type=int,default=os.environ.get('NETCLAW_OPERATION_MAX_PROVIDER_CALLS','2'))
     args=parser.parse_args()

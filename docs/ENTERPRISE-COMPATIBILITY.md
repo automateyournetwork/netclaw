@@ -58,7 +58,7 @@ Stages: 0 observe, 1 pilot, 2 shared, 3 general. One step at a time; evidence di
 |---|---|
 | Coverage matrix, registry, read-only migration preview, budget schema (7.8, 9, 10; AC5, AC23 preview) | 2.1.13 |
 | Operator-signed registry; qualification without editing security-critical code (7.8; AC26) | 2.1.16 |
-| Foundry Responses API, Model Router (7.2; AC3, AC28) | guard qualified live against Foundry (2.1.21); Model Router blocked on quota; not wired into the runner |
+| Foundry Responses API, Model Router (7.2; AC3, AC28) | guard (2.1.21) and guard runner behind DefenseClaw (2.1.22) qualified live on x86_64; no hosted profile yet; Model Router blocked on quota |
 | Current OpenClaw enterprise path for hosted models on x86_64 (7.3; AC4) | not implemented; 2026.10.35 is calculator-only |
 | Shared-agent execution for non-owner HUD users (7.1; AC1, AC2, AC9-16, AC22) | tested core: grants, sessions, revocation, audit (2.1.17); not wired into the contract |
 | Enforced multi-step budgets (7.5; AC8) | accounting core (2.1.16); v3 design and inert limits validator (2.1.20); not wired into the contract |

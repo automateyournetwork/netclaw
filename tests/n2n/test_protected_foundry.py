@@ -194,3 +194,172 @@ def test_fixed_transport_uses_pinned_host_path_and_header(monkeypatch):
     assert calls['host'] == HOST and calls['port'] == 443
     assert calls['method'] == 'POST' and calls['path'] == '/openai/v1/responses'
     assert calls['headers']['api-key'] == KEY and 'Authorization' not in calls['headers']
+
+
+# --- spec 245: Chat Completions in (from DefenseClaw), Responses API out ---------------------------
+CAPTURED = {'model': 'gpt-oss-120b', 'max_completion_tokens': 50,     # exactly what DefenseClaw 1.0.4 sent
+            'messages': [{'role': 'system', 'content': 'sys'}, {'role': 'user', 'content': 'hello'}],
+            'tools': [{'type': 'function', 'function': {'name': 'approved__subnet_calculator',
+                       'parameters': {'type': 'object', 'properties': {'cidr': {'type': 'string'}}}}}]}
+
+
+def chat_fence(tmp_path):
+    return foundry.ChatResponsesFence(tmp_path / 'chat/provider.sqlite', operation_id=str(uuid.uuid4()),
+                                      expires_at_ms=NOW + 300000, model='gpt-oss-120b', clock_ms=lambda: NOW)
+
+
+def test_captured_defenseclaw_request_translates_exactly():
+    out = foundry.chat_to_responses(CAPTURED)
+    assert out == {'model': 'gpt-oss-120b', 'store': False, 'max_output_tokens': 50,
+                   'input': [{'role': 'system', 'content': 'sys'}, {'role': 'user', 'content': 'hello'}],
+                   'tools': [{'type': 'function', 'name': 'approved__subnet_calculator',
+                              'parameters': {'type': 'object', 'properties': {'cidr': {'type': 'string'}}}}]}
+
+
+def test_tool_round_trip_translates():
+    chat = dict(CAPTURED, messages=CAPTURED['messages'] + [
+        {'role': 'assistant', 'content': None, 'tool_calls': [{'id': 'call_1', 'type': 'function',
+         'function': {'name': 'approved__subnet_calculator', 'arguments': '{"cidr":"10.0.0.0/24"}'}}]},
+        {'role': 'tool', 'tool_call_id': 'call_1', 'content': '{"hosts":254}'}],
+        tool_choice={'type': 'function', 'function': {'name': 'approved__subnet_calculator'}})
+    out = foundry.chat_to_responses(chat)
+    assert out['input'][2] == {'type': 'function_call', 'call_id': 'call_1', 'name': 'approved__subnet_calculator',
+                               'arguments': '{"cidr":"10.0.0.0/24"}'}
+    assert out['input'][3] == {'type': 'function_call_output', 'call_id': 'call_1', 'output': '{"hosts":254}'}
+    assert out['tool_choice'] == {'type': 'function', 'name': 'approved__subnet_calculator'}
+
+
+def test_response_translation_text_and_tool_calls():
+    text = foundry.responses_to_chat({'object': 'response', 'id': 'r', 'status': 'completed', 'model': 'gpt-oss-120b',
+        'output': [{'type': 'reasoning', 'summary': []}, {'type': 'message', 'content': [{'type': 'output_text', 'text': 'ok'}]}],
+        'usage': {'input_tokens': 5, 'output_tokens': 2, 'total_tokens': 7}}, 'gpt-oss-120b')
+    assert text['choices'][0] == {'index': 0, 'message': {'role': 'assistant', 'content': 'ok'}, 'finish_reason': 'stop'}
+    assert text['usage'] == {'prompt_tokens': 5, 'completion_tokens': 2, 'total_tokens': 7}
+    call = foundry.responses_to_chat({'object': 'response', 'status': 'completed', 'output': [
+        {'type': 'function_call', 'call_id': 'c1', 'name': 'f', 'arguments': '{}'}]}, 'm')
+    assert call['choices'][0]['finish_reason'] == 'tool_calls'
+    assert call['choices'][0]['message']['tool_calls'] == [{'id': 'c1', 'type': 'function', 'function': {'name': 'f', 'arguments': '{}'}}]
+    cut = foundry.responses_to_chat({'object': 'response', 'status': 'incomplete', 'incomplete_details': {'reason': 'max_output_tokens'},
+                                     'output': []}, 'm')
+    assert cut['choices'][0]['finish_reason'] == 'length'
+
+
+@pytest.mark.parametrize('output', [
+    [{'type': 'web_search_call'}], [{'type': 'mcp_call'}], [{'type': 'code_interpreter_call'}],
+    [{'type': 'message', 'content': [{'type': 'input_image'}]}], [{'type': 'function_call', 'name': 'f'}]])
+def test_unknown_response_output_is_refused(output):
+    with pytest.raises(provider.ProviderRefused) as e:
+        foundry.responses_to_chat({'object': 'response', 'status': 'completed', 'output': output}, 'm')
+    assert e.value.code == 'upstream_shape_refused'
+
+
+@pytest.mark.parametrize('change,expected', [
+    ({'model': 'other'}, 'model_substitution'),
+    ({'stream': True}, 'streaming_refused'),
+    ({'max_completion_tokens': 9999}, 'token_limit_refused'),
+    ({'max_tokens': 10}, 'token_limit_refused'),                         # both limits at once
+    ({'messages': []}, 'messages_required'),
+    ({'tools': [{'type': 'web_search'}]}, 'provider_tool_refused'),
+    ({'tools': [{'type': 'function', 'function': {'name': 'f', 'x': 1}}]}, 'provider_tool_refused'),
+    ({'messages': [{'role': 'user', 'content': [{'type': 'image_url', 'image_url': 'x'}]}]}, 'chat_content_refused'),
+    ({'messages': [{'role': 'function', 'content': 'x'}]}, 'chat_message_refused'),
+    ({'response_format': {'type': 'json_object'}}, 'request_fields_refused'),
+    ({'tool_choice': {'type': 'web_search'}}, 'provider_tool_refused'),
+])
+def test_chat_policy_refuses_before_forward(tmp_path, change, expected):
+    seen = []
+
+    async def upstream(value):
+        seen.append(value)
+        return provider.ProviderResponse(200, b'{}')
+    proxy = foundry.ChatResponsesProxy(chat_fence(tmp_path), KEY, HOST, upstream=upstream)
+    result = run(proxy.process(provider.canonical(dict(CAPTURED, **change))))
+    assert seen == [] and code(result) == expected
+
+
+def test_chat_proxy_translates_through_fixed_transport(tmp_path, monkeypatch):
+    sent = {}
+
+    def fake(host, request, api_key, timeout=None):
+        sent.update(host=host, request=request)
+        return provider.ProviderResponse(200, json.dumps({'object': 'response', 'id': 'r', 'status': 'completed',
+            'model': 'gpt-oss-120b', 'output': [{'type': 'message', 'content': [{'type': 'output_text', 'text': 'hi'}]}],
+            'usage': {'input_tokens': 1, 'output_tokens': 1, 'total_tokens': 2}}).encode())
+    monkeypatch.setattr(foundry, '_fixed_foundry', fake)
+    proxy = foundry.ChatResponsesProxy(chat_fence(tmp_path), KEY, HOST)
+    first = run(proxy.process(provider.canonical(CAPTURED)))
+    again = run(proxy.process(provider.canonical(CAPTURED)))
+    body = json.loads(first.body)
+    assert first.status == 200 and body['object'] == 'chat.completion' and body['choices'][0]['message']['content'] == 'hi'
+    assert again.body == first.body and sent['host'] == HOST and sent['request']['store'] is False
+    assert proxy.fence.snapshot()['upstream_attempt_count'] == 1
+
+
+def test_chat_proxy_refuses_upstream_key_echo_and_bad_shape(tmp_path, monkeypatch):
+    monkeypatch.setattr(foundry, '_fixed_foundry', lambda *a, **k: provider.ProviderResponse(200, ('{"x":"%s"}' % KEY).encode()))
+    assert code(run(foundry.ChatResponsesProxy(chat_fence(tmp_path), KEY, HOST).process(provider.canonical(CAPTURED)))) == 'provider_credential_echo_refused'
+    monkeypatch.setattr(foundry, '_fixed_foundry', lambda *a, **k: provider.ProviderResponse(200, b'{"object":"response","status":"completed","output":[{"type":"web_search_call"}]}'))
+    assert code(run(foundry.ChatResponsesProxy(chat_fence(tmp_path / 'b'), KEY, HOST).process(provider.canonical(CAPTURED)))) == 'upstream_shape_refused'
+
+
+def test_chat_proxy_route_is_chat_only(tmp_path):
+    assert foundry.ChatResponsesProxy.ROUTE == 'POST /v1/chat/completions HTTP/1.1'
+    with pytest.raises(provider.ProviderRefused):
+        foundry.ChatResponsesProxy(fence_at(tmp_path), KEY, HOST)       # a plain Responses fence is refused
+
+
+# --- spec 245: guard runner, provider foundry ------------------------------------------------------
+import hashlib  # noqa: E402
+import importlib.util  # noqa: E402
+
+
+def guard_module():
+    spec = importlib.util.spec_from_file_location('protected_guard_foundry', ROOT / 'scripts/protected-guard.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def foundry_home(tmp_path, env=None, model='openai/gpt-oss-120b'):
+    home = provider.private_directory(tmp_path / 'guard')
+    provider.private_write(home / 'guard.env', (env or 'FOUNDRY_API_KEY=' + KEY + '\nDEFENSECLAW_GATEWAY_TOKEN=fixture-token\n').encode())
+    config = ('data_dir: ' + str(home) + '\nllm:\n  model: ' + model + '\n  api_key_env: DEFENSECLAW_LLM_KEY\n'
+              '  base_url: http://127.0.0.1:18888\n  forward_custom_headers: false\n').encode()
+    provider.private_write(home / 'config.yaml', config)
+    return home, hashlib.sha256(config).hexdigest()
+
+
+def test_runner_loads_foundry_key_under_its_own_name(tmp_path):
+    module = guard_module()
+    home, _ = foundry_home(tmp_path)
+    values = module.load_guard_env(home, provider='foundry')
+    assert set(values) == {'FOUNDRY_API_KEY', 'DEFENSECLAW_GATEWAY_TOKEN'}
+    env = module.child_environment(home, values)
+    assert KEY not in env.values() and env['DEFENSECLAW_LLM_KEY'] == 'netclaw-operation-proxy'
+    with pytest.raises(provider.ProviderRefused, match='guard_env_invalid'):
+        module.load_guard_env(home)                                     # an Anthropic runner refuses a Foundry env
+
+
+def test_runner_refuses_mixed_or_same_credentials(tmp_path):
+    module = guard_module()
+    home, _ = foundry_home(tmp_path, env='FOUNDRY_API_KEY=same\nDEFENSECLAW_GATEWAY_TOKEN=same\n')
+    with pytest.raises(provider.ProviderRefused, match='distinct_guard_credentials_required'):
+        module.load_guard_env(home, provider='foundry')
+    home2, _ = foundry_home(tmp_path / 'b', env='ANTHROPIC_API_KEY=x\nDEFENSECLAW_GATEWAY_TOKEN=y\n')
+    with pytest.raises(provider.ProviderRefused, match='guard_env_invalid'):
+        module.load_guard_env(home2, provider='foundry')
+
+
+def test_runner_config_must_name_the_pinned_foundry_model(tmp_path):
+    module = guard_module()
+    home, pin = foundry_home(tmp_path)
+    assert module.verify_config(home, pin, KEY, guard_model='openai/gpt-oss-120b') == pin
+    with pytest.raises(provider.ProviderRefused, match='guard_model_mismatch'):
+        module.verify_config(home, pin, KEY, guard_model='openai/other')
+    with pytest.raises(provider.ProviderRefused, match='guard_model_mismatch'):
+        module.verify_config(home, pin, KEY)                            # default stays the Anthropic model
+
+
+def test_lab_guard_image_ships_the_foundry_module():
+    text = (ROOT / 'labs/foundry/Dockerfile.guard').read_text()
+    assert 'scripts/lib/protected_foundry.py' in text and 'guard.env' not in text.replace('Never include guard.env', '')
