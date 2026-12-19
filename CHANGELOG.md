@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.37] - 2026-12-19
+
+Communication analysis, milestone 8 (issue #481: AC05, AC42, AC43). Targeted collection over a large inventory: start at the source and query only the devices where the evidence ends, round by round. Unreachable devices are recorded, and an exhausted budget returns a scoped result naming the next device. Tested with 300 synthetic identities (6 queried) and live with 300 identities around the workshop devices (2 queried). #481 stays open.
+[Spec 260](specs/260-targeted-scale/spec.md) · [Release notes](docs/releases/2.1.37.md)
+
 ## [2.1.36] - 2026-12-19
 
 Communication analysis, milestone 7 (issue #481: AC65, AC68-AC76). The engine now covers IOS and IOS-XE site-to-site IPsec: crypto maps and protected tunnels. It discovers remote prefixes without the remote network, lists every VPN with classified state, and correlates route, selector, NAT and state per flow. A NAT-related selector mismatch is a root cause. A flow into a VPN stops at the last verified hop and is never ALLOWED on tunnel state. Keys are never collected. Verified read-only live on two IOS-XE versions. #481 stays open.
