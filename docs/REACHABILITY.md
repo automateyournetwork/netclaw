@@ -4,7 +4,7 @@ NetClaw is building the end-to-end reachability, root-cause and remediation work
 [issue #481](https://github.com/automateyournetwork/netclaw/issues/481) in milestones. The issue stays open
 until every mandatory criterion is met; this page is its acceptance matrix (section 51.14).
 
-## What works now (2.1.33, specs 248 and 256)
+## What works now (2.1.34, specs 248, 256 and 257)
 
 The engine is in `mcp-servers/reachability-mcp/reachability/` (standard library only) with a read-only CLI,
 `mcp-servers/reachability-mcp/analyze.py`.
@@ -27,9 +27,17 @@ The engine is in `mcp-servers/reachability-mcp/reachability/` (standard library 
     - standard lists match the source only.
   - **Unknowns are never decided silently.** An entry that cannot be decided from the request (an unknown client port, an unsupported keyword, an undefined object-group, an interface where NAT could change the address) makes the result conditional and names the entry.
   - **Evidence and output:** `show ip access-lists` is preferred, with its sequence numbers and hit counts. A deny names the list, interface, direction and entry as the root cause, with advisory remediation.
+- IOS and IOS-XE NAT (2.1.34, spec 257):
+  - **Packet identity hop by hop:** every hop carries the packet as it enters and as it leaves, so each access list sees the address IOS would show it.
+  - **IOS order of operations:** inside to outside is routing then translation; outside to inside is translation then routing.
+  - **Rules:** inside source static (1:1, static port forwards including to an interface address, network static), dynamic list rules with a pool or interface overload, outside source static, and existing translations from `show ip nat translations`.
+  - **Static globals:** a device answers for its static global addresses on the outside network.
+  - **Exemptions and unintended translation:** a deny in a dynamic rule's list is reported as an exemption. A dynamic translation between two private networks is flagged as a possible missing exemption.
+  - **Replies:** a reply is translated back by the translation the forward packet created. A reply that cannot route back to the translated address, or that arrives without reverse translation, is a return-path root cause.
+  - **Unknowns:** a list that is undefined or might not decide leaves the source unknown, never guessed. Route-map, NVI and `inside destination` rules are reported as not evaluated.
 - Every hop cites evidence with a classification, timestamps and freshness. Stale evidence never confirms a
   root cause. The verdict is ALLOWED, BLOCKED, CONDITIONAL or INDETERMINATE with its scope; anything on the
-  path that is not evaluated yet (NAT rules, IPv6 access lists) makes an ALLOWED conditional instead of being assumed.
+  path that is not evaluated yet (route-map NAT, IPv6 access lists) makes an ALLOWED conditional instead of being assumed.
 - Collection runs only allowlisted show commands and REST GETs, reuses fresh cached evidence, charges a
   device and command budget, and stores no credentials.
 
@@ -46,7 +54,7 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 
 ## Acceptance matrix
 
-25 done and 22 partial of 82 mandatory criteria. The issue remains open.
+25 done and 26 partial of 82 mandatory criteria. The issue remains open.
 
 | Criterion | Requirement | Status | Reference |
 |---|---|---|---|
@@ -111,12 +119,12 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 | AC59 | Provide evidence-based remediation recommendations for confirmed routing problems. | Not started |  |
 | AC60 | Routing recommendations include the correct prefix, VRF, next hop, routing mechanism and relevant dependencies. | Not started |  |
 | AC61 | Do not blindly copy configuration from a reference flow. | Done | remediation is advisory and never copies configuration |
-| AC62 | Track original and translated packet identities across multiple network devices. | Not started |  |
-| AC63 | Identify relevant NAT rules and platform-specific processing behavior. | Not started |  |
-| AC64 | Detect missing NAT exemptions and unintended address or port translations when sufficient evidence exists. | Not started |  |
+| AC62 | Track original and translated packet identities across multiple network devices. | Partial | IOS: original and translated identity at every hop, on forward and return paths (2.1.34). Other platforms not yet |
+| AC63 | Identify relevant NAT rules and platform-specific processing behavior. | Partial | IOS NAT rules and the IOS order of operations (routing then translation inside to outside, the reverse outside to inside); route-map, NVI and inside-destination rules reported as not evaluated (2.1.34) |
+| AC64 | Detect missing NAT exemptions and unintended address or port translations when sufficient evidence exists. | Partial | IOS: NAT exemptions from list denies; a dynamic translation between private networks is flagged as a possible missing exemption (2.1.34). VPN-aware exemption checks come with VPN |
 | AC65 | Detect NAT-related VPN selector mismatches. | Not started |  |
 | AC66 | Compare NAT behavior between verified working and failing reference flows. | Not started |  |
-| AC67 | Evaluate reverse translation and NAT-related return-path problems. | Not started |  |
+| AC67 | Evaluate reverse translation and NAT-related return-path problems. | Partial | IOS: replies reverse-translated by the forward translation; no route back to a translated address, or a reply without reverse translation, is a return-path root cause (2.1.34) |
 | AC68 | Discover remote VPN prefixes without requiring management access to the remote network. | Not started |  |
 | AC69 | Support policy-based and route-based VPN discovery. | Not started |  |
 | AC70 | Include configured but currently inactive VPN tunnels in topology representations. | Not started |  |
@@ -135,10 +143,10 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 
 ## Known limitations
 
-IPv6 routing tables and access lists, NAT rules, firewalls (ASA, FTD/FMC), ACI, ISE, VPN, NetScaler, the HUD,
+IPv6 routing tables and access lists, route-map and NVI NAT, firewalls (ASA, FTD/FMC), ACI, ISE, VPN, NetScaler, the HUD,
 protected execution and memory reuse are later milestones. Lab qualification so far covers:
 - one IOS-XE CSR1000v (17.03.05) and one BIG-IP (14.1.5.2) in the workshop lab;
 - read-only collection of access lists from Cisco's public DevNet IOS XE 17.15 sandbox (spec 256). Its lists are defined but empty and applied nowhere.
 
-Deny and permit decisions are therefore qualified on fixtures, not yet on a live device with an applied list. No lab device that may be configured has been available. ASA has no lab image available; ISE needs a
+Access-list decisions and NAT translations are therefore qualified on fixtures; the real devices' NAT roles, statistics and empty translation tables parse, not yet on a live device with an applied list. No lab device that may be configured has been available. ASA has no lab image available; ISE needs a
 separate lab and is planned after the DevNet sandbox milestones.

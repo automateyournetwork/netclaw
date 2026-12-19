@@ -134,76 +134,112 @@ class Step:
     route: str | None = None
     protocol: str | None = None
     evidence: list = field(default_factory=list)
+    ingress: str | None = None       # interface the packet entered on (None at the first hop)
+    packet_in: dict | None = None    # identity entering the device (spec 257)
+    packet_out: dict | None = None   # identity leaving the device, after any translation
+    nat: list = field(default_factory=list)
 
 
-def walk(devices, start_device, vrf, destination, *, interface_up=None):
-    """All candidate paths from start_device toward destination across managed devices."""
+def walk(devices, start_device, vrf, destination, *, interface_up=None, nat=None, packet=None, first_ingress=None):
+    """All candidate paths from start_device toward destination across managed devices.
+
+    With `nat` (spec 257) the packet identity is carried hop by hop: `nat.inbound` may translate it when it enters
+    a device (IOS outside-to-inside: translate, then route) and `nat.outbound` when it leaves (IOS inside-to-outside:
+    route, then translate). `nat.aliases()` adds addresses a device answers for, such as static NAT globals."""
     owner_index = {}
     for d in devices.values():
         for iname, i in d.interfaces.items():
             for a in i.get('addresses', []):
                 owner_index.setdefault((i.get('vrf') or 'default', str(ipaddress.ip_interface(a).ip)), []).append((d.name, iname))
+    if nat is not None:
+        for dev_name, a_vrf, addr, iname in nat.aliases():
+            owner_index.setdefault((a_vrf, addr), []).append((dev_name, iname))
     paths = []
-    stack = [(start_device, vrf or 'default', [], frozenset())]
+    state0 = dict(packet or {}, dst=str(destination))
+    stack = [(start_device, vrf or 'default', [], frozenset(), first_ingress, state0)]
     while stack and len(paths) < MAX_PATHS:
-        name, cur_vrf, steps, visited = stack.pop()
+        name, cur_vrf, steps, visited, ingress, state = stack.pop()
         dev = devices[name]
         ev = [dev.evidence_ids.get('routes')] if dev.evidence_ids.get('routes') else []
-        if (name, cur_vrf) in visited:
-            paths.append(steps + [Step(name, cur_vrf, 'loop', f'forwarding loop: {name} ({cur_vrf}) is reached again', evidence=ev)])
+        records = []
+        state_in = state
+        if nat is not None:
+            translated = nat.inbound(name, ingress, state)
+            if translated is not None:
+                state, rec = translated
+                records.append(rec)
+        destination = state['dst']
+
+        def mark(step, out_state=None):
+            step.ingress, step.packet_in, step.nat = ingress, dict(state_in), list(records)
+            step.packet_out = dict(out_state if out_state is not None else state)
+            return step
+        if (name, cur_vrf, destination) in visited:
+            paths.append(steps + [mark(Step(name, cur_vrf, 'loop', f'forwarding loop: {name} ({cur_vrf}) is reached again', evidence=ev))])
             continue
         if len(steps) >= MAX_HOPS:
-            paths.append(steps + [Step(name, cur_vrf, 'unknown', 'hop limit reached', evidence=ev)])
+            paths.append(steps + [mark(Step(name, cur_vrf, 'unknown', 'hop limit reached', evidence=ev))])
             continue
-        visited = visited | {(name, cur_vrf)}
+        visited = visited | {(name, cur_vrf, destination)}
         if dev.owns(destination, cur_vrf):
-            paths.append(steps + [Step(name, cur_vrf, 'deliver', f'{destination} is an address of {name}', evidence=ev)])
+            paths.append(steps + [mark(Step(name, cur_vrf, 'deliver', f'{destination} is an address of {name}', evidence=ev))])
             continue
         rib = dev.ribs.get(cur_vrf)
         if rib is None:
-            paths.append(steps + [Step(name, cur_vrf, 'unknown', f'no routing table for VRF {cur_vrf} on {name}', evidence=ev)])
+            paths.append(steps + [mark(Step(name, cur_vrf, 'unknown', f'no routing table for VRF {cur_vrf} on {name}', evidence=ev))])
             continue
         entries, problem = resolve(rib, destination)
         if not entries:
             reason = {'no_route': f'no route to {destination} in VRF {cur_vrf}'}.get(problem, problem or 'unresolved')
-            paths.append(steps + [Step(name, cur_vrf, 'drop', reason, evidence=ev)])
+            paths.append(steps + [mark(Step(name, cur_vrf, 'drop', reason, evidence=ev))])
             continue
         for e in entries:
             r = e['route']
             if e.get('discard'):
-                paths.append(steps + [Step(name, cur_vrf, 'drop', f'matched discard route {r.prefix} (Null0)',
-                                           'Null0', None, str(r.prefix), r.protocol, ev)])
+                paths.append(steps + [mark(Step(name, cur_vrf, 'drop', f'matched discard route {r.prefix} (Null0)',
+                                                'Null0', None, str(r.prefix), r.protocol, ev))])
                 continue
             iface = e['interface']
             if interface_up is not None and iface and interface_up(dev, iface) is False:
-                paths.append(steps + [Step(name, cur_vrf, 'drop', f'egress interface {iface} is down',
-                                           iface, e['next_hop'], str(r.prefix), r.protocol, ev)])
+                paths.append(steps + [mark(Step(name, cur_vrf, 'drop', f'egress interface {iface} is down',
+                                                iface, e['next_hop'], str(r.prefix), r.protocol, ev))])
                 continue
+            out_state, out_records = state, []
+            if nat is not None:
+                translated = nat.outbound(name, ingress, iface, state)
+                if translated is not None:
+                    out_state, rec = translated
+                    out_records.append(rec)
+
+            def mark_out(step):
+                mark(step, out_state)
+                step.nat = step.nat + out_records
+                return step
             egress_vrf = dev.vrf_of_interface(iface) if iface else cur_vrf
             if e['attached'] and e['next_hop'] is None:
                 target = destination
                 owners = owner_index.get((egress_vrf, target), [])
                 if e.get('local'):
-                    paths.append(steps + [Step(name, cur_vrf, 'deliver', f'{destination} is local on {iface}',
-                                               iface, None, str(r.prefix), r.protocol, ev)])
+                    paths.append(steps + [mark_out(Step(name, cur_vrf, 'deliver', f'{destination} is local on {iface}',
+                                                        iface, None, str(r.prefix), r.protocol, ev))])
                 elif owners:
-                    nxt = owners[0][0]
-                    step = Step(name, cur_vrf, 'forward', f'{destination} is on attached network {r.prefix} via {iface}',
-                                iface, target, str(r.prefix), r.protocol, ev)
-                    stack.append((nxt, egress_vrf, steps + [step], visited))
+                    nxt, nxt_if = owners[0]
+                    step = mark_out(Step(name, cur_vrf, 'forward', f'{destination} is on attached network {r.prefix} via {iface}',
+                                         iface, target, str(r.prefix), r.protocol, ev))
+                    stack.append((nxt, egress_vrf, steps + [step], visited, nxt_if, out_state))
                 else:
-                    paths.append(steps + [Step(name, cur_vrf, 'deliver',
+                    paths.append(steps + [mark_out(Step(name, cur_vrf, 'deliver',
                         f'{destination} is on attached network {r.prefix} via {iface}; the host itself is not managed',
-                        iface, None, str(r.prefix), r.protocol, ev)])
+                        iface, None, str(r.prefix), r.protocol, ev))])
                 continue
             nh = e['next_hop']
-            step = Step(name, cur_vrf, 'forward', f'{r.protocol} route {r.prefix} via {nh}' + (f' on {iface}' if iface else ''),
-                        iface, nh, str(r.prefix), r.protocol, ev)
+            step = mark_out(Step(name, cur_vrf, 'forward', f'{r.protocol} route {r.prefix} via {nh}' + (f' on {iface}' if iface else ''),
+                                 iface, nh, str(r.prefix), r.protocol, ev))
             owners = owner_index.get((egress_vrf, nh), [])
             if not owners:
                 paths.append(steps + [step, Step(nh, egress_vrf, 'unmanaged',
                     f'next hop {nh} is not a managed device; {name} is the last verified hop')])
                 continue
             nxt_dev, nxt_if = owners[0]
-            stack.append((nxt_dev, devices[nxt_dev].vrf_of_interface(nxt_if), steps + [step], visited))
+            stack.append((nxt_dev, devices[nxt_dev].vrf_of_interface(nxt_if), steps + [step], visited, nxt_if, out_state))
     return paths
