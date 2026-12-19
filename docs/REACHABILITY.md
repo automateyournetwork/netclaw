@@ -4,7 +4,7 @@ NetClaw is building the end-to-end reachability, root-cause and remediation work
 [issue #481](https://github.com/automateyournetwork/netclaw/issues/481) in milestones. The issue stays open
 until every mandatory criterion is met; this page is its acceptance matrix (section 51.14).
 
-## What works now (2.1.36, specs 248 and 256-259)
+## What works now (2.1.37, specs 248 and 256-260)
 
 The engine is in `mcp-servers/reachability-mcp/reachability/` (standard library only) with a read-only CLI,
 `mcp-servers/reachability-mcp/analyze.py`.
@@ -35,6 +35,11 @@ The engine is in `mcp-servers/reachability-mcp/reachability/` (standard library 
   - **Exemptions and unintended translation:** a deny in a dynamic rule's list is reported as an exemption. A dynamic translation between two private networks is flagged as a possible missing exemption.
   - **Replies:** a reply is translated back by the translation the forward packet created. A reply that cannot route back to the translated address, or that arrives without reverse translation, is a return-path root cause.
   - **Unknowns:** a list that is undefined or might not decide leaves the source unknown, never guessed. Route-map, NVI and `inside destination` rules are reported as not evaluated.
+- Targeted collection over a large inventory (2.1.37, spec 260, `--inventory`):
+  - Nothing is collected up front. The device that owns or is attached to the source is queried first.
+  - Each round queries only the inventory devices that own a next hop where the analysis left the evidence. That includes an attached host that is itself an inventory device, such as a load balancer.
+  - Unreachable devices are recorded, not fatal.
+  - When the device or command budget runs out, the result is scoped to what was collected and names the device that would have been queried next.
 - IOS and IOS-XE site-to-site IPsec (2.1.36, spec 259):
   - **VPN types:** policy-based crypto maps and route-based tunnels (`tunnel mode ipsec`, or GRE with tunnel protection).
   - **Remote prefixes** are discovered without access to the remote network, from selector permits and from routes through a tunnel.
@@ -70,7 +75,7 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 
 ## Acceptance matrix
 
-33 done and 34 partial of 82 mandatory criteria. The issue remains open.
+36 done and 32 partial of 82 mandatory criteria. The issue remains open.
 
 | Criterion | Requirement | Status | Reference |
 |---|---|---|---|
@@ -78,7 +83,7 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 | AC02 | Normalize source, destination, protocol and port information, including applicable IPv4 and IPv6 cases. | Partial | IPv4 and IPv6 requests normalize; IPv6 routing tables are not parsed yet |
 | AC03 | Resolve tenant, VRF and logical context or request targeted clarification. | Done | tenant filter and VRF/tenant/first-hop clarifications in `engine.analyze` |
 | AC04 | Identify source and destination networks using authorized available evidence. | Done | `engine.locate` (owned or attached networks) |
-| AC05 | Automatically identify relevant devices and integrations. | Partial | devices are selected by the forwarding walk among collected evidence; targeted discovery comes later |
+| AC05 | Automatically identify relevant devices and integrations. | Done | targeted collection queries only the devices a flow reaches, starting at the source, from an inventory of identities and addresses (2.1.37) |
 | AC06 | Construct ordered candidate communication paths. | Done | `routing.walk` ordered hops |
 | AC07 | Represent multiple and ambiguous forwarding paths without inventing certainty. | Done | ECMP and alternative paths kept separate; mixed outcomes are CONDITIONAL |
 | AC08 | Evaluate forward and applicable return paths. | Done | forward and return paths |
@@ -115,8 +120,8 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 | AC39 | Count actual underlying commands and nested operations accurately. | Done | each underlying command is charged (`Budget.charge`) |
 | AC40 | Apply concurrency, time and retry limits. | Partial | time and per-command timeouts; concurrency and retries later |
 | AC41 | Reuse cached and previously collected evidence instead of unnecessary duplicate queries. | Done | private cache reused while fresh (live: second run used 0 queries) |
-| AC42 | Stop safely when an analysis budget is exhausted and return a scoped result. | Partial | collection stops at the budget and reports consumption; a scoped partial result later |
-| AC43 | Demonstrate bounded targeted analysis against a synthetic inventory of at least 300 device identities. | Not started |  |
+| AC42 | Stop safely when an analysis budget is exhausted and return a scoped result. | Done | collection stops at the device, command or time budget; the result is scoped to the evidence collected and names the next device (2.1.37) |
+| AC43 | Demonstrate bounded targeted analysis against a synthetic inventory of at least 300 device identities. | Done | 300 synthetic identities: only the 6 devices on the path are queried (test); live, an inventory of 300 identities (the workshop CSR and BIG-IP plus 298 synthetic) queried 2 devices in 2 rounds with 17 commands (2.1.37) |
 | AC44 | Report measurable evidence reuse and actual budget consumption. | Done | budget consumption and reuse flags in the result |
 | AC45 | Provide the workflow to authenticated and authorized HUD users. | Not started |  |
 | AC46 | Operate through supported protected execution without requiring open-lab mode. | Not started |  |

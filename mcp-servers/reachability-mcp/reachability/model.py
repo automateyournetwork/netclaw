@@ -363,6 +363,7 @@ class AnalysisResult:
     explanation: str = ''
     reference_budget: dict | None = None
     vpn_relations: list = field(default_factory=list)
+    targeting: dict | None = None
 
     def add_evidence(self, ev):
         self.evidence.append(ev)
@@ -379,7 +380,7 @@ class AnalysisResult:
                        'hops': [asdict(h) for h in p.hops], 'policy': p.policy} for p in self.paths],
             'transformations': self.transformations, 'vpn': self.vpn, 'legs': self.legs,
             'evidence': [e.as_dict(now, max_age_ms) for e in self.evidence],
-            'references': self.references, 'divergences': self.divergences, 'reference_budget': self.reference_budget, 'vpn_relations': self.vpn_relations,
+            'references': self.references, 'divergences': self.divergences, 'reference_budget': self.reference_budget, 'vpn_relations': self.vpn_relations, 'targeting': self.targeting,
             'root_causes': self.root_causes, 'contributing': self.contributing,
             'hypotheses': self.hypotheses, 'remediation': self.remediation,
             'limitations': self.limitations, 'conflicts': self.conflicts,

@@ -1,0 +1,6 @@
+# Research
+
+- **Why rounds instead of up-front discovery.** Querying a whole estate to answer one question is slow, expensive and widens exposure. The path is discovered one hop at a time: each analysis says where the evidence ends, and only the inventory device that owns that next hop is queried. The cost grows with path length, not inventory size.
+- **What the inventory needs.** The inventory needs identities and the addresses each device owns, from a source of truth (for example a NetBox export) or an earlier discovery cache. No configuration or state is read from it, and every routing fact still comes from the devices.
+- **Attached hosts.** A load balancer's self IP is reached as an attached host on the router's network, not as a next hop. Following deliveries to attached hosts that are inventory devices covers this case. The live run reached the BIG-IP this way.
+- **Live (2026-12-19), workshop VPN, read-only:** an inventory of 300 identities (CSR1KV_01, the workshop BIG-IP, and 298 synthetic identities on TEST-NET-1 hosts that were never contacted). "Can 10.0.12.85 reach 10.0.13.212 on tcp 443": 2 devices queried in 2 rounds, 17 commands, 13 s, BLOCKED by BIG-IP port lockdown.
