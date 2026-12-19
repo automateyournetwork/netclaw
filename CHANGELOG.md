@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.40] - 2026-12-19
+
+Communication analysis, milestone 11 (issue #481: AC11, AC77). Reuse through NetClaw's existing memory MCP. Each result returns memory-ready facts (VPN topology, working reference, verdict), and `remembered` takes `memory_get_facts` responses back. Remembered references are tried first but used only if they still work. A remembered VPN shows what changed or where to collect next. Memory never confirms a root cause. Verified live with the real reachability and memory MCP servers. #481 stays open.
+[Spec 263](specs/263-reachability-memory/spec.md) · [Release notes](docs/releases/2.1.40.md)
+
 ## [2.1.39] - 2026-12-19
 
 Communication analysis, milestone 10 (issue #481: AC35). The engine is now a registered MCP server, `reachability-mcp` (component `reachability`), with the `reachability-analysis` skill. Sources come only from the operator's environment, results never carry device addresses, and SSH host keys can be pinned. All integration surfaces are covered. Three gates that were failing on main are repaired: reconcile `catalog`, the contract-suite manifest, and the setup-installer effects audit. Verified live over MCP stdio against the workshop CSR and BIG-IP. #481 stays open.

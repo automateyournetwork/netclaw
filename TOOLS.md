@@ -2084,7 +2084,9 @@ Sources come from the environment, never from the agent: `REACHABILITY_SNAPSHOT`
 `REACHABILITY_INVENTORY` (targeted collection at scale), `REACHABILITY_CACHE`, `REACHABILITY_KNOWN_HOSTS` (pinned SSH
 host keys, recommended), `REACHABILITY_INSECURE` (lab only). BIG-IPs are named `name=host` or `BIGIP_1`, … so results carry no address.
 Only allowlisted show commands and REST GETs run. Outcomes: result, clarification, budget_exhausted,
-invalid_request, not_configured, collection_failed. Offline tests: `tests/reachability/`.
+invalid_request, not_configured, collection_failed. Memory (spec 263): pass `memory_get_facts` responses as
+`remembered`; each result returns `memory_facts` for `memory_record_fact` (VPN topology, working reference, verdict).
+Offline tests: `tests/reachability/`.
 
 ## Holddown change firewall (`junos-mcp`, spec 234)
 

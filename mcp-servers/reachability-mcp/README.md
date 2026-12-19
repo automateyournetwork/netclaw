@@ -28,6 +28,9 @@ The operator decides what the server may reach; the agent passes only the questi
 | `REACHABILITY_CACHE` | Evidence cache directory |
 | `REACHABILITY_INSECURE` | `1` accepts a self-signed BIG-IP certificate (lab only) |
 
+Memory (spec 263): `remembered` takes the memory MCP's `memory_get_facts` responses; each result returns
+`memory_facts` to store with `memory_record_fact`. Current evidence always wins over memory.
+
 Outcomes: `result`, `clarification`, `budget_exhausted`, `invalid_request`, `not_configured`, `collection_failed`
 (the error type only, so no credential can leak). Install: `scripts/install.sh --add reachability`. Offline tests:
 `tests/reachability/`. Protected multi-user analyses use the contract v3 tool of the same name (spec 261).

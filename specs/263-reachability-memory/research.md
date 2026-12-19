@@ -1,0 +1,6 @@
+# Research
+
+- **Why the agent is the bridge.** The memory MCP already gives temporal facts (supersede on write, invalidation, timeline), GAIT audit and its own access. If the reachability server wrote to memory's SQLite directly, it would bypass all of that, and a protected analysis's memory is per-user. Emitting facts in memory's own shape and accepting its responses back keeps one memory system.
+- **Memory is a hint, never proof.** Topology and policy change, which is what troubleshooting is about. Remembered references therefore go through the same "must work on current evidence" rule as supplied ones, and remembered VPN topology can only point to where to look or show what changed.
+- **What memory saves.** A remembered working reference skips derivation: candidates are analyzed in order until one works, each charged to the reference budget, so a remembered first candidate typically saves several analyses. A remembered VPN names the device to collect next, instead of leaving a dead end.
+- **Response shape.** The memory server's `memory_get_facts` returns `{success, data: {entity, facts}}`, and the facts carry no entity. The live run found this, so `parse` now accepts whole responses as the agent has them.

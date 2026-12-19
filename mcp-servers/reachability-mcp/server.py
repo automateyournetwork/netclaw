@@ -91,7 +91,8 @@ def _request(request, source, destination, protocol, port, tenant):
 
 def analyze_flow(request: str = '', source: str = '', destination: str = '', protocol: str = '', port: int = 0,
                  tenant: str = '', compare: bool = False, reference: dict | None = None, max_devices: int = 20,
-                 max_commands: int = 60, max_age_minutes: int = 15, max_references: int = 4) -> dict[str, Any]:
+                 max_commands: int = 60, max_age_minutes: int = 15, max_references: int = 4,
+                 remembered: list | None = None) -> dict[str, Any]:
     env = os.environ
     try:
         for name, value in (('max_devices', max_devices), ('max_commands', max_commands),
@@ -99,6 +100,8 @@ def analyze_flow(request: str = '', source: str = '', destination: str = '', pro
             _bounded(name, value)
         if reference is not None and (not isinstance(reference, dict) or not reference.get('source') or not reference.get('destination')):
             raise ValueError('reference must be a flow with at least source and destination')
+        if remembered is not None and (not isinstance(remembered, list) or len(remembered) > 64):
+            raise ValueError('remembered must be a list of at most 64 memory facts')
         raw = _request(request, source, destination, protocol, port, tenant)
     except (ValueError, Clarification) as exc:
         detail = exc.as_dict() if isinstance(exc, Clarification) else {'question': str(exc)}
@@ -119,7 +122,7 @@ def analyze_flow(request: str = '', source: str = '', destination: str = '', pro
         insecure=env.get('REACHABILITY_INSECURE') == '1', cache=env.get('REACHABILITY_CACHE') or None,
         inventory=None if env.get('REACHABILITY_SNAPSHOT') else env.get('REACHABILITY_INVENTORY') or None,
         tenant=None, max_age_min=max_age_minutes, max_devices=max_devices, max_commands=max_commands,
-        reference=reference, compare=compare, max_references=max_references)
+        reference=reference, compare=compare, max_references=max_references, remembered=remembered)
     try:
         code, payload = cli.run(args, raw)
     except Exception as exc:     # a collection failure is reported by type only, so no credential can leak
@@ -130,7 +133,8 @@ def analyze_flow(request: str = '', source: str = '', destination: str = '', pro
         return {'outcome': 'budget_exhausted', **payload}
     result = payload.as_dict(max_age_ms=max_age_minutes * 60000)
     result['paths'] = result.get('paths', [])[:MAX_RESULT_PATHS]
-    return {'outcome': 'result', 'explanation': payload.explanation, 'result': result}
+    from reachability.memory import facts
+    return {'outcome': 'result', 'explanation': payload.explanation, 'result': result, 'memory_facts': facts(payload)}
 
 
 def build():
@@ -141,7 +145,7 @@ def build():
     def reachability_analyze(request: str = '', source: str = '', destination: str = '', protocol: str = '',
                              port: int = 0, tenant: str = '', compare: bool = False, reference: dict | None = None,
                              max_devices: int = 20, max_commands: int = 60, max_age_minutes: int = 15,
-                             max_references: int = 4) -> dict[str, Any]:
+                             max_references: int = 4, remembered: list | None = None) -> dict[str, Any]:
         """Analyze whether a source can reach a destination, and why not. Read-only.
 
         Give either `request` in plain language ("can 10.0.12.85 reach 10.0.13.212 on tcp 443") or `source`,
@@ -150,9 +154,14 @@ def build():
         reference flow from the evidence and reports the earliest divergence; `reference` supplies one.
         Device and command budgets bound collection; an exhausted budget returns `budget_exhausted`.
         Outcomes: result, clarification, budget_exhausted, invalid_request, not_configured, collection_failed.
-        Remediation in a result is advisory only: nothing is ever changed."""
+        Remediation in a result is advisory only: nothing is ever changed.
+
+        Memory (spec 263): pass `remembered`, the facts `memory_get_facts` returned for the flow entity
+        (`flow:<source>-><destination>`) and for the VPN devices involved. Remembered working references are tried first
+        and used only if they still work now; remembered VPN topology adds hypotheses and change detection, never a
+        confirmed root cause. Each result carries `memory_facts` to store with `memory_record_fact`."""
         return analyze_flow(request, source, destination, protocol, port, tenant, compare, reference,
-                            max_devices, max_commands, max_age_minutes, max_references)
+                            max_devices, max_commands, max_age_minutes, max_references, remembered)
 
     @mcp.tool()
     def reachability_sources() -> dict[str, Any]:
