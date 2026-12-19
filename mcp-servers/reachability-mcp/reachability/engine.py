@@ -40,13 +40,16 @@ def build(snapshot, result, counter, tenant):
         out = d.get('outputs') or {}
         collected = d.get('collected_ms') or snapshot.get('collected_ms')
         src = d.get('source', 'iosxe-ssh')
-        ver = iosxe.parse_version(out.get('show version', ''))
+        sv = out.get('show version', '')
+        ver = iosxe.version_from_genie(sv) if isinstance(sv, dict) else iosxe.parse_version(sv)
         try:
             route_cmd = next((c for c in _ROUTE_CMDS if c in out), None)
             if route_cmd is None:
                 raise iosxe.ParseError('route_output_missing')
-            tables = iosxe.parse_routes(out[route_cmd])
-            brief = iosxe.parse_interface_brief(out.get('show ip interface brief'))
+            # Spec 261: the protected pyATS path returns Genie-parsed dictionaries.
+            raw_routes, raw_brief = out[route_cmd], out.get('show ip interface brief')
+            tables = iosxe.routes_from_genie(raw_routes) if isinstance(raw_routes, dict) else iosxe.parse_routes(raw_routes)
+            brief = iosxe.interfaces_from_genie(raw_brief) if isinstance(raw_brief, dict) else iosxe.parse_interface_brief(raw_brief)
             cfg_cmd = next((c for c in out if c.startswith(_CONFIG_PREFIX)), None)
             cfg = iosxe.parse_config(out[cfg_cmd]) if cfg_cmd else None
         except iosxe.ParseError as exc:

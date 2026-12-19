@@ -4,7 +4,7 @@ NetClaw is building the end-to-end reachability, root-cause and remediation work
 [issue #481](https://github.com/automateyournetwork/netclaw/issues/481) in milestones. The issue stays open
 until every mandatory criterion is met; this page is its acceptance matrix (section 51.14).
 
-## What works now (2.1.37, specs 248 and 256-260)
+## What works now (2.1.38, specs 248 and 256-261)
 
 The engine is in `mcp-servers/reachability-mcp/reachability/` (standard library only) with a read-only CLI,
 `mcp-servers/reachability-mcp/analyze.py`.
@@ -35,6 +35,14 @@ The engine is in `mcp-servers/reachability-mcp/reachability/` (standard library 
   - **Exemptions and unintended translation:** a deny in a dynamic rule's list is reported as an exemption. A dynamic translation between two private networks is flagged as a possible missing exemption.
   - **Replies:** a reply is translated back by the translation the forward packet created. A reply that cannot route back to the translated address, or that arrives without reverse translation, is a return-path root cause.
   - **Unknowns:** a list that is undefined or might not decide leaves the source unknown, never guessed. Route-map, NVI and `inside destination` rules are reported as not evaluated.
+- Communication analysis inside protected analyses (2.1.38, spec 261):
+  - **The tool:** contract v3 analyses can call `reachability_analyze(source, destination, protocol, port)`, for named users, through the full protected chain, without open-lab mode.
+  - **Permission:** the tool has its own resource, `reachability`. The owner must grant it, the user approves it in the review, and a sub-agent gets it only when it is delegated.
+  - **Input:** the engine runs in the member with no network access of its own. Its only input is this analysis's finished, brokered device reads (Genie-parsed `show ip route` and `show ip interface brief`), so it can never use more device access than the grant allows.
+  - **Pinning:** the engine is pinned by a digest of every module. The digest is part of the signed analysis and is re-checked on each run.
+  - **Output:** the verdict, the path, and the next hops where the evidence ends, so the agent reads the next in-scope device and calls it again.
+  - **Not covered:** the running configuration is not read in protected analyses, so interface access lists, NAT and VPN are not evaluated there; every result says so. The open-lab CLI evaluates them.
+  - **In the HUD:** it appears automatically as a binding on the Analyses screen.
 - Targeted collection over a large inventory (2.1.37, spec 260, `--inventory`):
   - Nothing is collected up front. The device that owns or is attached to the source is queried first.
   - Each round queries only the inventory devices that own a next hop where the analysis left the evidence. That includes an attached host that is itself an inventory device, such as a load balancer.
@@ -75,7 +83,7 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 
 ## Acceptance matrix
 
-36 done and 32 partial of 82 mandatory criteria. The issue remains open.
+40 done and 33 partial of 82 mandatory criteria. The issue remains open.
 
 | Criterion | Requirement | Status | Reference |
 |---|---|---|---|
@@ -113,7 +121,7 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 | AC32 | Identify relevant load-balancer virtual IPs and backend services. | Done | `f5.virtuals`, `f5.match_virtual` |
 | AC33 | Represent client-to-VIP and VIP-to-backend communication as separate legs where applicable. | Done | client-to-vip and vip-to-backend legs |
 | AC34 | Incorporate relevant NetScaler and other supported application delivery evidence. | Partial | F5 BIG-IP only; NetScaler later |
-| AC35 | Integrate existing analysis capabilities through a reusable, extensible capability architecture. | Partial | reusable package; MCP and skill wiring in milestone 9 |
+| AC35 | Integrate existing analysis capabilities through a reusable, extensible capability architecture. | Partial | reusable package; a pinned protected v3 tool over brokered device reads (2.1.38); a standalone MCP server and skill come next |
 | AC36 | Provide structured, human-readable and visual outputs with supporting evidence. | Partial | structured JSON and text; visual output later |
 | AC37 | Avoid mandatory full-inventory polling for individual communication requests. | Done | only devices on the walked path are needed; no inventory poll |
 | AC38 | Enforce configurable device, command, tool, model and token budgets. | Partial | device, command and time budgets; tool, model and token budgets later |
@@ -123,16 +131,16 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 | AC42 | Stop safely when an analysis budget is exhausted and return a scoped result. | Done | collection stops at the device, command or time budget; the result is scoped to the evidence collected and names the next device (2.1.37) |
 | AC43 | Demonstrate bounded targeted analysis against a synthetic inventory of at least 300 device identities. | Done | 300 synthetic identities: only the 6 devices on the path are queried (test); live, an inventory of 300 identities (the workshop CSR and BIG-IP plus 298 synthetic) queried 2 devices in 2 rounds with 17 commands (2.1.37) |
 | AC44 | Report measurable evidence reuse and actual budget consumption. | Done | budget consumption and reuse flags in the result |
-| AC45 | Provide the workflow to authenticated and authorized HUD users. | Not started |  |
-| AC46 | Operate through supported protected execution without requiring open-lab mode. | Not started |  |
-| AC47 | Enforce permissions throughout discovery, analysis, delegation and reporting. | Not started |  |
+| AC45 | Provide the workflow to authenticated and authorized HUD users. | Partial | offered as a binding on the HUD Analyses screen to granted users (2.1.38); not yet exercised in a browser |
+| AC46 | Operate through supported protected execution without requiring open-lab mode. | Done | `reachability_analyze` in contract v3; live through Border, member, OpenClaw, DefenseClaw guard and Foundry against the workshop CSR (2.1.38) |
+| AC47 | Enforce permissions throughout discovery, analysis, delegation and reporting. | Done | its own granted resource; device reads limited to the analysis's devices; sub-agents only when delegated; per-user receipts (2.1.38) |
 | AC48 | Prevent cross-tenant information leakage through overlapping addresses, shared memory or references. | Partial | other tenants' evidence is never loaded; shared memory later |
 | AC49 | Protect credentials and secrets throughout the workflow. | Partial | credentials only in the session; cache and evidence redacted; cache 0600; HUD and protected paths later |
 | AC50 | Enforce read-only behavior by default and prevent unauthorized writes. | Done | show-command and GET allowlists; no write path exists |
 | AC51 | Require appropriate independent authorization for active verification. | Not started |  |
-| AC52 | Prevent budget, authorization or approval bypass through nested tools and agent delegation. | Not started |  |
+| AC52 | Prevent budget, authorization or approval bypass through nested tools and agent delegation. | Done | every engine call is one brokered, budgeted step; the engine reads no devices itself; delegated sub-agents share the budget (2.1.38) |
 | AC53 | Treat untrusted tool output and model-generated instructions as untrusted across security boundaries. | Partial | device output is data and is redacted; the engine never executes it |
-| AC54 | Preserve existing security controls and auditability. | Not started |  |
+| AC54 | Preserve existing security controls and auditability. | Done | v1/v2 and the fixed v3 command set unchanged; pinned engine bytes; live audit chain valid (2.1.38) |
 | AC55 | Accept a known-working reference flow alongside a failing communication flow. | Done | a supplied reference flow (`--reference`, `reference.compare`) is analyzed alongside the failing flow and used only if the evidence shows it working (2.1.35) |
 | AC56 | Identify suitable reference flows from existing authorized evidence. | Partial | references derived from access-list permits and BIG-IP port lockdown in authorized evidence (2.1.35); other hosts and memory reuse not yet |
 | AC57 | Compare routing, security policy, NAT, VPN and identity-related differences between reference and failing flows. | Partial | routing, security policy (access lists, port lockdown), NAT and load-balancing legs compared hop by hop (2.1.35); VPN and identity when those are evaluated |
@@ -164,8 +172,8 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 
 ## Known limitations
 
-IPv6 routing tables and access lists, route-map and NVI NAT, firewalls (ASA, FTD/FMC), ACI, ISE, VPN, NetScaler, the HUD,
-protected execution and memory reuse are later milestones. Lab qualification so far covers:
+IPv6 routing tables and access lists, route-map and NVI NAT, firewalls (ASA, FTD/FMC), ACI, ISE, NetScaler, a HUD
+browser run and memory reuse are later milestones. Protected analyses do not read configuration (see spec 261). Lab qualification so far covers:
 - one IOS-XE CSR1000v (17.03.05) and one BIG-IP (14.1.5.2) in the workshop lab;
 - read-only collection of access lists from Cisco's public DevNet IOS XE 17.15 sandbox (spec 256). Its lists are defined but empty and applied nowhere.
 
