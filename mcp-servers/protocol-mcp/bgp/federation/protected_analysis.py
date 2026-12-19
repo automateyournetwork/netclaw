@@ -57,11 +57,36 @@ def resource_of(tool, arguments):
     raise _c().ProtectedError('unsupported_tool')
 
 
+# Spec 251: the fixed read-only show commands a v3 analysis may run on an IOS/IOS-XE device. Exact
+# strings with no arguments, and nothing that prints configuration, keys or secrets (no running- or
+# startup-config, no `show tech`, no `| include`). v1/v2 and the named-device path stay `show version`.
+V3_SHOW_COMMANDS = ('show access-lists', 'show cdp neighbors', 'show interfaces', 'show inventory', 'show ip arp',
+                    'show ip interface brief', 'show ip protocols', 'show ip route', 'show version')
+PYATS_TIMEOUT_MAX = 120    # the pinned adapter's own bound
+SUMMARY_TOOLS = ('subnet_calculator', 'subnet_calculator_v6')
+
+
+def validate_device_read(arguments):
+    """v3 policy for `pyats_run_show_command`: one device, one command from V3_SHOW_COMMANDS, one attempt."""
+    c = _c()
+    c.require(isinstance(arguments, dict) and set(arguments) == {'device_name', 'command', 'timeout', 'retries'},
+              'unsupported_tool_policy')
+    c.require(isinstance(arguments['device_name'], str) and 0 < len(arguments['device_name']) <= 200
+              and not any(ord(ch) < 32 for ch in arguments['device_name']), 'unsupported_tool_policy')
+    c.require(arguments['command'] in V3_SHOW_COMMANDS, 'command_not_allowed')
+    c.require(type(arguments['retries']) is int and arguments['retries'] == 1, 'unsupported_tool_policy')
+    c.require(type(arguments['timeout']) is int and 1 <= arguments['timeout'] <= PYATS_TIMEOUT_MAX, 'unsupported_tool_policy')
+
+
 def validate_step_arguments(tool, arguments, *, summary=False):
-    """The tool's own fixed argument policy, the same one v1 applies to an approved call."""
+    """The tool's own fixed argument policy: v1's for the calculator and NetBox, the v3 show-command
+    policy for a device read. `summary` applies to the calculator tools only."""
     c = _c()
     c.require(isinstance(arguments, dict) and len(c.encode(arguments)) <= c.MAX_ARGUMENTS, 'arguments_too_large')
-    c.validate_tool_arguments(tool, arguments, summary=summary)
+    if tool == 'pyats_run_show_command':
+        validate_device_read(arguments)
+    else:
+        c.validate_tool_arguments(tool, arguments, summary=summary and tool in SUMMARY_TOOLS)
     return resource_of(tool, arguments)
 
 
@@ -195,6 +220,15 @@ def policy_revision(mcp_config):
     c = _c()
     return c.sha256({'schema': 'netclaw.analysis.policy.v1', 'kind': mcp_config['kind'], 'tool': mcp_config['tool'],
                      'input_schema_sha256': mcp_config['input_schema_sha256']})
+
+
+def pyats_policy_revision(pyats_config, devices):
+    """Spec 251: what an analysis's inventory_revision names for the device read: the reviewed testbed,
+    its devices and the fixed command set."""
+    c = _c()
+    return c.sha256({'schema': 'netclaw.analysis.policy.v1', 'kind': 'pyats', 'tool': 'pyats_run_show_command',
+                     'commands': list(V3_SHOW_COMMANDS), 'testbed_sha256': pyats_config['testbed_sha256'],
+                     'devices': sorted(devices)})
 
 
 def grant_digest(grant):
