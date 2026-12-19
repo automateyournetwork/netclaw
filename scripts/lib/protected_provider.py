@@ -150,7 +150,7 @@ class ProviderFence:
     def __init__(self,path,*,operation_id,expires_at_ms,model=MODEL,maximum_calls=2,clock_ms=None):
         try:require(str(uuid.UUID(operation_id))==operation_id,'invalid_operation')
         except (ValueError,TypeError,AttributeError):raise ProviderRefused('invalid_operation') from None
-        require(model==MODEL,'model_not_qualified')
+        self._check_model(model)
         require(type(maximum_calls) is int and maximum_calls==2,'invalid_call_limit')
         require(type(expires_at_ms) is int and 0<expires_at_ms<2**53,'invalid_expiry')
         self.path=Path(path).absolute();private_directory(self.path.parent)
@@ -169,6 +169,16 @@ class ProviderFence:
             else:
                 require((meta['operation_id'],meta['model'],meta['expires_at_ms'],meta['maximum_calls'])==(operation_id,model,expires_at_ms,maximum_calls),'foreign_or_changed_operation',403)
 
+    def _check_model(self,model):
+        require(model==MODEL,'model_not_qualified')
+
+    def _check_request(self,request):
+        require(isinstance(request,dict) and set(request)<=ALLOWED_REQUEST_FIELDS,'request_fields_refused')
+        require(request.get('model')==self.model,'model_substitution',403)
+        require(type(request.get('max_tokens')) is int and 0<request['max_tokens']<=4096,'token_limit_refused',403)
+        require(isinstance(request.get('messages'),list) and 0<len(request['messages'])<=256,'messages_required')
+        require('stream' not in request or type(request['stream']) is bool,'invalid_stream_flag')
+
     @contextmanager
     def connection(self):
         info=self.path.lstat()
@@ -186,11 +196,7 @@ class ProviderFence:
             except BaseException:conn.rollback();raise
 
     def claim(self,request):
-        require(isinstance(request,dict) and set(request)<=ALLOWED_REQUEST_FIELDS,'request_fields_refused')
-        require(request.get('model')==self.model,'model_substitution',403)
-        require(type(request.get('max_tokens')) is int and 0<request['max_tokens']<=4096,'token_limit_refused',403)
-        require(isinstance(request.get('messages'),list) and 0<len(request['messages'])<=256,'messages_required')
-        require('stream' not in request or type(request['stream']) is bool,'invalid_stream_flag')
+        self._check_request(request)
         raw=canonical(request);require(len(raw)<=MAX_REQUEST,'request_size_limit',413)
         hashed=hashlib.sha256(raw).hexdigest()
         with self.transaction() as conn:
@@ -241,7 +247,7 @@ def _safe_response_headers(headers):
     require(isinstance(headers,dict),'invalid_upstream_headers',502)
     result={}
     for name,value in headers.items():
-        if not isinstance(name,str) or name.lower() not in ('content-type','request-id','anthropic-request-id'):continue
+        if not isinstance(name,str) or name.lower() not in ('content-type','request-id','anthropic-request-id','x-request-id','apim-request-id'):continue
         require(isinstance(value,str) and value.isascii() and len(value)<=200 and '\r' not in value and '\n' not in value,'invalid_upstream_headers',502)
         result[name.lower()]=value
     result.setdefault('content-type','application/json')
@@ -265,7 +271,7 @@ def _fixed_anthropic(request,api_key,timeout=UPSTREAM_TIMEOUT):
             'x-api-key':api_key,'User-Agent':'netclaw-protected-provider/1','Connection':'close'})
         remaining();response=connection.getresponse()
         raw=bytearray()
-        while True:
+        while not response.isclosed():  # a Content-Length body closes the socket after its last byte
             remaining();chunk=response.read1(min(65536,MAX_RESPONSE+1-len(raw)))
             if not chunk:break
             raw.extend(chunk)
@@ -275,6 +281,8 @@ def _fixed_anthropic(request,api_key,timeout=UPSTREAM_TIMEOUT):
 
 
 class ProviderProxy:
+    ROUTE='POST /v1/messages HTTP/1.1'
+
     def __init__(self,fence,api_key,*,upstream=None,timeout=UPSTREAM_TIMEOUT):
         require(isinstance(api_key,str) and 1<=len(api_key)<=4096 and api_key.isascii() and '\n' not in api_key and '\r' not in api_key,'provider_key_unavailable',503)
         require(type(timeout) in (int,float) and 0<timeout<=UPSTREAM_TIMEOUT,'invalid_upstream_timeout')
@@ -294,7 +302,7 @@ class ProviderProxy:
             return refusal('upstream_in_flight_or_unknown')
         try:
             if self.upstream is None:
-                result=await asyncio.wait_for(asyncio.to_thread(_fixed_anthropic,request,self._api_key,self.timeout),self.timeout)
+                result=await asyncio.wait_for(asyncio.to_thread(self._call_upstream,request),self.timeout)
             else:
                 async def call_fixture():
                     if inspect.iscoroutinefunction(self.upstream):return await self.upstream(request)
@@ -318,6 +326,9 @@ class ProviderProxy:
             self.fence.unknown(row['request_digest'])
             if isinstance(exc,(asyncio.CancelledError,KeyboardInterrupt,SystemExit)):raise
             return refusal('upstream_outcome_unknown')
+
+    def _call_upstream(self,request):
+        return _fixed_anthropic(request,self._api_key,self.timeout)
 
     async def start(self,host='127.0.0.1',port=18888):
         require(host=='127.0.0.1' and type(port) is int and 0<=port<=65535,'loopback_listener_required')
@@ -345,7 +356,7 @@ class ProviderProxy:
                     raw=await asyncio.wait_for(reader.readuntil(b'\r\n\r\n'),5)
                     require(len(raw)<=16384,'header_size_limit',413)
                     lines=raw.decode('ascii').split('\r\n')
-                    require(lines[0]=='POST /v1/messages HTTP/1.1','route_refused',404)
+                    require(lines[0]==self.ROUTE,'route_refused',404)
                     headers={}
                     for line in lines[1:]:
                         if not line:continue

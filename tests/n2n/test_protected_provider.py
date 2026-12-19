@@ -196,6 +196,7 @@ def test_fixed_https_destination_and_owned_auth_ignore_proxy_environment(tmp_pat
         body=b'{"ok":true}'
         def getheaders(self):return [('content-type','application/json')]
         def read1(self,n):result=self.body;self.body=b'';return result
+        def isclosed(self):return False  # chunked: the loop ends on an empty read
     class Connection:
         def __init__(self,host,port,**kwargs):observed.append(('connect',host,port));self.sock=Socket()
         def connect(self):pass
@@ -215,6 +216,31 @@ def test_fixed_https_destination_and_owned_auth_ignore_proxy_environment(tmp_pat
     _,method,path,raw,headers=observed[1]
     assert (method,path)==('POST','/v1/messages') and headers['x-api-key']==KEY
     assert headers['Anthropic-Version']=='2023-06-01' and 'Authorization' not in headers and 'X-Forwarded-Host' not in headers
+
+
+def test_content_length_response_that_closes_is_read_once(monkeypatch):
+    # http.client closes a Content-Length response after its last byte; the read loop must stop
+    # there instead of setting a timeout on the closed socket (found live against Foundry, spec 244).
+    class Socket:
+        closed=False
+        def settimeout(self,value):
+            if self.closed:raise OSError(9,'Bad file descriptor')
+    sock=Socket()
+    class Response:
+        status=200
+        done=False
+        def getheaders(self):return [('content-type','application/json')]
+        def isclosed(self):return self.done
+        def read1(self,n):self.done=True;sock.closed=True;return b'{"ok":true}'
+    class Connection:
+        def __init__(self,host,port,**kwargs):self.sock=sock
+        def connect(self):pass
+        def request(self,*a,**k):pass
+        def getresponse(self):return Response()
+        def close(self):pass
+    monkeypatch.setattr(provider.http.client,'HTTPSConnection',Connection)
+    result=provider._fixed_anthropic(request(),KEY)
+    assert result.status==200 and result.body==b'{"ok":true}'
 
 
 def test_http_route_and_framing_refusals(tmp_path):
