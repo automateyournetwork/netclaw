@@ -10,7 +10,7 @@ Work from chat, the visual HUD, your phone, or a Zoom meeting. Start with one Ne
 
 **Start here:** [Choose a runtime](#hermes-or-openclaw) · [Install](#quick-install) · [Capabilities](#what-it-does) · [RAG](#rag--answers-grounded-in-your-documents) · [GCF](#gcf--compact-network-evidence) · [Mobile](#netclaw-mobile--your-network-in-your-pocket) · [Zoom](#zoom--network-investigations-in-the-meeting) · [VS Code](#vs-code-extension) · [HUD](#visual-hud) · [Jev](#optional-jev-science-officer)
 
-**Project:** [Source version 2.1.35](VERSION) · [Release notes](docs/releases/2.1.35.md) · [Contributing — numbered specs + Spec Kit](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
+**Project:** [Source version 2.1.36](VERSION) · [Release notes](docs/releases/2.1.36.md) · [Contributing — numbered specs + Spec Kit](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
 
 **New in 2.0.0 — one NetClaw for the whole team, with security hardening:** named sign-in and SSO, private workspaces and memory, reviewed team knowledge, roles, approvals and full audit ([below](#netclaw-20--one-netclaw-for-the-whole-team)), plus the spec 211 security remediation, which changes several defaults. [Release notes](docs/releases/2.0.0.md) · [Upgrading to 2.0](docs/UPGRADE-2.0.md).
 

@@ -16,6 +16,7 @@ from . import acl as _acl
 from . import f5 as _f5
 from . import iosxe
 from . import nat as _nat
+from . import vpn as _vpn
 from .model import (AnalysisResult, Clarification, Evidence, EvidenceClass, Hop, Path, Scope, Verdict, redact)
 from .routing import Device, Route, walk
 
@@ -92,6 +93,14 @@ def build(snapshot, result, counter, tenant):
         configs[name] = cfg
         if cfg is not None:
             cfg['nat_table'] = iosxe.parse_nat_translations(out.get('show ip nat translations', ''))
+            cfg['vpn'] = _vpn.parse_config(out[cfg_cmd]) if cfg_cmd else None
+            cfg['vpn_sessions'] = _vpn.parse_sessions(out['show crypto session brief']) if 'show crypto session brief' in out else None
+            if cfg['vpn'] and (cfg['vpn']['applied'] or cfg['vpn']['tunnels']):
+                dev.evidence_ids['vpn'] = _ev(result, counter, EvidenceClass.OPERATIONAL if cfg['vpn_sessions'] is not None else EvidenceClass.CONFIGURATION,
+                    name, src, 'show crypto session brief' if cfg['vpn_sessions'] is not None else cfg_cmd,
+                    f"{sum(len(v) for v in cfg['vpn']['maps'].values())} crypto map entr(ies) on {len(cfg['vpn']['applied'])} interface(s), "
+                    f"{len(cfg['vpn']['tunnels'])} protected tunnel(s), {len(cfg['vpn_sessions'] or {})} session(s)",
+                    collected, collected, platform=dev.platform, version=ver['version'])
             if cfg['nat'] or any(i.get('nat') for i in cfg['interfaces'].values()):
                 dev.evidence_ids['nat'] = _ev(result, counter, EvidenceClass.OPERATIONAL if 'show ip nat translations' in out else EvidenceClass.CONFIGURATION,
                     name, src, 'show ip nat translations' if 'show ip nat translations' in out else cfg_cmd,
@@ -357,6 +366,131 @@ def _record_nat(result, devices, path, steps, request):
                                           'evidence': ev})
 
 
+def _vpn_name(v):
+    return f"crypto map {v['map']} {v['seq']} on {v['interface']}" if v['kind'] == 'policy-based' else f"{v['interface']} ({v['mode']})"
+
+
+def _vpn_inventory(result, devices, configs):
+    """Every VPN in the evidence with its discovered remote prefixes and state (AC68-AC70, AC73, AC74)."""
+    out = []
+    for name, cfg in configs.items():
+        if not cfg or not cfg.get('vpn'):
+            continue
+        dev = devices[name]
+        by_iface = {}
+        tunnel_nets = {t: [ipaddress.ip_interface(a).network for a in (dev.interfaces.get(t) or {}).get('addresses', [])]
+                       for t in cfg['vpn']['tunnels']}
+        for vrf, rib in dev.ribs.items():
+            for r in rib:
+                if r.protocol in ('connected', 'local'):
+                    continue
+                for nh in r.next_hops:
+                    via = nh.get('interface') if nh.get('interface') in tunnel_nets else next(
+                        (t for t, nets in tunnel_nets.items() if nh.get('ip') and any(ipaddress.ip_address(nh['ip']) in n for n in nets)), None)
+                    if via:
+                        by_iface.setdefault(via, set()).add(str(r.prefix))
+        ev = list(filter(None, [dev.evidence_ids.get('vpn'), dev.evidence_ids.get('config')]))
+        out += _vpn.inventory(name, dev, cfg, cfg.get('vpn_sessions'), by_iface, ev)
+    result.vpn = [dict(v, id=f"{v['device']}:{_vpn_name(v)}") for v in out]
+    return result.vpn
+
+
+def _vpn_on_path(result, devices, configs, vpns, path, steps, request):
+    """Correlate routing, selectors, NAT and tunnel state for a forward path (AC65, AC71, AC72, AC75, AC76)."""
+    dst = ipaddress.ip_address(request.destination.host)
+    for idx, s in enumerate(steps):
+        cfg = configs.get(s.device)
+        if not cfg or not cfg.get('vpn') or not s.egress:
+            continue
+        here = [v for v in vpns if v['device'] == s.device and v['interface'] == s.egress]
+        if not here:
+            continue
+        nat_here = [n for n in s.nat if n.get('kind') not in ('no-translation',)]
+        if here[0]['kind'] == 'route-based':
+            v = here[0]
+            rec = {'role': 'remote-destination', 'path': path.id, 'hop': idx, 'device': s.device, 'vpn': v['id'], 'kind': 'route-based',
+                   'peers': v['peers'], 'route': s.route, 'state': v['state'], 'nat': [n['kind'] for n in nat_here],
+                   'classification': {'route': 'operational', 'tunnel': 'configured', 'state': v['classification']['state']}}
+            result.vpn_relations.append(rec)
+            _vpn_tail(result, path, s, v)
+            return
+        lists = cfg['acl_eval']['acls']
+        groups = cfg['acl_eval']['groups']
+        after = _nat.acl_packet(s.packet_out or {})
+        before = _nat.acl_packet(s.packet_in or {})
+        matched, pre_only = None, None
+        for v in here:
+            lst = lists.get(v['selector_acl']) if v['selector_acl'] else None
+            m = _vpn.selector_match(lst, groups, after)
+            if m:
+                matched = (v, m)
+                break
+            if m is None and lst is not None:
+                result.hypotheses.append({'statement': f"{v['id']}: whether this flow matches selector {v['selector_acl']} is not decided",
+                                          'needs': 'the exact packet identity'})
+            if m is False and _vpn.selector_match(lst, groups, before):
+                pre_only = v
+        if matched:
+            v, entry = matched
+            result.vpn_relations.append({'role': 'remote-destination', 'path': path.id, 'hop': idx, 'device': s.device, 'vpn': v['id'],
+                                         'kind': 'policy-based', 'peers': v['peers'], 'selector': entry['text'], 'route': s.route,
+                                         'state': v['state'], 'nat': [n['kind'] for n in nat_here],
+                                         'classification': {'route': 'operational', 'selector': 'configured', 'state': v['classification']['state']}})
+            _vpn_tail(result, path, s, v)
+            return
+        remote = [v for v in here if any(dst in ipaddress.ip_network(p) for p in v['remote_prefixes'] if p != '0.0.0.0/0')]
+        if pre_only is not None:
+            nat_rule = next((n.get('rule') for n in nat_here if n['kind'] in ('inside-dynamic', 'inside-static', 'inside-static-network')), 'a NAT rule')
+            stmt = (f"NAT-related VPN selector mismatch on {s.device}: {request.source.address} -> {request.destination.address} matches selector "
+                    f"{pre_only['selector_acl']} of {pre_only['id']} before translation, but {nat_rule} translates the source to "
+                    f"{(s.packet_out or {}).get('src')} first, so the packet leaves {s.egress} unencrypted")
+            _vpn_block(result, path, idx, s, stmt, pre_only)
+            result.remediation.append({'kind': 'advisory', 'device': s.device,
+                'action': f"Exempt {request.source.address} -> {request.destination.address} from NAT on {s.device} (a deny ahead of the permit in the NAT rule's "
+                          'access list), so the selector matches the original addresses. Confirm the intent; this analysis changes nothing.',
+                'evidence': pre_only['evidence']})
+        elif remote:
+            v = remote[0]
+            stmt = (f"{request.destination.address} is a remote network of {v['id']} on {s.device}, but this flow matches none of its selectors "
+                    f"({v['selector_acl']}); it leaves {s.egress} unencrypted")
+            _vpn_block(result, path, idx, s, stmt, v)
+
+
+def _vpn_block(result, path, idx, step, statement, v):
+    hop = path.hops[idx]
+    path.hops = path.hops[:idx + 1]
+    hop.decision = 'drop'
+    hop.detail = statement
+    hop.evidence = list(dict.fromkeys(hop.evidence + v['evidence']))
+    path.status = Verdict.BLOCKED
+    path.reason = statement
+    result.vpn_relations.append({'role': 'selector-mismatch', 'path': path.id, 'hop': idx, 'device': step.device, 'vpn': v['id'],
+                                 'statement': statement, 'classification': {'selector': 'configured', 'translation': 'derived'}})
+
+
+def _vpn_tail(result, path, step, v):
+    """The traffic is encrypted: past the peer nothing is managed (AC75), and a tunnel proves nothing end to end (AC76)."""
+    peers = ', '.join(v['peers']) or 'a dynamic peer'
+    last = path.hops[-1]
+    tail = (f"encrypted by {v['id']} on {step.device} to VPN peer {peers}; the remote network is not managed, "
+            f"so {step.device} is the last verified hop")
+    if last.decision == 'unmanaged':
+        last.detail = tail
+        path.reason = tail
+    elif last.decision == 'deliver' and last.device == step.device and last.egress == step.egress:
+        # A route to the tunnel interface makes the remote host look attached; it is not.
+        last.decision = 'vpn'
+        last.detail = tail
+        path.status = Verdict.INDETERMINATE
+        path.reason = tail
+    state = v['state']
+    result.limitations.append(f"{v['id']} on {step.device} is {state}: an established IPsec tunnel shows that the peers negotiated; "
+                              'it is not proof that the remote network delivers this traffic')
+    if state not in ('up-active', 'up-idle'):
+        result.hypotheses.append({'statement': f"the VPN to {peers} ({v['id']}) is {state}; the first packet starts negotiation, and traffic is dropped if it fails",
+                                  'needs': 'IKE and IPsec state from the device (show crypto session detail), or the peer', 'evidence': v['evidence']})
+
+
 def _check_reverse(result, fwd, rp, steps, request, verdict):
     """AC67: the reply must be translated back so the client sees the address it sent to."""
     if rp.status is not Verdict.ALLOWED or not steps or not steps[-1].packet_out:
@@ -399,6 +533,7 @@ def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode
     if stale:
         result.limitations.append(f'{len(stale)} evidence item(s) are older than {max_age_ms // 60000} minutes; refresh before acting')
     cne = _configured_not_effective(devices, configs, result, counter)
+    vpns = _vpn_inventory(result, devices, configs)
     if not devices:
         result.explanation = 'No usable evidence for this request.'
         result.limitations.append('no managed device evidence available')
@@ -420,6 +555,21 @@ def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode
         raise Clarification('source_device', f'{request.source.address} is on a network attached to several devices. '
                             'Which one is its gateway (first hop)?', sorted({s[0] for s in sources}))
     if not sources:
+        # AC71: a source behind a VPN enters at the device whose VPN reaches it.
+        entry = [v for v in vpns if any(ipaddress.ip_network(request.source.address, strict=False).subnet_of(ipaddress.ip_network(p))
+                                        for p in v['remote_prefixes'] if p != '0.0.0.0/0')]
+        if len(entry) == 1:
+            v = entry[0]
+            sources = [(v['device'], v['vrf'], 'vpn')]
+            result.vpn_relations.append({'role': 'remote-source', 'device': v['device'], 'vpn': _vpn_name(v), 'peers': v['peers'],
+                                         'statement': f"{request.source.address} is a remote network of {_vpn_name(v)} on {v['device']}; "
+                                                      f"traffic from it arrives decrypted from {', '.join(v['peers']) or 'a dynamic peer'}",
+                                         'classification': 'inferred'})
+            result.limitations.append(f"the source network is behind a VPN and is not managed; {v['device']} is the first verified hop")
+        elif len(entry) > 1:
+            raise Clarification('vpn', f'{request.source.address} is a remote network of several VPNs. Which one applies?',
+                                sorted(f"{v['device']}:{_vpn_name(v)}" for v in entry))
+    if not sources:
         result.explanation = f'The source {request.source.address} is not attached to any managed device in the evidence.'
         result.limitations.append('source network not found in authorized evidence; first-hop device unknown')
         result.hypotheses.append({'statement': 'the source is behind an unmanaged or undiscovered segment',
@@ -427,7 +577,8 @@ def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode
         return result
 
     start, start_vrf, how = sources[0]
-    first_ingress = None if how == 'owned' else attached_interface(devices[start], request.source.address, start_vrf)
+    first_ingress = None if how == 'owned' else (next(v['interface'] for v in vpns if v['device'] == start and how == 'vpn')
+                                                  if how == 'vpn' else attached_interface(devices[start], request.source.address, start_vrf))
     # Load-balanced destination: two legs (AC32/AC33).
     vip = vips.get((request.destination.address, start_vrf)) or vips.get((request.destination.address, 'default'))
     unevaluated = []
@@ -442,6 +593,7 @@ def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode
         steps_of[path.id] = steps
         unevaluated += _path_features(devices, configs, steps)
         _record_nat(result, devices, path, steps, request)
+        _vpn_on_path(result, devices, configs, vpns, path, steps, request)
         _apply_policy(result, path, _path_policy(devices, configs, steps, False if request.protocol == 'tcp' else None,
                                                  first_ingress=first_ingress, originated=how == 'owned'), request)
 
@@ -573,6 +725,7 @@ def _self_ip_policy(result, devices, request):
         ok, why = f5mod.self_allows(dev.interfaces[iface].get('allow_service'), getattr(dev, 'self_allow_defaults', None),
                                     request.protocol, port)
         ev = list(filter(None, [dev.evidence_ids.get('routes')]))
+        last.evidence = list(dict.fromkeys(last.evidence + ev))
         last.detail += f'; {why}'
         if ok is False:
             last.decision = 'drop'

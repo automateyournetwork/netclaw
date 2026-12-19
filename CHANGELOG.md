@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.36] - 2026-12-19
+
+Communication analysis, milestone 7 (issue #481: AC65, AC68-AC76). The engine now covers IOS and IOS-XE site-to-site IPsec: crypto maps and protected tunnels. It discovers remote prefixes without the remote network, lists every VPN with classified state, and correlates route, selector, NAT and state per flow. A NAT-related selector mismatch is a root cause. A flow into a VPN stops at the last verified hop and is never ALLOWED on tunnel state. Keys are never collected. Verified read-only live on two IOS-XE versions. #481 stays open.
+[Spec 259](specs/259-ios-vpn/spec.md) · [Release notes](docs/releases/2.1.36.md)
+
 ## [2.1.35] - 2026-12-19
 
 Communication analysis, milestone 6 (issue #481: AC55, AC56, AC57, AC58, AC66, AC78). A failing flow can now be compared with a working reference flow, supplied or derived from permits in the evidence, and a supplied one is used only if it works. The comparison covers routing, security policy, NAT and load-balancing legs. It reports the earliest divergence (confirmed when it matches the root cause), lists other differences as contributing factors, gives remediation that never copies the reference, and runs under a reference budget. Verified live on the workshop CSR and BIG-IP. #481 stays open.

@@ -391,12 +391,12 @@ def test_fresh_evidence_is_reused_and_cache_is_private_and_redacted(tmp_path):
     collect.collect_iosxe('R', run, budget=b1, cache=tmp_path)
     b2 = Budget()
     again = collect.collect_iosxe('R', run, budget=b2, cache=tmp_path)
-    assert again['reused'] and b2.commands == 0 and len(calls) == 6   # spec 256 adds show ip access-lists
+    assert again['reused'] and b2.commands == 0 and len(calls) == 7   # specs 256, 259 add show ip access-lists, show crypto session brief
     f = tmp_path / 'R.json'
     assert oct(f.stat().st_mode & 0o777) == '0o600'
     assert '$hash' not in f.read_text()
     stale = collect.collect_iosxe('R', run, budget=Budget(), cache=tmp_path, max_age_ms=-1)
-    assert 'reused' not in stale and len(calls) == 12
+    assert 'reused' not in stale and len(calls) == 14
 
 
 def test_evidence_without_a_timestamp_is_stale_not_a_crash():

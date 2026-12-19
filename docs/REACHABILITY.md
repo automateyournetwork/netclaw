@@ -4,7 +4,7 @@ NetClaw is building the end-to-end reachability, root-cause and remediation work
 [issue #481](https://github.com/automateyournetwork/netclaw/issues/481) in milestones. The issue stays open
 until every mandatory criterion is met; this page is its acceptance matrix (section 51.14).
 
-## What works now (2.1.35, specs 248 and 256-258)
+## What works now (2.1.36, specs 248 and 256-259)
 
 The engine is in `mcp-servers/reachability-mcp/reachability/` (standard library only) with a read-only CLI,
 `mcp-servers/reachability-mcp/analyze.py`.
@@ -35,6 +35,14 @@ The engine is in `mcp-servers/reachability-mcp/reachability/` (standard library 
   - **Exemptions and unintended translation:** a deny in a dynamic rule's list is reported as an exemption. A dynamic translation between two private networks is flagged as a possible missing exemption.
   - **Replies:** a reply is translated back by the translation the forward packet created. A reply that cannot route back to the translated address, or that arrives without reverse translation, is a return-path root cause.
   - **Unknowns:** a list that is undefined or might not decide leaves the source unknown, never guessed. Route-map, NVI and `inside destination` rules are reported as not evaluated.
+- IOS and IOS-XE site-to-site IPsec (2.1.36, spec 259):
+  - **VPN types:** policy-based crypto maps and route-based tunnels (`tunnel mode ipsec`, or GRE with tunnel protection).
+  - **Remote prefixes** are discovered without access to the remote network, from selector permits and from routes through a tunnel.
+  - **Every VPN is listed,** including inactive ones. State comes from `show crypto session brief` and interface state. Each fact is classified as configured, operational or inferred.
+  - **Per-flow correlation:** the analysis correlates the route, the matching selector, NAT before encryption and the tunnel state.
+  - **NAT-related selector mismatch:** a source translated before the crypto check so that its packet no longer matches the selector is a root cause, with advisory exemption remediation.
+  - **Remote endpoints:** a remote destination ends at the VPN device as the last verified hop, never ALLOWED, because a tunnel is not end-to-end proof. A remote source enters at its VPN.
+  - **Collection** reads only `crypto map` and `crypto ipsec` sections; keyrings, ISAKMP keys and certificates are never collected.
 - Reference flows (2.1.35, spec 258):
   - A failing flow is compared with a known-working one, either supplied (`--reference`) or derived from authorized evidence (`--compare`).
   - Derived candidates are the same source and destination on a port the evidence shows permitted (access-list permits, BIG-IP port lockdown), nearest first.
@@ -62,7 +70,7 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 
 ## Acceptance matrix
 
-28 done and 29 partial of 82 mandatory criteria. The issue remains open.
+33 done and 34 partial of 82 mandatory criteria. The issue remains open.
 
 | Criterion | Requirement | Status | Reference |
 |---|---|---|---|
@@ -130,18 +138,18 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 | AC62 | Track original and translated packet identities across multiple network devices. | Partial | IOS: original and translated identity at every hop, on forward and return paths (2.1.34). Other platforms not yet |
 | AC63 | Identify relevant NAT rules and platform-specific processing behavior. | Partial | IOS NAT rules and the IOS order of operations (routing then translation inside to outside, the reverse outside to inside); route-map, NVI and inside-destination rules reported as not evaluated (2.1.34) |
 | AC64 | Detect missing NAT exemptions and unintended address or port translations when sufficient evidence exists. | Partial | IOS: NAT exemptions from list denies; a dynamic translation between private networks is flagged as a possible missing exemption (2.1.34). VPN-aware exemption checks come with VPN |
-| AC65 | Detect NAT-related VPN selector mismatches. | Not started |  |
+| AC65 | Detect NAT-related VPN selector mismatches. | Partial | IOS crypto maps: a source translated before the crypto check so that the selector no longer matches is a root cause with exemption remediation (2.1.36) |
 | AC66 | Compare NAT behavior between verified working and failing reference flows. | Partial | IOS NAT compared between the working and failing flows, including exemption versus translation (2.1.35) |
 | AC67 | Evaluate reverse translation and NAT-related return-path problems. | Partial | IOS: replies reverse-translated by the forward translation; no route back to a translated address, or a reply without reverse translation, is a return-path root cause (2.1.34) |
-| AC68 | Discover remote VPN prefixes without requiring management access to the remote network. | Not started |  |
-| AC69 | Support policy-based and route-based VPN discovery. | Not started |  |
-| AC70 | Include configured but currently inactive VPN tunnels in topology representations. | Not started |  |
-| AC71 | Identify VPN relationships for remote sources and remote destinations. | Not started |  |
-| AC72 | Correlate routing, VPN selectors, NAT behavior and tunnel state. | Not started |  |
-| AC73 | Distinguish configured, inferred, operational and verified VPN information. | Not started |  |
-| AC74 | Preserve customer and VRF separation for overlapping VPN-connected networks. | Not started |  |
-| AC75 | Identify the last verified hop when the remote network cannot be inspected. | Not started |  |
-| AC76 | Do not classify an established IPsec tunnel as proof of end-to-end application reachability. | Not started |  |
+| AC68 | Discover remote VPN prefixes without requiring management access to the remote network. | Partial | IOS: remote prefixes from selector permits and from routes through protected tunnels, without access to the remote network (2.1.36) |
+| AC69 | Support policy-based and route-based VPN discovery. | Partial | IOS policy-based (crypto maps) and route-based (IPsec and protected GRE tunnels) (2.1.36); ASA and FTD not yet |
+| AC70 | Include configured but currently inactive VPN tunnels in topology representations. | Done | every configured VPN is listed with its state (up, idle, not established, interface down, or unknown when not collected) (2.1.36) |
+| AC71 | Identify VPN relationships for remote sources and remote destinations. | Partial | IOS: a remote destination is tied to the VPN and selector that carry it, and a remote source enters at its VPN (2.1.36) |
+| AC72 | Correlate routing, VPN selectors, NAT behavior and tunnel state. | Done | per flow: the route, matching selector, NAT before encryption and tunnel state are correlated in `vpn_relations` (2.1.36) |
+| AC73 | Distinguish configured, inferred, operational and verified VPN information. | Done | configuration, operational state and inferred remote prefixes are labelled; nothing is labelled verified without active verification (2.1.36) |
+| AC74 | Preserve customer and VRF separation for overlapping VPN-connected networks. | Partial | VPNs are held per device, interface and VRF, and matched only on the egress interface the flow uses (2.1.36); overlapping customer VPNs are not separately qualified |
+| AC75 | Identify the last verified hop when the remote network cannot be inspected. | Done | an unmanaged next hop or VPN peer ends the path and names the last verified hop (2.1.24, 2.1.36) |
+| AC76 | Do not classify an established IPsec tunnel as proof of end-to-end application reachability. | Done | a flow into a VPN is never ALLOWED on tunnel state alone; the result says an established tunnel is not proof of delivery (2.1.36) |
 | AC77 | Reuse VPN topology and reference-flow evidence through existing memory capabilities. | Not started |  |
 | AC78 | Respect configured analysis budgets when investigating reference flows. | Done | a separate reference-analysis budget (`--max-references`); evidence collected once under the device and command budget is reused (2.1.35) |
 | AC79 | Provide remediation recommendations without executing configuration changes. | Done | remediation is advisory only |
