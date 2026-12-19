@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.32] - 2026-12-19
+
+Enterprise compatibility, part 16 (issue #472: AC23, AC24): `enterprise-adopt.py preview` shows a promotion or rollback without changing anything. Promotions record the security records head. Rollback restores configuration only: it refuses if audit records were lost or rewritten, an uncertain operation is missing or GAIT history was rewritten, proves the record stores are untouched, and keeps an append-only adoption history. Tested on real stores, and run on the lab VM against a live-run database. #472 stays open.
+[Spec 255](specs/255-adoption-rollback/spec.md) · [Release notes](docs/releases/2.1.32.md)
+
 ## [2.1.31] - 2026-12-19
 
 Enterprise compatibility, part 15 (issue #472: AC16, AC18): hosted runtimes can pin up to four existing workspace skills for v3 analyses. The binding names them and its signed digest covers their bytes; a changed skill refuses the run. A negative-test sweep against real services shows that prompts, direct API calls, MCP annotations, Code Mode, sub-agents and member requests cannot widen authorization. A sub-agent's tool-call share must now fit its parent's remainder. Qualified live on x86_64 with Foundry: pinned skills in a run, a changed skill refused, an injected task kept to its approval. #472 stays open.

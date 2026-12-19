@@ -105,7 +105,10 @@ def test_rollback_restores_config_and_stage(home, evidence):
     ad.promote(home, 1, evidence)
     (home / 'openclaw.json').write_text('{"v": 2, "changed": true}')
     state = ad.rollback(home)
-    assert state['stage'] == 0 and state['history'] == []
+    # Spec 255: the adoption history is append-only; the promotion is marked and the rollback recorded.
+    assert state['stage'] == 0 and state['history'][0]['rolled_back'] is True
+    assert {k: state['history'][1][k] for k in ('rollback_of', 'from', 'to')} == {'rollback_of': '0001', 'from': 1, 'to': 0}
+    assert 'nothing' in expect(ad.rollback, home)
     assert (home / 'openclaw.json').read_text() == '{"v": 1}'
 
 

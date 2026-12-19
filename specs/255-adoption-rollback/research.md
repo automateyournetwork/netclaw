@@ -1,0 +1,7 @@
+# Research
+
+- **What "rollback without losing or replaying records" needs.** Restoring configuration is easy. The risk is a rollback that also reverts state: an older database restored over a newer one would lose audit records and approvals, and could make an uncertain operation look unstarted, so it might be run again. The safe design never treats record stores as configuration. It checks, before and after, that they are only ever extended.
+- **Why check, not just exclude.** Exclusion keeps the tool itself from rewriting records. The checks also catch records lost by other means since the promotion (manual edits, a restored backup), which is exactly when a rollback would compound the damage. In that case the operator is told to investigate first.
+- **Uncertain operations.** A resolved uncertain operation is fine; a missing one is not. Replay is prevented by the stores that already enforce it: the member's step ledger refuses after an unknown step, and the Border never resubmits a `reconciliation_required` operation on reconcile. The test shows both still hold after a rollback.
+- **Append-only history.** The previous rollback removed the promotion from the adoption history, which is itself a record. It now marks the promotion and appends the rollback.
+- **Live.** The lab VM's source sync lacked the registry's evidence files at first. Preview reported each missing file, and promote refused, as designed. The evidence files were then synced and the run repeated.
