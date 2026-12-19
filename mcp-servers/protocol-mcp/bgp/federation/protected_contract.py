@@ -159,6 +159,8 @@ def validate_model(value):
     digest_field(value['guard_policy_sha256'])
     if value['runtime_version'] == protected_openclaw.VERSION:
         require(value['provider'] == 'ollama', 'unqualified_execution_profile')
+    if value['runtime_version'] == protected_openclaw.CURRENT:
+        require(value['provider'] in protected_openclaw.HOSTED_CURRENT_PROVIDERS, 'unqualified_execution_profile')
     if value['provider'] == 'ollama':
         from .protected_calculator import ollama_family
         ollama_family(value)
