@@ -7,7 +7,7 @@
   - Member: the ledger never replays an unknown step, including after reopen; scope and policy are checked before any claim; a refused step is not unknown; a lost effect halts; resource scope; the reported stop reason.
   - Fences: the N-call fence bound to answered tool calls (v1 two-call rule unchanged); the relay authorizes before dispatch and charges after, refuses before dispatch, and withholds a response over budget; provider fence limits 2–65.
   - Executor: agent tools, prompt and relay check follow the analysis; bindings refuse any change of tool, schema, revision, timeout or cluster; v3 is refused without the model gate.
-- `tests/n2n/test_protected*.py tests/n2n/test_ha_*.py tests/enterprise_compat`: 1,824 passed. That is the 1,729 protected and HA tests from before this change, all unchanged, plus 39 new and 56 enterprise. `test_contract_v3.py::test_module_is_inert` became `test_module_is_used_only_by_the_v3_contract`.
+- `tests/n2n/test_protected*.py tests/n2n/test_ha_*.py tests/enterprise-compat`: 1,824 passed. That is the 1,729 protected and HA tests from before this change, all unchanged, plus 39 new and 56 enterprise. `test_contract_v3.py::test_module_is_inert` became `test_module_is_used_only_by_the_v3_contract`.
 - `scripts/enterprise-compat.py validate` and `scripts/verify-spec-artifacts.py`: pass.
 
 ## Live, 2026-12-19, GCP e2-standard-4, Ubuntu 24.04, x86_64, Docker 29.1.3

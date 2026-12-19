@@ -2102,6 +2102,15 @@ component_install_tines() {
     log_info "Check access with: python3 mcp-servers/tines-mcp/probe.py"
 }
 
+# ── Communication analysis MCP (spec 262, issue #481): read-only reachability and root cause ─────
+component_install_reachability() {
+    log_step "Installing the communication analysis (reachability) MCP..."
+    netclaw_pip_install -r "$NETCLAW_DIR/mcp-servers/reachability-mcp/requirements.txt" || return 1
+    log_info "Read-only: allowlisted show commands over SSH and REST GETs; nothing is ever changed."
+    log_info "Set REACHABILITY_TESTBED (pyATS testbed) and/or REACHABILITY_BIGIP with"
+    log_info "REACHABILITY_F5_USER/REACHABILITY_F5_PASSWORD, or REACHABILITY_SNAPSHOT for offline analysis."
+}
+
 # ── FortiManager MCP backend ────────────────────────────────────
 component_install_fortinet() {
 log_step "Installing Fortinet MCP Server (FortiManager / FortiGate / FortiAnalyzer)..."

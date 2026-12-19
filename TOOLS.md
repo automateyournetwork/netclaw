@@ -2069,6 +2069,23 @@ Without `confirm=true` every write and run returns a preview. The client lists e
 no delete, credential or resource routes, no redirects. Offline contract tests: `tests/tines/`.
 Tines' hosted Tines Stories MCP (`https://<tenant>.tines.com/mcp`, OAuth) is an optional, ungated alternative.
 
+## Communication analysis (`reachability-mcp`, spec 262)
+
+NetClaw-authored, `mcp-servers/reachability-mcp/`, stdio. The engine is standard library only. Issue #481; see
+`docs/REACHABILITY.md`. Skill: `reachability-analysis`.
+
+| Tool | Use |
+|---|---|
+| `reachability_analyze(request \| source, destination, protocol, port, tenant, compare, reference, max_devices, max_commands, max_age_minutes, max_references)` | Verdict, paths, root causes, hypotheses, limitations, advisory remediation |
+| `reachability_sources()` | Which evidence sources the operator configured (kinds and counts only) |
+
+Sources come from the environment, never from the agent: `REACHABILITY_SNAPSHOT` (offline), `REACHABILITY_TESTBED`
+(IOS/IOS-XE over SSH), `REACHABILITY_BIGIP` with `REACHABILITY_F5_USER`/`REACHABILITY_F5_PASSWORD`,
+`REACHABILITY_INVENTORY` (targeted collection at scale), `REACHABILITY_CACHE`, `REACHABILITY_KNOWN_HOSTS` (pinned SSH
+host keys, recommended), `REACHABILITY_INSECURE` (lab only). BIG-IPs are named `name=host` or `BIGIP_1`, … so results carry no address.
+Only allowlisted show commands and REST GETs run. Outcomes: result, clarification, budget_exhausted,
+invalid_request, not_configured, collection_failed. Offline tests: `tests/reachability/`.
+
 ## Holddown change firewall (`junos-mcp`, spec 234)
 
 External stdio proxy (`holddown` on PyPI) that the administrator installs and puts in front of `junos-mcp` with

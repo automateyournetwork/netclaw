@@ -1,0 +1,11 @@
+# Spec 262: the reachability MCP server. The engine itself is standard library only.
+# FastMCP 4 / MCP 2 tested runtime (spec 141), as for the other vendored servers.
+fastmcp==4.1.2
+fastmcp-tasks==4.1.2
+mcp==2.3.0
+# Live collection only: IOS/IOS-XE over SSH, and pyATS testbed parsing.
+paramiko>=3.5.1,<6
+pyyaml>=6.0.0,<7
+
+# Security floor (spec 211, GHSA-6q48-6c7w-9gw2), as for every server with an HTTPS client.
+certifi>=2026.10.18

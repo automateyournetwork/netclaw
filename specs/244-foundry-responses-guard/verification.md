@@ -1,7 +1,7 @@
 # Verification
 
 ## Offline
-`pytest tests/n2n/test_protected_foundry.py tests/n2n/test_protected_provider.py tests/enterprise_compat`: 121 passed (37 new Foundry tests, 28 provider tests including the new read-loop regression, 56 enterprise).
+`pytest tests/n2n/test_protected_foundry.py tests/n2n/test_protected_provider.py tests/enterprise-compat`: 121 passed (37 new Foundry tests, 28 provider tests including the new read-loop regression, 56 enterprise).
 
 ## Live, 2026-12-19
 Foundry resource (AIServices, eastus2), deployment `gpt-oss-120b` version 3, GlobalStandard, capacity 1 (1K TPM). Run from the owner's Mac through `ResponsesProxy` on loopback.

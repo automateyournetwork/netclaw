@@ -438,6 +438,27 @@
         "DEFAULT_LAN_SUBNETS",
         "STANDARD_LAN_SUBNETS"
       ]
+    },
+    "reachability": {
+      "servers": [
+        "reachability-mcp"
+      ],
+      "script": "mcp-servers/reachability-mcp/server.py",
+      "expected_tools": [
+        "reachability_analyze",
+        "reachability_sources"
+      ],
+      "environment_keys": [
+        "REACHABILITY_SNAPSHOT",
+        "REACHABILITY_TESTBED",
+        "REACHABILITY_BIGIP",
+        "REACHABILITY_F5_USER",
+        "REACHABILITY_F5_PASSWORD",
+        "REACHABILITY_INVENTORY",
+        "REACHABILITY_CACHE",
+        "REACHABILITY_INSECURE",
+        "REACHABILITY_KNOWN_HOSTS"
+      ]
     }
   }
 }

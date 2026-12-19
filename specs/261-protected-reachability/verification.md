@@ -13,7 +13,7 @@
   - sub-agent tools;
   - the prompt;
   - the v1 adapter unchanged from `origin/main`.
-- `tests/n2n`, `tests/reachability`, `tests/enterprise_compat`: 4,141 passed, 18 skipped. The 17 `test_replication_*` failures fail identically on `main` with this change stashed (environment, ChromaDB). They are not caused by this spec.
+- `tests/n2n`, `tests/reachability`, `tests/enterprise-compat`: 4,141 passed, 18 skipped. The 17 `test_replication_*` failures fail identically on `main` with this change stashed (environment, ChromaDB). They are not caused by this spec.
 
 ## Live (2026-12-19), workshop VPN, read-only
 `labs/foundry/qualify_service.py --scenario reachability --device-config …` on VM `nc472-amd64`. The chain was:

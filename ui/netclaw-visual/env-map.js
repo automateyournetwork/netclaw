@@ -1007,6 +1007,24 @@ export const ENV_MAP = {
     ],
     "files": [],
     "notes": "Tines stories. Use a team API key; writes and runs stay off until switched on, and are limited to the allowed teams."
+  },
+  "reachability": {
+    "env": [
+      "REACHABILITY_SNAPSHOT",
+      "REACHABILITY_TESTBED",
+      "REACHABILITY_BIGIP",
+      "REACHABILITY_F5_USER",
+      "REACHABILITY_F5_PASSWORD",
+      "REACHABILITY_KNOWN_HOSTS",
+      "REACHABILITY_INVENTORY",
+      "REACHABILITY_CACHE",
+      "REACHABILITY_INSECURE"
+    ],
+    "files": [
+      "mcp-servers/reachability-mcp/README.md",
+      "docs/REACHABILITY.md"
+    ],
+    "notes": "Communication analysis (can A reach B on port P, and why not). Read-only: allowlisted show commands and REST GETs. Configure at least one source; pin SSH host keys with REACHABILITY_KNOWN_HOSTS."
   }
 };
 export const COMPONENT_ALIASES = {
@@ -1285,6 +1303,9 @@ export const COMPONENT_ALIASES = {
   ],
   "tines": [
     "tines"
+  ],
+  "reachability": [
+    "reachability"
   ]
 };
 export const COMPONENT_SETTINGS = {
@@ -15743,5 +15764,178 @@ export const COMPONENT_SETTINGS = {
       ]
     }
   ],
-  "holddown": []
+  "holddown": [],
+  "reachability": [
+    {
+      "key": "REACHABILITY_SNAPSHOT",
+      "label": "Reachability Snapshot",
+      "help": "A saved evidence snapshot (JSON) for offline analysis. When set, no device is contacted.",
+      "classification": "private",
+      "valueType": "path",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/reachability-mcp/server.py",
+          "checkedAt": "2026-12-19",
+          "note": "Component environment configuration (spec 262)."
+        }
+      ]
+    },
+    {
+      "key": "REACHABILITY_TESTBED",
+      "label": "Reachability Testbed",
+      "help": "A pyATS testbed of the IOS and IOS-XE devices the analysis may read (show commands only). Credentials may be %ENV{NAME} references.",
+      "classification": "private",
+      "valueType": "path",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/reachability-mcp/server.py",
+          "checkedAt": "2026-12-19",
+          "note": "Component environment configuration (spec 262)."
+        }
+      ]
+    },
+    {
+      "key": "REACHABILITY_BIGIP",
+      "label": "Reachability BIG-IP Hosts",
+      "help": "Comma-separated BIG-IP list for read-only REST GETs, each name=host[:port] or host[:port] (then named BIGIP_1, BIGIP_2, ... so no address appears in results).",
+      "classification": "private",
+      "valueType": "string",
+      "required": "optional",
+      "condition": null,
+      "example": "bigip.example.net:443",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/reachability-mcp/server.py",
+          "checkedAt": "2026-12-19",
+          "note": "Component environment configuration (spec 262)."
+        }
+      ]
+    },
+    {
+      "key": "REACHABILITY_F5_USER",
+      "label": "Reachability F5 User",
+      "help": "BIG-IP REST user (a read-only role, such as Guest or Auditor, is enough).",
+      "classification": "private",
+      "valueType": "string",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/reachability-mcp/server.py",
+          "checkedAt": "2026-12-19",
+          "note": "Component environment configuration (spec 262)."
+        }
+      ]
+    },
+    {
+      "key": "REACHABILITY_F5_PASSWORD",
+      "label": "Reachability F5 Password",
+      "help": "BIG-IP REST password for REACHABILITY_F5_USER.",
+      "classification": "secret",
+      "valueType": "string",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/reachability-mcp/server.py",
+          "checkedAt": "2026-12-19",
+          "note": "Component environment configuration (spec 262)."
+        }
+      ]
+    },
+    {
+      "key": "REACHABILITY_KNOWN_HOSTS",
+      "label": "Reachability Known Hosts",
+      "help": "An OpenSSH known_hosts file. When set, only pinned device host keys are accepted (recommended); otherwise any host key is accepted.",
+      "classification": "private",
+      "valueType": "path",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/reachability-mcp/server.py",
+          "checkedAt": "2026-12-19",
+          "note": "Component environment configuration (spec 262)."
+        }
+      ]
+    },
+    {
+      "key": "REACHABILITY_INVENTORY",
+      "label": "Reachability Inventory",
+      "help": "Inventory JSON {name: {platform, host, port, addresses, tenant}} for targeted collection at scale: only the devices a flow reaches are queried.",
+      "classification": "private",
+      "valueType": "path",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/reachability-mcp/server.py",
+          "checkedAt": "2026-12-19",
+          "note": "Component environment configuration (spec 262)."
+        }
+      ]
+    },
+    {
+      "key": "REACHABILITY_CACHE",
+      "label": "Reachability Evidence Cache",
+      "help": "Directory where collected evidence is cached and reused while fresh.",
+      "classification": "private",
+      "valueType": "path",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/reachability-mcp/server.py",
+          "checkedAt": "2026-12-19",
+          "note": "Component environment configuration (spec 262)."
+        }
+      ]
+    },
+    {
+      "key": "REACHABILITY_INSECURE",
+      "label": "Reachability Insecure TLS",
+      "help": "Default 0. 1 accepts a self-signed BIG-IP certificate (lab only).",
+      "classification": "public",
+      "valueType": "boolean",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/reachability-mcp/server.py",
+          "checkedAt": "2026-12-19",
+          "note": "Component environment configuration (spec 262)."
+        }
+      ]
+    }
+  ]
 };

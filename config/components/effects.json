@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "sourceSha256": "05f4a21890c63b1eb663e0f32a85c1f6d3e820bd676e8a4ae7d93acf0a15107b",
+  "sourceSha256": "e59b9c151fb18864cbdeb7650e9cf0925d13f918060473d5694b20a07ff74353",
   "components": [
     {
       "id": "hermes-hud",
@@ -1148,6 +1148,24 @@
       "reason": "Prints administrator instructions only; no install, download or credential access during setup. The junos-mcp entry is changed by scripts/holddown-enable.sh.",
       "postcondition": "selected-registration-artifacts-and-discovery",
       "source": "scripts/lib/install-steps.sh#component_install_holddown"
+    },
+    {
+      "id": "tines",
+      "function": "component_install_tines",
+      "sha256": "751315a9d923d29b339b7e2ca1751a358eceae1048d136f3a8fb85420a79cd89",
+      "adapter": "isolated-shell",
+      "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
+      "postcondition": "selected-registration-artifacts-and-discovery",
+      "source": "scripts/lib/install-steps.sh#component_install_tines"
+    },
+    {
+      "id": "reachability",
+      "function": "component_install_reachability",
+      "sha256": "1b4cceadb13ca2fb947927db08a76ea7ca64813a06b142b331ff332b7649238d",
+      "adapter": "isolated-shell",
+      "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
+      "postcondition": "selected-registration-artifacts-and-discovery",
+      "source": "scripts/lib/install-steps.sh#component_install_reachability"
     }
   ]
 }

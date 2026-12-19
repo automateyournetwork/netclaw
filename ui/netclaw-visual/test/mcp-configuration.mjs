@@ -131,3 +131,20 @@ test("scoped save preserves unrelated values, verifies replacement, rejects stal
   });
   assert.equal(done.fields.find((f) => f.key === "NETBOX_TOKEN").isSet, false);
 });
+
+test("Communication analysis exposes its sources with the BIG-IP password as a secret (spec 262)", () => {
+  const snapshot = createMcpConfiguration({
+    getFile: () => "/missing/fixture.env",
+    getValues: () => ({ REACHABILITY_F5_PASSWORD: "fixture-reachability-password" }),
+    mapping: ENV_MAP,
+    installationId: "x",
+  }).snapshot();
+  const reach = snapshot.integrations.find(d => d.id === "reachability");
+  assert.deepEqual(reach?.components, ["reachability"]);
+  const secret = reach.fields.find(f => f.key === "REACHABILITY_F5_PASSWORD");
+  assert.equal(secret.kind, "secret");
+  assert.equal(secret.isSet, true);
+  assert.equal(reach.fields.find(f => f.key === "REACHABILITY_INSECURE").kind, "boolean");
+  assert.ok(reach.fields.some(f => f.key === "REACHABILITY_KNOWN_HOSTS"));
+  assert.doesNotMatch(JSON.stringify(snapshot), /fixture-reachability-password/);
+});
