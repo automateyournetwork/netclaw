@@ -16,6 +16,7 @@ from . import acl as _acl
 from . import f5 as _f5
 from . import iosxe
 from . import nat as _nat
+from . import remediation as _remediation
 from . import vpn as _vpn
 from .model import (AnalysisResult, Clarification, Evidence, EvidenceClass, Hop, Path, Scope, Verdict, redact)
 from .routing import Device, Route, walk
@@ -671,6 +672,7 @@ def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode
         for n, steps in enumerate(ret, 1):
             rp = Path(f'return-{p.id.split("-")[1]}-{n}', 'return', _hops(steps), _status(steps), steps[-1].detail)
             result.paths.append(rp)
+            steps_of[rp.id] = steps
             _record_nat(result, devices, rp, steps, request)
             _apply_policy(result, rp, _path_policy(devices, configs, steps, True if request.protocol == 'tcp' else None,
                                                    first_ingress=ret_ingress, originated=dest_owned), request, direction_label='return')
@@ -703,6 +705,7 @@ def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode
         verdict = Verdict.INDETERMINATE
     if any(e.classification is EvidenceClass.OPERATIONAL for e in result.evidence):
         result.scope = Scope.OPERATIONAL
+    _remediation.recommend(result, devices, request, steps_of)        # AC59/AC60: confirmed routing causes only
     result.verdict = verdict
     if verdict is Verdict.ALLOWED:
         result.limitations.append('ALLOWED covers routing, forwarding and the policies evaluated here; it does not prove that a '
@@ -810,6 +813,9 @@ def _explain(r):
         lines.append('root cause: ' + c['statement'])
     for c in r.contributing:
         lines.append('contributing: ' + c['statement'])
+    for rec in r.remediation:
+        if rec.get('category') == 'routing':
+            lines.append('recommendation: ' + rec['action'] + (f" Needs: {'; '.join(rec['needs'])}." if rec['needs'] else ''))
     for l in r.limitations:
         lines.append('limitation: ' + l)
     return '\n'.join(lines)

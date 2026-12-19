@@ -4,7 +4,7 @@ NetClaw is building the end-to-end reachability, root-cause and remediation work
 [issue #481](https://github.com/automateyournetwork/netclaw/issues/481) in milestones. The issue stays open
 until every mandatory criterion is met; this page is its acceptance matrix (section 51.14).
 
-## What works now (2.1.40, specs 248 and 256-263)
+## What works now (2.1.41, specs 248 and 256-264)
 
 The engine is in `mcp-servers/reachability-mcp/reachability/` (standard library only), with a read-only CLI,
 `mcp-servers/reachability-mcp/analyze.py`. Since 2.1.39 (spec 262) it is also the registered MCP server `reachability-mcp`
@@ -20,6 +20,15 @@ Memory (2.1.40, spec 263) works through NetClaw's existing memory MCP:
   - a destination behind a remembered VPN names the device to collect;
   - a verdict change since last time is reported.
 - Memory never confirms a root cause.
+
+Routing recommendations (2.1.41, spec 264) cover confirmed routing root causes only: no route, a discard route, a down egress interface, an unresolved recursive next hop, and a forwarding loop. Each recommendation names:
+- the prefix: connected on a managed device, else the most specific managed route;
+- the VRF, with route leaking when the prefix is only in another VRF;
+- the next hop: a managed neighbor that forwards onward, never one inside a loop;
+- the mechanism: a dynamic protocol both sides run, otherwise static;
+- the dependencies: next-hop resolution, the return route and re-analysis of policy.
+
+Anything the evidence cannot supply is listed under `needs`. Stale evidence and non-routing causes get no routing recommendation.
 
 - Requests in plain language or JSON, IPv4 or IPv6, with protocol, ports, tenant and VRF. What cannot be
   derived becomes a targeted question: no port is never "every port", and a name with several addresses,
@@ -95,7 +104,7 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 
 ## Acceptance matrix
 
-43 done and 31 partial of 82 mandatory criteria. The issue remains open.
+45 done and 31 partial of 82 mandatory criteria. The issue remains open.
 
 | Criterion | Requirement | Status | Reference |
 |---|---|---|---|
@@ -157,8 +166,8 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 | AC56 | Identify suitable reference flows from existing authorized evidence. | Partial | references derived from access-list permits and BIG-IP port lockdown in authorized evidence (2.1.35); other hosts and memory reuse not yet |
 | AC57 | Compare routing, security policy, NAT, VPN and identity-related differences between reference and failing flows. | Partial | routing, security policy (access lists, port lockdown), NAT and load-balancing legs compared hop by hop (2.1.35); VPN and identity when those are evaluated |
 | AC58 | Identify the earliest confirmed divergence and investigate additional contributing factors. | Done | the earliest divergence is first, marked confirmed when it matches the root cause on fresh evidence; every other difference is a contributing factor (2.1.35) |
-| AC59 | Provide evidence-based remediation recommendations for confirmed routing problems. | Not started |  |
-| AC60 | Routing recommendations include the correct prefix, VRF, next hop, routing mechanism and relevant dependencies. | Not started |  |
+| AC59 | Provide evidence-based remediation recommendations for confirmed routing problems. | Done | no route, discard, down interface, recursive next hop and loop, confirmed causes only; none on stale evidence or an unmanaged next hop (2.1.41) |
+| AC60 | Routing recommendations include the correct prefix, VRF, next hop, routing mechanism and relevant dependencies. | Done | prefix and its source, VRF and route leaking, next hop and egress, static or the shared dynamic protocol, return route and adjacency dependencies, `needs` when unknown (2.1.41) |
 | AC61 | Do not blindly copy configuration from a reference flow. | Done | remediation is advisory and never copies configuration |
 | AC62 | Track original and translated packet identities across multiple network devices. | Partial | IOS: original and translated identity at every hop, on forward and return paths (2.1.34). Other platforms not yet |
 | AC63 | Identify relevant NAT rules and platform-specific processing behavior. | Partial | IOS NAT rules and the IOS order of operations (routing then translation inside to outside, the reverse outside to inside); route-map, NVI and inside-destination rules reported as not evaluated (2.1.34) |
