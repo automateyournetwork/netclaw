@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.31] - 2026-12-19
+
+Enterprise compatibility, part 15 (issue #472: AC16, AC18): hosted runtimes can pin up to four existing workspace skills for v3 analyses. The binding names them and its signed digest covers their bytes; a changed skill refuses the run. A negative-test sweep against real services shows that prompts, direct API calls, MCP annotations, Code Mode, sub-agents and member requests cannot widen authorization. A sub-agent's tool-call share must now fit its parent's remainder. Qualified live on x86_64 with Foundry: pinned skills in a run, a changed skill refused, an injected task kept to its approval. #472 stays open.
+[Spec 254](specs/254-negative-skills/spec.md) · [Release notes](docs/releases/2.1.31.md)
+
 ## [2.1.30] - 2026-12-19
 
 Enterprise compatibility, part 14 (issue #472: AC9, AC14): contract v3 analyses can delegate to sub-agents (`delegate_task`). The Border signs each sub-agent as a child analysis with the same user, grant, member, model and tools, on a subset of the parent's resources. Its spend is charged to the parent's budget in the same transaction, and it cannot delegate again. Sub-agents stop when their parent stops (user cancel, grant revoke or change, budget). Any analysis stops once its user's account is disabled. Late results are withheld. HUD grants sub-agents and links them. Qualified live on x86_64 with Foundry: a delegation, and a user cancelling while the sub-agent ran. #472 stays open.

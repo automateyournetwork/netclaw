@@ -379,7 +379,8 @@ class GrantStore:
                       or ('step_already_executed' if step['executed'] else None)
                       or ('resource_not_granted' if not set(arguments['resources']) <= set(pa.network_resources(analysis['resources']))
                           else None)
-                      or ('tool_calls_exceeded' if used['tool_calls'] + 1 > limits['max_tool_calls'] else None))
+                      # The delegate step itself is already counted; the sub-agent's share must fit what is left.
+                      or ('tool_calls_exceeded' if arguments['max_tool_calls'] > limits['max_tool_calls'] - used['tool_calls'] else None))
             if denial is None:
                 try:
                     budget = to_budget_limits(child_limits, self.ceilings)
@@ -506,8 +507,14 @@ def memory_namespace(subject):
 
 
 def _binding_entry(entry):
-    c.exact(entry, 'tools resources tool_schema_sha256 endpoint_sha256 inventory_revision')
-    pa.validate_analysis(dict(entry, task='x'))
+    skills = isinstance(entry, dict) and 'skills' in entry
+    c.exact(entry, 'tools resources tool_schema_sha256 endpoint_sha256 inventory_revision' + (' skills' if skills else ''))
+    if skills:   # spec 254: names of the pinned workspace skills; their bytes are in tool_schema_sha256
+        names = entry['skills']
+        c.require(isinstance(names, list) and 1 <= len(names) <= 4 and names == sorted(set(names))
+                  and all(isinstance(n, str) and pa.SKILL_NAME.match(n) for n in names), 'invalid_catalog')
+    pa.validate_analysis({k: entry[k] for k in ('tools', 'resources', 'tool_schema_sha256', 'endpoint_sha256',
+                                                'inventory_revision')} | {'task': 'x'})
 
 
 def validate_analysis_catalog(value):
