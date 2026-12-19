@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.24] - 2026-12-19
+
+Communication analysis core (issue #481, milestone 1): requests in plain language or JSON with targeted clarifying questions; evidence with classes and freshness; ALLOWED/BLOCKED/CONDITIONAL/INDETERMINATE verdicts with scope; routing on IOS/IOS-XE and F5 BIG-IP; BIG-IP load-balancer legs and port lockdown; read-only, budgeted, cached collection. Qualified live on a workshop CSR1000v and BIG-IP. Acceptance matrix in docs/REACHABILITY.md. #481 stays open. Also adds the missing research.md to specs 235-247 so the spec-artifact check passes.
+[Spec 248](specs/248-reachability-core/spec.md) · [Release notes](docs/releases/2.1.24.md)
+
 ## [2.1.23] - 2026-12-19
 
 VAID example review follow-ups from Allan (VAID): a three-hop test proves a revoked middle link refuses its descendant, even without issuer cascade; the README describes the in-tree NetClaw import; the install lines pin vaid-mint 0.12.0 and vaid-pop 0.3.0; and the RevocationCheck seam is described as pluggable, with only its default in-memory list non-durable.

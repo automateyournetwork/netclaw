@@ -1,0 +1,690 @@
+{
+ "note": "Real read-only evidence from the NetClaw workshop lab (IOS-XE 17.03.05 CSR1000v and BIG-IP 14.1.5.2), collected 2026-12-19, credential lines removed.",
+ "devices": {
+  "CSR1KV_01": {
+   "platform": "iosxe",
+   "tenant": null,
+   "source": "iosxe-ssh",
+   "collected_ms": 0,
+   "outputs": {
+    "show version": "\r\n\r\n\r\nCisco IOS XE Software, Version 17.03.05\r\nCisco IOS Software [Amsterdam], Virtual XE Software (X86_64_LINUX_IOSD-UNIVERSALK9-M), Version 17.3.5, RELEASE SOFTWARE (fc2)\r\nTechnical Support: http://www.cisco.com/techsupport\r\nCopyright (c) 1986-2022 by Cisco Systems, Inc.\r\nCompiled Wed 09-Feb-22 10:35 by mcpre\r\n\r\n\r\nCisco IOS-XE software, Copyright (c) 2005-2022 by cisco Systems, Inc.\r\nAll rights reserved.  Certain components of Cisco IOS-XE software are\r\nlicensed under the GNU General Public License (\"GPL\") Version 2.0.  The\r\nsoftware code licensed under GPL Version 2.0 is free software that comes\r\nwith ABSOLUTELY NO WARRANTY.  You can redistribute and/or modify such\r\nGPL code under the terms of GPL Version 2.0.  For more details, see the\r\ndocumentation or \"License Notice\" file accompanying the IOS-XE software,\r\nor the applicable URL provided on the flyer accompanying the IOS-XE\r\nsoftware.\r\n\r\n\r\nROM: IOS-XE ROMMON\r\n\r\npoc-1kv uptime is 3 hours, 52 minutes\r\nUptime for this control processor is 3 hours, 54 minutes\r\nSystem returned to ROM by reload at 15:30:52 UTC Mon Nov 30 2026\r\nSystem image file is \"bootflash:csr1000v-universalk9.17.03.05.SPA.bin\"\r\nLast reload reason: reload\r\n\r\n\r\n\r\nThis product contains cryptographic features and is subject to United\r\nStates and local country laws governing import, export, transfer and\r\nuse. Delivery of Cisco cryptographic products does not imply\r\nthird-party authority to import, export, distribute or use encryption.\r\nImporters, exporters, distributors and users are responsible for\r\ncompliance with U.S. and local country laws. By using this product you\r\nagree to comply with applicable laws and regulations. If you are unable\r\nto comply with U.S. and local laws, return this product immediately.\r\n\r\nA summary of U.S. laws governing Cisco cryptographic products may be found at:\r\nhttp://www.cisco.com/wwl/export/crypto/tool/stqrg.html\r\n\r\nIf you require further assistance please contact us by sending email to\r\nexport@cisco.com.\r\n\r\nLicense Level: ax\r\nLicense Type: N/A(Smart License Enabled)\r\nNext reload license Level: ax\r\n\r\nThe current throughput level is 1000 kbps \r\n\r\n\r\nSmart Licensing Status: UNREGISTERED/No Licenses in Use\r\n\r\ncisco CSR1000V (VXE) processor (revision VXE) with 2287776K/3075K bytes of memory.\r\nProcessor board ID 9YDL3CFA1R8\r\nRouter operating mode: Autonomous\r\n1 Gigabit Ethernet interface\r\n32768K bytes of non-volatile configuration memory.\r\n7746260K bytes of physical memory.\r\n7774207K bytes of virtual hard disk at bootflash:.\r\n\r\nConfiguration register is 0x2102\r\n",
+    "show ip interface brief": "\r\n\r\n\r\n\r\nInterface              IP-Address      OK? Method Status                Protocol\r\nGigabitEthernet1       10.0.12.85      YES DHCP   up                    up      \r\nGigabitEthernet1.800   192.168.10.1    YES NVRAM  administratively down down    \r\nLoopback3              unassigned      YES unset  up                    up      \r\nLoopback4              unassigned      YES unset  up                    up      \r\nVirtualPortGroup0      unassigned      YES unset  up                    up      ",
+    "show ip route vrf *": "\r\n\r\n\r\n\r\nCodes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP\r\n       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area \r\n       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2\r\n       E1 - OSPF external type 1, E2 - OSPF external type 2, m - OMP\r\n       n - NAT, Ni - NAT inside, No - NAT outside, Nd - NAT DIA\r\n       i - IS-IS, su - IS-IS summary, L1 - IS-IS level-1, L2 - IS-IS level-2\r\n       ia - IS-IS inter area, * - candidate default, U - per-user static route\r\n       H - NHRP, G - NHRP registered, g - NHRP registration summary\r\n       o - ODR, P - periodic downloaded static route, l - LISP\r\n       a - application route\r\n       + - replicated route, % - next hop override, p - overrides from PfR\r\n       & - replicated local route overrides by connected\r\n\r\nGateway of last resort is 10.0.0.1 to network 0.0.0.0\r\n\r\nS*    0.0.0.0/0 [1/0] via 10.0.0.1, GigabitEthernet1\r\n      10.0.0.0/8 is variably subnetted, 2 subnets, 2 masks\r\nC        10.0.0.0/20 is directly connected, GigabitEthernet1\r\nL        10.0.12.85/32 is directly connected, GigabitEthernet1",
+    "show running-config | section ^interface|^ip route|^ipv6 route|^ip nat|^ip access-list|^access-list|^vrf definition|^route-map|^router": "\r\n\r\n\r\ninterface Loopback3\r\n description this is a loopback 4 device\r\n no ip address\r\ninterface Loopback4\r\n description this is a loopback 4 device\r\n no ip address\r\ninterface VirtualPortGroup0\r\n no ip address\r\n ip nat inside\r\n no mop enabled\r\n no mop sysid\r\ninterface GigabitEthernet1\r\n ip address dhcp\r\n ip nat outside\r\n negotiation auto\r\n no mop enabled\r\n no mop sysid\r\ninterface GigabitEthernet1.800\r\n description \"Customer ServiceID12345\"\r\n encapsulation dot1Q 800\r\n ip address 192.168.10.1 255.255.255.0\r\n shutdown\r\nip route 0.0.0.0 0.0.0.0 GigabitEthernet1 10.0.0.1\r\n",
+    "show ip nat statistics": "\r\n\r\n\r\nTotal active translations: 0 (0 static, 0 dynamic; 0 extended)\r\nOutside interfaces:\r\n  GigabitEthernet1\r\nInside interfaces: \r\n  VirtualPortGroup0\r\nHits: 0  Misses: 0\r\nExpired translations: 0\r\nDynamic mappings:\r\nnat-limit statistics:\r\n max entry: max allowed 0, used 0, missed 0\r\nIn-to-out drops: 0  Out-to-in drops: 0\r\nPool stats drop: 0  Mapping stats drop: 0\r\nPort block alloc fail: 0\r\nIP alias add fail: 0\r\nLimit entry add fail: 0"
+   }
+  }
+ },
+ "bigip": {
+  "BIGIP_01": {
+   "tenant": null,
+   "source": "f5-icontrol",
+   "collected_ms": 0,
+   "version": "14.1.5.2",
+   "rest": {
+    "sys/version": {
+     "kind": "tm:sys:version:versionstats",
+     "selfLink": "https://localhost/mgmt/tm/sys/version?ver=14.1.5.2",
+     "entries": {
+      "https://localhost/mgmt/tm/sys/version/0": {
+       "nestedStats": {
+        "entries": {
+         "Build": {
+          "description": "0.0.3"
+         },
+         "Date": {
+          "description": "Mon Sep 12 23:56:58 PDT 2022"
+         },
+         "Edition": {
+          "description": "Point Release 2"
+         },
+         "Product": {
+          "description": "BIG-IP"
+         },
+         "Title": {
+          "description": "Main Package"
+         },
+         "Version": {
+          "description": "14.1.5.2"
+         }
+        }
+       }
+      }
+     }
+    },
+    "net/self-allow": {
+     "kind": "tm:net:self-allow:self-allowstate",
+     "selfLink": "https://localhost/mgmt/tm/net/self-allow?ver=14.1.5.2",
+     "defaults": [
+      "igmp:0",
+      "ospf:0",
+      "pim:0",
+      "tcp:161",
+      "tcp:22",
+      "tcp:4353",
+      "tcp:53",
+      "tcp:8443",
+      "udp:1026",
+      "udp:161",
+      "udp:4353",
+      "udp:520",
+      "udp:53"
+     ]
+    },
+    "ltm/virtual": {
+     "kind": "tm:ltm:virtual:virtualcollectionstate",
+     "selfLink": "https://localhost/mgmt/tm/ltm/virtual?ver=14.1.5.2",
+     "items": []
+    },
+    "ltm/pool?expandSubcollections=true": {
+     "kind": "tm:ltm:pool:poolcollectionstate",
+     "selfLink": "https://localhost/mgmt/tm/ltm/pool?expandSubcollections=true&ver=14.1.5.2",
+     "items": [
+      {
+       "kind": "tm:ltm:pool:poolstate",
+       "name": "mpm-test-1",
+       "partition": "Common",
+       "fullPath": "/Common/mpm-test-1",
+       "generation": 1,
+       "selfLink": "https://localhost/mgmt/tm/ltm/pool/~Common~mpm-test-1?ver=14.1.5.2",
+       "allowNat": "yes",
+       "allowSnat": "yes",
+       "description": "test pool by mpm",
+       "ignorePersistedWeight": "disabled",
+       "ipTosToClient": "pass-through",
+       "ipTosToServer": "pass-through",
+       "linkQosToClient": "pass-through",
+       "linkQosToServer": "pass-through",
+       "loadBalancingMode": "least-connections-node",
+       "minActiveMembers": 0,
+       "minUpMembers": 0,
+       "minUpMembersAction": "failover",
+       "minUpMembersChecking": "disabled",
+       "monitor": "/Common/http",
+       "queueDepthLimit": 0,
+       "queueOnConnectionLimit": "disabled",
+       "queueTimeLimit": 0,
+       "reselectTries": 0,
+       "serviceDownAction": "none",
+       "slowRampTime": 10,
+       "membersReference": {
+        "link": "https://localhost/mgmt/tm/ltm/pool/~Common~mpm-test-1/members?ver=14.1.5.2",
+        "isSubcollection": true,
+        "items": [
+         {
+          "kind": "tm:ltm:pool:members:membersstate",
+          "name": "test_node_25:80",
+          "partition": "Common",
+          "fullPath": "/Common/test_node_25:80",
+          "generation": 1,
+          "selfLink": "https://localhost/mgmt/tm/ltm/pool/~Common~mpm-test-1/members/~Common~test_node_25:80?ver=14.1.5.2",
+          "address": "172.0.0.25",
+          "connectionLimit": 0,
+          "dynamicRatio": 1,
+          "ephemeral": "false",
+          "fqdn": {
+           "autopopulate": "disabled"
+          },
+          "inheritProfile": "enabled",
+          "logging": "disabled",
+          "monitor": "default",
+          "priorityGroup": 0,
+          "rateLimit": "disabled",
+          "ratio": 1,
+          "session": "monitor-enabled",
+          "state": "down",
+          "nameReference": {
+           "link": "https://localhost/mgmt/tm/ltm/node/~Common~test_node_25:80?ver=14.1.5.2"
+          }
+         }
+        ]
+       }
+      },
+      {
+       "kind": "tm:ltm:pool:poolstate",
+       "name": "mpm-test-2",
+       "partition": "Common",
+       "fullPath": "/Common/mpm-test-2",
+       "generation": 1,
+       "selfLink": "https://localhost/mgmt/tm/ltm/pool/~Common~mpm-test-2?ver=14.1.5.2",
+       "allowNat": "yes",
+       "allowSnat": "yes",
+       "description": "test pool 2 by mpm",
+       "ignorePersistedWeight": "disabled",
+       "ipTosToClient": "pass-through",
+       "ipTosToServer": "pass-through",
+       "linkQosToClient": "pass-through",
+       "linkQosToServer": "pass-through",
+       "loadBalancingMode": "least-connections-node",
+       "minActiveMembers": 0,
+       "minUpMembers": 0,
+       "minUpMembersAction": "failover",
+       "minUpMembersChecking": "disabled",
+       "monitor": "/Common/http",
+       "queueDepthLimit": 0,
+       "queueOnConnectionLimit": "disabled",
+       "queueTimeLimit": 0,
+       "reselectTries": 0,
+       "serviceDownAction": "none",
+       "slowRampTime": 10,
+       "membersReference": {
+        "link": "https://localhost/mgmt/tm/ltm/pool/~Common~mpm-test-2/members?ver=14.1.5.2",
+        "isSubcollection": true,
+        "items": [
+         {
+          "kind": "tm:ltm:pool:members:membersstate",
+          "name": "test_node_25:80",
+          "partition": "Common",
+          "fullPath": "/Common/test_node_25:80",
+          "generation": 1,
+          "selfLink": "https://localhost/mgmt/tm/ltm/pool/~Common~mpm-test-2/members/~Common~test_node_25:80?ver=14.1.5.2",
+          "address": "172.0.0.25",
+          "connectionLimit": 0,
+          "dynamicRatio": 1,
+          "ephemeral": "false",
+          "fqdn": {
+           "autopopulate": "disabled"
+          },
+          "inheritProfile": "enabled",
+          "logging": "disabled",
+          "monitor": "default",
+          "priorityGroup": 0,
+          "rateLimit": "disabled",
+          "ratio": 1,
+          "session": "monitor-enabled",
+          "state": "down",
+          "nameReference": {
+           "link": "https://localhost/mgmt/tm/ltm/node/~Common~test_node_25:80?ver=14.1.5.2"
+          }
+         }
+        ]
+       }
+      },
+      {
+       "kind": "tm:ltm:pool:poolstate",
+       "name": "mpm-test-5",
+       "partition": "Common",
+       "fullPath": "/Common/mpm-test-5",
+       "generation": 1,
+       "selfLink": "https://localhost/mgmt/tm/ltm/pool/~Common~mpm-test-5?ver=14.1.5.2",
+       "allowNat": "yes",
+       "allowSnat": "yes",
+       "description": "test pool 5 by mpm",
+       "ignorePersistedWeight": "disabled",
+       "ipTosToClient": "pass-through",
+       "ipTosToServer": "pass-through",
+       "linkQosToClient": "pass-through",
+       "linkQosToServer": "pass-through",
+       "loadBalancingMode": "least-connections-node",
+       "minActiveMembers": 0,
+       "minUpMembers": 0,
+       "minUpMembersAction": "failover",
+       "minUpMembersChecking": "disabled",
+       "monitor": "/Common/http",
+       "queueDepthLimit": 0,
+       "queueOnConnectionLimit": "disabled",
+       "queueTimeLimit": 0,
+       "reselectTries": 0,
+       "serviceDownAction": "none",
+       "slowRampTime": 10,
+       "membersReference": {
+        "link": "https://localhost/mgmt/tm/ltm/pool/~Common~mpm-test-5/members?ver=14.1.5.2",
+        "isSubcollection": true,
+        "items": [
+         {
+          "kind": "tm:ltm:pool:members:membersstate",
+          "name": "test_node_25:80",
+          "partition": "Common",
+          "fullPath": "/Common/test_node_25:80",
+          "generation": 1,
+          "selfLink": "https://localhost/mgmt/tm/ltm/pool/~Common~mpm-test-5/members/~Common~test_node_25:80?ver=14.1.5.2",
+          "address": "172.0.0.25",
+          "connectionLimit": 0,
+          "dynamicRatio": 1,
+          "ephemeral": "false",
+          "fqdn": {
+           "autopopulate": "disabled"
+          },
+          "inheritProfile": "enabled",
+          "logging": "disabled",
+          "monitor": "default",
+          "priorityGroup": 0,
+          "rateLimit": "disabled",
+          "ratio": 1,
+          "session": "monitor-enabled",
+          "state": "down",
+          "nameReference": {
+           "link": "https://localhost/mgmt/tm/ltm/node/~Common~test_node_25:80?ver=14.1.5.2"
+          }
+         }
+        ]
+       }
+      },
+      {
+       "kind": "tm:ltm:pool:poolstate",
+       "name": "test_pool3",
+       "partition": "Common",
+       "fullPath": "/Common/test_pool3",
+       "generation": 1,
+       "selfLink": "https://localhost/mgmt/tm/ltm/pool/~Common~test_pool3?ver=14.1.5.2",
+       "allowNat": "yes",
+       "allowSnat": "yes",
+       "description": "test_pool3",
+       "ignorePersistedWeight": "disabled",
+       "ipTosToClient": "pass-through",
+       "ipTosToServer": "pass-through",
+       "linkQosToClient": "pass-through",
+       "linkQosToServer": "pass-through",
+       "loadBalancingMode": "round-robin",
+       "minActiveMembers": 0,
+       "minUpMembers": 0,
+       "minUpMembersAction": "failover",
+       "minUpMembersChecking": "disabled",
+       "queueDepthLimit": 0,
+       "queueOnConnectionLimit": "disabled",
+       "queueTimeLimit": 0,
+       "reselectTries": 0,
+       "serviceDownAction": "none",
+       "slowRampTime": 10,
+       "membersReference": {
+        "link": "https://localhost/mgmt/tm/ltm/pool/~Common~test_pool3/members?ver=14.1.5.2",
+        "isSubcollection": true,
+        "items": [
+         {
+          "kind": "tm:ltm:pool:members:membersstate",
+          "name": "test_node_3:80",
+          "partition": "Common",
+          "fullPath": "/Common/test_node_3:80",
+          "generation": 1,
+          "selfLink": "https://localhost/mgmt/tm/ltm/pool/~Common~test_pool3/members/~Common~test_node_3:80?ver=14.1.5.2",
+          "address": "172.0.0.3",
+          "connectionLimit": 0,
+          "dynamicRatio": 1,
+          "ephemeral": "false",
+          "fqdn": {
+           "autopopulate": "disabled"
+          },
+          "inheritProfile": "enabled",
+          "logging": "disabled",
+          "monitor": "default",
+          "priorityGroup": 0,
+          "rateLimit": "disabled",
+          "ratio": 1,
+          "session": "user-enabled",
+          "state": "unchecked",
+          "nameReference": {
+           "link": "https://localhost/mgmt/tm/ltm/node/~Common~test_node_3:80?ver=14.1.5.2"
+          }
+         }
+        ]
+       }
+      },
+      {
+       "kind": "tm:ltm:pool:poolstate",
+       "name": "test_pool_td",
+       "partition": "Common",
+       "fullPath": "/Common/test_pool_td",
+       "generation": 1,
+       "selfLink": "https://localhost/mgmt/tm/ltm/pool/~Common~test_pool_td?ver=14.1.5.2",
+       "allowNat": "yes",
+       "allowSnat": "yes",
+       "description": "test_pool_td_desc",
+       "ignorePersistedWeight": "disabled",
+       "ipTosToClient": "pass-through",
+       "ipTosToServer": "pass-through",
+       "linkQosToClient": "pass-through",
+       "linkQosToServer": "pass-through",
+       "loadBalancingMode": "round-robin",
+       "minActiveMembers": 0,
+       "minUpMembers": 0,
+       "minUpMembersAction": "failover",
+       "minUpMembersChecking": "disabled",
+       "queueDepthLimit": 0,
+       "queueOnConnectionLimit": "disabled",
+       "queueTimeLimit": 0,
+       "reselectTries": 0,
+       "serviceDownAction": "none",
+       "slowRampTime": 10,
+       "membersReference": {
+        "link": "https://localhost/mgmt/tm/ltm/pool/~Common~test_pool_td/members?ver=14.1.5.2",
+        "isSubcollection": true,
+        "items": [
+         {
+          "kind": "tm:ltm:pool:members:membersstate",
+          "name": "1.1.1.1:32",
+          "partition": "Common",
+          "fullPath": "/Common/1.1.1.1:32",
+          "generation": 1,
+          "selfLink": "https://localhost/mgmt/tm/ltm/pool/~Common~test_pool_td/members/~Common~1.1.1.1:32?ver=14.1.5.2",
+          "address": "1.1.1.1",
+          "connectionLimit": 0,
+          "dynamicRatio": 1,
+          "ephemeral": "false",
+          "fqdn": {
+           "autopopulate": "disabled"
+          },
+          "inheritProfile": "enabled",
+          "logging": "disabled",
+          "monitor": "default",
+          "priorityGroup": 0,
+          "rateLimit": "disabled",
+          "ratio": 1,
+          "session": "user-enabled",
+          "state": "unchecked",
+          "nameReference": {
+           "link": "https://localhost/mgmt/tm/ltm/node/~Common~1.1.1.1:32?ver=14.1.5.2"
+          }
+         },
+         {
+          "kind": "tm:ltm:pool:members:membersstate",
+          "name": "test_node_25:80",
+          "partition": "Common",
+          "fullPath": "/Common/test_node_25:80",
+          "generation": 1,
+          "selfLink": "https://localhost/mgmt/tm/ltm/pool/~Common~test_pool_td/members/~Common~test_node_25:80?ver=14.1.5.2",
+          "address": "172.0.0.25",
+          "connectionLimit": 0,
+          "dynamicRatio": 1,
+          "ephemeral": "false",
+          "fqdn": {
+           "autopopulate": "disabled"
+          },
+          "inheritProfile": "enabled",
+          "logging": "disabled",
+          "monitor": "default",
+          "priorityGroup": 0,
+          "rateLimit": "disabled",
+          "ratio": 1,
+          "session": "user-enabled",
+          "state": "unchecked",
+          "nameReference": {
+           "link": "https://localhost/mgmt/tm/ltm/node/~Common~test_node_25:80?ver=14.1.5.2"
+          }
+         },
+         {
+          "kind": "tm:ltm:pool:members:membersstate",
+          "name": "test_node_td2:82",
+          "partition": "Common",
+          "fullPath": "/Common/test_node_td2:82",
+          "generation": 1,
+          "selfLink": "https://localhost/mgmt/tm/ltm/pool/~Common~test_pool_td/members/~Common~test_node_td2:82?ver=14.1.5.2",
+          "address": "172.0.0.5",
+          "connectionLimit": 0,
+          "dynamicRatio": 1,
+          "ephemeral": "false",
+          "fqdn": {
+           "autopopulate": "disabled"
+          },
+          "inheritProfile": "enabled",
+          "logging": "disabled",
+          "monitor": "default",
+          "priorityGroup": 0,
+          "rateLimit": "disabled",
+          "ratio": 1,
+          "session": "user-enabled",
+          "state": "unchecked",
+          "nameReference": {
+           "link": "https://localhost/mgmt/tm/ltm/node/~Common~test_node_td2:82?ver=14.1.5.2"
+          }
+         }
+        ]
+       }
+      }
+     ]
+    },
+    "ltm/node": {
+     "kind": "tm:ltm:node:nodecollectionstate",
+     "selfLink": "https://localhost/mgmt/tm/ltm/node?ver=14.1.5.2",
+     "items": [
+      {
+       "kind": "tm:ltm:node:nodestate",
+       "name": "1.1.1.1",
+       "partition": "Common",
+       "fullPath": "/Common/1.1.1.1",
+       "generation": 1,
+       "selfLink": "https://localhost/mgmt/tm/ltm/node/~Common~1.1.1.1?ver=14.1.5.2",
+       "address": "1.1.1.1",
+       "connectionLimit": 0,
+       "dynamicRatio": 1,
+       "ephemeral": "false",
+       "fqdn": {
+        "addressFamily": "ipv4",
+        "autopopulate": "disabled",
+        "downInterval": 5,
+        "interval": "3600"
+       },
+       "logging": "disabled",
+       "monitor": "default",
+       "rateLimit": "disabled",
+       "ratio": 1,
+       "session": "user-enabled",
+       "state": "unchecked"
+      },
+      {
+       "kind": "tm:ltm:node:nodestate",
+       "name": "test_node_3",
+       "partition": "Common",
+       "fullPath": "/Common/test_node_3",
+       "generation": 1,
+       "selfLink": "https://localhost/mgmt/tm/ltm/node/~Common~test_node_3?ver=14.1.5.2",
+       "address": "172.0.0.3",
+       "connectionLimit": 0,
+       "dynamicRatio": 1,
+       "ephemeral": "false",
+       "fqdn": {
+        "addressFamily": "ipv4",
+        "autopopulate": "disabled",
+        "downInterval": 5,
+        "interval": "3600"
+       },
+       "logging": "disabled",
+       "monitor": "default",
+       "rateLimit": "disabled",
+       "ratio": 1,
+       "session": "user-enabled",
+       "state": "unchecked"
+      },
+      {
+       "kind": "tm:ltm:node:nodestate",
+       "name": "test_node_25",
+       "partition": "Common",
+       "fullPath": "/Common/test_node_25",
+       "generation": 1,
+       "selfLink": "https://localhost/mgmt/tm/ltm/node/~Common~test_node_25?ver=14.1.5.2",
+       "address": "172.0.0.25",
+       "connectionLimit": 0,
+       "dynamicRatio": 1,
+       "ephemeral": "false",
+       "fqdn": {
+        "addressFamily": "ipv4",
+        "autopopulate": "disabled",
+        "downInterval": 5,
+        "interval": "3600"
+       },
+       "logging": "disabled",
+       "monitor": "default",
+       "rateLimit": "disabled",
+       "ratio": 1,
+       "session": "user-enabled",
+       "state": "unchecked"
+      },
+      {
+       "kind": "tm:ltm:node:nodestate",
+       "name": "test_node_new",
+       "partition": "Common",
+       "fullPath": "/Common/test_node_new",
+       "generation": 1,
+       "selfLink": "https://localhost/mgmt/tm/ltm/node/~Common~test_node_new?ver=14.1.5.2",
+       "address": "10.82.16.129",
+       "connectionLimit": 0,
+       "dynamicRatio": 1,
+       "ephemeral": "false",
+       "fqdn": {
+        "addressFamily": "ipv4",
+        "autopopulate": "disabled",
+        "downInterval": 5,
+        "interval": "3600"
+       },
+       "logging": "disabled",
+       "monitor": "default",
+       "rateLimit": "disabled",
+       "ratio": 1,
+       "session": "user-enabled",
+       "state": "unchecked"
+      },
+      {
+       "kind": "tm:ltm:node:nodestate",
+       "name": "test_node_td2",
+       "partition": "Common",
+       "fullPath": "/Common/test_node_td2",
+       "generation": 1,
+       "selfLink": "https://localhost/mgmt/tm/ltm/node/~Common~test_node_td2?ver=14.1.5.2",
+       "address": "172.0.0.5",
+       "connectionLimit": 0,
+       "dynamicRatio": 1,
+       "ephemeral": "false",
+       "fqdn": {
+        "addressFamily": "ipv4",
+        "autopopulate": "disabled",
+        "downInterval": 5,
+        "interval": "3600"
+       },
+       "logging": "disabled",
+       "monitor": "default",
+       "rateLimit": "disabled",
+       "ratio": 1,
+       "session": "user-enabled",
+       "state": "unchecked"
+      }
+     ]
+    },
+    "ltm/snatpool": {
+     "kind": "tm:ltm:snatpool:snatpoolcollectionstate",
+     "selfLink": "https://localhost/mgmt/tm/ltm/snatpool?ver=14.1.5.2",
+     "items": []
+    },
+    "net/self": {
+     "kind": "tm:net:self:selfcollectionstate",
+     "selfLink": "https://localhost/mgmt/tm/net/self?ver=14.1.5.2",
+     "items": [
+      {
+       "kind": "tm:net:self:selfstate",
+       "name": "self_1nic",
+       "partition": "Common",
+       "fullPath": "/Common/self_1nic",
+       "generation": 55,
+       "selfLink": "https://localhost/mgmt/tm/net/self/~Common~self_1nic?ver=14.1.5.2",
+       "address": "10.0.13.212/20",
+       "addressSource": "from-user",
+       "floating": "disabled",
+       "inheritedTrafficGroup": "false",
+       "trafficGroup": "/Common/traffic-group-local-only",
+       "trafficGroupReference": {
+        "link": "https://localhost/mgmt/tm/cm/traffic-group/~Common~traffic-group-local-only?ver=14.1.5.2"
+       },
+       "unit": 0,
+       "vlan": "/Common/internal",
+       "vlanReference": {
+        "link": "https://localhost/mgmt/tm/net/vlan/~Common~internal?ver=14.1.5.2"
+       },
+       "allowService": [
+        "default"
+       ]
+      }
+     ]
+    },
+    "net/route": {
+     "kind": "tm:net:route:routecollectionstate",
+     "selfLink": "https://localhost/mgmt/tm/net/route?ver=14.1.5.2",
+     "items": [
+      {
+       "kind": "tm:net:route:routestate",
+       "name": "default",
+       "partition": "Common",
+       "fullPath": "/Common/default",
+       "generation": 56,
+       "selfLink": "https://localhost/mgmt/tm/net/route/~Common~default?ver=14.1.5.2",
+       "gw": "10.0.0.1",
+       "mtu": 0,
+       "network": "default"
+      }
+     ]
+    },
+    "net/route-domain": {
+     "kind": "tm:net:route-domain:route-domaincollectionstate",
+     "selfLink": "https://localhost/mgmt/tm/net/route-domain?ver=14.1.5.2",
+     "items": [
+      {
+       "kind": "tm:net:route-domain:route-domainstate",
+       "name": "0",
+       "partition": "Common",
+       "fullPath": "/Common/0",
+       "generation": 1,
+       "selfLink": "https://localhost/mgmt/tm/net/route-domain/~Common~0?ver=14.1.5.2",
+       "connectionLimit": 0,
+       "id": 0,
+       "strict": "enabled",
+       "throughputCapacity": "infinite",
+       "vlans": [
+        "/Common/http-tunnel",
+        "/Common/socks-tunnel",
+        "/Common/internal"
+       ],
+       "vlansReference": [
+        {
+         "link": "https://localhost/mgmt/tm/net/tunnels/tunnel/~Common~http-tunnel?ver=14.1.5.2"
+        },
+        {
+         "link": "https://localhost/mgmt/tm/net/tunnels/tunnel/~Common~socks-tunnel?ver=14.1.5.2"
+        },
+        {
+         "link": "https://localhost/mgmt/tm/net/vlan/~Common~internal?ver=14.1.5.2"
+        }
+       ]
+      }
+     ]
+    },
+    "net/vlan": {
+     "kind": "tm:net:vlan:vlancollectionstate",
+     "selfLink": "https://localhost/mgmt/tm/net/vlan?ver=14.1.5.2",
+     "items": [
+      {
+       "kind": "tm:net:vlan:vlanstate",
+       "name": "internal",
+       "partition": "Common",
+       "fullPath": "/Common/internal",
+       "generation": 55,
+       "selfLink": "https://localhost/mgmt/tm/net/vlan/~Common~internal?ver=14.1.5.2",
+       "autoLasthop": "default",
+       "cmpHash": "default",
+       "dagRoundRobin": "disabled",
+       "dagTunnel": "outer",
+       "failsafe": "disabled",
+       "failsafeAction": "failover-restart-tm",
+       "failsafeTimeout": 90,
+       "fwdMode": "l3",
+       "hardwareSyncookie": "disabled",
+       "ifIndex": 112,
+       "learning": "enable-forward",
+       "mtu": 9001,
+       "sflow": {
+        "pollInterval": 0,
+        "pollIntervalGlobal": "yes",
+        "samplingRate": 0,
+        "samplingRateGlobal": "yes"
+       },
+       "sourceChecking": "disabled",
+       "synFloodRateLimit": 1000,
+       "syncacheThreshold": 6000,
+       "tag": 4094,
+       "interfacesReference": {
+        "link": "https://localhost/mgmt/tm/net/vlan/~Common~internal/interfaces?ver=14.1.5.2",
+        "isSubcollection": true
+       }
+      }
+     ]
+    }
+   }
+  }
+ }
+}

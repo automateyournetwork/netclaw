@@ -1,0 +1,209 @@
+# NetClaw communication analysis (issue #481), Apache-2.0. Standard library only.
+"""Deterministic forwarding: longest-prefix match, recursive next-hop resolution,
+ECMP, discard routes, loops and walking between managed devices.
+
+The result of a walk is one or more candidate paths. A path ends delivered,
+dropped, at an unmanaged next hop (the last verified hop) or unknown. Nothing
+is invented: when the evidence does not say where a packet goes, the path says
+unknown and why.
+"""
+
+from __future__ import annotations
+
+import ipaddress
+from dataclasses import dataclass, field
+
+MAX_RECURSION = 8
+MAX_HOPS = 32
+MAX_PATHS = 16
+
+
+@dataclass
+class Route:
+    prefix: ipaddress._BaseNetwork
+    protocol: str
+    code: str
+    ad: int | None
+    metric: int
+    next_hops: list           # [{'ip': str|None, 'interface': str|None}]
+
+    @property
+    def discard(self):
+        return any(nh.get('interface') in ('Null0', 'Null 0') for nh in self.next_hops)
+
+    @property
+    def attached(self):
+        return self.protocol in ('connected', 'local')
+
+
+@dataclass
+class Device:
+    name: str
+    platform: str
+    tenant: str | None
+    ribs: dict                  # vrf -> [Route]
+    interfaces: dict            # name -> {'addresses': ['ip/len'], 'vrf':..., 'up': bool, 'nat':..., 'acl_in':...}
+    evidence_ids: dict = field(default_factory=dict)   # kind -> evidence id
+
+    def owns(self, address, vrf):
+        ip = ipaddress.ip_address(address)
+        for name, i in self.interfaces.items():
+            if (i.get('vrf') or 'default') != (vrf or 'default'):
+                continue
+            for a in i.get('addresses', []):
+                if ipaddress.ip_interface(a).ip == ip:
+                    return name
+        return None
+
+    def vrf_of_interface(self, iface):
+        return (self.interfaces.get(iface) or {}).get('vrf') or 'default'
+
+
+def lookup(rib, address):
+    """Longest-prefix match. Returns the matching routes of the best prefix (ECMP stays a list)."""
+    ip = ipaddress.ip_address(address)
+    best_len, best = -1, []
+    for r in rib:
+        if r.prefix.version == ip.version and ip in r.prefix:
+            if r.prefix.prefixlen > best_len:
+                best_len, best = r.prefix.prefixlen, [r]
+            elif r.prefix.prefixlen == best_len:
+                best.append(r)
+    if len(best) > 1:
+        lowest = min((r.ad if r.ad is not None else 255) for r in best)
+        best = [r for r in best if (r.ad if r.ad is not None else 255) == lowest]
+    return best
+
+
+def resolve(rib, address, depth=0, seen=None):
+    """Resolve a destination to (interface, next-hop-ip|None) pairs, recursing through next hops.
+
+    Returns (list of forwarding entries, problem or None). A forwarding entry is
+    {'interface', 'next_hop', 'route', 'attached', 'discard'}.
+    """
+    seen = set() if seen is None else seen
+    if depth > MAX_RECURSION:
+        return [], 'recursion_limit'
+    if address in seen:
+        return [], 'recursive_next_hop_loop'
+    seen = seen | {address}
+    routes = lookup(rib, address)
+    if not routes:
+        return [], 'no_route'
+    out = []
+    problems = []
+    for route in routes:
+        if route.discard:
+            out.append({'interface': 'Null0', 'next_hop': None, 'route': route, 'attached': False, 'discard': True})
+            continue
+        for nh in route.next_hops:
+            if route.attached:
+                out.append({'interface': nh['interface'], 'next_hop': None, 'route': route, 'attached': True,
+                            'discard': False, 'local': route.protocol == 'local'})
+            elif nh.get('interface') and nh.get('ip'):
+                out.append({'interface': nh['interface'], 'next_hop': nh['ip'], 'route': route, 'attached': False, 'discard': False})
+            elif nh.get('interface'):
+                # Static route to an interface: the destination itself is the next hop on that link.
+                out.append({'interface': nh['interface'], 'next_hop': None, 'route': route, 'attached': True,
+                            'discard': False, 'via_interface_route': True})
+            elif nh.get('ip'):
+                entries, problem = resolve(rib, nh['ip'], depth + 1, seen)
+                if problem:
+                    problems.append(f"{problem} resolving next hop {nh['ip']} of {route.prefix}")
+                for e in entries:
+                    if e.get('discard'):
+                        out.append(dict(e, route=route, recursive_via=nh['ip']))
+                    else:
+                        out.append({'interface': e['interface'], 'next_hop': e['next_hop'] or nh['ip'], 'route': route,
+                                    'attached': False, 'discard': False, 'recursive_via': nh['ip']})
+            else:
+                problems.append(f'route {route.prefix} has no next hop')
+    if not out and problems:
+        return [], problems[0]
+    return out, (problems[0] if problems else None)
+
+
+@dataclass
+class Step:
+    device: str
+    vrf: str
+    decision: str          # forward | deliver | drop | unmanaged | unknown | loop
+    detail: str
+    egress: str | None = None
+    next_hop: str | None = None
+    route: str | None = None
+    protocol: str | None = None
+    evidence: list = field(default_factory=list)
+
+
+def walk(devices, start_device, vrf, destination, *, interface_up=None):
+    """All candidate paths from start_device toward destination across managed devices."""
+    owner_index = {}
+    for d in devices.values():
+        for iname, i in d.interfaces.items():
+            for a in i.get('addresses', []):
+                owner_index.setdefault((i.get('vrf') or 'default', str(ipaddress.ip_interface(a).ip)), []).append((d.name, iname))
+    paths = []
+    stack = [(start_device, vrf or 'default', [], frozenset())]
+    while stack and len(paths) < MAX_PATHS:
+        name, cur_vrf, steps, visited = stack.pop()
+        dev = devices[name]
+        ev = [dev.evidence_ids.get('routes')] if dev.evidence_ids.get('routes') else []
+        if (name, cur_vrf) in visited:
+            paths.append(steps + [Step(name, cur_vrf, 'loop', f'forwarding loop: {name} ({cur_vrf}) is reached again', evidence=ev)])
+            continue
+        if len(steps) >= MAX_HOPS:
+            paths.append(steps + [Step(name, cur_vrf, 'unknown', 'hop limit reached', evidence=ev)])
+            continue
+        visited = visited | {(name, cur_vrf)}
+        if dev.owns(destination, cur_vrf):
+            paths.append(steps + [Step(name, cur_vrf, 'deliver', f'{destination} is an address of {name}', evidence=ev)])
+            continue
+        rib = dev.ribs.get(cur_vrf)
+        if rib is None:
+            paths.append(steps + [Step(name, cur_vrf, 'unknown', f'no routing table for VRF {cur_vrf} on {name}', evidence=ev)])
+            continue
+        entries, problem = resolve(rib, destination)
+        if not entries:
+            reason = {'no_route': f'no route to {destination} in VRF {cur_vrf}'}.get(problem, problem or 'unresolved')
+            paths.append(steps + [Step(name, cur_vrf, 'drop', reason, evidence=ev)])
+            continue
+        for e in entries:
+            r = e['route']
+            if e.get('discard'):
+                paths.append(steps + [Step(name, cur_vrf, 'drop', f'matched discard route {r.prefix} (Null0)',
+                                           'Null0', None, str(r.prefix), r.protocol, ev)])
+                continue
+            iface = e['interface']
+            if interface_up is not None and iface and interface_up(dev, iface) is False:
+                paths.append(steps + [Step(name, cur_vrf, 'drop', f'egress interface {iface} is down',
+                                           iface, e['next_hop'], str(r.prefix), r.protocol, ev)])
+                continue
+            egress_vrf = dev.vrf_of_interface(iface) if iface else cur_vrf
+            if e['attached'] and e['next_hop'] is None:
+                target = destination
+                owners = owner_index.get((egress_vrf, target), [])
+                if e.get('local'):
+                    paths.append(steps + [Step(name, cur_vrf, 'deliver', f'{destination} is local on {iface}',
+                                               iface, None, str(r.prefix), r.protocol, ev)])
+                elif owners:
+                    nxt = owners[0][0]
+                    step = Step(name, cur_vrf, 'forward', f'{destination} is on attached network {r.prefix} via {iface}',
+                                iface, target, str(r.prefix), r.protocol, ev)
+                    stack.append((nxt, egress_vrf, steps + [step], visited))
+                else:
+                    paths.append(steps + [Step(name, cur_vrf, 'deliver',
+                        f'{destination} is on attached network {r.prefix} via {iface}; the host itself is not managed',
+                        iface, None, str(r.prefix), r.protocol, ev)])
+                continue
+            nh = e['next_hop']
+            step = Step(name, cur_vrf, 'forward', f'{r.protocol} route {r.prefix} via {nh}' + (f' on {iface}' if iface else ''),
+                        iface, nh, str(r.prefix), r.protocol, ev)
+            owners = owner_index.get((egress_vrf, nh), [])
+            if not owners:
+                paths.append(steps + [step, Step(nh, egress_vrf, 'unmanaged',
+                    f'next hop {nh} is not a managed device; {name} is the last verified hop')])
+                continue
+            nxt_dev, nxt_if = owners[0]
+            stack.append((nxt_dev, devices[nxt_dev].vrf_of_interface(nxt_if), steps + [step], visited))
+    return paths
