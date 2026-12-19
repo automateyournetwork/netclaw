@@ -53,15 +53,20 @@ def _cache_write(cache, name, data):
     os.replace(tmp, p)
 
 
-def ssh_runner(host, username, password, *, port=22, timeout=20):
-    """One SSH exec channel per command (IOS closes the session after each exec)."""
+def ssh_runner(host, username, password, *, port=22, timeout=20, known_hosts=None):
+    """One SSH exec channel per command (IOS closes the session after each exec). With `known_hosts` (spec 262)
+    only a pinned host key is accepted; without it any key is accepted (lab CLI behaviour)."""
     import paramiko
 
     def run(command):
         if command not in iosxe.COMMANDS:
             raise CollectionRefused(f'command not allowlisted: {command!r}')
         c = paramiko.SSHClient()
-        c.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+        if known_hosts:
+            c.load_host_keys(known_hosts)
+            c.set_missing_host_key_policy(paramiko.RejectPolicy())
+        else:
+            c.set_missing_host_key_policy(paramiko.AutoAddPolicy())
         try:
             c.connect(host, port=port, username=username, password=password, timeout=timeout,
                       look_for_keys=False, allow_agent=False)

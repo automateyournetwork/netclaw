@@ -4,7 +4,7 @@
 - `tests/n2n/test_protected_foundry_current_246.py`: 34 passed.
 - `tests/n2n/test_protected*.py tests/n2n/test_ha_*.py` (with `pytest-asyncio`, repo paths on `PYTHONPATH`): 1,729 passed, 0 failed.
 - `tests/n2n` (whole directory): 3,869 passed, 18 skipped, 18 failed. 17 of the failures need `chromadb` (replication tests for the RAG MCP server), which is not in the test venv. The other, `test_native_mcp_bounded_full_range_and_independent_arithmetic`, passes when run alone, so its failure in the full run is timing under load. None involve this change.
-- `tests/enterprise_compat`: 56 passed (the registry-state assertion is updated for this release).
+- `tests/enterprise-compat`: 56 passed (the registry-state assertion is updated for this release).
 - `scripts/enterprise-compat.py validate` and `scripts/verify-spec-artifacts.py`: pass.
 
 ## Live, 2026-12-19, GCP e2-standard-4, Ubuntu 24.04, x86_64, Docker 29.1.3 (containerd image store)

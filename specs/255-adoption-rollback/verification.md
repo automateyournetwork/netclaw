@@ -12,7 +12,7 @@
   - **Refusals:** lost audit records, rewritten audit records, a missing uncertain operation, rewritten GAIT history, and a snapshot that carries records. In each case nothing was restored and the stage was unchanged.
   - **Allowed:** resolved uncertain operations and new records.
   - **Preview:** read-only, and it reports problems.
-- `tests/enterprise_compat/test_adoption.py`: 10 passed (rollback history is now append-only).
+- `tests/enterprise-compat/test_adoption.py`: 10 passed (rollback history is now append-only).
 - Protected, HA, named-access and enterprise suites with the new tests: 2,490 passed.
 
 ## Live, 2026-12-19, lab VM (x86_64)

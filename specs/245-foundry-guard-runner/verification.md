@@ -1,7 +1,7 @@
 # Verification
 
 ## Offline
-- `pytest tests/n2n/test_protected_foundry.py tests/n2n/test_protected_provider.py tests/n2n/test_protected_ollama_guard_176.py tests/enterprise_compat`: 161 passed.
+- `pytest tests/n2n/test_protected_foundry.py tests/n2n/test_protected_provider.py tests/n2n/test_protected_ollama_guard_176.py tests/enterprise-compat`: 161 passed.
 - `pytest tests/n2n/test_protected*.py`: 905 passed, 2 failed. The same 2 fail on main without this change (`test_real_fixed_bridge_consumes_ticket_and_refuses_unknown_method`, `test_native_mcp_discovery_over_uds_preserves_rebinding_defense`; both start real local processes on macOS).
 
 ## Live, 2026-12-19, GCP e2-standard-4, Ubuntu 24.04, x86_64, Docker 29.1.3

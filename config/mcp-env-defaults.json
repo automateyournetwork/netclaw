@@ -365,6 +365,17 @@
       "MSW_TENANT_NAME": "",
       "NSM_URL": "https://nsm-uswest.sonicwall.com",
       "SWEEP_ENABLED": "0"
+    },
+    "reachability-mcp": {
+      "REACHABILITY_SNAPSHOT": "",
+      "REACHABILITY_TESTBED": "",
+      "REACHABILITY_BIGIP": "",
+      "REACHABILITY_F5_USER": "",
+      "REACHABILITY_F5_PASSWORD": "",
+      "REACHABILITY_INVENTORY": "",
+      "REACHABILITY_CACHE": "",
+      "REACHABILITY_INSECURE": "0",
+      "REACHABILITY_KNOWN_HOSTS": ""
     }
   }
 }

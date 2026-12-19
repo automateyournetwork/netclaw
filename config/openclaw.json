@@ -1695,6 +1695,28 @@
         "NSM_URL": "${NSM_URL}",
         "SWEEP_ENABLED": "${SWEEP_ENABLED}"
       }
+    },
+    "reachability-mcp": {
+      "command": "python3",
+      "args": [
+        "-u",
+        "scripts/component-launch.py",
+        "reachability",
+        "--server",
+        "reachability-mcp"
+      ],
+      "transport": "stdio",
+      "env": {
+        "REACHABILITY_SNAPSHOT": "${REACHABILITY_SNAPSHOT}",
+        "REACHABILITY_TESTBED": "${REACHABILITY_TESTBED}",
+        "REACHABILITY_BIGIP": "${REACHABILITY_BIGIP}",
+        "REACHABILITY_F5_USER": "${REACHABILITY_F5_USER}",
+        "REACHABILITY_F5_PASSWORD": "${REACHABILITY_F5_PASSWORD}",
+        "REACHABILITY_INVENTORY": "${REACHABILITY_INVENTORY}",
+        "REACHABILITY_CACHE": "${REACHABILITY_CACHE}",
+        "REACHABILITY_INSECURE": "${REACHABILITY_INSECURE}",
+        "REACHABILITY_KNOWN_HOSTS": "${REACHABILITY_KNOWN_HOSTS}"
+      }
     }
   }
 }

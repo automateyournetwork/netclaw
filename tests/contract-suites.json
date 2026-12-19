@@ -1351,6 +1351,50 @@
         "description": "opt-in: start the registered junos-mcp entry and check that Holddown answers (tools/list only)"
       },
       "timeout_seconds": 120
+    },
+    "enterprise-compat": {
+      "kind": "pytest",
+      "paths": [
+        "tests/enterprise-compat"
+      ],
+      "environment": {
+        "path": ".contract-test-envs/enterprise-compat",
+        "requirements": [
+          "mcp-servers/protocol-mcp/requirements.txt"
+        ],
+        "packages": [
+          "pytest>=8,<9"
+        ],
+        "required_imports": [
+          "pytest",
+          "cryptography"
+        ],
+        "prepend_path": true
+      },
+      "timeout_seconds": 600
+    },
+    "reachability": {
+      "kind": "pytest",
+      "paths": [
+        "tests/reachability"
+      ],
+      "environment": {
+        "path": ".contract-test-envs/reachability",
+        "requirements": [
+          "mcp-servers/reachability-mcp/requirements.txt"
+        ],
+        "packages": [
+          "pytest>=8,<9"
+        ],
+        "required_imports": [
+          "pytest",
+          "fastmcp",
+          "paramiko",
+          "yaml"
+        ],
+        "prepend_path": true
+      },
+      "timeout_seconds": 600
     }
   }
 }

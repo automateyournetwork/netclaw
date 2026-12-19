@@ -3,9 +3,36 @@
 The communication analysis engine for [issue #481](https://github.com/automateyournetwork/netclaw/issues/481):
 "can this source reach this destination on this port, and if not, why". Standard library only.
 
-This release (2.1.24, [spec 248](../../specs/248-reachability-core/spec.md)) provides the engine and a read-only
-CLI. It is not registered as an MCP server yet; that is a later milestone. See [docs/REACHABILITY.md](../../docs/REACHABILITY.md)
-for what works, the acceptance matrix and the limitations.
+Released in 2.1.24 ([spec 248](../../specs/248-reachability-core/spec.md)) and extended through 2.1.38. From
+[spec 262](../../specs/262-reachability-mcp/spec.md) it is a registered MCP server (`reachability-mcp`, component
+`reachability`, skill `reachability-analysis`). See [docs/REACHABILITY.md](../../docs/REACHABILITY.md) for what works,
+the acceptance matrix and the limitations.
+
+## MCP server (`server.py`, stdio)
+
+| Tool | Use |
+|---|---|
+| `reachability_analyze(request \| source, destination, protocol, port, tenant, compare, reference, max_devices, max_commands, max_age_minutes, max_references)` | Verdict, paths, root causes, hypotheses, limitations, advisory remediation |
+| `reachability_sources()` | Which evidence sources are configured (kinds and counts only) |
+
+The operator decides what the server may reach; the agent passes only the question.
+
+| Variable | Meaning |
+|---|---|
+| `REACHABILITY_SNAPSHOT` | A saved snapshot JSON: offline, no device contacted |
+| `REACHABILITY_TESTBED` | pyATS testbed of IOS/IOS-XE devices (credentials may be `%ENV{NAME}`) |
+| `REACHABILITY_BIGIP` | Comma-separated BIG-IPs, `name=host[:port]` or `host[:port]` (then named `BIGIP_1`, …, so no address appears in results) |
+| `REACHABILITY_KNOWN_HOSTS` | OpenSSH `known_hosts`: accept only pinned device host keys (recommended; without it any key is accepted) |
+| `REACHABILITY_F5_USER` / `REACHABILITY_F5_PASSWORD` | BIG-IP REST credentials (a read-only role is enough) |
+| `REACHABILITY_INVENTORY` | Inventory JSON for targeted collection at scale |
+| `REACHABILITY_CACHE` | Evidence cache directory |
+| `REACHABILITY_INSECURE` | `1` accepts a self-signed BIG-IP certificate (lab only) |
+
+Outcomes: `result`, `clarification`, `budget_exhausted`, `invalid_request`, `not_configured`, `collection_failed`
+(the error type only, so no credential can leak). Install: `scripts/install.sh --add reachability`. Offline tests:
+`tests/reachability/`. Protected multi-user analyses use the contract v3 tool of the same name (spec 261).
+
+## CLI
 
 ```bash
 python3 analyze.py --snapshot snapshot.json "can 10.0.12.85 reach 10.0.13.212 on tcp 443"

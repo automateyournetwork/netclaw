@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.39] - 2026-12-19
+
+Communication analysis, milestone 10 (issue #481: AC35). The engine is now a registered MCP server, `reachability-mcp` (component `reachability`), with the `reachability-analysis` skill. Sources come only from the operator's environment, results never carry device addresses, and SSH host keys can be pinned. All integration surfaces are covered. Three gates that were failing on main are repaired: reconcile `catalog`, the contract-suite manifest, and the setup-installer effects audit. Verified live over MCP stdio against the workshop CSR and BIG-IP. #481 stays open.
+[Spec 262](specs/262-reachability-mcp/spec.md) · [Release notes](docs/releases/2.1.39.md)
+
 ## [2.1.38] - 2026-12-19
 
 Communication analysis, milestone 9 (issue #481: AC46, AC47, AC52, AC54; AC35 and AC45 in part). Contract v3 protected analyses can now call `reachability_analyze`. It is its own granted resource. The pinned engine runs in the member with no network access, over only the analysis's own brokered device reads. Every call is a budgeted step, and sub-agents get it only when it is delegated. The v1 adapter and the fixed v3 command set are unchanged. Verified live through the full protected chain against the workshop CSR. #481 stays open.

@@ -43,7 +43,7 @@ def test_npm_script_policy(version, flag):
 
 def test_all_reported_components_registered():
     templates = json.loads((ROOT / 'config/openclaw.json').read_text())['mcpServers']
-    assert len(launch.CONTRACT) == 24
+    assert len(launch.CONTRACT) == 25
     assert {"netconverter", "convergence-read", "greynoise-community", "threatintel", "genie-worlds",
             "netscaler", "sonicwall", "panorama", "solarwinds", "tines"} <= set(launch.CONTRACT)
     for component, rule in launch.CONTRACT.items():
@@ -131,7 +131,8 @@ def test_generated_entries_carry_runtime_location_without_credentials(tmp_path,m
     monkeypatch.delenv('BGP_DAEMON_API',raising=False)
     defaults = json.loads((ROOT / 'config/mcp-env-defaults.json').read_text())['servers']
     optional = {name: defaults[name] for name in ('convergence-read-mcp', 'greynoise-community-mcp', 'threatintel-mcp',
-                                                  'netscaler-mcp', 'sonicwall-mcp', 'panorama-mcp', 'solarwinds-mcp', 'tines-mcp')}
+                                                  'netscaler-mcp', 'sonicwall-mcp', 'panorama-mcp', 'solarwinds-mcp', 'tines-mcp',
+                                                  'reachability-mcp')}
     # Shared change-record settings stay native references (spec 218); never materialised values.
     servicenow = {'SERVICENOW_INSTANCE_URL', 'SERVICENOW_USERNAME', 'SERVICENOW_PASSWORD'}
     for settings in optional.values():

@@ -761,6 +761,12 @@
       "Device Automation",
       "Holddown change firewall",
       "Change firewall in front of junos-mcp: dry run first, a person's approval of the diff, commit confirmed, checks before the confirm (adds 4 tools; installed separately)"
+    ],
+    [
+      "reachability",
+      "Analysis & Diagrams",
+      "Communication Analysis",
+      "Can a source reach a destination on a port, and why not: verdict, forward and return paths, root cause and advisory remediation across IOS/IOS-XE routing, ACLs, NAT, IPsec and F5 BIG-IP. Read-only (2 tools)"
     ]
   ],
   "profiles": {
@@ -794,7 +800,8 @@
       "chrome-devtools",
       "rag-mcp",
       "document",
-      "jev"
+      "jev",
+      "reachability"
     ],
     "cisco": [
       "pyats",
@@ -838,7 +845,8 @@
       "packet-buddy",
       "percepxion",
       "slc",
-      "topolograph"
+      "topolograph",
+      "reachability"
     ],
     "cloud": [
       "aws",
@@ -1038,7 +1046,8 @@
       "sonicwall",
       "solarwinds",
       "tines",
-      "holddown"
+      "holddown",
+      "reachability"
     ]
   },
   "skillIds": [
@@ -1236,6 +1245,7 @@
     "qualys-network-assessment",
     "radkit-remote-access",
     "rag",
+    "reachability-analysis",
     "result-analysis",
     "rfc-lookup",
     "sdwan-ops",

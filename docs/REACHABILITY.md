@@ -4,10 +4,13 @@ NetClaw is building the end-to-end reachability, root-cause and remediation work
 [issue #481](https://github.com/automateyournetwork/netclaw/issues/481) in milestones. The issue stays open
 until every mandatory criterion is met; this page is its acceptance matrix (section 51.14).
 
-## What works now (2.1.38, specs 248 and 256-261)
+## What works now (2.1.39, specs 248 and 256-262)
 
-The engine is in `mcp-servers/reachability-mcp/reachability/` (standard library only) with a read-only CLI,
-`mcp-servers/reachability-mcp/analyze.py`.
+The engine is in `mcp-servers/reachability-mcp/reachability/` (standard library only), with a read-only CLI,
+`mcp-servers/reachability-mcp/analyze.py`. Since 2.1.39 (spec 262) it is also the registered MCP server `reachability-mcp`
+(`reachability_analyze`, `reachability_sources`), installed as the `reachability` component, with the
+`reachability-analysis` skill. The operator configures its sources (`REACHABILITY_*`); the agent passes only the question.
+BIG-IPs are named without their address, and `REACHABILITY_KNOWN_HOSTS` pins device SSH host keys.
 
 - Requests in plain language or JSON, IPv4 or IPv6, with protocol, ports, tenant and VRF. What cannot be
   derived becomes a targeted question: no port is never "every port", and a name with several addresses,
@@ -83,7 +86,7 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 
 ## Acceptance matrix
 
-40 done and 33 partial of 82 mandatory criteria. The issue remains open.
+41 done and 32 partial of 82 mandatory criteria. The issue remains open.
 
 | Criterion | Requirement | Status | Reference |
 |---|---|---|---|
@@ -121,7 +124,7 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 | AC32 | Identify relevant load-balancer virtual IPs and backend services. | Done | `f5.virtuals`, `f5.match_virtual` |
 | AC33 | Represent client-to-VIP and VIP-to-backend communication as separate legs where applicable. | Done | client-to-vip and vip-to-backend legs |
 | AC34 | Incorporate relevant NetScaler and other supported application delivery evidence. | Partial | F5 BIG-IP only; NetScaler later |
-| AC35 | Integrate existing analysis capabilities through a reusable, extensible capability architecture. | Partial | reusable package; a pinned protected v3 tool over brokered device reads (2.1.38); a standalone MCP server and skill come next |
+| AC35 | Integrate existing analysis capabilities through a reusable, extensible capability architecture. | Done | one engine behind the CLI, the registered `reachability-mcp` server and `reachability-analysis` skill (2.1.39), and the protected v3 tool (2.1.38) |
 | AC36 | Provide structured, human-readable and visual outputs with supporting evidence. | Partial | structured JSON and text; visual output later |
 | AC37 | Avoid mandatory full-inventory polling for individual communication requests. | Done | only devices on the walked path are needed; no inventory poll |
 | AC38 | Enforce configurable device, command, tool, model and token budgets. | Partial | device, command and time budgets; tool, model and token budgets later |

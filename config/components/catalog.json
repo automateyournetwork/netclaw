@@ -25172,6 +25172,254 @@
         "note": "Passes reads and writes to junos-mcp. On routers its policy labels production, a write needs a dry run, a person's approval unless its kind is allowlisted, and a confirm; enforcement is Holddown's, not NetClaw's. Review its policy.",
         "source": "scripts/lib/install-steps.sh#component_install_holddown"
       }
+    },
+    {
+      "id": "reachability",
+      "category": "Analysis & Diagrams",
+      "title": "Communication Analysis",
+      "description": "Can a source reach a destination on a port, and why not: verdict, forward and return paths, root cause and advisory remediation across IOS/IOS-XE routing, ACLs, NAT, IPsec and F5 BIG-IP. Read-only (2 tools)",
+      "whenToChoose": "You troubleshoot \"can A reach B on port P\" and want a cited answer instead of a hop-by-hop manual hunt. Reads routing tables, access lists, NAT, site-to-site IPsec and BIG-IP virtual servers, pools and port lockdown with allowlisted show commands and REST GETs; compares a failing flow with a working one; collects only the devices the flow reaches. Never changes anything; remediation is advisory (2 tools)",
+      "order": 127,
+      "platforms": [
+        "macos",
+        "wsl2"
+      ],
+      "platformReason": "Target platform per installer-preflight policy; native dependencies and actual discovery are checked separately.",
+      "dependencies": [],
+      "prerequisites": [
+        "Python 3.10 or newer for the isolated component runtime.",
+        "Read-only access to the devices to analyze (a pyATS testbed, BIG-IP REST credentials), or a saved snapshot."
+      ],
+      "installer": {
+        "function": "component_install_reachability",
+        "mode": "scoped",
+        "effects": [
+          "runtime-home",
+          "owned-source",
+          "download"
+        ],
+        "reason": "Uses the fixed component function with owned source/runtime paths; execution requires the scoped bridge and postcondition checks."
+      },
+      "servers": [
+        "reachability-mcp"
+      ],
+      "skills": [
+        "reachability-analysis"
+      ],
+      "settings": [
+        {
+          "key": "REACHABILITY_SNAPSHOT",
+          "label": "Reachability Snapshot",
+          "help": "A saved evidence snapshot (JSON) for offline analysis. When set, no device is contacted.",
+          "classification": "private",
+          "valueType": "path",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/reachability-mcp/server.py",
+              "checkedAt": "2026-12-19",
+              "note": "Component environment configuration (spec 262)."
+            }
+          ]
+        },
+        {
+          "key": "REACHABILITY_TESTBED",
+          "label": "Reachability Testbed",
+          "help": "A pyATS testbed of the IOS and IOS-XE devices the analysis may read (show commands only). Credentials may be %ENV{NAME} references.",
+          "classification": "private",
+          "valueType": "path",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/reachability-mcp/server.py",
+              "checkedAt": "2026-12-19",
+              "note": "Component environment configuration (spec 262)."
+            }
+          ]
+        },
+        {
+          "key": "REACHABILITY_BIGIP",
+          "label": "Reachability BIG-IP Hosts",
+          "help": "Comma-separated BIG-IP list for read-only REST GETs, each name=host[:port] or host[:port] (then named BIGIP_1, BIGIP_2, ... so no address appears in results).",
+          "classification": "private",
+          "valueType": "string",
+          "required": "optional",
+          "condition": null,
+          "example": "bigip.example.net:443",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/reachability-mcp/server.py",
+              "checkedAt": "2026-12-19",
+              "note": "Component environment configuration (spec 262)."
+            }
+          ]
+        },
+        {
+          "key": "REACHABILITY_F5_USER",
+          "label": "Reachability F5 User",
+          "help": "BIG-IP REST user (a read-only role, such as Guest or Auditor, is enough).",
+          "classification": "private",
+          "valueType": "string",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/reachability-mcp/server.py",
+              "checkedAt": "2026-12-19",
+              "note": "Component environment configuration (spec 262)."
+            }
+          ]
+        },
+        {
+          "key": "REACHABILITY_F5_PASSWORD",
+          "label": "Reachability F5 Password",
+          "help": "BIG-IP REST password for REACHABILITY_F5_USER.",
+          "classification": "secret",
+          "valueType": "string",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/reachability-mcp/server.py",
+              "checkedAt": "2026-12-19",
+              "note": "Component environment configuration (spec 262)."
+            }
+          ]
+        },
+        {
+          "key": "REACHABILITY_KNOWN_HOSTS",
+          "label": "Reachability Known Hosts",
+          "help": "An OpenSSH known_hosts file. When set, only pinned device host keys are accepted (recommended); otherwise any host key is accepted.",
+          "classification": "private",
+          "valueType": "path",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/reachability-mcp/server.py",
+              "checkedAt": "2026-12-19",
+              "note": "Component environment configuration (spec 262)."
+            }
+          ]
+        },
+        {
+          "key": "REACHABILITY_INVENTORY",
+          "label": "Reachability Inventory",
+          "help": "Inventory JSON {name: {platform, host, port, addresses, tenant}} for targeted collection at scale: only the devices a flow reaches are queried.",
+          "classification": "private",
+          "valueType": "path",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/reachability-mcp/server.py",
+              "checkedAt": "2026-12-19",
+              "note": "Component environment configuration (spec 262)."
+            }
+          ]
+        },
+        {
+          "key": "REACHABILITY_CACHE",
+          "label": "Reachability Evidence Cache",
+          "help": "Directory where collected evidence is cached and reused while fresh.",
+          "classification": "private",
+          "valueType": "path",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/reachability-mcp/server.py",
+              "checkedAt": "2026-12-19",
+              "note": "Component environment configuration (spec 262)."
+            }
+          ]
+        },
+        {
+          "key": "REACHABILITY_INSECURE",
+          "label": "Reachability Insecure TLS",
+          "help": "Default 0. 1 accepts a self-signed BIG-IP certificate (lab only).",
+          "classification": "public",
+          "valueType": "boolean",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/reachability-mcp/server.py",
+              "checkedAt": "2026-12-19",
+              "note": "Component environment configuration (spec 262)."
+            }
+          ]
+        }
+      ],
+      "links": [
+        {
+          "role": "upstream",
+          "target": "mcp-servers/reachability-mcp/README.md",
+          "unavailableReason": ""
+        },
+        {
+          "role": "netclaw",
+          "target": "docs/REACHABILITY.md",
+          "unavailableReason": ""
+        }
+      ],
+      "verification": {
+        "adapter": "native-discovery",
+        "level": "discovery",
+        "reason": "Verify the expected tools over stdio."
+      },
+      "estimate": {
+        "schemas": 2,
+        "method": "documented",
+        "source": "mcp-servers/reachability-mcp/README.md",
+        "reason": "The server exposes 2 tools."
+      },
+      "provenance": [
+        {
+          "source": "scripts/lib/install-steps.sh#component_install_reachability",
+          "checkedAt": "2026-12-19",
+          "note": "Component installer and pinned dependencies (spec 262)."
+        },
+        {
+          "source": "mcp-servers/reachability-mcp/README.md",
+          "checkedAt": "2026-12-19",
+          "note": "Integration documentation."
+        }
+      ],
+      "kind": "mcp-integration",
+      "access": {
+        "mode": "unknown",
+        "note": "Read-only by construction: only allowlisted show commands over SSH and REST GETs; no configuration path exists. The device accounts it is given are the backstop; read-only accounts are recommended.",
+        "source": "mcp-servers/reachability-mcp/reachability/collect.py"
+      }
     }
   ],
   "skills": [
@@ -32215,6 +32463,34 @@
         "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
         "source": "workspace/skills/holddown/SKILL.md"
       }
+    },
+    {
+      "id": "reachability-analysis",
+      "title": "reachability-analysis",
+      "description": "Communication analysis through reachability-mcp: can a source reach a destination on a port, and if not, why. Verdict, forward and return paths with cited evidence, root causes and advisory remediation across IOS/IOS-XE routing, access lists, NAT, IPsec and F5 BIG-IP. Use when a flow fails, to explain a path, or to compare a failing flow with a working one.",
+      "path": "workspace/skills/reachability-analysis/SKILL.md",
+      "sha256": "754547c200381ed2f5808c472204aaa044d97ffd7f616477678d6b2d19699876",
+      "components": [
+        "reachability"
+      ],
+      "servers": [
+        "reachability-mcp"
+      ],
+      "availability": "supported",
+      "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/reachability-analysis/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/reachability-analysis/SKILL.md"
+      }
     }
   ],
   "profiles": [
@@ -32257,7 +32533,8 @@
         "chrome-devtools",
         "rag-mcp",
         "document",
-        "jev"
+        "jev",
+        "reachability"
       ]
     },
     {
@@ -32311,7 +32588,8 @@
         "packet-buddy",
         "percepxion",
         "slc",
-        "topolograph"
+        "topolograph",
+        "reachability"
       ]
     },
     {
@@ -32536,7 +32814,8 @@
         "sonicwall",
         "solarwinds",
         "tines",
-        "holddown"
+        "holddown",
+        "reachability"
       ]
     }
   ],
@@ -34869,6 +35148,29 @@
         "TINES_MAX_CHARS"
       ],
       "files": []
+    },
+    {
+      "surface": "reachability",
+      "components": [
+        "reachability"
+      ],
+      "role": "install",
+      "reason": "Communication analysis (can A reach B on port P, and why not). Read-only: allowlisted show commands and REST GETs. Configure at least one source; pin SSH host keys with REACHABILITY_KNOWN_HOSTS.",
+      "fieldKeys": [
+        "REACHABILITY_SNAPSHOT",
+        "REACHABILITY_TESTBED",
+        "REACHABILITY_BIGIP",
+        "REACHABILITY_F5_USER",
+        "REACHABILITY_F5_PASSWORD",
+        "REACHABILITY_KNOWN_HOSTS",
+        "REACHABILITY_INVENTORY",
+        "REACHABILITY_CACHE",
+        "REACHABILITY_INSECURE"
+      ],
+      "files": [
+        "mcp-servers/reachability-mcp/README.md",
+        "docs/REACHABILITY.md"
+      ]
     }
   ],
   "choices": [
