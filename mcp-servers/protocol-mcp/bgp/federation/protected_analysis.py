@@ -60,11 +60,33 @@ SUBAGENT = 'subagent'
 DELEGATION_TOOLS = ('delegate_task',)
 BORDER_TOOLS = PERSONAL_TOOLS + DELEGATION_TOOLS
 MAX_DELEGATE_ANSWER = 4000
+# Spec 261 (issue #481): communication analysis over this analysis's own device reads. The tool runs in the
+# member with no network access of its own; it needs device reads in the same analysis and its own resource.
+REACHABILITY = 'reachability'
+REACHABILITY_TOOLS = ('reachability_analyze',)
+REACHABILITY_PROTOCOLS = ('icmp', 'tcp', 'udp')
 SKILL_NAME = re.compile(r'^[a-z0-9][a-z0-9-]{0,63}$')     # spec 254: a workspace skill's directory name
 
 
 def analysis_tools():
-    return frozenset(_c().READ_ONLY_TOOLS) | frozenset(BORDER_TOOLS)
+    return frozenset(_c().READ_ONLY_TOOLS) | frozenset(BORDER_TOOLS) | frozenset(REACHABILITY_TOOLS)
+
+
+def validate_reachability_call(arguments):
+    """`reachability_analyze(source, destination, protocol, port)`: two IP addresses of one family, a protocol, and a
+    port for TCP and UDP (0 for ICMP)."""
+    import ipaddress
+    c = _c()
+    c.require(isinstance(arguments, dict) and set(arguments) == {'source', 'destination', 'protocol', 'port'}, 'invalid_reachability_request')
+    try:
+        src, dst = (ipaddress.ip_address(arguments[k]) for k in ('source', 'destination'))
+    except (TypeError, ValueError):
+        raise c.ProtectedError('invalid_reachability_request') from None
+    c.require(isinstance(arguments['source'], str) and isinstance(arguments['destination'], str) and src.version == dst.version
+              and src != dst, 'invalid_reachability_request')
+    c.require(arguments['protocol'] in REACHABILITY_PROTOCOLS, 'invalid_reachability_request')
+    port = arguments['port']
+    c.require(type(port) is int and (port == 0 if arguments['protocol'] == 'icmp' else 1 <= port <= 65535), 'invalid_reachability_request')
 
 
 def network_tools(tools):
@@ -74,6 +96,18 @@ def network_tools(tools):
 
 def network_resources(resources):
     return [r for r in resources if r not in (MEMORY, SUBAGENT)]
+
+
+def device_resources(resources):
+    """The devices of an analysis (not the calculator, NetBox objects, or the reachability engine)."""
+    return [r for r in network_resources(resources) if r not in (CALCULATOR, REACHABILITY) and not r.startswith('netbox:')]
+
+
+def child_tools(parent_tools, resources):
+    """A sub-agent's tools: the parent's, never delegate_task, and (spec 261) the reachability engine only
+    when the delegated resources include it."""
+    return [t for t in parent_tools if t not in DELEGATION_TOOLS
+            and (t not in REACHABILITY_TOOLS or REACHABILITY in resources)]
 
 
 def validate_delegate_call(arguments):
@@ -116,6 +150,8 @@ def resource_of(tool, arguments):
         return 'netbox:%s:%d' % (arguments['object_type'], arguments['object_id'])
     if tool in ('subnet_calculator', 'subnet_calculator_v6'):
         return CALCULATOR
+    if tool in REACHABILITY_TOOLS:
+        return REACHABILITY
     raise _c().ProtectedError('unsupported_tool')
 
 
@@ -151,6 +187,8 @@ def validate_step_arguments(tool, arguments, *, summary=False):
         validate_memory_call(tool, arguments)
     elif tool in DELEGATION_TOOLS:
         validate_delegate_call(arguments)
+    elif tool in REACHABILITY_TOOLS:
+        validate_reachability_call(arguments)
     else:
         c.validate_tool_arguments(tool, arguments, summary=summary and tool in SUMMARY_TOOLS)
     return resource_of(tool, arguments)
@@ -176,6 +214,8 @@ def validate_analysis(value):
     c.require(network_tools(value['tools']) != [], 'invalid_tools')       # memory alone is not an analysis
     c.require((MEMORY in value['resources']) == any(t in PERSONAL_TOOLS for t in value['tools']), 'invalid_resources')
     c.require((SUBAGENT in value['resources']) == any(t in DELEGATION_TOOLS for t in value['tools']), 'invalid_resources')
+    c.require((REACHABILITY in value['resources']) == any(t in REACHABILITY_TOOLS for t in value['tools']), 'invalid_resources')
+    c.require(not any(t in REACHABILITY_TOOLS for t in value['tools']) or 'pyats_run_show_command' in value['tools'], 'invalid_tools')
     c.require(network_resources(value['resources']) != [], 'invalid_resources')
     c.digest_field(value['tool_schema_sha256']); c.digest_field(value['endpoint_sha256'])
     c.ident(value['inventory_revision'])

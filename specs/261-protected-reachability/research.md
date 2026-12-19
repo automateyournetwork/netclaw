@@ -1,0 +1,7 @@
+# Research
+
+- **Why the engine runs on the analysis's own reads.** The protected chain already authorizes, budgets, gates and records every device read. If the engine collected for itself, it would be a second, unbrokered path to devices. Feeding it only finished brokered reads means a reachability answer can never use more device access than the user's grant allows.
+- **Why a separate resource.** Grants are tool and resource lists. Making the engine its own resource means the owner grants it explicitly, it appears in the review the user approves, and a sub-agent only gets it when it is delegated.
+- **Why configuration is not read.** `V3_SHOW_COMMANDS` deliberately excludes the running configuration, and widening it is an enforcement change outside this spec. Without configuration, interface ACL bindings, NAT and VPN cannot be evaluated, so every protected result says so. The open-lab CLI path still evaluates them.
+- **Genie output.** The protected pyATS path returns `device.parse()` dictionaries. These adapters map them to the engine's own structures. The live run confirmed this on IOS-XE 17.3.5: connected routes without a preference, local routes, and a static default.
+- **Pinning by package digest.** The engine is pure Python, stdlib-only. The member imports a private, read-only copy of exactly the pinned bytes under a digest-unique module name, so a later edit to the checkout cannot change a running analysis.

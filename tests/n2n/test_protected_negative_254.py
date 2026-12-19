@@ -104,7 +104,7 @@ def test_tool_annotations_and_catalog_claims_do_not_make_a_tool_usable(tmp_path)
         # The owner cannot grant one either: v3 tools are a fixed source list, not a classification table.
         with pytest.raises(c.ProtectedError, match='invalid_tools'):
             await w.grant('alice', tools=['pyats_configure', 'subnet_calculator'])
-        assert pa.analysis_tools() == c.READ_ONLY_TOOLS | set(pa.BORDER_TOOLS)
+        assert pa.analysis_tools() == c.READ_ONLY_TOOLS | set(pa.BORDER_TOOLS) | set(pa.REACHABILITY_TOOLS)   # spec 261: one reviewed engine tool
     scenario(tmp_path, body)
     with pytest.raises(c.ProtectedError):
         validate_analysis_catalog({'member': {}, 'model_profiles': [], 'bindings': [], 'annotations': {}})

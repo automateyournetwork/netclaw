@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.38] - 2026-12-19
+
+Communication analysis, milestone 9 (issue #481: AC46, AC47, AC52, AC54; AC35 and AC45 in part). Contract v3 protected analyses can now call `reachability_analyze`. It is its own granted resource. The pinned engine runs in the member with no network access, over only the analysis's own brokered device reads. Every call is a budgeted step, and sub-agents get it only when it is delegated. The v1 adapter and the fixed v3 command set are unchanged. Verified live through the full protected chain against the workshop CSR. #481 stays open.
+[Spec 261](specs/261-protected-reachability/spec.md) · [Release notes](docs/releases/2.1.38.md)
+
 ## [2.1.37] - 2026-12-19
 
 Communication analysis, milestone 8 (issue #481: AC05, AC42, AC43). Targeted collection over a large inventory: start at the source and query only the devices where the evidence ends, round by round. Unreachable devices are recorded, and an exhausted budget returns a scoped result naming the next device. Tested with 300 synthetic identities (6 queried) and live with 300 identities around the workshop devices (2 queried). #481 stays open.

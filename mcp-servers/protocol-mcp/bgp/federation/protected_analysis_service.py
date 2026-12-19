@@ -715,7 +715,7 @@ class AnalysisBorder:
         arguments = params['arguments']
         pa.validate_delegate_call(arguments)
         parent = row['approval']['payload']
-        tools = [t for t in parent['analysis']['tools'] if t not in pa.DELEGATION_TOOLS]
+        tools = pa.child_tools(parent['analysis']['tools'], arguments['resources'])
         personal = any(t in pa.PERSONAL_TOOLS for t in tools)
         analysis = {'task': arguments['task'], 'tools': tools,
                     'resources': sorted(set(arguments['resources']) | ({pa.MEMORY} if personal else set())),

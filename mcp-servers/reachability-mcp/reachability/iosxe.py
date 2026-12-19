@@ -222,3 +222,57 @@ def parse_version(text):
     host = re.search(r'^(\S+) uptime is', text or '', re.M)
     return {'version': m.group(1) if m else None, 'hostname': host.group(1) if host else None,
             'platform': 'iosxe' if 'IOS XE' in (text or '') or 'IOS-XE' in (text or '') else 'ios'}
+
+
+# ── Genie-parsed outputs (spec 261): what the protected pyATS path returns ──
+
+_GENIE_PROTO = {'connected': 'connected', 'local': 'local', 'static': 'static', 'ospf': 'ospf', 'bgp': 'bgp',
+                'eigrp': 'eigrp', 'isis': 'isis', 'rip': 'rip', 'odr': 'odr', 'nat': 'nat', 'lisp': 'lisp'}
+
+
+def routes_from_genie(parsed):
+    """Genie `show ip route` / `show ip route vrf *` -> the same {vrf: [route]} as parse_routes."""
+    if not isinstance(parsed, dict) or not isinstance(parsed.get('vrf'), dict):
+        raise ParseError('route_output_unrecognized')
+    tables = {}
+    for vrf, body in parsed['vrf'].items():
+        routes = ((body.get('address_family') or {}).get('ipv4') or {}).get('routes') or {}
+        table = tables.setdefault(vrf, [])
+        for prefix, r in routes.items():
+            if r.get('active') is False:
+                continue
+            code = (r.get('source_protocol_codes') or '').strip()
+            proto = r.get('source_protocol') or PROTO.get(code.split()[0] if code else '', 'unknown')
+            route = {'prefix': str(ipaddress.ip_network(r.get('route') or prefix, strict=False)), 'code': code,
+                     'protocol': _GENIE_PROTO.get(proto, proto),
+                     'ad': r.get('route_preference', 0 if code[:1] in ('C', 'L') else None), 'metric': r.get('metric', 0),
+                     'next_hops': []}
+            nh = r.get('next_hop') or {}
+            for item in (nh.get('next_hop_list') or {}).values():
+                route['next_hops'].append({'ip': item.get('next_hop'), 'interface': item.get('outgoing_interface')})
+            for iface in (nh.get('outgoing_interface') or {}):
+                route['next_hops'].append({'ip': None, 'interface': 'Null0' if iface.lower().startswith('null') else iface})
+            if not route['next_hops']:
+                raise ParseError('route_without_next_hop', prefix)
+            table.append(route)
+    return tables
+
+
+def interfaces_from_genie(parsed):
+    """Genie `show ip interface brief` -> the same rows as parse_interface_brief."""
+    if not isinstance(parsed, dict) or not isinstance(parsed.get('interface'), dict):
+        raise ParseError('interface_brief_unrecognized')
+    rows = {}
+    for name, i in parsed['interface'].items():
+        ip = i.get('ip_address')
+        status, protocol = i.get('status', ''), i.get('protocol', '')
+        rows[name] = {'ip': None if ip in (None, 'unassigned') else ip, 'status': status, 'protocol': protocol,
+                      'up': status == 'up' and protocol == 'up'}
+    return rows
+
+
+def version_from_genie(parsed):
+    v = (parsed or {}).get('version') or {}
+    text = ' '.join(str(v.get(k, '')) for k in ('os', 'platform', 'image_id'))
+    return {'version': v.get('version'), 'hostname': v.get('hostname'),
+            'platform': 'iosxe' if 'XE' in text.upper() else 'ios'}
