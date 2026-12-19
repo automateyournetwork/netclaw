@@ -3,6 +3,7 @@
 No Docker, provider or network. The live x86_64 run is in specs/249-contract-v3-analysis/verification.md.
 """
 import asyncio
+import json
 import uuid
 
 import pytest
@@ -488,3 +489,19 @@ def test_v1_and_v2_schemas_still_reject_analysis_fields(world):
     for schema in (c.APPROVAL,):
         with pytest.raises(c.ProtectedError):
             c.validate_payload(schema, payload)
+
+
+def test_partial_evidence_is_only_what_the_ledger_finished(tmp_path):
+    from bgp.federation.protected_runtime import sha as rsha
+    executor = object.__new__(docker.DockerExecutor)
+    executor.state = tmp_path
+    op = str(uuid.uuid4())
+    good = {'tool': 'subnet_calculator', 'output': {'network': '10.0.0.0/24'}}
+    folder = tmp_path / op / 'tool' / 'step-01'
+    folder.mkdir(parents=True)
+    (folder / 'tool-evidence.json').write_text(json.dumps(good))
+    steps = [{'ordinal': 1, 'outcome': 'finished', 'evidence_sha256': rsha(good)},
+             {'ordinal': 2, 'outcome': 'unknown', 'evidence_sha256': None}]
+    assert executor.analysis_evidence(op, steps) == [good]
+    assert executor.analysis_evidence(op, [dict(steps[0], evidence_sha256='0' * 64)]) is None
+    assert executor.analysis_evidence(op, [dict(steps[0], ordinal=3)]) is None

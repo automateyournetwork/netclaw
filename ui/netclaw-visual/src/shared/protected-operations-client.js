@@ -45,7 +45,7 @@ export function createProtectedOperationsApi(installationId, onSessionLost = () 
     if (!response.ok) {
       if ((workspace || resource) && response.status === 403 && value.code === 'csrf_refused') { epoch++; csrf = null; sessionPrincipal = null; onSessionLost(); }
       if (response.status === 401 || response.status === 409 && value.code === 'installation_changed') { csrf = null; sessionPrincipal = null; onSessionLost(); }
-      const prepareNotSubmitted = ['/api/hud/operations', '/api/hud/operations/combined'].includes(path) && method === 'POST' && value.admission === 'not_submitted';
+      const prepareNotSubmitted = ['/api/hud/operations', '/api/hud/operations/combined', '/api/hud/analyses'].includes(path) && method === 'POST' && value.admission === 'not_submitted';
       const message = (workspace && value.code === 'workspace_revision_changed' ? 'This item has changed. Reopen it before editing again.' : null) || clusterErrorMessage(value.code) || (prepareNotSubmitted ? 'The review was rejected before submission. Nothing was executed.' : response.status === 401 && !openLab ? 'Your owner session expired. Sign in again to recover this operation.' : response.status === 403 ? 'The request was refused. Check the configured HUD origin and access mode.' : response.status === 404 ? 'No owned operation was found. Nothing was resent.' : response.status === 429 ? 'Too many sign-in attempts. Wait one minute before trying again.' : 'The request was not confirmed. Check the same operation’s status before continuing.');
       throw Object.assign(Error(message), { ...(path === '/api/hud/sso/wizard' ? { details: value } : {}), status: response.status, code: value.code, workspaceNotSubmitted:workspace && value.admission === 'not_submitted', uncertain: response.status >= 500, prepareNotSubmitted });
     }
@@ -113,6 +113,25 @@ export function createProtectedOperationsApi(installationId, onSessionLost = () 
     decision: (id, body) => request('/api/hud/operations/' + encodeURIComponent(id) + '/decision', 'POST', body),
     reconcile: id => request('/api/hud/operations/' + encodeURIComponent(id) + '/reconcile', 'POST', {}),
     revoke: id => request('/api/hud/operations/' + encodeURIComponent(id) + '/revoke', 'POST', {}),
+    // Spec 250: contract v3 analyses for named users. Status, reconcile and revoke use the routes above.
+    analysisGrants: () => request('/api/hud/analyses/grants'),
+    analysisGrant: body => request('/api/hud/analyses/grants', 'POST', body),
+    analysisRevokeGrant: id => request('/api/hud/analyses/grants/' + encodeURIComponent(id) + '/revoke', 'POST', {}),
+    analysisCatalog: memberId => request('/api/hud/analyses/catalog?member_id=' + encodeURIComponent(memberId)),
+    analysisPrepare: body => request('/api/hud/analyses', 'POST', body),
+    analysisDecision: (id, body) => request('/api/hud/analyses/' + encodeURIComponent(id) + '/decision', 'POST', body),
+  };
+}
+
+/** Spec 250: identifiers of one user's analyses (several conversations). Never reviews or results. */
+export function analysisReferences(audience, subject, storage = globalThis.sessionStorage) {
+  const key = `netclaw.analyses.${audience}.${subject}`;
+  const valid = row => row && typeof row.client_nonce === 'string' && /^[A-Za-z0-9_.:-]{1,200}$/.test(row.client_nonce)
+    && (row.operation_id === undefined || /^[0-9a-f-]{36}$/.test(row.operation_id)) && typeof row.label === 'string' && row.label.length <= 80;
+  return {
+    list() { const raw = storage.getItem(key); if (raw === null) return []; const value = JSON.parse(raw); if (!Array.isArray(value) || !value.every(valid)) throw Error('Retained analysis identities are invalid.'); return value; },
+    upsert(row) { if (!valid(row)) throw Error('Invalid analysis identity.'); const rows = this.list().filter(item => item.client_nonce !== row.client_nonce); rows.unshift(row); storage.setItem(key, JSON.stringify(rows.slice(0, 50))); },
+    remove(nonce) { storage.setItem(key, JSON.stringify(this.list().filter(item => item.client_nonce !== nonce))); },
   };
 }
 

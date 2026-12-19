@@ -118,6 +118,9 @@ CHAT_FIELDS = frozenset(('model', 'messages', 'tools', 'tool_choice', 'max_compl
 _ROLES = ('system', 'developer', 'user', 'assistant', 'tool')
 
 
+_NULL_ONLY = re.compile(r'(?:\s*null\s*)+')
+
+
 def _text(content):
     if isinstance(content, str):
         return content
@@ -143,8 +146,12 @@ def chat_to_responses(chat):
             continue
         if role == 'assistant' and message.get('tool_calls'):
             require(set(message) <= {'role', 'content', 'tool_calls', 'name'}, 'chat_message_refused')
-            if message.get('content'):
-                items.append({'role': 'assistant', 'content': _text(message['content'])})
+            # A tool-call turn's absent text can arrive as the literal string "null" (JSON null
+            # stringified upstream of the guard). Forwarding it teaches the model to emit "null",
+            # and it compounds turn by turn (spec 250 finding). Such a turn carries no text.
+            text = _text(message['content']) if message.get('content') else ''
+            if text and not _NULL_ONLY.fullmatch(text):
+                items.append({'role': 'assistant', 'content': text})
             for call in message['tool_calls']:
                 function = call.get('function') if isinstance(call, dict) else None
                 require(isinstance(call, dict) and call.get('type', 'function') == 'function' and isinstance(call.get('id'), str)

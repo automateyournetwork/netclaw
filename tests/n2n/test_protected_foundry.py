@@ -363,3 +363,21 @@ def test_runner_config_must_name_the_pinned_foundry_model(tmp_path):
 def test_lab_guard_image_ships_the_foundry_module():
     text = (ROOT / 'labs/foundry/Dockerfile.guard').read_text()
     assert 'scripts/lib/protected_foundry.py' in text and 'guard.env' not in text.replace('Never include guard.env', '')
+
+
+def test_null_only_tool_call_text_is_not_forwarded():
+    """Spec 250: a tool-call turn whose text is the literal "null" carries no text upstream."""
+    call = {'id': 'c1', 'type': 'function', 'function': {'name': 'subnet_calculator', 'arguments': '{"cidr":"10.0.0.0/24"}'}}
+    chat = {'model': 'm', 'messages': [{'role': 'user', 'content': 'go'},
+                                       {'role': 'assistant', 'content': 'null', 'tool_calls': [call]},
+                                       {'role': 'tool', 'tool_call_id': 'c1', 'content': '{}'},
+                                       {'role': 'assistant', 'content': 'nullnull null', 'tool_calls': [dict(call, id='c2')]},
+                                       {'role': 'tool', 'tool_call_id': 'c2', 'content': '{}'},
+                                       {'role': 'assistant', 'content': 'Checking the next subnet.', 'tool_calls': [dict(call, id='c3')]}]}
+    items = foundry.chat_to_responses(chat)['input']
+    assistant_text = [i['content'] for i in items if i.get('role') == 'assistant']
+    assert assistant_text == ['Checking the next subnet.']
+    assert [i['call_id'] for i in items if i.get('type') == 'function_call'] == ['c1', 'c2', 'c3']
+    # Ordinary text containing the word is kept.
+    chat['messages'][1]['content'] = 'The value was null in the last row.'
+    assert 'The value was null in the last row.' in [i.get('content') for i in foundry.chat_to_responses(chat)['input']]

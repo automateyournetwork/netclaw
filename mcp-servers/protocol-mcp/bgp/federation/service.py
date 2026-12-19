@@ -275,6 +275,10 @@ class FederationService:
             self._in2n_border_handlers['execution/named-change-permit'] = self._protected_handler('named_change_permit')
             self._in2n_border_handlers['execution/named-claim'] = self._protected_handler('named_claim')
             self._in2n_border_handlers['execution/effect-authorize'] = self._protected_handler('effect_authorize')
+            # Spec 250: contract v3 analyses. The member asks the Border before every step and model call.
+            self._in2n_member_handlers['execution/analysis-catalog'] = self._protected_handler('member_analysis_catalog')
+            self._in2n_border_handlers['execution/analysis-step'] = self._protected_handler('analysis_step')
+            self._in2n_border_handlers['execution/analysis-model'] = self._protected_handler('analysis_model')
         # feature 066: Border-side handlers for edge (phone) connections. Only
         # the handshake + built-in health methods (FR-012) — never BGP/eN2N/
         # inventory. n2n/edge/message has no server-side handler because it is

@@ -1,0 +1,161 @@
+#!/usr/bin/env python3
+"""Spec 250: live qualification of contract v3 through the Border and member services.
+
+Real `ProtectedOperations` on both sides (named local accounts, sessions, signatures, SQLite stores,
+the durable grant store and audit), the production `DockerExecutor` with real containers, and a
+hosted Foundry model. The iN2N link between the two services is the in-process synthetic channel of
+`tests/n2n/protected_support_171.py`; the TLS channel itself is qualified elsewhere. Maintainer lab
+tool, not an installer.
+
+  qualify_service.py LAB --scenario concurrent|revoke  (image and host flags as qualify_member.py)
+"""
+import argparse
+import asyncio
+import json
+import os
+import sys
+import tempfile
+import time
+from pathlib import Path
+from types import SimpleNamespace
+
+REPO = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(REPO / 'mcp-servers/protocol-mcp'), str(REPO / 'tests/n2n'), str(REPO / 'labs/foundry')]
+
+PASSWORD = 'lab250 ' + os.urandom(12).hex()    # never printed or stored
+TASKS = {'alice': ('Make exactly five subnet_calculator calls, one at a time. Call 1: 10.20.0.0/24. Each later call: the /24 '
+                   "whose network address is one address after the previous result's last_address. Then list each subnet "
+                   'with its first and last address, using only results the tool returned.'),
+         'bob': ('Make exactly five subnet_calculator calls, one at a time. Call 1: 172.16.0.0/25. Each later call: the /25 '
+                 "whose network address is one address after the previous result's last_address. Then list each subnet "
+                 'with its first and last address, using only results the tool returned.')}
+
+
+async def main(a):
+    import qualify_member
+    from protected_support_171 import OperationPair
+    from bgp.federation import protected_analysis as pa
+    from bgp.federation import protected_docker as d
+    from bgp.federation.protected_analysis_service import GrantStore
+
+    lab = a.lab.resolve()
+    config, mcp, _ = qualify_member.build_config(lab, a)
+    ceilings = json.loads((REPO / 'config/enterprise-budgets.json').read_text())['ceilings']
+
+    class LivePair(OperationPair):
+        now = property(lambda self: int(time.time() * 1000), lambda self, value: None)
+
+    work = Path(tempfile.mkdtemp(prefix='lab250-', dir=lab))
+    pair = LivePair(work)
+    owner = pair.owner
+    owner.local.bootstrap('owner', 'Lab owner', PASSWORD, owner.ticket())
+    cookie = owner.local.authenticate('owner', PASSWORD)['cookie']
+    for name in ('alice', 'bob'):
+        owner.local.administer(cookie, 'add', name=name, display=name.title(), password=PASSWORD)
+
+    def context(name):
+        s = owner.local.authenticate(name, PASSWORD)
+        return {k: s[k] for k in ('principal', 'session_hash', 'auth_generation')}
+    sessions = {name: context(name) for name in ('owner', 'alice', 'bob')}
+    border, member = pair.border, pair.member
+    border.analysis_ceilings = ceilings
+    member.executor = d.DockerExecutor(config, manager=SimpleNamespace())
+    old_transport = border.transport
+
+    async def transport(member_id, method, params):
+        if method == 'execution/analysis-catalog':
+            return await member.member_analysis_catalog(pair.to_member, params)
+        return await old_transport(member_id, method, params)
+    border.transport = transport
+
+    async def to_border(method, params):
+        handler = {'execution/analysis-step': border.analysis_step, 'execution/analysis-model': border.analysis_model}[method]
+        return await handler(pair.to_border, params)
+    pair.to_member.call = to_border
+    member_id = pair.template['member']['member_id']
+
+    async def grant(name):
+        return await border.analysis_grant({'auth_context': sessions['owner'], 'grantee_subject': sessions[name]['principal']['subject'],
+                                            'member_id': member_id, 'tools': [mcp['tool']], 'resources': [pa.CALCULATOR],
+                                            'limits': {'max_model_calls': 10, 'max_input_tokens': 400000, 'max_output_tokens': 40000,
+                                                       'max_tool_calls': 8, 'max_wall_seconds': 900, 'max_output_bytes': 1048576,
+                                                       'max_devices': 1}, 'ttl_ms': 3_600_000})
+
+    async def prepare(name, grant_id):
+        catalog = await border.analysis_catalog({'auth_context': sessions[name], 'member_id': member_id})
+        return await border.analysis_prepare({
+            'auth_context': sessions[name], 'client_nonce': name + '-' + os.urandom(4).hex(), 'grant_id': grant_id,
+            'member_id': member_id, 'model_profile_id': catalog['model_profiles'][0]['profile_id'], 'task': TASKS[name],
+            'tools': [mcp['tool']], 'resources': [pa.CALCULATOR],
+            'limits': {'inference_timeout_ms': 90000, 'tool_timeout_ms': 30000, 'max_inference_calls': 7, 'max_tool_calls': 6,
+                       'max_output_bytes': 262144, 'max_input_tokens': 300000, 'max_output_tokens': 30000,
+                       'max_wall_seconds': 600, 'max_devices': 1}})
+
+    async def approve(name, prepared):
+        return await border.analysis_decision({'auth_context': sessions[name], 'operation_id': prepared['operation_id'],
+                                               'revision': prepared['revision'], 'review_digest': prepared['review_digest'],
+                                               'decision': 'approve'})
+
+    store = border.analysis_border.grants
+    started = time.monotonic()
+    users = ['alice', 'bob'] if a.scenario == 'concurrent' else ['alice']
+    grants = {name: await grant(name) for name in users}
+    prepared = dict(zip(users, await asyncio.gather(*(prepare(n, grants[n]['grant_id']) for n in users))))
+    approved = dict(zip(users, await asyncio.gather(*(approve(n, prepared[n]) for n in users))))
+    watcher = None
+    if a.scenario == 'revoke':
+        async def revoke_after_two():
+            op = prepared['alice']['operation_id']
+            while store.budget(op)['used']['tool_calls'] < 2:
+                await asyncio.sleep(0.2)
+            await border.analysis_revoke_grant({'auth_context': sessions['owner'], 'grant_id': grants['alice']['grant_id']})
+            return round(time.monotonic() - started, 1)
+        watcher = asyncio.create_task(revoke_after_two())
+    while member.workers:
+        await asyncio.gather(*tuple(member.workers), return_exceptions=True)
+    revoked_at = None
+    if watcher:
+        revoked_at = await asyncio.wait_for(watcher, 5) if watcher.done() else (watcher.cancel(), None)[1]
+    views = {n: await border.reconcile({'auth_context': sessions[n], 'operation_id': prepared[n]['operation_id']}) for n in users}
+    # Cross-user isolation on the live stores.
+    isolation = {}
+    if len(users) == 2:
+        try:
+            await border.status({'auth_context': sessions['bob'], 'operation_id': prepared['alice']['operation_id']})
+            isolation['bob_reads_alice'] = 'allowed'
+        except Exception as exc:
+            isolation['bob_reads_alice'] = getattr(exc, 'code', type(exc).__name__)
+        try:
+            await prepare('bob', grants['alice']['grant_id'])
+            isolation['bob_uses_alice_grant'] = 'allowed'
+        except Exception as exc:
+            isolation['bob_uses_alice_grant'] = getattr(exc, 'code', type(exc).__name__)
+    records = store.audit_records()
+    out = {'scenario': a.scenario, 'seconds': round(time.monotonic() - started, 1), 'revoked_at_s': revoked_at, 'isolation': isolation,
+           'audit': {'records': len(records), 'chain_valid': GrantStore.verify_audit(records),
+                     'events': [(r['event'], r['decision'], r['code'], r['ordinal']) for r in records]},
+           'users': {}}
+    for n in users:
+        v = views[n]
+        r = (v.get('result') or {}).get('evidence') or {}
+        out['users'][n] = {'operation_id': v['operation_id'], 'state': v['state'], 'role': sessions[n]['principal']['roles'],
+                           'approved_state': approved[n]['state'], 'verified': (v.get('result') or {}).get('verified'),
+                           'durable_ack': (v.get('result') or {}).get('durable_ack'), 'outcome': r.get('outcome'),
+                           'error_code': r.get('error_code'), 'effect_status': r.get('effect_status'),
+                           'steps': [(s['ordinal'], s['outcome']) for s in r.get('steps', [])],
+                           'evidence': [e['output'].get('network') for e in ((r.get('output') or {}).get('tool') or [])],
+                           'model_answer': ((r.get('output') or {}).get('model_answer') or '')[:1200],
+                           'budget': store.budget(v['operation_id'])['used'],
+                           'member_state': member.store.get('member', v['operation_id'])['state']}
+    await border.close(); await member.close()
+    print(json.dumps(out, indent=1, default=str))
+
+
+if __name__ == '__main__':
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('lab', type=Path)
+    for flag in ('--host', '--deployment', '--agent-image', '--relay-image', '--guard-image', '--policy-manifest-sha256'):
+        p.add_argument(flag, required=True)
+    p.add_argument('--scenario', choices=('concurrent', 'revoke'), default='concurrent')
+    os.umask(0o077)
+    asyncio.run(main(p.parse_args()))

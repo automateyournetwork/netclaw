@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.27] - 2026-12-19
+
+Enterprise compatibility, part 11 (issue #472: AC10, AC11, AC15, AC22, AC28 in part): contract v3 runs behind the real Border and member services. Owner-issued grants, per-analysis budgets and a hash-chained audit are durable; the member asks its Border before every tool step and model call over iN2N; named users manage, run and follow analyses on a new HUD screen. Fixes the Foundry guard forwarding a literal `null` tool-call text, found live. Qualified live on x86_64 with Foundry gpt-oss-120b: two named operators ran concurrent analyses, isolated from each other; an owner's revocation stopped a run with a signed partial receipt. Entra principals for v3 are not yet admitted. #472 stays open.
+[Spec 250](specs/250-v3-border-wiring/spec.md) · [Release notes](docs/releases/2.1.27.md)
+
 ## [2.1.26] - 2026-12-19
 
 Enterprise compatibility, part 10 (issue #472: AC2, AC8, AC15, AC21, AC22): protected contract v3 approves one multi-step analysis (task, read-only tools and resources, budget) instead of one exact call. The Border's policy authorizes every tool step and model call against a live owner-issued grant and the operator ceilings, charges real token usage, and latches on breach. The member's durable step ledger never replays an unknown step. v1/v2 are unchanged; v3 is opt-in and domain-separated. Qualified live on x86_64 with Foundry gpt-oss-120b for a named non-owner: five dependent tool calls; revocation mid-run; a token budget latched; an unknown outcome stopped without replay. Border service wiring and the HUD follow in spec 250. #472 stays open.
