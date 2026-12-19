@@ -13,6 +13,7 @@ import argparse
 import json
 import os
 import re
+import time
 import sys
 from pathlib import Path
 
@@ -87,14 +88,22 @@ def main(argv=None):
     p.add_argument('--reference', help='a known-working flow as JSON, e.g. {"source":..., "destination":..., "port":...} (spec 258)')
     p.add_argument('--compare', action='store_true', help='derive a working reference flow from the evidence and compare (spec 258)')
     p.add_argument('--max-references', type=int, default=4, help='reference analyses allowed when deriving (spec 258)')
+    p.add_argument('--remembered', help='JSON list of facts from the memory MCP (memory_get_facts) to reuse (spec 263)')
+    p.add_argument('--memory-facts', action='store_true', help='print memory-ready facts with the result (spec 263)')
     p.add_argument('--inventory', help='JSON {name: {platform, host, port, addresses, tenant}}: collect only the devices the '
                                        'flow reaches, starting at the source (spec 260). IOS-XE credentials come from --testbed '
                                        'by device name; BIG-IP credentials from F5_USER/F5_PASS')
     a = p.parse_args(argv)
+    if a.remembered:
+        a.remembered = json.loads(Path(a.remembered).read_text())
     code, payload = run(a, json.loads(a.request) if a.json else parse_natural(a.request))
     if code == 0:
         result = payload
-        print(json.dumps(result.as_dict(max_age_ms=a.max_age_min * 60000), indent=2, default=str) if a.output == 'json' else result.explanation)
+        out = result.as_dict(max_age_ms=a.max_age_min * 60000)
+        if a.memory_facts:
+            from reachability.memory import facts
+            out['memory_facts'] = facts(result)
+        print(json.dumps(out, indent=2, default=str) if a.output == 'json' or a.memory_facts else result.explanation)
     else:
         print(json.dumps(payload, indent=2))
     return code
@@ -104,6 +113,9 @@ def run(a, raw):
     """One analysis (shared by the CLI and the MCP server, spec 262). Returns (0, result), (3, clarification)
     or (4, budget exhausted)."""
     raw = dict(raw)
+    from reachability import memory as _memory
+    remembered = getattr(a, 'remembered', None)
+    remembered = None if remembered is None else _memory.parse(remembered, int(time.time() * 1000), a.max_age_min * 60000)
     if a.tenant and 'tenant' not in raw:
         raw['tenant'] = a.tenant
     budget = Budget(max_device_queries=a.max_devices, max_commands=a.max_commands)
@@ -114,14 +126,15 @@ def run(a, raw):
             inv = Inventory(json.loads(Path(a.inventory).read_text()))
             result, _ = analyze_targeted(request, inv, targeted_fetch(a, budget), budget=budget,
                                          max_age_ms=a.max_age_min * 60000, mode='targeted-live')
-            return 0, result
+            return 0, _memory.apply(result, remembered)
         snap = json.loads(Path(a.snapshot).read_text()) if a.snapshot else live_snapshot(a, budget)
         kw = dict(max_age_ms=a.max_age_min * 60000, mode='snapshot' if a.snapshot else 'targeted-live', budget=budget)
         if a.reference or a.compare:
             from reachability.reference import compare
             reference = a.reference if isinstance(a.reference, dict) else json.loads(a.reference) if a.reference else None
-            return 0, compare(request, snap, reference, max_references=a.max_references, **kw)
-        return 0, analyze(request, snap, **kw)
+            refs = _memory.reference_requests(remembered, request) if remembered and not reference else ()
+            return 0, _memory.apply(compare(request, snap, reference, max_references=a.max_references, remembered=refs, **kw), remembered)
+        return 0, _memory.apply(analyze(request, snap, **kw), remembered)
     except Clarification as c:
         return 3, {'clarification': c.as_dict()}
     except BudgetExhausted as b:

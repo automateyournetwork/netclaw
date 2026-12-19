@@ -156,9 +156,15 @@ def _nat_diffs(failing, reference):
     return out
 
 
-def compare(request, snapshot, reference=None, *, max_references=MAX_REFERENCES, **kw):
+def canonical_key(req):
+    d = req.as_dict()
+    return (d['source']['original'], d['destination']['original'], d.get('protocol'), str(d.get('destination_ports')))
+
+
+def compare(request, snapshot, reference=None, *, max_references=MAX_REFERENCES, remembered=(), **kw):
     """Analyze `request` and compare it with a working reference flow. Returns the failing analysis with
-    `references` and `divergences` filled in."""
+    `references` and `divergences` filled in. `remembered` (spec 263) are earlier working references from memory,
+    tried before derived candidates and used only if they still work on the current evidence."""
     failing = analyze(request, snapshot, **kw)
     budget = {'max_reference_analyses': max_references, 'used': 0}
     if reference is not None:
@@ -168,7 +174,14 @@ def compare(request, snapshot, reference=None, *, max_references=MAX_REFERENCES,
             failing.limitations.append(f'the supplied reference flow is incomplete: {c}')
             pool = []
     else:
-        pool = [('derived', c) for c in candidates(request, snapshot)]
+        pool = []
+        for item in remembered:
+            try:
+                pool.append(('remembered', _as_request(item, request)))
+            except Clarification:
+                failing.limitations.append('a remembered reference flow is incomplete and was skipped')
+        seen = {canonical_key(r) for _, r in pool}
+        pool += [('derived', c) for c in candidates(request, snapshot) if canonical_key(c) not in seen]
     baseline = None
     for origin, ref in pool:
         if budget['used'] >= max_references:
@@ -183,8 +196,9 @@ def compare(request, snapshot, reference=None, *, max_references=MAX_REFERENCES,
         working = res.verdict is Verdict.ALLOWED
         entry = {'origin': origin, 'request': ref.as_dict(), 'verdict': res.verdict.value, 'usable': working, 'analysis_id': res.id}
         if not working:
-            entry['reason'] = ('the supplied reference does not work on the current evidence; it is not used as a baseline'
-                               if origin == 'supplied' else 'not working on the current evidence')
+            entry['reason'] = ({'supplied': 'the supplied reference does not work on the current evidence; it is not used as a baseline',
+                                'remembered': 'the remembered reference no longer works on the current evidence; memory is not trusted over evidence'}
+                               .get(origin, 'not working on the current evidence'))
         failing.references.append(entry)
         if working:
             baseline = res

@@ -4,13 +4,22 @@ NetClaw is building the end-to-end reachability, root-cause and remediation work
 [issue #481](https://github.com/automateyournetwork/netclaw/issues/481) in milestones. The issue stays open
 until every mandatory criterion is met; this page is its acceptance matrix (section 51.14).
 
-## What works now (2.1.39, specs 248 and 256-262)
+## What works now (2.1.40, specs 248 and 256-263)
 
 The engine is in `mcp-servers/reachability-mcp/reachability/` (standard library only), with a read-only CLI,
 `mcp-servers/reachability-mcp/analyze.py`. Since 2.1.39 (spec 262) it is also the registered MCP server `reachability-mcp`
 (`reachability_analyze`, `reachability_sources`), installed as the `reachability` component, with the
 `reachability-analysis` skill. The operator configures its sources (`REACHABILITY_*`); the agent passes only the question.
 BIG-IPs are named without their address, and `REACHABILITY_KNOWN_HOSTS` pins device SSH host keys.
+
+Memory (2.1.40, spec 263) works through NetClaw's existing memory MCP:
+- Each result returns `memory_facts` (VPN topology, the working reference and the verdict) to store with `memory_record_fact`.
+- `remembered` takes `memory_get_facts` responses back:
+  - remembered working references are tried first, and used only if they still work now;
+  - a VPN that changed since it was remembered becomes a contributing factor;
+  - a destination behind a remembered VPN names the device to collect;
+  - a verdict change since last time is reported.
+- Memory never confirms a root cause.
 
 - Requests in plain language or JSON, IPv4 or IPv6, with protocol, ports, tenant and VRF. What cannot be
   derived becomes a targeted question: no port is never "every port", and a name with several addresses,
@@ -86,7 +95,7 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 
 ## Acceptance matrix
 
-41 done and 32 partial of 82 mandatory criteria. The issue remains open.
+43 done and 31 partial of 82 mandatory criteria. The issue remains open.
 
 | Criterion | Requirement | Status | Reference |
 |---|---|---|---|
@@ -100,7 +109,7 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 | AC08 | Evaluate forward and applicable return paths. | Done | forward and return paths |
 | AC09 | Distinguish configuration, operational, simulated, historical and inferred evidence. | Partial | all seven classes in the model; this release produces operational, configuration and derived evidence |
 | AC10 | Produce standardized ALLOWED, BLOCKED, CONDITIONAL and INDETERMINATE verdicts with explicit scope. | Done | `Verdict`, `Scope`; ALLOWED states its scope |
-| AC11 | Reuse sufficiently fresh existing discovery and memory information before live querying. | Partial | collector reuses fresh cached evidence; memory MCP reuse comes later |
+| AC11 | Reuse sufficiently fresh existing discovery and memory information before live querying. | Done | fresh cached evidence is reused before any device query; memory MCP facts are reused before deriving references, and stale ones are flagged (2.1.40) |
 | AC12 | Represent devices, interfaces, subnets, VRFs, security zones and logical contexts. | Partial | devices, interfaces, subnets and VRFs; zones and logical contexts later |
 | AC13 | Preserve provenance and observation timestamps for topology relationships. | Partial | every evidence item carries observation and collection times; topology relationships later |
 | AC14 | Represent partially discovered and unmanaged network segments. | Done | unmanaged next hop ends the path and names the last verified hop |
@@ -166,7 +175,7 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 | AC74 | Preserve customer and VRF separation for overlapping VPN-connected networks. | Partial | VPNs are held per device, interface and VRF, and matched only on the egress interface the flow uses (2.1.36); overlapping customer VPNs are not separately qualified |
 | AC75 | Identify the last verified hop when the remote network cannot be inspected. | Done | an unmanaged next hop or VPN peer ends the path and names the last verified hop (2.1.24, 2.1.36) |
 | AC76 | Do not classify an established IPsec tunnel as proof of end-to-end application reachability. | Done | a flow into a VPN is never ALLOWED on tunnel state alone; the result says an established tunnel is not proof of delivery (2.1.36) |
-| AC77 | Reuse VPN topology and reference-flow evidence through existing memory capabilities. | Not started |  |
+| AC77 | Reuse VPN topology and reference-flow evidence through existing memory capabilities. | Done | `memory_facts` out and `remembered` in, through the memory MCP; references live round trip; VPN topology change detection and hypotheses on fixtures (2.1.40) |
 | AC78 | Respect configured analysis budgets when investigating reference flows. | Done | a separate reference-analysis budget (`--max-references`); evidence collected once under the device and command budget is reused (2.1.35) |
 | AC79 | Provide remediation recommendations without executing configuration changes. | Done | remediation is advisory only |
 | AC80 | Provide automated regression coverage for successful, failing, partially observable and ambiguous scenarios. | Partial | regression tests for successful, failing, partially observable and ambiguous routing and access-list cases |
