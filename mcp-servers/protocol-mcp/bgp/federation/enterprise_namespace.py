@@ -1,6 +1,7 @@
 """Per-user memory and discovery namespaces for shared agents (spec 241, issue #472 7.7, AC17-19).
 
-Standalone and NOT yet consumed by the signed protected contract. Standard library only.
+Since spec 252 the Border's contract v3 grant store uses NamespacedMemory for the `memory_get` and
+`memory_put` analysis tools (one namespace per named account). Standard library only.
 - Memory: one private directory per principal key. A caller can only name a key inside its own
   namespace; the namespace comes from the authenticated session's grantee, never from an argument.
   Directories are 0700, files 0600, symlinks are refused, and values are size-capped JSON.

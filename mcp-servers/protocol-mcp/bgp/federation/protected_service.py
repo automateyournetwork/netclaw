@@ -143,6 +143,7 @@ class ProtectedOperations:
     # Spec 250: operator-bridge methods for contract v3 analyses.
     async def analysis_grant(self, params): return await self.analysis_border.grant(params)
     async def analysis_revoke_grant(self, params): return await self.analysis_border.revoke_grant(params)
+    async def analysis_amend_grant(self, params): return await self.analysis_border.amend_grant(params)
     async def analysis_grants(self, params): return await self.analysis_border.list_grants(params)
     async def analysis_catalog(self, params): return await self.analysis_border.catalog(params)
     async def member_analysis_catalog(self, channel, params): return await self.analysis_member.analysis_catalog(channel, params)
@@ -150,6 +151,7 @@ class ProtectedOperations:
     async def analysis_decision(self, params): return await self.analysis_border.decision(params)
     async def analysis_step(self, channel, params): return await self.analysis_border.step(channel, params)
     async def analysis_model(self, channel, params): return await self.analysis_border.model(channel, params)
+    async def analysis_memory(self, channel, params): return await self.analysis_border.memory(channel, params)
 
     def _audit_default(self, event, record):
         from .gait import emit_protected
@@ -247,10 +249,21 @@ class ProtectedOperations:
                     'expires_at_ms': approval['payload']['limits']['expires_at_ms']},
                 'attempt_count': int(row['attempt_id'] is not None), 'reconciliation_required': uncertain,
                 'may_have_executed': bool(row['attempt_id'] or row['effect_authorization'] or row['state'] in ('dispatch_pending', 'member_admitted', 'reconciliation_required')),
-                'result': None if not receipt else {'verified': ack is not None, 'digest': row['receipt_digest'],
-                    'durable_ack': ack is not None, 'ack_delivery_pending': bool(row['ack_pending']), 'evidence': receipt['payload']},
+                'result': None if not receipt else self._result_view(row, receipt, ack),
                 'error_code': row['error_code'], 'allowed_actions':
                     (['approve', 'deny'] if row['state'] == 'review_pending' else ['reconcile']) + ([] if row['revoked'] else ['revoke'])}
+
+    def _result_view(self, row, receipt, ack):
+        view = {'verified': ack is not None, 'digest': row['receipt_digest'], 'durable_ack': ack is not None,
+                'ack_delivery_pending': bool(row['ack_pending']), 'evidence': receipt['payload']}
+        # Spec 252 (AC13): a v3 result that arrived after its scope ended keeps its signed receipt for
+        # audit, but its data (tool evidence and model answer) is not shown to anyone.
+        withheld = (self.analysis_border.grants.withheld(row['operation_id'])
+                    if self.role == 'border' and 'analysis' in (row.get('review') or {}) else None)
+        if withheld:
+            evidence = dict(receipt['payload'], output={'withheld': withheld})
+            view.update(evidence=evidence, withheld=withheld)
+        return view
 
     async def catalog(self, params):
         exact(params, 'auth_context')
@@ -916,7 +929,7 @@ class OperatorBridge:
                 result = await asyncio.to_thread(self.service.owner.logout, params['cookie'], params['csrf_token'])
             else:
                 require(method in ('catalog', 'prepare', 'decision', 'status', 'reconcile', 'revoke', 'combined_prepare', 'combined_status', 'combined_cancel',
-                                   'analysis_grant', 'analysis_revoke_grant', 'analysis_grants', 'analysis_catalog',
+                                   'analysis_grant', 'analysis_revoke_grant', 'analysis_amend_grant', 'analysis_grants', 'analysis_catalog',
                                    'analysis_prepare', 'analysis_decision'), 'method_refused', 403)
                 result = await getattr(self.service, method)(params)
             response = {'ok': True, 'result': result}

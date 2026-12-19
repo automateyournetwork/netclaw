@@ -14,3 +14,11 @@ test('analysis identifiers keep several conversations and nothing private', () =
   refs.remove('n-2'); assert.deepEqual(refs.list().map(r => r.client_nonce), ['n-1']);
   assert.ok(!JSON.stringify([...store.values()]).includes('review'));
 });
+
+test('memory permissions add the personal tools and the memory resource, sorted', async () => {
+  const { withMemory } = await import('./analyses-memory.js');
+  assert.deepEqual(withMemory(['subnet_calculator'], ['calculator'], 'none'), { tools: ['subnet_calculator'], resources: ['calculator'] });
+  assert.deepEqual(withMemory(['subnet_calculator'], ['calculator'], 'read'), { tools: ['memory_get', 'subnet_calculator'], resources: ['calculator', 'memory'] });
+  assert.deepEqual(withMemory(['pyats_run_show_command', 'subnet_calculator'], ['calculator', 'poc-1kv'], 'write'),
+    { tools: ['memory_get', 'memory_put', 'pyats_run_show_command', 'subnet_calculator'], resources: ['calculator', 'memory', 'poc-1kv'] });
+});

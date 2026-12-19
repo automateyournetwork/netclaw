@@ -41,6 +41,8 @@ test('each analysis route forwards exactly one bridge method with the session au
     ['/api/hud/analyses/grants', 'GET', undefined, 'analysis_grants', {}],
     ['/api/hud/analyses/grants', 'POST', { grantee_subject: '00000000-0000-4000-8000-0000000000b2', member_id: 'risk/member', tools: ['subnet_calculator'], resources: ['calculator'], limits: GRANT_LIMITS, ttl_ms: 3600000 }, 'analysis_grant', null],
     [`/api/hud/analyses/grants/${GRANT}/revoke`, 'POST', {}, 'analysis_revoke_grant', { grant_id: GRANT }],
+    [`/api/hud/analyses/grants/${GRANT}/amend`, 'POST', { member_id: 'risk/member', tools: ['memory_get', 'subnet_calculator'], resources: ['calculator', 'memory'], limits: GRANT_LIMITS }, 'analysis_amend_grant',
+      { grant_id: GRANT, member_id: 'risk/member', tools: ['memory_get', 'subnet_calculator'], resources: ['calculator', 'memory'], limits: GRANT_LIMITS }],
     ['/api/hud/analyses/catalog?member_id=risk%2Fmember', 'GET', undefined, 'analysis_catalog', { member_id: 'risk/member' }],
     ['/api/hud/analyses', 'POST', prepare(), 'analysis_prepare', null],
     [`/api/hud/analyses/${OP}/decision`, 'POST', { revision: 1, review_digest: 'a'.repeat(64), decision: 'approve' }, 'analysis_decision', { operation_id: OP, revision: 1, review_digest: 'a'.repeat(64), decision: 'approve' }],
@@ -69,6 +71,8 @@ test('malformed analysis requests are refused before the bridge and marked not s
   assert.equal((await f.request(`/api/hud/analyses/${OP}/decision`, 'POST', { revision: 1, review_digest: 'a'.repeat(64), decision: 'maybe' })).status, 400);
   assert.equal((await f.request('/api/hud/analyses/grants/x/revoke', 'POST', {})).status, 400);
   assert.equal((await f.request('/api/hud/analyses/grants', 'POST', { grantee_subject: 'x' })).status, 400);
+  assert.equal((await f.request(`/api/hud/analyses/grants/${GRANT}/amend`, 'POST', { member_id: 'risk/member', tools: ['subnet_calculator'], resources: ['calculator'] })).status, 400);
+  assert.equal((await f.request(`/api/hud/analyses/grants/${GRANT}/amend`, 'POST', { member_id: 'risk/member', tools: ['subnet_calculator', 'memory_get'], resources: ['calculator'], limits: GRANT_LIMITS })).status, 400);
   assert.equal(f.calls.length, 0);
 });
 

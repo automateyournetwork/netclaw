@@ -46,8 +46,39 @@ def _c():
     return protected_contract
 
 
+# Spec 252: the user's own private memory namespace on the Border. Not network tools and never
+# production changes: `memory_put` writes only the analysing user's namespace, and only when the
+# owner's grant names it explicitly. Network writes stay refused (`change_request_ref` is null).
+MEMORY = 'memory'
+PERSONAL_TOOLS = ('memory_get', 'memory_put')
+MEMORY_VALUE_MAX = 16 * 1024
+_MEMORY_KEY = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$')
+
+
+def analysis_tools():
+    return frozenset(_c().READ_ONLY_TOOLS) | frozenset(PERSONAL_TOOLS)
+
+
+def network_tools(tools):
+    """The member-provided tools of an analysis (personal tools run on the Border)."""
+    return [t for t in tools if t not in PERSONAL_TOOLS]
+
+
+def validate_memory_call(tool, arguments):
+    c = _c()
+    c.require(isinstance(arguments, dict) and set(arguments) == ({'key'} if tool == 'memory_get' else {'key', 'value'}),
+              'unsupported_tool_policy')
+    c.require(isinstance(arguments['key'], str) and _MEMORY_KEY.match(arguments['key']) is not None, 'invalid_memory_key')
+    if tool == 'memory_put':
+        value = arguments['value']
+        c.require(isinstance(value, str) and 0 < len(value.encode()) <= MEMORY_VALUE_MAX
+                  and not any(ord(ch) < 32 and ch not in '\n\t' for ch in value), 'invalid_memory_value')
+
+
 def resource_of(tool, arguments):
     """The resource a read touches. Grants and analyses scope resources by these names."""
+    if tool in PERSONAL_TOOLS:
+        return MEMORY
     if tool == 'pyats_run_show_command':
         return arguments['device_name']
     if tool == 'netbox_get_object_by_id':
@@ -85,6 +116,8 @@ def validate_step_arguments(tool, arguments, *, summary=False):
     c.require(isinstance(arguments, dict) and len(c.encode(arguments)) <= c.MAX_ARGUMENTS, 'arguments_too_large')
     if tool == 'pyats_run_show_command':
         validate_device_read(arguments)
+    elif tool in PERSONAL_TOOLS:
+        validate_memory_call(tool, arguments)
     else:
         c.validate_tool_arguments(tool, arguments, summary=summary and tool in SUMMARY_TOOLS)
     return resource_of(tool, arguments)
@@ -104,9 +137,11 @@ def validate_analysis(value):
     c.require(isinstance(task, str) and 1 <= len(task) <= MAX_TASK and task.strip() == task
               and _TASK_CHARS.match(task) is not None, 'invalid_task')
     def tool(name):
-        c.require(isinstance(name, str) and name in c.READ_ONLY_TOOLS, 'unsupported_tool')
+        c.require(isinstance(name, str) and name in analysis_tools(), 'unsupported_tool')
     _sorted_unique(value['tools'], tool, 1, 4, 'invalid_tools')
     _sorted_unique(value['resources'], c.ident, 1, CAPS['max_devices'], 'invalid_resources')
+    c.require(network_tools(value['tools']) != [], 'invalid_tools')       # memory alone is not an analysis
+    c.require((MEMORY in value['resources']) == any(t in PERSONAL_TOOLS for t in value['tools']), 'invalid_resources')
     c.digest_field(value['tool_schema_sha256']); c.digest_field(value['endpoint_sha256'])
     c.ident(value['inventory_revision'])
 
@@ -156,7 +191,7 @@ def _validate_step(step):
     c = _c()
     c.exact(step, 'ordinal tool arguments_sha256 resource outcome evidence_sha256')
     c.require(type(step['ordinal']) is int and 1 <= step['ordinal'] <= MAX_STEPS, 'invalid_step')
-    c.require(step['tool'] in c.READ_ONLY_TOOLS, 'unsupported_tool')
+    c.require(step['tool'] in analysis_tools(), 'unsupported_tool')
     c.digest_field(step['arguments_sha256']); c.ident(step['resource'])
     c.require(step['outcome'] in ('finished', 'refused', 'unknown'), 'invalid_step')
     c.require((step['evidence_sha256'] is None) == (step['outcome'] != 'finished'), 'invalid_step')
