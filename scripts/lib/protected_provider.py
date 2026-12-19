@@ -151,7 +151,8 @@ class ProviderFence:
         try:require(str(uuid.UUID(operation_id))==operation_id,'invalid_operation')
         except (ValueError,TypeError,AttributeError):raise ProviderRefused('invalid_operation') from None
         self._check_model(model)
-        require(type(maximum_calls) is int and maximum_calls==2,'invalid_call_limit')
+        # v1/v2: 2. Spec 249 v3 analyses: the signed limit, at most 65 (64 tool steps plus the answer).
+        require(type(maximum_calls) is int and 2<=maximum_calls<=65,'invalid_call_limit')
         require(type(expires_at_ms) is int and 0<expires_at_ms<2**53,'invalid_expiry')
         self.path=Path(path).absolute();private_directory(self.path.parent)
         self.operation_id,self.expires_at_ms,self.model,self.maximum_calls=operation_id,expires_at_ms,model,maximum_calls

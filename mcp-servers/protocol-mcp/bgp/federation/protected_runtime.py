@@ -89,14 +89,23 @@ class InferenceFence:
         if "response_json" not in {row[1] for row in self.db.execute("PRAGMA table_info(protected_inference)")}:
             self.db.execute("ALTER TABLE protected_inference ADD COLUMN response_json TEXT")
 
-    def claim(self, operation_id, request, *, tool_finished=False):
+    def claim(self, operation_id, request, *, tool_finished=False, maximum=2, steps_finished=None):
+        """v1/v2: two calls, the second only after the tool finished. v3 (spec 249, ``steps_finished``
+        given): up to ``maximum`` calls, and call k (k > 1) only after k-1 tool calls were answered
+        (evidence or a definite refusal), so model calls never run ahead of tool interactions."""
         hashed = sha(request)
         self.db.execute("BEGIN IMMEDIATE")
         try:
             rows = self.db.execute("SELECT * FROM protected_inference WHERE operation_id=? ORDER BY ordinal",
                                    (operation_id,)).fetchall()
-            if (len(rows) >= 2 or any(row[2] == hashed for row in rows)
-                    or (rows and (rows[-1][3] != "finished" or not tool_finished))):
+            if steps_finished is None:
+                spent = (len(rows) >= 2 or any(row[2] == hashed for row in rows)
+                         or (rows and (rows[-1][3] != "finished" or not tool_finished)))
+            else:
+                spent = (type(maximum) is not int or not 2 <= maximum <= 65 or len(rows) >= maximum
+                         or any(row[2] == hashed for row in rows)
+                         or (rows and (rows[-1][3] != "finished" or steps_finished < len(rows))))
+            if spent:
                 raise RuntimeRefused("inference_spent_or_unreconciled")
             ordinal = len(rows) + 1
             self.db.execute("INSERT INTO protected_inference(operation_id,ordinal,request_sha256,state) VALUES (?,?,?,'claimed')",
@@ -124,12 +133,12 @@ class InferenceFence:
         if row[0] != 'finished' or row[1] is None: raise RuntimeUnknown('inference_outcome_unknown')
         return json.loads(row[1])
 
-    def final_answer(self, operation_id):
+    def final_answer(self, operation_id, *, expected_calls=2):
         rows = self.db.execute("SELECT state,response_json FROM protected_inference WHERE operation_id=? ORDER BY ordinal",
                                (operation_id,)).fetchall()
         if any(state != "finished" or response is None for state, response in rows):
             raise RuntimeUnknown("inference_outcome_unknown")
-        if len(rows) != 2:
+        if (len(rows) != 2) if expected_calls == 2 else len(rows) < 2:
             raise RuntimeRefused("guarded_summary_missing")
         response = json.loads(rows[-1][1])
         choices = response.get("choices", [])
@@ -143,9 +152,9 @@ class InferenceFence:
             raise RuntimeRefused("guarded_summary_invalid")
         return message["content"]
 
-    def usage(self, operation_id):
+    def usage(self, operation_id, *, expected_calls=2):
         rows = self.db.execute("SELECT state,response_json FROM protected_inference WHERE operation_id=? ORDER BY ordinal", (operation_id,)).fetchall()
-        if len(rows) != 2 or any(state != 'finished' or response is None for state, response in rows):
+        if ((len(rows) != 2) if expected_calls == 2 else not rows) or any(state != 'finished' or response is None for state, response in rows):
             raise RuntimeUnknown('inference_usage_unavailable')
         receipts = [json.loads(response).get('usage', {}) for _, response in rows]
         for receipt in receipts:
@@ -162,12 +171,15 @@ class ScopedInference:
     """No routing/authentication header from the agent reaches DefenseClaw."""
     def __init__(self, payload, token, fence, forward, *, tool_finished=lambda: False,
                  clock_ms=lambda: int(time.time() * 1000), request_adapter=None, response_validator=None, runner_latch=None,
-                 ha_admission=None):
+                 ha_admission=None, analysis=None):
         validate_ha_gate(payload, ha_admission)
         self.payload, self.token, self.fence, self.forward = payload, token, fence, forward
         self.tool_finished, self.clock_ms = tool_finished, clock_ms
         self.request_adapter, self.response_validator, self.runner_latch = request_adapter, response_validator, runner_latch
         self.ha_admission = ha_admission
+        # Spec 249 (v3): {'steps_finished': callable, 'authorize': callable, 'charge': callable(usage)}.
+        # Absent for v1/v2, which keep the fixed two-call rule.
+        self.analysis = analysis
 
     async def invoke(self, method, path, headers, body):
         if method != "POST" or path != "/v1/chat/completions":
@@ -207,8 +219,17 @@ class ScopedInference:
                 raise RuntimeRefused('caller_guard_routing_header_refused')
             try: request = self.request_adapter(request)
             except ValueError as exc: raise RuntimeRefused(getattr(exc, 'code', 'inference_profile_refused')) from None
-        ordinal = self.fence.claim(self.payload["operation_id"], request,
-                                   tool_finished=self.tool_finished())
+        if self.analysis is not None:
+            try:
+                self.analysis['authorize']()   # grant live and a model call left, before any dispatch
+            except Exception as exc:
+                raise RuntimeRefused(getattr(exc, 'code', 'model_call_not_authorized')) from None
+            ordinal = self.fence.claim(self.payload["operation_id"], request,
+                                       maximum=self.payload["limits"]["max_inference_calls"],
+                                       steps_finished=self.analysis['steps_finished']())
+        else:
+            ordinal = self.fence.claim(self.payload["operation_id"], request,
+                                       tool_finished=self.tool_finished())
         reservation = None
         if self.runner_latch is not None:
             try: reservation = self.runner_latch.begin(self.payload['operation_id'], sha(request))
@@ -227,12 +248,19 @@ class ScopedInference:
                 response = self.response_validator(response, ordinal)
             self.fence.finish(self.payload["operation_id"], ordinal, response)
             if reservation is not None: self.runner_latch.complete(reservation)
-            return response
         except BaseException as exc:
             if reservation is not None:
                 try: self.runner_latch.uncertain(reservation)
                 except Exception: pass  # A failed durable transition stays non-idle; never release it.
             raise RuntimeUnknown("inference_outcome_unknown") from exc
+        if self.analysis is not None:
+            # A known outcome: charge its real usage. A breach latches the budget and the
+            # response is not delivered, so the agent cannot act on it.
+            try:
+                self.analysis['charge'](response.get('usage'))
+            except Exception as exc:
+                raise RuntimeRefused(getattr(exc, 'code', 'budget_exceeded')) from None
+        return response
 
 
 def validate_ha_gate(payload, admission):

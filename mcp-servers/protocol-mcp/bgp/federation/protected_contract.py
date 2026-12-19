@@ -294,7 +294,9 @@ def validate_review(review, *, cluster=False):
 
 
 def validate_payload(schema, p):
-    from . import named_change_wire, named_device, named_integration_read
+    from . import named_change_wire, named_device, named_integration_read, protected_analysis
+    if schema in protected_analysis.V3_SCHEMAS:   # spec 249: multi-step analysis, domain-separated
+        return protected_analysis.validate(schema, p)
     if schema in named_device.SCHEMAS:
         return named_device.validate(schema, p)
     if schema in named_integration_read.SCHEMAS:

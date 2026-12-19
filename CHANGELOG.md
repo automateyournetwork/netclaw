@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.26] - 2026-12-19
+
+Enterprise compatibility, part 10 (issue #472: AC2, AC8, AC15, AC21, AC22): protected contract v3 approves one multi-step analysis (task, read-only tools and resources, budget) instead of one exact call. The Border's policy authorizes every tool step and model call against a live owner-issued grant and the operator ceilings, charges real token usage, and latches on breach. The member's durable step ledger never replays an unknown step. v1/v2 are unchanged; v3 is opt-in and domain-separated. Qualified live on x86_64 with Foundry gpt-oss-120b for a named non-owner: five dependent tool calls; revocation mid-run; a token budget latched; an unknown outcome stopped without replay. Border service wiring and the HUD follow in spec 250. #472 stays open.
+[Spec 249](specs/249-contract-v3-analysis/spec.md) · [Release notes](docs/releases/2.1.26.md)
+
 ## [2.1.25] - 2026-12-19
 
 Enterprise compatibility, part 9 (issue #472, AC4): a protected member runs a hosted Microsoft Foundry model on the current OpenClaw, 2026.12.16, on native x86_64. The new `microsoft-foundry` hosted profile is paired with the pinned 2026.12.16 amd64 image and the Foundry guard. The Anthropic hosted profile, the Ollama calculator and the legacy runtime keep their own rules. Qualified live end to end: the official image, relay, and DefenseClaw guard as real containers, Foundry gpt-oss-120b, one owner-approved subnet-summary read, two provider calls. Registry entry `provider:microsoft-foundry-responses` is now PARTIALLY_SUPPORTED. #472 stays open.

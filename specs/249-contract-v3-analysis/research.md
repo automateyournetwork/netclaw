@@ -1,0 +1,14 @@
+# Research
+
+- **Why a new schema and not new fields on v1.** v1 binds one exact call (`selection_sha256` freezes the arguments) and two model calls in five places: the contract, the inference fence, the provider fence, the guard launcher and the MCP binding. Loosening any one of them under the v1 id would change what an existing signature means. A separate id keeps every v1/v2 signature's meaning, and the signature's domain prefix includes the schema id, so the two cannot be confused.
+- **What stays exact.** The model profile, guard policy, profile revision, tool schema, endpoint, MCP server source closure and skill digest are still pinned, as in v1. The arguments become a policy: each call must pass the tool's own fixed validator (`validate_tool_arguments`, the same check v1 applies), and its resource must be in the signed analysis.
+- **Why the Border authorizes every step.** Revocation (AC15) and budgets (AC8) only mean something if they are checked on the path of each call, not once at approval. The member asks before each tool step and each model call. A refused step never starts, so its outcome is known; it is recorded as refused, not unknown.
+- **Model calls bound to tool answers.** With N model calls and no ordering rule, a model could spend its calls without doing any work in between. v3 allows call k+1 only after k tool calls were answered. Policy refusals count as answers, so a bad argument does not end the analysis; an unknown step does not count, so nothing proceeds past it.
+- **Unknown outcomes.** The ledger is durable and claims a step before its effect starts. A crash between claim and finish leaves the step unknown. The ledger then refuses every later claim for that analysis, with `prior_step_outcome_unknown`, which a restarted member hits as well (shown live). This is the AC21 rule: fail closed, no automatic replay.
+- **Live findings (see verification.md).**
+  - The model's text answer is not evidence. In one run gpt-oss-120b skipped a subnet and added a row for which no tool call was made. In another it stayed within its 3 approved calls, then listed 7 more subnets from its own arithmetic. The signed step ledger and per-step evidence are the record; receipts must be read that way, and a later spec should mark which claims in an answer are backed by steps.
+  - Telling the model its limit works: in the `budget` run it never attempted a fourth call, so the live run did not exercise tool-count enforcement. Enforcement is covered by tests, and the `tokens` run shows a live budget latch at the Border.
+- **Options considered.**
+  - Generalizing `ExactToolBroker` in place: rejected, because it would change v1's code path.
+  - A per-call approval by the owner for every step: rejected, because it is not an analysis, and AC8 asks for server-enforced budgets, not a human in the loop per call.
+  - Letting the agent carry the budget: rejected, because the agent is the untrusted party.

@@ -182,7 +182,10 @@ async def run(args):
     else:
         config_pin=verify_config(home,args.config_sha256,secret_values['ANTHROPIC_API_KEY'])
     policy_pin=bootstrap_policies(home,args.policy_manifest_sha256,args.policy_source)
-    require((foundry or args.model==('qwen3:0.6b' if local else MODEL)) and args.maximum_calls==2,'unqualified_provider_profile',503)
+    # Spec 249: a hosted guard enforces the signed v3 analysis's call limit (2..65); v1/v2 pass 2.
+    # The local (Ollama) guard stays fixed at 2. The executor's inspection pins the value it started.
+    require((foundry or args.model==('qwen3:0.6b' if local else MODEL))
+            and (args.maximum_calls==2 if local else 2<=args.maximum_calls<=65),'unqualified_provider_profile',503)
     require(args.expires_at_ms>int(time.time()*1000),'operation_expired',403)
     binary=Path(args.binary).absolute();info=binary.lstat()
     require(binary==binary.resolve() and stat.S_ISREG(info.st_mode) and not info.st_mode&0o022 and os.access(binary,os.X_OK),'unsafe_guard_binary',503)

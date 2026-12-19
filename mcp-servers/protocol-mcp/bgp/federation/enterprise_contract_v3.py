@@ -1,8 +1,8 @@
-"""PROPOSED limits block for a future protected contract v3 (spec 243, issue #472 7.5).
+"""Limits block of protected contract v3 (proposed in spec 243, issue #472 7.5; enforced by spec 249).
 
-INERT: nothing imports this module. The signed v1/v2 contracts (`protected_contract.py`) are
-unchanged and still fix two inference calls and one tool call. It exists so a reviewer can read
-and test the exact semantics before any enforcement code is touched. Standard library only.
+Used only by `protected_analysis.py` (contract v3, one approved multi-step analysis). The signed
+v1/v2 contracts (`protected_contract.py`) are unchanged and still fix two inference calls and one
+tool call. Standard library only.
 """
 from .enterprise_budget import KEYS
 
