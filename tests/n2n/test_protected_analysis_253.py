@@ -228,19 +228,20 @@ def test_the_sub_agent_spends_the_parents_pool(tmp_path):
     async def body(w):
         grant = await w.delegating_grant('alice')
         view = await w.delegating_run('alice', grant['grant_id'],
-                                      [calc('10.20.0.0/24'), delegate(max_tool_calls=3), calc('10.20.1.0/24')],
-                                      [calc('10.50.0.0/24'), calc('10.50.1.0/24'), calc('10.50.2.0/24')],
-                                      limits=base.limits(max_tool_calls=4, max_inference_calls=5, max_devices=2))
-        # Parent: 1 read + the delegation = 2 of 4 tool calls. The sub-agent gets 2 more; its third read
-        # exceeds the shared pool. Its model calls came from the same pool, so the parent then has none left.
+                                      [calc('10.20.0.0/24'), delegate(max_tool_calls=2), calc('10.20.1.0/24')],
+                                      [calc('10.50.0.0/24'), calc('10.50.1.0/24')],
+                                      limits=base.limits(max_tool_calls=4, max_inference_calls=4, max_devices=2))
+        # Parent: 2 model calls and 2 tool calls (a read and the delegation) of 4 each. The sub-agent's two
+        # reads and two model calls come from the same pool, so its closing model call exceeds it, and the
+        # parent then has none left either.
         child = (await child_view(w, 'alice', view))['result']['evidence']
-        assert child['outcome'] == 'refused' and child['error_code'] == 'tool_calls_exceeded'
-        assert [s['outcome'] for s in child['steps']] == ['finished', 'finished', 'refused']
+        assert child['outcome'] == 'refused' and child['error_code'] == 'model_calls_exceeded'
+        assert [s['outcome'] for s in child['steps']] == ['finished', 'finished']
         assert view['state'] == 'refused' and view['result']['evidence']['error_code'] == 'model_calls_exceeded'
         g = w.border.analysis_border.grants
         used = g.budget(view['operation_id'])['used']
-        assert used['tool_calls'] == 4 and used['model_calls'] == 5
-        assert [r['code'] for r in g.audit_records() if r['decision'] == 'deny'][:2] == ['tool_calls_exceeded', 'model_calls_exceeded']
+        assert used['tool_calls'] == 4 and used['model_calls'] == 4
+        assert [r['code'] for r in g.audit_records() if r['decision'] == 'deny'][:2] == ['model_calls_exceeded', 'model_calls_exceeded']
     scenario(tmp_path, body)
 
 

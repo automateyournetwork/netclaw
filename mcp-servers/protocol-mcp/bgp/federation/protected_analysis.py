@@ -60,6 +60,7 @@ SUBAGENT = 'subagent'
 DELEGATION_TOOLS = ('delegate_task',)
 BORDER_TOOLS = PERSONAL_TOOLS + DELEGATION_TOOLS
 MAX_DELEGATE_ANSWER = 4000
+SKILL_NAME = re.compile(r'^[a-z0-9][a-z0-9-]{0,63}$')     # spec 254: a workspace skill's directory name
 
 
 def analysis_tools():
