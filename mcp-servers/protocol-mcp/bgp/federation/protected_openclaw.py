@@ -21,9 +21,16 @@ IMAGES = {
 # and 2026.10.35 and the legacy runtime keep their own rules.
 CURRENT = '2026.12.16'
 CURRENT_BUILD = '012a457'
+# Docker Engine 29 with its default containerd image store reports the platform manifest digest as the image ID
+# (the configuration digest is recorded for reference). The qualified host uses that store; another store reports a
+# different ID and is refused rather than guessed.
 CURRENT_IMAGE = {'architecture': 'amd64',
                  'manifest': 'sha256:2a724937cb3e54e6b7e2d29d071e50a8a0fe85ca27d1ccb04d3021cee7d89962',
-                 'image': 'sha256:93332dc0c2044163b96917ccb2099540a712b2b363e18f00f5c70c3f72db6806'}
+                 'config': 'sha256:93332dc0c2044163b96917ccb2099540a712b2b363e18f00f5c70c3f72db6806',
+                 'image': 'sha256:2a724937cb3e54e6b7e2d29d071e50a8a0fe85ca27d1ccb04d3021cee7d89962'}
+# The image's own constant environment, beyond the reviewed agent keys. 2026.12.16 adds MALLOC_ARENA_MAX.
+CURRENT_IMAGE_ENV = {'COREPACK_HOME=/usr/local/share/corepack', 'PLAYWRIGHT_BROWSERS_PATH=/home/node/.cache/ms-playwright',
+                     'MALLOC_ARENA_MAX=2'}
 HOSTED_CURRENT_PROVIDERS = ('microsoft-foundry',)
 CLI = '/app/openclaw.mjs'
 NODE = '/usr/local/bin/node'

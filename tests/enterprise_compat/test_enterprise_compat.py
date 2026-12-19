@@ -40,7 +40,7 @@ def test_unlisted_components_are_never_silently_omitted_or_overclaimed():
     assert ids['skill:skill-a']['state'] == 'NOT_QUALIFIED' and ids['skill:skill-b']['configured']
     assert ids['mcp:netbox-mcp']['state'] == 'PARTIALLY_SUPPORTED'
     assert ids['mcp:ise-mcp']['configured'] is False  # known but absent still listed
-    assert ids['provider:microsoft-foundry-responses']['state'] == 'NOT_IMPLEMENTED'
+    assert ids['provider:microsoft-foundry-responses']['state'] == 'PARTIALLY_SUPPORTED'  # spec 246, live on x86_64
     assert sum(ec.summarize(rows).values()) == len(rows)
 
 

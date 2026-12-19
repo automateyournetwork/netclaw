@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.25] - 2026-12-19
+
+Enterprise compatibility, part 9 (issue #472, AC4): a protected member runs a hosted Microsoft Foundry model on the current OpenClaw, 2026.12.16, on native x86_64. The new `microsoft-foundry` hosted profile is paired with the pinned 2026.12.16 amd64 image and the Foundry guard. The Anthropic hosted profile, the Ollama calculator and the legacy runtime keep their own rules. Qualified live end to end: the official image, relay, and DefenseClaw guard as real containers, Foundry gpt-oss-120b, one owner-approved subnet-summary read, two provider calls. Registry entry `provider:microsoft-foundry-responses` is now PARTIALLY_SUPPORTED. #472 stays open.
+[Spec 246](specs/246-openclaw-current-foundry/spec.md) · [Release notes](docs/releases/2.1.25.md)
+
 ## [2.1.24] - 2026-12-19
 
 Communication analysis core (issue #481, milestone 1): requests in plain language or JSON with targeted clarifying questions; evidence with classes and freshness; ALLOWED/BLOCKED/CONDITIONAL/INDETERMINATE verdicts with scope; routing on IOS/IOS-XE and F5 BIG-IP; BIG-IP load-balancer legs and port lockdown; read-only, budgeted, cached collection. Qualified live on a workshop CSR1000v and BIG-IP. Acceptance matrix in docs/REACHABILITY.md. #481 stays open. Also adds the missing research.md to specs 235-247 so the spec-artifact check passes.

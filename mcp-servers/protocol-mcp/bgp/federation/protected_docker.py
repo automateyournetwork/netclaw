@@ -205,7 +205,7 @@ def runtime_profile_revision(config):
         local = config['hosted']
         if hashlib.sha256(_public_bytes(Path(_hosted.__file__))).hexdigest() != _HOSTED_SOURCE_PIN:
             raise RuntimeRefused('loaded_runtime_source_changed')
-        if (profile.get('provider') != _hosted.PROVIDER or profile.get('model') != local['model']
+        if (profile.get('provider') != local['provider'] or profile.get('model') != local['model']
                 or profile.get('profile_id') != _hosted.profile_id(local)
                 or profile.get('runtime_kind') != 'openclaw'
                 or profile.get('runtime_version') != (_openclaw.CURRENT if _hosted.is_foundry(local) else _QUALIFIED_HARNESSES['openclaw'])):
@@ -520,7 +520,20 @@ def inspect_agent(container, network, *, image, mounts, uid=None, gid=None, harn
                    "PYTHONDONTWRITEBYTECODE", "PYTHONUNBUFFERED", "NETCLAW_OPERATION_TOKEN", "NO_COLOR"}
     elif harness != "openclaw":
         raise RuntimeRefused("unqualified_harness")
-    if any(image == entry['image'] for entry in _openclaw.IMAGES.values()):
+    if image == _openclaw.CURRENT_IMAGE['image']:
+        # Spec 246: the current official image, hosted Foundry only (never with an Ollama placement). The same
+        # exact CLI launch as 2026.10.35 and only the image's own constant environment entries are allowed.
+        if (harness != 'openclaw' or ollama is not None
+                or config.get('Entrypoint') != [_openclaw.NODE]
+                or not expected_args or config.get('Cmd') != expected_args
+                or expected_args[:4] != [_openclaw.CLI, 'agent', '--local', '--json']
+                or (config.get('Healthcheck') or {}).get('Test') != ['NONE']):
+            raise RuntimeRefused('protected_openclaw_launch_mismatch')
+        env = config.get('Env', [])
+        if len(env) != len(keys) or not _openclaw.CURRENT_IMAGE_ENV <= set(env):
+            raise RuntimeRefused('agent_environment_not_allowlisted')
+        allowed |= {entry.split('=', 1)[0] for entry in _openclaw.CURRENT_IMAGE_ENV}
+    elif any(image == entry['image'] for entry in _openclaw.IMAGES.values()):
         # Official image defaults to a long-running Gateway. Only the exact CLI
         # and the two additional constant environment entries were reviewed.
         if (harness != 'openclaw' or not ollama
