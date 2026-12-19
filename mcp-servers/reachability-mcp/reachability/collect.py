@@ -1,7 +1,7 @@
 # NetClaw communication analysis (issue #481), Apache-2.0. Standard library only (paramiko optional).
 """Read-only evidence collection with reuse of fresh evidence.
 
-Only the commands in iosxe.COMMANDS and the GET paths in f5.PATHS can be run.
+Only the commands iosxe.allowed() accepts (iosxe.COMMANDS, plus per-VRF IPv6 tables for configured VRFs) and the GET paths in f5.PATHS can be run.
 Fresh cached evidence is reused before any live query (AC11); each live query is
 charged to the analysis budget. Credentials are passed in, used for the session
 and never written: the cache holds device output only, with credential lines removed.
@@ -59,7 +59,7 @@ def ssh_runner(host, username, password, *, port=22, timeout=20, known_hosts=Non
     import paramiko
 
     def run(command):
-        if command not in iosxe.COMMANDS:
+        if not iosxe.allowed(command):
             raise CollectionRefused(f'command not allowlisted: {command!r}')
         c = paramiko.SSHClient()
         if known_hosts:
@@ -78,16 +78,20 @@ def ssh_runner(host, username, password, *, port=22, timeout=20, known_hosts=Non
 
 
 def collect_iosxe(name, run, *, budget: Budget, cache=None, max_age_ms=15 * 60 * 1000, tenant=None,
-                  commands=None, now_ms=None):
+                  commands=None, now_ms=None, ipv6=False):
+    """With `ipv6` (spec 265) the IPv6 routing table and interfaces are read too, and per-VRF IPv6 tables for each
+    VRF the configuration declares; an IPv4-only question never pays for them."""
     now_ms = now_ms or int(time.time() * 1000)
     cached = _cache_read(cache, name, max_age_ms, now_ms)
-    if cached is not None:
+    if cached is not None and (not ipv6 or 'show ipv6 route' in cached.get('outputs', {})):
         return cached
     wanted = list(commands or ('show version', 'show ip interface brief', 'show ip route vrf *', iosxe.COMMANDS[5],
                                'show ip nat statistics', 'show ip access-lists',
                                'show crypto session brief'))
+    if ipv6:
+        wanted += [c for c in iosxe.V6_COMMANDS if c not in wanted]
     for c in wanted:
-        if c not in iosxe.COMMANDS:
+        if not iosxe.allowed(c):
             raise CollectionRefused(f'command not allowlisted: {c!r}')
     outputs = {}
     first = True
@@ -95,6 +99,17 @@ def collect_iosxe(name, run, *, budget: Budget, cache=None, max_age_ms=15 * 60 *
         budget.charge(1, new_device=first)
         first = False
         outputs[c] = redact(run(c))
+    if ipv6 and iosxe.COMMANDS[5] in outputs:
+        try:
+            vrfs = sorted(iosxe.parse_config(outputs[iosxe.COMMANDS[5]])['vrfs'])
+        except iosxe.ParseError:
+            vrfs = []
+        for v in vrfs:
+            c = f'show ipv6 route vrf {v}'
+            if not iosxe.allowed(c):
+                continue                      # a VRF name outside the allowlist pattern is never sent
+            budget.charge(1, new_device=False)
+            outputs[c] = redact(run(c))
     data = {'platform': 'iosxe', 'tenant': tenant, 'source': 'iosxe-ssh', 'collected_ms': now_ms, 'outputs': outputs}
     _cache_write(cache, name, data)
     return data

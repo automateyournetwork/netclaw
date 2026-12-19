@@ -32,6 +32,52 @@ def _ev(result, counter, cls, device, source, observation, summary, observed, co
                                         observed, collected, **kw))
 
 
+def _ipv6_evidence(name, out, ribs, result):
+    """Merge IPv6 routing tables into `ribs` (spec 265). An unreadable IPv6 table is a limitation for this device's
+    IPv6 view only; its IPv4 evidence stays."""
+    cmds = sorted(c for c in out if c == 'show ipv6 route' or c.startswith('show ipv6 route vrf '))
+    for c in cmds:
+        try:
+            raw = out[c]
+            hint = c.split()[-1] if c.startswith('show ipv6 route vrf ') else 'default'
+            tables = iosxe.parse_ipv6_routes(raw, hint)
+        except iosxe.ParseError as exc:
+            result.limitations.append(f'{name}: IPv6 routing table from {c!r} could not be read ({exc.what}); '
+                                      'IPv6 forwarding on this device is unknown')
+            continue
+        for vrf, routes in tables.items():
+            ribs.setdefault(vrf, []).extend(Route(ipaddress.ip_network(r['prefix']), r['protocol'], r['code'], r['ad'], r['metric'],
+                                                  r['next_hops']) for r in routes)
+    brief = None
+    if 'show ipv6 interface brief' in out:
+        try:
+            brief = iosxe.parse_ipv6_interface_brief(out['show ipv6 interface brief'])
+        except iosxe.ParseError as exc:
+            result.limitations.append(f'{name}: IPv6 interfaces could not be read ({exc.what})')
+    return brief, cmds
+
+
+def _ipv6_interfaces(interfaces, brief, cfg, ribs):
+    """IPv6 addresses with their lengths: configured `ipv6 address`, else the connected IPv6 route on the interface;
+    link-local addresses get /64 and are only ever matched on their own link (routing.walk)."""
+    for iname, c in ((cfg or {}).get('interfaces') or {}).items():
+        if c.get('addresses6') and iname in interfaces:
+            interfaces[iname]['addresses'] = list(interfaces[iname]['addresses']) + [a for a in c['addresses6'] if a not in interfaces[iname]['addresses']]
+    for iname, b in (brief or {}).items():
+        i = interfaces.setdefault(iname, {'addresses': [], 'vrf': None, 'up': b['up'], 'status': b['status']})
+        have = {str(ipaddress.ip_interface(a).ip) for a in i['addresses']}
+        for addr in b['addresses']:
+            if addr in have:
+                continue
+            ip = ipaddress.IPv6Address(addr)
+            if ip.is_link_local:
+                plen = 64
+            else:
+                plen = next((r.prefix.prefixlen for rs in ribs.values() for r in rs if r.prefix.version == 6 and r.protocol == 'connected'
+                             and ip in r.prefix and r.next_hops and r.next_hops[0].get('interface') == iname), 128)
+            i['addresses'].append(f'{addr}/{plen}')
+
+
 def build(snapshot, result, counter, tenant):
     """Parse evidence into Devices. Parse failures and other tenants' devices never enter the model."""
     devices, configs, failures, vips = {}, {}, [], {}
@@ -58,6 +104,7 @@ def build(snapshot, result, counter, tenant):
             continue
         ribs = {vrf: [Route(ipaddress.ip_network(r['prefix']), r['protocol'], r['code'], r['ad'], r['metric'], r['next_hops'])
                       for r in routes] for vrf, routes in tables.items()}
+        v6_brief, v6_cmds = _ipv6_evidence(name, out, ribs, result)
         interfaces = {}
         for iname, b in brief.items():
             c = (cfg or {}).get('interfaces', {}).get(iname, {})
@@ -68,10 +115,15 @@ def build(snapshot, result, counter, tenant):
                              if r.protocol == 'connected' and r.next_hops[0]['interface'] == iname), 32)
                 addrs.append(f"{b['ip']}/{plen}")
             interfaces[iname] = dict(c, addresses=addrs, up=b['up'], status=b['status'])
+        _ipv6_interfaces(interfaces, v6_brief, cfg, ribs)
         dev = Device(name, ver['platform'] or d.get('platform', 'iosxe'), d.get('tenant'), ribs, interfaces)
         dev.evidence_ids['routes'] = _ev(result, counter, EvidenceClass.OPERATIONAL, name, src, route_cmd,
             f'{sum(len(v) for v in ribs.values())} routes in {len(ribs)} routing table(s)', collected, collected,
             platform=dev.platform, version=ver['version'], tenant=d.get('tenant'))
+        if v6_cmds:
+            dev.evidence_ids['routes6'] = _ev(result, counter, EvidenceClass.OPERATIONAL, name, src, ', '.join(v6_cmds),
+                f"{sum(1 for v in ribs.values() for r in v if r.prefix.version == 6)} IPv6 routes", collected, collected,
+                platform=dev.platform, version=ver['version'], tenant=d.get('tenant'))
         dev.evidence_ids['interfaces'] = _ev(result, counter, EvidenceClass.OPERATIONAL, name, src, 'show ip interface brief',
             ', '.join(f"{k} {v['status']}" for k, v in brief.items()), collected, collected, platform=dev.platform, version=ver['version'])
         if cfg is not None:
@@ -249,6 +301,14 @@ def attached_interface(dev, address, vrf):
     return None
 
 
+def _family(state, step):
+    dst = (state or {}).get('dst')
+    try:
+        return ipaddress.ip_address(str(dst).split('/')[0].split('-')[0]).version if dst else 4
+    except ValueError:
+        return 4
+
+
 def _path_policy(devices, configs, steps, established, *, first_ingress=None, originated=False):
     """IOS access lists in the order a packet meets them: ingress then egress at each device (AC24, AC25, AC31).
     Returns the checks made, stopping at the first certain deny."""
@@ -268,10 +328,21 @@ def _path_policy(devices, configs, steps, established, *, first_ingress=None, or
         if not cfg or 'acl_eval' not in cfg:
             continue
         i = cfg['interfaces'].get(iface) or {}
+        dev = devices[device]
+        state = steps[idx].packet_in if direction == 'in' else steps[idx].packet_out
+        if _family(state, steps[idx]) == 6:
+            # Spec 265: IPv4 access lists never filter IPv6; IPv6 traffic filters are named but not evaluated yet.
+            name6 = i.get('acl6_in' if direction == 'in' else 'acl6_out')
+            if name6:
+                checks.append({'step': idx, 'device': device, 'interface': iface, 'direction': direction, 'acl': name6,
+                               'source': cfg['acl_eval']['source'], 'decision': 'unknown', 'family': 6,
+                               'evidence': list(filter(None, [dev.evidence_ids.get('config')])),
+                               'note': f'IPv6 traffic filter {name6} is applied here and is not evaluated in this release',
+                               'undecided': [f'ipv6 traffic-filter {name6} {direction}']})
+            continue
         name = i.get('acl_in' if direction == 'in' else 'acl_out')
         if not name:
             continue
-        dev = devices[device]
         check = {'step': idx, 'device': device, 'interface': iface, 'direction': direction, 'acl': name,
                  'source': cfg['acl_eval']['source'], 'evidence': list(filter(None, [dev.evidence_ids.get('acl'), dev.evidence_ids.get('config')]))}
         if direction == 'out' and idx == 0 and originated:

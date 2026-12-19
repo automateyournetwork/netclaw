@@ -140,6 +140,22 @@ class Step:
     nat: list = field(default_factory=list)
 
 
+def _shared_networks(a_iface, b_iface):
+    nets = lambda i: {ipaddress.ip_interface(x).network for x in (i or {}).get('addresses', [])  # noqa: E731
+                      if not ipaddress.ip_interface(x).ip.is_link_local}
+    return nets(a_iface) & nets(b_iface)
+
+
+def _link_local_owner(devices, dev, iface, owners):
+    """A link-local next hop is meaningful only on its link (spec 265). Keep the owner whose interface shares a global
+    network with ours; with a single owner, that one; otherwise None (ambiguous)."""
+    if len(owners) == 1:
+        return owners
+    mine = dev.interfaces.get(iface) or {}
+    linked = [(d, i) for d, i in owners if _shared_networks(mine, devices[d].interfaces.get(i))]
+    return linked[:1] if len(linked) == 1 else None
+
+
 def walk(devices, start_device, vrf, destination, *, interface_up=None, nat=None, packet=None, first_ingress=None):
     """All candidate paths from start_device toward destination across managed devices.
 
@@ -236,6 +252,13 @@ def walk(devices, start_device, vrf, destination, *, interface_up=None, nat=None
             step = mark_out(Step(name, cur_vrf, 'forward', f'{r.protocol} route {r.prefix} via {nh}' + (f' on {iface}' if iface else ''),
                                  iface, nh, str(r.prefix), r.protocol, ev))
             owners = owner_index.get((egress_vrf, nh), [])
+            if owners and ipaddress.ip_address(nh).is_link_local:
+                owners = _link_local_owner(devices, dev, iface, owners)
+                if owners is None:
+                    paths.append(steps + [step, Step(nh, egress_vrf, 'unknown',
+                        f'link-local next hop {nh} on {iface} is configured on more than one managed device and the evidence '
+                        f'does not show which one shares the link with {name}; {name} is the last verified hop')])
+                    continue
             if not owners:
                 paths.append(steps + [step, Step(nh, egress_vrf, 'unmanaged',
                     f'next hop {nh} is not a managed device; {name} is the last verified hop')])

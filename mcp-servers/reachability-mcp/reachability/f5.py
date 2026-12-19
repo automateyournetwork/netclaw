@@ -56,7 +56,8 @@ def device_from_rest(name, data, tenant=None):
     for r in (data.get('net/route') or {}).get('items', []):
         net = r.get('network', '')
         rd = int(net.split('%')[1].split('/')[0]) if '%' in net else 0
-        net = '0.0.0.0/0' if net.split('%')[0] in ('default', '0.0.0.0/0') else net.split('%')[0]
+        base = net.split('%')[0]
+        net = '0.0.0.0/0' if base in ('default', '0.0.0.0/0') else '::/0' if base in ('default-inet6', '::/0') else base   # spec 265
         if '/' not in net and '%' in r.get('network', ''):
             net = net + '/' + r['network'].split('/')[-1]
         gw = r.get('gw')

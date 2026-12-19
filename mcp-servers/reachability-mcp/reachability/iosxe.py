@@ -16,14 +16,24 @@ COMMANDS = (
     'show ip interface brief',
     'show vrf',
     'show ip route vrf *',
-    'show ipv6 route vrf *',
+    'show ipv6 route',
     'show running-config | section ^interface|^ip route|^ipv6 route|^ip nat|^ip access-list|^access-list|^vrf definition|^route-map|^router|^object-group|^crypto map|^crypto ipsec',
     'show ip nat translations',
     'show ip nat statistics',
     'show ip access-lists',
     'show crypto session brief',
     'show ip arp',
+    'show ipv6 interface brief',
 )
+# Spec 265: IOS-XE has no `show ipv6 route vrf *`; per-VRF tables are read one VRF at a time, for VRF names that
+# the device's own configuration declares. Nothing else is accepted.
+_V6_VRF_CMD = re.compile(r'^show ipv6 route vrf [A-Za-z0-9_.:-]{1,32}$')
+V6_COMMANDS = ('show ipv6 route', 'show ipv6 interface brief')
+
+
+def allowed(command):
+    return command in COMMANDS or bool(_V6_VRF_CMD.match(command or ''))
+
 
 PROTO = {'L': 'local', 'C': 'connected', 'S': 'static', 'R': 'rip', 'B': 'bgp', 'D': 'eigrp', 'EX': 'eigrp',
          'O': 'ospf', 'IA': 'ospf', 'N1': 'ospf', 'N2': 'ospf', 'E1': 'ospf', 'E2': 'ospf', 'i': 'isis',
@@ -140,6 +150,87 @@ def parse_interface_brief(text):
     return rows
 
 
+_V6_HDR = re.compile(r'^IPv6 Routing Table - (?P<vrf>\S+) - \d+ entr')
+_V6_ROUTE = re.compile(r'^(?P<code>[A-Za-z]{1,3}\d?)\s+(?P<prefix>[0-9A-Fa-f:]+/\d+)\s+\[(?P<ad>\d+)/(?P<metric>\d+)\]\s*$')
+_V6_VIA = re.compile(r'^\s+via\s+(?P<a>[^,\s]+)(?:,\s+(?P<b>[^,\s]+))?(?:,.*)?$')
+PROTO6 = {'C': 'connected', 'L': 'local', 'S': 'static', 'U': 'static', 'B': 'bgp', 'R': 'rip', 'D': 'eigrp', 'EX': 'eigrp',
+          'O': 'ospfv3', 'OI': 'ospfv3', 'OE1': 'ospfv3', 'OE2': 'ospfv3', 'ON1': 'ospfv3', 'ON2': 'ospfv3',
+          'I1': 'isis', 'I2': 'isis', 'IA': 'isis', 'IS': 'isis', 'ND': 'nd', 'NDp': 'nd', 'NDr': 'nd', 'H': 'nhrp',
+          'm': 'omp', 'a': 'application', 'l': 'lisp', 'lr': 'lisp', 'DCE': 'dce'}
+
+
+def _is_iface(token):
+    return bool(re.match(r'^[A-Za-z][\w./-]*$', token or '')) and ':' not in token
+
+
+def parse_ipv6_routes(text, vrf_hint=None):
+    """`show ipv6 route [vrf V]` (spec 265): {vrf: [route]}, same route shape as IPv4. Next hops are normalized
+    (compressed, lower case); a link-local next hop keeps its interface, since it only means something on that link."""
+    tables, vrf, current, seen = {}, vrf_hint or 'default', None, False
+    for line in (text or '').splitlines():
+        if not line.strip():
+            continue
+        stripped = line.strip()
+        if stripped.startswith('%') and 'does not exist' in stripped:
+            raise ParseError('ipv6_table_missing', stripped)
+        m = _V6_HDR.match(stripped)
+        if m:
+            vrf, seen = m.group('vrf'), True
+            tables.setdefault(vrf, [])
+            continue
+        if line.startswith((' ', '\t')) and not line.lstrip().startswith('via'):
+            continue                                           # the codes legend
+        if stripped.startswith('Codes:'):
+            continue
+        m = _V6_ROUTE.match(stripped)
+        if m:
+            code = m.group('code')
+            if code not in PROTO6:
+                raise ParseError('ipv6_route_code_unrecognized', line)
+            current = {'prefix': str(ipaddress.ip_network(m.group('prefix'), strict=False)), 'code': code,
+                       'protocol': PROTO6[code], 'candidate_default': False,
+                       'ad': int(m.group('ad')), 'metric': int(m.group('metric')), 'next_hops': []}
+            tables.setdefault(vrf, []).append(current)
+            continue
+        m = _V6_VIA.match(line)
+        if m and current is not None:
+            a, b = m.group('a'), m.group('b')
+            if _is_iface(a):
+                current['next_hops'].append({'ip': None, 'interface': a})
+            else:
+                ip = str(ipaddress.ip_address(a))
+                current['next_hops'].append({'ip': ip, 'interface': b if _is_iface(b) else None})
+            continue
+        raise ParseError('ipv6_route_line_unrecognized', line)
+    if not seen and not tables:
+        raise ParseError('ipv6_route_output_unrecognized')
+    return tables
+
+
+def parse_ipv6_interface_brief(text):
+    """`show ipv6 interface brief`: {iface: {'status', 'up', 'addresses': [ip]}}; link-local addresses included."""
+    rows, cur = {}, None
+    for line in (text or '').splitlines():
+        if not line.strip():
+            continue
+        m = re.match(r'^(\S+)\s+\[(?P<st>[^/\]]+)/(?P<pr>[^\]]+)\]\s*$', line)
+        if m:
+            cur = rows.setdefault(m.group(1), {'status': m.group('st'), 'up': m.group('st') == 'up' and m.group('pr') == 'up',
+                                               'addresses': []})
+            continue
+        s = line.strip()
+        if cur is not None and line.startswith(' '):
+            if s == 'unassigned':
+                continue
+            try:
+                cur['addresses'].append(str(ipaddress.IPv6Address(s.split(',')[0].split()[0])))
+            except ValueError:
+                raise ParseError('ipv6_interface_line', line) from None
+            continue
+        raise ParseError('ipv6_interface_brief_unrecognized', line)
+    return rows
+
+
 def _mask_len(mask):
     return ipaddress.IPv4Network(f'0.0.0.0/{mask}').prefixlen
 
@@ -166,6 +257,11 @@ def parse_config(text):
             m = re.match(r'^ip address (\d+\.\d+\.\d+\.\d+) (\d+\.\d+\.\d+\.\d+)( secondary)?$', s)
             if m:
                 iface['addresses'].append(str(ipaddress.ip_interface(f'{m.group(1)}/{_mask_len(m.group(2))}')))
+            elif re.match(r'^ipv6 address [0-9A-Fa-f:]+/\d+$', s):
+                iface.setdefault('addresses6', []).append(str(ipaddress.ip_interface(s.split()[2])))
+            elif re.match(r'^ipv6 traffic-filter (\S+) (in|out)$', s):
+                name, d = s.split()[2:4]
+                iface['acl6_in' if d == 'in' else 'acl6_out'] = name
             elif s == 'ip address dhcp':
                 iface['dhcp'] = True
             elif s == 'shutdown':

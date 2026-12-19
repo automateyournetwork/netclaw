@@ -29,7 +29,9 @@ def _attached_networks(dev, vrf):
         if (i.get('vrf') or 'default') != (vrf or 'default') or i.get('up') is False:
             continue
         for a in i.get('addresses', []):
-            yield name, ipaddress.ip_interface(a)
+            a = ipaddress.ip_interface(a)
+            if not a.ip.is_link_local:
+                yield name, a
 
 
 def _target_prefix(devices, dst, vrf):
@@ -56,11 +58,13 @@ def _target_prefix(devices, dst, vrf):
     return None
 
 
-def _neighbors(devices, name, vrf):
+def _neighbors(devices, name, vrf, family=4):
     """Managed devices sharing an attached, up subnet with `name` in `vrf`: (local iface, neighbor, its address, its vrf)."""
     dev = devices[name]
     out = []
     for iface, local in _attached_networks(dev, vrf):
+        if local.version != family:
+            continue
         if local.network.prefixlen >= local.max_prefixlen:
             continue
         for other_name, other in devices.items():
@@ -68,7 +72,7 @@ def _neighbors(devices, name, vrf):
                 continue
             for oiface, addr in ((n, a) for n, i in other.interfaces.items() if i.get('up') is not False
                                  for a in (ipaddress.ip_interface(x) for x in i.get('addresses', []))):
-                if addr.ip in local.network and addr.ip != local.ip:
+                if addr.ip.version == local.version and not addr.ip.is_link_local and addr.ip in local.network and addr.ip != local.ip:
                     out.append((iface, other_name, str(addr.ip), other.vrf_of_interface(oiface), str(local.ip)))
     return out
 
@@ -155,7 +159,7 @@ def _one(devices, last, steps, kind, dst, src, direction, cause):
     if kind == 'interface_down':
         nhs = [{'next_hop': last.next_hop, 'interface': last.egress, 'neighbor': None}] if last.next_hop or last.egress else []
     else:
-        for iface, nbr, addr, nvrf, mine in _neighbors(devices, name, vrf):
+        for iface, nbr, addr, nvrf, mine in _neighbors(devices, name, vrf, ipaddress.ip_address(dst).version):
             if kind == 'loop' and any(s.device == nbr for s in steps[:-1]) and nbr != (target or {}).get('device'):
                 continue
             if _forwards_toward(devices, nbr, nvrf, dst, mine):

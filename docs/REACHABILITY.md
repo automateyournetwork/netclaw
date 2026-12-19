@@ -4,7 +4,7 @@ NetClaw is building the end-to-end reachability, root-cause and remediation work
 [issue #481](https://github.com/automateyournetwork/netclaw/issues/481) in milestones. The issue stays open
 until every mandatory criterion is met; this page is its acceptance matrix (section 51.14).
 
-## What works now (2.1.41, specs 248 and 256-264)
+## What works now (2.1.42, specs 248 and 256-265)
 
 The engine is in `mcp-servers/reachability-mcp/reachability/` (standard library only), with a read-only CLI,
 `mcp-servers/reachability-mcp/analyze.py`. Since 2.1.39 (spec 262) it is also the registered MCP server `reachability-mcp`
@@ -29,6 +29,13 @@ Routing recommendations (2.1.41, spec 264) cover confirmed routing root causes o
 - the dependencies: next-hop resolution, the return route and re-analysis of policy.
 
 Anything the evidence cannot supply is listed under `needs`. Stale evidence and non-routing causes get no routing recommendation.
+
+IPv6 (2.1.42, spec 265):
+- IOS-XE IPv6 routing tables (`show ipv6 route` and, per configured VRF, `show ipv6 route vrf <name>`) and IPv6 interfaces (`show ipv6 interface brief`, including link-local addresses) are collected for IPv6 questions only.
+- A link-local next hop resolves only to the managed device that shares the link; when more than one could, the path stops rather than guessing.
+- IPv4 access lists never filter IPv6. An applied `ipv6 traffic-filter` is named, but not evaluated yet, so the result is CONDITIONAL.
+- BIG-IP IPv6 self IPs and `default-inet6` routes are used.
+- An unreadable IPv6 table is a limitation for that device's IPv6 view only.
 
 - Requests in plain language or JSON, IPv4 or IPv6, with protocol, ports, tenant and VRF. What cannot be
   derived becomes a targeted question: no port is never "every port", and a name with several addresses,
@@ -104,12 +111,12 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 
 ## Acceptance matrix
 
-45 done and 31 partial of 82 mandatory criteria. The issue remains open.
+46 done and 30 partial of 82 mandatory criteria. The issue remains open.
 
 | Criterion | Requirement | Status | Reference |
 |---|---|---|---|
 | AC01 | Accept natural-language and structured communication requests. | Done | `model.parse_natural`, `model.normalize`; CLI |
-| AC02 | Normalize source, destination, protocol and port information, including applicable IPv4 and IPv6 cases. | Partial | IPv4 and IPv6 requests normalize; IPv6 routing tables are not parsed yet |
+| AC02 | Normalize source, destination, protocol and port information, including applicable IPv4 and IPv6 cases. | Done | IPv4 and IPv6 requests normalize, and IPv6 is analyzed end to end on IOS-XE routing (default and VRF tables, link-local next hops) and BIG-IP self IPs and routes; IPv6 traffic filters are named, not evaluated (2.1.42) |
 | AC03 | Resolve tenant, VRF and logical context or request targeted clarification. | Done | tenant filter and VRF/tenant/first-hop clarifications in `engine.analyze` |
 | AC04 | Identify source and destination networks using authorized available evidence. | Done | `engine.locate` (owned or attached networks) |
 | AC05 | Automatically identify relevant devices and integrations. | Done | targeted collection queries only the devices a flow reaches, starting at the source, from an inventory of identities and addresses (2.1.37) |
