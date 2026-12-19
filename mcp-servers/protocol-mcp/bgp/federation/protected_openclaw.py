@@ -16,6 +16,15 @@ IMAGES = {
         'manifest': 'sha256:a139127e74e1899852b67bfeaeeaf3f2df790fac11d22180dcfce91dba5eada1',
         'image': 'sha256:3451819cb67e6f6118ffd1a9965a671151a4916a7e5174894347715ba0cbd06b'},
 }
+# Spec 246 (issue #472 AC4): the current OpenClaw for the hosted Microsoft Foundry profile, native amd64
+# only (no emulation). A separate exact combination: it admits no Ollama calculator and no Anthropic profile,
+# and 2026.10.35 and the legacy runtime keep their own rules.
+CURRENT = '2026.12.16'
+CURRENT_BUILD = '012a457'
+CURRENT_IMAGE = {'architecture': 'amd64',
+                 'manifest': 'sha256:2a724937cb3e54e6b7e2d29d071e50a8a0fe85ca27d1ccb04d3021cee7d89962',
+                 'image': 'sha256:93332dc0c2044163b96917ccb2099540a712b2b363e18f00f5c70c3f72db6806'}
+HOSTED_CURRENT_PROVIDERS = ('microsoft-foundry',)
 CLI = '/app/openclaw.mjs'
 NODE = '/usr/local/bin/node'
 
@@ -27,6 +36,15 @@ def supports_calculator(version, family):
 def image_error(profile, image, placement):
     """Additional checks only. The existing provider, model, source and signature gates still apply."""
     version = profile.get('runtime_version')
+    if version == CURRENT:
+        if (profile.get('runtime_kind') != 'openclaw' or profile.get('provider') not in HOSTED_CURRENT_PROVIDERS
+                or placement is not None):
+            return 'unqualified_execution_profile'
+        if image != CURRENT_IMAGE['image']:
+            return 'protected_image_version_mismatch'
+        return None
+    if image == CURRENT_IMAGE['image']:
+        return 'protected_image_version_mismatch'
     if version != VERSION:
         if any(image == entry['image'] for entry in IMAGES.values()):
             return 'protected_image_version_mismatch'
@@ -104,6 +122,8 @@ def diagnostic(model, code):
     supported = [LEGACY]
     if model.get('provider') == 'ollama':
         supported.append(VERSION)
+    if model.get('provider') in HOSTED_CURRENT_PROVIDERS:
+        supported = [CURRENT]
     return {'error': code, 'component': 'protected_openclaw',
             'detected_version': display_version(model.get('runtime_version')),
             'supported_versions': supported,
@@ -121,7 +141,7 @@ def compatibility_problem(runtime, catalog):
         if not isinstance(profile, dict):
             raise ValueError('invalid_execution_profile')
         code = image_error(profile, selection['agent_image'], selection.get('ollama'))
-        if profile.get('runtime_kind') == 'openclaw' and profile.get('runtime_version') not in (LEGACY, VERSION):
+        if profile.get('runtime_kind') == 'openclaw' and profile.get('runtime_version') not in (LEGACY, VERSION, CURRENT):
             code = 'unsupported_openclaw_version'
         if code:
             return diagnostic(profile, code)
