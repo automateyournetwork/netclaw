@@ -205,10 +205,13 @@ def runtime_profile_revision(config):
         local = config['hosted']
         if hashlib.sha256(_public_bytes(Path(_hosted.__file__))).hexdigest() != _HOSTED_SOURCE_PIN:
             raise RuntimeRefused('loaded_runtime_source_changed')
-        if (profile.get('provider') != _hosted.PROVIDER or profile.get('model') != local['model']
+        if (profile.get('provider') != local['provider'] or profile.get('model') != local['model']
                 or profile.get('profile_id') != _hosted.profile_id(local)
-                or profile.get('runtime_kind') != 'openclaw' or profile.get('runtime_version') != _QUALIFIED_HARNESSES['openclaw']):
+                or profile.get('runtime_kind') != 'openclaw'
+                or profile.get('runtime_version') != (_openclaw.CURRENT if _hosted.is_foundry(local) else _QUALIFIED_HARNESSES['openclaw'])):
             raise RuntimeRefused('unqualified_hosted_execution_profile')
+    elif profile.get("runtime_version") == _openclaw.CURRENT:
+        raise RuntimeRefused("unqualified_execution_profile")   # the current runtime is hosted-Foundry only
     elif (profile.get("provider") != "anthropic" or profile.get("model") != "claude-sonnet-4-6"
             or profile.get("runtime_kind") not in _QUALIFIED_HARNESSES
             or profile.get("runtime_version") != _QUALIFIED_HARNESSES[profile["runtime_kind"]]):
@@ -397,13 +400,15 @@ def compact_summary_tool(broker, tool):
     return compact_summary
 
 
-def inspect_guard(container, *, image, home, env_file, payload, config_sha256, policy_manifest_sha256, running=False, ollama=None):
+def inspect_guard(container, *, image, home, env_file, payload, config_sha256, policy_manifest_sha256, running=False, ollama=None, hosted=None):
     config, host = container["Config"], container["HostConfig"]
     if 'cluster' in payload and host.get('LogConfig') != {'Type':'json-file', 'Config':{'max-file':'1'}}:
         raise RuntimeRefused('guard_log_rotation_unqualified')
     expected_args = ["--home", "/guard", "--config-sha256", config_sha256,
                      "--policy-manifest-sha256", policy_manifest_sha256]
     if ollama is not None: expected_args += ["--provider", "ollama"]
+    if hosted is not None and _hosted.is_foundry(hosted):
+        expected_args += ["--provider", "foundry", "--foundry-host", hosted["egress_host"]]
     expected_network = "container:"+ollama["model_container_id"] if ollama is not None else "bridge"
     expected_networks = set() if ollama is not None else {"bridge"}
     if (container["Image"] != image or config.get("User") != str(os.getuid())
@@ -515,7 +520,20 @@ def inspect_agent(container, network, *, image, mounts, uid=None, gid=None, harn
                    "PYTHONDONTWRITEBYTECODE", "PYTHONUNBUFFERED", "NETCLAW_OPERATION_TOKEN", "NO_COLOR"}
     elif harness != "openclaw":
         raise RuntimeRefused("unqualified_harness")
-    if any(image == entry['image'] for entry in _openclaw.IMAGES.values()):
+    if image == _openclaw.CURRENT_IMAGE['image']:
+        # Spec 246: the current official image, hosted Foundry only (never with an Ollama placement). The same
+        # exact CLI launch as 2026.10.35 and only the image's own constant environment entries are allowed.
+        if (harness != 'openclaw' or ollama is not None
+                or config.get('Entrypoint') != [_openclaw.NODE]
+                or not expected_args or config.get('Cmd') != expected_args
+                or expected_args[:4] != [_openclaw.CLI, 'agent', '--local', '--json']
+                or (config.get('Healthcheck') or {}).get('Test') != ['NONE']):
+            raise RuntimeRefused('protected_openclaw_launch_mismatch')
+        env = config.get('Env', [])
+        if len(env) != len(keys) or not _openclaw.CURRENT_IMAGE_ENV <= set(env):
+            raise RuntimeRefused('agent_environment_not_allowlisted')
+        allowed |= {entry.split('=', 1)[0] for entry in _openclaw.CURRENT_IMAGE_ENV}
+    elif any(image == entry['image'] for entry in _openclaw.IMAGES.values()):
         # Official image defaults to a long-running Gateway. Only the exact CLI
         # and the two additional constant environment entries were reviewed.
         if (harness != 'openclaw' or not ollama
@@ -541,7 +559,7 @@ def inspect_agent(container, network, *, image, mounts, uid=None, gid=None, harn
 
 def openclaw_config(payload, relay, *, ollama=None):
     model = payload["model_profile"]["model"]
-    modern = payload["model_profile"].get("runtime_version") == _openclaw.VERSION
+    modern = payload["model_profile"].get("runtime_version") in (_openclaw.VERSION, _openclaw.CURRENT)
     tool = payload["tool_call"]["tool"]
     return {
         "models": {"mode": "replace", "providers": {"defenseclaw": {
@@ -642,7 +660,9 @@ class DockerExecutor:
             if self.runner_latch.snapshot()['state'] != 'idle': raise RuntimeRefused('ollama_runner_recovery_required')
         guard_network = 'container:'+self.ollama['model_container_id'] if self.ollama else 'bridge'
         publish_args = [] if self.ollama else ['--publish', '127.0.0.1::4000']
-        provider_args = ['--provider', 'ollama'] if self.ollama else []
+        provider_args = (['--provider', 'ollama'] if self.ollama else
+                         ['--provider', 'foundry', '--foundry-host', self.hosted['egress_host']]
+                         if getattr(self, 'hosted', None) is not None and _hosted.is_foundry(self.hosted) else [])
         await self.command("create", "--name", name, "--network", guard_network, "--read-only",
              "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--user", str(os.getuid()),
              "--pids-limit", "128", "--memory", "768m", "--cpus", "1", "--label", "netclaw.spec=179" if "cluster" in payload else "netclaw.spec=176" if self.ollama else "netclaw.spec=171",
@@ -659,12 +679,14 @@ class DockerExecutor:
         owned.append(name)  # A lost start reply must still stop this owned object.
         inspected = json.loads(await self.command("inspect", name))[0]
         inspect_guard(inspected, image=config["image"], home=home, env_file=config["env_file"], payload=payload,
-                      config_sha256=config["config_sha256"], policy_manifest_sha256=config["policy_manifest_sha256"], ollama=self.ollama)
+                      config_sha256=config["config_sha256"], policy_manifest_sha256=config["policy_manifest_sha256"], ollama=self.ollama,
+                      hosted=getattr(self, 'hosted', None))
         await self.command("start", name)
         inspected = json.loads(await self.command("inspect", name))[0]
         self.guards[payload["operation_id"]] = inspect_guard(inspected, image=config["image"], home=home,
             env_file=config["env_file"], payload=payload, config_sha256=config["config_sha256"],
-            policy_manifest_sha256=config["policy_manifest_sha256"], running=True, ollama=self.ollama)
+            policy_manifest_sha256=config["policy_manifest_sha256"], running=True, ollama=self.ollama,
+            hosted=getattr(self, 'hosted', None))
         if self.ollama is not None:
             self.guards[payload['operation_id']] = (await self.inspect_model())['guard_url']
         # Native foreground startup has no daemon PID receipt. Inspect actual
@@ -705,7 +727,7 @@ class DockerExecutor:
 
     async def inspect_openclaw_image(self):
         """Verify local availability before starting any guard or agent. Never pull at execution."""
-        expected = _openclaw.IMAGES[self.ollama['family']]
+        expected = _openclaw.IMAGES[self.ollama['family']] if self.ollama else _openclaw.CURRENT_IMAGE
         try:
             result = await self.command('image', 'inspect', '--format', '{{.Id}} {{.Os}} {{.Architecture}}',
                                         expected['image'])
@@ -813,7 +835,7 @@ class DockerExecutor:
         validate_execution_bindings(self.config, payload)
         if int(time.time() * 1000) >= payload["limits"]["expires_at_ms"]:
             raise RuntimeRefused("operation_expired")
-        upstream_openclaw = payload['model_profile']['runtime_version'] == _openclaw.VERSION
+        upstream_openclaw = payload['model_profile']['runtime_version'] in (_openclaw.VERSION, _openclaw.CURRENT)
         if upstream_openclaw:
             await self.inspect_openclaw_image()
         operation_id = payload["operation_id"]

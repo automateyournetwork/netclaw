@@ -54,16 +54,18 @@
     {
       "id": "provider:microsoft-foundry-responses",
       "type": "model-provider",
-      "state": "NOT_IMPLEMENTED",
-      "execution_path": "scripts/protected-guard.py --provider foundry (DefenseClaw 1.0.4 -> scripts/lib/protected_foundry.py ChatResponsesProxy)",
-      "permissions": "",
-      "runtime_compat": "",
+      "state": "PARTIALLY_SUPPORTED",
+      "execution_path": "Hosted microsoft-foundry profile (protected_hosted.py) on OpenClaw 2026.12.16 -> relay -> DefenseClaw 1.0.4 (scripts/protected-guard.py --provider foundry) -> scripts/lib/protected_foundry.py ChatResponsesProxy -> Foundry Responses API",
+      "permissions": "guard-held Foundry API key (guard.env only)",
+      "runtime_compat": "OpenClaw 2026.12.16 (build 012a457, amd64 image pinned by digest)",
       "evidence": [
         "specs/244-foundry-responses-guard/verification.md",
         "specs/245-foundry-guard-runner/verification.md",
-        "tests/n2n/test_protected_foundry.py"
+        "specs/246-openclaw-current-foundry/verification.md",
+        "tests/n2n/test_protected_foundry.py",
+        "tests/n2n/test_protected_foundry_current_246.py"
       ],
-      "restrictions": "The guard runner can run a Foundry operation behind DefenseClaw and was qualified live on x86_64 (spec 245), but protected execution cannot select it: protected_hosted.py has no Foundry profile and no member has been qualified on it. Model Router not qualified (no quota)."
+      "restrictions": "Qualified live on x86_64 for one read: the subnet-summary calculator, gpt-oss-120b on a DataZoneStandard deployment, API key auth. Not qualified: Entra keyless auth, Model Router (no quota), MCP kinds other than subnet_summary, arm64, and the HA cluster path."
     },
     {
       "id": "capability:shared-agent-execution",
