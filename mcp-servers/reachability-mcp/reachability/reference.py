@@ -14,7 +14,7 @@ import ipaddress
 from dataclasses import replace
 
 from .engine import analyze
-from .model import Clarification, CommunicationRequest, PortRange, Verdict, normalize
+from .model import BudgetExhausted, Clarification, CommunicationRequest, PortRange, Verdict, normalize
 
 MAX_REFERENCES = 4
 
@@ -189,6 +189,9 @@ def compare(request, snapshot, reference=None, *, max_references=MAX_REFERENCES,
             break
         try:
             res = analyze(ref, snapshot, **kw)
+        except BudgetExhausted as exc:
+            failing.limitations.append(f'{exc.which.replace("_", " ")} reached; {len(pool) - budget["used"]} reference candidate(s) not evaluated')
+            break
         except Clarification as c:
             failing.references.append({'origin': origin, 'request': ref.as_dict(), 'usable': False, 'reason': f'needs clarification: {c}'})
             continue

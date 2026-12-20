@@ -2,6 +2,16 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.45] - 2026-12-20
+
+Communication analysis, milestone 16 (issue #481: AC21, AC38, AC40):
+- **High availability:** HSRP and VRRP groups. The active router is operational, or inferred and stated as such. It is the source's first hop and owns the virtual address. A failover that changes the outcome is reported, and split brain is a conflict. A BIG-IP that is not ACTIVE does not serve its virtual servers.
+- **Budgets:** tool-call, retry and result-token budgets join the device, command and time budgets. The model budget is zero and enforced.
+- **Collection:** concurrent, with a limit. Only transient failures are retried, with backoff, within budget.
+
+#481 stays open.
+[Spec 268](specs/268-reachability-ha-budgets/spec.md) · [Release notes](docs/releases/2.1.45.md)
+
 ## [2.1.44] - 2026-12-20
 
 Communication analysis, milestone 15 (issue #481: AC30). Cisco ISE identity and authorization evidence:

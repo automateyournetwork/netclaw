@@ -4,7 +4,7 @@ NetClaw is building the end-to-end reachability, root-cause and remediation work
 [issue #481](https://github.com/automateyournetwork/netclaw/issues/481) in milestones. The issue stays open
 until every mandatory criterion is met; this page is its acceptance matrix (section 51.14).
 
-## What works now (2.1.44, specs 248 and 256-267)
+## What works now (2.1.45, specs 248 and 256-268)
 
 The engine is in `mcp-servers/reachability-mcp/reachability/` (standard library only), with a read-only CLI,
 `mcp-servers/reachability-mcp/analyze.py`. Since 2.1.39 (spec 262) it is also the registered MCP server `reachability-mcp`
@@ -54,6 +54,22 @@ Cisco ISE identity (2.1.44, spec 267), with `--ise` or `REACHABILITY_ISE`:
 - ISE turns ERS off by default. Without ERS the ACL is named but its contents can't be read, so the result is CONDITIONAL and never assumed to permit.
 - No session, a failed authentication and an unreadable session are each reported as such. A TrustSec security group is named; group-based policy (SGACL) is not evaluated yet.
 - `identity` in the result lists every session finding, with evidence.
+
+High availability, budgets and collection limits (2.1.45, spec 268):
+- **HSRP and VRRP** (`standby` and `vrrp` in the configuration):
+  - group state comes from `show standby brief` and `show vrrp brief`, which are collected only from devices that use them;
+  - a source whose network has several redundant gateways starts at the active (or master) router, without a question;
+  - a virtual address used as a next hop resolves to the active router;
+  - without collected state, the active router is inferred from priority and the result says so;
+  - two active members are a conflict, and the gateway is asked for.
+  - For the source's group, the forward path through each other member is computed. A different outcome on failover is a contributing factor, and makes the result CONDITIONAL when the active router was only inferred.
+- **BIG-IP failover** (`cm/failover-status`): a STANDBY or OFFLINE unit does not serve its virtual servers. The result names this and is at most CONDITIONAL.
+- **Budgets:**
+  - device, command and time budgets, plus a tool-call budget (the analysis, each reference analysis and each targeted round);
+  - a retry budget;
+  - a model budget of zero, enforced: the engine never calls a model;
+  - a result-token budget (`--max-result-tokens`; the MCP tool defaults to 24000). Long lists are shortened and recorded under `truncated`. The verdict, root causes and limitations are never cut, so a result can still exceed the budget.
+- **Collection limits:** devices are collected concurrently, at most `--max-concurrency` at a time (default 4). Budget charging is thread-safe. Transient failures (timeouts, refused or reset connections) are retried with backoff within the retry and time budgets. Authentication failures, HTTP error statuses and allowlist refusals are never retried.
 
 - Requests in plain language or JSON, IPv4 or IPv6, with protocol, ports, tenant and VRF. What cannot be
   derived becomes a targeted question: no port is never "every port", and a name with several addresses,
@@ -129,7 +145,7 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 
 ## Acceptance matrix
 
-48 done and 29 partial of 82 mandatory criteria. The issue remains open.
+51 done and 26 partial of 82 mandatory criteria. The issue remains open.
 
 | Criterion | Requirement | Status | Reference |
 |---|---|---|---|
@@ -153,7 +169,7 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 | AC18 | Perform applicable longest-prefix matching and recursive next-hop resolution. | Done | `routing.lookup`, `routing.resolve` |
 | AC19 | Evaluate VRF routing, route leaking and policy-based routing. | Done | VRF routing; route leaking by next-hop VRF, static `global` and egress interface; IOS interface PBR (match lists, next hop, default next hop, VRF next hop, `set vrf`, `set interface`), with unsupported clauses and IPv6 PBR reported as unknown (2.1.43) |
 | AC20 | Distinguish configured routes from effective operational forwarding. | Done | configured-but-not-installed connected and static routes reported as conflicts (live: Gi1.800) |
-| AC21 | Account for ECMP, redundant paths and high-availability relationships. | Partial | ECMP yes; HA pairs not yet |
+| AC21 | Account for ECMP, redundant paths and high-availability relationships. | Done | ECMP; HSRP and VRRP groups (operational or inferred active router, first hop, virtual next hops, failover outcome, split-brain conflict); BIG-IP failover state (2.1.45) |
 | AC22 | Detect applicable routing loops, discard routes and unresolved forwarding dependencies. | Done | loops, Null0 discard, recursion limit and unresolved next hops |
 | AC23 | Evaluate asymmetric routing and stateful return-path implications. | Done | asymmetric forward/return detection makes ALLOWED conditional |
 | AC24 | Evaluate ordered firewall rules, ACLs, network objects and service objects. | Partial | IOS/IOS-XE IPv4 access lists evaluated in order, with network and service object-groups (2.1.33); BIG-IP self-IP port lockdown. ASA, FTD and other firewall rule bases and IPv6 lists are not yet |
@@ -170,9 +186,9 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 | AC35 | Integrate existing analysis capabilities through a reusable, extensible capability architecture. | Done | one engine behind the CLI, the registered `reachability-mcp` server and `reachability-analysis` skill (2.1.39), and the protected v3 tool (2.1.38) |
 | AC36 | Provide structured, human-readable and visual outputs with supporting evidence. | Partial | structured JSON and text; visual output later |
 | AC37 | Avoid mandatory full-inventory polling for individual communication requests. | Done | only devices on the walked path are needed; no inventory poll |
-| AC38 | Enforce configurable device, command, tool, model and token budgets. | Partial | device, command and time budgets; tool, model and token budgets later |
+| AC38 | Enforce configurable device, command, tool, model and token budgets. | Done | device, command, time, tool-call, retry and result-token budgets; the model budget is zero and enforced (the engine calls no model) (2.1.45) |
 | AC39 | Count actual underlying commands and nested operations accurately. | Done | each underlying command is charged (`Budget.charge`) |
-| AC40 | Apply concurrency, time and retry limits. | Partial | time and per-command timeouts; concurrency and retries later |
+| AC40 | Apply concurrency, time and retry limits. | Done | time budget and per-command timeouts; bounded concurrent collection; bounded retries of transient failures only (2.1.45) |
 | AC41 | Reuse cached and previously collected evidence instead of unnecessary duplicate queries. | Done | private cache reused while fresh (live: second run used 0 queries) |
 | AC42 | Stop safely when an analysis budget is exhausted and return a scoped result. | Done | collection stops at the device, command or time budget; the result is scoped to the evidence collected and names the next device (2.1.37) |
 | AC43 | Demonstrate bounded targeted analysis against a synthetic inventory of at least 300 device identities. | Done | 300 synthetic identities: only the 6 devices on the path are queried (test); live, an inventory of 300 identities (the workshop CSR and BIG-IP plus 298 synthetic) queried 2 devices in 2 rounds with 17 commands (2.1.37) |

@@ -15,7 +15,7 @@ from .routing import Device, Route
 
 # The only REST paths the collector may GET.
 PATHS = ('sys/version', 'net/self-allow', 'ltm/virtual', 'ltm/pool?expandSubcollections=true', 'ltm/node', 'ltm/snatpool',
-         'net/self', 'net/route', 'net/route-domain', 'net/vlan')
+         'net/self', 'net/route', 'net/route-domain', 'net/vlan', 'cm/failover-status')
 
 
 def _strip_partition(name):

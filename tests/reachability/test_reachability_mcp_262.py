@@ -109,6 +109,7 @@ def test_live_snapshot_uses_the_given_name_not_the_host(monkeypatch):
     monkeypatch.setenv('F5_USER', 'u')
     monkeypatch.setenv('F5_PASS', 'p')
     monkeypatch.setattr(analyze.collect, 'rest_getter', lambda host, *a, **k: host)
+    monkeypatch.setattr(analyze.collect, 'with_retries', lambda fn, budget: fn)     # spec 268 wrapper, not under test here
     monkeypatch.setattr(analyze.collect, 'collect_bigip', lambda name, get, **k: seen.append((name, get)) or {})
     monkeypatch.setattr(analyze.collect, 'snapshot', lambda iosxe, bigip: bigip)
     out = analyze.live_snapshot(SimpleNamespace(testbed=None, bigip=['BIGIP_1=10.9.9.9:8443'], insecure=True, cache=None, tenant=None), None)
