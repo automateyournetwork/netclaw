@@ -57,6 +57,9 @@ const client = { async call(method, params) {
   if (method === 'analysis_grants') return { grants: mine };
   if (method === 'analysis_catalog') { if (!mine.some(grant => grant.member_id === params.member_id)) throw new ProtectedError('grant_required', 403); return analysisCatalog; }
   if (method === 'analysis_prepare') {
+    // The real Border calls the member over iN2N before the row exists. A status lookup by
+    // nonce during that interval races the insert and used to strand the browser at a 404.
+    await new Promise(resolve => setTimeout(resolve, 350));
     const grant = mine.find(value => value.grant_id === params.grant_id);
     if (!grant || params.member_id !== grant.member_id || !params.tools.every(tool => grant.tools.includes(tool)) || !params.resources.every(resource => grant.resources.includes(resource))) throw new ProtectedError('grant_refused', 403);
     const id = `00000000-0000-4000-8000-${String(++opCount).padStart(12, '0')}`;
@@ -134,7 +137,9 @@ try {
   assert.ok(calls.some(call => call.method === 'analysis_catalog' && call.params.member_id === MEMBER));
   await page.getByRole('textbox', { name: /^Task/ }).fill(TASK);
   await page.getByRole('button', { name: 'Prepare review', exact: true }).click();
-  await page.getByRole('button', { name: 'Run once', exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Run once', exact: true }).waitFor({ timeout: 8000 });
+  assert.ok(!calls.some(c => c.method === 'status' && c.params.client_nonce));
+  checks.push('delayed preparation renders the original review without a premature nonce lookup');
   assert.equal(count('analysis_prepare'), 1);
   const prepared = calls.find(call => call.method === 'analysis_prepare').params;
   assert.equal(prepared.grant_id, GRANT.grant_id); assert.equal(prepared.member_id, MEMBER); assert.equal(prepared.task, TASK); assert.equal(prepared.model_profile_id, model.profile_id);

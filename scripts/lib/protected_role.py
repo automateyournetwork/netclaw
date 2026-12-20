@@ -287,6 +287,24 @@ def named_hermes_guard(profile, config):
     return tokens.pop()
 
 
+def standalone_origin(origin, environment):
+    """A loopback-only HUD may use an unprivileged TLS port. Mobile still requires 443."""
+    if not isinstance(origin, str) or not isinstance(environment, dict):
+        return False
+    try:
+        u = urlsplit(origin)
+        if (u.scheme != 'https' or not u.hostname or u.username is not None or u.password is not None
+                or any(ch.isspace() or ch in '%\\' for ch in u.netloc)
+                or origin != 'https://' + u.netloc):
+            return False
+        if u.port is None:
+            return not u.netloc.endswith(':')
+        return ('N2N_EDGE_WS_PORT' not in environment and u.hostname == 'localhost'
+                and u.port >= 1024 and origin == f'https://localhost:{u.port}')
+    except ValueError:
+        return False
+
+
 def validate(contract_path):
     contract_path = path(str(contract_path)); cfg = document(contract_path)
     fields = 'schemaVersion installation_id role runtime_kind control_only home source_root python python_sha256 python_env python_env_manifest python_env_manifest_sha256 source_manifest source_manifest_sha256 profile_sha256 registry registry_sha256 origin environment'
@@ -363,9 +381,10 @@ def validate(contract_path):
             if entry['service'] == 'en2n':
                 need(address.is_loopback and ipaddress.ip_address(entry['routing_host']).is_loopback,
                      'external_listener_must_be_dormant')
-        u = urlsplit(cfg['origin'])
-        need(u.scheme == 'https' and u.hostname and not u.username and not u.password
-             and cfg['origin'] == 'https://' + u.netloc and not u.port, 'exact_https_origin_required')
+        need(standalone_origin(cfg['origin'], cfg['environment']), 'exact_https_origin_required')
+        if urlsplit(cfg['origin']).port is not None:
+            need(all(ipaddress.ip_address(e[key]).is_loopback for e in entries
+                     for key in ('bind_host', 'routing_host')), 'local_listener_required')
         # A deliberately empty harness configuration cannot contain a model,
         # provider, gateway or remote tool integration.
         border_harness_check(home, cfg['runtime_kind'], ha=False)

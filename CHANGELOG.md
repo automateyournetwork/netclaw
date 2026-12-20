@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.58] - 2026-12-20
+
+Operators can rebuild a protected Foundry member from pinned public inputs, run a bounded probe and enroll a separate member over iN2N TLS. The HUD now waits for slow analysis preparation before checking status. An Entra engineer completed an approved read-only analysis. Model Router and independent validation remain open.
+[Spec 281](specs/281-foundry-protected-services/spec.md) · [Release notes](docs/releases/2.1.58.md)
+
 ## [2.1.57] - 2026-12-20
 
 Communication analysis, milestone 28 (issue #481: AC45): **the HUD Analyses workflow in a real browser.**

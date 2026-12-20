@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
-"""Spec 251 lab: prepare one reviewed pyATS device for contract v3 analyses on a lab member.
+"""Prepare one reviewed IOS XE endpoint for contract v3 analyses on a qualification member.
 
 Writes, under LAB (0700): the minimal single-device testbed (credential references only), the pinned
-known_hosts from a scan of the endpoint, a 0600 `pyats-credential` file, and `pyats-config.json` (no
+known_hosts from an independently verified file, a 0600 `pyats-credential` file, and `pyats-config.json` (no
 secrets) for the runtime's `pyats` field, with the v1 and v3 adapter pins. Credentials are read as JSON
 from stdin ({"username": ..., "password": ...}; the enable value is the password) and never printed.
-Maintainer lab tool, not an installer.
+Use a new private directory on tmpfs. No network session is opened by this program.
 """
 import argparse
+import base64
 import hashlib
+import ipaddress
 import json
 import os
 from pathlib import Path
-import subprocess
+import re
 import sys
 from types import SimpleNamespace
 
@@ -24,9 +26,35 @@ PREFIX = '-F /dev/null -o GlobalKnownHostsFile=/dev/null -o StrictHostKeyCheckin
 
 
 def private(path, raw):
-    path.write_bytes(raw)
-    path.chmod(0o600)
+    with path.open('xb') as stream:
+        stream.write(raw)
     return hashlib.sha256(raw).hexdigest()
+
+
+def host_keys(path, host, port):
+    host = str(ipaddress.IPv4Address(host))
+    expected = host if port == 22 else f'[{host}]:{port}'
+    path = path.absolute()
+    if (not 1 <= port <= 65535 or path.resolve() != path or not path.is_file()
+            or path.stat().st_uid not in (0, os.getuid()) or path.stat().st_mode & 0o022
+            or path.stat().st_size > 65536):
+        raise ValueError('unsafe_known_hosts')
+    keys = []
+    for line in path.read_text(encoding='ascii').splitlines():
+        if not line.strip() or line.lstrip().startswith('#'):
+            continue
+        parts = line.split()
+        if len(parts) < 3 or parts[0] != expected or parts[1] not in (
+                'ssh-ed25519', 'ecdsa-sha2-nistp256', 'ecdsa-sha2-nistp384', 'ecdsa-sha2-nistp521', 'ssh-rsa'):
+            raise ValueError('unexpected_host_key')
+        key = base64.b64decode(parts[2], validate=True)
+        algorithm = parts[1].encode('ascii')
+        if not key.startswith(len(algorithm).to_bytes(4, 'big') + algorithm) or len(key) < 48:
+            raise ValueError('invalid_host_key')
+        keys.append(' '.join(parts[:3]))
+    if not keys:
+        raise ValueError('trusted_host_key_required')
+    return keys
 
 
 def main():
@@ -35,19 +63,22 @@ def main():
     p.add_argument('--device', required=True)
     p.add_argument('--host', required=True)
     p.add_argument('--port', type=int, default=22)
+    p.add_argument('--known-hosts', type=Path, required=True, help='Trusted literal IPv4 host keys for this endpoint')
     p.add_argument('--runtime', type=Path, required=True, help='isolated pyATS venv with upstream/')
     a = p.parse_args()
     os.umask(0o077)
-    lab = a.lab.resolve()
-    lab.mkdir(mode=0o700, exist_ok=True)
-    secret = json.loads(sys.stdin.read())
+    lab = a.lab.absolute()
+    if lab.resolve() != lab or not re.fullmatch(r'/[a-zA-Z0-9_./-]+', str(lab)):
+        raise ValueError('private_directory_required')
+    if not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}', a.device):
+        raise ValueError('invalid_device')
+    lines = host_keys(a.known_hosts, a.host, a.port)
+    lab.mkdir(mode=0o700)
+    secret = json.loads(sys.stdin.buffer.read(16385))
     username, password = secret['username'], secret['password']
     for value in (username, password):
-        assert isinstance(value, str) and value and value.isascii() and not any(ord(ch) < 32 for ch in value), 'credential_shape'
-    scan = subprocess.run(['ssh-keyscan', '-T', '8', '-p', str(a.port), '-t', 'rsa,ecdsa,ed25519', a.host],
-                          capture_output=True, text=True, timeout=60)
-    lines = [line for line in scan.stdout.splitlines() if line and not line.startswith('#')]
-    assert lines, 'host_key_scan_empty'
+        if not isinstance(value, str) or not re.fullmatch(r'[ -~]{1,4096}', value) or value.strip() != value:
+            raise ValueError('credential_shape')
     known_hosts = lab / 'known_hosts'
     known_sha = private(known_hosts, ('\n'.join(lines) + '\n').encode())
     connections = {'defaults': {'class': 'unicon.Unicon'},
@@ -62,9 +93,6 @@ def main():
     endpoint = adapter.endpoint_identity(a.device, SimpleNamespace(os='iosxe', connections=connections))
     endpoint_sha = hashlib.sha256(json.dumps(endpoint, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
     credential = lab / 'pyats-credential'
-    private(credential, ('PYATS_R02_USERNAME=%s\nPYATS_R02_PASSWORD=%s\nPYATS_R02_ENABLE_PASSWORD=%s\n'
-                         % (username, password, password)).encode())
-    del secret, username, password
     upstream = a.runtime.resolve() / 'upstream'
     sources = {name: hashlib.sha256((upstream / name).read_bytes()).hexdigest()
                for name in ('pyats_mcp_server.py', 'pyats_testbed_builder.py', 'pyats_tasks.py')}
@@ -79,9 +107,13 @@ def main():
               'credential_env': ['PYATS_R02_ENABLE_PASSWORD', 'PYATS_R02_PASSWORD', 'PYATS_R02_USERNAME'],
               'credential_file': str(credential)}
     private(lab / 'pyats-config.json', json.dumps(config, indent=1).encode())
-    print(json.dumps({'device': a.device, 'endpoint': endpoint, 'testbed_sha256': testbed_sha,
-                      'known_hosts_lines': len(lines), 'config': str(lab / 'pyats-config.json')}, indent=1))
+    private(credential, ('PYATS_R02_USERNAME=%s\nPYATS_R02_PASSWORD=%s\nPYATS_R02_ENABLE_PASSWORD=%s\n'
+                         % (username, password, password)).encode())
+    print(json.dumps({'prepared': True, 'known_hosts_lines': len(lines)}))
 
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    except Exception:
+        sys.exit('Device preparation refused. Check the private paths, host key, runtime and input format.')

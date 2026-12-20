@@ -114,6 +114,7 @@ export default function AnalysesView({ api, principal, audience }) {
   const references = useMemo(() => analysisReferences(audience, principal.subject), [audience, principal.subject]);
   const [grants, setGrants] = useState([]), [rows, setRows] = useState(() => { try { return references.list(); } catch { return []; } });
   const [error, setError] = useState(''), [catalog, setCatalog] = useState(null), [busy, setBusy] = useState(false);
+  const [preparing, setPreparing] = useState(null);
   const [draft, setDraft] = useState({ grant: '', profile: 0, task: '', tools: 6, wall: 600 });
   const refresh = useCallback(() => api.analysisGrants().then(value => setGrants(value.grants)).catch(e => setError(e.message)), [api]);
   useEffect(() => { refresh(); }, [refresh]);
@@ -128,14 +129,17 @@ export default function AnalysesView({ api, principal, audience }) {
     if (!grant || !profile || !binding || !draft.task.trim() || busy) return;
     const client_nonce = crypto.randomUUID(), label = draft.task.trim().slice(0, 80);
     // The identifier is kept before any request, so an unconfirmed reply can be checked, never resent.
-    update({ client_nonce, label }); setBusy(true); setError('');
+    // Keep the recovery reference, but mount the status reader only after the request
+    // settles. While the Border fetches the member catalog there is no row to read yet.
+    setPreparing(client_nonce); setBusy(true); setError('');
     try {
+      update({ client_nonce, label });
       const value = await api.analysisPrepare({ client_nonce, grant_id: grant.grant_id, member_id: grant.member_id, model_profile_id: profile.profile_id,
         task: draft.task.trim(), ...withDelegation(withMemory(binding.tools, binding.resources.filter(r => grant.resources.includes(r)), memory), grant.tools.includes('delegate_task')),
         limits: analysisLimits(grant, Number(draft.tools), Number(draft.wall)) });
       update({ client_nonce, label, operation_id: value.operation_id }); setDraft({ ...draft, task: '' });
     } catch (e) { if (e.prepareNotSubmitted) references.remove(client_nonce); setRows(references.list()); setError(e.message); }
-    finally { setBusy(false); }
+    finally { setPreparing(null); setBusy(false); }
   };
   return <>
     {error && <p role="alert">{error}</p>}
@@ -151,6 +155,7 @@ export default function AnalysesView({ api, principal, audience }) {
         <button className="primary" disabled={busy || !catalog || !binding || !draft.task.trim()} onClick={prepare}>Prepare review</button>
       </div></section>}
     {rows.length > 0 && <section className="panel"><h2>My analyses</h2>
-      {rows.map(row => <Analysis key={row.client_nonce} api={api} reference={row} onUpdate={update} onOpen={id => update(subagentReference(id))}/>)}</section>}
+      {preparing && <p role="status">Preparing your review…</p>}
+      {rows.filter(row => row.client_nonce !== preparing).map(row => <Analysis key={row.client_nonce} api={api} reference={row} onUpdate={update} onOpen={id => update(subagentReference(id))}/>)}</section>}
   </>;
 }

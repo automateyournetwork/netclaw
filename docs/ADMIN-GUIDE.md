@@ -1,5 +1,7 @@
 # NetClaw 2.0 Admin guide
 
+For a named Border and a separately running hosted model member, follow [the protected Foundry pilot](FOUNDRY-QUALIFICATION.md).
+
 This guide is for the person who installs and runs a multi-user NetClaw: who can sign in, what each person may do, how actions are approved and audited, how long data is kept, and how to recover. People who use NetClaw should read the [User guide](USER-GUIDE.md).
 
 Each section gives the steps and links to the detailed reference. Where 2.0 has a known limit, it says so.
