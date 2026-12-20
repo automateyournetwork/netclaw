@@ -1168,6 +1168,22 @@ def _vpn_name(v):
     return f"crypto map {v['map']} {v['seq']} on {v['interface']}" if v['kind'] == 'policy-based' else f"{v['interface']} ({v['mode']})"
 
 
+def _vpn_scope(result):
+    """Spec 278 (AC74): a VPN in a VRF this flow never used, on a device it crossed, is another customer's. It is
+    removed from the result (and so from memory facts and visuals); only its count is kept."""
+    used = {(h.device, h.vrf or 'default') for p in result.paths for h in p.hops}
+    on_path = {d for d, _ in used}
+    keep, hidden = [], 0
+    for v in result.vpn or []:
+        if v['device'] in on_path and (v['device'], v.get('vrf') or 'default') not in used:
+            hidden += 1
+            continue
+        keep.append(v)
+    if hidden:
+        result.vpn = keep
+        result.limitations.append(f'{hidden} VPN(s) in other VRFs of the devices on this path are not shown (other customers or VRFs)')
+
+
 def _vpn_inventory(result, devices, configs):
     """Every VPN in the evidence with its discovered remote prefixes and state (AC68-AC70, AC73, AC74)."""
     out = []
@@ -1562,6 +1578,7 @@ def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode
         result.scope = Scope.OPERATIONAL
     _topology(result, counter, devices, configs, steps_of)            # AC12/AC13
     _remediation.recommend(result, devices, request, steps_of)        # AC59/AC60: confirmed routing causes only
+    _vpn_scope(result)                                                # AC74
     result.verdict = verdict
     if verdict is Verdict.ALLOWED:
         result.limitations.append('ALLOWED covers routing, forwarding and the policies evaluated here; it does not prove that a '
