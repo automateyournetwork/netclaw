@@ -32771,9 +32771,9 @@
     {
       "id": "reachability-analysis",
       "title": "reachability-analysis",
-      "description": "Communication analysis through reachability-mcp: can a source reach a destination on a port, and if not, why. Verdict, forward and return paths with cited evidence, root causes and advisory remediation across IOS/IOS-XE routing, access lists, NAT, IPsec and F5 BIG-IP. Use when a flow fails, to explain a path, or to compare a failing flow with a working one.",
+      "description": "Communication analysis through the reachability-mcp server: can a source reach a destination on a port, and if not, why. Gives a verdict, forward and return paths hop by hop with cited evidence, root causes, hypotheses and advisory remediation across IOS/IOS-XE routing, access lists, NAT, site-to-site IPsec and F5 BIG-IP. Read-only.",
       "path": "workspace/skills/reachability-analysis/SKILL.md",
-      "sha256": "0284914c56ea3c89b03d19391f27c694bf6df97ba86462584f9dc300b74f94ab",
+      "sha256": "ccb183cf6446f09d6e39b35be076eb7dfa1967a93f67e67614a85cf070251ee9",
       "components": [
         "reachability"
       ],

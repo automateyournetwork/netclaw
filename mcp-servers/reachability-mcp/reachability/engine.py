@@ -30,6 +30,7 @@ from . import pbr as _pbr
 from . import zones as _zones
 from . import remediation as _remediation
 from . import vpn as _vpn
+from . import platforms
 from .model import (AnalysisResult, Clarification, Evidence, EvidenceClass, Hop, Path, Scope, Verdict, instruction_like, redact)
 from .routing import Device, Route, walk
 
@@ -100,7 +101,7 @@ def build(snapshot, result, counter, tenant):
         collected = d.get('collected_ms') or snapshot.get('collected_ms')
         src = d.get('source', 'iosxe-ssh')
         result.fingerprints[name] = {'sha256': _fingerprint(out), 'collected_ms': collected}
-        sv = out.get('show version', '')
+        sv = out.get('show version') or ''
         ver = iosxe.version_from_genie(sv) if isinstance(sv, dict) else iosxe.parse_version(sv)
         try:
             route_cmd = next((c for c in _ROUTE_CMDS if c in out), None)
@@ -130,7 +131,7 @@ def build(snapshot, result, counter, tenant):
                 addrs.append(f"{b['ip']}/{plen}")
             interfaces[iname] = dict(c, addresses=addrs, up=b['up'], status=b['status'])
         _ipv6_interfaces(interfaces, v6_brief, cfg, ribs)
-        dev = Device(name, ver['platform'] or d.get('platform', 'iosxe'), d.get('tenant'), ribs, interfaces)
+        dev = Device(name, d['platform'], d.get('tenant'), ribs, interfaces)
         dev.evidence_ids['routes'] = _ev(result, counter, EvidenceClass.OPERATIONAL, name, src, route_cmd,
             f'{sum(len(v) for v in ribs.values())} routes in {len(ribs)} routing table(s)', collected, collected,
             platform=dev.platform, version=ver['version'], tenant=d.get('tenant'))
@@ -1334,17 +1335,18 @@ def _check_reverse(result, fwd, rp, steps, request, verdict):
 
 
 def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode='snapshot', budget=None):
+    snapshot, gaps = platforms.prepare(snapshot, request.tenant)
+    result = _analyze(request, snapshot, max_age_ms=max_age_ms, now_ms=now_ms, mode=mode, budget=budget)
+    return platforms.report(result, gaps)
+
+
+def _analyze(request, snapshot, *, max_age_ms, now_ms, mode, budget):
     now_ms = now_ms or int(time.time() * 1000)
     result = AnalysisResult(request, mode)
     if budget is not None:
         budget.charge_tool()
         result.budget = budget
     counter = [0]
-    tenants = {d.get('tenant') for d in list((snapshot.get('devices') or {}).values()) + list((snapshot.get('bigip') or {}).values())
-               + list((snapshot.get('asa') or {}).values())}
-    tenants.discard(None)
-    if request.tenant is None and len(tenants) > 1:
-        raise Clarification('tenant', 'The evidence covers several tenants. Which tenant or customer applies?', sorted(tenants))
     devices, configs, failures, vips = build(snapshot, result, counter, request.tenant)
     identity = _identity(result, counter, snapshot.get('ise'), request, devices)
     fmc = _fmc_load(result, counter, snapshot.get('fmc'), devices)

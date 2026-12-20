@@ -48,6 +48,8 @@ def mermaid(result):
              f'  title_["{_mm(_flow(req), 80)} : {_mm(result.get("verdict"))} ({_mm(result.get("verdict_scope"))})"]:::title']
     cls = set()
     causes = {}
+    if result.get('platform_gaps'):
+        lines.append(f'  platformGaps["Platform evidence gaps: {len(result["platform_gaps"])}"]:::cause')
     for c in result.get('root_causes') or []:
         if c.get('device'):
             causes.setdefault(c['device'], []).append(c.get('statement'))
@@ -102,6 +104,9 @@ def svg(result, width=1100):
            f'<rect x="10" y="10" width="{width - 20}" height="40" rx="6" fill="{VERDICT_COLORS.get(v, "#757575")}"/>',
            f'<text x="24" y="36" font-size="18" fill="#fff">{_esc(_flow(result.get("request") or {}))} — {_esc(v)} '
            f'({_esc(result.get("verdict_scope"))})</text>']
+    if result.get('platform_gaps'):
+        out.append(f'<text x="24" y="64" font-size="12" fill="#8b2200">Platform evidence gaps: '
+                   f'{len(result["platform_gaps"])}</text>')
     for li, p in enumerate(paths):
         y = top + li * lane_h
         out.append(f'<text x="14" y="{y + 10}" font-size="12" fill="#333">{_esc(p["id"])} · {_esc(p["direction"])} · '

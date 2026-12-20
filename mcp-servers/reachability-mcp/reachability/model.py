@@ -459,6 +459,7 @@ class AnalysisResult:
     hypotheses: list = field(default_factory=list)
     remediation: list = field(default_factory=list)
     limitations: list = field(default_factory=list)
+    platform_gaps: list = field(default_factory=list)
     conflicts: list = field(default_factory=list)
     budget: Budget = field(default_factory=Budget)
     explanation: str = ''
@@ -498,6 +499,6 @@ class AnalysisResult:
             'device_simulations': self.device_simulations, 'policy_deployment': self.policy_deployment, 'active_verification': self.active_verification, 'content_trust': self.content_trust, 'fabric': self.fabric, 'topology': self.topology, 'evidence_fingerprints': self.fingerprints, 'conclusions': self.conclusions,
             'root_causes': self.root_causes, 'contributing': self.contributing,
             'hypotheses': self.hypotheses, 'remediation': self.remediation,
-            'limitations': self.limitations, 'conflicts': self.conflicts,
+            'limitations': self.limitations, 'platform_gaps': self.platform_gaps, 'conflicts': self.conflicts,
             'budget': self.budget.as_dict(), 'created_ms': self.created_ms, 'explanation': self.explanation,
         }

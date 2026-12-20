@@ -19,7 +19,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from reachability import collect  # noqa: E402
+from reachability import collect, platforms  # noqa: E402
 from source_profiles import SourceRefused, bind, require  # noqa: E402
 from reachability.engine import analyze  # noqa: E402
 from reachability.model import Budget, BudgetExhausted, Clarification, normalize, parse_natural, redact  # noqa: E402
@@ -64,20 +64,30 @@ def live_snapshot(args, budget):
     from reachability import asa as _asa
     sources = args.rest_sources if hasattr(args, 'rest_sources') else bind(args, {})
     jobs_ios, jobs_f5, jobs_asa = [], [], []
+    gaps = []
     age = getattr(args, 'max_age_min', 15) * 60000
     args.asa_runners = {}
     args.ios_runner_factory = {}
     if args.testbed:
         tb = yaml.safe_load(Path(args.testbed).read_text())
         for name, device in (tb.get('devices') or {}).items():
-            if device.get('os') not in ('iosxe', 'ios', 'asa', 'ftd'):
+            if not isinstance(device, dict):
+                gaps.append(platforms.gap(name, None, 'invalid_evidence', 'testbed', args.tenant))
+                continue
+            tenant = device.get('tenant') or (device.get('custom') or {}).get('tenant')
+            if tenant and args.tenant and args.tenant != tenant:
+                continue
+            kind = platforms.canonical(device.get('os'))
+            if kind not in platforms.SSH:
+                gaps.append(platforms.gap(name, kind, 'unsupported_platform' if kind else 'missing_platform',
+                                          'testbed', tenant or args.tenant))
                 continue
             require(all(s.name != name for s in sources), 'duplicate_source')
             factory, cache = _ssh_binding(args, device)
-            if device.get('os') in ('asa', 'ftd'):
+            if kind in ('asa', 'ftd'):
                 run = collect.with_retries(factory(allow=_asa.allowed), budget)
                 args.asa_runners[name] = run
-                if device.get('os') == 'ftd':
+                if kind == 'ftd':
                     args.ftd_names = getattr(args, 'ftd_names', []) + [name]
                 jobs_asa.append((name, lambda name=name, run=run, cache=cache: collect.collect_asa(
                     name, run, budget=budget, cache=cache, max_age_ms=age, tenant=args.tenant)))
@@ -94,6 +104,8 @@ def live_snapshot(args, budget):
     done = collect.collect_all(jobs_ios + jobs_f5 + jobs_asa, budget)
     last = len(jobs_ios) + len(jobs_f5)
     snap = collect.snapshot(done[:len(jobs_ios)], done[len(jobs_ios):last])
+    if gaps:
+        snap['platform_gaps'] = gaps
     if jobs_asa:
         snap['asa'] = dict(done[last:])
     for source in sources:
@@ -199,8 +211,8 @@ def targeted_fetch(args, budget):
             return collect.collect_bigip(name, get, budget=budget, cache=source.cache(args.cache), max_age_ms=age, tenant=source.tenant)
         device = tb.get(name)
         require(device, 'missing_testbed_device')
-        require(device.get('os') in ('ios', 'iosxe') and entry.get('platform') in ('ios', 'iosxe'),
-                'unsupported_target_platform')
+        if platforms.canonical(device.get('os')) not in platforms.IOS or entry.get('platform') not in platforms.IOS:
+            raise platforms.UnsupportedTarget(device.get('os'))
         factory, cache = _ssh_binding(args, device, entry)
         run = collect.with_retries(factory(), budget)
         return collect.collect_iosxe(name, run, budget=budget, cache=cache, max_age_ms=age, tenant=args.tenant,
