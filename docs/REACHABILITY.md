@@ -4,7 +4,7 @@ NetClaw is building the end-to-end reachability, root-cause and remediation work
 [issue #481](https://github.com/automateyournetwork/netclaw/issues/481) in milestones. The issue stays open
 until every mandatory criterion is met; this page is its acceptance matrix (section 51.14).
 
-## What works now (2.1.42, specs 248 and 256-265)
+## What works now (2.1.43, specs 248 and 256-266)
 
 The engine is in `mcp-servers/reachability-mcp/reachability/` (standard library only), with a read-only CLI,
 `mcp-servers/reachability-mcp/analyze.py`. Since 2.1.39 (spec 262) it is also the registered MCP server `reachability-mcp`
@@ -36,6 +36,17 @@ IPv6 (2.1.42, spec 265):
 - IPv4 access lists never filter IPv6. An applied `ipv6 traffic-filter` is named, but not evaluated yet, so the result is CONDITIONAL.
 - BIG-IP IPv6 self IPs and `default-inet6` routes are used.
 - An unreadable IPv6 table is a limitation for that device's IPv6 view only.
+
+Policy-based routing and route leaking (2.1.43, spec 266):
+- `ip policy route-map` on the interface a packet enters is evaluated before the routing table:
+  - entries run in sequence order;
+  - `match ip address` lists are ORed within one statement and ANDed across statements;
+  - the supported set clauses are `set ip next-hop` (the first usable next hop), `set ip default next-hop` (only without an explicit route), `set ip vrf V next-hop`, `set vrf V` and `set interface`;
+  - a deny entry, no match, or no usable next hop means normal routing.
+- Router-originated traffic and packets addressed to the router are not policy-routed.
+- A clause that is not evaluated (for example `verify-availability` or tracking), an undefined match list, or IPv6 PBR makes the hop unknown, so the result is INDETERMINATE. It is never assumed absent.
+- Leaked routes cross VRFs in three ways: a next hop shown as `via N (VRF)`, a static route with `global`, or an egress interface in another VRF.
+- `routing_policy` in the result lists each policy decision and each change of VRF, with evidence.
 
 - Requests in plain language or JSON, IPv4 or IPv6, with protocol, ports, tenant and VRF. What cannot be
   derived becomes a targeted question: no port is never "every port", and a name with several addresses,
@@ -111,7 +122,7 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 
 ## Acceptance matrix
 
-46 done and 30 partial of 82 mandatory criteria. The issue remains open.
+47 done and 29 partial of 82 mandatory criteria. The issue remains open.
 
 | Criterion | Requirement | Status | Reference |
 |---|---|---|---|
@@ -133,7 +144,7 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 | AC16 | Refresh and invalidate outdated evidence and affected conclusions. | Partial | stale and unknown-age evidence is flagged and cannot confirm a root cause; persisted conclusions later |
 | AC17 | Evaluate connected, static, default and dynamic routing information. | Done | IOS-XE connected, local, static, default and dynamic RIB entries; BIG-IP self and static routes |
 | AC18 | Perform applicable longest-prefix matching and recursive next-hop resolution. | Done | `routing.lookup`, `routing.resolve` |
-| AC19 | Evaluate VRF routing, route leaking and policy-based routing. | Partial | VRF routing yes; route leaking and PBR not yet |
+| AC19 | Evaluate VRF routing, route leaking and policy-based routing. | Done | VRF routing; route leaking by next-hop VRF, static `global` and egress interface; IOS interface PBR (match lists, next hop, default next hop, VRF next hop, `set vrf`, `set interface`), with unsupported clauses and IPv6 PBR reported as unknown (2.1.43) |
 | AC20 | Distinguish configured routes from effective operational forwarding. | Done | configured-but-not-installed connected and static routes reported as conflicts (live: Gi1.800) |
 | AC21 | Account for ECMP, redundant paths and high-availability relationships. | Partial | ECMP yes; HA pairs not yet |
 | AC22 | Detect applicable routing loops, discard routes and unresolved forwarding dependencies. | Done | loops, Null0 discard, recursion limit and unresolved next hops |
@@ -200,7 +211,7 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 
 ## Known limitations
 
-IPv6 routing tables and access lists, route-map and NVI NAT, firewalls (ASA, FTD/FMC), ACI, ISE, NetScaler, a HUD
+IPv6 access lists, IPv6 and local policy routing, route-map and NVI NAT, firewalls (ASA, FTD/FMC), ACI, ISE, NetScaler, a HUD
 browser run and memory reuse are later milestones. Protected analyses do not read configuration (see spec 261). Lab qualification so far covers:
 - one IOS-XE CSR1000v (17.03.05) and one BIG-IP (14.1.5.2) in the workshop lab;
 - read-only collection of access lists from Cisco's public DevNet IOS XE 17.15 sandbox (spec 256). Its lists are defined but empty and applied nowhere.

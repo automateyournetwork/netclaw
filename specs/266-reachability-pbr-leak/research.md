@@ -1,0 +1,5 @@
+# Research
+
+- IOS PBR semantics: route-map entries are read in sequence order. Within one `match ip address` statement the lists are ORed; separate statements are ANDed. A deny entry or no match falls back to destination-based routing. `set ip next-hop` requires an adjacent next hop unless `recursive` is used; the first reachable one in the list is chosen. `set ip default next-hop` applies only when no explicit route exists, and the default route is not explicit. Interface policy does not apply to locally originated traffic, which needs `ip local policy route-map`.
+- Leaked routes in `show ip route vrf X` carry the next hop's VRF in parentheses (`via 10.0.0.2 (VRF-B)`), and replicated routes are flagged `+`. A static route with `global` shows only `via N`, so the configuration is needed to know N lives in the global table.
+- The DevNet always-on IOS-XE has neither PBR nor extra VRFs, and devices are never configured, so the positive cases are qualified on fixtures. The live run checks parsing and the no-policy path on real output.

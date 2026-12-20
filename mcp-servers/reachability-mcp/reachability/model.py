@@ -365,6 +365,7 @@ class AnalysisResult:
     vpn_relations: list = field(default_factory=list)
     targeting: dict | None = None
     memory: dict | None = None
+    routing_policy: list = field(default_factory=list)   # policy-based routing and VRF changes on paths (spec 266)
 
     def add_evidence(self, ev):
         self.evidence.append(ev)
@@ -382,6 +383,7 @@ class AnalysisResult:
             'transformations': self.transformations, 'vpn': self.vpn, 'legs': self.legs,
             'evidence': [e.as_dict(now, max_age_ms) for e in self.evidence],
             'references': self.references, 'divergences': self.divergences, 'reference_budget': self.reference_budget, 'vpn_relations': self.vpn_relations, 'targeting': self.targeting, 'memory': self.memory,
+            'routing_policy': self.routing_policy,
             'root_causes': self.root_causes, 'contributing': self.contributing,
             'hypotheses': self.hypotheses, 'remediation': self.remediation,
             'limitations': self.limitations, 'conflicts': self.conflicts,

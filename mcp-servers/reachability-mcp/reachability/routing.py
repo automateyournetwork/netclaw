@@ -75,8 +75,11 @@ def lookup(rib, address):
     return best
 
 
-def resolve(rib, address, depth=0, seen=None):
+def resolve(rib, address, depth=0, seen=None, ribs=None):
     """Resolve a destination to (interface, next-hop-ip|None) pairs, recursing through next hops.
+
+    A next hop that names another VRF (route leaking, spec 266: `via A (VRF-B)` or a static route's `global`) is
+    resolved in that VRF's table, given `ribs`; the entry carries `via_vrf`.
 
     Returns (list of forwarding entries, problem or None). A forwarding entry is
     {'interface', 'next_hop', 'route', 'attached', 'discard'}.
@@ -106,8 +109,22 @@ def resolve(rib, address, depth=0, seen=None):
                 # Static route to an interface: the destination itself is the next hop on that link.
                 out.append({'interface': nh['interface'], 'next_hop': None, 'route': route, 'attached': True,
                             'discard': False, 'via_interface_route': True})
+            elif nh.get('ip') and nh.get('vrf') and ribs is not None:
+                other = ribs.get(nh['vrf'])
+                if other is None:
+                    problems.append(f"next hop {nh['ip']} of {route.prefix} is in VRF {nh['vrf']}, which has no routing table here")
+                    continue
+                entries, problem = resolve(other, nh['ip'], depth + 1, seen, ribs)
+                if problem:
+                    problems.append(f"{problem} resolving next hop {nh['ip']} of {route.prefix} in VRF {nh['vrf']}")
+                for e in entries:
+                    if e.get('discard'):
+                        out.append(dict(e, route=route, recursive_via=nh['ip'], via_vrf=nh['vrf']))
+                    else:
+                        out.append({'interface': e['interface'], 'next_hop': e['next_hop'] or nh['ip'], 'route': route,
+                                    'attached': False, 'discard': False, 'recursive_via': nh['ip'], 'via_vrf': nh['vrf']})
             elif nh.get('ip'):
-                entries, problem = resolve(rib, nh['ip'], depth + 1, seen)
+                entries, problem = resolve(rib, nh['ip'], depth + 1, seen, ribs)
                 if problem:
                     problems.append(f"{problem} resolving next hop {nh['ip']} of {route.prefix}")
                 for e in entries:
@@ -138,6 +155,8 @@ class Step:
     packet_in: dict | None = None    # identity entering the device (spec 257)
     packet_out: dict | None = None   # identity leaving the device, after any translation
     nat: list = field(default_factory=list)
+    pbr: dict | None = None          # policy-based routing decision at this hop (spec 266)
+    leak: dict | None = None         # the packet changes VRF here (route leaking or PBR, spec 266)
 
 
 def _shared_networks(a_iface, b_iface):
@@ -156,12 +175,13 @@ def _link_local_owner(devices, dev, iface, owners):
     return linked[:1] if len(linked) == 1 else None
 
 
-def walk(devices, start_device, vrf, destination, *, interface_up=None, nat=None, packet=None, first_ingress=None):
+def walk(devices, start_device, vrf, destination, *, interface_up=None, nat=None, packet=None, first_ingress=None, pbr=None):
     """All candidate paths from start_device toward destination across managed devices.
 
     With `nat` (spec 257) the packet identity is carried hop by hop: `nat.inbound` may translate it when it enters
     a device (IOS outside-to-inside: translate, then route) and `nat.outbound` when it leaves (IOS inside-to-outside:
-    route, then translate). `nat.aliases()` adds addresses a device answers for, such as static NAT globals."""
+    route, then translate). `nat.aliases()` adds addresses a device answers for, such as static NAT globals.
+    With `pbr` (spec 266) a packet entering a policed interface is routed by policy before the routing table."""
     owner_index = {}
     for d in devices.values():
         for iname, i in d.interfaces.items():
@@ -200,14 +220,27 @@ def walk(devices, start_device, vrf, destination, *, interface_up=None, nat=None
         if dev.owns(destination, cur_vrf):
             paths.append(steps + [mark(Step(name, cur_vrf, 'deliver', f'{destination} is an address of {name}', evidence=ev))])
             continue
-        rib = dev.ribs.get(cur_vrf)
-        if rib is None:
-            paths.append(steps + [mark(Step(name, cur_vrf, 'unknown', f'no routing table for VRF {cur_vrf} on {name}', evidence=ev))])
+        policy = pbr.route(name, ingress, state, cur_vrf) if pbr is not None else None
+        pbr_rec = (policy or {}).get('record')
+        if policy and 'unknown' in policy:
+            st = mark(Step(name, cur_vrf, 'unknown', policy['unknown'], evidence=ev + [dev.evidence_ids.get('config')]))
+            st.pbr = pbr_rec
+            paths.append(steps + [st])
             continue
-        entries, problem = resolve(rib, destination)
+        lookup_vrf = (policy or {}).get('vrf') or cur_vrf
+        rib = dev.ribs.get(lookup_vrf)
+        if rib is None:
+            paths.append(steps + [mark(Step(name, cur_vrf, 'unknown', f'no routing table for VRF {lookup_vrf} on {name}', evidence=ev))])
+            continue
+        if policy and policy.get('entries'):
+            entries, problem = policy['entries'], None
+        else:
+            entries, problem = resolve(rib, destination, ribs=dev.ribs)
         if not entries:
-            reason = {'no_route': f'no route to {destination} in VRF {cur_vrf}'}.get(problem, problem or 'unresolved')
-            paths.append(steps + [mark(Step(name, cur_vrf, 'drop', reason, evidence=ev))])
+            reason = {'no_route': f'no route to {destination} in VRF {lookup_vrf}'}.get(problem, problem or 'unresolved')
+            st = mark(Step(name, cur_vrf, 'drop', reason, evidence=ev))
+            st.pbr = pbr_rec
+            paths.append(steps + [st])
             continue
         for e in entries:
             r = e['route']
@@ -227,11 +260,28 @@ def walk(devices, start_device, vrf, destination, *, interface_up=None, nat=None
                     out_state, rec = translated
                     out_records.append(rec)
 
+            egress_vrf = dev.vrf_of_interface(iface) if iface else cur_vrf
+            leak = None
+            if egress_vrf != cur_vrf:
+                how = ('policy-based routing' if e.get('pbr') or lookup_vrf != cur_vrf
+                       else f"next hop {e.get('recursive_via')} in VRF {e['via_vrf']}" if e.get('via_vrf')
+                       else f'route {r.prefix} in VRF {cur_vrf} points to {iface} in VRF {egress_vrf}')
+                leak = {'device': name, 'from_vrf': cur_vrf, 'to_vrf': egress_vrf, 'how': how, 'route': str(r.prefix)}
+
             def mark_out(step):
                 mark(step, out_state)
                 step.nat = step.nat + out_records
+                step.pbr, step.leak = pbr_rec, leak
+                if e.get('pbr'):
+                    step.evidence = step.evidence + [dev.evidence_ids.get('config')]
+                    step.detail = (f"policy-based routing: route-map {e['pbr']['route_map']} {e['pbr']['seq']} on {ingress} "
+                                   + (f"sends {destination} to next hop {e['next_hop']} on {iface}" if e['next_hop']
+                                      else f"sends {destination} out {iface}"))
+                elif lookup_vrf != cur_vrf:
+                    step.detail += f' (route-map {pbr_rec["route_map"]} {pbr_rec["seq"]} on {ingress} selected VRF {lookup_vrf})'
+                if leak and not e.get('pbr'):
+                    step.detail += f'; the packet leaves VRF {cur_vrf} for VRF {egress_vrf} (route leaking)'
                 return step
-            egress_vrf = dev.vrf_of_interface(iface) if iface else cur_vrf
             if e['attached'] and e['next_hop'] is None:
                 target = destination
                 owners = owner_index.get((egress_vrf, target), [])
