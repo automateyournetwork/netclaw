@@ -2,6 +2,15 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.57] - 2026-12-20
+
+Communication analysis, milestone 28 (issue #481: AC45): **the HUD Analyses workflow in a real browser.**
+- **Fix:** the protected HUD server refused every `/api/hud/analyses*` route (they were added in 2.1.27 without being allowed). The Analyses screen now works on a named Border.
+- **Browser check:** a new script drives the workflow in Chrome end to end.
+
+All 82 #481 criteria are now met.
+[Spec 280](specs/280-hud-analyses-browser/spec.md) · [Release notes](docs/releases/2.1.57.md)
+
 ## [2.1.56] - 2026-12-20
 
 Communication analysis, milestone 27 (issue #481: AC80): **a regression matrix across all evidence families.**

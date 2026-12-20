@@ -4,7 +4,7 @@ NetClaw is building the end-to-end reachability, root-cause and remediation work
 [issue #481](https://github.com/automateyournetwork/netclaw/issues/481) in milestones. The issue stays open
 until every mandatory criterion is met; this page is its acceptance matrix (section 51.14).
 
-## What works now (2.1.56, specs 248 and 256-279)
+## What works now (2.1.57, specs 248 and 256-280)
 
 The engine is in `mcp-servers/reachability-mcp/reachability/` (standard library only), with a read-only CLI,
 `mcp-servers/reachability-mcp/analyze.py`. Since 2.1.39 (spec 262) it is also the registered MCP server `reachability-mcp`
@@ -160,6 +160,11 @@ Regression matrix (2.1.56, spec 279):
 - **Coverage:** `tests/reachability/test_reachability_regression_matrix_279.py` runs 13 evidence families through successful, failing, partially observable and ambiguous scenarios. Stale evidence never confirms a verdict in any family.
 - **Fix it found:** a BIG-IP port-lockdown drop and a NetScaler unserved port (or management service refused) had a root cause but no advice. They now carry advisory remediation (category `adc`), and every ADC advice is marked advisory.
 
+HUD browser run (2.1.57, spec 280):
+- **Browser check:** `ui/netclaw-visual/scripts/check-analyses-browser.mjs` drives the built HUD in Chrome through the real protected HUD server, against a synthetic Border bridge. No model, provider or device is involved.
+- **What it shows:** a named user with a reachability grant prepares, reviews and runs an analysis, then sees the `reachability_analyze` step and its verdict. A second user without a grant sees no analysis controls, and anonymous requests are refused.
+- **Bug it found:** the protected server allowed none of the `/api/hud/analyses*` routes (added in 2.1.27), so the Analyses screen could not work in a deployed HUD. The routes are now allowed for named Borders only, and a server test covers them.
+
 - Requests in plain language or JSON, IPv4 or IPv6, with protocol, ports, tenant and VRF. What cannot be
   derived becomes a targeted question: no port is never "every port", and a name with several addresses,
   several VRFs or several possible gateways are never chosen silently.
@@ -234,7 +239,7 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 
 ## Acceptance matrix
 
-81 done and 1 partial of 82 mandatory criteria. The issue remains open.
+82 done of 82 mandatory criteria. The issue remains open.
 
 | Criterion | Requirement | Status | Reference |
 |---|---|---|---|
@@ -282,7 +287,7 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 | AC42 | Stop safely when an analysis budget is exhausted and return a scoped result. | Done | collection stops at the device, command or time budget; the result is scoped to the evidence collected and names the next device (2.1.37) |
 | AC43 | Demonstrate bounded targeted analysis against a synthetic inventory of at least 300 device identities. | Done | 300 synthetic identities: only the 6 devices on the path are queried (test); live, an inventory of 300 identities (the workshop CSR and BIG-IP plus 298 synthetic) queried 2 devices in 2 rounds with 17 commands (2.1.37) |
 | AC44 | Report measurable evidence reuse and actual budget consumption. | Done | budget consumption and reuse flags in the result |
-| AC45 | Provide the workflow to authenticated and authorized HUD users. | Partial | offered as a binding on the HUD Analyses screen to granted users (2.1.38); not yet exercised in a browser |
+| AC45 | Provide the workflow to authenticated and authorized HUD users. | Done | offered as a binding on the HUD Analyses screen to granted users (2.1.38); exercised in a real browser through the protected HUD server (2.1.57): a named user with a reachability grant prepares, reviews and runs an analysis and sees the reachability_analyze evidence step and verdict; a user without a grant sees no analysis controls; anonymous requests are refused. The run found and fixed the protected server refusing every analyses route |
 | AC46 | Operate through supported protected execution without requiring open-lab mode. | Done | `reachability_analyze` in contract v3; live through Border, member, OpenClaw, DefenseClaw guard and Foundry against the workshop CSR (2.1.38) |
 | AC47 | Enforce permissions throughout discovery, analysis, delegation and reporting. | Done | its own granted resource; device reads limited to the analysis's devices; sub-agents only when delegated; per-user receipts (2.1.38) |
 | AC48 | Prevent cross-tenant information leakage through overlapping addresses, shared memory or references. | Done | other tenants' evidence is never loaded; references are tenant-scoped (2.1.35); memory flow entities carry tenant and VRF, and remembered VPN facts of another tenant are ignored; cached evidence is never reused for another tenant; stored-conclusion reports count only the requester's tenant (2.1.54) |
