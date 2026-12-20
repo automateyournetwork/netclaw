@@ -6,7 +6,8 @@
 
 Live mode runs only allowlisted show commands and REST GETs. Device passwords come from
 the testbed (pyATS %ENV references are resolved) and BIG-IP credentials from the
-F5_USER and F5_PASS environment variables; nothing is written except the private cache.
+F5_USER and F5_PASS environment variables, ISE credentials from ISE_USERNAME and ISE_PASSWORD;
+nothing is written except the private cache.
 """
 
 import argparse
@@ -48,7 +49,12 @@ def live_snapshot(args, budget):
         name, _, host = entry.rpartition('=') if '=' in entry else (f'BIGIP_{entry.split(":")[0]}', '', entry)
         get = collect.rest_getter(host, os.environ['F5_USER'], os.environ['F5_PASS'], verify=not args.insecure)
         bigip.append((name, collect.collect_bigip(name, get, budget=budget, cache=args.cache, tenant=args.tenant)))
-    return collect.snapshot(iosxe, bigip)
+    ise = None
+    if getattr(args, 'ise', None):
+        # Spec 267: ISE sessions for the endpoints of the question (MnT, and ERS for downloadable ACL contents).
+        get = collect.ise_getter(args.ise, os.environ['ISE_USERNAME'], os.environ['ISE_PASSWORD'], verify=not args.insecure)
+        ise = dict(collect.collect_ise('ISE', get, getattr(args, 'ise_addresses', []), budget=budget, cache=args.cache), name='ISE')
+    return collect.snapshot(iosxe, bigip, ise) if ise else collect.snapshot(iosxe, bigip)
 
 
 def targeted_fetch(args, budget):
@@ -81,6 +87,8 @@ def main(argv=None):
     p.add_argument('--testbed')
     p.add_argument('--bigip', action='append')
     p.add_argument('--insecure', action='store_true', help='accept a self-signed BIG-IP certificate (lab only)')
+    p.add_argument('--ise', help='Cisco ISE host[:port]: read the endpoints\' sessions and downloadable ACLs (spec 267); '
+                                  'credentials from ISE_USERNAME/ISE_PASSWORD (a read-only admin is enough)')
     p.add_argument('--cache')
     p.add_argument('--tenant')
     p.add_argument('--max-age-min', type=int, default=15)
@@ -124,6 +132,7 @@ def run(a, raw):
     try:
         request = normalize(raw)
         a.ipv6 = request.source.family == 6            # spec 265: collect IPv6 evidence only for IPv6 questions
+        a.ise_addresses = [e.address for e in (request.source, request.destination) if not e.is_network]
         if a.inventory:
             from reachability.targeted import Inventory, analyze_targeted
             inv = Inventory(json.loads(Path(a.inventory).read_text()))

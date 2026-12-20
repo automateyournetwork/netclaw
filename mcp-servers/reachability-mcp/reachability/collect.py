@@ -1,7 +1,7 @@
 # NetClaw communication analysis (issue #481), Apache-2.0. Standard library only (paramiko optional).
 """Read-only evidence collection with reuse of fresh evidence.
 
-Only the commands iosxe.allowed() accepts (iosxe.COMMANDS, plus per-VRF IPv6 tables for configured VRFs) and the GET paths in f5.PATHS can be run.
+Only the commands iosxe.allowed() accepts (iosxe.COMMANDS, plus per-VRF IPv6 tables for configured VRFs), the GET paths in f5.PATHS and the ISE paths ise.allowed() accepts can be run.
 Fresh cached evidence is reused before any live query (AC11); each live query is
 charged to the analysis budget. Credentials are passed in, used for the session
 and never written: the cache holds device output only, with credential lines removed.
@@ -14,11 +14,14 @@ import json
 import os
 import ssl
 import time
+import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
 from . import f5 as _f5
 from . import iosxe
+from . import ise as _ise
 from .model import Budget, BudgetExhausted, redact
 
 
@@ -153,10 +156,81 @@ def collect_bigip(name, get, *, budget: Budget, cache=None, max_age_ms=15 * 60 *
     return data
 
 
-def snapshot(iosxe_devices=(), bigip_devices=()):
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **kw):
+        return None
+
+
+def ise_getter(host, username, password, *, verify=True, timeout=20):
+    """GET-only access to the ISE paths ise.allowed() accepts (spec 267). Returns (status, body text). Redirects are
+    not followed: ISE answers a disabled API with a redirect to its login page."""
+    ctx = ssl.create_default_context()
+    if not verify:  # explicit opt-in for lab ISE nodes with self-signed certificates
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+    auth = 'Basic ' + base64.b64encode(f'{username}:{password}'.encode()).decode()
+    opener = urllib.request.build_opener(_NoRedirect, urllib.request.HTTPSHandler(context=ctx))
+
+    def get(path, accept='application/xml'):
+        if not _ise.allowed(path):
+            raise CollectionRefused(f'path not allowlisted: {path!r}')
+        req = urllib.request.Request(f'https://{host}{path}', headers={'Authorization': auth, 'Accept': accept}, method='GET')
+        try:
+            with opener.open(req, timeout=timeout) as r:   # noqa: S310 (allowlisted https GET)
+                return r.status, r.read(2 * 1024 * 1024).decode('utf-8', 'replace')
+        except urllib.error.HTTPError as e:
+            return e.code, e.read(64 * 1024).decode('utf-8', 'replace')
+    return get
+
+
+def collect_ise(name, get, addresses, *, budget: Budget, cache=None, max_age_ms=15 * 60 * 1000, now_ms=None):
+    """Sessions for the given addresses and the downloadable ACLs they received. Fresh cached sessions are reused
+    when they cover every address asked for."""
+    now_ms = now_ms or int(time.time() * 1000)
+    addresses = [str(a) for a in addresses]
+    cached = _cache_read(cache, name, max_age_ms, now_ms)
+    if cached is not None and all(a in cached.get('sessions_raw', {}) for a in addresses):
+        return cached
+    budget.charge(1, new_device=True)
+    status, version = get(_ise.MNT_VERSION)
+    data = {'source': 'ise-mnt', 'collected_ms': now_ms, 'version_raw': version if status == 200 else None,
+            'version_status': status, 'sessions_raw': {}, 'dacls_raw': {}}
+    for a in addresses:
+        budget.charge(1)
+        status, body = get(_ise.MNT_SESSION + a)
+        data['sessions_raw'][a] = {'status': status, 'body': body}
+        try:
+            s = _ise.parse_session(body) if status in (200, 500) else None
+        except _ise.IseError:
+            s = None
+        name_ = (s or {}).get('dacl')
+        if name_ and name_ not in data['dacls_raw']:
+            budget.charge(1)
+            st, found = get(_ise.ERS_DACL + '?filter=name.EQ.' + urllib.parse.quote(name_), 'application/json')
+            entry = {'status': st}
+            if st == 200:
+                try:
+                    res = (json.loads(found).get('SearchResult') or {}).get('resources') or []
+                    if len(res) == 1:
+                        budget.charge(1)
+                        st2, body2 = get(_ise.ERS_DACL + '/' + res[0]['id'], 'application/json')
+                        entry = {'status': st2, 'body': json.loads(body2) if st2 == 200 else None}
+                    else:
+                        entry['reason'] = f'{len(res)} downloadable ACLs named {name_}'
+                except (ValueError, KeyError, TypeError):
+                    entry['reason'] = 'unrecognized ERS answer'
+            data['dacls_raw'][name_] = entry
+    _cache_write(cache, name, data)
+    return data
+
+
+def snapshot(iosxe_devices=(), bigip_devices=(), ise=None):
     """Assemble collected evidence into the analysis snapshot shape."""
-    return {'collected_ms': int(time.time() * 1000),
+    snap = {'collected_ms': int(time.time() * 1000),
             'devices': {n: d for n, d in iosxe_devices}, 'bigip': {n: d for n, d in bigip_devices}}
+    if ise:
+        snap['ise'] = dict(ise)
+    return snap
 
 
-__all__ = ['collect_iosxe', 'collect_bigip', 'ssh_runner', 'rest_getter', 'snapshot', 'CollectionRefused', 'BudgetExhausted']
+__all__ = ['collect_iosxe', 'collect_bigip', 'collect_ise', 'ise_getter', 'ssh_runner', 'rest_getter', 'snapshot', 'CollectionRefused', 'BudgetExhausted']

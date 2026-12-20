@@ -1,0 +1,7 @@
+# Research
+
+- **MnT API** (`/admin/API/mnt/...`): XML only. With `Accept: application/json` ISE 3.2 answers 406, so XML is requested. `Session/EndPointIPAddress/<ip>` returns `sessionParameters` for an active session, or HTTP 500 with "Session data is not available for <ip>" when there is none (observed live). `Session/ActiveCount` and `ActiveList` were 0 on the sandbox.
+- **ERS API** (`/ers/config/downloadableacl`): disabled by default. On the DevNet ISE 3.2 it answers 302 to `/admin/` and port 9060 is closed. Enabling it would change ISE's configuration, which the analysis never does, so its absence is handled as an unreadable ACL (CONDITIONAL).
+- **Downloadable ACL semantics:** the switch receives the ACL through RADIUS as `ACS:CiscoSecure-Defined-ACL=#ACSACL#-IP-<name>-<hash>` and applies it inbound on the endpoint's port. `any` as the source is replaced by the endpoint's address; because the packet always comes from that address, evaluating with `any` gives the same decision.
+- **TrustSec:** a session's security group does not alone show how group policy is enforced between two groups. That needs the SGACL matrix and enforcement points, which are a later milestone, so the group is named, not evaluated.
+- **Privacy:** user names are identity data the question needs. They appear in the result and its evidence only, are never written to device caches beyond the raw ISE answer, and are never sent anywhere else.

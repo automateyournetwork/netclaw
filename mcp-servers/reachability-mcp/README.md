@@ -26,7 +26,9 @@ The operator decides what the server may reach; the agent passes only the questi
 | `REACHABILITY_F5_USER` / `REACHABILITY_F5_PASSWORD` | BIG-IP REST credentials (a read-only role is enough) |
 | `REACHABILITY_INVENTORY` | Inventory JSON for targeted collection at scale |
 | `REACHABILITY_CACHE` | Evidence cache directory |
-| `REACHABILITY_INSECURE` | `1` accepts a self-signed BIG-IP certificate (lab only) |
+| `REACHABILITY_ISE` | Cisco ISE node `host[:port]`: endpoint sessions (MnT) and downloadable ACLs (ERS, optional), GET only (spec 267) |
+| `REACHABILITY_ISE_USER` / `REACHABILITY_ISE_PASSWORD` | ISE credentials (a read-only admin is enough) |
+| `REACHABILITY_INSECURE` | `1` accepts a self-signed BIG-IP or ISE certificate (lab only) |
 
 Routing recommendations (spec 264): `remediation` entries with `category: routing` give the prefix, VRF, next hop,
 mechanism, dependencies and `needs` for a confirmed routing root cause. Advisory only.
