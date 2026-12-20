@@ -4,7 +4,7 @@ NetClaw is building the end-to-end reachability, root-cause and remediation work
 [issue #481](https://github.com/automateyournetwork/netclaw/issues/481) in milestones. The issue stays open
 until every mandatory criterion is met; this page is its acceptance matrix (section 51.14).
 
-## What works now (2.1.48, specs 248 and 256-271)
+## What works now (2.1.49, specs 248 and 256-272)
 
 The engine is in `mcp-servers/reachability-mcp/reachability/` (standard library only), with a read-only CLI,
 `mcp-servers/reachability-mcp/analyze.py`. Since 2.1.39 (spec 262) it is also the registered MCP server `reachability-mcp`
@@ -103,6 +103,17 @@ FTD and FMC (2.1.48, spec 271; fixture-qualified, since the DevNet FMC sandbox d
   - When the two differ and FMC has changes waiting, the pending deployment explains it, and the advice is to review and deploy.
   - When they differ and nothing is pending, the evidence is inconsistent (an out-of-band change, a failed deployment, or evidence from different times), and the result is CONDITIONAL.
 
+Cisco ACI (2.1.49, spec 272; live on the DevNet always-on APIC 6.1(4h), read-only):
+- **Evidence:** with `--apic HOST` (or `REACHABILITY_APIC`), one login, then a class query for each object type the decision needs: tenants, VRFs, bridge domains and subnets, EPGs, L3Out external EPGs and subnets, contracts, subjects, filters, entries, taboos, vzAny and learned endpoints.
+- **Classification:** each address is placed in its EPG: a learned endpoint first, then the EPGs of the bridge-domain subnet that holds it, then the longest-matching `import-security` external EPG subnet in the other endpoint's VRF.
+- **Decision**, as the fabric enforces it:
+  - the same EPG is allowed, unless intra-EPG isolation applies (then only an intra-EPG contract allows);
+  - an unenforced VRF is allowed, and so are two members of an enabled preferred group;
+  - otherwise a contract the source consumes and the destination provides, directly or through vzAny, within its scope, with a matching filter entry. Deny subjects and taboos win over permits;
+  - with no matching contract, the implicit deny.
+- **Direction and replies:** traffic from the provider to the consumer matches only the reversed filter. The reply is checked too, so a subject without "reverse filter ports" is found as a reply drop. An unknown client port is taken to be in the dynamic range 32768-65535, and the result says so.
+- **Several candidate EPGs** with different outcomes give CONDITIONAL, and an EPG inferred from a subnet is never treated as certain. A fabric-only question gets a `fabric` path from leaf to leaf; with device evidence too, a fabric deny is a root cause.
+
 - Requests in plain language or JSON, IPv4 or IPv6, with protocol, ports, tenant and VRF. What cannot be
   derived becomes a targeted question: no port is never "every port", and a name with several addresses,
   several VRFs or several possible gateways are never chosen silently.
@@ -177,7 +188,7 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 
 ## Acceptance matrix
 
-69 done and 11 partial of 82 mandatory criteria. The issue remains open.
+70 done and 11 partial of 82 mandatory criteria. The issue remains open.
 
 | Criterion | Requirement | Status | Reference |
 |---|---|---|---|
@@ -209,7 +220,7 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 | AC26 | Support relevant ASA single-context, multi-context and high-availability analysis. | Done | single-context units; each routed security context as its own logical device (transparent contexts reported and excluded); active/standby failover (a standby unit makes the result CONDITIONAL; active/active is reported as unknown) (2.1.47, fixture-qualified: no ASA in the lab) |
 | AC27 | Integrate applicable ASA packet-tracer results while identifying them as simulations. | Done | each ASA hop names its packet-tracer command; collected output (`--asa-trace`) is SIMULATION evidence compared with the analysis; a disagreement is a conflict and makes the result CONDITIONAL (2.1.47, fixture-qualified) |
 | AC28 | Distinguish configured FMC policy from deployed FTD policy. | Done | the deployed policy is read from the FTD (LINA `CSM_FW_ACL_` entries with FMC rule names, interface limits, trust and Snort-decided L7 rules); the configured policy from the FMC REST API (rules, objects, zones); both are evaluated for the flow; a difference is explained by the pending deployment, or reported as inconsistent evidence (2.1.48, fixture-qualified) |
-| AC29 | Evaluate relevant ACI tenant, EPG, L3Out and contract relationships. | Not started |  |
+| AC29 | Evaluate relevant ACI tenant, EPG, L3Out and contract relationships. | Done | tenants, VRFs (enforced or not), bridge domains, EPGs, L3Out external EPGs, preferred groups, vzAny, intra-EPG isolation, contracts (scope, tenant-then-common resolution, subjects, filters, reverse ports, deny actions) and taboos, between endpoints classified from learned endpoints, bridge-domain subnets or external subnets; the reply is checked too (2.1.49, live on the DevNet always-on APIC 6.1) |
 | AC30 | Incorporate relevant ISE identity and authorization evidence. | Done | ISE MnT sessions (user, endpoint, access device and port, authorization profiles, security group, posture) and the session's downloadable ACL (ERS), evaluated at the access device in both directions; no session, failed authentication, unreadable sessions and ACLs reported, SGACL named but not evaluated; live read-only against ISE 3.2 (2.1.44) |
 | AC31 | Evaluate firewall policies using the applicable platform-specific packet identity. | Done | IOS: ingress lists before routing and NAT, egress lists after (2.1.33); ASA: access lists on real (untranslated) addresses, after un-NAT (2.1.47); ISE dACLs at the access device (2.1.44) |
 | AC32 | Identify relevant load-balancer virtual IPs and backend services. | Done | `f5.virtuals`, `f5.match_virtual` |

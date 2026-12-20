@@ -15,6 +15,7 @@ import json
 import re
 import time
 
+from . import aci as _aci
 from . import acl as _acl
 from . import asa as _asa
 from . import f5 as _f5
@@ -1209,6 +1210,7 @@ def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode
     devices, configs, failures, vips = build(snapshot, result, counter, request.tenant)
     identity = _identity(result, counter, snapshot.get('ise'), request, devices)
     fmc = _fmc_load(result, counter, snapshot.get('fmc'), devices)
+    fabric = _fabric(result, counter, snapshot.get('aci'), request)
     result.integrations = sorted({e.source for e in result.evidence})
     result.limitations.extend(failures)
     stale = [e for e in result.evidence if e.age_ms(now_ms) > max_age_ms]
@@ -1216,6 +1218,8 @@ def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode
         result.limitations.append(f'{len(stale)} evidence item(s) are older than {max_age_ms // 60000} minutes; refresh before acting')
     cne = _configured_not_effective(devices, configs, result, counter)
     vpns = _vpn_inventory(result, devices, configs)
+    if not devices and fabric is not None:
+        return _fabric_only(result, fabric, stale, now_ms, max_age_ms)
     if not devices:
         result.explanation = 'No usable evidence for this request.'
         result.limitations.append('no managed device evidence available')
@@ -1412,6 +1416,8 @@ def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode
         if devices[end].owns(request.destination.address, p.hops[-1].vrf) is None and vip is None:
             result.limitations.append(f'the destination host is not managed; its own default gateway is assumed to be {end} for the return path')
 
+    if fabric is not None:
+        verdict = _fabric_merge(result, fabric, verdict)
     unevaluated = sorted(set(unevaluated))
     if unevaluated:
         result.limitations.extend(f'not evaluated in this release: {u}' for u in unevaluated)
@@ -1434,6 +1440,134 @@ def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode
                                   'service is listening or that the application works')
     result.explanation = _explain(result)
     return result
+
+
+def _fabric(result, counter, aci, request):
+    """ACI policy between the endpoints (spec 272, AC29). Returns the fabric finding, or None when neither endpoint
+    is in the fabric's evidence."""
+    if not aci:
+        return None
+    fab = _aci.Fabric(aci.get('classes'))
+    name, collected, src = aci.get('name', 'APIC'), aci.get('collected_ms'), aci.get('source', 'apic-rest')
+    if request.source.is_network or request.destination.is_network:
+        result.limitations.append('ACI policy is evaluated between host addresses; a network endpoint is not classified into EPGs')
+        return None
+    vrfs = lambda epgs: {fab.epgs[e]['vrf'] for e in epgs} or None   # noqa: E731
+    s_how, s_epgs = fab.classify(request.source.address)
+    d_how, d_epgs = fab.classify(request.destination.address, vrfs(s_epgs) if s_how == 'endpoint' else None)
+    if s_how != 'endpoint' and d_epgs:
+        # An external or subnet classification is made in the VRF of the other endpoint.
+        s_how, s_epgs = fab.classify(request.source.address, vrfs(d_epgs))
+        if d_how != 'endpoint' and s_epgs:
+            d_how, d_epgs = fab.classify(request.destination.address, vrfs(s_epgs))
+    if s_how == 'unknown' and d_how == 'unknown':
+        return None
+    ev = [_ev(result, counter, EvidenceClass.CONFIGURATION, name, src, 'GET class fvTenant, fvCtx, fvBD, fvAEPg, l3extInstP, vzBrCP, vzSubj, vzFilter, vzEntry ...',
+              f"{len(fab.epgs)} EPGs (including external), {len(fab.contracts)} contracts, {len(fab.vrfs)} VRFs", collected, collected,
+              platform='aci', version=aci.get('version')),
+          _ev(result, counter, EvidenceClass.OPERATIONAL, name, src, 'GET class fvCEp, fvIp',
+              f"{len(fab.endpoints)} learned endpoint address(es)", collected, collected, platform='aci', version=aci.get('version'))]
+    if fab.missing:
+        result.limitations.append('ACI classes not collected: ' + ', '.join(fab.missing) + '; fabric decisions that need them are undecided')
+    if fab.esg:
+        result.limitations.append('the fabric has endpoint security groups (ESGs); ESG selectors and contracts are not evaluated in this release')
+    sp, dp = request.source_ports, request.destination_ports
+    one = lambda p: p.low if p and p.low == p.high else None   # noqa: E731
+    fam = request.source.family
+    pkt = {'family': fam, 'protocol': request.protocol, 'sport': one(sp), 'dport': one(dp), 'established': False, 'client': 'src'}
+    reply = {'family': fam, 'protocol': request.protocol, 'sport': one(dp), 'dport': one(sp), 'established': True, 'client': 'dst'}
+    pairs = [(a, b) for a in s_epgs for b in d_epgs][:16]
+    out = {'source': {'address': request.source.address, 'classified_by': s_how, 'epgs': s_epgs, 'path': fab.paths.get(request.source.address)},
+           'destination': {'address': request.destination.address, 'classified_by': d_how, 'epgs': d_epgs, 'path': fab.paths.get(request.destination.address)},
+           'evidence': [e for e in ev], 'pairs': [],
+           'client_port_assumed': None if one(sp) is not None else f'{_aci.EPHEMERAL[0]}-{_aci.EPHEMERAL[1]}'}
+    for a, b in pairs:
+        d = fab.decide(a, b, pkt)
+        r = fab.decide(b, a, reply) if d['decision'] == 'permit' else None
+        out['pairs'].append({'source_epg': a, 'destination_epg': b, 'vrf': fab.epgs[a]['vrf'],
+                             'enforcement': 'unenforced' if not (fab.vrfs.get(fab.epgs[a]['vrf']) or {}).get('enforced', True) else 'enforced',
+                             **d, 'reply': r})
+    decisions = {(p['decision'], (p['reply'] or {}).get('decision')) for p in out['pairs']}
+    if not out['pairs']:
+        out['decision'] = 'unknown'
+        out['basis'] = (f"{'the source' if not s_epgs else 'the destination'} is not classified into an EPG "
+                        '(not a learned endpoint, bridge-domain subnet or external EPG subnet in the evidence)')
+    elif len(decisions) == 1:
+        p0 = out['pairs'][0]
+        out['decision'] = 'deny' if p0['decision'] == 'permit' and p0['reply'] and p0['reply']['decision'] == 'deny' else \
+            p0['decision'] if p0['decision'] != 'permit' else ('permit' if p0['reply']['decision'] == 'permit' else 'unknown')
+        out['basis'] = p0['basis'] if out['decision'] == p0['decision'] else ('the reply ' + p0['reply']['basis'])
+        out['reply_blocked'] = p0['decision'] == 'permit' and (p0['reply'] or {}).get('decision') == 'deny'
+    else:
+        out['decision'] = 'unknown'
+        out['basis'] = 'the candidate EPGs for these addresses have different outcomes'
+    result.fabric.append(out)
+    return out
+
+
+def _fabric_text(f):
+    p = f['pairs'][0] if f['pairs'] else {}
+    epg = lambda dn: dn.replace('uni/', '') if dn else '?'   # noqa: E731
+    return (f"ACI fabric: {epg(p.get('source_epg'))} -> {epg(p.get('destination_epg'))}: " if p else 'ACI fabric: ') + f['basis']
+
+
+def _fabric_only(result, f, stale, now_ms, max_age_ms):
+    """An answer from the fabric's policy alone, when no device evidence covers the flow."""
+    vrf = (f['pairs'][0]['vrf'] if f['pairs'] else None)
+    decision = {'permit': 'forward', 'deny': 'drop'}.get(f['decision'], 'unknown')
+    hops = [Hop(f"leaf {_leaf(f['source']['path'])}" if f['source']['path'] else 'ACI fabric', vrf, decision, _fabric_text(f), f['evidence'])]
+    if f['decision'] == 'permit':
+        hops.append(Hop(f"leaf {_leaf(f['destination']['path'])}" if f['destination']['path'] else 'ACI fabric', vrf, 'deliver',
+                        f"{f['destination']['address']} ({f['destination']['classified_by']})", f['evidence']))
+    status = {'permit': Verdict.ALLOWED, 'deny': Verdict.BLOCKED}.get(f['decision'], Verdict.CONDITIONAL)
+    if status is Verdict.ALLOWED and 'external' not in (f['source']['classified_by'], f['destination']['classified_by']) \
+            and (f['source']['classified_by'] != 'endpoint' or f['destination']['classified_by'] != 'endpoint'):
+        status = Verdict.CONDITIONAL
+        result.hypotheses.append({'statement': 'an endpoint is classified from a subnet, not from a learned endpoint; the EPG it is actually in may differ',
+                                  'needs': 'the endpoint learned in the fabric (fvCEp)'})
+    path = Path('fabric-1', 'forward', hops, status, _fabric_text(f))
+    path.policy = [dict(kind='aci', decision=f['decision'], basis=f['basis'], evidence=f['evidence'])]
+    result.paths.append(path)
+    if f['decision'] == 'deny':
+        result.root_causes.append({'device': 'ACI fabric', 'vrf': vrf, 'statement': _fabric_text(f), 'evidence': f['evidence'], 'path': 'fabric-1'})
+        p = f['pairs'][0]
+        result.remediation.append({'kind': 'advisory', 'device': 'ACI fabric', 'path': 'fabric-1', 'evidence': f['evidence'],
+            'action': ('If replies are intended, the contract subject needs "reverse filter ports" (or a filter for the reply) so that the '
+                       'provider\'s replies are permitted' if f.get('reply_blocked') else
+                       f"If this traffic is intended, {p['destination_epg'].replace('uni/', '')} needs to provide (and "
+                       f"{p['source_epg'].replace('uni/', '')} to consume) a contract whose filter permits it, within the contract's scope")
+                      + '. Confirm the intent with the policy owner; this analysis changes nothing.'})
+    elif f['decision'] == 'unknown':
+        result.hypotheses.append({'statement': 'the ACI fabric may deny this traffic: ' + f['basis'],
+                                  'needs': [u for p in f['pairs'] for u in p.get('undecided', [])] or 'the EPGs of the endpoints'})
+    result.limitations.append('fabric forwarding (bridge-domain and L3Out routing, endpoint reachability) is inferred from the '
+                              'policy model; the contracts are what is evaluated')
+    if stale:
+        result.hypotheses.extend({'statement': c['statement'], 'needs': 'fresh evidence'} for c in result.root_causes)
+        result.root_causes = []
+        status = Verdict.INDETERMINATE
+    result.verdict = status
+    result.integrations = sorted({e.source for e in result.evidence})
+    result.scope = Scope.OPERATIONAL
+    result.explanation = _explain(result)
+    return result
+
+
+def _leaf(path_dn):
+    m = re.search(r'paths-(\d+)|protpaths-(\d+-\d+)', path_dn or '')
+    return (m.group(1) or m.group(2)) if m else '?'
+
+
+def _fabric_merge(result, f, verdict):
+    """Fold the fabric decision into an analysis that also has device evidence."""
+    if f['decision'] == 'deny':
+        result.root_causes.append({'device': 'ACI fabric', 'vrf': None, 'statement': _fabric_text(f), 'evidence': f['evidence']})
+        return Verdict.BLOCKED
+    if f['decision'] == 'unknown' and verdict is Verdict.ALLOWED:
+        result.hypotheses.append({'statement': 'the ACI fabric may deny this traffic: ' + f['basis'], 'needs': 'the EPGs and contracts'})
+        return Verdict.CONDITIONAL
+    result.contributing.append({'statement': _fabric_text(f), 'evidence': f['evidence']})
+    return verdict
 
 
 def _fmc_load(result, counter, fmc, devices):

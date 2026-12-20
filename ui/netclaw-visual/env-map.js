@@ -1021,6 +1021,9 @@ export const ENV_MAP = {
       "REACHABILITY_FMC",
       "REACHABILITY_FMC_USER",
       "REACHABILITY_FMC_PASSWORD",
+      "REACHABILITY_APIC",
+      "REACHABILITY_APIC_USER",
+      "REACHABILITY_APIC_PASSWORD",
       "REACHABILITY_KNOWN_HOSTS",
       "REACHABILITY_INVENTORY",
       "REACHABILITY_CACHE",
@@ -15978,6 +15981,63 @@ export const COMPONENT_SETTINGS = {
           "source": "mcp-servers/reachability-mcp/server.py",
           "checkedAt": "2026-12-20",
           "note": "FMC configured versus deployed policy (spec 271)."
+        }
+      ]
+    },
+    {
+      "key": "REACHABILITY_APIC",
+      "label": "Reachability APIC",
+      "help": "Cisco APIC host[:port]: ACI tenants, EPGs, L3Out external EPGs, contracts and learned endpoints. One login, then read-only class queries.",
+      "classification": "private",
+      "valueType": "string",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/reachability-mcp/server.py",
+          "checkedAt": "2026-12-20",
+          "note": "ACI EPG and contract policy (spec 272)."
+        }
+      ]
+    },
+    {
+      "key": "REACHABILITY_APIC_USER",
+      "label": "Reachability APIC User",
+      "help": "APIC user (a read-only user is enough).",
+      "classification": "private",
+      "valueType": "string",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/reachability-mcp/server.py",
+          "checkedAt": "2026-12-20",
+          "note": "ACI EPG and contract policy (spec 272)."
+        }
+      ]
+    },
+    {
+      "key": "REACHABILITY_APIC_PASSWORD",
+      "label": "Reachability APIC Password",
+      "help": "APIC password for REACHABILITY_APIC_USER.",
+      "classification": "secret",
+      "valueType": "string",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/reachability-mcp/server.py",
+          "checkedAt": "2026-12-20",
+          "note": "ACI EPG and contract policy (spec 272)."
         }
       ]
     },

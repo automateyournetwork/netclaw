@@ -25417,6 +25417,63 @@
           ]
         },
         {
+          "key": "REACHABILITY_APIC",
+          "label": "Reachability APIC",
+          "help": "Cisco APIC host[:port]: ACI tenants, EPGs, L3Out external EPGs, contracts and learned endpoints. One login, then read-only class queries.",
+          "classification": "private",
+          "valueType": "string",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/reachability-mcp/server.py",
+              "checkedAt": "2026-12-20",
+              "note": "ACI EPG and contract policy (spec 272)."
+            }
+          ]
+        },
+        {
+          "key": "REACHABILITY_APIC_USER",
+          "label": "Reachability APIC User",
+          "help": "APIC user (a read-only user is enough).",
+          "classification": "private",
+          "valueType": "string",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/reachability-mcp/server.py",
+              "checkedAt": "2026-12-20",
+              "note": "ACI EPG and contract policy (spec 272)."
+            }
+          ]
+        },
+        {
+          "key": "REACHABILITY_APIC_PASSWORD",
+          "label": "Reachability APIC Password",
+          "help": "APIC password for REACHABILITY_APIC_USER.",
+          "classification": "secret",
+          "valueType": "string",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/reachability-mcp/server.py",
+              "checkedAt": "2026-12-20",
+              "note": "ACI EPG and contract policy (spec 272)."
+            }
+          ]
+        },
+        {
           "key": "REACHABILITY_KNOWN_HOSTS",
           "label": "Reachability Known Hosts",
           "help": "An OpenSSH known_hosts file. When set, only pinned device host keys are accepted (recommended); otherwise any host key is accepted.",
@@ -32583,7 +32640,7 @@
       "title": "reachability-analysis",
       "description": "Communication analysis through reachability-mcp: can a source reach a destination on a port, and if not, why. Verdict, forward and return paths with cited evidence, root causes and advisory remediation across IOS/IOS-XE routing, access lists, NAT, IPsec and F5 BIG-IP. Use when a flow fails, to explain a path, or to compare a failing flow with a working one.",
       "path": "workspace/skills/reachability-analysis/SKILL.md",
-      "sha256": "658b37e47f15cfee291966d698535623c818725239601ad832d9a748f722965a",
+      "sha256": "ea31f4e968e73c9052aba5d11fa741bcbab0d5ee8545240a1713ce631090488a",
       "components": [
         "reachability"
       ],
@@ -35282,6 +35339,9 @@
         "REACHABILITY_FMC",
         "REACHABILITY_FMC_USER",
         "REACHABILITY_FMC_PASSWORD",
+        "REACHABILITY_APIC",
+        "REACHABILITY_APIC_USER",
+        "REACHABILITY_APIC_PASSWORD",
         "REACHABILITY_KNOWN_HOSTS",
         "REACHABILITY_INVENTORY",
         "REACHABILITY_CACHE",

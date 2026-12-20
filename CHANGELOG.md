@@ -2,6 +2,16 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.49] - 2026-12-20
+
+Communication analysis, milestone 20 (issue #481: AC29): **Cisco ACI.**
+- **Evidence:** tenants, VRFs, bridge domains, EPGs, L3Out external EPGs, contracts, filters, taboos and learned endpoints, read from the APIC (one login, then read-only class queries; `--apic` / `REACHABILITY_APIC*`).
+- **Decision:** the fabric's EPG-to-EPG decision, covering isolation, unenforced VRFs, preferred groups, vzAny, scope, reverse filters, deny subjects and the reply.
+- **Tests:** live on the DevNet always-on APIC.
+
+#481 stays open.
+[Spec 272](specs/272-reachability-aci/spec.md) · [Release notes](docs/releases/2.1.49.md)
+
 ## [2.1.48] - 2026-12-20
 
 Communication analysis, milestone 19 (issue #481: AC28): **FTD and FMC, configured versus deployed policy.**
