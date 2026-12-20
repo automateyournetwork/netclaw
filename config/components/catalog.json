@@ -32640,7 +32640,7 @@
       "title": "reachability-analysis",
       "description": "Communication analysis through reachability-mcp: can a source reach a destination on a port, and if not, why. Verdict, forward and return paths with cited evidence, root causes and advisory remediation across IOS/IOS-XE routing, access lists, NAT, IPsec and F5 BIG-IP. Use when a flow fails, to explain a path, or to compare a failing flow with a working one.",
       "path": "workspace/skills/reachability-analysis/SKILL.md",
-      "sha256": "ea31f4e968e73c9052aba5d11fa741bcbab0d5ee8545240a1713ce631090488a",
+      "sha256": "8866ccbdb323a7de3aa7ff0e6a531ccd993f5012817f8a8454419acec08bb43b",
       "components": [
         "reachability"
       ],

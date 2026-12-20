@@ -4,7 +4,7 @@ NetClaw is building the end-to-end reachability, root-cause and remediation work
 [issue #481](https://github.com/automateyournetwork/netclaw/issues/481) in milestones. The issue stays open
 until every mandatory criterion is met; this page is its acceptance matrix (section 51.14).
 
-## What works now (2.1.49, specs 248 and 256-272)
+## What works now (2.1.50, specs 248 and 256-273)
 
 The engine is in `mcp-servers/reachability-mcp/reachability/` (standard library only), with a read-only CLI,
 `mcp-servers/reachability-mcp/analyze.py`. Since 2.1.39 (spec 262) it is also the registered MCP server `reachability-mcp`
@@ -114,6 +114,13 @@ Cisco ACI (2.1.49, spec 272; live on the DevNet always-on APIC 6.1(4h), read-onl
 - **Direction and replies:** traffic from the provider to the consumer matches only the reversed filter. The reply is checked too, so a subject without "reverse filter ports" is found as a reply drop. An unknown client port is taken to be in the dynamic range 32768-65535, and the result says so.
 - **Several candidate EPGs** with different outcomes give CONDITIONAL, and an EPG inferred from a subnet is never treated as certain. A fabric-only question gets a `fabric` path from leaf to leaf; with device evidence too, a fabric deny is a root cause.
 
+IPv6 access lists (2.1.50, spec 273):
+- **IOS/IOS-XE:** an interface with an `ipv6 traffic-filter` is evaluated. The list comes from `show ipv6 access-list`, which is read only from devices that apply one. Entries are evaluated in order, with sequence numbers and match counts, then the IOS implicit entries (`permit icmp any any nd-na`, `permit icmp any any nd-ns`, `deny ipv6 any any`).
+  - An applied list that is not defined permits.
+  - An entry with options that are not evaluated (DSCP, flow label, routing headers) is undecided, which gives CONDITIONAL.
+  - An ICMPv6 type in an entry is never assumed to be the flow asked about.
+- **ASA:** the unified interface and global access lists are evaluated for IPv6 packets. `any` and `any6` match, `any4` and IPv4 hosts never do, and IPv6 hosts, prefixes and network objects and groups (nested) are resolved. Then the implicit deny; with no list, security levels.
+
 - Requests in plain language or JSON, IPv4 or IPv6, with protocol, ports, tenant and VRF. What cannot be
   derived becomes a targeted question: no port is never "every port", and a name with several addresses,
   several VRFs or several possible gateways are never chosen silently.
@@ -188,7 +195,7 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 
 ## Acceptance matrix
 
-70 done and 11 partial of 82 mandatory criteria. The issue remains open.
+71 done and 10 partial of 82 mandatory criteria. The issue remains open.
 
 | Criterion | Requirement | Status | Reference |
 |---|---|---|---|
@@ -215,7 +222,7 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 | AC21 | Account for ECMP, redundant paths and high-availability relationships. | Done | ECMP; HSRP and VRRP groups (operational or inferred active router, first hop, virtual next hops, failover outcome, split-brain conflict); BIG-IP failover state (2.1.45) |
 | AC22 | Detect applicable routing loops, discard routes and unresolved forwarding dependencies. | Done | loops, Null0 discard, recursion limit and unresolved next hops |
 | AC23 | Evaluate asymmetric routing and stateful return-path implications. | Done | asymmetric forward/return detection makes ALLOWED conditional |
-| AC24 | Evaluate ordered firewall rules, ACLs, network objects and service objects. | Partial | IOS/IOS-XE IPv4 access lists with object-groups (2.1.33); ASA interface and global access lists with network objects, object-groups, service objects, port object-groups and time ranges (2.1.47); BIG-IP self-IP port lockdown. FTD deployed access lists (2.1.48). IPv6 lists are not yet |
+| AC24 | Evaluate ordered firewall rules, ACLs, network objects and service objects. | Done | IOS/IOS-XE IPv4 access lists with object-groups (2.1.33) and IPv6 traffic filters with the IOS implicit entries (2.1.50); ASA interface and global access lists for IPv4 and IPv6 (any, any4, any6, IPv6 hosts, prefixes and objects) with network objects, object-groups, service objects, port object-groups and time ranges (2.1.47, 2.1.50); BIG-IP self-IP port lockdown; FTD deployed access lists (2.1.48) |
 | AC25 | Identify effective security decisions, including implicit deny behavior where supported. | Done | IOS implicit deny and permit-all for undefined or empty lists (2.1.33); ASA: the interface list then the global list then the implicit deny, the security-level default without lists, same-security-traffic, stateful replies and `inspect icmp` (2.1.47); zone-based firewall (2.1.46); BIG-IP port lockdown |
 | AC26 | Support relevant ASA single-context, multi-context and high-availability analysis. | Done | single-context units; each routed security context as its own logical device (transparent contexts reported and excluded); active/standby failover (a standby unit makes the result CONDITIONAL; active/active is reported as unknown) (2.1.47, fixture-qualified: no ASA in the lab) |
 | AC27 | Integrate applicable ASA packet-tracer results while identifying them as simulations. | Done | each ASA hop names its packet-tracer command; collected output (`--asa-trace`) is SIMULATION evidence compared with the analysis; a disagreement is a conflict and makes the result CONDITIONAL (2.1.47, fixture-qualified) |

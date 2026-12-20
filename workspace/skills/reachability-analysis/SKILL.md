@@ -51,6 +51,7 @@ metadata:
 15. **Cisco ASA (2.1.47):** ASA hops say which list or security-level rule decided, on real addresses. `device_simulations` lists the packet-tracer command for each ASA hop; offer `--asa-trace` to run it, and treat its output as a simulation, not proof. A standby unit or an undecided entry makes the answer conditional: say so.
 16. **FTD and FMC (2.1.48):** for an FTD hop, `policy_deployment` sets the configured FMC rule beside the deployed rule. The deployed one is what the device enforces. If they differ and a deployment is pending, say the change is configured but not deployed. If nothing is pending, report inconsistent evidence. Never present the configured policy as what happens now. L7 rules are decided by Snort: say so.
 17. **ACI (2.1.49):** `fabric` names the source and destination EPGs, how each was found (learned endpoint, subnet, external EPG), and the contract, subject and filter entry that decided. When several candidate EPGs disagree, ask which EPG the host is in. A reply drop means the contract subject lacks reverse filter ports.
+18. **IPv6 access lists (2.1.50):** IPv6 policy checks carry `family: 6`. On IOS, the IPv6 traffic filter is evaluated, ending with the implicit `deny ipv6 any any` (neighbor discovery is still permitted). On ASA, `any4` never matches IPv6. Quote the entry, its sequence and its match count.
 11. **Remediation is advisory.** Any change goes through the normal change process (ITSM, approval, GAIT), never from this skill.
 
 ## What it covers

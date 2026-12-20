@@ -17,6 +17,7 @@ import time
 
 from . import aci as _aci
 from . import acl as _acl
+from . import acl6 as _acl6
 from . import asa as _asa
 from . import f5 as _f5
 from . import fmc as _fmc
@@ -149,6 +150,13 @@ def build(snapshot, result, counter, tenant):
             else:
                 acls, acl_src, acl_cls = _acl.from_config(cfg), cfg_cmd, EvidenceClass.CONFIGURATION
             cfg['acl_eval'] = {'acls': acls, 'groups': groups, 'source': acl_src}
+            # Spec 273: IPv6 access lists, from `show ipv6 access-list` or the IPv6 sections of `show access-lists`.
+            src6 = next((c for c in ('show ipv6 access-list', 'show access-lists') if isinstance(out.get(c), str)), None)
+            cfg['acl6'] = {'acls': _acl6.parse_show(out[src6]), 'source': src6} if src6 else None
+            if cfg['acl6'] and cfg['acl6']['acls']:
+                dev.evidence_ids['acl6'] = _ev(result, counter, EvidenceClass.OPERATIONAL, name, src, src6,
+                    f"{len(cfg['acl6']['acls'])} IPv6 access list(s), {sum(len(a['entries']) for a in cfg['acl6']['acls'].values())} entries",
+                    collected, collected, platform=dev.platform, version=ver['version'])
             if acls:
                 dev.evidence_ids['acl'] = _ev(result, counter, acl_cls, name, src, acl_src,
                     f"{len(acls)} IPv4 access list(s), {sum(len(a['entries']) for a in acls.values())} entries; "
@@ -848,7 +856,12 @@ def _asa_check(devices, configs, steps, idx, established, first_ingress, origina
         check.update(acl='?', decision='unknown', note='the interface the packet enters the ASA on is not known', undecided=['the ingress interface'])
         return check
     if _family(real, s) == 6:
-        check.update(acl='?', decision='unknown', note='IPv6 through the ASA is not evaluated in this release', undecided=['IPv6 access rules'])
+        d = _asa.decide6(cfg, ingress, egress, _acl6.packet(real, established=established))
+        check.update(acl=d['acl'], decision=d['decision'], basis=d.get('basis'), note=d.get('note'), family=6)
+        if d.get('entry'):
+            check['entry'] = d['entry']
+        if d.get('undecided'):
+            check['undecided'] = d['undecided']
         return check
     pkt = _nat.acl_packet(real, established=established)
     d = _asa.decide(cfg, ingress, egress, pkt, acls=cfg['acl_eval']['acls'], groups=cfg['acl_eval']['groups'])
@@ -906,6 +919,28 @@ def _path_policy(devices, configs, steps, established, *, first_ingress=None, or
         if _family(state, steps[idx]) == 6:
             # Spec 265: IPv4 access lists never filter IPv6; IPv6 traffic filters are named but not evaluated yet.
             name6 = i.get('acl6_in' if direction == 'in' else 'acl6_out')
+            if name6 and cfg.get('acl6'):
+                check = {'step': idx, 'device': device, 'interface': iface, 'direction': direction, 'acl': name6, 'family': 6,
+                         'source': cfg['acl6']['source'], 'identity': _ident(state),
+                         'evidence': list(filter(None, [dev.evidence_ids.get('acl6'), dev.evidence_ids.get('config')]))}
+                if direction == 'out' and idx == 0 and originated:
+                    check.update(decision='not_applied', note='IOS outbound traffic filters do not filter packets the router originates')
+                    checks.append(check)
+                    continue
+                r = _acl6.evaluate(cfg['acl6']['acls'].get(name6), _acl6.packet(state, established=established))
+                check['decision'] = r['decision']
+                if r.get('undefined'):
+                    check['note'] = f'IPv6 traffic filter {name6} is applied but not defined; IOS permits all traffic through it'
+                if r['entry'] is not None:
+                    check['entry'] = {k: r['entry'].get(k) for k in ('seq', 'text', 'hits')}
+                elif r['implicit'] and r['decision'] == 'deny':
+                    check['entry'] = {'seq': None, 'text': 'implicit deny ipv6 any any (end of list)', 'hits': None}
+                if r['undecided']:
+                    check['undecided'] = [x['text'] + (f" ({x['unsupported']})" if x.get('unsupported') else '') for x in r['undecided']]
+                checks.append(check)
+                if check['decision'] == 'deny':
+                    break
+                continue
             if name6:
                 checks.append({'step': idx, 'device': device, 'interface': iface, 'direction': direction, 'acl': name6,
                                'source': cfg['acl_eval']['source'], 'decision': 'unknown', 'family': 6,

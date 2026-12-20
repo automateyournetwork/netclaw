@@ -36,8 +36,12 @@ ZONE_COMMANDS = ('show running-config | section ^zone|^class-map type inspect|^p
 # spec 269: only when an interface is a zone member
 
 
+ACL6_COMMANDS = ('show ipv6 access-list',)     # spec 273: collected only when an interface has an ipv6 traffic-filter
+
+
 def allowed(command):
-    return command in COMMANDS or command in HA_COMMANDS or command in ZONE_COMMANDS or bool(_V6_VRF_CMD.match(command or ''))
+    return (command in COMMANDS or command in HA_COMMANDS or command in ZONE_COMMANDS or command in ACL6_COMMANDS
+            or bool(_V6_VRF_CMD.match(command or '')))
 
 
 PROTO = {'L': 'local', 'C': 'connected', 'S': 'static', 'R': 'rip', 'B': 'bgp', 'D': 'eigrp', 'EX': 'eigrp',

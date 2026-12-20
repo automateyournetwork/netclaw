@@ -95,6 +95,7 @@ def test_ipv4_access_lists_never_filter_ipv6_and_ipv6_filters_are_named():
     assert analyze(q(), v6(r1_cfg=deny4), now_ms=NOW).verdict.value == 'ALLOWED'
     f6 = 'interface Gi1\n ipv6 address 2001:DB8:1::1/64\n ipv6 traffic-filter V6IN in\n'
     r = analyze(q(), v6(r1_cfg=f6), now_ms=NOW)
+    # Without the IPv6 list contents the filter is named and undecided (spec 273 evaluates it when collected).
     assert r.verdict.value == 'CONDITIONAL' and any('IPv6 traffic filter V6IN' in h['statement'] for h in r.hypotheses)
 
 
