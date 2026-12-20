@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 from pathlib import Path
 
 MAX_ENTRIES = 500
@@ -37,11 +38,13 @@ class Store:
 
     def save(self):
         self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        tmp = self.path.with_suffix('.tmp')
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, 'w') as fh:
-            json.dump(self.entries[-MAX_ENTRIES:], fh)
-        os.replace(tmp, self.path)
+        fd, tmp = tempfile.mkstemp(dir=self.path.parent)
+        try:
+            with os.fdopen(fd, 'w') as fh:
+                json.dump(self.entries[-MAX_ENTRIES:], fh)
+            os.replace(tmp, self.path)
+        finally:
+            Path(tmp).unlink(missing_ok=True)
 
     def apply(self, result, now_ms, max_age_ms):
         """Check earlier conclusions against `result`'s evidence, invalidate affected ones, record `result`.
@@ -52,12 +55,13 @@ class Store:
         for e in self.entries:
             if e.get('status') not in ('current', 'valid'):
                 continue
+            if e['flow'].rsplit('|', 1)[-1] != flow.rsplit('|', 1)[-1]:
+                continue
             changed = sorted(d for d, sha in e.get('devices', {}).items() if d in current and current[d] != sha)
             if e['flow'] != flow:
                 if changed:
                     e.update(status='invalidated', reason=f"evidence of {', '.join(changed)} changed", invalidated_ms=now_ms)
-                    # Spec 277 (AC48): only the requester's own tenant's conclusions are counted in what is reported.
-                    others += e['flow'].rsplit('|', 1)[-1] == flow.rsplit('|', 1)[-1]
+                    others += 1
                 continue
             missing = sorted(d for d in e.get('devices', {}) if d not in current)
             if changed:

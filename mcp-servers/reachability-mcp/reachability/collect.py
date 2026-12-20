@@ -14,6 +14,8 @@ import json
 import os
 import re
 import ssl
+import stat
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -34,15 +36,29 @@ class CollectionRefused(Exception):
     pass
 
 
+def _cache_path(cache, name):
+    if not isinstance(name, str) or not name or '/' in name or '\\' in name or '\0' in name:
+        raise CollectionRefused('invalid_cache_alias')
+    root = Path(cache).absolute()
+    if root.resolve() != root:
+        raise CollectionRefused('unsafe_cache_path')
+    return root / f'{name}.json'
+
+
 def _cache_read(cache, name, max_age_ms, now_ms, tenant=None):
     if cache is None:
         return None
-    p = Path(cache) / f'{name}.json'
+    p = _cache_path(cache, name)
     try:
-        data = json.loads(p.read_text())
+        with os.fdopen(os.open(p, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'r') as fh:
+            st = os.fstat(fh.fileno())
+            if not stat.S_ISREG(st.st_mode) or st.st_uid != os.geteuid() or st.st_mode & 0o077:
+                return None
+            data = json.load(fh)
     except (OSError, ValueError):
         return None
-    if now_ms - data.get('collected_ms', 0) > max_age_ms:
+    if (not isinstance(data, dict) or type(data.get('collected_ms')) is not int
+            or not 0 <= now_ms - data['collected_ms'] <= max_age_ms):
         return None
     if data.get('tenant') != tenant:
         return None                                        # spec 277 (AC48): never another tenant's evidence
@@ -55,31 +71,37 @@ def _cache_write(cache, name, data):
     data.update(redact_json(data))
     if cache is None:
         return
-    d = Path(cache)
-    d.mkdir(mode=0o700, parents=True, exist_ok=True)
-    p = d / f'{name}.json'
-    tmp = p.with_suffix('.tmp')
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, 'w') as fh:
-        json.dump(data, fh)
-    os.replace(tmp, p)
+    p = _cache_path(cache, name)
+    p.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=p.parent)
+    try:
+        with os.fdopen(fd, 'w') as fh:
+            json.dump(data, fh)
+        os.replace(tmp, p)
+    finally:
+        Path(tmp).unlink(missing_ok=True)
 
 
-def ssh_runner(host, username, password, *, port=22, timeout=20, known_hosts=None, allow=None):
-    """One SSH exec channel per command (IOS closes the session after each exec). With `known_hosts` (spec 262)
-    only a pinned host key is accepted; without it any key is accepted (lab CLI behaviour)."""
+def ssh_runner(host, username, password, *, port=22, timeout=20, known_hosts=None, allow=None,
+               lab_allow_unknown=False):
+    """One SSH exec channel per command. Require a pinned key unless an operator selected the lab exception."""
+    if not known_hosts and lab_allow_unknown is not True:
+        raise CollectionRefused('ssh_known_hosts_required')
+    if known_hosts and lab_allow_unknown:
+        raise CollectionRefused('conflicting_ssh_policy')
     import paramiko
 
     def run(command):
         if not (allow or iosxe.allowed)(command):
             raise CollectionRefused(f'command not allowlisted: {command!r}')
         c = paramiko.SSHClient()
-        if known_hosts:
-            c.load_host_keys(known_hosts)
-            c.set_missing_host_key_policy(paramiko.RejectPolicy())
-        else:
-            c.set_missing_host_key_policy(paramiko.AutoAddPolicy())
         try:
+            if known_hosts:
+                c.load_host_keys(known_hosts)
+                c.set_missing_host_key_policy(paramiko.RejectPolicy())
+            else:
+                # No host-key file was loaded. Paramiko retains this key only on this ephemeral client.
+                c.set_missing_host_key_policy(paramiko.AutoAddPolicy())
             c.connect(host, port=port, username=username, password=password, timeout=timeout,
                       look_for_keys=False, allow_agent=False)
             ch = c.get_transport().open_session()
@@ -188,20 +210,47 @@ def collect_asa(name, run, *, budget: Budget, cache=None, max_age_ms=15 * 60 * 1
     return data
 
 
-def nitro_getter(host, username, password, *, verify=True, timeout=30):
-    """NITRO REST GETs of allowlisted configuration resources (spec 274). Credentials travel in the NITRO headers of
-    each request; nothing is configured and no session is created."""
-    ctx = ssl.create_default_context()
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **kw):
+        return None
+
+
+def check_authority(host):
+    if (not isinstance(host, str) or not host or not re.fullmatch(
+            r'(?:[A-Za-z0-9_.-]+|\[[A-Fa-f0-9:]+\])(?::[0-9]{1,5})?', host)):
+        raise CollectionRefused('invalid_https_authority')
+    try:
+        authority = urllib.parse.urlsplit('https://' + host)
+        if authority.port == 0:
+            raise ValueError
+    except ValueError:
+        raise CollectionRefused('invalid_https_authority') from None
+    return authority.hostname, authority.port or 443
+
+
+def https_client(host, verify, ca_bundle):
+    """One authority per collector. Login, API tokens and request headers never follow a redirect."""
+    check_authority(host)
+    if type(verify) is not bool or (not verify and ca_bundle is not None):
+        raise CollectionRefused('conflicting_tls_policy')
+    ctx = ssl.create_default_context(cafile=ca_bundle)
     if not verify:
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE
+    return urllib.request.build_opener(_NoRedirect, urllib.request.HTTPSHandler(context=ctx))
+
+
+def nitro_getter(host, username, password, *, verify=True, ca_bundle=None, timeout=30):
+    """NITRO REST GETs of allowlisted configuration resources (spec 274). Credentials travel in the NITRO headers of
+    each request; nothing is configured and no session is created."""
+    opener = https_client(host, verify, ca_bundle)
 
     def get(resource):
         if not _ns.allowed(resource):
             raise CollectionRefused(f'resource not allowlisted: {resource!r}')
         req = urllib.request.Request(f'https://{host}/nitro/v1/config/{resource}', method='GET',
                                      headers={'X-NITRO-USER': username, 'X-NITRO-PASS': password, 'Accept': 'application/json'})
-        with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:   # noqa: S310 (allowlisted https GET)
+        with opener.open(req, timeout=timeout) as r:
             return json.loads(r.read(16 * 1024 * 1024))
     return get
 
@@ -229,15 +278,12 @@ def collect_netscaler(name, get, *, budget: Budget, cache=None, max_age_ms=15 * 
 class ApicApi:
     """APIC REST: one login (POST aaaLogin, the only non-GET request) and allowlisted class queries (spec 272)."""
 
-    def __init__(self, host, username, password, *, verify=True, timeout=30):
+    def __init__(self, host, username, password, *, verify=True, ca_bundle=None, timeout=30):
         self.host, self.timeout = host, timeout
-        self.ctx = ssl.create_default_context()
-        if not verify:
-            self.ctx.check_hostname = False
-            self.ctx.verify_mode = ssl.CERT_NONE
+        self.opener = https_client(host, verify, ca_bundle)
         body = json.dumps({'aaaUser': {'attributes': {'name': username, 'pwd': password}}}).encode()
         req = urllib.request.Request(f'https://{host}/api/aaaLogin.json', data=body, method='POST')
-        with urllib.request.urlopen(req, timeout=timeout, context=self.ctx) as r:   # noqa: S310 (fixed https path)
+        with self.opener.open(req, timeout=timeout) as r:   # noqa: S310 (fixed https path)
             a = json.loads(r.read())['imdata'][0]['aaaLogin']['attributes']
         self._token, self.version = a['token'], a.get('version')
 
@@ -245,18 +291,22 @@ class ApicApi:
         if not _aci.allowed(path):
             raise CollectionRefused(f'path not allowlisted: {path!r}')
         req = urllib.request.Request(f'https://{self.host}/api/{path}', headers={'Cookie': f'APIC-cookie={self._token}'}, method='GET')
-        with urllib.request.urlopen(req, timeout=self.timeout, context=self.ctx) as r:   # noqa: S310 (allowlisted https GET)
+        with self.opener.open(req, timeout=self.timeout) as r:   # noqa: S310 (allowlisted https GET)
             return json.loads(r.read(64 * 1024 * 1024))
 
 
-def collect_aci(name, api, *, budget: Budget, cache=None, max_age_ms=15 * 60 * 1000, now_ms=None):
+def collect_aci(name, api, *, budget: Budget, cache=None, tenant=None, max_age_ms=15 * 60 * 1000, now_ms=None):
     """The fabric's tenants, VRFs, bridge domains, EPGs, L3Out external EPGs, contracts, filters and learned endpoints,
     one class query each (spec 272, AC29). A class the APIC refuses is recorded as missing, never assumed empty."""
     now_ms = now_ms or int(time.time() * 1000)
-    cached = _cache_read(cache, name, max_age_ms, now_ms)
+    cached = _cache_read(cache, name, max_age_ms, now_ms, tenant)
     if cached is not None:
         return cached
-    classes, first = {}, True
+    first = not callable(api)
+    if not first:
+        budget.charge(1, new_device=True)
+        api = api()
+    classes = {}
     for cls in _aci.CLASSES:
         budget.charge(1, new_device=first)
         first = False
@@ -265,6 +315,7 @@ def collect_aci(name, api, *, budget: Budget, cache=None, max_age_ms=15 * 60 * 1
         except urllib.error.HTTPError as exc:
             classes[cls] = {'error': exc.code}
     data = {'name': name, 'source': 'apic-rest', 'collected_ms': now_ms, 'version': getattr(api, 'version', None), 'classes': classes}
+    data['tenant'] = tenant
     _cache_write(cache, name, data)
     return data
 
@@ -272,15 +323,12 @@ def collect_aci(name, api, *, budget: Budget, cache=None, max_age_ms=15 * 60 * 1
 class FmcApi:
     """FMC REST: one token (POST auth/generatetoken, the only non-GET request) and allowlisted GETs (spec 271)."""
 
-    def __init__(self, host, username, password, *, verify=True, timeout=20):
+    def __init__(self, host, username, password, *, verify=True, ca_bundle=None, timeout=20):
         self.host, self.timeout = host, timeout
-        self.ctx = ssl.create_default_context()
-        if not verify:
-            self.ctx.check_hostname = False
-            self.ctx.verify_mode = ssl.CERT_NONE
+        self.opener = https_client(host, verify, ca_bundle)
         req = urllib.request.Request(f'https://{host}/api/fmc_platform/v1/auth/generatetoken', method='POST', data=b'',
                                      headers={'Authorization': 'Basic ' + base64.b64encode(f'{username}:{password}'.encode()).decode()})
-        with urllib.request.urlopen(req, timeout=timeout, context=self.ctx) as r:   # noqa: S310 (fixed https path)
+        with self.opener.open(req, timeout=timeout) as r:   # noqa: S310 (fixed https path)
             self._token = r.headers.get('X-auth-access-token')
             self.domain = r.headers.get('DOMAIN_UUID')
         if not self._token or not self.domain:
@@ -291,18 +339,21 @@ class FmcApi:
             raise CollectionRefused(f'path not allowlisted: {path!r}')
         q = ('?' + urllib.parse.urlencode(query)) if query else ''
         req = urllib.request.Request(f'https://{self.host}/api/{path}{q}', headers={'X-auth-access-token': self._token}, method='GET')
-        with urllib.request.urlopen(req, timeout=self.timeout, context=self.ctx) as r:   # noqa: S310 (allowlisted https GET)
+        with self.opener.open(req, timeout=self.timeout) as r:   # noqa: S310 (allowlisted https GET)
             return json.loads(r.read(16 * 1024 * 1024))
 
 
-def collect_fmc(name, api, *, budget: Budget, devices=None, cache=None, max_age_ms=15 * 60 * 1000, now_ms=None, max_pages=5, page=1000):
+def collect_fmc(name, api, *, budget: Budget, devices=None, cache=None, tenant=None, max_age_ms=15 * 60 * 1000, now_ms=None, max_pages=5, page=1000):
     """The configured access policies of the named FTD devices (all devices if none are named), the objects they use,
     their interfaces' security zones and the devices with changes not yet deployed (spec 271, AC28)."""
     now_ms = now_ms or int(time.time() * 1000)
-    cached = _cache_read(cache, name, max_age_ms, now_ms)
+    cached = _cache_read(cache, name, max_age_ms, now_ms, tenant)
     if cached is not None and (devices is None or set(devices) <= set(cached.get('devices') or {})):
         return cached
-    first = [True]
+    first = [not callable(api)]
+    if not first[0]:
+        budget.charge(1, new_device=True)
+        api = api()
     truncated = []
 
     def get(path, query=None):
@@ -334,22 +385,20 @@ def collect_fmc(name, api, *, budget: Budget, devices=None, cache=None, max_age_
     pending = _fmc.pending_devices(pages(f'{base}/deployment/deployabledevices', 'deployable devices'))
     data = {'name': name, 'source': 'fmc-rest', 'collected_ms': now_ms, 'version': (_fmc.items(ver)[:1] or [{}])[0].get('serverVersion'),
             'devices': wanted, 'policies': policies, 'objects': objs, 'pending': pending, 'truncated': truncated}
+    data['tenant'] = tenant
     _cache_write(cache, name, data)
     return data
 
 
-def rest_getter(host, username, password, *, verify=True, timeout=20):
-    ctx = ssl.create_default_context()
-    if not verify:  # explicit opt-in for lab devices with self-signed certificates
-        ctx.check_hostname = False
-        ctx.verify_mode = ssl.CERT_NONE
+def rest_getter(host, username, password, *, verify=True, ca_bundle=None, timeout=20):
+    opener = https_client(host, verify, ca_bundle)
     auth = 'Basic ' + base64.b64encode(f'{username}:{password}'.encode()).decode()
 
     def get(path):
         if path not in _f5.PATHS:
             raise CollectionRefused(f'path not allowlisted: {path!r}')
         req = urllib.request.Request(f'https://{host}/mgmt/tm/{path}', headers={'Authorization': auth}, method='GET')
-        with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:   # noqa: S310 (allowlisted https GET)
+        with opener.open(req, timeout=timeout) as r:   # noqa: S310 (allowlisted https GET)
             return json.loads(r.read(4 * 1024 * 1024))
     return get
 
@@ -422,20 +471,11 @@ def collect_all(jobs, budget):
         return [(n, f.result()) for n, f in futures]
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *a, **kw):
-        return None
-
-
-def ise_getter(host, username, password, *, verify=True, timeout=20):
+def ise_getter(host, username, password, *, verify=True, ca_bundle=None, timeout=20):
     """GET-only access to the ISE paths ise.allowed() accepts (spec 267). Returns (status, body text). Redirects are
     not followed: ISE answers a disabled API with a redirect to its login page."""
-    ctx = ssl.create_default_context()
-    if not verify:  # explicit opt-in for lab ISE nodes with self-signed certificates
-        ctx.check_hostname = False
-        ctx.verify_mode = ssl.CERT_NONE
+    opener = https_client(host, verify, ca_bundle)
     auth = 'Basic ' + base64.b64encode(f'{username}:{password}'.encode()).decode()
-    opener = urllib.request.build_opener(_NoRedirect, urllib.request.HTTPSHandler(context=ctx))
 
     def get(path, accept='application/xml'):
         if not _ise.allowed(path):
@@ -449,12 +489,12 @@ def ise_getter(host, username, password, *, verify=True, timeout=20):
     return get
 
 
-def collect_ise(name, get, addresses, *, budget: Budget, cache=None, max_age_ms=15 * 60 * 1000, now_ms=None):
+def collect_ise(name, get, addresses, *, budget: Budget, cache=None, tenant=None, max_age_ms=15 * 60 * 1000, now_ms=None):
     """Sessions for the given addresses and the downloadable ACLs they received. Fresh cached sessions are reused
     when they cover every address asked for."""
     now_ms = now_ms or int(time.time() * 1000)
     addresses = [str(a) for a in addresses]
-    cached = _cache_read(cache, name, max_age_ms, now_ms)
+    cached = _cache_read(cache, name, max_age_ms, now_ms, tenant)
     if cached is not None and all(a in cached.get('sessions_raw', {}) for a in addresses):
         return cached
     budget.charge(1, new_device=True)
@@ -486,6 +526,7 @@ def collect_ise(name, get, addresses, *, budget: Budget, cache=None, max_age_ms=
                 except (ValueError, KeyError, TypeError):
                     entry['reason'] = 'unrecognized ERS answer'
             data['dacls_raw'][name_] = entry
+    data['tenant'] = tenant
     _cache_write(cache, name, data)
     return data
 

@@ -23,7 +23,9 @@ metadata:
   - `REACHABILITY_BIGIP` with `REACHABILITY_F5_USER`/`REACHABILITY_F5_PASSWORD`;
   - `REACHABILITY_INVENTORY`: targeted collection at scale;
   - `REACHABILITY_CACHE`;
-  - `REACHABILITY_KNOWN_HOSTS` pins SSH host keys (recommended).
+  - `REACHABILITY_KNOWN_HOSTS` must pin SSH host keys for normal live reads.
+  - `REACHABILITY_SOURCE_PROFILES` selects tenant-bound REST sources and per-host trust. Only the operator may configure them.
+  - On `collection_refused`, report the reason and ask the operator to check the binding. Never weaken verification.
 - **Read-only:** only allowlisted `show` commands and REST GETs. Nothing is ever changed. Remediation is advisory.
 - **Protected, multi-user analyses** (contract v3) use the tool of the same name inside the analysis instead (spec 261). It works only over that analysis's own brokered device reads and does not read configuration.
 

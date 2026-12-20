@@ -129,7 +129,10 @@ def test_pinned_host_keys_reject_unknown_devices(tmp_path, monkeypatch):
     monkeypatch.setattr(paramiko, 'SSHClient', Client)
     known = tmp_path / 'known_hosts'
     known.write_text('')
-    for kh in (str(known), None):
+    with pytest.raises(collect.CollectionRefused, match='ssh_known_hosts_required'):
+        collect.ssh_runner('192.0.2.1', 'u', 'p')
+    assert policies == []
+    for kh, lab in ((str(known), False), (None, True)):
         with pytest.raises(paramiko.SSHException):
-            collect.ssh_runner('192.0.2.1', 'u', 'p', known_hosts=kh)('show version')
+            collect.ssh_runner('192.0.2.1', 'u', 'p', known_hosts=kh, lab_allow_unknown=lab)('show version')
     assert policies == ['RejectPolicy', 'AutoAddPolicy'] and loaded == [str(known)]
