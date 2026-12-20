@@ -19,6 +19,8 @@ every source comes from the environment, and the agent passes only the question.
     REACHABILITY_INSECURE    "1" to accept a self-signed BIG-IP or ISE certificate (lab only)
     REACHABILITY_ISE         a Cisco ISE node host[:port] for endpoint sessions and downloadable ACLs (spec 267)
     REACHABILITY_ISE_USER / REACHABILITY_ISE_PASSWORD   ISE credentials (a read-only admin is enough)
+    REACHABILITY_APIC        a Cisco APIC host[:port]: ACI EPG, L3Out and contract policy between the endpoints (spec 272)
+    REACHABILITY_APIC_USER / REACHABILITY_APIC_PASSWORD   APIC credentials (a read-only user is enough)
     REACHABILITY_FMC         a Cisco FMC host[:port]: configured access policies and deployment state of FTD devices (spec 271)
     REACHABILITY_FMC_USER / REACHABILITY_FMC_PASSWORD   FMC credentials (a read-only user is enough)
 
@@ -61,6 +63,8 @@ def sources() -> dict[str, Any]:
         'ssh_host_keys_pinned': bool(env.get('REACHABILITY_KNOWN_HOSTS')),
         'ise': bool(env.get('REACHABILITY_ISE')),
         'ise_credentials': bool(env.get('REACHABILITY_ISE_USER') and env.get('REACHABILITY_ISE_PASSWORD')),
+        'apic': bool(env.get('REACHABILITY_APIC')),
+        'apic_credentials': bool(env.get('REACHABILITY_APIC_USER') and env.get('REACHABILITY_APIC_PASSWORD')),
         'fmc': bool(env.get('REACHABILITY_FMC')),
         'fmc_credentials': bool(env.get('REACHABILITY_FMC_USER') and env.get('REACHABILITY_FMC_PASSWORD')),
     }
@@ -118,7 +122,7 @@ def analyze_flow(request: str = '', source: str = '', destination: str = '', pro
         detail = exc.as_dict() if isinstance(exc, Clarification) else {'question': str(exc)}
         return {'outcome': 'invalid_request', **detail}
     have = sources()
-    if not (have['snapshot'] or have['testbed'] or have['bigip_hosts'] or have['inventory']):
+    if not (have['snapshot'] or have['testbed'] or have['bigip_hosts'] or have['inventory'] or have.get('apic')):
         return {'outcome': 'not_configured', 'sources': have,
                 'detail': 'the operator has not configured a snapshot, testbed, BIG-IP or inventory for this server'}
     if have['bigip_hosts'] and not have['bigip_credentials'] and not have['snapshot']:
@@ -127,6 +131,11 @@ def analyze_flow(request: str = '', source: str = '', destination: str = '', pro
     if have.get('ise') and not have.get('ise_credentials'):
         return {'outcome': 'not_configured', 'sources': have,
                 'detail': 'REACHABILITY_ISE is set but REACHABILITY_ISE_USER/REACHABILITY_ISE_PASSWORD are not'}
+    if have.get('apic') and not have.get('apic_credentials'):
+        return {'outcome': 'not_configured', 'sources': have,
+                'detail': 'REACHABILITY_APIC is set but REACHABILITY_APIC_USER/REACHABILITY_APIC_PASSWORD are not'}
+    if have.get('apic_credentials'):
+        os.environ['APIC_USER'], os.environ['APIC_PASS'] = env['REACHABILITY_APIC_USER'], env['REACHABILITY_APIC_PASSWORD']
     if have.get('fmc') and not have.get('fmc_credentials'):
         return {'outcome': 'not_configured', 'sources': have,
                 'detail': 'REACHABILITY_FMC is set but REACHABILITY_FMC_USER/REACHABILITY_FMC_PASSWORD are not'}
@@ -142,6 +151,7 @@ def analyze_flow(request: str = '', source: str = '', destination: str = '', pro
         bigip=_named_bigips(env.get('REACHABILITY_BIGIP', '')) or None,
         ise=(env.get('REACHABILITY_ISE') or None) if not env.get('REACHABILITY_SNAPSHOT') else None,
         fmc=(env.get('REACHABILITY_FMC') or None) if not env.get('REACHABILITY_SNAPSHOT') else None,
+        apic=(env.get('REACHABILITY_APIC') or None) if not env.get('REACHABILITY_SNAPSHOT') else None,
         insecure=env.get('REACHABILITY_INSECURE') == '1', cache=env.get('REACHABILITY_CACHE') or None,
         inventory=None if env.get('REACHABILITY_SNAPSHOT') else env.get('REACHABILITY_INVENTORY') or None,
         tenant=None, max_age_min=max_age_minutes, max_devices=max_devices, max_commands=max_commands,

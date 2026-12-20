@@ -50,6 +50,7 @@ metadata:
 14. **Zones, topology and earlier conclusions (2.1.46):** a zone-based firewall decision names the zones and zone-pair. `topology` shows what the path crosses, with provenance; draw from it when asked for a picture. `conclusions.prior` says whether an earlier answer for this flow still holds; when it was invalidated, say what changed.
 15. **Cisco ASA (2.1.47):** ASA hops say which list or security-level rule decided, on real addresses. `device_simulations` lists the packet-tracer command for each ASA hop; offer `--asa-trace` to run it, and treat its output as a simulation, not proof. A standby unit or an undecided entry makes the answer conditional: say so.
 16. **FTD and FMC (2.1.48):** for an FTD hop, `policy_deployment` sets the configured FMC rule beside the deployed rule. The deployed one is what the device enforces. If they differ and a deployment is pending, say the change is configured but not deployed. If nothing is pending, report inconsistent evidence. Never present the configured policy as what happens now. L7 rules are decided by Snort: say so.
+17. **ACI (2.1.49):** `fabric` names the source and destination EPGs, how each was found (learned endpoint, subnet, external EPG), and the contract, subject and filter entry that decided. When several candidate EPGs disagree, ask which EPG the host is in. A reply drop means the contract subject lacks reverse filter ports.
 11. **Remediation is advisory.** Any change goes through the normal change process (ITSM, approval, GAIT), never from this skill.
 
 ## What it covers

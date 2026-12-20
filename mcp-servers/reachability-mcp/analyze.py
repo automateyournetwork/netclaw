@@ -75,6 +75,10 @@ def live_snapshot(args, budget):
     snap = collect.snapshot(iosxe, bigip, ise) if ise else collect.snapshot(iosxe, bigip)
     if asa_units:
         snap['asa'] = dict(asa_units)
+    if getattr(args, 'apic', None):
+        # Spec 272 (AC29): the ACI fabric's policy model (one login, then class queries).
+        api = collect.ApicApi(args.apic, os.environ['APIC_USER'], os.environ['APIC_PASS'], verify=not args.insecure)
+        snap['aci'] = collect.collect_aci('APIC', api, budget=budget, cache=args.cache)
     if getattr(args, 'fmc', None):
         # Spec 271 (AC28): the FMC's configured policy and deployment state for the FTD devices in the testbed.
         api = collect.FmcApi(args.fmc, os.environ['FMC_USER'], os.environ['FMC_PASS'], verify=not args.insecure)
@@ -136,6 +140,8 @@ def main(argv=None):
     p.add_argument('--cache')
     p.add_argument('--conclusions', help='stored conclusions file (default: conclusions.json in --cache); earlier conclusions '
                                          'for the flow are checked and invalidated when their evidence changed (spec 269)')
+    p.add_argument('--apic', help='Cisco APIC host[:port]: evaluate ACI EPGs, L3Out external EPGs and contracts between the '
+                                   'endpoints (spec 272); credentials from APIC_USER/APIC_PASS (a read-only user is enough)')
     p.add_argument('--fmc', help='Cisco FMC host[:port]: compare the configured access policy with the policy deployed on FTD '
                                   'devices (spec 271); credentials from FMC_USER/FMC_PASS (a read-only user is enough)')
     p.add_argument('--asa-trace', action='store_true', help='run ASA packet-tracer for each ASA hop and compare it with the analysis (spec 270)')
@@ -206,6 +212,7 @@ def run(a, raw):
                                          max_age_ms=a.max_age_min * 60000, mode='targeted-live')
             return 0, _conclude(a, _memory.apply(result, remembered))
         snap = json.loads(Path(a.snapshot).read_text()) if a.snapshot else live_snapshot(a, budget)
+        snap.setdefault('devices', {})
         kw = dict(max_age_ms=a.max_age_min * 60000, mode='snapshot' if a.snapshot else 'targeted-live', budget=budget)
         if a.reference or a.compare:
             from reachability.reference import compare

@@ -20,6 +20,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from . import aci as _aci
 from . import asa as _asa
 from . import f5 as _f5
 from . import fmc as _fmc
@@ -164,6 +165,49 @@ def collect_asa(name, run, *, budget: Budget, cache=None, max_age_ms=15 * 60 * 1
     else:
         outputs = take(run, list(_asa.COMMANDS) + list(wanted_traces.get(None, [])))
         data = {'platform': 'asa', 'tenant': tenant, 'source': 'asa-ssh', 'collected_ms': now_ms, 'outputs': outputs}
+    _cache_write(cache, name, data)
+    return data
+
+
+class ApicApi:
+    """APIC REST: one login (POST aaaLogin, the only non-GET request) and allowlisted class queries (spec 272)."""
+
+    def __init__(self, host, username, password, *, verify=True, timeout=30):
+        self.host, self.timeout = host, timeout
+        self.ctx = ssl.create_default_context()
+        if not verify:
+            self.ctx.check_hostname = False
+            self.ctx.verify_mode = ssl.CERT_NONE
+        body = json.dumps({'aaaUser': {'attributes': {'name': username, 'pwd': password}}}).encode()
+        req = urllib.request.Request(f'https://{host}/api/aaaLogin.json', data=body, method='POST')
+        with urllib.request.urlopen(req, timeout=timeout, context=self.ctx) as r:   # noqa: S310 (fixed https path)
+            a = json.loads(r.read())['imdata'][0]['aaaLogin']['attributes']
+        self._token, self.version = a['token'], a.get('version')
+
+    def get(self, path):
+        if not _aci.allowed(path):
+            raise CollectionRefused(f'path not allowlisted: {path!r}')
+        req = urllib.request.Request(f'https://{self.host}/api/{path}', headers={'Cookie': f'APIC-cookie={self._token}'}, method='GET')
+        with urllib.request.urlopen(req, timeout=self.timeout, context=self.ctx) as r:   # noqa: S310 (allowlisted https GET)
+            return json.loads(r.read(64 * 1024 * 1024))
+
+
+def collect_aci(name, api, *, budget: Budget, cache=None, max_age_ms=15 * 60 * 1000, now_ms=None):
+    """The fabric's tenants, VRFs, bridge domains, EPGs, L3Out external EPGs, contracts, filters and learned endpoints,
+    one class query each (spec 272, AC29). A class the APIC refuses is recorded as missing, never assumed empty."""
+    now_ms = now_ms or int(time.time() * 1000)
+    cached = _cache_read(cache, name, max_age_ms, now_ms)
+    if cached is not None:
+        return cached
+    classes, first = {}, True
+    for cls in _aci.CLASSES:
+        budget.charge(1, new_device=first)
+        first = False
+        try:
+            classes[cls] = api.get(f'class/{cls}.json').get('imdata', [])
+        except urllib.error.HTTPError as exc:
+            classes[cls] = {'error': exc.code}
+    data = {'name': name, 'source': 'apic-rest', 'collected_ms': now_ms, 'version': getattr(api, 'version', None), 'classes': classes}
     _cache_write(cache, name, data)
     return data
 
@@ -402,4 +446,4 @@ def snapshot(iosxe_devices=(), bigip_devices=(), ise=None, asa_devices=(), fmc=N
     return snap
 
 
-__all__ = ['collect_iosxe', 'collect_asa', 'collect_fmc', 'FmcApi', 'collect_bigip', 'collect_ise', 'ise_getter', 'ssh_runner', 'rest_getter', 'snapshot', 'CollectionRefused', 'BudgetExhausted']
+__all__ = ['collect_iosxe', 'collect_asa', 'collect_fmc', 'FmcApi', 'collect_aci', 'ApicApi', 'collect_bigip', 'collect_ise', 'ise_getter', 'ssh_runner', 'rest_getter', 'snapshot', 'CollectionRefused', 'BudgetExhausted']
