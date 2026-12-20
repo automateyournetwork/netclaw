@@ -31,8 +31,11 @@ _V6_VRF_CMD = re.compile(r'^show ipv6 route vrf [A-Za-z0-9_.:-]{1,32}$')
 V6_COMMANDS = ('show ipv6 route', 'show ipv6 interface brief')
 
 
+HA_COMMANDS = ('show standby brief', 'show vrrp brief')     # spec 268: only when the configuration uses HSRP or VRRP
+
+
 def allowed(command):
-    return command in COMMANDS or bool(_V6_VRF_CMD.match(command or ''))
+    return command in COMMANDS or command in HA_COMMANDS or bool(_V6_VRF_CMD.match(command or ''))
 
 
 PROTO = {'L': 'local', 'C': 'connected', 'S': 'static', 'R': 'rip', 'B': 'bgp', 'D': 'eigrp', 'EX': 'eigrp',

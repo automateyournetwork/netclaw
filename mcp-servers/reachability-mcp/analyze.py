@@ -32,7 +32,7 @@ def _env(value):
 
 def live_snapshot(args, budget):
     import yaml
-    iosxe, bigip = [], []
+    jobs_ios, jobs_f5 = [], []
     if args.testbed:
         tb = yaml.safe_load(Path(args.testbed).read_text())
         for name, d in (tb.get('devices') or {}).items():
@@ -40,19 +40,24 @@ def live_snapshot(args, budget):
                 continue
             cred = (d.get('credentials') or {}).get('default') or {}
             conn = next(v for v in d['connections'].values() if isinstance(v, dict) and v.get('ip'))
-            run = collect.ssh_runner(conn['ip'], _env(cred.get('username')), _env(cred.get('password')), port=int(conn.get('port', 22)),
-                                     known_hosts=os.environ.get('REACHABILITY_KNOWN_HOSTS') or None)
-            iosxe.append((name, collect.collect_iosxe(name, run, budget=budget, cache=args.cache, tenant=args.tenant,
-                                                      ipv6=getattr(args, 'ipv6', False))))
+            run = collect.with_retries(collect.ssh_runner(conn['ip'], _env(cred.get('username')), _env(cred.get('password')),
+                                                          port=int(conn.get('port', 22)),
+                                                          known_hosts=os.environ.get('REACHABILITY_KNOWN_HOSTS') or None), budget)
+            jobs_ios.append((name, lambda name=name, run=run: collect.collect_iosxe(
+                name, run, budget=budget, cache=args.cache, tenant=args.tenant, ipv6=getattr(args, 'ipv6', False))))
     for entry in args.bigip or []:
         # `name=host[:port]` names the device (spec 262); a bare host keeps the CLI's BIGIP_<host> name.
         name, _, host = entry.rpartition('=') if '=' in entry else (f'BIGIP_{entry.split(":")[0]}', '', entry)
-        get = collect.rest_getter(host, os.environ['F5_USER'], os.environ['F5_PASS'], verify=not args.insecure)
-        bigip.append((name, collect.collect_bigip(name, get, budget=budget, cache=args.cache, tenant=args.tenant)))
+        get = collect.with_retries(collect.rest_getter(host, os.environ['F5_USER'], os.environ['F5_PASS'], verify=not args.insecure), budget)
+        jobs_f5.append((name, lambda name=name, get=get: collect.collect_bigip(name, get, budget=budget, cache=args.cache, tenant=args.tenant)))
+    # AC40: devices are collected concurrently, at most budget.max_concurrency at a time.
+    done = collect.collect_all(jobs_ios + jobs_f5, budget)
+    iosxe, bigip = done[:len(jobs_ios)], done[len(jobs_ios):]
     ise = None
     if getattr(args, 'ise', None):
         # Spec 267: ISE sessions for the endpoints of the question (MnT, and ERS for downloadable ACL contents).
-        get = collect.ise_getter(args.ise, os.environ['ISE_USERNAME'], os.environ['ISE_PASSWORD'], verify=not args.insecure)
+        get = collect.with_retries(collect.ise_getter(args.ise, os.environ['ISE_USERNAME'], os.environ['ISE_PASSWORD'],
+                                                      verify=not args.insecure), budget)
         ise = dict(collect.collect_ise('ISE', get, getattr(args, 'ise_addresses', []), budget=budget, cache=args.cache), name='ISE')
     return collect.snapshot(iosxe, bigip, ise) if ise else collect.snapshot(iosxe, bigip)
 
@@ -64,16 +69,16 @@ def targeted_fetch(args, budget):
     def fetch(name, entry):
         if entry.get('platform') == 'bigip':
             host = f"{entry['host']}:{entry.get('port', 443)}"
-            get = collect.rest_getter(host, os.environ['F5_USER'], os.environ['F5_PASS'], verify=not args.insecure)
+            get = collect.with_retries(collect.rest_getter(host, os.environ['F5_USER'], os.environ['F5_PASS'], verify=not args.insecure), budget)
             return collect.collect_bigip(name, get, budget=budget, cache=args.cache, tenant=entry.get('tenant'))
         d = tb.get(name)
         if d is None:
             raise LookupError(f'no credentials for {name}')
         cred = (d.get('credentials') or {}).get('default') or {}
         conn = next(v for v in d['connections'].values() if isinstance(v, dict) and v.get('ip'))
-        run = collect.ssh_runner(entry.get('host') or conn['ip'], _env(cred.get('username')), _env(cred.get('password')),
-                                 port=int(entry.get('port') or conn.get('port', 22)),
-                                 known_hosts=os.environ.get('REACHABILITY_KNOWN_HOSTS') or None)
+        run = collect.with_retries(collect.ssh_runner(entry.get('host') or conn['ip'], _env(cred.get('username')), _env(cred.get('password')),
+                                                      port=int(entry.get('port') or conn.get('port', 22)),
+                                                      known_hosts=os.environ.get('REACHABILITY_KNOWN_HOSTS') or None), budget)
         return collect.collect_iosxe(name, run, budget=budget, cache=args.cache, tenant=entry.get('tenant'),
                                      ipv6=getattr(args, 'ipv6', False))
     return fetch
@@ -94,6 +99,10 @@ def main(argv=None):
     p.add_argument('--max-age-min', type=int, default=15)
     p.add_argument('--max-devices', type=int, default=20)
     p.add_argument('--max-commands', type=int, default=60)
+    p.add_argument('--max-tool-calls', type=int, default=64, help='engine runs: the analysis, references and targeted rounds (spec 268)')
+    p.add_argument('--max-retries', type=int, default=4, help='retries of transient collection failures (spec 268)')
+    p.add_argument('--max-concurrency', type=int, default=4, help='devices collected at the same time (spec 268)')
+    p.add_argument('--max-result-tokens', type=int, default=0, help='shorten the JSON result to this many tokens (0: no limit)')
     p.add_argument('--output', choices=('text', 'json'), default='text')
     p.add_argument('--reference', help='a known-working flow as JSON, e.g. {"source":..., "destination":..., "port":...} (spec 258)')
     p.add_argument('--compare', action='store_true', help='derive a working reference flow from the evidence and compare (spec 258)')
@@ -109,7 +118,8 @@ def main(argv=None):
     code, payload = run(a, json.loads(a.request) if a.json else parse_natural(a.request))
     if code == 0:
         result = payload
-        out = result.as_dict(max_age_ms=a.max_age_min * 60000)
+        from reachability.model import fit_tokens
+        out = fit_tokens(result.as_dict(max_age_ms=a.max_age_min * 60000), a.max_result_tokens)
         if a.memory_facts:
             from reachability.memory import facts
             out['memory_facts'] = facts(result)
@@ -128,7 +138,9 @@ def run(a, raw):
     remembered = None if remembered is None else _memory.parse(remembered, int(time.time() * 1000), a.max_age_min * 60000)
     if a.tenant and 'tenant' not in raw:
         raw['tenant'] = a.tenant
-    budget = Budget(max_device_queries=a.max_devices, max_commands=a.max_commands)
+    budget = Budget(max_device_queries=a.max_devices, max_commands=a.max_commands,
+                    max_tool_calls=getattr(a, 'max_tool_calls', 64), max_retries=getattr(a, 'max_retries', 4),
+                    max_concurrency=getattr(a, 'max_concurrency', 4), max_result_tokens=getattr(a, 'max_result_tokens', 0))
     try:
         request = normalize(raw)
         a.ipv6 = request.source.family == 6            # spec 265: collect IPv6 evidence only for IPv6 questions

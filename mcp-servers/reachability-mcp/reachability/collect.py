@@ -12,6 +12,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import re
 import ssl
 import time
 import urllib.error
@@ -113,6 +114,12 @@ def collect_iosxe(name, run, *, budget: Budget, cache=None, max_age_ms=15 * 60 *
                 continue                      # a VRF name outside the allowlist pattern is never sent
             budget.charge(1, new_device=False)
             outputs[c] = redact(run(c))
+    cfg_text = outputs.get(iosxe.COMMANDS[5]) or ''
+    for word, c in (('standby', 'show standby brief'), ('vrrp', 'show vrrp brief')):
+        # Spec 268: the first-hop redundancy state is read only from devices whose configuration uses it.
+        if re.search(rf'^\s+{word}\b', cfg_text, re.M) and c not in outputs:
+            budget.charge(1, new_device=False)
+            outputs[c] = redact(run(c))
     data = {'platform': 'iosxe', 'tenant': tenant, 'source': 'iosxe-ssh', 'collected_ms': now_ms, 'outputs': outputs}
     _cache_write(cache, name, data)
     return data
@@ -154,6 +161,52 @@ def collect_bigip(name, get, *, budget: Budget, cache=None, max_age_ms=15 * 60 *
     data = {'tenant': tenant, 'source': 'f5-icontrol', 'collected_ms': now_ms, 'version': version, 'rest': rest}
     _cache_write(cache, name, data)
     return data
+
+
+_TRANSIENT = (TimeoutError, ConnectionResetError, ConnectionRefusedError, ConnectionAbortedError, BrokenPipeError)
+
+
+def transient(exc):
+    """A failure worth retrying (AC40): timeouts and dropped or refused connections. Authentication, host-key,
+    HTTP status and allowlist refusals are never retried."""
+    if isinstance(exc, (CollectionRefused, BudgetExhausted, urllib.error.HTTPError)):
+        return False
+    if isinstance(exc, _TRANSIENT):
+        return True
+    if isinstance(exc, urllib.error.URLError):
+        return isinstance(exc.reason, _TRANSIENT) or 'timed out' in str(exc.reason)
+    name = type(exc).__name__
+    if 'Authentication' in name or 'BadHostKey' in name or 'HostKey' in name:
+        return False
+    return name in ('SSHException', 'NoValidConnectionsError', 'ProxyCommandFailure') and 'auth' not in str(exc).lower()
+
+
+def with_retries(fn, budget, *, backoff=0.5, sleep=time.sleep):
+    """Wrap a collector call (an SSH runner or a REST/ISE getter) with bounded retries: each retry is charged to
+    `budget` (max_retries, and never past its time limit), with exponential backoff."""
+    def call(*a, **kw):
+        attempt = 0
+        while True:
+            try:
+                return fn(*a, **kw)
+            except Exception as exc:
+                if not transient(exc) or not budget.charge_retry():
+                    raise
+                sleep(backoff * (2 ** attempt))
+                attempt += 1
+    return call
+
+
+def collect_all(jobs, budget):
+    """Run collection jobs [(name, callable)] with at most budget.max_concurrency at once (AC40). Returns
+    [(name, data)] in job order; the first failure is raised after the running jobs finish."""
+    from concurrent.futures import ThreadPoolExecutor
+    conc = getattr(budget, 'max_concurrency', 1) or 1
+    if len(jobs) <= 1 or conc <= 1:
+        return [(n, j()) for n, j in jobs]
+    with ThreadPoolExecutor(max_workers=conc) as pool:
+        futures = [(n, pool.submit(j)) for n, j in jobs]
+        return [(n, f.result()) for n, f in futures]
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):

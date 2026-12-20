@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import ipaddress
 import re
+import threading
 import time
 import uuid
 from dataclasses import asdict, dataclass, field
@@ -307,28 +308,97 @@ class Path:
 
 @dataclass
 class Budget:
+    """Limits for one analysis (AC38, AC40). Device queries, commands and time bound collection; tool calls bound
+    engine runs (the analysis itself, each reference analysis and each targeted round); retries bound transient
+    collection failures; the result-token budget bounds what is returned. The engine never calls a model, so its model
+    budget is zero and enforced as such. Thread-safe: devices may be collected concurrently (spec 268)."""
     max_device_queries: int = 20
     max_commands: int = 60
     max_seconds: float = 120.0
+    max_tool_calls: int = 64
+    max_retries: int = 4
+    max_result_tokens: int = 0          # 0: unlimited
+    max_concurrency: int = 4
     device_queries: int = 0
     commands: int = 0
+    tool_calls: int = 0
+    retries: int = 0
     started: float = field(default_factory=time.monotonic)
+    _lock: object = field(default_factory=threading.Lock, repr=False, compare=False)
+
+    MAX_MODEL_CALLS = 0
+    model_calls = 0
 
     def charge(self, commands=1, new_device=False):
-        if new_device:
-            if self.device_queries + 1 > self.max_device_queries:
-                raise BudgetExhausted('device_query_budget')
-            self.device_queries += 1
-        if self.commands + commands > self.max_commands:
-            raise BudgetExhausted('command_budget')
-        if time.monotonic() - self.started > self.max_seconds:
-            raise BudgetExhausted('time_budget')
-        self.commands += commands
+        with self._lock:
+            if new_device:
+                if self.device_queries + 1 > self.max_device_queries:
+                    raise BudgetExhausted('device_query_budget')
+            if self.commands + commands > self.max_commands:
+                raise BudgetExhausted('command_budget')
+            if time.monotonic() - self.started > self.max_seconds:
+                raise BudgetExhausted('time_budget')
+            if new_device:
+                self.device_queries += 1
+            self.commands += commands
+
+    def charge_tool(self):
+        with self._lock:
+            if self.tool_calls + 1 > self.max_tool_calls:
+                raise BudgetExhausted('tool_call_budget')
+            self.tool_calls += 1
+
+    def charge_retry(self):
+        with self._lock:
+            if self.retries + 1 > self.max_retries:
+                return False
+            if time.monotonic() - self.started > self.max_seconds:
+                return False
+            self.retries += 1
+            return True
 
     def as_dict(self):
         return {'device_queries': self.device_queries, 'max_device_queries': self.max_device_queries,
                 'commands': self.commands, 'max_commands': self.max_commands,
-                'seconds': round(time.monotonic() - self.started, 3), 'max_seconds': self.max_seconds}
+                'seconds': round(time.monotonic() - self.started, 3), 'max_seconds': self.max_seconds,
+                'tool_calls': self.tool_calls, 'max_tool_calls': self.max_tool_calls,
+                'retries': self.retries, 'max_retries': self.max_retries, 'max_concurrency': self.max_concurrency,
+                'model_calls': self.model_calls, 'max_model_calls': self.MAX_MODEL_CALLS,
+                'max_result_tokens': self.max_result_tokens}
+
+
+def estimate_tokens(obj):
+    """A conservative token estimate for a JSON-serializable result (about 4 characters per token)."""
+    import json
+    return (len(json.dumps(obj, default=str)) + 3) // 4
+
+
+_TRIM = ('evidence', 'paths', 'transformations', 'references', 'divergences', 'routing_policy', 'vpn', 'legs', 'conflicts', 'ha',
+         'identity', 'hypotheses', 'remediation', 'contributing')
+
+
+def fit_tokens(out, max_tokens):
+    """Trim a result dict to `max_tokens` (AC38). The verdict, scope, root causes, limitations and explanation are kept;
+    long lists are shortened from the end, and every cut is recorded in `truncated`. Returns the dict."""
+    if not max_tokens or estimate_tokens(out) <= max_tokens:
+        return out
+    cut = {}
+    for key in _TRIM:
+        items = out.get(key)
+        while isinstance(items, list) and len(items) > 1 and estimate_tokens(out) > max_tokens:
+            items.pop()
+            cut[key] = cut.get(key, 0) + 1
+        if estimate_tokens(out) <= max_tokens:
+            break
+    if estimate_tokens(out) > max_tokens and isinstance(out.get('paths'), list):
+        for p in out['paths']:
+            for h in p.get('hops', []):
+                if h.get('packet'):
+                    h['packet'] = None
+                    cut['hop_packets'] = cut.get('hop_packets', 0) + 1
+    out['truncated'] = {'max_result_tokens': max_tokens, 'removed': cut, 'estimated_tokens': estimate_tokens(out),
+                        'note': 'the result was shortened to its token budget; the verdict, root causes and limitations are complete'}
+    return out
 
 
 class BudgetExhausted(Exception):
@@ -367,6 +437,7 @@ class AnalysisResult:
     memory: dict | None = None
     routing_policy: list = field(default_factory=list)   # policy-based routing and VRF changes on paths (spec 266)
     identity: list = field(default_factory=list)         # ISE sessions of the endpoints (spec 267)
+    ha: list = field(default_factory=list)               # high-availability groups and failover outcomes (spec 268)
 
     def add_evidence(self, ev):
         self.evidence.append(ev)
@@ -384,7 +455,7 @@ class AnalysisResult:
             'transformations': self.transformations, 'vpn': self.vpn, 'legs': self.legs,
             'evidence': [e.as_dict(now, max_age_ms) for e in self.evidence],
             'references': self.references, 'divergences': self.divergences, 'reference_budget': self.reference_budget, 'vpn_relations': self.vpn_relations, 'targeting': self.targeting, 'memory': self.memory,
-            'routing_policy': self.routing_policy, 'identity': self.identity,
+            'routing_policy': self.routing_policy, 'identity': self.identity, 'ha': self.ha,
             'root_causes': self.root_causes, 'contributing': self.contributing,
             'hypotheses': self.hypotheses, 'remediation': self.remediation,
             'limitations': self.limitations, 'conflicts': self.conflicts,

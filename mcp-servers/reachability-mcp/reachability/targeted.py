@@ -87,7 +87,13 @@ def analyze_targeted(request, inventory, fetch, *, budget, max_rounds=MAX_ROUNDS
                 continue
             trace['queried'].append(name)
             (snap['bigip'] if entry.get('platform') == 'bigip' else snap['devices'])[name] = data
-        result = analyze(request, snap, budget=budget, **kw)
+        try:
+            result = analyze(request, snap, budget=budget, **kw)
+        except BudgetExhausted as exc:
+            if result is None:
+                raise
+            pending = (name, exc.which)
+            break
         if pending:
             break
         frontier = []

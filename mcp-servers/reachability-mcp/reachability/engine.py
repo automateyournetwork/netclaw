@@ -15,6 +15,7 @@ import time
 from . import acl as _acl
 from . import f5 as _f5
 from . import iosxe
+from . import ha as _ha
 from . import ise as _ise
 from . import nat as _nat
 from . import pbr as _pbr
@@ -153,6 +154,16 @@ def build(snapshot, result, counter, tenant):
         if cfg is not None:
             cfg['nat_table'] = iosxe.parse_nat_translations(out.get('show ip nat translations', ''))
             cfg['pbr'] = _pbr.parse(out[cfg_cmd]) if cfg_cmd else None
+            cfg['fhrp'] = _ha.parse_config(out[cfg_cmd]) if cfg_cmd else {}
+            if cfg['fhrp']:
+                known = list(dev.interfaces)
+                hs = [c for c in _ha.COMMANDS if c in out]
+                cfg['fhrp_state'] = None if not hs else {**_ha.parse_standby_brief(out.get('show standby brief'), known),
+                                                         **_ha.parse_vrrp_brief(out.get('show vrrp brief'), known)}
+                if hs:
+                    dev.evidence_ids['ha'] = _ev(result, counter, EvidenceClass.OPERATIONAL, name, src, ', '.join(hs),
+                        f"{len(cfg['fhrp_state'])} first-hop redundancy group state(s)", collected, collected,
+                        platform=dev.platform, version=ver['version'])
             cfg['vpn'] = _vpn.parse_config(out[cfg_cmd]) if cfg_cmd else None
             cfg['vpn_sessions'] = _vpn.parse_sessions(out['show crypto session brief']) if 'show crypto session brief' in out else None
             if cfg['vpn'] and (cfg['vpn']['applied'] or cfg['vpn']['tunnels']):
@@ -184,6 +195,10 @@ def build(snapshot, result, counter, tenant):
         dev.evidence_ids['ltm'] = _ev(result, counter, EvidenceClass.OPERATIONAL, name, 'f5-icontrol', 'GET ltm/virtual, ltm/pool (members, monitor state)',
             f'{len(vs)} virtual servers, {len(_f5.pools(rest))} pools', collected, collected, platform='bigip', version=version)
         dev.self_allow_defaults = (rest.get('net/self-allow') or {}).get('defaults')
+        dev.failover = _ha.parse_f5_failover(rest.get('cm/failover-status')) if 'cm/failover-status' in rest else None
+        if dev.failover:
+            dev.evidence_ids['ha'] = _ev(result, counter, EvidenceClass.OPERATIONAL, name, 'f5-icontrol', 'GET cm/failover-status',
+                                         f'failover status {dev.failover.upper()}', collected, collected, platform='bigip', version=version)
         for v in vs:
             vips[(v['address'], 'default' if not v['route_domain'] else f"rd{v['route_domain']}")] = (name, v)
             vrf = 'default' if not v['route_domain'] else f"rd{v['route_domain']}"
@@ -355,6 +370,102 @@ def _identity_checks(ident, steps, established):
     if r['undecided']:
         check['undecided'] = [x['text'] for x in r['undecided']]
     return [check]
+
+
+def _ha_groups(result, devices, configs):
+    """First-hop redundancy groups (spec 268). The virtual address becomes an address of the active member, so next
+    hops and deliveries to it resolve to the router that forwards; every group is reported."""
+    groups = _ha.groups(devices, configs)
+    for g in groups:
+        ev = list(filter(None, [devices[m['device']].evidence_ids.get(k) for m in g['members'] for k in ('ha', 'config')]))
+        g['evidence'] = list(dict.fromkeys(ev))
+        if g.get('active'):
+            m = next(x for x in g['members'] if x['device'] == g['active'])
+            i = devices[m['device']].interfaces.setdefault(m['interface'], {'addresses': []})
+            i.setdefault('addresses', []).append(f"{g['vip']}/{m['prefixlen']}")
+            i.setdefault('vips', []).append(g['vip'])
+        if g['conflict']:
+            result.conflicts.append({'kind': 'ha_state', 'group': f"{g['kind']} {g['group']}", 'vip': g['vip'], 'explanation': g['conflict']})
+        result.ha.append({'kind': g['kind'], 'group': g['group'], 'vip': g['vip'], 'vrf': g['vrf'], 'active': g.get('active'),
+                          'classification': g['classification'], 'basis': g.get('basis'), 'conflict': g['conflict'],
+                          'members': [{k: m[k] for k in ('device', 'interface', 'priority', 'preempt', 'state', 'up')} for m in g['members']],
+                          'evidence': g['evidence'], 'roles': []})
+    return groups
+
+
+def _ha_entry(result, g):
+    return next(x for x in result.ha if x.get('vip') == g['vip'] and x.get('group') == g['group'] and x.get('kind') == g['kind'])
+
+
+def _ha_first_hop(result, groups, sources, request):
+    """Several routers attached to the source's network that share one redundancy group: the source's gateway is the
+    group's virtual address, so its active member is the first hop. None when no single group explains them."""
+    devs = {s[0] for s in sources}
+    vrfs = {s[1] for s in sources}
+    for g in groups:
+        members = {m['device'] for m in g['members']}
+        if not devs <= members or g['vrf'] not in vrfs or not g.get('active'):
+            continue
+        m = next(x for x in g['members'] if x['device'] == g['active'])
+        net = ipaddress.ip_network(f"{g['vip']}/{m['prefixlen']}", strict=False)
+        if request.source.host not in net:
+            continue
+        e = _ha_entry(result, g)
+        if 'first hop of the source' not in e['roles']:
+            e['roles'].append('first hop of the source')
+        if g['classification'] == 'inferred':
+            result.limitations.append(f"{g['kind'].upper()} group {g['group']} ({g['vip']}): the active router {g['active']} is inferred from "
+                                      f"{g['basis']}; its state was not collected")
+        return [(g['active'], g['vrf'], 'attached')]
+    return None
+
+
+def _ha_on_paths(result, groups, steps_of):
+    by_vip = {(g['vip'], g['vrf']): g for g in groups}
+    for pid, steps in steps_of.items():
+        for s in steps:
+            g = by_vip.get((s.next_hop, s.vrf)) if s.next_hop else None
+            if g is None:
+                continue
+            e = _ha_entry(result, g)
+            role = f'next hop of {pid} at {s.device}'
+            if role not in e['roles']:
+                e['roles'].append(role)
+                if g['classification'] == 'inferred':
+                    result.limitations.append(f"{pid}: next hop {g['vip']} is a {g['kind'].upper()} address; the active router "
+                                              f"{g['active']} is inferred from {g['basis']}")
+
+
+def _ha_failover(result, devices, configs, groups, request, nat, up, pol):
+    """For the source's first-hop group: what the forward path would be if another member took over. Returns True
+    when a member that could be active (state not known) gives a different outcome."""
+    differs = False
+    for g in groups:
+        e = _ha_entry(result, g)
+        if 'first hop of the source' not in e['roles']:
+            continue
+        current = [p.status.value for p in result.paths if p.direction == 'forward']
+        e['failover'] = []
+        for m in g['members']:
+            if m['device'] == g['active'] or not m['up']:
+                continue
+            paths = walk(devices, m['device'], g['vrf'], request.destination.address, interface_up=up, nat=nat,
+                         packet=_forward_state(request), first_ingress=m['interface'], pbr=pol)
+            outcomes = []
+            for steps in paths:
+                st = _status(steps)
+                checks = _path_policy(devices, configs, steps, False if request.protocol == 'tcp' else None, first_ingress=m['interface'])
+                if any(c['decision'] == 'deny' for c in checks):
+                    st = Verdict.BLOCKED
+                outcomes.append(st.value)
+            e['failover'].append({'device': m['device'], 'outcomes': outcomes, 'via': [' -> '.join(s.device for s in p) for p in paths]})
+            if sorted(set(outcomes)) != sorted(set(current)):
+                stmt = (f"if {g['kind'].upper()} group {g['group']} fails over from {g['active']} to {m['device']}, the forward path becomes "
+                        f"{'/'.join(sorted(set(outcomes)))} (now {'/'.join(sorted(set(current)))})")
+                result.contributing.append({'statement': stmt, 'evidence': e['evidence']})
+                if g['classification'] == 'inferred':
+                    differs = True
+    return differs
 
 
 def _leaked_statics(ribs, cfg):
@@ -730,6 +841,7 @@ def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode
     now_ms = now_ms or int(time.time() * 1000)
     result = AnalysisResult(request, mode)
     if budget is not None:
+        budget.charge_tool()
         result.budget = budget
     counter = [0]
     tenants = {d.get('tenant') for d in list((snapshot.get('devices') or {}).values()) + list((snapshot.get('bigip') or {}).values())}
@@ -750,6 +862,7 @@ def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode
         result.limitations.append('no managed device evidence available')
         return result
 
+    ha_groups = _ha_groups(result, devices, configs)
     sources = locate(devices, request.source, request.vrf)
     if request.source.device:
         declared = [s for s in sources if s[0] == request.source.device]
@@ -762,6 +875,8 @@ def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode
     elif len({s[1] for s in sources}) > 1 and request.vrf is None:
         raise Clarification('vrf', f'{request.source.address} is attached in several routing domains. Which VRF applies?',
                             sorted({f'{s[0]}:{s[1]}' for s in sources}))
+    elif len({s[0] for s in sources}) > 1 and _ha_first_hop(result, ha_groups, sources, request) is not None:
+        sources = _ha_first_hop(result, ha_groups, sources, request)
     elif len({s[0] for s in sources}) > 1:
         raise Clarification('source_device', f'{request.source.address} is on a network attached to several devices. '
                             'Which one is its gateway (first hop)?', sorted({s[0] for s in sources}))
@@ -812,6 +927,8 @@ def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode
                                      first_ingress=first_ingress, originated=how == 'owned'), request)
 
     _self_ip_policy(result, devices, request)
+    _ha_on_paths(result, ha_groups, steps_of)
+    failover_differs = _ha_failover(result, devices, configs, ha_groups, request, nat, up, pol)
     fwd = [p.status for p in result.paths if p.direction == 'forward']
     verdict = Verdict.INDETERMINATE
     if fwd and all(s is Verdict.ALLOWED for s in fwd):
@@ -849,6 +966,17 @@ def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode
                                        'action': f"If {f['prefix']} should be reachable through {f['interface']}, confirm the intent and bring the interface up; this analysis changes nothing",
                                        'evidence': f['evidence']})
 
+    if failover_differs and verdict is Verdict.ALLOWED:
+        verdict = Verdict.CONDITIONAL
+    if vip is not None and getattr(devices.get(vip[0]), 'failover', None) not in (None, 'active'):
+        state = devices[vip[0]].failover
+        result.ha.append({'kind': 'bigip-failover', 'device': vip[0], 'state': state, 'virtual': vip[1]['name'],
+                          'evidence': [devices[vip[0]].evidence_ids.get('ha')],
+                          'statement': f"{vip[0]} is {state.upper()}: it does not serve virtual server {vip[1]['name']} now; "
+                                       'its active peer does, and that peer is not in the evidence'})
+        result.limitations.append(f"{vip[0]} is {state.upper()}; the virtual server is served by its active peer, which is not in the evidence")
+        if verdict is Verdict.ALLOWED:
+            verdict = Verdict.CONDITIONAL
     if vip is not None:
         _legs(result, devices, configs, request, vip, start, start_vrf, unevaluated)
         legs = [l['status'] for l in result.legs]
@@ -1038,6 +1166,10 @@ def _explain(r):
                          + (f", downloadable ACL {s['downloadable_acl']}" if s['downloadable_acl'] else ''))
         else:
             lines.append(f"identity ({x['role']} {x['address']}): {x['statement']}")
+    for x in r.ha:
+        if x.get('roles'):
+            lines.append(f"HA {x['kind'].upper()} group {x['group']} {x['vip']}: active {x['active'] or 'unknown'} ({x['classification']}); "
+                         + '; '.join(x['roles']))
     for x in r.routing_policy:
         if x['kind'] == 'policy_routing':
             lines.append(f"{x['path']} policy routing on {x['device']} {x['interface']} (route-map {x['route_map']}"
