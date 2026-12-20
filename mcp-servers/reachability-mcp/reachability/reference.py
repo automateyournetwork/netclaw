@@ -89,6 +89,135 @@ def candidates(request, snapshot):
     return [replace(request, protocol=p, destination_ports=PortRange(port, port), reference=None) for p, port in same_proto + other]
 
 
+MIN_SHARED_BITS = 24          # another host is a reference only when it shares the address's /24 (IPv4) or /64 (IPv6)
+MAX_OTHER_HOSTS = 3
+
+
+def _shared(a, b):
+    a, b = ipaddress.ip_address(a), ipaddress.ip_address(b)
+    if a.version != b.version:
+        return 0
+    x, n = int(a) ^ int(b), a.max_prefixlen
+    return n - x.bit_length()
+
+
+def _lists(snapshot, request):
+    from . import acl as _acl
+    for name, d in (snapshot.get('devices') or {}).items():
+        if request.tenant is not None and d.get('tenant') not in (None, request.tenant):
+            continue
+        out = d.get('outputs') or {}
+        if 'show ip access-lists' in out:
+            yield from _acl.parse_show_access_lists(out['show ip access-lists']).values()
+        else:
+            cfg_cmd = next((c for c in out if c.startswith('show running-config') and c not in iosxe.ZONE_COMMANDS), None)
+            if cfg_cmd:
+                yield from _acl.from_config(iosxe.parse_config(out[cfg_cmd])).values()
+
+
+def other_host_candidates(request, snapshot):
+    """Spec 278 (AC56): references with another host, from authorized evidence of the request's tenant. A host the
+    evidence names as permitted on the same protocol and port, next to the failing destination (or source): access-list
+    host entries, and the other members of a load-balancing pool the destination belongs to. Nearest first; each
+    candidate differs from the failing flow in one address only."""
+    from . import acl as _acl
+    from . import f5 as _f5
+    from . import netscaler as _ns
+    want = request.destination_ports.low if request.destination_ports else None
+    if request.source.is_network or request.destination.is_network:
+        return []
+    dst, src = request.destination.host, request.source.host
+    pkt_ports = (want, want) if want is not None else None
+    dsts, srcs = set(), set()
+    for lst in _lists(snapshot, request):
+        for e in lst['entries']:
+            if e.get('action') != 'permit' or e.get('unsupported'):
+                continue
+            proto = e['protocol'][1] if e['protocol'][0] == 'name' else None
+            if proto not in ('ip', request.protocol):
+                continue
+            if proto in ('tcp', 'udp') and _acl._port_match(e.get('dst_ports'), pkt_ports) is not True:
+                continue
+            for side, bucket, mine in (('dst', dsts, dst), ('src', srcs, src)):
+                m = e[side]
+                if m[0] == 'wild' and m[2] == 0:
+                    host = str(ipaddress.ip_address(m[1]))
+                    other = e['src' if side == 'dst' else 'dst']
+                    peer = src if side == 'dst' else dst
+                    if host != str(mine) and _acl._addr_match(other, int(ipaddress.ip_address(peer)), {}) is not False:
+                        bucket.add(host)
+    for name, d in list((snapshot.get('bigip') or {}).items()) + list((snapshot.get('netscaler') or {}).items()):
+        if request.tenant is not None and d.get('tenant') not in (None, request.tenant):
+            continue
+        try:
+            vs = _f5.virtuals(d['rest']) if 'rest' in d else _ns.virtuals(d.get('nitro') or {})
+        except (KeyError, TypeError, ValueError):
+            continue
+        for v in vs:
+            members = [m for m in v['members'] if m.get('address')]
+            if any(m['address'] == str(dst) and m.get('port') in (0, want) for m in members):
+                dsts |= {m['address'] for m in members if m['address'] != str(dst) and m.get('port') in (0, want)}
+    out = []
+    for field, hosts, mine in (('destination', dsts, dst), ('source', srcs, src)):
+        near = sorted((h for h in hosts if _shared(h, mine) >= (MIN_SHARED_BITS if ipaddress.ip_address(h).version == 4 else 64)),
+                      key=lambda h: (-_shared(h, mine), h))[:MAX_OTHER_HOSTS]
+        for h in near:
+            data = {'source': str(src) if field == 'destination' else h, 'destination': h if field == 'destination' else str(dst),
+                    'protocol': request.protocol, 'tenant': request.tenant, 'vrf': request.vrf}
+            if want is not None and request.protocol != 'icmp':
+                data['port'] = want
+            try:
+                out.append(normalize(data))
+            except Clarification:
+                continue
+    return out
+
+
+def _vpn_diffs(failing, reference):
+    """Spec 278 (AC57): VPN protection compared device by device on the forward paths."""
+    def by(res):
+        return {r['device']: r for r in res.vpn_relations if str(r.get('path', '')).startswith('forward') and r.get('vpn')}
+    f, r = by(failing), by(reference)
+    out = []
+    for dev in sorted(set(f) | set(r)):
+        a, b = f.get(dev), r.get(dev)
+        if a is None or b is None:
+            t = a or b
+            out.append({'category': 'vpn', 'device': dev, 'hop': t.get('hop'), 'path': 'forward',
+                        'statement': f"VPN on {dev}: {t['vpn']} protects the {'failing flow only' if b is None else 'reference flow only'}"
+                                     + (f" (selector {t['selector']})" if t.get('selector') else ''),
+                        'failing': a and a.get('vpn'), 'reference': b and b.get('vpn')})
+        elif (a['vpn'], a.get('state'), a.get('selector')) != (b['vpn'], b.get('state'), b.get('selector')):
+            out.append({'category': 'vpn', 'device': dev, 'hop': a.get('hop'), 'path': 'forward',
+                        'statement': f"VPN on {dev}: failing uses {a['vpn']} ({a.get('state')}), reference uses {b['vpn']} ({b.get('state')})"})
+    return out
+
+
+def _identity_diffs(failing, reference):
+    """Spec 278 (AC57): the ISE identity of each endpoint role compared: session, authorization profiles, security
+    group, downloadable ACL and posture."""
+    def by(res):
+        return {x['role']: x for x in res.identity}
+    f, r = by(failing), by(reference)
+    out = []
+    for role in sorted(set(f) & set(r)):
+        a, b = f[role].get('session'), r[role].get('session')
+        if (a is None) != (b is None):
+            out.append({'category': 'identity', 'device': 'ISE', 'hop': None, 'path': 'identity',
+                        'statement': f"the {role} has {'no ISE session' if a is None else 'an ISE session'} in the failing flow and "
+                                     f"{'none' if b is None else 'one'} in the reference", 'evidence': f[role].get('evidence', [])})
+            continue
+        if a is None:
+            continue
+        for k, label in (('authorization_profiles', 'authorization'), ('security_group', 'security group'),
+                         ('downloadable_acl', 'downloadable ACL'), ('posture', 'posture')):
+            if (a.get(k) or None) != (b.get(k) or None):
+                out.append({'category': 'identity', 'device': a.get('access_device') or 'ISE', 'hop': None, 'path': 'identity',
+                            'statement': f"{role} {label}: failing {a.get(k) or 'none'}, reference {b.get(k) or 'none'}",
+                            'evidence': f[role].get('evidence', []) + r[role].get('evidence', [])})
+    return out
+
+
 def _hop_key(h):
     return (h.device, h.vrf, h.egress)
 
@@ -183,6 +312,8 @@ def compare(request, snapshot, reference=None, *, max_references=MAX_REFERENCES,
                 failing.limitations.append('a remembered reference flow is incomplete and was skipped')
         seen = {canonical_key(r) for _, r in pool}
         pool += [('derived', c) for c in candidates(request, snapshot) if canonical_key(c) not in seen]
+        seen |= {canonical_key(r) for _, r in pool}
+        pool += [('derived-other-host', c) for c in other_host_candidates(request, snapshot) if canonical_key(c) not in seen]
     baseline = None
     for origin, ref in pool:
         if budget['used'] >= max_references:
@@ -225,11 +356,12 @@ def compare(request, snapshot, reference=None, *, max_references=MAX_REFERENCES,
         hops = {d['hop'] for d in policy}
         diffs += [d for d in _diff_paths(fp, rp, rp.id) if not (d.get('kind') == 'decision' and d['hop'] in hops)] + policy
     diffs += [d for d in _nat_diffs(failing, baseline) if not any(x['category'] == 'nat' and x['device'] == d['device'] for x in diffs)]
+    diffs += _vpn_diffs(failing, baseline) + _identity_diffs(failing, baseline)
     for leg_f, leg_r in zip(failing.legs, baseline.legs):
         if leg_f['status'] != leg_r['status']:
             diffs.append({'category': 'load-balancing', 'path': leg_f['leg'], 'hop': None, 'device': leg_f.get('virtual') or leg_f.get('member'),
                           'statement': f"leg {leg_f['leg']} {leg_f.get('member', leg_f.get('virtual', ''))}: failing {leg_f['status']}, reference {leg_r['status']}"})
-    order = {'forward': 0, 'return': 1}
+    order = {'forward': 0, 'return': 1, 'identity': 3}
     diffs.sort(key=lambda d: (order.get(str(d.get('path', '')).split('-')[0], 2), d['hop'] if d.get('hop') is not None else 99))
     req_diff = [k for k in ('protocol', 'destination_ports', 'source', 'destination') if str(getattr(request, k)) != str(getattr(baseline.request, k))]
     stale = any('older than' in l for l in failing.limitations + baseline.limitations)

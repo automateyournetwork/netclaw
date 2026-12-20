@@ -4,7 +4,7 @@ NetClaw is building the end-to-end reachability, root-cause and remediation work
 [issue #481](https://github.com/automateyournetwork/netclaw/issues/481) in milestones. The issue stays open
 until every mandatory criterion is met; this page is its acceptance matrix (section 51.14).
 
-## What works now (2.1.54, specs 248 and 256-277)
+## What works now (2.1.55, specs 248 and 256-278)
 
 The engine is in `mcp-servers/reachability-mcp/reachability/` (standard library only), with a read-only CLI,
 `mcp-servers/reachability-mcp/analyze.py`. Since 2.1.39 (spec 262) it is also the registered MCP server `reachability-mcp`
@@ -150,6 +150,12 @@ Isolation, secrets and untrusted text (2.1.54, spec 277):
 - **Secrets:** every REST/JSON payload loses credential-named fields (password, secret, token, key, community, PSK and similar) at any depth before it is cached or analyzed, as CLI output already did line by line.
 - **Untrusted text:** device text loses terminal escapes and control characters. Text that reads like instructions to a model is listed in `content_trust` by device and source only, adds a limitation, and never changes a decision.
 
+References with other hosts; VPN and identity comparison; overlapping customers (2.1.55, spec 278):
+- **Other hosts:** with no supplied or remembered reference, after the other-port candidates come other hosts the evidence permits on the same protocol and port, next to the failing destination or source. They come from access-list host entries and the other members of the destination's load-balancing pool (BIG-IP or NetScaler), in the same /24 (IPv4) or /64 (IPv6), nearest first and at most 3 per side. They are of the request's tenant only.
+- **VPN differences:** VPN protection is compared device by device on the forward paths: which tunnel or crypto map, its state and selector.
+- **Identity differences:** ISE identity is compared by endpoint role: session or none, authorization profiles, security group, downloadable ACL and posture. A guest whose flow fails is compared with a working colleague, and the differing dACL and group are named.
+- **Overlapping customers:** two customers with the same local and remote prefixes in two VRFs behind different tunnels need an explicit VRF. Each follows only its own tunnel, and one tunnel failing never changes the other's answer. A VPN in a VRF the flow never used is removed from the result and memory facts, and only its count is reported.
+
 - Requests in plain language or JSON, IPv4 or IPv6, with protocol, ports, tenant and VRF. What cannot be
   derived becomes a targeted question: no port is never "every port", and a name with several addresses,
   several VRFs or several possible gateways are never chosen silently.
@@ -224,7 +230,7 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 
 ## Acceptance matrix
 
-77 done and 5 partial of 82 mandatory criteria. The issue remains open.
+80 done and 2 partial of 82 mandatory criteria. The issue remains open.
 
 | Criterion | Requirement | Status | Reference |
 |---|---|---|---|
@@ -283,8 +289,8 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 | AC53 | Treat untrusted tool output and model-generated instructions as untrusted across security boundaries. | Done | device output is data: redacted, stripped of terminal escapes and control characters, escaped in every visual, never executed; instruction-like device text is reported by device and source (never echoed) in `content_trust` and never changes a decision; agent-supplied memory and references are validated and rejected when malformed; active checks need a human authorization the agent cannot mint (2.1.54) |
 | AC54 | Preserve existing security controls and auditability. | Done | v1/v2 and the fixed v3 command set unchanged; pinned engine bytes; live audit chain valid (2.1.38) |
 | AC55 | Accept a known-working reference flow alongside a failing communication flow. | Done | a supplied reference flow (`--reference`, `reference.compare`) is analyzed alongside the failing flow and used only if the evidence shows it working (2.1.35) |
-| AC56 | Identify suitable reference flows from existing authorized evidence. | Partial | references derived from access-list permits and BIG-IP port lockdown in authorized evidence (2.1.35); other hosts and memory reuse not yet |
-| AC57 | Compare routing, security policy, NAT, VPN and identity-related differences between reference and failing flows. | Partial | routing, security policy (access lists, port lockdown), NAT and load-balancing legs compared hop by hop (2.1.35); VPN and identity when those are evaluated |
+| AC56 | Identify suitable reference flows from existing authorized evidence. | Done | references from authorized evidence of the request's tenant: another permitted port to the same destination (access-list permits, BIG-IP port lockdown, 2.1.35), another permitted host next to the destination or source (access-list host entries, load-balancing pool members, same /24 or /64, nearest first), and remembered working references from memory used only if they still work (2.1.55); bounded by the reference budget |
+| AC57 | Compare routing, security policy, NAT, VPN and identity-related differences between reference and failing flows. | Done | routing, security policy, NAT and load-balancing legs hop by hop (2.1.35); VPN protection device by device (tunnel, selector, state) and ISE identity by role (session, authorization profiles, security group, downloadable ACL, posture) (2.1.55) |
 | AC58 | Identify the earliest confirmed divergence and investigate additional contributing factors. | Done | the earliest divergence is first, marked confirmed when it matches the root cause on fresh evidence; every other difference is a contributing factor (2.1.35) |
 | AC59 | Provide evidence-based remediation recommendations for confirmed routing problems. | Done | no route, discard, down interface, recursive next hop and loop, confirmed causes only; none on stale evidence or an unmanaged next hop (2.1.41) |
 | AC60 | Routing recommendations include the correct prefix, VRF, next hop, routing mechanism and relevant dependencies. | Done | prefix and its source, VRF and route leaking, next hop and egress, static or the shared dynamic protocol, return route and adjacency dependencies, `needs` when unknown (2.1.41) |
@@ -301,7 +307,7 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 | AC71 | Identify VPN relationships for remote sources and remote destinations. | Done | IOS and ASA: a remote destination tied to its VPN and selector, a remote source entering at its VPN (2.1.36, 2.1.47) |
 | AC72 | Correlate routing, VPN selectors, NAT behavior and tunnel state. | Done | per flow: the route, matching selector, NAT before encryption and tunnel state are correlated in `vpn_relations` (2.1.36) |
 | AC73 | Distinguish configured, inferred, operational and verified VPN information. | Done | configuration, operational state and inferred remote prefixes are labelled; nothing is labelled verified without active verification (2.1.36) |
-| AC74 | Preserve customer and VRF separation for overlapping VPN-connected networks. | Partial | VPNs are held per device, interface and VRF, and matched only on the egress interface the flow uses (2.1.36); overlapping customer VPNs are not separately qualified |
+| AC74 | Preserve customer and VRF separation for overlapping VPN-connected networks. | Done | VPNs are held per device, interface and VRF and matched only on the egress interface the flow uses (2.1.36); overlapping customers (same local and remote prefixes in two VRFs behind different tunnels) need an explicit VRF, follow only their own tunnel, are unaffected by the other's tunnel state, and never see the other customer's VPN in the result or memory facts (2.1.55) |
 | AC75 | Identify the last verified hop when the remote network cannot be inspected. | Done | an unmanaged next hop or VPN peer ends the path and names the last verified hop (2.1.24, 2.1.36) |
 | AC76 | Do not classify an established IPsec tunnel as proof of end-to-end application reachability. | Done | a flow into a VPN is never ALLOWED on tunnel state alone; the result says an established tunnel is not proof of delivery (2.1.36) |
 | AC77 | Reuse VPN topology and reference-flow evidence through existing memory capabilities. | Done | `memory_facts` out and `remembered` in, through the memory MCP; references live round trip; VPN topology change detection and hypotheses on fixtures (2.1.40) |

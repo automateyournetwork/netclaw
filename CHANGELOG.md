@@ -2,6 +2,16 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.55] - 2026-12-20
+
+Communication analysis, milestone 26 (issue #481: AC56, AC57, AC74): **other-host references, VPN and identity comparison, overlapping customers.**
+- **References:** they can come from neighbouring permitted hosts and load-balancing pool members.
+- **Comparisons:** VPN protection and ISE identity are now compared too.
+- **Overlapping customers:** customer VPNs with the same address space stay separate, and another VRF's VPNs are no longer shown in a result.
+
+#481 stays open.
+[Spec 278](specs/278-reachability-reference-hosts-vpn-identity/spec.md) · [Release notes](docs/releases/2.1.55.md)
+
 ## [2.1.54] - 2026-12-20
 
 Communication analysis, milestone 25 (issue #481: AC48, AC49, AC53): **tenant isolation, secrets, untrusted text.**
