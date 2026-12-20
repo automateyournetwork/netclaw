@@ -4,7 +4,7 @@ NetClaw is building the end-to-end reachability, root-cause and remediation work
 [issue #481](https://github.com/automateyournetwork/netclaw/issues/481) in milestones. The issue stays open
 until every mandatory criterion is met; this page is its acceptance matrix (section 51.14).
 
-## What works now (2.1.52, specs 248 and 256-275)
+## What works now (2.1.53, specs 248 and 256-276)
 
 The engine is in `mcp-servers/reachability-mcp/reachability/` (standard library only), with a read-only CLI,
 `mcp-servers/reachability-mcp/analyze.py`. Since 2.1.39 (spec 262) it is also the registered MCP server `reachability-mcp`
@@ -139,6 +139,12 @@ Visual output (2.1.52, spec 275). Each format renders the same result, with its 
 - **html:** a self-contained report: verdict, scope, the SVG, root causes, recommendations, policy decisions, transformations, legs, conflicts, limitations, the evidence table and the explanation. It has no scripts, no external resources, and a restrictive Content-Security-Policy.
 - **Safety:** device text is untrusted, so it is escaped for each format, and Mermaid identifiers come from positions, never from device names.
 
+Active verification under independent authorization (2.1.53, spec 276). The analysis is passive. Checks that send traffic are never run on its own say-so:
+- **Plan:** a live result carries `active_verification.plan`: ping and traceroute from the first managed IOS/IOS-XE hop, sourced from the client-facing interface, in the flow's VRF. Commands are built only from validated tokens, and the plan has a hash over the flow, the devices and the exact commands.
+- **Approve:** someone other than the requester runs `approve_active.py --plan RESULT --approver NAME --requester NAME`, reads the commands and types `approve`. That mints an authorization for exactly that plan and requester, valid once, for at most 60 minutes, signed with a 0600 approval key (`approve_active.py --new-key`). The agent never handles the key. An MCP caller can only pass back an authorization a person gave it.
+- **Run:** the server or CLI verifies the signature, plan hash, requester, approver independence, expiry and single use (a 0600 nonce ledger), then runs exactly the planned commands within the command budget. Anything else is refused and reported.
+- **Compare:** results are `active-verification` evidence. Agreement is a contributing factor. A disagreement is an `active_verification_disagrees` conflict and never replaces the passive verdict: ICMP may be treated unlike the flow, and the probe's source is the router, not the client.
+
 - Requests in plain language or JSON, IPv4 or IPv6, with protocol, ports, tenant and VRF. What cannot be
   derived becomes a targeted question: no port is never "every port", and a name with several addresses,
   several VRFs or several possible gateways are never chosen silently.
@@ -213,7 +219,7 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 
 ## Acceptance matrix
 
-73 done and 8 partial of 82 mandatory criteria. The issue remains open.
+74 done and 8 partial of 82 mandatory criteria. The issue remains open.
 
 | Criterion | Requirement | Status | Reference |
 |---|---|---|---|
@@ -267,7 +273,7 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 | AC48 | Prevent cross-tenant information leakage through overlapping addresses, shared memory or references. | Partial | other tenants' evidence is never loaded; shared memory later |
 | AC49 | Protect credentials and secrets throughout the workflow. | Partial | credentials only in the session; cache and evidence redacted; cache 0600; HUD and protected paths later |
 | AC50 | Enforce read-only behavior by default and prevent unauthorized writes. | Done | show-command and GET allowlists; no write path exists |
-| AC51 | Require appropriate independent authorization for active verification. | Not started |  |
+| AC51 | Require appropriate independent authorization for active verification. | Done | active checks (ping, traceroute from the first managed IOS/IOS-XE hop) are only proposed, with a plan hash; they run only under an authorization a person other than the requester issues for that exact plan with `approve_active.py` (HMAC under a 0600 key the agent never handles, single use, at most 60 minutes), exactly as planned, within the budget; results are evidence and a disagreement is a conflict (2.1.53, live on the DevNet always-on router) |
 | AC52 | Prevent budget, authorization or approval bypass through nested tools and agent delegation. | Done | every engine call is one brokered, budgeted step; the engine reads no devices itself; delegated sub-agents share the budget (2.1.38) |
 | AC53 | Treat untrusted tool output and model-generated instructions as untrusted across security boundaries. | Partial | device output is data and is redacted; the engine never executes it |
 | AC54 | Preserve existing security controls and auditability. | Done | v1/v2 and the fixed v3 command set unchanged; pinned engine bytes; live audit chain valid (2.1.38) |

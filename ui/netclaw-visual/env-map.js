@@ -1027,6 +1027,8 @@ export const ENV_MAP = {
       "REACHABILITY_NETSCALER",
       "REACHABILITY_NS_USER",
       "REACHABILITY_NS_PASSWORD",
+      "REACHABILITY_ACTIVE_KEY_FILE",
+      "REACHABILITY_REQUESTER",
       "REACHABILITY_KNOWN_HOSTS",
       "REACHABILITY_INVENTORY",
       "REACHABILITY_CACHE",
@@ -16098,6 +16100,44 @@ export const COMPONENT_SETTINGS = {
           "source": "mcp-servers/reachability-mcp/server.py",
           "checkedAt": "2026-12-20",
           "note": "NetScaler ADC evidence (spec 274)."
+        }
+      ]
+    },
+    {
+      "key": "REACHABILITY_ACTIVE_KEY_FILE",
+      "label": "Reachability Active Check Approval Key",
+      "help": "Path to the 0600 approval key that active-check authorizations are signed with (approve_active.py --new-key). Held by the approver and the analysis server only; without it active checks are only proposed.",
+      "classification": "private",
+      "valueType": "string",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/reachability-mcp/server.py",
+          "checkedAt": "2026-12-20",
+          "note": "Active verification under independent authorization (spec 276)."
+        }
+      ]
+    },
+    {
+      "key": "REACHABILITY_REQUESTER",
+      "label": "Reachability Requester",
+      "help": "Who the analysis server asks for (default netclaw-agent). An active-check approver must be someone else.",
+      "classification": "private",
+      "valueType": "string",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/reachability-mcp/server.py",
+          "checkedAt": "2026-12-20",
+          "note": "Active verification under independent authorization (spec 276)."
         }
       ]
     },

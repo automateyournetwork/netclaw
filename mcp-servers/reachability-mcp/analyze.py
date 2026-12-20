@@ -35,6 +35,7 @@ def live_snapshot(args, budget):
     from reachability import asa as _asa
     jobs_ios, jobs_f5, jobs_asa = [], [], []
     args.asa_runners = {}
+    args.ios_runner_factory = {}       # spec 276: a runner allowing only an authorized plan's exact commands
     if args.testbed:
         tb = yaml.safe_load(Path(args.testbed).read_text())
         for name, d in (tb.get('devices') or {}).items():
@@ -56,6 +57,9 @@ def live_snapshot(args, budget):
             run = collect.with_retries(collect.ssh_runner(conn['ip'], _env(cred.get('username')), _env(cred.get('password')),
                                                           port=int(conn.get('port', 22)),
                                                           known_hosts=os.environ.get('REACHABILITY_KNOWN_HOSTS') or None), budget)
+            args.ios_runner_factory[name] = (lambda allow, ip=conn['ip'], u=_env(cred.get('username')), pw=_env(cred.get('password')),
+                                             port=int(conn.get('port', 22)): collect.ssh_runner(
+                ip, u, pw, port=port, allow=allow, known_hosts=os.environ.get('REACHABILITY_KNOWN_HOSTS') or None))
             jobs_ios.append((name, lambda name=name, run=run: collect.collect_iosxe(
                 name, run, budget=budget, cache=args.cache, tenant=args.tenant, ipv6=getattr(args, 'ipv6', False))))
     for entry in args.bigip or []:
@@ -110,6 +114,59 @@ def _asa_traces(a, request, snap, budget, kw, result):
     return analyze(request, snap, **kw)
 
 
+def _active(a, request, snap, budget, result):
+    """Spec 276 (AC51): propose active checks; run them only under a valid independent authorization of the exact plan."""
+    from reachability import active as _act
+    from reachability.model import Evidence, EvidenceClass
+    platforms = {n: d.get('platform', 'iosxe') for n, d in (snap.get('devices') or {}).items()}
+    plan = _act.plan(result.as_dict(), platforms)
+    av = {'plan': plan, 'status': 'proposed' if plan else 'not_applicable', 'requester': getattr(a, 'requester', None)}
+    token = getattr(a, 'active_authorization', None)
+    if token and plan:
+        try:
+            key_file = getattr(a, 'active_key_file', None) or os.environ.get('REACHABILITY_ACTIVE_KEY_FILE')
+            if not key_file:
+                raise _act.AuthorizationError('no approval key is configured (REACHABILITY_ACTIVE_KEY_FILE)')
+            if a.snapshot or a.inventory:
+                raise _act.AuthorizationError('active checks need live device access (a testbed), not a snapshot')
+            factory = getattr(a, 'ios_runner_factory', {}) or {}
+            if any(i['device'] not in factory for i in plan['items']):
+                raise _act.AuthorizationError('a planned device has no live connection in this run')
+            ledger = os.environ.get('REACHABILITY_ACTIVE_LEDGER') or str(Path(key_file).with_name('active-ledger'))
+            payload = _act.verify(token, plan, _act.read_key(key_file), requester=a.requester, ledger=ledger)
+        except (_act.AuthorizationError, OSError) as exc:
+            av.update(status='refused', reason=str(exc))
+            result.active_verification = av
+            result.limitations.append(f'active verification refused: {exc}')
+            return result
+        av.update(status='executed', approver=payload['approver'], authorization_expires_ms=payload['expires_ms'], checks=[])
+        allowed = {i['command'] for i in plan['items']}
+        now = int(time.time() * 1000)
+        for n, item in enumerate(plan['items'], 1):
+            budget.charge(1, new_device=False)
+            run = factory[item['device']](lambda c: c in allowed)
+            out = redact(run(item['command']))
+            chk = _act.compare(item, out)
+            eid = f'ev-active-{n}'
+            result.evidence.append(Evidence(eid, EvidenceClass.OPERATIONAL, item['device'], 'active-verification', item['command'],
+                                            f"{item['kind']}: {chk['status']}" + (f" ({chk['observed']['success_percent']}% echo replies)"
+                                                                                  if item['kind'] == 'icmp-echo' and chk.get('observed') else ''),
+                                            now, now, platform=platforms.get(item['device'])))
+            chk['evidence'] = [eid]
+            av['checks'].append(chk)
+            if chk['status'] == 'disagrees':
+                result.conflicts.append({'kind': 'active_verification_disagrees', 'device': item['device'], 'command': item['command'],
+                                         'analysis': item['analysis_status'], 'observed': chk['observed'], 'evidence': [eid],
+                                         'explanation': 'the probe and the passive analysis differ; ICMP may be treated unlike the flow, and the probe '
+                                                        "is sourced from the router's interface, not the client: neither is assumed right"})
+            elif chk['status'] == 'agrees':
+                result.contributing.append({'statement': f"active check on {item['device']} agrees: {item['command']}", 'evidence': [eid]})
+    elif token:
+        av.update(status='refused', reason='no active checks can be planned for this flow')
+    result.active_verification = av
+    return result
+
+
 def targeted_fetch(args, budget):
     import yaml
     tb = (yaml.safe_load(Path(args.testbed).read_text()) or {}).get('devices', {}) if args.testbed else {}
@@ -160,6 +217,11 @@ def main(argv=None):
     p.add_argument('--max-retries', type=int, default=4, help='retries of transient collection failures (spec 268)')
     p.add_argument('--max-concurrency', type=int, default=4, help='devices collected at the same time (spec 268)')
     p.add_argument('--max-result-tokens', type=int, default=0, help='shorten the JSON result to this many tokens (0: no limit)')
+    p.add_argument('--requester', default=os.environ.get('REACHABILITY_REQUESTER') or os.environ.get('USER') or 'unknown',
+                   help='who asks; an active-check authorization must be approved by someone else (spec 276)')
+    p.add_argument('--active-authorization', help='an authorization from approve_active.py for the proposed active-check plan '
+                   '(spec 276); without it active checks are only proposed')
+    p.add_argument('--active-key-file', help='the approval key file (0600); default REACHABILITY_ACTIVE_KEY_FILE')
     p.add_argument('--output', choices=('text', 'json', 'mermaid', 'svg', 'html'), default='text',
                    help='text, json, or a visual rendering with its evidence: mermaid, svg or a self-contained html report (spec 275)')
     p.add_argument('--reference', help='a known-working flow as JSON, e.g. {"source":..., "destination":..., "port":...} (spec 258)')
@@ -234,6 +296,7 @@ def run(a, raw):
         result = analyze(request, snap, **kw)
         if getattr(a, 'asa_trace', False) and not a.snapshot:
             result = _asa_traces(a, request, snap, budget, kw, result)
+        result = _active(a, request, snap, budget, result)
         return 0, _conclude(a, _memory.apply(result, remembered))
     except Clarification as c:
         return 3, {'clarification': c.as_dict()}

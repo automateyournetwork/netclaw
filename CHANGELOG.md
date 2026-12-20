@@ -2,6 +2,17 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.53] - 2026-12-20
+
+Communication analysis, milestone 24 (issue #481: AC51): **active verification under independent authorization.**
+- **Plan:** ping and traceroute from the first managed router are proposed with a plan hash.
+- **Approve:** they run only under an authorization from `approve_active.py`. It is approved by someone other than the requester, signed, single use, at most 60 minutes, and bound to the exact plan.
+- **Run:** probe results are evidence, and a disagreement is a conflict.
+- **Fix:** SSH reads continue until the device closes the channel (IOS ping output was cut at the first timeout).
+
+#481 stays open.
+[Spec 276](specs/276-reachability-active-authorization/spec.md) · [Release notes](docs/releases/2.1.53.md)
+
 ## [2.1.52] - 2026-12-20
 
 Communication analysis, milestone 23 (issue #481: AC36): **visual output with evidence.**
