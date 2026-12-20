@@ -56,7 +56,8 @@ class Store:
             if e['flow'] != flow:
                 if changed:
                     e.update(status='invalidated', reason=f"evidence of {', '.join(changed)} changed", invalidated_ms=now_ms)
-                    others += 1
+                    # Spec 277 (AC48): only the requester's own tenant's conclusions are counted in what is reported.
+                    others += e['flow'].rsplit('|', 1)[-1] == flow.rsplit('|', 1)[-1]
                 continue
             missing = sorted(d for d in e.get('devices', {}) if d not in current)
             if changed:

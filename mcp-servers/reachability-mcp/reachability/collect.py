@@ -27,14 +27,14 @@ from . import f5 as _f5
 from . import fmc as _fmc
 from . import iosxe
 from . import ise as _ise
-from .model import Budget, BudgetExhausted, redact
+from .model import Budget, BudgetExhausted, redact, redact_json
 
 
 class CollectionRefused(Exception):
     pass
 
 
-def _cache_read(cache, name, max_age_ms, now_ms):
+def _cache_read(cache, name, max_age_ms, now_ms, tenant=None):
     if cache is None:
         return None
     p = Path(cache) / f'{name}.json'
@@ -44,11 +44,15 @@ def _cache_read(cache, name, max_age_ms, now_ms):
         return None
     if now_ms - data.get('collected_ms', 0) > max_age_ms:
         return None
+    if data.get('tenant') != tenant:
+        return None                                        # spec 277 (AC48): never another tenant's evidence
     data['reused'] = True
     return data
 
 
 def _cache_write(cache, name, data):
+    # Spec 277 (AC49): REST/JSON payloads lose every credential-named field before they are cached or analyzed.
+    data.update(redact_json(data))
     if cache is None:
         return
     d = Path(cache)
@@ -100,7 +104,7 @@ def collect_iosxe(name, run, *, budget: Budget, cache=None, max_age_ms=15 * 60 *
     """With `ipv6` (spec 265) the IPv6 routing table and interfaces are read too, and per-VRF IPv6 tables for each
     VRF the configuration declares; an IPv4-only question never pays for them."""
     now_ms = now_ms or int(time.time() * 1000)
-    cached = _cache_read(cache, name, max_age_ms, now_ms)
+    cached = _cache_read(cache, name, max_age_ms, now_ms, tenant)
     if cached is not None and (not ipv6 or 'show ipv6 route' in cached.get('outputs', {})):
         return cached
     wanted = list(commands or ('show version', 'show ip interface brief', 'show ip route vrf *', iosxe.COMMANDS[5],
@@ -157,7 +161,7 @@ def collect_asa(name, run, *, budget: Budget, cache=None, max_age_ms=15 * 60 * 1
     for c in [c for v in wanted_traces.values() for c in v]:
         if not _asa.allowed(c) or not c.startswith('packet-tracer '):
             raise CollectionRefused(f'command not allowlisted: {c!r}')
-    cached = _cache_read(cache, name, max_age_ms, now_ms)
+    cached = _cache_read(cache, name, max_age_ms, now_ms, tenant)
     if cached is not None and all(c in ((cached.get('contexts') or {}).get(k, {}).get('outputs', {}) if k else cached.get('outputs', {}))
                                   for k, v in wanted_traces.items() for c in v):
         return cached
@@ -206,7 +210,7 @@ def collect_netscaler(name, get, *, budget: Budget, cache=None, max_age_ms=15 * 
     """One GET per NITRO resource the analysis reads. A resource the appliance refuses (an unlicensed feature, a
     missing permission) is recorded with its HTTP status and reported, never taken as empty."""
     now_ms = now_ms or int(time.time() * 1000)
-    cached = _cache_read(cache, name, max_age_ms, now_ms)
+    cached = _cache_read(cache, name, max_age_ms, now_ms, tenant)
     if cached is not None:
         return cached
     nitro, first = {}, True
@@ -352,7 +356,7 @@ def rest_getter(host, username, password, *, verify=True, timeout=20):
 
 def collect_bigip(name, get, *, budget: Budget, cache=None, max_age_ms=15 * 60 * 1000, tenant=None, now_ms=None):
     now_ms = now_ms or int(time.time() * 1000)
-    cached = _cache_read(cache, name, max_age_ms, now_ms)
+    cached = _cache_read(cache, name, max_age_ms, now_ms, tenant)
     if cached is not None:
         return cached
     rest = {}

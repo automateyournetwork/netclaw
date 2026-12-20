@@ -30,7 +30,7 @@ from . import pbr as _pbr
 from . import zones as _zones
 from . import remediation as _remediation
 from . import vpn as _vpn
-from .model import (AnalysisResult, Clarification, Evidence, EvidenceClass, Hop, Path, Scope, Verdict, redact)
+from .model import (AnalysisResult, Clarification, Evidence, EvidenceClass, Hop, Path, Scope, Verdict, instruction_like, redact)
 from .routing import Device, Route, walk
 
 STALE_DEFAULT_MS = 15 * 60 * 1000
@@ -237,8 +237,30 @@ def build(snapshot, result, counter, tenant):
         devices[name] = dev
         configs[name] = None
     _build_netscaler(snapshot, result, counter, tenant, devices, configs, failures, vips)
+    _trust(snapshot, result, tenant)
     _build_asa(snapshot, result, counter, tenant, devices, configs, failures)
     return devices, configs, failures, vips
+
+
+def _trust(snapshot, result, tenant):
+    """Spec 277 (AC53): device text (descriptions, banners, names, remarks, API fields) is data. Text that reads like
+    instructions to a model is reported by device and source, never echoed, and never acted on."""
+    flagged = []
+    for kind in ('devices', 'asa', 'bigip', 'netscaler'):
+        for name, d in (snapshot.get(kind) or {}).items():
+            if tenant is not None and d.get('tenant') not in (None, tenant):
+                continue
+            for cmd, text in ((d.get('outputs') or {}).items() if kind in ('devices', 'asa') else
+                              [(k, json.dumps(v, default=str)) for k, v in (d.get('rest') or d.get('nitro') or {}).items()]):
+                if isinstance(text, str) and instruction_like(text):
+                    flagged.append({'device': name, 'source': cmd})
+    for key in ('aci', 'fmc', 'ise'):
+        if snapshot.get(key) and instruction_like(json.dumps(snapshot[key], default=str)):
+            flagged.append({'device': key.upper(), 'source': key})
+    result.content_trust = {'device_text': 'untrusted data: quoted, never followed', 'instruction_like': flagged}
+    if flagged:
+        result.limitations.append(f"device text in {len(flagged)} source(s) reads like instructions to a model "
+                                  f"({', '.join(sorted({f['device'] for f in flagged}))}); it is treated as data only")
 
 
 def _pick_vip(entry, request):
