@@ -13,7 +13,7 @@ from __future__ import annotations
 import ipaddress
 from dataclasses import replace
 
-from . import iosxe
+from . import iosxe, platforms
 from .engine import analyze
 from .model import BudgetExhausted, Clarification, CommunicationRequest, PortRange, Verdict, normalize
 
@@ -22,9 +22,13 @@ MAX_REFERENCES = 4
 
 def _as_request(reference, request):
     if isinstance(reference, CommunicationRequest):
+        if reference.tenant != request.tenant:
+            raise Clarification('tenant', 'The reference must be in the current tenant.')
         return reference
     data = dict(reference)
     data.setdefault('tenant', request.tenant)
+    if data['tenant'] != request.tenant:
+        raise Clarification('tenant', 'The reference must be in the current tenant.')
     data.setdefault('vrf', request.vrf)
     data.setdefault('protocol', request.protocol)
     return normalize(data)
@@ -296,6 +300,7 @@ def compare(request, snapshot, reference=None, *, max_references=MAX_REFERENCES,
     `references` and `divergences` filled in. `remembered` (spec 263) are earlier working references from memory,
     tried before derived candidates and used only if they still work on the current evidence."""
     failing = analyze(request, snapshot, **kw)
+    eligible, _ = platforms.prepare(snapshot, request.tenant)
     budget = {'max_reference_analyses': max_references, 'used': 0}
     if reference is not None:
         try:
@@ -311,9 +316,9 @@ def compare(request, snapshot, reference=None, *, max_references=MAX_REFERENCES,
             except Clarification:
                 failing.limitations.append('a remembered reference flow is incomplete and was skipped')
         seen = {canonical_key(r) for _, r in pool}
-        pool += [('derived', c) for c in candidates(request, snapshot) if canonical_key(c) not in seen]
+        pool += [('derived', c) for c in candidates(request, eligible) if canonical_key(c) not in seen]
         seen |= {canonical_key(r) for _, r in pool}
-        pool += [('derived-other-host', c) for c in other_host_candidates(request, snapshot) if canonical_key(c) not in seen]
+        pool += [('derived-other-host', c) for c in other_host_candidates(request, eligible) if canonical_key(c) not in seen]
     baseline = None
     for origin, ref in pool:
         if budget['used'] >= max_references:

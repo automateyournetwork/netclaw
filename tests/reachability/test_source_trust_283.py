@@ -262,14 +262,22 @@ def local_https(tmp_path):
             pass
 
         def reply(self):
+            # Drain the APIC login POST before closing. An unread TLS request can reset the socket on Linux.
+            length = int(self.headers.get('Content-Length', 0))
+            assert 0 <= length <= 4096
+            assert len(self.rfile.read(length)) == length
+            if self.path == '/api/aaaLogin.json':
+                assert self.command == 'POST' and length > 0
             calls.append((self.command, self.path))
+            payload = b'{"imdata":[{"aaaLogin":{"attributes":{"token":"test-token"}}}]}'
             self.send_response(302 if self.server.redirect else 200)
             if self.server.redirect:
                 self.send_header('Location', '/must-never-receive-credentials')
             self.send_header('X-auth-access-token', 'test-token')
             self.send_header('DOMAIN_UUID', 'test-domain')
+            self.send_header('Content-Length', str(len(payload)))
             self.end_headers()
-            self.wfile.write(b'{"imdata":[{"aaaLogin":{"attributes":{"token":"test-token"}}}]}')
+            self.wfile.write(payload)
 
         do_GET = do_POST = reply
     server_ = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)

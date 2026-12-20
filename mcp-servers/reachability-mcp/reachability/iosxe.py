@@ -10,6 +10,8 @@ from __future__ import annotations
 import ipaddress
 import re
 
+from .platforms import observed
+
 # The only commands the collector may run. All are read-only show commands.
 COMMANDS = (
     'show version',
@@ -340,7 +342,7 @@ def parse_version(text):
     m = re.search(r'Cisco IOS XE Software, Version (\S+)', text or '') or re.search(r'Version (\S+),', text or '')
     host = re.search(r'^(\S+) uptime is', text or '', re.M)
     return {'version': m.group(1) if m else None, 'hostname': host.group(1) if host else None,
-            'platform': 'iosxe' if 'IOS XE' in (text or '') or 'IOS-XE' in (text or '') else 'ios'}
+            'platform': observed(text)}
 
 
 # ── Genie-parsed outputs (spec 261): what the protected pyATS path returns ──
@@ -392,6 +394,7 @@ def interfaces_from_genie(parsed):
 
 def version_from_genie(parsed):
     v = (parsed or {}).get('version') or {}
-    text = ' '.join(str(v.get(k, '')) for k in ('os', 'platform', 'image_id'))
+    if not isinstance(v, dict):
+        v = {}
     return {'version': v.get('version'), 'hostname': v.get('hostname'),
-            'platform': 'iosxe' if 'XE' in text.upper() else 'ios'}
+            'platform': observed(parsed)}

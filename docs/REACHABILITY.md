@@ -4,7 +4,7 @@ NetClaw is building the end-to-end reachability, root-cause and remediation work
 [issue #481](https://github.com/automateyournetwork/netclaw/issues/481) in milestones. The issue stays open
 until every mandatory criterion is met; this page is its acceptance matrix (section 51.14).
 
-## What works now (2.1.57, specs 248 and 256-280)
+## What works now (2.1.61)
 
 The engine is in `mcp-servers/reachability-mcp/reachability/` (standard library only), with a read-only CLI,
 `mcp-servers/reachability-mcp/analyze.py`. Since 2.1.39 (spec 262) it is also the registered MCP server `reachability-mcp`
@@ -227,6 +227,19 @@ HUD browser run (2.1.57, spec 280):
 - Collection runs only allowlisted show commands and REST GETs, reuses fresh cached evidence, charges a
   device and command budget, and stores no credentials.
 
+## Platform coverage
+
+Check `platform_gaps` before trusting a complete path. Each entry gives the device alias, reported platform, source
+and exclusion reason. Missing or contradictory metadata and unsupported platforms are excluded before route parsing.
+An unlabelled historical router snapshot needs an identifiable OS marker in `show version`. A dedicated appliance
+section supplies the type for older snapshots. Unrecognized version numbers alone provide no platform identity.
+
+Full testbed collection lists unsupported entries without opening their connections. Targeted collection counts
+unsupported entries within the current tenant and reports any it reaches as explicit gaps. The engine retains
+independently proven blocks. Platform gaps reduce an otherwise allowed result to conditional. With no usable
+evidence the result is indeterminate. Only eligible sources can supply a working reference. The JSON report keeps
+the full gap list, the text summary names the first twelve, and the diagrams show the count.
+
 ## Example
 
 ```bash
@@ -242,7 +255,9 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 
 ## Acceptance matrix
 
-82 done of 82 mandatory criteria. The issue remains open.
+The 82 rows track implementation in the indicated paths. “Done” records the implementation milestone and its
+stated scope. Independent customer acceptance is still open, including protected collection, cross-platform
+paths and reuse of existing authorizations. See the limitations below.
 
 | Criterion | Requirement | Status | Reference |
 |---|---|---|---|
@@ -331,10 +346,13 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 
 ## Known limitations
 
-IPv6 access lists, IPv6 and local policy routing, route-map and NVI NAT, firewalls (ASA, FTD/FMC), ACI, ISE TrustSec group policy, NetScaler, a HUD
-browser run and memory reuse are later milestones. Protected analyses do not read configuration (see spec 261). Lab qualification so far covers:
+The original protected v3 path uses fixed IOS and IOS-XE reads and excludes device configuration (spec 261).
+The direct collectors, parser fixtures, and HUD tests have separate evidence. The live device checks include
 - one IOS-XE CSR1000v (17.03.05) and one BIG-IP (14.1.5.2) in the workshop lab;
 - read-only collection of access lists from Cisco's public DevNet IOS XE 17.15 sandbox (spec 256). Its lists are defined but empty and applied nowhere.
 
-Access-list decisions and NAT translations are therefore qualified on fixtures; the real devices' NAT roles, statistics and empty translation tables parse, not yet on a live device with an applied list. No lab device that may be configured has been available. ASA has no lab image available; ISE needs a
-separate lab and is planned after the DevNet sandbox milestones.
+Access-list decisions, address translations and other platform-specific behavior have fixture coverage.
+The earlier devices supplied NAT roles, statistics and empty translation tables. Applied policies, complex translations,
+multi-context firewalls, controller policy and return paths still require independent deployment evidence.
+For the scope of each release, use its verification record. The developer-tenant sign-in and analysis in
+[spec 281](../specs/281-foundry-protected-services/verification.md) used a read-only router and a calculator.

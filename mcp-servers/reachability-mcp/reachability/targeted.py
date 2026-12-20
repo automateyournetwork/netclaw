@@ -12,8 +12,9 @@ from __future__ import annotations
 
 import ipaddress
 
+from . import platforms
 from .engine import analyze
-from .model import BudgetExhausted
+from .model import BudgetExhausted, Clarification
 
 MAX_ROUNDS = 32
 
@@ -21,7 +22,7 @@ MAX_ROUNDS = 32
 class Inventory:
     def __init__(self, entries):
         """entries: {name: {'platform': ..., 'addresses': ['ip/len', ...], 'tenant': ...}}"""
-        self.entries = entries
+        self.entries = {k: dict(v, platform=platforms.canonical(v.get('platform'))) for k, v in entries.items()}
         self.owner = {}
         self.nets = []
         for name, e in entries.items():
@@ -63,8 +64,14 @@ def _leaves(result):
 def analyze_targeted(request, inventory, fetch, *, budget, max_rounds=MAX_ROUNDS, **kw):
     """fetch(name, entry) returns that device's snapshot entry ({'platform': ..., 'outputs'|'rest': ...}) and charges
     `budget`. Returns (result, trace) where trace lists the devices queried in order."""
-    snap = {'devices': {}, 'bigip': {}}
-    trace = {'inventory_size': len(inventory.entries), 'queried': [], 'failed': [], 'rounds': 0, 'stopped': None}
+    snap = {'devices': {}, 'bigip': {}, 'platform_gaps': []}
+    tenants = {e['tenant'] for e in inventory.entries.values() if e.get('tenant')}
+    if request.tenant is None and len(tenants) > 1:
+        raise Clarification('tenant', 'Which inventory tenant applies?', sorted(tenants))
+    scope = request.tenant or next(iter(tenants), None)
+    visible = {n: e for n, e in inventory.entries.items() if e.get('tenant') in (None, scope)}
+    trace = {'inventory_size': len(visible), 'queried': [], 'failed': [], 'rounds': 0, 'stopped': None,
+             'unsupported_count': sum(e['platform'] not in platforms.TARGETED for e in visible.values())}
     frontier = inventory.attached(request.source.address, request.tenant)
     if not frontier:
         trace['stopped'] = 'source not attached to any inventory device'
@@ -77,8 +84,20 @@ def analyze_targeted(request, inventory, fetch, *, budget, max_rounds=MAX_ROUNDS
         trace['rounds'] += 1
         for name in new:
             entry = inventory.entries[name]
+            kind = entry.get('platform')
+            if kind not in platforms.TARGETED:
+                gap = platforms.gap(name, kind, 'unsupported_target' if kind else 'missing_platform',
+                                    'inventory', entry.get('tenant'))
+                snap['platform_gaps'].append(gap)
+                trace['failed'].append({'device': gap['device'], 'error': gap['reason']})
+                continue
             try:
                 data = fetch(name, entry)
+            except platforms.UnsupportedTarget as exc:
+                gap = platforms.gap(name, exc.platform, 'conflicting_platform', 'testbed', entry.get('tenant'))
+                snap['platform_gaps'].append(gap)
+                trace['failed'].append({'device': gap['device'], 'error': gap['reason']})
+                continue
             except BudgetExhausted as exc:
                 pending = (name, exc.which)
                 break
@@ -86,7 +105,13 @@ def analyze_targeted(request, inventory, fetch, *, budget, max_rounds=MAX_ROUNDS
                 trace['failed'].append({'device': name, 'error': type(exc).__name__})
                 continue
             trace['queried'].append(name)
-            (snap['bigip'] if entry.get('platform') == 'bigip' else snap['devices'])[name] = data
+            section = 'bigip' if kind == 'bigip' else 'devices'
+            returned, reason = platforms.resolve(section, data)
+            if reason or (kind != returned and not {kind, returned} <= platforms.IOS):
+                snap['platform_gaps'].append(platforms.gap(name, returned, reason or 'conflicting_platform',
+                                                          'inventory', entry.get('tenant')))
+                continue
+            snap[section][name] = data
         try:
             result = analyze(request, snap, budget=budget, **kw)
         except BudgetExhausted as exc:
@@ -98,8 +123,7 @@ def analyze_targeted(request, inventory, fetch, *, budget, max_rounds=MAX_ROUNDS
             break
         frontier = []
         for hop in _leaves(result):
-            frontier += [o for o in inventory.owners(hop) if o not in trace['queried']
-                         and inventory.entries[o].get('tenant') in (None, request.tenant)]
+            frontier += [o for o in inventory.owners(hop) if o not in trace['queried'] and o in visible]
         if not frontier:
             break
     if result is None:

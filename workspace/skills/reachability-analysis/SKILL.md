@@ -31,6 +31,9 @@ metadata:
 
 ## Procedure
 
+Read `platform_gaps` before explaining a path. Name the affected devices and the missing evidence. Never infer
+that an excluded device is an IOS router or could forward the flow. A conditional path cannot serve as a working reference.
+
 1. Call `reachability_sources()` first. If nothing is configured (`not_configured`), say so and stop; do not ask the user for credentials in chat.
 2. **Memory first (if `memory-mcp` is available):** call `memory_get_facts(entity="flow:<source>-><destination>")` and, when the path is known to cross a VPN device, `memory_get_facts(entity="<device>")`. Pass the responses unchanged as `remembered`. Remembered working references are tried first but used only if they still work now. Remembered VPN topology only adds hypotheses ("collect D to confirm") and change detection; it never confirms a root cause.
 3. Ask the question as it was asked: pass `request` in plain language ("can 10.0.12.85 reach 10.0.13.212 on tcp 443"), or `source`, `destination`, `protocol` and `port`.

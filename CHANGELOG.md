@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.61] - 2026-12-20
+
+Standalone reachability now excludes unsupported or conflicting platform identities before parsing, explains missing evidence, restricts references and controller data to the current tenant and qualifies incomplete successes. The release also synchronizes the skill catalog description and corrects the loopback POST fixture.
+[Spec 284](specs/284-reachability-platform-gaps/spec.md) · [Release notes](docs/releases/2.1.61.md)
+
 ## [2.1.60] - 2026-12-20
 
 Normal standalone SSH collection now requires pinned host keys. REST profiles bind a single tenant to named appliances, credential files and per-source CA trust. Multiple BIG-IP or NetScaler hosts require profile entries. The protected v1 regression now checks the exact reviewed v2.1.57 files without a remote Git reference.
