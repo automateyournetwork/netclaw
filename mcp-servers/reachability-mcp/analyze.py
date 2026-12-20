@@ -22,7 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from reachability import collect  # noqa: E402
 from reachability.engine import analyze  # noqa: E402
-from reachability.model import Budget, BudgetExhausted, Clarification, normalize, parse_natural  # noqa: E402
+from reachability.model import Budget, BudgetExhausted, Clarification, normalize, parse_natural, redact  # noqa: E402
 
 
 def _env(value):
@@ -32,14 +32,25 @@ def _env(value):
 
 def live_snapshot(args, budget):
     import yaml
-    jobs_ios, jobs_f5 = [], []
+    from reachability import asa as _asa
+    jobs_ios, jobs_f5, jobs_asa = [], [], []
+    args.asa_runners = {}
     if args.testbed:
         tb = yaml.safe_load(Path(args.testbed).read_text())
         for name, d in (tb.get('devices') or {}).items():
-            if d.get('os') not in ('iosxe', 'ios'):
+            if d.get('os') not in ('iosxe', 'ios', 'asa'):
                 continue
             cred = (d.get('credentials') or {}).get('default') or {}
             conn = next(v for v in d['connections'].values() if isinstance(v, dict) and v.get('ip'))
+            if d.get('os') == 'asa':
+                # Spec 270: ASA show commands and packet-tracer only (asa.allowed). Not live-qualified: no ASA in the lab.
+                run = collect.with_retries(collect.ssh_runner(conn['ip'], _env(cred.get('username')), _env(cred.get('password')),
+                                                              port=int(conn.get('port', 22)), allow=_asa.allowed,
+                                                              known_hosts=os.environ.get('REACHABILITY_KNOWN_HOSTS') or None), budget)
+                args.asa_runners[name] = run
+                jobs_asa.append((name, lambda name=name, run=run: collect.collect_asa(name, run, budget=budget, cache=args.cache,
+                                                                                      tenant=args.tenant)))
+                continue
             run = collect.with_retries(collect.ssh_runner(conn['ip'], _env(cred.get('username')), _env(cred.get('password')),
                                                           port=int(conn.get('port', 22)),
                                                           known_hosts=os.environ.get('REACHABILITY_KNOWN_HOSTS') or None), budget)
@@ -51,15 +62,36 @@ def live_snapshot(args, budget):
         get = collect.with_retries(collect.rest_getter(host, os.environ['F5_USER'], os.environ['F5_PASS'], verify=not args.insecure), budget)
         jobs_f5.append((name, lambda name=name, get=get: collect.collect_bigip(name, get, budget=budget, cache=args.cache, tenant=args.tenant)))
     # AC40: devices are collected concurrently, at most budget.max_concurrency at a time.
-    done = collect.collect_all(jobs_ios + jobs_f5, budget)
-    iosxe, bigip = done[:len(jobs_ios)], done[len(jobs_ios):]
+    done = collect.collect_all(jobs_ios + jobs_f5 + jobs_asa, budget)
+    iosxe, bigip, asa_units = done[:len(jobs_ios)], done[len(jobs_ios):len(jobs_ios) + len(jobs_f5)], done[len(jobs_ios) + len(jobs_f5):]
     ise = None
     if getattr(args, 'ise', None):
         # Spec 267: ISE sessions for the endpoints of the question (MnT, and ERS for downloadable ACL contents).
         get = collect.with_retries(collect.ise_getter(args.ise, os.environ['ISE_USERNAME'], os.environ['ISE_PASSWORD'],
                                                       verify=not args.insecure), budget)
         ise = dict(collect.collect_ise('ISE', get, getattr(args, 'ise_addresses', []), budget=budget, cache=args.cache), name='ISE')
-    return collect.snapshot(iosxe, bigip, ise) if ise else collect.snapshot(iosxe, bigip)
+    snap = collect.snapshot(iosxe, bigip, ise) if ise else collect.snapshot(iosxe, bigip)
+    if asa_units:
+        snap['asa'] = dict(asa_units)
+    return snap
+
+
+def _asa_traces(a, request, snap, budget, kw, result):
+    """Spec 270 (AC27): with --asa-trace, run the packet-tracer commands the analysis names on each ASA it crossed, then
+    analyze again with that simulation evidence."""
+    runners = getattr(a, 'asa_runners', None) or {}
+    want = {}
+    for sim in result.device_simulations:
+        if sim['status'] == 'not_collected' and sim['device'] in runners:
+            want.setdefault(sim['device'], []).append(sim['command'])
+    if not want:
+        return result
+    for name, cmds in want.items():
+        out = snap['asa'][name]['outputs']
+        for c in cmds:
+            budget.charge(1, new_device=False)
+            out[c] = redact(runners[name](c))
+    return analyze(request, snap, **kw)
 
 
 def targeted_fetch(args, budget):
@@ -97,6 +129,7 @@ def main(argv=None):
     p.add_argument('--cache')
     p.add_argument('--conclusions', help='stored conclusions file (default: conclusions.json in --cache); earlier conclusions '
                                          'for the flow are checked and invalidated when their evidence changed (spec 269)')
+    p.add_argument('--asa-trace', action='store_true', help='run ASA packet-tracer for each ASA hop and compare it with the analysis (spec 270)')
     p.add_argument('--tenant')
     p.add_argument('--max-age-min', type=int, default=15)
     p.add_argument('--max-devices', type=int, default=20)
@@ -170,7 +203,10 @@ def run(a, raw):
             reference = a.reference if isinstance(a.reference, dict) else json.loads(a.reference) if a.reference else None
             refs = _memory.reference_requests(remembered, request) if remembered and not reference else ()
             return 0, _conclude(a, _memory.apply(compare(request, snap, reference, max_references=a.max_references, remembered=refs, **kw), remembered))
-        return 0, _conclude(a, _memory.apply(analyze(request, snap, **kw), remembered))
+        result = analyze(request, snap, **kw)
+        if getattr(a, 'asa_trace', False) and not a.snapshot:
+            result = _asa_traces(a, request, snap, budget, kw, result)
+        return 0, _conclude(a, _memory.apply(result, remembered))
     except Clarification as c:
         return 3, {'clarification': c.as_dict()}
     except BudgetExhausted as b:

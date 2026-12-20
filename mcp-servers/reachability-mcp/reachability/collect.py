@@ -1,7 +1,7 @@
 # NetClaw communication analysis (issue #481), Apache-2.0. Standard library only (paramiko optional).
 """Read-only evidence collection with reuse of fresh evidence.
 
-Only the commands iosxe.allowed() accepts (iosxe.COMMANDS, plus per-VRF IPv6 tables for configured VRFs), the GET paths in f5.PATHS and the ISE paths ise.allowed() accepts can be run.
+Only the commands iosxe.allowed() accepts (iosxe.COMMANDS, plus per-VRF IPv6 tables for configured VRFs), the commands asa.allowed() accepts (spec 270), the GET paths in f5.PATHS and the ISE paths ise.allowed() accepts can be run.
 Fresh cached evidence is reused before any live query (AC11); each live query is
 charged to the analysis budget. Credentials are passed in, used for the session
 and never written: the cache holds device output only, with credential lines removed.
@@ -20,6 +20,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from . import asa as _asa
 from . import f5 as _f5
 from . import iosxe
 from . import ise as _ise
@@ -57,13 +58,13 @@ def _cache_write(cache, name, data):
     os.replace(tmp, p)
 
 
-def ssh_runner(host, username, password, *, port=22, timeout=20, known_hosts=None):
+def ssh_runner(host, username, password, *, port=22, timeout=20, known_hosts=None, allow=None):
     """One SSH exec channel per command (IOS closes the session after each exec). With `known_hosts` (spec 262)
     only a pinned host key is accepted; without it any key is accepted (lab CLI behaviour)."""
     import paramiko
 
     def run(command):
-        if not iosxe.allowed(command):
+        if not (allow or iosxe.allowed)(command):
             raise CollectionRefused(f'command not allowlisted: {command!r}')
         c = paramiko.SSHClient()
         if known_hosts:
@@ -124,6 +125,44 @@ def collect_iosxe(name, run, *, budget: Budget, cache=None, max_age_ms=15 * 60 *
         budget.charge(1, new_device=False)
         outputs[iosxe.ZONE_COMMANDS[0]] = redact(run(iosxe.ZONE_COMMANDS[0]))
     data = {'platform': 'iosxe', 'tenant': tenant, 'source': 'iosxe-ssh', 'collected_ms': now_ms, 'outputs': outputs}
+    _cache_write(cache, name, data)
+    return data
+
+
+def collect_asa(name, run, *, budget: Budget, cache=None, max_age_ms=15 * 60 * 1000, tenant=None, now_ms=None,
+                traces=(), contexts=None):
+    """Cisco ASA (spec 270). `run` runs one command on the unit (the system context of a multi-context unit);
+    `contexts` maps a security context to a runner for that context. `traces` are packet-tracer commands, validated
+    by asa.allowed(), run on the unit (or, for a multi-context unit, given per context as {context: [command]}).
+    Only asa.allowed() commands are ever sent."""
+    now_ms = now_ms or int(time.time() * 1000)
+    wanted_traces = traces if isinstance(traces, dict) else {None: list(traces or ())}
+    for c in [c for v in wanted_traces.values() for c in v]:
+        if not _asa.allowed(c) or not c.startswith('packet-tracer '):
+            raise CollectionRefused(f'command not allowlisted: {c!r}')
+    cached = _cache_read(cache, name, max_age_ms, now_ms)
+    if cached is not None and all(c in ((cached.get('contexts') or {}).get(k, {}).get('outputs', {}) if k else cached.get('outputs', {}))
+                                  for k, v in wanted_traces.items() for c in v):
+        return cached
+    first = [True]
+
+    def take(runner, commands):
+        out = {}
+        for c in commands:
+            if not _asa.allowed(c):
+                raise CollectionRefused(f'command not allowlisted: {c!r}')
+            budget.charge(1, new_device=first[0])
+            first[0] = False
+            out[c] = redact(runner(c))
+        return out
+    if contexts:
+        outputs = take(run, ('show version', 'show context', 'show failover'))
+        ctx_out = {k: {'outputs': take(r, [c for c in _asa.COMMANDS if c not in ('show version', 'show failover')] + list(wanted_traces.get(k, [])))}
+                   for k, r in sorted(contexts.items())}
+        data = {'platform': 'asa', 'tenant': tenant, 'source': 'asa-ssh', 'collected_ms': now_ms, 'outputs': outputs, 'contexts': ctx_out}
+    else:
+        outputs = take(run, list(_asa.COMMANDS) + list(wanted_traces.get(None, [])))
+        data = {'platform': 'asa', 'tenant': tenant, 'source': 'asa-ssh', 'collected_ms': now_ms, 'outputs': outputs}
     _cache_write(cache, name, data)
     return data
 
@@ -280,13 +319,15 @@ def collect_ise(name, get, addresses, *, budget: Budget, cache=None, max_age_ms=
     return data
 
 
-def snapshot(iosxe_devices=(), bigip_devices=(), ise=None):
+def snapshot(iosxe_devices=(), bigip_devices=(), ise=None, asa_devices=()):
     """Assemble collected evidence into the analysis snapshot shape."""
     snap = {'collected_ms': int(time.time() * 1000),
             'devices': {n: d for n, d in iosxe_devices}, 'bigip': {n: d for n, d in bigip_devices}}
+    if asa_devices:
+        snap['asa'] = {n: d for n, d in asa_devices}
     if ise:
         snap['ise'] = dict(ise)
     return snap
 
 
-__all__ = ['collect_iosxe', 'collect_bigip', 'collect_ise', 'ise_getter', 'ssh_runner', 'rest_getter', 'snapshot', 'CollectionRefused', 'BudgetExhausted']
+__all__ = ['collect_iosxe', 'collect_asa', 'collect_bigip', 'collect_ise', 'ise_getter', 'ssh_runner', 'rest_getter', 'snapshot', 'CollectionRefused', 'BudgetExhausted']

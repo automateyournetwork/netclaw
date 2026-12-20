@@ -2,6 +2,18 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.47] - 2026-12-20
+
+Communication analysis, milestone 18 (issue #481: AC24-AC27, AC31, AC62-AC69, AC71): **Cisco ASA**.
+- **Access decisions on real addresses:** interface and global access lists, the security-level default, stateful replies, and objects and object-groups.
+- **NAT:** twice NAT and object NAT in ASA order, including exemptions.
+- **VPN:** crypto maps and VTIs.
+- **Failover and contexts:** active/standby failover, and security contexts as logical devices.
+- **packet-tracer:** recorded as simulation evidence and compared with the analysis (`--asa-trace`).
+
+Fixture-qualified, because no ASA is available in the lab. #481 stays open.
+[Spec 270](specs/270-reachability-asa/spec.md) · [Release notes](docs/releases/2.1.47.md)
+
 ## [2.1.46] - 2026-12-20
 
 Communication analysis, milestone 17 (issue #481: AC09, AC12, AC13, AC16):
