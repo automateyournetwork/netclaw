@@ -21,14 +21,16 @@ The operator decides what the server may reach; the agent passes only the questi
 |---|---|
 | `REACHABILITY_SNAPSHOT` | A saved snapshot JSON: offline, no device contacted |
 | `REACHABILITY_TESTBED` | pyATS testbed of IOS/IOS-XE devices (credentials may be `%ENV{NAME}`) |
-| `REACHABILITY_BIGIP` | Comma-separated BIG-IPs, `name=host[:port]` or `host[:port]` (then named `BIGIP_1`, …, so no address appears in results) |
-| `REACHABILITY_KNOWN_HOSTS` | OpenSSH `known_hosts`: accept only pinned device host keys (recommended; without it any key is accepted) |
+| `REACHABILITY_BIGIP` | One BIG-IP, `name=host[:port]` or `host[:port]` (then named `BIGIP_1`) |
+| `REACHABILITY_KNOWN_HOSTS` | OpenSSH `known_hosts` required for normal SSH |
+| `REACHABILITY_SOURCE_PROFILES` | Absolute path to [tenant-bound REST source profiles](../../docs/REACHABILITY-SOURCES.md), required for multiple appliances of one kind |
+| `REACHABILITY_LAB_ALLOW_UNKNOWN_SSH` | `1` skips SSH peer verification on an isolated lab instance |
 | `REACHABILITY_F5_USER` / `REACHABILITY_F5_PASSWORD` | BIG-IP REST credentials (a read-only role is enough) |
 | `REACHABILITY_INVENTORY` | Inventory JSON for targeted collection at scale |
 | `REACHABILITY_CACHE` | Evidence cache directory |
 | `REACHABILITY_ISE` | Cisco ISE node `host[:port]`: endpoint sessions (MnT) and downloadable ACLs (ERS, optional), GET only (spec 267) |
 | `REACHABILITY_ISE_USER` / `REACHABILITY_ISE_PASSWORD` | ISE credentials (a read-only admin is enough) |
-| `REACHABILITY_INSECURE` | `1` accepts a self-signed BIG-IP or ISE certificate (lab only) |
+| `REACHABILITY_INSECURE` | `1` disables TLS peer verification for legacy REST sources (lab only) |
 
 Routing recommendations (spec 264): `remediation` entries with `category: routing` give the prefix, VRF, next hop,
 mechanism, dependencies and `needs` for a confirmed routing root cause. Advisory only.
@@ -36,7 +38,7 @@ mechanism, dependencies and `needs` for a confirmed routing root cause. Advisory
 Memory (spec 263): `remembered` takes the memory MCP's `memory_get_facts` responses; each result returns
 `memory_facts` to store with `memory_record_fact`. Current evidence always wins over memory.
 
-Outcomes: `result`, `clarification`, `budget_exhausted`, `invalid_request`, `not_configured`, `collection_failed`
+Outcomes include `result`, `clarification`, `budget_exhausted`, `invalid_request`, `not_configured`, `collection_refused` and `collection_failed`
 (the error type only, so no credential can leak). Install: `scripts/install.sh --add reachability`. Offline tests:
 `tests/reachability/`. Protected multi-user analyses use the contract v3 tool of the same name (spec 261).
 
@@ -44,9 +46,10 @@ Outcomes: `result`, `clarification`, `budget_exhausted`, `invalid_request`, `not
 
 ```bash
 python3 analyze.py --snapshot snapshot.json "can 10.0.12.85 reach 10.0.13.212 on tcp 443"
-python3 analyze.py --testbed testbed.yaml --bigip HOST:8443 --insecure --cache ~/.local/share/netclaw/reachability \
+export REACHABILITY_KNOWN_HOSTS="$HOME/lab/known_hosts"
+python3 analyze.py --testbed testbed.yaml --source-profiles "$HOME/lab/sources.json" --cache ~/.local/share/netclaw/reachability \
     --output json '{"source": "10.0.12.85", "destination": "10.0.13.212", "protocol": "tcp", "port": 443}' --json
 ```
 
-Live mode runs only allowlisted `show` commands (IOS/IOS-XE, over SSH with `paramiko`) and REST GETs (BIG-IP,
-credentials from `F5_USER`/`F5_PASS`). Exit codes: 0 result, 3 a clarifying question, 4 budget exhausted.
+Live mode uses allowlisted SSH reads and REST queries. APIC and FMC also perform a login.
+The CLI exits with 0 for a result, 2 for a refusal or failure, 3 for a clarification and 4 for an exhausted budget.

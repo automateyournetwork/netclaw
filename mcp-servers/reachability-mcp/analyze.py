@@ -4,10 +4,9 @@
   analyze.py --snapshot snap.json "can 10.0.12.85 reach 10.0.13.212 on tcp 443"
   analyze.py --testbed testbed.yaml --bigip HOST:PORT --cache DIR --json '{"source":..., ...}'
 
-Live mode runs only allowlisted show commands and REST GETs. Device passwords come from
-the testbed (pyATS %ENV references are resolved) and BIG-IP credentials from the
-F5_USER and F5_PASS environment variables, ISE credentials from ISE_USERNAME and ISE_PASSWORD;
-nothing is written except the private cache.
+Live mode uses allowlisted SSH reads and REST queries. APIC and FMC also perform a login.
+The operator selects a testbed with pinned SSH host keys or private REST source profiles.
+Legacy single-endpoint settings use environment references. Keep evidence and conclusions private.
 """
 
 import argparse
@@ -21,6 +20,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from reachability import collect  # noqa: E402
+from source_profiles import SourceRefused, bind, require  # noqa: E402
 from reachability.engine import analyze  # noqa: E402
 from reachability.model import Budget, BudgetExhausted, Clarification, normalize, parse_natural, redact  # noqa: E402
 
@@ -30,69 +30,86 @@ def _env(value):
     return os.environ.get(m.group(1), '') if m else value
 
 
+def _ssh_binding(args, device, entry=None):
+    """Only the testbed supplies the SSH destination and credentials, even in targeted mode."""
+    from functools import partial
+    from source_profiles import cache_root
+    cred = (device.get('credentials') or {}).get('default') or {}
+    conn = next((v for v in device.get('connections', {}).values() if isinstance(v, dict)
+                 and v.get('ip') and v.get('protocol', 'ssh') == 'ssh'), None)
+    require(conn, 'testbed_ssh_connection_required')
+    address, port = str(conn['ip']), int(conn.get('port', 22))
+    if entry is not None:
+        require(entry.get('host', address) == address and int(entry.get('port', port)) == port,
+                'inventory_source_mismatch')
+    tenant = device.get('tenant') or (device.get('custom') or {}).get('tenant')
+    require(tenant is None or tenant == args.tenant, 'source_tenant_mismatch')
+    known = os.environ.get('REACHABILITY_KNOWN_HOSTS') or None
+    lab = getattr(args, 'lab_allow_unknown_ssh', False)
+    require(known or lab is True, 'ssh_known_hosts_required')
+    require(not (known and lab), 'conflicting_ssh_policy')
+    stamp = None
+    if known:
+        st = Path(known).stat()
+        stamp = (st.st_dev, st.st_ino, st.st_mtime_ns)
+    user, password = _env(cred.get('username')), _env(cred.get('password'))
+    require(user and password, 'source_credentials_required')
+    run = partial(collect.ssh_runner, address, user, password, port=port, known_hosts=known, lab_allow_unknown=lab)
+    cache = cache_root(args.cache, args.tenant, device.get('os'), address, port, lab, stamp)
+    return run, cache
+
+
 def live_snapshot(args, budget):
     import yaml
     from reachability import asa as _asa
+    sources = args.rest_sources if hasattr(args, 'rest_sources') else bind(args, {})
     jobs_ios, jobs_f5, jobs_asa = [], [], []
+    age = getattr(args, 'max_age_min', 15) * 60000
     args.asa_runners = {}
-    args.ios_runner_factory = {}       # spec 276: a runner allowing only an authorized plan's exact commands
+    args.ios_runner_factory = {}
     if args.testbed:
         tb = yaml.safe_load(Path(args.testbed).read_text())
-        for name, d in (tb.get('devices') or {}).items():
-            if d.get('os') not in ('iosxe', 'ios', 'asa', 'ftd'):
+        for name, device in (tb.get('devices') or {}).items():
+            if device.get('os') not in ('iosxe', 'ios', 'asa', 'ftd'):
                 continue
-            cred = (d.get('credentials') or {}).get('default') or {}
-            conn = next(v for v in d['connections'].values() if isinstance(v, dict) and v.get('ip'))
-            if d.get('os') in ('asa', 'ftd'):
-                # Spec 270: ASA show commands and packet-tracer only (asa.allowed). Not live-qualified: no ASA in the lab.
-                run = collect.with_retries(collect.ssh_runner(conn['ip'], _env(cred.get('username')), _env(cred.get('password')),
-                                                              port=int(conn.get('port', 22)), allow=_asa.allowed,
-                                                              known_hosts=os.environ.get('REACHABILITY_KNOWN_HOSTS') or None), budget)
+            require(all(s.name != name for s in sources), 'duplicate_source')
+            factory, cache = _ssh_binding(args, device)
+            if device.get('os') in ('asa', 'ftd'):
+                run = collect.with_retries(factory(allow=_asa.allowed), budget)
                 args.asa_runners[name] = run
-                if d.get('os') == 'ftd':
+                if device.get('os') == 'ftd':
                     args.ftd_names = getattr(args, 'ftd_names', []) + [name]
-                jobs_asa.append((name, lambda name=name, run=run: collect.collect_asa(name, run, budget=budget, cache=args.cache,
-                                                                                      tenant=args.tenant)))
+                jobs_asa.append((name, lambda name=name, run=run, cache=cache: collect.collect_asa(
+                    name, run, budget=budget, cache=cache, max_age_ms=age, tenant=args.tenant)))
                 continue
-            run = collect.with_retries(collect.ssh_runner(conn['ip'], _env(cred.get('username')), _env(cred.get('password')),
-                                                          port=int(conn.get('port', 22)),
-                                                          known_hosts=os.environ.get('REACHABILITY_KNOWN_HOSTS') or None), budget)
-            args.ios_runner_factory[name] = (lambda allow, ip=conn['ip'], u=_env(cred.get('username')), pw=_env(cred.get('password')),
-                                             port=int(conn.get('port', 22)): collect.ssh_runner(
-                ip, u, pw, port=port, allow=allow, known_hosts=os.environ.get('REACHABILITY_KNOWN_HOSTS') or None))
-            jobs_ios.append((name, lambda name=name, run=run: collect.collect_iosxe(
-                name, run, budget=budget, cache=args.cache, tenant=args.tenant, ipv6=getattr(args, 'ipv6', False))))
-    for entry in args.bigip or []:
-        # `name=host[:port]` names the device (spec 262); a bare host keeps the CLI's BIGIP_<host> name.
-        name, _, host = entry.rpartition('=') if '=' in entry else (f'BIGIP_{entry.split(":")[0]}', '', entry)
-        get = collect.with_retries(collect.rest_getter(host, os.environ['F5_USER'], os.environ['F5_PASS'], verify=not args.insecure), budget)
-        jobs_f5.append((name, lambda name=name, get=get: collect.collect_bigip(name, get, budget=budget, cache=args.cache, tenant=args.tenant)))
-    # AC40: devices are collected concurrently, at most budget.max_concurrency at a time.
+            run = collect.with_retries(factory(), budget)
+            args.ios_runner_factory[name] = lambda allow, factory=factory: factory(allow=allow)
+            jobs_ios.append((name, lambda name=name, run=run, cache=cache: collect.collect_iosxe(
+                name, run, budget=budget, cache=cache, max_age_ms=age, tenant=args.tenant, ipv6=getattr(args, 'ipv6', False))))
+    for source in sources:
+        if source.kind == 'bigip':
+            get = collect.with_retries(source.client(collect.rest_getter), budget)
+            jobs_f5.append((source.name, lambda s=source, get=get: collect.collect_bigip(
+                s.name, get, budget=budget, cache=s.cache(args.cache), max_age_ms=age, tenant=s.tenant)))
     done = collect.collect_all(jobs_ios + jobs_f5 + jobs_asa, budget)
-    iosxe, bigip, asa_units = done[:len(jobs_ios)], done[len(jobs_ios):len(jobs_ios) + len(jobs_f5)], done[len(jobs_ios) + len(jobs_f5):]
-    ise = None
-    if getattr(args, 'ise', None):
-        # Spec 267: ISE sessions for the endpoints of the question (MnT, and ERS for downloadable ACL contents).
-        get = collect.with_retries(collect.ise_getter(args.ise, os.environ['ISE_USERNAME'], os.environ['ISE_PASSWORD'],
-                                                      verify=not args.insecure), budget)
-        ise = dict(collect.collect_ise('ISE', get, getattr(args, 'ise_addresses', []), budget=budget, cache=args.cache), name='ISE')
-    snap = collect.snapshot(iosxe, bigip, ise) if ise else collect.snapshot(iosxe, bigip)
-    if asa_units:
-        snap['asa'] = dict(asa_units)
-    for entry in getattr(args, 'netscaler', None) or []:
-        # Spec 274 (AC34): `name=host[:port]` or a bare host (named NS_<host>).
-        name, _, host = entry.rpartition('=') if '=' in entry else (f'NS_{entry.split(":")[0]}', '', entry)
-        get = collect.with_retries(collect.nitro_getter(host, os.environ['NS_USER'], os.environ['NS_PASS'], verify=not args.insecure), budget)
-        snap.setdefault('netscaler', {})[name] = collect.collect_netscaler(name, get, budget=budget, cache=args.cache, tenant=args.tenant)
-    if getattr(args, 'apic', None):
-        # Spec 272 (AC29): the ACI fabric's policy model (one login, then class queries).
-        api = collect.ApicApi(args.apic, os.environ['APIC_USER'], os.environ['APIC_PASS'], verify=not args.insecure)
-        snap['aci'] = collect.collect_aci('APIC', api, budget=budget, cache=args.cache)
-    if getattr(args, 'fmc', None):
-        # Spec 271 (AC28): the FMC's configured policy and deployment state for the FTD devices in the testbed.
-        api = collect.FmcApi(args.fmc, os.environ['FMC_USER'], os.environ['FMC_PASS'], verify=not args.insecure)
-        snap['fmc'] = collect.collect_fmc('FMC', api, budget=budget, devices=getattr(args, 'ftd_names', None) or None,
-                                          cache=args.cache)
+    last = len(jobs_ios) + len(jobs_f5)
+    snap = collect.snapshot(done[:len(jobs_ios)], done[len(jobs_ios):last])
+    if jobs_asa:
+        snap['asa'] = dict(done[last:])
+    for source in sources:
+        name = source.name
+        options = dict(budget=budget, cache=source.cache(args.cache), max_age_ms=age, tenant=source.tenant)
+        if source.kind == 'ise':
+            get = collect.with_retries(source.client(collect.ise_getter), budget)
+            snap['ise'] = dict(collect.collect_ise(name, get, getattr(args, 'ise_addresses', []), **options), name=name)
+        elif source.kind == 'netscaler':
+            get = collect.with_retries(source.client(collect.nitro_getter), budget)
+            snap.setdefault('netscaler', {})[name] = collect.collect_netscaler(name, get, **options)
+        elif source.kind == 'apic':
+            snap['aci'] = collect.collect_aci(name, lambda s=source: s.client(collect.ApicApi), **options)
+        elif source.kind == 'fmc':
+            snap['fmc'] = collect.collect_fmc(name, lambda s=source: s.client(collect.FmcApi),
+                                              devices=getattr(args, 'ftd_names', None) or None, **options)
     return snap
 
 
@@ -171,20 +188,22 @@ def targeted_fetch(args, budget):
     import yaml
     tb = (yaml.safe_load(Path(args.testbed).read_text()) or {}).get('devices', {}) if args.testbed else {}
 
+    age = getattr(args, 'max_age_min', 15) * 60000
+
     def fetch(name, entry):
+        from source_profiles import targeted_bigip
+        require(entry.get('tenant') in (None, args.tenant), 'source_tenant_mismatch')
         if entry.get('platform') == 'bigip':
-            host = f"{entry['host']}:{entry.get('port', 443)}"
-            get = collect.with_retries(collect.rest_getter(host, os.environ['F5_USER'], os.environ['F5_PASS'], verify=not args.insecure), budget)
-            return collect.collect_bigip(name, get, budget=budget, cache=args.cache, tenant=entry.get('tenant'))
-        d = tb.get(name)
-        if d is None:
-            raise LookupError(f'no credentials for {name}')
-        cred = (d.get('credentials') or {}).get('default') or {}
-        conn = next(v for v in d['connections'].values() if isinstance(v, dict) and v.get('ip'))
-        run = collect.with_retries(collect.ssh_runner(entry.get('host') or conn['ip'], _env(cred.get('username')), _env(cred.get('password')),
-                                                      port=int(entry.get('port') or conn.get('port', 22)),
-                                                      known_hosts=os.environ.get('REACHABILITY_KNOWN_HOSTS') or None), budget)
-        return collect.collect_iosxe(name, run, budget=budget, cache=args.cache, tenant=entry.get('tenant'),
+            source = targeted_bigip(args, name, entry)
+            get = collect.with_retries(source.client(collect.rest_getter), budget)
+            return collect.collect_bigip(name, get, budget=budget, cache=source.cache(args.cache), max_age_ms=age, tenant=source.tenant)
+        device = tb.get(name)
+        require(device, 'missing_testbed_device')
+        require(device.get('os') in ('ios', 'iosxe') and entry.get('platform') in ('ios', 'iosxe'),
+                'unsupported_target_platform')
+        factory, cache = _ssh_binding(args, device, entry)
+        run = collect.with_retries(factory(), budget)
+        return collect.collect_iosxe(name, run, budget=budget, cache=cache, max_age_ms=age, tenant=args.tenant,
                                      ipv6=getattr(args, 'ipv6', False))
     return fetch
 
@@ -196,7 +215,11 @@ def main(argv=None):
     p.add_argument('--snapshot')
     p.add_argument('--testbed')
     p.add_argument('--bigip', action='append')
-    p.add_argument('--insecure', action='store_true', help='accept a self-signed BIG-IP certificate (lab only)')
+    p.add_argument('--source-profiles', default=os.environ.get('REACHABILITY_SOURCE_PROFILES') or None,
+                   help='private JSON file binding one tenant to REST sources and credential files')
+    p.add_argument('--lab-allow-unknown-ssh', action='store_true',
+                   help='LAB ONLY: skip SSH identity verification, incompatible with known hosts or source profiles')
+    p.add_argument('--insecure', action='store_true', help='LAB ONLY: disable certificate and hostname checks for legacy REST')
     p.add_argument('--ise', help='Cisco ISE host[:port]: read the endpoints\' sessions and downloadable ACLs (spec 267); '
                                   'credentials from ISE_USERNAME/ISE_PASSWORD (a read-only admin is enough)')
     p.add_argument('--cache')
@@ -233,9 +256,18 @@ def main(argv=None):
                                        'flow reaches, starting at the source (spec 260). IOS-XE credentials come from --testbed '
                                        'by device name; BIG-IP credentials from F5_USER/F5_PASS')
     a = p.parse_args(argv)
-    if a.remembered:
-        a.remembered = json.loads(Path(a.remembered).read_text())
-    code, payload = run(a, json.loads(a.request) if a.json else parse_natural(a.request))
+    if not a.snapshot and (a.insecure or a.lab_allow_unknown_ssh):
+        print('LAB ONLY. A peer verification check was explicitly disabled.', file=sys.stderr)
+    try:
+        if a.remembered:
+            a.remembered = json.loads(Path(a.remembered).read_text())
+        code, payload = run(a, json.loads(a.request) if a.json else parse_natural(a.request))
+    except SourceRefused as exc:
+        print(json.dumps({'outcome': 'collection_refused', 'reason': str(exc)}))
+        return 2
+    except Exception as exc:  # Library diagnostics can include an endpoint, path or login response.
+        print(json.dumps({'outcome': 'collection_failed', 'error_type': type(exc).__name__}))
+        return 2
     if code == 0:
         result = payload
         from reachability.model import fit_tokens
@@ -276,12 +308,21 @@ def run(a, raw):
                     max_tool_calls=getattr(a, 'max_tool_calls', 64), max_retries=getattr(a, 'max_retries', 4),
                     max_concurrency=getattr(a, 'max_concurrency', 4), max_result_tokens=getattr(a, 'max_result_tokens', 0))
     try:
+        if not a.snapshot:
+            a.rest_sources = bind(a, raw)
         request = normalize(raw)
         a.ipv6 = request.source.family == 6            # spec 265: collect IPv6 evidence only for IPv6 questions
         a.ise_addresses = [e.address for e in (request.source, request.destination) if not e.is_network]
-        if a.inventory:
+        if a.inventory and not a.snapshot:
             from reachability.targeted import Inventory, analyze_targeted
             inv = Inventory(json.loads(Path(a.inventory).read_text()))
+            # A request may narrow a trusted inventory. It cannot expand an operator's bound tenant.
+            if a.tenant is not None:
+                require(request.tenant == a.tenant, 'source_tenant_mismatch')
+            a.tenant = request.tenant
+            if not getattr(a, 'source_profiles', None):
+                require(sum(d.get('platform') == 'bigip' for d in inv.entries.values()) <= 1,
+                        'multiple_hosts_require_source_profiles')
             result, _ = analyze_targeted(request, inv, targeted_fetch(a, budget), budget=budget,
                                          max_age_ms=a.max_age_min * 60000, mode='targeted-live')
             return 0, _conclude(a, _memory.apply(result, remembered))

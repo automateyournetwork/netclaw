@@ -230,8 +230,10 @@ def test_prompt_describes_the_tool_only_when_offered():
 
 
 def test_v1_adapter_is_unchanged():
-    import subprocess
-    for path in ('scripts/lib/protected_pyats.py', 'scripts/protected-tool-broker.py'):
-        diff = subprocess.run(['git', '-C', str(ROOT), 'diff', '--quiet', 'origin/main', '--', path])
-        assert diff.returncode == 0, path
-    assert hashlib.sha256((ROOT / 'scripts/lib/protected_pyats.py').read_bytes()).hexdigest()
+    # v2.1.57 (e5878d51). Also checks source archives and shallow clones without origin/main.
+    pinned = {
+        'scripts/lib/protected_pyats.py': 'e786cc5ae0ca7fef186555d2165baeb8388c7921ccbf48ed5cbfbbddc41308ee',
+        'scripts/protected-tool-broker.py': '9d74ce65a5e3a27df249ffc2ad0703fb92eb2ee5df355493a9232ffe43159c5d',
+    }
+    for path, expected in pinned.items():
+        assert hashlib.sha256((ROOT / path).read_bytes()).hexdigest() == expected, path

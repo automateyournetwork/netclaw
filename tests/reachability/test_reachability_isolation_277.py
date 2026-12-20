@@ -73,6 +73,8 @@ def test_other_tenants_conclusions_are_not_counted_in_what_is_reported(tmp_path)
     changed = snap('red', r1_cfg='interface Gi9\n')
     red = analyze(req(source='10.1.1.11', destination='10.2.2.10', port=22, tenant='red'), changed, now_ms=NOW)
     assert st.apply(red, NOW, 900000)['invalidated_other_flows'] == 0
+    # The red tenant must not invalidate the blue record by reusing its device name.
+    assert st.entries[0]['status'] == 'current'
 
 
 # ── AC49 ──

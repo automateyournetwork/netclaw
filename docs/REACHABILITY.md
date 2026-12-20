@@ -10,7 +10,9 @@ The engine is in `mcp-servers/reachability-mcp/reachability/` (standard library 
 `mcp-servers/reachability-mcp/analyze.py`. Since 2.1.39 (spec 262) it is also the registered MCP server `reachability-mcp`
 (`reachability_analyze`, `reachability_sources`), installed as the `reachability` component, with the
 `reachability-analysis` skill. The operator configures its sources (`REACHABILITY_*`); the agent passes only the question.
-BIG-IPs are named without their address, and `REACHABILITY_KNOWN_HOSTS` pins device SSH host keys.
+Normal live SSH requires `REACHABILITY_KNOWN_HOSTS`. The [source guide](REACHABILITY-SOURCES.md)
+explains verified REST connections, named sources, separate accounts and tenant selection. Migrate multi-host
+BIG-IP and NetScaler settings before updating. The direct collectors and the protected worker use distinct authority.
 
 Memory (2.1.40, spec 263) works through NetClaw's existing memory MCP:
 - Each result returns `memory_facts` (VPN topology, the working reference and the verdict) to store with `memory_record_fact`.
@@ -230,7 +232,8 @@ HUD browser run (2.1.57, spec 280):
 ```bash
 cd mcp-servers/reachability-mcp
 # add --compare to find a working reference flow in the evidence and show where the two part
-python3 analyze.py --testbed ~/lab/testbed.yaml --bigip 192.0.2.10:8443 --insecure \
+export REACHABILITY_KNOWN_HOSTS="$HOME/lab/known_hosts"
+python3 analyze.py --testbed ~/lab/testbed.yaml --source-profiles "$HOME/lab/sources.json" \
     --cache ~/.local/share/netclaw/reachability "can 10.0.12.85 reach 10.0.13.212 on tcp 443"
 ```
 

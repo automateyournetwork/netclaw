@@ -1032,13 +1032,15 @@ export const ENV_MAP = {
       "REACHABILITY_KNOWN_HOSTS",
       "REACHABILITY_INVENTORY",
       "REACHABILITY_CACHE",
-      "REACHABILITY_INSECURE"
+      "REACHABILITY_INSECURE",
+      "REACHABILITY_SOURCE_PROFILES",
+      "REACHABILITY_LAB_ALLOW_UNKNOWN_SSH"
     ],
     "files": [
       "mcp-servers/reachability-mcp/README.md",
       "docs/REACHABILITY.md"
     ],
-    "notes": "Communication analysis (can A reach B on port P, and why not). Read-only: allowlisted show commands and REST GETs. Configure at least one source; pin SSH host keys with REACHABILITY_KNOWN_HOSTS."
+    "notes": "Read-only communication analysis. Configure an offline snapshot, a pinned SSH testbed, a trusted targeted inventory or private source profiles. Legacy REST settings support one endpoint per integration."
   }
 };
 export const COMPONENT_ALIASES = {
@@ -15821,7 +15823,7 @@ export const COMPONENT_SETTINGS = {
     {
       "key": "REACHABILITY_BIGIP",
       "label": "Reachability BIG-IP Hosts",
-      "help": "Comma-separated BIG-IP list for read-only REST GETs, each name=host[:port] or host[:port] (then named BIGIP_1, BIGIP_2, ... so no address appears in results).",
+      "help": "One BIG-IP alias=host[:port] or host[:port]. Use source profiles for multiple devices.",
       "classification": "private",
       "valueType": "string",
       "required": "optional",
@@ -16049,7 +16051,7 @@ export const COMPONENT_SETTINGS = {
     {
       "key": "REACHABILITY_NETSCALER",
       "label": "Reachability NetScaler",
-      "help": "NetScaler (Citrix ADC) hosts, comma-separated, as name=host[:port] or host: virtual servers, services, members, SNIPs, routes, extended ACLs and HA state. Read-only NITRO GETs.",
+      "help": "One NetScaler alias=host[:port] or host[:port]. Use source profiles for multiple appliances.",
       "classification": "private",
       "valueType": "string",
       "required": "optional",
@@ -16144,7 +16146,7 @@ export const COMPONENT_SETTINGS = {
     {
       "key": "REACHABILITY_KNOWN_HOSTS",
       "label": "Reachability Known Hosts",
-      "help": "An OpenSSH known_hosts file. When set, only pinned device host keys are accepted (recommended); otherwise any host key is accepted.",
+      "help": "Required for normal SSH. Supply an OpenSSH known_hosts file with independently verified device keys.",
       "classification": "private",
       "valueType": "path",
       "required": "optional",
@@ -16201,7 +16203,7 @@ export const COMPONENT_SETTINGS = {
     {
       "key": "REACHABILITY_INSECURE",
       "label": "Reachability Insecure TLS",
-      "help": "Default 0. 1 accepts a self-signed BIG-IP or ISE certificate (lab only).",
+      "help": "Default 0. Lab only. Setting 1 disables TLS certificate and hostname verification for legacy REST clients. Cannot be used with source profiles.",
       "classification": "public",
       "valueType": "boolean",
       "required": "optional",
@@ -16214,6 +16216,44 @@ export const COMPONENT_SETTINGS = {
           "source": "mcp-servers/reachability-mcp/server.py",
           "checkedAt": "2026-12-19",
           "note": "Component environment configuration (spec 262)."
+        }
+      ]
+    },
+    {
+      "key": "REACHABILITY_SOURCE_PROFILES",
+      "label": "Reachability source profiles",
+      "help": "Absolute path to the private JSON file for a single tenant. Define REST endpoints with separate credential files and optional CA bundles.",
+      "classification": "private",
+      "valueType": "path",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/reachability-mcp/server.py",
+          "checkedAt": "2026-12-20",
+          "note": "Standalone source trust (spec 283)."
+        }
+      ]
+    },
+    {
+      "key": "REACHABILITY_LAB_ALLOW_UNKNOWN_SSH",
+      "label": "Lab only · allow unknown SSH keys",
+      "help": "Default 0. Setting 1 disables SSH identity verification in an isolated lab. Incompatible with known hosts and source profiles.",
+      "classification": "public",
+      "valueType": "boolean",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/reachability-mcp/server.py",
+          "checkedAt": "2026-12-20",
+          "note": "Standalone source trust (spec 283)."
         }
       ]
     }

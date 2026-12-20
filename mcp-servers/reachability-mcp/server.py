@@ -11,18 +11,20 @@ every source comes from the environment, and the agent passes only the question.
 
     REACHABILITY_SNAPSHOT    a saved snapshot JSON (offline analysis; no device is contacted)
     REACHABILITY_TESTBED     a pyATS testbed (IOS/IOS-XE devices; credentials may be %ENV{NAME})
-    REACHABILITY_BIGIP       comma-separated BIG-IP list, each `name=host[:port]` or `host[:port]` (named BIGIP_1, ...)
-    REACHABILITY_KNOWN_HOSTS an OpenSSH known_hosts file: only pinned device host keys are accepted (recommended)
+    REACHABILITY_BIGIP       one BIG-IP, `name=host[:port]` or `host[:port]` (named BIGIP_1)
+    REACHABILITY_KNOWN_HOSTS an OpenSSH known_hosts file required for normal live SSH
+    REACHABILITY_LAB_ALLOW_UNKNOWN_SSH    "1" to disable SSH identity checks on a lab instance only
+    REACHABILITY_SOURCE_PROFILES          private JSON file binding a tenant and REST endpoints to credential files
     REACHABILITY_F5_USER / REACHABILITY_F5_PASSWORD   BIG-IP REST credentials (read-only role recommended)
     REACHABILITY_INVENTORY   inventory JSON for targeted collection at scale (spec 260)
     REACHABILITY_CACHE       evidence cache directory (reused while fresh)
-    REACHABILITY_INSECURE    "1" to accept a self-signed BIG-IP or ISE certificate (lab only)
+    REACHABILITY_INSECURE    "1" to disable legacy REST certificate and hostname verification (lab only)
     REACHABILITY_ISE         a Cisco ISE node host[:port] for endpoint sessions and downloadable ACLs (spec 267)
     REACHABILITY_ISE_USER / REACHABILITY_ISE_PASSWORD   ISE credentials (a read-only admin is enough)
     REACHABILITY_ACTIVE_KEY_FILE  the approval key (0600) that active-check authorizations are signed with (spec 276);
                              held by the approver and this server, never passed by or returned to the agent
     REACHABILITY_REQUESTER   who this server asks for (default netclaw-agent); an approver must be someone else
-    REACHABILITY_NETSCALER   comma-separated NetScaler hosts (name=host[:port] or host): ADC virtual servers, members,
+    REACHABILITY_NETSCALER   one NetScaler host (name=host[:port] or host): ADC virtual servers, members,
                              SNIPs, extended ACLs and HA state over NITRO, read-only (spec 274)
     REACHABILITY_NS_USER / REACHABILITY_NS_PASSWORD       NetScaler credentials (a read-only user is enough)
     REACHABILITY_APIC        a Cisco APIC host[:port]: ACI EPG, L3Out and contract policy between the endpoints (spec 272)
@@ -67,6 +69,9 @@ def sources() -> dict[str, Any]:
         'inventory': bool(env.get('REACHABILITY_INVENTORY')),
         'cache': bool(env.get('REACHABILITY_CACHE')),
         'ssh_host_keys_pinned': bool(env.get('REACHABILITY_KNOWN_HOSTS')),
+        'source_profiles': bool(env.get('REACHABILITY_SOURCE_PROFILES')),
+        'lab_allow_unknown_ssh': env.get('REACHABILITY_LAB_ALLOW_UNKNOWN_SSH') == '1',
+        'lab_insecure_tls': env.get('REACHABILITY_INSECURE') == '1',
         'ise': bool(env.get('REACHABILITY_ISE')),
         'ise_credentials': bool(env.get('REACHABILITY_ISE_USER') and env.get('REACHABILITY_ISE_PASSWORD')),
         'netscaler_hosts': len([h for h in env.get('REACHABILITY_NETSCALER', '').split(',') if h.strip()]),
@@ -133,36 +138,19 @@ def analyze_flow(request: str = '', source: str = '', destination: str = '', pro
         detail = exc.as_dict() if isinstance(exc, Clarification) else {'question': str(exc)}
         return {'outcome': 'invalid_request', **detail}
     have = sources()
-    if not (have['snapshot'] or have['testbed'] or have['bigip_hosts'] or have['inventory'] or have.get('apic') or have.get('netscaler_hosts')):
+    if not any(have[k] for k in ('snapshot', 'testbed', 'bigip_hosts', 'inventory', 'apic', 'ise', 'fmc',
+                                   'netscaler_hosts', 'source_profiles')):
         return {'outcome': 'not_configured', 'sources': have,
-                'detail': 'the operator has not configured a snapshot, testbed, BIG-IP or inventory for this server'}
-    if have['bigip_hosts'] and not have['bigip_credentials'] and not have['snapshot']:
-        return {'outcome': 'not_configured', 'sources': have,
-                'detail': 'BIG-IP hosts are set but REACHABILITY_F5_USER/REACHABILITY_F5_PASSWORD are not'}
-    if have.get('ise') and not have.get('ise_credentials'):
-        return {'outcome': 'not_configured', 'sources': have,
-                'detail': 'REACHABILITY_ISE is set but REACHABILITY_ISE_USER/REACHABILITY_ISE_PASSWORD are not'}
-    if have.get('netscaler_hosts') and not have.get('netscaler_credentials') and not have['snapshot']:
-        return {'outcome': 'not_configured', 'sources': have,
-                'detail': 'REACHABILITY_NETSCALER is set but REACHABILITY_NS_USER/REACHABILITY_NS_PASSWORD are not'}
-    if have.get('netscaler_credentials'):
-        os.environ['NS_USER'], os.environ['NS_PASS'] = env['REACHABILITY_NS_USER'], env['REACHABILITY_NS_PASSWORD']
-    if have.get('apic') and not have.get('apic_credentials'):
-        return {'outcome': 'not_configured', 'sources': have,
-                'detail': 'REACHABILITY_APIC is set but REACHABILITY_APIC_USER/REACHABILITY_APIC_PASSWORD are not'}
-    if have.get('apic_credentials'):
-        os.environ['APIC_USER'], os.environ['APIC_PASS'] = env['REACHABILITY_APIC_USER'], env['REACHABILITY_APIC_PASSWORD']
-    if have.get('fmc') and not have.get('fmc_credentials'):
-        return {'outcome': 'not_configured', 'sources': have,
-                'detail': 'REACHABILITY_FMC is set but REACHABILITY_FMC_USER/REACHABILITY_FMC_PASSWORD are not'}
-    if have.get('fmc_credentials'):
-        os.environ['FMC_USER'], os.environ['FMC_PASS'] = env['REACHABILITY_FMC_USER'], env['REACHABILITY_FMC_PASSWORD']
-    if have.get('ise_credentials'):
-        os.environ['ISE_USERNAME'], os.environ['ISE_PASSWORD'] = env['REACHABILITY_ISE_USER'], env['REACHABILITY_ISE_PASSWORD']
-    if have['bigip_credentials']:
-        # The collector reads F5_USER/F5_PASS; set them for this process only, from this server's own settings.
-        os.environ['F5_USER'], os.environ['F5_PASS'] = env['REACHABILITY_F5_USER'], env['REACHABILITY_F5_PASSWORD']
+                'detail': 'the operator has not configured any reachability sources'}
+    if not have['snapshot']:
+        for key, label, prefix in (('bigip', 'BIG-IP', 'F5'), ('ise', 'ISE', 'ISE'), ('netscaler', 'NetScaler', 'NS'),
+                                   ('apic', 'APIC', 'APIC'), ('fmc', 'FMC', 'FMC')):
+            if have.get(key + '_hosts', have.get(key)) and not have[key + '_credentials']:
+                return {'outcome': 'not_configured', 'sources': have,
+                        'detail': f'{label} needs REACHABILITY_{prefix}_USER/REACHABILITY_{prefix}_PASSWORD'}
     args = SimpleNamespace(
+        mcp=True, source_profiles=env.get('REACHABILITY_SOURCE_PROFILES') or None,
+        lab_allow_unknown_ssh=have['lab_allow_unknown_ssh'],
         snapshot=env.get('REACHABILITY_SNAPSHOT') or None, testbed=env.get('REACHABILITY_TESTBED') or None,
         bigip=_named_bigips(env.get('REACHABILITY_BIGIP', '')) or None,
         ise=(env.get('REACHABILITY_ISE') or None) if not env.get('REACHABILITY_SNAPSHOT') else None,
@@ -179,6 +167,8 @@ def analyze_flow(request: str = '', source: str = '', destination: str = '', pro
         active_key_file=env.get('REACHABILITY_ACTIVE_KEY_FILE') or None)
     try:
         code, payload = cli.run(args, raw)
+    except cli.SourceRefused as exc:
+        return {'outcome': 'collection_refused', 'reason': str(exc)}
     except Exception as exc:     # a collection failure is reported by type only, so no credential can leak
         return {'outcome': 'collection_failed', 'error_type': type(exc).__name__}
     if code == 3:
@@ -191,6 +181,8 @@ def analyze_flow(request: str = '', source: str = '', destination: str = '', pro
     result = fit_tokens(result, max_result_tokens)
     from reachability.memory import facts
     out = {'outcome': 'result', 'explanation': payload.explanation, 'result': result, 'memory_facts': facts(payload)}
+    if not args.snapshot and (args.insecure or args.lab_allow_unknown_ssh):
+        out['lab_exceptions'] = [k for k in ('lab_allow_unknown_ssh', 'lab_insecure_tls') if have[k]]
     if visual:
         # Spec 275 (AC36): a rendering of the same (fitted) result, with its evidence; device text is escaped.
         from reachability.render import render
@@ -216,7 +208,8 @@ def build():
         with a clarifying question (outcome `clarification`), never guessed. `compare` derives a known-working
         reference flow from the evidence and reports the earliest divergence; `reference` supplies one.
         Device and command budgets bound collection; an exhausted budget returns `budget_exhausted`.
-        Outcomes: result, clarification, budget_exhausted, invalid_request, not_configured, collection_failed.
+        Outcomes include result, clarification, budget_exhausted, invalid_request, not_configured,
+        collection_refused and collection_failed. Source profiles always verify peers.
         Remediation in a result is advisory only: nothing is ever changed.
 
         Memory (spec 263): pass `remembered`, the facts `memory_get_facts` returned for the flow entity

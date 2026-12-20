@@ -98,7 +98,8 @@ def analyze_targeted(request, inventory, fetch, *, budget, max_rounds=MAX_ROUNDS
             break
         frontier = []
         for hop in _leaves(result):
-            frontier += [o for o in inventory.owners(hop) if o not in trace['queried']]
+            frontier += [o for o in inventory.owners(hop) if o not in trace['queried']
+                         and inventory.entries[o].get('tenant') in (None, request.tenant)]
         if not frontier:
             break
     if result is None:

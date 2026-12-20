@@ -145,6 +145,8 @@ test("Communication analysis exposes its sources with the BIG-IP password as a s
   assert.equal(secret.kind, "secret");
   assert.equal(secret.isSet, true);
   assert.equal(reach.fields.find(f => f.key === "REACHABILITY_INSECURE").kind, "boolean");
+  assert.equal(reach.fields.find(f => f.key === "REACHABILITY_LAB_ALLOW_UNKNOWN_SSH").kind, "boolean");
+  assert.ok(reach.fields.some(f => f.key === "REACHABILITY_SOURCE_PROFILES"));
   assert.ok(reach.fields.some(f => f.key === "REACHABILITY_KNOWN_HOSTS"));
   assert.doesNotMatch(JSON.stringify(snapshot), /fixture-reachability-password/);
 });
