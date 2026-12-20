@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.59] - 2026-12-20
+
+The compatibility tools now report observed configurations separately from product qualifications and operator assertions. They include scoped MCP instances, agent workspaces, provider and skill metadata, gaps and reviewed execution limits. Reachability registrations keep all supplied settings as runtime references and use safe defaults when absent.
+[Spec 282](specs/282-enterprise-configuration-coverage/spec.md) · [Release notes](docs/releases/2.1.59.md)
+
 ## [2.1.58] - 2026-12-20
 
 Operators can rebuild a protected Foundry member from pinned public inputs, run a bounded probe and enroll a separate member over iN2N TLS. The HUD now waits for slow analysis preparation before checking status. An Entra engineer completed an approved read-only analysis. Model Router and independent validation remain open.

@@ -17,10 +17,15 @@ import base64
 import hashlib
 import json
 import os
+import runpy
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+# Load only the adjacent helper. Preview must not create a bytecode cache or import from an operator's home.
+_inventory = runpy.run_path(str(ROOT / 'scripts/lib/enterprise_inventory.py'))
+Inventory = _inventory['Inventory']
+discover = _inventory['discover']
 STATES = ('SUPPORTED', 'PARTIALLY_SUPPORTED', 'NOT_IMPLEMENTED', 'NOT_QUALIFIED', 'NOT_VERIFIED', 'NOT_APPLICABLE')
 EVIDENCE_REQUIRED = ('SUPPORTED', 'PARTIALLY_SUPPORTED')
 ENTRY_FIELDS = {'id', 'type', 'state', 'execution_path', 'permissions', 'runtime_compat', 'evidence', 'restrictions'}
@@ -126,7 +131,7 @@ def verify_signature(registry, signature, public_pem):
 def validate_budgets(policy):
     errors = []
     if policy.get('enforced') is not False:
-        errors.append('budgets: enforced must be false until the protected contract consumes this policy')
+        errors.append('budgets: enforced must be false because v3 uses the ceilings and a grant-specific budget')
     for section in ('ceilings', 'default'):
         if set(policy.get(section, {})) != set(BUDGET_KEYS):
             errors.append(f'budgets.{section}: keys must be exactly {list(BUDGET_KEYS)}')
@@ -145,37 +150,46 @@ def check_budget(requested, policy):
 
 
 def configured_servers(path):
-    data = json.loads(Path(path).read_text())
-    servers = data.get('mcpServers') or data.get('mcp', {}).get('servers') or {}
-    return sorted(servers)
+    result = Inventory()
+    result.config(_inventory['read_object'](path), Path(path).absolute().parent)
+    return sorted(key[4:] for key in result.components if key.startswith('mcp:'))
 
 
 def skill_names(skills_dir):
-    skills_dir = Path(skills_dir)
-    return sorted(p.name for p in skills_dir.iterdir() if p.is_dir()) if skills_dir.is_dir() else []
+    result = Inventory()
+    result.add_root(skills_dir, 'skills')
+    result.scan()
+    return sorted(key[6:] for key in result.components if key.startswith('skill:'))
 
 
-def _row(kind, name, entry=None):
-    if entry is None:
-        return {'id': f"{'mcp' if kind == 'mcp-server' else kind}:{name}", 'type': kind, 'state': 'NOT_QUALIFIED', 'execution_path': '',
-                'evidence': [], 'restrictions': 'Not covered by any enterprise execution path.', 'configured': True}
-    return {**entry, 'configured': True}
+def rows_for(result, registry):
+    """Keep the reviewed combination separate from installation and caller claims."""
+    by_id = {e['id']: e for e in registry['entries']}
+    rows = []
+    for key in sorted(by_id.keys() | result.components.keys()):
+        observed = result.components.get(key, {})
+        sources = observed.get('sources', [])
+        definition = by_id.get(key) or {
+            'id': key, 'type': _inventory['KINDS'][key.partition(':')[0]],
+            'state': 'NOT_QUALIFIED', 'execution_path': '', 'evidence': [],
+            'permissions': '', 'runtime_compat': '', 'restrictions': 'No reviewed enterprise path recorded.'}
+        refs = definition['evidence']
+        rows.append({**definition, 'configured': bool(sources), 'sources': sources,
+                     'used': observed.get('used'), 'authorized': observed.get('authorized'),
+                     'operations': observed.get('operations', []),
+                     'operation_coverage': 'NOT_VERIFIED' if observed.get('operations') else None,
+                     'regression_tests': [ref for ref in refs if ref.startswith('tests/')],
+                     'qualification_records': [ref for ref in refs if ref.startswith('specs/')]})
+    return rows
 
 
 def build_matrix(servers, skills, registry):
-    by_id = {e['id']: e for e in registry['entries']}
-    rows = [{**e, 'configured': e['type'] in ('runtime', 'model-provider', 'capability', 'authentication')}
-            for e in registry['entries'] if e['type'] != 'mcp-server']
-    configured = set()
+    result = Inventory()
     for name in servers:
-        key = f'mcp:{name}'
-        configured.add(key)
-        rows.append(_row('mcp-server', name, by_id.get(key)))
-    for entry in registry['entries']:
-        if entry['type'] == 'mcp-server' and entry['id'] not in configured:
-            rows.append({**entry, 'configured': False})
-    rows.extend(_row('skill', name) for name in skills)
-    return rows
+        result.observe('mcp', name, 'servers')
+    for name in skills:
+        result.observe('skill', name, 'skills')
+    return rows_for(result, registry)
 
 
 def summarize(rows):
@@ -185,27 +199,50 @@ def summarize(rows):
     return counts
 
 
+def _cell(value):
+    if value is None:
+        return 'unknown'
+    if isinstance(value, bool):
+        return 'yes' if value else 'no'
+    if isinstance(value, list):
+        value = ', '.join(value)
+    return (value or '-').replace('|', r'\|').replace('\n', ' ').replace('<', '&lt;').replace('>', '&gt;')
+
+
 def to_markdown(rows):
-    lines = ['| Component | Type | State | Configured | Execution path | Restrictions |', '|---|---|---|---|---|---|']
+    columns = ('Component', 'Type', 'State', 'Configured', 'Used', 'Authorized', 'Sources', 'Operations', 'Operation state',
+               'Execution path', 'Permissions', 'Runtime and model', 'Restrictions', 'Evidence')
+    lines = ['| ' + ' | '.join(columns) + ' |', '| ' + ' | '.join(['---'] * len(columns)) + ' |']
     for row in rows:
-        lines.append('| {id} | {type} | {state} | {c} | {p} | {r} |'.format(
-            id=row['id'], type=row['type'], state=row['state'], c='yes' if row['configured'] else 'no',
-            p=row['execution_path'] or '-', r=row['restrictions'] or '-'))
+        sources = [s['source'] + (' ' + s['transport'] if 'transport' in s else '') +
+                   (' (disabled)' if s.get('disabled') else '') for s in row['sources']]
+        cells = (row['id'], row['type'], row['state'], row['configured'], row['used'], row['authorized'],
+                 sources, row['operations'], row['operation_coverage'] or '-', row['execution_path'], row['permissions'], row['runtime_compat'],
+                 row['restrictions'], row['evidence'])
+        lines.append('| ' + ' | '.join(map(_cell, cells)) + ' |')
     return '\n'.join(lines)
 
 
-def preview(runtime_config, registry, skills_dir=None):
-    """Read-only. Returns a report; touches no file."""
-    path = Path(runtime_config)
-    servers = configured_servers(path)
-    skills = skill_names(skills_dir) if skills_dir else []
-    rows = build_matrix(servers, skills, registry)
-    blocking = [r['id'] for r in rows if r['configured'] and r['state'] in ('NOT_QUALIFIED', 'NOT_IMPLEMENTED', 'NOT_VERIFIED')]
-    return {'runtime_config': str(path), 'mcp_servers': len(servers), 'skills': len(skills),
-            'summary': summarize(rows), 'not_covered': blocking, 'files_written': 0,
-            'notes': ['Preview only. Nothing was changed, re-signed or enrolled.',
-                      'Rows listed in not_covered have no enterprise execution path today; the interactive installation keeps working.',
-                      'Credentials, memory data and audit history are neither read nor moved by this preview.']}
+def preview(runtime_config, registry, skills_dir=None, **options):
+    """Read only the requested metadata. Never load credentials referenced by these inputs."""
+    result = discover(runtime_config, skills_dir, **options)
+    rows = rows_for(result, registry)
+    configured = [row for row in rows if row['configured']]
+    relevant = [r for r in rows if r['configured'] or r['used'] or r['authorized'] or r['operations']]
+    blocking = [r['id'] for r in relevant if r['state'] not in ('SUPPORTED', 'PARTIALLY_SUPPORTED')]
+    return {
+        'mcp_servers': sum(r['type'] == 'mcp-server' for r in configured),
+        'mcp_instances': sum(len(r['sources']) for r in configured if r['type'] == 'mcp-server'),
+        'skills': sum(r['type'] == 'skill' for r in configured),
+        'summary': summarize(rows), 'configured_summary': summarize(configured), 'not_covered': blocking,
+        'partial': [r['id'] for r in relevant if r['state'] == 'PARTIALLY_SUPPORTED'],
+        'unverified_operations': {r['id']: r['operations'] for r in relevant if r['operations']},
+        'inventory_complete': not result.warnings, 'warnings': result.warnings, 'files_written': 0,
+        'notes': [
+            'Coverage describes reviewed combinations. Instance identity, requested operations and access still require review.',
+            'Used and authorized are operator assertions. Unknown means no assertion. This report grants no permissions.',
+            'Completeness applies only to the supplied sources and recognized fields. No external references were loaded.'],
+        'rows': rows}
 
 
 def main(argv=None):
@@ -213,8 +250,11 @@ def main(argv=None):
     parser.add_argument('command', choices=('validate', 'matrix', 'preview', 'keygen', 'sign'))
     parser.add_argument('--root', type=Path, default=ROOT)
     parser.add_argument('--config', type=Path, help='openclaw.json to read (default: <root>/config/openclaw.json; preview: ~/.openclaw/openclaw.json)')
-    parser.add_argument('--skills', type=Path, help='skills directory (default: <root>/workspace/skills)')
-    parser.add_argument('--format', choices=('json', 'markdown'), default='markdown')
+    parser.add_argument('--skills', type=Path, action='append', help='additional skills directory (repeatable)')
+    parser.add_argument('--workspace', type=Path, action='append', help='additional trusted workspace (repeatable)')
+    parser.add_argument('--profile', type=Path, action='append', help='protected runtime metadata (repeatable)')
+    parser.add_argument('--inventory', type=Path, help='component declarations, including used and authorized flags')
+    parser.add_argument('--format', choices=('json', 'markdown'), help='default JSON for preview, Markdown for matrix')
     parser.add_argument('--require-signed', action='store_true')
     parser.add_argument('--pubkey', type=Path, help='operator public key PEM pinned for signature checks')
     parser.add_argument('--key', type=Path, help='operator private key PEM (sign)')
@@ -237,29 +277,41 @@ def main(argv=None):
         (root / SIG_FILE).write_text(json.dumps(sign_registry(registry, args.key), indent=2) + '\n')
         print(f'wrote {SIG_FILE}')
         return 0
+    if args.require_signed:
+        if not args.pubkey:
+            print('signature: --pubkey and a signature file are required', file=sys.stderr)
+            return 1
+        try:
+            signature = _inventory['read_object'](root / SIG_FILE)
+        except (OSError, ValueError, RecursionError):
+            print('signature: invalid or unreadable', file=sys.stderr)
+            return 1
+        problems = verify_signature(registry, signature, args.pubkey)
+        if problems:
+            print('\n'.join(problems), file=sys.stderr)
+            return 1
     if args.command == 'validate':
-        if args.require_signed:
-            sig_path = root / SIG_FILE
-            if not args.pubkey or not sig_path.is_file():
-                print('signature: --pubkey and a signature file are required', file=sys.stderr)
-                return 1
-            problems = verify_signature(registry, json.loads(sig_path.read_text()), args.pubkey)
-            if problems:
-                print('\n'.join(problems), file=sys.stderr)
-                return 1
         print(f'registry: {len(registry["entries"])} entries valid; budget policy valid')
         return 0
-    if args.command == 'preview':
-        config = args.config or Path.home() / '.openclaw/openclaw.json'
-        skills = args.skills or Path.home() / '.openclaw/workspace/skills'
-        if not config.is_file():
-            print(f'no installation config at {config}', file=sys.stderr)
-            return 1
-        print(json.dumps(preview(config, registry, skills), indent=2))
-        return 0
-    rows = build_matrix(configured_servers(args.config or root / 'config/openclaw.json'),
-                        skill_names(args.skills or root / 'workspace/skills'), registry)
-    print(json.dumps({'summary': summarize(rows), 'rows': rows}, indent=2) if args.format == 'json' else to_markdown(rows))
+    template = root / 'config/openclaw.json'
+    config = args.config or (template if args.command == 'matrix' else Path.home() / '.openclaw/openclaw.json')
+    shipped = config.absolute() == template
+    try:
+        report = preview(config, registry, args.skills, workspaces=args.workspace, inventory=args.inventory,
+                         profiles=args.profile, shipped_root=root if shipped else None)
+    except (OSError, ValueError, RecursionError):
+        print('Inventory input is missing, unreadable, unsafe, oversized or invalid. Check the supplied paths and JSON.',
+              file=sys.stderr)
+        return 1
+    if (args.format or ('json' if args.command == 'preview' else 'markdown')) == 'json':
+        print(json.dumps(report, indent=2))
+    else:
+        print('\n\n'.join(report['notes']))
+        print(f"\n{report['mcp_instances']} MCP instances, {report['skills']} skill IDs, "
+              f"{len(report['not_covered'])} uncovered, {len(report['partial'])} partial.")
+        for warning in report['warnings']:
+            print(f"- Incomplete inventory at {warning['source']} ({warning['code']})")
+        print('\n' + to_markdown(report['rows']))
     return 0
 
 
