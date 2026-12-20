@@ -346,3 +346,13 @@ test('spec 210 T033: a control-only Hermes Border is accepted and reports its ru
   const runtime = JSON.parse((await h.request('/api/runtime', 'GET', undefined, { Cookie: '' })).body);
   assert.equal(runtime.kind, 'hermes'); assert.equal(runtime.role, 'border'); assert.equal(runtime.capabilities.protectedProfile, true);
 });
+test('spec 280 (#481 AC45): the analyses routes reach the bridge through the real server, and nothing near them does', async t => {
+  const f = await fixture(t);
+  assert.equal((await f.request('/api/hud/analyses/grants', 'GET', undefined, { Cookie: '' })).status, 401);   // anonymous
+  assert.equal((await f.request('/api/hud/analyses/grants')).status, 200);
+  assert.equal((await f.request('/api/hud/analyses/catalog?member_id=risk%2Fmember')).status, 200);
+  assert.deepEqual(f.calls.filter(c => c.method.startsWith('analysis_')).map(c => c.method), ['analysis_grants', 'analysis_catalog']);
+  for (const [target, method] of [['/api/hud/analyses/grants', 'DELETE'], ['/api/hud/analyses/x/decision', 'POST'], ['/api/hud/analyses/grants/x/revoke', 'POST'],
+    ['/api/hud/analyses/grants/', 'GET'], ['/api/hud/analyses/00000000-0000-4000-8000-000000000001/run', 'POST']]) assert.ok((await f.request(target, method, method === 'POST' ? {} : undefined)).status >= 400, target);
+  assert.equal(f.calls.filter(c => c.method.startsWith('analysis_')).length, 2);
+});
