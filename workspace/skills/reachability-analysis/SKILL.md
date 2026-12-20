@@ -19,7 +19,7 @@ metadata:
   - `reachability_sources()` lists what the operator configured.
 - **Evidence sources** are set by the operator, never by the agent:
   - `REACHABILITY_SNAPSHOT`: offline, no device contacted;
-  - `REACHABILITY_TESTBED`: IOS and IOS-XE over SSH;
+  - `REACHABILITY_TESTBED` supplies verified SSH access to IOS, IOS-XE, NX-OS, ASA and FTD.
   - `REACHABILITY_BIGIP` with `REACHABILITY_F5_USER`/`REACHABILITY_F5_PASSWORD`;
   - `REACHABILITY_INVENTORY`: targeted collection at scale;
   - `REACHABILITY_CACHE`;
@@ -66,7 +66,8 @@ that an excluded device is an IOS router or could forward the flow. A conditiona
 
 ## What it covers
 
-- **Routing:** IOS/IOS-XE and BIG-IP routing, VRFs, ECMP and recursive next hops, discard routes, loops and asymmetric return paths.
+- **Routing** covers IOS, IOS-XE, NX-OS and BIG-IP routing, VRFs, ECMP and recursive next hops, discard routes, loops and asymmetric return paths.
+- On a standalone NX-OS hop check the requested family, VRF, routed ACL bindings, both traffic directions, SVI status and port-channel members. Call out unavailable evidence. Keep vPC state distinct from first-hop HSRP ownership.
 - **Policy and translation:** access lists (in order, with object-groups and `established`), NAT (static, dynamic, overload, reverse translation) and site-to-site IPsec (crypto maps and protected tunnels).
 - **BIG-IP:** virtual servers, pools and members, SNAT and self-IP port lockdown.
 - **Not yet:** ASA, FTD/FMC, ACI and ISE are not evaluated. A path through them stops at the last verified hop. See `docs/REACHABILITY.md` for the acceptance matrix.

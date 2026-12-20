@@ -96,6 +96,9 @@ def resolve(rib, address, depth=0, seen=None, ribs=None):
     out = []
     problems = []
     for route in routes:
+        if any(nh.get('unsupported') for nh in route.next_hops):
+            problems.append('unsupported forwarding encapsulation or incomplete route')
+            continue
         if route.discard:
             out.append({'interface': 'Null0', 'next_hop': None, 'route': route, 'attached': False, 'discard': True})
             continue
@@ -197,6 +200,8 @@ def walk(devices, start_device, vrf, destination, *, interface_up=None, nat=None
         name, cur_vrf, steps, visited, ingress, state = stack.pop()
         dev = devices[name]
         ev = [dev.evidence_ids.get('routes')] if dev.evidence_ids.get('routes') else []
+        if dev.platform == 'nxos':
+            ev.extend(dev.evidence_ids[k] for k in ('interfaces', 'vlans', 'bundles', 'vpc') if k in dev.evidence_ids)
         records = []
         state_in = state
         if nat is not None:
@@ -217,6 +222,9 @@ def walk(devices, start_device, vrf, destination, *, interface_up=None, nat=None
             paths.append(steps + [mark(Step(name, cur_vrf, 'unknown', 'hop limit reached', evidence=ev))])
             continue
         visited = visited | {(name, cur_vrf, destination)}
+        if dev.platform == 'nxos' and ingress and dev.interfaces.get(ingress, {}).get('up') is False:
+            paths.append(steps + [mark(Step(name, cur_vrf, 'drop', f'ingress interface {ingress} is down', evidence=ev))])
+            continue
         if dev.owns(destination, cur_vrf):
             paths.append(steps + [mark(Step(name, cur_vrf, 'deliver', f'{destination} is an address of {name}', evidence=ev))])
             continue
@@ -236,6 +244,9 @@ def walk(devices, start_device, vrf, destination, *, interface_up=None, nat=None
             entries, problem = policy['entries'], None
         else:
             entries, problem = resolve(rib, destination, ribs=dev.ribs)
+        if dev.platform == 'nxos' and problem and problem != 'no_route':
+            paths.append(steps + [mark(Step(name, cur_vrf, 'unknown', problem, evidence=ev))])
+            continue
         if not entries:
             reason = {'no_route': f'no route to {destination} in VRF {lookup_vrf}'}.get(problem, problem or 'unresolved')
             st = mark(Step(name, cur_vrf, 'drop', reason, evidence=ev))
@@ -249,6 +260,11 @@ def walk(devices, start_device, vrf, destination, *, interface_up=None, nat=None
                                                 'Null0', None, str(r.prefix), r.protocol, ev))])
                 continue
             iface = e['interface']
+            if dev.platform == 'nxos' and (iface not in dev.interfaces or
+                    any(h.get('vrf') and h['vrf'] != dev.vrf_of_interface(iface) for h in r.next_hops)):
+                paths.append(steps + [mark(Step(name, cur_vrf, 'unknown', 'NX-OS egress or VRF is unverified',
+                                                iface, e['next_hop'], str(r.prefix), r.protocol, ev))])
+                continue
             if interface_up is not None and iface and interface_up(dev, iface) is False:
                 paths.append(steps + [mark(Step(name, cur_vrf, 'drop', f'egress interface {iface} is down',
                                                 iface, e['next_hop'], str(r.prefix), r.protocol, ev))])

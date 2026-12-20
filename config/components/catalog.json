@@ -32773,7 +32773,7 @@
       "title": "reachability-analysis",
       "description": "Communication analysis through the reachability-mcp server: can a source reach a destination on a port, and if not, why. Gives a verdict, forward and return paths hop by hop with cited evidence, root causes, hypotheses and advisory remediation across IOS/IOS-XE routing, access lists, NAT, site-to-site IPsec and F5 BIG-IP. Read-only.",
       "path": "workspace/skills/reachability-analysis/SKILL.md",
-      "sha256": "ccb183cf6446f09d6e39b35be076eb7dfa1967a93f67e67614a85cf070251ee9",
+      "sha256": "07b6fac76f4d8608ded9cfaeaae8d529f9231dc70278104d37a96e2ccc17ed15",
       "components": [
         "reachability"
       ],

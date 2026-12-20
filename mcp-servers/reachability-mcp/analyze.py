@@ -19,7 +19,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from reachability import collect, platforms  # noqa: E402
+from reachability import collect, nxos, platforms  # noqa: E402
 from source_profiles import SourceRefused, bind, require  # noqa: E402
 from reachability.engine import analyze  # noqa: E402
 from reachability.model import Budget, BudgetExhausted, Clarification, normalize, parse_natural, redact  # noqa: E402
@@ -91,6 +91,11 @@ def live_snapshot(args, budget):
                     args.ftd_names = getattr(args, 'ftd_names', []) + [name]
                 jobs_asa.append((name, lambda name=name, run=run, cache=cache: collect.collect_asa(
                     name, run, budget=budget, cache=cache, max_age_ms=age, tenant=args.tenant)))
+                continue
+            if kind == 'nxos':
+                run = collect.with_retries(factory(allow=nxos.allowed), budget)
+                jobs_ios.append((name, lambda name=name, run=run, cache=cache: collect.collect_nxos(
+                    name, run, budget=budget, cache=cache, max_age_ms=age, tenant=args.tenant, ipv6=getattr(args, 'ipv6', False))))
                 continue
             run = collect.with_retries(factory(), budget)
             args.ios_runner_factory[name] = lambda allow, factory=factory: factory(allow=allow)
@@ -211,6 +216,11 @@ def targeted_fetch(args, budget):
             return collect.collect_bigip(name, get, budget=budget, cache=source.cache(args.cache), max_age_ms=age, tenant=source.tenant)
         device = tb.get(name)
         require(device, 'missing_testbed_device')
+        if platforms.canonical(device.get('os')) == entry.get('platform') == 'nxos':
+            factory, cache = _ssh_binding(args, device, entry)
+            run = collect.with_retries(factory(allow=nxos.allowed), budget)
+            return collect.collect_nxos(name, run, budget=budget, cache=cache, max_age_ms=age, tenant=args.tenant,
+                                        ipv6=getattr(args, 'ipv6', False))
         if platforms.canonical(device.get('os')) not in platforms.IOS or entry.get('platform') not in platforms.IOS:
             raise platforms.UnsupportedTarget(device.get('os'))
         factory, cache = _ssh_binding(args, device, entry)
@@ -265,7 +275,7 @@ def main(argv=None):
     p.add_argument('--remembered', help='JSON list of facts from the memory MCP (memory_get_facts) to reuse (spec 263)')
     p.add_argument('--memory-facts', action='store_true', help='print memory-ready facts with the result (spec 263)')
     p.add_argument('--inventory', help='JSON {name: {platform, host, port, addresses, tenant}}: collect only the devices the '
-                                       'flow reaches, starting at the source (spec 260). IOS-XE credentials come from --testbed '
+                                       'flow reaches, starting at the source (spec 260). IOS and NX-OS credentials come from --testbed '
                                        'by device name; BIG-IP credentials from F5_USER/F5_PASS')
     a = p.parse_args(argv)
     if not a.snapshot and (a.insecure or a.lab_allow_unknown_ssh):

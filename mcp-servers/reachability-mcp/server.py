@@ -235,7 +235,7 @@ def build():
     def reachability_sources() -> dict[str, Any]:
         """Which evidence sources the operator configured for this server (kinds and counts only)."""
         return {'sources': sources(), 'read_only': True,
-                'platforms': ['ios', 'iosxe', 'bigip', 'netscaler'],
+                'platforms': ['ios', 'iosxe', 'nxos', 'asa', 'ftd', 'bigip', 'netscaler', 'aci', 'fmc', 'ise'],
                 'collection': 'allowlisted show commands over SSH and REST GETs; no configuration changes'}
     return mcp
 

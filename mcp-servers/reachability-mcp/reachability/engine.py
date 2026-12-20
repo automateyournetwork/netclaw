@@ -22,7 +22,7 @@ from . import netscaler as _ns
 from . import asa as _asa
 from . import f5 as _f5
 from . import fmc as _fmc
-from . import iosxe
+from . import iosxe, nxos
 from . import ha as _ha
 from . import ise as _ise
 from . import nat as _nat
@@ -99,8 +99,21 @@ def build(snapshot, result, counter, tenant):
             continue
         out = d.get('outputs') or {}
         collected = d.get('collected_ms') or snapshot.get('collected_ms')
-        src = d.get('source', 'iosxe-ssh')
         result.fingerprints[name] = {'sha256': _fingerprint(out), 'collected_ms': collected}
+        if d['platform'] == 'nxos':
+            try:
+                dev, cfg, facts = nxos.normalize(name, d.get('tenant'), out, result.request.source.family)
+            except (ValueError, KeyError, TypeError, AttributeError, IndexError, OverflowError) as exc:
+                reason = str(exc) if isinstance(exc, nxos.Incomplete) else 'unrecognized format'
+                failures.append(f'{name}: NX-OS evidence excluded ({reason})')
+                continue
+            for kind, command, summary in facts:
+                cls = EvidenceClass.CONFIGURATION if kind == 'config' else EvidenceClass.OPERATIONAL
+                dev.evidence_ids[kind] = _ev(result, counter, cls, name, d.get('source', 'nxos-ssh'), command,
+                                             summary, collected, collected, platform='nxos', tenant=d.get('tenant'))
+            devices[name], configs[name] = dev, cfg
+            continue
+        src = d.get('source', 'iosxe-ssh')
         sv = out.get('show version') or ''
         ver = iosxe.version_from_genie(sv) if isinstance(sv, dict) else iosxe.parse_version(sv)
         try:
@@ -543,6 +556,8 @@ def _topology(result, counter, devices, configs, steps_of):
                 node(sid, 'subnet', prefix=str(itf.network), vrf=vrf)
                 edge(iid, sid, 'attached_to', 'operational', [dev.evidence_ids.get('interfaces'), dev.evidence_ids.get('routes')])
                 subnets.setdefault(sid, []).append((n, iname, dev))
+        if dev.platform == 'nxos':
+            nxos.topology(dev, cfg, node, edge)
     for sid, members in subnets.items():
         for (a, ai, ad), (b, bi, bd) in ((x, y) for k, x in enumerate(members) for y in members[k + 1:]):
             if a == b:
@@ -816,6 +831,11 @@ def _path_features(devices, configs, steps):
     unevaluated = []
     for s in steps:
         cfg = configs.get(s.device)
+        if cfg and cfg.get('platform') == 'nxos':
+            for iface in (s.ingress, s.egress):
+                if iface:
+                    unevaluated.extend(f'{s.device} {iface} {g}' for g in
+                                       devices[s.device].interfaces.get(iface, {}).get('gaps', []))
         if not cfg or not s.egress:
             continue
         i = cfg['interfaces'].get(s.egress, {})
@@ -975,7 +995,7 @@ def _path_policy(devices, configs, steps, established, *, first_ingress=None, or
         if idx == 0 and first_ingress:
             positions.append((idx, s.device, first_ingress, 'in'))
         elif idx > 0:
-            iface = _ingress(devices, configs, steps[idx - 1], s)
+            iface = s.ingress or _ingress(devices, configs, steps[idx - 1], s)
             if iface:
                 positions.append((idx, s.device, iface, 'in'))
         positions.append((idx, s.device, None, 'zone'))
@@ -1004,6 +1024,18 @@ def _path_policy(devices, configs, steps, established, *, first_ingress=None, or
         i = cfg['interfaces'].get(iface) or {}
         dev = devices[device]
         state = steps[idx].packet_in if direction == 'in' else steps[idx].packet_out
+        if dev.platform == 'nxos':
+            family = _family(state, steps[idx])
+            key = 'acl6' if family == 6 else 'acl'
+            binding = i.get(key + '_' + direction)
+            rules = cfg['acl6' if family == 6 else 'acl_eval']['acls'].get(binding)
+            local = direction == 'out' and idx == 0 and originated
+            if binding and (local or not rules or not rules['entries']):
+                checks.append({'step': idx, 'device': device, 'interface': iface, 'direction': direction,
+                               'acl': binding, 'family': family, 'source': nxos.ACCESS, 'decision': 'unknown',
+                               'note': 'NX-OS locally originated policy unverified' if local else 'NX-OS ACL entries unavailable',
+                               'evidence': [dev.evidence_ids[k] for k in ('config', key) if k in dev.evidence_ids]})
+                continue
         if _family(state, steps[idx]) == 6:
             # Spec 265: IPv4 access lists never filter IPv6; IPv6 traffic filters are named but not evaluated yet.
             name6 = i.get('acl6_in' if direction == 'in' else 'acl6_out')
@@ -1015,7 +1047,8 @@ def _path_policy(devices, configs, steps, established, *, first_ingress=None, or
                     check.update(decision='not_applied', note='IOS outbound traffic filters do not filter packets the router originates')
                     checks.append(check)
                     continue
-                r = _acl6.evaluate(cfg['acl6']['acls'].get(name6), _acl6.packet(state, established=established))
+                r = _acl6.evaluate(cfg['acl6']['acls'].get(name6), _acl6.packet(state, established=established),
+                                   implicit=dev.platform != 'nxos')
                 check['decision'] = r['decision']
                 if r.get('undefined'):
                     check['note'] = f'IPv6 traffic filter {name6} is applied but not defined; IOS permits all traffic through it'
@@ -1373,11 +1406,11 @@ def _analyze(request, snapshot, *, max_age_ms, now_ms, mode, budget):
             declared = [(request.source.device, request.vrf or 'default', 'declared')]
         sources = declared
     owned = [s for s in sources if s[2] in ('owned', 'declared')]
+    if request.vrf is None and len({s[1] for s in owned or sources}) > 1:
+        raise Clarification('vrf', f'{request.source.address} is attached in several routing domains. Which VRF applies?',
+                            sorted({f'{s[0]}:{s[1]}' for s in owned or sources}))
     if owned:
         sources = owned[:1]
-    elif len({s[1] for s in sources}) > 1 and request.vrf is None:
-        raise Clarification('vrf', f'{request.source.address} is attached in several routing domains. Which VRF applies?',
-                            sorted({f'{s[0]}:{s[1]}' for s in sources}))
     elif len({s[0] for s in sources}) > 1 and _ha_first_hop(result, ha_groups, sources, request) is not None:
         sources = _ha_first_hop(result, ha_groups, sources, request)
     elif len({s[0] for s in sources}) > 1:
@@ -1410,7 +1443,7 @@ def _analyze(request, snapshot, *, max_age_ms, now_ms, mode, budget):
                                                   if how == 'vpn' else attached_interface(devices[start], request.source.address, start_vrf))
     # Load-balanced destination: two legs (AC32/AC33).
     vip = _pick_vip(vips.get((request.destination.address, start_vrf)) or vips.get((request.destination.address, 'default')), request)
-    unevaluated = []
+    unevaluated = [f for f in failures if ': NX-OS evidence excluded' in f]
     nat = _asa.CombinedNat(_nat.IosNat(devices, configs, {n: (c or {}).get('nat_table', []) for n, c in configs.items() if (c or {}).get('platform') != 'asa'}),
                            _asa.AsaNat(devices, configs))
     up = lambda d, i: (d.interfaces.get(i) or {}).get('up', True) if not i.startswith(('self:', 'vip:')) else True  # noqa: E731
@@ -1535,6 +1568,7 @@ def _analyze(request, snapshot, *, max_age_ms, now_ms, mode, budget):
             rp = Path(f'return-{p.id.split("-")[1]}-{n}', 'return', _hops(steps), _status(steps), steps[-1].detail)
             result.paths.append(rp)
             steps_of[rp.id] = steps
+            unevaluated += _path_features(devices, configs, steps)
             _record_nat(result, devices, rp, steps, request)
             _record_routing_policy(result, devices, rp, steps)
             _apply_policy(result, rp, (_identity_checks(identity.get('destination'), steps, True if request.protocol == 'tcp' else None)
@@ -1545,6 +1579,8 @@ def _analyze(request, snapshot, *, max_age_ms, now_ms, mode, budget):
                                                     or (c.get('kind') == 'asa' and c['decision'] == 'permit')}),
                           request, direction_label='return')
             verdict = _check_reverse(result, p, rp, steps, request, verdict)
+            if rp.status not in (Verdict.ALLOWED, Verdict.BLOCKED) and verdict is Verdict.ALLOWED:
+                verdict = Verdict.CONDITIONAL
             fwd_devs = [h.device for h in p.hops if h.decision != 'unmanaged']
             ret_devs = [h.device for h in rp.hops if h.decision != 'unmanaged']
             if set(fwd_devs) != set(ret_devs) and rp.status is Verdict.ALLOWED:
