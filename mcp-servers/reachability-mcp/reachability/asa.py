@@ -159,6 +159,7 @@ def parse_config(text):
     failover_cfg = False
     vpn_lines = []
     rule_names = {}
+    objects6 = {}
     inspect_icmp = False
     cur, kind = None, None
     for raw in (text or '').splitlines():
@@ -255,6 +256,9 @@ def parse_config(text):
                         cur['standby'].append(m.group(3))
         elif kind == 'objnet':
             t = s.split()
+            if t[0] in ('host', 'subnet') and len(t) > 1 and ':' in t[1]:
+                objects6.setdefault(cur['name'], []).append(('host6' if t[0] == 'host' else 'net6', t[1]))   # IPv6 (spec 273)
+                continue
             if t[0] == 'host':
                 cur['members'].append(('net', _acl._ip(t[1]), 0xFFFFFFFF))
             elif t[0] == 'subnet':
@@ -271,6 +275,15 @@ def parse_config(text):
             cur.extend(_service_line(s.split()[1:]) if s.startswith('service ') else [])
         elif kind == 'grpnet':
             t = s.split()
+            gname = next(k for k, v in net_groups.items() if v is cur)
+            if t[0] == 'network-object' and len(t) > 2 and t[1] == 'host' and ':' in t[2]:
+                objects6.setdefault(gname, []).append(('host6', t[2]))
+                continue
+            if t[0] == 'network-object' and ':' in t[1]:
+                objects6.setdefault(gname, []).append(('net6', t[1]))
+                continue
+            if t[0] in ('network-object', 'group-object') and t[1] == 'object' or t[0] == 'group-object':
+                objects6.setdefault(gname, []).append(('group', t[-1]))
             if t[0] == 'network-object' and t[1] == 'host':
                 cur.append(('net', _acl._ip(t[2]), 0xFFFFFFFF))
             elif t[0] == 'network-object' and t[1] == 'object':
@@ -312,6 +325,7 @@ def parse_config(text):
             'nat': [], 'acls': {}, 'vrfs': [], 'asa_acls': acl_lines, 'access_groups': access_groups, 'groups': groups,
             'objects': objects, 'twice_nat': twice, 'same_security': same, 'failover_configured': failover_cfg,
             'vpn_lines': vpn_lines, 'inspect_icmp': inspect_icmp, 'rule_names': rule_names,
+            'objects6': {**{n: [] for n in objects}, **{n: [] for n in net_groups}, **objects6},
             'platform_variant': 'ftd' if any(a['type'] == 'advanced' for a in acl_lines.values()) else 'asa'}
 
 
@@ -603,6 +617,54 @@ def _entry(e):
         if e.get(k):
             out[k] = e[k]
     return out
+
+
+def decide6(cfg, ingress, egress, pkt6):
+    """The ASA decision for an IPv6 packet (spec 273): the unified interface and global access lists, evaluated for
+    IPv6 (`any`, `any6`, IPv6 hosts, prefixes and objects), then the implicit deny; without lists, security levels."""
+    from . import acl6 as _acl6
+    i = cfg['interfaces'].get(ingress) or {}
+    lists = [x for x in (i.get('acl_in'), cfg['access_groups'].get('global')) if x]
+    if not lists:
+        return decide(cfg, ingress, egress, None, acls={}, groups={})
+    objs = _acl6.asa_objects(cfg)
+    maybe = []
+    for k, lst in enumerate(lists):
+        a = cfg['asa_acls'].get(lst)
+        if a is None:
+            return {'decision': 'unknown', 'acl': lst, 'note': f'access-group {lst} is applied but the access list is not defined',
+                    'basis': 'access-list'}
+        entries = []
+        for body in a['entries']:
+            b, meta = _acl6.asa_prepare(body)
+            if meta.get('ifc') and meta['ifc'] != ingress:
+                continue
+            e = _acl6.parse_entry(b, asa=True, objects=objs)
+            if e is None:
+                continue
+            e['text'] = f'access-list {lst} {a["type"]} {body}'
+            if meta.get('time_range'):
+                e['time_range'] = meta['time_range']
+            if meta.get('rule_id'):
+                e['rule_id'], e['rule_name'] = meta['rule_id'], cfg['rule_names'].get(meta['rule_id'])
+                if e['rule_name'] and 'L7 RULE:' in e['rule_name']:
+                    e['time_range'] = 'snort'          # decided by Snort: undecided here
+            if meta.get('trust'):
+                e['trust'] = True
+            entries.append(e)
+        r = _acl6.evaluate({'entries': entries}, pkt6, implicit=False)
+        maybe += r.get('undecided') or []
+        if r['decision'] == 'unknown':
+            return {'decision': 'unknown', 'acl': lst, 'basis': 'access-list', 'family': 6,
+                    'undecided': [x['text'] + (f" ({x['unsupported']})" if x.get('unsupported') else '') for x in maybe],
+                    'note': r.get('reason') or 'an entry may match first and is not decided'}
+        if r['entry'] is not None:
+            return {'decision': r['decision'], 'acl': lst, 'entry': _entry(r['entry']), 'basis': 'access-list', 'family': 6,
+                    'undecided': [x['text'] for x in maybe]}
+        if k == len(lists) - 1:
+            return {'decision': 'deny', 'acl': lst, 'basis': 'access-list', 'family': 6,
+                    'entry': {'seq': None, 'text': 'implicit deny (end of the access lists)', 'hits': None}}
+    return {'decision': 'unknown', 'acl': '?', 'basis': 'access-list'}
 
 
 def decide_out(cfg, egress, pkt, *, acls, groups):

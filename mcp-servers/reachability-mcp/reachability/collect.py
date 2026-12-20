@@ -123,6 +123,10 @@ def collect_iosxe(name, run, *, budget: Budget, cache=None, max_age_ms=15 * 60 *
         if re.search(rf'^\s+{word}\b', cfg_text, re.M) and c not in outputs:
             budget.charge(1, new_device=False)
             outputs[c] = redact(run(c))
+    if re.search(r'^\s+ipv6 traffic-filter\b', cfg_text, re.M) and iosxe.ACL6_COMMANDS[0] not in outputs:
+        # Spec 273: IPv6 access lists are read only from devices that apply one.
+        budget.charge(1, new_device=False)
+        outputs[iosxe.ACL6_COMMANDS[0]] = redact(run(iosxe.ACL6_COMMANDS[0]))
     if re.search(r'^\s+zone-member security\b', cfg_text, re.M) and iosxe.ZONE_COMMANDS[0] not in outputs:
         budget.charge(1, new_device=False)
         outputs[iosxe.ZONE_COMMANDS[0]] = redact(run(iosxe.ZONE_COMMANDS[0]))

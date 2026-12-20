@@ -2,6 +2,15 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.50] - 2026-12-20
+
+Communication analysis, milestone 21 (issue #481: AC24): **IPv6 access lists.**
+- **IOS/IOS-XE:** `ipv6 traffic-filter` lists are evaluated in order, ending with the IOS implicit entries. They are collected only when a filter is applied.
+- **ASA:** unified access lists are evaluated for IPv6 (`any`, `any6`, `any4`, IPv6 hosts, prefixes and objects).
+
+#481 stays open.
+[Spec 273](specs/273-reachability-ipv6-acl/spec.md) · [Release notes](docs/releases/2.1.50.md)
+
 ## [2.1.49] - 2026-12-20
 
 Communication analysis, milestone 20 (issue #481: AC29): **Cisco ACI.**
