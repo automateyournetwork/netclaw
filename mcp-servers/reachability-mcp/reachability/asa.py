@@ -158,6 +158,7 @@ def parse_config(text):
     hostname = None
     failover_cfg = False
     vpn_lines = []
+    rule_names = {}
     inspect_icmp = False
     cur, kind = None, None
     for raw in (text or '').splitlines():
@@ -192,10 +193,15 @@ def parse_config(text):
             if m:
                 cur, kind = svc_groups.setdefault(m.group(1), []), 'grpproto'
                 continue
-            m = re.match(r'^access-list (\S+) (?:line \d+ )?(extended|standard|remark|webtype|ethertype)\b ?(.*)$', s)
+            m = re.match(r'^access-list (\S+) (?:line \d+ )?(extended|advanced|standard|remark|webtype|ethertype)\b ?(.*)$', s)
             if m:
-                if m.group(2) in ('extended', 'standard'):
+                if m.group(2) in ('extended', 'advanced', 'standard'):
                     acl_lines.setdefault(m.group(1), {'type': m.group(2), 'entries': []})['entries'].append(m.group(3))
+                elif m.group(2) == 'remark':
+                    # FTD (spec 271): `remark rule-id N: L7 RULE: name` names the FMC rule an entry was deployed from.
+                    r = re.match(r'^rule-id (\d+):\s*(.*)$', m.group(3))
+                    if r and (r.group(1) not in rule_names or re.search(r'\b(?:L4|L7) RULE:', r.group(2))):
+                        rule_names[r.group(1)] = r.group(2).strip()
                 continue
             m = re.match(r'^access-group (\S+) (in|out) interface (\S+)', s)
             if m:
@@ -305,7 +311,8 @@ def parse_config(text):
     return {'platform': 'asa', 'hostname': hostname, 'mode': mode, 'interfaces': interfaces, 'hw': hw, 'static_routes': routes,
             'nat': [], 'acls': {}, 'vrfs': [], 'asa_acls': acl_lines, 'access_groups': access_groups, 'groups': groups,
             'objects': objects, 'twice_nat': twice, 'same_security': same, 'failover_configured': failover_cfg,
-            'vpn_lines': vpn_lines, 'inspect_icmp': inspect_icmp}
+            'vpn_lines': vpn_lines, 'inspect_icmp': inspect_icmp, 'rule_names': rule_names,
+            'platform_variant': 'ftd' if any(a['type'] == 'advanced' for a in acl_lines.values()) else 'asa'}
 
 
 def _ports(t, i):
@@ -482,14 +489,31 @@ def access_lists(cfg):
     for name, a in cfg['asa_acls'].items():
         entries = []
         for body in a['entries']:
+            rule_id = ifc = None
+            orig = body
+            if a['type'] == 'advanced':
+                # FTD LINA (spec 271): rule-id and event-log are bookkeeping; `ifc X` limits the entry to traffic entering X;
+                # `trust` is a permit that bypasses Snort.
+                w = body.split()
+                for key in ('rule-id', 'event-log', 'ifc'):
+                    while key in w:
+                        k = w.index(key)
+                        if key == 'rule-id':
+                            rule_id = w[k + 1]
+                        if key == 'ifc':
+                            ifc = w[k + 1]
+                        w = w[:k] + w[k + 2:]
+                if w and w[0] == 'trust':
+                    w[0] = 'permit'
+                body = ' '.join(w)
             try:
-                if a['type'] == 'extended':
+                if a['type'] in ('extended', 'advanced'):
                     ios = rewrite_entry(body, ifaddr, cfg['groups'])
                 else:                                   # standard: a network and a mask (not a wildcard)
                     w = body.split()
                     ios = ' '.join([w[0]] + _address(w, 1, ifaddr)[0])
             except (AsaParseError, IndexError, ValueError) as exc:
-                entries.append({'seq': None, 'text': f'access-list {name} {a["type"]} {body}', 'hits': None,
+                entries.append({'seq': None, 'text': f'access-list {name} {a["type"]} {orig}', 'hits': None, 'rule_id': rule_id, 'ifc': ifc,
                                 'action': body.split()[0] if body.split() and body.split()[0] in ('permit', 'deny') else None,
                                 'unsupported': str(exc)})
                 continue
@@ -500,7 +524,15 @@ def access_lists(cfg):
                 tr = re.search(r'\btime-range (\S+)', body)
                 if tr:
                     e['time_range'] = tr.group(1)
-                e['text'] = f'access-list {name} {a["type"]} {body}'
+                e['text'] = f'access-list {name} {a["type"]} {orig}'
+                if rule_id:
+                    e['rule_id'], e['rule_name'] = rule_id, cfg['rule_names'].get(rule_id)
+                    if e['rule_name'] and 'L7 RULE:' in e['rule_name']:
+                        e['conditional'] = 'an FTD rule with application, URL or user conditions; Snort decides it'
+                if ifc:
+                    e['ifc'] = ifc
+                if orig.split()[:1] == ['trust']:
+                    e['trust'] = True
                 entries.append(e)
         out[name] = {'type': a['type'], 'entries': entries}
     return out
@@ -522,15 +554,20 @@ def decide(cfg, ingress, egress, pkt, *, acls, groups):
             if acl is None:
                 return {'decision': 'unknown', 'acl': lst, 'note': f'access-group {lst} is applied but the access list is not defined',
                         'basis': 'access-list'}
+            if any(e.get('ifc') for e in acl['entries']):
+                acl = dict(acl, entries=[e for e in acl['entries'] if not e.get('ifc') or e['ifc'] == ingress])
             r = _acl.evaluate(acl, pkt, groups)
             last = k == len(lists) - 1
             maybe += r.get('undecided') or []
             if r['decision'] == 'unknown':
-                return {'decision': 'unknown', 'acl': lst, 'undecided': [x['text'] for x in maybe], 'basis': 'access-list',
+                return {'decision': 'unknown', 'acl': lst, 'basis': 'access-list',
+                        'undecided': [x['text'] + (f" ({x['conditional']})" if x.get('conditional') else '') for x in maybe]
+                                     + ([r['entry']['text'] + (f" ({r['entry']['conditional']})" if r['entry'].get('conditional') else '')]
+                                        if r['entry'] is not None and r['entry'] not in maybe else []),
                         'note': r.get('reason') or ('an entry may match first and is not decided' if r['entry'] is not None or not last
                                                     else 'an entry may match before the implicit deny')}
             if r['entry'] is not None:
-                return {'decision': r['decision'], 'acl': lst, 'entry': {k2: r['entry'].get(k2) for k2 in ('seq', 'text', 'hits')},
+                return {'decision': r['decision'], 'acl': lst, 'entry': _entry(r['entry']),
                         'undecided': [x['text'] for x in maybe], 'basis': 'access-list'}
             if not last:
                 continue                 # no explicit match in the interface list: the global list is next
@@ -560,6 +597,14 @@ def decide(cfg, ingress, egress, pkt, *, acls, groups):
             'note': f'equal security level {lin}: ' + ('allowed by same-security-traffic permit inter-interface' if ok else 'denied')}
 
 
+def _entry(e):
+    out = {k: e.get(k) for k in ('seq', 'text', 'hits')}
+    for k in ('rule_id', 'rule_name', 'trust'):
+        if e.get(k):
+            out[k] = e[k]
+    return out
+
+
 def decide_out(cfg, egress, pkt, *, acls, groups):
     name = (cfg['interfaces'].get(egress) or {}).get('acl_out')
     if not name:
@@ -570,7 +615,7 @@ def decide_out(cfg, egress, pkt, *, acls, groups):
     r = _acl.evaluate(acl, pkt, groups)
     out = {'decision': r['decision'], 'acl': name, 'basis': 'access-list', 'undecided': [x['text'] for x in r.get('undecided') or []]}
     if r['entry'] is not None:
-        out['entry'] = {k: r['entry'].get(k) for k in ('seq', 'text', 'hits')}
+        out['entry'] = _entry(r['entry'])
     if r['implicit']:
         out['entry'] = {'seq': None, 'text': 'implicit deny (end of the access list)', 'hits': None}
     return out

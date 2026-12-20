@@ -1018,6 +1018,9 @@ export const ENV_MAP = {
       "REACHABILITY_ISE",
       "REACHABILITY_ISE_USER",
       "REACHABILITY_ISE_PASSWORD",
+      "REACHABILITY_FMC",
+      "REACHABILITY_FMC_USER",
+      "REACHABILITY_FMC_PASSWORD",
       "REACHABILITY_KNOWN_HOSTS",
       "REACHABILITY_INVENTORY",
       "REACHABILITY_CACHE",
@@ -15918,6 +15921,63 @@ export const COMPONENT_SETTINGS = {
           "source": "mcp-servers/reachability-mcp/server.py",
           "checkedAt": "2026-12-20",
           "note": "ISE identity evidence (spec 267)."
+        }
+      ]
+    },
+    {
+      "key": "REACHABILITY_FMC",
+      "label": "Reachability FMC",
+      "help": "Cisco Secure Firewall Management Center host[:port]: configured access policies and deployment state of FTD devices. Token request and read-only GETs only.",
+      "classification": "private",
+      "valueType": "string",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/reachability-mcp/server.py",
+          "checkedAt": "2026-12-20",
+          "note": "FMC configured versus deployed policy (spec 271)."
+        }
+      ]
+    },
+    {
+      "key": "REACHABILITY_FMC_USER",
+      "label": "Reachability FMC User",
+      "help": "FMC user (a read-only user is enough).",
+      "classification": "private",
+      "valueType": "string",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/reachability-mcp/server.py",
+          "checkedAt": "2026-12-20",
+          "note": "FMC configured versus deployed policy (spec 271)."
+        }
+      ]
+    },
+    {
+      "key": "REACHABILITY_FMC_PASSWORD",
+      "label": "Reachability FMC Password",
+      "help": "FMC password for REACHABILITY_FMC_USER.",
+      "classification": "secret",
+      "valueType": "string",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/reachability-mcp/server.py",
+          "checkedAt": "2026-12-20",
+          "note": "FMC configured versus deployed policy (spec 271)."
         }
       ]
     },

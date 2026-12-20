@@ -38,16 +38,18 @@ def live_snapshot(args, budget):
     if args.testbed:
         tb = yaml.safe_load(Path(args.testbed).read_text())
         for name, d in (tb.get('devices') or {}).items():
-            if d.get('os') not in ('iosxe', 'ios', 'asa'):
+            if d.get('os') not in ('iosxe', 'ios', 'asa', 'ftd'):
                 continue
             cred = (d.get('credentials') or {}).get('default') or {}
             conn = next(v for v in d['connections'].values() if isinstance(v, dict) and v.get('ip'))
-            if d.get('os') == 'asa':
+            if d.get('os') in ('asa', 'ftd'):
                 # Spec 270: ASA show commands and packet-tracer only (asa.allowed). Not live-qualified: no ASA in the lab.
                 run = collect.with_retries(collect.ssh_runner(conn['ip'], _env(cred.get('username')), _env(cred.get('password')),
                                                               port=int(conn.get('port', 22)), allow=_asa.allowed,
                                                               known_hosts=os.environ.get('REACHABILITY_KNOWN_HOSTS') or None), budget)
                 args.asa_runners[name] = run
+                if d.get('os') == 'ftd':
+                    args.ftd_names = getattr(args, 'ftd_names', []) + [name]
                 jobs_asa.append((name, lambda name=name, run=run: collect.collect_asa(name, run, budget=budget, cache=args.cache,
                                                                                       tenant=args.tenant)))
                 continue
@@ -73,6 +75,11 @@ def live_snapshot(args, budget):
     snap = collect.snapshot(iosxe, bigip, ise) if ise else collect.snapshot(iosxe, bigip)
     if asa_units:
         snap['asa'] = dict(asa_units)
+    if getattr(args, 'fmc', None):
+        # Spec 271 (AC28): the FMC's configured policy and deployment state for the FTD devices in the testbed.
+        api = collect.FmcApi(args.fmc, os.environ['FMC_USER'], os.environ['FMC_PASS'], verify=not args.insecure)
+        snap['fmc'] = collect.collect_fmc('FMC', api, budget=budget, devices=getattr(args, 'ftd_names', None) or None,
+                                          cache=args.cache)
     return snap
 
 
@@ -129,6 +136,8 @@ def main(argv=None):
     p.add_argument('--cache')
     p.add_argument('--conclusions', help='stored conclusions file (default: conclusions.json in --cache); earlier conclusions '
                                          'for the flow are checked and invalidated when their evidence changed (spec 269)')
+    p.add_argument('--fmc', help='Cisco FMC host[:port]: compare the configured access policy with the policy deployed on FTD '
+                                  'devices (spec 271); credentials from FMC_USER/FMC_PASS (a read-only user is enough)')
     p.add_argument('--asa-trace', action='store_true', help='run ASA packet-tracer for each ASA hop and compare it with the analysis (spec 270)')
     p.add_argument('--tenant')
     p.add_argument('--max-age-min', type=int, default=15)

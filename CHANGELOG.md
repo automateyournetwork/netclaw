@@ -2,6 +2,16 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.48] - 2026-12-20
+
+Communication analysis, milestone 19 (issue #481: AC28): **FTD and FMC, configured versus deployed policy.**
+- **Deployed policy:** read from the FTD (LINA access list with FMC rule names, interface limits, trust and Snort-decided L7 rules).
+- **Configured policy:** read from the FMC REST API (token request plus allowlisted GETs). This adds the `--fmc` option and the `REACHABILITY_FMC*` settings.
+- **Comparison:** `policy_deployment` compares the two decisions for each FTD hop. A pending deployment explains a difference; with nothing pending, a difference is reported as inconsistent evidence.
+
+Fixture-qualified. #481 stays open.
+[Spec 271](specs/271-reachability-ftd-fmc/spec.md) · [Release notes](docs/releases/2.1.48.md)
+
 ## [2.1.47] - 2026-12-20
 
 Communication analysis, milestone 18 (issue #481: AC24-AC27, AC31, AC62-AC69, AC71): **Cisco ASA**.

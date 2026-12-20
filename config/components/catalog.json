@@ -25360,6 +25360,63 @@
           ]
         },
         {
+          "key": "REACHABILITY_FMC",
+          "label": "Reachability FMC",
+          "help": "Cisco Secure Firewall Management Center host[:port]: configured access policies and deployment state of FTD devices. Token request and read-only GETs only.",
+          "classification": "private",
+          "valueType": "string",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/reachability-mcp/server.py",
+              "checkedAt": "2026-12-20",
+              "note": "FMC configured versus deployed policy (spec 271)."
+            }
+          ]
+        },
+        {
+          "key": "REACHABILITY_FMC_USER",
+          "label": "Reachability FMC User",
+          "help": "FMC user (a read-only user is enough).",
+          "classification": "private",
+          "valueType": "string",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/reachability-mcp/server.py",
+              "checkedAt": "2026-12-20",
+              "note": "FMC configured versus deployed policy (spec 271)."
+            }
+          ]
+        },
+        {
+          "key": "REACHABILITY_FMC_PASSWORD",
+          "label": "Reachability FMC Password",
+          "help": "FMC password for REACHABILITY_FMC_USER.",
+          "classification": "secret",
+          "valueType": "string",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/reachability-mcp/server.py",
+              "checkedAt": "2026-12-20",
+              "note": "FMC configured versus deployed policy (spec 271)."
+            }
+          ]
+        },
+        {
           "key": "REACHABILITY_KNOWN_HOSTS",
           "label": "Reachability Known Hosts",
           "help": "An OpenSSH known_hosts file. When set, only pinned device host keys are accepted (recommended); otherwise any host key is accepted.",
@@ -32526,7 +32583,7 @@
       "title": "reachability-analysis",
       "description": "Communication analysis through reachability-mcp: can a source reach a destination on a port, and if not, why. Verdict, forward and return paths with cited evidence, root causes and advisory remediation across IOS/IOS-XE routing, access lists, NAT, IPsec and F5 BIG-IP. Use when a flow fails, to explain a path, or to compare a failing flow with a working one.",
       "path": "workspace/skills/reachability-analysis/SKILL.md",
-      "sha256": "2dad92195137b690c8be722d32a90338642e216367a6394a7d4cab84b6d22978",
+      "sha256": "658b37e47f15cfee291966d698535623c818725239601ad832d9a748f722965a",
       "components": [
         "reachability"
       ],
@@ -35222,6 +35279,9 @@
         "REACHABILITY_ISE",
         "REACHABILITY_ISE_USER",
         "REACHABILITY_ISE_PASSWORD",
+        "REACHABILITY_FMC",
+        "REACHABILITY_FMC_USER",
+        "REACHABILITY_FMC_PASSWORD",
         "REACHABILITY_KNOWN_HOSTS",
         "REACHABILITY_INVENTORY",
         "REACHABILITY_CACHE",
