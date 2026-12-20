@@ -4,7 +4,7 @@ NetClaw is building the end-to-end reachability, root-cause and remediation work
 [issue #481](https://github.com/automateyournetwork/netclaw/issues/481) in milestones. The issue stays open
 until every mandatory criterion is met; this page is its acceptance matrix (section 51.14).
 
-## What works now (2.1.55, specs 248 and 256-278)
+## What works now (2.1.56, specs 248 and 256-279)
 
 The engine is in `mcp-servers/reachability-mcp/reachability/` (standard library only), with a read-only CLI,
 `mcp-servers/reachability-mcp/analyze.py`. Since 2.1.39 (spec 262) it is also the registered MCP server `reachability-mcp`
@@ -156,6 +156,10 @@ References with other hosts; VPN and identity comparison; overlapping customers 
 - **Identity differences:** ISE identity is compared by endpoint role: session or none, authorization profiles, security group, downloadable ACL and posture. A guest whose flow fails is compared with a working colleague, and the differing dACL and group are named.
 - **Overlapping customers:** two customers with the same local and remote prefixes in two VRFs behind different tunnels need an explicit VRF. Each follows only its own tunnel, and one tunnel failing never changes the other's answer. A VPN in a VRF the flow never used is removed from the result and memory facts, and only its count is reported.
 
+Regression matrix (2.1.56, spec 279):
+- **Coverage:** `tests/reachability/test_reachability_regression_matrix_279.py` runs 13 evidence families through successful, failing, partially observable and ambiguous scenarios. Stale evidence never confirms a verdict in any family.
+- **Fix it found:** a BIG-IP port-lockdown drop and a NetScaler unserved port (or management service refused) had a root cause but no advice. They now carry advisory remediation (category `adc`), and every ADC advice is marked advisory.
+
 - Requests in plain language or JSON, IPv4 or IPv6, with protocol, ports, tenant and VRF. What cannot be
   derived becomes a targeted question: no port is never "every port", and a name with several addresses,
   several VRFs or several possible gateways are never chosen silently.
@@ -230,7 +234,7 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 
 ## Acceptance matrix
 
-80 done and 2 partial of 82 mandatory criteria. The issue remains open.
+81 done and 1 partial of 82 mandatory criteria. The issue remains open.
 
 | Criterion | Requirement | Status | Reference |
 |---|---|---|---|
@@ -313,7 +317,7 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 | AC77 | Reuse VPN topology and reference-flow evidence through existing memory capabilities. | Done | `memory_facts` out and `remembered` in, through the memory MCP; references live round trip; VPN topology change detection and hypotheses on fixtures (2.1.40) |
 | AC78 | Respect configured analysis budgets when investigating reference flows. | Done | a separate reference-analysis budget (`--max-references`); evidence collected once under the device and command budget is reused (2.1.35) |
 | AC79 | Provide remediation recommendations without executing configuration changes. | Done | remediation is advisory only |
-| AC80 | Provide automated regression coverage for successful, failing, partially observable and ambiguous scenarios. | Partial | regression tests for successful, failing, partially observable and ambiguous routing and access-list cases |
+| AC80 | Provide automated regression coverage for successful, failing, partially observable and ambiguous scenarios. | Done | one regression matrix (2.1.56) across 13 evidence families (routing, BIG-IP, IOS and IPv6 access lists, zone firewall, ASA, FTD/FMC, ACI, NetScaler, ISE, VPN, overlapping customer VPNs): successful (ALLOWED with paths and evidence, no root cause), failing (BLOCKED with an evidenced root cause and advisory remediation), partially observable (stale evidence is INDETERMINATE in every family; undecidable policy is CONDITIONAL with a hypothesis; paths leaving evidence or beyond a VPN peer are not confirmed) and ambiguous (clarification instead of a guess); plus each family's own tests |
 | AC81 | Do not misclassify stale, inferred or incomplete evidence as a verified root cause. | Done | stale evidence moves root causes to hypotheses |
 | AC82 | Distinguish confirmed root causes, plausible contributing factors and unverified hypotheses. | Done | root causes, contributing factors and hypotheses are separate |
 
