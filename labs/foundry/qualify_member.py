@@ -82,13 +82,13 @@ def build_config(lab, a):
     return config, mcp, bindings
 
 
-def run(lab, a):
+def calculator_payload(config, cidr):
+    """Local, unsigned executor preflight. This is never a Border enrollment or a user grant."""
     from bgp.federation import protected_docker as d
-    from bgp.federation import protected_openclaw as oc
     from bgp.federation.protected_runtime import sha
-    config, mcp, bindings = build_config(lab, a)
+    mcp, bindings = config['mcp'], d.revision_bindings(config)
     now = int(time.time() * 1000)
-    arguments = {'cidr': a.cidr}
+    arguments = {'cidr': cidr}
     review = {
         'principal': {'issuer': 'local', 'subject': str(uuid.uuid4()), 'display_name': 'Lab owner', 'roles': ['owner']},
         'border': {'installation_id': str(uuid.uuid4()), 'identity': 'lab246/border', 'key_id': 'lab246-border',
@@ -97,15 +97,24 @@ def run(lab, a):
                    'enrollment_generation': 'lab246-1'},
         'model_profile': dict(config['model_profile']),
         'tool_call': {'tool': mcp['tool'], 'tool_schema_sha256': bindings['tool_schema_sha256'], 'arguments': arguments,
-                      'arguments_sha256': sha(arguments), 'device_ref': a.cidr,
+                      'arguments_sha256': sha(arguments), 'device_ref': cidr,
                       'inventory_revision': mcp['selection_sha256'], 'endpoint_sha256': mcp['endpoint_sha256']},
-        'limits': {'expires_at_ms': now + 170_000, 'inference_timeout_ms': 90_000, 'tool_timeout_ms': 30_000,
+        'limits': {'expires_at_ms': now + min(170, config['hosted']['task_timeout_seconds']) * 1000,
+                   'inference_timeout_ms': config['hosted']['call_timeout_seconds'] * 1000, 'tool_timeout_ms': 30_000,
                    'max_inference_calls': 2, 'max_tool_calls': 1, 'max_output_bytes': 262_144},
         'change_request_ref': None}
     payload = {'approval_id': str(uuid.uuid4()), 'operation_id': str(uuid.uuid4()),
                'nonce': base64.urlsafe_b64encode(os.urandom(32)).decode().rstrip('='), 'issued_at_ms': now,
                **review, 'review_sha256': sha(review)}
     d.validate_catalog_bindings(config, payload)
+    return payload
+
+
+def run(lab, a):
+    from bgp.federation import protected_docker as d
+    from bgp.federation import protected_openclaw as oc
+    config, mcp, bindings = build_config(lab, a)
+    payload = calculator_payload(config, a.cidr)
     executor = d.DockerExecutor(config, manager=SimpleNamespace())
     approvals = []
 

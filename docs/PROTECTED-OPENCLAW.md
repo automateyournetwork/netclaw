@@ -1,5 +1,7 @@
 # Running a protected OpenClaw member beside an existing installation
 
+For Microsoft Foundry on Linux amd64 use [the supported deployment and qualification procedure](FOUNDRY-QUALIFICATION.md). It has its own images, enrollment and credential bindings.
+
 An operator with OpenClaw 2026.10.35 installed globally can leave that program, its agents, workspace, credentials, plugins and channels in place. A protected member runs a separately reviewed container. Its version comes from its member packet. There is no global OpenClaw downgrade step.
 
 [Issue #466](https://github.com/automateyournetwork/netclaw/issues/466) reported a potential blocker during an enterprise migration. The exact failure stage on that site is unknown. Enrollment proves identity and establishes trust. The **member profile** determines which runtime can execute. Entra setup on a Border neither selects the worker image nor grants model access.

@@ -1,5 +1,9 @@
 # TOOLS.md — Local Infrastructure Notes
 
+## Protected Foundry pilot
+
+The [operator guide](docs/FOUNDRY-QUALIFICATION.md) covers reproducible Linux amd64 inputs, temporary credential mounts, verified TLS and per-user grants. A protected IOS XE binding needs an independently trusted host key and the exact CLI hostname. Keep a failed step with an unknown outcome in the audit record.
+
 ## Spec199 closed for the owner-approved Ohio scope — 2026-11-26
 
 39/39 tasks complete; all five stages accepted and retired. Final nine-Border mesh passed27 named cells, original result/ACK verification, native recovery and late guard/quorum faults. All83 tracked final cloud resources/DNS and final local operation containers/networks are absent;23 private archives are verified. True AWS cross-region resilience remains deferred; AWS qualification is three distinct Ohio AZs. Azure/GCP retain three regions each.

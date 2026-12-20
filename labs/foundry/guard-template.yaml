@@ -1,0 +1,37 @@
+config_version: 9
+data_dir: /guard
+deployment_mode: server
+llm:
+  model: openai/__DEPLOYMENT__
+  api_key_env: DEFENSECLAW_LLM_KEY
+  base_url: http://127.0.0.1:18888
+  forward_custom_headers: false
+guardrail:
+  enabled: true
+  mode: action
+  connector: openclaw
+  model: openai/__DEPLOYMENT__
+  api_key_env: DEFENSECLAW_LLM_KEY
+  llm_role: judge_and_agent
+  llm:
+    model: openai/__DEPLOYMENT__
+    api_key_env: DEFENSECLAW_LLM_KEY
+    base_url: http://127.0.0.1:18888
+    forward_custom_headers: false
+  scanner_mode: local
+  detection_strategy: regex_only
+  host: 0.0.0.0
+  port: 4000
+  rule_pack: strict
+  hook_fail_mode: closed
+  judge:
+    enabled: false
+  hilt:
+    enabled: false
+gateway:
+  api_bind: 127.0.0.1
+  api_port: 4001
+  fleet_mode: disabled
+  token_env: DEFENSECLAW_GATEWAY_TOKEN
+ai_discovery:
+  enabled: false
