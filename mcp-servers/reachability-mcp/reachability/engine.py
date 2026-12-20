@@ -12,9 +12,11 @@ from __future__ import annotations
 import hashlib
 import ipaddress
 import json
+import re
 import time
 
 from . import acl as _acl
+from . import asa as _asa
 from . import f5 as _f5
 from . import iosxe
 from . import ha as _ha
@@ -223,7 +225,111 @@ def build(snapshot, result, counter, tenant):
             dev.interfaces[f"vip:{v['name']}"] = {'addresses': [f"{v['address']}/{32 if ':' not in v['address'] else 128}"], 'vrf': vrf, 'up': True}
         devices[name] = dev
         configs[name] = None
+    _build_asa(snapshot, result, counter, tenant, devices, configs, failures)
     return devices, configs, failures, vips
+
+
+def _asa_version(text):
+    m = re.search(r'Adaptive Security Appliance Software Version (\S+)', text or '')
+    return m.group(1) if m else None
+
+
+def _asa_state(fo):
+    if not fo or not fo['enabled'] or not fo['this']:
+        return None
+    st = fo['this']['state']
+    return 'active' if st.startswith('active') else 'standby' if 'standby' in st else st
+
+
+def _build_asa(snapshot, result, counter, tenant, devices, configs, failures):
+    """Cisco ASA units (spec 270). A multi-context unit becomes one device per security context (`UNIT/context`);
+    failover state comes from the unit (system context)."""
+    for unit, d in (snapshot.get('asa') or {}).items():
+        if tenant is not None and d.get('tenant') not in (None, tenant):
+            continue
+        collected = d.get('collected_ms') or snapshot.get('collected_ms')
+        src = d.get('source', 'asa-ssh')
+        sysout = d.get('outputs') or {}
+        fo = _asa.parse_failover(sysout.get('show failover'))
+        ver = _asa_version(sysout.get('show version'))
+        active_active = 'Group 1' in (sysout.get('show failover') or '')
+        ctxs = d.get('contexts')
+        if ctxs:
+            listing = {c['name']: c for c in _asa.parse_contexts(sysout.get('show context'))}
+            items = [(f'{unit}/{c}', (o or {}).get('outputs') or {}, c) for c, o in sorted(ctxs.items())]
+        else:
+            listing, items = {}, [(unit, sysout, None)]
+        for name, out, ctx in items:
+            result.fingerprints[name] = {'sha256': _fingerprint(out), 'collected_ms': collected}
+            try:
+                if 'show running-config' not in out:
+                    raise _asa.AsaParseError('configuration_missing')
+                cfg = _asa.parse_config(out['show running-config'])
+                if cfg['mode'] == 'transparent' or (listing.get(ctx) or {}).get('mode') == 'transparent':
+                    failures.append(f'{name}: transparent (layer-2) firewall mode is not analyzed in this release; excluded')
+                    continue
+                if 'show route' not in out:
+                    raise _asa.AsaParseError('route_output_missing')
+                tables = _asa.parse_routes(out['show route'])
+                brief = iosxe.parse_interface_brief(out['show interface ip brief']) if out.get('show interface ip brief') else {}
+            except (_asa.AsaParseError, iosxe.ParseError, IndexError, ValueError) as exc:
+                failures.append(f'{name}: ASA evidence could not be parsed ({getattr(exc, "what", exc)}); the device is excluded, not assumed empty')
+                continue
+            ribs = {vrf: [Route(ipaddress.ip_network(r['prefix']), r['protocol'], r['code'], r['ad'], r['metric'], r['next_hops'])
+                          for r in routes] for vrf, routes in tables.items()}
+            interfaces = {}
+            for nameif, c in cfg['interfaces'].items():
+                b = brief.get(c['hw']) or brief.get(nameif)
+                up = b['up'] if b else not c['shutdown']
+                addrs = list(c['addresses'])
+                if b and b.get('ip') and not any(x.startswith(b['ip'] + '/') for x in addrs):
+                    # An address learned by DHCP: its length comes from the connected route on this nameif.
+                    plen = next((r.prefix.prefixlen for rs in ribs.values() for r in rs
+                                 if r.protocol == 'connected' and r.next_hops[0]['interface'] == nameif), 32)
+                    addrs.append(f"{b['ip']}/{plen}")
+                interfaces[nameif] = dict(c, addresses=addrs, up=up,
+                                          status=(b or {}).get('status') or ('administratively down' if c['shutdown'] else 'up'))
+            dev = Device(name, 'asa', d.get('tenant'), ribs, interfaces)
+            dev.failover = None if active_active else _asa_state(fo)
+            dev.context = ctx
+            dev.unit = unit
+            v = ver or _asa_version(out.get('show version'))
+            dev.evidence_ids['routes'] = _ev(result, counter, EvidenceClass.OPERATIONAL, name, src, 'show route',
+                f'{sum(len(x) for x in ribs.values())} routes', collected, collected, platform='asa', version=v, tenant=d.get('tenant'))
+            dev.evidence_ids['interfaces'] = _ev(result, counter, EvidenceClass.OPERATIONAL if brief else EvidenceClass.CONFIGURATION, name, src,
+                'show interface ip brief' if brief else 'show running-config',
+                ', '.join(f"{k} ({c['hw']}, security-level {c['security_level']}) {interfaces[k]['status']}" for k, c in cfg['interfaces'].items()),
+                collected, collected, platform='asa', version=v)
+            acls = _asa.access_lists(cfg)
+            cfg['acl_eval'] = {'acls': acls, 'groups': cfg['groups'], 'source': 'show running-config'}
+            dev.evidence_ids['config'] = _ev(result, counter, EvidenceClass.CONFIGURATION, name, src, 'show running-config',
+                f"{len(cfg['interfaces'])} named interfaces, {len(cfg['static_routes'])} static routes, {len(acls)} access lists, "
+                f"{len(cfg['twice_nat']) + sum(len(o['nat']) for o in cfg['objects'].values())} NAT rules"
+                + (f", access-group global {cfg['access_groups']['global']}" if cfg['access_groups']['global'] else ''),
+                collected, collected, platform='asa', version=v)
+            dev.evidence_ids['acl'] = dev.evidence_ids['config']
+            if ctx:
+                dev.evidence_ids['context'] = _ev(result, counter, EvidenceClass.OPERATIONAL, unit, src, 'show context',
+                    f"security context {ctx} on {unit} ({(listing.get(ctx) or {}).get('mode', 'routed')} mode)", collected, collected,
+                    platform='asa', version=v)
+                if ctx not in listing:
+                    result.limitations.append(f'{name}: context {ctx} is not in the unit\'s show context output')
+            if fo and fo['enabled']:
+                dev.evidence_ids['ha'] = _ev(result, counter, EvidenceClass.OPERATIONAL, unit, src, 'show failover',
+                    f"failover on; this unit {fo['this']['unit'] if fo['this'] else '?'} {fo['this']['state'] if fo['this'] else '?'}"
+                    + (f"; peer {fo['other']['unit']} {fo['other']['state']}" if fo['other'] else ''), collected, collected, platform='asa', version=v)
+                if active_active:
+                    result.limitations.append(f'{name}: active/active failover (failover groups) is not evaluated; which unit passes this context\'s traffic is unknown')
+            elif cfg['failover_configured'] and not fo:
+                result.limitations.append(f'{name}: failover is configured but its state (show failover) was not collected')
+            cfg.update(nat_table=[], pbr=None, zones=None, fhrp={}, vpn=_asa.vpn_config(cfg), vpn_sessions=None,
+                       tracer={c: t for c, t in out.items() if c.startswith('packet-tracer ')}, tracer_collected=collected, src=src, version=v)
+            if cfg['vpn']['applied'] or cfg['vpn']['tunnels']:
+                dev.evidence_ids['vpn'] = dev.evidence_ids['config']
+            if cfg['twice_nat'] or any(o['nat'] for o in cfg['objects'].values()):
+                dev.evidence_ids['nat'] = dev.evidence_ids['config']
+            devices[name] = dev
+            configs[name] = cfg
 
 
 def _configured_not_effective(devices, configs, result, counter):
@@ -310,11 +416,16 @@ def _topology(result, counter, devices, configs, steps_of):
         dev = devices[n]
         cfg = configs.get(n) or {}
         node(f'device:{n}', 'device', name=n, platform=dev.platform, evidence=[dev.evidence_ids.get('routes')])
+        if getattr(dev, 'context', None):
+            cid = f'security-context:{dev.unit}:{dev.context}'
+            node(cid, 'security-context', device=n, unit=dev.unit, name=dev.context)
+            edge(f'device:{n}', cid, 'is_context_of', 'operational', [dev.evidence_ids.get('context')])
         for iname, i in dev.interfaces.items():
             if iname.startswith('vip:'):
                 continue
             iid = f'interface:{n}:{iname}'
-            node(iid, 'interface', device=n, name=iname, up=i.get('up', True), addresses=list(i.get('addresses', [])))
+            node(iid, 'interface', device=n, name=iname, up=i.get('up', True), addresses=list(i.get('addresses', [])),
+                 **({'security_level': i['security_level']} if i.get('security_level') is not None else {}))
             edge(f'device:{n}', iid, 'has_interface', 'operational', [dev.evidence_ids.get('interfaces'), dev.evidence_ids.get('routes')])
             vrf = i.get('vrf') or 'default'
             ctx_kind = 'route-domain' if dev.platform == 'bigip' else 'vrf'
@@ -700,6 +811,59 @@ def _zone_check(devices, configs, steps, idx, established, first_ingress, origin
     return check
 
 
+def _asa_check(devices, configs, steps, idx, established, first_ingress, originated, inspected):
+    """The ASA decision at one hop (spec 270): stateful replies, then interface and global access lists or the
+    security-level default, on REAL addresses (AC24, AC25, AC31)."""
+    s = steps[idx]
+    cfg = configs.get(s.device)
+    if not cfg or cfg.get('platform') != 'asa' or s.decision not in ('forward', 'deliver'):
+        return None
+    dev = devices[s.device]
+    ev = list(filter(None, [dev.evidence_ids.get('config'), dev.evidence_ids.get('interfaces')]))
+    ingress = s.ingress or (first_ingress if idx == 0 else _ingress(devices, configs, steps[idx - 1], s))
+    out_state = s.packet_out or s.packet_in or {}
+    to_self = s.decision == 'deliver' and dev.owns(out_state.get('dst'), s.vrf) is not None
+    egress = None if to_self else s.egress
+    real = dict(s.packet_in or {}, dst=out_state.get('dst'), dport=out_state.get('dport'))
+    check = {'step': idx, 'device': s.device, 'interface': f"{ingress or '?'} -> {egress or 'the ASA itself'}", 'direction': 'in',
+             'kind': 'asa', 'ingress': ingress, 'egress': egress, 'source': 'show running-config', 'evidence': ev, 'identity': _ident(real)}
+    if idx == 0 and originated:
+        return None                                   # traffic the ASA originates is not subject to its access lists
+    if getattr(dev, 'failover', None) == 'standby':
+        check.update(acl='failover', decision='unknown', evidence=ev + [dev.evidence_ids.get('ha')],
+                     note=f'{s.device} is the STANDBY failover unit: it does not pass traffic; its active peer does, with the same configuration',
+                     undecided=['the active failover unit'])
+        return check
+    if s.device in inspected and (real.get('protocol') != 'icmp' or cfg.get('inspect_icmp')):
+        check.update(acl='connection', decision='permit', action='stateful-reply',
+                     note='a reply of a connection this ASA permitted on the forward path (stateful)')
+        return check
+    if to_self:
+        check.update(acl='management', decision='unknown', note='traffic to the ASA itself is controlled by its management access '
+                     '(ssh, http, icmp and telnet commands), not by access lists; that is not evaluated', undecided=['management access commands'])
+        return check
+    if ingress is None:
+        check.update(acl='?', decision='unknown', note='the interface the packet enters the ASA on is not known', undecided=['the ingress interface'])
+        return check
+    if _family(real, s) == 6:
+        check.update(acl='?', decision='unknown', note='IPv6 through the ASA is not evaluated in this release', undecided=['IPv6 access rules'])
+        return check
+    pkt = _nat.acl_packet(real, established=established)
+    d = _asa.decide(cfg, ingress, egress, pkt, acls=cfg['acl_eval']['acls'], groups=cfg['acl_eval']['groups'])
+    if d['decision'] == 'permit' and egress:
+        o = _asa.decide_out(cfg, egress, pkt, acls=cfg['acl_eval']['acls'], groups=cfg['acl_eval']['groups'])
+        if o is not None and o['decision'] != 'permit':
+            d = dict(o, out=True)
+    check.update(acl=d['acl'], decision=d['decision'], basis=d.get('basis'), note=d.get('note'))
+    if d.get('out'):
+        check.update(direction='out', interface=egress)
+    if d.get('entry'):
+        check['entry'] = d['entry']
+    if d.get('undecided'):
+        check['undecided'] = d['undecided']
+    return check
+
+
 def _path_policy(devices, configs, steps, established, *, first_ingress=None, originated=False, inspected=frozenset()):
     """IOS access lists in the order a packet meets them: ingress then egress at each device (AC24, AC25, AC31), with
     the zone-based firewall between them (spec 269). Returns the checks made, stopping at the first certain deny."""
@@ -712,10 +876,18 @@ def _path_policy(devices, configs, steps, established, *, first_ingress=None, or
             if iface:
                 positions.append((idx, s.device, iface, 'in'))
         positions.append((idx, s.device, None, 'zone'))
+        positions.append((idx, s.device, None, 'asa'))
         if s.egress and not s.egress.startswith(('self:', 'vip:', 'Null')) and s.decision in ('forward', 'deliver'):
             positions.append((idx, s.device, s.egress, 'out'))
     checks = []
     for idx, device, iface, direction in positions:
+        if direction == 'asa':
+            ac = _asa_check(devices, configs, steps, idx, established, first_ingress, originated and idx == 0, inspected)
+            if ac is not None:
+                checks.append(ac)
+                if ac['decision'] == 'deny':
+                    break
+            continue
         if direction == 'zone':
             zc = _zone_check(devices, configs, steps, idx, established, first_ingress, originated and idx == 0, inspected)
             if zc is not None:
@@ -724,7 +896,7 @@ def _path_policy(devices, configs, steps, established, *, first_ingress=None, or
                     break
             continue
         cfg = configs.get(device)
-        if not cfg or 'acl_eval' not in cfg:
+        if not cfg or 'acl_eval' not in cfg or cfg.get('platform') == 'asa':
             continue
         i = cfg['interfaces'].get(iface) or {}
         dev = devices[device]
@@ -784,7 +956,10 @@ def _apply_policy(result, path, checks, request, *, direction_label='forward'):
     if deny is not None:
         hop = path.hops[deny['step']]
         path.hops = path.hops[:deny['step'] + 1]
-        where = (f"the zone-based firewall on {deny['device']} ({deny.get('zone_from') or 'no zone'} to {deny.get('zone_to') or 'no zone'}"
+        where = (f"the ASA {deny['device']} ({deny['ingress']} to {deny['egress'] or 'itself'}, "
+                 + (f"access list {deny['acl']}" + (' outbound' if deny['direction'] == 'out' else '') if deny.get('basis') == 'access-list' else 'security levels')
+                 + ')' if deny.get('kind') == 'asa' else
+                 f"the zone-based firewall on {deny['device']} ({deny.get('zone_from') or 'no zone'} to {deny.get('zone_to') or 'no zone'}"
                  f"{', ' + deny['acl'] if deny['acl'] != 'zones' else ''})" if deny.get('kind') == 'zone'
                  else f"{deny['direction']}bound access list {deny['acl']} on {deny['device']} {deny['interface']}")
         what = deny['entry']['text'] if deny.get('entry') else 'deny'
@@ -795,6 +970,17 @@ def _apply_policy(result, path, checks, request, *, direction_label='forward'):
         path.reason = hop.detail
         seq = deny['entry'].get('seq') if deny.get('entry') else None
         hits = deny['entry'].get('hits') if deny.get('entry') else None
+        if deny.get('kind') == 'asa':
+            result.remediation.append({'kind': 'advisory', 'device': deny['device'], 'acl': deny['acl'], 'path': path.id,
+                'action': (f"If this {direction_label} traffic is intended, " + (
+                    f"access list {deny['acl']} on {deny['device']} needs a permit entry for the real (untranslated) addresses "
+                    + (f"before the entry that denies it ({what})" if not what.startswith('implicit') else 'before the implicit deny')
+                    if deny.get('basis') == 'access-list' else
+                    f"an access list applied inbound on {deny['ingress']} must permit it (an access list replaces the security-level default)"
+                    + (', or same-security-traffic permit inter-interface for equal security levels' if 'equal' in (deny.get('note') or '') else ''))
+                    + '. Confirm the intent with the policy owner; this analysis changes nothing.'),
+                'evidence': deny['evidence']})
+            return
         if deny.get('kind') == 'zone':
             result.remediation.append({'kind': 'advisory', 'device': deny['device'], 'acl': deny['acl'], 'path': path.id,
                 'action': (f"If this {direction_label} traffic is intended, the zone-based firewall on {deny['device']} needs "
@@ -816,7 +1002,8 @@ def _apply_policy(result, path, checks, request, *, direction_label='forward'):
         if path.status is Verdict.ALLOWED:
             path.status = Verdict.CONDITIONAL
         for c in unknown:
-            what = (f"the zone-based firewall on {c['device']} ({c['interface']})" if c.get('kind') == 'zone'
+            what = (f"the ASA {c['device']} ({c['interface']})" if c.get('kind') == 'asa' else
+                    f"the zone-based firewall on {c['device']} ({c['interface']})" if c.get('kind') == 'zone'
                     else f"{c['direction']}bound access list {c['acl']} on {c['device']} {c['interface']}")
             result.hypotheses.append({'statement': f"{what} may deny this traffic"
                                                    + (f": {c['note']}" if c.get('note') else ''),
@@ -933,8 +1120,11 @@ def _vpn_on_path(result, devices, configs, vpns, path, steps, request):
                     f"{(s.packet_out or {}).get('src')} first, so the packet leaves {s.egress} unencrypted")
             _vpn_block(result, path, idx, s, stmt, pre_only)
             result.remediation.append({'kind': 'advisory', 'device': s.device,
-                'action': f"Exempt {request.source.address} -> {request.destination.address} from NAT on {s.device} (a deny ahead of the permit in the NAT rule's "
-                          'access list), so the selector matches the original addresses. Confirm the intent; this analysis changes nothing.',
+                'action': f"Exempt {request.source.address} -> {request.destination.address} from NAT on {s.device} ("
+                          + ('an identity twice NAT rule, nat (real,mapped) source static LOCAL LOCAL destination static REMOTE REMOTE, '
+                             'which ASA evaluates before object NAT' if devices[s.device].platform == 'asa'
+                             else "a deny ahead of the permit in the NAT rule's access list")
+                          + '), so the selector matches the original addresses. Confirm the intent; this analysis changes nothing.',
                 'evidence': pre_only['evidence']})
         elif remote:
             v = remote[0]
@@ -1010,7 +1200,8 @@ def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode
         budget.charge_tool()
         result.budget = budget
     counter = [0]
-    tenants = {d.get('tenant') for d in list((snapshot.get('devices') or {}).values()) + list((snapshot.get('bigip') or {}).values())}
+    tenants = {d.get('tenant') for d in list((snapshot.get('devices') or {}).values()) + list((snapshot.get('bigip') or {}).values())
+               + list((snapshot.get('asa') or {}).values())}
     tenants.discard(None)
     if request.tenant is None and len(tenants) > 1:
         raise Clarification('tenant', 'The evidence covers several tenants. Which tenant or customer applies?', sorted(tenants))
@@ -1074,7 +1265,8 @@ def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode
     # Load-balanced destination: two legs (AC32/AC33).
     vip = vips.get((request.destination.address, start_vrf)) or vips.get((request.destination.address, 'default'))
     unevaluated = []
-    nat = _nat.IosNat(devices, configs, {n: (c or {}).get('nat_table', []) for n, c in configs.items()})
+    nat = _asa.CombinedNat(_nat.IosNat(devices, configs, {n: (c or {}).get('nat_table', []) for n, c in configs.items() if (c or {}).get('platform') != 'asa'}),
+                           _asa.AsaNat(devices, configs))
     up = lambda d, i: (d.interfaces.get(i) or {}).get('up', True) if not i.startswith(('self:', 'vip:')) else True  # noqa: E731
     pol = _pbr.IosPbr(devices, configs, up)
     forward_paths = walk(devices, start, start_vrf, request.destination.address, interface_up=up, nat=nat,
@@ -1092,6 +1284,7 @@ def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode
                       + _path_policy(devices, configs, steps, False if request.protocol == 'tcp' else None,
                                      first_ingress=first_ingress, originated=how == 'owned'), request)
 
+    tracer_differs = _asa_tracer(result, counter, devices, configs, steps_of, request)
     _self_ip_policy(result, devices, request)
     _ha_on_paths(result, ha_groups, steps_of)
     failover_differs = _ha_failover(result, counter, devices, configs, ha_groups, request, nat, up, pol)
@@ -1134,6 +1327,14 @@ def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode
 
     if failover_differs and verdict is Verdict.ALLOWED:
         verdict = Verdict.CONDITIONAL
+    if tracer_differs and verdict in (Verdict.ALLOWED, Verdict.BLOCKED):
+        verdict = Verdict.CONDITIONAL
+    for n in sorted({h.device for p in result.paths for h in p.hops if h.device in devices}):
+        dev = devices[n]
+        if dev.platform == 'asa' and getattr(dev, 'failover', None) == 'standby':
+            result.ha.append({'kind': 'asa-failover', 'device': n, 'state': 'standby', 'evidence': [dev.evidence_ids.get('ha')],
+                              'statement': f'{n} is the STANDBY failover unit; its active peer passes the traffic with the same '
+                                           'configuration, and that peer is not in the evidence'})
     if vip is not None and getattr(devices.get(vip[0]), 'failover', None) not in (None, 'active'):
         state = devices[vip[0]].failover
         result.ha.append({'kind': 'bigip-failover', 'device': vip[0], 'state': state, 'virtual': vip[1]['name'],
@@ -1187,7 +1388,8 @@ def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode
                                        if not dest_owned else [])
                           + _path_policy(devices, configs, steps, True if request.protocol == 'tcp' else None,
                                          first_ingress=ret_ingress, originated=dest_owned,
-                                         inspected={c['device'] for c in p.policy if c.get('kind') == 'zone' and c.get('action') == 'inspect'}),
+                                         inspected={c['device'] for c in p.policy if (c.get('kind') == 'zone' and c.get('action') == 'inspect')
+                                                    or (c.get('kind') == 'asa' and c['decision'] == 'permit')}),
                           request, direction_label='return')
             verdict = _check_reverse(result, p, rp, steps, request, verdict)
             fwd_devs = [h.device for h in p.hops if h.decision != 'unmanaged']
@@ -1229,6 +1431,74 @@ def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode
                                   'service is listening or that the application works')
     result.explanation = _explain(result)
     return result
+
+
+def _asa_tracer(result, counter, devices, configs, steps_of, request):
+    """ASA packet-tracer as SIMULATION evidence for each ASA hop on the forward paths (spec 270, AC27). The command
+    for each hop is recorded; when its output was collected it is compared with the analysis. Returns True when
+    packet-tracer disagrees with the analysis."""
+    differs = False
+    seen = set()
+    for pid, steps in steps_of.items():
+        path = next(p for p in result.paths if p.id == pid)
+        if path.direction != 'forward':
+            continue
+        for c in [c for c in path.policy if c.get('kind') == 'asa']:
+            cfg = configs[c['device']]
+            st = steps[c['step']]
+            pin = st.packet_in or {}
+            proto = request.protocol if request.protocol in ('tcp', 'udp', 'icmp') else None
+            if proto is None or not c.get('ingress'):
+                continue
+            sp = pin.get('sport')
+            dp = pin.get('dport')
+            sport = sp[0] if sp and sp[0] == sp[1] else 1025
+            dport = dp[0] if dp and dp[0] == dp[1] else None
+            if proto != 'icmp' and dport is None:
+                continue
+            try:
+                cmd = _asa.tracer_command(c['ingress'], proto, pin.get('src'), sport, pin.get('dst'), dport)
+            except (_asa.AsaParseError, TypeError):
+                continue
+            if (c['device'], cmd) in seen:
+                continue
+            seen.add((c['device'], cmd))
+            entry = {'device': c['device'], 'command': cmd, 'analysis': c['decision'], 'path': pid,
+                     'source_port_assumed': None if sp and sp[0] == sp[1] else sport}
+            text = cfg['tracer'].get(cmd)
+            if text is None:
+                entry['status'] = 'not_collected'
+                result.device_simulations.append(entry)
+                continue
+            try:
+                t = _asa.parse_packet_tracer(text)
+            except _asa.AsaParseError as exc:
+                entry.update(status='unreadable', reason=str(exc))
+                result.device_simulations.append(entry)
+                continue
+            ev = _ev(result, counter, EvidenceClass.SIMULATION, c['device'], cfg['src'], cmd,
+                     f"packet-tracer: {t['action'].upper()}" + (f" ({t['drop_reason']})" if t['drop_reason'] else '')
+                     + (f", output interface {t['output']}" if t['output'] else ''), cfg['tracer_collected'], cfg['tracer_collected'],
+                     platform='asa', version=cfg.get('version'))
+            mine = {'permit': 'allow', 'deny': 'drop'}.get(c['decision'])
+            entry.update(tracer=t['action'], drop_reason=t['drop_reason'], drop_phase=(t['drop_phase'] or {}).get('type'),
+                         output_interface=t['output'], evidence=[ev])
+            if mine is None:
+                entry['status'] = 'analysis_undecided'
+                result.hypotheses.append({'statement': f"packet-tracer on {c['device']} reports {t['action'].upper()} where the analysis is undecided",
+                                          'needs': 'packet-tracer is a device simulation; confirm with the policy owner or a live test'})
+            elif mine == t['action'] and (not t['output'] or not c.get('egress') or t['output'] == c['egress']):
+                entry['status'] = 'agrees'
+                result.contributing.append({'statement': f"packet-tracer on {c['device']} agrees: {t['action'].upper()}", 'evidence': [ev]})
+            else:
+                entry['status'] = 'disagrees'
+                differs = True
+                result.conflicts.append({'kind': 'packet_tracer_disagrees', 'device': c['device'], 'command': cmd,
+                                         'analysis': c['decision'], 'tracer': t['action'], 'tracer_output_interface': t['output'],
+                                         'analysis_egress': c.get('egress'), 'evidence': [ev] + c['evidence'],
+                                         'explanation': 'the device simulation and the analysis differ; neither is assumed right'})
+            result.device_simulations.append(entry)
+    return differs
 
 
 def _self_ip_policy(result, devices, request):

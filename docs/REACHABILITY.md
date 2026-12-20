@@ -4,7 +4,7 @@ NetClaw is building the end-to-end reachability, root-cause and remediation work
 [issue #481](https://github.com/automateyournetwork/netclaw/issues/481) in milestones. The issue stays open
 until every mandatory criterion is met; this page is its acceptance matrix (section 51.14).
 
-## What works now (2.1.46, specs 248 and 256-269)
+## What works now (2.1.47, specs 248 and 256-270)
 
 The engine is in `mcp-servers/reachability-mcp/reachability/` (standard library only), with a read-only CLI,
 `mcp-servers/reachability-mcp/analyze.py`. Since 2.1.39 (spec 262) it is also the registered MCP server `reachability-mcp`
@@ -84,6 +84,18 @@ Zones, topology and stored conclusions (2.1.46, spec 269):
 - **Stored conclusions:** with a cache (or `--conclusions`), each analysis is stored with a per-device fingerprint of its evidence. The next analysis of the flow reports each earlier conclusion as valid, superseded, expired or invalidated. Conclusions for other flows that used changed evidence are invalidated too. The store holds no device output.
 - **Evidence classes:** inferences and simulations are recorded as `inferred` and `simulation` evidence and are as old as their sources.
 
+Cisco ASA (2.1.47, spec 270; fixture-qualified, since no ASA is available in the lab):
+- **Evidence:** `show version`, `show route`, `show interface ip brief`, `show running-config` and `show failover`; for a multi-context unit, `show context` and each context's evidence. Interfaces are named by `nameif`. Only these commands and validated `packet-tracer` commands can be sent.
+- **Access decisions** (on real, untranslated addresses):
+  - the inbound interface access list, then `access-group global`, then the implicit deny;
+  - without an access list, higher to lower security level is allowed and lower to higher is denied; equal levels need `same-security-traffic`;
+  - replies of a permitted connection are allowed (ICMP only with `inspect icmp`);
+  - network objects, object-groups, service objects and port object-groups are evaluated; `time-range` entries are undecided when they could match.
+- **NAT** in ASA order: twice NAT, object NAT (static first, then longer prefixes), then `after-auto`. A static destination is un-translated before the route lookup; the source is translated at egress. Identity rules are NAT exemptions, and a missing VPN exemption is a root cause.
+- **Crypto maps and VTIs** join the VPN inventory and the selector checks.
+- **Failover and contexts:** a standby unit makes the result CONDITIONAL. Each routed security context is its own logical device; transparent contexts are reported and excluded.
+- **packet-tracer:** each ASA hop names its command. With `--asa-trace` it is run, recorded as simulation evidence and compared with the analysis. A disagreement is reported as a conflict, and neither side is assumed right.
+
 - Requests in plain language or JSON, IPv4 or IPv6, with protocol, ports, tenant and VRF. What cannot be
   derived becomes a targeted question: no port is never "every port", and a name with several addresses,
   several VRFs or several possible gateways are never chosen silently.
@@ -158,7 +170,7 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 
 ## Acceptance matrix
 
-55 done and 22 partial of 82 mandatory criteria. The issue remains open.
+68 done and 11 partial of 82 mandatory criteria. The issue remains open.
 
 | Criterion | Requirement | Status | Reference |
 |---|---|---|---|
@@ -185,14 +197,14 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 | AC21 | Account for ECMP, redundant paths and high-availability relationships. | Done | ECMP; HSRP and VRRP groups (operational or inferred active router, first hop, virtual next hops, failover outcome, split-brain conflict); BIG-IP failover state (2.1.45) |
 | AC22 | Detect applicable routing loops, discard routes and unresolved forwarding dependencies. | Done | loops, Null0 discard, recursion limit and unresolved next hops |
 | AC23 | Evaluate asymmetric routing and stateful return-path implications. | Done | asymmetric forward/return detection makes ALLOWED conditional |
-| AC24 | Evaluate ordered firewall rules, ACLs, network objects and service objects. | Partial | IOS/IOS-XE IPv4 access lists evaluated in order, with network and service object-groups (2.1.33); BIG-IP self-IP port lockdown. ASA, FTD and other firewall rule bases and IPv6 lists are not yet |
-| AC25 | Identify effective security decisions, including implicit deny behavior where supported. | Partial | IOS implicit deny, and the IOS permit-all behavior of undefined or empty lists (2.1.33); BIG-IP port lockdown. Firewall platforms not yet |
-| AC26 | Support relevant ASA single-context, multi-context and high-availability analysis. | Not started |  |
-| AC27 | Integrate applicable ASA packet-tracer results while identifying them as simulations. | Not started |  |
+| AC24 | Evaluate ordered firewall rules, ACLs, network objects and service objects. | Partial | IOS/IOS-XE IPv4 access lists with object-groups (2.1.33); ASA interface and global access lists with network objects, object-groups, service objects, port object-groups and time ranges (2.1.47); BIG-IP self-IP port lockdown. IPv6 lists and FTD rule bases are not yet |
+| AC25 | Identify effective security decisions, including implicit deny behavior where supported. | Done | IOS implicit deny and permit-all for undefined or empty lists (2.1.33); ASA: the interface list then the global list then the implicit deny, the security-level default without lists, same-security-traffic, stateful replies and `inspect icmp` (2.1.47); zone-based firewall (2.1.46); BIG-IP port lockdown |
+| AC26 | Support relevant ASA single-context, multi-context and high-availability analysis. | Done | single-context units; each routed security context as its own logical device (transparent contexts reported and excluded); active/standby failover (a standby unit makes the result CONDITIONAL; active/active is reported as unknown) (2.1.47, fixture-qualified: no ASA in the lab) |
+| AC27 | Integrate applicable ASA packet-tracer results while identifying them as simulations. | Done | each ASA hop names its packet-tracer command; collected output (`--asa-trace`) is SIMULATION evidence compared with the analysis; a disagreement is a conflict and makes the result CONDITIONAL (2.1.47, fixture-qualified) |
 | AC28 | Distinguish configured FMC policy from deployed FTD policy. | Not started |  |
 | AC29 | Evaluate relevant ACI tenant, EPG, L3Out and contract relationships. | Not started |  |
 | AC30 | Incorporate relevant ISE identity and authorization evidence. | Done | ISE MnT sessions (user, endpoint, access device and port, authorization profiles, security group, posture) and the session's downloadable ACL (ERS), evaluated at the access device in both directions; no session, failed authentication, unreadable sessions and ACLs reported, SGACL named but not evaluated; live read-only against ISE 3.2 (2.1.44) |
-| AC31 | Evaluate firewall policies using the applicable platform-specific packet identity. | Partial | IOS: ingress lists before routing, egress lists after, the reply identity on the return path, router-originated traffic exempt from outbound lists; lists on NAT interfaces stay undecided until NAT is evaluated (2.1.33). Firewall platforms not yet |
+| AC31 | Evaluate firewall policies using the applicable platform-specific packet identity. | Done | IOS: ingress lists before routing and NAT, egress lists after (2.1.33); ASA: access lists on real (untranslated) addresses, after un-NAT (2.1.47); ISE dACLs at the access device (2.1.44) |
 | AC32 | Identify relevant load-balancer virtual IPs and backend services. | Done | `f5.virtuals`, `f5.match_virtual` |
 | AC33 | Represent client-to-VIP and VIP-to-backend communication as separate legs where applicable. | Done | client-to-vip and vip-to-backend legs |
 | AC34 | Incorporate relevant NetScaler and other supported application delivery evidence. | Partial | F5 BIG-IP only; NetScaler later |
@@ -223,16 +235,16 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 | AC59 | Provide evidence-based remediation recommendations for confirmed routing problems. | Done | no route, discard, down interface, recursive next hop and loop, confirmed causes only; none on stale evidence or an unmanaged next hop (2.1.41) |
 | AC60 | Routing recommendations include the correct prefix, VRF, next hop, routing mechanism and relevant dependencies. | Done | prefix and its source, VRF and route leaking, next hop and egress, static or the shared dynamic protocol, return route and adjacency dependencies, `needs` when unknown (2.1.41) |
 | AC61 | Do not blindly copy configuration from a reference flow. | Done | remediation is advisory and never copies configuration |
-| AC62 | Track original and translated packet identities across multiple network devices. | Partial | IOS: original and translated identity at every hop, on forward and return paths (2.1.34). Other platforms not yet |
-| AC63 | Identify relevant NAT rules and platform-specific processing behavior. | Partial | IOS NAT rules and the IOS order of operations (routing then translation inside to outside, the reverse outside to inside); route-map, NVI and inside-destination rules reported as not evaluated (2.1.34) |
-| AC64 | Detect missing NAT exemptions and unintended address or port translations when sufficient evidence exists. | Partial | IOS: NAT exemptions from list denies; a dynamic translation between private networks is flagged as a possible missing exemption (2.1.34). VPN-aware exemption checks come with VPN |
-| AC65 | Detect NAT-related VPN selector mismatches. | Partial | IOS crypto maps: a source translated before the crypto check so that the selector no longer matches is a root cause with exemption remediation (2.1.36) |
-| AC66 | Compare NAT behavior between verified working and failing reference flows. | Partial | IOS NAT compared between the working and failing flows, including exemption versus translation (2.1.35) |
-| AC67 | Evaluate reverse translation and NAT-related return-path problems. | Partial | IOS: replies reverse-translated by the forward translation; no route back to a translated address, or a reply without reverse translation, is a return-path root cause (2.1.34) |
-| AC68 | Discover remote VPN prefixes without requiring management access to the remote network. | Partial | IOS: remote prefixes from selector permits and from routes through protected tunnels, without access to the remote network (2.1.36) |
-| AC69 | Support policy-based and route-based VPN discovery. | Partial | IOS policy-based (crypto maps) and route-based (IPsec and protected GRE tunnels) (2.1.36); ASA and FTD not yet |
+| AC62 | Track original and translated packet identities across multiple network devices. | Done | original and translated identity at every hop on forward and return paths, across IOS and ASA devices on one path (2.1.34, 2.1.47) |
+| AC63 | Identify relevant NAT rules and platform-specific processing behavior. | Done | IOS NAT and its order of operations (2.1.34); ASA twice NAT, object NAT (static before dynamic, longer prefixes first) and after-auto, with un-NAT before the route lookup (2.1.47); rules not evaluated (IOS route-map/NVI, ASA service translation) are named |
+| AC64 | Detect missing NAT exemptions and unintended address or port translations when sufficient evidence exists. | Done | IOS list-based exemptions and ASA identity NAT exemptions; a missing exemption for VPN traffic is a root cause with platform advice; private-to-private dynamic translation flagged (2.1.34, 2.1.36, 2.1.47) |
+| AC65 | Detect NAT-related VPN selector mismatches. | Done | IOS and ASA crypto maps: a source translated before the crypto check is a root cause with exemption remediation (2.1.36, 2.1.47) |
+| AC66 | Compare NAT behavior between verified working and failing reference flows. | Done | NAT and policy compared between working and failing flows on IOS and ASA (2.1.35, 2.1.47) |
+| AC67 | Evaluate reverse translation and NAT-related return-path problems. | Done | IOS and ASA replies reverse-translated by the forward translation; no route back or no reverse translation is a return-path root cause (2.1.34, 2.1.47) |
+| AC68 | Discover remote VPN prefixes without requiring management access to the remote network. | Done | remote prefixes from IOS and ASA selectors and from routes through protected tunnels (2.1.36, 2.1.47) |
+| AC69 | Support policy-based and route-based VPN discovery. | Done | IOS and ASA crypto maps (policy-based) and IPsec/GRE and ASA VTI tunnels (route-based) (2.1.36, 2.1.47) |
 | AC70 | Include configured but currently inactive VPN tunnels in topology representations. | Done | every configured VPN is listed with its state (up, idle, not established, interface down, or unknown when not collected) (2.1.36) |
-| AC71 | Identify VPN relationships for remote sources and remote destinations. | Partial | IOS: a remote destination is tied to the VPN and selector that carry it, and a remote source enters at its VPN (2.1.36) |
+| AC71 | Identify VPN relationships for remote sources and remote destinations. | Done | IOS and ASA: a remote destination tied to its VPN and selector, a remote source entering at its VPN (2.1.36, 2.1.47) |
 | AC72 | Correlate routing, VPN selectors, NAT behavior and tunnel state. | Done | per flow: the route, matching selector, NAT before encryption and tunnel state are correlated in `vpn_relations` (2.1.36) |
 | AC73 | Distinguish configured, inferred, operational and verified VPN information. | Done | configuration, operational state and inferred remote prefixes are labelled; nothing is labelled verified without active verification (2.1.36) |
 | AC74 | Preserve customer and VRF separation for overlapping VPN-connected networks. | Partial | VPNs are held per device, interface and VRF, and matched only on the egress interface the flow uses (2.1.36); overlapping customer VPNs are not separately qualified |

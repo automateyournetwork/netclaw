@@ -369,6 +369,8 @@ def entry_matches(entry, packet, groups):
         checks.append(None if packet['protocol'] == 'icmp' else False)
     if entry.get('fragments'):
         checks.append(False)             # the request describes the first (or only) fragment
+    if entry.get('time_range'):
+        checks.append(None)              # active only during its time range (spec 270: ASA); the time is not evaluated
     return _and(*checks)
 
 
