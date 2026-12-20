@@ -1,7 +1,7 @@
 # NetClaw communication analysis (issue #481), Apache-2.0. Standard library only (paramiko optional).
 """Read-only evidence collection with reuse of fresh evidence.
 
-Only the commands iosxe.allowed() accepts (iosxe.COMMANDS, plus per-VRF IPv6 tables for configured VRFs), the commands asa.allowed() accepts (spec 270), the GET paths in f5.PATHS and the ISE paths ise.allowed() accepts can be run.
+IOS, NX-OS and ASA use separate read lists. Each REST collector owns its endpoint list.
 Fresh cached evidence is reused before any live query (AC11); each live query is
 charged to the analysis budget. Credentials are passed in, used for the session
 and never written: the cache holds device output only, with credential lines removed.
@@ -27,7 +27,7 @@ from . import netscaler as _ns
 from . import asa as _asa
 from . import f5 as _f5
 from . import fmc as _fmc
-from . import iosxe
+from . import iosxe, nxos, platforms
 from . import ise as _ise
 from .model import Budget, BudgetExhausted, redact, redact_json
 
@@ -109,12 +109,16 @@ def ssh_runner(host, username, password, *, port=22, timeout=20, known_hosts=Non
             ch.exec_command(command)
             # Read until the device closes the channel (spec 276): IOS pauses between ping probes, and a plain read
             # could return at the pause with the summary still to come. Bounded by a deadline.
-            buf, deadline = b'', time.monotonic() + max(timeout * 3, 30)
+            buf, deadline = bytearray(), time.monotonic() + max(timeout * 3, 30)
             while time.monotonic() < deadline:
                 data = ch.recv(65536)
                 if not data:
                     break
-                buf += data
+                if len(buf) + len(data) > 32 * 1024 * 1024:
+                    raise CollectionRefused('incomplete_ssh_output')
+                buf.extend(data)
+            else:
+                raise TimeoutError('incomplete_ssh_output')
             return buf.decode(errors='replace')
         finally:
             c.close()
@@ -127,7 +131,7 @@ def collect_iosxe(name, run, *, budget: Budget, cache=None, max_age_ms=15 * 60 *
     VRF the configuration declares; an IPv4-only question never pays for them."""
     now_ms = now_ms or int(time.time() * 1000)
     cached = _cache_read(cache, name, max_age_ms, now_ms, tenant)
-    if cached is not None and (not ipv6 or 'show ipv6 route' in cached.get('outputs', {})):
+    if cached is not None and cached.get('platform') in platforms.IOS and (not ipv6 or 'show ipv6 route' in cached.get('outputs', {})):
         return cached
     wanted = list(commands or ('show version', 'show ip interface brief', 'show ip route vrf *', iosxe.COMMANDS[5],
                                'show ip nat statistics', 'show ip access-lists',
@@ -168,6 +172,29 @@ def collect_iosxe(name, run, *, budget: Budget, cache=None, max_age_ms=15 * 60 *
         budget.charge(1, new_device=False)
         outputs[iosxe.ZONE_COMMANDS[0]] = redact(run(iosxe.ZONE_COMMANDS[0]))
     data = {'platform': 'iosxe', 'tenant': tenant, 'source': 'iosxe-ssh', 'collected_ms': now_ms, 'outputs': outputs}
+    _cache_write(cache, name, data)
+    return data
+
+
+def collect_nxos(name, run, *, budget: Budget, cache=None, max_age_ms=15 * 60 * 1000, tenant=None,
+                 now_ms=None, ipv6=False):
+    """Fixed passive reads. Never persist raw interface configuration or reuse another family as proof."""
+    now_ms = now_ms or int(time.time() * 1000)
+    wanted = nxos.COMMANDS + (nxos.V6_COMMANDS if ipv6 else ())
+    cached = _cache_read(cache, name, max_age_ms, now_ms, tenant)
+    if (cached and cached.get('platform') == 'nxos' and isinstance(cached.get('outputs'), dict)
+            and set(wanted) <= set(cached['outputs'])):
+        return cached
+    outputs = {}
+    for index, command in enumerate(wanted):
+        budget.charge(1, new_device=index == 0)
+        text = run(command)
+        if not isinstance(text, str) or len(text) > 32 * 1024 * 1024:
+            raise CollectionRefused('invalid_nxos_output')
+        if command == 'show version' and platforms.observed(text) != 'nxos':
+            raise CollectionRefused('nxos_identity_unconfirmed')
+        outputs[command] = nxos.scoped_config(text) if command == nxos.CONFIG else redact(text)
+    data = {'platform': 'nxos', 'tenant': tenant, 'source': 'nxos-ssh', 'collected_ms': now_ms, 'outputs': outputs}
     _cache_write(cache, name, data)
     return data
 
@@ -544,4 +571,4 @@ def snapshot(iosxe_devices=(), bigip_devices=(), ise=None, asa_devices=(), fmc=N
     return snap
 
 
-__all__ = ['collect_iosxe', 'collect_asa', 'collect_fmc', 'FmcApi', 'collect_aci', 'ApicApi', 'collect_netscaler', 'nitro_getter', 'collect_bigip', 'collect_ise', 'ise_getter', 'ssh_runner', 'rest_getter', 'snapshot', 'CollectionRefused', 'BudgetExhausted']
+__all__ = ['collect_iosxe', 'collect_nxos', 'collect_asa', 'collect_fmc', 'FmcApi', 'collect_aci', 'ApicApi', 'collect_netscaler', 'nitro_getter', 'collect_bigip', 'collect_ise', 'ise_getter', 'ssh_runner', 'rest_getter', 'snapshot', 'CollectionRefused', 'BudgetExhausted']

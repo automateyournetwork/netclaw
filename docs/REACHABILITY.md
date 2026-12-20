@@ -4,7 +4,7 @@ NetClaw is building the end-to-end reachability, root-cause and remediation work
 [issue #481](https://github.com/automateyournetwork/netclaw/issues/481) in milestones. The issue stays open
 until every mandatory criterion is met; this page is its acceptance matrix (section 51.14).
 
-## What works now (2.1.61)
+## What works now (2.1.62)
 
 The engine is in `mcp-servers/reachability-mcp/reachability/` (standard library only), with a read-only CLI,
 `mcp-servers/reachability-mcp/analyze.py`. Since 2.1.39 (spec 262) it is also the registered MCP server `reachability-mcp`
@@ -226,6 +226,35 @@ HUD browser run (2.1.57, spec 280):
   path that is not evaluated yet (route-map NAT, IPv6 access lists) makes an ALLOWED conditional instead of being assumed.
 - Collection runs only allowlisted show commands and REST GETs, reuses fresh cached evidence, charges a
   device and command budget, and stores no credentials.
+
+## NX-OS routed paths
+
+Set the testbed OS to `nxos` or `nx-os`. In targeted mode, match the inventory platform, address and SSH port
+to the testbed. Use [verified host keys and a customer-scoped testbed](REACHABILITY-SOURCES.md). Use a separate,
+private cache after an upgrade or account change. The full and targeted collectors share one passive read list.
+
+| Evidence | Commands | Interpretation |
+|---|---|---|
+| Identity and IPv4 | `show version`, `show ip route vrf all`, `show ip interface brief vrf all` | Check the OS before the other reads. Match selected unicast routes by VRF and prefix. |
+| IPv6 questions | Also `show ipv6 route vrf all`, `show ipv6 interface brief vrf all` | Use the IPv6 table, including scoped link-local next hops. |
+| Interface policy | `show running-config interface`, `show access-lists` | Retain selected interface fields and routed ACL bindings. Evaluate ordered entries in both directions and cite sequence and match count when available. |
+| Switching and redundancy | `show vlan brief`, `show port-channel summary`, `show vpc brief`, `show hsrp brief` | Include SVI state, physical bundle membership, available vPC peer and consistency state, and observed IPv4 HSRP roles. |
+
+Budget nine reads per uncached switch for IPv4 and eleven for IPv6, plus any retries. SSH reads over 32 MiB
+per command or past the channel deadline fail collection. The interface query reaches the device in full.
+Only the scoped subset survives in the cache. Keep the entire snapshot private. If the account cannot read
+all VRFs or ACLs in this installation's authorized scope, use an approved scoped evidence provider or offline
+snapshot. A tenant label cannot grant permission to read another customer's VRFs.
+
+The `devices` snapshot row accepts `platform: nxos` and command-keyed `outputs`. Use complete NX-OS text.
+For routing and IPv4 interface status the corresponding Genie dictionaries are supported as well. A missing
+family, truncated route, unconfirmed next hop, unreadable bound ACL or unsupported interface policy limits
+the conclusion. Check `limitations`, `hypotheses`, both directions in `paths`, and the VLAN and bundle edges
+in `topology`. A routed delivery cannot prove Layer 2 continuity, an overlay tunnel, port or VLAN ACL behavior,
+policy-based routing, a locally generated packet's policy or a working application. Validate those separately.
+
+This support is passive and standalone. Protected analyses retain their own granted command set and engine pin.
+See the [fixture scope and independent qualification steps](../specs/285-reachability-nxos/verification.md).
 
 ## Platform coverage
 

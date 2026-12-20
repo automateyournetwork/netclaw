@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.62] - 2026-12-20
+
+Standalone reachability now follows NX-OS IPv4 and IPv6 routing, routed ACLs and return traffic with VRF, VLAN, bundle and redundancy evidence. Incomplete reads stay visible.
+[Spec 285](specs/285-reachability-nxos/spec.md) · [Release notes](docs/releases/2.1.62.md)
+
 ## [2.1.61] - 2026-12-20
 
 Standalone reachability now excludes unsupported or conflicting platform identities before parsing, explains missing evidence, restricts references and controller data to the current tenant and qualifies incomplete successes. The release also synchronizes the skill catalog description and corrects the loopback POST fixture.

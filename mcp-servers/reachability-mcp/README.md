@@ -20,7 +20,7 @@ The operator decides what the server may reach; the agent passes only the questi
 | Variable | Meaning |
 |---|---|
 | `REACHABILITY_SNAPSHOT` | A saved snapshot JSON: offline, no device contacted |
-| `REACHABILITY_TESTBED` | pyATS testbed of IOS/IOS-XE devices (credentials may be `%ENV{NAME}`) |
+| `REACHABILITY_TESTBED` | pyATS testbed of IOS, IOS-XE, NX-OS, ASA or FTD devices (credentials may be `%ENV{NAME}`) |
 | `REACHABILITY_BIGIP` | One BIG-IP, `name=host[:port]` or `host[:port]` (then named `BIGIP_1`) |
 | `REACHABILITY_KNOWN_HOSTS` | OpenSSH `known_hosts` required for normal SSH |
 | `REACHABILITY_SOURCE_PROFILES` | Absolute path to [tenant-bound REST source profiles](../../docs/REACHABILITY-SOURCES.md), required for multiple appliances of one kind |

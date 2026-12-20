@@ -6,9 +6,10 @@ import re
 from .model import Clarification, Verdict
 
 IOS = frozenset(('ios', 'iosxe'))
-SSH = IOS | {'asa', 'ftd'}
-TARGETED = IOS | {'bigip'}
-SECTIONS = {'devices': IOS, 'bigip': {'bigip'}, 'asa': {'asa', 'ftd'}, 'netscaler': {'netscaler'}}
+ROUTERS = IOS | {'nxos'}
+SSH = ROUTERS | {'asa', 'ftd'}
+TARGETED = ROUTERS | {'bigip'}
+SECTIONS = {'devices': ROUTERS, 'bigip': {'bigip'}, 'asa': {'asa', 'ftd'}, 'netscaler': {'netscaler'}}
 CONTROLLERS = ('aci', 'fmc', 'ise')
 LABEL = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}')
 REASONS = {'missing_platform': 'missing platform identity', 'unsupported_platform': 'unsupported platform',
