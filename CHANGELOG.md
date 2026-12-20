@@ -2,6 +2,15 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.56] - 2026-12-20
+
+Communication analysis, milestone 27 (issue #481: AC80): **a regression matrix across all evidence families.**
+- **Matrix:** 13 families are each run as successful, failing, partially observable and ambiguous scenarios.
+- **Fix:** BIG-IP port-lockdown and NetScaler drops now come with advisory remediation.
+
+#481 stays open (AC45).
+[Spec 279](specs/279-reachability-regression-matrix/spec.md) · [Release notes](docs/releases/2.1.56.md)
+
 ## [2.1.55] - 2026-12-20
 
 Communication analysis, milestone 26 (issue #481: AC56, AC57, AC74): **other-host references, VPN and identity comparison, overlapping customers.**

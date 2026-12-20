@@ -1901,6 +1901,10 @@ def _self_ip_policy(result, devices, request):
                         f"(configured there: {dev.ns_vip_miss})")
             last.detail = p.reason                                  # the blocked-path step makes it the root cause
             last.evidence = list(dict.fromkeys(last.evidence + [dev.evidence_ids.get('ltm')]))
+            _adc_advice(result, dev.name, p.id, last.evidence,
+                        f"no virtual server on {dev.name} accepts {request.protocol}/{port} at {request.destination.address}. If clients "
+                        f"should reach a service on that port, define (or extend) a virtual server for it; otherwise use a port "
+                        f"that is served ({dev.ns_vip_miss}). This analysis changes nothing.")
             continue
         if not iface or not iface.startswith('self:'):
             continue
@@ -1910,6 +1914,10 @@ def _self_ip_policy(result, devices, request):
             last.evidence = list(dict.fromkeys(last.evidence + [dev.evidence_ids.get('routes')]))
             if ok is False:
                 last.decision, p.status, p.reason = 'drop', Verdict.BLOCKED, f'{last.device} {iface[5:]}: {why}'
+                _adc_advice(result, dev.name, p.id, last.evidence,
+                            f"{dev.name} {iface[5:]} does not accept {request.protocol}/{port} as management traffic. If this access "
+                            "is intended, enable that service for the address (NetScaler IP settings) for the management stations "
+                            "only; otherwise reach the service through a virtual server. This analysis changes nothing.")
             elif ok is None:
                 result.limitations.append(f'{last.device}: {why}')
                 p.status = Verdict.CONDITIONAL
@@ -1925,10 +1933,21 @@ def _self_ip_policy(result, devices, request):
             last.decision = 'drop'
             p.status = Verdict.BLOCKED
             p.reason = f"{last.device} {iface[5:]}: {why}"
+            _adc_advice(result, dev.name, p.id, last.evidence,
+                        f"the self IP {iface[5:]} on {dev.name} refuses {request.protocol}/{port} by port lockdown. If this service must "
+                        "be reached on the self IP, add it to the self IP's allowed services (Allow Custom) for that protocol and port "
+                        "only; services for clients normally belong on a virtual server instead. This analysis changes nothing.")
         elif ok is None:
             result.limitations.append(f'{last.device}: {why}')
             result.hypotheses.append({'statement': f'{last.device} port lockdown may refuse {request.protocol}/{port}', 'needs': 'GET net/self-allow'})
             p.status = Verdict.CONDITIONAL
+
+
+def _adc_advice(result, device, path_id, evidence, action):
+    """Spec 279 (AC59/AC80): advisory remediation for a confirmed ADC drop; never applied."""
+    if not any(x.get('device') == device and x.get('category') == 'adc' and x.get('action') == action for x in result.remediation):
+        result.remediation.append({'kind': 'advisory', 'category': 'adc', 'device': device, 'path': path_id,
+                                   'evidence': [e for e in evidence if e], 'action': action})
 
 
 def _ns_acl_on_arrival(result, p, dev, request):
@@ -1948,14 +1967,14 @@ def _ns_acl_on_arrival(result, p, dev, request):
     if r.get('configured'):
         result.conflicts.append({'kind': 'netscaler_acl_not_applied', 'device': dev.name, 'applied': r['decision'],
                                  'configured': r['configured']['decision'], 'evidence': ev, 'explanation': r['configured']['note']})
-        result.remediation.append({'category': 'adc', 'device': dev.name, 'action': f"apply the configured ACLs on {dev.name} (`apply ns acls`) "
+        result.remediation.append({'kind': 'advisory', 'category': 'adc', 'device': dev.name, 'action': f"apply the configured ACLs on {dev.name} (`apply ns acls`) "
                                    f"after review; the configured entries would {r['configured']['decision']} this flow", 'needs': ['change approval']})
     if r['decision'] == 'deny':
         e = r['entry']
         last.decision, p.status = 'drop', Verdict.BLOCKED
         p.reason = f"{dev.name}: extended ACL {e['name']} (priority {e['priority']}) denies the flow"
         last.detail = p.reason                                      # the blocked-path step makes it the root cause
-        result.remediation.append({'category': 'adc', 'device': dev.name, 'action': f"review extended ACL {e['name']} on {dev.name}; add a higher-priority "
+        result.remediation.append({'kind': 'advisory', 'category': 'adc', 'device': dev.name, 'action': f"review extended ACL {e['name']} on {dev.name}; add a higher-priority "
                                    f"ALLOW for {request.source.address} -> {request.destination.address} {request.protocol}/{port} if the flow is intended",
                                    'needs': ['change approval']})
         return True
