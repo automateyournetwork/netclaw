@@ -25531,6 +25531,44 @@
           ]
         },
         {
+          "key": "REACHABILITY_ACTIVE_KEY_FILE",
+          "label": "Reachability Active Check Approval Key",
+          "help": "Path to the 0600 approval key that active-check authorizations are signed with (approve_active.py --new-key). Held by the approver and the analysis server only; without it active checks are only proposed.",
+          "classification": "private",
+          "valueType": "string",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/reachability-mcp/server.py",
+              "checkedAt": "2026-12-20",
+              "note": "Active verification under independent authorization (spec 276)."
+            }
+          ]
+        },
+        {
+          "key": "REACHABILITY_REQUESTER",
+          "label": "Reachability Requester",
+          "help": "Who the analysis server asks for (default netclaw-agent). An active-check approver must be someone else.",
+          "classification": "private",
+          "valueType": "string",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/reachability-mcp/server.py",
+              "checkedAt": "2026-12-20",
+              "note": "Active verification under independent authorization (spec 276)."
+            }
+          ]
+        },
+        {
           "key": "REACHABILITY_KNOWN_HOSTS",
           "label": "Reachability Known Hosts",
           "help": "An OpenSSH known_hosts file. When set, only pinned device host keys are accepted (recommended); otherwise any host key is accepted.",
@@ -32697,7 +32735,7 @@
       "title": "reachability-analysis",
       "description": "Communication analysis through reachability-mcp: can a source reach a destination on a port, and if not, why. Verdict, forward and return paths with cited evidence, root causes and advisory remediation across IOS/IOS-XE routing, access lists, NAT, IPsec and F5 BIG-IP. Use when a flow fails, to explain a path, or to compare a failing flow with a working one.",
       "path": "workspace/skills/reachability-analysis/SKILL.md",
-      "sha256": "329591a6997a0ff680252426f81dc791454ed810e240d1488bb1b4ebfb70bba0",
+      "sha256": "04e31a2cfae077f5a89df34f8c4bd4d92aea272e70f8e964267efc6ed7c3416e",
       "components": [
         "reachability"
       ],
@@ -35402,6 +35440,8 @@
         "REACHABILITY_NETSCALER",
         "REACHABILITY_NS_USER",
         "REACHABILITY_NS_PASSWORD",
+        "REACHABILITY_ACTIVE_KEY_FILE",
+        "REACHABILITY_REQUESTER",
         "REACHABILITY_KNOWN_HOSTS",
         "REACHABILITY_INVENTORY",
         "REACHABILITY_CACHE",

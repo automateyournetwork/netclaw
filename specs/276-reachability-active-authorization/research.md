@@ -1,0 +1,6 @@
+# Research
+
+- **Independence:** the requester (the agent, or the operator who asked) cannot approve its own probes. The approval key is held by the approver and the analysis server; the agent's tools never take or return it. A symmetric HMAC keeps the reachability server standard-library only. The trust boundary is the key file's permissions and the separation of who holds it, which is stated in the docs.
+- **Binding:** the plan hash covers the flow and the exact device commands. If the evidence changes the plan, a new approval is needed. A single-use nonce and a 60-minute cap bound replay.
+- **IOS:** `ping ... source IFACE repeat N timeout T` and `traceroute ... source IFACE probe N timeout T ttl MIN MAX` are exec commands that change no configuration. On an exec channel, IOS pauses between probes, and `paramiko`'s `stdout.read()` returned at the first timeout. Reading `recv` until EOF gets the summary (`Success rate is X percent (r/s)`).
+- **DevNet always-on (2026-12-20):** 10.10.20.50 does not answer ICMP sourced from Loopback88, and the traceroute shows no hop replies. This is a real case of the passive analysis (routing delivers) disagreeing with a probe, and it is reported as a conflict.

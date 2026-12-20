@@ -78,8 +78,18 @@ def ssh_runner(host, username, password, *, port=22, timeout=20, known_hosts=Non
         try:
             c.connect(host, port=port, username=username, password=password, timeout=timeout,
                       look_for_keys=False, allow_agent=False)
-            _, out, _ = c.exec_command(command, timeout=timeout)
-            return out.read().decode(errors='replace')
+            ch = c.get_transport().open_session()
+            ch.settimeout(timeout)
+            ch.exec_command(command)
+            # Read until the device closes the channel (spec 276): IOS pauses between ping probes, and a plain read
+            # could return at the pause with the summary still to come. Bounded by a deadline.
+            buf, deadline = b'', time.monotonic() + max(timeout * 3, 30)
+            while time.monotonic() < deadline:
+                data = ch.recv(65536)
+                if not data:
+                    break
+                buf += data
+            return buf.decode(errors='replace')
         finally:
             c.close()
     return run

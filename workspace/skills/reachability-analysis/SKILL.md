@@ -54,6 +54,7 @@ metadata:
 18. **IPv6 access lists (2.1.50):** IPv6 policy checks carry `family: 6`. On IOS, the IPv6 traffic filter is evaluated, ending with the implicit `deny ipv6 any any` (neighbor discovery is still permitted). On ASA, `any4` never matches IPv6. Quote the entry, its sequence and its match count.
 19. **NetScaler (2.1.51):** the legs and transformations read as they do for BIG-IP. `netscaler-acl` policy checks name the extended ACL and its priority. A `netscaler_acl_not_applied` conflict means the configured ACLs differ from what is in force; say which decides today. For a content-switching virtual server, ask which policy the request matches.
 20. **Visual output (2.1.52):** to show a result, pass `visual: "mermaid"` and put the content in a ```mermaid block. For a file a person can open, use `html`. A visual is the same result; never add a conclusion it does not carry.
+21. **Active checks (2.1.53):** `active_verification.plan` lists probes that send traffic. Show the commands and ask the operator to have a different person approve them with `approve_active.py`. Pass `active_authorization` only when a person gives it to you. Never mint, guess, reuse or ask for the key. A disagreeing probe is a conflict to explain, not a new verdict.
 11. **Remediation is advisory.** Any change goes through the normal change process (ITSM, approval, GAIT), never from this skill.
 
 ## What it covers

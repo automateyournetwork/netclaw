@@ -19,6 +19,9 @@ every source comes from the environment, and the agent passes only the question.
     REACHABILITY_INSECURE    "1" to accept a self-signed BIG-IP or ISE certificate (lab only)
     REACHABILITY_ISE         a Cisco ISE node host[:port] for endpoint sessions and downloadable ACLs (spec 267)
     REACHABILITY_ISE_USER / REACHABILITY_ISE_PASSWORD   ISE credentials (a read-only admin is enough)
+    REACHABILITY_ACTIVE_KEY_FILE  the approval key (0600) that active-check authorizations are signed with (spec 276);
+                             held by the approver and this server, never passed by or returned to the agent
+    REACHABILITY_REQUESTER   who this server asks for (default netclaw-agent); an approver must be someone else
     REACHABILITY_NETSCALER   comma-separated NetScaler hosts (name=host[:port] or host): ADC virtual servers, members,
                              SNIPs, extended ACLs and HA state over NITRO, read-only (spec 274)
     REACHABILITY_NS_USER / REACHABILITY_NS_PASSWORD       NetScaler credentials (a read-only user is enough)
@@ -111,7 +114,8 @@ def _request(request, source, destination, protocol, port, tenant):
 def analyze_flow(request: str = '', source: str = '', destination: str = '', protocol: str = '', port: int = 0,
                  tenant: str = '', compare: bool = False, reference: dict | None = None, max_devices: int = 20,
                  max_commands: int = 60, max_age_minutes: int = 15, max_references: int = 4,
-                 remembered: list | None = None, max_result_tokens: int = DEFAULT_RESULT_TOKENS, visual: str = '') -> dict[str, Any]:
+                 remembered: list | None = None, max_result_tokens: int = DEFAULT_RESULT_TOKENS, visual: str = '',
+                 active_authorization: str = '') -> dict[str, Any]:
     env = os.environ
     if visual and visual not in ('mermaid', 'svg', 'html'):
         return {'outcome': 'invalid_request', 'question': 'visual must be mermaid, svg or html'}
@@ -170,7 +174,9 @@ def analyze_flow(request: str = '', source: str = '', destination: str = '', pro
         inventory=None if env.get('REACHABILITY_SNAPSHOT') else env.get('REACHABILITY_INVENTORY') or None,
         tenant=None, max_age_min=max_age_minutes, max_devices=max_devices, max_commands=max_commands,
         reference=reference, compare=compare, max_references=max_references, remembered=remembered,
-        max_tool_calls=64, max_retries=4, max_concurrency=4, max_result_tokens=max_result_tokens)
+        max_tool_calls=64, max_retries=4, max_concurrency=4, max_result_tokens=max_result_tokens,
+        requester=env.get('REACHABILITY_REQUESTER') or 'netclaw-agent', active_authorization=active_authorization or None,
+        active_key_file=env.get('REACHABILITY_ACTIVE_KEY_FILE') or None)
     try:
         code, payload = cli.run(args, raw)
     except Exception as exc:     # a collection failure is reported by type only, so no credential can leak
@@ -201,7 +207,8 @@ def build():
                              port: int = 0, tenant: str = '', compare: bool = False, reference: dict | None = None,
                              max_devices: int = 20, max_commands: int = 60, max_age_minutes: int = 15,
                              max_references: int = 4, remembered: list | None = None,
-                             max_result_tokens: int = DEFAULT_RESULT_TOKENS, visual: str = '') -> dict[str, Any]:
+                             max_result_tokens: int = DEFAULT_RESULT_TOKENS, visual: str = '',
+                             active_authorization: str = '') -> dict[str, Any]:
         """Analyze whether a source can reach a destination, and why not. Read-only.
 
         Give either `request` in plain language ("can 10.0.12.85 reach 10.0.13.212 on tcp 443") or `source`,
@@ -221,9 +228,15 @@ def build():
         records what was cut under `truncated`; the verdict, root causes and limitations are always complete.
 
         Visual output (spec 275): `visual` = mermaid (a flowchart for chat or Markdown), svg (one lane per path, a box per
-        hop with its evidence) or html (a self-contained, script-free report with the evidence table) adds `visual`."""
+        hop with its evidence) or html (a self-contained, script-free report with the evidence table) adds `visual`.
+
+        Active checks (spec 276): a live result proposes `active_verification.plan` (ping and traceroute from the first
+        managed router). They send traffic, so they run only when `active_authorization` carries an authorization a
+        person other than the requester issued for that exact plan with approve_active.py. Never mint, guess or reuse
+        one; ask the operator. Without it the checks are only proposed."""
         return analyze_flow(request, source, destination, protocol, port, tenant, compare, reference,
-                            max_devices, max_commands, max_age_minutes, max_references, remembered, max_result_tokens, visual)
+                            max_devices, max_commands, max_age_minutes, max_references, remembered, max_result_tokens, visual,
+                            active_authorization)
 
     @mcp.tool()
     def reachability_sources() -> dict[str, Any]:
