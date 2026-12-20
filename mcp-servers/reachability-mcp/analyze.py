@@ -160,7 +160,8 @@ def main(argv=None):
     p.add_argument('--max-retries', type=int, default=4, help='retries of transient collection failures (spec 268)')
     p.add_argument('--max-concurrency', type=int, default=4, help='devices collected at the same time (spec 268)')
     p.add_argument('--max-result-tokens', type=int, default=0, help='shorten the JSON result to this many tokens (0: no limit)')
-    p.add_argument('--output', choices=('text', 'json'), default='text')
+    p.add_argument('--output', choices=('text', 'json', 'mermaid', 'svg', 'html'), default='text',
+                   help='text, json, or a visual rendering with its evidence: mermaid, svg or a self-contained html report (spec 275)')
     p.add_argument('--reference', help='a known-working flow as JSON, e.g. {"source":..., "destination":..., "port":...} (spec 258)')
     p.add_argument('--compare', action='store_true', help='derive a working reference flow from the evidence and compare (spec 258)')
     p.add_argument('--max-references', type=int, default=4, help='reference analyses allowed when deriving (spec 258)')
@@ -180,7 +181,11 @@ def main(argv=None):
         if a.memory_facts:
             from reachability.memory import facts
             out['memory_facts'] = facts(result)
-        print(json.dumps(out, indent=2, default=str) if a.output == 'json' or a.memory_facts else result.explanation)
+        if a.output in ('mermaid', 'svg', 'html') and not a.memory_facts:
+            from reachability.render import render
+            print(render(out, a.output))
+        else:
+            print(json.dumps(out, indent=2, default=str) if a.output == 'json' or a.memory_facts else result.explanation)
     else:
         print(json.dumps(payload, indent=2))
     return code

@@ -53,6 +53,7 @@ metadata:
 17. **ACI (2.1.49):** `fabric` names the source and destination EPGs, how each was found (learned endpoint, subnet, external EPG), and the contract, subject and filter entry that decided. When several candidate EPGs disagree, ask which EPG the host is in. A reply drop means the contract subject lacks reverse filter ports.
 18. **IPv6 access lists (2.1.50):** IPv6 policy checks carry `family: 6`. On IOS, the IPv6 traffic filter is evaluated, ending with the implicit `deny ipv6 any any` (neighbor discovery is still permitted). On ASA, `any4` never matches IPv6. Quote the entry, its sequence and its match count.
 19. **NetScaler (2.1.51):** the legs and transformations read as they do for BIG-IP. `netscaler-acl` policy checks name the extended ACL and its priority. A `netscaler_acl_not_applied` conflict means the configured ACLs differ from what is in force; say which decides today. For a content-switching virtual server, ask which policy the request matches.
+20. **Visual output (2.1.52):** to show a result, pass `visual: "mermaid"` and put the content in a ```mermaid block. For a file a person can open, use `html`. A visual is the same result; never add a conclusion it does not carry.
 11. **Remediation is advisory.** Any change goes through the normal change process (ITSM, approval, GAIT), never from this skill.
 
 ## What it covers
