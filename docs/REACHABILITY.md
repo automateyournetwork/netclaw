@@ -4,7 +4,7 @@ NetClaw is building the end-to-end reachability, root-cause and remediation work
 [issue #481](https://github.com/automateyournetwork/netclaw/issues/481) in milestones. The issue stays open
 until every mandatory criterion is met; this page is its acceptance matrix (section 51.14).
 
-## What works now (2.1.51, specs 248 and 256-274)
+## What works now (2.1.52, specs 248 and 256-275)
 
 The engine is in `mcp-servers/reachability-mcp/reachability/` (standard library only), with a read-only CLI,
 `mcp-servers/reachability-mcp/analyze.py`. Since 2.1.39 (spec 262) it is also the registered MCP server `reachability-mcp`
@@ -133,6 +133,12 @@ NetScaler (2.1.51, spec 274; fixture-qualified, because no NetScaler was availab
 - **HA:** a Secondary node does not serve the virtual server.
 - **Fix:** a disabled virtual server now blocks the verdict, on BIG-IP as well as NetScaler. It was named as the root cause before, but the verdict stayed ALLOWED.
 
+Visual output (2.1.52, spec 275). Each format renders the same result, with its evidence: `--output mermaid|svg|html` on the CLI, or `visual` on the MCP tool.
+- **mermaid:** a flowchart for chat and Markdown. Each hop is coloured by its decision, edges name the egress interface and next hop, the root cause is attached to the hop that drops, and load-balancer legs are their own nodes.
+- **svg:** one lane per path and a box per hop. Each box's tooltip gives the detail and the evidence (id, class, observation), and a legend explains the colours.
+- **html:** a self-contained report: verdict, scope, the SVG, root causes, recommendations, policy decisions, transformations, legs, conflicts, limitations, the evidence table and the explanation. It has no scripts, no external resources, and a restrictive Content-Security-Policy.
+- **Safety:** device text is untrusted, so it is escaped for each format, and Mermaid identifiers come from positions, never from device names.
+
 - Requests in plain language or JSON, IPv4 or IPv6, with protocol, ports, tenant and VRF. What cannot be
   derived becomes a targeted question: no port is never "every port", and a name with several addresses,
   several VRFs or several possible gateways are never chosen silently.
@@ -207,7 +213,7 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 
 ## Acceptance matrix
 
-72 done and 9 partial of 82 mandatory criteria. The issue remains open.
+73 done and 8 partial of 82 mandatory criteria. The issue remains open.
 
 | Criterion | Requirement | Status | Reference |
 |---|---|---|---|
@@ -246,7 +252,7 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 | AC33 | Represent client-to-VIP and VIP-to-backend communication as separate legs where applicable. | Done | client-to-vip and vip-to-backend legs |
 | AC34 | Incorporate relevant NetScaler and other supported application delivery evidence. | Done | F5 BIG-IP (2.1.24 onward) and NetScaler (2.1.51): load-balancing and content-switching virtual servers chosen by protocol and port, services and service-group members with their state, SNIP or net-profile source or USIP, MAC (DSR) mode, traffic domains, extended ACLs (applied versus configured), SNIP and NSIP management access, and HA state; NetScaler qualified on NITRO-shaped fixtures (no NetScaler available) |
 | AC35 | Integrate existing analysis capabilities through a reusable, extensible capability architecture. | Done | one engine behind the CLI, the registered `reachability-mcp` server and `reachability-analysis` skill (2.1.39), and the protected v3 tool (2.1.38) |
-| AC36 | Provide structured, human-readable and visual outputs with supporting evidence. | Partial | structured JSON and text; visual output later |
+| AC36 | Provide structured, human-readable and visual outputs with supporting evidence. | Done | structured JSON, the text explanation, and visual output (2.1.52): a Mermaid flowchart, a self-contained SVG with each hop's evidence, and a script-free HTML report with the evidence table, from the CLI (`--output mermaid|svg|html`) and the MCP tool (`visual`); device text is escaped in every format |
 | AC37 | Avoid mandatory full-inventory polling for individual communication requests. | Done | only devices on the walked path are needed; no inventory poll |
 | AC38 | Enforce configurable device, command, tool, model and token budgets. | Done | device, command, time, tool-call, retry and result-token budgets; the model budget is zero and enforced (the engine calls no model) (2.1.45) |
 | AC39 | Count actual underlying commands and nested operations accurately. | Done | each underlying command is charged (`Budget.charge`) |

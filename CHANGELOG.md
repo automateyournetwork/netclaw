@@ -2,6 +2,17 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.52] - 2026-12-20
+
+Communication analysis, milestone 23 (issue #481: AC36): **visual output with evidence.**
+- **Formats:** a Mermaid flowchart, a self-contained SVG (hop boxes with evidence tooltips) and a script-free HTML report with the evidence table.
+- **Where:** `--output mermaid|svg|html` on the CLI, or `visual` on the MCP tool.
+- **Safety:** device text is escaped in every format.
+- **Fix:** NetScaler ACL and unserved-port drops now give one root cause, not two.
+
+#481 stays open.
+[Spec 275](specs/275-reachability-visual/spec.md) · [Release notes](docs/releases/2.1.52.md)
+
 ## [2.1.51] - 2026-12-20
 
 Communication analysis, milestone 22 (issue #481: AC34): **NetScaler.**

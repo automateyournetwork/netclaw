@@ -111,8 +111,10 @@ def _request(request, source, destination, protocol, port, tenant):
 def analyze_flow(request: str = '', source: str = '', destination: str = '', protocol: str = '', port: int = 0,
                  tenant: str = '', compare: bool = False, reference: dict | None = None, max_devices: int = 20,
                  max_commands: int = 60, max_age_minutes: int = 15, max_references: int = 4,
-                 remembered: list | None = None, max_result_tokens: int = DEFAULT_RESULT_TOKENS) -> dict[str, Any]:
+                 remembered: list | None = None, max_result_tokens: int = DEFAULT_RESULT_TOKENS, visual: str = '') -> dict[str, Any]:
     env = os.environ
+    if visual and visual not in ('mermaid', 'svg', 'html'):
+        return {'outcome': 'invalid_request', 'question': 'visual must be mermaid, svg or html'}
     try:
         for name, value in (('max_devices', max_devices), ('max_commands', max_commands),
                             ('max_age_minutes', max_age_minutes), ('max_references', max_references),
@@ -182,7 +184,12 @@ def analyze_flow(request: str = '', source: str = '', destination: str = '', pro
     result['paths'] = result.get('paths', [])[:MAX_RESULT_PATHS]
     result = fit_tokens(result, max_result_tokens)
     from reachability.memory import facts
-    return {'outcome': 'result', 'explanation': payload.explanation, 'result': result, 'memory_facts': facts(payload)}
+    out = {'outcome': 'result', 'explanation': payload.explanation, 'result': result, 'memory_facts': facts(payload)}
+    if visual:
+        # Spec 275 (AC36): a rendering of the same (fitted) result, with its evidence; device text is escaped.
+        from reachability.render import render
+        out['visual'] = {'format': visual, 'content': render(result, visual)}
+    return out
 
 
 def build():
@@ -194,7 +201,7 @@ def build():
                              port: int = 0, tenant: str = '', compare: bool = False, reference: dict | None = None,
                              max_devices: int = 20, max_commands: int = 60, max_age_minutes: int = 15,
                              max_references: int = 4, remembered: list | None = None,
-                             max_result_tokens: int = DEFAULT_RESULT_TOKENS) -> dict[str, Any]:
+                             max_result_tokens: int = DEFAULT_RESULT_TOKENS, visual: str = '') -> dict[str, Any]:
         """Analyze whether a source can reach a destination, and why not. Read-only.
 
         Give either `request` in plain language ("can 10.0.12.85 reach 10.0.13.212 on tcp 443") or `source`,
@@ -211,9 +218,12 @@ def build():
         confirmed root cause. Each result carries `memory_facts` to store with `memory_record_fact`.
 
         Budgets (spec 268): `max_result_tokens` (default 24000, 0 for no limit) shortens long lists in the result and
-        records what was cut under `truncated`; the verdict, root causes and limitations are always complete."""
+        records what was cut under `truncated`; the verdict, root causes and limitations are always complete.
+
+        Visual output (spec 275): `visual` = mermaid (a flowchart for chat or Markdown), svg (one lane per path, a box per
+        hop with its evidence) or html (a self-contained, script-free report with the evidence table) adds `visual`."""
         return analyze_flow(request, source, destination, protocol, port, tenant, compare, reference,
-                            max_devices, max_commands, max_age_minutes, max_references, remembered, max_result_tokens)
+                            max_devices, max_commands, max_age_minutes, max_references, remembered, max_result_tokens, visual)
 
     @mcp.tool()
     def reachability_sources() -> dict[str, Any]:

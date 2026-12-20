@@ -1860,7 +1860,8 @@ def _self_ip_policy(result, devices, request):
             last.decision, p.status = 'drop', Verdict.BLOCKED
             p.reason = (f"{last.device}: no virtual server on {request.destination.address} accepts {request.protocol}/{port} "
                         f"(configured there: {dev.ns_vip_miss})")
-            result.root_causes.append({'device': last.device, 'statement': p.reason, 'evidence': [dev.evidence_ids.get('ltm')]})
+            last.detail = p.reason                                  # the blocked-path step makes it the root cause
+            last.evidence = list(dict.fromkeys(last.evidence + [dev.evidence_ids.get('ltm')]))
             continue
         if not iface or not iface.startswith('self:'):
             continue
@@ -1914,7 +1915,7 @@ def _ns_acl_on_arrival(result, p, dev, request):
         e = r['entry']
         last.decision, p.status = 'drop', Verdict.BLOCKED
         p.reason = f"{dev.name}: extended ACL {e['name']} (priority {e['priority']}) denies the flow"
-        result.root_causes.append({'device': dev.name, 'statement': p.reason, 'evidence': ev})
+        last.detail = p.reason                                      # the blocked-path step makes it the root cause
         result.remediation.append({'category': 'adc', 'device': dev.name, 'action': f"review extended ACL {e['name']} on {dev.name}; add a higher-priority "
                                    f"ALLOW for {request.source.address} -> {request.destination.address} {request.protocol}/{port} if the flow is intended",
                                    'needs': ['change approval']})
