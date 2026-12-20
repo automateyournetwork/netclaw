@@ -18,6 +18,7 @@ import time
 from . import aci as _aci
 from . import acl as _acl
 from . import acl6 as _acl6
+from . import netscaler as _ns
 from . import asa as _asa
 from . import f5 as _f5
 from . import fmc as _fmc
@@ -230,13 +231,77 @@ def build(snapshot, result, counter, tenant):
             dev.evidence_ids['ha'] = _ev(result, counter, EvidenceClass.OPERATIONAL, name, 'f5-icontrol', 'GET cm/failover-status',
                                          f'failover status {dev.failover.upper()}', collected, collected, platform='bigip', version=version)
         for v in vs:
-            vips[(v['address'], 'default' if not v['route_domain'] else f"rd{v['route_domain']}")] = (name, v)
+            vips[(v['address'], _ctx(v))] = (name, v)
             vrf = 'default' if not v['route_domain'] else f"rd{v['route_domain']}"
             dev.interfaces[f"vip:{v['name']}"] = {'addresses': [f"{v['address']}/{32 if ':' not in v['address'] else 128}"], 'vrf': vrf, 'up': True}
         devices[name] = dev
         configs[name] = None
+    _build_netscaler(snapshot, result, counter, tenant, devices, configs, failures, vips)
     _build_asa(snapshot, result, counter, tenant, devices, configs, failures)
     return devices, configs, failures, vips
+
+
+def _pick_vip(entry, request):
+    """A NetScaler address may carry several virtual servers: the one for the protocol and port (an exact port before
+    a wildcard). BIG-IP entries are a single (device, virtual) pair, unchanged."""
+    if not isinstance(entry, list):
+        return entry
+    port = request.destination_ports.low if request.destination_ports else None
+    hits = [(n, v) for n, v in entry if v['protocol'] in ('any', request.protocol) and v['port'] in (0, port)]
+    hits.sort(key=lambda x: x[1]['port'] == 0)
+    return hits[0] if hits else None
+
+
+def _ctx(v):
+    """The routing context of a virtual server: BIG-IP route domain rd<n>, NetScaler traffic domain td<n>."""
+    if not v['route_domain']:
+        return 'default'
+    return f"td{v['route_domain']}" if v.get('platform') == 'netscaler' else f"rd{v['route_domain']}"
+
+
+def _build_netscaler(snapshot, result, counter, tenant, devices, configs, failures, vips):
+    """NetScaler appliances (spec 274, AC34): addresses, routes, virtual servers, members, ACLs and HA state."""
+    for name, d in (snapshot.get('netscaler') or {}).items():
+        if tenant is not None and d.get('tenant') not in (None, tenant):
+            continue
+        nitro = d.get('nitro') or {}
+        collected = d.get('collected_ms') or snapshot.get('collected_ms')
+        result.fingerprints[name] = {'sha256': _fingerprint(nitro), 'collected_ms': collected}
+        try:
+            dev = _ns.device_from_nitro(name, nitro, d.get('tenant'))
+            vs = _ns.virtuals(nitro)
+            dev.ns_acls = _ns.acls(nitro)
+        except (ValueError, KeyError, TypeError) as exc:
+            failures.append(f'{name}: NetScaler evidence could not be parsed ({exc}); excluded')
+            continue
+        version = d.get('version') or _ns.version(nitro)
+        missing = sorted(k for k, v in nitro.items() if isinstance(v, dict) and v.get('error'))
+        for k in missing:
+            failures.append(f"{name}: NITRO {k.split('?')[0]} was not readable ({nitro[k]['error']}); what it holds is not evaluated")
+        dev.evidence_ids['routes'] = _ev(result, counter, EvidenceClass.CONFIGURATION, name, 'netscaler-nitro', 'GET nsip, nsip6, route, route6',
+            f'{len(dev.interfaces)} NetScaler-owned addresses, {sum(len(v) for v in dev.ribs.values())} routes', collected, collected,
+            platform='netscaler', version=version)
+        dev.evidence_ids['ltm'] = _ev(result, counter, EvidenceClass.OPERATIONAL, name, 'netscaler-nitro',
+            'GET lbvserver, csvserver, service, servicegroup and their bindings (with member state)',
+            f"{len(vs)} virtual servers, {sum(len(v['members']) for v in vs)} bound members", collected, collected, platform='netscaler', version=version)
+        if dev.ns_acls:
+            dev.evidence_ids['acl'] = _ev(result, counter, EvidenceClass.OPERATIONAL, name, 'netscaler-nitro', 'GET nsacl',
+                f"{len(dev.ns_acls)} extended ACL(s), {sum(1 for e in dev.ns_acls if not e['applied'])} not applied", collected, collected,
+                platform='netscaler', version=version)
+        dev.failover = _ns.failover(nitro)
+        if dev.failover:
+            dev.evidence_ids['ha'] = _ev(result, counter, EvidenceClass.OPERATIONAL, name, 'netscaler-nitro', 'GET hanode',
+                                         f'HA state {dev.failover.upper()}', collected, collected, platform='netscaler', version=version)
+        for v in vs:
+            if not v['address']:
+                continue
+            vrf = _ctx(v)
+            prev = vips.get((v['address'], vrf))
+            vips[(v['address'], vrf)] = (prev if isinstance(prev, list) else []) + [(name, v)]   # several ports per address
+            dev.interfaces[f"vip:{v['name']}"] = {'addresses': [f"{v['address']}/{32 if ':' not in v['address'] else 128}"], 'vrf': vrf, 'up': True}
+            dev.interfaces.pop(f"self:vip-{v['address']}", None)      # the virtual servers on a VIP decide what it answers
+        devices[name] = dev
+        configs[name] = None
 
 
 def _asa_version(text):
@@ -438,7 +503,7 @@ def _topology(result, counter, devices, configs, steps_of):
                  **({'security_level': i['security_level']} if i.get('security_level') is not None else {}))
             edge(f'device:{n}', iid, 'has_interface', 'operational', [dev.evidence_ids.get('interfaces'), dev.evidence_ids.get('routes')])
             vrf = i.get('vrf') or 'default'
-            ctx_kind = 'route-domain' if dev.platform == 'bigip' else 'vrf'
+            ctx_kind = 'route-domain' if dev.platform == 'bigip' else 'traffic-domain' if dev.platform == 'netscaler' else 'vrf'
             vid = f'{ctx_kind}:{n}:{vrf}'
             node(vid, ctx_kind, device=n, name=vrf)
             edge(iid, vid, 'in_routing_context', 'configuration' if (cfg.get('interfaces') or {}).get(iname, {}).get('vrf') else 'operational',
@@ -1304,7 +1369,7 @@ def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode
     first_ingress = None if how == 'owned' else (next(v['interface'] for v in vpns if v['device'] == start and how == 'vpn')
                                                   if how == 'vpn' else attached_interface(devices[start], request.source.address, start_vrf))
     # Load-balanced destination: two legs (AC32/AC33).
-    vip = vips.get((request.destination.address, start_vrf)) or vips.get((request.destination.address, 'default'))
+    vip = _pick_vip(vips.get((request.destination.address, start_vrf)) or vips.get((request.destination.address, 'default')), request)
     unevaluated = []
     nat = _asa.CombinedNat(_nat.IosNat(devices, configs, {n: (c or {}).get('nat_table', []) for n, c in configs.items() if (c or {}).get('platform') != 'asa'}),
                            _asa.AsaNat(devices, configs))
@@ -1327,6 +1392,10 @@ def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode
 
     tracer_differs = _asa_tracer(result, counter, devices, configs, steps_of, request)
     fmc_differs = _fmc_compare(result, fmc, devices, configs, steps_of, request)
+    if vip is None:
+        entry = vips.get((request.destination.address, start_vrf)) or vips.get((request.destination.address, 'default'))
+        if isinstance(entry, list) and entry:
+            devices[entry[0][0]].ns_vip_miss = ', '.join(f"{v['name']} {v['protocol']}/{v['port'] or '*'}" for _, v in entry)
     _self_ip_policy(result, devices, request)
     _ha_on_paths(result, ha_groups, steps_of)
     failover_differs = _ha_failover(result, counter, devices, configs, ha_groups, request, nat, up, pol)
@@ -1379,7 +1448,7 @@ def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode
                                            'configuration, and that peer is not in the evidence'})
     if vip is not None and getattr(devices.get(vip[0]), 'failover', None) not in (None, 'active'):
         state = devices[vip[0]].failover
-        result.ha.append({'kind': 'bigip-failover', 'device': vip[0], 'state': state, 'virtual': vip[1]['name'],
+        result.ha.append({'kind': f'{devices[vip[0]].platform}-failover', 'device': vip[0], 'state': state, 'virtual': vip[1]['name'],
                           'evidence': [devices[vip[0]].evidence_ids.get('ha')],
                           'statement': f"{vip[0]} is {state.upper()}: it does not serve virtual server {vip[1]['name']} now; "
                                        'its active peer does, and that peer is not in the evidence'})
@@ -1390,7 +1459,9 @@ def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode
         _legs(result, devices, configs, request, vip, start, start_vrf, unevaluated)
         legs = [l['status'] for l in result.legs]
         if result.paths and verdict is Verdict.ALLOWED:
-            if all(s == Verdict.BLOCKED.value for s in legs[1:]) and len(legs) > 1:
+            if legs[0] == Verdict.BLOCKED.value:
+                verdict = Verdict.BLOCKED                          # the virtual server itself refuses (disabled): spec 274
+            elif all(s == Verdict.BLOCKED.value for s in legs[1:]) and len(legs) > 1:
                 verdict = Verdict.BLOCKED
             elif any(s != Verdict.ALLOWED.value for s in legs[1:]) or len(legs) == 1:
                 verdict = Verdict.CONDITIONAL
@@ -1779,12 +1850,30 @@ def _self_ip_policy(result, devices, request):
     for p in [p for p in result.paths if p.direction == 'forward' and p.status is Verdict.ALLOWED]:
         last = p.hops[-1]
         dev = devices.get(last.device)
-        if dev is None or dev.platform != 'bigip':
+        if dev is None or dev.platform not in ('bigip', 'netscaler'):
+            continue
+        if dev.platform == 'netscaler' and _ns_acl_on_arrival(result, p, dev, request):
             continue
         iface = dev.owns(request.destination.address, last.vrf)
+        port = request.destination_ports.low if request.destination_ports else None
+        if dev.platform == 'netscaler' and iface and iface.startswith('vip:') and getattr(dev, 'ns_vip_miss', None):
+            last.decision, p.status = 'drop', Verdict.BLOCKED
+            p.reason = (f"{last.device}: no virtual server on {request.destination.address} accepts {request.protocol}/{port} "
+                        f"(configured there: {dev.ns_vip_miss})")
+            result.root_causes.append({'device': last.device, 'statement': p.reason, 'evidence': [dev.evidence_ids.get('ltm')]})
+            continue
         if not iface or not iface.startswith('self:'):
             continue
-        port = request.destination_ports.low if request.destination_ports else None
+        if dev.platform == 'netscaler':
+            ok, why = _ns.ip_allows(dev.interfaces[iface], request.protocol, port)
+            last.detail += f'; {why}'
+            last.evidence = list(dict.fromkeys(last.evidence + [dev.evidence_ids.get('routes')]))
+            if ok is False:
+                last.decision, p.status, p.reason = 'drop', Verdict.BLOCKED, f'{last.device} {iface[5:]}: {why}'
+            elif ok is None:
+                result.limitations.append(f'{last.device}: {why}')
+                p.status = Verdict.CONDITIONAL
+            continue
         if request.destination_ports and request.destination_ports.low != request.destination_ports.high:
             result.limitations.append('port lockdown evaluated for the first port of the range only')
         ok, why = f5mod.self_allows(dev.interfaces[iface].get('allow_service'), getattr(dev, 'self_allow_defaults', None),
@@ -1802,9 +1891,44 @@ def _self_ip_policy(result, devices, request):
             p.status = Verdict.CONDITIONAL
 
 
+def _ns_acl_on_arrival(result, p, dev, request):
+    """NetScaler extended ACLs filter every packet the appliance receives (spec 274). Returns True when they drop it."""
+    if not getattr(dev, 'ns_acls', None):
+        return False
+    last = p.hops[-1]
+    port = request.destination_ports.low if request.destination_ports else None
+    sport = request.source_ports.low if request.source_ports and request.source_ports.low == request.source_ports.high else None
+    r = _ns.acl_check(dev.ns_acls, {'src': request.source.address, 'dst': request.destination.address, 'protocol': request.protocol,
+                                    'dport': port, 'sport': sport})
+    ev = list(filter(None, [dev.evidence_ids.get('acl')]))
+    check = {'kind': 'netscaler-acl', 'device': dev.name, 'decision': r['decision'], 'entry': r['entry'], 'evidence': ev,
+             'undecided': r['undecided'], **({'configured': r['configured']} if r.get('configured') else {})}
+    p.policy.append(check)
+    last.evidence = list(dict.fromkeys(last.evidence + ev))
+    if r.get('configured'):
+        result.conflicts.append({'kind': 'netscaler_acl_not_applied', 'device': dev.name, 'applied': r['decision'],
+                                 'configured': r['configured']['decision'], 'evidence': ev, 'explanation': r['configured']['note']})
+        result.remediation.append({'category': 'adc', 'device': dev.name, 'action': f"apply the configured ACLs on {dev.name} (`apply ns acls`) "
+                                   f"after review; the configured entries would {r['configured']['decision']} this flow", 'needs': ['change approval']})
+    if r['decision'] == 'deny':
+        e = r['entry']
+        last.decision, p.status = 'drop', Verdict.BLOCKED
+        p.reason = f"{dev.name}: extended ACL {e['name']} (priority {e['priority']}) denies the flow"
+        result.root_causes.append({'device': dev.name, 'statement': p.reason, 'evidence': ev})
+        result.remediation.append({'category': 'adc', 'device': dev.name, 'action': f"review extended ACL {e['name']} on {dev.name}; add a higher-priority "
+                                   f"ALLOW for {request.source.address} -> {request.destination.address} {request.protocol}/{port} if the flow is intended",
+                                   'needs': ['change approval']})
+        return True
+    if r['decision'] == 'unknown':
+        p.status = Verdict.CONDITIONAL if p.status is Verdict.ALLOWED else p.status
+        result.hypotheses.append({'statement': f"{dev.name}: an extended ACL may match first and is not decided ({', '.join(x['name'] for x in r['undecided'])})",
+                                  'needs': 'the ACL fields that are not evaluated (MAC, VLAN, interface, TTL, ICMP type, state)'})
+    return False
+
+
 def _legs(result, devices, configs, request, vip, start, start_vrf, unevaluated):
     bigip, v = vip
-    vrf = 'default' if not v['route_domain'] else f"rd{v['route_domain']}"
+    vrf = _ctx(v)
     ev = list(filter(None, [devices[bigip].evidence_ids.get('ltm')]))
     front = [p for p in result.paths if p.direction == 'forward']
     fstatus = Verdict.ALLOWED if front and all(p.status is Verdict.ALLOWED for p in front) else \
@@ -1818,7 +1942,15 @@ def _legs(result, devices, configs, request, vip, start, start_vrf, unevaluated)
         result.limitations.append(f"virtual server {v['name']} has no default pool; backend selection is decided by an iRule or policy that is not evaluated")
         return
     snat = {'automap': 'source becomes a BIG-IP self IP (SNAT automap)', 'snat': f"source becomes an address of SNAT pool {v['snat_pool']}",
-            'none': 'source address unchanged'}.get(v['snat'], f"source translation {v['snat']}")
+            'none': 'source address unchanged', 'snip': 'source becomes the NetScaler SNIP in the backend subnet (USIP off)',
+            'netprofile': f"source becomes {v['snat_pool']} (net profile)",
+            'mixed': 'source translation differs per member (USIP on some services)'}.get(v['snat'], f"source translation {v['snat']}")
+    if v.get('content_switching'):
+        cs = v['content_switching']
+        result.limitations.append(f"content-switching virtual server {v['name']}: only its default target {cs['default_lbvserver'] or '(none)'} is followed; "
+                                  f"policies {', '.join(cs['policies']) or '(none)'} are not evaluated")
+        if cs['policies']:
+            unevaluated.append(f"content-switching policies on {v['name']}")
     healthy = 0
     for m in v['members']:
         health = _f5.member_health(m, v['pool_monitor'])
@@ -1850,7 +1982,7 @@ def _legs(result, devices, configs, request, vip, start, start_vrf, unevaluated)
     if members and all(l['status'] == Verdict.BLOCKED.value for l in members):
         result.root_causes.append({'device': bigip, 'statement': f"no backend of pool {v['pool']} is available: " +
                                    '; '.join(f"{l['member']} {l['reason']}" for l in members), 'evidence': ev})
-    if v['snat'] == 'none':
+    if v['snat'] in ('none', 'mixed'):
         result.hypotheses.append({'statement': f"virtual {v['name']} does not translate the source; each backend must route return traffic for {request.source.address} back through {bigip}",
                                   'needs': 'backend routing evidence'})
 

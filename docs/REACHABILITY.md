@@ -4,7 +4,7 @@ NetClaw is building the end-to-end reachability, root-cause and remediation work
 [issue #481](https://github.com/automateyournetwork/netclaw/issues/481) in milestones. The issue stays open
 until every mandatory criterion is met; this page is its acceptance matrix (section 51.14).
 
-## What works now (2.1.50, specs 248 and 256-273)
+## What works now (2.1.51, specs 248 and 256-274)
 
 The engine is in `mcp-servers/reachability-mcp/reachability/` (standard library only), with a read-only CLI,
 `mcp-servers/reachability-mcp/analyze.py`. Since 2.1.39 (spec 262) it is also the registered MCP server `reachability-mcp`
@@ -121,6 +121,18 @@ IPv6 access lists (2.1.50, spec 273):
   - An ICMPv6 type in an entry is never assumed to be the flow asked about.
 - **ASA:** the unified interface and global access lists are evaluated for IPv6 packets. `any` and `any6` match, `any4` and IPv4 hosts never do, and IPv6 hosts, prefixes and network objects and groups (nested) are resolved. Then the implicit deny; with no list, security levels.
 
+NetScaler (2.1.51, spec 274; fixture-qualified, because no NetScaler was available):
+- **Evidence:** with `--netscaler name=host` (or `REACHABILITY_NETSCALER`), the analysis reads the appliance over NITRO, with read-only GETs of an allowlist of configuration resources. A refused resource is reported, never taken as empty.
+- **Routing:** SNIPs, NSIP and VIPs are NetScaler-owned addresses, and traffic domain n is routing context `td<n>`.
+- **Two legs, as for BIG-IP:**
+  - client to the virtual server, chosen by protocol and port, with an exact port before `*`. A port that no virtual server accepts is dropped;
+  - the NetScaler to each bound service or service-group member, with member state (UP, DOWN, OUT OF SERVICE, UNKNOWN). The source becomes the SNIP or the net-profile address, or stays the client address with USIP. MAC mode (direct server return) keeps the destination.
+- **Content switching:** a content-switching virtual server follows its default target, and its policies are a stated limitation.
+- **Extended ACLs:** they filter what the NetScaler receives, in priority order. Only entries the kernel applied decide. Entries that are configured but not applied, and that would decide differently, are a conflict with advice to `apply ns acls`.
+- **Management access:** SNIPs and the NSIP answer SSH, GUI and SNMP only with management access.
+- **HA:** a Secondary node does not serve the virtual server.
+- **Fix:** a disabled virtual server now blocks the verdict, on BIG-IP as well as NetScaler. It was named as the root cause before, but the verdict stayed ALLOWED.
+
 - Requests in plain language or JSON, IPv4 or IPv6, with protocol, ports, tenant and VRF. What cannot be
   derived becomes a targeted question: no port is never "every port", and a name with several addresses,
   several VRFs or several possible gateways are never chosen silently.
@@ -195,7 +207,7 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 
 ## Acceptance matrix
 
-71 done and 10 partial of 82 mandatory criteria. The issue remains open.
+72 done and 9 partial of 82 mandatory criteria. The issue remains open.
 
 | Criterion | Requirement | Status | Reference |
 |---|---|---|---|
@@ -232,7 +244,7 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 | AC31 | Evaluate firewall policies using the applicable platform-specific packet identity. | Done | IOS: ingress lists before routing and NAT, egress lists after (2.1.33); ASA: access lists on real (untranslated) addresses, after un-NAT (2.1.47); ISE dACLs at the access device (2.1.44) |
 | AC32 | Identify relevant load-balancer virtual IPs and backend services. | Done | `f5.virtuals`, `f5.match_virtual` |
 | AC33 | Represent client-to-VIP and VIP-to-backend communication as separate legs where applicable. | Done | client-to-vip and vip-to-backend legs |
-| AC34 | Incorporate relevant NetScaler and other supported application delivery evidence. | Partial | F5 BIG-IP only; NetScaler later |
+| AC34 | Incorporate relevant NetScaler and other supported application delivery evidence. | Done | F5 BIG-IP (2.1.24 onward) and NetScaler (2.1.51): load-balancing and content-switching virtual servers chosen by protocol and port, services and service-group members with their state, SNIP or net-profile source or USIP, MAC (DSR) mode, traffic domains, extended ACLs (applied versus configured), SNIP and NSIP management access, and HA state; NetScaler qualified on NITRO-shaped fixtures (no NetScaler available) |
 | AC35 | Integrate existing analysis capabilities through a reusable, extensible capability architecture. | Done | one engine behind the CLI, the registered `reachability-mcp` server and `reachability-analysis` skill (2.1.39), and the protected v3 tool (2.1.38) |
 | AC36 | Provide structured, human-readable and visual outputs with supporting evidence. | Partial | structured JSON and text; visual output later |
 | AC37 | Avoid mandatory full-inventory polling for individual communication requests. | Done | only devices on the walked path are needed; no inventory poll |

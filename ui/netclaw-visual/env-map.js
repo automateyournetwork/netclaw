@@ -1024,6 +1024,9 @@ export const ENV_MAP = {
       "REACHABILITY_APIC",
       "REACHABILITY_APIC_USER",
       "REACHABILITY_APIC_PASSWORD",
+      "REACHABILITY_NETSCALER",
+      "REACHABILITY_NS_USER",
+      "REACHABILITY_NS_PASSWORD",
       "REACHABILITY_KNOWN_HOSTS",
       "REACHABILITY_INVENTORY",
       "REACHABILITY_CACHE",
@@ -16038,6 +16041,63 @@ export const COMPONENT_SETTINGS = {
           "source": "mcp-servers/reachability-mcp/server.py",
           "checkedAt": "2026-12-20",
           "note": "ACI EPG and contract policy (spec 272)."
+        }
+      ]
+    },
+    {
+      "key": "REACHABILITY_NETSCALER",
+      "label": "Reachability NetScaler",
+      "help": "NetScaler (Citrix ADC) hosts, comma-separated, as name=host[:port] or host: virtual servers, services, members, SNIPs, routes, extended ACLs and HA state. Read-only NITRO GETs.",
+      "classification": "private",
+      "valueType": "string",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/reachability-mcp/server.py",
+          "checkedAt": "2026-12-20",
+          "note": "NetScaler ADC evidence (spec 274)."
+        }
+      ]
+    },
+    {
+      "key": "REACHABILITY_NS_USER",
+      "label": "Reachability NetScaler User",
+      "help": "NetScaler user (a read-only user is enough).",
+      "classification": "private",
+      "valueType": "string",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/reachability-mcp/server.py",
+          "checkedAt": "2026-12-20",
+          "note": "NetScaler ADC evidence (spec 274)."
+        }
+      ]
+    },
+    {
+      "key": "REACHABILITY_NS_PASSWORD",
+      "label": "Reachability NetScaler Password",
+      "help": "NetScaler password for REACHABILITY_NS_USER.",
+      "classification": "secret",
+      "valueType": "string",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/reachability-mcp/server.py",
+          "checkedAt": "2026-12-20",
+          "note": "NetScaler ADC evidence (spec 274)."
         }
       ]
     },

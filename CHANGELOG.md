@@ -2,6 +2,23 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.51] - 2026-12-20
+
+Communication analysis, milestone 22 (issue #481: AC34): **NetScaler.**
+- **What is analyzed:**
+  - virtual servers (chosen by protocol and port), services and service-group members with their state;
+  - the backend source: SNIP, net profile or USIP; MAC (DSR) mode;
+  - traffic domains;
+  - content switching (default target);
+  - extended ACLs, applied versus configured;
+  - SNIP and NSIP management access;
+  - HA state.
+- **Collection:** read-only NITRO GETs (`--netscaler` / `REACHABILITY_NETSCALER*`).
+- **Fix:** a disabled virtual server now blocks the verdict, on BIG-IP as well.
+
+#481 stays open.
+[Spec 274](specs/274-reachability-netscaler/spec.md) · [Release notes](docs/releases/2.1.51.md)
+
 ## [2.1.50] - 2026-12-20
 
 Communication analysis, milestone 21 (issue #481: AC24): **IPv6 access lists.**

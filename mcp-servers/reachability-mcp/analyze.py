@@ -75,6 +75,11 @@ def live_snapshot(args, budget):
     snap = collect.snapshot(iosxe, bigip, ise) if ise else collect.snapshot(iosxe, bigip)
     if asa_units:
         snap['asa'] = dict(asa_units)
+    for entry in getattr(args, 'netscaler', None) or []:
+        # Spec 274 (AC34): `name=host[:port]` or a bare host (named NS_<host>).
+        name, _, host = entry.rpartition('=') if '=' in entry else (f'NS_{entry.split(":")[0]}', '', entry)
+        get = collect.with_retries(collect.nitro_getter(host, os.environ['NS_USER'], os.environ['NS_PASS'], verify=not args.insecure), budget)
+        snap.setdefault('netscaler', {})[name] = collect.collect_netscaler(name, get, budget=budget, cache=args.cache, tenant=args.tenant)
     if getattr(args, 'apic', None):
         # Spec 272 (AC29): the ACI fabric's policy model (one login, then class queries).
         api = collect.ApicApi(args.apic, os.environ['APIC_USER'], os.environ['APIC_PASS'], verify=not args.insecure)
@@ -140,6 +145,8 @@ def main(argv=None):
     p.add_argument('--cache')
     p.add_argument('--conclusions', help='stored conclusions file (default: conclusions.json in --cache); earlier conclusions '
                                          'for the flow are checked and invalidated when their evidence changed (spec 269)')
+    p.add_argument('--netscaler', action='append', help='NetScaler (Citrix ADC) name=host[:port]: virtual servers, services, '
+                   'members, SNIPs, routes, extended ACLs and HA state over NITRO (spec 274); credentials from NS_USER/NS_PASS')
     p.add_argument('--apic', help='Cisco APIC host[:port]: evaluate ACI EPGs, L3Out external EPGs and contracts between the '
                                    'endpoints (spec 272); credentials from APIC_USER/APIC_PASS (a read-only user is enough)')
     p.add_argument('--fmc', help='Cisco FMC host[:port]: compare the configured access policy with the policy deployed on FTD '
