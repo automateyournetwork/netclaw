@@ -355,6 +355,7 @@ def test_unmonitored_members_are_conditional_and_snat_none_needs_return_routing(
 def test_disabled_virtual_server_is_a_root_cause():
     r = analyze(req(source='10.0.12.85', destination='10.0.13.50'), with_vip(enabled=False), now_ms=NOW)
     assert any('vs_web is disabled' in c['statement'] for c in r.root_causes)
+    assert r.verdict.value == 'BLOCKED'                          # fixed in 2.1.51: it was ALLOWED
 
 
 def test_live_pools_parse_with_real_member_state():

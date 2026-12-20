@@ -21,6 +21,7 @@ import urllib.request
 from pathlib import Path
 
 from . import aci as _aci
+from . import netscaler as _ns
 from . import asa as _asa
 from . import f5 as _f5
 from . import fmc as _fmc
@@ -169,6 +170,44 @@ def collect_asa(name, run, *, budget: Budget, cache=None, max_age_ms=15 * 60 * 1
     else:
         outputs = take(run, list(_asa.COMMANDS) + list(wanted_traces.get(None, [])))
         data = {'platform': 'asa', 'tenant': tenant, 'source': 'asa-ssh', 'collected_ms': now_ms, 'outputs': outputs}
+    _cache_write(cache, name, data)
+    return data
+
+
+def nitro_getter(host, username, password, *, verify=True, timeout=30):
+    """NITRO REST GETs of allowlisted configuration resources (spec 274). Credentials travel in the NITRO headers of
+    each request; nothing is configured and no session is created."""
+    ctx = ssl.create_default_context()
+    if not verify:
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+
+    def get(resource):
+        if not _ns.allowed(resource):
+            raise CollectionRefused(f'resource not allowlisted: {resource!r}')
+        req = urllib.request.Request(f'https://{host}/nitro/v1/config/{resource}', method='GET',
+                                     headers={'X-NITRO-USER': username, 'X-NITRO-PASS': password, 'Accept': 'application/json'})
+        with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:   # noqa: S310 (allowlisted https GET)
+            return json.loads(r.read(16 * 1024 * 1024))
+    return get
+
+
+def collect_netscaler(name, get, *, budget: Budget, cache=None, max_age_ms=15 * 60 * 1000, tenant=None, now_ms=None):
+    """One GET per NITRO resource the analysis reads. A resource the appliance refuses (an unlicensed feature, a
+    missing permission) is recorded with its HTTP status and reported, never taken as empty."""
+    now_ms = now_ms or int(time.time() * 1000)
+    cached = _cache_read(cache, name, max_age_ms, now_ms)
+    if cached is not None:
+        return cached
+    nitro, first = {}, True
+    for res in _ns.RESOURCES:
+        budget.charge(1, new_device=first)
+        first = False
+        try:
+            nitro[res] = get(res)
+        except urllib.error.HTTPError as exc:
+            nitro[res] = {'error': exc.code}
+    data = {'tenant': tenant, 'source': 'netscaler-nitro', 'collected_ms': now_ms, 'version': _ns.version(nitro), 'nitro': nitro}
     _cache_write(cache, name, data)
     return data
 
@@ -450,4 +489,4 @@ def snapshot(iosxe_devices=(), bigip_devices=(), ise=None, asa_devices=(), fmc=N
     return snap
 
 
-__all__ = ['collect_iosxe', 'collect_asa', 'collect_fmc', 'FmcApi', 'collect_aci', 'ApicApi', 'collect_bigip', 'collect_ise', 'ise_getter', 'ssh_runner', 'rest_getter', 'snapshot', 'CollectionRefused', 'BudgetExhausted']
+__all__ = ['collect_iosxe', 'collect_asa', 'collect_fmc', 'FmcApi', 'collect_aci', 'ApicApi', 'collect_netscaler', 'nitro_getter', 'collect_bigip', 'collect_ise', 'ise_getter', 'ssh_runner', 'rest_getter', 'snapshot', 'CollectionRefused', 'BudgetExhausted']
