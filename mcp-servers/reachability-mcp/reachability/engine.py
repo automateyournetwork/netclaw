@@ -15,6 +15,7 @@ import time
 from . import acl as _acl
 from . import f5 as _f5
 from . import iosxe
+from . import ise as _ise
 from . import nat as _nat
 from . import pbr as _pbr
 from . import remediation as _remediation
@@ -246,6 +247,114 @@ def _ident(state):
     if state.get('src_unknown'):
         out['src'] = 'unknown (translated)'
     return out
+
+
+def _identity(result, counter, ise, request, devices):
+    """ISE sessions for the source and destination (spec 267, AC30). Returns {role: {...}} for roles with a session,
+    and records every finding in result.identity."""
+    out = {}
+    if not ise:
+        return out
+    name = ise.get('name') or 'ISE'
+    collected = ise.get('collected_ms')
+    version = None
+    if ise.get('version_raw'):
+        try:
+            version = _ise.parse_version(ise['version_raw'])
+        except _ise.IseError:
+            pass
+    roles = [('source', request.source), ('destination', request.destination)]
+    for role, ep in roles:
+        if ep.is_network:
+            continue
+        raw = (ise.get('sessions_raw') or {}).get(ep.address)
+        if raw is None:
+            continue
+        try:
+            sess = _ise.parse_session(raw.get('body'))
+        except _ise.IseError as exc:
+            result.limitations.append(f'{name}: the session of the {role} {ep.address} could not be read ({exc}); identity is unknown, not absent')
+            continue
+        if sess is None:
+            ev = _ev(result, counter, EvidenceClass.OPERATIONAL, name, ise.get('source', 'ise-mnt'),
+                     f'{_ise.MNT_SESSION}{ep.address}', f'no active session for {ep.address}', collected, collected, version=version)
+            result.identity.append({'role': role, 'address': ep.address, 'session': None, 'evidence': [ev],
+                                    'statement': f'ISE has no active session for the {role} {ep.address}; no identity-based '
+                                                 'authorization is known for it (it may not use network access control)'})
+            continue
+        nad = sess['network_device_name'] or sess['nas_ip_address'] or 'the access device'
+        managed = next((d.name for d in devices.values() if sess['nas_ip_address'] and
+                        any(a.split('/')[0] == sess['nas_ip_address'] for i in d.interfaces.values() for a in i.get('addresses', []))), None)
+        ev = _ev(result, counter, EvidenceClass.OPERATIONAL, name, ise.get('source', 'ise-mnt'), f'{_ise.MNT_SESSION}{ep.address}',
+                 f"user {sess['user_name'] or 'unknown'}, endpoint {sess['calling_station_id'] or 'unknown'}, on {nad} "
+                 f"{sess['nas_port_id'] or ''}; authorization {', '.join(sess['profiles']) or 'none'}"
+                 + (f"; security group {sess['cts_security_group']}" if sess['cts_security_group'] else '')
+                 + (f"; downloadable ACL {sess['dacl']}" if sess['dacl'] else ''), collected, collected, version=version)
+        entry = {'role': role, 'address': ep.address, 'evidence': [ev], 'session': {
+                     'user': sess['user_name'], 'endpoint': sess['calling_station_id'], 'access_device': nad,
+                     'access_device_ip': sess['nas_ip_address'], 'access_port': sess['nas_port_id'], 'managed_device': managed,
+                     'authorization_profiles': sess['profiles'], 'security_group': sess['cts_security_group'],
+                     'posture': sess['posture_status'], 'endpoint_profile': sess['endpoint_policy'],
+                     'method': sess['authentication_method'], 'downloadable_acl': sess['dacl']}}
+        if sess['failed']:
+            result.contributing.append({'statement': f"ISE records the session of the {role} {ep.address} as failed authentication",
+                                        'evidence': [ev]})
+        acl_eval = None
+        if sess['dacl']:
+            d = (ise.get('dacls_raw') or {}).get(sess['dacl']) or {}
+            if d.get('status') == 200 and d.get('body'):
+                try:
+                    acl_eval = _ise.parse_dacl(d['body'])
+                    entry['dacl'] = {'name': sess['dacl'], 'lines': acl_eval['lines'], 'type': acl_eval['type']}
+                    entry['evidence'].append(_ev(result, counter, EvidenceClass.CONFIGURATION, name, 'ise-ers',
+                                                 f'{_ise.ERS_DACL} {sess["dacl"]}', f"{len(acl_eval['lines'])} line(s)", collected, collected, version=version))
+                except _ise.IseError:
+                    acl_eval = None
+            if acl_eval is None:
+                why = d.get('reason') or (f"the ERS API answered HTTP {d['status']}" if d.get('status') else 'it was not collected')
+                entry['dacl'] = {'name': sess['dacl'], 'lines': None, 'unreadable': why}
+        if sess['cts_security_group']:
+            result.limitations.append(f"{ep.address} is in TrustSec security group {sess['cts_security_group']} (ISE); group-based "
+                                      'policy (SGACL) is not evaluated in this release')
+        result.identity.append(entry)
+        out[role] = {'entry': entry, 'acl': acl_eval, 'nad': nad, 'port': sess['nas_port_id'] or 'endpoint port',
+                     'family': ipaddress.ip_address(ep.address).version}
+    return out
+
+
+def _identity_checks(ident, steps, established):
+    """The endpoint's downloadable ACL, applied by its access device to traffic the endpoint sends (spec 267)."""
+    if not ident or not ident['entry']['session']['downloadable_acl'] or not steps:
+        return []
+    e = ident['entry']
+    name = e['dacl']['name']
+    check = {'step': 0, 'device': ident['nad'], 'interface': ident['port'], 'direction': 'in', 'acl': f'ISE downloadable ACL {name}',
+             'source': 'ise', 'evidence': list(e['evidence']), 'identity_of': {'role': e['role'], 'address': e['address'],
+             'user': e['session']['user'], 'endpoint': e['session']['endpoint']}}
+    if ident['family'] == 6 or (ident['acl'] and ident['acl']['type'] != 'IPV4'):
+        check.update(decision='not_applied', note='an IPv4 downloadable ACL does not filter this traffic' if ident['family'] == 6
+                     else f"downloadable ACL type {ident['acl']['type']} is not evaluated")
+        if ident['acl'] and ident['acl']['type'] != 'IPV4' and ident['family'] == 4:
+            check['decision'] = 'unknown'
+        return [check]
+    if ident['acl'] is None:
+        check.update(decision='unknown', note=f"the contents of {name} are not readable ({e['dacl'].get('unreadable')})",
+                     undecided=[f'the entries of downloadable ACL {name} (ISE ERS API, read-only)'])
+        return [check]
+    state = steps[0].packet_in or {}
+    pkt = _nat.acl_packet(state, established=established)
+    r = _acl.evaluate({'type': 'extended', 'entries': ident['acl']['entries']}, pkt, {})
+    check['identity'] = _ident(state)
+    check['decision'] = r['decision']
+    if r.get('empty'):
+        check['note'] = f'downloadable ACL {name} has no entries'
+    if r['entry'] is not None:
+        check['entry'] = {k: r['entry'].get(k) for k in ('seq', 'text', 'hits')}
+    if r['implicit']:
+        check['entry'] = {'seq': None, 'text': 'implicit deny (end of downloadable ACL)', 'hits': None}
+    if r['undecided']:
+        check['undecided'] = [x['text'] for x in r['undecided']]
+    return [check]
 
 
 def _leaked_statics(ribs, cfg):
@@ -628,6 +737,7 @@ def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode
     if request.tenant is None and len(tenants) > 1:
         raise Clarification('tenant', 'The evidence covers several tenants. Which tenant or customer applies?', sorted(tenants))
     devices, configs, failures, vips = build(snapshot, result, counter, request.tenant)
+    identity = _identity(result, counter, snapshot.get('ise'), request, devices)
     result.integrations = sorted({e.source for e in result.evidence})
     result.limitations.extend(failures)
     stale = [e for e in result.evidence if e.age_ms(now_ms) > max_age_ms]
@@ -697,8 +807,9 @@ def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode
         _record_nat(result, devices, path, steps, request)
         _record_routing_policy(result, devices, path, steps)
         _vpn_on_path(result, devices, configs, vpns, path, steps, request)
-        _apply_policy(result, path, _path_policy(devices, configs, steps, False if request.protocol == 'tcp' else None,
-                                                 first_ingress=first_ingress, originated=how == 'owned'), request)
+        _apply_policy(result, path, _identity_checks(identity.get('source'), steps, False if request.protocol == 'tcp' else None)
+                      + _path_policy(devices, configs, steps, False if request.protocol == 'tcp' else None,
+                                     first_ingress=first_ingress, originated=how == 'owned'), request)
 
     _self_ip_policy(result, devices, request)
     fwd = [p.status for p in result.paths if p.direction == 'forward']
@@ -718,6 +829,10 @@ def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode
         last = p.hops[-1]
         if p.status is Verdict.BLOCKED:
             cause = {'device': last.device, 'vrf': last.vrf, 'statement': last.detail, 'evidence': last.evidence, 'path': p.id}
+            by_ise = next((c for c in p.policy if c['decision'] == 'deny' and c.get('source') == 'ise'), None)
+            if by_ise is not None:
+                # The downloadable ACL is enforced by the access device on the endpoint's port, not by the router.
+                cause.update(device=by_ise['device'], vrf=None, identity=by_ise['identity_of'])
             hint = [f for f in cne if f['device'] == last.device and request.destination.host in ipaddress.ip_network(f['prefix'])]
             if hint:
                 cause['related_configuration'] = hint
@@ -774,8 +889,10 @@ def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode
             steps_of[rp.id] = steps
             _record_nat(result, devices, rp, steps, request)
             _record_routing_policy(result, devices, rp, steps)
-            _apply_policy(result, rp, _path_policy(devices, configs, steps, True if request.protocol == 'tcp' else None,
-                                                   first_ingress=ret_ingress, originated=dest_owned), request, direction_label='return')
+            _apply_policy(result, rp, (_identity_checks(identity.get('destination'), steps, True if request.protocol == 'tcp' else None)
+                                       if not dest_owned else [])
+                          + _path_policy(devices, configs, steps, True if request.protocol == 'tcp' else None,
+                                         first_ingress=ret_ingress, originated=dest_owned), request, direction_label='return')
             verdict = _check_reverse(result, p, rp, steps, request, verdict)
             fwd_devs = [h.device for h in p.hops if h.decision != 'unmanaged']
             ret_devs = [h.device for h in rp.hops if h.decision != 'unmanaged']
@@ -785,8 +902,11 @@ def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode
                 if verdict is Verdict.ALLOWED:
                     verdict = Verdict.CONDITIONAL
             if rp.status is Verdict.BLOCKED:
-                result.root_causes.append({'device': rp.hops[-1].device, 'statement': 'return path: ' + rp.hops[-1].detail,
-                                           'evidence': rp.hops[-1].evidence, 'path': rp.id})
+                by_ise = next((c for c in rp.policy if c['decision'] == 'deny' and c.get('source') == 'ise'), None)
+                result.root_causes.append({'device': by_ise['device'] if by_ise else rp.hops[-1].device,
+                                           'statement': 'return path: ' + rp.hops[-1].detail,
+                                           'evidence': rp.hops[-1].evidence, 'path': rp.id,
+                                           **({'identity': by_ise['identity_of']} if by_ise else {})})
                 verdict = Verdict.BLOCKED
         if devices[end].owns(request.destination.address, p.hops[-1].vrf) is None and vip is None:
             result.limitations.append(f'the destination host is not managed; its own default gateway is assumed to be {end} for the return path')
@@ -909,6 +1029,15 @@ def _explain(r):
             o, n = t['original'], t['translated']
             change = ', '.join(f"{k} {o.get(k)} -> {n.get(k)}" for k in ('src', 'dst', 'sport', 'dport') if o.get(k) != n.get(k)) or 'unchanged'
             lines.append(f"{t['path']} NAT on {t['device']} ({t['kind']}, {t['order']}): {change}" + (f" [{t['note']}]" if t.get('note') else ''))
+    for x in r.identity:
+        if x.get('session'):
+            s = x['session']
+            lines.append(f"identity ({x['role']} {x['address']}): user {s['user'] or 'unknown'} on {s['access_device']} {s['access_port'] or ''}, "
+                         f"authorization {', '.join(s['authorization_profiles']) or 'none'}"
+                         + (f", security group {s['security_group']}" if s['security_group'] else '')
+                         + (f", downloadable ACL {s['downloadable_acl']}" if s['downloadable_acl'] else ''))
+        else:
+            lines.append(f"identity ({x['role']} {x['address']}): {x['statement']}")
     for x in r.routing_policy:
         if x['kind'] == 'policy_routing':
             lines.append(f"{x['path']} policy routing on {x['device']} {x['interface']} (route-map {x['route_map']}"

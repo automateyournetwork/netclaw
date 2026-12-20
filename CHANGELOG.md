@@ -2,6 +2,16 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.44] - 2026-12-20
+
+Communication analysis, milestone 15 (issue #481: AC30). Cisco ISE identity and authorization evidence:
+- each endpoint's active ISE session (user, endpoint, access device and port, authorization profiles, security group, posture), read through MnT;
+- the session's downloadable ACL, read through ERS when ISE exposes it and evaluated at the access device in both directions. A deny is a root cause there, naming the user; unreadable contents leave the result CONDITIONAL;
+- no session, failed authentication and unreadable sessions reported as such; TrustSec groups named, not yet evaluated.
+
+GET-only allowlist (no change of authorization). New settings `REACHABILITY_ISE`, `REACHABILITY_ISE_USER` and `REACHABILITY_ISE_PASSWORD`, plus CLI `--ise`. Verified live, read-only, against the DevNet ISE 3.2 sandbox. #481 stays open.
+[Spec 267](specs/267-reachability-ise/spec.md) · [Release notes](docs/releases/2.1.44.md)
+
 ## [2.1.43] - 2026-12-20
 
 Communication analysis, milestone 14 (issue #481: AC19). Policy-based routing and route leaking:

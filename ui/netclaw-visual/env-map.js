@@ -1015,6 +1015,9 @@ export const ENV_MAP = {
       "REACHABILITY_BIGIP",
       "REACHABILITY_F5_USER",
       "REACHABILITY_F5_PASSWORD",
+      "REACHABILITY_ISE",
+      "REACHABILITY_ISE_USER",
+      "REACHABILITY_ISE_PASSWORD",
       "REACHABILITY_KNOWN_HOSTS",
       "REACHABILITY_INVENTORY",
       "REACHABILITY_CACHE",
@@ -15862,6 +15865,63 @@ export const COMPONENT_SETTINGS = {
       ]
     },
     {
+      "key": "REACHABILITY_ISE",
+      "label": "Reachability ISE",
+      "help": "Cisco ISE node host[:port] for endpoint sessions (MnT) and downloadable ACLs (ERS, optional). Read-only GETs only.",
+      "classification": "private",
+      "valueType": "string",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/reachability-mcp/server.py",
+          "checkedAt": "2026-12-20",
+          "note": "ISE identity evidence (spec 267)."
+        }
+      ]
+    },
+    {
+      "key": "REACHABILITY_ISE_USER",
+      "label": "Reachability ISE User",
+      "help": "ISE admin user (a read-only admin, such as MnT Admin with ERS Operator, is enough).",
+      "classification": "private",
+      "valueType": "string",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/reachability-mcp/server.py",
+          "checkedAt": "2026-12-20",
+          "note": "ISE identity evidence (spec 267)."
+        }
+      ]
+    },
+    {
+      "key": "REACHABILITY_ISE_PASSWORD",
+      "label": "Reachability ISE Password",
+      "help": "ISE password for REACHABILITY_ISE_USER.",
+      "classification": "secret",
+      "valueType": "string",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/reachability-mcp/server.py",
+          "checkedAt": "2026-12-20",
+          "note": "ISE identity evidence (spec 267)."
+        }
+      ]
+    },
+    {
       "key": "REACHABILITY_KNOWN_HOSTS",
       "label": "Reachability Known Hosts",
       "help": "An OpenSSH known_hosts file. When set, only pinned device host keys are accepted (recommended); otherwise any host key is accepted.",
@@ -15921,7 +15981,7 @@ export const COMPONENT_SETTINGS = {
     {
       "key": "REACHABILITY_INSECURE",
       "label": "Reachability Insecure TLS",
-      "help": "Default 0. 1 accepts a self-signed BIG-IP certificate (lab only).",
+      "help": "Default 0. 1 accepts a self-signed BIG-IP or ISE certificate (lab only).",
       "classification": "public",
       "valueType": "boolean",
       "required": "optional",

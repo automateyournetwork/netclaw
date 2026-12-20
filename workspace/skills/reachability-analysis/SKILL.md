@@ -45,6 +45,7 @@ metadata:
 9. **Remember the outcome:** record each item of `memory_facts` with `memory_record_fact(entity, key, value, metadata)`. These are the VPN topology, the working reference and the verdict; they carry no address or credential beyond the flow itself.
 10. **Routing recommendations (2.1.41):** for a confirmed routing root cause, `remediation` entries with `category: routing` name the prefix, VRF, next hop, mechanism and dependencies, and list under `needs` what the evidence could not supply. Present them as proposals; never fill a `needs` gap with a guess.
 11. **Policy routing and VRF changes (2.1.43):** `routing_policy` lists each policy-based routing decision (route map, sequence, the chosen next hop, interface or VRF, or normal routing and why) and each point where the packet changes VRF (route leaking or policy). When a hop is `unknown` because a policy clause is not evaluated, say so; never assume the routing table decides.
+12. **Identity (2.1.44):** when ISE is configured, `identity` gives each endpoint's ISE session (user, access device and port, authorization, security group, downloadable ACL) or says there is none. A downloadable ACL that denies is a root cause at the access device; one whose contents ISE does not expose (ERS off) leaves the result CONDITIONAL. Treat user names as sensitive and show them only to the person who asked.
 11. **Remediation is advisory.** Any change goes through the normal change process (ITSM, approval, GAIT), never from this skill.
 
 ## What it covers

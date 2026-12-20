@@ -25303,6 +25303,63 @@
           ]
         },
         {
+          "key": "REACHABILITY_ISE",
+          "label": "Reachability ISE",
+          "help": "Cisco ISE node host[:port] for endpoint sessions (MnT) and downloadable ACLs (ERS, optional). Read-only GETs only.",
+          "classification": "private",
+          "valueType": "string",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/reachability-mcp/server.py",
+              "checkedAt": "2026-12-20",
+              "note": "ISE identity evidence (spec 267)."
+            }
+          ]
+        },
+        {
+          "key": "REACHABILITY_ISE_USER",
+          "label": "Reachability ISE User",
+          "help": "ISE admin user (a read-only admin, such as MnT Admin with ERS Operator, is enough).",
+          "classification": "private",
+          "valueType": "string",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/reachability-mcp/server.py",
+              "checkedAt": "2026-12-20",
+              "note": "ISE identity evidence (spec 267)."
+            }
+          ]
+        },
+        {
+          "key": "REACHABILITY_ISE_PASSWORD",
+          "label": "Reachability ISE Password",
+          "help": "ISE password for REACHABILITY_ISE_USER.",
+          "classification": "secret",
+          "valueType": "string",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/reachability-mcp/server.py",
+              "checkedAt": "2026-12-20",
+              "note": "ISE identity evidence (spec 267)."
+            }
+          ]
+        },
+        {
           "key": "REACHABILITY_KNOWN_HOSTS",
           "label": "Reachability Known Hosts",
           "help": "An OpenSSH known_hosts file. When set, only pinned device host keys are accepted (recommended); otherwise any host key is accepted.",
@@ -25362,7 +25419,7 @@
         {
           "key": "REACHABILITY_INSECURE",
           "label": "Reachability Insecure TLS",
-          "help": "Default 0. 1 accepts a self-signed BIG-IP certificate (lab only).",
+          "help": "Default 0. 1 accepts a self-signed BIG-IP or ISE certificate (lab only).",
           "classification": "public",
           "valueType": "boolean",
           "required": "optional",
@@ -32469,7 +32526,7 @@
       "title": "reachability-analysis",
       "description": "Communication analysis through reachability-mcp: can a source reach a destination on a port, and if not, why. Verdict, forward and return paths with cited evidence, root causes and advisory remediation across IOS/IOS-XE routing, access lists, NAT, IPsec and F5 BIG-IP. Use when a flow fails, to explain a path, or to compare a failing flow with a working one.",
       "path": "workspace/skills/reachability-analysis/SKILL.md",
-      "sha256": "6ebcdc8c90febdec6c4eb9355ea60b510a9de745d5948c5e4b49d7eed92e39d4",
+      "sha256": "691537e1b4072517cc4a1f8f874e70e999b5ba1a317ffdffd857923a15be2f57",
       "components": [
         "reachability"
       ],
@@ -35162,6 +35219,9 @@
         "REACHABILITY_BIGIP",
         "REACHABILITY_F5_USER",
         "REACHABILITY_F5_PASSWORD",
+        "REACHABILITY_ISE",
+        "REACHABILITY_ISE_USER",
+        "REACHABILITY_ISE_PASSWORD",
         "REACHABILITY_KNOWN_HOSTS",
         "REACHABILITY_INVENTORY",
         "REACHABILITY_CACHE",

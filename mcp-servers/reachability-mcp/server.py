@@ -16,7 +16,9 @@ every source comes from the environment, and the agent passes only the question.
     REACHABILITY_F5_USER / REACHABILITY_F5_PASSWORD   BIG-IP REST credentials (read-only role recommended)
     REACHABILITY_INVENTORY   inventory JSON for targeted collection at scale (spec 260)
     REACHABILITY_CACHE       evidence cache directory (reused while fresh)
-    REACHABILITY_INSECURE    "1" to accept a self-signed BIG-IP certificate (lab only)
+    REACHABILITY_INSECURE    "1" to accept a self-signed BIG-IP or ISE certificate (lab only)
+    REACHABILITY_ISE         a Cisco ISE node host[:port] for endpoint sessions and downloadable ACLs (spec 267)
+    REACHABILITY_ISE_USER / REACHABILITY_ISE_PASSWORD   ISE credentials (a read-only admin is enough)
 
 Protected, multi-user analyses use the contract v3 tool `reachability_analyze` instead (spec 261). It runs the
 same engine over only the brokered device reads of that analysis.
@@ -53,6 +55,8 @@ def sources() -> dict[str, Any]:
         'inventory': bool(env.get('REACHABILITY_INVENTORY')),
         'cache': bool(env.get('REACHABILITY_CACHE')),
         'ssh_host_keys_pinned': bool(env.get('REACHABILITY_KNOWN_HOSTS')),
+        'ise': bool(env.get('REACHABILITY_ISE')),
+        'ise_credentials': bool(env.get('REACHABILITY_ISE_USER') and env.get('REACHABILITY_ISE_PASSWORD')),
     }
 
 
@@ -113,12 +117,18 @@ def analyze_flow(request: str = '', source: str = '', destination: str = '', pro
     if have['bigip_hosts'] and not have['bigip_credentials'] and not have['snapshot']:
         return {'outcome': 'not_configured', 'sources': have,
                 'detail': 'BIG-IP hosts are set but REACHABILITY_F5_USER/REACHABILITY_F5_PASSWORD are not'}
+    if have.get('ise') and not have.get('ise_credentials'):
+        return {'outcome': 'not_configured', 'sources': have,
+                'detail': 'REACHABILITY_ISE is set but REACHABILITY_ISE_USER/REACHABILITY_ISE_PASSWORD are not'}
+    if have.get('ise_credentials'):
+        os.environ['ISE_USERNAME'], os.environ['ISE_PASSWORD'] = env['REACHABILITY_ISE_USER'], env['REACHABILITY_ISE_PASSWORD']
     if have['bigip_credentials']:
         # The collector reads F5_USER/F5_PASS; set them for this process only, from this server's own settings.
         os.environ['F5_USER'], os.environ['F5_PASS'] = env['REACHABILITY_F5_USER'], env['REACHABILITY_F5_PASSWORD']
     args = SimpleNamespace(
         snapshot=env.get('REACHABILITY_SNAPSHOT') or None, testbed=env.get('REACHABILITY_TESTBED') or None,
         bigip=_named_bigips(env.get('REACHABILITY_BIGIP', '')) or None,
+        ise=(env.get('REACHABILITY_ISE') or None) if not env.get('REACHABILITY_SNAPSHOT') else None,
         insecure=env.get('REACHABILITY_INSECURE') == '1', cache=env.get('REACHABILITY_CACHE') or None,
         inventory=None if env.get('REACHABILITY_SNAPSHOT') else env.get('REACHABILITY_INVENTORY') or None,
         tenant=None, max_age_min=max_age_minutes, max_devices=max_devices, max_commands=max_commands,

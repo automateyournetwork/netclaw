@@ -4,7 +4,7 @@ NetClaw is building the end-to-end reachability, root-cause and remediation work
 [issue #481](https://github.com/automateyournetwork/netclaw/issues/481) in milestones. The issue stays open
 until every mandatory criterion is met; this page is its acceptance matrix (section 51.14).
 
-## What works now (2.1.43, specs 248 and 256-266)
+## What works now (2.1.44, specs 248 and 256-267)
 
 The engine is in `mcp-servers/reachability-mcp/reachability/` (standard library only), with a read-only CLI,
 `mcp-servers/reachability-mcp/analyze.py`. Since 2.1.39 (spec 262) it is also the registered MCP server `reachability-mcp`
@@ -47,6 +47,13 @@ Policy-based routing and route leaking (2.1.43, spec 266):
 - A clause that is not evaluated (for example `verify-availability` or tracking), an undefined match list, or IPv6 PBR makes the hop unknown, so the result is INDETERMINATE. It is never assumed absent.
 - Leaked routes cross VRFs in three ways: a next hop shown as `via N (VRF)`, a static route with `global`, or an egress interface in another VRF.
 - `routing_policy` in the result lists each policy decision and each change of VRF, with evidence.
+
+Cisco ISE identity (2.1.44, spec 267), with `--ise` or `REACHABILITY_ISE`:
+- For the source and destination addresses, the active ISE session is read through the MnT API: user, endpoint MAC, access device and port, authorization profiles, security group, posture and the downloadable ACL. All requests are GETs on an allowlist; change-of-authorization and disconnect paths are refused.
+- The downloadable ACL's contents come from the ERS API when it is enabled. The access device applies it to traffic the endpoint sends, so the analysis evaluates it there: on forward paths for the source, and on return paths for the destination. A deny is a root cause at the access device, naming the user.
+- ISE turns ERS off by default. Without ERS the ACL is named but its contents can't be read, so the result is CONDITIONAL and never assumed to permit.
+- No session, a failed authentication and an unreadable session are each reported as such. A TrustSec security group is named; group-based policy (SGACL) is not evaluated yet.
+- `identity` in the result lists every session finding, with evidence.
 
 - Requests in plain language or JSON, IPv4 or IPv6, with protocol, ports, tenant and VRF. What cannot be
   derived becomes a targeted question: no port is never "every port", and a name with several addresses,
@@ -122,7 +129,7 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 
 ## Acceptance matrix
 
-47 done and 29 partial of 82 mandatory criteria. The issue remains open.
+48 done and 29 partial of 82 mandatory criteria. The issue remains open.
 
 | Criterion | Requirement | Status | Reference |
 |---|---|---|---|
@@ -155,7 +162,7 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 | AC27 | Integrate applicable ASA packet-tracer results while identifying them as simulations. | Not started |  |
 | AC28 | Distinguish configured FMC policy from deployed FTD policy. | Not started |  |
 | AC29 | Evaluate relevant ACI tenant, EPG, L3Out and contract relationships. | Not started |  |
-| AC30 | Incorporate relevant ISE identity and authorization evidence. | Not started |  |
+| AC30 | Incorporate relevant ISE identity and authorization evidence. | Done | ISE MnT sessions (user, endpoint, access device and port, authorization profiles, security group, posture) and the session's downloadable ACL (ERS), evaluated at the access device in both directions; no session, failed authentication, unreadable sessions and ACLs reported, SGACL named but not evaluated; live read-only against ISE 3.2 (2.1.44) |
 | AC31 | Evaluate firewall policies using the applicable platform-specific packet identity. | Partial | IOS: ingress lists before routing, egress lists after, the reply identity on the return path, router-originated traffic exempt from outbound lists; lists on NAT interfaces stay undecided until NAT is evaluated (2.1.33). Firewall platforms not yet |
 | AC32 | Identify relevant load-balancer virtual IPs and backend services. | Done | `f5.virtuals`, `f5.match_virtual` |
 | AC33 | Represent client-to-VIP and VIP-to-backend communication as separate legs where applicable. | Done | client-to-vip and vip-to-backend legs |
@@ -211,7 +218,7 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 
 ## Known limitations
 
-IPv6 access lists, IPv6 and local policy routing, route-map and NVI NAT, firewalls (ASA, FTD/FMC), ACI, ISE, NetScaler, a HUD
+IPv6 access lists, IPv6 and local policy routing, route-map and NVI NAT, firewalls (ASA, FTD/FMC), ACI, ISE TrustSec group policy, NetScaler, a HUD
 browser run and memory reuse are later milestones. Protected analyses do not read configuration (see spec 261). Lab qualification so far covers:
 - one IOS-XE CSR1000v (17.03.05) and one BIG-IP (14.1.5.2) in the workshop lab;
 - read-only collection of access lists from Cisco's public DevNet IOS XE 17.15 sandbox (spec 256). Its lists are defined but empty and applied nowhere.
