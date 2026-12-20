@@ -22,6 +22,7 @@ from pathlib import Path
 
 from . import asa as _asa
 from . import f5 as _f5
+from . import fmc as _fmc
 from . import iosxe
 from . import ise as _ise
 from .model import Budget, BudgetExhausted, redact
@@ -163,6 +164,75 @@ def collect_asa(name, run, *, budget: Budget, cache=None, max_age_ms=15 * 60 * 1
     else:
         outputs = take(run, list(_asa.COMMANDS) + list(wanted_traces.get(None, [])))
         data = {'platform': 'asa', 'tenant': tenant, 'source': 'asa-ssh', 'collected_ms': now_ms, 'outputs': outputs}
+    _cache_write(cache, name, data)
+    return data
+
+
+class FmcApi:
+    """FMC REST: one token (POST auth/generatetoken, the only non-GET request) and allowlisted GETs (spec 271)."""
+
+    def __init__(self, host, username, password, *, verify=True, timeout=20):
+        self.host, self.timeout = host, timeout
+        self.ctx = ssl.create_default_context()
+        if not verify:
+            self.ctx.check_hostname = False
+            self.ctx.verify_mode = ssl.CERT_NONE
+        req = urllib.request.Request(f'https://{host}/api/fmc_platform/v1/auth/generatetoken', method='POST', data=b'',
+                                     headers={'Authorization': 'Basic ' + base64.b64encode(f'{username}:{password}'.encode()).decode()})
+        with urllib.request.urlopen(req, timeout=timeout, context=self.ctx) as r:   # noqa: S310 (fixed https path)
+            self._token = r.headers.get('X-auth-access-token')
+            self.domain = r.headers.get('DOMAIN_UUID')
+        if not self._token or not self.domain:
+            raise CollectionRefused('FMC did not return a token and domain')
+
+    def get(self, path, query=None):
+        if not _fmc.allowed(path, query):
+            raise CollectionRefused(f'path not allowlisted: {path!r}')
+        q = ('?' + urllib.parse.urlencode(query)) if query else ''
+        req = urllib.request.Request(f'https://{self.host}/api/{path}{q}', headers={'X-auth-access-token': self._token}, method='GET')
+        with urllib.request.urlopen(req, timeout=self.timeout, context=self.ctx) as r:   # noqa: S310 (allowlisted https GET)
+            return json.loads(r.read(16 * 1024 * 1024))
+
+
+def collect_fmc(name, api, *, budget: Budget, devices=None, cache=None, max_age_ms=15 * 60 * 1000, now_ms=None, max_pages=5, page=1000):
+    """The configured access policies of the named FTD devices (all devices if none are named), the objects they use,
+    their interfaces' security zones and the devices with changes not yet deployed (spec 271, AC28)."""
+    now_ms = now_ms or int(time.time() * 1000)
+    cached = _cache_read(cache, name, max_age_ms, now_ms)
+    if cached is not None and (devices is None or set(devices) <= set(cached.get('devices') or {})):
+        return cached
+    first = [True]
+    truncated = []
+
+    def get(path, query=None):
+        budget.charge(1, new_device=first[0])
+        first[0] = False
+        return api.get(path, query)
+
+    def pages(path, what):
+        out = []
+        for n in range(max_pages):
+            a = get(path, {'expanded': 'true', 'offset': n * page, 'limit': page})
+            out += _fmc.items(a)
+            if not ((a or {}).get('paging') or {}).get('next'):
+                return {'items': out}
+        truncated.append(what)
+        return {'items': out}
+    base = f'fmc_config/v1/domain/{api.domain}'
+    ver = get('fmc_platform/v1/info/serverversion')
+    recs = _fmc.device_records(pages(f'{base}/devices/devicerecords', 'device records'))
+    wanted = {k: v for k, v in recs.items() if devices is None or k in devices}
+    policies = {}
+    for dname, rec in wanted.items():
+        rec['zones'] = _fmc.interface_zones([pages(f'{base}/devices/devicerecords/{rec["id"]}/{k}', f'{dname} {k}') for k in _fmc.INTERFACE_KINDS])
+        ap = rec.get('access_policy')
+        if ap and ap['id'] not in policies:
+            policies[ap['id']] = _fmc.access_policy(get(f'{base}/policy/accesspolicies/{ap["id"]}'),
+                                                    pages(f'{base}/policy/accesspolicies/{ap["id"]}/accessrules', f'access policy {ap["name"]} rules'))
+    objs = _fmc.objects([pages(f'{base}/object/{k}', f'{k} objects') for k in _fmc.OBJECT_KINDS])
+    pending = _fmc.pending_devices(pages(f'{base}/deployment/deployabledevices', 'deployable devices'))
+    data = {'name': name, 'source': 'fmc-rest', 'collected_ms': now_ms, 'version': (_fmc.items(ver)[:1] or [{}])[0].get('serverVersion'),
+            'devices': wanted, 'policies': policies, 'objects': objs, 'pending': pending, 'truncated': truncated}
     _cache_write(cache, name, data)
     return data
 
@@ -319,15 +389,17 @@ def collect_ise(name, get, addresses, *, budget: Budget, cache=None, max_age_ms=
     return data
 
 
-def snapshot(iosxe_devices=(), bigip_devices=(), ise=None, asa_devices=()):
+def snapshot(iosxe_devices=(), bigip_devices=(), ise=None, asa_devices=(), fmc=None):
     """Assemble collected evidence into the analysis snapshot shape."""
     snap = {'collected_ms': int(time.time() * 1000),
             'devices': {n: d for n, d in iosxe_devices}, 'bigip': {n: d for n, d in bigip_devices}}
     if asa_devices:
         snap['asa'] = {n: d for n, d in asa_devices}
+    if fmc:
+        snap['fmc'] = dict(fmc)
     if ise:
         snap['ise'] = dict(ise)
     return snap
 
 
-__all__ = ['collect_iosxe', 'collect_asa', 'collect_bigip', 'collect_ise', 'ise_getter', 'ssh_runner', 'rest_getter', 'snapshot', 'CollectionRefused', 'BudgetExhausted']
+__all__ = ['collect_iosxe', 'collect_asa', 'collect_fmc', 'FmcApi', 'collect_bigip', 'collect_ise', 'ise_getter', 'ssh_runner', 'rest_getter', 'snapshot', 'CollectionRefused', 'BudgetExhausted']

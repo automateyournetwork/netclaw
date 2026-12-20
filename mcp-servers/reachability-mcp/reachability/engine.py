@@ -18,6 +18,7 @@ import time
 from . import acl as _acl
 from . import asa as _asa
 from . import f5 as _f5
+from . import fmc as _fmc
 from . import iosxe
 from . import ha as _ha
 from . import ise as _ise
@@ -1207,6 +1208,7 @@ def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode
         raise Clarification('tenant', 'The evidence covers several tenants. Which tenant or customer applies?', sorted(tenants))
     devices, configs, failures, vips = build(snapshot, result, counter, request.tenant)
     identity = _identity(result, counter, snapshot.get('ise'), request, devices)
+    fmc = _fmc_load(result, counter, snapshot.get('fmc'), devices)
     result.integrations = sorted({e.source for e in result.evidence})
     result.limitations.extend(failures)
     stale = [e for e in result.evidence if e.age_ms(now_ms) > max_age_ms]
@@ -1285,6 +1287,7 @@ def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode
                                      first_ingress=first_ingress, originated=how == 'owned'), request)
 
     tracer_differs = _asa_tracer(result, counter, devices, configs, steps_of, request)
+    fmc_differs = _fmc_compare(result, fmc, devices, configs, steps_of, request)
     _self_ip_policy(result, devices, request)
     _ha_on_paths(result, ha_groups, steps_of)
     failover_differs = _ha_failover(result, counter, devices, configs, ha_groups, request, nat, up, pol)
@@ -1327,7 +1330,7 @@ def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode
 
     if failover_differs and verdict is Verdict.ALLOWED:
         verdict = Verdict.CONDITIONAL
-    if tracer_differs and verdict in (Verdict.ALLOWED, Verdict.BLOCKED):
+    if (tracer_differs or fmc_differs) and verdict in (Verdict.ALLOWED, Verdict.BLOCKED):
         verdict = Verdict.CONDITIONAL
     for n in sorted({h.device for p in result.paths for h in p.hops if h.device in devices}):
         dev = devices[n]
@@ -1431,6 +1434,106 @@ def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode
                                   'service is listening or that the application works')
     result.explanation = _explain(result)
     return result
+
+
+def _fmc_load(result, counter, fmc, devices):
+    """FMC evidence (spec 271, AC28): the configured access policies and objects, and the deployment state."""
+    if not fmc:
+        return None
+    name, collected, src = fmc.get('name', 'FMC'), fmc.get('collected_ms'), fmc.get('source', 'fmc-rest')
+    pols = fmc.get('policies') or {}
+    ev = {'policy': _ev(result, counter, EvidenceClass.CONFIGURATION, name, src, 'GET access policies, access rules, objects, device interfaces',
+                        f"{len(pols)} access polic(ies), {sum(len(p['rules']) for p in pols.values())} rule(s), "
+                        f"{len(fmc.get('objects') or {})} object(s) for {len(fmc.get('devices') or {})} device(s)",
+                        collected, collected, platform='fmc', version=fmc.get('version'))}
+    if fmc.get('pending') is not None:
+        ev['deploy'] = _ev(result, counter, EvidenceClass.OPERATIONAL, name, src, 'GET deployment/deployabledevices',
+                           (f"changes not deployed to: {', '.join(fmc['pending'])}" if fmc['pending'] else 'no device has changes waiting to be deployed'),
+                           collected, collected, platform='fmc', version=fmc.get('version'))
+    else:
+        result.limitations.append('FMC deployment state was not collected; a configured-versus-deployed difference cannot be explained')
+    for t in fmc.get('truncated') or []:
+        result.limitations.append(f'FMC {t} was read only in part (page limit); configured decisions that need the rest are undecided')
+    return dict(fmc, evidence=ev)
+
+
+def _rule_label(name):
+    m = re.search(r'\b(?:L4|L7) RULE:\s*(.+)$', name or '')
+    return (m.group(1) if m else name or '').strip()
+
+
+def _fmc_compare(result, fmc, devices, configs, steps_of, request):
+    """For each FTD hop, the configured FMC decision beside the deployed (enforced) one (spec 271, AC28). Returns True
+    when they differ although FMC reports nothing waiting to be deployed, or the deployment state is unknown."""
+    if not fmc:
+        return False
+    inconsistent = False
+    snort_noted = False
+    for p in result.paths:
+        steps = steps_of.get(p.id) or []
+        for c in [c for c in p.policy if c.get('kind') == 'asa']:
+            rec = (fmc.get('devices') or {}).get(c['device'])
+            cfg = configs.get(c['device']) or {}
+            if rec is None:
+                if cfg.get('platform_variant') == 'ftd':
+                    result.limitations.append(f"{c['device']} is an FTD that the FMC evidence does not list; its configured policy is not compared")
+                continue
+            pol = (fmc.get('policies') or {}).get((rec.get('access_policy') or {}).get('id'))
+            ev = list(filter(None, [fmc['evidence'].get('policy'), fmc['evidence'].get('deploy')])) + c['evidence']
+            entry = {'device': c['device'], 'path': p.id, 'access_policy': (rec.get('access_policy') or {}).get('name'), 'evidence': ev,
+                     'deployment': 'unknown' if fmc.get('pending') is None else 'pending' if c['device'] in fmc['pending'] else 'deployed',
+                     'deployed': {'decision': c['decision'], 'rule': _rule_label((c.get('entry') or {}).get('rule_name')) or (c.get('entry') or {}).get('text') or c.get('note'),
+                                  'rule_id': (c.get('entry') or {}).get('rule_id')}}
+            if pol is None:
+                entry.update(status='undecided', configured=None, reason='the access policy assigned to the device was not collected')
+                result.policy_deployment.append(entry)
+                continue
+            if c.get('action') == 'stateful-reply' or c.get('acl') in ('failover', 'management', '?'):
+                continue
+            st = steps[c['step']]
+            out = st.packet_out or st.packet_in or {}
+            real = dict(st.packet_in or {}, dst=out.get('dst'), dport=out.get('dport'))
+            pkt = _nat.acl_packet(real, established=(True if p.direction == 'return' else False) if request.protocol == 'tcp' else None)
+            zones = rec.get('zones') or {}
+            conf = _fmc.evaluate(pol, fmc.get('objects') or {}, pkt, zones.get(c.get('ingress')), zones.get(c.get('egress')))
+            entry['configured'] = conf
+            if 'unknown' in (conf['decision'], c['decision']):
+                entry['status'] = 'undecided'
+            elif conf['decision'] == c['decision']:
+                entry['status'] = 'same'
+                entry['same_rule'] = _rule_label(entry['deployed']['rule']) == conf['rule'] or conf['default']
+                result.contributing.append({'statement': f"{c['device']}: the configured FMC policy {entry['access_policy']} and the deployed policy agree "
+                                                         f"({conf['decision']} by {conf['rule']})", 'evidence': ev})
+            else:
+                entry['status'] = 'differs'
+                what = (f"{c['device']}: the configured FMC policy {entry['access_policy']} would {conf['decision']} this flow ({conf['rule']}), "
+                        f"but the deployed policy enforces {c['decision']} ({entry['deployed']['rule']})")
+                conflict = {'kind': 'fmc_configured_vs_deployed', 'device': c['device'], 'path': p.id, 'configured': conf['decision'],
+                            'configured_rule': conf['rule'], 'deployed': c['decision'], 'deployed_rule': entry['deployed']['rule'],
+                            'deployment': entry['deployment'], 'evidence': ev}
+                if entry['deployment'] == 'pending':
+                    conflict['explanation'] = 'FMC has changes for this device that are not deployed; the device enforces the deployed policy'
+                    result.contributing.append({'statement': what + '; FMC has changes for this device that are not yet deployed', 'evidence': ev})
+                    if conf['decision'] == 'permit':
+                        result.remediation.append({'kind': 'advisory', 'device': c['device'], 'path': p.id, 'evidence': ev,
+                            'action': f"The configured policy already allows this flow: review and deploy the pending FMC changes to {c['device']}. "
+                                      'Confirm the intent with the policy owner; this analysis changes nothing.'})
+                    else:
+                        result.hypotheses.append({'statement': f"after the pending FMC deployment, {conf['rule']} on {c['device']} will deny this flow",
+                                                  'needs': 'the deployment, or the policy owner\'s intent'})
+                else:
+                    inconsistent = True
+                    conflict['explanation'] = ('FMC reports nothing waiting to be deployed, yet the deployed policy differs: an out-of-band change, '
+                                               'a failed deployment or evidence from different times' if entry['deployment'] == 'deployed'
+                                               else 'the deployment state was not collected, so the difference is not explained')
+                    result.hypotheses.append({'statement': what, 'needs': 'the FMC deployment history and fresh evidence from the device'})
+                result.conflicts.append(conflict)
+            result.policy_deployment.append(entry)
+            if c['decision'] == 'permit' and not (c.get('entry') or {}).get('trust') and not snort_noted:
+                snort_noted = True
+                result.limitations.append(f"{c['device']}: FTD allow rules pass traffic to Snort; intrusion, file and application inspection "
+                                          'are not evaluated')
+    return inconsistent
 
 
 def _asa_tracer(result, counter, devices, configs, steps_of, request):

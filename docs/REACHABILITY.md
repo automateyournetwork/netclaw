@@ -4,7 +4,7 @@ NetClaw is building the end-to-end reachability, root-cause and remediation work
 [issue #481](https://github.com/automateyournetwork/netclaw/issues/481) in milestones. The issue stays open
 until every mandatory criterion is met; this page is its acceptance matrix (section 51.14).
 
-## What works now (2.1.47, specs 248 and 256-270)
+## What works now (2.1.48, specs 248 and 256-271)
 
 The engine is in `mcp-servers/reachability-mcp/reachability/` (standard library only), with a read-only CLI,
 `mcp-servers/reachability-mcp/analyze.py`. Since 2.1.39 (spec 262) it is also the registered MCP server `reachability-mcp`
@@ -96,6 +96,13 @@ Cisco ASA (2.1.47, spec 270; fixture-qualified, since no ASA is available in the
 - **Failover and contexts:** a standby unit makes the result CONDITIONAL. Each routed security context is its own logical device; transparent contexts are reported and excluded.
 - **packet-tracer:** each ASA hop names its command. With `--asa-trace` it is run, recorded as simulation evidence and compared with the analysis. A disagreement is reported as a conflict, and neither side is assumed right.
 
+FTD and FMC (2.1.48, spec 271; fixture-qualified, since the DevNet FMC sandbox did not answer and no FTD is available):
+- **Deployed policy:** read from the FTD itself. The FTD data plane runs ASA code, so it is analyzed like an ASA: `access-list CSM_FW_ACL_ advanced` entries keep their FMC rule names (from the `rule-id` remarks); `ifc` limits an entry to its ingress interface; `trust` is a permit that skips Snort; and L7 rules (applications, URLs, users) are decided by Snort, so they are undecided here.
+- **Configured policy:** read from FMC with `--fmc` or `REACHABILITY_FMC`. The analysis takes the access rules (zones, networks, ports, disabled and monitor rules, the default action), the objects they use, each interface's security zone and the devices with changes not yet deployed. The FMC request is a token request plus allowlisted GETs.
+- **`policy_deployment`:** for each FTD hop, the configured rule and the deployed rule for the flow. The device's deployed policy decides the verdict.
+  - When the two differ and FMC has changes waiting, the pending deployment explains it, and the advice is to review and deploy.
+  - When they differ and nothing is pending, the evidence is inconsistent (an out-of-band change, a failed deployment, or evidence from different times), and the result is CONDITIONAL.
+
 - Requests in plain language or JSON, IPv4 or IPv6, with protocol, ports, tenant and VRF. What cannot be
   derived becomes a targeted question: no port is never "every port", and a name with several addresses,
   several VRFs or several possible gateways are never chosen silently.
@@ -170,7 +177,7 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 
 ## Acceptance matrix
 
-68 done and 11 partial of 82 mandatory criteria. The issue remains open.
+69 done and 11 partial of 82 mandatory criteria. The issue remains open.
 
 | Criterion | Requirement | Status | Reference |
 |---|---|---|---|
@@ -197,11 +204,11 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 | AC21 | Account for ECMP, redundant paths and high-availability relationships. | Done | ECMP; HSRP and VRRP groups (operational or inferred active router, first hop, virtual next hops, failover outcome, split-brain conflict); BIG-IP failover state (2.1.45) |
 | AC22 | Detect applicable routing loops, discard routes and unresolved forwarding dependencies. | Done | loops, Null0 discard, recursion limit and unresolved next hops |
 | AC23 | Evaluate asymmetric routing and stateful return-path implications. | Done | asymmetric forward/return detection makes ALLOWED conditional |
-| AC24 | Evaluate ordered firewall rules, ACLs, network objects and service objects. | Partial | IOS/IOS-XE IPv4 access lists with object-groups (2.1.33); ASA interface and global access lists with network objects, object-groups, service objects, port object-groups and time ranges (2.1.47); BIG-IP self-IP port lockdown. IPv6 lists and FTD rule bases are not yet |
+| AC24 | Evaluate ordered firewall rules, ACLs, network objects and service objects. | Partial | IOS/IOS-XE IPv4 access lists with object-groups (2.1.33); ASA interface and global access lists with network objects, object-groups, service objects, port object-groups and time ranges (2.1.47); BIG-IP self-IP port lockdown. FTD deployed access lists (2.1.48). IPv6 lists are not yet |
 | AC25 | Identify effective security decisions, including implicit deny behavior where supported. | Done | IOS implicit deny and permit-all for undefined or empty lists (2.1.33); ASA: the interface list then the global list then the implicit deny, the security-level default without lists, same-security-traffic, stateful replies and `inspect icmp` (2.1.47); zone-based firewall (2.1.46); BIG-IP port lockdown |
 | AC26 | Support relevant ASA single-context, multi-context and high-availability analysis. | Done | single-context units; each routed security context as its own logical device (transparent contexts reported and excluded); active/standby failover (a standby unit makes the result CONDITIONAL; active/active is reported as unknown) (2.1.47, fixture-qualified: no ASA in the lab) |
 | AC27 | Integrate applicable ASA packet-tracer results while identifying them as simulations. | Done | each ASA hop names its packet-tracer command; collected output (`--asa-trace`) is SIMULATION evidence compared with the analysis; a disagreement is a conflict and makes the result CONDITIONAL (2.1.47, fixture-qualified) |
-| AC28 | Distinguish configured FMC policy from deployed FTD policy. | Not started |  |
+| AC28 | Distinguish configured FMC policy from deployed FTD policy. | Done | the deployed policy is read from the FTD (LINA `CSM_FW_ACL_` entries with FMC rule names, interface limits, trust and Snort-decided L7 rules); the configured policy from the FMC REST API (rules, objects, zones); both are evaluated for the flow; a difference is explained by the pending deployment, or reported as inconsistent evidence (2.1.48, fixture-qualified) |
 | AC29 | Evaluate relevant ACI tenant, EPG, L3Out and contract relationships. | Not started |  |
 | AC30 | Incorporate relevant ISE identity and authorization evidence. | Done | ISE MnT sessions (user, endpoint, access device and port, authorization profiles, security group, posture) and the session's downloadable ACL (ERS), evaluated at the access device in both directions; no session, failed authentication, unreadable sessions and ACLs reported, SGACL named but not evaluated; live read-only against ISE 3.2 (2.1.44) |
 | AC31 | Evaluate firewall policies using the applicable platform-specific packet identity. | Done | IOS: ingress lists before routing and NAT, egress lists after (2.1.33); ASA: access lists on real (untranslated) addresses, after un-NAT (2.1.47); ISE dACLs at the access device (2.1.44) |
