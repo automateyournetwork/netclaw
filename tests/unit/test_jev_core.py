@@ -299,6 +299,7 @@ def test_empty_choice_descriptions_rejected(config, criteria):
 def test_existing_nonprivate_directory_not_silently_chmodded(tmp_path):
     directory = tmp_path / "unrelated"
     directory.mkdir(mode=0o755)
+    directory.chmod(0o755)  # Keep the deliberately exposed fixture independent of the caller's umask.
     with pytest.raises(jev.Refused):
         jev.Ledger(directory)
     assert directory.stat().st_mode & 0o777 == 0o755

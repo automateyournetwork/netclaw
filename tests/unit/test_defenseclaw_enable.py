@@ -57,6 +57,8 @@ def fixture(tmp_path, token=SECRET, checksums=None):
         checksums if checksums is not None else f'{"0" * 64}  defenseclaw_linux_amd64.tar.gz\n{digest}  install.sh\n')
     fakebin = tmp_path / 'bin'
     fakebin.mkdir()
+    # The isolated PATH can otherwise select macOS's unsupported system Python.
+    (fakebin / 'python3').symlink_to(sys.executable)
     (fakebin / 'curl').write_text(FAKE_CURL)
     (fakebin / 'curl').chmod(0o755)
     env = {k: v for k, v in os.environ.items()

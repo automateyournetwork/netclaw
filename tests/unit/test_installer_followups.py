@@ -127,6 +127,23 @@ def test_legacy_skill_matches_only_owned_invocations():
     assert launch.legacy_component(['python3','/operator/custom.py'],{}) is None
 
 
+def test_reachability_optional_settings_keep_supplied_values_out_of_registrations(tmp_path, monkeypatch):
+    template = json.loads((ROOT / 'config/openclaw.json').read_text())['mcpServers']['reachability-mcp']['env']
+    defaults = json.loads((ROOT / 'config/mcp-env-defaults.json').read_text())['servers']['reachability-mcp']
+    assert set(defaults) == set(template)
+    assert defaults['REACHABILITY_INSECURE'] == '0'
+    for key, ref in template.items():
+        assert ref == '${' + key + '}'
+        monkeypatch.setenv(key, 'only-in-the-operator-environment')
+    out = tmp_path / 'selected.json'
+    subprocess.run([sys.executable, str(ROOT / 'scripts/install-mcp-config.py'), '--repo', str(ROOT),
+                    '--runtime-root', str(tmp_path / 'runtimes'), '--components', ' '.join(launch.CONTRACT),
+                    '--output', str(out)], check=True, capture_output=True)
+    assert 'only-in-the-operator-environment' not in out.read_text()
+    env = json.loads(out.read_text())['mcpServers']['reachability-mcp']['env']
+    assert {key: env[key] for key in template} == template
+
+
 def test_generated_entries_carry_runtime_location_without_credentials(tmp_path,monkeypatch):
     monkeypatch.delenv('BGP_DAEMON_API',raising=False)
     defaults = json.loads((ROOT / 'config/mcp-env-defaults.json').read_text())['servers']

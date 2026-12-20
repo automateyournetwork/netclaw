@@ -10,7 +10,9 @@
       "permissions": "protected execution; read-only tools",
       "runtime_compat": "x86_64 and arm64 images per spec 185",
       "evidence": [
-        "specs/185-openshell-defenseclaw-gcp/spec.md"
+        "specs/185-openshell-defenseclaw-gcp/spec.md",
+        "tests/n2n/test_ha_model_transport_182.py",
+        "specs/185-openshell-defenseclaw-gcp/verification.md"
       ],
       "restrictions": "Fixed four-tool allowlist; two inference calls and one tool call per operation."
     },
@@ -23,7 +25,8 @@
       "runtime_compat": "amd64 and arm64 images pinned by digest",
       "evidence": [
         "specs/233-protected-openclaw-runtime/verification.md",
-        "docs/PROTECTED-OPENCLAW.md"
+        "docs/PROTECTED-OPENCLAW.md",
+        "tests/n2n/test_protected_openclaw_233.py"
       ],
       "restrictions": "Ollama provider and qwen3:0.6b only; Code Mode, plugins and delegation disabled."
     },
@@ -35,7 +38,8 @@
       "permissions": "none beyond the profile",
       "runtime_compat": "OpenClaw 2026.10.35",
       "evidence": [
-        "specs/233-protected-openclaw-runtime/verification.md"
+        "specs/233-protected-openclaw-runtime/verification.md",
+        "tests/n2n/test_protected_openclaw_233.py"
       ],
       "restrictions": "Calculator profiles only."
     },
@@ -47,9 +51,12 @@
       "permissions": "guard-held provider key",
       "runtime_compat": "OpenClaw 2026.7.1-2",
       "evidence": [
-        "specs/182-multi-region-ha-borders/model-transport.md"
+        "specs/182-multi-region-ha-borders/model-transport.md",
+        "tests/n2n/test_ha_model_transport_182.py",
+        "tests/n2n/test_ha_netbox_hosted_member_182.py",
+        "specs/185-openshell-defenseclaw-gcp/verification.md"
       ],
-      "restrictions": "Parity-minded, not qualified: guard upstream target, egress filtering and REAL evidence are open."
+      "restrictions": "Reviewed legacy hosted profiles only. A configured interactive model does not establish deployment or egress qualification."
     },
     {
       "id": "provider:microsoft-foundry-responses",
@@ -63,89 +70,125 @@
         "specs/245-foundry-guard-runner/verification.md",
         "specs/246-openclaw-current-foundry/verification.md",
         "tests/n2n/test_protected_foundry.py",
-        "tests/n2n/test_protected_foundry_current_246.py"
+        "tests/n2n/test_protected_foundry_current_246.py",
+        "specs/249-contract-v3-analysis/verification.md",
+        "specs/250-v3-border-wiring/verification.md",
+        "specs/251-v3-device-analysis/verification.md",
+        "specs/281-foundry-protected-services/verification.md",
+        "tests/n2n/test_foundry_services_281.py"
       ],
-      "restrictions": "Qualified live on x86_64 for one read: the subnet-summary calculator, gpt-oss-120b on a DataZoneStandard deployment, API key auth. Not qualified: Entra keyless auth, Model Router (no quota), MCP kinds other than subnet_summary, arm64, and the HA cluster path."
+      "restrictions": "Direct DataZoneStandard deployment and API key. The calculator and one IOS XE device were demonstrated. Model Router, keyless inference, arm64 and HA are unverified."
     },
     {
       "id": "capability:shared-agent-execution",
       "type": "capability",
-      "state": "NOT_IMPLEMENTED",
-      "execution_path": "",
-      "permissions": "",
-      "runtime_compat": "",
-      "evidence": [],
-      "restrictions": "Non-owner users cannot run shared agents through the signed protected contract. A tested core exists (bgp/federation/enterprise_shared.py, spec 240): owner-only grants, grantee-only sessions, tool/device/budget scope, expiry, cascading revocation and a hash-chained audit. It is not wired into the contract and has no live qualification."
+      "state": "PARTIALLY_SUPPORTED",
+      "execution_path": "Named operator starts an approved analysis on a shared enrolled member",
+      "permissions": "Active account, owner grant and signed operation approval",
+      "runtime_compat": "Protected analyses v3 with OpenClaw 2026.12.16, Microsoft Foundry, Linux amd64",
+      "evidence": [
+        "specs/249-contract-v3-analysis/verification.md",
+        "specs/250-v3-border-wiring/verification.md",
+        "specs/281-foundry-protected-services/verification.md",
+        "tests/n2n/test_protected_analysis_service_250.py"
+      ],
+      "restrictions": "Scoped service analyses only. Existing interactive agent workspaces do not migrate automatically."
     },
     {
       "id": "capability:multi-step-budgets",
       "type": "capability",
-      "state": "NOT_IMPLEMENTED",
-      "execution_path": "",
-      "permissions": "",
-      "runtime_compat": "",
-      "evidence": [],
-      "restrictions": "The signed contract still fixes two inference calls and one tool call. A tested server-side budget tracker exists (bgp/federation/enterprise_budget.py, spec 239) but is not wired into the contract; config/enterprise-budgets.json defines the target policy."
+      "state": "PARTIALLY_SUPPORTED",
+      "execution_path": "Border authorizes and accounts for model calls, tool steps, tokens, devices, bytes and wall time",
+      "permissions": "Owner grant and approved limits within server ceilings",
+      "runtime_compat": "Protected analyses v3 with OpenClaw 2026.12.16, Microsoft Foundry, Linux amd64",
+      "evidence": [
+        "specs/249-contract-v3-analysis/verification.md",
+        "specs/250-v3-border-wiring/verification.md",
+        "specs/253-v3-subagents/verification.md",
+        "tests/n2n/test_protected_analysis_249.py",
+        "tests/n2n/test_protected_analysis_service_250.py"
+      ],
+      "restrictions": "v3 analyses only. v1 and v2 retain the one-tool and two-model limits."
     },
     {
       "id": "capability:sub-agent-delegation",
       "type": "capability",
-      "state": "NOT_IMPLEMENTED",
-      "execution_path": "",
-      "permissions": "",
-      "runtime_compat": "",
-      "evidence": [],
-      "restrictions": "Session-based delegation is disabled inside the protected worker. Parent-capped child sessions with cascading revocation exist in bgp/federation/enterprise_shared.py (spec 240) but are not wired into the contract."
+      "state": "PARTIALLY_SUPPORTED",
+      "execution_path": "Border-signed delegate_task child with the same user and a shared budget",
+      "permissions": "Explicit delegation grant, approved parent and resource subset",
+      "runtime_compat": "Protected analyses v3 with OpenClaw 2026.12.16, Microsoft Foundry, Linux amd64",
+      "evidence": [
+        "specs/253-v3-subagents/verification.md",
+        "tests/n2n/test_protected_analysis_253.py"
+      ],
+      "restrictions": "One child level. Native worker sessions and arbitrary external specialists remain disabled."
     },
     {
       "id": "capability:code-mode",
       "type": "capability",
       "state": "NOT_IMPLEMENTED",
-      "execution_path": "",
-      "permissions": "",
-      "runtime_compat": "",
-      "evidence": [],
-      "restrictions": "Disabled for the OpenClaw 2026.10.35 protected path."
+      "execution_path": "Protected worker disables Code Mode",
+      "permissions": "Unavailable",
+      "runtime_compat": "Protected analyses v3 with OpenClaw 2026.12.16, Microsoft Foundry, Linux amd64",
+      "evidence": [
+        "specs/254-negative-skills/verification.md",
+        "tests/n2n/test_protected_negative_254.py"
+      ],
+      "restrictions": "Native Code Mode and arbitrary execution are disabled by design. Tool evidence does not confer code execution."
     },
     {
       "id": "capability:background-tasks",
       "type": "capability",
-      "state": "NOT_VERIFIED",
-      "execution_path": "Border TaskManager delegated tasks",
-      "permissions": "",
-      "runtime_compat": "",
-      "evidence": [],
-      "restrictions": "Not shown to inherit the initiating user's identity and budget for enterprise agents."
+      "state": "PARTIALLY_SUPPORTED",
+      "execution_path": "Durable operations preserve the initiating identity across background steps",
+      "permissions": "Active initiator and grant, subject checks at each step",
+      "runtime_compat": "Protected analyses v3 with OpenClaw 2026.12.16, Microsoft Foundry, Linux amd64",
+      "evidence": [
+        "specs/250-v3-border-wiring/verification.md",
+        "specs/253-v3-subagents/verification.md",
+        "tests/n2n/test_protected_analysis_253.py"
+      ],
+      "restrictions": "Covers protected analyses and scoped children. General background jobs and native sessions remain outside this path."
     },
     {
       "id": "capability:memory",
       "type": "capability",
-      "state": "NOT_QUALIFIED",
-      "execution_path": "",
-      "permissions": "",
-      "runtime_compat": "",
-      "evidence": [],
-      "restrictions": "No qualified per-user memory namespace for protected agent execution. A tested per-user namespace core exists (bgp/federation/enterprise_namespace.py, spec 241) but is not wired into memory-mcp."
+      "state": "PARTIALLY_SUPPORTED",
+      "execution_path": "Border-side memory_get and memory_put in a named personal namespace",
+      "permissions": "Grant names the memory resource and each permitted operation",
+      "runtime_compat": "Protected analyses v3 with OpenClaw 2026.12.16, Microsoft Foundry, Linux amd64",
+      "evidence": [
+        "specs/252-v3-memory-reauth/verification.md",
+        "tests/n2n/test_protected_analysis_252.py"
+      ],
+      "restrictions": "No automatic access to an existing memory MCP store or other users’ history."
     },
     {
       "id": "capability:discovery",
       "type": "capability",
-      "state": "NOT_QUALIFIED",
-      "execution_path": "",
-      "permissions": "",
-      "runtime_compat": "",
-      "evidence": [],
-      "restrictions": "Discovery results are not exposed to protected execution. A tested scoped-discovery filter exists (enterprise_namespace.discover, spec 241) but is not wired into a Border."
+      "state": "PARTIALLY_SUPPORTED",
+      "execution_path": "Grant-filtered member catalog and context reauthorization",
+      "permissions": "Named session and current resource grants",
+      "runtime_compat": "Protected analyses v3 with OpenClaw 2026.12.16, Microsoft Foundry, Linux amd64",
+      "evidence": [
+        "specs/252-v3-memory-reauth/verification.md",
+        "specs/281-foundry-protected-services/verification.md",
+        "tests/n2n/test_protected_analysis_252.py"
+      ],
+      "restrictions": "Catalog visibility only. Existing external discovery stores require independent qualification."
     },
     {
       "id": "capability:skills",
       "type": "capability",
-      "state": "NOT_QUALIFIED",
-      "execution_path": "",
-      "permissions": "",
-      "runtime_compat": "",
-      "evidence": [],
-      "restrictions": "Workspace skills are not loaded by protected execution (skills are listed individually)."
+      "state": "PARTIALLY_SUPPORTED",
+      "execution_path": "Profile-bound SKILL.md content with digest checks before execution",
+      "permissions": "Reviewed member profile and authorized underlying tools",
+      "runtime_compat": "Protected analyses v3 with OpenClaw 2026.12.16, Microsoft Foundry, Linux amd64",
+      "evidence": [
+        "specs/254-negative-skills/verification.md",
+        "tests/n2n/test_protected_skills_254.py"
+      ],
+      "restrictions": "Up to four files of 64 KiB each. A skill supplies context only. Dependencies are separately authorized."
     },
     {
       "id": "auth:entra-sso",
@@ -153,12 +196,14 @@
       "state": "PARTIALLY_SUPPORTED",
       "execution_path": "HUD named accounts, group/app-role mapping",
       "permissions": "named operator roles",
-      "runtime_compat": "n/a",
+      "runtime_compat": "Named Border with a linked local operator and explicit v3 grant",
       "evidence": [
         "specs/227-entra-sso-wizard",
-        "specs/205-enterprise-sso"
+        "specs/205-enterprise-sso",
+        "specs/281-foundry-protected-services/verification.md",
+        "tests/n2n/test_foundry_services_281.py"
       ],
-      "restrictions": "Not qualified against the reporter's organisation tenant (issue #472, AC25)."
+      "restrictions": "Developer tenant admission, refusal, approved analysis and rollback verified. Customer directory and provider keyless authentication remain separate."
     },
     {
       "id": "mcp:netbox-mcp",
@@ -168,7 +213,10 @@
       "permissions": "read-only",
       "runtime_compat": "OpenClaw 2026.7.1-2",
       "evidence": [
-        "mcp-servers/protocol-mcp/bgp/federation/protected_mcp.py"
+        "mcp-servers/protocol-mcp/bgp/federation/protected_mcp.py",
+        "tests/n2n/test_protected_cloud_mcp_173.py",
+        "tests/n2n/test_integration_reads_member_209.py",
+        "specs/173-gcp-cloud-member/verification.md"
       ],
       "restrictions": "dcim.device and ipam.prefix by id only."
     },
@@ -176,13 +224,16 @@
       "id": "mcp:pyats-mcp",
       "type": "mcp-server",
       "state": "PARTIALLY_SUPPORTED",
-      "execution_path": "Protected tool pyats_run_show_command",
+      "execution_path": "Protected pyats_run_show_command",
       "permissions": "read-only",
-      "runtime_compat": "OpenClaw 2026.7.1-2",
+      "runtime_compat": "Legacy v1 and v2, plus Protected analyses v3 with OpenClaw 2026.12.16, Microsoft Foundry, Linux amd64",
       "evidence": [
-        "mcp-servers/protocol-mcp/bgp/federation/protected_contract.py"
+        "mcp-servers/protocol-mcp/bgp/federation/protected_contract.py",
+        "specs/251-v3-device-analysis/verification.md",
+        "specs/281-foundry-protected-services/verification.md",
+        "tests/n2n/test_protected_analysis_device_251.py"
       ],
-      "restrictions": "show version only."
+      "restrictions": "Legacy show version only. v3 permits nine fixed show commands on one reviewed IOS XE binding. No configuration or general interactive tool forwarding."
     },
     {
       "id": "mcp:ise-mcp",
@@ -192,7 +243,9 @@
       "permissions": "read-only",
       "runtime_compat": "named-account path (no model)",
       "evidence": [
-        "mcp-servers/protocol-mcp/bgp/federation/named_integration_read.py"
+        "mcp-servers/protocol-mcp/bgp/federation/named_integration_read.py",
+        "tests/n2n/test_integration_reads_member_209.py",
+        "specs/209-r20a-audit-enterprise-gaps/verification.md"
       ],
       "restrictions": "One observation operation."
     },
@@ -200,13 +253,58 @@
       "id": "mcp:subnet-calc-mcp",
       "type": "mcp-server",
       "state": "PARTIALLY_SUPPORTED",
-      "execution_path": "Protected calculator profiles",
+      "execution_path": "MCP summary calculator in the pinned member environment",
       "permissions": "pure computation",
-      "runtime_compat": "OpenClaw 2026.7.1-2 and 2026.10.35",
+      "runtime_compat": "Legacy calculator images and Protected analyses v3 with OpenClaw 2026.12.16, Microsoft Foundry, Linux amd64",
       "evidence": [
-        "specs/233-protected-openclaw-runtime/verification.md"
+        "specs/233-protected-openclaw-runtime/verification.md",
+        "specs/246-openclaw-current-foundry/verification.md",
+        "specs/249-contract-v3-analysis/verification.md",
+        "specs/281-foundry-protected-services/verification.md",
+        "tests/n2n/test_foundry_services_281.py"
       ],
-      "restrictions": "IPv4 /24-/30 and the IPv6 summary only."
+      "restrictions": "Only the approved calculator families and bounded summary schema. Hosted evidence includes a verified IPv4 calculation."
+    },
+    {
+      "id": "runtime:openclaw-2026.12.16",
+      "type": "runtime",
+      "state": "PARTIALLY_SUPPORTED",
+      "execution_path": "Pinned protected Docker member through the relay and guard",
+      "permissions": "Named Border grant for v3 work",
+      "runtime_compat": "Protected analyses v3 with OpenClaw 2026.12.16, Microsoft Foundry, Linux amd64",
+      "evidence": [
+        "specs/246-openclaw-current-foundry/verification.md",
+        "specs/251-v3-device-analysis/verification.md",
+        "specs/281-foundry-protected-services/verification.md",
+        "tests/n2n/test_protected_foundry_current_246.py"
+      ],
+      "restrictions": "Single-host TLS pilot and controlled Linux amd64 profiles. Existing interactive agents require separate review."
+    },
+    {
+      "id": "capability:reachability",
+      "type": "capability",
+      "state": "PARTIALLY_SUPPORTED",
+      "execution_path": "Border-approved analysis over captured read-only device evidence",
+      "permissions": "Device read and reachability scope",
+      "runtime_compat": "Protected analyses v3 with OpenClaw 2026.12.16, Microsoft Foundry, Linux amd64",
+      "evidence": [
+        "specs/261-protected-reachability/verification.md",
+        "tests/n2n/test_protected_reachability_261.py"
+      ],
+      "restrictions": "Limited to the reviewed evidence and pinned engine. Unobserved policy remains a gap."
+    },
+    {
+      "id": "capability:staged-adoption",
+      "type": "capability",
+      "state": "PARTIALLY_SUPPORTED",
+      "execution_path": "Read-only preview and snapshots that preserve audit and uncertain outcomes",
+      "permissions": "Local operator and evidence for promotion. Signed registry from stage 2.",
+      "runtime_compat": "Local enterprise adoption ledger",
+      "evidence": [
+        "specs/255-adoption-rollback/verification.md",
+        "tests/n2n/test_adoption_records_255.py"
+      ],
+      "restrictions": "Adoption status records a decision. It cannot enable tools or migrate credentials."
     }
   ]
 }
