@@ -120,6 +120,9 @@ def collect_iosxe(name, run, *, budget: Budget, cache=None, max_age_ms=15 * 60 *
         if re.search(rf'^\s+{word}\b', cfg_text, re.M) and c not in outputs:
             budget.charge(1, new_device=False)
             outputs[c] = redact(run(c))
+    if re.search(r'^\s+zone-member security\b', cfg_text, re.M) and iosxe.ZONE_COMMANDS[0] not in outputs:
+        budget.charge(1, new_device=False)
+        outputs[iosxe.ZONE_COMMANDS[0]] = redact(run(iosxe.ZONE_COMMANDS[0]))
     data = {'platform': 'iosxe', 'tenant': tenant, 'source': 'iosxe-ssh', 'collected_ms': now_ms, 'outputs': outputs}
     _cache_write(cache, name, data)
     return data

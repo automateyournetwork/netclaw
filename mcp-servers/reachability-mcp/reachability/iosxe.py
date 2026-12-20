@@ -32,10 +32,12 @@ V6_COMMANDS = ('show ipv6 route', 'show ipv6 interface brief')
 
 
 HA_COMMANDS = ('show standby brief', 'show vrrp brief')     # spec 268: only when the configuration uses HSRP or VRRP
+ZONE_COMMANDS = ('show running-config | section ^zone|^class-map type inspect|^policy-map type inspect|^parameter-map type inspect',)
+# spec 269: only when an interface is a zone member
 
 
 def allowed(command):
-    return command in COMMANDS or command in HA_COMMANDS or bool(_V6_VRF_CMD.match(command or ''))
+    return command in COMMANDS or command in HA_COMMANDS or command in ZONE_COMMANDS or bool(_V6_VRF_CMD.match(command or ''))
 
 
 PROTO = {'L': 'local', 'C': 'connected', 'S': 'static', 'R': 'rip', 'B': 'bgp', 'D': 'eigrp', 'EX': 'eigrp',

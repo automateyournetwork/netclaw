@@ -95,6 +95,8 @@ def main(argv=None):
     p.add_argument('--ise', help='Cisco ISE host[:port]: read the endpoints\' sessions and downloadable ACLs (spec 267); '
                                   'credentials from ISE_USERNAME/ISE_PASSWORD (a read-only admin is enough)')
     p.add_argument('--cache')
+    p.add_argument('--conclusions', help='stored conclusions file (default: conclusions.json in --cache); earlier conclusions '
+                                         'for the flow are checked and invalidated when their evidence changed (spec 269)')
     p.add_argument('--tenant')
     p.add_argument('--max-age-min', type=int, default=15)
     p.add_argument('--max-devices', type=int, default=20)
@@ -129,6 +131,16 @@ def main(argv=None):
     return code
 
 
+def _conclude(a, result):
+    """Spec 269 (AC16): check stored conclusions for this flow against the current evidence, invalidate the ones whose
+    evidence changed, and store this one. The store is `--conclusions`, or `conclusions.json` in the cache."""
+    path = getattr(a, 'conclusions', None) or (str(Path(a.cache) / 'conclusions.json') if getattr(a, 'cache', None) else None)
+    if path:
+        from reachability.conclusions import Store
+        Store(path).apply(result, int(time.time() * 1000), a.max_age_min * 60000)
+    return result
+
+
 def run(a, raw):
     """One analysis (shared by the CLI and the MCP server, spec 262). Returns (0, result), (3, clarification)
     or (4, budget exhausted)."""
@@ -150,15 +162,15 @@ def run(a, raw):
             inv = Inventory(json.loads(Path(a.inventory).read_text()))
             result, _ = analyze_targeted(request, inv, targeted_fetch(a, budget), budget=budget,
                                          max_age_ms=a.max_age_min * 60000, mode='targeted-live')
-            return 0, _memory.apply(result, remembered)
+            return 0, _conclude(a, _memory.apply(result, remembered))
         snap = json.loads(Path(a.snapshot).read_text()) if a.snapshot else live_snapshot(a, budget)
         kw = dict(max_age_ms=a.max_age_min * 60000, mode='snapshot' if a.snapshot else 'targeted-live', budget=budget)
         if a.reference or a.compare:
             from reachability.reference import compare
             reference = a.reference if isinstance(a.reference, dict) else json.loads(a.reference) if a.reference else None
             refs = _memory.reference_requests(remembered, request) if remembered and not reference else ()
-            return 0, _memory.apply(compare(request, snap, reference, max_references=a.max_references, remembered=refs, **kw), remembered)
-        return 0, _memory.apply(analyze(request, snap, **kw), remembered)
+            return 0, _conclude(a, _memory.apply(compare(request, snap, reference, max_references=a.max_references, remembered=refs, **kw), remembered))
+        return 0, _conclude(a, _memory.apply(analyze(request, snap, **kw), remembered))
     except Clarification as c:
         return 3, {'clarification': c.as_dict()}
     except BudgetExhausted as b:

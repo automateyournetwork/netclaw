@@ -4,7 +4,7 @@ NetClaw is building the end-to-end reachability, root-cause and remediation work
 [issue #481](https://github.com/automateyournetwork/netclaw/issues/481) in milestones. The issue stays open
 until every mandatory criterion is met; this page is its acceptance matrix (section 51.14).
 
-## What works now (2.1.45, specs 248 and 256-268)
+## What works now (2.1.46, specs 248 and 256-269)
 
 The engine is in `mcp-servers/reachability-mcp/reachability/` (standard library only), with a read-only CLI,
 `mcp-servers/reachability-mcp/analyze.py`. Since 2.1.39 (spec 262) it is also the registered MCP server `reachability-mcp`
@@ -70,6 +70,19 @@ High availability, budgets and collection limits (2.1.45, spec 268):
   - a model budget of zero, enforced: the engine never calls a model;
   - a result-token budget (`--max-result-tokens`; the MCP tool defaults to 24000). Long lists are shortened and recorded under `truncated`. The verdict, root causes and limitations are never cut, so a result can still exceed the budget.
 - **Collection limits:** devices are collected concurrently, at most `--max-concurrency` at a time (default 4). Budget charging is thread-safe. Transient failures (timeouts, refused or reset connections) are retried with backoff within the retry and time budgets. Authentication failures, HTTP error statuses and allowlist refusals are never retried.
+
+Zones, topology and stored conclusions (2.1.46, spec 269):
+- **Zone-based firewall (IOS/IOS-XE):** interfaces in security zones are read from the configuration. The zone-pair and inspect-policy section is collected only from devices that use zones. Each hop is decided by zone:
+  - no zone on either interface: not filtered;
+  - one interface zoned and the other not: dropped;
+  - same zone: passed;
+  - between zones: the zone-pair's class maps (`match access-group`, `match protocol`, nested class maps), in order;
+  - no zone-pair: dropped;
+  - traffic to the router itself (`self`): allowed unless a zone-pair names `self`.
+- An inspected session's replies are allowed. `pass` covers one direction only, so a reply needs its own zone-pair. A class that cannot be decided, or zoned interfaces whose policy was not collected, leave the result CONDITIONAL.
+- **`topology`:** devices, interfaces, subnets, VRFs, zones, BIG-IP route domains and HA groups on the analyzed paths. Each relationship carries its evidence, classification and observation time. Links between managed devices that share a subnet are inferred, with their own inferred evidence.
+- **Stored conclusions:** with a cache (or `--conclusions`), each analysis is stored with a per-device fingerprint of its evidence. The next analysis of the flow reports each earlier conclusion as valid, superseded, expired or invalidated. Conclusions for other flows that used changed evidence are invalidated too. The store holds no device output.
+- **Evidence classes:** inferences and simulations are recorded as `inferred` and `simulation` evidence and are as old as their sources.
 
 - Requests in plain language or JSON, IPv4 or IPv6, with protocol, ports, tenant and VRF. What cannot be
   derived becomes a targeted question: no port is never "every port", and a name with several addresses,
@@ -145,7 +158,7 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 
 ## Acceptance matrix
 
-51 done and 26 partial of 82 mandatory criteria. The issue remains open.
+55 done and 22 partial of 82 mandatory criteria. The issue remains open.
 
 | Criterion | Requirement | Status | Reference |
 |---|---|---|---|
@@ -157,14 +170,14 @@ allows tcp 22, 53, 161, 4353 and 8443 but not 443.
 | AC06 | Construct ordered candidate communication paths. | Done | `routing.walk` ordered hops |
 | AC07 | Represent multiple and ambiguous forwarding paths without inventing certainty. | Done | ECMP and alternative paths kept separate; mixed outcomes are CONDITIONAL |
 | AC08 | Evaluate forward and applicable return paths. | Done | forward and return paths |
-| AC09 | Distinguish configuration, operational, simulated, historical and inferred evidence. | Partial | all seven classes in the model; this release produces operational, configuration and derived evidence |
+| AC09 | Distinguish configuration, operational, simulated, historical and inferred evidence. | Done | every evidence item is classified: configuration and operational from devices, inferred (shared-subnet links, an HA active router from priority), simulation (failover what-ifs), historical (stored conclusions and memory), derived and hypothesis; an inference is as old as its sources (2.1.46) |
 | AC10 | Produce standardized ALLOWED, BLOCKED, CONDITIONAL and INDETERMINATE verdicts with explicit scope. | Done | `Verdict`, `Scope`; ALLOWED states its scope |
 | AC11 | Reuse sufficiently fresh existing discovery and memory information before live querying. | Done | fresh cached evidence is reused before any device query; memory MCP facts are reused before deriving references, and stale ones are flagged (2.1.40) |
-| AC12 | Represent devices, interfaces, subnets, VRFs, security zones and logical contexts. | Partial | devices, interfaces, subnets and VRFs; zones and logical contexts later |
-| AC13 | Preserve provenance and observation timestamps for topology relationships. | Partial | every evidence item carries observation and collection times; topology relationships later |
+| AC12 | Represent devices, interfaces, subnets, VRFs, security zones and logical contexts. | Done | devices, interfaces, subnets, VRFs, IOS security zones (zone-based firewall evaluated), BIG-IP route domains and HA groups in `topology` (2.1.46) |
+| AC13 | Preserve provenance and observation timestamps for topology relationships. | Done | each topology relationship carries its evidence, classification (configuration, operational, inferred) and observation and collection times (2.1.46) |
 | AC14 | Represent partially discovered and unmanaged network segments. | Done | unmanaged next hop ends the path and names the last verified hop |
 | AC15 | Keep overlapping customer and VRF network identities separate. | Done | per-VRF tables; overlapping VRF test |
-| AC16 | Refresh and invalidate outdated evidence and affected conclusions. | Partial | stale and unknown-age evidence is flagged and cannot confirm a root cause; persisted conclusions later |
+| AC16 | Refresh and invalidate outdated evidence and affected conclusions. | Done | stale and unknown-age evidence cannot confirm a root cause; stored conclusions are checked on each analysis and invalidated when a device's evidence changes (for every affected flow) or expires (2.1.46) |
 | AC17 | Evaluate connected, static, default and dynamic routing information. | Done | IOS-XE connected, local, static, default and dynamic RIB entries; BIG-IP self and static routes |
 | AC18 | Perform applicable longest-prefix matching and recursive next-hop resolution. | Done | `routing.lookup`, `routing.resolve` |
 | AC19 | Evaluate VRF routing, route leaking and policy-based routing. | Done | VRF routing; route leaking by next-hop VRF, static `global` and egress interface; IOS interface PBR (match lists, next hop, default next hop, VRF next hop, `set vrf`, `set interface`), with unsupported clauses and IPv6 PBR reported as unknown (2.1.43) |

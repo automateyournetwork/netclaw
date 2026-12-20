@@ -438,6 +438,9 @@ class AnalysisResult:
     routing_policy: list = field(default_factory=list)   # policy-based routing and VRF changes on paths (spec 266)
     identity: list = field(default_factory=list)         # ISE sessions of the endpoints (spec 267)
     ha: list = field(default_factory=list)               # high-availability groups and failover outcomes (spec 268)
+    topology: dict | None = None                          # devices, interfaces, subnets, VRFs, zones, contexts (spec 269)
+    fingerprints: dict = field(default_factory=dict)     # device -> hash of the evidence used (spec 269)
+    conclusions: dict | None = None                       # earlier conclusions checked and invalidated (spec 269)
 
     def add_evidence(self, ev):
         self.evidence.append(ev)
@@ -456,6 +459,7 @@ class AnalysisResult:
             'evidence': [e.as_dict(now, max_age_ms) for e in self.evidence],
             'references': self.references, 'divergences': self.divergences, 'reference_budget': self.reference_budget, 'vpn_relations': self.vpn_relations, 'targeting': self.targeting, 'memory': self.memory,
             'routing_policy': self.routing_policy, 'identity': self.identity, 'ha': self.ha,
+            'topology': self.topology, 'evidence_fingerprints': self.fingerprints, 'conclusions': self.conclusions,
             'root_causes': self.root_causes, 'contributing': self.contributing,
             'hypotheses': self.hypotheses, 'remediation': self.remediation,
             'limitations': self.limitations, 'conflicts': self.conflicts,
