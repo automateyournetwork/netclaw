@@ -2,6 +2,17 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.43] - 2026-12-20
+
+Communication analysis, milestone 14 (issue #481: AC19). Policy-based routing and route leaking:
+- IOS interface PBR is evaluated before the routing table: route-map order, AND/OR matching, next hop, default next hop, VRF next hop, `set vrf` and `set interface`;
+- clauses that are not evaluated, undefined match lists and IPv6 PBR make the hop unknown, never absent;
+- leaked routes cross VRFs by next-hop VRF (`via N (VRF)`), static `global` or an egress interface in another VRF;
+- `routing_policy` in the result records every policy decision and VRF change.
+
+Also fixes static-route parsing that read a `tag` or `name` value as an interface or distance. #481 stays open.
+[Spec 266](specs/266-reachability-pbr-leak/spec.md) · [Release notes](docs/releases/2.1.43.md)
+
 ## [2.1.42] - 2026-12-19
 
 Communication analysis, milestone 13 (issue #481: AC02). IPv6 end to end on IOS-XE:

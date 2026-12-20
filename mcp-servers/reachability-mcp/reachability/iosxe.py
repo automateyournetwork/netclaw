@@ -53,17 +53,27 @@ _V4_ROUTE = re.compile(
     r'^(?P<code>[A-Za-z]{1,2}(?:\s[A-Za-z0-9]{1,2})?)(?P<star>\*)?\s*(?P<flag>[+%&p]?)\s+'
     r'(?P<prefix>\d+\.\d+\.\d+\.\d+(?:/\d+)?)'
     r'(?:\s+\[(?P<ad>\d+)/(?P<metric>\d+)\])?'
-    r'(?:\s+via\s+(?P<nh>\d+\.\d+\.\d+\.\d+))?'
+    r'(?:\s+via\s+(?P<nh>\d+\.\d+\.\d+\.\d+)(?:\s+\((?P<nhvrf>[^()\s]+)\))?)?'
     r'(?:,\s+' + _AGE + r')?'
     r'(?:,\s+(?P<iface>[A-Za-z][\w./:-]*))?\s*$')
 _V4_CONNECTED = re.compile(
-    r'^(?P<code>[A-Za-z]{1,2})(?P<star>\*)?\s+(?P<prefix>\d+\.\d+\.\d+\.\d+(?:/\d+)?)'
+    r'^(?P<code>[A-Za-z]{1,2})(?P<star>\*)?\s*(?P<flag>[+%&p]?)\s+(?P<prefix>\d+\.\d+\.\d+\.\d+(?:/\d+)?)'
     r'(?:\s+\[(?P<ad>\d+)/(?P<metric>\d+)\])?\s+is directly connected,\s+(?:' + _AGE + r',\s+)?(?P<iface>\S+)\s*$')
 _V4_SUMMARY = re.compile(
     r'^(?P<code>[A-Za-z]{1,2})(?P<star>\*)?\s+(?P<prefix>\d+\.\d+\.\d+\.\d+/\d+)\s+is a summary,.*?(?P<iface>Null0)\s*$')
-_CONT = re.compile(r'^\s+\[(?P<ad>\d+)/(?P<metric>\d+)\]\s+via\s+(?P<nh>\d+\.\d+\.\d+\.\d+)(?:,\s+' + _AGE + r')?(?:,\s+(?P<iface>[A-Za-z][\w./:-]*))?\s*$')
+_CONT = re.compile(r'^\s+\[(?P<ad>\d+)/(?P<metric>\d+)\]\s+via\s+(?P<nh>\d+\.\d+\.\d+\.\d+)(?:\s+\((?P<nhvrf>[^()\s]+)\))?(?:,\s+' + _AGE + r')?(?:,\s+(?P<iface>[A-Za-z][\w./:-]*))?\s*$')
 _SUBNETTED = re.compile(r'^\s+(?P<net>\d+\.\d+\.\d+\.\d+)/(?P<len>\d+) is (?:variably )?subnetted')
 _VRF_HDR = re.compile(r'^Routing Table:\s+(?P<vrf>\S+)')
+
+
+def _nh(ip, iface, nh_vrf, table_vrf):
+    """A next hop. `via A (VRF-B)` in VRF A's table is a leaked route whose next hop lives in VRF B (spec 266)."""
+    hop = {'ip': ip, 'interface': iface}
+    if nh_vrf:
+        other = 'default' if nh_vrf.lower() in ('default', 'global') else nh_vrf
+        if other != table_vrf:
+            hop['vrf'] = other
+    return hop
 
 
 def parse_routes(text):
@@ -93,7 +103,7 @@ def parse_routes(text):
             continue
         m = _CONT.match(line)
         if m and current is not None:
-            current['next_hops'].append({'ip': m.group('nh'), 'interface': m.group('iface')})
+            current['next_hops'].append(_nh(m.group('nh'), m.group('iface'), m.group('nhvrf'), vrf))
             continue
         stripped = line.strip()
         for rx in (_V4_CONNECTED, _V4_SUMMARY, _V4_ROUTE):
@@ -122,7 +132,7 @@ def parse_routes(text):
         elif iface == 'Null0':
             route['next_hops'].append({'ip': None, 'interface': 'Null0'})
         elif nh or iface:
-            route['next_hops'].append({'ip': nh, 'interface': iface})
+            route['next_hops'].append(_nh(nh, iface, m.groupdict().get('nhvrf'), vrf))
         tables.setdefault(vrf, []).append(route)
         current = route
     if not tables and not seen_header:
@@ -280,11 +290,15 @@ def parse_config(text):
         if m:
             rest = m.group(4).split()
             nh_ip = next((t for t in rest if re.fullmatch(r'\d+\.\d+\.\d+\.\d+', t)), None)
-            nh_if = next((t for t in rest if re.match(r'^[A-Za-z]', t) and t not in ('name', 'permanent', 'tag', 'track', 'global')), None)
-            ad = next((int(t) for t in rest if t.isdigit() and int(t) <= 255), 1)
+            words = [t for t in rest if t not in ('permanent',)]
+            skip = {i + 1 for i, t in enumerate(words) if t in ('name', 'tag', 'track')}
+            nh_if = next((t for i, t in enumerate(words) if i not in skip and re.match(r'^[A-Za-z]', t)
+                          and t not in ('name', 'tag', 'track', 'global')), None)
+            ad = next((int(t) for i, t in enumerate(words) if i not in skip and t.isdigit() and int(t) <= 255), 1)
             cfg['static_routes'].append({'vrf': m.group(1) or 'default',
                                          'prefix': str(ipaddress.ip_network(f'{m.group(2)}/{_mask_len(m.group(3))}')),
-                                         'next_hop': nh_ip, 'interface': nh_if, 'ad': ad, 'line': line})
+                                         'next_hop': nh_ip, 'interface': nh_if, 'ad': ad, 'line': line,
+                                         'next_hop_vrf': 'default' if 'global' in rest and m.group(1) else None})
             continue
         if line.startswith('ip nat '):
             cfg['nat'].append(line)

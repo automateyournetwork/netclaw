@@ -16,6 +16,7 @@ from . import acl as _acl
 from . import f5 as _f5
 from . import iosxe
 from . import nat as _nat
+from . import pbr as _pbr
 from . import remediation as _remediation
 from . import vpn as _vpn
 from .model import (AnalysisResult, Clarification, Evidence, EvidenceClass, Hop, Path, Scope, Verdict, redact)
@@ -104,6 +105,7 @@ def build(snapshot, result, counter, tenant):
             continue
         ribs = {vrf: [Route(ipaddress.ip_network(r['prefix']), r['protocol'], r['code'], r['ad'], r['metric'], r['next_hops'])
                       for r in routes] for vrf, routes in tables.items()}
+        _leaked_statics(ribs, cfg)
         v6_brief, v6_cmds = _ipv6_evidence(name, out, ribs, result)
         interfaces = {}
         for iname, b in brief.items():
@@ -149,6 +151,7 @@ def build(snapshot, result, counter, tenant):
         configs[name] = cfg
         if cfg is not None:
             cfg['nat_table'] = iosxe.parse_nat_translations(out.get('show ip nat translations', ''))
+            cfg['pbr'] = _pbr.parse(out[cfg_cmd]) if cfg_cmd else None
             cfg['vpn'] = _vpn.parse_config(out[cfg_cmd]) if cfg_cmd else None
             cfg['vpn_sessions'] = _vpn.parse_sessions(out['show crypto session brief']) if 'show crypto session brief' in out else None
             if cfg['vpn'] and (cfg['vpn']['applied'] or cfg['vpn']['tunnels']):
@@ -243,6 +246,29 @@ def _ident(state):
     if state.get('src_unknown'):
         out['src'] = 'unknown (translated)'
     return out
+
+
+def _leaked_statics(ribs, cfg):
+    """`ip route vrf A P M N global` (spec 266): the table shows `via N`, the configuration says N is in the global table."""
+    for sr in (cfg or {}).get('static_routes', []):
+        if not sr.get('next_hop_vrf') or not sr.get('next_hop'):
+            continue
+        for r in ribs.get(sr['vrf'], []):
+            if str(r.prefix) == sr['prefix'] and r.protocol == 'static':
+                for nh in r.next_hops:
+                    if nh.get('ip') == sr['next_hop'] and not nh.get('vrf'):
+                        nh['vrf'] = sr['next_hop_vrf']
+
+
+def _record_routing_policy(result, devices, path, steps):
+    """Policy-based routing decisions and VRF changes on a path (AC19), in hop order."""
+    for idx, s in enumerate(steps):
+        ev = list(filter(None, [devices[s.device].evidence_ids.get('config'), devices[s.device].evidence_ids.get('routes')])) \
+            if s.device in devices else []
+        if s.pbr:
+            result.routing_policy.append(dict(s.pbr, kind='policy_routing', path=path.id, hop=idx, evidence=ev))
+        if s.leak:
+            result.routing_policy.append(dict(s.leak, kind='vrf_change', path=path.id, hop=idx, evidence=ev))
 
 
 def _hops(steps):
@@ -659,8 +685,9 @@ def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode
     unevaluated = []
     nat = _nat.IosNat(devices, configs, {n: (c or {}).get('nat_table', []) for n, c in configs.items()})
     up = lambda d, i: (d.interfaces.get(i) or {}).get('up', True) if not i.startswith(('self:', 'vip:')) else True  # noqa: E731
+    pol = _pbr.IosPbr(devices, configs, up)
     forward_paths = walk(devices, start, start_vrf, request.destination.address, interface_up=up, nat=nat,
-                         packet=_forward_state(request), first_ingress=first_ingress)
+                         packet=_forward_state(request), first_ingress=first_ingress, pbr=pol)
     steps_of = {}
     for n, steps in enumerate(forward_paths, 1):
         path = Path(f'forward-{n}', 'forward', _hops(steps), _status(steps), steps[-1].detail)
@@ -668,6 +695,7 @@ def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode
         steps_of[path.id] = steps
         unevaluated += _path_features(devices, configs, steps)
         _record_nat(result, devices, path, steps, request)
+        _record_routing_policy(result, devices, path, steps)
         _vpn_on_path(result, devices, configs, vpns, path, steps, request)
         _apply_policy(result, path, _path_policy(devices, configs, steps, False if request.protocol == 'tcp' else None,
                                                  first_ingress=first_ingress, originated=how == 'owned'), request)
@@ -734,17 +762,18 @@ def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode
         reply_to = final['src'].split('-')[0]
         reply = {'src': final['dst'], 'protocol': final.get('protocol'), 'sport': final.get('dport'), 'dport': final.get('sport')}
         ret = walk(devices, end, p.hops[-1].vrf or 'default', reply_to, interface_up=up, nat=nat, packet=reply,
-                   first_ingress=None)
+                   first_ingress=None, pbr=pol)
         dest_owned = devices[end].owns(final['dst'], p.hops[-1].vrf) is not None
         ret_ingress = None if dest_owned else (p.hops[-1].egress or attached_interface(devices[end], final['dst'], p.hops[-1].vrf))
         if ret_ingress:
             ret = walk(devices, end, p.hops[-1].vrf or 'default', reply_to, interface_up=up, nat=nat, packet=reply,
-                       first_ingress=ret_ingress)
+                       first_ingress=ret_ingress, pbr=pol)
         for n, steps in enumerate(ret, 1):
             rp = Path(f'return-{p.id.split("-")[1]}-{n}', 'return', _hops(steps), _status(steps), steps[-1].detail)
             result.paths.append(rp)
             steps_of[rp.id] = steps
             _record_nat(result, devices, rp, steps, request)
+            _record_routing_policy(result, devices, rp, steps)
             _apply_policy(result, rp, _path_policy(devices, configs, steps, True if request.protocol == 'tcp' else None,
                                                    first_ingress=ret_ingress, originated=dest_owned), request, direction_label='return')
             verdict = _check_reverse(result, p, rp, steps, request, verdict)
@@ -880,6 +909,14 @@ def _explain(r):
             o, n = t['original'], t['translated']
             change = ', '.join(f"{k} {o.get(k)} -> {n.get(k)}" for k in ('src', 'dst', 'sport', 'dport') if o.get(k) != n.get(k)) or 'unchanged'
             lines.append(f"{t['path']} NAT on {t['device']} ({t['kind']}, {t['order']}): {change}" + (f" [{t['note']}]" if t.get('note') else ''))
+    for x in r.routing_policy:
+        if x['kind'] == 'policy_routing':
+            lines.append(f"{x['path']} policy routing on {x['device']} {x['interface']} (route-map {x['route_map']}"
+                         + (f" {x['seq']}" if x.get('seq') is not None else '') + f"): {x['decision']}"
+                         + (f" -> {x.get('next_hop') or x.get('egress') or x.get('lookup_vrf')}" if x['decision'] not in ('normal', 'unknown') else '')
+                         + (f" [{x['note']}]" if x.get('note') else ''))
+        else:
+            lines.append(f"{x['path']} VRF change on {x['device']}: {x['from_vrf']} -> {x['to_vrf']} ({x['how']})")
     for c in r.root_causes:
         lines.append('root cause: ' + c['statement'])
     for c in r.contributing:
