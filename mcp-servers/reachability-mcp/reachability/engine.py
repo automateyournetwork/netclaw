@@ -9,7 +9,9 @@ configured on the path the verdict is CONDITIONAL and says what is unevaluated.
 
 from __future__ import annotations
 
+import hashlib
 import ipaddress
+import json
 import time
 
 from . import acl as _acl
@@ -19,6 +21,7 @@ from . import ha as _ha
 from . import ise as _ise
 from . import nat as _nat
 from . import pbr as _pbr
+from . import zones as _zones
 from . import remediation as _remediation
 from . import vpn as _vpn
 from .model import (AnalysisResult, Clarification, Evidence, EvidenceClass, Hop, Path, Scope, Verdict, redact)
@@ -90,6 +93,7 @@ def build(snapshot, result, counter, tenant):
         out = d.get('outputs') or {}
         collected = d.get('collected_ms') or snapshot.get('collected_ms')
         src = d.get('source', 'iosxe-ssh')
+        result.fingerprints[name] = {'sha256': _fingerprint(out), 'collected_ms': collected}
         sv = out.get('show version', '')
         ver = iosxe.version_from_genie(sv) if isinstance(sv, dict) else iosxe.parse_version(sv)
         try:
@@ -100,7 +104,7 @@ def build(snapshot, result, counter, tenant):
             raw_routes, raw_brief = out[route_cmd], out.get('show ip interface brief')
             tables = iosxe.routes_from_genie(raw_routes) if isinstance(raw_routes, dict) else iosxe.parse_routes(raw_routes)
             brief = iosxe.interfaces_from_genie(raw_brief) if isinstance(raw_brief, dict) else iosxe.parse_interface_brief(raw_brief)
-            cfg_cmd = next((c for c in out if c.startswith(_CONFIG_PREFIX)), None)
+            cfg_cmd = next((c for c in out if c.startswith(_CONFIG_PREFIX) and c not in iosxe.ZONE_COMMANDS), None)
             cfg = iosxe.parse_config(out[cfg_cmd]) if cfg_cmd else None
         except iosxe.ParseError as exc:
             failures.append(f'{name}: evidence could not be parsed ({exc.what}); the device is excluded, not assumed empty')
@@ -154,6 +158,19 @@ def build(snapshot, result, counter, tenant):
         if cfg is not None:
             cfg['nat_table'] = iosxe.parse_nat_translations(out.get('show ip nat translations', ''))
             cfg['pbr'] = _pbr.parse(out[cfg_cmd]) if cfg_cmd else None
+            zone_text = (out[cfg_cmd] if cfg_cmd else '') + '\n' + (out.get(_zones.COMMAND) or '')
+            cfg['zones'] = _zones.parse(zone_text)
+            if cfg['zones']['members']:
+                if _zones.COMMAND not in out and not cfg['zones']['pairs']:
+                    result.limitations.append(f'{name}: interfaces are in security zones but the zone-pair and inspect policy '
+                                              'configuration was not collected; zone decisions are unknown')
+                    cfg['zones']['unread'] = True
+                dev.evidence_ids['zones'] = _ev(result, counter, EvidenceClass.CONFIGURATION, name, src, _zones.COMMAND if _zones.COMMAND in out else cfg_cmd,
+                    f"{len(cfg['zones']['zones'])} zone(s), {len(cfg['zones']['members'])} member interface(s), "
+                    f"{len(cfg['zones']['pairs'])} zone-pair(s)", collected, collected, platform=dev.platform, version=ver['version'])
+                for iname, zname in cfg['zones']['members'].items():
+                    if iname in dev.interfaces:
+                        dev.interfaces[iname]['zone'] = zname
             cfg['fhrp'] = _ha.parse_config(out[cfg_cmd]) if cfg_cmd else {}
             if cfg['fhrp']:
                 known = list(dev.interfaces)
@@ -183,6 +200,7 @@ def build(snapshot, result, counter, tenant):
             continue
         rest = d.get('rest') or {}
         collected = d.get('collected_ms') or snapshot.get('collected_ms')
+        result.fingerprints[name] = {'sha256': _fingerprint(rest), 'collected_ms': collected}
         try:
             dev = _f5.device_from_rest(name, rest, d.get('tenant'))
             vs = _f5.virtuals(rest)
@@ -262,6 +280,78 @@ def _ident(state):
     if state.get('src_unknown'):
         out['src'] = 'unknown (translated)'
     return out
+
+
+def _fingerprint(obj):
+    return hashlib.sha256(json.dumps(obj, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def _evidence_times(result, ids):
+    obs = [e.observed_at_ms for e in result.evidence if e.id in ids and e.observed_at_ms]
+    col = [e.collected_at_ms for e in result.evidence if e.id in ids and e.collected_at_ms]
+    return (min(obs) if obs else None), (min(col) if col else None)
+
+
+def _topology(result, counter, devices, configs, steps_of):
+    """Devices, interfaces, subnets, VRFs, zones and logical contexts on the analyzed paths, and the relationships
+    between them, each with its evidence, classification and observation time (AC12, AC13)."""
+    names = sorted({s.device for steps in steps_of.values() for s in steps if s.device in devices})
+    nodes, edges = {}, []
+
+    def node(nid, kind, **kw):
+        nodes.setdefault(nid, dict(id=nid, kind=kind, **kw))
+
+    def edge(a, b, rel, cls, ev):
+        ev = [x for x in dict.fromkeys(ev) if x]
+        obs, col = _evidence_times(result, ev)
+        edges.append({'from': a, 'to': b, 'relation': rel, 'classification': cls, 'evidence': ev, 'observed_ms': obs, 'collected_ms': col})
+    subnets = {}
+    for n in names:
+        dev = devices[n]
+        cfg = configs.get(n) or {}
+        node(f'device:{n}', 'device', name=n, platform=dev.platform, evidence=[dev.evidence_ids.get('routes')])
+        for iname, i in dev.interfaces.items():
+            if iname.startswith('vip:'):
+                continue
+            iid = f'interface:{n}:{iname}'
+            node(iid, 'interface', device=n, name=iname, up=i.get('up', True), addresses=list(i.get('addresses', [])))
+            edge(f'device:{n}', iid, 'has_interface', 'operational', [dev.evidence_ids.get('interfaces'), dev.evidence_ids.get('routes')])
+            vrf = i.get('vrf') or 'default'
+            ctx_kind = 'route-domain' if dev.platform == 'bigip' else 'vrf'
+            vid = f'{ctx_kind}:{n}:{vrf}'
+            node(vid, ctx_kind, device=n, name=vrf)
+            edge(iid, vid, 'in_routing_context', 'configuration' if (cfg.get('interfaces') or {}).get(iname, {}).get('vrf') else 'operational',
+                 [dev.evidence_ids.get('config'), dev.evidence_ids.get('routes')])
+            if i.get('zone'):
+                zid = f'zone:{n}:{i["zone"]}'
+                node(zid, 'zone', device=n, name=i['zone'])
+                edge(iid, zid, 'member_of_zone', 'configuration', [dev.evidence_ids.get('zones')])
+            for a in i.get('addresses', []):
+                itf = ipaddress.ip_interface(a)
+                if itf.ip.is_link_local or itf.network.prefixlen in (32, 128) or a.split('/')[0] in i.get('vips', []):
+                    continue
+                sid = f'subnet:{vrf}:{itf.network}'
+                node(sid, 'subnet', prefix=str(itf.network), vrf=vrf)
+                edge(iid, sid, 'attached_to', 'operational', [dev.evidence_ids.get('interfaces'), dev.evidence_ids.get('routes')])
+                subnets.setdefault(sid, []).append((n, iname, dev))
+    for sid, members in subnets.items():
+        for (a, ai, ad), (b, bi, bd) in ((x, y) for k, x in enumerate(members) for y in members[k + 1:]):
+            if a == b:
+                continue
+            src_ev = [ad.evidence_ids.get('interfaces'), bd.evidence_ids.get('interfaces')]
+            obs, col = _evidence_times(result, src_ev)
+            ev = _ev(result, counter, EvidenceClass.INFERRED, None, 'reachability-engine', f'shared subnet {sid.split(":", 2)[2]}',
+                     f'{a} {ai} and {b} {bi} share {sid.split(":", 2)[2]}; a link between them is inferred', obs, col)
+            edge(f'interface:{a}:{ai}', f'interface:{b}:{bi}', 'link', 'inferred',
+                 [ev, ad.evidence_ids.get('interfaces'), bd.evidence_ids.get('interfaces')])
+    for g in result.ha:
+        if g.get('kind') in ('hsrp', 'vrrp'):
+            gid = f"ha:{g['kind']}:{g['group']}:{g['vip']}"
+            node(gid, 'ha-group', protocol=g['kind'], group=g['group'], vip=g['vip'], active=g.get('active'))
+            for m in g['members']:
+                if m['device'] in names:
+                    edge(gid, f"interface:{m['device']}:{m['interface']}", 'ha_member', g['classification'], g.get('evidence', []))
+    result.topology = {'nodes': list(nodes.values()), 'edges': edges}
 
 
 def _identity(result, counter, ise, request, devices):
@@ -372,13 +462,19 @@ def _identity_checks(ident, steps, established):
     return [check]
 
 
-def _ha_groups(result, devices, configs):
+def _ha_groups(result, counter, devices, configs):
     """First-hop redundancy groups (spec 268). The virtual address becomes an address of the active member, so next
     hops and deliveries to it resolve to the router that forwards; every group is reported."""
     groups = _ha.groups(devices, configs)
     for g in groups:
         ev = list(filter(None, [devices[m['device']].evidence_ids.get(k) for m in g['members'] for k in ('ha', 'config')]))
         g['evidence'] = list(dict.fromkeys(ev))
+        if g['classification'] == 'inferred':
+            # AC09: the active router is a conclusion drawn from configuration, recorded as inferred evidence.
+            obs, col = _evidence_times(result, g['evidence'])     # an inference is as old as what it was drawn from
+            g['evidence'].append(_ev(result, counter, EvidenceClass.INFERRED, g['active'], 'reachability-engine',
+                                     f"{g['kind']} {g['group']} active-router inference", f"{g['active']} inferred active for {g['vip']} from {g['basis']}",
+                                     obs, col))
         if g.get('active'):
             m = next(x for x in g['members'] if x['device'] == g['active'])
             i = devices[m['device']].interfaces.setdefault(m['interface'], {'addresses': []})
@@ -436,7 +532,7 @@ def _ha_on_paths(result, groups, steps_of):
                                               f"{g['active']} is inferred from {g['basis']}")
 
 
-def _ha_failover(result, devices, configs, groups, request, nat, up, pol):
+def _ha_failover(result, counter, devices, configs, groups, request, nat, up, pol):
     """For the source's first-hop group: what the forward path would be if another member took over. Returns True
     when a member that could be active (state not known) gives a different outcome."""
     differs = False
@@ -458,7 +554,11 @@ def _ha_failover(result, devices, configs, groups, request, nat, up, pol):
                 if any(c['decision'] == 'deny' for c in checks):
                     st = Verdict.BLOCKED
                 outcomes.append(st.value)
-            e['failover'].append({'device': m['device'], 'outcomes': outcomes, 'via': [' -> '.join(s.device for s in p) for p in paths]})
+            obs, col = _evidence_times(result, e['evidence'])
+            sim = _ev(result, counter, EvidenceClass.SIMULATION, m['device'], 'reachability-engine', f"failover what-if: {g['kind']} {g['group']} on {m['device']}",
+                      f"forward path computed as if {m['device']} were active: {'/'.join(outcomes) or 'no path'}", obs, col)
+            e['failover'].append({'device': m['device'], 'outcomes': outcomes, 'via': [' -> '.join(s.device for s in p) for p in paths],
+                                  'evidence': [sim], 'classification': 'simulation'})
             if sorted(set(outcomes)) != sorted(set(current)):
                 stmt = (f"if {g['kind'].upper()} group {g['group']} fails over from {g['active']} to {m['device']}, the forward path becomes "
                         f"{'/'.join(sorted(set(outcomes)))} (now {'/'.join(sorted(set(current)))})")
@@ -555,9 +655,54 @@ def _family(state, step):
         return 4
 
 
-def _path_policy(devices, configs, steps, established, *, first_ingress=None, originated=False):
-    """IOS access lists in the order a packet meets them: ingress then egress at each device (AC24, AC25, AC31).
-    Returns the checks made, stopping at the first certain deny."""
+def _zone_check(devices, configs, steps, idx, established, first_ingress, originated, inspected):
+    """The zone-based firewall decision at one hop (spec 269, AC12): from the ingress interface's zone (or self) to
+    the egress interface's zone (or self)."""
+    s = steps[idx]
+    cfg = configs.get(s.device)
+    z = (cfg or {}).get('zones')
+    if not z or not z['members'] or s.decision not in ('forward', 'deliver'):
+        return None
+    dev = devices[s.device]
+    ingress = first_ingress if idx == 0 else _ingress(devices, configs, steps[idx - 1], s)
+    if idx == 0 and originated:
+        zin = 'self'
+    elif ingress is None:
+        return {'step': idx, 'device': s.device, 'interface': '?', 'direction': 'zone', 'kind': 'zone', 'acl': 'zones',
+                'source': 'configuration', 'decision': 'unknown', 'evidence': list(filter(None, [dev.evidence_ids.get('zones')])),
+                'note': 'the interface the packet enters on is not known, so its security zone is not known',
+                'undecided': ['the ingress interface']}
+    else:
+        zin = z['members'].get(ingress)
+    state = s.packet_out or s.packet_in or {}
+    to_self = s.decision == 'deliver' and (dev.owns(state.get('dst'), s.vrf) or (s.egress is None) or 'is local on' in s.detail)
+    egress = None if to_self or not s.egress or s.egress.startswith(('self:', 'vip:', 'Null')) else s.egress
+    zout = 'self' if to_self else z['members'].get(egress) if egress else None
+    check = {'step': idx, 'device': s.device, 'interface': f"{ingress or 'self'} -> {egress or 'self'}", 'direction': 'zone',
+             'kind': 'zone', 'zone_from': zin, 'zone_to': zout, 'source': 'configuration',
+             'evidence': list(filter(None, [dev.evidence_ids.get('zones'), dev.evidence_ids.get('config')]))}
+    if established and s.device in inspected:
+        check.update(acl='zones', decision='permit', action='inspected-reply',
+                     note='a reply of a session the zone-based firewall inspected on the forward path')
+        return check
+    if z.get('unread') and (zin or zout) and zin != zout:
+        check.update(acl='zones', decision='unknown', note='zone-pair configuration not collected', undecided=['zone-pair and inspect policy'])
+        return check
+    pkt = _nat.acl_packet(s.packet_in or {}, established=established)
+    ev = (cfg or {}).get('acl_eval') or {}
+    d = _zones.decide(z, zin, zout, pkt, ev.get('acls') or {}, ev.get('groups') or {})
+    if d['decision'] == 'not_applied':
+        return None
+    check.update(acl=f"zone-pair {d['pair']}" if d.get('pair') else 'zones', decision=d['decision'], action=d.get('action'),
+                 note=d['reason'], entry={'seq': None, 'text': d['reason'], 'hits': None})
+    if d.get('undecided'):
+        check['undecided'] = [f'class-map {c}' for c in d['undecided']]
+    return check
+
+
+def _path_policy(devices, configs, steps, established, *, first_ingress=None, originated=False, inspected=frozenset()):
+    """IOS access lists in the order a packet meets them: ingress then egress at each device (AC24, AC25, AC31), with
+    the zone-based firewall between them (spec 269). Returns the checks made, stopping at the first certain deny."""
     positions = []
     for idx, s in enumerate(steps):
         if idx == 0 and first_ingress:
@@ -566,10 +711,18 @@ def _path_policy(devices, configs, steps, established, *, first_ingress=None, or
             iface = _ingress(devices, configs, steps[idx - 1], s)
             if iface:
                 positions.append((idx, s.device, iface, 'in'))
+        positions.append((idx, s.device, None, 'zone'))
         if s.egress and not s.egress.startswith(('self:', 'vip:', 'Null')) and s.decision in ('forward', 'deliver'):
             positions.append((idx, s.device, s.egress, 'out'))
     checks = []
     for idx, device, iface, direction in positions:
+        if direction == 'zone':
+            zc = _zone_check(devices, configs, steps, idx, established, first_ingress, originated and idx == 0, inspected)
+            if zc is not None:
+                checks.append(zc)
+                if zc['decision'] == 'deny':
+                    break
+            continue
         cfg = configs.get(device)
         if not cfg or 'acl_eval' not in cfg:
             continue
@@ -631,7 +784,9 @@ def _apply_policy(result, path, checks, request, *, direction_label='forward'):
     if deny is not None:
         hop = path.hops[deny['step']]
         path.hops = path.hops[:deny['step'] + 1]
-        where = f"{deny['direction']}bound access list {deny['acl']} on {deny['device']} {deny['interface']}"
+        where = (f"the zone-based firewall on {deny['device']} ({deny.get('zone_from') or 'no zone'} to {deny.get('zone_to') or 'no zone'}"
+                 f"{', ' + deny['acl'] if deny['acl'] != 'zones' else ''})" if deny.get('kind') == 'zone'
+                 else f"{deny['direction']}bound access list {deny['acl']} on {deny['device']} {deny['interface']}")
         what = deny['entry']['text'] if deny.get('entry') else 'deny'
         hop.decision = 'drop'
         hop.detail = f'{where} denies the packet: {what}'
@@ -640,6 +795,15 @@ def _apply_policy(result, path, checks, request, *, direction_label='forward'):
         path.reason = hop.detail
         seq = deny['entry'].get('seq') if deny.get('entry') else None
         hits = deny['entry'].get('hits') if deny.get('entry') else None
+        if deny.get('kind') == 'zone':
+            result.remediation.append({'kind': 'advisory', 'device': deny['device'], 'acl': deny['acl'], 'path': path.id,
+                'action': (f"If this {direction_label} traffic is intended, the zone-based firewall on {deny['device']} needs "
+                           + (f"a class in {deny['acl']}'s policy that inspects or passes it" if deny['acl'] != 'zones' and deny.get('zone_from') != deny.get('zone_to')
+                              else f"a zone-pair from {deny.get('zone_from') or 'the unzoned interface'} to {deny.get('zone_to') or 'the unzoned interface'} with an inspect policy"
+                              if deny.get('zone_from') and deny.get('zone_to') else 'both interfaces in security zones (one is in none)')
+                           + '. Confirm the intent with the policy owner; this analysis changes nothing.'),
+                'evidence': deny['evidence']})
+            return
         result.remediation.append({'kind': 'advisory', 'device': deny['device'], 'acl': deny['acl'], 'path': path.id,
             'action': (f"If this {direction_label} traffic is intended, {deny['acl']} ({deny['direction']}bound on {deny['interface']}) needs a permit entry "
                        + (f'before sequence {seq}' if seq else 'before the entry that denies it' if not deny['entry']['text'].startswith('implicit') else 'before the end of the list')
@@ -652,7 +816,9 @@ def _apply_policy(result, path, checks, request, *, direction_label='forward'):
         if path.status is Verdict.ALLOWED:
             path.status = Verdict.CONDITIONAL
         for c in unknown:
-            result.hypotheses.append({'statement': f"{c['direction']}bound access list {c['acl']} on {c['device']} {c['interface']} may deny this traffic"
+            what = (f"the zone-based firewall on {c['device']} ({c['interface']})" if c.get('kind') == 'zone'
+                    else f"{c['direction']}bound access list {c['acl']} on {c['device']} {c['interface']}")
+            result.hypotheses.append({'statement': f"{what} may deny this traffic"
                                                    + (f": {c['note']}" if c.get('note') else ''),
                                       'needs': c.get('undecided') or 'the exact packet identity (source port, translated address)'})
     for c in checks:
@@ -862,7 +1028,7 @@ def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode
         result.limitations.append('no managed device evidence available')
         return result
 
-    ha_groups = _ha_groups(result, devices, configs)
+    ha_groups = _ha_groups(result, counter, devices, configs)
     sources = locate(devices, request.source, request.vrf)
     if request.source.device:
         declared = [s for s in sources if s[0] == request.source.device]
@@ -928,7 +1094,7 @@ def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode
 
     _self_ip_policy(result, devices, request)
     _ha_on_paths(result, ha_groups, steps_of)
-    failover_differs = _ha_failover(result, devices, configs, ha_groups, request, nat, up, pol)
+    failover_differs = _ha_failover(result, counter, devices, configs, ha_groups, request, nat, up, pol)
     fwd = [p.status for p in result.paths if p.direction == 'forward']
     verdict = Verdict.INDETERMINATE
     if fwd and all(s is Verdict.ALLOWED for s in fwd):
@@ -1020,7 +1186,9 @@ def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode
             _apply_policy(result, rp, (_identity_checks(identity.get('destination'), steps, True if request.protocol == 'tcp' else None)
                                        if not dest_owned else [])
                           + _path_policy(devices, configs, steps, True if request.protocol == 'tcp' else None,
-                                         first_ingress=ret_ingress, originated=dest_owned), request, direction_label='return')
+                                         first_ingress=ret_ingress, originated=dest_owned,
+                                         inspected={c['device'] for c in p.policy if c.get('kind') == 'zone' and c.get('action') == 'inspect'}),
+                          request, direction_label='return')
             verdict = _check_reverse(result, p, rp, steps, request, verdict)
             fwd_devs = [h.device for h in p.hops if h.decision != 'unmanaged']
             ret_devs = [h.device for h in rp.hops if h.decision != 'unmanaged']
@@ -1053,6 +1221,7 @@ def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode
         verdict = Verdict.INDETERMINATE
     if any(e.classification is EvidenceClass.OPERATIONAL for e in result.evidence):
         result.scope = Scope.OPERATIONAL
+    _topology(result, counter, devices, configs, steps_of)            # AC12/AC13
     _remediation.recommend(result, devices, request, steps_of)        # AC59/AC60: confirmed routing causes only
     result.verdict = verdict
     if verdict is Verdict.ALLOWED:

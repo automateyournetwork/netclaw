@@ -2,6 +2,17 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.46] - 2026-12-20
+
+Communication analysis, milestone 17 (issue #481: AC09, AC12, AC13, AC16):
+- **IOS zone-based firewall:** zones, zone-pairs and inspect policies, with stateful inspect replies, one-way `pass` and the self zone.
+- **`topology`:** devices, interfaces, subnets, VRFs, zones, route domains and HA groups, with evidence, classification and time on every relationship.
+- **Stored conclusions:** checked on each analysis, and invalidated when the evidence they used changes or expires.
+- **Evidence classes:** inferences and simulations are recorded as such, with their sources' age.
+
+#481 stays open.
+[Spec 269](specs/269-reachability-zones-topology/spec.md) · [Release notes](docs/releases/2.1.46.md)
+
 ## [2.1.45] - 2026-12-20
 
 Communication analysis, milestone 16 (issue #481: AC21, AC38, AC40):

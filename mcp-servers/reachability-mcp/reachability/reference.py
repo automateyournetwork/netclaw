@@ -13,6 +13,7 @@ from __future__ import annotations
 import ipaddress
 from dataclasses import replace
 
+from . import iosxe
 from .engine import analyze
 from .model import BudgetExhausted, Clarification, CommunicationRequest, PortRange, Verdict, normalize
 
@@ -43,7 +44,7 @@ def _allowed_ports(snapshot, request):
         if 'show ip access-lists' in out:
             lists = _acl.parse_show_access_lists(out['show ip access-lists'])
         else:
-            cfg_cmd = next((c for c in out if c.startswith('show running-config')), None)
+            cfg_cmd = next((c for c in out if c.startswith('show running-config') and c not in iosxe.ZONE_COMMANDS), None)
             if cfg_cmd:
                 lists = _acl.from_config(iosxe.parse_config(out[cfg_cmd]))
         for lst in lists.values():
