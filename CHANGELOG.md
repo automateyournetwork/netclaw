@@ -2,6 +2,16 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.54] - 2026-12-20
+
+Communication analysis, milestone 25 (issue #481: AC48, AC49, AC53): **tenant isolation, secrets, untrusted text.**
+- **Tenants:** memory, cache and conclusion reports are scoped per tenant.
+- **Secrets:** REST/JSON evidence loses credential fields before it is cached or analyzed.
+- **Untrusted text:** device text loses terminal escapes. Instruction-like device text is flagged in `content_trust`, never echoed and never followed.
+
+#481 stays open.
+[Spec 277](specs/277-reachability-isolation-trust/spec.md) · [Release notes](docs/releases/2.1.54.md)
+
 ## [2.1.53] - 2026-12-20
 
 Communication analysis, milestone 24 (issue #481: AC51): **active verification under independent authorization.**

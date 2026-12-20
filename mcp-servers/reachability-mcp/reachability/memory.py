@@ -26,11 +26,13 @@ MAX_VALUE = 4096
 
 
 def flow_entity(request):
-    """The memory entity for a flow: its source and destination, nothing else."""
+    """The memory entity for a flow: its source and destination, qualified by tenant and VRF when the request has them
+    (spec 277, AC48), so overlapping addresses in two tenants or VRFs never share memory."""
     d = request.as_dict() if hasattr(request, 'as_dict') else request
     src = d['source']['original'] if isinstance(d.get('source'), dict) else d['source']
     dst = d['destination']['original'] if isinstance(d.get('destination'), dict) else d['destination']
-    return f'flow:{src}->{dst}'
+    scope = '/'.join(x for x in (d.get('tenant'), d.get('vrf')) if x)
+    return f'flow:{scope + ":" if scope else ""}{src}->{dst}'
 
 
 def _vpn_key(v):
@@ -44,7 +46,7 @@ def facts(result):
     observed = result.created_ms
     out = []
     for v in result.vpn or []:
-        value = {'kind': v.get('kind'), 'interface': v.get('interface'), 'peers': v.get('peers', []),
+        value = {'tenant': result.request.tenant, 'kind': v.get('kind'), 'interface': v.get('interface'), 'peers': v.get('peers', []),
                  'remote_prefixes': v.get('remote_prefixes', []), 'vrf': v.get('vrf'), 'state': v.get('state'),
                  'observed_ms': observed}
         out.append({'entity': v['device'], 'key': _vpn_key(v), 'value': json.dumps(value, sort_keys=True),
@@ -145,7 +147,10 @@ def apply(result, remembered):
         dst = None
     current = {(v['device'], _vpn_key(v)): v for v in result.vpn or []}
     used = []
-    for m in remembered['vpns']:
+    other_tenant = [m for m in remembered['vpns'] if m.get('tenant') != d.get('tenant')]
+    if other_tenant:
+        result.limitations.append(f'{len(other_tenant)} remembered VPN fact(s) belong to another tenant (or none) and were ignored')
+    for m in [m for m in remembered['vpns'] if m.get('tenant') == d.get('tenant')]:
         age_min = m['age_ms'] // 60000
         cur = current.get((m['entity'], m['key']))
         if cur is not None:

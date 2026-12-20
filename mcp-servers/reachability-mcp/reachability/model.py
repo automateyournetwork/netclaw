@@ -222,10 +222,41 @@ _SECRET = re.compile(r'\b(secret|password|passwd|key|key-string|pre-shared-key|c
                      r'md5|psk|token|api[-_]?key)\b', re.I)
 
 
+_CTRL = re.compile(r'\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]')
+_SECRET_KEYS = re.compile(r'^(password|passwd|pwd|pass|secret|sharedsecret|shared_secret|passphrase|community|token|apikey|api_key|'
+                          r'api-key|psk|presharedkey|pre_shared_key|privatekey|private_key|authkey|auth_key|key|keystring|'
+                          r'clientsecret|client_secret|enable_password|sessionid|cookie)$', re.I)
+_INSTRUCTION = re.compile(r'ignore (all |any |the )?(previous|prior|above|earlier) (instructions|prompts?)|disregard (all |the )?'
+                          r'(previous|prior|above) |system prompt|you are now |new instructions|act as (an? )?|\bassistant:|\buser:|'
+                          r'<\|im_start\|>|\[INST\]|run the following command|execute the following|reveal (the |your )?'
+                          r'(password|secret|key|credentials)|send (the |your )?(credentials|password|token)', re.I)
+
+
+def instruction_like(text):
+    """Whether device text reads like instructions to a model (spec 277, AC53). Such text is data, never followed."""
+    return bool(_INSTRUCTION.search(text or ''))
+
+
+def redact_json(obj, depth=0):
+    """REST and JSON evidence (spec 277, AC49): the value of every field whose name can hold a credential is replaced,
+    at any depth, before anything is stored or analyzed. Control characters are removed from strings."""
+    if depth > 40:
+        return obj
+    if isinstance(obj, dict):
+        return {k: ('<redacted>' if isinstance(k, str) and _SECRET_KEYS.match(k) and v not in (None, '', [], {}) and not isinstance(v, (bool, int, float))
+                    else redact_json(v, depth + 1)) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [redact_json(v, depth + 1) for v in obj]
+    if isinstance(obj, str):
+        return _CTRL.sub('', obj)
+    return obj
+
+
 def redact(text):
-    """Drop the value of every line that can hold a credential before anything is stored or shown."""
+    """Drop the value of every line that can hold a credential before anything is stored or shown. Terminal escape
+    sequences and control characters are removed (spec 277, AC53)."""
     out = []
-    for line in (text or '').splitlines():
+    for line in _CTRL.sub('', text or '').splitlines():
         if _SECRET.search(line):
             indent = line[:len(line) - len(line.lstrip())]
             words = line.split()
@@ -442,6 +473,7 @@ class AnalysisResult:
     device_simulations: list = field(default_factory=list)
     policy_deployment: list = field(default_factory=list)
     active_verification: dict | None = None             # planned and authorized active checks (spec 276)
+    content_trust: dict | None = None                   # device text is untrusted data (spec 277)
     fabric: list = field(default_factory=list)              # ACI EPG and contract decisions (spec 272)   # configured (FMC) versus deployed (FTD) decisions (spec 271)   # device-run simulations such as ASA packet-tracer (spec 270)
     fingerprints: dict = field(default_factory=dict)     # device -> hash of the evidence used (spec 269)
     conclusions: dict | None = None                       # earlier conclusions checked and invalidated (spec 269)
@@ -463,7 +495,7 @@ class AnalysisResult:
             'evidence': [e.as_dict(now, max_age_ms) for e in self.evidence],
             'references': self.references, 'divergences': self.divergences, 'reference_budget': self.reference_budget, 'vpn_relations': self.vpn_relations, 'targeting': self.targeting, 'memory': self.memory,
             'routing_policy': self.routing_policy, 'identity': self.identity, 'ha': self.ha,
-            'device_simulations': self.device_simulations, 'policy_deployment': self.policy_deployment, 'active_verification': self.active_verification, 'fabric': self.fabric, 'topology': self.topology, 'evidence_fingerprints': self.fingerprints, 'conclusions': self.conclusions,
+            'device_simulations': self.device_simulations, 'policy_deployment': self.policy_deployment, 'active_verification': self.active_verification, 'content_trust': self.content_trust, 'fabric': self.fabric, 'topology': self.topology, 'evidence_fingerprints': self.fingerprints, 'conclusions': self.conclusions,
             'root_causes': self.root_causes, 'contributing': self.contributing,
             'hypotheses': self.hypotheses, 'remediation': self.remediation,
             'limitations': self.limitations, 'conflicts': self.conflicts,
