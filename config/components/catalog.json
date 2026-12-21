@@ -19318,7 +19318,8 @@
       "platformReason": "Target platform per installer-preflight policy; native dependencies and actual discovery are checked separately.",
       "dependencies": [],
       "prerequisites": [
-        "Python 3.10 or newer for the selected isolated component runtime."
+        "Python 3.10 or newer for the selected isolated component runtime.",
+        "An installed Chrome or Chromium browser and Node.js ^20.19, ^22.12 or >=23."
       ],
       "installer": {
         "function": "component_install_chrome_devtools",
@@ -19406,7 +19407,8 @@
       "dependencies": [],
       "prerequisites": [
         "Python 3.10 or newer for the selected isolated component runtime.",
-        "the Xvfb/XFCE virtual desktop requires Linux"
+        "the Xvfb/XFCE virtual desktop requires Linux",
+        "Reviewed computer-use actions, ss and loopback VNC/noVNC services already provisioned."
       ],
       "installer": {
         "function": "component_install_computer_use",
@@ -27613,7 +27615,7 @@
       "title": "desktop-gui-inspect",
       "description": "Full-desktop automation for targets that have no browser and no API at all — a legacy Java-based NMS client, a vendor's Windows-only configuration utility, a terminal emulator with no scriptable interface. Drives OpenClaw's ClawHub computer-use skill (Xvfb+XFCE virtual desktop, xdotool input automation) to read, confirm, or search state in a desktop-only application. Includes a VNC/noVNC Watch Mode so an operator can watch or take over live, the direct desktop analogue of the Chrome DevTools Watch Mode. Never used to submit, apply, or commit a configuration change — that remains the job of the relevant API-based skill.",
       "path": "workspace/skills/desktop-gui-inspect/SKILL.md",
-      "sha256": "0bb8eac8e413823ebdf29490cc868217d1f35481ef29c31d1b708ac4b39e1a26",
+      "sha256": "c40d0264c13027d4f02cfd925df497528e6a5d5d3cbea84f4e270b85f0454178",
       "components": [
         "computer-use"
       ],
@@ -34958,7 +34960,7 @@
         "computer-use"
       ],
       "role": "install",
-      "reason": "No credentials, no env vars — installed via `openclaw skills install --global computer-use`, not config/openclaw.json. Live-viewing service (VNC 5900, noVNC 6080) is enforced loopback-only by the installer (see specs/050-computer-use-desktop/research.md R5).",
+      "reason": "Requires operator-provisioned computer-use actions and local-only VNC/noVNC listeners on ports 5900 and 6080. Installer checks only.",
       "fieldKeys": [],
       "files": []
     },

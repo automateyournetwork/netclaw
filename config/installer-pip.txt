@@ -1,0 +1,2 @@
+# Bootstrap only inside an isolated Python 3.10+ environment. Wheel hash from PyPI.
+pip==26.3.1 --hash=sha256:5a08f47025d7d2502ca1434017098ba9ad26ab253cbfde8065aa4accc0d22afb

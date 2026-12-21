@@ -191,7 +191,7 @@ export const ENV_MAP = {
   "computer-use": {
     "env": [],
     "files": [],
-    "notes": "No credentials, no env vars — installed via `openclaw skills install --global computer-use`, not config/openclaw.json. Live-viewing service (VNC 5900, noVNC 6080) is enforced loopback-only by the installer (see specs/050-computer-use-desktop/research.md R5)."
+    "notes": "Requires operator-provisioned computer-use actions and local-only VNC/noVNC listeners on ports 5900 and 6080. Installer checks only."
   },
   "jenkins": {
     "env": [

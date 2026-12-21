@@ -20,7 +20,7 @@ clone_owned() {
     local destination="$1" origin="$2"
     # Failed or ambiguous clones need inspection; never pull/reset an old tree.
     [ ! -e "$destination" ] || return 7
-    git clone -- "$origin" "$destination"
+    clone_or_pull "$destination" "$origin"
 }
 case "$component" in
   gtrace)
@@ -40,20 +40,20 @@ case "$component" in
   checkpoint)
     clone_owned "$MCP_DIR/checkpoint-mcp-servers" https://github.com/CheckPointSW/mcp-servers.git
     cd "$MCP_DIR/checkpoint-mcp-servers"
-    npm install --no-audit --no-fund
+    npm ci --ignore-scripts --no-audit --no-fund
     printf 'n\n' | npm run build
     ;;
   threejs-viz)
     clone_owned "$MCP_DIR/sketchfab-mcp-server" https://github.com/gregkop/sketchfab-mcp-server.git
     git -C "$MCP_DIR/sketchfab-mcp-server" apply "$NETCLAW_DIR/scripts/patches/sketchfab-mcp-license-fix.patch"
     cd "$MCP_DIR/sketchfab-mcp-server"
-    npm install --no-audit --no-fund
+    npm ci --ignore-scripts --no-audit --no-fund
     npm run build
     ;;
   comfyui-viz)
     clone_owned "$MCP_DIR/comfyui-mcp" https://github.com/shawnrushefsky/comfyui-mcp.git
     cd "$MCP_DIR/comfyui-mcp"
-    npm install --no-audit --no-fund
+    npm ci --ignore-scripts --no-audit --no-fund
     npm run build
     cd "$NETCLAW_DIR"
     netclaw_pip_install -r "$MCP_DIR/topology-diagram-mcp/requirements.txt"
