@@ -350,11 +350,18 @@ def status(paths: Paths) -> None:
           f"direct-commit: off\nlisten: 127.0.0.1:{env.get('PROXMOX_MCP_PORT') or DEFAULT_PORT}")
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Never follow a redirect: it would re-send the bearer token, and a loopback MCP endpoint has no use for one."""
+
+    def redirect_request(self, *args, **kwargs):
+        return None  # urllib then raises the 3xx as an HTTPError
+
+
 def mcp(url: str, token: str, body: dict, session: str = "") -> tuple[dict, str]:
     headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
     if session:
         headers["mcp-session-id"] = session
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect)
     with opener.open(urllib.request.Request(url, json.dumps(body).encode(), headers), timeout=15) as reply:
         text, sid = reply.read().decode(), reply.headers.get("mcp-session-id", "")
     # SSE replies may open with an empty priming event; the answer is the first non-empty data line.

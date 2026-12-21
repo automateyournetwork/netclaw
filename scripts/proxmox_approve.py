@@ -4,7 +4,8 @@
 Shows the server's stored preview verbatim (control characters neutralised), asks for a typed confirmation,
 then calls the matching approve tool with the approver's own bearer token. The token comes only from a hidden
 prompt or one stdin line: never an argument, environment variable or file, and it is never printed.
-Exit: 0 approved, 1 cancelled, 2 usage/connection, 3 refused before approving, 5 server refused the approval.
+Exit: 0 approved, 1 cancelled, 2 usage/connection, 3 refused before approving (incl. no terminal), 4 outcome unknown,
+5 server refused the approval. The typed confirmation is always read from the controlling terminal.
 """
 from __future__ import annotations
 
@@ -35,6 +36,15 @@ class Exit(Exception):
     def __init__(self, code: int, message: str = ""):
         super().__init__(message)
         self.code, self.message = code, message
+
+
+UNKNOWN = 4
+
+
+def unknown_message(opts: argparse.Namespace, why: str) -> str:
+    return (f"OUTCOME UNKNOWN ({why}): the approval may or may not have been recorded. Do not retry blindly; read the change set "
+            f"with `proxmox-approve.sh {opts.kind} ...` (no approval is sent without your typed confirmation) or the {KINDS[opts.kind][0]} tool "
+            f"for change set {neutralise(opts.change_set_id)}.")
 
 
 def neutralise(text: str) -> str:
@@ -120,6 +130,10 @@ def call(rpc, url: str, token: str, session: str, request_id: int, name: str, ar
 
 def run(opts: argparse.Namespace) -> None:
     check_url(opts.url, opts.allow_remote)
+    try:
+        tty_in, tty_out = open("/dev/tty"), open("/dev/tty", "w")
+    except OSError:
+        raise Exit(3, "approval needs a person at a terminal (no controlling tty); nothing was approved") from None
     token = (sys.stdin.readline().strip() if opts.token_stdin else getpass.getpass("Approver token (hidden): ").strip())
     if not token:
         raise Exit(2, "no approver token given")
@@ -146,22 +160,29 @@ def run(opts: argparse.Namespace) -> None:
         sys.stdout.flush()
         phrase = f"approve {opts.change_set_id}"
         prompt = f'Type "{phrase}" to approve, anything else cancels: '
-        print(prompt, end="", flush=True)
-        answer = sys.stdin.readline().rstrip("\r\n") if opts.token_stdin else input()
-        print()
+        tty_out.write(prompt)
+        tty_out.flush()
+        answer = tty_in.readline().rstrip("\r\n")
+        tty_out.write("\n")
         if answer != phrase:
             raise Exit(1, "cancelled; nothing was approved")
+        opts.sent = True  # from here an interruption or lost reply leaves the outcome unknown
         failed, text = call(rpc, opts.url, token, session, 3, approve_tool, arguments)  # never retried
         if failed:
             raise Exit(5, f"the server refused the approval: {neutralise(text)}")
         try:
-            state = str(json.loads(text).get("state", "unknown"))
-        except (ValueError, AttributeError):
-            state = "unknown"
+            state = str(json.loads(text)["state"])
+        except (ValueError, KeyError, TypeError):
+            state = ""
+        if state.lower() != "approved":
+            raise Exit(UNKNOWN, unknown_message(opts, f"the reply did not confirm approval (state {neutralise(state) or 'missing'})"))
     except urllib.error.HTTPError as err:
-        raise Exit(5 if err.code in (401, 403) else 2, f"server answered HTTP {err.code}")
+        refused = err.code in (401, 403)  # definitely not approved
+        raise Exit(5 if refused else UNKNOWN if opts.sent else 2,
+                   f"server answered HTTP {err.code}" if refused or not opts.sent else unknown_message(opts, f"HTTP {err.code}"))
     except (urllib.error.URLError, OSError, ValueError) as err:
-        raise Exit(2, f"cannot talk to {opts.url}: {neutralise(str(err))}")
+        raise Exit(UNKNOWN if opts.sent else 2,
+                   unknown_message(opts, "the reply was lost") if opts.sent else f"cannot talk to {opts.url}: {neutralise(str(err))}")
     # The approve response does not name the approver; the server's audit trail and the change set carry it.
     print(f"receipt: change_set={neutralise(opts.change_set_id)} state={neutralise(state)} "
           f"at={datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')} (approver identity is recorded by the server)")
@@ -169,13 +190,19 @@ def run(opts: argparse.Namespace) -> None:
 
 def main(argv: list | None = None) -> int:
     """Entry point; returns the process exit code."""
+    opts = None
     try:
-        run(parse(sys.argv[1:] if argv is None else argv))
+        opts = parse(sys.argv[1:] if argv is None else argv)
+        opts.sent = False
+        run(opts)
     except Exit as stop:
         if stop.message:
             print(stop.message, file=sys.stderr)
         return stop.code
     except (EOFError, KeyboardInterrupt):
+        if opts is not None and opts.sent:
+            print(unknown_message(opts, "interrupted after the approval was sent"), file=sys.stderr)
+            return UNKNOWN
         print("cancelled; nothing was approved", file=sys.stderr)
         return 1
     return 0

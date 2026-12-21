@@ -14,6 +14,7 @@ import sys
 import tarfile
 import tempfile
 import threading
+import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -168,6 +169,10 @@ class _McpHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
 
+    def do_GET(self):  # a followed redirect arrives as a GET; record it and refuse
+        self.server.requests.append({"method": "GET", "auth": self.headers.get("Authorization")})
+        self._reply(None, 405)
+
     def do_POST(self):
         srv = self.server
         msg = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
@@ -200,7 +205,8 @@ class _McpHandler(BaseHTTPRequestHandler):
                 result = {"content": [{"type": "text", "text": error or "{}"}], "isError": bool(error)}
             if name.startswith("approve") and name in CHANGE_SET_TOOLS and not result.get("isError"):
                 record["state"] = "Approved"
-                result = {"content": [{"type": "text", "text": json.dumps(record)}]}
+                time.sleep(record.get("approve_delay", 0))  # lets a test interrupt the client mid-approval
+                result = {"content": [{"type": "text", "text": record.get("approve_reply") or json.dumps(record)}]}
         else:
             result = {}
         self._reply({"jsonrpc": "2.0", "id": msg["id"], "result": result})
@@ -274,3 +280,24 @@ class ScriptCase(Case):
 
     def systemctl_log(self):
         return (self.logs / "systemctl.log").read_text()
+
+
+def start_redirect_server(target_url):
+    """A server that answers every POST with 302 to `target_url`; records whether a bearer came in (`.requests`)."""
+    class Redirect(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_POST(self):
+            self.rfile.read(int(self.headers.get("Content-Length", 0)))
+            self.server.requests.append(self.headers.get("Authorization"))
+            self.send_response(302)
+            self.send_header("Location", target_url)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Redirect)
+    server.requests = []
+    server.url = f"http://127.0.0.1:{server.server_address[1]}/mcp"
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
