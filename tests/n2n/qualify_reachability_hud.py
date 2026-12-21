@@ -23,7 +23,13 @@ from test_named_reachability_290 import make_lab, ENGINEER
 
 
 async def exercise(root,opts,patch):
-    fixture=make_lab(root,patch,hud=True)
+    def standards():
+        from test_baseline_providers_288 import setup, routing_replay, activate
+        fixture=setup(root,patch,hud=True)
+        policy,_=routing_replay(fixture)
+        activate(fixture,policy(next_hop='198.51.100.20'))
+        return fixture
+    fixture=await asyncio.to_thread(standards) if opts.standards else make_lab(root,patch,hud=True)
     service=fixture.b
     state=fixture.pair.owner.directory
     iid=fixture.pair.owner.installation_id
@@ -47,7 +53,7 @@ async def exercise(root,opts,patch):
             client=await asyncio.create_subprocess_exec(opts.browser_python,str(Path(__file__).with_name('exercise_reachability_hud.py')),
                                                        stdin=asyncio.subprocess.PIPE)
             try:
-                await asyncio.wait_for(client.communicate(json.dumps([origin,pin,ENGINEER,opts.screenshots]).encode()),120)
+                await asyncio.wait_for(client.communicate(json.dumps([origin,pin,ENGINEER,opts.screenshots,opts.standards]).encode()),120)
                 if client.returncode:
                     raise RuntimeError('Browser qualification failed')
             finally:
@@ -64,6 +70,10 @@ async def exercise(root,opts,patch):
                     await server.wait()
     finally:
         await bridge.close()
+    if opts.standards:
+        assert not fixture.effects and not fixture.claims
+        print('Approved standards blocked the synthetic route recommendation without additional reads')
+        return
     assert len(fixture.effects)==len(fixture.claims)==4, 'expected two signed reads per authorized flow'
     print('Authenticated browser passed with four signed MCP reads and four fresh permits')
 
@@ -72,6 +82,7 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--browser-python',required=True)
     parser.add_argument('--screenshots')
+    parser.add_argument('--standards',action='store_true')
     args=parser.parse_args()
     os.umask(0o077)
     with tempfile.TemporaryDirectory() as directory, pytest.MonkeyPatch.context() as monkey:

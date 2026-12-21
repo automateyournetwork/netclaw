@@ -160,3 +160,51 @@ def test_invalid_description_returns_the_expected_value_and_precise_remediation(
     assert finding['expected']=='ACME-VPN-YOW-SEC' and finding['convention']=='tunnel'
     correction,=remediation(row)
     assert correction['after']==finding['expected'] and correction['rollback']['restore']=='wrong'
+
+
+def test_management_request_resolves_current_policy_without_a_template():
+    from baselines.policy import revision
+    from samples import baseline, observation
+    rev=revision(baseline(),'blue')
+    before=observation({'ssh.version':1})
+    params=dict(versions=[rev],rows=[before],question='Set SSH to version 2 on edge.')
+    ready=ask(**params)
+    assert ready['validated'] and not ready['authorized'] and not ready['workflow']
+    assert ready['diff']==[dict(fact='ssh.version',before=1,after=2,presence='known')]
+    assert ready['version']==rev['version'] and ready['validation']['findings'][0]['simulated']
+    assert ready['validation']['findings'][0]['rule']=='ssh' and ready['rollback'] and ready['verify']
+    assert ready['observations']['ssh.version']['evidence'][0]['id']==before['id']
+    assert ready['digest']==ask(**params)['digest']
+    blocked=ask(**dict(params,question='Configure ip ssh version 1'))
+    assert not blocked['validated'] and blocked['state']=='blocked' and not blocked['authorized']
+    for edit in (dict(rows=[]),dict(rows=[dict(before,complete=False)]),dict(versions=[]),
+                 dict(rows=[dict(before,observed_ms=1)]),dict(service_id='vpn'),dict(target_id='wrong'),
+                 dict(question='Set SSH version 2 on other'),dict(question='Set SSH version 1 then reboot')):
+        assert not ask(**dict(params,**edit))['validated']
+    more=dict(EDGE,id='second')
+    assert ask(**dict(params,targets=[EDGE,more]))['validated']
+    choice=ask(**dict(params,targets=[EDGE,more],question='Set SSH version 2'))
+    assert choice['questions'][0]['choices']==['edge','second']
+    assert not ask({'value':1},**params)['validated']
+
+
+@pytest.mark.parametrize('request_text,fact,new',[
+    ('Disable HTTP server','http.enabled',False),
+    ('Enable HTTP','http.enabled',True),
+    ('Add NTP server 192.0.2.11','ntp.servers','192.0.2.11'),
+    ('Configure logging host 192.0.2.12','logging.hosts','192.0.2.12')])
+def test_ordinary_requests_preserve_members_and_require_applicable_rules(request_text,fact,new):
+    from samples import baseline, RULE, observation
+    from baselines.policy import revision
+    scalar=type(new) is bool
+    old=not new if scalar else ['192.0.2.45']
+    rule=dict(RULE,fact=fact,value=new,op='equals' if scalar else 'contains')
+    inputs=dict(question=request_text,versions=[revision(baseline(rule),'blue')],rows=[observation({fact:old})])
+    result=ask(**inputs)
+    assert result['validated'] and result['proposed'][fact]==(new if scalar else [*old,new])
+    assert not ask(**dict(inputs,versions=[revision(baseline(),'blue')]))['validated']
+    if not scalar:
+        assert not ask(**dict(inputs,rows=[observation({fact:'unknown'})]))['validated']
+        assert not ask(**dict(inputs,question='Add NTP server 999.0.0.9'))['validated']
+        assert ask(**dict(inputs,rows=[observation({},covered=[fact])]))['proposed']=={fact:[new]}
+        assert ask(**dict(inputs,rows=[observation({fact:[new]})]))['diff']==[]

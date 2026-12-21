@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 from playwright.sync_api import expect, sync_playwright
 
 
-def exercise(pw,origin,pin,password,folder):
+def exercise(pw,origin,pin,password,folder,standards):
     assert urlsplit(origin).hostname=='127.0.0.1' and urlsplit(origin).scheme=='https'
     browser=pw.chromium.launch(args=['--ignore-certificate-errors-spki-list='+pin])
     errors=[]
@@ -51,12 +51,19 @@ def exercise(pw,origin,pin,password,folder):
         click(panel,'Analyze flow')
         answer=panel.get_by_role('region',name='Reachability result')
         expect(answer).to_be_visible(timeout=35000)
-        expect(answer.get_by_text('ALLOWED',exact=True)).to_be_visible()
-        expect(answer.get_by_text('2 / 4',exact=True)).to_have_count(2)
-        expect(answer.get_by_text('Observations (4)')).to_be_visible()
-        capture(panel,'flow-'+str(width))
-        answer.get_by_text('Observations (4)').click()
-        expect(answer.get_by_text('edge · forward · route.lookup')).to_be_visible()
+        if standards:
+            expect(answer.get_by_text('BLOCKED',exact=True)).to_be_visible()
+            expect(answer.get_by_text('Blocked by approved standards',exact=False)).to_be_visible()
+            expect(answer.get_by_text('Expected route.next_hop',exact=False)).to_contain_text('198.51.100.20')
+            expect(answer.get_by_role('button',name='Execute',exact=True)).to_have_count(0)
+            capture(panel,'review-'+str(width))
+        else:
+            expect(answer.get_by_text('ALLOWED',exact=True)).to_be_visible()
+            expect(answer.get_by_text('2 / 4',exact=True)).to_have_count(2)
+            expect(answer.get_by_text('Observations (4)')).to_be_visible()
+            capture(panel,'flow-'+str(width))
+            answer.get_by_text('Observations (4)').click()
+            expect(answer.get_by_text('edge · forward · route.lookup')).to_be_visible()
         panel.get_by_label('Port',exact=True).fill('22')
         expect(answer).to_have_count(0)
         click(panel,'Analyze flow')

@@ -93,7 +93,7 @@ def build():
 
     @mcp.tool()
     def baseline_prepare(request: str, targets: list[str], answers: dict, service: str = '') -> dict:
-        """Prepare a proposed service. Ask outstanding questions and resubmit the current answers. Never deploys."""
+        """Prepare an approved service or SSH, HTTP, NTP or logging proposal. Recheck outstanding inputs. Never deploys."""
         return preview('prepare',locals())
 
     @mcp.tool()

@@ -63,6 +63,9 @@ def test_registered_stdio_read_only_workflow(tmp_path):
                 assert len(resolved['result']['rules'])==2
                 ready=await call('prepare',request=QUESTION,answers=ANSWERS,targets=['edge'])
                 assert ready['result']['validated'] and not ready['result']['authorized']
+                ordinary=await call('prepare',request='Set SSH version 1',answers={},targets=['edge'])
+                assert ordinary['result']['state']=='blocked' and not ordinary['result']['authorized']
+                assert ordinary['result']['proposed']=={'ssh.version':1}
                 validated=await call('validate',resource='edge',changes={'ssh.version':1})
                 assert not validated['result']['satisfied']
                 assessment=await call('assess',targets=['edge'])

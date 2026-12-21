@@ -190,3 +190,58 @@ def review_reachability(result, versions, target, evidence, now, *, reference=No
             'reference_eligible': bool(other and other['state']=='compliant' and _working_peer(result,reference_id)),
             'reference_state': other['state'] if other else 'not_assessed',
             'proven_path_fix': False}
+
+
+def review_advice(result, versions, target, evidence, now, *, exceptions=(), max_age_ms=MAX_AGE):
+    """Compare only complete, cited intent on the exact device, routing context and prefix."""
+    attrs=target.get('attributes',{})
+    request=result.request
+    require(request.tenant==target['tenant'] and request.source.device==target['id']
+            and request.vrf==attrs.get('vrf') and request.security_context==attrs.get('context'),
+            'reachability_scope_mismatch')
+    reader=Evidence(target,evidence,now,max_age_ms)
+    facts=result.targeting['facts']
+    advice=[]
+    until=[]
+    for i,item in enumerate(result.remediation):
+        if (item['device']!=target['id'] or item['context']!=request.security_context
+                or item['vrf']!=request.vrf):
+            continue
+        intent=[row for row in facts if row['id'] in item['evidence'] and row['usable']
+                and row['quality']=='complete' and row['query']['capability']=='route.intent'
+                and row['query']['tenant']==request.tenant and row['query']['resource']==target['id']
+                and row['query']['vrf']==request.vrf and row['query']['context']==request.security_context]
+        proposed={}
+        if (item['category']=='routing' and len(intent)==1
+                and attrs.get('route_prefix')==intent[0]['fact']['prefix']
+                and all(item.get(k)==v for k,v in intent[0]['fact'].items())):
+            proposed={'route.'+k:v for k,v in intent[0]['fact'].items()}
+        report=assess(versions,target,evidence,now,proposed=proposed or None,
+                      exceptions=exceptions,max_age_ms=max_age_ms)
+        selected={r['fact'] for r in report['findings'] if r['simulated']}
+        current=[reader.read('configuration',key) for key in proposed]
+        if not proposed:
+            state='needs_proposal'
+        elif not report['satisfied']:
+            state='standards_blocked'
+        elif not set(proposed)<=selected:
+            state='unassessed_change'
+        elif any(o['state'] not in ('known','absent') for o in current):
+            state='baseline_unavailable'
+        else:
+            state='review_required'
+        rules=[]
+        for row in report['findings']:
+            fields=('rule','version','baseline','policy_tenant','fact','mode','state','reason','simulated')
+            summary={k:row[k] for k in fields}
+            if row['simulated']:
+                summary['expected']=row['expected']
+            if row['exception']:
+                until.append(row['exception']['expires_ms'])
+            rules.append(summary)
+        for row in [*current,*report['findings']]:
+            until.extend(ev['observed_ms']+max_age_ms for ev in row.get('evidence',[])
+                         if 0<=now-ev['observed_ms']<=max_age_ms)
+        advice.append(dict(index=i,state=state,policy_digest=report['policy_digest'],rules=rules,
+                           conflicts=report['conflicts'],authorized=False,advisory=True))
+    return advice,until

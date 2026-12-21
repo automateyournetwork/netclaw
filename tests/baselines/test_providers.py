@@ -172,3 +172,25 @@ def test_cross_domain_and_wrong_grant_and_no_overrun():
 def test_knowledge_of_a_vti_does_not_assert_a_next_hop_address():
     assert _route_facts({'paths':[{'next_hop':None,'outgoing_interface':'Tunnel100'}]})=={
         'interfaces':['Tunnel100']}
+
+
+def test_service_resolves_technical_inputs_from_scoped_mcp(tmp_path):
+    from baselines.service import prepare, requirements
+    from service_samples import ANSWERS, QUESTION, version
+    doc=profile(time.time_ns()//1000000)
+    bind(doc,'inventory',['customer','site','vrf','unrelated'])
+    bind(doc,keys=['ssh.version','allocated.peers','management.reachable','vpn.vrf','vpn.description',
+                   'vpn.routing','vpn.asn','vpn.remote','vpn.peer','unrelated'])
+    client=connected(tmp_path,doc,{'trusted':client_registration()})
+    resource=dict(EDGE,attributes={})
+    needed=requirements([version()],[resource],QUESTION,ANSWERS)
+    targets,rows,stats=collect(client,target=resource,op='prepare',keys=needed)
+    result=prepare([version()],targets,rows,client.clock(),QUESTION,ANSWERS)
+    assert result['validated'] and not result['authorized']
+    assert result['parameters']['vrf']=='BLUE' and result['sources']['customer']=='inventory'
+    assert result['proposed']['vpn.description']=='ACME-VPN-YOW-PRI'
+    assert len(stats['citations'])==2 and stats['budget']['commands']==2
+    assert all('unrelated' not in row['fields'] for row in stats['citations'])
+    assert 'vpn.asn' not in needed['edge']['configuration']
+    assert not resource['attributes']
+    assert requirements([version()],[resource],'Create a printer',{})=={'edge':{}}

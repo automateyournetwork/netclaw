@@ -12,7 +12,7 @@ from .schema import (capture_id, digest, encode, fields, ident, integer, require
 KINDS = {'baseline.memory':'configuration', 'baseline.inventory':'inventory',
          'baseline.discovery':'inventory', 'baseline.backup':'configuration',
          'baseline.configuration':'configuration', 'baseline.operational':'operational'}
-OPERATIONS = {'assess', 'prepare', 'discover', 'propose_discovery', 'intent'}
+OPERATIONS = {'assess', 'prepare', 'discover', 'propose_discovery'}
 
 
 def _names(values):

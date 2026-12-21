@@ -149,7 +149,7 @@ class Access:
             review_id=self.operation,revision=self.revision,digest=tag,action='diagnose',resources=[self.effect],
             targets=[self.doc['entry']],summary=TOOL,change_ref=None,state=phase))
 
-    def authorize(self,binding=None,*,event=None):
+    def authorize(self,binding=None,*,event=None,response=None):
         c.require(enabled(self.service,'border') and self.engine.current(verify_code=binding is None)
                   and not (self.engine.folder/(self.doc['id']+'.clients.json')).exists(),'profile_denied',403)
         def check(tx):
@@ -168,7 +168,14 @@ class Access:
                 self.expires=min(self.expires,decision['expires_ms'])
                 c.require(decision['allowed'] and decision['subject']==self.actor and decision['revision']==self.revision
                           and explicit(rules,self.actor,action,effect,tx.now),'reachability_denied',403)
-            if event:
+            if response is not None:
+                result,data=response
+                from . import named_baseline
+                named_baseline.annotate_reachability(self,tx,result,data)
+                data['expires_ms']=min(data['expires_ms'],self.expires)
+                c.require(self.service.owner.now()<data['expires_ms'],'reachability_denied',403)
+                self._event(tx,'completed',c.sha256([event[1],data]))
+            elif event:
                 self._event(tx,*event)
             return True
         return self.local._named_tx(self.hashed,'reachability',{},check)
@@ -215,7 +222,7 @@ def _run(service,cookie,request,loop):
                   expires_ms=expires,result=out)
         c.require(len(c.encode(data))<=131072,'result_budget_exceeded',413)
         broker.verify_disclosure()
-        access.authorize(event=('completed',c.sha256([tag,data])))
+        access.authorize(event=('completed',tag),response=(result,data))
         ledger.finish(nonce,data,service.owner.now())
         return data
     except Exception:

@@ -6,7 +6,7 @@ const pages = {
   Standards, Compliance, 'Prepare service': Prepare, Discovery,
 };
 const reload = new Set(['draft','propose','import_git','exception','decide','activate','propose_discovery']);
-const projections=new Set(['discover','propose_discovery','assess','prepare','intent']);
+const projections=new Set(['discover','propose_discovery','assess','prepare']);
 const messages = {
   baseline_collection_refused: 'The signed read could not be confirmed. Check the profile, grants and operation history.',
   baseline_collection_withheld: 'Permission changed. Check the original read before trying again.',

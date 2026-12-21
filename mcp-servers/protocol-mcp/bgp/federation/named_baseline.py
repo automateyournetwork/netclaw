@@ -120,6 +120,7 @@ class NamedAuthority:
     def allowed(self,action,targets):
         scopes = self.scope(targets)
         d = self.tx.decision(self.hashed,action,scopes)
+        self.expires_ms=min(self.expires_ms,d['expires_ms'])
         return (d['allowed'] and d['subject']==self.actor and self.revision==d['revision']
                 and resource_policy.permits(self.rules,self.actor,[],action,scopes,self.tx.now))
 
@@ -187,8 +188,7 @@ def _collect(service,cookie,first,source,workspace,op,payload,loop):
     required,optional={
         'assess':('targets','notify service'), 'prepare':('targets request answers','resource service'),
         'discover':('targets name','threshold minimum'),
-        'propose_discovery':('targets name group report','threshold minimum alternative'),
-        'intent':('targets request','service')
+        'propose_discovery':('targets name group report','threshold minimum alternative')
     }[op]
     schema.fields(payload,required,optional)
     if 'service' in payload:
@@ -218,7 +218,7 @@ def _collect(service,cookie,first,source,workspace,op,payload,loop):
         require(who.actor==actor and who.revision==first.revision and who.allowed('read',runner.targets)
                 and access.doc['entry'] in runner.targets and tx.now<first.expires_ms,'baseline_denied',403)
         needed=None
-        if op in ('assess','intent'):
+        if op=='assess':
             # The current standards, never a client field list, define the demand.
             needed={}
             for target in targets:
@@ -236,6 +236,8 @@ def _collect(service,cookie,first,source,workspace,op,payload,loop):
                     'invalid_baseline_request')
             if 'resource' in payload:
                 targets=[r for r in targets if r['id']==payload['resource']]
+            from _netclaw_baselines.service import requirements
+            needed=requirements(runner.versions,targets,payload['request'],payload['answers'],payload.get('service'))
         return targets,needed,sha256([runner.versions,bank['exceptions']])
 
     targets,needed,policy=service.owner.local._named_tx(first.hashed,'baseline',{},plan)
@@ -383,3 +385,36 @@ def description_gate(tx, hashed, tenant, plan):
         raise
     except (OSError,ValueError,TypeError,KeyError,ImportError,IndexError,RecursionError,OverflowError):
         raise ProtectedError('baseline_unavailable',409) from None
+
+
+def annotate_reachability(access,tx,result,data):
+    """Optional local join inside the final disclosure transaction. No client-supplied rules."""
+    tenant=access.doc['tenant']
+    device=access.doc['entry']
+    if not TENANT.fullmatch(tenant) or not data['result'].get('remediation'):
+        return
+    actor=NamedAuthority(tx,access.hashed,tenant,access.border)
+    if (actor.actor!=access.actor or actor.revision!=access.revision
+            or not all(actor.allowed(action,scope) for action in ('read','diagnose','prepare')
+                       for scope in ([],[device]))):
+        return
+    try:
+        _,workspace=_library()
+        from _netclaw_baselines.assessment import review_advice
+        source,_=read_source(access.service,tenant,'resolve')
+        bank,inherited=_versions(tx,workspace,tenant,source)
+        runner=workspace.Workspace(source,bank,actor,tx.now,inherited=inherited)
+        target=runner.roster[device]
+        require(target['platform']==access.doc['resources'][device]['platform'],'baseline_denied')
+        rows,until=review_advice(result,runner.versions,target,runner.rows,tx.now,
+                                 exceptions=bank['exceptions'],max_age_ms=runner.age)
+        expires=min([data['expires_ms'],actor.expires_ms,*until])
+        augmented=dict(data['result'],standards=rows)
+        # Missing/oversized reviews must not leak facts or invalidate a scoped operational result.
+        if (not rows or access.engine.adaptive.estimate_tokens(augmented)>result.budget.max_result_tokens
+                or len(encode(dict(data,result=augmented)))>131072 or access.service.owner.now()>=expires):
+            return
+    except (OSError,ValueError,TypeError,KeyError,ImportError,RecursionError):
+        return
+    _event(actor,'resolve','read',rows,[device])
+    data.update(result=augmented,expires_ms=expires)

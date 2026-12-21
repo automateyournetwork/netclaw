@@ -6,7 +6,7 @@ import re
 
 from .assessment import assess
 from .evidence import Evidence, MAX_AGE, resource
-from .policy import resolve, revision
+from .policy import ios_fact, resolve, revision
 from .schema import (Error, TYPES, encode, fields, fingerprint, ident, integer, literal,
                      require, safe, sequence, text, typed)
 
@@ -137,9 +137,6 @@ def _questions(items, **scope):
 
 def _select(versions, targets, request, answers, target_id, service_id):
     # Only the authorized roster may supply device identities and tenant associations.
-    sequence(targets, 64, 1)
-    require(len({row['tenant'] for row in targets}) == 1 and len({r['id'] for r in targets}) == len(targets),
-            'invalid_population')
     # The generic phrasing "for a customer" has no customer identifier.
     # Match an entire explicit name to avoid routing "ACME West" to "ACME".
     match = re.search(r'\bfor\s+(.+)$', request.rstrip('.!?'), re.I)
@@ -173,6 +170,10 @@ def _select(versions, targets, request, answers, target_id, service_id):
         return _questions([{'field':'resource','reason':'select_authorized_value',
                             'choices':sorted(t['id'] for t in possible)}])
     target = possible[0]
+    return target, _service(versions,target,request,service_id)
+
+
+def _service(versions,target,request,service_id):
     choices, available = set(), set()
     for item in sequence(versions,64):
         if item['tenant'] not in (target['tenant'],'organization'):
@@ -194,7 +195,7 @@ def _select(versions, targets, request, answers, target_id, service_id):
         choices = available.intersection([service_id])
     if len(choices) != 1:
         return _questions([{'field':'service','reason':'select_applicable_service','choices':sorted(choices)}])
-    return target, choices.pop()
+    return choices.pop()
 
 
 def _parameters(spec, target, reader, answers):
@@ -246,15 +247,138 @@ def _parameters(spec, target, reader, answers):
     return values, sources, provenance, questions, editable
 
 
+def _ordinary(request):
+    """Match one complete management request. Preserve case in the optional resource ID."""
+    body=text(request,512).strip().removesuffix('.')
+    match=re.fullmatch(r'(.+?) on ([\w.:/-]+)',body,re.I)
+    resource_name=None
+    if match:
+        body,resource_name=match.groups()
+    body=body.lower()
+    ssh=re.fullmatch(r'(?:set|configure|use) (?:ip )?ssh (?:to )?version ([12])',body)
+    http=re.fullmatch(r'(disable|enable) http(?: server)?',body)
+    addition=re.fullmatch(r'(?:add|configure) ((?:ntp server|logging host) [0-9.]+)',body)
+    if ssh:
+        return 'ssh.version',int(ssh[1]),resource_name
+    if http:
+        return 'http.enabled',http[1]=='enable',resource_name
+    if addition:
+        pair=ios_fact(addition[1])
+        if pair:
+            return (*pair,resource_name)
+    return None
+
+
+def requirements(versions,targets,request,answers,service_id=None):
+    """Read only approved inputs, current obligations and relevant before-state fields."""
+    require(isinstance(safe(answers),dict))
+    ordinary=_ordinary(request)
+    needs={target['id']:{} for target in targets}
+    for target in targets:
+        required=needs[target['id']]
+        if ordinary:
+            fact,_,selected=ordinary
+            if (selected and selected!=target['id']) or answers or service_id or (not selected and len(targets)>1):
+                continue
+            policy=resolve(versions,target)
+            if not any(r['fact']==fact and r['evidence']=='configuration' for r in policy['rules']):
+                continue
+        else:
+            name=_service(versions,target,request,service_id)
+            if isinstance(name,dict):
+                continue
+            policy=resolve(versions,target,name)
+            spec=policy['services'][name]
+            require(set(answers)<= {p['id'] for p in spec['parameters']}|{'customer'},'unknown_parameter')
+            config=required.setdefault('configuration',set())
+            config.update(spec.get('depends',[]))
+            config.update(spec.get('names_for',{}))
+            known={}
+            enabled=set()
+            for param in spec['parameters']:
+                key=param['id']
+                if not _active(param,known):
+                    continue
+                enabled.add(key)
+                if 'inventory' in param:
+                    field=param['inventory']
+                    value=target.get('attributes',{}).get(field)
+                    if value is None:
+                        required.setdefault('inventory',set()).add(field)
+                    elif isinstance(value,list) and param['type']!='prefixes':
+                        supplied=answers.get(key)
+                        value=value[0] if len(value)==1 else supplied if supplied in value else None
+                elif 'fact' in param:
+                    config.add(param['fact'])
+                    continue
+                else:
+                    value=answers.get(key,param.get('default'))
+                if value is not None:
+                    known[key]=typed(value,param)
+            config.update(key for key,ref in spec['outputs'].items() if ref in enabled)
+            config.update(other for key,other in spec.get('unique',{}).items() if key in config)
+        if policy['conflicts']:
+            required.clear()
+            continue
+        for rule in policy['rules']:
+            required.setdefault(rule['evidence'],set()).add(rule['fact'])
+    return needs
+
+
+def _management(versions,targets,evidence,now,intent,answers,target_id,service_id,exceptions,max_age_ms):
+    key,value,selected=intent
+    if answers or service_id or (selected and target_id and selected!=target_id):
+        return _questions([{'field':'request','reason':'conflicting_selection'}])
+    requested=selected or target_id
+    possible=[resource(r) for r in targets if not requested or r['id']==requested]
+    if len(possible)!=1:
+        return _questions([{'field':'resource','reason':'select_authorized_value' if possible else 'no_authorized_match',
+                            'choices':sorted(r['id'] for r in possible)}])
+    target=possible[0]
+    rules=resolve(versions,target)['rules']
+    applicable=[r for r in rules if r['evidence']=='configuration' and r['fact']==key]
+    reader=Evidence(target,evidence,now,max_age_ms)
+    current=reader.read('configuration',key)
+    blockers=[]
+    if not applicable:
+        blockers.append({'fact':key,'reason':'no_applicable_standard'})
+    if key in ('ntp.servers','logging.hosts'):
+        previous=current.get('value',[])
+        try:
+            sequence(previous,64)
+            require(value in previous or len(previous)<64,'input_limit')
+            for entry in previous:
+                typed(entry,{'type':'ipv4'})
+        except Error:
+            return _questions([{'field':key,'reason':'evidence_required'}])
+        value=previous if value in previous else [*previous,value]
+    desired={key:value}
+    primary=applicable[0] if applicable else {}
+    detail=dict(resource=target['id'],tenant=target['tenant'],service='Management',
+                baseline=primary.get('baseline','No applicable standard'),version=primary.get('version'),
+                parameters=desired,sources={key:'request'},provenance={key:current.get('evidence',[])},editable={})
+    spec=dict(verify=['Read back '+key+' and recheck management access and policy.'],
+              rollback=['Restore the reviewed before-state of '+key+' and verify access.'])
+    return _validate(versions,target,evidence,now,exceptions,max_age_ms,reader,spec,None,detail,desired,blockers)
+
+
 def prepare(versions, targets, evidence, now, request, answers, *, target_id=None, service_id=None,
             exceptions=(), max_age_ms=MAX_AGE):
     """Recompute from current policy and authorized observations on every turn."""
     text(request,512)
     require(isinstance(safe(answers),dict))
+    sequence(targets,64,1)
+    require(len({r['tenant'] for r in targets})==1 and len({r['id'] for r in targets})==len(targets),
+            'invalid_population')
+    ordinary=_ordinary(request)
+    if ordinary:
+        return _management(versions,targets,evidence,now,ordinary,answers,target_id,service_id,exceptions,max_age_ms)
     choice = _select(versions,targets,request,answers,target_id,service_id)
     if isinstance(choice,dict):
         return choice
     target, name = choice
+    if isinstance(name,dict):
+        return name
     policy = resolve(versions,target,name)
     spec = policy['services'][name]
     scope = {'resource':target['id'], 'tenant':target['tenant'], 'service':name,
@@ -272,7 +396,12 @@ def prepare(versions, targets, evidence, now, request, answers, *, target_id=Non
             desired[field] = render_name(spec['names'][pattern],values)
     except Error as exc:
         return _questions([{'field':field,'reason':exc.code}], **detail)
-    checks, blockers, diff = {}, [], []
+    return _validate(versions,target,evidence,now,exceptions,max_age_ms,reader,spec,name,detail,desired,[])
+
+
+def _validate(versions,target,evidence,now,exceptions,max_age_ms,reader,spec,name,detail,desired,blockers):
+    values=detail['parameters'] if name else target.get('attributes',{})
+    checks, diff = {}, []
     def observe(key):
         checks[key] = reader.read('configuration',key)
         return checks[key]

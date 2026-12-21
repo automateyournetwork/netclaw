@@ -16,8 +16,8 @@ from test_named_reachability_290 import make_lab
 FIXTURE=Path(__file__).parents[1]/'baselines/fixtures/field_service.py'
 
 
-def setup(tmp_path,monkeypatch):
-    lab=make_lab(tmp_path,monkeypatch)
+def setup(tmp_path,monkeypatch,*,hud=False):
+    lab=make_lab(tmp_path,monkeypatch,hud=hud)
     border=lab.b.identity['installation_id']
     manager=second_manager(lab.local,lab.admin,OWNER)
     lab.local.attest_person(lab.admin,'reader',str(uuid.uuid4()))
@@ -141,3 +141,102 @@ def test_offline_pins_match_both_signed_installations(tmp_path,monkeypatch):
         assert out['valid'] and out['tool_calls']==0 and not out['permissions_checked']
         assert out['local_providers']==int(role=='member')
     assert not lab.effects
+
+
+def activate(lab,definition,previous=None):
+    row=lab.action('propose',dict(definition=definition))
+    review=lab.action('review',dict(id=row['id']),lab.foreign)
+    version=lab.action('decide',dict(id=row['id'],digest=review['digest'],decision='approve',
+                                    confirmation=review['confirmation']),lab.foreign)['version']
+    lab.action('activate',dict(previous=previous,version=version))
+    return version
+
+
+def test_ordinary_request_uses_named_policy_and_exact_member_read(tmp_path,monkeypatch):
+    import json
+    lab=setup(tmp_path,monkeypatch)
+    path='baseline-evidence/team.json'
+    profile=json.loads((lab.b.owner.directory/path).read_bytes())
+    profile['operations']=['prepare']
+    for directory in (lab.b.owner.directory,lab.m.named_state_dir):
+        write_private(directory/path,profile)
+    req=dict(lab.payload,request='Set SSH version 1 on edge',answers={})
+    with pytest.raises(ProtectedError):
+        lab.action('prepare',req,lab.foreign)
+    assert not lab.effects
+    result=lab.action('prepare',req)
+    assert not result['validated'] and not result['authorized']
+    assert result['diff'][0]['before']==2 and result['diff'][0]['after']==1
+    assert result['validation']['findings'][0]['state']=='non_compliant'
+    assert result['collection']['citations'][0]['fields']==['ssh.version']
+    assert len(lab.effects)==len(lab.claims)==1
+
+
+def routing_replay(lab):
+    from test_named_reachability_290 import setup_profile
+    folder=lab.b.owner.directory
+    doc,rules=setup_profile(folder,lab.reader,lab.b.identity['installation_id'],lab.pair.now)
+    doc['tenant']='blue'
+    for item in doc['archive']:
+        q=item['query']
+        q['tenant']='blue'
+        if q['direction']=='forward':
+            item['fact']=(dict(disposition='missing',paths=[]) if q['capability']=='route.lookup'
+                          else dict(action='drop',interface=None,next_hop=None))
+    desired=dict(prefix='203.0.113.0/24',protocol='static',interface='GigabitEthernet3',
+                 next_hop='198.51.100.19',dependency='peering')
+    doc['bindings'].append(dict(doc['bindings'][0],capability='route.intent'))
+    base=doc['archive'][0]
+    doc['archive'].append(dict(base,query=dict(base['query'],capability='route.intent'),
+                               capture='intent',classification='configuration',fact=desired))
+    for rule in rules:
+        rule['scope']['integration']=['reachability:blue']
+    lab.apply(lab.granted+rules)
+    write_private(folder/'reachability/branch.json',doc)
+    src=lab.src
+    src['resources'][0]['attributes'].update(context='edge',route_prefix=desired['prefix'])
+    src['evidence']=[dict(id='before',source='backup',tenant='blue',resource='edge',kind='configuration',
+                          observed_ms=lab.pair.now-5,complete=True,facts={'ssh.version':2},
+                          covered=['route.'+key for key in desired])]
+    write_private(lab.file,src)
+    def policy(**changes):
+        return dict(id='routing',scope={},rules=[
+            dict(id=key,fact='route.'+key,op='equals',value=value,
+                 mode='mandatory',severity='high',evidence='configuration')
+            for key,value in dict(desired,**changes).items()])
+    return policy,rules
+
+
+def test_confirmed_route_advice_uses_active_standards_without_changing_verdict(tmp_path,monkeypatch):
+    lab=setup(tmp_path,monkeypatch)
+    policy,rules=routing_replay(lab)
+    v1=activate(lab,policy(next_hop='198.51.100.20'))
+    failed=lab.call()['result']
+    assert failed['verdict']=='BLOCKED' and failed['remediation'][0]['next_hop']=='198.51.100.19'
+    result,=failed['standards']
+    assert result['state']=='standards_blocked' and result['authorized'] is False
+    check=next(r for r in result['rules'] if r['rule']=='next_hop')
+    assert check['version']==v1 and check['state']=='non_compliant' and check['expected']=='198.51.100.20'
+    v2=activate(lab,policy(),v1)
+    fixed=lab.call()['result']
+    assert fixed['verdict']=='BLOCKED' and fixed['root_causes'] and not lab.effects
+    plan,=fixed['standards']
+    assert plan['state']=='review_required' and not plan['authorized']
+    assert any(r['version']==v2 for r in plan['rules']) and v1 not in str(plan)
+    lab.apply(rules)
+    protected=lab.call()['result']
+    assert protected['verdict']=='BLOCKED' and 'standards' not in protected and v2 not in str(protected)
+
+
+def test_unavailable_or_mismatched_standards_cannot_validate_advice(tmp_path,monkeypatch):
+    lab=setup(tmp_path,monkeypatch)
+    policy,_=routing_replay(lab)
+    active=activate(lab,policy())
+    write_private(lab.file,dict(lab.src,evidence=[]))
+    note=lab.call()['result']['standards'][0]
+    assert note['state']!='review_required' and note['authorized'] is False
+    for key,val in [('vrf','RED'),('context','other')]:
+        target=lab.src['resources'][0]
+        write_private(lab.file,dict(lab.src,resources=[dict(target,attributes=dict(target['attributes'],**{key:val}))]))
+        out=lab.call()['result']
+        assert out['verdict']=='BLOCKED' and 'standards' not in out and active not in str(out)
