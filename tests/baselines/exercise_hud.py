@@ -106,7 +106,7 @@ def exercise(pw,origin,pin,password,folder):
     open_workspace(client)
     expect(client.get_by_role('button',name='New draft',exact=True)).to_have_count(0)
     click(client,'Prepare service')
-    client.get_by_label('Service request').fill('Create VPN for ACME')
+    client.get_by_label('Service request').fill('Create a new site-to-site VPN for a customer.')
     click(client,'Find requirements')
     client.get_by_label('peer · ipv4').fill('198.51.100.24')
     client.get_by_label('networks · prefixes').fill('192.0.2.0/24')

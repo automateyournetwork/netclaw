@@ -7,7 +7,7 @@ import time
 
 from .evidence import Evidence, MAX_AGE
 from .policy import compare, resolve
-from .schema import fact_value, fingerprint, ident, integer, require, safe, sequence
+from .schema import Error, fact_value, fingerprint, ident, integer, require, safe, sequence
 
 STATES = ('compliant', 'non_compliant', 'approved_exception', 'unknown', 'not_assessed')
 
@@ -48,14 +48,24 @@ def assess(versions, target, evidence, now, *, exceptions=(), service=None, max_
         simulated = proposed is not None and rule['evidence'] == 'configuration' and fact in proposed
         if simulated:
             observation = {'state': 'known', 'value': proposed[fact]}
-        state, why = compare(rule, observation, attributes if attributes is not None else target.get('attributes', {}))
+        attrs = attributes if attributes is not None else target.get('attributes', {})
+        state, why = compare(rule, observation, attrs)
+        expected = rule.get('value',rule['op'])
+        if rule['op']=='name':
+            from .service import render_name
+            try:
+                expected = render_name(rule['convention'],attrs)
+            except Error:
+                expected = None
+                state, why = 'unknown','missing_name_inputs'
         exception = _exception(exceptions, target, rule, now, service) if state == 'non_compliant' else None
         if exception:
             state, why = 'approved_exception', 'active_exception'
         findings.append({'tenant': target['tenant'], 'resource': target['id'], 'baseline': rule['baseline'],
                          'policy_tenant': rule['tenant'], 'version': rule['version'], 'rule': rule['id'], 'mode': rule['mode'],
                          'severity': rule['severity'], 'method': rule['op'], 'fact': fact,
-                         'kind': rule['evidence'], 'selector': rule.get('selector'), 'expected': rule.get('value',rule['op']),
+                         'kind': rule['evidence'], 'selector': rule.get('selector'), 'expected': expected,
+                         **({'convention':rule['value']} if rule['op']=='name' else {}),
                          'observed': observation.get('value'), 'presence': observation['state'],
                          'evidence': observation.get('evidence', []), 'simulated': simulated,
                          'state': state, 'reason': why, 'exception': exception})
@@ -114,7 +124,7 @@ def remediation(report):
             new = (old or []) + [new]
         elif method == 'absent':
             new = None
-        elif method not in ('equals', 'set_equals', 'prefix_set', 'min', 'max'):
+        elif method not in ('equals', 'set_equals', 'prefix_set', 'min', 'max', 'name'):
             continue
         fact = row['fact']
         fixes.append({**{k: deepcopy(row[k]) for k in ('tenant','resource','version','rule','fact','evidence')},

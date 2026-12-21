@@ -134,3 +134,29 @@ def test_request_cannot_silently_select_a_different_workflow():
     ambiguous=ask(ANSWERS,versions=items,question='Create a circuit or VPN for customer ACME')
     assert ambiguous['questions'][0]['choices']==['circuit','vpn']
     assert ask(ANSWERS,versions=items,question='Create a circuit or VPN for customer ACME',service_id='vpn')['validated']
+
+
+def test_generic_customer_prompt_uses_authorized_population_and_asks_only_when_needed():
+    question='Create a new site-to-site VPN for a customer.'
+    assert ask(ANSWERS,question=question)['validated']
+    other=dict(EDGE,id='second',attributes=dict(EDGE['attributes'],customer='WEST'))
+    selection=ask(targets=[EDGE,other],question=question)
+    assert selection['questions']==[{'field':'customer','choices':['ACME','WEST'],'reason':'select_authorized_value'}]
+    chosen=ask(dict(ANSWERS,customer='ACME'),targets=[EDGE,other],question=question)
+    assert chosen['validated'] and chosen['resource']=='edge'
+    assert chosen['sources']['customer']=='confirmed_inventory'
+    assert not ask(dict(ANSWERS,customer='UNSEEN'),targets=[EDGE,other],question=question)['validated']
+    assert not ask(ANSWERS,question='Create VPN for customer ACME West')['validated']
+    # An exact inventory name still works when the caller uses different case.
+    assert ask(ANSWERS,question='Create VPN for customer acme.')['validated']
+
+
+def test_invalid_description_returns_the_expected_value_and_precise_remediation():
+    from baselines.assessment import remediation
+    attrs=dict(EDGE['attributes'],role='SEC',routing='static')
+    row=assess([version()],dict(EDGE,attributes=attrs),
+               [data(facts=dict(FACTS,**{'vpn.description':'wrong'}))],NOW)
+    finding=row['findings'][-1]
+    assert finding['expected']=='ACME-VPN-YOW-SEC' and finding['convention']=='tunnel'
+    correction,=remediation(row)
+    assert correction['after']==finding['expected'] and correction['rollback']['restore']=='wrong'

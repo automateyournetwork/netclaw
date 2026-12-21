@@ -160,3 +160,25 @@ test('history requests earlier results using the same selected resource',async t
   await until(()=>!o.button('Earlier assessments') && o.text().includes('44 total'));
   assert.match(o.text(),/44 total/);
 });
+
+
+test('a confirmed customer stays selected during subsequent questions',async t=>{
+  let turn=0;
+  const o=await screen(t,op=>{
+    if (op==='catalog') return catalog(['prepare']);
+    turn++;
+    return {state:'questions',authorized:false,editable:{},
+      ...(turn>1?{parameters:{customer:'ACME'},sources:{customer:'confirmed_inventory'}}:{}),
+      questions:[turn===1?{field:'customer',reason:'select_authorized_value',choices:['ACME','WEST']}:
+                           {field:'peer',reason:'required',type:'ipv4'}]};
+  });
+  await o.click('Prepare service');
+  await o.set('Service request','Create a VPN for a customer.');
+  await o.click('Find requirements');
+  await o.set('customer',JSON.stringify('ACME'));
+  await o.click('Continue');
+  await o.set('peer','192.0.2.6');
+  await o.click('Continue');
+  await until(()=>turn===3);
+  assert.deepEqual(o.calls.at(-1).input.answers,{customer:'ACME',peer:'192.0.2.6'});
+});

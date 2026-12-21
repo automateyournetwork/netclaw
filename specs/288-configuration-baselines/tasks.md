@@ -59,7 +59,7 @@
 - [x] T028 [US6] Test scoped job status, durable verification, stale readback and renewal of authority in `tests/baselines/test_workflow.py`. Complete the host contract in `baselines/workflow.py`. FR-011, FR-016.
 - [x] T029 [US6] Demonstrate a reviewed service request through a local integration and test consumption of policy by a trusted change boundary. Record which effects are simulated in `verification.md`. FR-011, FR-015, FR-016.
 
-- [ ] T030 [US3] Replay the exact generic customer request, multi-customer clarification and invalid existing description example. Exercise the HUD questionnaire and typed evidence in `tests/baselines/` and `ui/netclaw-visual/src/dashboard/`. FR-006, FR-014.
+- [x] T030 [US3] Replay the exact generic customer request, multi-customer clarification and invalid existing description example. Exercise the HUD questionnaire and typed evidence in `tests/baselines/` and `ui/netclaw-visual/src/dashboard/`. FR-006, FR-014.
 - [ ] T031 [US4] Exercise the actual packaged Itential service over loopback with approved variables. Validate the public acceptance ledger against executable test and implementation paths. FR-005, FR-013, FR-015.
 
 ## Dependency order

@@ -133,7 +133,8 @@ export function Prepare({run,targets}) {
   function change(field,value) {
     setDirty(true);
     if (field==='service' || field==='resource') {
-      setAnswers({});setScope(value==null?{}:{...scope,[field]:value});
+      setAnswers(answers.customer?{customer:answers.customer}:{});
+      setScope(value==null?{}:{...scope,[field]:value});
       return;
     }
     const next={...answers,[field]:value};
@@ -152,6 +153,8 @@ export function Prepare({run,targets}) {
     run('prepare',{targets,request,answers:values,...scope},result=>{
       if (result.authorized!==false || (result.resource && !targets.includes(result.resource))) throw Error();
       const active=new Set([...Object.keys(result.editable??{}),...(result.questions??[]).map(q=>q.field)]);
+      if (result.sources?.customer==='confirmed_inventory' ||
+          result.questions?.some(q=>['service','resource'].includes(q.field))) active.add('customer');
       setAnswers(Object.fromEntries(Object.entries(values).filter(([field])=>active.has(field))));
       setRow(result);setEditing(false);setDirty(false);
     });

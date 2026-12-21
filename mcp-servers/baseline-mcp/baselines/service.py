@@ -140,24 +140,36 @@ def _select(versions, targets, request, answers, target_id, service_id):
     sequence(targets, 64, 1)
     require(len({row['tenant'] for row in targets}) == 1 and len({r['id'] for r in targets}) == len(targets),
             'invalid_population')
-    match = re.search(r'\bfor\s+(?:customer\s+)?([a-z0-9_-]+)\b', request, re.I)
+    # The generic phrasing "for a customer" has no customer identifier.
+    # Match an entire explicit name to avoid routing "ACME West" to "ACME".
+    match = re.search(r'\bfor\s+(.+)$', request.rstrip('.!?'), re.I)
+    requested = match[1].strip() if match else ''
+    if requested.casefold() in ('a customer','the customer','customer'):
+        requested = ''
+    else:
+        requested = re.sub(r'^customer\s+', '', requested, flags=re.I)
     customer = answers.get('customer')
     if customer is not None:
-        ident(customer)
-    if match and customer and match[1].casefold() != customer.casefold():
+        text(customer,128)
+    if requested and customer and requested.casefold() != customer.casefold():
         return _questions([{'field':'customer','reason':'conflicting_selection'}])
-    customer = customer or (match[1] if match else None)
+    customer = customer or requested
     possible = []
     for raw in targets:
         target = resource(raw)
         if target_id and target['id'] != target_id:
             continue
-        if customer and str(target.get('attributes',{}).get('customer','')).casefold() != customer.casefold():
+        account = target.get('attributes',{}).get('customer')
+        if customer and (not isinstance(account,str) or account.casefold()!=customer.casefold()):
             continue
         possible.append(target)
     if not possible:
         return _questions([{'field':'resource','reason':'no_authorized_match'}])
     if len(possible) > 1:
+        accounts = [r.get('attributes',{}).get('customer') for r in possible]
+        if not customer and all(isinstance(v,str) for v in accounts) and len(set(accounts)) > 1:
+            return _questions([{'field':'customer','reason':'select_authorized_value',
+                                'choices':sorted(set(accounts))}])
         return _questions([{'field':'resource','reason':'select_authorized_value',
                             'choices':sorted(t['id'] for t in possible)}])
     target = possible[0]
@@ -187,7 +199,8 @@ def _select(versions, targets, request, answers, target_id, service_id):
 
 def _parameters(spec, target, reader, answers):
     questions, values, sources, provenance, editable = [], {}, {}, {}, {}
-    require(set(answers) <= {p['id'] for p in spec['parameters']}, 'unknown_parameter')
+    # Customer may have been needed only to disambiguate the selected device.
+    require(set(answers) <= {p['id'] for p in spec['parameters']} | {'customer'}, 'unknown_parameter')
     for param in spec['parameters']:
         key = param['id']
         if not _active(param, values):
