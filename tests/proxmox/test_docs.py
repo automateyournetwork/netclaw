@@ -40,6 +40,13 @@ class SkillReferencesTest(unittest.TestCase):
             self.assertIn("PROXMOX_ALLOW_DIRECT_COMMIT", text)
             self.assertIn("--allow-direct-commit", text)
         self.assertIn("direct-commit tools are disabled on this server", SKILL)
+        for text in (SKILL, docs, (ROOT / "specs" / "286-proxmox-mcp" / "data-model.md").read_text()):
+            self.assertIn("`create_snapshot`", text)
+            self.assertIn("`stop_task`", text)
+            self.assertIn("PROXMOX_AGENT_GUESTS", text)
+        for text in (SKILL, docs):
+            self.assertIn("allows", text)
+            self.assertIn("`stop` or `suspend` mode", text)
         for rule in ("change request", "GAIT"):
             self.assertIn(rule, SKILL + docs)
 

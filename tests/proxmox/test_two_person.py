@@ -221,6 +221,26 @@ class TwoPersonTest(ScriptCase):
         (self.runtime / ".env").write_text((self.runtime / ".env").read_text() + "PROXMOX_TOKEN_SECRET=back\n")
         self.assertIn("PROXMOX_TOKEN_SECRET", self.run_script("diagnose", code=5))
 
+    def test_diagnose_flags_a_running_service_that_disagrees_with_the_direct_commit_setting(self):
+        import subprocess, sys
+        self.migrate()
+        (self.runtime / ".env").write_text((self.runtime / ".env").read_text() + "PROXMOX_ALLOW_DIRECT_COMMIT=true\n")
+        self.run_script("configure")
+        show = self.logs / "show.txt"
+
+        def running(*flags):
+            process = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", *flags])
+            self.addCleanup(process.kill)
+            show.write_text(f"LoadState=loaded\nActiveState=active\nUser=proxmoxmcp\nMainPID={process.pid}\n"
+                            "FragmentPath=/etc/systemd/system/rust-proxmoxmcp.service\n"
+                            "ExecStart={ argv[]=/usr/local/bin/rust-proxmoxmcp --host 127.0.0.1 --allow-direct-commit }\n")
+        running()
+        self.assertIn("restart needed", self.run_script("diagnose", code=5))
+        running("--allow-direct-commit")
+        self.assertIn("diagnose ok", self.run_script("diagnose"))
+        (self.runtime / ".env").write_text((self.runtime / ".env").read_text().replace("true", "false"))
+        self.assertIn("--allow-direct-commit", self.run_script("diagnose", code=5))
+
     def test_diagnose_rejects_a_readable_but_unwritable_secret(self):
         self.migrate()
         secret = self.sys_path("/etc/proxmoxmcp/secrets/lab.token")

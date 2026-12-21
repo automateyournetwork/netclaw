@@ -103,7 +103,9 @@ change set instead of improvising.
   operator calls production, follow `servicenow-change-workflow` before a direct call, exactly as before a plan.
 - **Every call is GAIT-logged** (baseline, the call and its task id, verification): same steps as the write workflow,
   with the approval line reading "direct-commit, no approver".
-- **Protected guests are still refused** by the server; so are guests outside `PROXMOX_AGENT_GUESTS`. Report and stop.
+- **Protection is partial for direct tools.** On a `protected` guest the server refuses `stop_vm`, `shutdown_vm`, `reset_vm`, `stop_container`, `restart_container`, `stop_task`, `update_container_resources` and `create_backup` in `stop` or `suspend` mode; report and stop. It
+  allows `start_vm`, `start_container`, `create_snapshot`, `create_backup` (snapshot mode), `clone_vm`, `resize_disk` (grow only; a shrink is refused outright), `create_vm`, `create_container` and `download_iso` on a protected guest by design. Do not use that to touch a guest the operator called production or
+  protected without asking first; operators keep those off by narrowing `PROXMOX_AGENT_GUESTS`, and guests outside it are refused.
 
 ## Two-person mode (production)
 

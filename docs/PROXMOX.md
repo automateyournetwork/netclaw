@@ -93,7 +93,10 @@ PROXMOX_AGENT_GUESTS=tag:disposable        # optional; default is every guest (*
   plus `start_vm`, `start_container`, `create_snapshot`, `download_iso` (not gated by the server; NetClaw keeps them
   behind the same switch). These act in one call with **no change set and no second approver**; the server logs each
   with `direct_commit_allowed=true`. Without the switch the server answers "direct-commit tools are disabled on this
-  server; pass --allow-direct-commit" and the tools are not in the token. Protected guests are still refused. Production
+  server; pass --allow-direct-commit" and the tools are not in the token. **Protection is partial for these tools:** on a
+  `protected` guest the server refuses `stop_vm`, `shutdown_vm`, `reset_vm`, `stop_container`, `restart_container`, `stop_task`, `update_container_resources` and `create_backup` in `stop` or `suspend` mode. It deliberately **allows** `start_vm`, `start_container`, `create_snapshot`, `create_backup` (snapshot mode), `clone_vm`, `resize_disk` (grow only; a shrink is refused outright), `create_vm`, `create_container` and `download_iso`, so a protected guest can still be
+  started, snapshotted, backed up or cloned. A guest selector cannot say "not protected", so to keep those off production
+  guests, narrow `PROXMOX_AGENT_GUESTS` to the guests the agent may touch. Production
   still needs an approved change request and the agent writes a GAIT record per call. In `read-only` the variable is
   ignored with a notice. Setting it back to `false` and running `configure` narrows the token (SIGHUP), re-renders the
   unit and restarts a running service, so the flag leaves the live process too; `status` shows `direct-commit: on|off`

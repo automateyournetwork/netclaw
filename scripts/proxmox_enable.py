@@ -375,10 +375,13 @@ def gate_start(paths: Paths) -> None:
         check_write_version(unit_server(unit))
 
 
-def live_command_line() -> list:
-    """Arguments of the running service's main process (from /proc), empty when it is not running."""
-    shown = systemctl("show", "-p", "MainPID", UNIT, check=False).stdout.strip() if shutil.which("systemctl") else ""
-    pid = shown.partition("=")[2]
+def live_command_line(pid: str | None = None) -> list:
+    """Arguments of the running service's main process (from /proc), empty when it is not running.
+
+    `pid` is the system unit's MainPID when the caller already has it; without it the user unit is asked."""
+    if pid is None:
+        shown = systemctl("show", "-p", "MainPID", UNIT, check=False).stdout.strip() if shutil.which("systemctl") else ""
+        pid = shown.partition("=")[2]
     try:
         return Path(f"/proc/{int(pid)}/cmdline").read_bytes().decode(errors="replace").split("\0") if int(pid) > 0 else []
     except (ValueError, OSError):
@@ -388,6 +391,12 @@ def live_command_line() -> list:
 def direct_state(env: dict) -> str:
     on = (env.get("PROXMOX_ALLOW_DIRECT_COMMIT") or "").lower() == "true" and (env.get("PROXMOX_WRITE_MODE") or "read-only") != "read-only"
     return "on" if on else "off"
+
+
+def running_misses(running: list, required: tuple) -> list:
+    """A running process (empty means not running: nothing to compare) must carry every flag the unit and settings require."""
+    return [f"restart needed: the running server lacks {flag} that the unit and .env require; run `proxmox-enable.sh restart`"
+            for flag in required if running and flag not in running]
 
 
 def status(paths: Paths) -> None:
@@ -497,8 +506,9 @@ def diagnose(paths: Paths, with_live: bool) -> None:
         problems.append("lab mode is set but the unit has no --lab-mode; re-run configure")
     if cfg["direct"] and unit and DIRECT_FLAG not in unit:
         problems.append(f"PROXMOX_ALLOW_DIRECT_COMMIT=true but the unit has no {DIRECT_FLAG}; re-run configure")
-    problems += [f"the running server has {flag} on its command line" for flag in FORBIDDEN_FLAGS
-                 if flag in live_command_line() and flag not in allowed]
+    running = live_command_line()
+    problems += [f"the running server has {flag} on its command line" for flag in FORBIDDEN_FLAGS if flag in running and flag not in allowed]
+    problems += running_misses(running, allowed)
     if "--host 127.0.0.1" not in unit and unit:
         problems.append("unit is not bound to 127.0.0.1")
     if not (paths.root / "bin" / "installed.json").is_file() and not cfg["env"].get("PROXMOX_MCP_BIN"):
@@ -676,7 +686,10 @@ def diagnose_system(paths: Paths, with_live: bool) -> None:
         problems.append(f"the service runs as user {info.get('User') or 'root'}, not {SERVICE_USER}")
     if info.get("ActiveState") != "active":
         problems.append(f"{SYSUNIT} is {info.get('ActiveState') or 'not running'}")
+    problems += running_misses(live_command_line(info.get("MainPID", "0")), (DIRECT_FLAG,) if cfg["direct"] else ())
     started = info.get("ExecStart", "")
+    problems += [f"the running service has {flag} on its command line" for flag in FORBIDDEN_FLAGS
+                 if flag in live_command_line(info.get("MainPID", "0")) and not (flag == DIRECT_FLAG and cfg["direct"])]
     problems += [f"the service command line has {flag}" for flag in FORBIDDEN_FLAGS if flag in started and not (flag == DIRECT_FLAG and cfg["direct"])]
     if cfg["direct"] and started and DIRECT_FLAG not in started:
         problems.append(f"PROXMOX_ALLOW_DIRECT_COMMIT=true but the service command line has no {DIRECT_FLAG}; run configure")

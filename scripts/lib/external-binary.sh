@@ -213,7 +213,7 @@ extbin_remove() (
     home=$(_extbin_get "servers.$id.repo")
     [ -n "$home" ] || [ -f "$(_extbin_home)/$id/bin/installed.json" ] || { echo "unknown external binary '$id'" >&2; return 2; }
     home=$(_extbin_home)
-    rm -rf "${home:?}/$id/bin"
-    [ "${2:-}" != "--purge" ] || rm -rf "${home:?}/$id"
+    rm -rf "${home:?}/$id/bin" || { echo "could not remove $home/$id/bin" >&2; return 1; }
+    [ "${2:-}" != "--purge" ] || rm -rf "${home:?}/$id" || { echo "could not remove $home/$id" >&2; return 1; }
     echo "removed $id${2:+ ($2)}"
 )

@@ -232,6 +232,17 @@ class HelperTest(Case):
             self.assertEqual(self.call(f"extbin_remove {ident} --purge").returncode, 2, ident)
         self.assertTrue((self.runtime / "tools").is_dir())
 
+    def test_remove_fails_loudly_when_it_cannot_delete(self):
+        self.assertEqual(self.install().returncode, 0)
+        from common import executable
+        executable(self.bin / "rm", '#!/bin/sh\nexit 1\n')  # fault injection: every rm fails
+        for args in ("", " --purge"):
+            result = self.call(f"extbin_remove proxmox{args}")
+            self.assertNotEqual(result.returncode, 0, args)
+            self.assertNotIn("removed", result.stdout, args)
+            self.assertIn("could not remove", result.stderr, args)
+        self.assertTrue((self.proxmox_root() / "bin" / "installed.json").is_file())
+
 
 if __name__ == "__main__":
     unittest.main()

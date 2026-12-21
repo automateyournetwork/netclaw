@@ -292,6 +292,34 @@ class LabModeTest(ScriptCase):
         unit.write_text(unit.read_text().replace("--lab-mode", "--lab-mode --allow-direct-commit"))
         self.assertIn("--allow-direct-commit", self.run_script("diagnose", code=5))
 
+    def running_with(self, *flags):
+        """Make the fake manager report a main process whose command line carries `flags` (mocked /proc/<pid>/cmdline)."""
+        process = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", *flags])
+        self.addCleanup(process.kill)
+        executable(self.bin / "systemctl", f'#!/bin/sh\n[ "$2" = show ] && echo MainPID={process.pid}\nexit 0\n')
+
+    def test_diagnose_flags_a_running_server_that_lacks_a_required_flag(self):
+        self.lab_env(PROXMOX_ALLOW_DIRECT_COMMIT="true")
+        self.run_script("configure")
+        self.fake_tokens_file()
+        self.running_with("--lab-mode")
+        out = self.run_script("diagnose", code=5)
+        self.assertIn("restart needed", out)
+        self.assertIn("--allow-direct-commit", out)
+        self.running_with("--allow-direct-commit")
+        out = self.run_script("diagnose", code=5)
+        self.assertIn("restart needed", out)
+        self.assertIn("--lab-mode", out)
+        self.running_with("--lab-mode", "--allow-direct-commit")
+        self.assertIn("diagnose ok", self.run_script("diagnose"))
+
+    def test_diagnose_flags_a_running_server_that_still_has_a_flag_that_was_switched_off(self):
+        self.lab_env()
+        self.run_script("configure")
+        self.fake_tokens_file()
+        self.running_with("--lab-mode", "--allow-direct-commit")
+        self.assertIn("--allow-direct-commit", self.run_script("diagnose", code=5))
+
     def test_live_diagnose_checks_the_direct_tools_against_the_setting(self):
         self.lab_env(PROXMOX_ALLOW_DIRECT_COMMIT="true")
         self.run_script("configure")
