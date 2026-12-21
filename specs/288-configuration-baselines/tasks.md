@@ -65,3 +65,15 @@
 ## Dependency order
 
 T001–T004 establish the data contract. Then T005, T009, T012 and T015 can advance independently. T006–T008 require scoped evidence from T012. T010–T011 use T004, T006 and T009. T013–T016 require the policy core. T017–T018 follow T011. T019 integrates all local transactions. T020 uses T019 and T021 uses the read-only core. T022–T023 integrate the feature. T025–T031 address review findings before the final T024 evidence review. Module paths written as `baselines/` are relative to `mcp-servers/baseline-mcp/`. Each story has an independent test in [the specification](spec.md).
+
+## Integration follow-up
+
+- [ ] T032 [US4] Add tests in `tests/baselines` for bounded resource projections, stale and conflicting evidence, existing memory, true SDK calls and VTI paths. Use the shared Spec 290 ledger and dispatcher in `baselines/providers.py`.
+- [ ] T033 [US4] Test two authorities in `tests/n2n`, integrate registered resource reads into `named_baseline.py` and the signed member path. Expose the opt-in on the existing HUD. Recheck disclosure after grant or source changes.
+- [ ] T034 [US1] Test and implement model proposal lineage, independent review, no raw model retention and more conservative secret refusal across `baselines/schema.py` and `workspace.py`.
+- [ ] T035 [US3] Exercise ordinary configuration intents, inventory-backed preparation and authenticated standards checks on real analyzer recommendations in the protected bridge.
+- [ ] T036 [US2] Qualify the fixed-scope assessment entry point, persistent event filtering, exact recipients and revocation. Exercise one window at a time and preserve uncertain claims.
+- [ ] T037 [US6] Exercise discovery, service and change requests, job execution and status over a registered transport. Preserve separate decisions, lost receipts and independent verification.
+- [ ] T038 [US7] Reproduce applicable scenarios in the authenticated HUD, re-evaluate all 124 criteria, run regressions and update the migration and qualification evidence.
+
+T032 precedes T033 and the evidence-dependent checks in T035. T034, T036 and T037 use the existing lifecycle and handoff contracts. T038 follows all integration work.

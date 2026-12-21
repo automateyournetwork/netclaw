@@ -17,3 +17,9 @@ All identifiers and field lists are bounded. Strings are data. Device or model t
 | Execution | Bound authorization and intent, action-specific identity, spent marker, external ID, completion, independent verification and unknown state. Recovery is read-only. |
 
 Draft → reviewed approval → active version is a human-controlled sequence. A rejected or clarification-needed draft cannot activate. Review applies to one digest only. Active rules are cumulative across mandatory scopes. Exceptions expire independently. Missing evidence yields unknown, unsupported methods yield not assessed. Neither is compliant. Change submission, job submission, job completion and verification are separate transitions. An interrupted handoff remains spent and unknown.
+
+## Runtime integration
+
+A registered field set belongs to a resource, logical context, integration and evidence kind. A demand selects an approved subset. A receipt preserves original timestamps, completeness and the metered work. Local approved records, remembered hints and newly observed configuration have distinct provenance.
+
+A recommendation review records the analyzer operation, device, rule versions, candidate fields, policy outcome and unresolved dependencies. A notification binds an assessment window, tenant, recipient, resource and event class. A workflow registration pins the provider, action, version, input contract and authorized endpoint. A durable receipt also preserves the external job identity and verification state.

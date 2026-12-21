@@ -34,3 +34,12 @@ I–IV and VIII retain read-first, existing independent change controls, rollbac
 ## Delivery and rollback
 
 Deliver the deterministic core first, then the authenticated boundary and application, then integration checks. Retain the separate chronology of the #534 fix. Disable the optional component and named feature to roll back. Preserve audit, all immutable versions and uncertain external receipts. A rollback never retries a job.
+
+## Integration follow-up
+
+1. Extend the Spec 290 broker through a fixed, trusted resource contract. Keep baseline observations separate from routes. Reuse the signed single-use operation, transport registration, expiry, journal and reservations. Verify a named user before prefetch and again in the final authority transaction. No identity transaction may encompass an external call.
+2. Verify the small projection of reviewed fields, merge fresh inventory attributes without overriding collisions and preserve gaps. Test against real SDK stdio, existing memory and an authenticated member with synthetic observations. Add one optional profile selector to the existing HUD.
+3. Expose draft-only model suggestions, ordinary supported configuration intent and review of the actual protected analyzer recommendation. Use common policy evaluation. Bind all outputs to the current tenant and approved version.
+4. Connect the existing assessment window and history to durable private notifications. Exercise due windows explicitly from test code. Supply a bounded operator entry point for existing scheduling systems.
+5. Use the existing schema and handoff checks at a real, fixed transport boundary. Exercise schema discovery, submission, polling, failure and unknown outcomes using temporary loopback services. Distinguish driver interoperability, native platform coverage and independent deployment.
+6. Recheck all 124 requirements and scenarios, private data handling, regression gates, release metadata and migration. No customer sends, scheduler activation or package publication.

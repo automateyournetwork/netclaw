@@ -36,3 +36,11 @@ Keep evidence for synthetic tests, actual local integrations, authenticated prot
 ## Qualification follow-up for AC68–AC73
 
 The named catalog already hashes its complete owner-published template into the protected plan. The named transaction checks that digest at preparation, claim and send. This lets an operator bind a tenant to one supported service without adding a client argument, an environment-selected bypass or an extra deployment surface. The implementation uses a bounded private source read and the current named bank. No Git or provider access occurs in the transaction. Only the standalone authority can opt in. The integration test uses the existing HTTPS NetBox, ITSM and RESTCONF fixtures on loopback. A local conditional update of the fixture exercises actual admission and verification. No live change is authorized by this specification.
+
+## Integration findings after the initial ledger
+
+The [authorized evidence broker](../290-authorized-evidence/spec.md) now supplies a tested ledger, registration checker, signed member read and SDK adapters. Its flow contract requires host pairs. A compliance rule has no packet, so the resource contract must validate the actual selected fields and resource without inventing a destination. Keep the two profile directories and grants separate. The existing in-process adapter remains useful for a trusted caller with managed route evidence.
+
+The public criteria describe scheduling semantics, traceable provider identifiers and configurable event handling. The first tests used callbacks. A durable recipient inbox and a real external schema and receipt transport can establish the mechanics offline. An operator still needs to enroll the exact data sources, approve the mapping, configure a scheduler and qualify the target platform. No scheduler registration or actual external service submission belongs in a source verification run.
+
+The existing `review_reachability` function accepts a trusted result but lacks a protected call site. The named analyzer has access to the verified object before projection. Make that the only origin for an automatic recommendation review. Preserve its original operational verdict and require review even for a compliant proposal.
