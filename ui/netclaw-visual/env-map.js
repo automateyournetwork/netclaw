@@ -1034,6 +1034,7 @@ export const ENV_MAP = {
       "REACHABILITY_CACHE",
       "REACHABILITY_INSECURE",
       "REACHABILITY_SOURCE_PROFILES",
+      "REACHABILITY_EVIDENCE_PROFILE",
       "REACHABILITY_LAB_ALLOW_UNKNOWN_SSH"
     ],
     "files": [
@@ -16235,6 +16236,25 @@ export const COMPONENT_SETTINGS = {
           "source": "mcp-servers/reachability-mcp/server.py",
           "checkedAt": "2026-12-20",
           "note": "Standalone source trust (spec 283)."
+        }
+      ]
+    },
+    {
+      "key": "REACHABILITY_EVIDENCE_PROFILE",
+      "label": "Authorized evidence profile",
+      "help": "Optional absolute path to the private evidence profile for this requester, tenant and VRF. Uses only approved evidence and disables native fallback.",
+      "classification": "private",
+      "valueType": "path",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/reachability-mcp/server.py",
+          "checkedAt": "2026-12-21",
+          "note": "Authorized evidence (spec 290)."
         }
       ]
     },

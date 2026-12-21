@@ -2083,7 +2083,9 @@ NetClaw-authored, `mcp-servers/reachability-mcp/`, stdio. The engine is standard
 | `reachability_analyze(request \| source, destination, protocol, port, tenant, compare, reference, max_devices, max_commands, max_age_minutes, max_references)` | Verdict, paths, root causes, hypotheses, limitations, advisory remediation |
 | `reachability_sources()` | Which evidence sources the operator configured (kinds and counts only) |
 
-Sources come from the environment, never from the agent: `REACHABILITY_SNAPSHOT` (offline), `REACHABILITY_TESTBED`
+With `REACHABILITY_EVIDENCE_PROFILE` and `REACHABILITY_REQUESTER`, the [authorized evidence broker](docs/AUTHORIZED-EVIDENCE.md) owns all collection and memory lookup. Inspect `targeting.demands` and `targeting.accounting`. Keep unresolved reads fenced. Named operators use the authenticated resource screen and reviewed member scope. No direct fallback, active verification or externally supplied memory is available in this mode.
+
+For native collection, sources come from the environment, never from the agent: `REACHABILITY_SNAPSHOT` (offline), `REACHABILITY_TESTBED`
 (IOS/IOS-XE over SSH), `REACHABILITY_BIGIP` with `REACHABILITY_F5_USER`/`REACHABILITY_F5_PASSWORD`,
 `REACHABILITY_INVENTORY` (targeted collection at scale), `REACHABILITY_CACHE`, `REACHABILITY_KNOWN_HOSTS` (required for SSH).
 Use `REACHABILITY_SOURCE_PROFILES` for private credential files, per-source CA bundles and a fixed tenant. See the

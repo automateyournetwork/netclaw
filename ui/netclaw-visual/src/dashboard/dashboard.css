@@ -114,3 +114,29 @@
 
 /* Spec 209 FR-005: persistent, non-dismissible warning for unauthenticated deployments. */
 .preview-banner.unauthenticated-banner { background: #7a1f1f; color: #fff; font-weight: 600; }
+
+/* The signed operator flow stays in the current page and expires in memory. */
+.reach-panel {margin:1.4rem 0;padding:1.2rem;border:1px solid var(--line,#304457);border-radius:10px;background:#111e2b;overflow-wrap:anywhere}
+.reach-title,.reach-controls,.reach-cost {display:flex;align-items:center;flex-wrap:wrap;gap:.75rem}
+.reach-title button,.reach-controls button {margin-left:auto}
+.reach-panel p {font-size:.9rem;color:#c3d1df;margin:.6rem 0 1rem}
+.reach-panel fieldset {padding:0;margin:0;border:0;display:grid;grid-template-columns:1.1fr 1.5fr 1.5fr minmax(85px,.75fr) minmax(85px,.6fr);gap:12px;min-width:0}
+.reach-panel label {display:grid;gap:.4rem;color:#bccbd8;font-size:.8rem;min-width:0}
+.reach-panel input:not([type=checkbox]),.reach-panel select {width:100%;min-width:0;padding:.7rem;border-radius:6px;color:inherit;background:#0b141e;border:1px solid #415469;font:inherit}
+.reach-panel input[type=checkbox] {accent-color:#ff956e}
+.reach-controls {margin-top:1rem}
+.reach-controls label:first-child {display:flex;align-items:center}
+.reach-panel [role=status]:not(:empty) {margin-top:1rem;color:#ffbf9b}
+.reach-response {border-top:1px solid #354657;margin-top:1.2rem;padding-top:1.2rem;font-size:.85rem;line-height:1.6}
+.reach-response .reach-meta,.reach-observation small {font: .78rem/1.6 ui-monospace,monospace;color:#a0b7c8}
+.reach-paths {display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
+.reach-paths>div {padding:14px 16px;background:#182838;border-radius:7px;border:1px solid #344859}
+.reach-paths ol {list-style-position:inside;margin:.5rem 0;padding:0}
+.reach-paths li::marker {color:#82c9c2}
+.reach-paths li span {margin-left:.6rem;color:#c9d8e1}
+.reach-cost {margin-top:1rem;color:#a9bac9;font-size:.8rem}
+.reach-cost b {color:#e2f0fa;font-weight:600}
+.reach-observation {display:grid;gap:.4rem;margin-top:12px;min-width:0}
+.reach-panel pre {max-height:22rem}
+@media(max-width:1050px){.reach-panel fieldset{grid-template-columns:repeat(2,minmax(0,1fr))}.reach-panel fieldset label:first-child{grid-column:1/-1}}
+@media(max-width:600px){.reach-panel{padding:12px}.reach-panel fieldset{grid-template-columns:1fr}.reach-controls {align-items:stretch;flex-direction:column}.reach-controls button {margin:0}}

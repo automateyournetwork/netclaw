@@ -124,3 +124,28 @@ test('admin screens render nothing for an operator and call only owner.admin act
   assert.equal(window.document.querySelector('.identity-bar').textContent, 'Signed in as Vic Viewer · Operator · Resource roles: Viewer · local account');
   assert.deepEqual([...window.document.querySelectorAll('.scope-badge')].map(b => b.textContent), ['Personal', 'Shared']);
 });
+
+test('reachability requires its separate capability and clears the input on refresh',async t=>{
+  const window=dom(t);
+  const {React,ResourceAccess}=window.views;
+  let capabilities=['diagnose'];
+  const api={referenceAudience:'fixture',access:async(subject,body)=>{
+    assert.equal(subject,OPERATOR.subject);
+    assert.equal(body.action,'capabilities');
+    return {schema:1,actions:capabilities};
+  }};
+  window.show(React.createElement(ResourceAccess,{api,subject:OPERATOR.subject}));
+  await until(()=>buttons(window).includes('Diagnose subnet'));
+  const refresh=()=>[...window.document.querySelectorAll('button')].find(b=>b.textContent==='Refresh permissions').click();
+  assert.ok(!buttons(window).includes('Analyze flow'));
+  capabilities=['diagnose','reachability'];
+  refresh();
+  await until(()=>buttons(window).includes('Analyze flow'));
+  const panel=window.document.querySelector('[aria-label="Flow reachability"]');
+  panel.querySelector('input[type=checkbox]').click();
+  await until(()=>panel.textContent.includes('Working source IP'));
+  capabilities=['diagnose'];
+  refresh();
+  await until(()=>!buttons(window).includes('Analyze flow'));
+  assert.equal(window.sessionStorage.length,0);
+});

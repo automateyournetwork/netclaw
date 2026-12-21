@@ -543,6 +543,14 @@ class ProtectedOperations:
         from .named_integration_read import member_fact
         return await asyncio.to_thread(member_fact, self, channel, params)
 
+    async def named_evidence(self, channel, params):
+        from .named_evidence import member
+        return await member(self, channel, params)
+
+    async def named_evidence_claim(self, channel, params):
+        from .named_evidence import claim
+        return await asyncio.to_thread(claim,self,channel,params)
+
     async def named_device_claim(self, channel, params):
         from .named_device import claim
         return await asyncio.to_thread(claim,self,channel,params)
@@ -1070,7 +1078,7 @@ def from_service(service):
     async def transport(member_id, method, params):
         channel = service.member_channels.get(member_id)
         require(channel is not None and channel.strict and channel.trusted, 'transport_unavailable', 503)
-        return await channel.call(method, params, timeout=15)
+        return await channel.call(method, params, timeout=65 if method=='execution/named-evidence' else 15)
 
     async def catalog():
         if role == 'member':
