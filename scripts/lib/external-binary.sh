@@ -172,9 +172,10 @@ json.dump({"id": cid, "version": ver, "sha256": sha,
         "$id" "$version" "$sha" "$cosign_bin" \
         "$("$cosign_bin" version 2>/dev/null | sed -n 's/^GitVersion:[[:space:]]*v\{0,1\}//p' | head -n1)" "$tmp/installed.json" || return 5
     mkdir "$tmp/old" || return 5
-    [ ! -e "$root/$version" ] || mv "$root/$version" "$tmp/old/dir" || return 5
+    # Copies first: until the directory move below, a failure has changed nothing.
     [ ! -L "$root/current" ] || cp -P "$root/current" "$tmp/old/current" || return 5
     [ ! -f "$root/installed.json" ] || cp -p "$root/installed.json" "$tmp/old/installed.json" || return 5
+    [ ! -e "$root/$version" ] || mv "$root/$version" "$tmp/old/dir" || return 5
     if mv "$stage/$(dirname "$member")" "$root/$version" \
         && ln -sfn "$version/$name" "$root/.current.new" && mv -T "$root/.current.new" "$root/current" \
         && mv -f "$tmp/installed.json" "$root/installed.json"; then
