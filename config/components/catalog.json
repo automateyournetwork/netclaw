@@ -12006,7 +12006,7 @@
       "platformReason": "Target platform per installer-preflight policy; native dependencies and actual discovery are checked separately.",
       "dependencies": [],
       "prerequisites": [
-        "Python 3.10 or newer for the selected isolated component runtime."
+        "Provision a reviewed splunk-mcp executable on the runtime PATH."
       ],
       "installer": {
         "function": "component_install_splunk",
@@ -12052,7 +12052,7 @@
         {
           "key": "SPLUNK_TOKEN",
           "label": "Splunk Token",
-          "help": "Splunk MCP Server via uvx. Host is the Splunk management port URL (e.g., https://splunk:8089). Token is a Splunk auth token.",
+          "help": "Operator-provisioned splunk-mcp on the runtime PATH. Host is the Splunk management port URL (e.g., https://splunk:8089). Token is a Splunk auth token.",
           "classification": "secret",
           "valueType": "string",
           "required": "always",
@@ -12076,7 +12076,7 @@
         {
           "key": "SPLUNK_VERIFY_SSL",
           "label": "Splunk Verify Ssl",
-          "help": "Splunk MCP Server via uvx. Host is the Splunk management port URL (e.g., https://splunk:8089). Token is a Splunk auth token.",
+          "help": "Operator-provisioned splunk-mcp on the runtime PATH. Host is the Splunk management port URL (e.g., https://splunk:8089). Token is a Splunk auth token.",
           "classification": "public",
           "valueType": "boolean",
           "required": "optional",
@@ -12101,18 +12101,18 @@
       "links": [
         {
           "role": "upstream",
-          "target": "https://pypi.org/project/splunk-mcp/",
-          "unavailableReason": ""
+          "target": "",
+          "unavailableReason": "The operator selects and verifies the local Splunk integration."
         },
         {
           "role": "netclaw",
-          "target": "README.md#mcp-servers-176",
+          "target": "docs/MCP-RUNTIME-PINS.md",
           "unavailableReason": ""
         },
         {
           "role": "vendor",
-          "target": "https://pypi.org/project/splunk-mcp/",
-          "unavailableReason": ""
+          "target": "",
+          "unavailableReason": "The operator selects and verifies the local Splunk integration."
         }
       ],
       "verification": {
@@ -12164,7 +12164,7 @@
       "platformReason": "Target platform per installer-preflight policy; native dependencies and actual discovery are checked separately.",
       "dependencies": [],
       "prerequisites": [
-        "Python 3.10 or newer for the selected isolated component runtime."
+        "uvx with Python 3.12.x. Write tools are enabled."
       ],
       "installer": {
         "function": "component_install_pagerduty",
@@ -28605,7 +28605,7 @@
       "title": "grafana-observability",
       "description": "Grafana observability platform — dashboards, Prometheus PromQL, Loki LogQL, alerting, incidents, OnCall schedules, annotations, datasource queries, panel rendering (75+ tools). Use when querying Grafana dashboards, searching Loki logs for syslog events, investigating firing alerts, or checking who is on call. For a direct PromQL query with no Grafana dashboard/panel/Loki/OnCall context needed, or when Grafana isn't configured, use `prometheus-monitoring` instead.",
       "path": "workspace/skills/grafana-observability/SKILL.md",
-      "sha256": "7ac85d2297cbd5eedcc987dbd34384dd07e13d9febeff065afd17340aae0c352",
+      "sha256": "d728d7194b0e3e5294ea80a639f32d7695f8af7d58581144ecf2b8e7b1a1e1f1",
       "components": [
         "grafana"
       ],
@@ -31668,7 +31668,7 @@
       "title": "splunk-indexes",
       "description": "Discover and inspect Splunk indexes and configuration.",
       "path": "workspace/skills/splunk-indexes/SKILL.md",
-      "sha256": "8a75bec57377c7685af1263d348186675dc4bd4fcfbc6e99c44741171573f6f7",
+      "sha256": "37ab706bb5374615b0e883884f6bc39d8bb9c8804a35f3c9033da393e2b78826",
       "components": [
         "splunk"
       ],
@@ -31696,7 +31696,7 @@
       "title": "splunk-saved",
       "description": "Manage and run saved searches in Splunk.",
       "path": "workspace/skills/splunk-saved/SKILL.md",
-      "sha256": "267f13cc7a99b92948a78d58489e3d491e3898ad3db28a26f1cc26b8c3b06776",
+      "sha256": "59da6412086a31a23a4cfcdd411fbe8100e7cc004baaeb37add16a1c0e79b7cf",
       "components": [
         "splunk"
       ],
@@ -31724,7 +31724,7 @@
       "title": "splunk-search",
       "description": "Execute and validate SPL (Search Processing Language) queries.",
       "path": "workspace/skills/splunk-search/SKILL.md",
-      "sha256": "86a7a4d8b0442f76c05a7a0169fd3b22c9e25985bc1ec150f59beaad78da5433",
+      "sha256": "8a1db90994835126e003296855f437a19b5ce1b6c7a0ec6e7fcbeb2423c80cc4",
       "components": [
         "splunk"
       ],
@@ -35808,7 +35808,7 @@
         "splunk"
       ],
       "role": "install",
-      "reason": "Splunk MCP Server via uvx. Host is the Splunk management port URL (e.g., https://splunk:8089). Token is a Splunk auth token.",
+      "reason": "Operator-provisioned splunk-mcp on the runtime PATH. Host is the Splunk management port URL (e.g., https://splunk:8089). Token is a Splunk auth token.",
       "fieldKeys": [
         "SPLUNK_HOST",
         "SPLUNK_TOKEN",

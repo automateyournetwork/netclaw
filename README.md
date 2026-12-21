@@ -914,7 +914,7 @@ Optional [Convergence](docs/CONVERGENCE.md) connects a separately operated obser
 | 57 | Prisma SD-WAN | [iamdheerajdubey/prisma-sdwan-mcp](https://github.com/iamdheerajdubey/prisma-sdwan-mcp) | stdio (Python) | Palo Alto Networks Prisma SD-WAN read-only visibility — sites, elements, topology, status, alarms, events, interfaces, BGP, routes, policies, security zones, applications (15+ tools) |
 | 58 | Datadog | [Datadog MCP](https://mcp://datadog.com/mcp) | Remote HTTP | Full observability stack — logs, metrics, incidents, APM, dashboards with optional toolsets: error_tracking, feature_flags, dbm, security, llm_observability (16+ tools) |
 | 59 | PagerDuty | [pagerduty-mcp](https://pypi.org/project/pagerduty-mcp/) | uvx (Python) | Incident management — incidents, on-call schedules, services, escalation policies, event orchestration with read/write capabilities (70 tools) |
-| 60 | Splunk | [splunk-mcp](https://pypi.org/project/splunk-mcp/) | uvx (Python) | Log analytics and SIEM — SPL search, indexes, saved searches, alerts, dashboards for security and operations (30 tools) |
+| 60 | Splunk | [Operator-provisioned splunk-mcp](docs/MCP-RUNTIME-PINS.md) | Local stdio | Log analytics and SIEM — SPL search, indexes, saved searches, alerts, dashboards for security and operations (30 tools) |
 | 61 | Terraform Cloud | [Terraform MCP](https://mcp://terraform.io/mcp) | Remote HTTP | Infrastructure as Code — workspaces, runs, state management, variables, and policy compliance (40+ tools) |
 | 62 | HashiCorp Vault | [Vault MCP](https://mcp://vault.hashicorp.com/mcp) | Remote HTTP | Secrets management — KV secrets, PKI certificates, transit encryption, authentication methods, audit logging (35+ tools) |
 | 63 | Zscaler | [Zscaler MCP](https://mcp://zscaler.com/mcp) | Remote HTTP | Zero Trust security — ZIA (SWG), ZPA (ZTNA), ZDX (DEM), identity management, and security insights (300+ tools) |
@@ -1015,7 +1015,7 @@ All MCP servers communicate via stdio (JSON-RPC 2.0) through `scripts/mcp-call.p
 - **Protocol** — stdio (10 tools for live BGP/OSPF/GRE control-plane participation using scapy-based protocol speakers)
 - **ContainerLab** — stdio (6 tools for containerized network lab lifecycle management via ContainerLab API)
 - **SD-WAN** — stdio (12 read-only tools for Cisco SD-WAN vManage fabric monitoring)
-- **Grafana** — `uvx mcp-grafana` (75+ tools for dashboards, Prometheus, Loki, alerting, incidents, OnCall)
+- **Grafana** — `GRAFANA_USAGE_STATS=disabled uvx mcp-grafana==2.10.0` (75+ tools for dashboards, Prometheus, Loki, alerting, incidents, OnCall)
 - **Prometheus** — pip-installed (`prometheus-mcp-server`), stdio (6 tools for direct PromQL queries, metric discovery, and scrape target health)
 - **Kubeshark** — remote HTTP endpoint running inside a Kubernetes cluster (6 tools for L4/L7 traffic capture, pcap export, flow analysis, and TLS decryption via eBPF; access via `kubectl port-forward svc/kubeshark-hub 8898:8898`)
 - **nmap** — FastMCP stdio (14 tools for host discovery, port scanning, service/OS detection, NSE scripts, and vulnerability scanning with CIDR scope enforcement and audit logging)
@@ -1319,7 +1319,7 @@ Questions are authored dynamically; none of these skills executes a network chan
 
 | Skill | What It Does |
 |-------|-------------|
-| **grafana-observability** | Grafana observability platform (75+ tools): dashboard search/summary/property extraction/modification, Prometheus PromQL queries (instant/range, metric discovery, histogram percentiles), Loki LogQL queries (log search, label discovery, patterns, stats), alerting rules (list/create/update/delete, contact points), incident management (list/create/update, activity timeline), OnCall schedules (rotations, current on-call, alert groups), annotations, panel image rendering, deep link generation, and Sift investigation (error patterns, slow requests). Runs via `uvx mcp-grafana` (Go). Supports both self-hosted Grafana and Grafana Cloud. Read-only mode available (`--disable-write`). Dashboard and alert modifications gated by ServiceNow CR. GAIT audit trail. |
+| **grafana-observability** | Grafana observability platform (75+ tools): dashboard search/summary/property extraction/modification, Prometheus PromQL queries (instant/range, metric discovery, histogram percentiles), Loki LogQL queries (log search, label discovery, patterns, stats), alerting rules (list/create/update/delete, contact points), incident management (list/create/update, activity timeline), OnCall schedules (rotations, current on-call, alert groups), annotations, panel image rendering, deep link generation, and Sift investigation (error patterns, slow requests). Runs via `GRAFANA_USAGE_STATS=disabled uvx mcp-grafana==2.10.0` (Go). Supports both self-hosted Grafana and Grafana Cloud. Read-only mode available (`--disable-write`). Dashboard and alert modifications gated by ServiceNow CR. GAIT audit trail. |
 
 ### Prometheus Monitoring Skills (1)
 

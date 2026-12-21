@@ -908,11 +908,11 @@ component_install_gitlab() {
 log_step "Configuring GitLab MCP Server..."
 echo "  Source: https://github.com/zereight/gitlab-mcp"
 echo "  Auth: GitLab Personal Access Token (PAT)"
-echo "  Transport: stdio via npx @zereight/mcp-gitlab"
+echo "  Transport: stdio via npx @zereight/mcp-gitlab@3.4.2"
 
 # GitLab MCP runs via npx — requires Node.js 18+
 if command -v npx &> /dev/null; then
-    log_info "npx found — GitLab MCP server will auto-install on first use via: npx -y @zereight/mcp-gitlab"
+    log_info "npx found — GitLab MCP server will auto-install on first use via: npx -y @zereight/mcp-gitlab@3.4.2"
 else
     log_warn "npx not found — GitLab MCP server requires Node.js 18+ with npx"
     log_info "Install Node.js 18+: https://nodejs.org/"
@@ -942,7 +942,7 @@ component_install_atlassian() {
 log_step "Configuring Atlassian MCP Server..."
 echo "  Source: https://github.com/sooperset/mcp-atlassian"
 echo "  Auth: API Token (Cloud) or Personal Access Token (Server/DC)"
-echo "  Transport: stdio (via uvx mcp-atlassian)"
+echo "  Transport: stdio (via uvx mcp-atlassian==0.24.10)"
 
 # Atlassian MCP runs via uvx — requires uv installed
 if command -v uv &> /dev/null; then
@@ -951,7 +951,7 @@ else
     log_warn "Install uv using your trusted system package manager."
 fi
 
-log_info "Atlassian MCP server runs via 'uvx mcp-atlassian'"
+log_info "Atlassian MCP server runs via 'uvx mcp-atlassian==0.24.10'"
 log_info "Supports both Jira and Confluence (Cloud + Server/DC)"
 log_info "Configure: JIRA_URL, JIRA_USERNAME, JIRA_API_TOKEN"
 log_info "Configure: CONFLUENCE_URL, CONFLUENCE_USERNAME, CONFLUENCE_API_TOKEN"
@@ -1565,10 +1565,7 @@ echo "  Source: https://github.com/grafana/mcp-grafana"
 echo "  Grafana observability — dashboards, Prometheus, Loki, alerting, incidents, OnCall (75+ tools)"
 
 if command -v uvx &> /dev/null; then
-    log_info "uvx available — Grafana MCP will run via: uvx mcp-grafana"
-    # Pre-cache the package
-    uvx --help &>/dev/null || true
-    log_info "Grafana MCP ready (runs via uvx mcp-grafana, stdio transport)"
+    log_info "Grafana MCP uses GRAFANA_USAGE_STATS=disabled uvx mcp-grafana==2.10.0 on first launch"
 else
     log_warn "Install uv using your trusted system package manager."
     log_warn "Grafana MCP requires uvx to run"
@@ -2030,10 +2027,10 @@ log_info "Configure DD_API_KEY, DD_APP_KEY, and optionally DD_SITE in .env"
 # ── Step 45.7: PagerDuty MCP Server (Incident Management) ───────
 component_install_pagerduty() {
 log_step "Configuring PagerDuty MCP Server..."
-echo "  Source: pip install pagerduty-mcp (uvx runner)"
+echo "  Source: pagerduty-mcp==1.1.0 (uvx, Python 3.12.x)"
 echo "  Incident management: incidents, on-call schedules, services, event orchestration (70 tools)"
 if command -v uvx &> /dev/null; then
-    log_info "uvx available for PagerDuty MCP (runs via uvx pagerduty-mcp)"
+    log_info "PagerDuty uses uvx --python 3.12 pagerduty-mcp==1.1.0 --enable-write-tools. Restrict token permissions."
 else
     log_warn "uvx not available — install uv for PagerDuty MCP: pip install uv"
 fi
@@ -2043,13 +2040,11 @@ log_info "Configure PAGERDUTY_USER_API_KEY in .env"
 # ── Step 45.8: Splunk MCP Server (Log Analytics) ────────────────
 component_install_splunk() {
 log_step "Configuring Splunk MCP Server..."
-echo "  Source: pip install splunk-mcp (uvx runner)"
-echo "  Log analytics: SPL search, indexes, saved searches, alerts (30 tools)"
-if command -v uvx &> /dev/null; then
-    log_info "uvx available for Splunk MCP (runs via uvx splunk-mcp)"
-else
-    log_warn "uvx not available — install uv for Splunk MCP: pip install uv"
+if ! type -P splunk-mcp >/dev/null 2>&1; then
+    log_error "Provision a reviewed splunk-mcp executable on the runtime PATH. See docs/MCP-RUNTIME-PINS.md."
+    return 1
 fi
+log_info "Local Splunk launcher found. Verify discovery before using it."
 log_info "Configure SPLUNK_HOST and SPLUNK_TOKEN in .env"
 }
 

@@ -322,3 +322,9 @@ def test_shell_platform_detection(tmp_path, system, arch, expected):
     assert result.returncode == 0
     assert result.stdout.strip() == system + '/' + expected + '/' + (
         '15.7.9' if system == 'Darwin' else 'fixture-kernel')
+
+
+def test_splunk_requires_operator_executable_even_if_uvx_is_available():
+    blocked = evaluate('splunk', FixtureHost(commands={'uvx'}))
+    assert not blocked['ok'] and 'splunk-mcp' in messages(blocked)
+    assert evaluate('splunk', FixtureHost(commands={'splunk-mcp'}))['ok']

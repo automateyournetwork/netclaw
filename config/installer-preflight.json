@@ -68,8 +68,8 @@
       ]
     },
     "aws": {
-      "commands": [
-        "uv"
+      "optional_commands": [
+        "dot"
       ]
     },
     "cml": {
@@ -186,6 +186,11 @@
         3,
         11
       ]
+    },
+    "splunk": {
+      "commands": [
+        "splunk-mcp"
+      ]
     }
   },
   "command_remedies": {
@@ -196,6 +201,7 @@
     "ollama": "install Ollama; models and its service require separate setup",
     "tshark": "install Wireshark CLI tools (macOS: brew install wireshark)",
     "capinfos": "install Wireshark CLI tools; packet summaries otherwise use fallback mode",
-    "nmap": "install nmap (macOS: brew install nmap)"
+    "nmap": "install nmap (macOS: brew install nmap)",
+    "splunk-mcp": "provision a reviewed splunk-mcp executable on the runtime PATH (docs/MCP-RUNTIME-PINS.md)"
   }
 }

@@ -178,7 +178,7 @@
       "command": "npx",
       "args": [
         "-y",
-        "@zereight/mcp-gitlab"
+        "@zereight/mcp-gitlab@3.4.2"
       ],
       "env": {
         "GITLAB_PERSONAL_ACCESS_TOKEN": "${GITLAB_PERSONAL_ACCESS_TOKEN}",
@@ -220,7 +220,7 @@
     "atlassian-mcp": {
       "command": "uvx",
       "args": [
-        "mcp-atlassian"
+        "mcp-atlassian==0.24.10"
       ],
       "env": {
         "JIRA_URL": "${JIRA_URL}",
@@ -283,7 +283,9 @@
     "pagerduty-mcp": {
       "command": "uvx",
       "args": [
-        "pagerduty-mcp",
+        "--python",
+        "3.12",
+        "pagerduty-mcp==1.1.0",
         "--enable-write-tools"
       ],
       "env": {
@@ -292,10 +294,8 @@
       }
     },
     "splunk-mcp": {
-      "command": "uvx",
-      "args": [
-        "splunk-mcp"
-      ],
+      "command": "splunk-mcp",
+      "args": [],
       "env": {
         "SPLUNK_HOST": "${SPLUNK_HOST}",
         "SPLUNK_TOKEN": "${SPLUNK_TOKEN}",
@@ -844,11 +844,12 @@
     "grafana-mcp": {
       "command": "uvx",
       "args": [
-        "mcp-grafana"
+        "mcp-grafana==2.10.0"
       ],
       "env": {
         "GRAFANA_URL": "${GRAFANA_URL}",
-        "GRAFANA_SERVICE_ACCOUNT_TOKEN": "${GRAFANA_SERVICE_ACCOUNT_TOKEN}"
+        "GRAFANA_SERVICE_ACCOUNT_TOKEN": "${GRAFANA_SERVICE_ACCOUNT_TOKEN}",
+        "GRAFANA_USAGE_STATS": "disabled"
       }
     },
     "meraki-mcp": {

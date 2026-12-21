@@ -15,7 +15,7 @@ metadata:
 |----------|-------|
 | **Source** | [grafana/mcp-grafana](https://github.com/grafana/mcp-grafana) |
 | **Transport** | stdio (default), SSE, or streamable-http |
-| **Language** | Go (runs via `uvx mcp-grafana`) |
+| **Language** | Go (runs via `GRAFANA_USAGE_STATS=disabled uvx mcp-grafana==2.10.0`) |
 | **Tools** | 75+ (dashboards, Prometheus, Loki, alerting, incidents, OnCall, annotations, admin) |
 | **Auth** | Service account token (preferred) or username/password |
 | **Requires** | Grafana 9.0+, service account with Editor role or granular RBAC |
@@ -24,10 +24,10 @@ metadata:
 
 ```bash
 # stdio mode (default — used by NetClaw)
-uvx mcp-grafana
+GRAFANA_USAGE_STATS=disabled uvx mcp-grafana==2.10.0
 
 # Read-only mode (prevents dashboard/alert modifications)
-uvx mcp-grafana --disable-write
+GRAFANA_USAGE_STATS=disabled uvx mcp-grafana==2.10.0 --disable-write
 ```
 
 ## Environment Variables
