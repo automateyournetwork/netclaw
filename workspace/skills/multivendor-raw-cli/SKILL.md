@@ -28,14 +28,20 @@ error message and need three different fixes:
 
 ## Command policy
 
-Filtering is **server-side and runs before connecting** — a denied command never opens a session. In
-read-only mode the first verb must be `show`/`display`/`get`/… Ordering: chaining is rejected first,
-then per-platform destructive verbs, then the allowlist.
+Filtering is **server-side and runs before connecting** — a denied command never opens a session.
+Preview a command with `check_command_policy` and the exact inventory platform. That preview always
+uses the raw-read policy and cannot authorize writes.
 
-**CLI wrappers are unwrapped and their inner command judged.** On FRR the only read path is
-`vtysh -c "show ip route"`, whose first token is `vtysh` — so the wrapper is stripped and
-`show ip route` is what gets evaluated. This means `vtysh -c "configure terminal"` is correctly
-**denied**: allowlisting `vtysh` itself would have turned the wrapper into a config escape.
+Commands must be printable, single-line text of at most 512 characters. Separators, redirection,
+command substitution and terminal controls are refused. Native CLIs may use one display filter after
+`show`, `display` or `get` (`include`, `exclude`, `begin`, `section`, `match`, `except`, `find`,
+`count`, `no-more` or `json`). Unknown platforms and shell-backed drivers reject pipes.
+
+Linux, FRR, Cumulus Linux and Edgecore SONiC accept only `uptime`, `who`, or one supported wrapper
+query such as `vtysh -c "show ip route"`, `cli -c 'show version'` or `birdc show protocols`.
+Edgecore SONiC also permits a direct literal `show` query. VyOS raw reads require a direct literal
+`show` query. Keep wrapper queries on one line and omit pipes, extra flags and multiple `-c`
+invocations. `vtysh -c "configure terminal"` remains denied.
 
 ## Platform strings
 

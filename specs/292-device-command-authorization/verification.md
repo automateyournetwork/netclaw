@@ -26,3 +26,8 @@ the safety of other vendor-specific integrations or every native CLI verb.
 Mocked readiness checks cover all 14 mapped platform identifiers. Cumulus
 Linux uses a literal uptime query. A denied probe always reports both TCP
 and authentication as unconfirmed. This verifies policy compatibility only.
+
+The agent skills `multivendor-raw-cli`, `multivendor-device-query` and
+`multivendor-fleet-ops` now describe the same raw-read forms as the server
+README. `python3 scripts/check-skill-limits.py` still covers the shipped
+skills. Live device behaviour remains unverified.
