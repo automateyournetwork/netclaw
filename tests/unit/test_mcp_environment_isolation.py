@@ -139,3 +139,45 @@ def test_readiness_probe_gets_selected_settings_only(tmp_path, monkeypatch, runt
     assert row['discovery']['status'] == 'verified'
     assert captured['TOKEN'] == 'selected'
     assert 'private-marker' not in captured.values()
+
+
+def test_component_launch_commands_are_managed():
+    cli = load('mcp-call')
+    absolute = ['python3', str(ROOT / 'scripts/component-launch.py'), 'convergence-read']
+    relative = ['python3', '-u', 'scripts/component-launch.py', 'netscaler', '--server', 'netscaler-mcp']
+    assert cli.launcher_component(absolute, launcher) == ('convergence-read', None)
+    assert cli.launcher_component(relative, launcher) == ('netscaler', 'netscaler-mcp')
+    assert cli.launcher_component(['python3', '/tmp/component-launch.py', 'pyats'], launcher) is None
+
+
+def test_hud_entry_points_keep_selected_runtime_settings():
+    cli = load('mcp-call')
+    rag = str(ROOT / 'mcp-servers/rag-mcp/rag_mcp_server.py')
+    rag_env = cli.direct_environment(
+        launcher, ['python3', '-u', rag],
+        {'PATH': os.defpath, 'HOME': '/tmp', 'RAG_DATA_DIR': '/runtime/rag',
+         'AWS_SECRET_ACCESS_KEY': 'private-marker'}, {}, set())
+    assert rag_env['RAG_DATA_DIR'] == '/runtime/rag'
+    assert 'AWS_SECRET_ACCESS_KEY' not in rag_env
+
+    jev = str(ROOT / 'mcp-servers/jev-mcp/server.py')
+    jev_env = cli.direct_environment(
+        launcher, ['/opt/jev-venv/bin/python', jev, '--read-task-id', 'task-1'],
+        {'PATH': os.defpath, 'HOME': '/tmp', 'JEV_DATA_DIR': '/runtime/jev',
+         'PRIVATE_TOKEN': 'private-marker'}, {}, set())
+    assert jev_env['JEV_DATA_DIR'] == '/runtime/jev'
+    assert 'PRIVATE_TOKEN' not in jev_env
+
+    pal = str(ROOT / 'mcp-servers/tavus-pal-mcp/server.py')
+    pal_env = cli.direct_environment(
+        launcher, ['/opt/pal/.venv/bin/python', '-u', pal],
+        {'PATH': os.defpath, 'HOME': '/tmp', 'OPENCLAW_HOME': '/runtime/home',
+         'PRIVATE_TOKEN': 'private-marker'}, {}, set())
+    assert pal_env['OPENCLAW_HOME'] == '/runtime/home'
+    assert 'PRIVATE_TOKEN' not in pal_env
+
+    custom = cli.direct_environment(
+        launcher, ['python3', '/opt/example/server.py'],
+        {'PATH': os.defpath, 'HOME': '/tmp', 'JEV_DATA_DIR': '/runtime/jev',
+         'RAG_DATA_DIR': '/runtime/rag'}, {}, set())
+    assert 'JEV_DATA_DIR' not in custom and 'RAG_DATA_DIR' not in custom

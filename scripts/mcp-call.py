@@ -119,27 +119,94 @@ SCRIPT_KEYS = {
     'PROTOCOL_MCP_SCRIPT': ('BGP_DAEMON_API',),
 }
 
+# HUD and other first-party callers invoke these checkout paths directly.
+# RAG_MCP_SCRIPT is documented for skills but is not written by the installer.
+REPO_ROOT = Path(__file__).resolve().parents[1]
+REPO_SCRIPTS = {
+    str(REPO_ROOT / 'mcp-servers/rag-mcp/rag_mcp_server.py'): SCRIPT_KEYS['RAG_MCP_SCRIPT'],
+    str(REPO_ROOT / 'scripts/gait-stdio.py'): SCRIPT_KEYS['GAIT_MCP_SCRIPT'],
+    str(REPO_ROOT / 'scripts/mempalace-stdio.py'): SCRIPT_KEYS['MEMPALACE_MCP_SCRIPT'],
+    str(REPO_ROOT / 'mcp-servers/jev-mcp/server.py'): (
+        'JEV_ENABLED', 'JEV_BASE_URL', 'JEV_ENDPOINT', 'JEV_MODEL', 'JEV_API_KEY',
+        'TYPESAFE_API_KEY', 'JEV_COMPATIBLE_API_KEY', 'JEV_COMPATIBLE_KEY_ENDPOINT',
+        'JEV_DAILY_LIMIT_USD', 'JEV_CASE_LIMIT_USD', 'JEV_INPUT_PRICE_PER_MILLION',
+        'JEV_TIMEOUT_SECONDS', 'JEV_DATA_DIR', 'JEV_TASK_ID', 'JEV_GAIT_ROOT', 'GAIT_VENV'),
+    str(REPO_ROOT / 'mcp-servers/tavus-pal-mcp/server.py'): ('OPENCLAW_HOME',),
+}
+
+
+def command_tail(parts):
+    tail = parts[1:]
+    if tail[:1] == ['-u']:
+        tail = tail[1:]
+    return tail
+
+
+def same_script(left, right):
+    if not left or not right:
+        return False
+    if left == right:
+        return True
+    try:
+        return Path(left).resolve() == Path(right).resolve()
+    except OSError:
+        return False
+
+
+def launcher_component(parts, helper):
+    """Recognize mcp-call commands that start the shared component launcher."""
+    tail = command_tail(parts)
+    if len(tail) not in (2, 4):
+        return None
+    launch = tail[0]
+    expected = REPO_ROOT / 'scripts/component-launch.py'
+    if launch != 'scripts/component-launch.py' and not same_script(launch, expected):
+        return None
+    component = tail[1]
+    if component not in helper.CONTRACT:
+        return None
+    if len(tail) == 2:
+        return component, None
+    if tail[2] != '--server':
+        return None
+    return component, tail[3]
+
+
+def owned_script_keys(parts, inherited):
+    tail = command_tail(parts)
+    if not tail:
+        return None
+    script = tail[0]
+    for variable, keys in SCRIPT_KEYS.items():
+        configured = inherited.get(variable)
+        if configured and (same_script(script, configured) or script == configured):
+            if tail == [script] or (variable == 'SDWAN_MCP_SCRIPT'
+                                    and tail == [script, '--transport', 'stdio']):
+                return variable, keys
+    for owned, keys in REPO_SCRIPTS.items():
+        if not same_script(script, owned):
+            continue
+        if tail == [script]:
+            return owned, keys
+        if owned.endswith('mcp-servers/jev-mcp/server.py') and len(tail) == 3 and tail[1] == '--read-task-id':
+            return owned, keys
+    return None
+
 
 def direct_environment(helper, parts, inherited, assignments, requested):
     selected = set(requested)
-    if parts[0] in ('python', 'python3', sys.executable):
-        tail = parts[1:]
-        if tail[:1] == ['-u']:
-            tail = tail[1:]
-        for variable, keys in SCRIPT_KEYS.items():
-            script = inherited.get(variable)
-            if script and (tail == [script] or (variable == 'SDWAN_MCP_SCRIPT'
-                                                and tail == [script, '--transport', 'stdio'])):
-                # Preserve the historical ISE aliases without accepting executable,
-                # path, or import overrides for a credential-bearing script.
-                aliases = {'ISE_BASE', 'USERNAME', 'PASSWORD'} if variable == 'ISE_MCP_SCRIPT' else set()
-                if requested or not assignments.keys() <= aliases:
-                    raise ValueError('Unsupported direct server override')
-                selected.update(keys)
-                if variable == 'MULTIVENDOR_MCP_SCRIPT':
-                    selected.update(k for k in inherited if re.fullmatch(
-                        r'MULTIVENDOR_(?:[A-Z0-9]+_)*(?:USERNAME|PASSWORD|ENABLE|KEY_FILE)', k))
-                break
+    match = owned_script_keys(parts, inherited)
+    if match:
+        variable, keys = match
+        # Preserve the historical ISE aliases without accepting executable,
+        # path, or import overrides for a credential-bearing script.
+        aliases = {'ISE_BASE', 'USERNAME', 'PASSWORD'} if variable == 'ISE_MCP_SCRIPT' else set()
+        if requested or not assignments.keys() <= aliases:
+            raise ValueError('Unsupported direct server override')
+        selected.update(keys)
+        if variable == 'MULTIVENDOR_MCP_SCRIPT':
+            selected.update(k for k in inherited if re.fullmatch(
+                r'MULTIVENDOR_(?:[A-Z0-9]+_)*(?:USERNAME|PASSWORD|ENABLE|KEY_FILE)', k))
     result = helper.child_environment(inherited, selected)
     result.update(assignments)
     result['PYTHON_DOTENV_DISABLED'] = '1'
@@ -186,7 +253,9 @@ def main():
             env = {k: os.environ[k] for k in ("PATH", "LANG", "HOME") if k in os.environ}
             match = None
         else:
-            match = (component, None) if component else helper.legacy_component(cmd_parts, os.environ)
+            match = ((component, None) if component else
+                     helper.legacy_component(cmd_parts, os.environ) or
+                     launcher_component(cmd_parts, helper))
             if match:
                 # Inline assignments must not redirect interpreter records or scripts.
                 if requested or assignments:

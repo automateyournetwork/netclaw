@@ -21,8 +21,9 @@ do not automatically inherit this policy.
   Device names must use uppercase alphanumeric segments. The change directory
   remains tied to the selected runtime. Keep separate device groups in separate
   runtime accounts when credentials must be isolated from one another.
-- The single-call client recognizes the installed wrappers and exact legacy
-  skill commands. Custom commands now start with a small process environment.
+- The single-call client recognizes the installed wrappers, `component-launch.py`
+  commands, exact legacy skill commands, and the HUD RAG, GAIT, Jev and Pal
+  entry points. Custom commands now start with a small process environment.
   For a trusted custom command only, pass each required variable by name.
   Avoid placing credentials on the command line.
 
