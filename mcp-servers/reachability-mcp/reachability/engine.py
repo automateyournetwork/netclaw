@@ -30,7 +30,7 @@ from . import pbr as _pbr
 from . import zones as _zones
 from . import remediation as _remediation
 from . import vpn as _vpn
-from . import platforms
+from . import platforms, route_evidence
 from .model import (AnalysisResult, Clarification, Evidence, EvidenceClass, Hop, Path, Scope, Verdict, instruction_like, redact)
 from .routing import Device, Route, walk
 
@@ -1367,9 +1367,63 @@ def _check_reverse(result, fwd, rp, steps, request, verdict):
     return verdict
 
 
+def _cite_lookups(result, items, now_ms, max_age_ms):
+    """A targeted fact supplements an analysis but never enters the route walk."""
+    request = result.request
+    if not isinstance(items, list) or len(items) > 64 or request.destination.is_network:
+        return
+    observations, conflicts, gaps, invalid = {}, set(), set(), set()
+    for item in items:
+        entry, gap = route_evidence.validate_lookup(
+            item, tenant=request.tenant, device=request.source.device, vrf=request.vrf or 'default',
+            destination=request.destination.address, now_ms=now_ms, max_age_ms=max_age_ms)
+        if gap:
+            gaps.add(gap)
+            operation = item['context'].get('invocation')
+            if isinstance(operation, str):
+                invalid.add(operation)
+        if entry:
+            key = entry['context']['invocation']
+            if key in observations and observations[key] != entry:
+                conflicts.add(key)
+            observations[key] = entry
+    conflicts.update(invalid.intersection(observations))
+    if conflicts:
+        gaps.add('conflicting')
+    for gap in sorted(gaps):
+        result.limitations.append(f'Targeted route observation excluded ({gap}).')
+    counter = [len(result.evidence)]
+    for key, entry in observations.items():
+        if key in conflicts:
+            continue
+        if len(result.route_lookups) >= 16:  # Replay consumes no new device query budget.
+            result.limitations.append('Targeted lookup display budget reached.')
+            break
+        ctx = entry['context']
+        when = ctx['observed_ms']
+        device = ctx['device']
+        ev = _ev(result, counter, EvidenceClass.OPERATIONAL, device, 'pyats-route-lookup',
+                 ctx['command'], f"{entry['prefix']} via {len(entry['paths'])} path(s), {entry['quality']}",
+                 when, when, platform=ctx['platform'], vrf=ctx['vrf'], tenant=ctx['tenant'],
+                 route=entry['prefix'], artifact=key)
+        result.route_lookups.append(dict(entry, evidence_id=ev))
+        result.fingerprints['lookup:' + key] = {'sha256': _fingerprint(entry), 'collected_ms': when}
+    if not result.route_lookups:
+        return
+    result.integrations = sorted(set(result.integrations) | {'pyats-route-lookup'})
+    result.limitations.extend(route_evidence.LIMITATIONS)
+    result.hypotheses.append({'statement': 'A targeted route alone cannot establish a working path.',
+                              'needs': 'Verify next-hop ownership, applicable policy, NAT and the return path.'})
+    if result.explanation == 'No usable evidence for this request.':
+        result.scope = Scope.OPERATIONAL
+        result.explanation = 'A targeted route was observed. End-to-end communication remains indeterminate.'
+
+
 def analyze(request, snapshot, *, max_age_ms=STALE_DEFAULT_MS, now_ms=None, mode='snapshot', budget=None):
     snapshot, gaps = platforms.prepare(snapshot, request.tenant)
     result = _analyze(request, snapshot, max_age_ms=max_age_ms, now_ms=now_ms, mode=mode, budget=budget)
+    if 'route_lookups' in snapshot:
+        _cite_lookups(result, snapshot['route_lookups'], now_ms if now_ms is not None else result.created_ms, max_age_ms)
     return platforms.report(result, gaps)
 
 

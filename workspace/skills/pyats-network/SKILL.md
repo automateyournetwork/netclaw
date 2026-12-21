@@ -86,6 +86,12 @@ PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "${PYATS_PYTHON:-python
 - Cannot include: copy, delete, erase, reload, write, configure keywords
 - Do NOT use for `show running-config` or `show logging` — use the dedicated tools
 
+For a targeted IOS XE IPv4 lookup on the managed static, host-key-pinned testbed, request
+`output_mode: "route_evidence"` with `retries: 1` and e.g. `show ip route vrf BLUE 192.0.2.10`.
+Check `status`, `parsed`, `evidence.quality` and each path's `sources`. Use only explicit complete or
+recovered fields from this invocation. Report missing or conflicting data without retrying the command,
+expanding the collection or claiming successful forwarding. See `docs/REACHABILITY.md`.
+
 **Commands with Genie parsers (structured JSON output) on IOS-XE:**
 
 Routing:

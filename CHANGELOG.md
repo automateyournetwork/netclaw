@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.1.63] - 2026-12-21
+
+Managed pyATS can reconcile short IOS XE route descriptors without repeating a device query. Reachability cites targeted evidence separately from packet paths.
+[Spec 287](specs/287-reconcile-parser-evidence/spec.md) · [Release notes](docs/releases/2.1.63.md)
+
 ## [2.1.62] - 2026-12-20
 
 Standalone reachability now follows NX-OS IPv4 and IPv6 routing, routed ACLs and return traffic with VRF, VLAN, bundle and redundancy evidence. Incomplete reads stay visible.

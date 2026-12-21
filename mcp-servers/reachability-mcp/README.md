@@ -42,6 +42,13 @@ Outcomes include `result`, `clarification`, `budget_exhausted`, `invalid_request
 (the error type only, so no credential can leak). Install: `scripts/install.sh --add reachability`. Offline tests:
 `tests/reachability/`. Protected multi-user analyses use the contract v3 tool of the same name (spec 261).
 
+## Single-command evidence
+
+A trusted operator snapshot can include `route_lookups` from the managed pyATS `route_evidence` mode.
+Standalone `reachability_analyze` accepts optional `vrf` and `source_device` selectors.
+Use the [walkthrough](../../docs/REACHABILITY.md#targeted-route-evidence) for freshness, provenance and limits.
+The result's lookup paths remain separate from the simulated flow. No extra credential or registration is required.
+
 ## CLI
 
 ```bash

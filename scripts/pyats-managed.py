@@ -14,6 +14,7 @@ import typing
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'scripts/lib'))
+sys.path.append(str(ROOT/'mcp-servers/reachability-mcp'))
 from pyats_testbeds import compose, catalog, environment_policy, TestbedError
 from pyats_session import BearerAuth, SESSION_TOKEN
 from migration_artifacts import PrivateMigration, Refused, digest, pack
@@ -178,6 +179,14 @@ class ManagedTestbeds:
         if name=='pyats_testbed_activate' and self.busy():return rejected('inventory_busy_retry_after_operations_complete')
         async with self.lock:
             try:
+                if name == 'pyats_run_show_command':
+                    args = dict(args)
+                    mode = args.pop('output_mode', 'inline')
+                    if mode == 'route_evidence':
+                        from pyats_route import lookup
+                        return encoded(await private_operation(asyncio.to_thread(lookup, self.server, args)))
+                    if mode != 'inline':
+                        return rejected('unknown_collection_output_mode')
                 if name=='pyats_configure_device' and (args.get('artifact_ref') or args.get('grant_ref')):
                     return await self.private_call(name,args)
                 if name=='pyats_show_running_config' and (args.get('output_mode','inline')!='inline' or args.get('change_ref')):
@@ -260,6 +269,9 @@ class ManagedTestbeds:
                 signature=signature.replace(parameters=[p.replace(default=None) if p.name=='config_commands' else p for p in signature.parameters.values()]+[
                     inspect.Parameter('artifact_ref',inspect.Parameter.KEYWORD_ONLY,default=None,annotation=typing.Optional[str]),
                     inspect.Parameter('grant_ref',inspect.Parameter.KEYWORD_ONLY,default=None,annotation=typing.Optional[str])])
+            if tool.name == 'pyats_run_show_command':
+                signature = signature.replace(parameters=list(signature.parameters.values()) + [
+                    inspect.Parameter('output_mode', inspect.Parameter.KEYWORD_ONLY, default='inline', annotation=str)])
             if tool.name=='pyats_show_running_config':
                 signature=signature.replace(parameters=list(signature.parameters.values())+[
                     inspect.Parameter('output_mode',inspect.Parameter.KEYWORD_ONLY,default='inline',annotation=str),
@@ -273,6 +285,10 @@ class ManagedTestbeds:
                 return wrapper
             self.server.mcp.remove_tool(tool.name)
             description=tool.description
+            if tool.name == 'pyats_run_show_command':
+                description += (' For a targeted IOS XE IPv4 route use output_mode=route_evidence and retries=1. '
+                                'One show ip route [vrf NAME] A.B.C.D read, static pinned SSH only. '
+                                'Inspect evidence.quality and paths. No raw fallback or forwarding proof.')
             if tool.name=='pyats_configure_device':description+=' Private migration: omit config_commands and supply artifact_ref plus API-issued grant_ref. Same tool authorization applies. Unknown outcomes never replay. Results contain private evidence metadata only; behavior verification is separate.'
             if tool.name=='pyats_show_running_config':description+=' Use output_mode=private for bounded local artifact metadata without model-visible configuration. Optional change_ref captures the exact record baseline during PREPARE. No caller-chosen path; fixed IOS/IOS-XE and Junos display-set collection. Live vendor qualification is separate.'
             if tool.name=='pyats_testbed_build':description='Managed build: source=inline and data=reviewed composition envelope (same name). Prefer netclaw_testbed_compose. Raw native/file/REST fetch, arbitrary mappings, static merge and activate=True are refused.'

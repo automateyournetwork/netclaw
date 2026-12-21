@@ -1,6 +1,12 @@
 # Enterprise compatibility
 
-Which parts of an existing NetClaw installation have an enterprise (named-account, protected) execution path, and which do not. Added in 2.1.13 for [issue #472](https://github.com/automateyournetwork/netclaw/issues/472); the issue stays open.
+This guide tracks named-account and protected execution coverage for
+[issue #472](https://github.com/automateyournetwork/netclaw/issues/472). The
+[December 21 independent report](https://github.com/automateyournetwork/netclaw/issues/472#issuecomment-7911230377)
+confirmed actual calculator tool calls with standard Foundry and Model Router via the Responses API on an adapted SLES setup.
+The [follow-up](https://github.com/automateyournetwork/netclaw/issues/472#issuecomment-7915712963) keeps AC3 partial. Official image identity across Docker backends, executable permissions,
+proxy transport, broader MCP workflows and customer-specific identity and isolation still need separate qualification.
+An earlier unknown request remains unknown. The successful tests used different operations.
 
 ## Tools
 
@@ -94,7 +100,7 @@ Start with [the supported Foundry pilot](FOUNDRY-QUALIFICATION.md). It covers se
 | Coverage matrix, registry, read-only migration preview, budget schema (7.8, 9, 10; AC5, AC23 preview) | 2.1.13 |
 | Operator-signed registry; qualification without editing security-critical code (7.8; AC26) | 2.1.16 |
 | Device-centric and cross-integration analyses (AC28) | 2.1.28: contract v3 reads an IOS-XE device (fixed read-only show commands) alone or with the summary calculator. Live on x86_64 with Foundry: two concurrent named operators against a real CSR1000v, isolated; revocation mid-run. Other vendors, multi-device testbeds and NetBox in v3 not yet |
-| Foundry Responses API, Model Router (7.2; AC3, AC28) | guard (2.1.21), guard runner behind DefenseClaw (2.1.22) and the hosted `microsoft-foundry` profile (2.1.25) qualified live on x86_64; the new 2.1.58 clean probe passed on a direct deployment. Model Router needs independent evidence after a quota denial |
+| Foundry Responses API, Model Router (7.2; AC3, AC28) | guard (2.1.21), guard runner behind DefenseClaw (2.1.22) and the hosted `microsoft-foundry` profile (2.1.25) qualified live on x86_64; the new 2.1.58 clean probe passed on a direct deployment. Model Router passed the independent adapted probe. The unmodified procedure remains unverified after a quota denial |
 | Current OpenClaw enterprise path for hosted models on x86_64 (7.3; AC4) | 2.1.25: OpenClaw 2026.12.16 runs the hosted Foundry profile as a protected member, live on x86_64 (subnet-summary read); Anthropic stays on 2026.7.1-2 |
 | Shared-agent execution for non-owner HUD users (7.1; AC1, AC2, AC9-16, AC22) | tested core (2.1.17). 2.1.26 (contract v3): a named non-owner's analysis is bound to their grant; dynamically chosen tools and resources are checked server-side before each runs (AC2); audit links user, grant, session, step and resource (AC22). 2.1.27: Border service, durable grant store and HUD screen; live, two named operators ran concurrent analyses through the Border and member services (AC10). 2.1.58 verified a linked Entra principal in a development tenant (AC1) |
 | Enforced multi-step budgets (7.5; AC8) | 2.1.26: contract v3 enforces per-analysis budgets at every step. Live on x86_64 with Foundry: 5 dependent tool calls in one analysis, and a token budget latched mid-run. 2.1.27: enforced by the Border service from a durable budget that survives restart |

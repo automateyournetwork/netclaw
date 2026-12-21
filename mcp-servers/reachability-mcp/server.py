@@ -48,6 +48,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import analyze as cli  # noqa: E402
+from reachability.platforms import LABEL  # noqa: E402
 from reachability.model import Clarification, parse_natural  # noqa: E402
 
 PROTOCOLS = ('icmp', 'tcp', 'udp')
@@ -120,7 +121,7 @@ def analyze_flow(request: str = '', source: str = '', destination: str = '', pro
                  tenant: str = '', compare: bool = False, reference: dict | None = None, max_devices: int = 20,
                  max_commands: int = 60, max_age_minutes: int = 15, max_references: int = 4,
                  remembered: list | None = None, max_result_tokens: int = DEFAULT_RESULT_TOKENS, visual: str = '',
-                 active_authorization: str = '') -> dict[str, Any]:
+                 active_authorization: str = '', vrf: str = '', source_device: str = '') -> dict[str, Any]:
     env = os.environ
     if visual and visual not in ('mermaid', 'svg', 'html'):
         return {'outcome': 'invalid_request', 'question': 'visual must be mermaid, svg or html'}
@@ -134,6 +135,11 @@ def analyze_flow(request: str = '', source: str = '', destination: str = '', pro
         if remembered is not None and (not isinstance(remembered, list) or len(remembered) > 64):
             raise ValueError('remembered must be a list of at most 64 memory facts')
         raw = _request(request, source, destination, protocol, port, tenant)
+        for key, value in (('vrf', vrf), ('source_device', source_device)):
+            if value:
+                if not LABEL.fullmatch(value) or raw.get(key, value) != value:
+                    raise ValueError(f'Invalid or conflicting {key}')
+                raw[key] = value
     except (ValueError, Clarification) as exc:
         detail = exc.as_dict() if isinstance(exc, Clarification) else {'question': str(exc)}
         return {'outcome': 'invalid_request', **detail}
@@ -200,7 +206,7 @@ def build():
                              max_devices: int = 20, max_commands: int = 60, max_age_minutes: int = 15,
                              max_references: int = 4, remembered: list | None = None,
                              max_result_tokens: int = DEFAULT_RESULT_TOKENS, visual: str = '',
-                             active_authorization: str = '') -> dict[str, Any]:
+                             active_authorization: str = '', vrf: str = '', source_device: str = '') -> dict[str, Any]:
         """Analyze whether a source can reach a destination, and why not. Read-only.
 
         Give either `request` in plain language ("can 10.0.12.85 reach 10.0.13.212 on tcp 443") or `source`,
@@ -211,6 +217,9 @@ def build():
         Outcomes include result, clarification, budget_exhausted, invalid_request, not_configured,
         collection_refused and collection_failed. Source profiles always verify peers.
         Remediation in a result is advisory only: nothing is ever changed.
+
+        For an operator-supplied targeted lookup, match the tenant, vrf, destination and optional source_device.
+        Read route_lookups as scoped observations only. They never establish permission or prove forwarding.
 
         Memory (spec 263): pass `remembered`, the facts `memory_get_facts` returned for the flow entity
         (`flow:<source>-><destination>`) and for the VPN devices involved. Remembered working references are tried first
@@ -229,7 +238,7 @@ def build():
         one; ask the operator. Without it the checks are only proposed."""
         return analyze_flow(request, source, destination, protocol, port, tenant, compare, reference,
                             max_devices, max_commands, max_age_minutes, max_references, remembered, max_result_tokens, visual,
-                            active_authorization)
+                            active_authorization, vrf, source_device)
 
     @mcp.tool()
     def reachability_sources() -> dict[str, Any]:

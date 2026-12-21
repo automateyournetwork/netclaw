@@ -168,6 +168,76 @@ class NativeDynamicTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.call('pyats_testbed_activate',{'name':e['name']}))['status'],'error')
         self.assertEqual((await self.call('pyats_testbed_list'))['active'],'none')
 
+    async def test_registered_route_tool_real_genie_one_synthetic_read(self):
+        from mcp.client.client import Client
+        from mcp.client.stdio import stdio_client
+
+        # Import the unmodified selected upstream. Replace only the transport
+        # boundary. No usable credentials, remote host or command fallback.
+        bridge = self.private / 'offline_endpoint.py'
+        keys = self.private / 'known_hosts'
+        keys.touch(mode=0o600)
+        calls = self.private / 'executions'
+        raw = RouteEvidenceTests.raw + ('    198.51.100.2, via GigabitEthernet2/0\n'
+                                        '      Route metric is 6, traffic share count is 2\n')
+        bridge.write_text(f"""
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+from genie.conf.base import Device
+sys.path.insert(0, {str(Path(UPSTREAM).parent)!r})
+import pyats_mcp_server as upstream
+from pyats_mcp_server import *
+_STATEFUL = upstream._STATEFUL
+_CONN_CACHE_TTL = 0
+_log_op = upstream._log_op
+_dynamic_testbeds = upstream._dynamic_testbeds
+_get_testbed_connection_args = upstream._get_testbed_connection_args
+parser = Device(name='edge', os='iosxe', type='router')
+def execute(command, **kw):
+    with Path({str(calls)!r}).open('a') as log:
+        log.write('1')
+    return {raw!r}
+parser.execute = execute
+ssh = dict(protocol='ssh', ip='203.0.113.1', port=22,
+           ssh_options='-F /dev/null -o GlobalKnownHostsFile=/dev/null -o StrictHostKeyChecking=yes -o UserKnownHostsFile=' + {str(keys)!r})
+edge = SimpleNamespace(name='edge', os='iosxe', custom={{'tenant':'test'}}, connections={{'cli':ssh}},
+                       is_connected=lambda: False, execute=execute, parse=parser.parse,
+                       state_machine=SimpleNamespace(current_state='enable'))
+def _load_testbed():
+    return SimpleNamespace(devices={{'edge':edge}})
+def _get_device(name):
+    options = _get_testbed_connection_args(edge)
+    assert name == 'edge' and options['init_config_commands'] == options['init_exec_commands'] == []
+    assert options['reconnect'] is False
+    return edge
+def _disconnect_device(device):
+    assert device is edge
+""")
+        self.params.env.pop('NETCLAW_TESTBED_MODE')
+        self.params.env.pop('NETCLAW_TESTBED_SOURCES')
+        self.params.env['PYATS_UPSTREAM_SCRIPT'] = str(bridge)
+        async with Client(stdio_client(self.params, errlog=self.errors), read_timeout_seconds=60) as client:
+            result = await self.call('pyats_run_show_command', {
+                'device_name': 'edge', 'command': RouteEvidenceTests.command,
+                'output_mode': 'route_evidence', 'timeout': 12, 'retries': 1}, client=client)
+        self.assertEqual(result['status'], 'completed', result)
+        self.assertEqual(calls.read_text(), '1')
+        self.assertTrue(result['parsed'])
+        evidence = result['evidence']
+        self.assertEqual(evidence['quality'], 'recovered', evidence.get('reasons'))
+        self.assertEqual([p['metric'] for p in evidence['paths']], [0, 6])
+        self.assertEqual([p['next_hop'] for p in evidence['paths']], ['198.51.100.1', '198.51.100.2'])
+        sys.path.insert(0, str(ROOT / 'mcp-servers/reachability-mcp'))
+        self.addCleanup(sys.path.pop, 0)
+        from reachability import analyze, normalize
+        request = normalize(dict(source='203.0.113.9', destination='192.0.2.10', protocol='icmp',
+                                 vrf='BLUE', tenant='test', source_device='edge'))
+        result = analyze(request, {'route_lookups': [evidence]})
+        self.assertEqual(result.verdict.value, 'INDETERMINATE')
+        self.assertEqual(len(result.route_lookups[0]['paths']), 2)
+        self.assertEqual(calls.read_text(), '1')
+
     async def test_static_default_keeps_operator_inventory_and_refuses_dynamic_composition(self):
         from mcp.client.client import Client
         from mcp.client.stdio import stdio_client
@@ -216,6 +286,108 @@ class ConcurrencyGuardTests(unittest.IsolatedAsyncioTestCase):
         async with guard.lock:
             value=json.loads(await guard.call('pyats_testbed_activate',{'name':'candidate'}))
         self.assertEqual(value['code'],'inventory_busy_retry_after_operations_complete')
+
+
+class RouteEvidenceTests(unittest.IsolatedAsyncioTestCase):
+    """The fake endpoint has no transport. A second execute fails the test."""
+    command = 'show ip route vrf BLUE 192.0.2.10'
+    raw = ('Routing Table: BLUE\nRouting entry for 192.0.2.10/32\n'
+           '  Known via "static", distance 1, metric 0\n  Routing Descriptor Blocks:\n'
+           '  * 198.51.100.1, via Port-channel1.500\n'
+           '      Route metric is 0, traffic share count is 1\n')
+
+    def setUp(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.root = Path(self.directory.name).resolve()
+        keys = self.root / 'known_hosts'
+        keys.touch(mode=0o600)
+        connection = {'protocol': 'ssh', 'ip': '203.0.113.1', 'port': 22,
+                      'ssh_options': '-F /dev/null -o GlobalKnownHostsFile=/dev/null -o StrictHostKeyChecking=yes '
+                                     '-o UserKnownHostsFile=' + str(keys)}
+        self.device = SimpleNamespace(name='edge', os='iosxe', custom={'tenant': 'test'}, connections={'cli': connection},
+                                      is_connected=lambda: False, execute=Mock(side_effect=[self.raw]),
+                                      state_machine=SimpleNamespace(current_state='enable'))
+        row = {'ip': '192.0.2.10', 'mask': '32', 'known_via': 'static', 'distance': '1', 'metric': '0',
+               'paths': {0: {'metric': '0', 'share_count': '1'}}}
+        self.device.parse = Mock(return_value={'entry': {'192.0.2.10/32': row}, 'routing_table': 'BLUE'})
+        tb = SimpleNamespace(devices={'edge': self.device})
+        self.server = SimpleNamespace(task_runtime=SimpleNamespace(jobs={}), _CONN_CACHE_TTL=0,
+            _load_testbed=lambda: tb, _get_testbed_connection_args=lambda _: {}, _log_op=Mock(),
+            _dynamic_testbeds=SimpleNamespace(active_entry=lambda: None), validate_show_command=lambda _: None,
+            _get_device=Mock(return_value=self.device), _disconnect_device=Mock())
+        spec = importlib.util.spec_from_file_location('managed_testbed', ROOT / 'scripts/pyats-managed.py')
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        self.audit = self.server._log_op
+        self.guard = module.ManagedTestbeds(self.server, {'NETCLAW_TESTBED_MODE': 'static'})
+
+    async def query(self, **kw):
+        args = dict(device_name='edge', command=self.command, timeout=15, retries=1, output_mode='route_evidence')
+        args.update(kw)
+        return json.loads(await self.guard.call('pyats_run_show_command', args))
+
+    async def test_only_one_authorized_read(self):
+        result = await self.query()
+        self.assertEqual(result['evidence']['quality'], 'recovered')
+        self.assertEqual(result['evidence']['context']['tenant'], 'test')
+        self.assertNotIn('Routing Descriptor', json.dumps(result))
+        self.device.execute.assert_called_once_with(self.command, timeout=15)
+        self.device.parse.assert_called_once_with(self.command, output=self.raw)
+        self.server._disconnect_device.assert_called_once()
+        self.audit.assert_called_once()
+
+    async def test_validate_before_connect_and_retain_inline_behavior(self):
+        async def inline(**kwargs):
+            self.assertNotIn('output_mode', kwargs)
+            return '{"status":"inline"}'
+        self.guard.original['pyats_run_show_command'] = inline
+        self.assertEqual((await self.query(output_mode='inline'))['status'], 'inline')
+        for change in (dict(command='show ip route'), dict(command=self.command + ' | include pass'),
+                       dict(command='show ip route vrf write 192.0.2.1'), dict(command=self.command + '\nreload'),
+                       dict(output_mode='other'), dict(retries=2), dict(timeout=0), dict(timeout=121),
+                       dict(tenant='forged'), dict(device_name='unknown')):
+            self.server.validate_show_command = lambda c: 'denied' if 'write' in c else None
+            self.assertEqual((await self.query(**change))['status'], 'error')
+        self.device.connections['cli'].pop('ssh_options')
+        self.assertEqual((await self.query())['status'], 'error')
+        self.server._get_device.assert_not_called()
+        self.device.execute.assert_not_called()
+
+    async def test_parser_error_does_not_reexecute_or_return_raw(self):
+        self.device.parse.side_effect = ValueError('SENSITIVE')
+        result = await self.query()
+        self.assertFalse(result['parsed'])
+        self.assertEqual(result['evidence']['quality'], 'incomplete')
+        self.assertNotIn('SENSITIVE', json.dumps(result) + str(self.audit.call_args))
+        self.device.execute.assert_called_once()
+
+    async def test_truncated_input_never_reaches_parser(self):
+        self.device.execute.side_effect = [self.raw + '--More--']
+        result = await self.query()
+        self.assertEqual(result['evidence']['quality'], 'truncated')
+        self.device.parse.assert_not_called()
+
+    async def test_cancellation_keeps_activation_lock_until_read_finishes(self):
+        import threading
+        entered, release = threading.Event(), threading.Event()
+        def blocked(*args, **kw):
+            entered.set()
+            release.wait(3)
+            return self.raw
+        self.device.execute.side_effect = blocked
+        task = asyncio.create_task(self.query())
+        self.assertTrue(await asyncio.to_thread(entered.wait, 2))
+        task.cancel()
+        await asyncio.sleep(0)
+        self.assertTrue(self.guard.lock.locked())
+        release.set()
+        with self.assertRaises(asyncio.CancelledError):
+            await task
+        self.server._disconnect_device.assert_called_once()
+        self.assertFalse(self.guard.lock.locked())
 
 
 if __name__=='__main__':unittest.main()

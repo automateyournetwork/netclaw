@@ -1,10 +1,15 @@
 # Communication analysis (issue #481)
 
-NetClaw is building the end-to-end reachability, root-cause and remediation workflow requested in
-[issue #481](https://github.com/automateyournetwork/netclaw/issues/481) in milestones. The issue stays open
-until every mandatory criterion is met; this page is its acceptance matrix (section 51.14).
+This page tracks the reachability, root-cause and remediation work in
+[issue #481](https://github.com/automateyournetwork/netclaw/issues/481).
+The [independent December 21 review](https://github.com/automateyournetwork/netclaw/issues/481#issuecomment-7914046897)
+reported 1 pass, 20 partial, 60 blocked and 1 inapplicable criterion. Both live scenarios remained indeterminate.
+An observed permit or a route does not settle the NAT, return path, VPN or firewall ownership questions.
+The [remaining acceptance work](https://github.com/automateyournetwork/netclaw/issues/481#issuecomment-7915740909)
+includes adaptive authorized MCP collection, authenticated HUD use, VPN visibility and comparison with working paths.
+The engineering table below describes upstream work. Independent acceptance is tracked separately.
 
-## What works now (2.1.62)
+## What works now (2.1.63)
 
 The engine is in `mcp-servers/reachability-mcp/reachability/` (standard library only), with a read-only CLI,
 `mcp-servers/reachability-mcp/analyze.py`. Since 2.1.39 (spec 262) it is also the registered MCP server `reachability-mcp`
@@ -226,6 +231,31 @@ HUD browser run (2.1.57, spec 280):
   path that is not evaluated yet (route-map NAT, IPv6 access lists) makes an ALLOWED conditional instead of being assumed.
 - Collection runs only allowlisted show commands and REST GETs, reuses fresh cached evidence, charges a
   device and command budget, and stores no credentials.
+
+## Targeted route evidence
+
+For a single destination, use the existing managed `pyats_run_show_command` with the following arguments on an authorized IOS XE testbed. Replace the illustrative device, VRF and address with approved targets.
+
+```json
+{"device_name":"edge","command":"show ip route vrf BLUE 192.0.2.10","output_mode":"route_evidence","timeout":30,"retries":1}
+```
+
+Use the static operator testbed, one direct SSH connection with an independently verified private known-hosts file, no connection cache and an idle inventory. The SSH options must use the [existing strict endpoint contract](../scripts/lib/protected_pyats.py) with `-F /dev/null -o GlobalKnownHostsFile=/dev/null -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/absolute/private/known_hosts`. The configured device name must match the CLI hostname and the session must enter privileged exec directly. No automatic configuration, reconnect or retries are enabled. A static device's `custom.tenant` identifies its evidence scope. An absent tenant matches only another unscoped context. This standalone selection does not grant access to tenant data. Isolate testbeds and snapshot files by operator authority.
+
+Check the following separately.
+
+1. `status` describes execution. A timeout gives no permission to retry.
+2. `parsed` says whether Genie returned a structured object. An empty result can still accompany a successful read.
+3. `evidence.quality` describes this specific lookup. `complete` means the parser supplied the required fields. `recovered` means deterministic comparison supplied at least one missing field. Each path has `sources`, a descriptor line and a selection marker. The parser version, invocation ID, observation time, host, VRF and device stay attached.
+4. Incomplete, unsupported, stale, conflicting, rejected or truncated data cannot fill a gap. Review the stated reason before considering another authorized read. Raw data stays in the collector. The model receives no raw fallback.
+
+For offline analysis, place the returned `evidence` object in the `route_lookups` list in the operator's private `REACHABILITY_SNAPSHOT` JSON file. Call `reachability_analyze` with the original tenant, `vrf`, `destination` and optionally `source_device` together with the source and protocol. The analyzer validates the saved shape and checks the exact queried host, even for a covering prefix. It accepts up to 64 inputs and cites at most 16 distinct observations. Apply the same authorization to the file as the original read. An invocation ID is a correlation reference, not a credential.
+
+A targeted observation can guide the next ownership or policy check. It never becomes a full routing table or a confirmed forwarding decision. A lookup-only result stays `INDETERMINATE`. The protected v3 contract still has its existing command set. Reapprove the engine digest before using updated source in a protected installation.
+
+### Extend validation
+
+Declare each new task and platform in reviewed collector and validation code. Define its mandatory fields, exact resource and command match, output and time ceilings, supported raw grammar, allowed structured fields and conflict behavior. Supply a separate replay validator and one-read regression with hostile and partial inputs. Unsupported families must return an explicit gap. A language model may explain a result but cannot supply observed fields or authorize collection. See the [contract](../specs/287-reconcile-parser-evidence/contracts/route-evidence.md) and [test evidence](../specs/287-reconcile-parser-evidence/verification.md).
 
 ## NX-OS routed paths
 

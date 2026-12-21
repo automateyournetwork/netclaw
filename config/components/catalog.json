@@ -30644,7 +30644,7 @@
       "title": "pyats-network",
       "description": "Network device automation via pyATS - run show commands, ping, apply config, learn config/logging, list devices, run Linux commands on Cisco IOS-XE/NX-OS devices. Use when running CLI commands on routers or switches, checking interface status, applying configuration changes, or collecting device data via pyATS. To author or design a new aetest validation script (rather than execute an existing one), use `pyats-dynamic-test` instead.",
       "path": "workspace/skills/pyats-network/SKILL.md",
-      "sha256": "a66e68b8ffdcb87582760a87f5603873e926f5dd05a641a8732a20e0a05221f8",
+      "sha256": "1e9c5a76da9f857d1dad1035ba79da4aeb9ad256a286785948569a429add2cba",
       "components": [
         "pyats"
       ],
@@ -32773,7 +32773,7 @@
       "title": "reachability-analysis",
       "description": "Communication analysis through the reachability-mcp server: can a source reach a destination on a port, and if not, why. Gives a verdict, forward and return paths hop by hop with cited evidence, root causes, hypotheses and advisory remediation across IOS/IOS-XE routing, access lists, NAT, site-to-site IPsec and F5 BIG-IP. Read-only.",
       "path": "workspace/skills/reachability-analysis/SKILL.md",
-      "sha256": "07b6fac76f4d8608ded9cfaeaae8d529f9231dc70278104d37a96e2ccc17ed15",
+      "sha256": "cef786ba571f501053ba58c365d2586355e6f5b633194d98df67a5cc5bf05957",
       "components": [
         "reachability"
       ],
