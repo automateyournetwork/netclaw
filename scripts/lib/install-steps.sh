@@ -7,6 +7,8 @@
 # shellcheck source=scripts/lib/pip-helper.sh
 source "$(dirname "${BASH_SOURCE[0]}")/pip-helper.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/runtime-install.sh"
+# shellcheck source=scripts/lib/external-binary.sh
+source "$(dirname "${BASH_SOURCE[0]}")/external-binary.sh"
 # NetClaw install steps — one function per component.
 # Extracted mechanically from the original monolithic install.sh (all install
 # logic preserved). Sourced by scripts/install.sh; requires lib/common.sh first.

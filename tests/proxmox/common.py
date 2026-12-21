@@ -55,7 +55,7 @@ FAKE_UNAME = """#!/bin/sh
 case "$1" in -s) echo "${FAKE_UNAME_S:-Linux}";; -m) echo "${FAKE_UNAME_M:-x86_64}";; *) echo "${FAKE_UNAME_S:-Linux}";; esac
 """
 
-FAKE_BINARY = "#!/bin/sh\necho \"rust-proxmoxmcp ${FAKE_BIN_VERSION:-%s}\"\n" % VERSION
+FAKE_BINARY = '#!/bin/sh\necho "rust-proxmoxmcp %s"\n' % VERSION
 
 
 def sha256(path):

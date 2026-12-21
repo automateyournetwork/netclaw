@@ -18,11 +18,11 @@ COMMIT 1 (setup: test harness, pin file)
 
 Spec FR-002/FR-003; contract [external-binary-helper.md](contracts/external-binary-helper.md).
 
-- [ ] T004 [P] Write `tests/proxmox/test_helper.py`: non-Linux/non-x86_64 refused before any network call (SC-002), empty pin refused, tarball sha mismatch, published `.sha256` mismatch, cosign failure, absolute/`..`/escaping-link tar members, wrong `--version`, and each failure leaves no binary, symlink or `installed.json`
-- [ ] T005 BLOCKING: when v1.1.0 is published by the board, fill `version` and `sha256` in `config/external-binaries.json`, record the release URL, verify the tarball with the contract's cosign identity by hand, and note the result in `verification.md`
-- [ ] T006 Implement `extbin_check_platform` and `extbin_cosign` (PATH cosign major >= 3, else pinned fetch with hash check) in `scripts/lib/external-binary.sh`
-- [ ] T007 Implement `extbin_install` and `extbin_current` in `scripts/lib/external-binary.sh` (temp dir 0700, HTTPS to the pinned release URL only, three checks in order, safe extract, `--version` check, symlink flip, `installed.json` last)
-- [ ] T008 Source `scripts/lib/external-binary.sh` from `scripts/lib/install-steps.sh` next to `pip-helper.sh`; run `shellcheck` on the new file
+- [X] T004 [P] Write `tests/proxmox/test_helper.py`: non-Linux/non-x86_64 refused before any network call (SC-002), empty pin refused, tarball sha mismatch, published `.sha256` mismatch, cosign failure, absolute/`..`/escaping-link tar members, wrong `--version`, and each failure leaves no binary, symlink or `installed.json`
+- [X] T005 BLOCKING: when v1.1.0 is published by the board, fill `version` and `sha256` in `config/external-binaries.json`, record the release URL, verify the tarball with the contract's cosign identity by hand, and note the result in `verification.md`
+- [X] T006 Implement `extbin_check_platform` and `extbin_cosign` (PATH cosign major >= 3, else pinned fetch with hash check) in `scripts/lib/external-binary.sh`
+- [X] T007 Implement `extbin_install` and `extbin_current` in `scripts/lib/external-binary.sh` (temp dir 0700, HTTPS to the pinned release URL only, three checks in order, safe extract, `--version` check, symlink flip, `installed.json` last)
+- [X] T008 Source `scripts/lib/external-binary.sh` from `scripts/lib/install-steps.sh` next to `pip-helper.sh`; run `shellcheck` on the new file
 
 COMMIT 2 (helper core plus its tests; T005 is a separate one-line data commit later)
 

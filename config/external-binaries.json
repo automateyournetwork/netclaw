@@ -5,7 +5,7 @@
       "repo": "mechubsec/rustproxmoxmcp",
       "version": "1.1.0",
       "assetTemplate": "rust-proxmoxmcp_{version}_amd64.tar.gz",
-      "sha256": "",
+      "sha256": "4c81824144a7992fefb1928e19732429c865424bd7192072e1b52d1c2d9ad6b2",
       "binaryMember": "rust-proxmoxmcp_{version}_amd64/rust-proxmoxmcp",
       "signature": {
         "issuer": "https://token.actions.githubusercontent.com",
