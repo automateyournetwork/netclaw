@@ -37,7 +37,7 @@ See the [operator procedure](../../docs/AUTHORIZED-EVIDENCE.md), [decision tests
 - Fourteen dedicated signed-operation tests passed. Coverage includes replay, expiry, denial, source integrity, permission withdrawal, invalid signatures, foreign resources and disabled or open-lab operation. An isolated [browser run](../../tests/n2n/qualify_reachability_hud.py) exercised the built HUD at 1380 and 390 pixels, a local HTTPS origin, named sessions, the operator bridge and four individually permitted MCP reads. Both unauthorized flow attempts were refused. The second account could not see the panel.
 - The production HUD build passed. The HUD test suite reported 742 passed and one skipped. The managed bridge, session and testbed checks passed 34 tests. The unit, installer, pyATS tasks and skill limit contract suites passed.
 - All 631 reachability tests passed with managed pyATS enabled, including the offline guide. The repository checks for specification artifacts, registration, inventory, setup, source release metadata, compatibility and catalog generation passed.
-- The isolated checkout initially lacked the separately installed NetBox MCP source for an existing offline HA test. Staging the reviewed package at `14ec2fe7fb7d1f998eb2bfc50aaa67382447cdd5` restored the expected source hash. That test passed unchanged.
+- The isolated checkout initially lacked the separately installed NetBox MCP source for an existing offline HA test. Staging the reviewed package at `14ec2fe7fb7d1f998eb2bfc50aaa67382447cdd5` restored the expected source hash. That test passed unchanged. The subsequent full `n2n` contract suite passed in 602.64 seconds.
 
 ## Reproduce
 

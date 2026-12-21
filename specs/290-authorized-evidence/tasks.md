@@ -30,6 +30,6 @@
 
 - [x] T015 Reconcile all original criteria and A–H scenarios in a checked evidence record. Separate local, independent and missing acceptance.
 - [x] T016 Update supported integrations, setup, skills, operator documentation, generated catalog, rollback and limitations.
-- [ ] T017 Run focused and full regressions, evidence replay, coherence, source preparation and audit. Review the tested PR.
+- [x] T017 Run focused and full regressions, evidence replay, coherence, source preparation and audit. Review the tested PR.
 
 T003 and T005 are independent. Implement T008 before connecting provider transports. T010 and T011 use that same ledger. T012–T014 require the bounded service. No live read is a prerequisite for synthetic acceptance. Independent deployment validation remains a separate decision.
