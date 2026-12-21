@@ -1,0 +1,73 @@
+import asyncio
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+import time
+
+from mcp.client.client import Client
+from mcp.client.stdio import stdio_client, StdioServerParameters
+
+from samples import EDGE
+from service_samples import data, version, ANSWERS, QUESTION
+
+ROOT=Path(__file__).resolve().parents[2]
+SCRIPT=ROOT/'mcp-servers/baseline-mcp/server.py'
+
+
+def test_registered_stdio_read_only_workflow(tmp_path):
+    folder=tmp_path.resolve()
+    file=folder/'approved.json'
+    file.write_text(json.dumps({'tenant':'blue','resources':[EDGE],'versions':[version()],
+                                'evidence':[data(observed_ms=int(time.time()*1000)-10)]}))
+    file.chmod(0o600)
+    original=file.read_bytes()
+
+    async def exercise():
+        env={'PATH':os.environ['PATH'],'NETCLAW_BASELINE_SNAPSHOT':str(file),'PYTHON_DOTENV_DISABLED':'1'}
+        params=StdioServerParameters(command=sys.executable,args=[str(SCRIPT)],env=env,cwd=folder)
+        with tempfile.TemporaryFile(mode='w+') as log:
+            async with Client(stdio_client(params,errlog=log),read_timeout_seconds=30) as client:
+                tools=await client.list_tools()
+                names={tool.name for tool in tools.tools}
+                assert names=={'baseline_catalog','baseline_draft','baseline_resolve','baseline_prepare',
+                               'baseline_validate','baseline_assess','baseline_discover'}
+                for tool in tools.tools:
+                    assert not {'tenant','path','actor','grant','approval','command','workflow'} & set(tool.input_schema['properties'])
+                async def call(tool_id,**params):
+                    answer=await client.call_tool('baseline_'+tool_id, params)
+                    assert not answer.is_error
+                    row=json.loads(''.join(v.text for v in answer.content if v.type=='text'))
+                    assert 'raw' not in row and str(file) not in str(row)
+                    assert row['authority']=='offline_preview'
+                    return row
+                catalog=await call('catalog')
+                assert catalog['result']['resources']==['edge'] and 'ACME' not in json.dumps(catalog)
+                draft=await call('draft',name='policy',request='Require SSH version 2')
+                assert draft['result']['state']=='draft'
+                resolved=await call('resolve',resource='edge')
+                assert len(resolved['result']['rules'])==2
+                ready=await call('prepare',request=QUESTION,answers=ANSWERS,targets=['edge'])
+                assert ready['result']['validated'] and not ready['result']['authorized']
+                validated=await call('validate',resource='edge',changes={'ssh.version':1})
+                assert not validated['result']['satisfied']
+                assessment=await call('assess',targets=['edge'])
+                assert assessment['result']['coverage']['total']==1
+                discovery=await call('discover',name='org',targets=['edge'])
+                assert discovery['result']['state']=='draft'
+                assert (await call('assess',targets=['other']))['outcome']=='refused'
+                assert file.read_bytes()==original
+                file.chmod(0o644)
+                assert (await call('catalog'))['outcome']=='refused'
+    asyncio.run(exercise())
+
+
+def test_protected_process_cannot_fall_back(tmp_path):
+    import importlib.util
+    spec=importlib.util.spec_from_file_location('offline_server_288',SCRIPT)
+    server=importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(server)
+    assert server.preview('catalog',{},env={'N2N_PROTECTED_OPERATIONS':'1'})['code']=='protected_route_required'
+    assert server.preview('catalog',{},env={})['code']=='snapshot_required'
+    assert server.preview('execute',{},env={})['outcome']=='refused'

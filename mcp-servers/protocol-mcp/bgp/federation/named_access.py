@@ -63,6 +63,10 @@ async def handle_access(service, params):
             )
         from .named_knowledge import enabled as knowledge_enabled
 
+        if enabled(service, 'border'):
+            from .named_baseline import available
+            if await asyncio.to_thread(available, service, cookie):
+                result['actions'] = sorted(set(result['actions']) | {'baseline'})
         if not knowledge_enabled(service):
             result['actions'] = [item for item in result['actions'] if item != 'knowledge_search']
         if 'diagnose' in permitted_actions and named_device.available(service, 'border'):
@@ -84,6 +88,10 @@ async def handle_access(service, params):
 
         context = {key: state[key] for key in ('principal', 'auth_generation', 'session_hash')}
         return await handle(service, context, request)
+    if action == 'baseline':
+        require(enabled(service, 'border'), 'protected_route_unavailable', 404)
+        from .named_baseline import handle
+        return await asyncio.to_thread(handle, service, cookie, request)
     if action == 'knowledge_search':
         from .named_knowledge import search
 

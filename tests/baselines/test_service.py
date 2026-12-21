@@ -107,3 +107,17 @@ def test_invalid_templates_are_rejected_during_review():
                  dict(names_for={'description':'unknown'}),dict(outputs={'x':'`command`'})):
         with pytest.raises(Error):
             definition(policy(dict(SERVICE,**edit)))
+
+
+def test_editable_fields_do_not_turn_trusted_evidence_into_user_input():
+    first = ask()
+    assert {'peer','routing','networks','role'} == set(first['editable'])
+    assert first['editable']['role']['choices'] == ['PRI','SEC']
+    assert 'asn' in ask(dict(ANSWERS,routing='bgp'))['editable']
+    assert 'asn' not in ask(dict(ANSWERS,asn=64512))['editable']
+    spec=deepcopy(SERVICE)
+    spec['parameters'][4]['fact']='peer.address'
+    assert 'peer' not in ask(versions=[version(spec)])['editable']
+    ambiguous=dict(EDGE,attributes=dict(EDGE['attributes'],vrf=['BLUE','BACKUP']))
+    result=ask(dict(ANSWERS,vrf='BLUE'),targets=[ambiguous])
+    assert result['editable']['vrf']['choices']==['BLUE','BACKUP']

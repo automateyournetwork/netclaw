@@ -181,7 +181,7 @@ def _select(versions, targets, request, answers, target_id, service_id):
 
 
 def _parameters(spec, target, reader, answers):
-    questions, values, sources, provenance = [], {}, {}, {}
+    questions, values, sources, provenance, editable = [], {}, {}, {}, {}
     require(set(answers) <= {p['id'] for p in spec['parameters']}, 'unknown_parameter')
     for param in spec['parameters']:
         key = param['id']
@@ -189,11 +189,15 @@ def _parameters(spec, target, reader, answers):
             continue
         supplied = answers.get(key)
         value, source = supplied, 'user'
+        if 'fact' not in param and 'inventory' not in param:
+            editable[key] = {k:v for k,v in param.items() if k in ('type','min','max','choices','required','when')}
         if 'inventory' in param:
             field = param['inventory']
             trusted = target.get('attributes',{}).get(field)
             if trusted is not None:
                 choices = trusted if isinstance(trusted, list) and param['type'] != 'prefixes' else [trusted]
+                if len(choices) > 1:
+                    editable[key] = {'type':param['type'],'choices':choices}
                 if len(choices) == 1 and supplied is None:
                     value, source = choices[0], 'inventory'
                 elif supplied is None or encode(supplied) not in map(encode, choices):
@@ -201,7 +205,7 @@ def _parameters(spec, target, reader, answers):
                     continue
                 else:
                     source = 'confirmed_inventory'
-            elif param.get('required'):
+            elif param.get('required') or supplied is not None:
                 questions.append({'field':key,'reason':'inventory_required'})
                 continue
         elif 'fact' in param:
@@ -221,7 +225,7 @@ def _parameters(spec, target, reader, answers):
         except Error as exc:
             questions.append({'field':key,'reason':exc.code, 'type':param['type'],
                               **({'choices':param['choices']} if 'choices' in param else {})})
-    return values, sources, provenance, questions
+    return values, sources, provenance, questions, editable
 
 
 def prepare(versions, targets, evidence, now, request, answers, *, target_id=None, service_id=None,
@@ -240,8 +244,8 @@ def prepare(versions, targets, evidence, now, request, answers, *, target_id=Non
     if policy['conflicts']:
         return dict(scope,state='conflict',conflicts=policy['conflicts'],validated=False,authorized=False)
     reader = Evidence(target,evidence,now,max_age_ms)
-    values,sources,provenance,questions = _parameters(spec,target,reader,answers)
-    detail = dict(scope,parameters=values,sources=sources,provenance=provenance)
+    values,sources,provenance,questions,editable = _parameters(spec,target,reader,answers)
+    detail = dict(scope,parameters=values,sources=sources,provenance=provenance,editable=editable)
     if questions:
         return _questions(questions, **detail)
     desired = {k:values[v] for k,v in spec['outputs'].items() if v in values}

@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import re
+import importlib.util
+from pathlib import Path
+import sys
 import threading
 from copy import deepcopy
 from dataclasses import dataclass
@@ -12,6 +15,23 @@ from .schema import (Error, encode, fact_value, fields, fingerprint, ident, inte
                      require, resource_id, safe, sequence, text)
 
 MAX_AGE = 900_000
+_ROUTE_LOCK = threading.Lock()
+
+
+def _routes():
+    # Sibling package, including when only the protected Border is on sys.path.
+    root = Path(__file__).resolve().parents[2]/'reachability-mcp'/'reachability'
+    name = '_netclaw_route_source'
+    with _ROUTE_LOCK:
+        require((root/'route_evidence.py').is_file(), 'route_adapter_unavailable')
+        if name not in sys.modules:
+            spec = importlib.util.spec_from_file_location(name,root/'__init__.py')
+            package = importlib.util.module_from_spec(spec)
+            sys.modules[name] = package
+            spec.loader.exec_module(package)
+        require(Path(sys.modules[name].__file__).resolve()==root/'__init__.py', 'route_adapter_unavailable')
+        from _netclaw_route_source import route_evidence
+        return route_evidence
 
 
 def resource(row):
@@ -46,7 +66,7 @@ def validate(row):
     if row.get('truncated') or row.get('paginated'):
         result['complete'] = False
     if row['kind'] == 'route_lookup':
-        from reachability.route_evidence import validate_lookup
+        validate_lookup = _routes().validate_lookup
         selector = fields(row.get('selector'), 'vrf destination')
         item, _ = validate_lookup(row.get('lookup'), tenant=row['tenant'], device=row['resource'],
                                   vrf=selector['vrf'], destination=selector['destination'],
@@ -223,7 +243,7 @@ def _route_facts(item):
 
 
 def route_adapter():
-    from reachability.route_evidence import parse_command, validate_lookup
+    routes = _routes()
 
     def build(target, params):
         fields(params, 'vrf destination')
@@ -231,14 +251,17 @@ def route_adapter():
         vrf, destination = ident(params['vrf']), ident(params['destination'])
         prefix = '' if vrf == 'default' else ' vrf ' + vrf
         command = 'show ip route' + prefix + ' ' + destination
-        require(parse_command(command) == (vrf, destination), 'invalid_arguments')
+        require(routes.parse_command(command) == (vrf, destination), 'invalid_arguments')
+        allowed = target.get('attributes',{}).get('vrf')
+        if allowed is not None:
+            require(vrf in (allowed if isinstance(allowed,list) else [allowed]),'evidence_denied')
         return {'device_name': target['id'], 'output_mode': 'route_evidence', 'command': command,
                 'timeout': 30, 'retries': 1}
 
     def normalize(raw, target, params, now, age):
         require(isinstance(raw, dict) and raw.get('status') == 'completed' and raw.get('attempts_made') == 1,
                 'incomplete_lookup')
-        item, gap = validate_lookup(raw.get('evidence'), tenant=target['tenant'], device=target['id'],
+        item, gap = routes.validate_lookup(raw.get('evidence'), tenant=target['tenant'], device=target['id'],
                                     **params, now_ms=now, max_age_ms=age)
         require(item and not gap, 'incomplete_lookup')
         ctx = item['context']

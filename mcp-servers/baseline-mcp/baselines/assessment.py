@@ -7,7 +7,7 @@ import time
 
 from .evidence import Evidence, MAX_AGE
 from .policy import OPERATORS, resolve
-from .schema import Error, encode, fields, fingerprint, integer, require, sequence, typed
+from .schema import Error, encode, fingerprint, integer, require, sequence, typed
 
 STATES = ('compliant', 'non_compliant', 'approved_exception', 'unknown', 'not_assessed')
 
@@ -49,9 +49,10 @@ def compare(rule, observation, attributes):
     return ('compliant', 'verified') if passed else ('non_compliant', 'mismatch')
 
 
-def _exception(items, target, rule, now):
+def _exception(items, target, rule, now, service):
     for ex in items:
         if (ex.get('tenant') == target['tenant'] and ex.get('resource') == target['id']
+                and ('service' not in ex or ex['service'] == service)
                 and ex.get('rule') == rule['id'] and ex.get('version') == rule['version']
                 and ex.get('id') and ex.get('approver') and ex.get('reason')
                 and type(ex.get('approved_ms')) is int and type(ex.get('expires_ms')) is int
@@ -80,7 +81,7 @@ def assess(versions, target, evidence, now, *, exceptions=(), service=None, max_
         if simulated:
             observation = {'state': 'known', 'value': proposed[fact]}
         state, why = compare(rule, observation, attributes if attributes is not None else target.get('attributes', {}))
-        exception = _exception(exceptions, target, rule, now) if state == 'non_compliant' else None
+        exception = _exception(exceptions, target, rule, now, service) if state == 'non_compliant' else None
         if exception:
             state, why = 'approved_exception', 'active_exception'
         findings.append({'tenant': target['tenant'], 'resource': target['id'], 'baseline': rule['baseline'],

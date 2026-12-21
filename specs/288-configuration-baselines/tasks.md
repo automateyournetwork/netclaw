@@ -9,13 +9,13 @@
 
 - [x] T003 [US1] Test document extraction, references, conflict and clarification in `tests/baselines/test_policy.py`. Implement reviewable drafts in `baselines/policy.py`. FR-001.
 - [x] T004 [US1] Test hierarchy, applicability, no weakening and exact revision citations in `tests/baselines/test_policy.py`. Implement resolution in `baselines/policy.py`. FR-003.
-- [ ] T005 [US1] Test lifecycle, immutable diff and restore in `tests/baselines/test_workspace.py`. Implement in `baselines/workspace.py`. FR-002, FR-012.
+- [x] T005 [US1] Test lifecycle, immutable diff and restore in `tests/baselines/test_workspace.py`. Implement in `baselines/workspace.py`. FR-002, FR-012.
 
 ## US2 · Assessment
 
 - [x] T006 [US2] Test supported semantics, five states, evidence gaps, coverage and stale exceptions in `tests/baselines/test_assessment.py`. Implement `baselines/assessment.py`. FR-006, FR-008.
 - [x] T007 [US2] Test drift, expiration, event filters, authorization, rate and concurrent run limits in `tests/baselines/test_history.py`. Implement history and due-check interfaces in `baselines/history.py`. FR-007.
-- [ ] T008 [US2] Test scoped exceptions and historical access in `tests/baselines/test_workspace.py`. Add reviewed exceptions in `baselines/workspace.py`. FR-008, FR-012.
+- [x] T008 [US2] Test scoped exceptions and historical access in `tests/baselines/test_workspace.py`. Add reviewed exceptions in `baselines/workspace.py`. FR-008, FR-012.
 
 ## US3 · Adaptive preparation
 
@@ -32,7 +32,7 @@
 ## US5 · Discovery and Git
 
 - [x] T015 [P] [US5] Test grouping, deviations, variables, coverage and alternatives in `tests/baselines/test_discovery.py`. Implement `baselines/discovery.py`. FR-017.
-- [ ] T016 [US5] Test pinned private import, export, invalid sync and review-only revisions in `tests/baselines/test_workspace.py`. Implement `baselines/sources.py`. FR-002, FR-017.
+- [x] T016 [US5] Test pinned private import, export, invalid sync and review-only revisions in `tests/baselines/test_workspace.py`. Implement `baselines/sources.py`. FR-002, FR-017.
 
 ## US6 · Change and automation
 
@@ -41,9 +41,9 @@
 
 ## US7 · Protected integration and UI
 
-- [ ] T019 [US7] Add real standalone Border authentication, independent attestations, audit, denial and tenant tests to `tests/n2n/test_named_baseline_288.py`. Connect `named_baseline.py` and `named_access.py` under `mcp-servers/protocol-mcp/bgp/federation/`. FR-010, FR-012.
+- [x] T019 [US7] Add real standalone Border authentication, independent attestations, audit, denial and tenant tests to `tests/n2n/test_named_baseline_288.py`. Connect `named_baseline.py` and `named_access.py` under `mcp-servers/protocol-mcp/bgp/federation/`. FR-010, FR-012.
 - [ ] T020 [US7] Implement and test a scoped standards and service workflow under `ui/netclaw-visual/src/dashboard/` and `src/shared/access-review.js`. Verify review, evidence, coverage, permission and session states. FR-004, FR-010, FR-014.
-- [ ] T021 [P] [US7] Exercise stdio lifecycle and refusals in `tests/baselines/test_server.py`. Register the offline tools in `mcp-servers/baseline-mcp/server.py`. FR-005, FR-010, FR-012.
+- [x] T021 [P] [US7] Exercise stdio lifecycle and refusals in `tests/baselines/test_server.py`. Register the offline tools in `mcp-servers/baseline-mcp/server.py`. FR-005, FR-010, FR-012.
 
 ## Coherence and qualification
 
