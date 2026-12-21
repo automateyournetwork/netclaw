@@ -404,7 +404,7 @@ def estimate_tokens(obj):
     return (len(json.dumps(obj, default=str)) + 3) // 4
 
 
-_TRIM = ('evidence', 'paths', 'transformations', 'references', 'divergences', 'routing_policy', 'vpn', 'legs', 'conflicts', 'ha',
+_TRIM = ('route_lookups', 'evidence', 'paths', 'transformations', 'references', 'divergences', 'routing_policy', 'vpn', 'legs', 'conflicts', 'ha',
          'identity', 'hypotheses', 'remediation', 'contributing')
 
 
@@ -416,7 +416,10 @@ def fit_tokens(out, max_tokens):
     cut = {}
     for key in _TRIM:
         items = out.get(key)
-        while isinstance(items, list) and len(items) > 1 and estimate_tokens(out) > max_tokens:
+        # A targeted observation is optional and indivisible. Never return a
+        # prefix of a multipath result as if it were an entire observation.
+        minimum = 0 if key == 'route_lookups' else 1
+        while isinstance(items, list) and len(items) > minimum and estimate_tokens(out) > max_tokens:
             items.pop()
             cut[key] = cut.get(key, 0) + 1
         if estimate_tokens(out) <= max_tokens:
@@ -479,6 +482,8 @@ class AnalysisResult:
     fingerprints: dict = field(default_factory=dict)     # device -> hash of the evidence used (spec 269)
     conclusions: dict | None = None                       # earlier conclusions checked and invalidated (spec 269)
 
+    route_lookups: list = field(default_factory=list)
+
     def add_evidence(self, ev):
         self.evidence.append(ev)
         return ev.id
@@ -490,6 +495,7 @@ class AnalysisResult:
             'tenant': self.request.tenant, 'vrf': self.request.vrf,
             'verdict': self.verdict.value, 'verdict_scope': self.scope.value,
             'integrations': self.integrations,
+            **({'route_lookups': list(self.route_lookups)} if self.route_lookups else {}),
             'paths': [{'id': p.id, 'direction': p.direction, 'status': p.status.value, 'reason': p.reason,
                        'hops': [asdict(h) for h in p.hops], 'policy': p.policy} for p in self.paths],
             'transformations': self.transformations, 'vpn': self.vpn, 'legs': self.legs,

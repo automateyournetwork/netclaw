@@ -11,6 +11,11 @@ metadata:
 
 # Communication analysis
 
+For an operator snapshot with `route_lookups`, match the original tenant, VRF and exact queried host.
+Use `source_device` to narrow the lookup. Cite its field sources and missing evidence separately.
+A targeted lookup alone leaves communication indeterminate. Never convert it into a full routing table,
+select a firewall from ambiguous ownership or ask for a second identical read to fix parsing.
+
 ## MCP Server
 
 - **Server:** `reachability-mcp` (component `reachability`, spec 262), NetClaw-authored, in `mcp-servers/reachability-mcp/`. The engine is standard library only.

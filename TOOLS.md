@@ -2092,7 +2092,10 @@ Read-only collection uses allowlisted show commands and REST queries with authen
 clarification, budget_exhausted, invalid_request, not_configured, collection_refused and collection_failed.
 For memory (spec 263), pass `memory_get_facts` responses as
 `remembered`; each result returns `memory_facts` for `memory_record_fact` (VPN topology, working reference, verdict).
-Offline tests: `tests/reachability/`.
+For a targeted IOS XE read, use managed `pyats_run_show_command` with `output_mode=route_evidence` and a single attempt.
+The original response is used only in memory. The standalone analyzer accepts `vrf` and `source_device` selectors
+for scoped observations in an operator snapshot. [Procedure and restrictions](docs/REACHABILITY.md#targeted-route-evidence).
+Offline tests are in `tests/reachability/`.
 
 ## Holddown change firewall (`junos-mcp`, spec 234)
 

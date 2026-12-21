@@ -370,6 +370,10 @@ def routes_from_genie(parsed):
                      'next_hops': []}
             nh = r.get('next_hop') or {}
             for item in (nh.get('next_hop_list') or {}).values():
+                if not isinstance(item, dict) or not (item.get('next_hop') or item.get('outgoing_interface')):
+                    # A metric-only path cannot support a route decision, even
+                    # when another member of this equal-cost set parsed well.
+                    raise ParseError('route_without_next_hop', prefix)
                 route['next_hops'].append({'ip': item.get('next_hop'), 'interface': item.get('outgoing_interface')})
             for iface in (nh.get('outgoing_interface') or {}):
                 route['next_hops'].append({'ip': None, 'interface': 'Null0' if iface.lower().startswith('null') else iface})
