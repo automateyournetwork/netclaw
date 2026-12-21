@@ -170,7 +170,10 @@ def collect(broker, targets, rows, operation, needed, max_age_ms):
     notes={'gaps':[], 'citations':[], 'hints':[]}
     for target in targets:
         device=target['id']
-        for cap,kind in KINDS.items():
+        # A complete approved archive can cover the same field as a remote
+        # memory, discovery or device call. Prefer the local receipt in all cases.
+        for cap,kind in sorted(KINDS.items(),key=lambda pair:
+                               broker.bindings.get((device,pair[0]),{}).get('adapter')!='archive'):
             binding=broker.bindings.get((device,cap))
             if not binding:
                 continue

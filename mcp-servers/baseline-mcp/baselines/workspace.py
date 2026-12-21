@@ -8,6 +8,7 @@ import uuid
 from .assessment import assess_group, remediation
 from .discovery import discover
 from .history import compare_reports, EVENTS
+from .evidence import Evidence
 from .policy import candidate, model_candidate, resolve, revision
 from .schema import (Error, decode, digest, encode, fields, fingerprint, ident, integer,
                      require, resource_id, sequence, text)
@@ -201,7 +202,24 @@ class Workspace:
         targets = self.group(payload['targets'],'administer')
         report = discover(payload['name'],targets,self.rows,self.now,threshold=payload.get('threshold',80),
                           minimum=payload.get('minimum',2),max_age_ms=self.age)
-        report['digest'] = fingerprint(report)
+        # A repeated live read has a new capture ID and time. Bind every selected
+        # observation, including those outside the displayed examples. Re-evaluating
+        # freshness still changes a known observation to unknown on expiry.
+        sample=[]
+        for target in sorted(targets,key=lambda t:t['id']):
+            reader=Evidence(target,self.rows,self.now,self.age)
+            facts=[]
+            for kind,key in sorted(reader.index):
+                if kind!='configuration':
+                    continue
+                item=reader.read(kind,key)
+                sources=sorted((r['source'],r['complete']) for r in item.get('evidence',[]))
+                facts.append([key,item['state'],item.get('value'),item.get('reason'),sources])
+            sample.append([target,facts])
+        origin=getattr(self.auth,'collection_stamp',{})
+        stable={k:v for k,v in origin.items() if k!='expires_ms'}
+        report['digest']=fingerprint([self.tenant,payload['name'],report['minimum'],report['threshold_percent'],
+                                      stable,sample])
         if op=='discover':
             return report
         require(payload['report']==report['digest'],'discovery_changed')
@@ -210,7 +228,7 @@ class Workspace:
         if 'alternative' in payload:
             doc = group['alternatives'][integer(payload['alternative'],0,len(group['alternatives'])-1)]
         require(doc,'insufficient_evidence')
-        return self._new({'definition':doc,'sources':{'report':report['digest'],
+        return self._new({'definition':doc,'sources':{'report':report['digest'],'observations':fingerprint(report),
                           'coverage':{k:group[k] for k in ('resources','patterns','limitations')}}},payload['targets'])
 
     def _history(self, rows):

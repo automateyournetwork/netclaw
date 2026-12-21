@@ -194,3 +194,15 @@ def test_service_resolves_technical_inputs_from_scoped_mcp(tmp_path):
     assert 'vpn.asn' not in needed['edge']['configuration']
     assert not resource['attributes']
     assert requirements([version()],[resource],'Create a printer',{})=={'edge':{}}
+
+
+def test_archive_precedes_memory_and_device_even_when_a_remote_binding_comes_first():
+    doc=profile()
+    bind(doc,'memory',integration='memory',tool='memory_get_facts',commands=0,adapter='memory')
+    bind(doc)
+    saved=bind(doc,'backup',commands=0,adapter='archive')
+    doc['archive']=[answer(doc,saved,{'ssh.version':2},op='discover')]
+    engine=broker(doc,lambda *_:pytest.fail('unnecessary call'))
+    _,rows,stats=collect(engine,op='discover')
+    assert stats['accounting']['archive_hits']==1 and not stats['hints'] and not stats['gaps']
+    assert rows[0]['facts']=={'ssh.version':2}

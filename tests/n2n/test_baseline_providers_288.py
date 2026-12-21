@@ -240,3 +240,35 @@ def test_unavailable_or_mismatched_standards_cannot_validate_advice(tmp_path,mon
         write_private(lab.file,dict(lab.src,resources=[dict(target,attributes=dict(target['attributes'],**{key:val}))]))
         out=lab.call()['result']
         assert out['verdict']=='BLOCKED' and 'standards' not in out and active not in str(out)
+
+
+def test_protected_discovery_rechecks_the_sample_and_reuses_fresh_exports(tmp_path,monkeypatch):
+    import json
+    lab=setup(tmp_path,monkeypatch)
+    lab.src['resources'].append(dict(lab.src['resources'][0],id='branch2'))
+    lab.src['evidence']=[dict(id='archive',source='backup',resource='branch2',tenant='blue',
+        observed_ms=lab.pair.now-10,kind='configuration',facts={'ssh.version':2},complete=True)]
+    write_private(lab.file,lab.src)
+    path='baseline-evidence/team.json'
+    doc=json.loads((lab.b.owner.directory/path).read_bytes())
+    doc['operations']=['discover','propose_discovery']
+    doc['resources']['branch2']=dict(doc['resources']['edge'])
+    doc['bindings'][0].update(fields=['ssh.version'],capability='baseline.backup')
+    for directory in (lab.b.owner.directory,lab.m.named_state_dir):
+        write_private(directory/path,doc)
+    request=dict(lab.payload,name='mined',targets=['edge','branch2'])
+    sample=lab.action('discover',request)
+    stats=sample['groups'][0]['patterns']['ssh.version']
+    assert stats['covered']==2 and stats['sources']==['backup','trusted']
+    def stage():
+        return lab.action('propose_discovery',dict(request,client_nonce=str(uuid.uuid4()),
+                                                   group=0,report=sample['digest']))
+    draft=stage()
+    assert draft['state']=='pending' and draft['sources']['report']==sample['digest']
+    assert draft['sources']['coverage']['patterns']['ssh.version']['newest_ms']>stats['newest_ms']
+    assert len(lab.effects)==2 and len(lab.claims)==2
+    assert len(lab.action('catalog',{})['versions'])==1
+    lab.src['evidence'][0]['facts']['ssh.version']=1
+    write_private(lab.file,lab.src)
+    with pytest.raises(ProtectedError,match='discovery_changed'):
+        stage()
