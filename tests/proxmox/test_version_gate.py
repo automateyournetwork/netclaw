@@ -2,6 +2,7 @@
 import unittest
 
 from common import ScriptCase, executable
+from test_modes import LIFECYCLE
 
 OLD = {"FAKE_SERVER_VERSION": "1.0.0"}
 
@@ -54,6 +55,46 @@ class VersionGateTest(ScriptCase):
         self.run_script("configure", OWN_VERSION="1.1.0")
         self.write_env(PROXMOX_MCP_BIN=str(override))
         self.run_script("configure", OWN_VERSION="1.0.0")
+
+
+    def own_server(self):
+        return executable(self.tmp / "own-server", '#!/bin/sh\n[ "$1" = --version ] && echo "rust-proxmoxmcp ${OWN_VERSION}"\n'
+                          '[ "$1" = token ] && echo pmcp_fake_agent_token_0123456789\nexit 0\n')
+
+    def test_gate_checks_the_binary_the_unit_will_run_not_the_current_env(self):
+        override = self.own_server()
+        self.write_env(PROXMOX_WRITE_MODE="lab", PROXMOX_AGENT_GUESTS="tag:disposable", PROXMOX_MCP_BIN=str(override))
+        self.run_script("configure", OWN_VERSION="1.1.0")
+        self.assertIn(str(override), self.units()[0].read_text())
+        # The operator drops the override from .env without re-running configure: systemd still runs the override.
+        self.lab_env()
+        self.assertIn("1.1.0", self.run_script("start", code=3, OWN_VERSION="1.0.0"))
+        self.assertIn("1.1.0", self.run_script("diagnose", code=3, OWN_VERSION="1.0.0"))
+        # And the reverse: an old override named only in .env does not block a unit that runs the pinned binary.
+        self.run_script("configure")
+        self.write_env(PROXMOX_WRITE_MODE="lab", PROXMOX_AGENT_GUESTS="tag:disposable", PROXMOX_MCP_BIN=str(override))
+        self.run_script("start", OWN_VERSION="1.0.0")
+
+    def live_server(self, version, lab=True):
+        from common import start_mcp_server
+        self.lab_env() if lab else self.write_env()
+        self.run_script("configure")
+        self.fake_tokens_file()
+        server = start_mcp_server(token="pmcp_fake_agent_token_0123456789", server_version=version, tools=["get_cluster_status"] + LIFECYCLE)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        (self.runtime / ".env").write_text((self.runtime / ".env").read_text() + f"PROXMOX_MCP_PORT={server.server_address[1]}\n")
+
+    def test_live_diagnose_halts_with_exit_3_on_an_old_or_unparseable_running_server(self):
+        for version in ("1.0.0", "garbage"):
+            self.live_server(version)
+            self.assertIn("HALT", self.run_script("diagnose", "--live", code=3))
+        self.live_server("1.1.0")
+        self.assertIn("diagnose ok", self.run_script("diagnose", "--live"))
+
+    def test_live_diagnose_does_not_gate_the_version_in_read_only_mode(self):
+        self.live_server("1.0.0", lab=False)
+        self.assertIn("diagnose ok", self.run_script("diagnose", "--live"))
 
 
 if __name__ == "__main__":

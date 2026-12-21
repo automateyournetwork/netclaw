@@ -224,6 +224,7 @@ class LabModeTest(ScriptCase):
                          ("read,low,destructive", "tag:disposable", True))
         self.assertIn("get_vms", tools)
         self.assertNotIn("*", tools)
+        self.assertNotIn("*", scopes["--tools"])  # a wildcard would also match the direct-commit tools
         for tool in LIFECYCLE + ["rollback_snapshot", "delete_vm", "delete_snapshot"]:
             self.assertIn(tool, tools)
         self.assertEqual([t for t in tools if t.startswith("approve_") or t in DIRECT], [])

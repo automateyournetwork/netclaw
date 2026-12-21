@@ -302,11 +302,17 @@ def need_unit(paths: Paths) -> None:
         raise Refused(f"{paths.unit} is missing; run `proxmox-enable.sh configure` first")
 
 
+def unit_server(unit: str) -> str:
+    """The executable the rendered unit's ExecStart runs (what systemd will really start), or empty."""
+    found = re.search(r"^ExecStart=(\S+)", unit, re.M)
+    return found[1] if found else ""
+
+
 def gate_start(paths: Paths) -> None:
-    """Before start/restart: a lab-mode unit (or .env) needs a write-capable server; reads never do."""
-    env = read_env(paths)
-    if env.get("PROXMOX_WRITE_MODE") == "lab" or "--lab-mode" in paths.unit.read_text():
-        check_write_version(binary(paths, env))
+    """Before start/restart: a lab-mode unit needs a write-capable server, judged on the unit's own ExecStart path."""
+    unit = paths.unit.read_text()
+    if "--lab-mode" in unit:
+        check_write_version(unit_server(unit))
 
 
 def live_command_line() -> list:
@@ -357,7 +363,11 @@ def live(paths: Paths, env: dict, clusters: list, problems: list, lab: bool = Fa
     except (OSError, ValueError) as err:
         return problems.append(f"HALT: cannot reach {url}: {err}")
     names = [t.get("name", "") for t in tools.get("result", {}).get("tools", [])]
-    print(f"live: {init.get('result', {}).get('serverInfo', {}).get('version', '?')} answered, {len(names)} tools")
+    version = init.get("result", {}).get("serverInfo", {}).get("version", "?")
+    print(f"live: {version} answered, {len(names)} tools")
+    found = VERSION_RE.search(str(version))
+    if lab and (not found or tuple(int(n) for n in found.groups()) < min_write_version()):
+        raise Refused(f"HALT: the running server reports version {version}; lab mode needs >= {'.'.join(map(str, min_write_version()))}", 3)
     if not names:
         problems.append("tools/list returned no tools")
     if any(n.startswith("approve_") for n in names):
@@ -398,9 +408,9 @@ def diagnose(paths: Paths, with_live: bool) -> None:
         if path.is_dir() and path.stat().st_mode & 0o077:
             problems.append(f"{path} is not private (mode {oct(path.stat().st_mode & 0o777)})")
     lab = cfg["mode"] == "lab"
-    if lab:
-        check_write_version(binary(paths, cfg["env"]))
     unit = paths.unit.read_text() if paths.unit.is_file() else ""
+    if lab:
+        check_write_version(unit_server(unit) or binary(paths, cfg["env"]))
     if not unit:
         problems.append(f"{paths.unit} is missing")
     allowed = ("--lab-mode",) if lab else ()
