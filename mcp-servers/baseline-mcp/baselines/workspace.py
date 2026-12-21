@@ -8,8 +8,8 @@ import uuid
 from .assessment import assess_group, remediation
 from .discovery import discover
 from .history import compare_reports, EVENTS
-from .policy import candidate, resolve, revision
-from .schema import (Error, digest, encode, fields, fingerprint, ident, integer,
+from .policy import candidate, model_candidate, resolve, revision
+from .schema import (Error, decode, digest, encode, fields, fingerprint, ident, integer,
                      require, resource_id, sequence, text)
 from .service import prepare
 
@@ -187,7 +187,11 @@ class Workspace:
             return self._new({'definition':{'id':payload['name'],'rules':rules,'scope':{}},
                               'sources':{'reference':ref,'observed_ms':item['observed_ms']}},scope)
         fields(payload,'name kind reference text')
-        info = candidate(payload['name'],kind,payload['reference'],payload['text'])
+        if kind=='model':
+            require(isinstance(payload['text'],str),'invalid_suggestion')
+            info=model_candidate(payload['name'],payload['reference'],decode(payload['text'].encode(),32768))
+        else:
+            info = candidate(payload['name'],kind,payload['reference'],payload['text'])
         info.pop('state')
         return self._new(info,[])
 

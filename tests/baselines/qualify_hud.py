@@ -26,6 +26,18 @@ from test_named_baseline_288 import make_lab, ENGINEER
 async def exercise(root,opts,patch):
     fixture=make_lab(root,patch,clock=lambda:time.time_ns()//1000000)
     state=fixture.owner.directory
+    suggestions=None
+    if opts.gguf:
+        from qualify_model import generate
+        import shutil
+        assert opts.gguf.is_absolute() and opts.gguf.is_file()
+        response=generate(shutil.which('llama-completion'),opts.gguf)
+        suggestions=dict(response,model='local-gguf')
+        assert [item['requirement'] for item in suggestions['items']]==['Require SSH version 2','Disable HTTP']
+        path=state/'baselines/blue.json'
+        data=json.loads(path.read_bytes())
+        data['evidence'][0]['facts']['http.enabled']=False
+        path.write_text(json.dumps(data))
     (root/'netclaw-hud').mkdir(mode=0o700)
     write_private(root/'netclaw-hud/installation.json',{'schemaVersion':1,'installationId':fixture.iid})
     write_private(state/'protected-profile.json',{'schemaVersion':1,'role':'border','identity':fixture.service.identity})
@@ -46,7 +58,7 @@ async def exercise(root,opts,patch):
             client=await asyncio.create_subprocess_exec(opts.browser_python,str(Path(__file__).with_name('exercise_hud.py')),
                                                        stdin=asyncio.subprocess.PIPE)
             try:
-                await asyncio.wait_for(client.communicate(json.dumps([origin,pin,ENGINEER,opts.screenshots]).encode()),120)
+                await asyncio.wait_for(client.communicate(json.dumps([origin,pin,ENGINEER,opts.screenshots,suggestions]).encode()),120)
                 if client.returncode:
                     raise RuntimeError('Browser qualification failed')
             finally:
@@ -69,6 +81,7 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--browser-python',required=True)
     parser.add_argument('--screenshots')
+    parser.add_argument('--gguf',type=Path,help='Optional installed local model for the two synthetic requirements')
     args=parser.parse_args()
     os.umask(0o077)
     with tempfile.TemporaryDirectory() as directory, pytest.MonkeyPatch.context() as monkey:

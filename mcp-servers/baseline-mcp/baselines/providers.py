@@ -5,7 +5,7 @@ from copy import deepcopy
 import re
 
 from .evidence import Evidence, resource, validate
-from .schema import (digest, encode, fields, ident, integer, require, resource_id,
+from .schema import (capture_id, digest, encode, fields, ident, integer, require, resource_id,
                      safe, sequence, text)
 
 # Hints can point to a field but cannot establish compliance or an execution target.
@@ -109,7 +109,7 @@ class Contract:
         if binding['adapter']=='memory':
             require(re.fullmatch(r'(?:memory|absent)-[0-9a-f]{64}',ident(item['capture'])), 'invalid_capture')
         else:
-            text(ident(item['capture']))
+            capture_id(item['capture'])
         cap=query['capability']
         cls=item['classification']
         require(cls in ('configuration','operational','historical'), 'invalid_class')

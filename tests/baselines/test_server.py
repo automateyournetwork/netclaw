@@ -53,6 +53,12 @@ def test_registered_stdio_read_only_workflow(tmp_path):
                 assert catalog['result']['resources']==['edge'] and 'ACME' not in json.dumps(catalog)
                 draft=await call('draft',name='policy',request='Require SSH version 2')
                 assert draft['result']['state']=='draft'
+                suggestion=dict(model='agent',items=[{'line':18,'requirement':'Require SSH version 2'}])
+                ai=await call('draft',name='policy',request='guide',suggestions=suggestion)
+                assert ai['result']['origin_kind']=='model' and ai['result']['state']=='draft'
+                assert ai['result']['sources']['rule-1']['line']==18
+                denied=await call('draft',name='policy',request='guide',suggestions=dict(suggestion,approved=True))
+                assert denied['outcome']=='refused' and file.read_bytes()==original
                 resolved=await call('resolve',resource='edge')
                 assert len(resolved['result']['rules'])==2
                 ready=await call('prepare',request=QUESTION,answers=ANSWERS,targets=['edge'])

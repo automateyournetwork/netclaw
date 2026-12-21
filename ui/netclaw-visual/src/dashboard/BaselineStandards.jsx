@@ -20,7 +20,7 @@ function Editor({catalog, run, original, saved, close}) {
     <div className="bs-grid">
       {!original && <label>Source<select value={kind} onChange={e=>{setKind(e.target.value);setText('');setError('');}}>
         <option value="request">Plain language</option><option value="markdown">Markdown</option>
-        <option value="reference">Approved reference</option><option value="structured">Structured JSON</option>
+        <option value="reference">Approved reference</option><option value="model">AI suggestions</option><option value="structured">Structured JSON</option>
       </select></label>}
       {kind!=='structured' && <><label>Standard ID<input required maxLength={80} value={name} onChange={e=>setName(e.target.value)}/></label>
         <label>{kind==='reference'?'Evidence ID':'Source ID'}<input required maxLength={80} value={reference}
@@ -28,9 +28,9 @@ function Editor({catalog, run, original, saved, close}) {
       {kind==='reference' && <label>Reference resource<select required value={resource} onChange={e=>setResource(e.target.value)}>
         <option value="">Select a resource</option>{catalog.resources.map(r=><option key={r.id}>{r.id}</option>)}</select></label>}
     </div>
-    {kind!=='reference' && <label>{kind==='structured'?'Definition JSON':'Requirements, one per line'}
+    {kind!=='reference' && <label>{kind==='structured'?'Definition JSON':kind==='model'?'AI suggestions JSON':'Requirements, one per line'}
       <textarea required spellCheck={false} rows={kind==='structured'?12:4} maxLength={kind==='structured'?65536:32768}
-        placeholder={kind==='structured'?'Paste a reviewed definition':'Require SSH version 2\nDisable HTTP'}
+        placeholder={kind==='model'?'{"model":"assistant","items":[{"line":1,"requirement":"Require SSH version 2"}]}':kind==='structured'?'Paste a reviewed definition':'Require SSH version 2\nDisable HTTP'}
         value={text} onChange={e=>{setText(e.target.value);setError('');}}/></label>}
     {original && <label>How were the questions resolved?<input value={resolution} required maxLength={256} onChange={e=>setResolution(e.target.value)}/></label>}
     {error && <p role="alert">{error}</p>}
@@ -45,6 +45,7 @@ function Draft({row, run, can, saved, edit, close}) {
     <Scope title={name}><Status value={row.state}/><small>{kind} · {stamp(row.created_ms)}</small></Scope>
     <small>Requested by {row.requester}{row.reviewer && ' · Reviewed by '+row.reviewer+' on '+stamp(row.reviewed_ms)}</small>
     <code>{digest}</code>
+    {row.origin_kind==='model' && <p className="bs-warning">AI suggestions. Verify each rule against the cited source before deciding.</p>}
     {questions.length>0 && <section className="bs-warning"><h5>Clarification needed</h5>{questions.map((q,i)=>
       <p key={i}>{q.line && 'Line '+q.line+' · '}{human(q.reason)}</p>)}</section>}
     {definition && <Rules definition={definition}/>}

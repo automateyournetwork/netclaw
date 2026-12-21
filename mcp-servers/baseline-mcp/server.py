@@ -12,7 +12,7 @@ import time
 
 from baselines.assessment import assess, assess_group, remediation
 from baselines.discovery import discover
-from baselines.policy import candidate, resolve
+from baselines.policy import candidate, model_candidate, resolve
 from baselines.schema import Error, encode, fact_value, ident, require, resource_id, safe, sequence
 from baselines.service import prepare
 from baselines.sources import private_json, source
@@ -26,6 +26,8 @@ def _run(op,args,doc,now):
         return {'resources': sorted(roster), 'baselines':[
             {'id':v['definition']['id'],'version':v['version']} for v in versions]}
     if op=='draft':
+        if args.get('suggestions') is not None:
+            return model_candidate(args['name'],args['request'],args['suggestions'])
         return candidate(args['name'],'request','conversation',args['request'])
     ids = sequence(args.get('targets',[args.get('resource')]),limit,1)
     require(all(resource_id(k) in roster for k in ids) and len(ids)==len(set(ids)),'resource_unavailable')
@@ -79,8 +81,9 @@ def build():
         return preview('catalog',{})
 
     @mcp.tool()
-    def baseline_draft(name: str, request: str) -> dict:
-        """Suggest unapproved, traceable rules from a short, non-sensitive policy request. No persistence."""
+    def baseline_draft(name: str, request: str, suggestions: dict | None = None) -> dict:
+        """Preview unapproved rules from a request. With suggestions, request is the source ID
+        and suggestions contains model and items with line and requirement. No persistence."""
         return preview('draft',locals())
 
     @mcp.tool()

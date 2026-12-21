@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from .policy import KINDS, ios_fact
-from .schema import (Error, encode, fact_value, fields, fingerprint, ident, integer,
+from .schema import (Error, capture_id, encode, fact_value, fields, fingerprint, ident, integer,
                      require, resource_id, safe, sequence, text)
 
 MAX_AGE = 900_000
@@ -53,7 +53,8 @@ def validate(row):
            'covered truncated paginated selector lookup')
     require(row['kind'] in KINDS and isinstance(row['facts'], dict) and len(row['facts']) <= 128, 'invalid_evidence')
     resource_id(row['resource'])
-    for k in ('tenant', 'source', 'id'):
+    capture_id(row['id'])
+    for k in ('tenant', 'source'):
         text(ident(row[k]))
     integer(row['observed_ms'], 1)
     for k in ('complete', 'truncated', 'paginated'):

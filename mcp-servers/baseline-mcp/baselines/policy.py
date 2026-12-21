@@ -295,3 +295,29 @@ def candidate(name, kind, reference, content):
         questions.append({'reason': 'supply_supported_requirement'})
     return {'state': 'draft', 'definition': {'id': name, 'rules': rules, 'scope': {}},
             'questions': questions, 'sources': sources}
+
+def model_candidate(name, reference, suggestion):
+    """Consume suggestions as untrusted, unapproved text. Never import state or tools.
+
+    Source and model labels describe the submitted material. They do not certify
+    authorship. The human reviewer must check the cited source independently.
+    """
+    fields(suggestion,'model items')
+    model=text(ident(suggestion['model']))
+    lines,requirements=[],[]
+    for item in sequence(suggestion['items'],96,1):
+        fields(item,'line requirement')
+        lines.append(integer(item['line'],1,1000000))
+        sentence=item['requirement']
+        require(isinstance(sentence,str) and 0<len(sentence)<=256 and sentence.strip()
+                and sentence.isprintable(), 'invalid_suggestion')
+        requirements.append(sentence)
+    result=candidate(name,'request',reference,'\n'.join(requirements))
+    for source in result['sources'].values():
+        source.update(kind='model',model=model,line=lines[source['line']-1])
+    for q in result['questions']:
+        if 'line' in q:
+            q['line']=lines[q['line']-1]
+    result['origin_kind']='model'
+    result['requires_independent_review']=True
+    return result

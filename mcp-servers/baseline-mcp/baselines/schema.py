@@ -9,6 +9,7 @@ import hashlib
 import ipaddress
 import json
 import re
+import unicodedata
 
 
 class Error(ValueError):
@@ -97,10 +98,31 @@ _PRIVATE = re.compile(
     r'AKIA[A-Z0-9]{16}|(?:gh[pousr]|github_pat|sk)[_-][a-z0-9_-]{16,}', re.I)
 
 
+# Normalize only for inspection. Never change the user's original label or fact.
+# Markers are defense in depth, not a general detector for arbitrary secrets.
+_COMPACT_PRIVATE = re.compile(
+    r'password|passphrase|passwd|secret|authpass|authpriv|communitystring|presharedkey|'
+    r'privatekey|apikey|sshkey|rsakey|keypair|refreshtoken|authtoken|accesstoken|'
+    r'tacacskey|radiuskey|authkey|recoverycode|passcode|pkcs(?:8|12)|clientassertion',re.I)
+_PRIVATE_FORMAT = re.compile(
+    r'(?<![a-z0-9])(?:0x)?[0-9a-f]{32,}(?![a-z0-9])|'
+    r'(?:eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*)|'
+    r'(?:xox[baprs]|sk-proj|glpat)-[a-z0-9_-]{8,}',re.I)
+
+
 def text(value, limit=256):
     require(isinstance(value, str) and 0 < len(value) <= limit and value == value.strip() and
-            value.isprintable() and not _PRIVATE.search(value), 'unsafe_text')
+            value.isprintable(), 'unsafe_text')
+    normalized=unicodedata.normalize('NFKC',value)
+    require(not _PRIVATE.search(normalized) and not _PRIVATE_FORMAT.search(normalized)
+            and not _COMPACT_PRIVATE.search(re.sub(r'[^a-zA-Z0-9]','',normalized)), 'unsafe_text')
     return value
+
+
+def capture_id(value):
+    # A managed MCP invocation ID is a UUID in hex form. This exception only
+    # applies to its dedicated field, never to observed or proposed values.
+    return value if re.fullmatch('[a-f0-9]{32}',ident(value)) else text(value)
 
 
 def safe(value, depth=0):

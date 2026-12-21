@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 from playwright.sync_api import expect, sync_playwright
 
 
-def exercise(pw,origin,pin,password,folder):
+def exercise(pw,origin,pin,password,folder,suggestions=None):
     assert urlsplit(origin).hostname=='127.0.0.1' and urlsplit(origin).scheme=='https'
     browser=pw.chromium.launch(args=['--ignore-certificate-errors-spki-list='+pin])
     errors=[]
@@ -50,7 +50,11 @@ def exercise(pw,origin,pin,password,folder):
     click(author,'New draft')
     author.get_by_label('Standard ID').fill('management')
     author.get_by_label('Source ID').fill('guide')
-    author.get_by_label('Requirements, one per line').fill('Require SSH version 2')
+    if suggestions:
+        author.get_by_role('combobox',name='Source').select_option('model')
+        author.get_by_label('AI suggestions JSON').fill(json.dumps(suggestions))
+    else:
+        author.get_by_label('Requirements, one per line').fill('Require SSH version 2')
     click(author,'Save for review')
     expect(author.get_by_text('Requested by',exact=False)).to_be_visible()
     expect(author.get_by_role('button',name='Approve',exact=True)).to_have_count(0)
@@ -58,6 +62,10 @@ def exercise(pw,origin,pin,password,folder):
     open_workspace(reviewer)
     click(reviewer,'Review')
     expect(reviewer.get_by_role('button',name='Approve',exact=True)).to_be_visible()
+    if suggestions:
+        expect(reviewer.get_by_text('AI suggestions. Verify',exact=False)).to_be_visible()
+        expect(reviewer.get_by_text('http.enabled',exact=False).first).to_be_visible()
+        print('Real local model output is an unapproved, source-linked draft',flush=True)
     capture(reviewer,'review')
     click(reviewer,'Approve')
     expect(reviewer.get_by_role('button',name='View version')).to_have_count(1)
