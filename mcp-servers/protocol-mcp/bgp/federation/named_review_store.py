@@ -104,8 +104,15 @@ class LocalView:
 
     def check_catalog(self, catalog_ref, plan):
         from . import resource_catalog
-        require(resource_catalog.matches_current(resource_catalog.read_local(self.db), catalog_ref['plan_id'], plan),
+        document = resource_catalog.read_local(self.db)
+        require(resource_catalog.matches_current(document, catalog_ref['plan_id'], plan),
                 'review_catalog_changed', 409)
+        template = document['plans'][catalog_ref['plan_id']]
+        if 'baseline_tenant' in template:
+            resource_catalog.validate_template(template)
+            require(all(plan.get(k)==template.get(k) for k in ('member','tool','command_template','description_change',
+                        'baseline_sha256','rollback_sha256','change_ref','expires_ms')), 'review_catalog_changed', 409)
+            return template['baseline_tenant']
 
 
 def local_run(accounts, hashed, command, args, work):
@@ -241,8 +248,10 @@ class GroupView:
 
     def check_catalog(self, catalog_ref, plan):
         from . import resource_catalog
-        require(resource_catalog.matches_current(self.rows[resource_catalog.KEY], catalog_ref['plan_id'], plan),
+        document = self.rows[resource_catalog.KEY]
+        require(resource_catalog.matches_current(document, catalog_ref['plan_id'], plan),
                 'review_catalog_changed', 409)
+        require('baseline_tenant' not in document['plans'][catalog_ref['plan_id']], 'baseline_unavailable', 403)
 
 
 def group_attest(group, cookie, name, person_id):

@@ -57,7 +57,7 @@
 - [x] T026 [US2] Preserve policy owner and service in event identity, page history, isolate organizational publication and verify both review identities in the named audit trail. Exercise changes in `tests/baselines/` and `tests/n2n/test_named_baseline_288.py`. FR-007, FR-010, FR-012.
 - [x] T027 [US4] Test reuse of prior authorized managed observations and independent compliance review of real analyzer outputs in `tests/baselines/`. Complete the checks in `baselines/evidence.py` and `baselines/assessment.py`. FR-005, FR-009.
 - [x] T028 [US6] Test scoped job status, durable verification, stale readback and renewal of authority in `tests/baselines/test_workflow.py`. Complete the host contract in `baselines/workflow.py`. FR-011, FR-016.
-- [ ] T029 [US6] Demonstrate a reviewed service request through a local integration and test consumption of policy by a trusted change boundary. Record which effects are simulated in `verification.md`. FR-011, FR-015, FR-016.
+- [x] T029 [US6] Demonstrate a reviewed service request through a local integration and test consumption of policy by a trusted change boundary. Record which effects are simulated in `verification.md`. FR-011, FR-015, FR-016.
 
 ## Dependency order
 

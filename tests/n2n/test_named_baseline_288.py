@@ -23,12 +23,13 @@ def lab(tmp_path, monkeypatch):
     return make_lab(tmp_path,monkeypatch)
 
 
-def make_lab(tmp_path, monkeypatch, *, clock=lambda:1800000000000):
+def make_lab(tmp_path, monkeypatch, *, clock=lambda:1800000000000, owner=None):
     monkeypatch.setenv('NETCLAW_R17_NAMED_EXECUTION','1')
     now=clock()
     home=tmp_path.resolve()
-    iid=str(uuid.uuid4())
-    owner=OwnerAuthority(home/'netclaw-federation',iid,clock_ms=clock)
+    if owner is None:
+        owner=OwnerAuthority(home/'netclaw-federation',str(uuid.uuid4()),clock_ms=clock)
+    iid=owner.installation_id
     local=owner.local
     local.bootstrap('root','Manager',OWNER)
     admin=local.authenticate('root',OWNER)['cookie']

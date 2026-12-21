@@ -190,3 +190,53 @@ def handle(service, cookie, request):
         _event(actor,op,'recorded' if op in workspace.MUTATIONS else 'read',result,runner.targets)
         return result
     return local._named_tx(hashed,'baseline',{},after)
+
+
+def description_gate(tx, hashed, tenant, plan):
+    """Recompute a standalone catalog check in the current identity transaction.
+
+    The only file read is the owner's bounded local snapshot. No external
+    provider, checkout, remote dispatch or member write occurs in this check.
+    """
+    import os
+    from .named_change_adapter import TOOL as RESTCONF, TEMPLATE
+    require(os.environ.get('NETCLAW_R17_NAMED_EXECUTION')=='1' and hasattr(tx,'accounts')
+            and isinstance(tenant,str) and TENANT.fullmatch(tenant) and tenant!='organization'
+            and plan['tool']==RESTCONF and plan['command_template']==TEMPLATE, 'baseline_unavailable',403)
+    intent=plan['description_change']
+    device=intent['device']
+    who=NamedAuthority(tx,hashed,tenant,tx.audience[0])
+    require(all(who.allowed(action,scope) for action in ('read','prepare') for scope in ([],[device])),
+            'baseline_denied',403)
+    try:
+        sources, workspace = _library()
+        from _netclaw_baselines.assessment import assess
+        from _netclaw_baselines.evidence import Evidence
+        data=sources.source(sources.private_json(Path(tx.accounts.authority.directory)/'baselines'/(tenant+'.json')))
+        target=next((r for r in data['resources'] if r['id']==device),None)
+        attrs=target.get('attributes',{}) if target else {}
+        require(data['tenant']==tenant and target and attrs.get('interface')==intent['interface']
+                and attrs.get('inventory_role') and [attrs['inventory_role']]==plan['resources'][0].get('device_role'),
+                'baseline_scope_changed',409)
+        bank=tx.get(_key(tx,tenant))
+        require(bank and bank['tenant']==tenant,'baseline_missing',409)
+        versions=workspace.active(bank)
+        if data['inherit']:
+            org=tx.get(_key(tx,'organization'))
+            require(org and org['tenant']=='organization','baseline_missing',409)
+            versions=workspace.active(org)+versions
+        age=data['max_age_ms']
+        current=Evidence(target,data['evidence'],tx.now,age).read('configuration','interface.description')
+        require(current['state']=='known' and current['value']==intent['before'],'baseline_observation_changed',409)
+        report=assess(versions,target,data['evidence'],tx.now,service='interface-description',max_age_ms=age,
+                      proposed={'interface.description':intent['after']},exceptions=bank['exceptions'])
+        require(report['satisfied'] and any(f['mode']=='mandatory' and f['simulated'] for f in report['findings']),
+                'baseline_validation_failed',409)
+        # Assessment time varies. Exact scope, evidence timestamps, approved
+        # obligations, exceptions and intended values remain part of the review.
+        report.pop('assessed_ms')
+        return sha256(['netclaw.named-baseline.description.v1',tx.audience,target,current,age,report])
+    except ProtectedError:
+        raise
+    except (OSError,ValueError,TypeError,KeyError,ImportError,IndexError,RecursionError,OverflowError):
+        raise ProtectedError('baseline_unavailable',409) from None
