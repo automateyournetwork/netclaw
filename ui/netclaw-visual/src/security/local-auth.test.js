@@ -238,3 +238,16 @@ test('local API routes and authentication use the same case-sensitive spelling',
   assert.equal((await fetch(server.url + '/API/testbed/raw')).status, 404);
   assert.equal((await fetch(server.url + '/api/testbed/raw')).status, 401);
 });
+
+test('concurrent HUD processes redeem the same sign-in link exactly once', { timeout: 30000 }, async t => {
+  const fixture = fixtureHome(t);
+  const first = await startServer(t, fixture);
+  const second = await startServer(t, fixture);
+  const code = mintOpenCode(readLocalAccess(fixture.home, ID), ID);
+  const results = await Promise.all([first, second].map(server =>
+    fetch(server.url + '/api/hud/local/open?c=' + code, {
+      redirect: 'manual', headers: { 'Sec-Fetch-Site': 'none' },
+    })));
+  assert.deepEqual(results.map(r => r.status).sort(), [303, 401]);
+  assert.equal(results.filter(r => r.headers.has('set-cookie')).length, 1);
+});

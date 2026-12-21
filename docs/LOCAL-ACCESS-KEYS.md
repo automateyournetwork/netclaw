@@ -41,6 +41,10 @@ Every `/api` route of the local HUD needs one of these:
 
 ### Upgrading local HUD sessions (spec 293)
 
+End any active Pal sessions before upgrading or rotating a key. Pal ties the
+session and its balance confirmation to the old cookie. Confirm the balance
+again before starting another Pal session.
+
 Restart the HUD after upgrading. Sign in again with `netclaw hud open` or your
 Itential Platform. Existing untagged sessions require fresh authentication.
 For a still-valid local binding, open the link in the same browser to move its

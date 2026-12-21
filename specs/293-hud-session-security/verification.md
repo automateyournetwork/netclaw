@@ -11,10 +11,12 @@ node --test src/security/local-auth.test.js src/security/itential-auth.test.js s
 npm test
 ```
 
-All 21 focused tests passed. Full suite results were 746 passed and one
+All 23 focused tests passed. Full suite results were 748 passed and one
 skipped. The opt-in three-voter test requires a qualified rqlited binary.
 Local tests exercised HTTP, WebSocket upgrades, Itential handoffs, key
-rotation, migration and replay controls. No production identities, external
+rotation, migration and replay controls. Two concurrent server processes
+redeemed just one copy of the same link. Altering a stored Itential username
+invalidated its session and pending handoff. No production identities, external
 platform login, interactive browser, VS Code extension host, Docker or real
 device access were used. No live cluster or Windows validation was performed.
 
