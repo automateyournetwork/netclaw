@@ -12,11 +12,11 @@ from .model import EvidenceClass, instruction_like
 from .platforms import LABEL
 
 CAPABILITIES = {
-    'route.lookup': '', 'route.intent': '', 'neighbor.owner': 'ip interface',
+    'route.lookup': '', 'route.intent': '', 'forwarding.decision': '', 'neighbor.owner': 'ip interface',
     'inventory.discovery': 'ip interface', 'policy.binding': 'interface', 'policy.acl': 'interface acl',
     'nat.rules': 'ingress egress', 'nat.translation': 'ingress egress',
     'vpn.binding': 'interface', 'vpn.selectors': 'tunnel', 'vpn.state': 'tunnel',
-    'fabric.contract': '', 'identity.session': '', 'policy.deployment': '', 'service.vip': '',
+    'state.return': '', 'fabric.contract': '', 'identity.session': '', 'policy.deployment': '', 'service.vip': '',
     'memory.reference': '', 'flow.observed': '', 'memory.vpn': '',
 }
 CONTROLS = {'policy', 'nat', 'vpn', 'fabric', 'identity', 'deployment', 'service'}
@@ -212,7 +212,7 @@ def _route(f, destination):
         return
     check(state in ('via', 'connected', 'drop', 'tunnel'))
     network(f.get('prefix'), destination)
-    label(f.get('protocol'))
+    label(f.get('protocol'), re.compile(r'[A-Za-z][a-zA-Z0-9_.:-]{0,47}(?: [0-9.]{1,20})?'))
     check(bool(f['paths']) != (state == 'drop'))
     check(len({digest(p) for p in f['paths']}) == len(f['paths']))
     for path in f['paths']:
@@ -230,10 +230,22 @@ def _fact(q, f):
     target = packet['destination' if q['direction']=='forward' else 'source']
     if cap == 'route.lookup':
         _route(f, target)
+    elif cap == 'forwarding.decision':
+        fields(f,'action interface next_hop')
+        check(f['action'] in ('deliver','forward','drop','unknown'))
+        if f['action'] in ('drop','unknown'):
+            check(f['interface'] is None and f['next_hop'] is None)
+        else:
+            label(f['interface'],IFACE)
+            if f['next_hop'] is not None:
+                check(f['action']=='forward')
+                address(f['next_hop'])
     elif cap == 'route.intent':
         fields(f, 'prefix protocol next_hop interface dependency')
         network(f['prefix'], target)
-        address(f['next_hop'])
+        hop = ipaddress.ip_address(address(f['next_hop']))
+        check(not hop.is_unspecified and not hop.is_multicast and not hop.is_loopback
+              and hop.version==ipaddress.ip_address(target).version and str(hop)!=target)
         label(f['interface'], IFACE)
         label(f['protocol'])
         label(f['dependency'])
@@ -256,7 +268,7 @@ def _fact(q, f):
         check(f['interface'] == sel['interface'] and f['decision'] in ('permit','deny','unknown'))
         check(label(f['rule']).startswith(sel['acl'] + ':'))
         boolean(f['effective'])
-    elif cap in ('identity.session','fabric.contract','policy.deployment'):
+    elif cap in ('identity.session','fabric.contract','policy.deployment','state.return'):
         fields(f,'decision rule effective')
         check(f['decision'] in ('permit','deny','unknown'))
         label(f['rule'])

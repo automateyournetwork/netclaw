@@ -488,8 +488,8 @@ class AnalysisResult:
         self.evidence.append(ev)
         return ev.id
 
-    def as_dict(self, max_age_ms=None):
-        now = int(time.time() * 1000)
+    def as_dict(self, max_age_ms=None, *, now_ms=None):
+        now = int(time.time() * 1000) if now_ms is None else now_ms
         return {
             'id': self.id, 'request': self.request.as_dict(), 'mode': self.mode,
             'tenant': self.request.tenant, 'vrf': self.request.vrf,

@@ -118,6 +118,7 @@ class Broker:
         self.lock = threading.Lock()
         self._used = {}
         self._captures = {}
+        self._grants = {}
 
     def remaining(self):
         return min(self.budget.max_seconds-(time.monotonic()-self.budget.started),
@@ -137,9 +138,19 @@ class Broker:
         """Do not return an earlier observation after an identity or policy change."""
         with self.lock:
             require(self.clock() < self.doc['expires_ms'], 'profile_expired')
+            for binding,query in self._grants.values():
+                self.permitted(binding,query,disclosure=True)
             for binding, query, when in self._used.values():
                 self.permitted(binding,query,disclosure=True)
                 require(0 <= self.clock()-when <= self.age, 'observation_expired')
+
+    def admit(self, query):
+        q = check_demand(self.doc,query)
+        binding = self.bindings.get((q['resource'],q['capability']))
+        require(binding is not None, 'capability_unavailable')
+        with self.lock:
+            self.permitted(binding,q)
+            self._grants[digest(q)] = binding,q
 
     def supports(self, device, cap):
         return (device,cap) in self.bindings

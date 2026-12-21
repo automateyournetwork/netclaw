@@ -61,6 +61,8 @@ MAX_RESULT_PATHS = 16
 def sources() -> dict[str, Any]:
     """What the operator configured: names and kinds only, never credentials or file contents."""
     env = os.environ
+    if env.get('REACHABILITY_EVIDENCE_PROFILE'):
+        return {'evidence_profile':bool(env['REACHABILITY_EVIDENCE_PROFILE'])}
     bigip = [h.strip() for h in env.get('REACHABILITY_BIGIP', '').split(',') if h.strip()]
     return {
         'snapshot': bool(env.get('REACHABILITY_SNAPSHOT')),
@@ -117,6 +119,38 @@ def _request(request, source, destination, protocol, port, tenant):
     return raw
 
 
+def _evidence(env,raw,reference,compare,devices,commands,age,max_refs,tokens,remembered,active,visual):
+    from reachability.adaptive import project
+    from reachability.model import estimate_tokens
+    from reachability.render import render
+    if remembered is not None or active:
+        return {'outcome':'collection_refused','reason':'evidence_profile_conflict'}
+    args=SimpleNamespace(evidence_profile=env['REACHABILITY_EVIDENCE_PROFILE'],
+        requester=env.get('REACHABILITY_REQUESTER'),max_devices=devices,max_commands=commands,
+        max_tool_calls=64,max_result_tokens=tokens,max_age_min=age,tenant=None,
+        max_references=max_refs,reference=reference,compare=compare)
+    try:
+        code,payload=cli.run(args,raw)
+        if code==3:
+            return {'outcome':'clarification',**payload['clarification']}
+        result=project(payload)
+        limit=payload.budget.max_result_tokens
+        out={'outcome':'result','result':result,'memory_facts':[]}
+        if visual:
+            out['visual']={'format':visual,'content':render(result,visual)}
+            if estimate_tokens(out)>limit:
+                out.pop('visual')
+                out['visual_omitted']='result_token_budget'
+        if estimate_tokens(out)>limit:
+            return {'outcome':'budget_exhausted','budget_exhausted':'result_token_budget'}
+        if estimate_tokens(dict(out,explanation=result['explanation']))<=limit:
+            out['explanation']=result['explanation']
+        payload._broker.verify_disclosure()
+        return out
+    except Exception:
+        return {'outcome':'collection_refused','reason':'evidence_profile_refused'}
+
+
 def analyze_flow(request: str = '', source: str = '', destination: str = '', protocol: str = '', port: int = 0,
                  tenant: str = '', compare: bool = False, reference: dict | None = None, max_devices: int = 20,
                  max_commands: int = 60, max_age_minutes: int = 15, max_references: int = 4,
@@ -143,6 +177,9 @@ def analyze_flow(request: str = '', source: str = '', destination: str = '', pro
     except (ValueError, Clarification) as exc:
         detail = exc.as_dict() if isinstance(exc, Clarification) else {'question': str(exc)}
         return {'outcome': 'invalid_request', **detail}
+    if env.get('REACHABILITY_EVIDENCE_PROFILE'):
+        return _evidence(env,raw,reference,compare,max_devices,max_commands,max_age_minutes,max_references,
+                         max_result_tokens,remembered,active_authorization,visual)
     have = sources()
     if not any(have[k] for k in ('snapshot', 'testbed', 'bigip_hosts', 'inventory', 'apic', 'ise', 'fmc',
                                    'netscaler_hosts', 'source_profiles')):
@@ -218,6 +255,11 @@ def build():
         collection_refused and collection_failed. Source profiles always verify peers.
         Remediation in a result is advisory only: nothing is ever changed.
 
+        In evidence profile mode the operator binds the subject, scope and read-only tools.
+        Inspect result.targeting for supported facts, coverage, next demands and costs.
+        Use compare to check an independently observed reference. This mode refuses remembered
+        inputs and active checks. An oversized report withholds the verdict and records truncation.
+
         For an operator-supplied targeted lookup, match the tenant, vrf, destination and optional source_device.
         Read route_lookups as scoped observations only. They never establish permission or prove forwarding.
 
@@ -243,6 +285,8 @@ def build():
     @mcp.tool()
     def reachability_sources() -> dict[str, Any]:
         """Which evidence sources the operator configured for this server (kinds and counts only)."""
+        if sources().get('evidence_profile'):
+            return {'sources':sources(),'read_only':True,'collection':'Operator-approved evidence only'}
         return {'sources': sources(), 'read_only': True,
                 'platforms': ['ios', 'iosxe', 'nxos', 'asa', 'ftd', 'bigip', 'netscaler', 'aci', 'fmc', 'ise'],
                 'collection': 'allowlisted show commands over SSH and REST GETs; no configuration changes'}

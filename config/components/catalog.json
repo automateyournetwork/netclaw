@@ -25664,6 +25664,25 @@
           ]
         },
         {
+          "key": "REACHABILITY_EVIDENCE_PROFILE",
+          "label": "Authorized evidence profile",
+          "help": "Optional absolute path to the private evidence profile for this requester, tenant and VRF. Uses only approved evidence and disables native fallback.",
+          "classification": "private",
+          "valueType": "path",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/reachability-mcp/server.py",
+              "checkedAt": "2026-12-21",
+              "note": "Authorized evidence (spec 290)."
+            }
+          ]
+        },
+        {
           "key": "REACHABILITY_LAB_ALLOW_UNKNOWN_SSH",
           "label": "Lab only · allow unknown SSH keys",
           "help": "Default 0. Setting 1 disables SSH identity verification in an isolated lab. Incompatible with known hosts and source profiles.",
@@ -35485,6 +35504,7 @@
         "REACHABILITY_CACHE",
         "REACHABILITY_INSECURE",
         "REACHABILITY_SOURCE_PROFILES",
+        "REACHABILITY_EVIDENCE_PROFILE",
         "REACHABILITY_LAB_ALLOW_UNKNOWN_SSH"
       ],
       "files": [
