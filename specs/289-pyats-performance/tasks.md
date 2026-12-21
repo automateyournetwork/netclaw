@@ -27,6 +27,6 @@
 - [x] T017 Verify package, three-file protected source, actual managed MCP, gateway compatibility and local multi-version checks (GitHub CI remains disabled by owner choice).
 - [x] T018 Pin the reviewed upstream source in scripts/setup-pyats-runtime.py and deploy/itential-gateway/Dockerfile.
 - [x] T019 Update operator guidance, skill, setup and protocol documentation. Record measured outcomes and gaps in verification.md.
-- [ ] T020 Check both suites, spec, inventory and release coherence, then review the tested PR head.
+- [x] T020 Check both suites, spec, inventory and release coherence, then review the tested PR head.
 
 US1 and US2 tests use separate fixture sets. US6 wire measurements can proceed independently. US4 and US5 depend on US3 leases. Complete T017 before T018. Acceptance is scoped to reproducible evidence. Release and independent live acceptance stay separate.
