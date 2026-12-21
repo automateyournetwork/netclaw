@@ -155,7 +155,7 @@ def main():
         command, env, cwd = resolve(args.component, args.server)
         os.chdir(cwd)
         os.execvpe(command[0], command, env)
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError):
         # Do not dump env/config, upstream diagnostics or credential values.
         print('Component launch failed; check the component configuration and installation paths.', file=sys.stderr)
         return 1

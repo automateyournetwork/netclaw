@@ -59,11 +59,15 @@ def main():
         launch=importlib.util.module_from_spec(spec);spec.loader.exec_module(launch)
         env=dict(os.environ)
         if args.runtime_env:env['NETCLAW_RUNTIME_ENV']=str(args.runtime_env.absolute())
+        # Preserve the selected installation for a controller re-exec only.
+        controller = {'NETCLAW_RUNTIME_ROOT': str(launch.runtime_root(env))}
+        if 'NETCLAW_RUNTIME_ENV' in env:
+            controller['NETCLAW_RUNTIME_ENV'] = env['NETCLAW_RUNTIME_ENV']
         parts,env,cwd=launch.resolve('pyats',env=env)
         python=Path(env['PYATS_VENV'])/'bin/python'
         if not python.is_file():raise ValueError('pyats_runtime_missing')
         if Path(sys.prefix).resolve()!=python.parent.parent.resolve():
-            os.execve(str(python),[str(python),str(Path(__file__).resolve()),*sys.argv[1:]],env)
+            os.execve(str(python),[str(python),str(Path(__file__).resolve()),*sys.argv[1:]],{**env, **controller})
         envelope=loads(guarded_read(args.input,MAX_BYTES,private=True),MAX_BYTES)
         compose(envelope)  # Refuse invalid input before starting the MCP runtime.
         result=asyncio.run(session(parts,env,str(cwd),envelope,args.activate))

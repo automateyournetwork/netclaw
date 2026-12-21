@@ -122,3 +122,20 @@ def test_managed_command_rejects_inline_executable_override():
     result = subprocess.run([sys.executable, ROOT / 'scripts/mcp-call.py', cmd, '--list-tools'],
                             capture_output=True, text=True, timeout=10)
     assert result.returncode != 0 and 'private-marker' not in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize('runtime', ['openclaw', 'hermes'])
+def test_readiness_probe_gets_selected_settings_only(tmp_path, monkeypatch, runtime):
+    readiness = load('installer-readiness')
+    captured = {}
+    def check(*args):
+        captured.update(args[2] if runtime == 'openclaw' else args[1])
+        return {'status': 'verified'}
+    monkeypatch.setattr(readiness, 'native_probe', check)
+    monkeypatch.setattr(readiness.probe, 'discover', check)
+    row = readiness.check_server('fixture', {'command': sys.executable, 'env': {'TOKEN': '${SERVICE_KEY}'}},
+                                 'fixture', {}, {'SERVICE_KEY': 'selected', 'OTHER_KEY': 'private-marker'},
+                                 tmp_path / 'config', runtime, True, 1)
+    assert row['discovery']['status'] == 'verified'
+    assert captured['TOKEN'] == 'selected'
+    assert 'private-marker' not in captured.values()
