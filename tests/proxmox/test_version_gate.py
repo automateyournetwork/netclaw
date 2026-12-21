@@ -75,6 +75,14 @@ class VersionGateTest(ScriptCase):
         self.write_env(PROXMOX_WRITE_MODE="lab", PROXMOX_AGENT_GUESTS="tag:disposable", PROXMOX_MCP_BIN=str(override))
         self.run_script("start", OWN_VERSION="1.0.0")
 
+    def test_missing_unit_executable_is_a_clean_refusal(self):
+        override = self.own_server()
+        self.write_env(PROXMOX_WRITE_MODE="lab", PROXMOX_AGENT_GUESTS="tag:disposable", PROXMOX_MCP_BIN=str(override))
+        self.run_script("configure", OWN_VERSION="1.1.0")
+        override.unlink()
+        for verb in ("start", "diagnose"):
+            self.assertIn("cannot run", self.run_script(verb, code=3))
+
     def live_server(self, version, lab=True):
         from common import start_mcp_server
         self.lab_env() if lab else self.write_env()

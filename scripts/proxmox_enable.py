@@ -146,7 +146,11 @@ def min_write_version() -> tuple:
 def check_write_version(server: str) -> None:
     """Refuse (exit 3) unless the server binary reports at least the minimum write version; unparseable fails closed."""
     needed = ".".join(map(str, min_write_version()))
-    done = subprocess.run([server, "--version"], capture_output=True, text=True)
+    try:
+        done = subprocess.run([server, "--version"], capture_output=True, text=True)
+    except OSError as err:
+        raise Refused(f"cannot run {server or 'the configured server'} ({err.strerror}); "
+                      "reinstall with `install.sh --add proxmox` and run `proxmox-enable.sh configure`", 3) from None
     found = VERSION_RE.search(done.stdout)
     if done.returncode or not found or tuple(int(n) for n in found.groups()) < min_write_version():
         raise Refused(f"write modes need rust-proxmoxmcp >= {needed}; {server} reports {done.stdout.strip() or 'no version'}. "
