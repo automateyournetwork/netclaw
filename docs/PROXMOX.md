@@ -4,8 +4,8 @@ NetClaw can read a Proxmox VE cluster through [rust-proxmoxmcp](https://github.c
 MIT-licensed server. Lab and virtual-network work (vSRX, vMX, other guests on PVE) then gets live answers about nodes,
 guests, storage, snapshots, tasks and firewall rules instead of guesses. It is optional and off by default.
 
-This page covers the **read-only** setup, which is the default, and **lab** write mode. Two-person and direct-commit
-modes are documented here as they land; they are refused today.
+This page covers the **read-only** setup (the default), **lab** write mode and **two-person** mode on a system unit.
+Direct-commit is documented here when it lands; it is refused today.
 
 ```
 NetClaw --(Bearer, http://127.0.0.1:30031/mcp)--> rust-proxmoxmcp --(API token, HTTPS)--> Proxmox VE
@@ -93,6 +93,83 @@ PROXMOX_AGENT_GUESTS=tag:disposable        # optional; default is every guest (*
 The agent follows `workspace/skills/proxmox-ops`: name the mode, observe, GAIT baseline, plan, show the preview, apply,
 verify, GAIT record. Change requests for anything beyond a lab go through `servicenow-change-workflow`.
 
+## 4. Two-person mode (production)
+
+Lab mode waives approval. Two-person mode keeps it: the agent plans, **a human approves with their own token**, the agent
+applies and verifies. That only means something if the agent's OS account cannot read or edit the token store, replace
+the binary, signal the service or read the Proxmox API secret, so two-person **needs the system form**: the service
+runs as `rust-proxmoxmcp.service` under the dedicated `proxmoxmcp` user, not as a `systemd --user` unit. Without it,
+`configure`, `enable`, `start` and `restart` exit 6 and name `migrate-system`.
+
+```
+PROXMOX_WRITE_MODE=two-person
+PROXMOX_AGENT_GUESTS=tag:disposable        # optional, as in lab mode
+```
+
+```bash
+./scripts/proxmox-enable.sh migrate-system   # one sudo session; runs diagnose at the end
+```
+
+`migrate-system` needs `sudo` and `systemd`, and works from the packaging in the verified tarball (kept in
+`<runtime-home>/proxmox/bin/<version>/packaging/`, no second download). It stops the user unit, creates the `proxmoxmcp`
+user and directories, installs the binary root-owned at `/usr/local/bin/rust-proxmoxmcp`, moves `tokens.json` and the
+change-set state to `/var/lib/proxmoxmcp`, renders `/etc/proxmoxmcp/clusters.json` and `secrets/<cluster>.token` from
+`.env`, writes a drop-in with NetClaw's flags (loopback HTTP; never `--lab-mode` or `--protectedtag`), starts the unit,
+deletes the copies in the runtime home, and **blanks `PROXMOX_TOKEN_SECRET` in `.env`**. Two-person refuses to run while
+that variable is set, because the agent could otherwise call Proxmox directly. The agent's bearer stays valid. A failed
+run can be repeated. `PROXMOX_CLUSTERS_FILE` is not supported with two-person yet: manage `/etc/proxmoxmcp/clusters.json`
+yourself.
+
+The agent token gets the plan, apply and `get_*` tools and no `approve_*` tool. `start`, `stop`, `restart`, `status`,
+`diagnose` and `remove` act on whichever form is installed (system commands run through `sudo`; `remove` keeps
+`/etc/proxmoxmcp` and `/var/lib/proxmoxmcp` unless `--purge`). `diagnose` in this form fails unless the unit is
+system-scope and runs as `proxmoxmcp`, its command line is loopback with no `--lab-mode` or `--protectedtag`, `tokens.json`
+and the API secret are neither readable nor writable by you, the state file, clusters file and binary are not writable by
+you, and `.env` has no `PROXMOX_TOKEN_SECRET`.
+
+**Mint an approver token** (a person, never the agent; the secret is printed once, so copy it to your password manager from
+your own terminal and never into a NetClaw directory or `.env`):
+
+```bash
+sudo -u proxmoxmcp /usr/local/bin/rust-proxmoxmcp token add --tokens-file /var/lib/proxmoxmcp/tokens.json \
+  --name approver-<you> --devices '*' --guests '*' --actions read,low,destructive --actor-type human \
+  --tools get_proxmox_change_set,approve_proxmox_change_set,get_firewall_change_set,approve_firewall_change,get_ha_rule_change_set,approve_ha_rule_change,<operation tools>
+sudo systemctl kill -s HUP rust-proxmoxmcp.service
+```
+
+Add the operation tools of the kinds this person may approve (the server authorises an approval against the concrete
+operation, for example `delete_vm` or `create_firewall_rule`; the list is `OPERATION_TOOLS` in `scripts/proxmox_enable.py`).
+Later token or scope changes need the same `sudo` plus the signal; `proxmox-enable.sh configure` re-scopes the agent token
+for you when you run it with sudo available.
+
+**Approve a change set.** NetClaw plans (after an approved ServiceNow CR for production) and gives you the id; you run
+the helper at your own terminal:
+
+```bash
+./scripts/proxmox-approve.sh guest    <cluster> <vmid> <change_set_id>
+./scripts/proxmox-approve.sh firewall <cluster> <change_set_id> --scope cluster|node|guest --object <obj> [--node N] [--vmid V] [--name NAME]
+./scripts/proxmox-approve.sh ha       <cluster> <change_set_id> --rule <rule>
+```
+
+It asks for the approver token on a hidden prompt (or one line on stdin with `--token-stdin`), prints the server's stored
+preview, then asks you to type `approve <change_set_id>` on the controlling terminal. With no terminal it refuses (exit 3),
+so it cannot be scripted by the agent. The URL defaults to `http://127.0.0.1:$PROXMOX_MCP_PORT/mcp` (loopback only unless
+`--allow-remote` with `https://`). Exit codes: 0 approved, 1 you cancelled, 2 usage or connection, 3 refused before
+approving (state, no preview, no terminal), 4 outcome unknown (the request was sent but no confirmed `Approved` reply came
+back: read the change set before deciding, never re-run blindly), 5 the server refused the approval (token not human,
+missing scope, or you are the planner).
+
+**What the OS separation covers, and what it does not.** It stops an agent running as your login from reading or editing
+the token store and state, replacing the binary, signalling or stopping the service, or reading the cluster's API secret
+(now root- and `proxmoxmcp`-owned). It does not help if the agent has `sudo`, if you run the agent as root or as
+`proxmoxmcp`, if you paste the approver token where the agent can read it, or if an operator approves without reading the
+preview. Run the agent without `sudo`. The system unit inherits upstream's sandbox.
+
+**Back to lab or read-only:** set `PROXMOX_WRITE_MODE=read-only` (or `lab`), put `PROXMOX_TOKEN_SECRET` back in `.env`, then
+`./scripts/proxmox-enable.sh migrate-user`. It stops the system unit, copies the token store and state back to your
+runtime home, re-renders the user unit and removes the system unit, binary and `/etc` and `/var/lib` files (the
+`proxmoxmcp` account stays).
+
 ## Inventory formats
 
 `PROXMOX_CLUSTERS_FILE` points at an operator-managed multi-cluster file and overrides the single-cluster variables. Only
@@ -131,12 +208,12 @@ Guest-addressed tools take `(cluster, vmid)`; the server resolves the node, so m
 | `PROXMOX_CLUSTER_NAME` | `pve` | name used in every tool call |
 | `PROXMOX_ENDPOINT` | none | `https://host:8006`, required |
 | `PROXMOX_TOKEN_ID` | none | `user@realm!tokenid`; `root@pam` refused |
-| `PROXMOX_TOKEN_SECRET` | none | private; rendered to a 0600 file |
+| `PROXMOX_TOKEN_SECRET` | none | private; rendered to a 0600 file. Blanked by `migrate-system`; two-person refuses while it is set |
 | `PROXMOX_CA_PATH` | empty | PEM for a private CA |
 | `PROXMOX_PROTECTED_TAGS`, `PROXMOX_PROTECTED_VMIDS` | `protected`, empty | written to the cluster entry; `protected` is always included |
 | `PROXMOX_CLUSTERS_FILE` | empty | multi-cluster file, see above |
-| `PROXMOX_WRITE_MODE` | `read-only` | `read-only` or `lab`; `two-person` is refused (exit 6) |
-| `PROXMOX_AGENT_GUESTS` | empty (`*`) | guest selector for the agent token in `lab`; narrows guest reads too |
+| `PROXMOX_WRITE_MODE` | `read-only` | `read-only`, `lab` or `two-person` (needs `migrate-system`, else exit 6) |
+| `PROXMOX_AGENT_GUESTS` | empty (`*`) | guest selector for the agent token in `lab` and `two-person`; narrows guest reads too |
 | `PROXMOX_MCP_PORT` | `30031` | loopback port |
 | `PROXMOX_MCP_TOKEN` | generated | agent bearer, written by `enable` |
 | `PROXMOX_MCP_BIN` | empty | operator-supplied binary (the version gate still applies) |
@@ -146,6 +223,7 @@ Guest-addressed tools take `(cluster, vmid)`; the server resolves the node, so m
 ```bash
 ./scripts/proxmox-enable.sh status | start | stop | restart | disable
 ./scripts/proxmox-enable.sh diagnose [--live]
+./scripts/proxmox-enable.sh migrate-system | migrate-user     # sudo; see section 4
 ```
 
 If a token is refused or the cluster is unreachable, NetClaw stops and reports it instead of assuming state. Exit codes:

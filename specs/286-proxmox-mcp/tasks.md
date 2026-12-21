@@ -101,8 +101,8 @@ COMMIT 11 (US3 approve helper)
 
 COMMIT 12 (US3 migration)
 
-- [ ] T037 [P] [US3] Extend `workspace/skills/proxmox-ops/SKILL.md`: two-person flow (plan only after an approved CR in production via `servicenow-change-workflow`, tell the operator the change set id and the approve command, never approve, helper is operator-only, token changes need sudo the agent lacks), CR rejected mid-run means halt
-- [ ] T038 [P] [US3] Extend `docs/PROXMOX.md`: system-unit posture, `migrate-system` and `migrate-user` steps, minting the approver token (quickstart section 4), what the OS separation does and does not cover, sudo requirement
+- [X] T037 [P] [US3] Extend `workspace/skills/proxmox-ops/SKILL.md`: two-person flow (plan only after an approved CR in production via `servicenow-change-workflow`, tell the operator the change set id and the approve command, never approve, helper is operator-only, token changes need sudo the agent lacks), CR rejected mid-run means halt
+- [X] T038 [P] [US3] Extend `docs/PROXMOX.md`: system-unit posture, `migrate-system` and `migrate-user` steps, minting the approver token (quickstart section 4), what the OS separation does and does not cover, sudo requirement
 
 COMMIT 13 (US3 skill and docs)
 

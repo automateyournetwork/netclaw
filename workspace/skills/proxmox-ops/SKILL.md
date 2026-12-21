@@ -15,9 +15,9 @@ metadata:
 
 - `proxmox-mcp` is the external `rust-proxmoxmcp` server (pinned release, MIT) on loopback. It is optional and off by
   default: `./scripts/install.sh --add "proxmox"`, then `./scripts/proxmox-enable.sh enable` (`docs/PROXMOX.md`).
-- The agent token is **read-only** unless the operator set `PROXMOX_WRITE_MODE=lab` (with `PROXMOX_AGENT_GUESTS`).
-  In read-only mode do not offer to start, stop, snapshot, clone, resize or delete a guest: decline a write request and say
-  the mode. Two-person and direct-commit modes are not available yet; decline those the same way.
+- The agent token is **read-only** unless the operator set `PROXMOX_WRITE_MODE=lab` or `two-person` (with
+  `PROXMOX_AGENT_GUESTS`). In read-only mode do not offer to start, stop, snapshot, clone, resize or delete a guest:
+  decline a write request and say the mode. Direct-commit mode is not available yet; decline it the same way.
 - **Not installed** (no `proxmox-mcp` tools in the list): say the Proxmox component is not installed and name the
   installer component `proxmox`. Do not try pyATS, SSH, `pvesh` or another tool instead.
 
@@ -85,6 +85,32 @@ agent has `plan_*`, `apply_*` and `get_*change_set` tools and no `approve_*` too
 - A **failed verification** is not retried silently: plan a rollback change set, show its preview, and **ask the operator**
   before applying it.
 - Never run the server's `token` subcommands and never edit `tokens.json`; scopes are the operator's.
+
+## Two-person mode (production)
+
+The server runs as a system service under its own OS user, so you cannot read or edit its token store, replace its
+binary or signal it. You hold the same `plan_*`, `apply_*` and `get_*change_set` tools as in lab mode and **no
+`approve_*` tool**: a person approves, never you.
+
+1. **Change request first.** In production no plan is made until `servicenow-change-workflow` reports the CR approved;
+   follow that skill for the CR and do not repeat its steps. Name the mode, cluster and CR number to the operator.
+2. Observe, GAIT baseline, then **plan** exactly as in the lab flow and show the preview verbatim.
+3. **Stop and hand over.** Tell the operator the change set id and the exact command to run at their own terminal:
+   `./scripts/proxmox-approve.sh guest <cluster> <vmid> <change_set_id>`, or `firewall <cluster> <change_set_id> --scope
+   cluster|node|guest --object <object> [--node N] [--vmid V] [--name NAME]`, or `ha <cluster> <change_set_id> --rule
+   <rule>`. Then wait.
+4. The helper is **operator-only**: it needs a person at a terminal (it reads a typed confirmation from `/dev/tty`) and
+   the approver's own token. Never run it, never pipe input to it, never ask the operator for the approver token, never
+   try to approve by any other route, and never put an approver credential anywhere you can write.
+5. When the operator says it is approved, read the change set with the `get_*change_set` tool and confirm its state is
+   approved before `apply_*`. Then verify and write the GAIT record with the approver's name and time (from the operator
+   and the change set), not a waiver.
+6. **CR rejected, withdrawn or expired at any point:** halt. Do not apply an approved change set whose CR is no longer
+   approved, say so, and let `servicenow-change-workflow` close it out.
+7. Approval refused by the server (the planner or an agent token cannot approve) is reported verbatim and is final.
+
+Token and scope changes need `sudo -u proxmoxmcp ... token ...` and a service signal. You have no sudo and must not run
+`token` subcommands; ask the operator.
 
 ## GAIT and ServiceNow integration
 
