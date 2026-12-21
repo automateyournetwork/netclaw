@@ -110,15 +110,22 @@ def _event(a, op, outcome, result=None, targets=()):
     head = named_reviews.audit_head(tx)
     allowed = outcome!='refused'
     unit = a.scope(targets) if allowed else [{'border':[a.border]}]
+    # Link each lifecycle event to the same draft. Only server-created rows
+    # supply identities, never an untrusted request or a nested definition.
+    lifecycle = allowed and op in ('draft','propose','import_git','propose_discovery','exception',
+                                    'review','decide','inspect')
+    review_id = str(uuid.UUID(result['id'])) if lifecycle else str(uuid.uuid4())
+    requester = result['requester'] if lifecycle else a.actor
+    reviewer = a.actor if op=='decide' and allowed else None
     # Only a digest of the response enters the transferable audit record.
     ref = sha256(['netclaw.baseline.v1', tx.audience,op,outcome,result])
     named_reviews.append_payload(tx, {
         'audience':tx.audience,'sequence':head['sequence']+1,'previous':head['hash'],'actor':a.actor,
-        'requester':a.actor,'approver':a.actor if op=='decide' and allowed else None,'at_ms':tx.now,
-        'event':'baseline_'+(op if allowed else 'refused'),'review_id':str(uuid.uuid4()),
+        'requester':requester,'approver':reviewer,'at_ms':tx.now,
+        'event':'baseline_'+(op if allowed else 'refused'),'review_id':review_id,
         'revision':a.revision,'digest':ref,'action':op,'resources':unit,
         'targets':list(targets) if targets and allowed else [a.border],
-        'summary':TOOL,'change_ref':None,'state':outcome})
+        'summary':TOOL,'change_ref':None,'state':result['state'] if reviewer else outcome})
 
 
 def _key(tx, tenant):

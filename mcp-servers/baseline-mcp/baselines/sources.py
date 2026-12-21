@@ -39,6 +39,8 @@ def source(data, *, offline=False):
     require(all(r['tenant']==tenant and r['resource'] in index for r in rows), 'invalid_population')
     refs = [ident(v) for v in sequence(data.get('approved_references',[]),64)]
     require(type(data.get('inherit',False)) is bool, 'invalid_publication')
+    if tenant == 'organization':
+        require(not resources and not refs and not data.get('inherit'), 'private_scope')
     result = {'tenant':tenant,'resources':resources,'evidence':rows,'approved_references':refs,
               'inherit':data.get('inherit',False),'resource_limit':integer(data.get('resource_limit',32),1,64),
               'max_age_ms':integer(data.get('max_age_ms',MAX_AGE),1,86400000)}

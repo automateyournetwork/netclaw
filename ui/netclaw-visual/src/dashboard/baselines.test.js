@@ -149,3 +149,14 @@ test('an in-flight read cannot repopulate a switched tenant or account',async t=
   o.w.show(o.api,'new-account'); await until(()=>o.field('Tenant ID')?.value==='');
   assert.equal(o.w.localStorage.length+o.w.sessionStorage.length,0);
 });
+
+
+test('history requests earlier results using the same selected resource',async t=>{
+  const o=await screen(t,(op,input)=>op==='catalog'?catalog():
+    {total:44,earlier:input.before?null:20,reports:[]});
+  await o.click('Compliance'); await o.click('Resource history'); await o.click('Earlier assessments');
+  await until(()=>o.calls.filter(x=>x.operation==='history').length===2);
+  assert.deepEqual(o.calls.at(-1).input,{resource:'edge',before:20});
+  await until(()=>!o.button('Earlier assessments') && o.text().includes('44 total'));
+  assert.match(o.text(),/44 total/);
+});

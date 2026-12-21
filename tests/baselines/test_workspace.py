@@ -233,3 +233,39 @@ def test_inherited_version_is_readable_but_cannot_be_activated_or_replaced_in_te
         run('export',{'version':org['version']},False)
     with pytest.raises(Error):
         run('activate',{'version':org['version'],'previous':None})
+
+
+def test_shared_source_never_reads_a_private_reference_or_discovers_targets():
+    with pytest.raises(Error):
+        source(population(tenant='organization',resources=[dict(EDGE,tenant='organization')],
+                          evidence=[observation(tenant='organization')]))
+    with pytest.raises(Error):
+        source({'tenant':'organization','resources':[],'evidence':[],'approved_references':['private']})
+    shared={'tenant':'organization','resources':[],'evidence':[]}
+    bank=empty('organization')
+    draft=operate(bank,'propose',{'definition':BASE},src=shared)
+    assert review(bank,draft,src=shared)['state']=='approved'
+    for doc in (baseline(scope={'resource':'edge'}),baseline(dict(RULE,value='10.1.2.3'))):
+        with pytest.raises(Error):
+            operate(bank,'propose',{'definition':doc},src=shared)
+
+
+def test_history_uses_bounded_stable_pages_and_rechecks_resource():
+    bank=empty('blue')
+    install(bank)
+    for i in range(6):
+        operate(bank,'assess',{'targets':['edge']},now=NOW+i)
+    payload={'resource':'edge','limit':2}
+    latest=operate(bank,'history',payload)
+    assert [r['assessed_ms'] for r in latest['reports']]==[NOW+4,NOW+5]
+    assert latest['earlier']==4 and latest['total']==6
+    operate(bank,'assess',{'targets':['edge']},now=NOW+6)
+    earlier=dict(payload,before=latest['earlier'])
+    page=operate(bank,'history',earlier)
+    assert [r['assessed_ms'] for r in page['reports']]==[NOW+2,NOW+3]
+    assert operate(bank,'history',dict(payload,before=2))['earlier'] is None
+    for args in (dict(payload,before=-1),dict(payload,before=20),dict(payload,limit=True)):
+        with pytest.raises(Error):
+            operate(bank,'history',args)
+    with pytest.raises(Error):
+        operate(bank,'history',earlier,actor=Person(targets=()))

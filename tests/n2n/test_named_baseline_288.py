@@ -167,3 +167,28 @@ def test_device_deny_identity_and_protected_fail_closed(lab,monkeypatch):
     monkeypatch.setenv('NETCLAW_R17_NAMED_EXECUTION','0')
     with pytest.raises(ProtectedError):
         lab.call('alice','catalog')
+
+
+def test_audit_correlates_approval_to_original_independent_requester(lab):
+    draft=lab.call('author','draft',{'name':'ssh','kind':'request','reference':'private-source',
+                                     'text':'Require SSH version 2'})
+    approved=approve(lab,draft)
+    page=lab.local.named_review(lab.admin,{'action':'audit','from_ms':lab.now-1,'to_ms':lab.now+1,'limit':20})
+    rows=[e for e in page['events'] if e['event'] in ('baseline_draft','baseline_decide','baseline_review')]
+    assert len(rows)==3
+    assert {row['review_id'] for row in rows}=={str(uuid.UUID(draft['id']))}
+    assert {row['requester'] for row in rows}=={draft['requester']}
+    decided=next(row for row in rows if row['event']=='baseline_decide')
+    assert decided['actor']==decided['approver']==approved['reviewer']!=draft['requester']
+    assert decided['state']=='approved' and 'private-source' not in str(rows)
+
+
+def test_grant_change_invalidates_opened_review_and_removes_requester_authority(lab):
+    draft=lab.call('author','draft',{'name':'ssh','kind':'request','reference':'policy',
+                                     'text':'Require SSH version 2'})
+    opened=lab.call('reviewer','review',{'id':draft['id']})
+    lab.replace(lab.grants[1:])
+    with pytest.raises(ProtectedError):
+        lab.call('reviewer','decide',{'id':draft['id'],'confirmation':opened['confirmation'],
+                                      'digest':draft['digest'],'decision':'approve'})
+    assert not lab.call('reviewer','catalog')['versions']

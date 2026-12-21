@@ -26,7 +26,7 @@ function Report({report,can,run}) {
     {!report.findings.length && <small>No applicable rules were assessed.</small>}
     {report.findings.map(f=><div className="bs-rule" key={f.version+'/'+f.rule}>
       <Scope title={f.fact} hash={f.version}><Status value={f.state}/><small>{f.mode} · {f.severity}</small></Scope>
-      <small>{f.baseline} / {f.rule} · {human(f.reason)}</small>
+      <small>{f.policy_tenant && f.policy_tenant+' / '}{f.baseline} / {f.rule} · {human(f.reason)}</small>
       <Values rows={[['Expected',f.expected,f.method],[f.simulated?'Proposed':'Observed',f.observed,f.presence]]}/>
       {f.evidence.map((ev,i)=><p key={i}><small>{ev.source} · {ev.id} · {ev.complete?'Complete':'Partial'} · {stamp(ev.observed_ms)}</small></p>)}
       {f.exception && <div className="bs-warning">{f.exception.reason} · Expires {stamp(f.exception.expires_ms)}</div>}
@@ -69,9 +69,13 @@ export function Compliance({run,targets,can}) {
     </>}
     {view?.drift?.map((d,i)=><div key={i}>
       <Scope title={d.resource||'Drift'}><Status value={d.state}/></Scope>
-      {d.events.map((ev,j)=><p key={j}>{ev.resource} · {ev.rule} · {human(ev.type)} · {human(ev.before)} → {human(ev.after)}</p>)}
+      {d.events.map((ev,j)=><p key={j}>{ev.resource} · {ev.policy_tenant} / {ev.baseline} / {ev.rule} · {human(ev.type)} · {human(ev.before)} → {human(ev.after)}</p>)}
     </div>)}
-    {view?.operation==='history' && <h5>Assessment history · {view.reports.length} records</h5>}
+    {view?.operation==='history' && <div className="bs-row">
+      <h5>Assessment history · {view.reports.length} shown · {view.total ?? view.reports.length} total</h5>
+      {view.earlier>0 && <button onClick={()=>show('history',{resource,before:view.earlier})}>Earlier assessments</button>}
+      {view.total>0 && <button onClick={()=>show('history',{resource})}>Most recent</button>}
+    </div>}
     {view?.reports?.slice().reverse().map((row,i)=><Report key={i} report={row} run={run} can={view.operation==='assess'?can:null}/>)}
     {view?.recommendations?.map((r,i)=><details key={i}>
       <summary>Suggested change · {r.resource} / {r.fact}</summary>

@@ -91,3 +91,27 @@ def test_concurrent_and_interrupted_checks_preserve_claim(tmp_path):
     db.close()
     db=sqlite3.connect(path,isolation_level=None)
     assert run_due(db,PLAN,grant,lambda _:pytest.fail(),NOW) is None
+
+
+def test_event_identity_keeps_both_policy_owners_and_service():
+    versions=[revision(BASE,t) for t in ('blue','organization')]
+    before=assess(versions,EDGE,[observation()],NOW,service='vpn')
+    after=assess(versions,EDGE,[observation({'ssh.version':1})],NOW+1,service='vpn')
+    comparison=compare_reports(before,after)
+    assert comparison['resource']=='edge' and comparison['service']=='vpn'
+    assert {e['policy_tenant'] for e in comparison['events']}=={'blue','organization'}
+    assert all(e['type']=='new' and e['baseline']=='management' for e in comparison['events'])
+    with pytest.raises(Error):
+        compare_reports(before,dict(after,service='lan'))
+
+
+def test_coverage_changes_cannot_establish_drift_or_policy_remediation():
+    versions=[revision(BASE,'blue')]
+    before=assess(versions,EDGE,[observation({'ssh.version':1})],NOW)
+    after=assess([],EDGE,[observation({'ssh.version':1,'additional':2})],NOW+1)
+    comparison=compare_reports(before,after)
+    assert comparison['state']=='unknown' and comparison['configuration_changed'] is None
+    assert comparison['events'][0]['type']=='changed'
+    assert comparison['events'][0]['after']=='no_longer_applicable'
+    typed=assess(versions,EDGE,[observation({'ssh.version':True})],NOW+1)
+    assert compare_reports(before,typed)['events'][0]['type']=='changed'

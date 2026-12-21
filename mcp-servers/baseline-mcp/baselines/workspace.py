@@ -220,7 +220,6 @@ class Workspace:
         result['drift'], result['recommendations'] = [], []
         for row in result['reports']:
             items = history.setdefault(row['resource'],[])
-            row['service'] = payload.get('service')
             previous = next((r for r in reversed(items) if r['service']==row['service']),None)
             if previous:
                 result['drift'].append(compare_reports(previous,row,notify))
@@ -296,9 +295,20 @@ class Workspace:
         if op=='assess':
             return self._assess(payload)
         if op=='history':
-            fields(payload,'resource')
+            fields(payload,'resource','before limit')
             self.group([payload['resource']],'read')
-            return {'reports':self.bank['history'].get(payload['resource'],[])}
+            items = self.bank['history'].get(payload['resource'],[])
+            end = integer(payload.get('before',len(items)),0,len(items))
+            limit = integer(payload.get('limit',24),1,32)
+            # An absolute offset stays valid when a new report is appended.
+            start, size = end, 0
+            while start > max(0,end-limit):
+                size += len(encode(items[start-1]))+1
+                if size > 261900:
+                    break
+                start -= 1
+            require(start<end or not end, 'result_limit')
+            return {'reports':items[start:end], 'earlier':start or None, 'total':len(items)}
         if op=='prepare':
             fields(payload,'targets request answers','resource service')
             targets = self.group(payload['targets'],'prepare')

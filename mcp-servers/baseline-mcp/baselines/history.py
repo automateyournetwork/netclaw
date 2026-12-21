@@ -1,27 +1,35 @@
 """Immutable comparisons and a one-shot assessment hook. No timers or delivery."""
 from __future__ import annotations
 
-from .schema import (Error, fields, fingerprint, ident, integer, require, resource_id,
+from .schema import (Error, encode, fields, fingerprint, ident, integer, require, resource_id,
                      sequence)
 
 EVENTS = ('new', 'resolved', 'changed', 'expired')
 
 
 def _rows(report):
-    return {(row['baseline'], row['rule']): row for row in report['findings']}
+    return {(row.get('policy_tenant',report['tenant']), row['baseline'], row['rule']): row
+            for row in report['findings']}
 
 
 def compare_reports(before, after, notify=EVENTS):
     require(before['tenant'] == after['tenant'] and before['resource'] == after['resource']
             and before['mode'] == after['mode'] == 'observation'
+            and before.get('service') == after.get('service')
             and before['assessed_ms'] <= after['assessed_ms'], 'history_mismatch')
     require(all(e in EVENTS for e in notify), 'unsupported_event')
     changed = None
-    if before['configuration_digest'] and after['configuration_digest']:
+    if (before['configuration_digest'] and after['configuration_digest'] and
+            before.get('configuration_scope') == after.get('configuration_scope')):
         changed = before['configuration_digest'] != after['configuration_digest']
     policy_changed = before['policy_digest'] != after['policy_digest']
-    old, events = _rows(before), []
-    for k, row in _rows(after).items():
+    old, new, events = _rows(before), _rows(after), []
+    def emit(kind, key, row, previous, current):
+        if kind in notify:
+            events.append({'type': kind, 'resource': row['resource'], 'rule': row['rule'],
+                           'policy_tenant':key[0], 'baseline':key[1], 'version':row['version'],
+                           'before':previous, 'after':current})
+    for k, row in new.items():
         prior = old.get(k, {})
         previous, current = prior.get('state'), row['state']
         ex = prior.get('exception')
@@ -33,11 +41,11 @@ def compare_reports(before, after, notify=EVENTS):
         elif previous == 'non_compliant' and current == 'compliant':
             kind = 'resolved'
         elif prior and (current != previous or current == 'non_compliant' and (
-                prior['observed'] != row['observed'] or prior['version'] != row['version'])):
+                encode(prior['observed']) != encode(row['observed']) or prior['version'] != row['version'])):
             kind = 'changed'
-        if kind in notify:
-            events.append({'type': kind, 'resource': row['resource'], 'rule': row['rule'],
-                           'version': row['version'], 'before': previous, 'after': current})
+        emit(kind,k,row,previous,current)
+    for k in sorted(old.keys() - new.keys()):
+        emit('changed',k,old[k],old[k]['state'],'no_longer_applicable')
     if changed is None:
         state = 'unknown'
     elif changed and policy_changed:
@@ -48,7 +56,8 @@ def compare_reports(before, after, notify=EVENTS):
         state = 'compliant_change' if after['state'] == 'compliant' else 'configuration_changed'
     else:
         state = 'unchanged'
-    return {'state': state, 'configuration_changed': changed, 'baseline_changed': policy_changed, 'events': events}
+    return {'state': state, 'configuration_changed': changed, 'baseline_changed': policy_changed, 'events': events,
+            'resource': after['resource'], 'service': after.get('service')}
 
 
 def due(plan, now):

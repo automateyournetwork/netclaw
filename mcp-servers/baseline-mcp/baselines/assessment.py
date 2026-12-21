@@ -48,7 +48,7 @@ def assess(versions, target, evidence, now, *, exceptions=(), service=None, max_
         if exception:
             state, why = 'approved_exception', 'active_exception'
         findings.append({'tenant': target['tenant'], 'resource': target['id'], 'baseline': rule['baseline'],
-                         'version': rule['version'], 'rule': rule['id'], 'mode': rule['mode'],
+                         'policy_tenant': rule['tenant'], 'version': rule['version'], 'rule': rule['id'], 'mode': rule['mode'],
                          'severity': rule['severity'], 'method': rule['op'], 'fact': fact,
                          'kind': rule['evidence'], 'expected': rule.get('value',rule['op']),
                          'observed': observation.get('value'), 'presence': observation['state'],
@@ -66,7 +66,8 @@ def assess(versions, target, evidence, now, *, exceptions=(), service=None, max_
         seen = reader.read(kind, key)
         facts[key] = [seen['state'], seen.get('value')]
     result = {'resource': target['id'], 'tenant': target['tenant'], 'assessed_ms': now, 'state': state,
-              'findings': findings, 'conflicts': conflicts, 'satisfied': satisfied,
+              'service': service, 'findings': findings, 'conflicts': conflicts, 'satisfied': satisfied,
+              'configuration_scope': fingerprint(sorted(facts)),
               'mode': 'proposal' if proposed is not None else 'observation',
               'configuration_digest': fingerprint(facts) if facts and all(
                   v[0] in ('known','absent') for v in facts.values()) else None,
