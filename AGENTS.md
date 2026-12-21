@@ -318,6 +318,8 @@ When unsure about severity or approach: escalate. Say "I'd recommend verifying t
 - files under `<runtime-home>/proxmox/` (0600/0700); `.env` for settings; no database (286-proxmox-mcp)
 - Python 3.10+ standard library, isolated Python 3.12 for managed pyATS + Existing pyATS and Genie 25.2, MCP SDK 2.3.0 and reachability FastMCP (287-reconcile-parser-evidence)
 - Transient raw responses, existing operator-owned snapshots and local audit (287-reconcile-parser-evidence)
+- Python 3.10+ standard library, isolated Python 3.12 MCP and federation runtimes, HUD JavaScript and React + Existing FastMCP 4.1.2 and MCP 2.3.0, R17 named grants and audit, React, Vite and Node (288-configuration-baselines)
+- Private owner-selected JSON snapshots, immutable records in standalone named Border transactions, private local Git mirror and scoped handoff ledger (288-configuration-baselines)
 
 - Spec 148 implementation: JavaScript ESM/Express/React HUD; HUD Node >=24.19 <25 or >=26.1; isolated bridge/tool Python 3.12 and companion Python 3.14; official MCP Node client 2.3.1 and isolated FastMCP 4.0.11/MCP Python SDK 2.3.0. General OpenClaw installer Node policy remains >=24.16 <25 or >=26.1.
 - Qualified Hermes baseline: v0.21.6, source 818c13be1dc4fd28987e1e881a9408224afd4535. Private MCP bridge/protected companion, schema-2 owned HUD bindings, SQLite admission/evidence records and installation-scoped browser storage. Mac and Ubuntu 26.04 WSL live/browser qualification is recorded in specs/148-hermes-hud-integration/closure.md; broader tool and platform qualification is not implied.

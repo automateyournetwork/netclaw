@@ -1,0 +1,12 @@
+# Review and validation walkthrough
+
+Use a private test installation. The shipped examples use reserved documentation addresses. No external job, notification or device access is necessary.
+
+1. Select an authorized tenant and resource set. Review the coverage and observation dates before using the data.
+2. Create a draft from a management requirement or a reviewed source. Resolve questions and inspect rule applicability and severity. Have an independently attested reviewer inspect the exact content before approval. Select the approved version for use.
+3. Assess the group, inspect a failure, and request a time-limited exception for only the affected resource and version. Assess before and after expiry. Compare reports and check the device and policy change indicators separately.
+4. Request a site-to-site VPN. Resolve the customer and VRF. Supply the outstanding prefixes and peer, select BGP and observe the conditional ASN. Review the generated name, rules, diff, workflow parameters, rollback and proposed tests.
+5. Compare the result to a working reference. Record any standards conflict independently of reachability. Attempt a change with preparation-only privileges. Expect a refusal.
+6. Re-import an earlier definition or a newly discovered variation. Confirm that approval and activation are still required.
+
+See [verification](verification.md) for reproducible commands and the status of each requested criterion.
