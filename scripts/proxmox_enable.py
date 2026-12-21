@@ -7,7 +7,8 @@
 Reads `<runtime-home>/.env`; never installs software. Exit codes: 0 ok, 2 usage/configuration error,
 3 version gate refused, 4 service manager unavailable, 5 diagnose failure, 6 two-person without the system form.
 Lab mode (`--lab-mode`) waives two-person approval only and lifts no guest protection; it needs
-a server >= 1.1.0; PROXMOX_AGENT_GUESTS optionally narrows the guests (default all). Direct-commit is not supported in this build. Stdlib only.
+a server >= 1.1.0; PROXMOX_AGENT_GUESTS optionally narrows the guests (default all). PROXMOX_ALLOW_DIRECT_COMMIT=true (lab and
+two-person only) adds --allow-direct-commit and the direct tools to the agent token. Stdlib only.
 """
 from __future__ import annotations
 
@@ -60,6 +61,12 @@ OPERATION_TOOLS = (
     "delete_firewall_ipset create_firewall_ipset_entry update_firewall_ipset_entry delete_firewall_ipset_entry "
     "create_firewall_alias update_firewall_alias delete_firewall_alias update_firewall_options").split()
 LAB_TOOLS = list(dict.fromkeys([*READ_TOOLS, *LIFECYCLE_TOOLS, *OPERATION_TOOLS]))
+# Direct-commit tools (data-model.md): the first 12 are refused by the server without --allow-direct-commit (rust-proxmoxmcp 1.1.0
+# gate_direct_commit); start_*, create_snapshot and download_iso are not gated by the server, NetClaw holds them behind the same switch.
+DIRECT_TOOLS = (
+    "stop_vm shutdown_vm reset_vm stop_container restart_container stop_task update_container_resources clone_vm create_vm "
+    "create_container resize_disk create_backup start_vm start_container create_snapshot download_iso").split()
+DIRECT_FLAG = "--allow-direct-commit"
 SELECTOR_RE = re.compile(r"^(vmid:\d+(-\d+)?|(tag|pool|node):[A-Za-z0-9_][A-Za-z0-9_.+-]*|type:(qemu|lxc))$")
 VERSION_RE = re.compile(r"\b(\d+)\.(\d+)\.(\d+)\b")
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
@@ -151,6 +158,11 @@ def min_write_version() -> tuple:
     return tuple(int(n) for n in found.groups()) if found else (1, 1, 0)
 
 
+def note_direct(cfg: dict) -> None:
+    if cfg["direct_ignored"]:
+        print("note: PROXMOX_ALLOW_DIRECT_COMMIT is ignored in read-only mode", file=sys.stderr)
+
+
 def check_write_version(server: str) -> None:
     """Refuse (exit 3) unless the server binary reports at least the minimum write version; unparseable fails closed."""
     needed = ".".join(map(str, min_write_version()))
@@ -185,12 +197,16 @@ def settings(paths: Paths, system: bool = False, migrating: bool = False) -> dic
         raise Refused("PROXMOX_TOKEN_SECRET is set in .env: the agent could call Proxmox directly and bypass two-person approval; "
                       "blank it (the secret lives in /etc/proxmoxmcp/secrets)")
     guests = check_guests(env.get("PROXMOX_AGENT_GUESTS", "")) if mode != "read-only" else ""
+    wanted_direct = (env.get("PROXMOX_ALLOW_DIRECT_COMMIT") or "false").lower()
+    if wanted_direct not in ("true", "false"):
+        raise Refused("PROXMOX_ALLOW_DIRECT_COMMIT must be true or false")
+    direct = wanted_direct == "true" and mode != "read-only"
     port = env.get("PROXMOX_MCP_PORT") or DEFAULT_PORT
     if not (port.isdigit() and 1024 <= int(port) <= 65535):
         raise Refused(f"PROXMOX_MCP_PORT={port!r} must be 1024-65535")
     if re.search(r"\s", str(paths.root)):
         raise Refused("the runtime home path must not contain whitespace")
-    found = {"env": env, "mode": mode, "guests": guests, "port": port, "clusters_file": env.get("PROXMOX_CLUSTERS_FILE") or ""}
+    found = {"env": env, "mode": mode, "guests": guests, "direct": direct, "direct_ignored": wanted_direct == "true" and not direct, "port": port, "clusters_file": env.get("PROXMOX_CLUSTERS_FILE") or ""}
     if found["clusters_file"]:
         if sysform:
             raise Refused("PROXMOX_CLUSTERS_FILE is not supported with two-person in this build; keep the clusters in /etc/proxmoxmcp/clusters.json yourself")
@@ -257,7 +273,7 @@ def render_unit(paths: Paths, cfg: dict, server: str) -> str:
     clusters = cfg["clusters_file"] or str(paths.clusters)
     flags = (f"--clusters-file {clusters} --tokens-file {paths.tokens} --state-file {paths.state} "
              f"--transport streamable-http --host 127.0.0.1 --port {cfg['port']} "
-             f"--audit-format json --audit-log-file {paths.audit}" + (" --lab-mode" if lab else ""))
+             f"--audit-format json --audit-log-file {paths.audit}" + (" --lab-mode" if lab else "") + (f" {DIRECT_FLAG}" if cfg["direct"] else ""))
     return f"""[Unit]
 Description=NetClaw Proxmox VE MCP (rust-proxmoxmcp, {cfg["mode"]})
 After=network-online.target
@@ -305,7 +321,7 @@ def mint_agent_token(paths: Paths, cfg: dict, server: str, tokens: str = "", exi
             raise Refused(f"minting the agent token failed: {done.stderr.strip()[:300]}", 5)
         WRITE_ENV.update(paths.env, "PROXMOX_MCP_TOKEN", lines[-1])
     writes = cfg["mode"] != "read-only"
-    scoped = run("set-scopes", *base, "--tools", ",".join(LAB_TOOLS) if writes else "*", "--guests", cfg["guests"] if writes else "*",
+    scoped = run("set-scopes", *base, "--tools", ",".join(LAB_TOOLS + (DIRECT_TOOLS if cfg["direct"] else [])) if writes else "*", "--guests", cfg["guests"] if writes else "*",
                         "--actions", "read,low,destructive" if writes else "read", "--yes")
     if scoped.returncode:
         raise Refused(f"scoping the agent token for {cfg['mode']} mode failed: {scoped.stderr.strip()[:300]}", 5)
@@ -313,6 +329,7 @@ def mint_agent_token(paths: Paths, cfg: dict, server: str, tokens: str = "", exi
 
 def configure(paths: Paths) -> None:
     cfg = settings(paths)
+    note_direct(cfg)
     server = binary(paths, cfg["env"])
     if cfg["mode"] == "lab":
         check_write_version(server)
@@ -330,8 +347,12 @@ def configure(paths: Paths) -> None:
     if not cfg["env"].get("PROXMOX_MCP_PORT"):
         WRITE_ENV.update(paths.env, "PROXMOX_MCP_PORT", cfg["port"])
     paths.unit.parent.mkdir(parents=True, exist_ok=True)
-    paths.unit.write_text(render_unit(paths, cfg, server))
+    wanted_unit = render_unit(paths, cfg, server)
+    changed = not paths.unit.is_file() or paths.unit.read_text() != wanted_unit
+    paths.unit.write_text(wanted_unit)
     systemctl("daemon-reload")
+    if changed and is_active():  # a flag that left the unit must also leave the running process
+        systemctl("try-restart", UNIT)
     print(f"configured {cfg['mode']} Proxmox MCP on 127.0.0.1:{cfg['port']} ({paths.unit})")
 
 
@@ -364,6 +385,11 @@ def live_command_line() -> list:
         return []
 
 
+def direct_state(env: dict) -> str:
+    on = (env.get("PROXMOX_ALLOW_DIRECT_COMMIT") or "").lower() == "true" and (env.get("PROXMOX_WRITE_MODE") or "read-only") != "read-only"
+    return "on" if on else "off"
+
+
 def status(paths: Paths) -> None:
     env = read_env(paths)
     active = systemctl("is-active", UNIT, check=False).stdout.strip() if shutil.which("systemctl") else "no service manager"
@@ -373,7 +399,7 @@ def status(paths: Paths) -> None:
     except Refused as why:
         version = str(why)
     print(f"unit: {active or 'unknown'}\nversion: {version}\nmode: {env.get('PROXMOX_WRITE_MODE') or 'read-only'}\n"
-          f"direct-commit: off\nlisten: 127.0.0.1:{env.get('PROXMOX_MCP_PORT') or DEFAULT_PORT}")
+          f"direct-commit: {direct_state(env)}\nlisten: 127.0.0.1:{env.get('PROXMOX_MCP_PORT') or DEFAULT_PORT}")
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -395,7 +421,7 @@ def mcp(url: str, token: str, body: dict, session: str = "") -> tuple[dict, str]
     return (json.loads(data[0] if data else text) if (data or text.strip()) else {}), sid
 
 
-def live(paths: Paths, env: dict, clusters: list, problems: list, lab: bool = False) -> None:
+def live(paths: Paths, env: dict, clusters: list, problems: list, lab: bool = False, direct: bool = False) -> None:
     token, url = env.get("PROXMOX_MCP_TOKEN", ""), f"http://127.0.0.1:{env.get('PROXMOX_MCP_PORT') or DEFAULT_PORT}/mcp"
     if not token:
         return problems.append("PROXMOX_MCP_TOKEN is empty in .env")
@@ -421,6 +447,12 @@ def live(paths: Paths, env: dict, clusters: list, problems: list, lab: bool = Fa
     missing = [n for n in LIFECYCLE_TOOLS if n not in names] if lab else []
     if missing:
         problems.append(f"lab mode: the agent token cannot see {', '.join(missing)}")
+    if lab:
+        missing_direct = [n for n in DIRECT_TOOLS if n not in names] if direct else []
+        if missing_direct:
+            problems.append(f"direct-commit is on but the agent token cannot see {', '.join(missing_direct)}")
+        if not direct and any(n in names for n in DIRECT_TOOLS):
+            problems.append("direct-commit is off but the agent token can see a direct-commit tool: " + ", ".join(n for n in DIRECT_TOOLS if n in names))
     for number, cluster in enumerate(clusters, start=3):
         try:
             reply, _ = mcp(url, token, {"jsonrpc": "2.0", "id": number, "method": "tools/call", "params": {
@@ -459,10 +491,12 @@ def diagnose(paths: Paths, with_live: bool) -> None:
         check_write_version(unit_server(unit) or binary(paths, cfg["env"]))
     if not unit:
         problems.append(f"{paths.unit} is missing")
-    allowed = ("--lab-mode",) if lab else ()
+    allowed = (("--lab-mode",) if lab else ()) + ((DIRECT_FLAG,) if cfg["direct"] else ())
     problems += [f"unit contains {flag}" for flag in FORBIDDEN_FLAGS if flag in unit and flag not in allowed]
     if lab and unit and "--lab-mode" not in unit:
         problems.append("lab mode is set but the unit has no --lab-mode; re-run configure")
+    if cfg["direct"] and unit and DIRECT_FLAG not in unit:
+        problems.append(f"PROXMOX_ALLOW_DIRECT_COMMIT=true but the unit has no {DIRECT_FLAG}; re-run configure")
     problems += [f"the running server has {flag} on its command line" for flag in FORBIDDEN_FLAGS
                  if flag in live_command_line() and flag not in allowed]
     if "--host 127.0.0.1" not in unit and unit:
@@ -478,7 +512,7 @@ def diagnose(paths: Paths, with_live: bool) -> None:
     if not cfg["env"].get("PROXMOX_MCP_TOKEN"):
         problems.append("PROXMOX_MCP_TOKEN is empty in .env")
     if with_live:
-        live(paths, cfg["env"], cfg["clusters"], problems, lab)
+        live(paths, cfg["env"], cfg["clusters"], problems, lab, cfg["direct"])
     if problems:
         raise Refused("diagnose failed:\n  " + "\n  ".join(problems), 5)
     print("diagnose ok")
@@ -539,10 +573,10 @@ def begin_sudo() -> None:
 
 
 def render_dropin(cfg: dict) -> str:
-    """NetClaw's flags for the system unit: loopback HTTP, no --lab-mode, no --protectedtag, no direct-commit."""
+    """NetClaw's flags for the system unit: loopback HTTP, no --lab-mode, no --protectedtag; --allow-direct-commit only when set."""
     flags = (f"--clusters-file {SYS_ETC}/clusters.json --tokens-file {SYS_LIB}/tokens.json --state-file {SYS_LIB}/changeset-state.json "
              f"--transport streamable-http --host 127.0.0.1 --port {cfg['port']} "
-             f"--audit-format json --audit-log-file {SYS_LIB}/audit.jsonl")
+             f"--audit-format json --audit-log-file {SYS_LIB}/audit.jsonl" + (f" {DIRECT_FLAG}" if cfg["direct"] else ""))
     return f"[Service]\nExecStart=\nExecStart={SYS_BIN} {flags}\n"
 
 
@@ -643,7 +677,9 @@ def diagnose_system(paths: Paths, with_live: bool) -> None:
     if info.get("ActiveState") != "active":
         problems.append(f"{SYSUNIT} is {info.get('ActiveState') or 'not running'}")
     started = info.get("ExecStart", "")
-    problems += [f"the service command line has {flag}" for flag in FORBIDDEN_FLAGS if flag in started]
+    problems += [f"the service command line has {flag}" for flag in FORBIDDEN_FLAGS if flag in started and not (flag == DIRECT_FLAG and cfg["direct"])]
+    if cfg["direct"] and started and DIRECT_FLAG not in started:
+        problems.append(f"PROXMOX_ALLOW_DIRECT_COMMIT=true but the service command line has no {DIRECT_FLAG}; run configure")
     if started and "--host 127.0.0.1" not in started:
         problems.append("the service is not bound to 127.0.0.1")
     if paths.unit.is_file():
@@ -661,7 +697,7 @@ def diagnose_system(paths: Paths, with_live: bool) -> None:
     if not cfg["env"].get("PROXMOX_MCP_TOKEN"):
         problems.append("PROXMOX_MCP_TOKEN is empty in .env")
     if with_live:
-        live(paths, cfg["env"], cfg["clusters"], problems, True)
+        live(paths, cfg["env"], cfg["clusters"], problems, True, cfg["direct"])
     if problems:
         raise Refused("diagnose failed:\n  " + "\n  ".join(problems), 5)
     print("diagnose ok (system unit, two-person)")
@@ -676,7 +712,7 @@ def system_command(paths: Paths, cmd: str, with_live: bool) -> None:
         active = system_show("ActiveState").get("ActiveState", "unknown")
         version = subprocess.run([str(sys_path(SYS_BIN)), "--version"], capture_output=True, text=True).stdout.strip()
         return print(f"unit: {active} (system, {SERVICE_USER})\nversion: {version}\nmode: {env.get('PROXMOX_WRITE_MODE') or 'read-only'}\n"
-                     f"direct-commit: off\nlisten: 127.0.0.1:{env.get('PROXMOX_MCP_PORT') or DEFAULT_PORT}")
+                     f"direct-commit: {direct_state(env)}\nlisten: 127.0.0.1:{env.get('PROXMOX_MCP_PORT') or DEFAULT_PORT}")
     begin_sudo()
     if cmd in ("stop", "disable"):
         sudo("systemctl", "stop", SYSUNIT)

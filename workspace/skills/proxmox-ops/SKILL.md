@@ -17,7 +17,8 @@ metadata:
   default: `./scripts/install.sh --add "proxmox"`, then `./scripts/proxmox-enable.sh enable` (`docs/PROXMOX.md`).
 - The agent token is **read-only** unless the operator set `PROXMOX_WRITE_MODE=lab` or `two-person` (with
   `PROXMOX_AGENT_GUESTS`). In read-only mode do not offer to start, stop, snapshot, clone, resize or delete a guest:
-  decline a write request and say the mode. Direct-commit mode is not available yet; decline it the same way.
+  decline a write request and say the mode. Direct tools (stop, start, clone and so on) additionally need the operator's
+  `PROXMOX_ALLOW_DIRECT_COMMIT=true` (lab and two-person only); see "Direct-commit" below.
 - **Not installed** (no `proxmox-mcp` tools in the list): say the Proxmox component is not installed and name the
   installer component `proxmox`. Do not try pyATS, SSH, `pvesh` or another tool instead.
 
@@ -64,7 +65,8 @@ refused. By default every guest is in scope; if the operator set `PROXMOX_AGENT_
 **guest-level reads** (config, status, snapshots, guest firewall) for other guests are refused too, because the token has
 one guest selector. Cluster, node and storage reads are unaffected. It is for lab clusters, never production. The
 agent has `plan_*`, `apply_*` and `get_*change_set` tools and no `approve_*` tool; direct-commit tools (`stop_vm`,
-`start_vm`, `create_snapshot`, `clone_vm` and friends) are off, so state changes go through a change set.
+`start_vm`, `create_snapshot`, `clone_vm` and friends) are off unless the operator set `PROXMOX_ALLOW_DIRECT_COMMIT=true`
+(next section), so by default state changes go through a change set.
 
 1. **Name the mode and the cluster first** ("lab mode, cluster pve-lab, no second approver") before any plan. If the
    mode cannot be confirmed (no write tools in the list), stop and say so.
@@ -85,6 +87,23 @@ agent has `plan_*`, `apply_*` and `get_*change_set` tools and no `approve_*` too
 - A **failed verification** is not retried silently: plan a rollback change set, show its preview, and **ask the operator**
   before applying it.
 - Never run the server's `token` subcommands and never edit `tokens.json`; scopes are the operator's.
+
+## Direct-commit (opt-in, lab and two-person)
+
+With `PROXMOX_ALLOW_DIRECT_COMMIT=true` the server runs with `--allow-direct-commit` and the agent token also holds the
+16 direct tools: `stop_vm`, `shutdown_vm`, `reset_vm`, `stop_container`, `restart_container`, `stop_task`,
+`update_container_resources`, `clone_vm`, `create_vm`, `create_container`, `resize_disk`, `create_backup`, `start_vm`,
+`start_container`, `create_snapshot`, `download_iso`. They act in one call, with **no change set and no second approver**.
+Only use them when the operator named this switch as on; if the tools are not in your list, it is off: say so and offer a
+change set instead of improvising.
+
+- **Refused with "direct-commit tools are disabled on this server; pass --allow-direct-commit":** the switch is off. Report
+  it verbatim, name `PROXMOX_ALLOW_DIRECT_COMMIT=true` as the operator's setting, and do not retry or reword.
+- **Production still needs a CR.** The switch changes how a call is made, not the change-request rule: on any cluster the
+  operator calls production, follow `servicenow-change-workflow` before a direct call, exactly as before a plan.
+- **Every call is GAIT-logged** (baseline, the call and its task id, verification): same steps as the write workflow,
+  with the approval line reading "direct-commit, no approver".
+- **Protected guests are still refused** by the server; so are guests outside `PROXMOX_AGENT_GUESTS`. Report and stop.
 
 ## Two-person mode (production)
 

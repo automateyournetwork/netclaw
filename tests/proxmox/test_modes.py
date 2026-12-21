@@ -235,6 +235,78 @@ class LabModeTest(ScriptCase):
             self.assertIn(tool, tools)
         self.assertEqual([t for t in tools if t.startswith("approve_") or t in DIRECT], [])
 
+    def test_direct_commit_off_keeps_the_flag_and_the_tools_out(self):
+        for value in (None, "false", "FALSE", ""):
+            self.lab_env(PROXMOX_ALLOW_DIRECT_COMMIT=value)
+            self.run_script("configure")
+            self.assertNotIn("--allow-direct-commit", self.unit_text(), value)
+            self.assertEqual([t for t in self.scopes()["--tools"].split(",") if t in DIRECT], [], value)
+        self.assertIn("direct-commit: off", self.run_script("status"))
+
+    def test_direct_commit_on_adds_the_flag_and_exactly_the_sixteen_tools(self):
+        self.lab_env(PROXMOX_ALLOW_DIRECT_COMMIT="true")
+        self.run_script("configure")
+        self.assertIn("--lab-mode --allow-direct-commit", self.unit_text())
+        scopes = self.scopes()
+        tools = scopes["--tools"].split(",")
+        self.assertEqual(len(DIRECT), 16)
+        self.assertEqual(sorted(t for t in tools if t in DIRECT), sorted(DIRECT))
+        self.assertEqual(len(tools), len(set(tools)))
+        self.assertEqual([t for t in tools if t.startswith("approve_") or t == "*"], [])
+        self.assertEqual((scopes["--actions"], scopes["--guests"]), ("read,low,destructive", "tag:disposable"))
+        self.assertIn("direct-commit: on", self.run_script("status"))
+
+    def test_direct_commit_value_must_be_true_or_false(self):
+        self.lab_env(PROXMOX_ALLOW_DIRECT_COMMIT="maybe")
+        self.assertIn("PROXMOX_ALLOW_DIRECT_COMMIT", self.run_script("configure", code=2))
+        self.assertEqual(self.units(), [])
+
+    def test_direct_commit_is_ignored_with_a_notice_in_read_only(self):
+        self.write_env(PROXMOX_ALLOW_DIRECT_COMMIT="true")
+        self.assertIn("ignored", self.run_script("configure"))
+        self.assertNotIn("--allow-direct-commit", self.unit_text())
+        self.assertEqual((self.scopes()["--tools"], self.scopes()["--actions"]), ("*", "read"))
+        self.assertIn("direct-commit: off", self.run_script("status"))
+
+    def test_switching_direct_commit_off_narrows_scopes_and_restarts_the_unit(self):
+        self.lab_env(PROXMOX_ALLOW_DIRECT_COMMIT="true")
+        self.active_systemctl()
+        self.run_script("configure")
+        self.lab_env()
+        self.run_script("configure")
+        self.assertNotIn("--allow-direct-commit", self.unit_text())
+        self.assertEqual([t for t in self.scopes()["--tools"].split(",") if t in DIRECT], [])
+        log = self.systemctl_log()
+        self.assertIn("kill -s HUP netclaw-proxmox-mcp.service", log)
+        self.assertIn("try-restart netclaw-proxmox-mcp.service", log)
+
+    def test_diagnose_requires_the_flag_to_match_the_setting(self):
+        self.lab_env(PROXMOX_ALLOW_DIRECT_COMMIT="true")
+        self.run_script("configure")
+        self.fake_tokens_file()
+        self.assertIn("diagnose ok", self.run_script("diagnose"))
+        unit = self.units()[0]
+        unit.write_text(unit.read_text().replace(" --allow-direct-commit", ""))
+        self.assertIn("--allow-direct-commit", self.run_script("diagnose", code=5))
+        self.lab_env()
+        unit.write_text(unit.read_text().replace("--lab-mode", "--lab-mode --allow-direct-commit"))
+        self.assertIn("--allow-direct-commit", self.run_script("diagnose", code=5))
+
+    def test_live_diagnose_checks_the_direct_tools_against_the_setting(self):
+        self.lab_env(PROXMOX_ALLOW_DIRECT_COMMIT="true")
+        self.run_script("configure")
+        self.fake_tokens_file()
+        server = start_mcp_server(token="pmcp_fake_agent_token_0123456789", tools=["get_cluster_status"] + LIFECYCLE)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        (self.runtime / ".env").write_text((self.runtime / ".env").read_text() + f"PROXMOX_MCP_PORT={server.server_address[1]}\n")
+        self.assertIn("stop_vm", self.run_script("diagnose", "--live", code=5))
+        server.tools += DIRECT
+        self.assertIn("diagnose ok", self.run_script("diagnose", "--live"))
+        self.lab_env(PROXMOX_MCP_PORT=server.server_address[1], PROXMOX_MCP_TOKEN="pmcp_fake_agent_token_0123456789")
+        self.run_script("configure")
+        self.assertIn("direct-commit tool", self.run_script("diagnose", "--live", code=5))
+
     def test_a_running_server_is_signalled_after_the_scopes_change(self):
         self.lab_env()
         self.active_systemctl()

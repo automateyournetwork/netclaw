@@ -125,8 +125,8 @@ COMMIT 14 (US4 upgrade/remove, tests, docs)
 **Goal**: one flag both sets `--allow-direct-commit` and grants the direct tools plus `start_vm`, `start_container`, `create_snapshot`, `download_iso` to the agent token (FR-009, SC-003).
 **Independent test**: flag off, a stop is refused by the server; flag on, NetClaw stops a disposable guest and verifies.
 
-- [ ] T044 [P] [US5] Extend `tests/proxmox/test_modes.py`: flag off keeps direct tools out of the token and the unit; flag on adds `--allow-direct-commit` and exactly the 16 tools in data-model.md; the flag is ignored in `read-only`
-- [ ] T045 [US5] Implement `PROXMOX_ALLOW_DIRECT_COMMIT` in `scripts/proxmox-enable.sh`; add the flag, the refusal message naming it, and the CR rule (production still needs a CR, GAIT per call) to `workspace/skills/proxmox-ops/SKILL.md` and `docs/PROXMOX.md`
+- [X] T044 [P] [US5] Extend `tests/proxmox/test_modes.py`: flag off keeps direct tools out of the token and the unit; flag on adds `--allow-direct-commit` and exactly the 16 tools in data-model.md; the flag is ignored in `read-only`
+- [X] T045 [US5] Implement `PROXMOX_ALLOW_DIRECT_COMMIT` in `scripts/proxmox-enable.sh`; add the flag, the refusal message naming it, and the CR rule (production still needs a CR, GAIT per call) to `workspace/skills/proxmox-ops/SKILL.md` and `docs/PROXMOX.md`
 
 COMMIT 15 (US5 code and docs)
 

@@ -254,6 +254,25 @@ class TwoPersonTest(ScriptCase):
         self.assertLess(tail.index("daemon-reload"), tail.index(f"systemctl try-restart {UNIT}"))
         self.assertNotIn(f"systemctl restart {UNIT}", tail)  # configure never starts a stopped unit
 
+    def test_direct_commit_flag_and_tools_follow_the_setting_in_the_system_form(self):
+        from test_modes import DIRECT
+        dropin = self.sys_path(f"/etc/systemd/system/{UNIT}.d/netclaw.conf")
+        self.migrate()
+        self.assertNotIn("--allow-direct-commit", dropin.read_text())
+        before = self.sudo_log()
+        (self.runtime / ".env").write_text((self.runtime / ".env").read_text() + "PROXMOX_ALLOW_DIRECT_COMMIT=true\n")
+        self.run_script("configure")
+        self.assertIn("--allow-direct-commit", dropin.read_text())
+        scopes = [line for line in self.server_log().splitlines() if "set-scopes" in line][-1]
+        self.assertEqual(sorted(t for t in scopes.split("--tools ")[1].split()[0].split(",") if t in DIRECT), sorted(DIRECT))
+        tail = self.sudo_log()[len(before):]
+        self.assertLess(tail.index("daemon-reload"), tail.index(f"systemctl try-restart {UNIT}"))
+        (self.runtime / ".env").write_text((self.runtime / ".env").read_text().replace("true", "false"))
+        self.run_script("configure")
+        self.assertNotIn("--allow-direct-commit", dropin.read_text())
+        scopes = [line for line in self.server_log().splitlines() if "set-scopes" in line][-1]
+        self.assertEqual([t for t in scopes.split("--tools ")[1].split()[0].split(",") if t in DIRECT], [])
+
     def test_migrate_user_refuses_two_person_and_a_missing_system_form(self):
         self.write_env(PROXMOX_WRITE_MODE="lab")
         self.assertIn("system", self.run_script("migrate-user", code=2))

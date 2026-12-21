@@ -30,6 +30,19 @@ class SkillReferencesTest(unittest.TestCase):
         for name, text in (("skill", SKILL), ("docs", (ROOT / "docs" / "PROXMOX.md").read_text())):
             self.assertEqual([t for t in module.READ_TOOLS if f"`{t}`" not in text], [], name)
 
+    def test_direct_commit_switch_tools_and_refusal_are_documented(self):
+        spec = importlib.util.spec_from_file_location("proxmox_enable", ROOT / "scripts" / "proxmox_enable.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        docs = (ROOT / "docs" / "PROXMOX.md").read_text()
+        for name, text in (("skill", SKILL), ("docs", docs)):
+            self.assertEqual([t for t in module.DIRECT_TOOLS if f"`{t}`" not in text], [], name)
+            self.assertIn("PROXMOX_ALLOW_DIRECT_COMMIT", text)
+            self.assertIn("--allow-direct-commit", text)
+        self.assertIn("direct-commit tools are disabled on this server", SKILL)
+        for rule in ("change request", "GAIT"):
+            self.assertIn(rule, SKILL + docs)
+
     def test_narrowing_the_guest_selector_is_documented_as_narrowing_reads(self):
         self.assertIn("guest-level reads", SKILL)
         self.assertIn("guest-level reads", (ROOT / "docs" / "PROXMOX.md").read_text())

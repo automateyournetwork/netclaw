@@ -5,7 +5,7 @@ MIT-licensed server. Lab and virtual-network work (vSRX, vMX, other guests on PV
 guests, storage, snapshots, tasks and firewall rules instead of guesses. It is optional and off by default.
 
 This page covers the **read-only** setup (the default), **lab** write mode and **two-person** mode on a system unit.
-Direct-commit is documented here when it lands; it is refused today.
+Direct-commit (single-call stop, start, clone and so on) is an opt-in switch for lab and two-person, see below.
 
 ```
 NetClaw --(Bearer, http://127.0.0.1:30031/mcp)--> rust-proxmoxmcp --(API token, HTTPS)--> Proxmox VE
@@ -84,7 +84,20 @@ PROXMOX_AGENT_GUESTS=tag:disposable        # optional; default is every guest (*
   are unaffected. This matches rustjunosmcp's single device scope.
 - **What the agent can do:** plan and apply change sets (`plan_proxmox_destroy`, `plan_restore_new_vmid`,
   `plan_firewall_change`, `plan_ha_rule_change` and their `apply_*` and `get_*change_set` tools). It has no `approve_*`
-  tool, and the direct-commit tools (stop, start, clone, snapshot create and so on) stay off.
+  tool, and the direct-commit tools (stop, start, clone, snapshot create and so on) stay off unless you set
+  `PROXMOX_ALLOW_DIRECT_COMMIT=true` (next bullet).
+- **Direct-commit (opt-in):** `PROXMOX_ALLOW_DIRECT_COMMIT=true`, then `configure` or `enable`. It does two things together:
+  adds `--allow-direct-commit` to the unit (drop-in in two-person) and adds exactly 16 tools to the agent token:
+  `stop_vm`, `shutdown_vm`, `reset_vm`, `stop_container`, `restart_container`, `stop_task`, `update_container_resources`,
+  `clone_vm`, `create_vm`, `create_container`, `resize_disk`, `create_backup` (all refused by the server without the flag)
+  plus `start_vm`, `start_container`, `create_snapshot`, `download_iso` (not gated by the server; NetClaw keeps them
+  behind the same switch). These act in one call with **no change set and no second approver**; the server logs each
+  with `direct_commit_allowed=true`. Without the switch the server answers "direct-commit tools are disabled on this
+  server; pass --allow-direct-commit" and the tools are not in the token. Protected guests are still refused. Production
+  still needs an approved change request and the agent writes a GAIT record per call. In `read-only` the variable is
+  ignored with a notice. Setting it back to `false` and running `configure` narrows the token (SIGHUP), re-renders the
+  unit and restarts a running service, so the flag leaves the live process too; `status` shows `direct-commit: on|off`
+  and `diagnose` fails if the unit and the setting disagree.
 - **Needs rust-proxmoxmcp >= 1.1.0** (`minWriteVersion` in `config/external-binaries.json`): the gate judges the binary the
   **unit runs** (its `ExecStart`). `configure` and `enable`, which re-render the unit from `PROXMOX_MCP_BIN`, exit 3 for
   an older override; `start`, `restart` and `diagnose` exit 3 only if the unit already runs an older binary, so with an
@@ -217,6 +230,7 @@ Guest-addressed tools take `(cluster, vmid)`; the server resolves the node, so m
 | `PROXMOX_CLUSTERS_FILE` | empty | multi-cluster file, see above |
 | `PROXMOX_WRITE_MODE` | `read-only` | `read-only`, `lab` or `two-person` (needs `migrate-system`, else exit 6) |
 | `PROXMOX_AGENT_GUESTS` | empty (`*`) | guest selector for the agent token in `lab` and `two-person`; narrows guest reads too |
+| `PROXMOX_ALLOW_DIRECT_COMMIT` | `false` | `true` adds `--allow-direct-commit` and the 16 direct tools to the agent token (lab and two-person; ignored in read-only) |
 | `PROXMOX_MCP_PORT` | `30031` | loopback port |
 | `PROXMOX_MCP_TOKEN` | generated | agent bearer, written by `enable` |
 | `PROXMOX_MCP_BIN` | empty | operator-supplied binary (the version gate still applies) |
