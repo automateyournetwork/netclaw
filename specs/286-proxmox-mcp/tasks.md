@@ -55,8 +55,8 @@ COMMIT 5 (US1 registration, env, service script read-only)
 
 COMMIT 6 (US1 skill, docs, HUD)
 
-- [ ] T021 [US1] Update `README.md`, `SOUL.md`, `SOUL-SKILLS.md`, `TOOLS.md` (capability text, routing boundaries, counts taken from the repo)
-- [ ] T022 [US1] Run `python3 scripts/verify-catalog-coverage.py` and `python3 scripts/reconcile-mcp.py` (catalog, dependencies, docs, packages, portability, skill-limits); fix any finding
+- [X] T021 [US1] Update `README.md`, `SOUL.md`, `SOUL-SKILLS.md`, `TOOLS.md` (capability text, routing boundaries, counts taken from the repo)
+- [X] T022 [US1] Run `python3 scripts/verify-catalog-coverage.py` and `python3 scripts/reconcile-mcp.py` (catalog, dependencies, docs, packages, portability, skill-limits); fix any finding
 
 COMMIT 7 (US1 top-level docs and coverage)
 

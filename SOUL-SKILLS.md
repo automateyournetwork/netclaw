@@ -994,6 +994,14 @@ Persistent Mermaid diagram library in the operator's own NerdGram1337 (`nerdgram
 4. Links: `click Atlanta "Sites/Atlanta.mmd"` (path relative to the current diagram). Layers: `layers: true` under `nerdgram:` front matter, then `%% nerdgram:tag <ref> l1 l2 l3 vlan:10 vrf:RED site:atl`.
 5. Verify (`nerdgram_lint`, `nerdgram_get`, `nerdgram_history`) and log every write with `gait-session-tracking`. Ask before `nerdgram_trash`.
 
+### proxmox-ops
+Proxmox VE reads through `proxmox-mcp` (optional external `rust-proxmoxmcp`, `docs/PROXMOX.md`); read-only today.
+1. Tools absent: say the `proxmox` component is not installed; do not try SSH, `pvesh` or another server.
+2. Cluster health first: `get_cluster_status`; then `get_vms` and `get_containers` for the table (vmid, name, node, status, tags).
+3. Guest-addressed calls take `(cluster, vmid)`; with several clusters, ask which. Never infer the cluster from a VMID.
+4. A 401, refused token or unreachable cluster halts the work: report it and point at `./scripts/proxmox-enable.sh diagnose --live`.
+5. Redact credential-shaped values in configs; never print `PROXMOX_TOKEN_SECRET` or `PROXMOX_MCP_TOKEN`. Report refusals verbatim, no retry.
+
 ### citrix-netscaler-adc-ops
 Read-only NetScaler (Citrix ADC) troubleshooting via `netscaler-mcp` (NetClaw proxy, spec 218) in front of the official NetScaler MCP server (Tech Preview, pinned digest, mock-tested).
 1. `netscaler_status` first. On an HA secondary, stop and name the primary.
