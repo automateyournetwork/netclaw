@@ -49,7 +49,7 @@
 
 - [x] T022 Wire the optional component, installer, capabilities and tests via `config/`, `scripts/`, `ui/netclaw-visual/` and `tests/contract-suites.json`. Add `workspace/skills/configuration-baseline/SKILL.md`. FR-004, FR-013.
 - [x] T023 Update `README.md`, `SOUL.md`, `TOOLS.md`, `.env.example`, `docs/CONFIGURATION-BASELINES.md` and the server guide. Document the adapter matrix, constraints and rollback. FR-013.
-- [ ] T024 Execute the contract, authorization, UI, build and coherence checks. Record each of 124 criteria and open boundaries in `specs/288-configuration-baselines/verification.md`. FR-001 through FR-017.
+- [x] T024 Execute the contract, authorization, UI, build and coherence checks. Record each of 124 criteria and open boundaries in `specs/288-configuration-baselines/verification.md`. FR-001 through FR-017.
 
 ## Qualification follow-ups
 
@@ -60,7 +60,7 @@
 - [x] T029 [US6] Demonstrate a reviewed service request through a local integration and test consumption of policy by a trusted change boundary. Record which effects are simulated in `verification.md`. FR-011, FR-015, FR-016.
 
 - [x] T030 [US3] Replay the exact generic customer request, multi-customer clarification and invalid existing description example. Exercise the HUD questionnaire and typed evidence in `tests/baselines/` and `ui/netclaw-visual/src/dashboard/`. FR-006, FR-014.
-- [ ] T031 [US4] Exercise the actual packaged Itential service over loopback with approved variables. Validate the public acceptance ledger against executable test and implementation paths. FR-005, FR-013, FR-015.
+- [x] T031 [US4] Exercise the actual packaged Itential service over loopback with approved variables. Validate the public acceptance ledger against executable test and implementation paths. FR-005, FR-013, FR-015.
 
 ## Dependency order
 

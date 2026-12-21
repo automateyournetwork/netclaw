@@ -55,7 +55,7 @@ An entry in `covered` asserts that the collector checked that specific fact. Onl
 | `prepare` | Prepare a service or request a scoped exception |
 | `approve` | Independently review, approve, reject or request more evidence |
 
-The HUD cannot submit or execute jobs. A named review authorizes a policy transition only. Audit records contain the operation, actor, scoped references, outcome and digest. Keep the private history, audit delivery state and prior uncertain outcomes intact.
+The baseline workspace cannot submit or execute jobs. A baseline review authorizes a policy transition only. Audit records contain the operation, actor, scoped references, outcome and digest. Keep the private history, audit delivery state and prior uncertain outcomes intact.
 
 ### Offline preview
 
@@ -80,7 +80,7 @@ Structured JSON can express more precise scope, severity and comparisons. For ex
 }
 ```
 
-Scopes can combine platform, role, resource and service. A rule may narrow its parent scope. Organization rules precede tenant rules. All applicable mandatory requirements survive resolution. A conflicting rule blocks proposal validation. To share generic policy, use the separately authorized `organization` tenant and opt in on a consuming source with `"inherit":true`. Never publish private names, addresses, device references, configuration extracts or customer-specific values. Only active generic definitions are inherited. Source evidence, proposal history, exceptions and workflow bindings stay private.
+Scopes can combine platform, role, resource and service. A rule may narrow its parent scope. Organization rules precede tenant rules. All applicable mandatory requirements survive resolution. A conflicting rule blocks proposal validation. To share generic policy, use the separately authorized `organization` tenant and opt in on a consuming source with `"inherit":true`. The organizational source must have empty `resources` and `evidence` arrays, no approved references and no parent. Never publish private names, addresses, device references, configuration extracts or customer-specific values. Only active generic definitions are inherited. Source evidence, proposal history, exceptions and workflow bindings stay private.
 
 Supported comparisons are `equals`, `contains`, `one_of`, `min`, `max`, `present`, `absent`, `set_equals`, `prefix_set` and `name`. Use JSON integer and boolean types directly. Severity is `critical`, `high`, `medium`, `low` or `info`. Choose `mandatory` or `advisory` and a single evidence kind. Unsupported checks remain not assessed. Templates use literal values, typed parameters and equality conditions, with no expression evaluator.
 
@@ -90,22 +90,67 @@ For a private Git import, the administrator prepares an owned `0700` worktree in
 
 ## Check evidence and prepare a service
 
-In **Compliance**, select resources and an optional service. **Applicable rules** and **Resource history** take one resource. **Run assessment** records coverage and findings. A fully assessed resource can still violate a rule. Check each state, observation date, evidence ID, proposed field and policy revision. The five states are compliant, non-compliant, approved exception, unknown and not assessed. The most recent applicable report in the same service scope is used for comparison. Changes to configuration and changes to rules are tracked separately.
+In **Compliance**, select resources and an optional service. **Applicable rules** and **Resource history** take one resource. **Run assessment** records coverage and findings. A fully assessed resource can still violate a rule. Check each state, observation date, evidence ID, proposed field and policy revision. The five states are compliant, non-compliant, approved exception, unknown and not assessed. The most recent applicable report in the same service scope is used for comparison. Changes to configuration and changes to rules are tracked separately. A different evidence field set leaves configuration drift unknown. History opens at the most recent page. Use **Earlier assessments** to inspect prior records and **Most recent** to return. At the API, `history` accepts a resource, optional `limit` from 1 to 32 and the last page's `earlier` value as `before`.
 
 A confirmed violation can have an advisory correction. Inspect its dependencies, impact, verification and rollback. To request an exception, give the affected version and rule a justification and an expiry. A second person must review it. Reassess after approval or expiry. Prior reports remain unchanged.
 
-For service preparation, review the [synthetic VPN definition](../mcp-servers/baseline-mcp/examples/vpn.json) through the same independent approval and activation steps. Under **Prepare service**, select an authorized population and enter `Create VPN for ACME`. With the sample inventory the site and VRF are known. Supply a peer such as `198.51.100.24`, a remote network such as `192.0.2.0/24` and a routing method. BGP adds a remote ASN. Change back to static and revalidate to remove it. Review the generated name, differences, applicable exceptions, mapping, verification steps and rollback. The sample Ansible binding is illustrative. It has no credentials and submits nothing.
+For service preparation, review the [synthetic VPN definition](../mcp-servers/baseline-mcp/examples/vpn.json) through the same independent approval and activation steps. Under **Prepare service**, select an authorized population and enter `Create VPN for ACME`. With the sample inventory the site and VRF are known. The request `Create a new site-to-site VPN for a customer.` asks which customer when several are available. Customer names are matched in the selected authorized population. Supply a peer such as `198.51.100.24`, a remote network such as `192.0.2.0/24` and a routing method. BGP adds a remote ASN. Change back to static and revalidate to remove it. Review the generated name, differences, applicable exceptions, mapping, verification steps and rollback. The sample Ansible binding is illustrative. It has no credentials and submits nothing.
 
 **Discovery** groups authorized resources by platform, role and available service. Select at least two comparable resources. Check prevalence among observed values alongside sample coverage, age, representative deviations, alternative patterns and variable inputs. A frequent error is still an error. Review each proposed definition before approving it. Rerunning discovery never replaces policy automatically.
+
+## Reuse a specific observation
+
+The trusted host can construct a [Broker](../mcp-servers/baseline-mcp/baselines/evidence.py) for one subject and investigation. The host selects an `Adapter` with a registered server, tool, evidence kind, argument builder, response normalizer and unit cost. The builder must accept only fixed typed parameters and the authorized resource. The normalizer returns a bounded observation in the source format above. An unknown or malformed response cannot trigger a wider collection. See the [broker tests](../tests/baselines/test_evidence.py) for exact callback signatures.
+
+`authorize(actor, tenant, device, server, tool, args)` checks the entire call including its current arguments. `invoke(server, tool, args)` uses the existing authorized integration. Set device, call, unit and time limits through `Budget`. Reservations precede invocation and stay consumed on uncertain outcomes. Use one shared broker for equivalent concurrent requests. The optional `LocalArchive` supplies an in-process index of previously collected responses. Both archive and provider permissions are checked again before reuse. The index must not perform a network read. Use a separately charged adapter for remote lookups. Set `collect=False` to require a cached or archived answer.
+
+A rule for a managed IOS XE route must name one host and VRF. This example checks a single positive observation. The receipt remains incomplete for the full table.
+
+```json
+{
+  "id": "customer-route",
+  "scope": {"platform":"iosxe"},
+  "rules": [{
+    "id":"egress-hop", "fact":"next_hops", "op":"contains", "value":"198.51.100.1",
+    "selector":{"vrf":"BLUE","destination":"192.0.2.10"},
+    "evidence":"route_lookup", "mode":"mandatory", "severity":"high"
+  }]
+}
+```
+
+The adapter accepts `next_hops` and `interfaces` from a validated [single-invocation route lookup](../specs/287-reconcile-parser-evidence/verification.md). Results for another VRF, destination, device or tenant cannot satisfy the rule. Missing, paged, stale and conflicting results remain unresolved. A path comparison can call `review_reachability` with an authorized analyzer result, applicable versions, source resource, evidence and current time. A candidate uses typed proposed facts. Working reference eligibility also requires that analyzer's exact successful reference ID and a compliant reference for the same device, destination, port and security context. The library never changes an operational verdict or sends a remediation.
+
+## Validate an existing named change
+
+An owner may opt an existing production `restconf-interface-description` catalog template into the standalone standards check. This is a trusted catalog property. It does not belong in the proposed change, browser request, member packet or offline tool input.
+
+1. Establish a private source for the exact installation, tenant and NetBox device. The resource ID must match the inventory identifier, for example `warehouse/device-1`. Set its `attributes.interface` to the installed interface name and `attributes.inventory_role` to the exact resolved inventory role such as `warehouse/role-3`. Provide recent, complete evidence for `interface.description` from that interface. Keep the original device observation and change artifacts.
+2. Review and activate a mandatory configuration rule for `interface.description` applicable to service `interface-description`. Scope the rule to the intended resources. The requester needs explicit baseline `read` and `prepare` permissions in addition to regular change permissions.
+3. The owner includes `"baseline_tenant":"blue"` in the existing installation-managed catalog template. It becomes part of the bound template digest. The operator cannot supply it in a review request. The [local integration test](../tests/n2n/test_baseline_gate_288.py) shows the complete setup with synthetic records.
+4. Use the ordinary independent change process. The approval summary includes the policy decision digest. The named transaction checks the resource role, interface, current value, evidence age, applicable standards and valid exceptions at preparation, approval, claim and final send. A different revision or observation requires a new review. Missing or corrupt policy data stops the operation.
+5. The member retains its normal ServiceNow, incident, inventory, artifact, ETag, approval and verification requirements. A separately approved reversal still requires a new captured state and fresh checks. Record a new observation and reassess. Preserve every unknown outcome.
+
+This option applies to that single catalog service. Other templates retain their existing behavior. Clustered catalogs cannot enable the option. Removing a source file or revoking access stops a checked operation. Retiring a checked template is an owner catalog change. Do not disable a check to resume an old approval.
+
+## Track external work safely
+
+A trusted integration may supply a reviewed binding and current approval through [Handoff](../mcp-servers/baseline-mcp/baselines/workflow.py). Use a dedicated private durable SQLite connection. The host supplies action-specific authorization, approved change window, current approved inputs, callback and trusted clock. The interface is unavailable to untrusted requests. The existing provider enforces its own restrictions. A binding never supplies an executable URL or program.
+
+- `dispatch(action)` spends the operation and fences an uncertain target before the first possible effect. It requires independent approval and revalidation. A lost reply stays unknown. Inspect the original through `status(operation)` and the provider's independent reconciliation process. Never reissue the effect.
+- `refresh(operation, read_status)` reads the exact acknowledged job under renewed authorization. A late poll cannot regress a terminal result. A submission or completed job alone cannot verify deployment.
+- `verify(operation, proposal, readback)` needs separate verification permission, a successful execution receipt, the exact proposal, current policy, fresh matching device observations and an independent operational observation tied to the same job. It stores a verification digest. Failure or missing proof leaves the result unverified and calls for rollback review.
+
+The [history interface](../mcp-servers/baseline-mcp/baselines/history.py) accepts one due check from an existing scheduler. A local claim, rate limit and concurrency bound precede the assessment. The host must enforce collection budgets. Filter the returned event types with `notify`. Delivery to another service requires its own authorization. No timer, notification destination or external sender is installed.
 
 ## Integration boundaries
 
 | Area | Implemented here | Still requires a trusted host or qualification |
 | --- | --- | --- |
 | Configuration facts | Normalized typed JSON for any described platform. A limited IOS XE extractor handles SSH version, HTTP state, NTP and logging host lines | Vendor-specific complete parsing, inventory collection and any real device reads |
-| Routing | A host adapter validates a single managed pyATS route observation against device, tenant, VRF and host | Live access and established end-to-end reachability. See [#481](REACHABILITY.md) |
+| Routing | A host adapter validates a single managed pyATS route against device, tenant, VRF and host. Scoped archive reuse checks both permissions | Live access and established end-to-end reachability. See [#481](REACHABILITY.md) |
 | Discovery | Repeated values, typed variable candidates and deviations in supplied comparable groups | Automatic ingestion of arbitrary backup formats and organization-wide mining |
 | History | Local reports, comparisons and filtered event data. A bounded library hook can claim one due assessment window | An existing scheduler, durable delivery, notification policy and external recipients |
+| Named change | Owner-bound interface description check in the existing standalone capture and review path | Other services, clustered change admission and live change qualification |
 | Automation | Typed mapping, constrained schema import, independent change-admission interface, durable receipt and postcheck logic | Real provider authorization, external jobs, production approval, live verification and rollback |
 | Protected accounts | Tested local standalone named account and HUD flow | HA groups, protected model-tool qualification and independent enterprise validation |
 
