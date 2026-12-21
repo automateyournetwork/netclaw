@@ -1,0 +1,248 @@
+"""Scoped facts and a per-investigation broker. Zero implicit network access."""
+from __future__ import annotations
+
+import re
+import threading
+from copy import deepcopy
+from dataclasses import dataclass
+from typing import Callable
+
+from .policy import KINDS, ios_fact
+from .schema import (Error, encode, fact_value, fields, fingerprint, ident, integer,
+                     require, resource_id, safe, sequence, text)
+
+MAX_AGE = 900_000
+
+
+def resource(row):
+    fields(row, 'tenant id platform role', 'attributes')
+    resource_id(row['id'])
+    for key in ('tenant', 'platform', 'role'):
+        ident(row[key])
+    attrs = row.get('attributes', {})
+    require(isinstance(attrs, dict) and len(attrs) <= 64, 'invalid_inventory')
+    for k, v in attrs.items():
+        ident(k)
+        fact_value(v)
+    return deepcopy(safe(row))
+
+
+def validate(row):
+    fields(row, 'tenant resource id kind source observed_ms complete facts',
+           'covered truncated paginated selector lookup')
+    require(row['kind'] in KINDS and isinstance(row['facts'], dict) and len(row['facts']) <= 128, 'invalid_evidence')
+    resource_id(row['resource'])
+    for k in ('tenant', 'source', 'id'):
+        text(ident(row[k]))
+    integer(row['observed_ms'], 1)
+    for k in ('complete', 'truncated', 'paginated'):
+        require(type(row.get(k, False)) is bool, 'invalid_coverage')
+    for k, v in row['facts'].items():
+        text(ident(k))
+        fact_value(v)
+    for k in sequence(row.get('covered', [])):
+        text(ident(k))
+    result = deepcopy(row)
+    if row.get('truncated') or row.get('paginated'):
+        result['complete'] = False
+    if row['kind'] == 'route_lookup':
+        from reachability.route_evidence import validate_lookup
+        selector = fields(row.get('selector'), 'vrf destination')
+        item, _ = validate_lookup(row.get('lookup'), tenant=row['tenant'], device=row['resource'],
+                                  vrf=selector['vrf'], destination=selector['destination'],
+                                  now_ms=row['observed_ms'], max_age_ms=0)
+        require(item and item['context']['invocation'] == row['id'] and row['facts'] == _route_facts(item),
+                'invalid_route_evidence')
+        result['complete'] = False
+    else:
+        require('selector' not in row and 'lookup' not in row, 'invalid_evidence')
+    return result
+
+
+def configuration(raw, metadata, *, complete=False):
+    """Extract allowlisted IOS XE facts. Never retain unrecognized configuration."""
+    require(isinstance(raw, str) and len(raw.encode('utf-8', 'replace')) <= 524288 and type(complete) is bool,
+            'input_limit')
+    facts = {}
+    if re.search(r'--\s*more\s*--|paginated|truncated|\x08|\x1b', raw, re.I):
+        complete = False
+    for line in raw.splitlines():
+        pair = ios_fact(line.strip())
+        if not pair:
+            if re.match(r'^(?:ip ssh version|ntp server|logging host|(?:no )?ip http server)\b', line.strip(), re.I):
+                complete = False
+            continue
+        k, v = pair
+        if k in ('ntp.servers', 'logging.hosts'):
+            values = facts.setdefault(k, [])
+            if v not in values:
+                require(len(values) < 64, 'fact_limit')
+                values.append(v)
+        elif k in facts and facts[k] != v:
+            complete = False
+        else:
+            facts[k] = v
+    return validate(dict(metadata, kind='configuration', facts=facts, complete=complete))
+
+
+class Evidence:
+    """Select the latest exact coverage. Silence about a field cannot prove absence."""
+
+    def __init__(self, target, rows, now_ms, max_age_ms=MAX_AGE):
+        self.target = resource(target)
+        self.now = integer(now_ms)
+        self.age = integer(max_age_ms, 0, 86400000)
+        self.rows = []
+        self.bad = set()
+        self.index = {}
+        seen = {}
+        for item in sequence(rows, 512):
+            if not isinstance(item, dict) or item.get('tenant') != target['tenant'] or item.get('resource') != target['id']:
+                continue
+            try:
+                row = validate(item)
+            except Error:
+                self.bad.add(item['kind'] if item.get('kind') in KINDS else 'invalid')
+                continue
+            key = row['source'], row['id']
+            if key in seen and seen[key] != row:
+                self.bad.update((row['kind'], seen[key]['kind']))
+            seen[key] = row
+            self.rows.append(row)
+            for k in set(row['facts']).union(row.get('covered', [])):
+                self.index.setdefault((row['kind'], k), []).append(row)
+
+    def read(self, kind, fact):
+        rows = self.index.get((kind, fact), [])
+        if not rows or kind in self.bad:
+            return {'state': 'unknown', 'reason': 'missing_or_invalid_evidence'}
+        stamp = max(row['observed_ms'] for row in rows)
+        selected = [r for r in rows if r['observed_ms'] == stamp]
+        citations = [{'id': r['id'], 'source': r['source'], 'observed_ms': stamp, 'kind': kind,
+                      'complete': r['complete']} for r in sorted(selected, key=lambda r: (r['source'], r['id']))]
+        if not 0 <= self.now - stamp <= self.age or not all(r['complete'] for r in selected):
+            return {'state': 'unknown', 'reason': 'stale_or_partial', 'evidence': citations}
+        if len({encode(r['facts'].get(fact)) for r in selected}) > 1:
+            return {'state': 'conflict', 'reason': 'conflicting_sources', 'evidence': citations}
+        if fact not in selected[0]['facts']:
+            return {'state': 'absent', 'evidence': citations}
+        return {'state': 'known', 'value': deepcopy(selected[0]['facts'][fact]), 'evidence': citations}
+
+
+def ownership(matches):
+    owners = {resource_id(name) for name in sequence(matches)}
+    if len(owners) == 1:
+        return {'state': 'resolved', 'resource': next(iter(owners))}
+    return {'state': 'ambiguous' if owners else 'unknown', 'needs': 'next_hop_owner'}
+
+
+class Budget:
+    """An exhausted reservation is never refunded on timeout, refusal or ambiguity."""
+
+    def __init__(self, *, calls=8, devices=8, units=16, deadline_ms=2**53-1):
+        self.limits = {k: integer(v, 0, 10000) for k, v in [('calls',calls), ('devices',devices), ('units',units)]}
+        self.deadline = integer(deadline_ms)
+        self.targets = set()
+        self.used = dict(calls=0, devices=0, units=0, cache_hits=0, model_calls=0)
+
+    def reserve(self, key, cost, now):
+        change = {'calls': 1, 'devices': int(key not in self.targets), 'units': integer(cost, 1, 1000)}
+        require(now < self.deadline and all(self.used[k] + v <= self.limits[k] for k, v in change.items()),
+                'budget_exhausted')
+        self.targets.add(key)
+        for k, v in change.items():
+            self.used[k] += v
+
+
+@dataclass(frozen=True)
+class Adapter:
+    """Registered by trusted code. Constructors and normalizers cannot be supplied in a request."""
+    server: str
+    tool: str
+    kind: str
+    build: Callable
+    normalize: Callable
+    cost: int = 1
+
+
+class Broker:
+    """One actor and investigation. Serialize reservations and coalesce identical requests.
+
+    Both callbacks belong to the host's existing authorized integration. The
+    authorization callback must check live grants and the *exact* argument map.
+    No default transport, raw command, credential, device selection or retry.
+    """
+
+    def __init__(self, actor, adapters, authorize, invoke, budget, clock, max_age_ms=MAX_AGE):
+        self.actor, self.adapters = actor, dict(adapters)
+        self.authorize, self.invoke, self.budget, self.clock = authorize, invoke, budget, clock
+        self.age = integer(max_age_ms, 0, 86400000)
+        self.lock = threading.Lock()
+        self.cache = {}
+        self.spent = set()
+
+    def request(self, target, task, params):
+        target = resource(target)
+        provider = self.adapters.get(ident(task))
+        require(provider is not None, 'unsupported_evidence')
+        args = provider.build(deepcopy(target), deepcopy(params))
+        require(isinstance(args, dict) and len(encode(args)) <= 4096, 'invalid_arguments')
+        tenant, device = target['tenant'], target['id']
+        def permitted():
+            require(self.authorize(self.actor, tenant, device, provider.server, provider.tool, deepcopy(args)) is True,
+                    'evidence_denied')
+            require(self.clock() < self.budget.deadline, 'budget_exhausted')
+        key = fingerprint([self.actor, target, task, provider.server, provider.tool, args, params])
+        with self.lock:
+            permitted()
+            if key in self.cache:
+                item = self.cache[key]
+                require(0 <= self.clock() - item['observed_ms'] <= self.age, 'stale_evidence')
+                self.budget.used['cache_hits'] += 1
+                return deepcopy(item)
+            require(key not in self.spent, 'prior_outcome_unknown')
+            self.budget.reserve((tenant, device), provider.cost, self.clock())
+            self.spent.add(key)
+            try:
+                raw = self.invoke(provider.server, provider.tool, deepcopy(args))
+                permitted()
+                row = validate(provider.normalize(raw, target, params, self.clock(), self.age))
+                require(row['tenant'] == tenant and row['resource'] == device and row['kind'] == provider.kind
+                        and 0 <= self.clock() - row['observed_ms'] <= self.age, 'evidence_mismatch')
+            except Error:
+                raise
+            except Exception:
+                raise Error('evidence_unavailable') from None
+            self.cache[key] = row
+            return deepcopy(row)
+
+
+def _route_facts(item):
+    return {'next_hops': [p['next_hop'] for p in item['paths']],
+            'interfaces': [p['outgoing_interface'] for p in item['paths']]}
+
+
+def route_adapter():
+    from reachability.route_evidence import parse_command, validate_lookup
+
+    def build(target, params):
+        fields(params, 'vrf destination')
+        require(target['platform'] == 'iosxe', 'unsupported_platform')
+        vrf, destination = ident(params['vrf']), ident(params['destination'])
+        prefix = '' if vrf == 'default' else ' vrf ' + vrf
+        command = 'show ip route' + prefix + ' ' + destination
+        require(parse_command(command) == (vrf, destination), 'invalid_arguments')
+        return {'device_name': target['id'], 'output_mode': 'route_evidence', 'command': command,
+                'timeout': 30, 'retries': 1}
+
+    def normalize(raw, target, params, now, age):
+        require(isinstance(raw, dict) and raw.get('status') == 'completed' and raw.get('attempts_made') == 1,
+                'incomplete_lookup')
+        item, gap = validate_lookup(raw.get('evidence'), tenant=target['tenant'], device=target['id'],
+                                    **params, now_ms=now, max_age_ms=age)
+        require(item and not gap, 'incomplete_lookup')
+        ctx = item['context']
+        return {'id': ctx['invocation'], 'resource': target['id'], 'tenant': target['tenant'],
+                'source': 'pyats-mcp', 'observed_ms': ctx['observed_ms'], 'kind': 'route_lookup',
+                'complete': False, 'selector': dict(params), 'lookup': item, 'facts': _route_facts(item)}
+    return Adapter('pyats-mcp', 'pyats_run_show_command', 'route_lookup', build, normalize)

@@ -3,18 +3,18 @@
 ## Setup and policy foundation
 
 - [x] T001 Record authenticated, single-tenant and integration boundaries in `specs/288-configuration-baselines/research.md` and the control contract. FR-010, FR-012.
-- [ ] T002 Test then implement strict input, provenance, private storage and display limits under `tests/baselines/test_policy.py` and `mcp-servers/baseline-mcp/baselines/schema.py`. FR-001, FR-012.
+- [x] T002 Test then implement strict input, provenance, private storage and display limits under `tests/baselines/test_policy.py` and `mcp-servers/baseline-mcp/baselines/schema.py`. FR-001, FR-012.
 
 ## US1 · Standards and lifecycle
 
-- [ ] T003 [US1] Test document extraction, references, conflict and clarification in `tests/baselines/test_policy.py`. Implement reviewable drafts in `baselines/policy.py`. FR-001.
-- [ ] T004 [US1] Test hierarchy, applicability, no weakening and exact revision citations in `tests/baselines/test_policy.py`. Implement resolution in `baselines/policy.py`. FR-003.
+- [x] T003 [US1] Test document extraction, references, conflict and clarification in `tests/baselines/test_policy.py`. Implement reviewable drafts in `baselines/policy.py`. FR-001.
+- [x] T004 [US1] Test hierarchy, applicability, no weakening and exact revision citations in `tests/baselines/test_policy.py`. Implement resolution in `baselines/policy.py`. FR-003.
 - [ ] T005 [US1] Test lifecycle, immutable diff and restore in `tests/baselines/test_workspace.py`. Implement in `baselines/workspace.py`. FR-002, FR-012.
 
 ## US2 · Assessment
 
-- [ ] T006 [US2] Test supported semantics, five states, evidence gaps, coverage and stale exceptions in `tests/baselines/test_assessment.py`. Implement `baselines/assessment.py`. FR-006, FR-008.
-- [ ] T007 [US2] Test drift, expiration, event filters, authorization, rate and concurrent run limits in `tests/baselines/test_history.py`. Implement history and due-check interfaces in `baselines/history.py`. FR-007.
+- [x] T006 [US2] Test supported semantics, five states, evidence gaps, coverage and stale exceptions in `tests/baselines/test_assessment.py`. Implement `baselines/assessment.py`. FR-006, FR-008.
+- [x] T007 [US2] Test drift, expiration, event filters, authorization, rate and concurrent run limits in `tests/baselines/test_history.py`. Implement history and due-check interfaces in `baselines/history.py`. FR-007.
 - [ ] T008 [US2] Test scoped exceptions and historical access in `tests/baselines/test_workspace.py`. Add reviewed exceptions in `baselines/workspace.py`. FR-008, FR-012.
 
 ## US3 · Adaptive preparation
@@ -25,9 +25,9 @@
 
 ## US4 · Evidence and remediation
 
-- [ ] T012 [P] [US4] Add authorization, freshness, deduplication, cost, truncation and conflicting-provider tests in `tests/baselines/test_evidence.py`. Implement a bounded broker in `baselines/evidence.py`. FR-005.
-- [ ] T013 [US4] Exercise the managed route and configuration source adapters with scoped fixtures in `tests/baselines/test_evidence.py`. Preserve route limitations in `baselines/evidence.py`. FR-005, FR-006.
-- [ ] T014 [US4] Exercise working references and confirmed findings in `tests/baselines/test_assessment.py`. Implement advisory recommendations in `baselines/assessment.py`. FR-009.
+- [x] T012 [P] [US4] Add authorization, freshness, deduplication, cost, truncation and conflicting-provider tests in `tests/baselines/test_evidence.py`. Implement a bounded broker in `baselines/evidence.py`. FR-005.
+- [x] T013 [US4] Exercise the managed route and configuration source adapters with scoped fixtures in `tests/baselines/test_evidence.py`. Preserve route limitations in `baselines/evidence.py`. FR-005, FR-006.
+- [x] T014 [US4] Exercise working references and confirmed findings in `tests/baselines/test_assessment.py`. Implement advisory recommendations in `baselines/assessment.py`. FR-009.
 
 ## US5 · Discovery and Git
 
