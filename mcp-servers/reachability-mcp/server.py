@@ -115,6 +115,8 @@ def _request(request, source, destination, protocol, port, tenant):
     else:
         raise ValueError('give request, or source and destination')
     if tenant:
+        if raw.get('tenant',tenant)!=tenant:
+            raise ValueError('Conflicting tenant selectors')
         raw['tenant'] = tenant
     return raw
 
@@ -136,7 +138,9 @@ def _evidence(env,raw,reference,compare,devices,commands,age,max_refs,tokens,rem
         result=project(payload)
         limit=payload.budget.max_result_tokens
         out={'outcome':'result','result':result,'memory_facts':[]}
-        if visual:
+        if visual and result.get('truncated'):
+            out['visual_omitted']='result_token_budget'
+        elif visual:
             out['visual']={'format':visual,'content':render(result,visual)}
             if estimate_tokens(out)>limit:
                 out.pop('visual')
@@ -168,6 +172,8 @@ def analyze_flow(request: str = '', source: str = '', destination: str = '', pro
             raise ValueError('reference must be a flow with at least source and destination')
         if remembered is not None and (not isinstance(remembered, list) or len(remembered) > 64):
             raise ValueError('remembered must be a list of at most 64 memory facts')
+        if env.get('REACHABILITY_EVIDENCE_PROFILE') and request and (protocol or port):
+            raise ValueError('Supply one flow description')
         raw = _request(request, source, destination, protocol, port, tenant)
         for key, value in (('vrf', vrf), ('source_device', source_device)):
             if value:

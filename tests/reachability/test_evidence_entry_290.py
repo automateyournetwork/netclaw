@@ -51,6 +51,8 @@ def test_same_replay_from_cli_and_mcp(tmp_path,monkeypatch):
     for opts in (dict(active_authorization='not-applicable'),dict(remembered=[]),dict(source_device='fw')):
         assert server.analyze_flow(request=WORDS,**opts)['outcome']=='collection_refused'
     assert server.analyze_flow(request=WORDS.replace('443',''))['outcome']=='clarification'
+    assert server.analyze_flow(request=WORDS.replace('acme','foreign'),tenant='acme')['outcome']=='invalid_request'
+    assert server.analyze_flow(request=WORDS,port=22)['outcome']=='invalid_request'
     monkeypatch.setenv('REACHABILITY_REQUESTER','mallory')
     assert server.analyze_flow(request=WORDS)['outcome']=='collection_refused'
     monkeypatch.setenv('REACHABILITY_EVIDENCE_PROFILE',str(path)+'-missing')
@@ -100,3 +102,67 @@ def test_operator_import_same_capture_only_and_timestamp_never_refreshed():
                     dict(env,record=dict(env['record'],command='show version')),dict(env,observed_ms=1001)]:
         with pytest.raises(ObservationError):
             archived_read(doc,q,changed,now_ms=1000)
+
+
+def test_all_original_criteria_and_actual_test_references():
+    import re
+    root=TOOLS.parents[1]
+    source=(root/'docs/REACHABILITY.md').read_text()
+    mapped=(root/'specs/290-authorized-evidence/criteria.md').read_text()
+    official=re.findall(r'^\| (AC\d\d) \| (.*?) \|',source,re.M)
+    local=re.findall(r'^\| (AC\d\d) \| (.*?) \| (.*) \|$',mapped,re.M)
+    assert [k for k,_,_ in local]==[f'AC{n:02d}' for n in range(1,83)]
+    assert [(k,text) for k,text,_ in local]==official
+    for _,_,description in local:
+        refs=re.findall(r'\(\.\./\.\./(tests/[\w/]+\.py)\)',description)
+        assert refs and all((root/p).is_file() and 'def test_' in (root/p).read_text() for p in refs)
+
+
+def test_administrative_check_never_calls_a_provider(tmp_path):
+    doc,p,registry,c=configured(tmp_path)
+    utility=TOOLS.parents[1]/'scripts/reachability-profile.py'
+    def invoke():
+        return subprocess.run([sys.executable,str(utility),'--check',str(p)],capture_output=True,text=True)
+    report=invoke()
+    assert report.returncode==0 and json.loads(report.stdout)['tool_calls']==0
+    assert str(p) not in report.stdout and 'alice' not in report.stdout and not (p.parent/'evidence-journal.db').exists()
+    registry['clients']['memory']['sha256']='0'*64
+    save(c,registry)
+    assert invoke().returncode==2
+
+
+def test_cli_revoked_during_projection_is_withheld(tmp_path, monkeypatch, capsys):
+    from reachability import adaptive
+    path=replay(tmp_path)
+    original=adaptive.project
+
+    def revoke(result):
+        answer=original(result)
+        path.chmod(0o644)
+        return answer
+
+    monkeypatch.setattr(adaptive,'project',revoke)
+    code=server.cli.main(['--evidence-profile',str(path),'--requester','alice','--output','json',WORDS])
+    assert code==2
+    channel=capsys.readouterr()
+    assert not channel.err and json.loads(channel.out)=={
+        'outcome':'collection_refused','reason':'evidence_profile_refused'}
+
+
+def test_guide_replay_is_offline_and_has_an_explicit_gap(tmp_path):
+    tool=TOOLS.parents[1]/'scripts/reachability-profile.py'
+    folder=tmp_path.resolve()
+    folder.chmod(0o700)
+    sample=subprocess.run([sys.executable,str(tool),'--example-replay'],capture_output=True,check=True)
+    doc=json.loads(sample.stdout)
+    path=save(folder/'example.json',doc)
+    check=subprocess.run([sys.executable,str(tool),'--check',str(path)],capture_output=True,check=True)
+    assert json.loads(check.stdout)['stale']==0
+    report=subprocess.run([sys.executable,str(TOOLS/'analyze.py'),'--evidence-profile',str(path),
+                           '--requester','example','--output','json',
+                           'from 192.0.2.12 to 203.0.113.51 tcp 443'],capture_output=True,check=True)
+    answer=json.loads(report.stdout)
+    assert answer['verdict']=='INDETERMINATE' and len(answer['evidence'])==1
+    assert answer['budget']['commands']==answer['budget']['tool_calls']==0
+    assert answer['targeting']['facts'][0]['classification']=='simulation'
+    assert not answer['root_causes']

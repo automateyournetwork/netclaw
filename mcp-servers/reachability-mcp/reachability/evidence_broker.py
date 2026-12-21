@@ -250,13 +250,16 @@ class Broker:
             self.stats['confirmed_commands'] += receipt.commands
             self.stats['confirmed_tools'] += receipt.tools
             self.spent.discard(key)
-            return self._deliver(key,item,binding,query)
         except Denied:
             self.stats['unknown'] += 1
             raise
         except Exception:
             self.stats['unknown'] += 1
             raise Denied('outcome_unknown') from None
+        # A valid, metered provider report of a conflict is a known outcome,
+        # never a usable observation or an uncertain dispatch to retry.
+        require(item['quality']!='conflicting','conflicting_observations')
+        return self._deliver(key,item,binding,query)
 
     def request(self, query):
         """Resolve one fact. No command, path, endpoint or approval is accepted here."""

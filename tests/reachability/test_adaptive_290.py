@@ -351,3 +351,51 @@ def test_asymmetric_return_cannot_inherit_state_of_other_interface():
     out=result(doc)
     assert out['verdict']=='INDETERMINATE'
     assert any(d['reason']=='asymmetric_state_dependency' for d in out['targeting']['demands'])
+
+
+def test_live_conflicting_observation_has_same_effect_as_replayed_conflict():
+    doc=routing(settings())
+    bind(doc,'flow.observed')
+    def conflicting(binding,query,seconds):
+        return Receipt(value(query,{},quality='conflicting',capture='flow1'),1,1)
+    out=project(investigate(runtime(doc,invoke=conflicting),FLOW))
+    assert out['verdict']=='INDETERMINATE' and out['conflicts']
+    assert out['targeting']['accounting']['confirmed_commands']==1
+    assert out['targeting']['accounting']['unknown']==0
+
+
+@pytest.mark.parametrize('fault',['nat_missing','different_egress','unknown_forwarding'])
+def test_unproven_delivery_cannot_establish_backend_failure(fault):
+    doc=firewall(['nat','policy','service'],flows=[FLOW,TRANSLATED])
+    policy(doc)
+    routing(doc)
+    if fault=='different_egress':
+        route=dict(DIRECT,paths=[dict(next_hop=None,interface='unreviewed')])
+        routing(doc,packet=TRANSLATED,out=route)
+        nat(doc,translated=TRANSLATED)
+    if fault=='unknown_forwarding':
+        nat(doc)
+        row=next(i for i in doc['archive'] if i['query']['capability']=='forwarding.decision')
+        row['fact']=dict(action='unknown',interface=None,next_hop=None)
+    archive(doc,'service.vip',dict(vip=FLOW['destination'],backend=REF,healthy=False))
+    out=result(doc)
+    assert out['verdict']=='INDETERMINATE' and not out['root_causes'] and not out['remediation']
+    assert not out['legs'] and not any(f['query']['capability']=='service.vip' for f in out['targeting']['facts'])
+    assert out['targeting']['demands']
+    if fault=='different_egress':
+        assert out['targeting']['assessment']['effective_nat']=='unknown'
+        assert not out['transformations']
+
+
+def test_unknown_nat_prevents_ascribing_route_drop_to_destination_before_translation():
+    doc=firewall()
+    policy(doc)
+    routing(doc,out={'disposition':'missing','paths':[]})
+    out=result(doc)
+    assert out['verdict']=='INDETERMINATE' and not out['root_causes']
+    assert any(d['capability']=='nat.rules' for d in out['targeting']['demands'])
+
+
+def test_vip_alias_must_not_skip_service_control():
+    with pytest.raises(ValueError):
+        result(routing(settings(mode='replay',resources={'edge':entry('big-ip')})))

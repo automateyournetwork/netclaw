@@ -299,19 +299,29 @@ def main(argv=None):
         from reachability.model import fit_tokens
         if a.evidence_profile is not None:
             from reachability.adaptive import project
-            out = project(result)
-        else:
-            out = fit_tokens(result.as_dict(max_age_ms=a.max_age_min * 60000), a.max_result_tokens)
+            try:
+                out = project(result)
+                view = out['explanation']
+                if a.output == 'json':
+                    view = json.dumps(out)
+                elif a.output in ('mermaid', 'svg', 'html') and not out.get('truncated'):
+                    from reachability.render import render
+                    rendered = render(out, a.output)
+                    if (len(rendered.encode())+3)//4 <= result.budget.max_result_tokens:
+                        view = rendered
+                result._broker.verify_disclosure()
+            except Exception:
+                print(json.dumps({'outcome':'collection_refused','reason':'evidence_profile_refused'}))
+                return 2
+            print(view)
+            return 0
+        out = fit_tokens(result.as_dict(max_age_ms=a.max_age_min * 60000), a.max_result_tokens)
         if a.memory_facts:
             from reachability.memory import facts
             out['memory_facts'] = facts(result)
         if a.output in ('mermaid', 'svg', 'html') and not a.memory_facts:
             from reachability.render import render
-            view=render(out, a.output)
-            if a.evidence_profile is not None and (len(view.encode())+3)//4 > result.budget.max_result_tokens:
-                print(out['explanation'])
-            else:
-                print(view)
+            print(render(out, a.output))
         else:
             print(json.dumps(out, indent=2, default=str) if a.output == 'json' or a.memory_facts else out.get('explanation',result.explanation))
     else:

@@ -78,6 +78,19 @@ def _absolute(value):
     return p
 
 
+def credential_environment(client, testbed):
+    """Restrict managed credentials to pinned testbed references and installer names."""
+    names=client.get('credential_environment',[])
+    check(isinstance(names,list) and len(names)<=3)
+    selected={}
+    for name in names:
+        check(name in ('NETCLAW_USERNAME','NETCLAW_PASSWORD','NETCLAW_ENABLE_PASSWORD')
+              and name not in selected and ('%ENV{'+name+'}').encode() in testbed
+              and os.environ.get(name),'invalid_credential_reference')
+        selected[name]=os.environ[name]
+    return selected
+
+
 def validate_client(c):
     transport = c.get('transport')
     if transport == 'stdio':
@@ -100,13 +113,15 @@ def validate_client(c):
             check(re.fullmatch(rb'[!-~]{1,8192}',private(c['token'],8193).rstrip(b'\n')))
     else:
         check(transport=='managed-pyats')
-        fields(c,'transport venv testbed sha256 known_hosts_sha256')
+        fields(c,'transport venv testbed sha256 known_hosts_sha256','credential_environment')
         venv = Path(c['venv']).resolve(strict=True)
         check(Path(c['venv']).is_absolute())
         _absolute(venv/'bin/python')
         check(parse(private(venv/'.netclaw-pyats-generation')) ==
               {'revision':'10387d5d3fb9163f1fc2e6d03e1edb717154cc3e'})
-        check(hashlib.sha256(private(c['testbed'])).hexdigest()==c['sha256'])
+        testbed=private(c['testbed'])
+        check(hashlib.sha256(testbed).hexdigest()==c['sha256'])
+        credential_environment(c,testbed)
         check(isinstance(c['known_hosts_sha256'],str) and HEX.fullmatch(c['known_hosts_sha256']))
 
 
@@ -258,6 +273,9 @@ async def _client(c,b,q,args,seconds,recheck,directory):
                    NETCLAW_EVIDENCE_BINDING=encode(dict(query=q,args=args,known_hosts=c['known_hosts_sha256'],
                                                        testbed=c['sha256'])).decode(),
                    PYATS_MCP_ARTIFACTS_DIR=str(directory/'pyats-artifacts'))
+        bed=private(c['testbed'])
+        check(hashlib.sha256(bed).hexdigest()==c['sha256'])
+        env.update(credential_environment(c,bed))
     else:
         python,script,env = c['python'],c['script'],_env(c['environment'])
     params=StdioServerParameters(command=python,args=['-E','-s','-B',str(script)],env=env,cwd=str(directory))

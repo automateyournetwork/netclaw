@@ -231,3 +231,16 @@ def test_real_tls_mcp_and_hostname_check(tmp_path,monkeypatch):
             server.should_exit=True
             worker.join(5)
             assert not worker.is_alive()
+
+
+def test_managed_opt_in_only_passes_explicit_testbed_references(monkeypatch):
+    from reachability.evidence_runtime import credential_environment
+    body=b'default: {username: "%ENV{NETCLAW_USERNAME}", password: "%ENV{NETCLAW_PASSWORD}"}'
+    monkeypatch.setenv('NETCLAW_USERNAME','synthetic')
+    monkeypatch.setenv('NETCLAW_PASSWORD','private')
+    monkeypatch.setenv('NETCLAW_ENABLE_PASSWORD','never')
+    assert credential_environment({},body)=={}
+    assert credential_environment({'credential_environment':['NETCLAW_USERNAME']},body)=={'NETCLAW_USERNAME':'synthetic'}
+    for selectors in (['NETCLAW_ENABLE_PASSWORD'],['NETCLAW_MODEL_API_KEY'],['PATH'],['NETCLAW_USERNAME']*2,'ALL'):
+        with pytest.raises(ObservationError):
+            credential_environment({'credential_environment':selectors},body)

@@ -33,8 +33,8 @@ def _guard(server, args, device, binding, mode):
     expected = pyats_arguments(q,device.os,args['timeout'])
     if (not server.collection.enabled or expected!=approval or expected!={**args,'output_mode':mode}
             or q['tenant']!=device.custom.get('tenant') or device.name!=q['resource']
-            or (device.os=='asa' and (device.custom.get('context')!=q['context']
-                                      or device.custom.get('vrf')!=q['vrf']))
+            or any(device.custom.get(field)!=q[field] for field in ('context','vrf')
+                   if device.os=='asa' or field in device.custom)
             or binding.get('host_key_policy')!='strict' or binding['known_hosts_sha256']!=obj['known_hosts']
             or hashlib.sha256(private(server.TESTBED_PATH)).hexdigest()!=obj['testbed']):
         raise ValueError('evidence_binding_changed')

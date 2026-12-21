@@ -223,7 +223,11 @@ class Walk:
         if r['disposition']=='tunnel' and way=='return':
             self.assessment['return_vti_route_observed']=True
         if r['disposition'] in ('missing','drop'):
-            if fib and fib.fact['action']=='drop':
+            if (way=='forward' and 'nat' in self.doc['resources'][device]['controls']
+                    and not at.nat):
+                # A pre-translation miss does not exclude a different routed destination.
+                self.gap(device,'nat.rules',packet,'pre_route_translation_unresolved')
+            elif fib and fib.fact['action']=='drop':
                 intent=self.ask(device,'route.intent',packet,way,classes=CURRENT,optional=True)
                 advice=None
                 if intent:
@@ -242,6 +246,8 @@ class Walk:
         path=r['paths'][0]
         if not fib or fib.fact['action']=='unknown':
             at.certain=False
+            if fib:
+                self.gap(device,'forwarding.decision',packet,'forwarding_unverified',way)
         else:
             expected='deliver' if r['disposition']=='connected' else 'forward'
             if fib.fact!=dict(path,action=expected):
@@ -267,19 +273,19 @@ class Walk:
             self.gap(at.device,'route.lookup',at.original,'translated_flow_denied')
             at.certain=False
             return False
-        self.assessment['effective_nat']=rule.fact['action']
+        if packet!=at.original:
+            path=self.route(at,packet,'forward')
+            if not path or path['interface']!=at.egress:
+                self.gap(at.device,'nat.rules',at.original,'translated_egress_unresolved',selectors=sel)
+                at.certain=False
+                return False
         at.emitted=packet
+        self.assessment['effective_nat']=rule.fact['action']
         self.result.transformations.append(dict(device=at.device,original=at.original,translated=packet,
             action=rule.fact['action'],rule=rule.fact['rule'],reverse=xlate.fact['reverse'],evidence=ids(rule,xlate)))
         if not xlate.fact['reverse']:
             at.certain=False
             self.gap(at.device,'nat.translation',at.original,'reverse_mapping_unverified','return',sel)
-        if at.emitted!=at.original:
-            path=self.route(at,at.emitted,'forward')
-            if not path or path['interface']!=at.egress:
-                self.gap(at.device,'nat.rules',at.original,'translated_egress_unresolved',selectors=sel)
-                at.certain=False
-                return False
         return True
 
     def owner(self,at,path,packet,way):
@@ -428,7 +434,10 @@ class Walk:
                 return
             if at.route.fact.get('disposition')=='connected':
                 if 'service' in controls and not (self.name.endswith('-backend') and device==self.entry):
-                    self.service(at)
+                    if self.path_ok and at.certain and nat_known:
+                        self.service(at)
+                    else:
+                        self.gap(device,'service.vip',packet,'client_delivery_unverified')
                 self.path_ok &= at.certain
                 if self.blocked:
                     hop.decision='drop'

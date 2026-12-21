@@ -60,6 +60,10 @@ def endpoint(folder,platform,raw):
                 credentials={'default':dict(username='simulation',password='offline-fixture')},
                 custom=dict(tenant='acme',context='edge',vrf='BLUE'),
                 connections={'defaults':{'class':'unicon.Unicon'},'ssh':ssh})
+    refs=[]
+    if platform=='iosxe':
+        refs=['NETCLAW_USERNAME','NETCLAW_PASSWORD']
+        device['credentials']['default']={'username':'%ENV{NETCLAW_USERNAME}','password':'%ENV{NETCLAW_PASSWORD}'}
     testbed=folder/'simulation.yaml'
     testbed.write_text(yaml.safe_dump(dict(devices={'edge':device})))
     testbed.chmod(0o600)
@@ -109,7 +113,7 @@ def endpoint(folder,platform,raw):
     worker.start()
     try:
         yield commands,dict(transport='managed-pyats',venv=str(Path(VENV).absolute()),testbed=str(testbed),
-            sha256=hashlib.sha256(testbed.read_bytes()).hexdigest(),
+            sha256=hashlib.sha256(testbed.read_bytes()).hexdigest(),credential_environment=refs,
             known_hosts_sha256=hashlib.sha256(known.read_bytes()).hexdigest())
     finally:
         stop.set()
@@ -127,7 +131,9 @@ def endpoint(folder,platform,raw):
     ('asa','policy.acl','show access-list USERS',
      'access-list USERS line 1 extended permit tcp host 192.0.2.12 host 203.0.113.51 eq 443 (hitcnt=1)\n')
 ])
-def test_registered_ssh_adapter(tmp_path,platform,cap,command,raw):
+def test_registered_ssh_adapter(tmp_path,platform,cap,command,raw,monkeypatch):
+    monkeypatch.setenv('NETCLAW_USERNAME','simulation')
+    monkeypatch.setenv('NETCLAW_PASSWORD','offline-fixture')
     folder=tmp_path.resolve()
     folder.chmod(0o700)
     resource=entry() if platform=='iosxe' else entry('asa',['policy','nat'],ingress='inside')

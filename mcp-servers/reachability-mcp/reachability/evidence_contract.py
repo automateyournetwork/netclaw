@@ -9,7 +9,7 @@ import re
 
 from .evidence_adapters import ObservationError, check
 from .model import EvidenceClass, instruction_like
-from .platforms import LABEL
+from .platforms import LABEL, canonical
 
 CAPABILITIES = {
     'route.lookup': '', 'route.intent': '', 'forwarding.decision': '', 'neighbor.owner': 'ip interface',
@@ -98,7 +98,8 @@ def from_request(request):
 
 def _resource(resource):
     fields(resource, 'platform context controls', 'ingress addresses')
-    check(label(resource['platform']).islower(), 'platform_lowercase_required')
+    check(label(resource['platform']).islower() and canonical(resource['platform'])==resource['platform'],
+          'canonical_platform_required')
     label(resource['context'])
     controls = resource['controls']
     check(isinstance(controls, list) and len(controls) <= len(CONTROLS)
