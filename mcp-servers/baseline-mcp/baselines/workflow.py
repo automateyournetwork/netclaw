@@ -118,6 +118,7 @@ class Admission:
     change: str
     from_ms: int
     until_ms: int
+    gateway: str | None = None
 
 
 class Handoff:
@@ -162,6 +163,8 @@ class Handoff:
         receipt = {'operation':op, 'tenant':grant.tenant, 'resource':grant.resource, 'action':action,
                    'proposal':grant.proposal, 'binding':grant.binding, 'change':grant.change,
                    'approver':grant.approver,'started_ms':self.clock(),'state':'unknown','verified':False,'transitions':[]}
+        if grant.gateway is not None:
+            receipt['gateway']=digest(grant.gateway)
         # Claim a unique operation AND fence an uncertain target before the first possible send.
         try:
             with self.db:
