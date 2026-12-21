@@ -159,19 +159,32 @@ extbin_install() (
     [[ "$output" == *" $version "* || "$output" == *" v$version "* ]] || {
         echo "binary does not report pinned version $version" >&2; return 5; }
 
-    # Everything below is local renames; installed.json goes last so a partial state never looks installed.
+    # Local renames only. The previous install is parked in $tmp and restored on any failure, so a
+    # failed promotion leaves the old version, symlink and installed.json exactly as they were.
     local root="$home/$id/bin" name
     name=$(basename "$member")
     mkdir -p "$root" || return 5
-    rm -rf "${root:?}/$version"
-    mv "$stage/$(dirname "$member")" "$root/$version" || return 5
-    ln -sfn "$version/$name" "$root/.current.new" && mv -T "$root/.current.new" "$root/current" || return 5
     python3 -I -c 'import json, sys, time
 cid, ver, sha, cosign, cosign_ver, out = sys.argv[1:7]
 json.dump({"id": cid, "version": ver, "sha256": sha,
            "verifiedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
            "cosign": {"path": cosign, "version": cosign_ver}}, open(out, "w"), indent=2)' \
         "$id" "$version" "$sha" "$cosign_bin" \
-        "$("$cosign_bin" version 2>/dev/null | sed -n 's/^GitVersion:[[:space:]]*v\{0,1\}//p' | head -n1)" "$root/.installed.new" && mv -f "$root/.installed.new" "$root/installed.json" || return 5
-    echo "installed $id $version"
+        "$("$cosign_bin" version 2>/dev/null | sed -n 's/^GitVersion:[[:space:]]*v\{0,1\}//p' | head -n1)" "$tmp/installed.json" || return 5
+    mkdir "$tmp/old" || return 5
+    [ ! -e "$root/$version" ] || mv "$root/$version" "$tmp/old/dir" || return 5
+    [ ! -L "$root/current" ] || cp -P "$root/current" "$tmp/old/current" || return 5
+    [ ! -f "$root/installed.json" ] || cp -p "$root/installed.json" "$tmp/old/installed.json" || return 5
+    if mv "$stage/$(dirname "$member")" "$root/$version" \
+        && ln -sfn "$version/$name" "$root/.current.new" && mv -T "$root/.current.new" "$root/current" \
+        && mv -f "$tmp/installed.json" "$root/installed.json"; then
+        echo "installed $id $version"
+        return 0
+    fi
+    rm -rf "${root:?}/$version" "$root/.current.new"
+    [ ! -e "$tmp/old/dir" ] || mv "$tmp/old/dir" "$root/$version"
+    if [ -L "$tmp/old/current" ]; then mv -T "$tmp/old/current" "$root/current"; else rm -f "$root/current"; fi
+    if [ -f "$tmp/old/installed.json" ]; then mv -f "$tmp/old/installed.json" "$root/installed.json"; else rm -f "$root/installed.json"; fi
+    echo "promotion failed; previous installation restored" >&2
+    return 5
 )

@@ -110,6 +110,20 @@ class HelperTest(Case):
         self.assertEqual(sorted(str(p) for p in self.runtime.rglob("*")), before)
         self.assertEqual(self.call("extbin_current proxmox").stdout.strip(), VERSION)
 
+    def test_failed_promotion_restores_previous_install(self):
+        from common import executable
+        self.assertEqual(self.install().returncode, 0)
+        before = {str(p): (os.readlink(p) if p.is_symlink() else p.read_bytes() if p.is_file() else None)
+                  for p in self.runtime.rglob("*")}
+        # Reinstall the same version, failing the last rename (installed.json) after the swap began.
+        executable(self.bin / "mv", '#!/bin/sh\ncase "$*" in *bin/installed.json*) exit 1;; esac\nexec /bin/mv "$@"\n')
+        result = self.install()
+        self.assertEqual(result.returncode, 5, result.stderr)
+        self.assertIn("previous installation restored", result.stderr)
+        after = {str(p): (os.readlink(p) if p.is_symlink() else p.read_bytes() if p.is_file() else None)
+                 for p in self.runtime.rglob("*")}
+        self.assertEqual(after, before)
+
     def test_malformed_pin_and_bad_id(self):
         self.assertEqual(self.call("extbin_install '../x'").returncode, 2)
         pins = json.loads(self.pins.read_text())
