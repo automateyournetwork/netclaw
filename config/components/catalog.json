@@ -25750,7 +25750,9 @@
         ],
         "reason": "Uses the fixed component function with owned runtime paths; downloads one pinned, hash-checked and signature-verified release; execution requires the scoped bridge and postcondition checks."
       },
-      "servers": [],
+      "servers": [
+        "proxmox-mcp"
+      ],
       "skills": [],
       "settings": [
         {

@@ -42,8 +42,8 @@ COMMIT 3 (US1 tests)
 
 COMMIT 4 (US1 catalog and installer function; generated catalog.sh excluded)
 
-- [ ] T014 [P] [US1] Add `proxmox-mcp` to `config/openclaw.json` and `{"PROXMOX_MCP_PORT": "30031"}` to `config/mcp-env-defaults.json`
-- [ ] T015 [P] [US1] Add the Proxmox section (names and descriptions only, per data-model.md) to `.env.example`
+- [X] T014 [P] [US1] Add `proxmox-mcp` to `config/openclaw.json` and `{"PROXMOX_MCP_PORT": "30031"}` to `config/mcp-env-defaults.json`
+- [X] T015 [P] [US1] Add the Proxmox section (names and descriptions only, per data-model.md) to `.env.example`
 - [ ] T016 [US1] Create `scripts/proxmox-enable.sh` user form, read-only path: `configure` (render files, mint `netclaw-agent` token to `.env` via `scripts/write-env.py`, write user unit, `daemon-reload`), `start|stop|restart`, `status`, `diagnose` (offline), `remove [--purge]`; refuse with exit 4 and the fix text when `systemctl --user` or lingering is missing (WSL2 `systemd=true`)
 - [ ] T017 [US1] Add `diagnose --live` to `scripts/proxmox-enable.sh`: `initialize` plus `tools/list` with the agent token over loopback, 401 and unreachable-cluster reported as halts
 

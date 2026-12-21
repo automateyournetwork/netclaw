@@ -1,14 +1,15 @@
 """Read-only mode of scripts/proxmox-enable.sh (spec 286, FR-001/FR-004/FR-012, contracts/registration.md).
 
-Active once the script exists (commit 5). Interface assumed from the contract: `RUNTIME_HOME` locates `.env` and the
+Active once the script exists. Interface assumed from the contract: `RUNTIME_HOME` locates `.env` and the
 `proxmox/` tree; the server binary and `systemctl` are fakes that log their argv. The fake binary prints a bare
 token line for `token` subcommands; adjust `FAKE_SERVER` if the real output format differs.
 """
 import json
+import shutil
 import subprocess
 import unittest
 
-from common import ROOT, Case, executable
+from common import ROOT, Case, executable, start_mcp_server
 
 SCRIPT = ROOT / "scripts" / "proxmox-enable.sh"
 FAKE_SERVER = """#!/bin/sh
@@ -37,13 +38,18 @@ class ReadOnlyModeTest(Case):
         merged = {**BASE_ENV, **values}
         (self.runtime / ".env").write_text("".join(f"{k}={v}\n" for k, v in merged.items() if v is not None))
 
-    def run_script(self, *args, code=0):
-        done = subprocess.run(["bash", str(SCRIPT), *args], capture_output=True, text=True, env=self.env(), timeout=60)
+    def run_script(self, *args, code=0, **env):
+        done = subprocess.run([shutil.which("bash"), str(SCRIPT), *args], capture_output=True, text=True, env=self.env(**env), timeout=60)
         self.assertEqual(done.returncode, code, done.stdout + done.stderr)
         return done.stdout + done.stderr
 
     def units(self):
         return list((self.home / ".config" / "systemd" / "user").glob("*proxmox*.service"))
+
+    def fake_tokens_file(self):
+        """The fake server binary mints nothing; stand in for the file the real one writes (0600)."""
+        (self.proxmox_root() / "tokens.json").write_text('{"version":1,"tokens":[]}')
+        (self.proxmox_root() / "tokens.json").chmod(0o600)
 
     def server_log(self):
         log = self.logs / "server.log"
@@ -108,8 +114,57 @@ class ReadOnlyModeTest(Case):
 
     def test_without_a_service_manager_exit_4_with_the_fix(self):
         self.write_env()
-        (self.bin / "systemctl").unlink()
-        self.assertIn("systemd", self.run_script("start", code=4))
+        # PATH holds only what the script needs, so the host's /usr/bin/systemctl cannot be found.
+        minimal = self.tmp / "minbin"
+        minimal.mkdir()
+        for tool in ("python3", "dirname"):
+            (minimal / tool).symlink_to(shutil.which(tool))
+        self.assertIn("systemd", self.run_script("start", code=4, PATH=str(minimal)))
+
+    def test_lab_and_two_person_are_refused_in_this_build(self):
+        self.write_env(PROXMOX_WRITE_MODE="lab")
+        self.assertIn("not yet supported", self.run_script("configure", code=2))
+        self.write_env(PROXMOX_WRITE_MODE="two-person")
+        self.run_script("configure", code=6)
+        self.assertFalse((self.proxmox_root() / "clusters.json").exists())
+
+    def test_configure_writes_the_port_next_to_the_token_and_start_uses_the_unit(self):
+        self.write_env()
+        self.run_script("configure")
+        self.assertRegex((self.runtime / ".env").read_text(), r"(?m)^PROXMOX_MCP_PORT=30031$")
+        self.run_script("enable")
+        self.assertIn("start netclaw-proxmox-mcp.service", (self.logs / "systemctl.log").read_text())
+
+    def test_remove_keeps_credentials_unless_purged(self):
+        self.write_env()
+        self.run_script("configure")
+        self.run_script("remove")
+        self.assertEqual(self.units(), [])
+        self.assertFalse((self.proxmox_root() / "bin").exists())
+        self.assertTrue((self.proxmox_root() / "clusters.json").exists())
+        self.run_script("remove", "--purge")
+        self.assertFalse(self.proxmox_root().exists())
+
+    def test_diagnose_offline_passes_after_configure_and_flags_a_loose_mode(self):
+        self.write_env()
+        self.run_script("configure")
+        self.fake_tokens_file()
+        self.assertIn("diagnose ok", self.run_script("diagnose"))
+        (self.proxmox_root() / "clusters.json").chmod(0o644)
+        self.assertIn("not private", self.run_script("diagnose", code=5))
+
+    def test_diagnose_live_against_the_stand_in_server(self):
+        self.write_env()
+        self.run_script("configure")
+        self.fake_tokens_file()
+        server = start_mcp_server(token="pmcp_fake_agent_token_0123456789", tools=["get_vms"])
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        port = server.server_address[1]
+        (self.runtime / ".env").write_text((self.runtime / ".env").read_text() + f"PROXMOX_MCP_PORT={port}\n")
+        self.assertIn("1 tools", self.run_script("diagnose", "--live"))
+        server.token = "other"
+        self.assertIn("HALT", self.run_script("diagnose", "--live", code=5))
 
 
 if __name__ == "__main__":

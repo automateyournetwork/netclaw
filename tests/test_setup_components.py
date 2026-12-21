@@ -69,6 +69,20 @@ class ComponentTests(unittest.TestCase):
                 file.write_text(json.dumps({'mcpServers':{'fixture-mcp':{'url':'https://example.invalid/mcp'}}}))
                 self.assertTrue(dependency_ready('fixture',deploy,harness))
 
+    def test_proxmox_is_not_ready_without_its_installed_binary(self):
+        with tempfile.TemporaryDirectory() as temp:
+            home=Path(temp).resolve();source=home/'source';(source/'config').mkdir(parents=True)
+            (source/'config/openclaw.json').write_text(json.dumps({'mcpServers':{'proxmox-mcp':{'url':'http://127.0.0.1:30031/mcp'}}}))
+            deploy=types.SimpleNamespace(root=home,source=source,claw={'settings':{}},validator=types.SimpleNamespace(components={'proxmox':{'servers':['proxmox-mcp']}}))
+            harness=types.SimpleNamespace(environment=lambda:{'PATH':os.defpath})
+            binder=helper(ROOT,'install-mcp-config.py')
+            current=home/'proxmox/bin/current';current.parent.mkdir(parents=True)
+            with patch('setup_components.helper',return_value=binder):
+                self.assertFalse(dependency_ready('proxmox',deploy,harness))
+                current.symlink_to('1.1.0/rust-proxmoxmcp');self.assertFalse(dependency_ready('proxmox',deploy,harness))
+                (current.parent/'1.1.0').mkdir();(current.parent/'1.1.0/rust-proxmoxmcp').write_text('')
+                self.assertTrue(dependency_ready('proxmox',deploy,harness))
+
     def test_optional_stencil_mode_never_downloads_without_explicit_selection(self):
         from setup_special import install_special
         from setup_components import selected_servers
