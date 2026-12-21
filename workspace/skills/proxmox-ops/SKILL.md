@@ -26,36 +26,43 @@ metadata:
 1. **Observe, do not assume.** Every answer about a cluster, guest or rule comes from a tool result in this turn.
 2. **Address guests by `(cluster, vmid)`.** The server finds the node itself, because guests migrate. Do not name a
    node unless the user asks where a guest is; report the node the server returns.
-3. **Several clusters:** every guest-addressed call names its cluster. If more than one is configured and the user did
+3. **Cluster names.** There is no tool that lists clusters. The name is the operator's inventory name (`PROXMOX_CLUSTER_NAME`,
+   default `pve`; with `PROXMOX_CLUSTERS_FILE` the keys of its `devices` object). Do not search config files for it: use the
+   name the operator gave, else ask, and confirm it with a cluster-scoped read such as `get_cluster_status`. Every cluster,
+   node and guest call takes `cluster`, and every guest call takes `(cluster, vmid)`.
+4. **Several clusters:** every guest-addressed call names its cluster. If more than one is configured and the user did
    not say which, ask. Never guess the cluster from a VMID: the same VMID can exist on two clusters.
-4. **Halt on failure.** A 401, a refused token, an unreachable cluster or a timeout stops the work. Report it as it came
+5. **Halt on failure.** A 401, a refused token, an unreachable cluster or a timeout stops the work. Report it as it came
    back and point at `./scripts/proxmox-enable.sh diagnose --live`. Do not retry in a loop or fill in state from memory.
-5. **Refusals are final.** Report a refusal verbatim. Do not rephrase the request or reach for another tool.
-6. **Never print a credential.** Guest configs can hold passwords, keys and `cipassword`-style values: replace anything
+6. **Refusals are final.** Report a refusal verbatim. Do not rephrase the request or reach for another tool.
+7. **Never print a credential.** Guest configs can hold passwords, keys and `cipassword`-style values: replace anything
    credential-shaped with `[redacted]`. Never echo `PROXMOX_TOKEN_SECRET`, `PROXMOX_MCP_TOKEN` or a token id's secret,
    and never run the server's `token` subcommands.
-7. **Protected guests** carry the Proxmox tag `protected` (and any VMIDs listed in the cluster entry). When asked, say
+8. **Protected guests** carry the Proxmox tag `protected` (and any VMIDs listed in the cluster entry). When asked, say
    whether a guest has it; it is read from the guest's tags, not from your memory.
-8. **After a server restart in the middle of a change**, read the reconciled change set and the guest's state and
+9. **After a server restart in the middle of a change**, read the reconciled change set and the guest's state and
    report that final state before doing anything else.
 
 ## Tools by tier (read-only agent view: 36 tools)
 
 | Group | What it answers |
 |---|---|
-| Cluster and nodes | `get_cluster_status` (quorum, nodes), `get_nodes`, `get_node_status` |
+| Cluster and nodes | `get_cluster_status` (quorum, nodes), `get_nodes`, `get_node_status`, `get_node_updates` |
 | Guests | `get_vms`, `get_containers`, `get_guest_status`, `get_vm_config`, `get_container_config`, `get_container_ip` |
 | Storage and content | `get_storage`, `list_isos`, `list_templates`, `list_backups`, `list_snapshots` |
 | Tasks | `list_tasks`, `get_task_status` |
-| Firewall (cluster, node, guest) | `get_*_firewall_rules`, `get_*_firewall_options`, `list_*firewall_aliases`, `list_*firewall_ipsets`, `get_*firewall_ipset_entries`, `list_firewall_security_groups`, `get_firewall_security_group_rules` |
-| Change sets | `get_proxmox_change_set` and its firewall and HA siblings: read a change set. Planning one needs lab mode (below) |
+| Firewall (cluster, node, guest) | `get_cluster_firewall_rules`, `get_cluster_firewall_options`, `get_node_firewall_rules`, `get_node_firewall_options`, `get_guest_firewall_rules`, `get_guest_firewall_options`, `list_firewall_aliases`, `list_guest_firewall_aliases`, `list_firewall_ipsets`, `list_guest_firewall_ipsets`, `get_firewall_ipset_entries`, `get_guest_firewall_ipset_entries`, `list_firewall_security_groups`, `get_firewall_security_group_rules` |
+| HA | `list_ha_rules`, `get_ha_rule` |
+| Change sets | `get_proxmox_change_set`, `get_firewall_change_set`, `get_ha_rule_change_set`: read a change set. Planning one needs lab mode (below) |
 
 In read-only mode the write tools are outside the agent token; a call is refused by scope.
 
 ## Write workflow (lab mode only)
 
 Lab mode (`--lab-mode` on the server) waives **two-person approval and nothing else**: protected guests are still
-refused, and only guests matching `PROXMOX_AGENT_GUESTS` are in scope. It is for lab clusters, never production. The
+refused. By default every guest is in scope; if the operator set `PROXMOX_AGENT_GUESTS`, only matching guests are, and
+**guest-level reads** (config, status, snapshots, guest firewall) for other guests are refused too, because the token has
+one guest selector. Cluster, node and storage reads are unaffected. It is for lab clusters, never production. The
 agent has `plan_*`, `apply_*` and `get_*change_set` tools and no `approve_*` tool; direct-commit tools (`stop_vm`,
 `start_vm`, `create_snapshot`, `clone_vm` and friends) are off, so state changes go through a change set.
 

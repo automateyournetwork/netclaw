@@ -1,4 +1,5 @@
 """Docs: the proxmox-ops skill delegates audit and change-request handling by reference (spec 286, T028)."""
+import importlib.util
 import re
 import unittest
 
@@ -20,6 +21,18 @@ class SkillReferencesTest(unittest.TestCase):
 
     def test_frontmatter_description_is_a_quoted_single_line(self):
         self.assertRegex(SKILL, re.compile(r'\A---\nname: proxmox-ops\ndescription: ".*"\n', re.S))
+
+    def test_every_read_tool_is_named_in_the_docs_and_the_skill(self):
+        spec = importlib.util.spec_from_file_location("proxmox_enable", ROOT / "scripts" / "proxmox_enable.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        self.assertEqual(len(module.READ_TOOLS), 36)
+        for name, text in (("skill", SKILL), ("docs", (ROOT / "docs" / "PROXMOX.md").read_text())):
+            self.assertEqual([t for t in module.READ_TOOLS if f"`{t}`" not in text], [], name)
+
+    def test_narrowing_the_guest_selector_is_documented_as_narrowing_reads(self):
+        self.assertIn("guest-level reads", SKILL)
+        self.assertIn("guest-level reads", (ROOT / "docs" / "PROXMOX.md").read_text())
 
 
 if __name__ == "__main__":

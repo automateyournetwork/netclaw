@@ -6,7 +6,7 @@
 Reads `<runtime-home>/.env`; never installs software. Exit codes: 0 ok, 2 usage/configuration error,
 3 version gate refused, 4 service manager unavailable, 5 diagnose failure, 6 two-person without the system form.
 Lab mode (`--lab-mode`) waives two-person approval only and lifts no guest protection; it needs
-PROXMOX_AGENT_GUESTS and a server >= 1.1.0. Two-person and direct-commit are not supported in this build. Stdlib only.
+a server >= 1.1.0; PROXMOX_AGENT_GUESTS optionally narrows the guests (default all). Two-person and direct-commit are not supported in this build. Stdlib only.
 """
 from __future__ import annotations
 
@@ -75,9 +75,20 @@ def _env_tool():
 WRITE_ENV = _env_tool()
 
 
+def runtime_home() -> str:
+    """The active runtime's home (OpenClaw or Hermes) from the same resolver install.sh uses (scripts/runtime-selection.py)."""
+    spec = importlib.util.spec_from_file_location("runtime_selection", Path(__file__).with_name("runtime-selection.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    try:
+        return module.resolve()["home"]
+    except Exception:
+        raise Refused("cannot resolve the NetClaw runtime home (runtime descriptor invalid); set RUNTIME_HOME explicitly") from None
+
+
 class Paths:
     def __init__(self):
-        self.home = Path(os.environ.get("RUNTIME_HOME") or Path.home() / ".openclaw")
+        self.home = Path(os.environ.get("RUNTIME_HOME") or runtime_home())
         self.root = self.home / "proxmox"
         self.env = self.home / ".env"
         self.clusters, self.tokens = self.root / "clusters.json", self.root / "tokens.json"
@@ -111,13 +122,11 @@ def check_clusters_file(path: str) -> list:
 
 
 def check_guests(value: str) -> str:
-    """Validate PROXMOX_AGENT_GUESTS (server selector grammar; `*` is refused for writes) and return it normalised."""
-    terms = [term.strip() for term in value.split(",") if term.strip()]
-    if not terms:
-        raise Refused("PROXMOX_AGENT_GUESTS is required for lab mode, e.g. tag:disposable or vmid:600-699")
+    """Validate PROXMOX_AGENT_GUESTS (server selector grammar) and return it normalised; empty means every guest (`*`)."""
+    terms = [term.strip() for term in value.split(",") if term.strip()] or ["*"]
     for term in terms:
         if term == "*":
-            raise Refused("PROXMOX_AGENT_GUESTS=* is never allowed for writes; name the guests, e.g. tag:disposable")
+            continue
         low_high = re.match(r"^vmid:(\d+)-(\d+)$", term)
         if not SELECTOR_RE.match(term) or (low_high and int(low_high[1]) > int(low_high[2])):
             raise Refused(f"PROXMOX_AGENT_GUESTS term {term!r} is not a valid selector (vmid:N, vmid:A-B, tag:X, pool:X, node:X, type:qemu|lxc)")
@@ -460,8 +469,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--purge", action="store_true", help="remove: delete config and credentials too")
     args = parser.parse_args(argv)
     os.umask(0o077)
-    paths = Paths()
     try:
+        paths = Paths()
         if args.cmd in ("enable", "configure"):
             configure(paths)
         if args.cmd == "enable":

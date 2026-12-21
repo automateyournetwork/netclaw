@@ -31,7 +31,7 @@ Add the external `mechubsec/rustproxmoxmcp` v1.1.0 server as an optional catalog
 | V MCP-native | Pass. Official-SDK Rust server, transport declared (streamable HTTP, loopback). |
 | VI Neutrality, VII modularity | Pass. Vendor logic in the vendor server; one skill, delegating CR handling to the existing skill. |
 | VIII Verify after change | **Justified reading.** FR-010 forbids automatic rollback without a planned change set; Principle VIII says "attempt rollback". Reconciled: on failed verification NetClaw plans a rollback change set through the same governed lifecycle (research D11), so rollback is attempted and gated, and a failure halts, alerts and marks the CR failed. No direct undo tool is used. |
-| IX Security by default | Pass. Least-privilege Proxmox roles documented (audit-only for read-only); agent token scoped to named tools and a required guest selector; `root@pam` refused. |
+| IX Security by default | Pass. Least-privilege Proxmox roles documented (audit-only for read-only); agent token scoped to named tools and an optional guest selector (default all guests); `root@pam` refused. |
 | X Observability | Pass. Health via `get_cluster_status`, `diagnose --live`, HUD node. |
 | XI Artifact coherence | Pass by the map below. |
 | XIII Credentials | **Justified deviation (low).** "MCP servers read credentials from the environment, not config files": this server reads the Proxmox secret from a 0600 file it names (`token_secret_file`, upstream's stronger option). `.env` stays the source of truth and the file is derived by `configure`; no secret is in `clusters.json`, `openclaw.json`, or any committed file. The agent bearer is in `.env` (and expanded into Hermes `config.yaml`, as Jenkins is today). |

@@ -7,6 +7,10 @@
 
 ## Clarifications
 
+### Session 2026-12-21
+
+- Q: Which guests can lab mode write by default? → A: All of them, matching rustjunosmcp's device scope; the server's `protected` tag and protected VMIDs remain the guard and `--protectedtag` is never passed. `PROXMOX_AGENT_GUESTS` is optional and narrows the agent token; because a token has one guest selector, narrowing it also narrows guest-level reads (cluster, node and storage reads are unaffected).
+
 ### Session 2026-12-20
 
 - Q: Which write scope belongs in this spec? → A: Reads plus governed writes (plan → approve → apply), not read-only.

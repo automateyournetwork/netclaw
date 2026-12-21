@@ -32,7 +32,7 @@ State: `<runtime-home>/proxmox/bin/<version>/rust-proxmoxmcp`, symlink `bin/curr
 | `PROXMOX_PROTECTED_TAGS` / `PROXMOX_PROTECTED_VMIDS` | `protected` / empty | written to the cluster entry; always includes `protected` |
 | `PROXMOX_CLUSTERS_FILE` | empty | operator-managed multi-cluster file; overrides the single-cluster variables |
 | `PROXMOX_WRITE_MODE` | `read-only` | `read-only`, `lab`, `two-person` (requires the system form) |
-| `PROXMOX_AGENT_GUESTS` | empty | guest selector for the agent token; required for any write mode |
+| `PROXMOX_AGENT_GUESTS` | empty (`*`) | guest selector for the agent token; optional, default every guest; narrowing also narrows guest-level reads (one selector per token) |
 | `PROXMOX_ALLOW_DIRECT_COMMIT` | `false` | maps to `--allow-direct-commit` and to direct tools in the token |
 | `PROXMOX_MCP_PORT` | `30031` | loopback port |
 | `PROXMOX_MCP_TOKEN` | generated | agent bearer, private, written by configure |
@@ -49,7 +49,7 @@ The approver token is **not** a variable. `configure` refuses to continue if `.e
 | `PROXMOX_WRITE_MODE` | direct flag | Unit flags | Agent token tools | Agent token actions |
 |---|---|---|---|---|
 | `read-only` | ignored | none | `*` (reads only; writes unreachable by wildcard) | `read` |
-| `lab` | off | `--lab-mode` | `*` + change-set lifecycle | `read,low,destructive` on `PROXMOX_AGENT_GUESTS` |
+| `lab` | off | `--lab-mode` | `*` + change-set lifecycle | `read,low,destructive` on `PROXMOX_AGENT_GUESTS` (default `*`) |
 | `lab` | on | `--lab-mode --allow-direct-commit` | above + direct tools | same |
 | `two-person` (system unit only) | off/on | none / `--allow-direct-commit` | as `lab` (off/on) | same |
 

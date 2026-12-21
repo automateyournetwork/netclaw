@@ -203,12 +203,18 @@ class LabModeTest(ScriptCase):
             self.assertNotIn(forbidden, text)
 
     def test_writes_need_a_valid_guest_selector(self):
-        for guests, text in ((None, "PROXMOX_AGENT_GUESTS"), ("*", "never"), ("tag:disposable,*", "never"), ("host:x", "selector"),
-                             ("vmid:700-600", "selector"), ("vmid:abc", "selector"), ("tag:", "selector"), ("type:vm", "selector")):
+        for guests, text in (("host:x", "selector"), ("vmid:700-600", "selector"), ("vmid:abc", "selector"), ("tag:", "selector"), ("type:vm", "selector")):
             self.write_env(PROXMOX_WRITE_MODE="lab", PROXMOX_AGENT_GUESTS=guests)
             self.assertIn(text, self.run_script("configure", code=2), guests)
             self.assertEqual(self.units(), [])
             self.assertFalse((self.proxmox_root() / "clusters.json").exists())
+
+    def test_lab_without_a_selector_writes_all_guests_and_star_is_accepted(self):
+        for guests in (None, "", "*"):
+            self.write_env(PROXMOX_WRITE_MODE="lab", PROXMOX_AGENT_GUESTS=guests)
+            self.run_script("configure")
+            self.assertEqual(self.scopes()["--guests"], "*", guests)
+            self.assertNotIn("--protectedtag", self.unit_text())
 
     def test_accepted_selectors_reach_the_token_grant(self):
         self.write_env(PROXMOX_WRITE_MODE="lab", PROXMOX_AGENT_GUESTS="vmid:600-699, tag:disposable,type:lxc")
@@ -280,6 +286,28 @@ class LabModeTest(ScriptCase):
         self.assertIn("diagnose ok", self.run_script("diagnose", "--live"))
         server.tools += ["approve_proxmox_change_set"]
         self.assertIn("approve_", self.run_script("diagnose", "--live", code=5))
+
+
+class RuntimeHomeTest(ScriptCase):
+    """Without RUNTIME_HOME the script uses the home the installer's resolver picks (Hermes is ~/.hermes)."""
+
+    def status_in(self, **env):
+        base = {k: v for k, v in self.env().items() if k != "RUNTIME_HOME"}
+        base.update(env)
+        done = subprocess.run([shutil.which("bash"), str(SCRIPT), "status"], capture_output=True, text=True, env=base, timeout=60)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout
+
+    def test_hermes_and_openclaw_homes_are_resolved_like_the_installer(self):
+        for kind, mode in ((".hermes", "lab"), (".openclaw", "read-only")):
+            (self.home / kind).mkdir(exist_ok=True)
+            (self.home / kind / ".env").write_text(f"PROXMOX_WRITE_MODE={mode}\n")
+        self.assertIn("mode: lab", self.status_in(NETCLAW_RUNTIME="hermes"))
+        self.assertIn("mode: read-only", self.status_in())
+        elsewhere = self.tmp / "elsewhere"
+        elsewhere.mkdir()
+        (elsewhere / ".env").write_text("PROXMOX_WRITE_MODE=lab\n")
+        self.assertIn("mode: lab", self.status_in(NETCLAW_RUNTIME="hermes", HERMES_HOME=str(elsewhere)))
 
 
 if __name__ == "__main__":

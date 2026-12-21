@@ -40,7 +40,9 @@ certificate verification.
 ./scripts/install.sh --add "proxmox"      # verified binary only; nothing started
 ```
 
-Put these in the runtime `.env` (names are in `.env.example`; the token secret is shown once by Proxmox):
+Put these in the runtime `.env` (names are in `.env.example`; the token secret is shown once by Proxmox). The runtime home
+is OpenClaw's (`~/.openclaw`) or Hermes' (`~/.hermes`), resolved like `install.sh` does (`NETCLAW_RUNTIME`, `HERMES_HOME`);
+`RUNTIME_HOME` overrides it:
 
 ```
 PROXMOX_ENDPOINT=https://pve.example.org:8006
@@ -64,7 +66,7 @@ the shell and run `loginctl enable-linger $USER`. Without it the script exits 4 
 
 ```
 PROXMOX_WRITE_MODE=lab
-PROXMOX_AGENT_GUESTS=tag:disposable        # or vmid:600-699, pool:lab, node:pve2, type:lxc (comma-separated)
+PROXMOX_AGENT_GUESTS=tag:disposable        # optional; default is every guest (*)
 ```
 
 ```bash
@@ -75,8 +77,11 @@ PROXMOX_AGENT_GUESTS=tag:disposable        # or vmid:600-699, pool:lab, node:pve
   **lifts no guest protection**. A guest tagged `protected` (or listed in `PROXMOX_PROTECTED_VMIDS`) is still refused.
   NetClaw never passes `--protectedtag`, and `diagnose` fails if it appears in the unit or on the live command line.
   Use it on lab clusters; production needs the two-person flow.
-- **`PROXMOX_AGENT_GUESTS`** is required for writes and becomes the agent token's guest grant. `*` is refused. Reads of
-  guests outside the selector may be refused too: the grant applies to guest-addressed tools.
+- **`PROXMOX_AGENT_GUESTS`** is optional. Unset, lab writes reach **all guests** (the server's `protected` tag and
+  `PROXMOX_PROTECTED_VMIDS` still refuse protected ones). Set it (`vmid:600-699`, `tag:x`, `pool:x`, `node:x`,
+  `type:qemu|lxc`, comma-separated) to narrow the token. The token has one guest selector, so narrowing it **also narrows
+  guest-level reads** (guest config, status, snapshots, guest firewall) to those guests; cluster, node and storage reads
+  are unaffected. This matches rustjunosmcp's single device scope.
 - **What the agent can do:** plan and apply change sets (`plan_proxmox_destroy`, `plan_restore_new_vmid`,
   `plan_firewall_change`, `plan_ha_rule_change` and their `apply_*` and `get_*change_set` tools). It has no `approve_*`
   tool, and the direct-commit tools (stop, start, clone, snapshot create and so on) stay off.
@@ -109,12 +114,13 @@ that token (except the change-set lifecycle in lab mode), so they are refused by
 
 | Group | Tools |
 |---|---|
-| Cluster and nodes | `get_cluster_status`, `get_nodes`, `get_node_status` |
+| Cluster and nodes | `get_cluster_status`, `get_nodes`, `get_node_status`, `get_node_updates` |
 | Guests | `get_vms`, `get_containers`, `get_guest_status`, `get_vm_config`, `get_container_config`, `get_container_ip` |
 | Storage and content | `get_storage`, `list_isos`, `list_templates`, `list_backups`, `list_snapshots` |
 | Tasks | `list_tasks`, `get_task_status` |
-| Firewall | cluster, node and guest rules and options; aliases, ipsets and their entries; security groups |
-| Change sets | `get_*_change_set`: read only |
+| Firewall | `get_cluster_firewall_rules`, `get_cluster_firewall_options`, `get_node_firewall_rules`, `get_node_firewall_options`, `get_guest_firewall_rules`, `get_guest_firewall_options`, `list_firewall_aliases`, `list_guest_firewall_aliases`, `list_firewall_ipsets`, `list_guest_firewall_ipsets`, `get_firewall_ipset_entries`, `get_guest_firewall_ipset_entries`, `list_firewall_security_groups`, `get_firewall_security_group_rules` |
+| HA | `list_ha_rules`, `get_ha_rule` |
+| Change sets | `get_proxmox_change_set`, `get_firewall_change_set`, `get_ha_rule_change_set`: read only |
 
 Guest-addressed tools take `(cluster, vmid)`; the server resolves the node, so migration does not break a question.
 
@@ -130,7 +136,7 @@ Guest-addressed tools take `(cluster, vmid)`; the server resolves the node, so m
 | `PROXMOX_PROTECTED_TAGS`, `PROXMOX_PROTECTED_VMIDS` | `protected`, empty | written to the cluster entry; `protected` is always included |
 | `PROXMOX_CLUSTERS_FILE` | empty | multi-cluster file, see above |
 | `PROXMOX_WRITE_MODE` | `read-only` | `read-only` or `lab`; `two-person` is refused (exit 6) |
-| `PROXMOX_AGENT_GUESTS` | empty | guest selector for the agent token; required for `lab`, `*` refused |
+| `PROXMOX_AGENT_GUESTS` | empty (`*`) | guest selector for the agent token in `lab`; narrows guest reads too |
 | `PROXMOX_MCP_PORT` | `30031` | loopback port |
 | `PROXMOX_MCP_TOKEN` | generated | agent bearer, written by `enable` |
 | `PROXMOX_MCP_BIN` | empty | operator-supplied binary (the version gate still applies) |
