@@ -172,3 +172,80 @@ def test_duplicate_evidence_ids_require_type_preserving_equality():
     rows.append(observation(id='new',observed_ms=NOW))
     assert Evidence(EDGE,rows,NOW).read('configuration','ssh.version')['state']=='unknown'
     assert Evidence(EDGE,[observation(),observation(kind=[])],NOW).read('configuration','ssh.version')['state']=='unknown'
+
+
+def test_historical_route_reuse_reauthorizes_both_sources_without_a_device_read():
+    from baselines.evidence import LocalArchive
+    calls, sources = [], {'memory','pyats-mcp'}
+    params={'vrf':'BLUE','destination':'192.0.2.10'}
+    def permitted(actor,tenant,device,server,tool,args):
+        assert (actor,tenant,device)==('operator','blue','edge')
+        if server=='memory':
+            assert tool=='observation' and args['provider']=='pyats-mcp'
+            assert args['arguments']['command']=='show ip route vrf BLUE 192.0.2.10'
+        return server in sources
+    def stored(*args):
+        calls.append(args)
+        return route_reply()
+    archive=LocalArchive('memory','observation',stored)
+    broker=Broker('operator',{'route':route_adapter()},permitted,lambda *_:pytest.fail(),
+                  Budget(calls=0),lambda:NOW,archive=archive)
+    item=broker.request(EDGE,'route',params,collect=False)
+    assert broker.request(EDGE,'route',params)==item and not item['complete']
+    assert broker.budget.used['cache_hits']==2 and broker.budget.used['calls']==0 and len(calls)==1
+    for source in ('memory','pyats-mcp'):
+        sources.remove(source)
+        with pytest.raises(Error,match='denied'):
+            broker.request(EDGE,'route',params)
+        sources.add(source)
+    assert len(calls)==1
+
+
+@pytest.mark.parametrize('change',['absent','wrong_scope','wrong_target','stale','revoked','multiple','malformed'])
+def test_reuse_never_automatically_queries_again_on_failure(change):
+    from baselines.evidence import LocalArchive
+    params={'vrf':'BLUE','destination':'192.0.2.10'}
+    if change=='wrong_scope':
+        params['destination']='192.0.2.11'
+    candidate=route_reply()
+    if change=='wrong_target':
+        candidate['evidence']['context']['tenant']='red'
+    results={'absent':None,'multiple':[candidate,candidate],'malformed':{'status':'failed'}}
+    active=[True]
+    def stored(*args):
+        if change=='revoked':
+            active[0]=False
+        return results.get(change,candidate)
+    archive=LocalArchive('memory','observation',stored)
+    broker=Broker('operator',{'route':route_adapter()},lambda *_:active[0],lambda *_:pytest.fail(),
+                  Budget(),lambda:NOW+(900001 if change=='stale' else 0),archive=archive)
+    with pytest.raises(Error):
+        broker.request(EDGE,'route',params,collect=change!='absent')
+    assert broker.budget.used['calls']==0 and not broker.cache
+
+
+def test_routing_decision_supports_only_the_observed_destination_and_vrf():
+    from baselines.policy import revision
+    from baselines.assessment import assess
+    from samples import BASE, RULE
+    params={'vrf':'BLUE','destination':'192.0.2.10'}
+    broker=Broker('operator',{'route':route_adapter()},lambda *_:True,lambda *_:route_reply(),
+                  Budget(),lambda:NOW)
+    row=broker.request(EDGE,'route',params)
+    rule=dict(RULE,id='path',evidence='route_lookup',fact='next_hops',op='contains',
+              value='198.51.100.1',selector=params)
+    def check(requirement=rule,entry=row):
+        item=revision(dict(BASE,rules=[requirement]),'blue')
+        return assess([item],EDGE,[entry],NOW)
+    assert check()['satisfied'] and not row['complete']
+    citation=check()['findings'][0]['evidence'][0]
+    assert not citation['complete'] and citation['selector']==params and citation['quality']=='recovered'
+    assert check(dict(rule,value='192.0.2.20'))['state']=='non_compliant'
+    for edit in ({'vrf':'GREEN'},{'destination':'192.0.2.11'}):
+        assert check(dict(rule,selector=dict(params,**edit)))['state']=='unknown'
+    assert check(entry=dict(row,paginated=True))['state']=='unknown'
+    assert not Evidence(EDGE,[row],NOW).read('route_lookup','next_hops')['state']=='known'
+    for bad in (dict(rule,selector={}),dict(rule,fact='firewall'),dict(rule,selector=dict(params,vrf='bad vrf')),
+                dict(rule,selector=dict(params,destination='192.0.2.256')),dict(rule,evidence='configuration')):
+        with pytest.raises(Error):
+            check(bad)

@@ -31,6 +31,7 @@ def _routes():
             spec.loader.exec_module(package)
         require(Path(sys.modules[name].__file__).resolve()==root/'__init__.py', 'route_adapter_unavailable')
         from _netclaw_route_source import route_evidence
+        require(Path(route_evidence.__file__).resolve()==root/'route_evidence.py', 'route_adapter_unavailable')
         return route_evidence
 
 
@@ -71,7 +72,8 @@ def validate(row):
         item, _ = validate_lookup(row.get('lookup'), tenant=row['tenant'], device=row['resource'],
                                   vrf=selector['vrf'], destination=selector['destination'],
                                   now_ms=row['observed_ms'], max_age_ms=0)
-        require(item and item['context']['invocation'] == row['id'] and row['facts'] == _route_facts(item),
+        require(item and item['context']['invocation'] == row['id'] and row['facts'] == _route_facts(item)
+                and not row.get('covered') and not row.get('truncated') and not row.get('paginated'),
                 'invalid_route_evidence')
         result['complete'] = False
     else:
@@ -138,15 +140,30 @@ class Evidence:
             for k in set(row['facts']).union(row.get('covered', [])):
                 self.index.setdefault((row['kind'], k), []).append(row)
 
-    def read(self, kind, fact):
+    def read(self, kind, fact, selector=None):
         rows = self.index.get((kind, fact), [])
+        targeted = kind == 'route_lookup'
+        if targeted:
+            allowed = self.target.get('attributes',{}).get('vrf')
+            if not isinstance(selector,dict) or self.target['platform']!='iosxe' or (allowed is not None
+                    and selector.get('vrf') not in (allowed if isinstance(allowed,list) else [allowed])):
+                return {'state':'unknown','reason':'missing_or_invalid_evidence'}
+            rows = [row for row in rows if row['selector']==selector]
         if not rows or kind in self.bad or 'invalid' in self.bad:
             return {'state': 'unknown', 'reason': 'missing_or_invalid_evidence'}
         stamp = max(row['observed_ms'] for row in rows)
         selected = [r for r in rows if r['observed_ms'] == stamp]
         citations = [{'id': r['id'], 'source': r['source'], 'observed_ms': stamp, 'kind': kind,
                       'complete': r['complete']} for r in sorted(selected, key=lambda r: (r['source'], r['id']))]
-        if not 0 <= self.now - stamp <= self.age or not all(r['complete'] for r in selected):
+        if targeted:
+            # A validated lookup covers only the positive paths for this exact selector.
+            # Keep completeness false for every citation. No absence or whole-table claim.
+            for citation, row in zip(citations, sorted(selected,key=lambda r:(r['source'],r['id']))):
+                citation.update(selector=deepcopy(selector), quality=row['lookup']['quality'],
+                                prefix=row['lookup']['prefix'], scope='targeted_lookup')
+            if len({encode([r['lookup']['prefix'],r['lookup']['protocol'],r['facts']]) for r in selected}) != 1:
+                return {'state':'conflict','reason':'conflicting_sources','evidence':citations}
+        if not 0 <= self.now - stamp <= self.age or not targeted and not all(r['complete'] for r in selected):
             return {'state': 'unknown', 'reason': 'stale_or_partial', 'evidence': citations}
         if len({encode(r['facts'].get(fact)) for r in selected}) > 1:
             return {'state': 'conflict', 'reason': 'conflicting_sources', 'evidence': citations}
@@ -191,6 +208,18 @@ class Adapter:
     cost: int = 1
 
 
+@dataclass(frozen=True)
+class LocalArchive:
+    """Trusted local index only. Return one exact provider response or None for a miss.
+
+    The host supplies the actor-bound lookup. No transport is available through
+    this interface. Network-backed retrieval belongs behind a charged Adapter.
+    """
+    source: str
+    tool: str
+    lookup: Callable
+
+
 class Broker:
     """One actor and investigation. Serialize reservations and coalesce identical requests.
 
@@ -199,42 +228,69 @@ class Broker:
     No default transport, raw command, credential, device selection or retry.
     """
 
-    def __init__(self, actor, adapters, authorize, invoke, budget, clock, max_age_ms=MAX_AGE):
+    def __init__(self, actor, adapters, authorize, invoke, budget, clock, max_age_ms=MAX_AGE, *, archive=None):
         self.actor, self.adapters = actor, dict(adapters)
         self.authorize, self.invoke, self.budget, self.clock = authorize, invoke, budget, clock
         self.age = integer(max_age_ms, 0, 86400000)
         self.lock = threading.Lock()
         self.cache = {}
         self.spent = set()
+        require(archive is None or isinstance(archive,LocalArchive),'invalid_archive')
+        self.archive, self.historical = archive, set()
 
-    def request(self, target, task, params):
+    def request(self, target, task, params, *, collect=True):
+        require(type(collect) is bool, 'invalid_collection_mode')
         target = resource(target)
         provider = self.adapters.get(ident(task))
         require(provider is not None, 'unsupported_evidence')
         args = provider.build(deepcopy(target), deepcopy(params))
         require(isinstance(args, dict) and len(encode(args)) <= 4096, 'invalid_arguments')
         tenant, device = target['tenant'], target['id']
-        def permitted():
+        key = fingerprint([self.actor, target, task, provider.server, provider.tool, args, params])
+        lookup = {'provider':provider.server,'tool':provider.tool,'arguments':args,'task':task}
+
+        def permitted(historical=False):
             require(self.authorize(self.actor, tenant, device, provider.server, provider.tool, deepcopy(args)) is True,
                     'evidence_denied')
+            if historical:
+                require(self.authorize(self.actor,tenant,device,self.archive.source,self.archive.tool,
+                                       deepcopy(lookup)) is True,'archive_denied')
             require(self.clock() < self.budget.deadline, 'budget_exhausted')
-        key = fingerprint([self.actor, target, task, provider.server, provider.tool, args, params])
+
+        def normalized(raw):
+            item = validate(provider.normalize(raw, deepcopy(target), deepcopy(params), self.clock(), self.age))
+            require(item['tenant'] == tenant and item['resource'] == device and item['kind'] == provider.kind
+                    and 0 <= self.clock() - item['observed_ms'] <= self.age, 'evidence_mismatch')
+            return item
+
         with self.lock:
-            permitted()
+            permitted(key in self.historical)
             if key in self.cache:
                 item = self.cache[key]
                 require(0 <= self.clock() - item['observed_ms'] <= self.age, 'stale_evidence')
                 self.budget.used['cache_hits'] += 1
                 return deepcopy(item)
             require(key not in self.spent, 'prior_outcome_unknown')
-            self.budget.reserve((tenant, device), provider.cost, self.clock())
-            self.spent.add(key)
             try:
+                if self.archive:
+                    permitted(True)
+                    raw = self.archive.lookup(self.actor,tenant,device,deepcopy(lookup))
+                    permitted(True)
+                    if raw is not None:
+                        row = normalized(raw)
+                        permitted(True)
+                        self.cache[key] = row
+                        self.historical.add(key)
+                        self.budget.used['cache_hits'] += 1
+                        return deepcopy(row)
+                require(collect, 'evidence_unavailable')
+                permitted()
+                self.budget.reserve((tenant, device), provider.cost, self.clock())
+                self.spent.add(key)
                 raw = self.invoke(provider.server, provider.tool, deepcopy(args))
                 permitted()
-                row = validate(provider.normalize(raw, target, params, self.clock(), self.age))
-                require(row['tenant'] == tenant and row['resource'] == device and row['kind'] == provider.kind
-                        and 0 <= self.clock() - row['observed_ms'] <= self.age, 'evidence_mismatch')
+                row = normalized(raw)
+                permitted()
             except Error:
                 raise
             except Exception:
@@ -265,7 +321,8 @@ def route_adapter():
                 'timeout': 30, 'retries': 1}
 
     def normalize(raw, target, params, now, age):
-        require(isinstance(raw, dict) and raw.get('status') == 'completed' and raw.get('attempts_made') == 1,
+        require(isinstance(raw, dict) and raw.get('status') == 'completed' and type(raw.get('attempts_made')) is int
+                and raw['attempts_made'] == 1,
                 'incomplete_lookup')
         item, gap = routes.validate_lookup(raw.get('evidence'), tenant=target['tenant'], device=target['id'],
                                     **params, now_ms=now, max_age_ms=age)

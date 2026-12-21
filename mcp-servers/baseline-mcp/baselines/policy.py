@@ -32,7 +32,7 @@ def definition(data):
         check_services(names, data.get('services', []))
     seen = set()
     for rule in sequence(data['rules'], 96):
-        fields(rule, 'id fact op severity mode evidence', 'value scope')
+        fields(rule, 'id fact op severity mode evidence', 'value scope selector')
         rid = ident(rule['id'])
         require(rid not in seen, 'duplicate_rule')
         seen.add(rid)
@@ -40,6 +40,13 @@ def definition(data):
         op = ident(rule['op'])
         require(rule['severity'] in ('critical', 'high', 'medium', 'low', 'info')
                 and rule['mode'] in ('mandatory', 'advisory') and rule['evidence'] in KINDS, 'invalid_rule')
+        if rule['evidence']=='route_lookup':
+            selector = fields(rule.get('selector'),'vrf destination')
+            require(rule['fact'] in ('next_hops','interfaces') and
+                    len(ident(selector['vrf'])) <= 64, 'invalid_route_selector')
+            typed(selector['destination'],{'type':'ipv4'})
+        else:
+            require('selector' not in rule,'invalid_route_selector')
         _scope(rule.get('scope', {}))
         require(all(data['scope'].get(k, v) == v for k, v in rule.get('scope', {}).items()), 'contradictory_scope')
         val = rule.get('value')
@@ -160,7 +167,7 @@ def _impossible(rules):
 
 
 def _same_fact(a,b):
-    return a['fact']==b['fact'] and a['evidence']==b['evidence']
+    return (a['fact']==b['fact'] and a['evidence']==b['evidence'] and a.get('selector')==b.get('selector'))
 
 
 def resolve(versions, resource, service=None):
@@ -194,7 +201,7 @@ def resolve(versions, resource, service=None):
                 if 'mandatory' not in (prior['mode'], current['mode']):
                     continue
                 same = prior['id'] == current['id']
-                weaker = same and (prior['fact'] != current['fact'] or prior['evidence'] != current['evidence']
+                weaker = same and (not _same_fact(prior,current)
                                     or (prior['mode'] == 'mandatory' and current['mode'] == 'advisory'))
                 advisory_conflict = (prior['mode'] != current['mode'] and _same_fact(prior,current)
                                      and _impossible([prior,current]))
@@ -203,7 +210,8 @@ def resolve(versions, resource, service=None):
                     conflicts.append({'reason': 'weakening' if weaker else 'incompatible_rules',
                                       'rules': [r['version'] + '/' + r['id'] for r in (prior, current)]})
             if current['mode'] == 'mandatory':
-                obligations.setdefault((current['evidence'],current['fact']),[]).append(current)
+                key = current['evidence'],current['fact'],encode(current.get('selector'))
+                obligations.setdefault(key,[]).append(current)
             rules.append(current)
             require(len(rules) <= 256, 'rule_limit')
         for spec in data.get('services', []):

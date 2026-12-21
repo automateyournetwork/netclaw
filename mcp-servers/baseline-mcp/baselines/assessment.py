@@ -7,7 +7,7 @@ import time
 
 from .evidence import Evidence, MAX_AGE
 from .policy import compare, resolve
-from .schema import fingerprint, integer, require, sequence
+from .schema import fact_value, fingerprint, ident, integer, require, safe, sequence
 
 STATES = ('compliant', 'non_compliant', 'approved_exception', 'unknown', 'not_assessed')
 
@@ -34,12 +34,17 @@ def _overall(findings):
 def assess(versions, target, evidence, now, *, exceptions=(), service=None, max_age_ms=MAX_AGE,
            proposed=None, attributes=None):
     """Evaluate a whole resource. Proposed fields are always marked as simulated."""
+    if proposed is not None:
+        require(isinstance(safe(proposed),dict),'invalid_proposal')
+        for key, value in proposed.items():
+            ident(key)
+            fact_value(value)
     reader = Evidence(target, evidence, now, max_age_ms)
     policy = resolve(versions, target, service)
     findings = []
     for rule in policy['rules']:
         fact = rule['fact']
-        observation = reader.read(rule['evidence'], fact)
+        observation = reader.read(rule['evidence'], fact, rule.get('selector'))
         simulated = proposed is not None and rule['evidence'] == 'configuration' and fact in proposed
         if simulated:
             observation = {'state': 'known', 'value': proposed[fact]}
@@ -50,7 +55,7 @@ def assess(versions, target, evidence, now, *, exceptions=(), service=None, max_
         findings.append({'tenant': target['tenant'], 'resource': target['id'], 'baseline': rule['baseline'],
                          'policy_tenant': rule['tenant'], 'version': rule['version'], 'rule': rule['id'], 'mode': rule['mode'],
                          'severity': rule['severity'], 'method': rule['op'], 'fact': fact,
-                         'kind': rule['evidence'], 'expected': rule.get('value',rule['op']),
+                         'kind': rule['evidence'], 'selector': rule.get('selector'), 'expected': rule.get('value',rule['op']),
                          'observed': observation.get('value'), 'presence': observation['state'],
                          'evidence': observation.get('evidence', []), 'simulated': simulated,
                          'state': state, 'reason': why, 'exception': exception})
@@ -121,14 +126,57 @@ def remediation(report):
     return fixes
 
 
-def review_reachability(result, versions, target, evidence, now, *, reference=None, exceptions=()):
-    """Bind the actual analyzer result and standards to one resource. Never rewrite its verdict."""
+def _working_peer(result, reference_id):
+    """Only the analyzer can establish that a distinct comparable flow worked."""
+    request = result.request.as_dict()
+    if not reference_id or result.verdict.value != 'BLOCKED':
+        return False
+    references = [r for r in result.references if r.get('analysis_id') == reference_id]
+    if len(references) != 1:
+        return False
+    reference = references[0]
+    other = reference.get('request',{})
+    return (reference.get('usable') is True and reference.get('verdict') == 'ALLOWED'
+            and all(other.get(k)==request.get(k) for k in ('tenant','vrf','protocol','destination_ports',
+                                                           'security_context','application'))
+            and other.get('source',{}).get('device') == request['source']['device']
+            and other['source']['address'] != request['source']['address']
+            and other.get('destination',{}).get('address') == request['destination']['address']
+            and other['destination'].get('device') == request['destination'].get('device'))
+
+
+def review_reachability(result, versions, target, evidence, now, *, reference=None, reference_id=None,
+                        proposed=None, exceptions=(), service=None, max_age_ms=MAX_AGE):
+    """Review an authorized analyzer result without changing its verdict or approving any fix.
+
+    The trusted host supplies the exact configuration projection for the
+    candidate and reference. A descriptive sentence cannot authorize a change.
+    """
     require(result.request.tenant == target['tenant'] and result.request.source.device == target['id'],
             'reachability_scope_mismatch')
-    report = assess(versions, target, evidence, now, exceptions=exceptions)
-    other = assess(versions, target, reference, now) if reference is not None else None
+    options = {'service':service, 'max_age_ms':max_age_ms}
+    report = assess(versions,target,evidence,now,exceptions=exceptions,**options)
+    other = assess(versions,target,reference,now,**options) if reference is not None else None
+    plan = (assess(versions,target,evidence,now,proposed=proposed,exceptions=exceptions,**options)
+            if proposed else None)
+    covered = {r['fact'] for r in plan['findings'] if r['simulated']} if plan else set()
+    checks = []
+    for index, item in enumerate(result.remediation):
+        if item.get('device') != target['id']:
+            continue
+        if not plan:
+            state = 'needs_proposal'
+        elif not plan['satisfied']:
+            state = 'standards_blocked'
+        elif not set(proposed) <= covered:
+            state = 'unassessed_change'
+        else:
+            state = 'review_required'
+        checks.append({'index':index, 'recommendation':fingerprint(item), 'resource':target['id'],
+                       'state':state, 'policy_digest':report['policy_digest'], 'advisory':True})
     return {'operational_verdict': result.verdict.value, 'analysis_id': result.id,
             'compliance': report, 'recommendations': remediation(report), 'advisory': True,
-            'reference_eligible': bool(other and other['state'] == 'compliant'),
+            'proposal':plan, 'remediation_review':checks,
+            'reference_eligible': bool(other and other['state']=='compliant' and _working_peer(result,reference_id)),
             'reference_state': other['state'] if other else 'not_assessed',
             'proven_path_fix': False}

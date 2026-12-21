@@ -90,3 +90,39 @@ def test_reference_and_operational_findings_remain_separate():
     assert not note['proven_path_fix']
     with pytest.raises(Error):
         review_reachability(result,[revision(BASE,'blue')],dict(EDGE,tenant='red'),[],NOW)
+
+
+def test_known_working_comparison_still_needs_standards_and_target_checks(monkeypatch):
+    """The real ACL engine finds the divergence. Neither copying nor changing policy follows."""
+    from pathlib import Path
+    from reachability import normalize
+    from reachability.reference import compare
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]/'reachability'))
+    from test_reachability_acl_256 import gi, ext, snap
+    cfg=gi('Gi2','10.12.0.1','ip access-group EDGE out')+ext(
+        'EDGE','10 permit tcp host 10.1.1.30 host 10.2.2.20 eq 22','50 deny ip any any')
+    snapshot=snap(cfg)
+    for device in snapshot['devices'].values():
+        device.update(tenant='blue',collected_ms=NOW-1)
+    request=dict(source='10.1.1.10',destination='10.2.2.20',port=22,protocol='tcp',source_device='R1',tenant='blue')
+    result=compare(normalize(request),snapshot,reference=dict(request,source='10.1.1.30'),now_ms=NOW)
+    assert result.verdict.value=='BLOCKED' and result.references[0]['verdict']=='ALLOWED'
+    assert result.divergences[0]['category']=='security' and result.remediation
+    previous=deepcopy(result.remediation)
+    good=observation(resource='R1')
+    bad=observation({'ssh.version':1},resource='R1')
+    def review(reference,reference_id=None,proposed=None):
+        return review_reachability(result,[revision(BASE,'blue')],dict(EDGE,id='R1'),[good],NOW,
+                                   reference=reference,reference_id=reference_id,proposed=proposed)
+    assert not review([good])['reference_eligible']
+    identity=result.references[0]['analysis_id']
+    assert review([good],identity)['reference_eligible']
+    assert not review([good],'other')['reference_eligible']
+    scoped=review([bad],identity,{'ssh.version':1})
+    assert scoped['reference_state']=='non_compliant' and not scoped['reference_eligible']
+    assert scoped['compliance']['state']=='compliant' and scoped['proposal']['state']=='non_compliant'
+    assert scoped['operational_verdict']=='BLOCKED' and not scoped['proven_path_fix']
+    assert scoped['remediation_review'][0]['state']=='standards_blocked'
+    assert result.remediation==previous and result.verdict.value=='BLOCKED'
+    result.references[0]['request']['vrf']='other'
+    assert not review([good],identity)['reference_eligible']
