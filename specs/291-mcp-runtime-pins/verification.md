@@ -51,3 +51,11 @@ prevent all first-use resolution. See the [migration guide](../../docs/MCP-RUNTI
 
 The full command above passed 237 tests and 16 subtests. The remaining checks
 passed, including all six reconciliation surfaces.
+
+## Integration with spec 289
+
+After rebasing onto the AWS branch, the preflight regression tests caught
+a conflicting optional Graphviz check. Restored the AWS uv requirement,
+regenerated the installer hashes and reran the full installer selection above.
+237 tests and 16 subtests passed. Specification, catalog, dependency,
+reconciliation, shell syntax and whitespace checks passed.
