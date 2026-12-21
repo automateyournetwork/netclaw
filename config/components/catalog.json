@@ -18717,7 +18717,7 @@
       "category": "Analysis & Diagrams",
       "title": "Blender 3D",
       "description": "3D network topology rendering (requires Blender)",
-      "whenToChoose": "3D network topology visualization — draw CDP/LLDP topologies in Blender, color by device type, export PNG/video, add labels (5 tools)",
+      "whenToChoose": "Bundled local Blender topology viewer with device and link status updates and private PNG export (5 tools).",
       "order": 90,
       "platforms": [
         "macos",
@@ -18726,7 +18726,7 @@
       "platformReason": "Target platform per installer-preflight policy; native dependencies and actual discovery are checked separately.",
       "dependencies": [],
       "prerequisites": [
-        "Python 3.10 or newer for the selected isolated component runtime."
+        "Blender 4.2+ and NetClaw on the same macOS or Linux account. WSL requires Blender inside Linux."
       ],
       "installer": {
         "function": "component_install_blender",
@@ -18742,46 +18742,21 @@
       "skills": [
         "blender-3d-viz"
       ],
-      "settings": [
-        {
-          "key": "BLENDER_HOST",
-          "label": "Blender Host",
-          "help": "Blender MCP Server (3D Network Topology Visualization) Community server: blender-mcp via uvx (requires Blender on Windows with addon) Addon: https://github.com/ahujasid/blender-mcp",
-          "classification": "private",
-          "valueType": "string",
-          "required": "optional",
-          "condition": null,
-          "example": "",
-          "sharedWith": [],
-          "input": "user",
-          "provenance": [
-            {
-              "source": "config/openclaw.json#blender-mcp",
-              "checkedAt": "2026-10-17",
-              "note": "Exact selected registration substitutions."
-            },
-            {
-              "source": "ui/netclaw-visual/env-map.js",
-              "checkedAt": "2026-10-17",
-              "note": "Existing card field inventory; requirement and classification reconciled into this catalog."
-            }
-          ]
-        }
-      ],
+      "settings": [],
       "links": [
         {
           "role": "upstream",
-          "target": "https://github.com/ahujasid/blender-mcp",
+          "target": "blender_addon.py",
           "unavailableReason": ""
         },
         {
           "role": "netclaw",
-          "target": "README.md#mcp-servers-176",
+          "target": "workspace/skills/blender-3d-viz/quickstart.md",
           "unavailableReason": ""
         },
         {
           "role": "vendor",
-          "target": "https://github.com/ahujasid/blender-mcp",
+          "target": "https://www.blender.org/",
           "unavailableReason": ""
         }
       ],
@@ -26764,7 +26739,7 @@
       "title": "blender-3d-viz",
       "description": "Create 3D network topology visualizations in Blender from CDP/LLDP neighbor data",
       "path": "workspace/skills/blender-3d-viz/SKILL.md",
-      "sha256": "9b8b6f8b775701c6260a3188abe1a6324eb36307b4fc16f22bc77b4204721942",
+      "sha256": "c979a7645331f418f90c5386202b65b69a1254377841cd324eed882a458f848a",
       "components": [
         "blender"
       ],

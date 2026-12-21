@@ -127,7 +127,13 @@ def main():
     cwd = None
     try:
         cmd_parts, env = split_server_command(server_cmd)
-        match = (component, None) if component else helper.legacy_component(cmd_parts, env)
+        if component == "blender" or (not component and cmd_parts == ["uvx", "blender-mcp"]):
+            # Migrate the exact former invocation without downloading any package.
+            cmd_parts = [sys.executable, "-I", "-S", "-u", str(Path(__file__).resolve().with_name("blender-mcp.py"))]
+            env = {k: os.environ[k] for k in ("PATH", "LANG", "HOME") if k in os.environ}
+            match = None
+        else:
+            match = (component, None) if component else helper.legacy_component(cmd_parts, env)
         if match:
             cmd_parts, env, cwd = helper.resolve(*match, env=env)
     except (KeyError, OSError, ValueError):

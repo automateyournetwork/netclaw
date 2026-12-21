@@ -2241,19 +2241,16 @@ log_info "Configure CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in .env"
 
 # ── Step 45.13: Blender MCP Server (3D Visualization) ───────────
 component_install_blender() {
-log_step "Configuring Blender MCP Server..."
-echo "  Source: https://github.com/ahujasid/blender-mcp"
-echo "  3D network topology visualization via Blender"
-echo "  Draw CDP/LLDP topologies, color by device type, export PNG/video"
-log_info "Blender MCP runs via uvx blender-mcp — no local clone required"
-log_info "Prerequisites:"
-log_info "  1. Install Blender on Windows: winget install BlenderFoundation.Blender"
-log_info "  2. Install addon: Download addon.py from GitHub, install via Edit > Preferences > Add-ons"
-log_info "  3. Connect addon: Press 'N' in Blender, find BlenderMCP tab, click 'Connect to Claude'"
-log_info "  4. Get Windows IP from WSL: cat /etc/resolv.conf | grep nameserver"
-log_info "  5. Set BLENDER_HOST and BLENDER_PORT in .env"
-
-echo ""
+    log_step "Checking bundled NetClaw Blender integration..."
+    if [ ! -f "$NETCLAW_DIR/blender_addon.py" ] || [ ! -f "$NETCLAW_DIR/scripts/blender-mcp.py" ]; then
+        log_error "Bundled Blender files missing. Restore the NetClaw distribution."
+        return 1
+    fi
+    python3 -I -S "$NETCLAW_DIR/scripts/blender-mcp.py" </dev/null || return 1
+    log_info "Disable the legacy Blender MCP add-on. Restart Blender 4.2+ on the same macOS/Linux account."
+    log_info "Preferences > Add-ons > Install from Disk: $NETCLAW_DIR/blender_addon.py"
+    log_info "Enable NetClaw Topology, then open the 3D View sidebar > NetClaw > Start session."
+    log_info "Local Unix socket only. No Windows-to-WSL bridge. Reinstall the add-on after upgrades."
 }
 
 # ── Step 45.14: Aruba CX MCP Server (HPE Aruba Networking) ──────

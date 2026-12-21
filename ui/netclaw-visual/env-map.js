@@ -12389,32 +12389,7 @@ export const COMPONENT_SETTINGS = {
     }
   ],
   "devnet-content-search": [],
-  "blender": [
-    {
-      "key": "BLENDER_HOST",
-      "label": "Blender Host",
-      "help": "Blender MCP Server (3D Network Topology Visualization) Community server: blender-mcp via uvx (requires Blender on Windows with addon) Addon: https://github.com/ahujasid/blender-mcp",
-      "classification": "private",
-      "valueType": "string",
-      "required": "optional",
-      "condition": null,
-      "example": "",
-      "sharedWith": [],
-      "input": "user",
-      "provenance": [
-        {
-          "source": "config/openclaw.json#blender-mcp",
-          "checkedAt": "2026-10-17",
-          "note": "Exact selected registration substitutions."
-        },
-        {
-          "source": "ui/netclaw-visual/env-map.js",
-          "checkedAt": "2026-10-17",
-          "note": "Existing card field inventory; requirement and classification reconciled into this catalog."
-        }
-      ]
-    }
-  ],
+  "blender": [],
   "ue5": [
     {
       "key": "UE5_MCP_URL",

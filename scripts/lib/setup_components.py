@@ -45,7 +45,9 @@ def launcher_runtime(component,deploy,raw,server):
     # The fixed stdlib launcher may dispatch Node/Go/uvx. It needs the owned
     # bootstrap Python, not an unrelated component venv or engine interpreter.
     wrapper=raw.get('args')==['-u','scripts/component-launch.py',component,'--server',server]
-    if not record.exists() and wrapper:record=deploy.root/'.setup/python312'
+    bundled_blender = (component == 'blender' and server == 'blender-mcp'
+                       and raw.get('args') == ['-I', '-S', '-u', 'scripts/blender-mcp.py'])
+    if not record.exists() and (wrapper or bundled_blender):record=deploy.root/'.setup/python312'
     if not record.exists():return None
     runtime=guarded_read(record,8192,private=True).decode().strip();candidate=Path(runtime)
     if not candidate.is_absolute() or not candidate.is_relative_to(deploy.root) or not candidate.resolve().is_relative_to(deploy.root) or not os.access(candidate,os.X_OK):

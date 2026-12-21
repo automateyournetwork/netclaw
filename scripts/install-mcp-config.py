@@ -95,7 +95,12 @@ def merge_config(path, generated, template, expected_revision=None, expected_man
         if existing is not None:
             normalized = bind_entry(template[name], Path(entry.get('cwd', '.')), None)
             with_cwd = {**template[name], 'cwd': entry.get('cwd')}
-            if launch(existing) not in (launch(template[name]), launch(normalized), launch(with_cwd),
+            # Only migrate the original community command, never custom wrappers.
+            legacy_blender = (name == 'blender-mcp' and existing.get('command') == 'uvx'
+                              and existing.get('args') == ['blender-mcp']
+                              and existing.get('cwd') in (None, entry.get('cwd'))
+                              and 'url' not in existing)
+            if not legacy_blender and launch(existing) not in (launch(template[name]), launch(normalized), launch(with_cwd),
                                         launch(prior.get(name, {})), launch(entry)):
                 conflicts.append(name)
                 continue
