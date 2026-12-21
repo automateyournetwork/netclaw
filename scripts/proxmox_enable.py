@@ -2,11 +2,12 @@
 """Configure and run the pinned rust-proxmoxmcp as a `systemd --user` service (spec 286, read-only and lab modes).
 
     enable | disable | configure | start | stop | restart | status | diagnose [--live] | remove [--purge]
+    migrate-system | migrate-user        two-person needs the system unit under the `proxmoxmcp` user (needs sudo)
 
 Reads `<runtime-home>/.env`; never installs software. Exit codes: 0 ok, 2 usage/configuration error,
 3 version gate refused, 4 service manager unavailable, 5 diagnose failure, 6 two-person without the system form.
 Lab mode (`--lab-mode`) waives two-person approval only and lifts no guest protection; it needs
-a server >= 1.1.0; PROXMOX_AGENT_GUESTS optionally narrows the guests (default all). Two-person and direct-commit are not supported in this build. Stdlib only.
+a server >= 1.1.0; PROXMOX_AGENT_GUESTS optionally narrows the guests (default all). Direct-commit is not supported in this build. Stdlib only.
 """
 from __future__ import annotations
 
@@ -15,6 +16,7 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -27,6 +29,12 @@ AGENT = "netclaw-agent"
 DEFAULT_PORT = "30031"
 WSL_FIX = ("systemd --user is not available. On WSL2 add `[boot]` and `systemd=true` to /etc/wsl.conf, run "
            "`wsl --shutdown`, reopen the shell, then `loginctl enable-linger $USER` so the service survives logout.")
+SYSUNIT = "rust-proxmoxmcp.service"
+SERVICE_USER = "proxmoxmcp"
+SYS_BIN, SYS_ETC, SYS_LIB = "/usr/local/bin/rust-proxmoxmcp", "/etc/proxmoxmcp", "/var/lib/proxmoxmcp"
+SYS_UNIT = f"/etc/systemd/system/{SYSUNIT}"
+SYS_DROPIN = f"{SYS_UNIT}.d/netclaw.conf"
+SYSROOT = os.environ.get("PROXMOX_SYSTEM_ROOT", "")  # test seam: re-roots the reads of system paths
 FORBIDDEN_FLAGS = ("--lab-mode", "--protectedtag", "--allow-direct-commit", "--allowed-host", "--allowed-origin")
 # Lab agent token: the server refuses `*` mixed with names, so the 36 read tools are listed (KNOWN_TOOLS minus WRITE_TOOLS in
 # 1.1.0; a server upgrade that adds a read tool needs this list bumped), plus the change-set lifecycle and the concrete tool
@@ -157,18 +165,26 @@ def check_write_version(server: str) -> None:
                       f"Reads still work; upgrade the pin or set PROXMOX_WRITE_MODE=read-only", 3)
 
 
-def settings(paths: Paths) -> dict:
-    """Validate `.env` and return the effective settings; refuses before anything is written."""
+def settings(paths: Paths, system: bool = False, migrating: bool = False) -> dict:
+    """Validate `.env` and return the effective settings; refuses before anything is written.
+
+    `system`: the system form is installed (two-person only); `migrating`: migrate-system reads the secret one last time."""
     env = read_env(paths)
     approvers = sorted(key for key in env if key.startswith("PROXMOX_APPROVER"))
     if approvers:
         raise Refused(f"{', '.join(approvers)} in .env: approver credentials never belong in the agent's environment; remove them")
     mode = env.get("PROXMOX_WRITE_MODE") or "read-only"
-    if mode == "two-person":
-        raise Refused("two-person mode needs the system unit (migrate-system), which this build does not provide", 6)
-    if mode not in ("read-only", "lab"):
-        raise Refused(f"PROXMOX_WRITE_MODE={mode} is not supported in this build; use read-only or lab")
-    guests = check_guests(env.get("PROXMOX_AGENT_GUESTS", "")) if mode == "lab" else ""
+    if mode == "two-person" and not (system or migrating):
+        raise Refused("two-person mode needs the system unit under the proxmoxmcp user; run `proxmox-enable.sh migrate-system` (needs sudo)", 6)
+    if mode not in ("read-only", "lab", "two-person"):
+        raise Refused(f"PROXMOX_WRITE_MODE={mode} is not supported in this build; use read-only, lab or two-person")
+    if system and mode != "two-person":
+        raise Refused(f"the system form is installed but PROXMOX_WRITE_MODE={mode}; run `proxmox-enable.sh migrate-user` (needs sudo)")
+    sysform = system or migrating
+    if sysform and env.get("PROXMOX_TOKEN_SECRET") and not migrating:
+        raise Refused("PROXMOX_TOKEN_SECRET is set in .env: the agent could call Proxmox directly and bypass two-person approval; "
+                      "blank it (the secret lives in /etc/proxmoxmcp/secrets)")
+    guests = check_guests(env.get("PROXMOX_AGENT_GUESTS", "")) if mode != "read-only" else ""
     port = env.get("PROXMOX_MCP_PORT") or DEFAULT_PORT
     if not (port.isdigit() and 1024 <= int(port) <= 65535):
         raise Refused(f"PROXMOX_MCP_PORT={port!r} must be 1024-65535")
@@ -176,13 +192,16 @@ def settings(paths: Paths) -> dict:
         raise Refused("the runtime home path must not contain whitespace")
     found = {"env": env, "mode": mode, "guests": guests, "port": port, "clusters_file": env.get("PROXMOX_CLUSTERS_FILE") or ""}
     if found["clusters_file"]:
+        if sysform:
+            raise Refused("PROXMOX_CLUSTERS_FILE is not supported with two-person in this build; keep the clusters in /etc/proxmoxmcp/clusters.json yourself")
         if not Path(found["clusters_file"]).is_file():
             raise Refused(f"PROXMOX_CLUSTERS_FILE {found['clusters_file']} does not exist")
         found["clusters"] = check_clusters_file(found["clusters_file"])
         return found
     name = env.get("PROXMOX_CLUSTER_NAME") or "pve"
     endpoint, token_id, secret = (env.get(k, "") for k in ("PROXMOX_ENDPOINT", "PROXMOX_TOKEN_ID", "PROXMOX_TOKEN_SECRET"))
-    missing = [k for k, v in (("PROXMOX_ENDPOINT", endpoint), ("PROXMOX_TOKEN_ID", token_id), ("PROXMOX_TOKEN_SECRET", secret)) if not v]
+    needed = (("PROXMOX_ENDPOINT", endpoint), ("PROXMOX_TOKEN_ID", token_id), ("PROXMOX_TOKEN_SECRET", secret))
+    missing = [k for k, v in needed if not v and not (system and k == "PROXMOX_TOKEN_SECRET")]
     if missing:
         raise Refused(f"set {', '.join(missing)} in {paths.env} (or PROXMOX_CLUSTERS_FILE)")
     if not NAME_RE.match(name):
@@ -199,7 +218,7 @@ def settings(paths: Paths) -> dict:
     except ValueError:
         raise Refused("PROXMOX_PROTECTED_VMIDS must be comma-separated integers") from None
     tags = ["protected"] + [t.strip() for t in env.get("PROXMOX_PROTECTED_TAGS", "").split(",") if t.strip() and t.strip() != "protected"]
-    entry = {"endpoint": endpoint, "token_id": token_id, "token_secret_file": str(paths.secrets / f"{name}.token"),
+    entry = {"endpoint": endpoint, "token_id": token_id, "token_secret_file": f"{SYS_ETC}/secrets/{name}.token" if sysform else str(paths.secrets / f"{name}.token"),
              "protected_vmids": vmids, "protected_tags": tags}
     if ca:
         entry["ca_pem_path"] = ca
@@ -263,14 +282,21 @@ def server_cli(server: str, *args: str) -> subprocess.CompletedProcess:
     return subprocess.run([server, "token", *args], capture_output=True, text=True)
 
 
-def mint_agent_token(paths: Paths, cfg: dict, server: str) -> None:
-    """Create the agent token read-only, then scope it to the mode (set-scopes); its secret goes to .env, never argv."""
-    base = ["--tokens-file", str(paths.tokens), "--name", AGENT]
-    exists = paths.tokens.is_file() and any(t.get("name") == AGENT for t in json.loads(paths.tokens.read_text()).get("tokens", []))
+def has_agent_token(tokens: Path) -> bool:
+    return tokens.is_file() and any(t.get("name") == AGENT for t in json.loads(tokens.read_text()).get("tokens", []))
+
+
+def mint_agent_token(paths: Paths, cfg: dict, server: str, tokens: str = "", exists: bool | None = None, cli=None) -> None:
+    """Create the agent token read-only, then scope it to the mode (set-scopes); its secret goes to .env, never argv.
+
+    The system form passes its own `tokens` path, `exists` and a `cli` that runs the server as the service user."""
+    base = ["--tokens-file", tokens or str(paths.tokens), "--name", AGENT]
+    exists = has_agent_token(paths.tokens) if exists is None else exists
+    run = cli or (lambda *args: server_cli(server, *args))
     if not exists:
-        done = server_cli(server, "add", *base, "--devices", "*", "--tools", "*", "--guests", "*", "--actions", "read", "--actor-type", "agent")
+        done = run("add", *base, "--devices", "*", "--tools", "*", "--guests", "*", "--actions", "read", "--actor-type", "agent")
     elif not cfg["env"].get("PROXMOX_MCP_TOKEN"):
-        done = server_cli(server, "rotate", *base)
+        done = run("rotate", *base)
     else:
         done = None
     if done is not None:
@@ -278,9 +304,9 @@ def mint_agent_token(paths: Paths, cfg: dict, server: str) -> None:
         if done.returncode or not lines:
             raise Refused(f"minting the agent token failed: {done.stderr.strip()[:300]}", 5)
         WRITE_ENV.update(paths.env, "PROXMOX_MCP_TOKEN", lines[-1])
-    lab = cfg["mode"] == "lab"
-    scoped = server_cli(server, "set-scopes", *base, "--tools", ",".join(LAB_TOOLS) if lab else "*", "--guests", cfg["guests"] if lab else "*",
-                        "--actions", "read,low,destructive" if lab else "read", "--yes")
+    writes = cfg["mode"] != "read-only"
+    scoped = run("set-scopes", *base, "--tools", ",".join(LAB_TOOLS) if writes else "*", "--guests", cfg["guests"] if writes else "*",
+                        "--actions", "read,low,destructive" if writes else "read", "--yes")
     if scoped.returncode:
         raise Refused(f"scoping the agent token for {cfg['mode']} mode failed: {scoped.stderr.strip()[:300]}", 5)
 
@@ -473,15 +499,224 @@ def remove(paths: Paths, purge: bool) -> None:
         print(f"removed the unit and binary; config and credentials kept in {paths.root} (--purge deletes them)")
 
 
+def sys_path(path: str) -> Path:
+    return Path(SYSROOT + path)
+
+
+def system_installed() -> bool:
+    return sys_path(SYS_UNIT).is_file()
+
+
+def sudo(*argv: str, user: str = "", stdin: str | None = None, check: bool = True) -> subprocess.CompletedProcess:
+    """One privileged command (PROXMOX_SUDO overrides `sudo`); a secret only ever travels on stdin, never argv."""
+    prefix = shlex.split(os.environ.get("PROXMOX_SUDO") or "sudo")
+    done = subprocess.run([*prefix, *(["-u", user] if user else []), *argv], input=stdin, capture_output=True, text=True)
+    if check and done.returncode:
+        raise Refused(f"sudo {' '.join(argv[:2])} failed: {(done.stderr or done.stdout).strip()[:300]}", 5)
+    return done
+
+
+def put(dest: str, text: str, mode: str = "0600", owner: str = SERVICE_USER) -> None:
+    """Create `dest` with its final owner and mode, then fill it; the content goes through tee's stdin."""
+    sudo("install", "-m", mode, "-o", owner, "-g", owner, "/dev/null", dest)
+    sudo("tee", dest, stdin=text)
+
+
+def service_cli(*args: str) -> subprocess.CompletedProcess:
+    return sudo(SYS_BIN, "token", *args, user=SERVICE_USER, check=False)
+
+
+def begin_sudo() -> None:
+    first = shlex.split(os.environ.get("PROXMOX_SUDO") or "sudo")[0]
+    if not shutil.which(first) or not shutil.which("systemctl"):
+        raise Refused("the system form needs sudo and systemd", 4)
+    print("sudo is needed once for the system form; you may be asked for your password")
+    sudo("-v")
+
+
+def render_dropin(cfg: dict) -> str:
+    """NetClaw's flags for the system unit: loopback HTTP, no --lab-mode, no --protectedtag, no direct-commit."""
+    flags = (f"--clusters-file {SYS_ETC}/clusters.json --tokens-file {SYS_LIB}/tokens.json --state-file {SYS_LIB}/changeset-state.json "
+             f"--transport streamable-http --host 127.0.0.1 --port {cfg['port']} "
+             f"--audit-format json --audit-log-file {SYS_LIB}/audit.jsonl")
+    return f"[Service]\nExecStart=\nExecStart={SYS_BIN} {flags}\n"
+
+
+def migrate_system(paths: Paths) -> None:
+    """Move the service to a system unit under `proxmoxmcp` (research D4); safe to re-run until it succeeds."""
+    cfg = settings(paths, migrating=True)
+    if cfg["mode"] != "two-person":
+        raise Refused("set PROXMOX_WRITE_MODE=two-person in .env before migrate-system")
+    server = str(Path(binary(paths, cfg["env"])).resolve())
+    check_write_version(server)
+    packaging = Path(server).parent / "packaging" / "systemd"
+    parts = {kind: packaging / f"rust-proxmoxmcp.{kind}" for kind in ("sysusers", "tmpfiles", "service")}
+    absent = [str(part) for part in parts.values() if not part.is_file()]
+    if absent:
+        raise Refused(f"the verified tarball's packaging files are missing ({', '.join(absent)}); reinstall with `install.sh --add proxmox`", 5)
+    begin_sudo()
+    if shutil.which("systemctl"):  # the user unit holds the same port
+        systemctl("stop", UNIT, check=False)
+    sudo("systemd-sysusers", str(parts["sysusers"]))
+    sudo("systemd-tmpfiles", "--create", str(parts["tmpfiles"]))
+    sudo("install", "-m", "0755", "-o", "root", "-g", "root", "-D", server, SYS_BIN)
+    put(f"{SYS_ETC}/clusters.json", json.dumps({"version": 1, "devices": {cfg["name"]: cfg["entry"]}}, indent=2) + "\n")
+    put(f"{SYS_ETC}/secrets/{cfg['name']}.token", cfg["secret"] + "\n")
+    had_token = has_agent_token(paths.tokens)
+    for name in ("tokens.json", "changeset-state.json", "audit.jsonl"):
+        if (paths.root / name).is_file():
+            sudo("install", "-m", "0600", "-o", SERVICE_USER, "-g", SERVICE_USER, str(paths.root / name), f"{SYS_LIB}/{name}")
+    mint_agent_token(paths, cfg, SYS_BIN, f"{SYS_LIB}/tokens.json", had_token, service_cli)
+    if not cfg["env"].get("PROXMOX_MCP_PORT"):
+        WRITE_ENV.update(paths.env, "PROXMOX_MCP_PORT", cfg["port"])
+    sudo("install", "-d", "-m", "0755", "-o", "root", "-g", "root", f"{SYS_UNIT}.d")
+    sudo("install", "-m", "0644", "-o", "root", "-g", "root", str(parts["service"]), SYS_UNIT)
+    put(SYS_DROPIN, render_dropin(cfg), "0644", "root")
+    for verb in (("daemon-reload",), ("enable", SYSUNIT), ("restart", SYSUNIT)):
+        sudo("systemctl", *verb)
+    # only now that the system copy runs: drop everything the agent's account could read or edit
+    if shutil.which("systemctl"):
+        systemctl("disable", UNIT, check=False)
+    paths.unit.unlink(missing_ok=True)
+    for gone in (paths.tokens, paths.state, paths.audit, paths.clusters):
+        gone.unlink(missing_ok=True)
+    shutil.rmtree(paths.secrets, ignore_errors=True)
+    WRITE_ENV.update(paths.env, "PROXMOX_TOKEN_SECRET", "")
+    print(f"migrated to {SYSUNIT} running as {SERVICE_USER}; PROXMOX_TOKEN_SECRET is blank in {paths.env}")
+    diagnose_system(paths, False)
+
+
+def migrate_user(paths: Paths) -> None:
+    """Reverse of migrate-system: back to the `systemd --user` unit for read-only or lab."""
+    if not system_installed():
+        raise Refused("the system form is not installed; nothing to migrate", 2)
+    if (read_env(paths).get("PROXMOX_WRITE_MODE") or "read-only") not in ("read-only", "lab"):
+        raise Refused("set PROXMOX_WRITE_MODE to read-only or lab, and PROXMOX_TOKEN_SECRET, in .env before migrate-user")
+    cfg = settings(paths)
+    server = binary(paths, cfg["env"])
+    if cfg["mode"] == "lab":
+        check_write_version(server)
+    require_manager()
+    begin_sudo()
+    for verb in ("stop", "disable"):
+        sudo("systemctl", verb, SYSUNIT, check=False)
+    paths.root.mkdir(parents=True, exist_ok=True, mode=0o700)
+    for name in ("tokens.json", "changeset-state.json", "audit.jsonl"):
+        if sudo("test", "-f", f"{SYS_LIB}/{name}", check=False).returncode == 0:
+            sudo("install", "-m", "0600", "-o", str(os.getuid()), "-g", str(os.getgid()), f"{SYS_LIB}/{name}", str(paths.root / name))
+    configure(paths)
+    sudo("rm", "-rf", SYS_UNIT, f"{SYS_UNIT}.d", SYS_BIN, SYS_ETC, SYS_LIB)
+    sudo("systemctl", "daemon-reload")
+    systemctl("enable", UNIT)
+    systemctl("restart", UNIT)
+    print(f"migrated back to the user unit ({cfg['mode']}); the {SERVICE_USER} account is left in place")
+
+
+def system_show(*props: str) -> dict:
+    out = subprocess.run(["systemctl", "show", SYSUNIT, *[f"-p{prop}" for prop in props]], capture_output=True, text=True).stdout
+    return dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
+
+
+def diagnose_system(paths: Paths, with_live: bool) -> None:
+    """Two-person separation checks (research D4): system scope, service user, nothing of the service writable by this user."""
+    try:
+        cfg = settings(paths, system=True)
+    except Refused as why:
+        raise Refused(str(why), 5) from None
+    problems: list[str] = []
+    info = system_show("LoadState", "ActiveState", "User", "MainPID", "FragmentPath", "ExecStart")
+    fragment = info.get("FragmentPath", "")
+    if info.get("LoadState") != "loaded":
+        problems.append(f"{SYSUNIT} is not loaded by the system manager")
+    elif not fragment.startswith(("/etc/systemd/system/", "/usr/lib/systemd/system/", "/lib/systemd/system/")):
+        problems.append(f"{SYSUNIT} is not a system-scope unit ({fragment})")
+    if info.get("User") != SERVICE_USER:
+        problems.append(f"the service runs as user {info.get('User') or 'root'}, not {SERVICE_USER}")
+    if info.get("ActiveState") != "active":
+        problems.append(f"{SYSUNIT} is {info.get('ActiveState') or 'not running'}")
+    started = info.get("ExecStart", "")
+    problems += [f"the service command line has {flag}" for flag in FORBIDDEN_FLAGS if flag in started]
+    if started and "--host 127.0.0.1" not in started:
+        problems.append("the service is not bound to 127.0.0.1")
+    if paths.unit.is_file():
+        problems.append(f"{paths.unit} still exists; the user unit must be gone")
+    secret = f"{SYS_ETC}/secrets/{cfg['name']}.token"
+    for path, what, rights in ((f"{SYS_LIB}/tokens.json", "token store", os.R_OK | os.W_OK), (secret, "Proxmox API secret", os.R_OK | os.W_OK),
+                               (f"{SYS_LIB}/changeset-state.json", "change-set state", os.W_OK), (f"{SYS_ETC}/clusters.json", "clusters file", os.W_OK),
+                               (SYS_BIN, "server binary", os.W_OK)):
+        if os.access(sys_path(path), rights):
+            problems.append(f"the {what} {path} is readable or writable by this user; two-person separation is not in place")
+    if not sys_path(SYS_BIN).is_file():
+        problems.append(f"the server binary {SYS_BIN} is missing")
+    else:
+        check_write_version(str(sys_path(SYS_BIN)))
+    if not cfg["env"].get("PROXMOX_MCP_TOKEN"):
+        problems.append("PROXMOX_MCP_TOKEN is empty in .env")
+    if with_live:
+        live(paths, cfg["env"], cfg["clusters"], problems, True)
+    if problems:
+        raise Refused("diagnose failed:\n  " + "\n  ".join(problems), 5)
+    print("diagnose ok (system unit, two-person)")
+
+
+def system_command(paths: Paths, cmd: str, with_live: bool) -> None:
+    """Every command except remove and migrate, acting on the installed system unit."""
+    if cmd == "diagnose":
+        return diagnose_system(paths, with_live)
+    if cmd == "status":
+        env = read_env(paths)
+        active = system_show("ActiveState").get("ActiveState", "unknown")
+        version = subprocess.run([str(sys_path(SYS_BIN)), "--version"], capture_output=True, text=True).stdout.strip()
+        return print(f"unit: {active} (system, {SERVICE_USER})\nversion: {version}\nmode: {env.get('PROXMOX_WRITE_MODE') or 'read-only'}\n"
+                     f"direct-commit: off\nlisten: 127.0.0.1:{env.get('PROXMOX_MCP_PORT') or DEFAULT_PORT}")
+    begin_sudo()
+    if cmd in ("stop", "disable"):
+        sudo("systemctl", "stop", SYSUNIT)
+        if cmd == "disable":
+            sudo("systemctl", "disable", SYSUNIT)
+        return
+    cfg = settings(paths, system=True)
+    check_write_version(str(sys_path(SYS_BIN)))
+    if cmd in ("configure", "enable"):  # clusters and secrets are the operator's in /etc/proxmoxmcp; NetClaw only re-scopes its token
+        mint_agent_token(paths, cfg, SYS_BIN, f"{SYS_LIB}/tokens.json", True, service_cli)
+        print(f"re-scoped the agent token for two-person ({SYSUNIT})")
+    if cmd == "configure":
+        if system_show("ActiveState").get("ActiveState") == "active":  # the server keeps its token store until signalled
+            sudo("systemctl", "kill", "-s", "HUP", SYSUNIT)
+        return
+    if cmd == "enable":
+        sudo("systemctl", "enable", SYSUNIT)
+    sudo("systemctl", "restart" if cmd in ("enable", "restart") else "start", SYSUNIT)
+
+
+def remove_system(purge: bool) -> None:
+    """Remove the system unit and binary; /etc/proxmoxmcp and /var/lib/proxmoxmcp stay unless --purge."""
+    if not any(sys_path(path).exists() for path in (SYS_UNIT, SYS_BIN, SYS_ETC, SYS_LIB)):
+        return
+    begin_sudo()
+    for verb in ("stop", "disable"):
+        sudo("systemctl", verb, SYSUNIT, check=False)
+    sudo("rm", "-rf", SYS_UNIT, f"{SYS_UNIT}.d", SYS_BIN, *([SYS_ETC, SYS_LIB] if purge else []))
+    sudo("systemctl", "daemon-reload")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="proxmox-enable.sh", description=__doc__.splitlines()[0])
-    parser.add_argument("cmd", choices=["enable", "disable", "configure", "start", "stop", "restart", "status", "diagnose", "remove"])
+    parser.add_argument("cmd", choices=["enable", "disable", "configure", "start", "stop", "restart", "status", "diagnose", "remove", "migrate-system", "migrate-user"])
     parser.add_argument("--live", action="store_true", help="diagnose: also ask the running server")
     parser.add_argument("--purge", action="store_true", help="remove: delete config and credentials too")
     args = parser.parse_args(argv)
     os.umask(0o077)
     try:
         paths = Paths()
+        if args.cmd in ("migrate-system", "migrate-user"):
+            return (migrate_system if args.cmd == "migrate-system" else migrate_user)(paths) or 0
+        if args.cmd == "remove":
+            remove_system(args.purge)
+        elif system_installed():
+            return system_command(paths, args.cmd, args.live) or 0
+        elif args.cmd in ("enable", "start", "restart") and (read_env(paths).get("PROXMOX_WRITE_MODE") == "two-person"):
+            settings(paths)  # exit 6 naming migrate-system
         if args.cmd in ("enable", "configure"):
             configure(paths)
         if args.cmd == "enable":

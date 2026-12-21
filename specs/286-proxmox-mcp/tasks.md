@@ -96,8 +96,8 @@ COMMIT 10 (US3 tests)
 
 COMMIT 11 (US3 approve helper)
 
-- [ ] T035 [US3] Implement `migrate-system` in `scripts/proxmox-enable.sh` (research D4): system user and directories from the verified tarball's `packaging/` (kept in `bin/<version>/`), root-owned binary, drop-in with flags, move `tokens.json` and state, render `/etc/proxmoxmcp` files, blank `PROXMOX_TOKEN_SECRET`, stop user unit, start system unit, run `diagnose`
-- [ ] T036 [US3] Implement `migrate-user`, the two-person `diagnose` checks, and the exit-6 refusal in `scripts/proxmox-enable.sh`; make `status`, `start|stop|restart` and `remove` act on either form
+- [X] T035 [US3] Implement `migrate-system` in `scripts/proxmox-enable.sh` (research D4): system user and directories from the verified tarball's `packaging/` (kept in `bin/<version>/`), root-owned binary, drop-in with flags, move `tokens.json` and state, render `/etc/proxmoxmcp` files, blank `PROXMOX_TOKEN_SECRET`, stop user unit, start system unit, run `diagnose`
+- [X] T036 [US3] Implement `migrate-user`, the two-person `diagnose` checks, and the exit-6 refusal in `scripts/proxmox-enable.sh`; make `status`, `start|stop|restart` and `remove` act on either form
 
 COMMIT 12 (US3 migration)
 

@@ -37,11 +37,16 @@ if name == "install":
             skip = True
         else:
             cleaned.append(a)
+    if len(cleaned) > 1 and cleaned[-2].startswith(root) and os.path.isfile(cleaned[-2]):
+        os.chmod(cleaned[-2], 0o600)  # root can read what the unprivileged user cannot
     done = os.system(" ".join(["install"] + ["'%s'" % a for a in cleaned]))
     dst = cleaned[-1]
     if done == 0 and "-d" not in cleaned and os.path.isfile(dst):
-        owned_by_root = "-o" in args and args[args.index("-o") + 1] == "root"
-        os.chmod(dst, 0o555 if owned_by_root and os.access(dst, os.X_OK) else 0o444 if owned_by_root else 0)
+        owner = args[args.index("-o") + 1] if "-o" in args else ""
+        if owner == "root":
+            os.chmod(dst, 0o555 if os.access(dst, os.X_OK) else 0o444)
+        elif owner == "proxmoxmcp":
+            os.chmod(dst, 0)
     sys.exit(1 if done else 0)
 if name == "tee":
     os.chmod(args[0], 0o600)
