@@ -32946,9 +32946,9 @@
     {
       "id": "proxmox-ops",
       "title": "proxmox-ops",
-      "description": "Read this for any question about Proxmox VE (PVE): clusters, nodes, guests (VMs and LXC containers), storage, snapshots, backups, tasks and firewall rules, for example when a vSRX, vMX or other lab guest runs on a hypervisor. Routes to the proxmox-mcp server, covers addressing by cluster and VMID, the several-cluster rule, what to do when it is not installed, when the token is refused or the cluster is unreachable, and what never to print. This skill covers the read-only tools; write modes are documented as they land.",
+      "description": "Read this for any question about Proxmox VE (PVE): clusters, nodes, guests (VMs and LXC containers), storage, snapshots, backups, tasks and firewall rules, for example when a vSRX, vMX or other lab guest runs on a hypervisor. Routes to the proxmox-mcp server, covers addressing by cluster and VMID, the several-cluster rule, what to do when it is not installed, when the token is refused or the cluster is unreachable, and what never to print. Also covers lab write mode: the governed plan, preview, apply and verify workflow with a GAIT record.",
       "path": "workspace/skills/proxmox-ops/SKILL.md",
-      "sha256": "1475fd1fb77883ad2e5cfab807240adb166be65f6c99155961183b729d2546b5",
+      "sha256": "d97a7ec90ee73ad072211115120f196e2a3647c0296b9b3636be949f1ab564f0",
       "components": [
         "proxmox"
       ],

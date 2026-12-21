@@ -4,8 +4,8 @@ NetClaw can read a Proxmox VE cluster through [rust-proxmoxmcp](https://github.c
 MIT-licensed server. Lab and virtual-network work (vSRX, vMX, other guests on PVE) then gets live answers about nodes,
 guests, storage, snapshots, tasks and firewall rules instead of guesses. It is optional and off by default.
 
-This page covers the **read-only** setup, which is the default. Write modes (lab, two-person, direct-commit) are
-documented here as they land; until then the agent token cannot change anything.
+This page covers the **read-only** setup, which is the default, and **lab** write mode. Two-person and direct-commit
+modes are documented here as they land; they are refused today.
 
 ```
 NetClaw --(Bearer, http://127.0.0.1:30031/mcp)--> rust-proxmoxmcp --(API token, HTTPS)--> Proxmox VE
@@ -60,6 +60,34 @@ PROXMOX_TOKEN_SECRET=<secret>
 **WSL2:** `systemd --user` is needed. Add `[boot]` and `systemd=true` to `/etc/wsl.conf`, run `wsl --shutdown`, reopen
 the shell and run `loginctl enable-linger $USER`. Without it the script exits 4 and prints this fix.
 
+## 3. Lab write mode (lab clusters only)
+
+```
+PROXMOX_WRITE_MODE=lab
+PROXMOX_AGENT_GUESTS=tag:disposable        # or vmid:600-699, pool:lab, node:pve2, type:lxc (comma-separated)
+```
+
+```bash
+./scripts/proxmox-enable.sh enable        # re-renders the unit with --lab-mode and widens the agent token's scopes
+```
+
+- **What lab mode is:** the server runs with `--lab-mode`, which waives two-person approval for every change set and
+  **lifts no guest protection**. A guest tagged `protected` (or listed in `PROXMOX_PROTECTED_VMIDS`) is still refused.
+  NetClaw never passes `--protectedtag`, and `diagnose` fails if it appears in the unit or on the live command line.
+  Use it on lab clusters; production needs the two-person flow.
+- **`PROXMOX_AGENT_GUESTS`** is required for writes and becomes the agent token's guest grant. `*` is refused. Reads of
+  guests outside the selector may be refused too: the grant applies to guest-addressed tools.
+- **What the agent can do:** plan and apply change sets (`plan_proxmox_destroy`, `plan_restore_new_vmid`,
+  `plan_firewall_change`, `plan_ha_rule_change` and their `apply_*` and `get_*change_set` tools). It has no `approve_*`
+  tool, and the direct-commit tools (stop, start, clone, snapshot create and so on) stay off.
+- **Needs rust-proxmoxmcp >= 1.1.0** (`minWriteVersion` in `config/external-binaries.json`): `configure`, `start`,
+  `restart` and `diagnose` exit 3 on an older binary, including a `PROXMOX_MCP_BIN` override. Reads are unaffected.
+- **Back to read-only:** set `PROXMOX_WRITE_MODE=read-only`, run `enable`. The token narrows to `read` (signalled with
+  SIGHUP) and `--lab-mode` leaves the unit.
+
+The agent follows `workspace/skills/proxmox-ops`: name the mode, observe, GAIT baseline, plan, show the preview, apply,
+verify, GAIT record. Change requests for anything beyond a lab go through `servicenow-change-workflow`.
+
 ## Inventory formats
 
 `PROXMOX_CLUSTERS_FILE` points at an operator-managed multi-cluster file and overrides the single-cluster variables. Only
@@ -77,7 +105,7 @@ inventory formats are refused on purpose, so a file written for another server i
 ## Tools by tier
 
 All 36 tools below are readable by the agent token in read-only mode. The write tools exist on the server but are outside
-that token, so they are refused by scope.
+that token (except the change-set lifecycle in lab mode), so they are refused by scope.
 
 | Group | Tools |
 |---|---|
@@ -101,7 +129,8 @@ Guest-addressed tools take `(cluster, vmid)`; the server resolves the node, so m
 | `PROXMOX_CA_PATH` | empty | PEM for a private CA |
 | `PROXMOX_PROTECTED_TAGS`, `PROXMOX_PROTECTED_VMIDS` | `protected`, empty | written to the cluster entry; `protected` is always included |
 | `PROXMOX_CLUSTERS_FILE` | empty | multi-cluster file, see above |
-| `PROXMOX_WRITE_MODE` | `read-only` | the only value in use today |
+| `PROXMOX_WRITE_MODE` | `read-only` | `read-only` or `lab`; `two-person` is refused (exit 6) |
+| `PROXMOX_AGENT_GUESTS` | empty | guest selector for the agent token; required for `lab`, `*` refused |
 | `PROXMOX_MCP_PORT` | `30031` | loopback port |
 | `PROXMOX_MCP_TOKEN` | generated | agent bearer, written by `enable` |
 | `PROXMOX_MCP_BIN` | empty | operator-supplied binary (the version gate still applies) |
@@ -114,7 +143,8 @@ Guest-addressed tools take `(cluster, vmid)`; the server resolves the node, so m
 ```
 
 If a token is refused or the cluster is unreachable, NetClaw stops and reports it instead of assuming state. Exit codes:
-0 ok, 2 usage or configuration, 3 version gate, 4 service manager unavailable, 5 diagnose failure.
+0 ok, 2 usage or configuration, 3 version gate (writes need >= 1.1.0), 4 service manager unavailable, 5 diagnose failure,
+6 two-person requested without the system unit.
 
 ## Upgrade and remove
 

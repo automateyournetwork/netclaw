@@ -1,0 +1,26 @@
+"""Docs: the proxmox-ops skill delegates audit and change-request handling by reference (spec 286, T028)."""
+import re
+import unittest
+
+from common import ROOT
+
+SKILLS = ROOT / "workspace" / "skills"
+SKILL = (SKILLS / "proxmox-ops" / "SKILL.md").read_text()
+
+
+class SkillReferencesTest(unittest.TestCase):
+    def test_skill_references_gait_and_servicenow_skills_that_exist(self):
+        for name in ("gait-session-tracking", "servicenow-change-workflow"):
+            self.assertIn(f"`{name}`", SKILL)
+            self.assertTrue((SKILLS / name / "SKILL.md").is_file(), name)
+
+    def test_servicenow_steps_are_referenced_not_copied(self):
+        self.assertNotIn("list_incidents", SKILL)
+        self.assertNotIn("create_change_request", SKILL)
+
+    def test_frontmatter_description_is_a_quoted_single_line(self):
+        self.assertRegex(SKILL, re.compile(r'\A---\nname: proxmox-ops\ndescription: ".*"\n', re.S))
+
+
+if __name__ == "__main__":
+    unittest.main()

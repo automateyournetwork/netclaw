@@ -2,12 +2,10 @@
 import unittest
 
 from common import ScriptCase, executable
-from test_modes import LAB
 
 OLD = {"FAKE_SERVER_VERSION": "1.0.0"}
 
 
-@unittest.skipUnless(LAB, "until commit 9 (lab write mode)")
 class VersionGateTest(ScriptCase):
     def lab_env(self):
         self.write_env(PROXMOX_WRITE_MODE="lab", PROXMOX_AGENT_GUESTS="tag:disposable")
@@ -50,7 +48,7 @@ class VersionGateTest(ScriptCase):
         self.run_script("configure", code=3, FAKE_SERVER_VERSION="garbage")
 
     def test_operator_binary_override_is_gated_too(self):
-        override = executable(self.tmp / "own-server", '#!/bin/sh\n[ "$1" = --version ] && echo "rust-proxmoxmcp ${OWN_VERSION}"\nexit 0\n')
+        override = executable(self.tmp / "own-server", '#!/bin/sh\n[ "$1" = --version ] && echo "rust-proxmoxmcp ${OWN_VERSION}"\n[ "$1" = token ] && echo pmcp_fake_agent_token_0123456789\nexit 0\n')
         self.write_env(PROXMOX_WRITE_MODE="lab", PROXMOX_AGENT_GUESTS="tag:disposable", PROXMOX_MCP_BIN=str(override))
         self.assertIn("1.1.0", self.run_script("configure", code=3, OWN_VERSION="1.0.0"))
         self.run_script("configure", OWN_VERSION="1.1.0")

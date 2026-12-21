@@ -1,6 +1,6 @@
 ---
 name: proxmox-ops
-description: "Read this for any question about Proxmox VE (PVE): clusters, nodes, guests (VMs and LXC containers), storage, snapshots, backups, tasks and firewall rules, for example when a vSRX, vMX or other lab guest runs on a hypervisor. Routes to the proxmox-mcp server, covers addressing by cluster and VMID, the several-cluster rule, what to do when it is not installed, when the token is refused or the cluster is unreachable, and what never to print. This skill covers the read-only tools; write modes are documented as they land."
+description: "Read this for any question about Proxmox VE (PVE): clusters, nodes, guests (VMs and LXC containers), storage, snapshots, backups, tasks and firewall rules, for example when a vSRX, vMX or other lab guest runs on a hypervisor. Routes to the proxmox-mcp server, covers addressing by cluster and VMID, the several-cluster rule, what to do when it is not installed, when the token is refused or the cluster is unreachable, and what never to print. Also covers lab write mode: the governed plan, preview, apply and verify workflow with a GAIT record."
 license: Apache-2.0
 user-invocable: true
 metadata:
@@ -15,8 +15,9 @@ metadata:
 
 - `proxmox-mcp` is the external `rust-proxmoxmcp` server (pinned release, MIT) on loopback. It is optional and off by
   default: `./scripts/install.sh --add "proxmox"`, then `./scripts/proxmox-enable.sh enable` (`docs/PROXMOX.md`).
-- Today NetClaw's agent token is **read-only**. Do not offer to start, stop, snapshot, clone, resize or delete a guest.
-  Write modes are documented as they land; until then a write request is declined with that reason.
+- The agent token is **read-only** unless the operator set `PROXMOX_WRITE_MODE=lab` (with `PROXMOX_AGENT_GUESTS`).
+  In read-only mode do not offer to start, stop, snapshot, clone, resize or delete a guest: decline a write request and say
+  the mode. Two-person and direct-commit modes are not available yet; decline those the same way.
 - **Not installed** (no `proxmox-mcp` tools in the list): say the Proxmox component is not installed and name the
   installer component `proxmox`. Do not try pyATS, SSH, `pvesh` or another tool instead.
 
@@ -47,9 +48,44 @@ metadata:
 | Storage and content | `get_storage`, `list_isos`, `list_templates`, `list_backups`, `list_snapshots` |
 | Tasks | `list_tasks`, `get_task_status` |
 | Firewall (cluster, node, guest) | `get_*_firewall_rules`, `get_*_firewall_options`, `list_*firewall_aliases`, `list_*firewall_ipsets`, `get_*firewall_ipset_entries`, `list_firewall_security_groups`, `get_firewall_security_group_rules` |
-| Change sets | `get_proxmox_change_set` and its firewall and HA siblings: read a change set that exists; none can be planned in this mode |
+| Change sets | `get_proxmox_change_set` and its firewall and HA siblings: read a change set. Planning one needs lab mode (below) |
 
-The write tools exist on the server but are outside the agent token in this mode; a call is refused by scope.
+In read-only mode the write tools are outside the agent token; a call is refused by scope.
+
+## Write workflow (lab mode only)
+
+Lab mode (`--lab-mode` on the server) waives **two-person approval and nothing else**: protected guests are still
+refused, and only guests matching `PROXMOX_AGENT_GUESTS` are in scope. It is for lab clusters, never production. The
+agent has `plan_*`, `apply_*` and `get_*change_set` tools and no `approve_*` tool; direct-commit tools (`stop_vm`,
+`start_vm`, `create_snapshot`, `clone_vm` and friends) are off, so state changes go through a change set.
+
+1. **Name the mode and the cluster first** ("lab mode, cluster pve-lab, no second approver") before any plan. If the
+   mode cannot be confirmed (no write tools in the list), stop and say so.
+2. **Observe** with `get_vm_config` or `get_container_config`, `get_guest_status`, `list_snapshots` or the firewall or HA
+   reads. Confirm the target guest's name, node and tags and that it is not `protected`.
+3. **GAIT baseline** via `gait-session-tracking`: cluster, guest name, node, tags, status, config excerpt (redact
+   credential-shaped values), and the mode you named.
+4. **Plan** with `plan_proxmox_destroy` (destroy, delete or rollback snapshot, restore, migrate, VM config),
+   `plan_restore_new_vmid`, `plan_firewall_change` or `plan_ha_rule_change`. Show the server's preview **verbatim**.
+5. **Apply** with the matching `apply_*` tool and the change set id, then follow the task with `get_task_status`.
+6. **Verify**: re-read the guest and compare observed against expected state; report both.
+7. **GAIT record**: change set id, preview, approval waiver (`lab-mode`, no approver), task id, expected versus observed,
+   pass or fail.
+
+- A refusal (protected guest, out-of-scope guest, direct-commit off, scope, any server error) is reported verbatim: no
+  retry, no other tool, no rewording of the request to get around it.
+- A **stale plan** (the guest changed between plan and apply) is terminal for that change set: re-observe, then plan again.
+- A **failed verification** is not retried silently: plan a rollback change set, show its preview, and **ask the operator**
+  before applying it.
+- Never run the server's `token` subcommands and never edit `tokens.json`; scopes are the operator's.
+
+## GAIT and ServiceNow integration
+
+- **GAIT:** every write follows `gait-session-tracking` (branch at session start, a turn per workflow step above).
+- **Change requests:** lab mode is the one exception to the change-request gate (Principle III), because it is for lab
+  clusters only. Anything else, including a cluster the operator calls production, is handled by
+  `servicenow-change-workflow`: follow it for the CR, approval and closure; this skill does not repeat its steps, and no
+  plan is made until that skill says the CR is approved.
 
 ## Example
 

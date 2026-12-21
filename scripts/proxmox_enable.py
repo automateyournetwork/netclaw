@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Configure and run the pinned rust-proxmoxmcp as a `systemd --user` service (spec 286, read-only mode).
+"""Configure and run the pinned rust-proxmoxmcp as a `systemd --user` service (spec 286, read-only and lab modes).
 
     enable | disable | configure | start | stop | restart | status | diagnose [--live] | remove [--purge]
 
 Reads `<runtime-home>/.env`; never installs software. Exit codes: 0 ok, 2 usage/configuration error,
 3 version gate refused, 4 service manager unavailable, 5 diagnose failure, 6 two-person without the system form.
-Lab, two-person and direct-commit are not supported in this build and are refused. Stdlib only.
+Lab mode (`--lab-mode`) waives two-person approval only and lifts no guest protection; it needs
+PROXMOX_AGENT_GUESTS and a server >= 1.1.0. Two-person and direct-commit are not supported in this build. Stdlib only.
 """
 from __future__ import annotations
 
@@ -27,6 +28,32 @@ DEFAULT_PORT = "30031"
 WSL_FIX = ("systemd --user is not available. On WSL2 add `[boot]` and `systemd=true` to /etc/wsl.conf, run "
            "`wsl --shutdown`, reopen the shell, then `loginctl enable-linger $USER` so the service survives logout.")
 FORBIDDEN_FLAGS = ("--lab-mode", "--protectedtag", "--allow-direct-commit", "--allowed-host", "--allowed-origin")
+# Lab agent token: the server refuses `*` mixed with names, so the 36 read tools are listed (KNOWN_TOOLS minus WRITE_TOOLS in
+# 1.1.0; a server upgrade that adds a read tool needs this list bumped), plus the change-set lifecycle and the concrete tool
+# each plan/apply operation authorises against (rust-proxmoxmcp 1.1.0 tool_for_op, tool_for_ha_op, tool_for_firewall_op).
+# No approve_* and no direct-commit tool.
+READ_TOOLS = (
+    "get_cluster_firewall_options get_cluster_firewall_rules get_cluster_status get_container_config get_container_ip "
+    "get_containers get_firewall_change_set get_firewall_ipset_entries get_firewall_security_group_rules "
+    "get_guest_firewall_ipset_entries get_guest_firewall_options get_guest_firewall_rules get_guest_status get_ha_rule "
+    "get_ha_rule_change_set get_node_firewall_options get_node_firewall_rules get_node_status get_node_updates get_nodes "
+    "get_proxmox_change_set get_storage get_task_status get_vm_config get_vms list_backups list_firewall_aliases "
+    "list_firewall_ipsets list_firewall_security_groups list_guest_firewall_aliases list_guest_firewall_ipsets list_ha_rules "
+    "list_isos list_snapshots list_tasks list_templates").split()
+LIFECYCLE_TOOLS = (
+    "plan_proxmox_destroy get_proxmox_change_set apply_proxmox_change_set plan_restore_new_vmid apply_restore_new_vmid "
+    "plan_firewall_change get_firewall_change_set apply_firewall_change plan_ha_rule_change get_ha_rule_change_set "
+    "apply_ha_rule_change").split()
+OPERATION_TOOLS = (
+    "delete_vm delete_container delete_snapshot rollback_snapshot delete_backup delete_iso restore_backup migrate_vm "
+    "migrate_container update_vm_config restore_backup_new_vmid create_ha_rule update_ha_rule delete_ha_rule "
+    "create_firewall_rule update_firewall_rule delete_firewall_rule create_firewall_group delete_firewall_group "
+    "create_firewall_group_rule update_firewall_group_rule delete_firewall_group_rule create_firewall_ipset "
+    "delete_firewall_ipset create_firewall_ipset_entry update_firewall_ipset_entry delete_firewall_ipset_entry "
+    "create_firewall_alias update_firewall_alias delete_firewall_alias update_firewall_options").split()
+LAB_TOOLS = list(dict.fromkeys([*READ_TOOLS, *LIFECYCLE_TOOLS, *OPERATION_TOOLS]))
+SELECTOR_RE = re.compile(r"^(vmid:\d+(-\d+)?|(tag|pool|node):[A-Za-z0-9_][A-Za-z0-9_.+-]*|type:(qemu|lxc))$")
+VERSION_RE = re.compile(r"\b(\d+)\.(\d+)\.(\d+)\b")
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
 
 
@@ -83,6 +110,40 @@ def check_clusters_file(path: str) -> list:
     return list(devices)
 
 
+def check_guests(value: str) -> str:
+    """Validate PROXMOX_AGENT_GUESTS (server selector grammar; `*` is refused for writes) and return it normalised."""
+    terms = [term.strip() for term in value.split(",") if term.strip()]
+    if not terms:
+        raise Refused("PROXMOX_AGENT_GUESTS is required for lab mode, e.g. tag:disposable or vmid:600-699")
+    for term in terms:
+        if term == "*":
+            raise Refused("PROXMOX_AGENT_GUESTS=* is never allowed for writes; name the guests, e.g. tag:disposable")
+        low_high = re.match(r"^vmid:(\d+)-(\d+)$", term)
+        if not SELECTOR_RE.match(term) or (low_high and int(low_high[1]) > int(low_high[2])):
+            raise Refused(f"PROXMOX_AGENT_GUESTS term {term!r} is not a valid selector (vmid:N, vmid:A-B, tag:X, pool:X, node:X, type:qemu|lxc)")
+    return ",".join(terms)
+
+
+def min_write_version() -> tuple:
+    """The lowest server version allowed to write, from the pin file (data-model.md `minWriteVersion`)."""
+    pins = Path(os.environ.get("NETCLAW_EXTBIN_PINS") or Path(__file__).resolve().parent.parent / "config" / "external-binaries.json")
+    try:
+        found = VERSION_RE.search(json.loads(pins.read_text())["servers"]["proxmox"]["minWriteVersion"])
+    except (OSError, ValueError, KeyError):
+        found = None
+    return tuple(int(n) for n in found.groups()) if found else (1, 1, 0)
+
+
+def check_write_version(server: str) -> None:
+    """Refuse (exit 3) unless the server binary reports at least the minimum write version; unparseable fails closed."""
+    needed = ".".join(map(str, min_write_version()))
+    done = subprocess.run([server, "--version"], capture_output=True, text=True)
+    found = VERSION_RE.search(done.stdout)
+    if done.returncode or not found or tuple(int(n) for n in found.groups()) < min_write_version():
+        raise Refused(f"write modes need rust-proxmoxmcp >= {needed}; {server} reports {done.stdout.strip() or 'no version'}. "
+                      f"Reads still work; upgrade the pin or set PROXMOX_WRITE_MODE=read-only", 3)
+
+
 def settings(paths: Paths) -> dict:
     """Validate `.env` and return the effective settings; refuses before anything is written."""
     env = read_env(paths)
@@ -92,14 +153,15 @@ def settings(paths: Paths) -> dict:
     mode = env.get("PROXMOX_WRITE_MODE") or "read-only"
     if mode == "two-person":
         raise Refused("two-person mode needs the system unit (migrate-system), which this build does not provide", 6)
-    if mode != "read-only":
-        raise Refused(f"PROXMOX_WRITE_MODE={mode} is not yet supported in this build; only read-only is")
+    if mode not in ("read-only", "lab"):
+        raise Refused(f"PROXMOX_WRITE_MODE={mode} is not supported in this build; use read-only or lab")
+    guests = check_guests(env.get("PROXMOX_AGENT_GUESTS", "")) if mode == "lab" else ""
     port = env.get("PROXMOX_MCP_PORT") or DEFAULT_PORT
     if not (port.isdigit() and 1024 <= int(port) <= 65535):
         raise Refused(f"PROXMOX_MCP_PORT={port!r} must be 1024-65535")
     if re.search(r"\s", str(paths.root)):
         raise Refused("the runtime home path must not contain whitespace")
-    found = {"env": env, "port": port, "clusters_file": env.get("PROXMOX_CLUSTERS_FILE") or ""}
+    found = {"env": env, "mode": mode, "guests": guests, "port": port, "clusters_file": env.get("PROXMOX_CLUSTERS_FILE") or ""}
     if found["clusters_file"]:
         if not Path(found["clusters_file"]).is_file():
             raise Refused(f"PROXMOX_CLUSTERS_FILE {found['clusters_file']} does not exist")
@@ -159,12 +221,13 @@ def require_manager() -> None:
 
 
 def render_unit(paths: Paths, cfg: dict, server: str) -> str:
+    lab = cfg["mode"] == "lab"
     clusters = cfg["clusters_file"] or str(paths.clusters)
     flags = (f"--clusters-file {clusters} --tokens-file {paths.tokens} --state-file {paths.state} "
              f"--transport streamable-http --host 127.0.0.1 --port {cfg['port']} "
-             f"--audit-format json --audit-log-file {paths.audit}")
+             f"--audit-format json --audit-log-file {paths.audit}" + (" --lab-mode" if lab else ""))
     return f"""[Unit]
-Description=NetClaw Proxmox VE MCP (rust-proxmoxmcp, read-only)
+Description=NetClaw Proxmox VE MCP (rust-proxmoxmcp, {cfg["mode"]})
 After=network-online.target
 
 [Service]
@@ -188,7 +251,7 @@ def server_cli(server: str, *args: str) -> subprocess.CompletedProcess:
 
 
 def mint_agent_token(paths: Paths, cfg: dict, server: str) -> None:
-    """Create or re-scope the read-only agent token; its secret goes to .env from stdin-style, never argv."""
+    """Create the agent token read-only, then scope it to the mode (set-scopes); its secret goes to .env, never argv."""
     base = ["--tokens-file", str(paths.tokens), "--name", AGENT]
     exists = paths.tokens.is_file() and any(t.get("name") == AGENT for t in json.loads(paths.tokens.read_text()).get("tokens", []))
     if not exists:
@@ -202,14 +265,18 @@ def mint_agent_token(paths: Paths, cfg: dict, server: str) -> None:
         if done.returncode or not lines:
             raise Refused(f"minting the agent token failed: {done.stderr.strip()[:300]}", 5)
         WRITE_ENV.update(paths.env, "PROXMOX_MCP_TOKEN", lines[-1])
-    scoped = server_cli(server, "set-scopes", *base, "--tools", "*", "--guests", "*", "--actions", "read", "--yes")
+    lab = cfg["mode"] == "lab"
+    scoped = server_cli(server, "set-scopes", *base, "--tools", ",".join(LAB_TOOLS) if lab else "*", "--guests", cfg["guests"] if lab else "*",
+                        "--actions", "read,low,destructive" if lab else "read", "--yes")
     if scoped.returncode:
-        raise Refused(f"narrowing the agent token to read-only failed: {scoped.stderr.strip()[:300]}", 5)
+        raise Refused(f"scoping the agent token for {cfg['mode']} mode failed: {scoped.stderr.strip()[:300]}", 5)
 
 
 def configure(paths: Paths) -> None:
     cfg = settings(paths)
     server = binary(paths, cfg["env"])
+    if cfg["mode"] == "lab":
+        check_write_version(server)
     require_manager()
     paths.root.mkdir(parents=True, exist_ok=True, mode=0o700)
     paths.root.chmod(0o700)
@@ -226,13 +293,30 @@ def configure(paths: Paths) -> None:
     paths.unit.parent.mkdir(parents=True, exist_ok=True)
     paths.unit.write_text(render_unit(paths, cfg, server))
     systemctl("daemon-reload")
-    print(f"configured read-only Proxmox MCP on 127.0.0.1:{cfg['port']} ({paths.unit})")
+    print(f"configured {cfg['mode']} Proxmox MCP on 127.0.0.1:{cfg['port']} ({paths.unit})")
 
 
 def need_unit(paths: Paths) -> None:
     require_manager()
     if not paths.unit.is_file():
         raise Refused(f"{paths.unit} is missing; run `proxmox-enable.sh configure` first")
+
+
+def gate_start(paths: Paths) -> None:
+    """Before start/restart: a lab-mode unit (or .env) needs a write-capable server; reads never do."""
+    env = read_env(paths)
+    if env.get("PROXMOX_WRITE_MODE") == "lab" or "--lab-mode" in paths.unit.read_text():
+        check_write_version(binary(paths, env))
+
+
+def live_command_line() -> list:
+    """Arguments of the running service's main process (from /proc), empty when it is not running."""
+    shown = systemctl("show", "-p", "MainPID", UNIT, check=False).stdout.strip() if shutil.which("systemctl") else ""
+    pid = shown.partition("=")[2]
+    try:
+        return Path(f"/proc/{int(pid)}/cmdline").read_bytes().decode(errors="replace").split("\0") if int(pid) > 0 else []
+    except (ValueError, OSError):
+        return []
 
 
 def status(paths: Paths) -> None:
@@ -259,7 +343,7 @@ def mcp(url: str, token: str, body: dict, session: str = "") -> tuple[dict, str]
     return (json.loads(data[0] if data else text) if (data or text.strip()) else {}), sid
 
 
-def live(paths: Paths, env: dict, clusters: list, problems: list) -> None:
+def live(paths: Paths, env: dict, clusters: list, problems: list, lab: bool = False) -> None:
     token, url = env.get("PROXMOX_MCP_TOKEN", ""), f"http://127.0.0.1:{env.get('PROXMOX_MCP_PORT') or DEFAULT_PORT}/mcp"
     if not token:
         return problems.append("PROXMOX_MCP_TOKEN is empty in .env")
@@ -278,6 +362,9 @@ def live(paths: Paths, env: dict, clusters: list, problems: list) -> None:
         problems.append("tools/list returned no tools")
     if any(n.startswith("approve_") for n in names):
         problems.append("the agent token can see an approve_* tool")
+    missing = [n for n in LIFECYCLE_TOOLS if n not in names] if lab else []
+    if missing:
+        problems.append(f"lab mode: the agent token cannot see {', '.join(missing)}")
     for number, cluster in enumerate(clusters, start=3):
         try:
             reply, _ = mcp(url, token, {"jsonrpc": "2.0", "id": number, "method": "tools/call", "params": {
@@ -310,10 +397,18 @@ def diagnose(paths: Paths, with_live: bool) -> None:
     for path in (paths.root, paths.secrets):
         if path.is_dir() and path.stat().st_mode & 0o077:
             problems.append(f"{path} is not private (mode {oct(path.stat().st_mode & 0o777)})")
+    lab = cfg["mode"] == "lab"
+    if lab:
+        check_write_version(binary(paths, cfg["env"]))
     unit = paths.unit.read_text() if paths.unit.is_file() else ""
     if not unit:
         problems.append(f"{paths.unit} is missing")
-    problems += [f"unit contains {flag}" for flag in FORBIDDEN_FLAGS if flag in unit]
+    allowed = ("--lab-mode",) if lab else ()
+    problems += [f"unit contains {flag}" for flag in FORBIDDEN_FLAGS if flag in unit and flag not in allowed]
+    if lab and unit and "--lab-mode" not in unit:
+        problems.append("lab mode is set but the unit has no --lab-mode; re-run configure")
+    problems += [f"the running server has {flag} on its command line" for flag in FORBIDDEN_FLAGS
+                 if flag in live_command_line() and flag not in allowed]
     if "--host 127.0.0.1" not in unit and unit:
         problems.append("unit is not bound to 127.0.0.1")
     if not (paths.root / "bin" / "installed.json").is_file() and not cfg["env"].get("PROXMOX_MCP_BIN"):
@@ -327,7 +422,7 @@ def diagnose(paths: Paths, with_live: bool) -> None:
     if not cfg["env"].get("PROXMOX_MCP_TOKEN"):
         problems.append("PROXMOX_MCP_TOKEN is empty in .env")
     if with_live:
-        live(paths, cfg["env"], cfg["clusters"], problems)
+        live(paths, cfg["env"], cfg["clusters"], problems, lab)
     if problems:
         raise Refused("diagnose failed:\n  " + "\n  ".join(problems), 5)
     print("diagnose ok")
@@ -363,6 +458,8 @@ def main(argv: list[str] | None = None) -> int:
             systemctl("enable", UNIT)
         if args.cmd in ("enable", "start", "stop", "restart", "disable") and args.cmd != "configure":
             need_unit(paths)
+            if args.cmd in ("enable", "start", "restart"):
+                gate_start(paths)
             # a running service must be restarted so it reads the new unit, clusters and tokens
             verb = "restart" if args.cmd == "enable" and is_active() else {"enable": "start", "disable": "stop"}.get(args.cmd, args.cmd)
             systemctl(verb, UNIT)

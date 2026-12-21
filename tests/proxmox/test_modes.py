@@ -10,10 +10,9 @@ import subprocess
 import sys
 import unittest
 
-from common import ROOT, SCRIPT, ScriptCase, executable, start_mcp_server
+from common import SCRIPT, ScriptCase, executable, start_mcp_server
 
 
-LAB = "PROXMOX_AGENT_GUESTS" in (ROOT / "scripts" / "proxmox_enable.py").read_text()
 LIFECYCLE = ["plan_proxmox_destroy", "get_proxmox_change_set", "apply_proxmox_change_set", "plan_restore_new_vmid",
              "apply_restore_new_vmid", "plan_firewall_change", "get_firewall_change_set", "apply_firewall_change",
              "plan_ha_rule_change", "get_ha_rule_change_set", "apply_ha_rule_change"]
@@ -183,7 +182,6 @@ class ReadOnlyModeTest(ScriptCase):
             self.assertEqual(self.units(), [])
 
 
-@unittest.skipUnless(LAB, "until commit 9 (lab write mode)")
 class LabModeTest(ScriptCase):
     def lab_env(self, **extra):
         self.write_env(PROXMOX_WRITE_MODE="lab", PROXMOX_AGENT_GUESTS="tag:disposable", **extra)
@@ -224,7 +222,8 @@ class LabModeTest(ScriptCase):
         tools = scopes["--tools"].split(",")
         self.assertEqual((scopes["--actions"], scopes["--guests"], "--yes" in self.server_log()),
                          ("read,low,destructive", "tag:disposable", True))
-        self.assertIn("*", tools)
+        self.assertIn("get_vms", tools)
+        self.assertNotIn("*", tools)
         for tool in LIFECYCLE + ["rollback_snapshot", "delete_vm", "delete_snapshot"]:
             self.assertIn(tool, tools)
         self.assertEqual([t for t in tools if t.startswith("approve_") or t in DIRECT], [])

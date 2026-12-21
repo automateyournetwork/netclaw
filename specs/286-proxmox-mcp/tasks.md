@@ -72,10 +72,10 @@ COMMIT 7 (US1 top-level docs and coverage)
 
 COMMIT 8 (US2 tests)
 
-- [ ] T026 [US2] Implement in `scripts/proxmox-enable.sh`: `PROXMOX_WRITE_MODE=lab`, `PROXMOX_AGENT_GUESTS` requirement, scope application (`token set-scopes --yes`, SIGHUP), the version gate, and a `diagnose` check that fails if `--protectedtag` appears in the unit or live command line
-- [ ] T027 [P] [US2] Extend `workspace/skills/proxmox-ops/SKILL.md` with the write workflow: name the mode and cluster first, observe, GAIT baseline (`gait-session-tracking`), plan, show server preview, apply, verify observed vs expected state, GAIT turns per data-model.md; lab exception to the CR gate; protected-guest refusals reported verbatim with no retry or workaround; stale plan means re-observe; failed verification means plan a rollback change set (plan.md Principle VIII reading) and ask; never run `token` subcommands
-- [ ] T028 [P] [US2] Add a GAIT and ServiceNow integration section to the skill that delegates CR handling to `servicenow-change-workflow` by reference (no copied steps), and a docs test in `tests/proxmox/test_docs.py` that checks both references exist
-- [ ] T029 [P] [US2] Extend `docs/PROXMOX.md`: lab mode meaning (waives approval only, lifts no protection, lab clusters only), `PROXMOX_AGENT_GUESTS`, writes-need-1.1.0
+- [X] T026 [US2] Implement in `scripts/proxmox-enable.sh`: `PROXMOX_WRITE_MODE=lab`, `PROXMOX_AGENT_GUESTS` requirement, scope application (`token set-scopes --yes`, SIGHUP), the version gate, and a `diagnose` check that fails if `--protectedtag` appears in the unit or live command line
+- [X] T027 [P] [US2] Extend `workspace/skills/proxmox-ops/SKILL.md` with the write workflow: name the mode and cluster first, observe, GAIT baseline (`gait-session-tracking`), plan, show server preview, apply, verify observed vs expected state, GAIT turns per data-model.md; lab exception to the CR gate; protected-guest refusals reported verbatim with no retry or workaround; stale plan means re-observe; failed verification means plan a rollback change set (plan.md Principle VIII reading) and ask; never run `token` subcommands
+- [X] T028 [P] [US2] Add a GAIT and ServiceNow integration section to the skill that delegates CR handling to `servicenow-change-workflow` by reference (no copied steps), and a docs test in `tests/proxmox/test_docs.py` that checks both references exist
+- [X] T029 [P] [US2] Extend `docs/PROXMOX.md`: lab mode meaning (waives approval only, lifts no protection, lab clusters only), `PROXMOX_AGENT_GUESTS`, writes-need-1.1.0
 
 COMMIT 9 (US2 service script, skill, docs)
 
