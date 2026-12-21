@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "sourceSha256": "e59b9c151fb18864cbdeb7650e9cf0925d13f918060473d5694b20a07ff74353",
+  "sourceSha256": "0dc7369193744148f6e3fe2ae4fdd8754ee3704a2f5c98e683fd9ea69036d3f8",
   "components": [
     {
       "id": "hermes-hud",
@@ -1166,6 +1166,15 @@
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
       "source": "scripts/lib/install-steps.sh#component_install_reachability"
+    },
+    {
+      "id": "baseline",
+      "function": "component_install_baseline",
+      "sha256": "bdfb03407c4c1d83acdefdf39d306d8a68d3d991b7cb9860c1c8d8b621b13c0b",
+      "adapter": "isolated-shell",
+      "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
+      "postcondition": "selected-registration-artifacts-and-discovery",
+      "source": "scripts/lib/install-steps.sh#component_install_baseline"
     }
   ]
 }

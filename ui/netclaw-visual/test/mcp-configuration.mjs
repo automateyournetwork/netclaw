@@ -150,3 +150,12 @@ test("Communication analysis exposes its sources with the BIG-IP password as a s
   assert.ok(reach.fields.some(f => f.key === "REACHABILITY_KNOWN_HOSTS"));
   assert.doesNotMatch(JSON.stringify(snapshot), /fixture-reachability-password/);
 });
+
+test("configuration baseline has one private snapshot setting and no device credential fields", () => {
+  const value = createMcpConfiguration({
+    getFile: () => "/missing/fixture.env", getValues: () => ({}), mapping: ENV_MAP, installationId: "x",
+  }).snapshot().integrations.find(row => row.id === "baseline");
+  assert.deepEqual(value.components, ["baseline"]);
+  assert.deepEqual(value.fields.map(field=>field.key), ["NETCLAW_BASELINE_SNAPSHOT"]);
+  assert.equal(value.fields[0].kind, "path");
+});

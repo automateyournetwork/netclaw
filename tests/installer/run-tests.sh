@@ -24,7 +24,7 @@ PY
 unset NETCLAW_VENV
 export NETCLAW_RUNTIME_ROOT="$INSTALLER_TEST_DIR/runtimes"
 export NETCLAW_INSTALL_FAILURE_FILE="$INSTALLER_TEST_DIR/failures"
-for component in bgp-intel gnmi nautobot suzieq fwrule; do
+for component in bgp-intel gnmi nautobot suzieq baseline fwrule; do
     export NETCLAW_INSTALL_COMPONENT="$component"
     component_source="$INSTALLER_TEST_REPO/mcp-servers/$component-mcp"
     [ "$component" != nautobot ] || component_source="$INSTALLER_TEST_REPO/mcp-servers/nautobot-mcp-v2"
@@ -41,7 +41,7 @@ for component in bgp-intel gnmi nautobot suzieq fwrule; do
     fi
     echo "$component: isolated install PASS"
 done
-components='bgp-intel gnmi nautobot suzieq'
+components='bgp-intel gnmi nautobot suzieq baseline'
 [ ! -f "$NETCLAW_RUNTIME_ROOT/records/fwrule" ] || components="$components fwrule"
 python3 scripts/install-mcp-config.py --repo "$INSTALLER_TEST_REPO" \
     --runtime-root "$NETCLAW_RUNTIME_ROOT" --components "$components" \

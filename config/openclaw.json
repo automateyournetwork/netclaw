@@ -1733,6 +1733,20 @@
         "REACHABILITY_SOURCE_PROFILES": "${REACHABILITY_SOURCE_PROFILES}",
         "REACHABILITY_LAB_ALLOW_UNKNOWN_SSH": "${REACHABILITY_LAB_ALLOW_UNKNOWN_SSH}"
       }
+    },
+    "baseline-mcp": {
+      "command": "python3",
+      "args": [
+        "-u",
+        "scripts/component-launch.py",
+        "baseline",
+        "--server",
+        "baseline-mcp"
+      ],
+      "transport": "stdio",
+      "env": {
+        "NETCLAW_BASELINE_SNAPSHOT": "${NETCLAW_BASELINE_SNAPSHOT}"
+      }
     }
   }
 }

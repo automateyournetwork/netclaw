@@ -2102,6 +2102,14 @@ component_install_tines() {
     log_info "Check access with: python3 mcp-servers/tines-mcp/probe.py"
 }
 
+# Configuration standards preview (spec 288, issue #533).
+component_install_baseline() {
+    log_step "Installing the read-only configuration baseline MCP..."
+    netclaw_pip_install -r "$NETCLAW_DIR/mcp-servers/baseline-mcp/requirements.txt" || return 1
+    log_info "Set NETCLAW_BASELINE_SNAPSHOT to a private single-tenant export for offline previews."
+    log_info "Protected installations use the named Border to review and activate standards."
+}
+
 # ── Communication analysis MCP (spec 262, issue #481): read-only reachability and root cause ─────
 component_install_reachability() {
     log_step "Installing the communication analysis (reachability) MCP..."

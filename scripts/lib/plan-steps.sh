@@ -46,6 +46,7 @@ case "$component" in
   fmc) function_name=component_install_fmc ;;
   panorama) function_name=component_install_panorama ;;
   tines) function_name=component_install_tines ;;
+  baseline) function_name=component_install_baseline ;;
   reachability) function_name=component_install_reachability ;;
   fortinet) function_name=component_install_fortinet ;;
   zscaler) function_name=component_install_zscaler ;;

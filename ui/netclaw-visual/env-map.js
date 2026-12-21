@@ -1041,6 +1041,16 @@ export const ENV_MAP = {
       "docs/REACHABILITY.md"
     ],
     "notes": "Read-only communication analysis. Configure an offline snapshot, a pinned SSH testbed, a trusted targeted inventory or private source profiles. Legacy REST settings support one endpoint per integration."
+  },
+  "baseline": {
+    "env": [
+      "NETCLAW_BASELINE_SNAPSHOT"
+    ],
+    "files": [
+      "mcp-servers/baseline-mcp/README.md",
+      "docs/CONFIGURATION-BASELINES.md"
+    ],
+    "notes": "Single-tenant configuration standards preview. Named approvals are separate."
   }
 };
 export const COMPONENT_ALIASES = {
@@ -1322,6 +1332,9 @@ export const COMPONENT_ALIASES = {
   ],
   "reachability": [
     "reachability"
+  ],
+  "baseline": [
+    "baseline"
   ]
 };
 export const COMPONENT_SETTINGS = {
@@ -16254,6 +16267,27 @@ export const COMPONENT_SETTINGS = {
           "source": "mcp-servers/reachability-mcp/server.py",
           "checkedAt": "2026-12-20",
           "note": "Standalone source trust (spec 283)."
+        }
+      ]
+    }
+  ],
+  "baseline": [
+    {
+      "key": "NETCLAW_BASELINE_SNAPSHOT",
+      "label": "Configuration baseline snapshot",
+      "help": "Absolute path to a private single-tenant JSON export for offline previews. No live collection. Use the named Border for governance.",
+      "classification": "private",
+      "valueType": "path",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/baseline-mcp/server.py",
+          "checkedAt": "2026-12-21",
+          "note": "Operator-selected offline source (spec 288)."
         }
       ]
     }

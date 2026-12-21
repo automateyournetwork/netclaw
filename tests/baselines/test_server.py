@@ -23,10 +23,17 @@ def test_registered_stdio_read_only_workflow(tmp_path):
                                 'evidence':[data(observed_ms=int(time.time()*1000)-10)]}))
     file.chmod(0o600)
     original=file.read_bytes()
+    record=folder/'runtimes/records/baseline'
+    record.parent.mkdir(parents=True)
+    record.write_text(sys.executable)
+    registration=json.loads((ROOT/'config/openclaw.json').read_text())['mcpServers']['baseline-mcp']
+    command=registration['args'].copy()
+    command[1]=str(ROOT/command[1])
 
     async def exercise():
         env={'PATH':os.environ['PATH'],'NETCLAW_BASELINE_SNAPSHOT':str(file),'PYTHON_DOTENV_DISABLED':'1'}
-        params=StdioServerParameters(command=sys.executable,args=[str(SCRIPT)],env=env,cwd=folder)
+        env.update(NETCLAW_RUNTIME_ROOT=str(folder/'runtimes'),NETCLAW_RUNTIME_ENV=str(folder/'empty.env'))
+        params=StdioServerParameters(command=sys.executable,args=command,env=env,cwd=folder)
         with tempfile.TemporaryFile(mode='w+') as log:
             async with Client(stdio_client(params,errlog=log),read_timeout_seconds=30) as client:
                 tools=await client.list_tools()
@@ -60,6 +67,10 @@ def test_registered_stdio_read_only_workflow(tmp_path):
                 assert file.read_bytes()==original
                 file.chmod(0o644)
                 assert (await call('catalog'))['outcome']=='refused'
+            env['N2N_PROTECTED_OPERATIONS']='1'
+            protected=StdioServerParameters(command=sys.executable,args=command,env=env,cwd=folder)
+            async with Client(stdio_client(protected,errlog=log),read_timeout_seconds=30) as client:
+                assert (await call('catalog'))['code']=='protected_route_required'
     asyncio.run(exercise())
 
 

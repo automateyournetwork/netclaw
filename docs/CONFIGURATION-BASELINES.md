@@ -1,0 +1,118 @@
+# Configuration baselines
+
+A named operator can review an engineering standard, assess a group against recorded evidence and prepare a proposed service. This is the first local implementation for [#533](https://github.com/automateyournetwork/netclaw/issues/533). The [qualification record](../specs/288-configuration-baselines/verification.md) separates tests of this implementation from live integration and independent acceptance.
+
+## Choose the boundary first
+
+| Need | Entry point | Authority |
+| --- | --- | --- |
+| Review or activate a version, approve an exception or inspect history | **Resource access → Configuration baselines** in the protected HUD | Standalone named Border, individual sessions and scoped R17 grants |
+| Ask a private agent to preview a rule, assessment or service proposal | [baseline-mcp](../mcp-servers/baseline-mcp/README.md) with a single-tenant export | Read-only offline preview. Export contents are supplied by the operator |
+| Retrieve an external fact, inspect a workflow schema or validate a change handoff | The [Python library](../mcp-servers/baseline-mcp/baselines/) integrated into a trusted host | The host supplies its own current accounts, approved adapters, budget and change authority |
+
+Installing the optional MCP server does not enable protected access. Protected agents do not receive a new tool grant. The standalone named UI uses the existing operator bridge. HA groups, Risk members, open labs and unattended model approval are outside this path. When a protected control is unavailable, stop and review the installation and grants. Do not copy the evidence into an unprotected agent.
+
+## Configure a private source
+
+Prepare the records outside the repository. The owner-private directory must have mode `0700` and each JSON file `0600`. Use absolute paths without symlinks. Limit input to 512 KiB per file. Source data is trusted, so restrict write access and establish its origin out of band. Supply sanitized, normalized facts only. Never copy a password, certificate, full configuration, endpoint token or raw command transcript into a standard or report.
+
+This synthetic source contains one resource. Replace the timestamp with the actual observation time for a new test. Never change the timestamp on an older observation to make it appear fresh.
+
+```json
+{
+  "tenant": "blue",
+  "max_age_ms": 900000,
+  "resource_limit": 32,
+  "resources": [
+    {"tenant":"blue","id":"edge","platform":"iosxe","role":"branch",
+     "attributes":{"customer":"ACME","site":"YOW","vrf":"BLUE"}}
+  ],
+  "evidence": [
+    {"id":"sample-1","tenant":"blue","resource":"edge","source":"backup",
+     "kind":"configuration","observed_ms":1800000000000,"complete":true,
+     "facts":{"ssh.version":1,"allocated.peers":[],"management.reachable":true},
+     "covered":["vpn.description","vpn.routing","vpn.vrf","vpn.peer","vpn.remote","vpn.asn"]}
+  ],
+  "approved_references":["sample-1"]
+}
+```
+
+An entry in `covered` asserts that the collector checked that specific fact. Only a complete, fresh observation with explicit coverage can establish absence. An omitted fact with no such coverage is unknown. A targeted route lookup never proves a complete table. Future, stale, contradictory, truncated and paginated inputs cannot clear a check. The default age limit is 15 minutes, capped at 24 hours. Use unique evidence IDs for each source. Supply at most 64 resources and 512 observations per export.
+
+### Named Border
+
+1. Use an existing standalone Border with named local accounts, resource authorization, the protected operator bridge and the explicit R17 named execution opt-in. Confirm the selected source distribution includes `mcp-servers/baseline-mcp/baselines` alongside `protocol-mcp`. The shared library uses the standard library. No device credential is needed.
+2. Place the source above in `<installation-home>/netclaw-federation/baselines/blue.json`. The basename must equal the tenant. Update it atomically from a reviewed, authorized collector. Named inputs cannot supply approved versions.
+3. Use the existing management workflow to assign an individual account `read` and only the required additional actions. Specify the installation's Border ID, `tool=["configuration-baseline"]` and `integration=["baseline:blue"]`. For a tenant-wide grant use `other="*"`. A grant must cover the tenant and the selected resources. Matching denials still apply. A general wildcard or a credential for another integration cannot enable this feature.
+4. Enroll requesters and reviewers as distinct people using the existing independent attestation procedure. Both need current grants. Review while the requester's original session is still valid. The session, identity and authorization are checked again when deciding. No requester session secret appears in a review.
+5. Sign in, open **Resource access**, enter `blue` under **Configuration baselines** and choose **Open workspace**. Change tenant or close the workspace to discard browser state. Use **Refresh permissions** after a change to assignments.
+
+| Extra permission | Available operations |
+| --- | --- |
+| None | Inspect accessible versions, review history, scoped exceptions, applicable rules and resource history |
+| `administer` | Draft or revise, import a pinned Git definition, discover candidates, activate or restore a reviewed version |
+| `diagnose` | Run and record a compliance assessment |
+| `prepare` | Prepare a service or request a scoped exception |
+| `approve` | Independently review, approve, reject or request more evidence |
+
+The HUD cannot submit or execute jobs. A named review authorizes a policy transition only. Audit records contain the operation, actor, scoped references, outcome and digest. Keep the private history, audit delivery state and prior uncertain outcomes intact.
+
+### Offline preview
+
+Select `baseline` explicitly in the installer, or use the full profile. The setting `NETCLAW_BASELINE_SNAPSHOT` names one private export. Use the source above with an additional `versions` array of full approved objects from **View version → Export approved definition**. Copy the complete object including `tenant`, `version` and `definition`. The server checks the content digest. A digest cannot authenticate its publisher. Include only reviewed active versions the caller may see. The preview cannot import named exceptions, grant rights, record assessments or certify a deployment.
+
+Start with `baseline_catalog` to confirm availability. Use `baseline_resolve` to inspect the applicable subset. See the [seven tool contracts](../mcp-servers/baseline-mcp/README.md). If the export is missing, the server can be discovered but previews refuse. A protected process with `N2N_PROTECTED_OPERATIONS=1` cannot fall back to offline preview.
+
+## Review a standard
+
+Under **Standards**, select **New draft**. For plain language or Markdown, provide a standard ID and a safe source reference. Write one requirement per line. Supported examples include `Require SSH version 2`, `Disable HTTP`, `NTP server 192.0.2.10`, `Logging host 192.0.2.20` and `Require site.code = YOW`. The extractor is deterministic. It retains source IDs and line numbers and flags unsupported or contradictory statements. Resolve these with **Inspect → Revise draft**. A reference must be a current complete configuration record explicitly listed in `approved_references`. Captured conventions start as advisory.
+
+Structured JSON can express more precise scope, severity and comparisons. For example, use this as a definition in the editor or as `baseline.json` in the approved mirror.
+
+```json
+{
+  "id":"management",
+  "scope":{"platform":"iosxe"},
+  "rules":[
+    {"id":"secure-shell","fact":"ssh.version","op":"equals","value":2,
+     "mode":"mandatory","severity":"high","evidence":"configuration"}
+  ]
+}
+```
+
+Scopes can combine platform, role, resource and service. A rule may narrow its parent scope. Organization rules precede tenant rules. All applicable mandatory requirements survive resolution. A conflicting rule blocks proposal validation. To share generic policy, use the separately authorized `organization` tenant and opt in on a consuming source with `"inherit":true`. Never publish private names, addresses, device references, configuration extracts or customer-specific values. Only active generic definitions are inherited. Source evidence, proposal history, exceptions and workflow bindings stay private.
+
+Supported comparisons are `equals`, `contains`, `one_of`, `min`, `max`, `present`, `absent`, `set_equals`, `prefix_set` and `name`. Use JSON integer and boolean types directly. Severity is `critical`, `high`, `medium`, `low` or `info`. Choose `mandatory` or `advisory` and a single evidence kind. Unsupported checks remain not assessed. Templates use literal values, typed parameters and equality conditions, with no expression evaluator.
+
+An independent reviewer inspects the exact digest, evidence and scope, then approves, rejects or requests more information. An administrator opens **View version**, compares revisions and confirms activation. Restore a prior approved version the same way. Each activation checks the expected prior version. No device state changes.
+
+For a private Git import, the administrator prepares an owned `0700` worktree in `baselines/blue-standards` with a `.git` directory, a normal non-executable `baseline.json` blob at its root and a full commit ID in `blue.json` as `git_commit`. Use **Import pinned Git revision**. The reader performs no fetch, checkout, hook or push. Failed reads leave active rules unchanged. A successful import creates a draft. Review and activate it separately.
+
+## Check evidence and prepare a service
+
+In **Compliance**, select resources and an optional service. **Applicable rules** and **Resource history** take one resource. **Run assessment** records coverage and findings. A fully assessed resource can still violate a rule. Check each state, observation date, evidence ID, proposed field and policy revision. The five states are compliant, non-compliant, approved exception, unknown and not assessed. The most recent applicable report in the same service scope is used for comparison. Changes to configuration and changes to rules are tracked separately.
+
+A confirmed violation can have an advisory correction. Inspect its dependencies, impact, verification and rollback. To request an exception, give the affected version and rule a justification and an expiry. A second person must review it. Reassess after approval or expiry. Prior reports remain unchanged.
+
+For service preparation, review the [synthetic VPN definition](../mcp-servers/baseline-mcp/examples/vpn.json) through the same independent approval and activation steps. Under **Prepare service**, select an authorized population and enter `Create VPN for ACME`. With the sample inventory the site and VRF are known. Supply a peer such as `198.51.100.24`, a remote network such as `192.0.2.0/24` and a routing method. BGP adds a remote ASN. Change back to static and revalidate to remove it. Review the generated name, differences, applicable exceptions, mapping, verification steps and rollback. The sample Ansible binding is illustrative. It has no credentials and submits nothing.
+
+**Discovery** groups authorized resources by platform, role and available service. Select at least two comparable resources. Check prevalence among observed values alongside sample coverage, age, representative deviations, alternative patterns and variable inputs. A frequent error is still an error. Review each proposed definition before approving it. Rerunning discovery never replaces policy automatically.
+
+## Integration boundaries
+
+| Area | Implemented here | Still requires a trusted host or qualification |
+| --- | --- | --- |
+| Configuration facts | Normalized typed JSON for any described platform. A limited IOS XE extractor handles SSH version, HTTP state, NTP and logging host lines | Vendor-specific complete parsing, inventory collection and any real device reads |
+| Routing | A host adapter validates a single managed pyATS route observation against device, tenant, VRF and host | Live access and established end-to-end reachability. See [#481](REACHABILITY.md) |
+| Discovery | Repeated values, typed variable candidates and deviations in supplied comparable groups | Automatic ingestion of arbitrary backup formats and organization-wide mining |
+| History | Local reports, comparisons and filtered event data. A bounded library hook can claim one due assessment window | An existing scheduler, durable delivery, notification policy and external recipients |
+| Automation | Typed mapping, constrained schema import, independent change-admission interface, durable receipt and postcheck logic | Real provider authorization, external jobs, production approval, live verification and rollback |
+| Protected accounts | Tested local standalone named account and HUD flow | HA groups, protected model-tool qualification and independent enterprise validation |
+
+Do not infer a successful path, a failed network or an effective NAT policy from a local finding. A separate operational verdict and a standards assessment may legitimately differ.
+
+## Limits and rollback
+
+Use small groups. The named API accepts up to 64 KiB for a request, 256 KiB for a result, 32 active local standards, 256 drafts and a bounded private workspace. A too-large response or full workspace refuses a new write. Narrow the request or have the owner preserve and inspect the store. Never clear old approvals, history or an uncertain job to force a retry.
+
+For an unknown response reopen the tenant and inspect the original record. Verify current permissions, clock, ownership, file mode, selected commit and scope before retrying an explicitly refused read. Disable access by revoking the specific baseline assignments and remove the optional offline registration from the selected plan. Preserve audit, approved revisions and receipts. Restoring a standard has no automatic effect on network configuration.

@@ -47,8 +47,8 @@
 
 ## Coherence and qualification
 
-- [ ] T022 Wire the optional component, installer, capabilities and tests via `config/`, `scripts/`, `ui/netclaw-visual/` and `tests/contract-suites.json`. Add `workspace/skills/configuration-baseline/SKILL.md`. FR-004, FR-013.
-- [ ] T023 Update `README.md`, `SOUL.md`, `TOOLS.md`, `.env.example`, `docs/CONFIGURATION-BASELINES.md` and the server guide. Document the adapter matrix, constraints and rollback. FR-013.
+- [x] T022 Wire the optional component, installer, capabilities and tests via `config/`, `scripts/`, `ui/netclaw-visual/` and `tests/contract-suites.json`. Add `workspace/skills/configuration-baseline/SKILL.md`. FR-004, FR-013.
+- [x] T023 Update `README.md`, `SOUL.md`, `TOOLS.md`, `.env.example`, `docs/CONFIGURATION-BASELINES.md` and the server guide. Document the adapter matrix, constraints and rollback. FR-013.
 - [ ] T024 Execute the contract, authorization, UI, build and coherence checks. Record each of 124 criteria and open boundaries in `specs/288-configuration-baselines/verification.md`. FR-001 through FR-017.
 
 ## Dependency order

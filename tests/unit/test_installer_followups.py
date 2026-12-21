@@ -43,7 +43,7 @@ def test_npm_script_policy(version, flag):
 
 def test_all_reported_components_registered():
     templates = json.loads((ROOT / 'config/openclaw.json').read_text())['mcpServers']
-    assert len(launch.CONTRACT) == 25
+    assert len(launch.CONTRACT) == 26
     assert {"netconverter", "convergence-read", "greynoise-community", "threatintel", "genie-worlds",
             "netscaler", "sonicwall", "panorama", "solarwinds", "tines"} <= set(launch.CONTRACT)
     for component, rule in launch.CONTRACT.items():
@@ -149,7 +149,7 @@ def test_generated_entries_carry_runtime_location_without_credentials(tmp_path,m
     defaults = json.loads((ROOT / 'config/mcp-env-defaults.json').read_text())['servers']
     optional = {name: defaults[name] for name in ('convergence-read-mcp', 'greynoise-community-mcp', 'threatintel-mcp',
                                                   'netscaler-mcp', 'sonicwall-mcp', 'panorama-mcp', 'solarwinds-mcp', 'tines-mcp',
-                                                  'reachability-mcp')}
+                                                  'reachability-mcp', 'baseline-mcp')}
     # Shared change-record settings stay native references (spec 218); never materialised values.
     servicenow = {'SERVICENOW_INSTANCE_URL', 'SERVICENOW_USERNAME', 'SERVICENOW_PASSWORD'}
     for settings in optional.values():
@@ -200,3 +200,16 @@ def test_npm_failure_and_executable_check_propagate(tmp_path,npm_rc,version_rc,e
     r=subprocess.run(['bash','-c',cmd],cwd=ROOT,env=env,capture_output=True,text=True)
     assert r.returncode==expected,r.stdout+r.stderr
     assert '--allow-scripts=openclaw' in (tmp_path/'args').read_text()
+
+
+def test_baseline_launcher_restricts_the_source_and_preserves_protected_refusal(tmp_path):
+    runtime, python = make_runtime(tmp_path, 'baseline')
+    env = {'NETCLAW_RUNTIME_ROOT':str(runtime), 'PATH':os.defpath, 'NETCLAW_BASELINE_SNAPSHOT':'/private/example.json',
+           'N2N_PROTECTED_OPERATIONS':'1', 'REACHABILITY_SNAPSHOT':'other', 'OTHER_SECRET':'unrelated'}
+    parts, child, cwd = launch.resolve('baseline', 'baseline-mcp', env=env)
+    assert parts == [str(python), '-u', str(ROOT/'mcp-servers/baseline-mcp/server.py')]
+    assert child['N2N_PROTECTED_OPERATIONS']=='1'
+    assert child['NETCLAW_BASELINE_SNAPSHOT']==env['NETCLAW_BASELINE_SNAPSHOT']
+    assert 'REACHABILITY_SNAPSHOT' not in child and 'OTHER_SECRET' not in child
+    assert cwd == str(ROOT)
+    assert (ROOT/'mcp-servers/baseline-mcp/requirements.txt').read_bytes() == (ROOT/'config/python-components/baseline.txt').read_bytes()
