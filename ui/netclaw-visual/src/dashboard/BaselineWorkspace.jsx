@@ -10,6 +10,7 @@ const projections=new Set(['discover','propose_discovery','assess','prepare']);
 const messages = {
   baseline_collection_refused: 'The signed read could not be confirmed. Check the profile, grants and operation history.',
   baseline_collection_withheld: 'Permission changed. Check the original read before trying again.',
+  baseline_window_refused: 'The assessment window is unavailable. Check the approved plan and access before another request.',
   baseline_source_unavailable: 'The Border could not read the private source for this tenant.',
   git_sync_failed: 'The pinned Git revision is unavailable or invalid. Check the mirror and commit.',
   baseline_denied: 'Access to this tenant or resource was refused.',
@@ -90,7 +91,7 @@ export default function BaselineWorkspace({call}) {
     } catch (err) {
       if (sequence!==epoch.current) return;
       const known=Object.hasOwn(messages,err?.code) && messages[err.code];
-      const uncertain=reload.has(operation) || operation==='assess';
+      const uncertain=reload.has(operation) || operation==='assess' || operation==='assess_due';
       if (err?.status!==400 || uncertain || operation==='review') reset(tenant);
       setProblem(known || (uncertain?'The outcome was not confirmed. Reopen this tenant and check its records before trying again.':
         'Could not verify the response. Check permissions and reopen the tenant.'));

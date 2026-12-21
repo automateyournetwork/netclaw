@@ -199,3 +199,25 @@ test('named checks bind one explicitly selected profile and clear it across tena
   await o.set('Tenant ID','red');
   assert.doesNotMatch(o.text(),/1 tool call|team/);
 });
+
+
+test('window requests never inherit manual target selection, service or a member profile',async t=>{
+  const o=await screen(t,(op,input)=>{
+    if (op==='catalog') return catalog(['read','diagnose']);
+    assert.deepEqual(input,{window:'daily'});
+    if (op==='assess_due') return {state:'no_due_window',window:'daily'};
+    assert.equal(op,'inbox');
+    return {window:'daily',expires_ms:Date.now()+60000,notifications:[
+      {resource:'edge',baseline:'office',rule:'ssh',type:'new',after:'non_compliant',severity:'high',at_ms:Date.now()}]};
+  });
+  await o.click('Compliance');
+  await o.set('Service ID','vpn');
+  await o.set('Read profile','team');
+  await o.set('Window ID','daily');
+  await o.click('Run due window');
+  await until(()=>o.text().includes('No window is due.'));
+  await o.click('Read notifications');
+  await until(()=>o.text().includes('new · edge · office / ssh'));
+  await o.set('Window ID','other');
+  assert.ok(!o.text().includes('office / ssh'));
+});

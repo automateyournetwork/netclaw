@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {Details, Scope, Status, Values, human, display, stamp} from './BaselineElements.jsx';
 
 function Exception({finding,service,run}) {
@@ -37,6 +37,47 @@ function Report({report,can,run}) {
   </article>;
 }
 
+function AssessmentWindow({run,can,onRun}) {
+  const [name,setName]=useState(''), [notice,setNotice]=useState(null);
+  const valid=/^[a-z0-9][a-z0-9_-]{0,62}$/i.test(name);
+  useEffect(()=>{
+    if (!notice?.expires_ms) return;
+    const t=setTimeout(()=>setNotice(null),Math.min(2147483647,Math.max(0,notice.expires_ms-Date.now())));
+    return ()=>clearTimeout(t);
+  },[notice]);
+  function check(op) {
+    setNotice(null);
+    run(op,{window:name},data=>{
+      if (data.window!==name) throw Error();
+      if (op==='inbox') {
+        if (!Array.isArray(data.notifications) || !Number.isSafeInteger(data.expires_ms) ||
+            data.expires_ms<=Date.now()) throw Error();
+      } else {
+        onRun(data.state==='assessed'?{...data,operation:'assess'}:null);
+      }
+      setNotice(data);
+    });
+  }
+  return <details>
+    <summary>Assessment windows</summary>
+    <p>Each window uses its own approved resources and stored evidence. Running a due window performs one check.</p>
+    <div className="bs-row bs-bottom">
+      <label>Window ID<input value={name} maxLength={63} onChange={e=>{setName(e.target.value);setNotice(null);}}/></label>
+      {can('diagnose') && <button disabled={!valid} onClick={()=>check('assess_due')}>Run due window</button>}
+      <button disabled={!valid} onClick={()=>check('inbox')}>Read notifications</button>
+    </div>
+    {notice?.state==='no_due_window' && <p role="status">No window is due.</p>}
+    {notice?.state==='assessed' && <p role="status">{notice.notifications} new inbox event{notice.notifications===1?'':'s'}</p>}
+    {Array.isArray(notice?.notifications) && <>
+      {!notice.notifications.length && <p role="status">No notifications in this window.</p>}
+      {notice.notifications.slice().reverse().map((item,i)=><article className="bs-rule" key={i}>
+        <strong>{item.type} · {item.resource} · {item.baseline} / {item.rule}</strong>
+        <small>{stamp(item.at_ms)} · {item.severity} · {human(item.before || 'unseen')} → {human(item.after)}</small>
+      </article>)}
+    </>}
+  </details>;
+}
+
 export function Compliance({run,targets,can}) {
   const [view,setView]=useState(null), [service,setService]=useState('');
   const filter=service?{service}:{}, resource=targets[0];
@@ -53,6 +94,7 @@ export function Compliance({run,targets,can}) {
       <button disabled={targets.length!==1} onClick={()=>show('history',{resource})}>Resource history</button>
     </div>
     <small>Assessments record findings from existing evidence. Select one resource to inspect rules or see its history across services.</small>
+    <AssessmentWindow run={run} can={can} onRun={setView}/>
     {coverage && <section className="bs-card">
       <h5>{coverage.assessed} of {coverage.total} fully assessed</h5>
       <progress value={coverage.assessed} max={coverage.total} aria-label="Assessment coverage"/>

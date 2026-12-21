@@ -26,6 +26,12 @@ from test_named_baseline_288 import make_lab, ENGINEER
 async def exercise(root,opts,patch):
     fixture=make_lab(root,patch,clock=lambda:time.time_ns()//1000000)
     state=fixture.owner.directory
+    subject=lambda name:fixture.owner.session(fixture.members[name]['cookie'])['principal']['subject']
+    write_private(state/'baselines/blue.daily.window.json',dict(schema=1,runner=subject('author'),
+        recipients=[subject('alice')],expires_ms=fixture.now+300000,runtime_ms=5000,max_age_ms=300000,
+        max_rules=16,retention_ms=600000,severity=['critical','high','medium'],plan=dict(
+            id='daily',tenant='blue',targets=['edge'],interval_ms=86400000,start_ms=fixture.now,
+            rate_per_minute=1,concurrency=1,notify=['new','resolved','changed','expired'])))
     suggestions=None
     if opts.gguf:
         from qualify_model import generate

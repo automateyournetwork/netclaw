@@ -262,6 +262,9 @@ def handle(service, cookie, request, *, loop=None):
     require(isinstance(tenant,str) and TENANT.fullmatch(tenant) and isinstance(op,str)
             and isinstance(request['input'],dict) and len(encode(request))<=65536,'invalid_baseline_request')
     sources, workspace = _library()
+    if op in ('assess_due','inbox'):
+        from . import named_baseline_windows
+        return named_baseline_windows.handle(service,digest(cookie),tenant,op,request['input'])
     require(op in workspace.RIGHTS, 'unsupported_baseline_operation',403)
     hashed = digest(cookie)
     local = service.owner.local
