@@ -17,10 +17,10 @@ The reviewed upstream merge is `10387d5d3fb9163f1fc2e6d03e1edb717154cc3e`. Its t
 
 ## Reproduction and integration
 
-- Run `pytest --cov=. -q` in the upstream checkout with development dependencies. All 238 tests passed independently on Python 3.10, 3.11 and 3.12 at 79% statement coverage. Black, isort and flake8 passed. The owner selected local verification with upstream GitHub CI disabled.
+- Run `pytest --cov=. -q` in the upstream checkout with development dependencies. All 238 tests passed independently on Python 3.10, 3.11 and 3.12 at 79% statement coverage. Black, isort, flake8 and the Linux amd64 upstream Docker build passed. That image build used the tracked Dockerfile, dependency list and three modules in an isolated local context. No image was published. The owner selected local verification with upstream GitHub CI disabled.
 - Use the [offline benchmark](https://github.com/automateyournetwork/pyATS_MCP/blob/10387d5d3fb9163f1fc2e6d03e1edb717154cc3e/benchmark/README.md). The benchmark denies network access. It measures resolution before connection and serialized MCP result sizes.
 - In NetClaw, stage a fresh runtime with `scripts/setup-pyats-runtime.py --target <private-test-directory>`. Set `PYATS_TEST_RUNTIME` to the directory and `PYATS_TEST_UPSTREAM` to its `upstream/pyats_mcp_server.py`. In a pytest environment with the MCP SDK run `pytest -q tests/test_pyats_dynamic_runtime.py tests/test_pyats_session.py tests/test_pyats_testbeds.py`. All 34 tests and 20 subtests passed against the freshly installed merge. The bridge and session test selection also passed 21 tests. The protected Spec 261 suite passed all 19 tests. Counts overlap.
-- NetClaw specification, inventory, MCP coherence, manifest list and matrix, compatibility, generated catalog, metadata, coverage, setup, testbed, source release and whitespace checks passed. The prepared pyATS task, reachability, Itential Gateway and setup installer suites passed.
+- NetClaw specification, inventory, MCP coherence, manifest list and matrix, compatibility, generated catalog, metadata, coverage, setup, testbed, source release and whitespace checks passed. The prepared pyATS task, reachability, Itential Gateway, skill limits, setup installer and full unit suites passed. The initial isolated checkout lacked the HUD's Node dependencies. Installing the locked dependencies resolved the module error, and both the affected installer test and the complete unit rerun passed.
 
 ## Boundaries and rollback
 
