@@ -15,6 +15,8 @@
 - Q: How is a governed write approved? → A: The default is single-operator **lab mode**, which turns off two-person approval and nothing else. Two-person mode is an opt-in. In two-person mode the operator approves with a bundled approval helper, using their own human credential, which NetClaw never holds.
 - Q: What happens to direct-commit tools (start, stop, clone, create, resize, backup) that bypass change sets? → A: They are off by default. One environment flag opts in.
 - Q: Which server version? → A: rustproxmoxmcp **1.1.0 or later**. In 1.0.0, lab mode overrides guest protection instead of turning off two-person approval (mechubsec/rustproxmoxmcp#267). 1.1.0 takes the family-wide lab-mode behaviour from mechubsec/mecmcp#699, and makes the protection override a separate flag that is off by default. NetClaw never enables that flag.
+- Q: How is the server registered? → A: Always as a local HTTP service bound to loopback. NetClaw connects with an agent bearer credential. Whether NetClaw is read-only or can write is decided by that credential's tier scope, not by a second transport.
+- Q: Which hosts are supported? → A: Linux x86_64 only, including WSL2 x86_64. The installer refuses other architectures and operating systems with a clear message. arm64 and macOS wait until upstream publishes those tarballs.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -103,7 +105,8 @@ An operator who wants NetClaw to start, stop, clone, create, resize or back up g
 - **Server not installed while the operator asks about Proxmox:** NetClaw says the component is not installed and names the installer component. It does not try another tool.
 - **Server restarts mid-apply:** the server reconciles the in-flight change set at startup, and NetClaw reports the final state before doing anything else.
 - **Private CA on the cluster:** the cluster's CA must be configured. There is no option to skip certificate verification.
-- **Lab mode in production:** NetClaw warns when lab mode is active on a cluster the operator has marked as production, and will not plan production changes in lab mode.
+- **Lab mode in production:** the write mode applies to the whole installation. A cluster is treated as production when the installation runs in two-person mode. The skill and docs state that lab mode is for lab clusters only, and NetClaw names the active mode before every planned change.
+- **Unsupported host:** on any host that is not Linux x86_64, the installer exits before downloading anything and names the supported platform.
 - **Older server version:** if a server older than 1.1.0 is installed, NetClaw refuses to enable writes and reports why (#267).
 - **Credentials in tool output:** guest configuration reads redact credential-shaped text, and NetClaw never echoes the Proxmox or bearer tokens.
 
@@ -149,7 +152,7 @@ An operator who wants NetClaw to start, stop, clone, create, resize or back up g
 ## Assumptions
 
 - rustproxmoxmcp 1.1.0 ships the fixes for #267 and mecmcp#699 before this spec is implemented. Implementation is blocked until it does.
-- Writes need an authenticated caller, so the write path runs the server as a local service bound to loopback and NetClaw connects with an agent credential. A read-only install may use stdio. The plan decides whether to standardise on one transport.
+- The server always runs as a local service bound to loopback (see Clarifications). Read-only installs give NetClaw's credential the read tier only.
 - The live acceptance target is the maintainer-independent test VM (a disposable NetClaw install on the contributor's own Proxmox cluster) against disposable guests only. Results on other clusters are not claimed.
 - UniFi, the Junos alternative and the SRX skills are separate specs that reuse the helper from FR-003.
 - rustproxmoxmcp is MIT-licensed and community-maintained by the contributor. It is not affiliated with Proxmox Server Solutions GmbH.
