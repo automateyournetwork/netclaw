@@ -169,3 +169,134 @@ def test_completed_job_requires_independent_intent_and_verification():
     assert not readback(dict(after,extra='unexpected'))['verified']
     assert not readback(after,approved=[version()])['verified']
     assert not readback(dict(after,**{'ssh.version':1}))['verified']
+
+
+def controlled_job(db, *, rights=None, clock=None, send=None, operation='approval-1'):
+    p=proposal()
+    runner=gate(db,preset=p,send=send)
+    clock = clock if clock is not None else [NOW]
+    rights = rights if rights is not None else {'execute','verify'}
+    runner.authorize=lambda who,action,tenant,resource,binding: (
+        action in rights and who=='requester' and (tenant,resource,binding)==('blue','edge',p['workflow']['binding']))
+    runner.clock=lambda:clock[0]
+    if operation!='approval-1':
+        from dataclasses import replace
+        grant=runner.admission()
+        runner.admission=lambda:replace(grant,operation=operation)
+    return runner,p
+
+
+def readback_for(p, *, observed=NOW+3, **changes):
+    return {'versions':[version(dict(SERVICE,workflow=BINDING))],'target':EDGE,
+            'evidence':[data(facts={**FACTS,**p['proposed']},observed_ms=observed)],
+            'operational':dict({'state':'verified','tenant':'blue','resource':'edge','operation':'approval-1',
+                                'external_id':'job-1','observed_ms':observed,'source':'service-probe','id':'proof'},**changes)}
+
+
+def test_job_progress_and_verification_survive_restart_without_second_send(tmp_path):
+    path=tmp_path/'job.db'
+    clock=[NOW]
+    calls=[]
+    def send(binding,inputs,op):
+        calls.append(op)
+        return {'state':'submitted','id':'job-1'}
+    db=sqlite3.connect(path)
+    runner,p=controlled_job(db,clock=clock,send=send)
+    receipt=runner.dispatch('execute')
+    assert not receipt['verified']
+    op=receipt['operation']
+    db.close()
+    with sqlite3.connect(path) as db:
+        runner,p=controlled_job(db,clock=clock,send=send)
+        for state in ('running','succeeded'):
+            clock[0]+=1
+            def read(binding,job):
+                assert binding==p['workflow']['binding'] and job=='job-1'
+                return {'state':state,'id':job}
+            assert runner.refresh(op,read)['state']==state
+        assert not runner.refresh(op,lambda *_:pytest.fail())['verified']
+        clock[0]+=2
+        finished=runner.verify(op,p,lambda *_:readback_for(p))
+        assert finished['verified'] and finished['state']=='succeeded'
+        assert finished['verified_ms']==NOW+4 and len(finished['verification_digest'])==64
+        assert '198.51' not in str(finished) and 'service-probe' not in str(finished)
+        assert [x['state'] for x in finished['transitions']]==['submitted','running','succeeded','verified']
+        assert runner.verify(op,p,lambda *_:pytest.fail())==finished
+        with pytest.raises(Error,match='spent'):
+            runner.dispatch('execute')
+    with sqlite3.connect(path) as db:
+        assert controlled_job(db,clock=clock)[0].status(op)==finished
+    assert calls==[op]
+
+
+def test_job_read_is_exact_authorized_and_monotone():
+    db=sqlite3.connect(':memory:')
+    rights={'execute'}
+    runner,p=controlled_job(db,rights=rights)
+    op=runner.dispatch('execute')['operation']
+    with pytest.raises(Error,match='denied'):
+        runner.refresh(op,lambda *_:pytest.fail())
+    rights.add('verify')
+    def revoke(*args):
+        rights.remove('verify')
+        return {'id':'job-1','state':'succeeded'}
+    with pytest.raises(Error,match='denied'):
+        runner.refresh(op,revoke)
+    assert runner.status(op)['state']=='submitted'
+    rights.add('verify')
+    runner.refresh(op,lambda *_:{'id':'job-1','state':'running'})
+    for reply in ({'state':'submitted','id':'job-1'},{'state':'succeeded','id':'job-2'},
+                  {'state':'succeeded','id':'job-1','private':'x'},{'status':'cancelled'}):
+        with pytest.raises(Error):
+            runner.refresh(op,lambda *_:reply)
+        assert runner.status(op)['state']=='running'
+    assert runner.refresh(op,lambda *_:{'state':'failed','id':'job-1'})['state']=='failed'
+    with pytest.raises(Error):
+        runner.verify(op,p,lambda *_:pytest.fail())
+
+
+@pytest.mark.parametrize('change',[{'observed':NOW},{'observed':NOW+10},{'tenant':'red'},{'operation':'other'},
+                                   {'resource':'other'},{'external_id':'other'},{'state':'unreachable'}])
+def test_job_verification_requires_exact_fresh_independent_readback(change):
+    clock=[NOW]
+    runner,p=controlled_job(sqlite3.connect(':memory:'),clock=clock,
+                         send=lambda *_:{'state':'succeeded','id':'job-1'})
+    op=runner.dispatch('execute')['operation']
+    clock[0]+=4
+    with pytest.raises(Error):
+        runner.verify(op,p,lambda *_:readback_for(p,**change))
+    assert runner.status(op)['verified'] is False
+    with pytest.raises(Error):
+        runner.verify(op,dict(p,diff=[]),lambda *_:pytest.fail())
+
+
+def test_job_refresh_cannot_overwrite_a_newer_result_or_leave_a_lost_send():
+    db=sqlite3.connect(':memory:')
+    runner,p=controlled_job(db)
+    op=runner.dispatch('execute')['operation']
+    def complete(*args):
+        runner.refresh(op,lambda *_:{'id':'job-1','state':'succeeded'})
+        return {'id':'job-1','state':'running'}
+    with pytest.raises(Error):
+        runner.refresh(op,complete)
+    assert runner.status(op)['state']=='succeeded'
+    def unknown(*args):
+        raise TimeoutError()
+    other,_=controlled_job(db,operation='other',send=unknown)
+    unknown_op=other.dispatch('execute')['operation']
+    with pytest.raises(Error):
+        other.refresh(unknown_op,lambda *_:pytest.fail())
+    with pytest.raises(Error,match='spent'):
+        controlled_job(db,operation='third',send=lambda *_:pytest.fail())[0].dispatch('execute')
+
+
+def test_prechange_facts_cannot_satisfy_mandatory_postcheck():
+    p=proposal()
+    runner,_=controlled_job(sqlite3.connect(':memory:'),send=lambda *_:{'state':'succeeded','id':'job-1'})
+    receipt=runner.dispatch('execute')
+    versions=[version(dict(SERVICE,workflow=BINDING))]
+    mixed=[data(),data(facts=p['proposed'],id='changed-only',observed_ms=NOW+2)]
+    outcome=postcheck(p,receipt,versions,EDGE,mixed,NOW+3,operational=True)
+    assert outcome['intended_present'] and not outcome['fresh'] and not outcome['verified']
+    with pytest.raises(Error):
+        postcheck(p,dict(receipt,binding='1'*64),versions,EDGE,mixed,NOW+3,operational=True)

@@ -12,7 +12,7 @@ import re
 import sqlite3
 
 from .assessment import assess
-from .evidence import Evidence
+from .evidence import Evidence, MAX_AGE
 from .policy import resolve
 from .schema import (Error, decode, digest, encode, fields, fingerprint, ident, integer,
                      literal, require, safe, sequence, text, typed)
@@ -140,7 +140,8 @@ class Handoff:
         require(isinstance(grant,Admission) and grant.action == action and action in ACTIONS
                 and grant.requester == self.actor and grant.approver != grant.requester, 'approval_required')
         ident(grant.operation)
-        ident(grant.approver)
+        text(ident(grant.requester))
+        text(ident(grant.approver))
         require(isinstance(grant.change, str) and re.fullmatch(r'CHG[0-9]{3,20}', grant.change), 'change_required')
         self._permit(action,grant.tenant,grant.resource,grant.binding)
         proposal = self.regenerate()
@@ -150,7 +151,8 @@ class Handoff:
                 and proposal['tenant']==grant.tenant and proposal['resource']==grant.resource
                 and proposal['workflow']['binding']==digest(grant.binding)
                 and proposal['workflow']['action']==action, 'proposal_changed')
-        require(integer(grant.from_ms) <= self.clock() < integer(grant.until_ms), 'approval_expired')
+        self._permit(action,grant.tenant,grant.resource,grant.binding)
+        require(integer(grant.from_ms) <= integer(self.clock()) < integer(grant.until_ms), 'approval_expired')
         return grant, proposal
 
     def dispatch(self, action):
@@ -159,7 +161,7 @@ class Handoff:
         op = grant.operation
         receipt = {'operation':op, 'tenant':grant.tenant, 'resource':grant.resource, 'action':action,
                    'proposal':grant.proposal, 'binding':grant.binding, 'change':grant.change,
-                   'approver':grant.approver,'started_ms':self.clock(),'state':'unknown','verified':False}
+                   'approver':grant.approver,'started_ms':self.clock(),'state':'unknown','verified':False,'transitions':[]}
         # Claim a unique operation AND fence an uncertain target before the first possible send.
         try:
             with self.db:
@@ -175,7 +177,9 @@ class Handoff:
             result = self.invoke(task['binding'],deepcopy(task['inputs']),op)
             fields(result,'id state')
             require(result['state'] in ('submitted','running','succeeded','failed'), 'unknown_result')
-            receipt.update(external_id=text(ident(result['id'])), state=result['state'], received_ms=self.clock())
+            now = integer(self.clock(),receipt['started_ms'])
+            receipt.update(external_id=text(ident(result['id'])), state=result['state'], received_ms=now,
+                           transitions=[{'at_ms':now,'state':result['state']}])
         except Exception:
             # A lost reply, unexpected schema or timeout leaves the durable unknown receipt in place.
             return self.status(op)
@@ -193,20 +197,94 @@ class Handoff:
         return receipt
 
 
-def postcheck(proposal, receipt, versions, target, evidence, now, *, operational, exceptions=()):
+    def _read_permit(self, receipt):
+        for action in {receipt['action'],'verify'}:
+            self._permit(action,receipt['tenant'],receipt['resource'],receipt['binding'])
+
+    def _replace(self, before, after):
+        """A concurrent poll or postcheck wins exactly once. Never overwrite a newer receipt."""
+        self._read_permit(before)
+        require(not self.db.in_transaction,'transaction_required')
+        with self.db:
+            updated = self.db.execute(
+                'UPDATE baseline_receipts SET state=?,receipt=? WHERE operation=? AND actor=? AND receipt=?',
+                (after['state'],encode(after),before['operation'],self.actor,encode(before)))
+            require(updated.rowcount == 1,'receipt_changed')
+        return self.status(before['operation'])
+
+    def refresh(self, operation, read_status):
+        """One authorized status read for an acknowledged ID. Never resubmit an operation."""
+        before = self.status(operation)
+        self._read_permit(before)
+        if before['state'] in ('succeeded','failed'):
+            return before
+        require(before['state'] in ('submitted','running') and before.get('external_id'),'outcome_unknown')
+        try:
+            result = read_status(before['binding'],before['external_id'])
+        except Exception:
+            raise Error('status_unavailable') from None
+        self._read_permit(before)
+        fields(result,'id state')
+        state = result['state']
+        require(result['id']==before['external_id'] and state in ('submitted','running','succeeded','failed')
+                and not (before['state']=='running' and state=='submitted'),'invalid_transition')
+        if state == before['state']:
+            return self.status(operation)
+        now = integer(self.clock(),before['received_ms'])
+        updated = dict(before,state=state,received_ms=now,
+                       transitions=[*before['transitions'],{'at_ms':now,'state':state}])
+        return self._replace(before,updated)
+
+    def verify(self, operation, proposal, readback, *, max_age_ms=MAX_AGE):
+        """Persist a verification reference only after fresh policy, intent and independent operational proof."""
+        before = self.status(operation)
+        self._read_permit(before)
+        require(before['state']=='succeeded' and before['action']=='execute' and
+                proposal['digest']==before['proposal']==proposal_digest(proposal), 'postcheck_mismatch')
+        if before['verified']:
+            return before
+        try:
+            sample = readback(before['tenant'],before['resource'],before['binding'],before['external_id'],operation)
+        except Exception:
+            raise Error('readback_unavailable') from None
+        self._read_permit(before)
+        fields(sample,'versions target evidence operational','exceptions')
+        proof = fields(sample['operational'],'tenant resource operation external_id observed_ms source id state')
+        now = integer(self.clock(),before['received_ms'])
+        require(all(proof[k]==before[k] for k in ('tenant','resource','operation','external_id'))
+                and proof['state']=='verified' and before['received_ms'] < integer(proof['observed_ms']) <= now
+                and now-proof['observed_ms'] <= integer(max_age_ms,0,86400000),'operational_unverified')
+        text(ident(proof['id']))
+        text(ident(proof['source']))
+        check = postcheck(proposal,before,sample['versions'],sample['target'],sample['evidence'],now,
+                          operational=True,exceptions=sample.get('exceptions',()),max_age_ms=max_age_ms)
+        require(check['verified'],'postcheck_incomplete')
+        ref = fingerprint([before['proposal'],proof,check['assessment']])
+        return self._replace(before,dict(before,verified=True,verified_ms=now,verification_digest=ref,
+                             transitions=[*before['transitions'],{'at_ms':now,'state':'verified'}]))
+
+
+def postcheck(proposal, receipt, versions, target, evidence, now, *, operational, exceptions=(), max_age_ms=MAX_AGE):
     """On trusted readback, separate accepted jobs, intended state and actual behavior."""
     require(proposal['digest'] == receipt['proposal'] == proposal_digest(proposal)
-            and receipt['resource']==target['id'] and receipt['tenant']==target['tenant'], 'postcheck_mismatch')
+            and proposal['validated'] is True and proposal['workflow']
+            and receipt['binding']==proposal['workflow']['binding']
+            and receipt['action']==proposal['workflow']['action']
+            and receipt['resource']==proposal['resource']==target['id']
+            and receipt['tenant']==proposal['tenant']==target['tenant'], 'postcheck_mismatch')
     selected = resolve(versions,target,proposal['service'])['services'].get(proposal['service'])
     same = (bool(selected) and selected['version']==proposal['version']
             and fingerprint(target)==proposal['resource_digest'])
     report = assess(versions,target,evidence,now,exceptions=exceptions,service=proposal['service'],
-                    attributes=proposal['parameters'])
-    reader = Evidence(target,evidence,now)
+                    attributes=proposal['parameters'],max_age_ms=max_age_ms)
+    reader = Evidence(target,evidence,now,max_age_ms)
     values = [reader.read('configuration',key) for key in proposal['proposed']]
     intent = bool(values) and all(row['state']=='known' and encode(row['value'])==encode(value)
                                   for row,value in zip(values,proposal['proposed'].values()))
-    fresh = all(r['observed_ms'] > receipt.get('received_ms',now) for row in values for r in row.get('evidence',[]))
+    # Pre-change observations must never satisfy a post-deployment check.
+    cited = [*values,*(r for r in report['findings'] if r['mode']=='mandatory')]
+    fresh = bool(cited) and all(row.get('evidence') and all(
+        receipt.get('received_ms',now) < r['observed_ms'] <= now for r in row['evidence']) for row in cited)
     exact = report['configuration_digest'] == proposal['expected_configuration_digest']
     unchanged = same and report['policy_digest']==proposal['validation']['policy_digest']
     verified = bool(receipt['state']=='succeeded' and receipt['action']=='execute' and unchanged and intent
