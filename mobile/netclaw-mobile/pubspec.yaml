@@ -35,14 +35,14 @@ dependencies:
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
   web_socket_channel: ^3.0.3
-  mobile_scanner: ^7.4.0
+  mobile_scanner: ^7.5.1
   flutter_secure_storage: ^10.3.1
   firebase_messaging: ^16.4.3
-  path_provider: ^2.1.6
+  path_provider: ^2.1.7
   speech_to_text: ^7.5.0
   crypto: ^3.0.8
   app_links: ^7.2.2
-  local_auth: ^3.0.3
+  local_auth: ^3.0.4
   flutter_markdown_plus: ^1.1.0
   markdown: ^7.4.0
   share_plus: ^13.3.1
