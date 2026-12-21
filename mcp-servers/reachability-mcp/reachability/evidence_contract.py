@@ -123,7 +123,7 @@ def _binding(item, doc):
     check(label(item['resource']) in doc['resources'] and label(item['capability']) in CAPABILITIES)
     label(item['integration'])
     if 'member' in item:
-        label(item['member'])
+        label(item['member'], re.compile(r'[a-zA-Z0-9][a-zA-Z0-9_.:/-]{0,199}'))
     label(item['tool'])
     number(item['commands'], 0, LIMITS['commands'])
     number(item['tools'], 1, LIMITS['tools'])

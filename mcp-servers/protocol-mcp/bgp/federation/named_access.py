@@ -61,6 +61,9 @@ async def handle_access(service, params):
             result['actions'] = sorted(
                 set(result['actions']) | {'peer_check', 'peer_diagnose', 'peer_diagnose_status'}
             )
+        from .named_reachability import available as evidence_available
+        if 'diagnose' in permitted_actions and await asyncio.to_thread(evidence_available, service, cookie):
+            result['actions'] = sorted(set(result['actions']) | {'reachability'})
         from .named_knowledge import enabled as knowledge_enabled
 
         if not knowledge_enabled(service):
@@ -84,6 +87,9 @@ async def handle_access(service, params):
 
         context = {key: state[key] for key in ('principal', 'auth_generation', 'session_hash')}
         return await handle(service, context, request)
+    if action == 'reachability':
+        from .named_reachability import handle
+        return await handle(service, cookie, request)
     if action == 'knowledge_search':
         from .named_knowledge import search
 

@@ -216,7 +216,11 @@ class Broker:
         # Exclude mutable archive data and a client request ID from the fence.
         fence = digest([self.subject, self.doc['id'], binding['integration'], binding['tool'], query])
         if self.journal is not None:
-            self.journal.claim(fence,nonce,self.clock())
+            try:
+                self.journal.claim(fence,nonce,self.clock())
+            except Denied:
+                self.stats['unknown'] += 1
+                raise
         self.spent.add(key)
         response = []
         done = threading.Event()

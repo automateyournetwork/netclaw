@@ -269,8 +269,10 @@ class FederationService:
                                    'execution/named-change':'named_change_apply',
                                    'execution/named-inventory-resolve':'named_inventory_resolve',
                                    'execution/named-knowledge-fact':'named_knowledge_fact',
+                                   'execution/named-evidence':'named_evidence',
                                    'execution/named-change-result':'named_change_result'}.items():
                 self._in2n_member_handlers[method] = self._protected_handler(action)
+            self._in2n_border_handlers['execution/named-evidence-claim'] = self._protected_handler('named_evidence_claim')
             self._in2n_border_handlers['execution/named-device-claim'] = self._protected_handler('named_device_claim')
             self._in2n_border_handlers['execution/named-change-permit'] = self._protected_handler('named_change_permit')
             self._in2n_border_handlers['execution/named-claim'] = self._protected_handler('named_claim')
