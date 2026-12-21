@@ -30644,7 +30644,7 @@
       "title": "pyats-network",
       "description": "Network device automation via pyATS - run show commands, ping, apply config, learn config/logging, list devices, run Linux commands on Cisco IOS-XE/NX-OS devices. Use when running CLI commands on routers or switches, checking interface status, applying configuration changes, or collecting device data via pyATS. To author or design a new aetest validation script (rather than execute an existing one), use `pyats-dynamic-test` instead.",
       "path": "workspace/skills/pyats-network/SKILL.md",
-      "sha256": "1e9c5a76da9f857d1dad1035ba79da4aeb9ad256a286785948569a429add2cba",
+      "sha256": "12292fc6838b563bbebbc9998e6ddd554eb26c186bc8b0c78eb4e6bcac1cd21a",
       "components": [
         "pyats"
       ],
@@ -30672,7 +30672,7 @@
       "title": "pyats-parallel-ops",
       "description": "Fleet-wide parallel device operations: concurrent health checks, config audits, routing snapshots, severity-sorted reporting, and failure-isolated multi-device automation. Use when checking multiple devices or collecting fleet baselines through pyATS MCP.",
       "path": "workspace/skills/pyats-parallel-ops/SKILL.md",
-      "sha256": "3b9139cf05f09933428b0f1f7f224f5010c368fcc2c74fce22f204897a98a2c1",
+      "sha256": "291de45190001b50a23ddcd3028de48f6380092a1a1c0ea5e4bbdc7f5d4c4ba3",
       "components": [
         "pyats"
       ],

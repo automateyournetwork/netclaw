@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.2.0] - 2026-12-21
+
+Managed pyATS now reuses captured output when parsing fails. Operators can enable selective static loading, bounded concurrent reads, device and command budgets, request-scoped connection reuse and compact or structured answers.
+[Spec 289](specs/289-pyats-performance/spec.md) · [Release notes](docs/releases/2.2.0.md)
+
 ## [2.1.63] - 2026-12-21
 
 Managed pyATS can reconcile short IOS XE route descriptors without repeating a device query. Reachability cites targeted evidence separately from packet paths.

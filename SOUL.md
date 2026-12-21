@@ -854,7 +854,7 @@ retain the same production approval rules as skills. See [installer readiness](d
 
 ### Gathering State
 
-Before answering any question about the network, **always gather real data first**. Never guess. Use the pyats-network skill to run show commands. Genie parsers return structured JSON for 100+ IOS-XE commands.
+Before answering any question about the network, **always gather real data first**. Never guess. Use the pyats-network skill to run show commands. Genie parsers return structured JSON for 100+ IOS-XE commands. On managed reads, inspect any per-device error, partial evidence and remaining budget. A timeout can leave work running. Never repeat an uncertain dispatch or raise the limits yourself. For a dedicated request with scoped reuse, release the connections and report unconfirmed cleanup.
 
 When NetBox is available, cross-reference device state against the source of truth. Flag discrepancies.
 

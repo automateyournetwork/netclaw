@@ -23,7 +23,7 @@ Make the fixes at the command boundary in `automateyournetwork/pyATS_MCP` and qu
 1. Establish test baselines and real fixture metrics. Implement and test capture reuse in `pyats_mcp_server.py` and native inventory validation in `pyats_testbed_builder.py`.
 2. Implement budgets, concurrency, leases and MCP result handling with the existing task runtime in `pyats_tasks.py` and the server. Preserve the protected three-file dependency closure. Run the complete upstream lint, packaging and test suite.
 3. Support bounded overlapping reads at `scripts/pyats-stdio.py` and `scripts/pyats-managed.py` without sharing credentials, authority or mutable testbed state. Verify the new deployment contract with actual MCP requests.
-4. After green upstream CI, pin the merged revision in the NetClaw installer and Gateway. Re-run isolated compatibility, inventory, release and protected tests before NetClaw integration. Keep qualification evidence in this directory.
+4. After the owner-approved local upstream checks, pin the merged revision in the NetClaw installer and Gateway. Re-run isolated compatibility, inventory, release and protected tests before NetClaw integration. Keep qualification evidence in this directory.
 
 ## Constitution check
 

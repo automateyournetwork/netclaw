@@ -1,6 +1,6 @@
 # Upgrade pyATS to stateless HTTP
 
-NetClaw pins pyATS MCP revision `727ff7d81a0deec9e6627ccc252cafae0aa2122d`,
+NetClaw pins pyATS MCP revision `10387d5d3fb9163f1fc2e6d03e1edb717154cc3e`,
 including HTTP bearer authentication, native process pCalls, Tasks and dynamic testbeds. This revision requires MCP SDK 2.x and
 supports Streamable HTTP rather than direct STDIO. Install its dependencies in a
 separate environment so other MCP 1.x integrations keep working.
@@ -113,3 +113,42 @@ Readiness reports source access, candidate, activation and execution independent
 See [Dynamic testbeds](DYNAMIC-TESTBEDS.md) for all source contracts, unavailable
 reader gaps, restart behavior and feasible qualification. Existing runtimes require
 an explicit reviewed component upgrade; source selection alone does not install it.
+
+## Collection controls
+
+The [reviewed upstream implementation](https://github.com/automateyournetwork/pyATS_MCP/pull/23) parses a response already in memory. A parser failure can return cleaned text and `parse_error`. An execution failure remains an error. Never repeat an uncertain read to obtain a different representation.
+
+Start with one isolated, approved static testbed. Confirm application and host-key policy before any real read. The following optional settings in the selected runtime apply at process creation. Existing processes need a controlled restart.
+
+```dotenv
+PYATS_MCP_TESTBED_LAZY=1
+PYATS_MCP_TESTBED_RELOAD=change
+PYATS_MCP_RESULT_MODE=structured
+```
+
+The selective loader validates independent rows using pyATS and materializes selected devices on demand. It rechecks file content and environment references. Aliases, topology, custom attributes, anchors and unsupported shapes use the native loader. External dependencies may require loading on each access. A rejected replacement blocks new reads. Fix the source inventory first. Default loading remains time based. Output modes are `legacy` (default), `compact` (same JSON text without extra whitespace) or `structured` (native object plus compact text).
+
+### Optional static read limits
+
+```dotenv
+PYATS_MCP_CALL_TIMEOUT=20
+PYATS_MCP_MAX_PARALLEL=2
+PYATS_MCP_MAX_ABANDONED=2
+PYATS_MCP_MAX_DEVICES=3
+PYATS_MCP_MAX_CLI=10
+```
+
+Any read limit, shared budget or positive connection TTL selects a restricted read-only service. Use canonical device names. Keep dynamic composition, private collection and configuration on their separately authorized uncached runtime. The profile supports ordinary show, multi show, health, logging, inline running configuration, ping, neighbors, interface search and inventory inspection within the existing authorization boundary. It refuses unmetered operations including forked pCalls and opaque jobs. Managed `route_evidence` still requires a single exact command, static pinned SSH and zero connection TTL.
+
+- Set the outer `MCP_CALL_TIMEOUT` longer than the read deadline. The authenticated relay overlaps tool calls when parallelism or a call timeout is configured. It checks the descriptor before forwarding, enforces the existing 32 MiB bound and correlates replies by ID. At most 32 RPCs can be in flight. A single relay defaults to one worker.
+- Each service limits running device workers to the smaller of the parallel and abandoned caps. A blocked worker keeps its lease. Inspect every batch entry even when the overall call completed. A timed-out or cancelled attempt may have executed. Acknowledge `outcome_unknown` and `cleanup` before further action.
+- Command and device limits normally cover one process. A new one-shot MCP client has a new process. For delegation on one host, a trusted launcher must supply the same `PYATS_MCP_REQUEST_SCOPE`, `PYATS_MCP_BUDGET_DB` and limits to every worker for that request. Use a fresh high-entropy scope of 32–128 ASCII letters, digits, underscores or hyphens and a unique absolute file in an owned 0700 directory on a local locking filesystem. Bind that scope to one principal, tenant, inventory and context. Never reuse a scope in a global environment or accept a model-supplied value. Distributed deployments need their own authoritative admission service.
+- An over-budget batch is refused before connecting. Additional implicit parser commands require capacity. Setup is reported separately as `budget.init_cli`. Review `partial_evidence` after a late refusal. Preserve unknowns and reservations if a process terminates unexpectedly.
+
+### Request-scoped connections
+
+Leave `PYATS_MCP_CONN_CACHE_TTL=0` unless the launcher dedicates an authenticated process, inventory and scope to one authorized request. For that case inject `PYATS_MCP_REQUEST_SCOPE` and set a positive TTL in seconds (up to 3600). When limits are also set, inject the matching budget file. `PYATS_MCP_MAX_CACHED` defaults to eight idle connections. Persistent foreground sessions reject reuse. A reused process must never serve another principal, tenant or context.
+
+Call `pyats_disconnect_all` at the end of a request when advertised. Check that `unconfirmed` is zero and stop the dedicated service. Timers expire idle connections. A transport in active use is quarantined through actual worker exit. Forced termination provides no proof of remote logout. Investigate a fenced device before starting replacement work. Roll back by stopping the isolated service, restoring the preceding reviewed source and runtime together and removing the optional controls. Keep ledgers for reconciliation. Never silently reset a spent budget.
+
+See [Spec 289 verification](../specs/289-pyats-performance/verification.md) for reproducible measurements and boundaries.
