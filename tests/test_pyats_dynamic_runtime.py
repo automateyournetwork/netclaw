@@ -168,6 +168,172 @@ class NativeDynamicTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.call('pyats_testbed_activate',{'name':e['name']}))['status'],'error')
         self.assertEqual((await self.call('pyats_testbed_list'))['active'],'none')
 
+    def bounded_device(self, reuse=True):
+        # Real bridge, SDK, upstream tools, bearer, lifespan and worker pool.
+        # This fixture replaces only the transport and testbed with local data.
+        bridge = self.private / 'bounded_fixture.py'
+        events = self.private / 'events'
+        self.params.env.pop('NETCLAW_TESTBED_MODE')
+        self.params.env.pop('NETCLAW_TESTBED_SOURCES')
+        self.params.env.update(PYATS_UPSTREAM_SCRIPT=str(bridge),
+                               PYATS_MCP_REQUEST_SCOPE='e' * 32,
+                               PYATS_MCP_MAX_CLI='3', PYATS_MCP_MAX_DEVICES='2',
+                               PYATS_MCP_BUDGET_DB=str(self.private / 'budget.sqlite3'),
+                               PYATS_MCP_CONN_CACHE_TTL='30' if reuse else '0',
+                               PYATS_MCP_MAX_PARALLEL='2', PYATS_MCP_CALL_TIMEOUT='4',
+                               PYATS_MCP_RESULT_MODE='structured')
+        bridge.write_text(f"""
+import sys, os, time
+from pathlib import Path
+from types import SimpleNamespace
+sys.path.insert(0, {str(Path(UPSTREAM).parent)!r})
+import pyats_mcp_server as upstream
+from pyats_mcp_server import *
+from pyats_mcp_server import _STATEFUL, _READ_TOOLS, _CONN_CACHE_TTL
+events = Path({str(events)!r})
+class Simulated:
+    def __init__(self, name):
+        self.name, self.connected, self.connections = name, False, {{}}
+    def record(self, value):
+        with events.open('a') as out:
+            print(self.name, value, file=out, flush=True)
+    def is_connected(self):
+        return self.connected
+    def connect(self, **options):
+        assert options['init_config_commands'] == options['init_exec_commands'] == []
+        assert not options['reconnect']
+        self.connected = True
+        self.record('connect')
+    def execute(self, cmd, **kwargs):
+        self.record('execute')
+        if self.name == 'slow':
+            deadline = time.monotonic() + 6
+            while not events.with_name('release').exists() and time.monotonic() < deadline:
+                time.sleep(0.01)
+        return 'synthetic'
+    def parse(self, cmd, *, output):
+        assert output == 'synthetic'
+        self.record('parse')
+        return {{'identity': self.name}}
+    def disconnect(self):
+        self.connected = False
+        self.record('disconnect')
+tb = SimpleNamespace(devices={{n:Simulated(n) for n in ('fast', 'slow')}})
+upstream._load_testbed = lambda: tb
+""")
+        return events
+
+    async def test_bounded_wire_overlaps_reuses_charges_and_releases_on_eof(self):
+        from mcp.client.client import Client
+        from mcp.client.stdio import stdio_client
+        events = self.bounded_device()
+        async with Client(stdio_client(self.params, errlog=self.errors), read_timeout_seconds=60) as client:
+            async def read(name):
+                answer = await client.call_tool('pyats_run_show_command', {
+                    'device_name': name, 'command': 'show version', 'retries': 1})
+                self.assertEqual(json.loads(answer.content[0].text), answer.structured_content)
+                return answer.structured_content
+
+            slow = asyncio.create_task(read('slow'))
+            try:
+                for _ in range(100):
+                    if events.exists() and 'slow execute' in events.read_text():
+                        break
+                    await asyncio.sleep(0.01)
+                self.assertIn('slow execute', events.read_text())
+                fast = await asyncio.wait_for(read('fast'), 2)
+                self.assertFalse(slow.done())
+                self.assertEqual(fast['output'], {'identity': 'fast'}, fast)
+            finally:
+                (self.private / 'release').touch()
+            self.assertEqual((await slow)['output'], {'identity': 'slow'})
+            self.assertEqual((await read('fast'))['budget']['cli_used'], 3)
+            self.assertEqual((await read('fast'))['error'], 'budget_exhausted')
+            private = await client.call_tool('pyats_show_running_config',
+                                             {'device_name': 'fast', 'output_mode': 'private'})
+            self.assertTrue(private.is_error)
+            self.assertEqual(private.structured_content['code'], 'requires_separate_authorized_runtime')
+            self.assertNotIn('disconnect', events.read_text())
+        for _ in range(200):
+            if events.read_text().count('disconnect') == 2:
+                break
+            await asyncio.sleep(.01)
+        self.assertCountEqual(events.read_text().splitlines(), [
+            'slow connect', 'slow execute', 'slow parse', 'slow disconnect',
+            'fast connect', 'fast execute', 'fast parse', 'fast execute', 'fast parse', 'fast disconnect'])
+
+    async def test_cancelled_read_quarantines_until_real_exit(self):
+        events = self.bounded_device()
+        proc = await asyncio.create_subprocess_exec(
+            sys.executable, str(ROOT / 'scripts/pyats-stdio.py'), env=self.params.env,
+            cwd=self.private, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.errors)
+
+        async def send(i, method, params):
+            message = dict(jsonrpc='2.0', method=method, params=params)
+            if i is not None:
+                message['id'] = i
+            proc.stdin.write((json.dumps(message)+'\n').encode())
+            await proc.stdin.drain()
+
+        async def receive(i, timeout=2):
+            reply = json.loads(await asyncio.wait_for(proc.stdout.readline(), timeout))
+            self.assertEqual(reply['id'], i)
+            self.assertIn('result', reply)
+            return reply['result'].get('structuredContent')
+
+        args = dict(name='pyats_run_show_command',
+                    arguments=dict(device_name='slow', command='show version', retries=1))
+        try:
+            await send(1, 'initialize', dict(protocolVersion='2025-06-18', capabilities={},
+                                             clientInfo=dict(name='offline', version='1')))
+            await receive(1, 50)
+            await send(2, 'tools/call', args)
+            for _ in range(100):
+                if events.exists() and 'slow execute' in events.read_text():
+                    break
+                await asyncio.sleep(.01)
+            self.assertIn('slow execute', events.read_text())
+            await send(None, 'notifications/cancelled', {'requestId': 2})
+            cancelled = await receive(2)
+            self.assertEqual(cancelled['error'], 'cancelled', cancelled)
+            self.assertEqual(cancelled['cleanup'], 'unconfirmed')
+            await send(3, 'tools/call', args)
+            self.assertEqual((await receive(3))['error'], 'device_quarantined')
+            self.assertNotIn('disconnect', events.read_text())
+        finally:
+            (self.private / 'release').touch()
+            proc.stdin.close()
+            await asyncio.wait_for(proc.wait(), 10)
+        self.assertEqual(events.read_text().splitlines(), ['slow connect', 'slow execute', 'slow disconnect'])
+
+    async def test_controlled_sigterm_disconnects_cached_devices(self):
+        events = self.bounded_device()
+        (self.private / 'release').touch()
+        proc = await asyncio.create_subprocess_exec(
+            sys.executable, str(ROOT / 'scripts/pyats-stdio.py'), env=self.params.env,
+            cwd=self.private, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.errors)
+
+        async def rpc(i, method, params):
+            proc.stdin.write((json.dumps(dict(jsonrpc='2.0', id=i, method=method, params=params))+'\n').encode())
+            await proc.stdin.drain()
+            value = json.loads(await asyncio.wait_for(proc.stdout.readline(), 50))
+            self.assertIn('result', value)
+            return value['result']
+
+        try:
+            await rpc(1, 'initialize', dict(protocolVersion='2025-06-18', capabilities={},
+                                            clientInfo=dict(name='offline', version='1')))
+            for i, name in enumerate(('fast', 'slow'), 2):
+                result = await rpc(i, 'tools/call', dict(name='pyats_run_show_command',
+                    arguments=dict(device_name=name, command='show version', retries=1)))
+                self.assertEqual(result['structuredContent']['status'], 'completed', result)
+            self.assertNotIn('disconnect', events.read_text())
+        finally:
+            if proc.returncode is None:
+                proc.terminate()
+            await asyncio.wait_for(proc.wait(), 10)
+        self.assertEqual(events.read_text().count('disconnect'), 2)
+
     async def test_registered_route_tool_real_genie_one_synthetic_read(self):
         from mcp.client.client import Client
         from mcp.client.stdio import stdio_client
@@ -213,6 +379,17 @@ def _get_device(name):
     return edge
 def _disconnect_device(device):
     assert device is edge
+if upstream.collection.enabled:
+    from pyats_mcp_server import _READ_TOOLS, _read, _read_cli, _parse_capture
+    from pyats_mcp_server import _get_device, _disconnect_device
+    edge.connected = False
+    edge.is_connected = lambda: edge.connected
+    def connect(**options):
+        assert options['init_config_commands'] == options['init_exec_commands'] == []
+        assert options['reconnect'] is False and options['via'] == 'cli'
+        edge.connected = True
+    edge.connect = connect
+    edge.disconnect = lambda: setattr(edge,'connected',False)
 """)
         self.params.env.pop('NETCLAW_TESTBED_MODE')
         self.params.env.pop('NETCLAW_TESTBED_SOURCES')
@@ -237,6 +414,17 @@ def _disconnect_device(device):
         self.assertEqual(result.verdict.value, 'INDETERMINATE')
         self.assertEqual(len(result.route_lookups[0]['paths']), 2)
         self.assertEqual(calls.read_text(), '1')
+        self.params.env.update(PYATS_MCP_MAX_CLI='1', PYATS_MCP_CALL_TIMEOUT='5')
+        async with Client(stdio_client(self.params, errlog=self.errors), read_timeout_seconds=60) as client:
+            args = {'device_name': 'edge', 'command': RouteEvidenceTests.command,
+                    'output_mode': 'route_evidence', 'timeout': 12, 'retries': 1}
+            limited = await self.call('pyats_run_show_command', args, client=client)
+            self.assertEqual(limited['status'], 'completed', limited)
+            self.assertEqual(limited['budget']['cli_used'], 1)
+            self.assertEqual(limited['evidence']['paths'], evidence['paths'])
+            denied = await self.call('pyats_run_show_command', args, client=client)
+            self.assertEqual(denied['error'], 'budget_exhausted')
+        self.assertEqual(calls.read_text(), '11')
 
     async def test_static_default_keeps_operator_inventory_and_refuses_dynamic_composition(self):
         from mcp.client.client import Client

@@ -142,3 +142,80 @@ def test_bridge_rejects_header_injection(rpc_server):
     with pytest.raises(ValueError,match='protocol'):
         bridge.forward(url,{'method':'tasks/get','params':{'_meta':{'io.modelcontextprotocol/protocolVersion':'2026-07-28\r\nX-Test: bad'}}},2,'c' * 64)
     assert not seen
+
+
+
+def test_bounded_relay_routes_by_id_and_suppresses_notification_replies(monkeypatch):
+    import io
+    slow=threading.Event()
+    entered=threading.Event()
+    seen=[]
+    def invoke(url,msg,timeout,token,**kwargs):
+        seen.append((msg,kwargs))
+        if msg.get("id")==1:
+            entered.set()
+            assert slow.wait(2)
+        elif msg.get("id")==2:
+            assert entered.wait(1)
+        return {"jsonrpc":"2.0","id":msg.get("id"),"result":{}}
+    messages=[
+        {"jsonrpc":"2.0","method":"notifications/initialized"},
+        *[{"jsonrpc":"2.0","method":"tools/call","id":i,"params":{"name":"pyats_run_show_command"}} for i in (1,2)]]
+    class Responses(io.StringIO):
+        def write(self,s):
+            if '"id": 2' in s:
+                slow.set()
+            return super().write(s)
+    out=Responses()
+    monkeypatch.setattr(bridge,'forward',invoke)
+    monkeypatch.setattr(sys,'stdin',io.StringIO(''.join(json.dumps(x)+'\n' for x in messages)))
+    monkeypatch.setattr(sys,'stdout',out)
+    monkeypatch.setenv("PYATS_MCP_MAX_PARALLEL","2")
+    checks=[]
+    bridge.relay("http://localhost",5,"token",lambda:checks.append(1))
+    results=[json.loads(s) for s in out.getvalue().splitlines()]
+    assert [r["id"] for r in results]==[2,1]
+    assert all("result" in r for r in results)
+    assert len(checks)==3
+
+
+def test_relay_denies_mismatch_duplicate_and_expired(monkeypatch):
+    import io
+    released=threading.Event()
+    started=threading.Event()
+    seen=[]
+    def forward(url,msg,timeout,token,**kwargs):
+        seen.append(msg["id"])
+        if msg["id"]==1:
+            started.set()
+            assert released.wait(2)
+        return {"jsonrpc":"2.0","id":True,"result":{"sensitive":"must stay private"}}
+    def check():
+        if seen:
+            released.set()
+            raise ValueError("private binding")
+    lines=''.join(json.dumps({"jsonrpc":"2.0","id":i,"method":"tools/call",
+                              "params":{"name":"pyats_run_show_command"}})+'\n' for i in (1,1,2))
+    out=io.StringIO()
+    monkeypatch.setattr(bridge,"forward",forward)
+    def requests():
+        for index, line in enumerate(lines.splitlines(True)):
+            if index:
+                assert started.wait(1)
+            yield line
+    monkeypatch.setattr(sys,"stdin",requests())
+    monkeypatch.setattr(sys,"stdout",out)
+    monkeypatch.setenv("PYATS_MCP_MAX_PARALLEL","2")
+    bridge.relay("http://localhost",5,"token",check)
+    results=[json.loads(s) for s in out.getvalue().splitlines()]
+    assert len(results)==3 and all("error" in r for r in results)
+    assert "private" not in out.getvalue()
+    assert seen.count(1)==1
+
+
+def test_binding_covers_budget_and_reuse_settings(tmp_path):
+    env={"NETCLAW_CHANGE_ROOT":str(tmp_path)}
+    original=bridge.binding(env,Path(sys.executable),Path(__file__))
+    for key in ("MAX_CLI","MAX_DEVICES","MAX_PARALLEL","REQUEST_SCOPE","BUDGET_DB",
+                "CALL_TIMEOUT","CONN_CACHE_TTL","TESTBED_LAZY","RESULT_MODE"):
+        assert bridge.binding({**env,"PYATS_MCP_"+key:"1"},Path(sys.executable),Path(__file__))!=original
