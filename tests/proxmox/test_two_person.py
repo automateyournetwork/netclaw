@@ -17,6 +17,8 @@ argv = sys.argv[1:]
 open(log + "/sudo.log", "a").write(" ".join(argv) + "\n")
 if argv[:1] == ["-v"]:
     sys.exit(0)
+if argv[:2] == ["-k", "-n"]:
+    sys.exit(0 if os.environ.get("FAKE_NOPASSWD") else 1)
 if argv[:1] == ["-u"]:
     argv = argv[2:]
 argv = [root + a if a.startswith(("/etc/", "/var/", "/usr/local/")) else a for a in argv]
@@ -134,7 +136,7 @@ class TwoPersonTest(ScriptCase):
                    f"systemctl restart {UNIT}"]
         positions = [next(i for i, line in enumerate(log) if needle in line) for needle in needles]
         self.assertEqual(positions, sorted(positions), log)
-        self.assertTrue(all(line.split()[0] in ("-v", "-u", "systemd-sysusers", "systemd-tmpfiles", "install", "tee", "systemctl")
+        self.assertTrue(all(line.split()[0] in ("-v", "-k", "-u", "systemd-sysusers", "systemd-tmpfiles", "install", "tee", "systemctl")
                             for line in log), log)
         self.assertIn("--user stop netclaw-proxmox-mcp.service", self.systemctl_log())
 
@@ -220,6 +222,12 @@ class TwoPersonTest(ScriptCase):
         binary.chmod(0o555)
         (self.runtime / ".env").write_text((self.runtime / ".env").read_text() + "PROXMOX_TOKEN_SECRET=back\n")
         self.assertIn("PROXMOX_TOKEN_SECRET", self.run_script("diagnose", code=5))
+
+    def test_diagnose_fails_when_the_agent_has_passwordless_sudo(self):
+        self.migrate()
+        self.assertIn("passwordless sudo", self.run_script("diagnose", code=5, FAKE_NOPASSWD="1"))
+        self.assertIn("-k -n true", self.sudo_log())
+        self.assertIn("diagnose ok", self.run_script("diagnose"))
 
     def test_diagnose_flags_a_running_service_that_disagrees_with_the_direct_commit_setting(self):
         import subprocess, sys

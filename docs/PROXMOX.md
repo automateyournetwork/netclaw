@@ -120,6 +120,10 @@ the binary, signal the service or read the Proxmox API secret, so two-person **n
 runs as `rust-proxmoxmcp.service` under the dedicated `proxmoxmcp` user, not as a `systemd --user` unit. Without it,
 `configure`, `enable`, `start` and `restart` exit 6 and name `migrate-system`.
 
+The agent's account also **must not have passwordless sudo** (or be root): `sudo cat` would read the approver's token
+and the Proxmox secret, and the separation would be gone. Password-protected sudo is fine, since the agent cannot type
+the password. `diagnose` checks this with `sudo -k -n true` and fails (exit 5) when it succeeds.
+
 ```
 PROXMOX_WRITE_MODE=two-person
 PROXMOX_AGENT_GUESTS=tag:disposable        # optional, as in lab mode
