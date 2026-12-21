@@ -7,15 +7,15 @@
 
 ## Targeted observations
 
-- [ ] T003 [P] [US2] Add regression cases to tests/reachability for the same capture, static tunnel return, contradictions and partial routes.
-- [ ] T004 [US2] Extend reachability/route_evidence.py for corroborated interface-only evidence. No fabricated next hop.
-- [ ] T005 [P] [US1] Test targeted ASA routes, access-group binding, local permit, paged NAT, malformed content and mismatch.
-- [ ] T006 [US1] Normalize scoped device and integration responses separately from full snapshots in reachability/evidence_adapters.py.
+- [x] T003 [P] [US2] Add regression cases to tests/reachability for the same capture, static tunnel return, contradictions and partial routes.
+- [x] T004 [US2] Extend reachability/route_evidence.py for corroborated interface-only evidence. No fabricated next hop.
+- [x] T005 [P] [US1] Test targeted ASA routes, access-group binding, local permit, paged NAT, malformed content and mismatch.
+- [x] T006 [US1] Normalize scoped device and integration responses separately from full snapshots in reachability/evidence_adapters.py.
 
 ## Broker and analysis
 
-- [ ] T007 [US3] Test authority, accounting, stale reuse, duplicate work, missing grants, unknown operations and 300-device selection in tests/reachability.
-- [ ] T008 [US3] Implement the actor-bound evidence contract, demand validation and operation budget in reachability/evidence_broker.py.
+- [x] T007 [US3] Test authority, accounting, stale reuse, duplicate work, missing grants, unknown operations and 300-device selection in tests/reachability.
+- [x] T008 [US3] Implement the actor-bound evidence contract, demand validation and operation budget in reachability/evidence_broker.py.
 - [ ] T009 [US3] Bind approved tool sources and the private profile to the existing CLI and MCP. Test a real MCP client and service with a synthetic transport.
 - [ ] T010 [US1] [US2] Implement forward, return, ownership, NAT, selector, identity and service dependencies in reachability/adaptive.py. Check the two submitted oracles, hidden segments and verified block and success paths.
 - [ ] T011 [US4] Test independent references, unsuitable comparisons, translating paths and confirmed failures. Implement cited differences and review-only remediation under shared limits.
