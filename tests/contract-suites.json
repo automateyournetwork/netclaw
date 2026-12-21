@@ -1352,6 +1352,33 @@
       },
       "timeout_seconds": 120
     },
+    "proxmox": {
+      "kind": "shell",
+      "command": [
+        "bash",
+        "tests/proxmox/run-tests.sh"
+      ],
+      "environment": {
+        "path": null,
+        "requirements": [],
+        "packages": [],
+        "required_imports": [],
+        "prepend_path": false
+      },
+      "live": {
+        "mode": "all",
+        "env": [
+          "PROXMOX_MCP_LIVE"
+        ],
+        "command": [
+          "bash",
+          "-c",
+          "scripts/proxmox-enable.sh diagnose --live"
+        ],
+        "description": "opt-in, VM 637 only: start the installed rust-proxmoxmcp and check tools/list against the registered entry"
+      },
+      "timeout_seconds": 120
+    },
     "enterprise-compat": {
       "kind": "pytest",
       "paths": [

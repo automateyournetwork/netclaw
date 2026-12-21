@@ -8,9 +8,9 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 Create `tests/proxmox/common.py`: fake `cosign` script (pass/fail by env), builder for a synthetic `rust-proxmoxmcp_<ver>_amd64.tar.gz` with `.sha256` and bundle, and a stand-in streamable-HTTP MCP server (session id, `tools/list`, change-set `get_*`/`approve_*`, configurable `serverInfo.version`)
-- [ ] T002 [P] Create `tests/proxmox/run-tests.sh` (offline default, `NEEDS_LIVE_SERVER` note like `tests/holddown/run-tests.sh`) and declare suite `proxmox` with an opt-in `live` block in `tests/contract-suites.json`
-- [ ] T003 [P] Create `config/external-binaries.json` (schema 1): `proxmox` entry per data-model.md with `sha256: ""`, and the shared `tools.cosign` block (min major 3, fallback 3.1.7, sha256 `51c91de4d1a42872db0067b48518175e8cb08f6c1d53c21bdc8cb1c552f53afe`)
+- [X] T001 Create `tests/proxmox/common.py`: fake `cosign` script (pass/fail by env), builder for a synthetic `rust-proxmoxmcp_<ver>_amd64.tar.gz` with `.sha256` and bundle, and a stand-in streamable-HTTP MCP server (session id, `tools/list`, change-set `get_*`/`approve_*`, configurable `serverInfo.version`)
+- [X] T002 [P] Create `tests/proxmox/run-tests.sh` (offline default, `NEEDS_LIVE_SERVER` note like `tests/holddown/run-tests.sh`) and declare suite `proxmox` with an opt-in `live` block in `tests/contract-suites.json`
+- [X] T003 [P] Create `config/external-binaries.json` (schema 1): `proxmox` entry per data-model.md with `sha256: ""`, and the shared `tools.cosign` block (min major 3, fallback 3.1.7, sha256 `51c91de4d1a42872db0067b48518175e8cb08f6c1d53c21bdc8cb1c552f53afe`)
 
 COMMIT 1 (setup: test harness, pin file) 
 
