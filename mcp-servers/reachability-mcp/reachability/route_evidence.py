@@ -30,6 +30,7 @@ _KNOWN = re.compile(r'Known via "(' + _PROTOCOL + r')", distance ([0-9]+), metri
                     r'(?:, (?:candidate default path|type (?:internal|external|intra area|inter area)))?')
 _INTERFACE = re.compile(r'[A-Za-z][A-Za-z-]{0,39}[0-9][A-Za-z0-9./:-]{0,55}')
 _DESCRIPTOR = re.compile(r'(\* +)?([0-9.]+), (?:from ([0-9.]+), ([0-9wdhym:]+) ago, )?via (\S+)')
+_VTI = re.compile(r'\* +directly connected, via (Tunnel[0-9]{1,10})')
 _METRIC = re.compile(r'Route metric is ([0-9]+), traffic share count is ([0-9]+)')
 _LAST = re.compile(r'Last update from [0-9.]+(?: on [A-Za-z0-9./:-]+)?, [0-9wdhym:]+ ago')
 _VERSION = re.compile(r'[0-9]{1,4}(?:\.[0-9]{1,4}){1,3}|unknown')
@@ -117,7 +118,7 @@ def capture_problem(output):
         return 'truncated', 'evidence_budget'
     if not output.strip():
         return 'incomplete', 'raw_unavailable'
-    if re.search(r'--\s*more\s*--|\b(?:paginated|truncated)\b|\x08', output, re.I):
+    if re.search(r'--\s*more\s*--|<-->|\b(?:paginated|truncated)\b|\x08', output, re.I):
         return 'truncated', 'truncated_output'
     if re.search(r'[^\x20-\x7e\r\n\t]|\r(?!\n)', output):
         return 'incomplete', 'unsafe_terminal_text'
@@ -128,6 +129,11 @@ def _read_block(raw, ctx):
     """Match the entire entry. Never skip an unrecognized descriptor or metric."""
     lines = [(i, line.strip()) for i, line in enumerate(raw.splitlines(), 1) if line.strip()]
     _require(lines and len(lines) <= MAX_LINES, 'line_limit')
+    if lines and lines[0][1] == ctx['command']:
+        lines.pop(0)
+    if lines and lines[-1][1] == ctx['device'] + '#':
+        lines.pop()
+    _require(lines, 'unfinished_route')
     if lines[0][1].startswith('Routing Table:'):
         _require(lines.pop(0)[1] == 'Routing Table: ' + ctx['vrf'], 'vrf_conflict', 'conflicting')
     _require(len(lines) >= 5, 'unfinished_route')
@@ -135,7 +141,9 @@ def _read_block(raw, ctx):
     _require(entry, 'unsupported_route_format', 'unsupported')
     net = ipaddress.IPv4Network(entry[1])
     _require(ipaddress.IPv4Address(ctx['destination']) in net, 'destination_conflict', 'conflicting')
-    known = _KNOWN.fullmatch(lines.pop(0)[1])
+    source = lines.pop(0)[1]
+    connected = source.endswith(' (connected)')
+    known = _KNOWN.fullmatch(source.removesuffix(' (connected)'))
     _require(known, 'unsupported_route_source', 'unsupported')
     if _LAST.fullmatch(lines[0][1]):
         lines.pop(0)
@@ -147,6 +155,13 @@ def _read_block(raw, ctx):
         number, descriptor = lines[index]
         d = _DESCRIPTOR.fullmatch(descriptor)
         m = _METRIC.fullmatch(lines[index + 1][1])
+        if connected:
+            tunnel = _VTI.fullmatch(descriptor)
+            _require(tunnel and m and len(lines) == 2 and known[1] == 'static', 'unsupported_connected_route')
+            paths.append({'next_hop': None, 'outgoing_interface': tunnel[1], 'selected': True,
+                          'metric': _number(m[1]), 'share_count': _number(m[2]),
+                          'descriptor_line': number, 'from': None, 'age': None})
+            continue
         _require(d and m, 'unrecognized_descriptor')
         paths.append({'next_hop': _ip(d[2]), 'outgoing_interface': _interface(d[5]),
                       'selected': bool(d[1]), 'metric': _number(m[1]), 'share_count': _number(m[2]),
@@ -177,6 +192,9 @@ def _associate(parsed, net, known, observed, ctx):
         _require(type(key) in (int, str) and re.fullmatch('0|[1-9][0-9]?', str(key))
                  and int(key) not in by_index and isinstance(item, dict), 'invalid_path_index')
         by_index[int(key)] = item
+    if any(p['next_hop'] is None for p in observed):
+        _require(set(by_index) == {1} and 'interface' in by_index[1]
+                 and {'metric', 'share_count'} <= by_index[1].keys(), 'uncorroborated_static_tunnel')
     if set(by_index) == {0}:
         # A short descriptor never advances Genie 25.2's index. All its metric
         # lines overwrite bucket 0. Associate ONLY the terminal pair with it.
@@ -288,7 +306,15 @@ def validate_lookup(item, *, tenant, device, vrf, destination, now_ms, max_age_m
                 return None, 'invalid'
             last = path['descriptor_line']
             recovered |= any(path['sources'][f] == RAW for f in fields - {'selected'})
-            unique.add((_ip(path['next_hop']), _interface(path['outgoing_interface'])))
+            interface = _interface(path['outgoing_interface'])
+            if path['next_hop'] is None:
+                if (item['protocol'] != 'static' or len(paths) != 1 or not re.fullmatch(r'Tunnel[0-9]{1,10}', interface)
+                        or path['sources']['next_hop'] != RAW or any(path['sources'][k] != GENIE
+                            for k in ('outgoing_interface', 'metric', 'share_count'))):
+                    return None, 'invalid'
+                unique.add((None, interface))
+            else:
+                unique.add((_ip(path['next_hop']), interface))
             for k in ('metric', 'share_count'):
                 if type(path[k]) is not int or _number(path[k]) != path[k]:
                     return None, 'invalid'
