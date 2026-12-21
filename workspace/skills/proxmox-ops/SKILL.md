@@ -1,6 +1,6 @@
 ---
 name: proxmox-ops
-description: Read this for any question about Proxmox VE (PVE): clusters, nodes, guests (VMs and LXC containers), storage, snapshots, backups, tasks and firewall rules, for example when a vSRX, vMX or other lab guest runs on a hypervisor. Routes to the proxmox-mcp server, covers addressing by cluster and VMID, the several-cluster rule, what to do when it is not installed, when the token is refused or the cluster is unreachable, and what never to print. This skill covers the read-only tools; write modes are documented as they land.
+description: "Read this for any question about Proxmox VE (PVE): clusters, nodes, guests (VMs and LXC containers), storage, snapshots, backups, tasks and firewall rules, for example when a vSRX, vMX or other lab guest runs on a hypervisor. Routes to the proxmox-mcp server, covers addressing by cluster and VMID, the several-cluster rule, what to do when it is not installed, when the token is refused or the cluster is unreachable, and what never to print. This skill covers the read-only tools; write modes are documented as they land."
 license: Apache-2.0
 user-invocable: true
 metadata:
