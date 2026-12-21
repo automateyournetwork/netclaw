@@ -32916,7 +32916,7 @@
       "title": "configuration-baseline",
       "description": "Review configuration standards, check compliance and drift, discover recurring patterns or prepare a VPN service proposal. Use the tenant's authorized baseline workflow and explain missing evidence, naming rules, exceptions, verification and rollback.",
       "path": "workspace/skills/configuration-baseline/SKILL.md",
-      "sha256": "56f05c43cbd76b8876790fc8f02245ab9334de627eb04b3c8bc1d9991fff57e5",
+      "sha256": "7c53c666cc9c179f34ab722812a0b5fbfb4b706fed4b9f3e6a466b6ac8120bd5",
       "components": [
         "baseline"
       ],

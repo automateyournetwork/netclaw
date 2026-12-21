@@ -2,9 +2,9 @@
 
 **2026-12-21 · Local engineering review · [#533](https://github.com/automateyournetwork/netclaw/issues/533) remains open**
 
-The ledger covers the original 114 criteria and ten from the [discovery addendum](https://github.com/automateyournetwork/netclaw/issues/533#issuecomment-7913089659). The current engineering assessment is **110 local and 14 partial**. There is no independent acceptance claim. No package, client or source release follows from this report.
+The ledger covers the original 114 criteria and ten from the [discovery addendum](https://github.com/automateyournetwork/netclaw/issues/533#issuecomment-7913089659). The current engineering assessment is **124 local and 0 partial** within the declared test scope. There is no independent acceptance claim. No package, client or source release follows from this report.
 
-**Local** means a reproducible test demonstrates the stated behavior within the documented scope. **Partial** identifies a missing integration, capability or qualification even at this stage. Neither term is a customer PASS. The highest-priority gaps are protected collection and reachability reuse, scheduled assessment and delivery, real automation schemas and receipts, and independent validation in an existing enterprise installation. See the [deployment and capability guide](../../docs/CONFIGURATION-BASELINES.md).
+**Local** means a reproducible test demonstrates the stated behavior within the documented scope. **Partial** identifies a missing integration, capability or qualification even at this stage. Neither term is a customer PASS. These counts describe engineering demonstrations only. The enterprise operator still needs to verify the actual grants, production integrations, external workflows and data handling. The 14 previously partial rows now cite additional scoped evidence. No independent matrix has been changed. See the [deployment and capability guide](../../docs/CONFIGURATION-BASELINES.md).
 
 ## How to read the ledger
 
@@ -16,20 +16,21 @@ Each source link opens the implementation. Each E link opens the relevant check,
 | Git | Local private Git repository and a pinned commit, without a remote fetch |
 | Analyzer | Real reachability analyzer and comparison against synthetic IOS XE configurations |
 | Archive | Authorized callback fixtures and offline replay of contributor data |
-| Gateway | Existing Itential gateway NetBox entry point with a temporary loopback HTTPS peer and synthetic inventory |
+| Gateway | Existing Itential NetBox service or a separate registered HTTPS workflow receiver on loopback with synthetic records |
+| SDK | Real MCP stdio client and service in an isolated installation |
 | Named | Actual standalone named authorization, audit and change controls with synthetic people. Where applicable, loopback HTTPS inventory, ITSM and RESTCONF peers |
 | HUD | Built production HUD, temporary HTTPS origin and Chromium with three named sessions through the operator bridge |
 
-**Protected** identifies direct browser or named-service evidence. Untested means no protected execution is claimed for that particular check. **Live** is None unless marked Replay. Replay uses previously collected observations with a test identity and clock. No live access is inferred from it. This branch did not call a live device, external workflow, model provider or production ITSM instance. No laboratory or production device configuration was changed.
+**Protected** identifies direct browser or named-service evidence. Untested means no protected execution is claimed for that particular check. **Live** is None unless marked Replay. Replay uses previously collected observations with a test identity and clock. No live access is inferred from it. The local model used a synthetic prompt and an existing offline GGUF. All network services in the integration exercises were loopback fixtures. No live devices, hosted model, external jobs or production ITSM instances were used. No laboratory or production device configuration was changed.
 
 ## Representative outcomes
 
-- The real HUD accepted a request for SSH version 2. A different enrolled person approved the draft. The administrator activated it and assessed an observed version 1. A scoped exception required another review. The original finding stayed available. An engineer with preparation rights received a denial for another tenant and had no execution control.
+- The real HUD accepted a request for SSH version 2. A separately attested test identity approved the draft. The browser also exercised an offline model draft, a normal SSH request, a single due window and access to the recipient inbox. The administrator activated it and assessed an observed version 1. A scoped exception required another review. The original finding stayed available. An engineer with preparation rights received a denial for another tenant and had no execution control.
 - The VPN example resolved a single authorized customer and VRF. BGP added the ASN question, and static routing removed it. The tests also cover two possible customers, an existing resource allocation, invalid input, wrong service selection, inadequate evidence and an invalid existing description.
 - A second service used an actual R17 change adapter. The questionnaire generated an interface description, rejected an invalid value and mapped a valid proposal. The owner selected the matching captured template. An independent reviewer approved it. The test observed exactly one conditional PUT to an isolated HTTPS fixture, a changed ETag, successful readback and a fresh compliant assessment. A new policy revision before approval, claim or final send prevented all three attempted fixture changes. The existing R17 test covers a separately authorized reversal. The baseline UI cannot publish catalog templates or initiate a change.
-- The installed Itential query service ran unchanged with mapped inputs and a local HTTPS inventory. The job tests for Ansible, ServiceNow submissions and Jenkins use controlled callbacks. A lost reply remains spent across restart. Status reads cannot replace a newer result, and provider success alone never marks a deployment verified.
-- The [#481 contributor package](https://github.com/automateyournetwork/netclaw/issues/481#issuecomment-7917286636) was inspected as data. Offline replay used Genie 25.2 and the merged [Spec 287 parser handling](../287-reconcile-parser-evidence/verification.md). Under a test clock, two Case B checks matched the published next hop and egress using one local archive read and zero device, model or remote MCP calls. Adding the return lookup yielded unknown. The interface-only tunnel descriptor is outside this adapter. Native reachability stayed INDETERMINATE. The regression fixtures in this branch use synthetic data. No contributor transcript is included.
-- A distinct analyzer test produced one blocked source and one permitted peer to the same destination and port. A noncompliant working configuration was excluded. The original verdict and recommendation remained unchanged. The authenticated cross-feature runtime is still outstanding.
+- The installed Itential query service ran unchanged with mapped inputs and a local HTTPS inventory. Named vendor examples use controlled callbacks. The additional gateway suite used actual HTTPS with a pinned temporary certificate, three action-specific grants, job IDs, polling, restart and postcheck tests. A compatible receiver is required. A lost reply remains spent across restart. Status reads cannot replace a newer result, and provider success alone never marks a deployment verified.
+- The [#481 contributor package](https://github.com/automateyournetwork/netclaw/issues/481#issuecomment-7917286636) was inspected as data. Offline replay used Genie 25.2 and the merged [Spec 287 parser handling](../287-reconcile-parser-evidence/verification.md). Under a test clock, two Case B checks matched the published next hop and egress using one local archive read and zero device, model or remote MCP calls. The refreshed replay also checked the observed static return tunnel interface from a second archived invocation. A rule requiring a return next-hop address was unknown. The two archive reads were reused without a live query. Native reachability stayed INDETERMINATE. The regression fixtures in this branch use synthetic data. No contributor transcript is included.
+- A distinct analyzer test produced one blocked source and one permitted peer to the same destination and port. A noncompliant working configuration was excluded. The original verdict and recommendation remained unchanged. In a separate protected replay, desktop and mobile-width HUDs showed the route standard that blocked a recommendation. Replacing the standard with an independently approved matching version permitted review while keeping the operational verdict blocked.
 
 ## Reproduction
 
@@ -45,6 +46,9 @@ npm --prefix ui/netclaw-visual run build
 npm --prefix ui/netclaw-visual test
 .contract-test-envs/n2n/bin/python tests/baselines/qualify_hud.py \
   --browser-python .contract-test-envs/hud-browser/bin/python
+.contract-test-envs/n2n/bin/python tests/n2n/qualify_reachability_hud.py --standards \
+  --browser-python .contract-test-envs/hud-browser/bin/python
+# Add --gguf /absolute/path/to/reviewed.gguf to qualify_hud.py for the optional local model exercise.
 python3 scripts/verify-spec-artifacts.py
 python3 scripts/verify-inventory-counts.py
 python3 scripts/reconcile-mcp.py --surface catalog --surface dependencies --surface docs --surface meraki-ids --surface packages --surface portability
@@ -53,10 +57,13 @@ python3 scripts/reconcile-mcp.py --surface catalog --surface dependencies --surf
 ## Local checks
 
 - The baseline suite includes the registered stdio server with a real MCP client and a read-only private snapshot. Fresh installation discovered all seven tools in both protocol modes. A protected process refused the offline shortcut.
-- The production frontend build completed with the existing large-chunk warning. The HUD suite had 750 passes and one skip. All nine dedicated HUD checks and the authenticated Chromium run passed. Authentication used synthetic local accounts, a short-lived loopback certificate and an empty unrelated analysis grant list.
+- The production frontend build completed with the existing large-chunk warning. The HUD suite had 753 passes and one skip. All 18 focused workspace and visibility checks and the authenticated Chromium run passed. Authentication used synthetic local accounts, a short-lived loopback certificate and an empty unrelated analysis grant list.
 - Unit, contract, setup installer, installer, enterprise compatibility inventory, first-party MCP, FastMCP, skill limits, Itential gateway, reachability and protected reachability checks passed. The dependency, catalog, documentation, generated inventory and release metadata checks are separate from live qualification.
-- All 171 baseline tests passed. The focused R17 and baseline run passed 50 tests, covering authorization, the new catalog checks, RESTCONF, reviews, inventory, rollback and recovery. The complete federation suite passed again with these changes. The first isolated checkout needed the project’s reviewed NetBox dependency before running the complete suite. No installed owner service was used.
-- All six MCP reconciliation surfaces, spec artifacts, inventory counts, generated catalogs, installer and testbed contracts, enterprise registry and release consistency passed. The installer discovery test now passes only the runtime bindings generated in its disposable installation. Nothing was published.
+- All 229 baseline tests passed. The matrix links 134 distinct check symbols. An earlier focused R17 and baseline run passed 50 tests, covering authorization, the new catalog checks, RESTCONF, reviews, inventory, rollback and recovery. The complete federation suite passed again with these changes. The first isolated checkout needed the project’s reviewed NetBox dependency before running the complete suite. No installed owner service was used.
+- All six MCP reconciliation surfaces, spec artifacts, inventory counts, generated catalogs, installer and testbed contracts, enterprise registry and release consistency passed. The installer discovery test now passes only the runtime bindings generated in its disposable installation. No package or client was published.
+- The isolated reachability suite now collects without PYTHONPATH. The previous #538 Linux job reported an unknown member read before the signed permit. Tests reproduced that outcome using a group-writable interpreter. The contract runner now checks the interpreter with the equivalent minimal environment and selects a managed Python when needed. The exact previous runner environment could not be inspected. No production trust check changed. All 20 runner contracts passed. A separate offline uv exercise selected managed Python without modifying a group-writable test host.
+- A network-isolated Linux amd64 container using Python 3.12.16 passed 71 focused named, SDK, evidence and workflow tests. The Mac hosted the container using emulation. This exercise makes no native x86 deployment claim. The Mac passed 45 focused federation checks after the discovery fix, plus the three managed pyATS tests on simulated SSH endpoints.
+- Review [integration setup](../../docs/BASELINE-INTEGRATIONS.md) for capabilities, input formats, grants, limitations and the enrollment needed before live qualification.
 
 ## Remaining qualification
 
@@ -71,7 +78,7 @@ Continue with a protected deployment of the evidence adapters and one existing a
 | AC03 Derive rules from an approved reference | Local | [workspace] [evidence] | [E76] [E11] [E21] | Unit | Untested | None | Requires a complete, recent, explicitly approved source record. |
 | AC04 Keep source, line or observation references | Local | [policy] [workspace] | [E37] [E76] [E82] | Unit | Untested | None | Retain original material in the controlled source system. |
 | AC05 Flag contradictory and ambiguous input | Local | [policy] [standards] | [E38] [E75] [E98] | UI | Untested | None | A human resolves each outstanding question. |
-| AC06 Review before activation regardless of draft origin | Partial | [workspace] [named] | [E75] [E86] [E91] [E105] | HUD | Browser | None | Human review is enforced. A hosted AI authoring path is unqualified. |
+| AC06 Review before activation regardless of draft origin | Local | [workspace] [named] [policy] [assisted] | [E75] [E86] [E91] [E105] [E108] [E109] | HUD | Browser | None | A local model supplied two source-linked suggestions. A different named reviewer approved the draft in Chromium. No hosted model qualification. |
 | AC07 Compare immutable approved versions | Local | [workspace] [standards] | [E74] [E82] | Unit | Untested | None | Diff covers changed fields in one logical standard. |
 | AC08 Reactivate a prior reviewed revision | Local | [workspace] | [E74] [E83] | Unit | Untested | None | An expected-version check protects the active pointer. |
 
@@ -91,7 +98,7 @@ Continue with a protected deployment of the evidence adapters and one existing a
 
 | Requirement | Result | Source | Checks | Integration | Protected | Live | Scope or prerequisite |
 |---|---|---|---|---|---|---|---|
-| AC16 Resolve policy during an ordinary service request | Partial | [service] [named] | [E49] [E87] [E95] | Named | Named | None | Integrated into baseline preparation and an opt-in leaf change. Other chat and change surfaces remain separate. |
+| AC16 Resolve policy during an ordinary service request | Local | [service] [named] [reports] | [E49] [E87] [E95] [E111] [E112] [E130] | HUD | Browser | None | Supported ordinary SSH, HTTP, NTP and logging requests select rules automatically. Other intents require an approved service or clarification. |
 | AC17 Request only missing values | Local | [service] [reports] | [E48] [E59] [E104] [E105] | HUD | Browser | None | Resolves known customers and explicit typed fields. |
 | AC18 Use approved naming, templates and rules | Local | [service] [policy] | [E47] [E49] [E95] | Named | Named | None | Declarative facts and structured inputs only. |
 | AC19 Check inventory and existing allocation conflicts | Local | [service] [evidence] | [E50] [E53] [E94] | Named | Named | None | A unique resource needs explicit allocation evidence. |
@@ -103,10 +110,10 @@ Continue with a protected deployment of the evidence adapters and one existing a
 
 | Requirement | Result | Source | Checks | Integration | Protected | Live | Scope or prerequisite |
 |---|---|---|---|---|---|---|---|
-| AC23 Consume authorized MCP observations | Partial | [evidence] | [E19] [E24] [E26] | Archive | Untested | Replay | Approved adapters and archived responses were exercised. Live runtime dispatch remains open. |
+| AC23 Consume authorized MCP observations | Local | [evidence] [providers] [named] | [E19] [E24] [E26] [E113] [E125] [E139] | Named | Named | Replay | Actual signed member and stdio MCP reads with a synthetic field provider. Register each enterprise source separately. |
 | AC24 Preserve identity, provider, observation time and coverage | Local | [evidence] [assessment] | [E12] [E23] [E26] [E86] | Named | Named | None | Trusted sources must attest provenance. |
 | AC25 Preserve pagination and incomplete scope | Local | [evidence] | [E13] [E21] [E22] [E26] | Archive | Untested | Replay | One targeted route cannot prove the table or policy. |
-| AC26 Reuse inventory, discovery and memory evidence | Partial | [evidence] [discovery] | [E8] [E24] [E25] | Archive | Untested | Replay | Local authorized projections only. Bind each deployed integration. |
+| AC26 Reuse inventory, discovery and memory evidence | Local | [evidence] [discovery] [providers] | [E8] [E24] [E25] [E115] [E116] [E120] | SDK | Untested | Replay | A real private memory MCP supplied a historical hint. Inventory and discovery use reviewed typed adapters. No historical fact can independently establish compliance. |
 | AC27 Map validated inputs to an existing gateway service | Local | [workflow] [service] | [E62] [E73] | Gateway | Untested | None | The NetBox peer is a local HTTPS fixture. |
 | AC28 Bind approved workflow and template versions | Local | [workflow] [service] | [E61] [E65] [E95] | Named | Named | None | Changes require fresh validation. |
 | AC29 Reuse existing credentials through adapters | Local | [evidence] [workflow] | [E19] [E73] [E95] | Named | Named | None | No new permanent credential store. |
@@ -132,8 +139,8 @@ Continue with a protected deployment of the evidence adapters and one existing a
 | AC39 Separate compliant drift from new violations | Local | [history] | [E27] [E33] | Unit | Untested | None | Different evidence shapes are incomparable. |
 | AC40 Distinguish a version change from device drift | Local | [history] | [E27] [E32] | Unit | Untested | None | Policy and device changes can coexist. |
 | AC41 Retain original timestamps and policy versions | Local | [workspace] [history] | [E77] [E85] [E103] | UI | Untested | None | Bounded pages preserve prior records. |
-| AC42 Authorize one scoped and rate-limited assessment window | Partial | [history] | [E30] [E31] | Unit | Untested | None | A trusted external scheduler must call the hook. No recurring job was installed. |
-| AC43 Filter new, changed, resolved and expired events | Partial | [history] [workspace] | [E27] [E28] [E32] [E33] | Unit | Untested | None | Notification delivery and recipient policy remain external. |
+| AC42 Authorize one scoped and rate-limited assessment window | Local | [history] [windows] | [E30] [E31] [E134] [E135] [E136] [E137] [E140] | HUD | Browser | None | A named runner can request one due window against stored observations. Private SQLite claims survive uncertain outcomes. No recurring schedule installed. |
+| AC43 Filter new, changed, resolved and expired events | Local | [history] [workspace] [windows] [reports] | [E27] [E28] [E32] [E33] [E134] [E135] [E140] | HUD | Browser | None | Four event types verified across windows. A separate named recipient used the HUD inbox. No external delivery service. |
 
 ## Review exceptions
 
@@ -151,7 +158,7 @@ Continue with a protected deployment of the evidence adapters and one existing a
 |---|---|---|---|---|---|---|---|
 | AC49 Propose corrections for supported confirmed violations | Local | [assessment] | [E5] [E60] [E86] | Named | Named | None | Unknown evidence yields no fix. |
 | AC50 Include impact, dependencies, verification and rollback | Local | [assessment] [reports] | [E5] [E60] [E105] | HUD | Browser | None | No script or side effect is generated. |
-| AC51 Apply standards to an actual reachability recommendation | Partial | [assessment] | [E6] [E7] | Analyzer | Untested | None | A trusted host must supply candidate facts and link the protected reachability session. |
+| AC51 Apply standards to an actual reachability recommendation | Local | [assessment] [named] [reach] [panel] | [E6] [E7] [E131] [E132] [E138] | HUD | Browser | None | Approved route policy joined the actual protected recommendation at disclosure. Exact prefix, source, VRF, context and cited intent required. Other recommendations still need typed proposals. |
 | AC52 Keep path verdict and compliance independent | Local | [assessment] | [E6] [E7] | Analyzer | Untested | None | A compliant standard cannot prove a working path. |
 | AC53 Reject a working but noncompliant comparison | Local | [assessment] | [E7] | Analyzer | Untested | None | Requires a usable matching analysis and scoped evidence. |
 | AC54 Keep remediation advisory | Local | [assessment] [gate] | [E5] [E7] [E95] | Named | Named | None | A separate existing change process owns any effect. |
@@ -195,7 +202,7 @@ Continue with a protected deployment of the evidence adapters and one existing a
 | Requirement | Result | Source | Checks | Integration | Protected | Live | Scope or prerequisite |
 |---|---|---|---|---|---|---|---|
 | AC74 Reject authority in documents and templates | Local | [schema] [policy] [named] | [E35] [E39] [E52] [E78] [E89] | Named | Named | None | Only a trusted host supplies identity. |
-| AC75 Exclude recognized credential and key material | Partial | [schema] [evidence] | [E11] [E35] [E82] [E86] | Named | Named | None | Tested patterns and bounded fact projection. Arbitrary secret detection needs upstream sanitization and review. |
+| AC75 Exclude recognized credential and key material | Local | [schema] [evidence] [sources] [providers] | [E11] [E35] [E82] [E86] [E110] [E109] [E117] [E124] | Named | Named | None | Restricted projections, recognized key and credential forms, unsupported model lines and gateway credentials checked. The source must still exclude opaque or mislabeled secrets. |
 | AC76 Audit distinct lifecycle actors and digests | Local | [named] [reviews] | [E86] [E90] | Named | Named | None | Private source text and session values stay out of GAIT. |
 | AC77 Restrict evaluation to typed data | Local | [schema] [service] | [E35] [E52] [E56] | Unit | Untested | None | No general-purpose template evaluator. |
 | AC78 Isolate shared rules and private evidence | Local | [named] [sources] [dashboard] | [E84] [E86] [E88] [E102] [E105] | HUD | Browser | None | No model receives the protected source. Hosted model qualification is separate. |
@@ -205,7 +212,7 @@ Continue with a protected deployment of the evidence adapters and one existing a
 
 | Requirement | Result | Source | Checks | Integration | Protected | Live | Scope or prerequisite |
 |---|---|---|---|---|---|---|---|
-| AC80 Bound device, cost, call, time and concurrency use | Partial | [evidence] [history] | [E14] [E15] [E20] [E30] [E31] | Unit | Untested | None | Deterministic paths use zero model calls. Enterprise runtime budget integration remains open. |
+| AC80 Bound device, cost, call, time and concurrency use | Local | [evidence] [history] [providers] [windows] [gateway] | [E14] [E15] [E20] [E30] [E31] [E118] [E126] [E135] [E124] | Named | Named | None | Signed resource reads use shared time, device, command, tool and result limits. Windows cap rate, concurrency and rules. Deterministic checks make zero model calls. |
 | AC81 Check freshness and scope before reuse | Local | [evidence] | [E12] [E14] [E17] [E24] [E25] | Archive | Untested | Replay | Revoking either archive or provider access stops reuse. |
 | AC82 Document additional adapter contracts | Local | [evidence] [guide] | [E14] [E19] [E24] [E26] | Archive | Untested | Replay | Platforms must supply exact argument validation and normalization. |
 
@@ -228,7 +235,7 @@ Continue with a protected deployment of the evidence adapters and one existing a
 | AC90 Generate and validate exact names and descriptions | Local | [service] [assessment] | [E47] [E55] [E60] | Unit | Untested | None | An unresolved component remains unknown. |
 | AC91 Define reusable service questionnaires | Local | [service] [standards] | [E48] [E56] [E87] | Named | Named | None | Conditions depend on earlier typed parameters. |
 | AC92 Ask adaptively for missing required inputs | Local | [service] [reports] | [E48] [E104] [E105] | HUD | Browser | None | The user can revise defaults and conditional choices. |
-| AC93 Resolve technical inputs from approved sources | Partial | [service] [evidence] | [E50] [E54] [E57] [E95] | Named | Named | None | Inventory and existing facts are local projections. Connect deployed discovery adapters. |
+| AC93 Resolve technical inputs from approved sources | Local | [service] [evidence] [providers] | [E50] [E54] [E57] [E95] [E120] [E115] [E130] | Named | Named | None | VPN inventory and dependency fields resolved over stdio. Signed reads supplied the SSH before-state. Deployed inventories require reviewed bindings. |
 | AC94 Resolve customer, VRF and device within authorized scope | Local | [service] | [E50] [E59] [E87] [E105] | HUD | Browser | None | Tenant selection precedes lookup. Cross-tenant search is intentionally unavailable. |
 | AC95 Ask when customer, service or VRF is ambiguous | Local | [service] [reports] | [E50] [E58] [E59] [E104] | UI | Untested | None | Conflicting selections cannot authorize a proposal. |
 | AC96 Identify inventory, observation, user and default inputs | Local | [service] [reports] | [E49] [E54] [E57] [E105] | HUD | Browser | None | Only supported evidence inputs have detailed citations. |
@@ -242,7 +249,7 @@ Continue with a protected deployment of the evidence adapters and one existing a
 |---|---|---|---|---|---|---|---|
 | AC100 Associate a service and approved workflow | Local | [workflow] [standards] | [E61] [E87] [E95] | Named | Named | None | The owner selects the deployment binding. |
 | AC101 Validate a versioned schema and parameter map | Local | [workflow] | [E61] [E62] [E95] | Named | Named | None | Explicit fields and bounded nested destinations. |
-| AC102 Discover a workflow schema through a trusted adapter | Partial | [workflow] | [E62] [E63] [E73] | Gateway | Untested | None | The checked-in Itential decorator was read. Live remote schema discovery remains open. |
+| AC102 Discover a workflow schema through a trusted adapter | Local | [workflow] [gateway] | [E62] [E63] [E73] [E122] [E124] | Gateway | Untested | None | A registered HTTPS receiver returned an exact versioned schema. Native vendor-specific discovery needs an enrolled adapter. |
 | AC103 Use a reviewed manual schema | Local | [workflow] | [E61] [E95] | Named | Named | None | Unsupported constraints stop import. |
 | AC104 Generate the approved workflow inputs | Local | [workflow] [service] | [E61] [E73] [E95] | Named | Named | None | Real CLI and named adapter exercised with local peers. |
 | AC105 Require complete and valid mandatory parameters | Local | [workflow] [service] | [E51] [E53] [E61] [E65] | Unit | Untested | None | Missing mappings block generation or dispatch. |
@@ -252,10 +259,10 @@ Continue with a protected deployment of the evidence adapters and one existing a
 | Requirement | Result | Source | Checks | Integration | Protected | Live | Scope or prerequisite |
 |---|---|---|---|---|---|---|---|
 | AC106 Keep preparation independent of execution | Local | [workflow] [named] | [E64] [E87] [E95] | Named | Named | None | A preparer can validate without a change grant. |
-| AC107 Separate service, change and execution permissions | Partial | [workflow] | [E64] [E65] [E95] | Named | Named | None | Submission roles use controlled callbacks. Live ServiceNow catalog requests remain open. |
+| AC107 Separate service, change and execution permissions | Local | [workflow] [gateway] | [E64] [E65] [E95] [E122] [E123] | Named | Named | None | Distinct permissions and a current independent change admission at the host. The named change and HTTPS workflow tests use separate controlled receivers. |
 | AC108 Restrict exact workflow binding and target | Local | [workflow] [gate] | [E64] [E65] [E94] [E95] | Named | Named | None | The only named change adapter tested is the approved description leaf. |
 | AC109 Reapprove material changes | Local | [workflow] [reviews] | [E65] [E93] [E95] | Named | Named | None | Changed policy or inputs cannot reuse approval. |
-| AC110 Retain operation IDs and monotone external states | Partial | [workflow] [reviews] | [E68] [E69] [E71] [E95] | Named | Named | None | Named IDs are real local records. Provider job IDs use simulated callbacks. |
+| AC110 Retain operation IDs and monotone external states | Local | [workflow] [reviews] [gateway] | [E68] [E69] [E71] [E95] [E122] [E123] | Gateway | Untested | None | The local HTTPS service issued an external ID. After restart the client polled running and terminal results without resubmission. |
 | AC111 Preserve uncertain outcomes across restart | Local | [workflow] [reviews] | [E66] [E71] [E107] | Named | Named | None | No automatic retry of an ambiguous send. |
 | AC112 Separate submission, completion and verification | Local | [workflow] | [E67] [E68] [E70] [E72] [E95] | Named | Named | None | An accepted job or stale readback cannot establish deployment success. |
 | AC113 Demonstrate a complete representative automation | Local | [service] [workflow] [gate] | [E73] [E95] | Named | Named | None | Real checked-in adapter and verified local HTTPS update. No hosted automation or physical deployment. |
@@ -265,8 +272,8 @@ Continue with a protected deployment of the evidence adapters and one existing a
 
 | Requirement | Result | Source | Checks | Integration | Protected | Live | Scope or prerequisite |
 |---|---|---|---|---|---|---|---|
-| AC115 Start discovery on selected authorized populations | Local | [discovery] [workspace] | [E8] [E81] | Unit | Untested | None | The owner supplies groups and normalized archive evidence. |
-| AC116 Reuse authorized data before additional collection | Partial | [discovery] [evidence] | [E8] [E19] [E24] [E81] | Archive | Untested | Replay | Private exports and local archive reuse. Direct deployed discovery, memory and backup ingestion remain open. |
+| AC115 Start discovery on selected authorized populations | Local | [discovery] [workspace] [providers] | [E8] [E81] [E133] | Named | Named | None | A two-device synthetic sample joined one fresh private export and one granted MCP backup read. |
+| AC116 Reuse authorized data before additional collection | Local | [discovery] [evidence] [providers] [named] | [E8] [E19] [E24] [E81] [E133] [E121] [E114] [E116] | Named | Named | Replay | Current private and archive facts precede remote lookups. A repeated protected discovery rejects changed facts. Vendor and remote enterprise deployment remain unverified. |
 | AC117 Group by platform, role, service and tenant | Local | [discovery] | [E8] [E10] | Unit | Untested | None | Mixed tenants and duplicate resources are refused. |
 | AC118 Classify recurring and variable facts | Local | [discovery] | [E8] [E9] | Unit | Untested | None | Normalized fields only. Frequency is not authority. |
 | AC119 Report prevalence, coverage and deviations | Local | [discovery] | [E8] [E10] | Unit | Untested | None | Unknown resources remain in coverage totals. |
@@ -295,6 +302,12 @@ Continue with a protected deployment of the evidence adapters and one existing a
 [dashboard]: ../../ui/netclaw-visual/src/dashboard/BaselineWorkspace.jsx
 [reports]: ../../ui/netclaw-visual/src/dashboard/BaselineReports.jsx
 [standards]: ../../ui/netclaw-visual/src/dashboard/BaselineStandards.jsx
+[assisted]: ../../tests/baselines/qualify_model.py
+[providers]: ../../mcp-servers/baseline-mcp/baselines/providers.py
+[windows]: ../../mcp-servers/protocol-mcp/bgp/federation/named_baseline_windows.py
+[gateway]: ../../mcp-servers/baseline-mcp/baselines/gateway.py
+[reach]: ../../mcp-servers/protocol-mcp/bgp/federation/named_reachability.py
+[panel]: ../../ui/netclaw-visual/src/dashboard/ReachabilityPanel.jsx
 
 [E1]: ../../tests/baselines/test_assessment.py#L24 "test_semantic_evaluation"
 [E2]: ../../tests/baselines/test_assessment.py#L32 "test_absence_requires_explicit_coverage"
@@ -339,7 +352,7 @@ Continue with a protected deployment of the evidence adapters and one existing a
 [E43]: ../../tests/baselines/test_policy.py#L108 "test_joint_mandatory_constraints_are_considered_as_a_whole"
 [E44]: ../../tests/baselines/test_policy.py#L117 "test_compatible_prefix_spelling_is_not_a_policy_conflict"
 [E45]: ../../tests/baselines/test_server.py#L19 "test_registered_stdio_read_only_workflow"
-[E46]: ../../tests/baselines/test_server.py#L77 "test_protected_process_cannot_fall_back"
+[E46]: ../../tests/baselines/test_server.py#L86 "test_protected_process_cannot_fall_back"
 [E47]: ../../tests/baselines/test_service.py#L17 "test_multipart_naming_conditions_and_literal_validation"
 [E48]: ../../tests/baselines/test_service.py#L26 "test_questionnaire_only_missing_and_recomputed"
 [E49]: ../../tests/baselines/test_service.py#L39 "test_approved_service_preparation_is_not_a_deployment"
@@ -401,3 +414,32 @@ Continue with a protected deployment of the evidence adapters and one existing a
 [E105]: ../../tests/baselines/exercise_hud.py#L11 "exercise"
 [E106]: ../../tests/n2n/test_named_restconf_206.py#L161 "test_real_read_approval_conditional_put_verify_and_independent_reversal"
 [E107]: ../../tests/n2n/test_named_restconf_206.py#L220 "test_faults_preserve_original_and_never_retry"
+[E108]: ../../tests/baselines/test_assisted.py#L16 "test_model_output_must_pass_the_complete_independent_lifecycle"
+[E109]: ../../tests/baselines/test_assisted.py#L32 "test_model_cannot_assert_approval_hide_cross_line_conflict_or_store_instructions"
+[E110]: ../../tests/baselines/test_assisted.py#L56 "test_credential_or_key_markers_are_rejected_in_both_key_and_value"
+[E111]: ../../tests/baselines/test_service.py#L165 "test_management_request_resolves_current_policy_without_a_template"
+[E112]: ../../tests/baselines/test_service.py#L196 "test_ordinary_requests_preserve_members_and_require_applicable_rules"
+[E113]: ../../tests/baselines/test_providers.py#L74 "test_registered_stdio_collects_only_required_fields_and_measures_actual_cost"
+[E114]: ../../tests/baselines/test_providers.py#L88 "test_approved_archive_and_local_export_precede_adapter_no_second_read"
+[E115]: ../../tests/baselines/test_providers.py#L100 "test_discovery_inventory_inputs_fill_missing_values_without_replacing_known_inventory"
+[E116]: ../../tests/baselines/test_providers.py#L112 "test_memory_uses_existing_private_store_only_as_a_hint"
+[E117]: ../../tests/baselines/test_providers.py#L136 "test_untrusted_response_never_becomes_configuration"
+[E118]: ../../tests/baselines/test_providers.py#L154 "test_cross_domain_and_wrong_grant_and_no_overrun"
+[E120]: ../../tests/baselines/test_providers.py#L177 "test_service_resolves_technical_inputs_from_scoped_mcp"
+[E121]: ../../tests/baselines/test_providers.py#L199 "test_archive_precedes_memory_and_device_even_when_a_remote_binding_comes_first"
+[E122]: ../../tests/baselines/test_gateway.py#L111 "test_discovered_definition_distinct_submission_permissions_and_durable_status"
+[E123]: ../../tests/baselines/test_gateway.py#L152 "test_ambiguous_response_remains_spent_across_restart"
+[E124]: ../../tests/baselines/test_gateway.py#L178 "test_denied_budget_wrong_tls_enrollment_and_binding_never_send"
+[E125]: ../../tests/n2n/test_baseline_providers_288.py#L65 "test_reuses_named_signed_reads_for_missing_policy_fields_only"
+[E126]: ../../tests/n2n/test_baseline_providers_288.py#L89 "test_fail_closed_on_revocation_or_projection_change"
+[E130]: ../../tests/n2n/test_baseline_providers_288.py#L155 "test_ordinary_request_uses_named_policy_and_exact_member_read"
+[E131]: ../../tests/n2n/test_baseline_providers_288.py#L210 "test_confirmed_route_advice_uses_active_standards_without_changing_verdict"
+[E132]: ../../tests/n2n/test_baseline_providers_288.py#L231 "test_unavailable_or_mismatched_standards_cannot_validate_advice"
+[E133]: ../../tests/n2n/test_baseline_providers_288.py#L245 "test_protected_discovery_rechecks_the_sample_and_reuses_fresh_exports"
+[E134]: ../../tests/n2n/test_baseline_windows_288.py#L42 "test_explicit_windows_send_only_change_metadata_to_authorized_recipient"
+[E135]: ../../tests/n2n/test_baseline_windows_288.py#L82 "test_plan_selection_limits_and_current_permissions"
+[E136]: ../../tests/n2n/test_baseline_windows_288.py#L111 "test_changed_window_is_fenced_and_cannot_publish"
+[E137]: ../../tests/n2n/test_baseline_windows_288.py#L130 "test_window_journal_and_scope_are_private_even_before_first_assessment"
+[E138]: ../../tests/n2n/exercise_reachability_hud.py#L11 "exercise"
+[E139]: ../../ui/netclaw-visual/src/dashboard/baselines.test.js#L186 "named checks bind one explicitly selected profile and clear it across tenants"
+[E140]: ../../ui/netclaw-visual/src/dashboard/baselines.test.js#L204 "window requests never inherit manual target selection, service or a member profile"

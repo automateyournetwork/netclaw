@@ -2075,7 +2075,7 @@ Tines' hosted Tines Stories MCP (`https://<tenant>.tines.com/mcp`, OAuth) is an 
 
 ## Configuration baselines (`baseline-mcp`, spec 288)
 
-The optional `baseline` component provides seven read-only stdio tools over a single-tenant JSON export selected by `NETCLAW_BASELINE_SNAPSHOT`. Begin with `baseline_catalog`. See [source format, operator controls and limits](docs/CONFIGURATION-BASELINES.md). For a protected installation use named Border grants and **Resource access → Configuration baselines**. Never supply source paths or approval credentials in prompts. No tool can activate a standard or deploy a proposal.
+The optional `baseline` component provides seven read-only stdio tools over a single-tenant JSON export selected by `NETCLAW_BASELINE_SNAPSHOT`. Begin with `baseline_catalog`. See [source format, operator controls and limits](docs/CONFIGURATION-BASELINES.md). For a protected installation use named Border grants and **Resource access → Configuration baselines**. Never supply source paths or approval credentials in prompts. No tool can activate a standard or deploy a proposal. See [integration setup](docs/BASELINE-INTEGRATIONS.md) for signed evidence, the private inbox and host-only workflow admission.
 
 ## Communication analysis (`reachability-mcp`, spec 262)
 

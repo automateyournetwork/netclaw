@@ -12,3 +12,5 @@ Follow the [private source and grant setup](../../docs/CONFIGURATION-BASELINES.m
 The opt-in [named change walkthrough](../../docs/CONFIGURATION-BASELINES.md#validate-an-existing-named-change) and [integration test](../../tests/n2n/test_baseline_gate_288.py) cover one installed change service. They grant no new device access.
 
 See [verification](verification.md) for reproducible commands and the status of each requested criterion.
+
+Use the [integration walkthrough](../../docs/BASELINE-INTEGRATIONS.md) for a protected evidence profile, a cited route check, a named assessment window and a host-bound gateway. Test denials with a different identity and confirm the original attempt remains spent after a lost receipt. The [synthetic gateway tests](../../tests/baselines/test_gateway.py) need no enterprise credentials.

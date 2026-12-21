@@ -2,6 +2,8 @@
 
 A named operator can review an engineering standard, assess a group against recorded evidence and prepare a proposed service. This is the first local implementation for [#533](https://github.com/automateyournetwork/netclaw/issues/533). The [qualification record](../specs/288-configuration-baselines/verification.md) separates tests of this implementation from live integration and independent acceptance.
 
+For signed member reads, automatic route checks, inbox delivery or workflow transport use the [integration guide](BASELINE-INTEGRATIONS.md). Every new connection requires explicit registration and a reviewed scope. Existing exports and the read-only tools work independently.
+
 ## Choose the boundary first
 
 | Need | Entry point | Authority |
@@ -67,6 +69,8 @@ Start with `baseline_catalog` to confirm availability. Use `baseline_resolve` to
 
 Under **Standards**, select **New draft**. For plain language or Markdown, provide a standard ID and a safe source reference. Write one requirement per line. Supported examples include `Require SSH version 2`, `Disable HTTP`, `NTP server 192.0.2.10`, `Logging host 192.0.2.20` and `Require site.code = YOW`. The extractor is deterministic. It retains source IDs and line numbers and flags unsupported or contradictory statements. Resolve these with **Inspect → Revise draft**. A reference must be a current complete configuration record explicitly listed in `approved_references`. Captured conventions start as advisory.
 
+For model-assisted drafting, choose the AI suggestion source and enter an object such as `{"model":"private-agent","items":[{"line":7,"requirement":"Require SSH version 2"}]}`. Provide the original source ID separately. Verify line numbers with the original document. The model and source labels describe the submission. They do not certify authorship. The engine checks every extracted field, drops unsupported input text and preserves questions for independent review. Use already sanitized inputs. No arbitrary string filter can identify every possible secret. Keep credentials, keys, opaque tokens and unrestricted configurations out of reusable exports.
+
 Structured JSON can express more precise scope, severity and comparisons. For example, use this as a definition in the editor or as `baseline.json` in the approved mirror.
 
 ```json
@@ -93,6 +97,8 @@ For a private Git import, the administrator prepares an owned `0700` worktree in
 In **Compliance**, select resources and an optional service. **Applicable rules** and **Resource history** take one resource. **Run assessment** records coverage and findings. A fully assessed resource can still violate a rule. Check each state, observation date, evidence ID, proposed field and policy revision. The five states are compliant, non-compliant, approved exception, unknown and not assessed. The most recent applicable report in the same service scope is used for comparison. Changes to configuration and changes to rules are tracked separately. A different evidence field set leaves configuration drift unknown. History opens at the most recent page. Use **Earlier assessments** to inspect prior records and **Most recent** to return. At the API, `history` accepts a resource, optional `limit` from 1 to 32 and the last page's `earlier` value as `before`.
 
 A confirmed violation can have an advisory correction. Inspect its dependencies, impact, verification and rollback. To request an exception, give the affected version and rule a justification and an expiry. A second person must review it. Reassess after approval or expiry. Prior reports remain unchanged.
+
+For an ordinary management request under **Prepare service**, enter `Set SSH to version 2 on edge`, `Disable HTTP server`, `Add NTP server 192.0.2.10` or `Configure logging host 192.0.2.20`. The same requests work through `baseline_prepare`. Start with empty answers and the authorized resource list. Names must match the roster. The engine checks approved obligations, requires current before-state evidence, preserves existing list members and shows a typed diff, verification and rollback. Unsupported language needs clarification. Nothing is applied.
 
 For service preparation, review the [synthetic VPN definition](../mcp-servers/baseline-mcp/examples/vpn.json) through the same independent approval and activation steps. Under **Prepare service**, select an authorized population and enter `Create VPN for ACME`. With the sample inventory the site and VRF are known. The request `Create a new site-to-site VPN for a customer.` asks which customer when several are available. Customer names are matched in the selected authorized population. Supply a peer such as `198.51.100.24`, a remote network such as `192.0.2.0/24` and a routing method. BGP adds a remote ASN. Change back to static and revalidate to remove it. Review the generated name, differences, applicable exceptions, mapping, verification steps and rollback. The sample Ansible binding is illustrative. It has no credentials and submits nothing.
 
@@ -148,10 +154,10 @@ The [history interface](../mcp-servers/baseline-mcp/baselines/history.py) accept
 | --- | --- | --- |
 | Configuration facts | Normalized typed JSON for any described platform. A limited IOS XE extractor handles SSH version, HTTP state, NTP and logging host lines | Vendor-specific complete parsing, inventory collection and any real device reads |
 | Routing | A host adapter validates a single managed pyATS route against device, tenant, VRF and host. Scoped archive reuse checks both permissions | Live access and established end-to-end reachability. See [#481](REACHABILITY.md) |
-| Discovery | Repeated values, typed variable candidates and deviations in supplied comparable groups | Automatic ingestion of arbitrary backup formats and organization-wide mining |
-| History | Local reports, comparisons and filtered event data. A bounded library hook can claim one due assessment window | An existing scheduler, durable delivery, notification policy and external recipients |
+| Discovery | Repeated values, typed variable candidates and deviations in comparable groups, including authorized signed projections | Automatic ingestion of arbitrary backup formats and organization-wide mining |
+| History | Private comparisons, named window checks and durable recipient-filtered inbox | External scheduler configuration, external recipients and site retention policy |
 | Named change | Owner-bound interface description check in the existing standalone capture and review path | Other services, clustered change admission and live change qualification |
-| Automation | Typed mapping, constrained schema import, independent change-admission interface, durable receipt and postcheck logic | Real provider authorization, external jobs, production approval, live verification and rollback |
+| Automation | Typed mapping, schema discovery over verified HTTPS, independent change admission, durable receipt and postcheck logic | Real provider authorization, external jobs, production approval, live verification and rollback |
 | Protected accounts | Tested local standalone named account and HUD flow | HA groups, protected model-tool qualification and independent enterprise validation |
 
 Do not infer a successful path, a failed network or an effective NAT policy from a local finding. A separate operational verdict and a standards assessment may legitimately differ.
