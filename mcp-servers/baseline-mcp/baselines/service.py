@@ -161,20 +161,25 @@ def _select(versions, targets, request, answers, target_id, service_id):
         return _questions([{'field':'resource','reason':'select_authorized_value',
                             'choices':sorted(t['id'] for t in possible)}])
     target = possible[0]
-    choices = set()
+    choices, available = set(), set()
     for item in sequence(versions,64):
         if item['tenant'] not in (target['tenant'],'organization'):
             continue
         checked = revision(item['definition'], item['tenant'])
         require(checked['version'] == item['version'], 'revision_mismatch')
         for svc in checked['definition'].get('services',[]):
-            if service_id:
-                if svc['id'] != service_id:
-                    continue
-            elif not any(re.search(r'(?<!\w)' + re.escape(a) + r'(?!\w)', request, re.I) for a in svc['aliases']):
+            matches = any(re.search(r'(?<!\w)' + re.escape(a) + r'(?!\w)', request, re.I)
+                          for a in svc['aliases'])
+            if not matches and svc['id'] != service_id:
                 continue
             if svc['id'] in resolve(versions,target,svc['id'])['services']:
-                choices.add(svc['id'])
+                available.add(svc['id'])
+                if matches:
+                    choices.add(svc['id'])
+    if service_id:
+        if choices and service_id not in choices:
+            return _questions([{'field':'service','reason':'conflicting_selection','choices':sorted(choices)}])
+        choices = available.intersection([service_id])
     if len(choices) != 1:
         return _questions([{'field':'service','reason':'select_applicable_service','choices':sorted(choices)}])
     return target, choices.pop()

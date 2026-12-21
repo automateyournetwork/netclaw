@@ -93,3 +93,32 @@ def test_mandatory_incompatibility_is_detected_even_across_ids():
     assert resolve([revision(BASE, 'blue'), revision(other, 'blue')], EDGE)['conflicts']
     with pytest.raises(Error):
         definition(dict(BASE, rules=[RULE, RULE]))
+
+
+@pytest.mark.parametrize('rules', [
+    [('one_of',[1,2]),('one_of',[2,3]),('one_of',[1,3])],
+    [('min',4),('max',6),('one_of',[1,7])],
+    [('min',1),('one_of',[True])],
+    [('one_of',[1,2]),('contains',1)],
+    [('set_equals',['a','b']),('equals',['a','c'])],
+    [('prefix_set',['192.0.2.0/24']),('contains','198.51.100.0/24')],
+    [('prefix_set',['192.0.2.0/24']),('equals','192.0.2.0/24')],
+    [('contains','a'),('min',1)],
+])
+def test_joint_mandatory_constraints_are_considered_as_a_whole(rules):
+    requirements = [dict(RULE, id=f'r{index}', op=op, value=value)
+                    for index,(op,value) in enumerate(rules)]
+    item = revision(dict(BASE,rules=requirements),'blue')
+    conflicts = resolve([item], EDGE)['conflicts']
+    assert conflicts and all(c['reason']=='incompatible_rules' for c in conflicts)
+    assert all(item['version'] in r for c in conflicts for r in c['rules'])
+
+
+def test_compatible_prefix_spelling_is_not_a_policy_conflict():
+    a = dict(RULE, id='a', op='prefix_set', value=['2001:db8::/32'])
+    b = dict(a, id='b', value=['2001:0db8:0000::/32'])
+    item = revision(dict(BASE,rules=[a,b]),'blue')
+    assert not resolve([item],EDGE)['conflicts']
+    c = dict(RULE, id='c', op='equals', value=['a','b'])
+    d = dict(c, id='d', op='set_equals', value=['b','a'])
+    assert not resolve([revision(dict(BASE,rules=[c,d]),'blue')],EDGE)['conflicts']

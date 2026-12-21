@@ -86,10 +86,16 @@ def configuration(raw, metadata, *, complete=False):
     facts = {}
     if re.search(r'--\s*more\s*--|paginated|truncated|\x08|\x1b', raw, re.I):
         complete = False
+    # Only the allowlisted global IOS commands can establish presence or absence.
+    # A banner, macro or diagnostic may contain command-looking text.
+    supported = {'ssh.version','ntp.servers','logging.hosts','http.enabled'}
+    metadata = dict(metadata, covered=[k for k in sequence(metadata.get('covered',[])) if k in supported])
+    if re.search(r'^\s*(?:banner\b|macro\b|%|alias\b|menu\b|tclsh\b)',raw,re.I|re.M):
+        complete = False
     for line in raw.splitlines():
-        pair = ios_fact(line.strip())
+        pair = ios_fact(line.rstrip())
         if not pair:
-            if re.match(r'^(?:ip ssh version|ntp server|logging host|(?:no )?ip http server)\b', line.strip(), re.I):
+            if re.match(r'^(?:(?:no|default) +)?(?:ip +ssh +version|ntp +server|logging +host|ip +http +server)\b', line.strip(), re.I):
                 complete = False
             continue
         k, v = pair
@@ -102,7 +108,7 @@ def configuration(raw, metadata, *, complete=False):
             complete = False
         else:
             facts[k] = v
-    return validate(dict(metadata, kind='configuration', facts=facts, complete=complete))
+    return validate(dict(metadata, kind='configuration', facts=facts, complete=complete and bool(facts)))
 
 
 class Evidence:
@@ -125,7 +131,7 @@ class Evidence:
                 self.bad.add(item['kind'] if item.get('kind') in KINDS else 'invalid')
                 continue
             key = row['source'], row['id']
-            if key in seen and seen[key] != row:
+            if key in seen and encode(seen[key]) != encode(row):
                 self.bad.update((row['kind'], seen[key]['kind']))
             seen[key] = row
             self.rows.append(row)
@@ -134,7 +140,7 @@ class Evidence:
 
     def read(self, kind, fact):
         rows = self.index.get((kind, fact), [])
-        if not rows or kind in self.bad:
+        if not rows or kind in self.bad or 'invalid' in self.bad:
             return {'state': 'unknown', 'reason': 'missing_or_invalid_evidence'}
         stamp = max(row['observed_ms'] for row in rows)
         selected = [r for r in rows if r['observed_ms'] == stamp]

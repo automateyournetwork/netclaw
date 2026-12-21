@@ -80,29 +80,87 @@ def _matches(scope, resource, service):
     return all(actual[k] == v for k, v in scope.items())
 
 
-def _incompatible(a, b):
-    if a['fact'] != b['fact'] or a['evidence'] != b['evidence']:
-        return False
-    x, y = a['op'], b['op']
-    av, bv = a.get('value'), b.get('value')
-    if x == 'absent' or y == 'absent':
-        return x != y
-    if x == y == 'equals':
-        return encode(av) != encode(bv)
-    if x == y and x in ('one_of', 'set_equals', 'prefix_set'):
-        left, right = set(map(encode, av)), set(map(encode, bv))
-        return left.isdisjoint(right) if x == 'one_of' else left != right
-    for p, q in ((a, b), (b, a)):
-        if p['op'] == 'min' and q['op'] == 'max':
-            return p['value'] > q['value']
-        if p['op'] == 'equals' and q['op'] == 'one_of':
-            return encode(p['value']) not in map(encode, q['value'])
-        if p['op'] == 'equals' and q['op'] in ('min', 'max'):
-            return type(p['value']) is not int or (p['value'] < q['value'] if q['op'] == 'min'
-                                                   else p['value'] > q['value'])
-        if p['op'] == 'contains' and q['op'] in ('equals', 'set_equals'):
-            return not isinstance(q['value'], list) or encode(p['value']) not in map(encode, q['value'])
+def compare(rule, observation, attributes):
+    op = rule['op']
+    if op not in OPERATORS:
+        return 'not_assessed', 'unsupported_method'
+    if observation['state'] not in ('known', 'absent'):
+        return 'unknown', observation['reason']
+    val, expected = observation.get('value'), rule.get('value')
+    exists = observation['state'] == 'known'
+    try:
+        if op == 'absent':
+            passed = not exists
+        elif not exists:
+            passed = False
+        elif op == 'present':
+            passed = True
+        elif op == 'equals':
+            passed = encode(val) == encode(expected)
+        elif op in ('min', 'max'):
+            passed = (integer(val) >= expected if op == 'min' else integer(val) <= expected)
+        elif op == 'one_of':
+            passed = encode(val) in map(encode, expected)
+        elif op == 'contains':
+            passed = encode(expected) in map(encode, sequence(val))
+        elif op == 'set_equals':
+            passed = set(map(encode, sequence(val))) == set(map(encode, expected))
+        elif op == 'prefix_set':
+            passed = typed(val, {'type':'prefixes'}) == typed(expected, {'type':'prefixes'})
+        elif op == 'name':
+            from .service import render_name
+            passed = val == render_name(rule['convention'], attributes)
+        else:
+            return 'not_assessed', 'unsupported_method'
+    except Error:
+        return 'unknown', 'incompatible_evidence'
+    return ('compliant', 'verified') if passed else ('non_compliant', 'mismatch')
+
+
+def _impossible(rules):
+    """Check the whole conjunction, including alternatives with no common choice."""
+    ops = {r['op'] for r in rules}
+    if 'absent' in ops:
+        return len(ops) > 1
+    if ops & {'contains', 'set_equals', 'prefix_set'} and ops & {'min', 'max', 'name', 'one_of'}:
+        return True
+    if ('name' in ops and ops & {'min','max'} or
+            max((r['value'] for r in rules if r['op']=='min'), default=0) >
+            min((r['value'] for r in rules if r['op']=='max'), default=2**53-1)):
+        return True
+    # Exact and finite alternatives reduce the check to a bounded search.
+    # Do not guess unresolved names or semantics for unsupported methods.
+    options = []
+    for rule in rules:
+        if rule['op'] == 'equals':
+            options.append([rule['value']])
+        elif rule['op'] == 'one_of':
+            options.append(rule['value'])
+        elif rule['op'] == 'set_equals' and 'equals' not in ops:
+            options.append([rule['value']])
+    if options:
+        def valid(value):
+            if 'name' in ops and not isinstance(value, str):
+                return False
+            return all(compare(rule, {'state':'known','value':value}, {})[0]=='compliant'
+                       for rule in rules if rule['op'] in OPERATORS and rule['op']!='name')
+        return not any(valid(value) for value in min(options,key=len))
+    prefixes = [typed(r['value'],{'type':'prefixes'}) for r in rules if r['op']=='prefix_set']
+    if prefixes:
+        if any(v != prefixes[0] for v in prefixes[1:]):
+            return True
+        for rule in rules:
+            if rule['op']=='contains':
+                try:
+                    if typed([rule['value']], {'type':'prefixes'})[0] not in prefixes[0]:
+                        return True
+                except Error:
+                    return True
     return False
+
+
+def _same_fact(a,b):
+    return a['fact']==b['fact'] and a['evidence']==b['evidence']
 
 
 def resolve(versions, resource, service=None):
@@ -122,6 +180,7 @@ def resolve(versions, resource, service=None):
         seen.add(key)
         rank = (item['tenant'] != 'organization', len(data['scope']), data['id'])
         applicable.append((rank, checked))
+    obligations = {}
     for _, item in sorted(applicable):
         data = item['definition']
         source = {'baseline': data['id'], 'version': item['version'], 'tenant': item['tenant']}
@@ -137,10 +196,14 @@ def resolve(versions, resource, service=None):
                 same = prior['id'] == current['id']
                 weaker = same and (prior['fact'] != current['fact'] or prior['evidence'] != current['evidence']
                                     or (prior['mode'] == 'mandatory' and current['mode'] == 'advisory'))
-                if weaker or _incompatible(prior, current):
+                advisory_conflict = (prior['mode'] != current['mode'] and _same_fact(prior,current)
+                                     and _impossible([prior,current]))
+                if weaker or advisory_conflict:
                     require(len(conflicts) < 64, 'conflict_limit')
                     conflicts.append({'reason': 'weakening' if weaker else 'incompatible_rules',
                                       'rules': [r['version'] + '/' + r['id'] for r in (prior, current)]})
+            if current['mode'] == 'mandatory':
+                obligations.setdefault((current['evidence'],current['fact']),[]).append(current)
             rules.append(current)
             require(len(rules) <= 256, 'rule_limit')
         for spec in data.get('services', []):
@@ -150,6 +213,11 @@ def resolve(versions, resource, service=None):
                 conflicts.append({'reason': 'ambiguous_service', 'service': spec['id']})
             else:
                 services[spec['id']] = dict(spec, names=data.get('names', {}), **source)
+    for group in obligations.values():
+        if len(group)>1 and _impossible(group):
+            require(len(conflicts)<64,'conflict_limit')
+            conflicts.append({'reason':'incompatible_rules',
+                              'rules':[r['version']+'/'+r['id'] for r in group]})
     return {'rules': rules, 'conflicts': conflicts, 'services': services}
 
 
@@ -189,7 +257,7 @@ def _requirement(line, kind):
 
 def candidate(name, kind, reference, content):
     """Convert a bounded supported subset. Never persist original text or guessed answers."""
-    ident(name)
+    text(ident(name))
     text(ident(reference))
     require(kind in ('request', 'markdown', 'reference') and isinstance(content, str)
             and len(content) <= 32768 and content.count('\n') <= 511, 'invalid_source')
@@ -210,7 +278,7 @@ def candidate(name, kind, reference, content):
         rule = {'id': rid, 'fact': fact, 'value': value, 'evidence': 'configuration',
                 'mode': 'mandatory' if kind != 'reference' else 'advisory', 'severity': 'medium',
                 'op': 'contains' if fact in ('ntp.servers', 'logging.hosts') else 'equals'}
-        if any(_incompatible(prior, rule) for prior in rules):
+        if any(_same_fact(prior,rule) and _impossible([prior,rule]) for prior in rules):
             questions.append({'line': number, 'reason': 'contradictory_requirement'})
         require(len(rules) < 96, 'rule_limit')
         rules.append(rule)

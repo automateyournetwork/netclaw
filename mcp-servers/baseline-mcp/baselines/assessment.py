@@ -6,47 +6,10 @@ from copy import deepcopy
 import time
 
 from .evidence import Evidence, MAX_AGE
-from .policy import OPERATORS, resolve
-from .schema import Error, encode, fingerprint, integer, require, sequence, typed
+from .policy import compare, resolve
+from .schema import fingerprint, integer, require, sequence
 
 STATES = ('compliant', 'non_compliant', 'approved_exception', 'unknown', 'not_assessed')
-
-
-def compare(rule, observation, attributes):
-    op = rule['op']
-    if op not in OPERATORS:
-        return 'not_assessed', 'unsupported_method'
-    if observation['state'] not in ('known', 'absent'):
-        return 'unknown', observation['reason']
-    val, expected = observation.get('value'), rule.get('value')
-    exists = observation['state'] == 'known'
-    try:
-        if op == 'absent':
-            passed = not exists
-        elif not exists:
-            passed = False
-        elif op == 'present':
-            passed = True
-        elif op == 'equals':
-            passed = encode(val) == encode(expected)
-        elif op in ('min', 'max'):
-            passed = (integer(val) >= expected if op == 'min' else integer(val) <= expected)
-        elif op == 'one_of':
-            passed = encode(val) in map(encode, expected)
-        elif op == 'contains':
-            passed = encode(expected) in map(encode, sequence(val))
-        elif op == 'set_equals':
-            passed = set(map(encode, sequence(val))) == set(map(encode, expected))
-        elif op == 'prefix_set':
-            passed = typed(val, {'type':'prefixes'}) == typed(expected, {'type':'prefixes'})
-        elif op == 'name':
-            from .service import render_name
-            passed = val == render_name(rule['convention'], attributes)
-        else:
-            return 'not_assessed', 'unsupported_method'
-    except Error:
-        return 'unknown', 'incompatible_evidence'
-    return ('compliant', 'verified') if passed else ('non_compliant', 'mismatch')
 
 
 def _exception(items, target, rule, now, service):

@@ -121,3 +121,16 @@ def test_editable_fields_do_not_turn_trusted_evidence_into_user_input():
     ambiguous=dict(EDGE,attributes=dict(EDGE['attributes'],vrf=['BLUE','BACKUP']))
     result=ask(dict(ANSWERS,vrf='BLUE'),targets=[ambiguous])
     assert result['editable']['vrf']['choices']==['BLUE','BACKUP']
+
+
+def test_request_cannot_silently_select_a_different_workflow():
+    from baselines.policy import revision
+    doc = policy()
+    doc['services'].append(dict(SERVICE, id='circuit',aliases=['circuit']))
+    items = [revision(doc,'blue')]
+    conflict=ask(ANSWERS,versions=items,service_id='circuit')
+    assert not conflict['validated']
+    assert conflict['questions'][0]['reason']=='conflicting_selection'
+    ambiguous=ask(ANSWERS,versions=items,question='Create a circuit or VPN for customer ACME')
+    assert ambiguous['questions'][0]['choices']==['circuit','vpn']
+    assert ask(ANSWERS,versions=items,question='Create a circuit or VPN for customer ACME',service_id='vpn')['validated']

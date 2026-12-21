@@ -146,3 +146,29 @@ def test_budget_scope_cannot_be_forged():
         validate(observation(complete=True, raw='ignored'))
     with pytest.raises(Error):
         Budget(calls=True)
+
+
+@pytest.mark.parametrize('lines', [
+    'banner motd ^C\nip ssh version 2\n^C',
+    'interface GigabitEthernet1\n ip ssh version 2',
+    'ip ssh version 2\nntp server vrf B 192.0.2.1',
+    'ip ssh version 2\n% Invalid input detected at marker',
+    'ip ssh version 2\nno ip ssh version 2',
+    'ip ssh version 2\nmacro name arbitrary\nip ssh version 1\n@'
+])
+def test_ambiguous_ios_input_does_not_establish_compliance(lines):
+    row = configuration(lines, observation(), complete=True)
+    assert Evidence(EDGE,[row],NOW).read('configuration','ssh.version')['state']=='unknown'
+
+
+def test_unsupported_fields_and_empty_raw_text_cannot_prove_absence():
+    for raw,key in (('ip ssh version 2','firewall.policy'),('','ssh.version'),('!','ssh.version')):
+        row=configuration(raw,observation(covered=[key]),complete=True)
+        assert Evidence(EDGE,[row],NOW).read('configuration',key)['state']=='unknown'
+
+
+def test_duplicate_evidence_ids_require_type_preserving_equality():
+    rows=[observation({'ssh.version':True}),observation({'ssh.version':1})]
+    rows.append(observation(id='new',observed_ms=NOW))
+    assert Evidence(EDGE,rows,NOW).read('configuration','ssh.version')['state']=='unknown'
+    assert Evidence(EDGE,[observation(),observation(kind=[])],NOW).read('configuration','ssh.version')['state']=='unknown'
