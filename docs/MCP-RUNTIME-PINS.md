@@ -23,8 +23,9 @@ the following direct releases. Both OpenClaw and the Hermes converter use them.
    does not run a package installer for Splunk. Confirm its support for
    `SPLUNK_HOST`, `SPLUNK_TOKEN` and `SPLUNK_VERIFY_SSL` before enabling credentials.
    Omit this integration if you lack a reviewed executable.
-3. Rerun setup for the selected components. Managed registrations follow the
-   new templates. Review custom commands and Hermes sidecars manually. Resolve
+3. Rerun setup for the selected components. The previous unpinned defaults
+   migrate to the new templates even when managed registration state is
+   missing. Review custom commands and Hermes sidecars manually. Resolve
    conflicts by comparing the table with your existing configuration and
    retaining required operator controls. Refresh tool discovery before use.
 4. If a launcher fails, disable that integration and restore the prior reviewed

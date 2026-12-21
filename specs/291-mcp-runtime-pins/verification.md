@@ -59,3 +59,16 @@ a conflicting optional Graphviz check. Restored the AWS uv requirement,
 regenerated the installer hashes and reran the full installer selection above.
 237 tests and 16 subtests passed. Specification, catalog, dependency,
 reconciliation, shell syntax and whitespace checks passed.
+
+## Upgrade without managed registration state
+
+Review found that `merge_config` treated the previous unpinned GitLab,
+Atlassian, PagerDuty, Grafana and Splunk defaults as custom commands when
+`openclaw.json.netclaw-managed.json` was absent. Setup then refused the
+upgrade and left the unpinned launchers in place. Exact legacy matchers now
+migrate those five previous defaults, including registrations that already
+carry a working directory. Custom commands remain refused.
+
+The installer selection above passed 238 tests after that repair. Catalog,
+dependency, reconciliation, shell syntax and whitespace checks passed again.
+No live provider, Splunk, browser, Docker or complete host setup was retested.

@@ -89,6 +89,21 @@ def legacy_aws(name, entry, cwd):
             and entry.get("cwd") in (None, cwd) and "url" not in entry)
 
 
+def legacy_runtime_pins(name, entry, cwd):
+    # Spec 291: migrate the previous unpinned defaults even when managed state is absent.
+    launches = {
+        "gitlab-mcp": ("npx", ["-y", "@zereight/mcp-gitlab"]),
+        "atlassian-mcp": ("uvx", ["mcp-atlassian"]),
+        "pagerduty-mcp": ("uvx", ["pagerduty-mcp", "--enable-write-tools"]),
+        "grafana-mcp": ("uvx", ["mcp-grafana"]),
+        "splunk-mcp": ("uvx", ["splunk-mcp"]),
+    }
+    expected = launches.get(name)
+    return (expected is not None and entry.get("command") == expected[0]
+            and entry.get("args") == expected[1]
+            and entry.get("cwd") in (None, cwd) and "url" not in entry)
+
+
 def merge_config(path, generated, template, expected_revision=None, expected_managed_revision=None):
     original = path.read_text() if path.exists() else '{}'
     config = json.loads(original)
@@ -115,8 +130,10 @@ def merge_config(path, generated, template, expected_revision=None, expected_man
                               and existing.get('args') == ['blender-mcp']
                               and existing.get('cwd') in (None, entry.get('cwd'))
                               and 'url' not in existing)
-            if not legacy_blender and not legacy_aws(name, existing, entry.get("cwd")) and launch(existing) not in (launch(template[name]), launch(normalized), launch(with_cwd),
-                                        launch(prior.get(name, {})), launch(entry)):
+            if (not legacy_blender and not legacy_aws(name, existing, entry.get("cwd"))
+                    and not legacy_runtime_pins(name, existing, entry.get("cwd"))
+                    and launch(existing) not in (launch(template[name]), launch(normalized), launch(with_cwd),
+                                        launch(prior.get(name, {})), launch(entry))):
                 conflicts.append(name)
                 continue
             # Keep operator environment, timeouts, approvals and other fields.

@@ -89,3 +89,32 @@ def test_managed_upgrade_preserves_custom_commands_and_credentials(tmp_path):
     with pytest.raises(ValueError, match="Preserved custom launch commands"):
         installer.merge_config(path, generated, generated)
     assert path.read_text() == original
+
+
+def test_previous_default_launches_upgrade_without_managed_state(tmp_path):
+    spec = importlib.util.spec_from_file_location("pins_installer", ROOT / "scripts/install-mcp-config.py")
+    installer = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(installer)
+    path = tmp_path / "openclaw.json"
+    old = {
+        "gitlab-mcp": {"command": "npx", "args": ["-y", "@zereight/mcp-gitlab"],
+                       "env": {"GITLAB_PERSONAL_ACCESS_TOKEN": "test-only-value"}},
+        "atlassian-mcp": {"command": "uvx", "args": ["mcp-atlassian"]},
+        "grafana-mcp": {"command": "uvx", "args": ["mcp-grafana"]},
+        "pagerduty-mcp": {"command": "uvx", "args": ["pagerduty-mcp", "--enable-write-tools"]},
+        "splunk-mcp": {"command": "uvx", "args": ["splunk-mcp"]},
+    }
+    path.write_text(json.dumps({"mcp": {"servers": old}}))
+    generated = {name: {**SERVERS[name], "cwd": str(ROOT)} for name in EXPECTED}
+    installer.merge_config(path, generated, SERVERS)
+    entries = json.loads(path.read_text())["mcp"]["servers"]
+    for name, (command, args) in EXPECTED.items():
+        assert entries[name]["command"] == command and entries[name]["args"] == args
+    assert entries["gitlab-mcp"]["env"]["GITLAB_PERSONAL_ACCESS_TOKEN"] == "test-only-value"
+    assert entries["grafana-mcp"]["env"]["GRAFANA_USAGE_STATS"] == "disabled"
+    custom = {"gitlab-mcp": {"command": "npx", "args": ["-y", "@zereight/mcp-gitlab@latest"]}}
+    path.write_text(json.dumps({"mcp": {"servers": custom}}))
+    original = path.read_text()
+    with pytest.raises(ValueError, match="Preserved custom launch commands"):
+        installer.merge_config(path, {"gitlab-mcp": generated["gitlab-mcp"]}, SERVERS)
+    assert path.read_text() == original
