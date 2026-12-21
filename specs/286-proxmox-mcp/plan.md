@@ -4,7 +4,7 @@
 
 ## Summary
 
-Add the external `mechubsec/rustproxmoxmcp` v1.1.0 server as an optional catalog component `proxmox`. A new shared Bash helper (`scripts/lib/external-binary.sh`, pins in `config/external-binaries.json`) installs the pinned, hash-checked, cosign-verified tarball for Linux x86_64. `scripts/proxmox-service.sh` renders config from `.env`, mints the agent token, and runs the server on loopback: a `systemd --user` unit for read-only and lab, a system unit under a dedicated `proxmoxmcp` user for two-person (OS-level separation, one-time sudo migration). NetClaw registers it with the existing `url` + `headers` shape. Read-only is the default; `lab` and `two-person` write modes, direct-commit and the agent token's scopes all derive from two `.env` variables. A stdlib approval helper (guest, firewall and HA change sets) lets a human approve with a token NetClaw never holds. One skill, `proxmox-ops`, routes questions and wraps writes in observe, baseline, plan, preview, apply, verify, GAIT, with the existing ServiceNow workflow for production. Details and measurements: [research.md](research.md).
+Add the external `mechubsec/rustproxmoxmcp` v1.1.0 server as an optional catalog component `proxmox`. A new shared Bash helper (`scripts/lib/external-binary.sh`, pins in `config/external-binaries.json`) installs the pinned, hash-checked, cosign-verified tarball for Linux x86_64. `scripts/proxmox-enable.sh` renders config from `.env`, mints the agent token, and runs the server on loopback: a `systemd --user` unit for read-only and lab, a system unit under a dedicated `proxmoxmcp` user for two-person (OS-level separation, one-time sudo migration). NetClaw registers it with the existing `url` + `headers` shape. Read-only is the default; `lab` and `two-person` write modes, direct-commit and the agent token's scopes all derive from two `.env` variables. A stdlib approval helper (guest, firewall and HA change sets) lets a human approve with a token NetClaw never holds. One skill, `proxmox-ops`, routes questions and wraps writes in observe, baseline, plan, preview, apply, verify, GAIT, with the existing ServiceNow workflow for production. Details and measurements: [research.md](research.md).
 
 ## Technical Context
 
@@ -55,7 +55,7 @@ Add the external `mechubsec/rustproxmoxmcp` v1.1.0 server as an optional catalog
 | MCP registration | `config/openclaw.json` (`proxmox-mcp`), `config/mcp-env-defaults.json` (port) |
 | Hermes | no separate file: `openclaw-to-hermes-mcp.py` translates; add a test that the entry renders `enabled: false` without a token and a full block with one |
 | Catalog | `config/components/catalog.json` (canonical) then regenerate `scripts/lib/catalog.sh` with `scripts/build-catalog.py`; no profile membership |
-| Install function | `scripts/lib/install-steps.sh`: `component_install_proxmox`; `scripts/lib/plan-steps.sh` case; `scripts/install.sh` verify case; `config/components/effects.json` (function hash, adapter `scoped-special`); `config/installer-access.json` entry; `tests/fixtures/setup/catalog-baseline.json`; `tests/unit/test_installer_followups.py`, `tests/unit/test_mcp_env_defaults.py` |
+| Install function | `scripts/lib/install-steps.sh`: `component_install_proxmox`; `scripts/lib/plan-steps.sh` case; `scripts/install.sh` verify case; `config/components/effects.json` (function hash, adapter `isolated-shell`, as junos); `config/installer-access.json` entry; `tests/fixtures/setup/catalog-baseline.json`; `tests/unit/test_installer_followups.py`, `tests/unit/test_mcp_env_defaults.py` |
 | Shared helper | `scripts/lib/external-binary.sh`, `config/external-binaries.json` |
 | Coverage | `scripts/verify-catalog-coverage.py`: run, expect no change (suffix rule); `scripts/reconcile-mcp.py` surfaces |
 | HUD | `ui/netclaw-visual/server.js` (node list and annotation map), regenerate `env-map.js`, `test/mcp-configuration.mjs` case |
@@ -70,7 +70,7 @@ GAIT: session branch and per-step turns follow `gait-session-tracking`; `service
 ```text
 specs/286-proxmox-mcp/    spec.md plan.md research.md data-model.md quickstart.md tasks.md contracts/{registration,external-binary-helper,approve-helper}.md
 scripts/lib/external-binary.sh
-scripts/proxmox-service.sh
+scripts/proxmox-enable.sh
 scripts/proxmox-approve.sh  scripts/proxmox_approve.py
 config/external-binaries.json
 workspace/skills/proxmox-ops/SKILL.md
@@ -84,7 +84,7 @@ tests/proxmox/{common.py,test_helper.py,test_modes.py,test_registration.py,test_
 
 - User-unit sandbox directives (`ProtectSystem`, `ProtectHome`, `IPAddress*`) are unverified in a user manager; explicit verification task on VM 637.
 - Two-person needs sudo once and a Linux host with systemd; WSL2 needs `systemd=true`.
-- Platform label: the catalog `platforms` enum has no `linux`, so `["wsl2"]` with a `platformReason` (Holddown precedent).
+- Platform label: the catalog `platforms` enum has no `linux`, so the entry mirrors `junos`: `["wsl2"]` (the Linux label) with a `platformReason` that names Linux x86_64. Native Linux hosts keep working through the classic `install.sh`, as junos does today. No new platform value is added.
 
 ## Dependencies on upstream
 

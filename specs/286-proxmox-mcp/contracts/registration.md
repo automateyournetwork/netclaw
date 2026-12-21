@@ -14,12 +14,14 @@
 - Hermes: `scripts/openclaw-to-hermes-mcp.py` copies `url` and `headers`, expands from `.env`, emits `enabled: false` while `PROXMOX_MCP_TOKEN` is empty. There is no separate Hermes registration.
 - Catalog id `proxmox` owns server `proxmox-mcp` and skill `proxmox-ops`; coverage resolves by the `-mcp` suffix rule.
 
-## Service (`scripts/proxmox-service.sh`)
+## Service (`scripts/proxmox-enable.sh`)
 
 Two forms, one script: **user** (read-only, lab) and **system** (two-person, `proxmoxmcp` user). The form is detected from what is installed; commands below act on it.
 
 | Command | Effect |
 |---|---|
+| `enable` | `configure` then `start`; the operator's one step after `install.sh` (verbs match `holddown-enable.sh`) |
+| `disable` | `stop` and disable the unit, keep files (re-`enable` restores) |
 | `configure` | validate `.env`, refuse `root@pam` and `PROXMOX_APPROVER_*`, render `clusters.json` and the secret file, create `tokens.json` and the agent token on first run (secret to `.env` via `write-env.py`), apply mode scopes (`token set-scopes --yes`), write the unit, `daemon-reload`. Two-person without the system form: refuse (exit 6) and point at `migrate-system` |
 | `start` / `stop` / `restart` | version gate (writes need >= 1.1.0), then `systemctl --user` or `sudo systemctl`; scope or token changes send `SIGHUP` |
 | `status` | unit state and scope, version, mode, direct-commit flag, listening address |

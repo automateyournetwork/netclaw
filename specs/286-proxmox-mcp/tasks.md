@@ -38,14 +38,14 @@ COMMIT 3 (US1 tests)
 
 - [ ] T011 [US1] Add the `proxmox` component to `config/components/catalog.json` (category Labs & Simulation, platforms `["wsl2"]` plus reason, scoped, effects runtime-home+download, server `proxmox-mcp`, skill `proxmox-ops`, settings, links, verification, estimate placeholder) and regenerate `scripts/lib/catalog.sh` with `scripts/build-catalog.py`; no profile membership
 - [ ] T012 [US1] Add `component_install_proxmox()` to `scripts/lib/install-steps.sh` (platform check, `extbin_install proxmox`, print next steps; no unit, no start); add the case in `scripts/lib/plan-steps.sh` and the verify case in `scripts/install.sh`
-- [ ] T013 [US1] Update `config/components/effects.json` (function hash, adapter `scoped-special`), add the `proxmox` entry to `config/installer-access.json`, update `tests/fixtures/setup/catalog-baseline.json`, `tests/unit/test_installer_followups.py`, `tests/unit/test_mcp_env_defaults.py`
+- [ ] T013 [US1] Update `config/components/effects.json` (function hash, adapter `isolated-shell`, as junos), add the `proxmox` entry to `config/installer-access.json`, update `tests/fixtures/setup/catalog-baseline.json`, `tests/unit/test_installer_followups.py`, `tests/unit/test_mcp_env_defaults.py`
 
 COMMIT 4 (US1 catalog and installer function; generated catalog.sh excluded)
 
 - [ ] T014 [P] [US1] Add `proxmox-mcp` to `config/openclaw.json` and `{"PROXMOX_MCP_PORT": "30031"}` to `config/mcp-env-defaults.json`
 - [ ] T015 [P] [US1] Add the Proxmox section (names and descriptions only, per data-model.md) to `.env.example`
-- [ ] T016 [US1] Create `scripts/proxmox-service.sh` user form, read-only path: `configure` (render files, mint `netclaw-agent` token to `.env` via `scripts/write-env.py`, write user unit, `daemon-reload`), `start|stop|restart`, `status`, `diagnose` (offline), `remove [--purge]`; refuse with exit 4 and the fix text when `systemctl --user` or lingering is missing (WSL2 `systemd=true`)
-- [ ] T017 [US1] Add `diagnose --live` to `scripts/proxmox-service.sh`: `initialize` plus `tools/list` with the agent token over loopback, 401 and unreachable-cluster reported as halts
+- [ ] T016 [US1] Create `scripts/proxmox-enable.sh` user form, read-only path: `configure` (render files, mint `netclaw-agent` token to `.env` via `scripts/write-env.py`, write user unit, `daemon-reload`), `start|stop|restart`, `status`, `diagnose` (offline), `remove [--purge]`; refuse with exit 4 and the fix text when `systemctl --user` or lingering is missing (WSL2 `systemd=true`)
+- [ ] T017 [US1] Add `diagnose --live` to `scripts/proxmox-enable.sh`: `initialize` plus `tools/list` with the agent token over loopback, 401 and unreachable-cluster reported as halts
 
 COMMIT 5 (US1 registration, env, service script read-only)
 
@@ -72,7 +72,7 @@ COMMIT 7 (US1 top-level docs and coverage)
 
 COMMIT 8 (US2 tests)
 
-- [ ] T026 [US2] Implement in `scripts/proxmox-service.sh`: `PROXMOX_WRITE_MODE=lab`, `PROXMOX_AGENT_GUESTS` requirement, scope application (`token set-scopes --yes`, SIGHUP), the version gate, and a `diagnose` check that fails if `--protectedtag` appears in the unit or live command line
+- [ ] T026 [US2] Implement in `scripts/proxmox-enable.sh`: `PROXMOX_WRITE_MODE=lab`, `PROXMOX_AGENT_GUESTS` requirement, scope application (`token set-scopes --yes`, SIGHUP), the version gate, and a `diagnose` check that fails if `--protectedtag` appears in the unit or live command line
 - [ ] T027 [P] [US2] Extend `workspace/skills/proxmox-ops/SKILL.md` with the write workflow: name the mode and cluster first, observe, GAIT baseline (`gait-session-tracking`), plan, show server preview, apply, verify observed vs expected state, GAIT turns per data-model.md; lab exception to the CR gate; protected-guest refusals reported verbatim with no retry or workaround; stale plan means re-observe; failed verification means plan a rollback change set (plan.md Principle VIII reading) and ask; never run `token` subcommands
 - [ ] T028 [P] [US2] Add a GAIT and ServiceNow integration section to the skill that delegates CR handling to `servicenow-change-workflow` by reference (no copied steps), and a docs test in `tests/proxmox/test_docs.py` that checks both references exist
 - [ ] T029 [P] [US2] Extend `docs/PROXMOX.md`: lab mode meaning (waives approval only, lifts no protection, lab clusters only), `PROXMOX_AGENT_GUESTS`, writes-need-1.1.0
@@ -96,8 +96,8 @@ COMMIT 10 (US3 tests)
 
 COMMIT 11 (US3 approve helper)
 
-- [ ] T035 [US3] Implement `migrate-system` in `scripts/proxmox-service.sh` (research D4): system user and directories from the verified tarball's `packaging/` (kept in `bin/<version>/`), root-owned binary, drop-in with flags, move `tokens.json` and state, render `/etc/proxmoxmcp` files, blank `PROXMOX_TOKEN_SECRET`, stop user unit, start system unit, run `diagnose`
-- [ ] T036 [US3] Implement `migrate-user`, the two-person `diagnose` checks, and the exit-6 refusal in `scripts/proxmox-service.sh`; make `status`, `start|stop|restart` and `remove` act on either form
+- [ ] T035 [US3] Implement `migrate-system` in `scripts/proxmox-enable.sh` (research D4): system user and directories from the verified tarball's `packaging/` (kept in `bin/<version>/`), root-owned binary, drop-in with flags, move `tokens.json` and state, render `/etc/proxmoxmcp` files, blank `PROXMOX_TOKEN_SECRET`, stop user unit, start system unit, run `diagnose`
+- [ ] T036 [US3] Implement `migrate-user`, the two-person `diagnose` checks, and the exit-6 refusal in `scripts/proxmox-enable.sh`; make `status`, `start|stop|restart` and `remove` act on either form
 
 COMMIT 12 (US3 migration)
 
@@ -114,7 +114,7 @@ COMMIT 13 (US3 skill and docs)
 **Independent test**: install, upgrade to a second pinned version, remove; a tampered tarball aborts with nothing left behind.
 
 - [ ] T040 [P] [US4] Extend `tests/proxmox/test_helper.py`: upgrade keeps the old version until the new one passes `--version`, failed upgrade leaves the previous install working, `extbin_remove` keeps config and credentials and `--purge` deletes them, second pin entry installs with no new download code
-- [ ] T041 [US4] Implement `extbin_upgrade` and `extbin_remove` in `scripts/lib/external-binary.sh`; wire `proxmox-service.sh remove` and a documented upgrade path to them
+- [ ] T041 [US4] Implement `extbin_upgrade` and `extbin_remove` in `scripts/lib/external-binary.sh`; wire `proxmox-enable.sh remove` and a documented upgrade path to them
 - [ ] T042 [P] [US4] Document upgrade (copy `changeset-state.json` first, bump pin, install, restart) and removal in `docs/PROXMOX.md`, and "adding the next external binary server" in `docs/ADDING-AN-MCP.md`
 - [ ] T043 [US4] LIVE: on VM 637 tamper with a downloaded tarball and then with its bundle (expect abort, nothing installed), upgrade between two real pinned versions when a second release exists, and remove; record in `verification.md`
 
@@ -126,7 +126,7 @@ COMMIT 14 (US4 upgrade/remove, tests, docs)
 **Independent test**: flag off, a stop is refused by the server; flag on, NetClaw stops a disposable guest and verifies.
 
 - [ ] T044 [P] [US5] Extend `tests/proxmox/test_modes.py`: flag off keeps direct tools out of the token and the unit; flag on adds `--allow-direct-commit` and exactly the 16 tools in data-model.md; the flag is ignored in `read-only`
-- [ ] T045 [US5] Implement `PROXMOX_ALLOW_DIRECT_COMMIT` in `scripts/proxmox-service.sh`; add the flag, the refusal message naming it, and the CR rule (production still needs a CR, GAIT per call) to `workspace/skills/proxmox-ops/SKILL.md` and `docs/PROXMOX.md`
+- [ ] T045 [US5] Implement `PROXMOX_ALLOW_DIRECT_COMMIT` in `scripts/proxmox-enable.sh`; add the flag, the refusal message naming it, and the CR rule (production still needs a CR, GAIT per call) to `workspace/skills/proxmox-ops/SKILL.md` and `docs/PROXMOX.md`
 
 COMMIT 15 (US5 code and docs)
 
