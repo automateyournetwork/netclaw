@@ -124,8 +124,11 @@ def _member(ops,channel,params,loop):
     c.require(enabled(ops,'member'),'method_refused',404)
     signed,packet=link._verified(ops,channel,params,REQUEST)
     state=Path(ops.named_state_dir)
-    folder=state/'reachability'
-    engine=named.Engine(folder,packet['profile'])
+    # Contract selection is bound by the signed request and a separate pinned
+    # profile, with distinct R17 effects and installation roots for each domain.
+    resource=packet['query']['direction']=='resource'
+    folder=state/('baseline-evidence' if resource else 'reachability')
+    engine=named.Engine(folder,packet['profile'],resource=resource)
     doc=engine.doc
     c.require(doc['subject']==packet['subject'] and engine.revision==packet['profile_sha256']
               and doc['mode']=='adaptive' and packet['expires_ms']<=doc['expires_ms'],'member_read_refused',403)
@@ -136,7 +139,7 @@ def _member(ops,channel,params,loop):
     c.require(b['resource']==q['resource'] and b['capability']==q['capability']
               and b.get('member')==ops.identity['member_id'] and b['adapter']!='archive','member_read_refused',403)
     effect=named.scope(packet['border']['installation_id'],doc,b)
-    client=engine.runtime.Dispatcher(doc,folder)
+    client=engine.runtime.Dispatcher(doc,folder,contract=engine.contract)
     policy=state/'named-device-policy.json'
     def check():
         ops._channel(channel,packet['border'])

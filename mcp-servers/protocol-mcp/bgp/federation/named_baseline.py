@@ -38,6 +38,23 @@ def _library():
         return sources, workspace
 
 
+def package_digest():
+    import hashlib
+    root=Path(__file__).resolve().parents[3]/'baseline-mcp'/'baselines'
+    files={}
+    for path in sorted(root.glob('*.py')):
+        require(path.resolve()==path and not path.stat().st_mode & 0o022,'baseline_package_changed',503)
+        files[path.name]=hashlib.sha256(path.read_bytes()).hexdigest()
+    require('providers.py' in files,'baseline_unavailable',503)
+    return sha256(dict(schema='netclaw.baselines.engine.v1',files=files))
+
+
+def provider_contract(common):
+    _library()
+    from _netclaw_baselines.providers import Contract
+    return Contract(common)
+
+
 def _folder(service):
     path = getattr(service.owner,'directory',None)
     return Path(path)/'baselines' if path else None
@@ -76,6 +93,25 @@ class NamedAuthority:
         self.actor = tx.subject(hashed)
         self.rules = _explicit(tx,hashed)
         self.revision,self.expires_ms = tx.query_lifetime(hashed)
+        self._visible_profiles={}
+
+    def historical(self,stamp):
+        if (stamp['actor']!=self.actor or stamp['revision']!=self.revision
+                or stamp['expires_ms']<=self.tx.now or not self.allowed('diagnose',[])):
+            return False
+        key=(stamp['profile'],stamp['digest'])
+        if key not in self._visible_profiles:
+            try:
+                from . import named_reachability as courier
+                directory=Path(self.tx.accounts.authority.directory)/'baseline-evidence'
+                profile=courier.Engine(directory,key[0],resource=True)
+                allowed=(profile.revision==key[1] and profile.doc['subject']==self.actor
+                         and profile.doc['tenant']==self.tenant
+                         and not (directory/(key[0]+'.clients.json')).exists())
+            except Exception:
+                allowed=False
+            self._visible_profiles[key]=allowed
+        return self._visible_profiles[key]
 
     def scope(self,targets):
         unit = {'border':[self.border],'tool':[TOOL],'integration':['baseline:'+self.tenant]}
@@ -132,7 +168,92 @@ def _key(tx, tenant):
     return 'identity/baselines/'+sha256([tx.audience,tenant])
 
 
-def handle(service, cookie, request):
+def _versions(tx,workspace,tenant,source):
+    bank=tx.get(_key(tx,tenant)) or workspace.empty(tenant)
+    org=tx.get(_key(tx,'organization')) if source['inherit'] and tenant!='organization' else None
+    return bank,workspace.active(org) if org else []
+
+
+def _collect(service,cookie,first,source,workspace,op,payload,loop):
+    """Plan under the identity lock. Release it before any MCP or federation call."""
+    from . import named_reachability as courier, protected_contract as c
+    from _netclaw_baselines import providers, schema
+    tenant=source['tenant']
+    actor=first.actor
+    profile=payload.pop('evidence_profile')
+    nonce=payload.pop('client_nonce')
+    c.uuid_field(nonce)
+    require(op in providers.OPERATIONS and loop is not None,'baseline_denied',403)
+    required,optional={
+        'assess':('targets','notify service'), 'prepare':('targets request answers','resource service'),
+        'discover':('targets name','threshold minimum'),
+        'propose_discovery':('targets name group report','threshold minimum alternative'),
+        'intent':('targets request','service')
+    }[op]
+    schema.fields(payload,required,optional)
+    if 'service' in payload:
+        schema.text(schema.ident(payload['service']))
+    if 'notify' in payload:
+        require(all(ev in workspace.EVENTS for ev in schema.sequence(payload['notify'],4)),'invalid_notification')
+    if op in ('discover','propose_discovery'):
+        schema.text(schema.ident(payload['name']))
+        schema.integer(payload.get('minimum',2),2,64)
+        schema.integer(payload.get('threshold',80),1,100)
+        if op=='propose_discovery':
+            schema.digest(payload['report'])
+            schema.integer(payload['group'],0,63)
+            schema.integer(payload.get('alternative',0),0,63)
+    if 'request' in payload:
+        schema.text(payload['request'],512)
+        schema.safe(payload.get('answers',{}))
+    access=courier.Access(service,cookie,profile,resource=True)
+    require(access.doc['tenant']==tenant and access.actor==actor and access.revision==first.revision
+            and op in access.doc['operations'],'baseline_denied',403)
+
+    def plan(tx):
+        who=NamedAuthority(tx,first.hashed,tenant,first.border)
+        bank,inherited=_versions(tx,workspace,tenant,source)
+        runner=workspace.Workspace(source,bank,who,tx.now,inherited=inherited)
+        targets=runner.group(payload['targets'],workspace.RIGHTS[op])
+        require(who.actor==actor and who.revision==first.revision and who.allowed('read',runner.targets)
+                and access.doc['entry'] in runner.targets and tx.now<first.expires_ms,'baseline_denied',403)
+        needed=None
+        if op in ('assess','intent'):
+            # The current standards, never a client field list, define the demand.
+            needed={}
+            for target in targets:
+                rules=workspace.resolve(runner.versions,target,payload.get('service'))['rules']
+                item=needed[target['id']]={}
+                for rule in rules:
+                    item.setdefault(rule['evidence'],set()).add(rule['fact'])
+                    if rule['op']=='name':
+                        for b in access.doc['bindings']:
+                            if b['resource']==target['id'] and providers.KINDS[b['capability']]=='inventory':
+                                item.setdefault('inventory',set()).update(b['fields'])
+        elif op=='prepare':
+            require(isinstance(payload.get('answers'),dict) and isinstance(payload.get('request'),str)
+                    and ('resource' not in payload or payload['resource'] in runner.targets),
+                    'invalid_baseline_request')
+            if 'resource' in payload:
+                targets=[r for r in targets if r['id']==payload['resource']]
+        return targets,needed,sha256([runner.versions,bank['exceptions']])
+
+    targets,needed,policy=service.owner.local._named_tx(first.hashed,'baseline',{},plan)
+    broker=access.open_broker(loop)
+    key=sha256(['baseline',actor,nonce])
+    broker.journal.claim(key,key,service.owner.now())
+    selected,rows,notes=providers.collect(broker,targets,source['evidence'],op,needed,source['max_age_ms'])
+    fresh={r['id']:r for r in selected}
+    data=dict(source,resources=[fresh.get(r['id'],r) for r in source['resources']],evidence=rows)
+    notes.update(profile=profile,client_nonce=nonce)
+    until=min([access.expires]+[row['observed_ms']+broker.age for row in notes['citations']+notes['hints']])
+    notes['expires_ms']=until
+    access.authorize()
+    broker.verify_disclosure()
+    return data,dict(notes=notes,broker=broker,access=access,key=key,policy=policy,source=sha256(source))
+
+
+def handle(service, cookie, request, *, loop=None):
     require(enabled(service,'border') and _folder(service),'protected_route_unavailable',404)
     exact(request,'action tenant operation input')
     tenant, op = request['tenant'], request['operation']
@@ -155,6 +276,13 @@ def handle(service, cookie, request):
         data, git = read_source(service,tenant,op)
     except (OSError,ValueError,TypeError,KeyError,ImportError,RecursionError):
         failure = 'git_sync_failed' if op=='import_git' else 'baseline_source_unavailable'
+    payload=dict(request['input'])
+    collected=None
+    if not failure and ('evidence_profile' in payload or 'client_nonce' in payload):
+        try:
+            data,collected=_collect(service,cookie,first,data,workspace,op,payload,loop)
+        except Exception:
+            failure='baseline_collection_refused'
     def after(tx):
         actor = authorize(tx)
         if isinstance(actor,ProtectedError):
@@ -165,14 +293,21 @@ def handle(service, cookie, request):
             if failure:
                 raise ProtectedError(failure,503)
             key = _key(tx,tenant)
-            bank = tx.get(key) or workspace.empty(tenant)
-            inherited = []
-            if data['inherit'] and tenant!='organization':
-                org = tx.get(_key(tx,'organization'))
-                if org:
-                    inherited = workspace.active(org)
+            bank,inherited=_versions(tx,workspace,tenant,data)
             runner = workspace.Workspace(data,bank,actor,tx.now,git=git,inherited=inherited)
-            result = runner.run(op,request['input'])
+            if collected:
+                access=collected['access']
+                actor.collection_stamp=dict(profile=access.doc['id'],digest=access.engine.revision,
+                                            actor=actor.actor,revision=actor.revision,expires_ms=access.expires)
+                require(access.engine.current() and tx.now<collected['notes']['expires_ms']
+                        and sha256(read_source(service,tenant,op)[0])==collected['source']
+                        and sha256([runner.versions,bank['exceptions']])==collected['policy'],
+                        'baseline_authority_changed',403)
+            result = runner.run(op,payload)
+            if collected:
+                result['collection']=collected['notes']
+                require(len(encode(result))<=min(262144,4*collected['broker'].budget.max_result_tokens)
+                        and service.owner.now()<collected['notes']['expires_ms'],'baseline_result_limit',413)
             require(actor.allowed('read',runner.targets) and actor.allowed(workspace.RIGHTS[op],runner.targets)
                     and service.owner.now()<actor.expires_ms,'baseline_authority_changed',403)
             encode(result)
@@ -189,7 +324,15 @@ def handle(service, cookie, request):
             tx.put(key,bank)
         _event(actor,op,'recorded' if op in workspace.MUTATIONS else 'read',result,runner.targets)
         return result
-    return local._named_tx(hashed,'baseline',{},after)
+    result=local._named_tx(hashed,'baseline',{},after)
+    if collected:
+        try:
+            collected['access'].authorize()
+            collected['broker'].verify_disclosure()
+            collected['broker'].journal.finish(collected['key'],result,service.owner.now())
+        except Exception:
+            raise ProtectedError('baseline_collection_withheld',403) from None
+    return result
 
 
 def description_gate(tx, hashed, tenant, plan):

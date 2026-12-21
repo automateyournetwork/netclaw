@@ -182,3 +182,20 @@ test('a confirmed customer stays selected during subsequent questions',async t=>
   await until(()=>turn===3);
   assert.deepEqual(o.calls.at(-1).input.answers,{customer:'ACME',peer:'192.0.2.6'});
 });
+
+test('named checks bind one explicitly selected profile and clear it across tenants',async t=>{
+  const o=await screen(t,(op,input)=>op==='catalog'?catalog(['diagnose']):
+    {coverage:{assessed:1,total:1,unassessed:0,unknown:0,non_compliant:0,compliant:1,approved_exception:0},
+     collection:{profile:input.evidence_profile,client_nonce:input.client_nonce,expires_ms:Date.now()+60000,
+       accounting:{confirmed_tools:1,confirmed_commands:1,archive_hits:0,unknown:0},citations:[],gaps:[]},
+     reports:[],drift:[],recommendations:[]});
+  await o.click('Compliance');
+  await o.set('Read profile','team');
+  await o.click('Run assessment');
+  await until(()=>o.text().includes('1 tool call'));
+  const sent=o.calls.find(x=>x.operation==='assess').input;
+  assert.equal(sent.evidence_profile,'team');
+  assert.match(sent.client_nonce,/^[0-9a-f-]{36}$/);
+  await o.set('Tenant ID','red');
+  assert.doesNotMatch(o.text(),/1 tool call|team/);
+});

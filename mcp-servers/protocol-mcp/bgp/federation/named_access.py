@@ -94,7 +94,7 @@ async def handle_access(service, params):
     if action == 'baseline':
         require(enabled(service, 'border'), 'protected_route_unavailable', 404)
         from .named_baseline import handle
-        return await asyncio.to_thread(handle, service, cookie, request)
+        return await asyncio.to_thread(handle, service, cookie, request, loop=asyncio.get_running_loop())
     if action == 'reachability':
         from .named_reachability import handle
         return await handle(service, cookie, request)

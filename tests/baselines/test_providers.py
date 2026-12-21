@@ -3,13 +3,12 @@ import importlib.util
 import json
 import sys
 import time
-from copy import deepcopy
 from pathlib import Path
 
 import pytest
 from baselines import providers
 from baselines.assessment import assess
-from baselines.evidence import Evidence, _route_facts
+from baselines.evidence import _route_facts
 from baselines.policy import revision
 from baselines.schema import Error
 from reachability import evidence_contract as common

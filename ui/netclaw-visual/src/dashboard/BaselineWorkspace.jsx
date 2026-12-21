@@ -6,7 +6,10 @@ const pages = {
   Standards, Compliance, 'Prepare service': Prepare, Discovery,
 };
 const reload = new Set(['draft','propose','import_git','exception','decide','activate','propose_discovery']);
+const projections=new Set(['discover','propose_discovery','assess','prepare','intent']);
 const messages = {
+  baseline_collection_refused: 'The signed read could not be confirmed. Check the profile, grants and operation history.',
+  baseline_collection_withheld: 'Permission changed. Check the original read before trying again.',
   baseline_source_unavailable: 'The Border could not read the private source for this tenant.',
   git_sync_failed: 'The pinned Git revision is unavailable or invalid. Check the mirror and commit.',
   baseline_denied: 'Access to this tenant or resource was refused.',
@@ -42,11 +45,17 @@ export default function BaselineWorkspace({call}) {
   const [tenant,setTenant]=useState(''), [catalog,setCatalog]=useState(null), [targets,setTargets]=useState([]);
   const [page,setPage]=useState('Standards'), [busy,setBusy]=useState(false), [problem,setProblem]=useState('');
   const [refresh,setRefresh]=useState(0);
+  const [profile,setProfile]=useState(''), [collection,setCollection]=useState(null);
+  useEffect(()=>{
+    if (!collection) return;
+    const timer=setTimeout(()=>{setCollection(null);setRefresh(n=>n+1);},Math.max(0,collection.expires_ms-Date.now()));
+    return ()=>clearTimeout(timer);
+  },[collection]);
   const epoch=useRef(0), lock=useRef(false);
   useEffect(()=>()=>{epoch.current++;},[]);
   function reset(next) {
     epoch.current++; lock.current=false;
-    setCatalog(null); setTenant(next); setTargets([]); setProblem(''); setBusy(false); setPage('Standards');
+    setProfile('');setCollection(null); setCatalog(null); setTenant(next); setTargets([]); setProblem(''); setBusy(false); setPage('Standards');
   }
   async function run(operation, input={}, accept=()=>{}) {
     if (lock.current) return;
@@ -55,8 +64,18 @@ export default function BaselineWorkspace({call}) {
     const send=(op,payload)=>call({action:'baseline',tenant,operation:op,input:payload});
     setBusy(true); setProblem('');
     try {
-      const data=await send(operation,input);
+      const registered=profile && projections.has(operation);
+      const nonce=registered?crypto.randomUUID():null;
+      if (registered && !/^[a-z0-9][a-z0-9_-]{0,63}$/i.test(profile)) throw Error();
+      const data=await send(operation,registered?{...input,evidence_profile:profile,client_nonce:nonce}:input);
       if (sequence!==epoch.current) return;
+      if (registered) {
+        const receipt=data?.collection;
+        if (receipt?.profile!==profile || receipt?.client_nonce!==nonce ||
+            !Number.isSafeInteger(receipt?.expires_ms) || receipt.expires_ms<=Date.now() ||
+            !receipt.accounting || !Array.isArray(receipt.gaps)) throw Error();
+        setCollection(receipt);
+      } else if (data?.collection) throw Error();
       if (!data || typeof data!=='object' || (data.tenant && data.tenant!==tenant &&
           !(operation==='export' && data.tenant==='organization'))) throw Error();
       if (operation==='catalog' || reload.has(operation)) {
@@ -98,9 +117,19 @@ export default function BaselineWorkspace({call}) {
     {catalog && <fieldset disabled={busy} className="bs-body">
       <legend className="bs-sr">Tenant {tenant}</legend>
       <nav aria-label="Baseline tools">{enabled.map(p=><button key={p} aria-pressed={page===p}
-        onClick={()=>setPage(p)}>{p}</button>)}</nav>
-      {View!==Standards && <Targets {...{catalog,targets,setTargets}}/>}
-      <View key={JSON.stringify([tenant,page,targets,refresh])} {...{catalog,can,targets,run}}/>
+        onClick={()=>{setPage(p);setCollection(null);}}>{p}</button>)}</nav>
+      {View!==Standards && <Targets {...{catalog,targets,setTargets:set=>{setTargets(set);setCollection(null);}}}/>}
+      {View!==Standards && can('diagnose') && <label>Read profile (optional)
+        <input value={profile} maxLength={64} placeholder="Use stored evidence" autoComplete="off" spellCheck={false}
+          onChange={e=>{setProfile(e.target.value);setCollection(null);}}/>
+        <small>{profile?'Collect missing fields with signed member reads.':'Use the current private evidence export.'}</small>
+      </label>}
+      {collection && <section aria-label="Collection receipt">
+        <small>{collection.profile} · {collection.accounting.confirmed_tools} tool call{collection.accounting.confirmed_tools===1?'':'s'} · {collection.accounting.confirmed_commands} commands · {collection.accounting.archive_hits} reused</small>
+        {collection.accounting.unknown>0 && <p role="alert">A read has an unknown outcome. Reconcile it before retrying.</p>}
+        {collection.gaps.map((g,i)=><p key={i}>{g.resource} · {g.capability} · {g.reason.replaceAll('_',' ')}</p>)}
+      </section>}
+      <View key={JSON.stringify([tenant,page,targets,refresh,profile])} {...{catalog,can,targets,run}}/>
     </fieldset>}
   </section>;
 }

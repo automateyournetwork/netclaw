@@ -209,6 +209,14 @@ class Workspace:
         return self._new({'definition':doc,'sources':{'report':report['digest'],
                           'coverage':{k:group[k] for k in ('resources','patterns','limitations')}}},payload['targets'])
 
+    def _history(self, rows):
+        # Export-based reports retain their tenant and resource scope. Private
+        # member reads require their original, still-current read entitlement.
+        for row in rows:
+            stamp=row.get('_reader')
+            if stamp is None or getattr(self.auth,'historical',lambda _:False)(stamp):
+                yield {k:v for k,v in row.items() if k!='_reader'}
+
     def _assess(self,payload):
         fields(payload,'targets','notify service')
         targets = self.group(payload['targets'],'diagnose')
@@ -220,11 +228,12 @@ class Workspace:
         result['drift'], result['recommendations'] = [], []
         for row in result['reports']:
             items = history.setdefault(row['resource'],[])
-            previous = next((r for r in reversed(items) if r['service']==row['service']),None)
+            previous = next((r for r in self._history(reversed(items)) if r['service']==row['service']),None)
             if previous:
                 result['drift'].append(compare_reports(previous,row,notify))
             result['recommendations'].extend(remediation(row))
-            items.append(row)
+            stamp=getattr(self.auth,'collection_stamp',None)
+            items.append(dict(row,_reader=stamp) if stamp else row)
         return result
 
     def dispatch(self,op,payload):
@@ -297,7 +306,7 @@ class Workspace:
         if op=='history':
             fields(payload,'resource','before limit')
             self.group([payload['resource']],'read')
-            items = self.bank['history'].get(payload['resource'],[])
+            items = list(self._history(self.bank['history'].get(payload['resource'],[])))
             end = integer(payload.get('before',len(items)),0,len(items))
             limit = integer(payload.get('limit',24),1,32)
             # An absolute offset stays valid when a new report is appended.

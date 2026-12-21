@@ -21,7 +21,7 @@ _LOCK=threading.Lock()
 
 class Engine:
     """Use the installed sibling, with the same whole-package pin as contract v3."""
-    def __init__(self,folder,name):
+    def __init__(self,folder,name,*,resource=False):
         from .protected_docker import reachability_engine_files
         c.require(wire.ID.fullmatch(name),'profile_denied',403)
         self.folder=private_directory(folder)
@@ -49,6 +49,12 @@ class Engine:
             self.runtime=importlib.import_module(module+'.evidence_runtime')
             self.contract=importlib.import_module(module+'.evidence_contract')
             self.broker=importlib.import_module(module+'.evidence_broker')
+        self.extra_pin=None
+        if resource:
+            from . import named_baseline
+            self.extra_pin=named_baseline.package_digest
+            c.require(raw.get('baseline_sha256')==self.extra_pin(),'baseline_package_changed',503)
+            self.contract=named_baseline.provider_contract(self.contract)
         self.doc=self.contract.profile(raw)
         c.require(self.doc['id']==name and all(b.get('member') or b['adapter']=='archive'
                   for b in self.doc['bindings']),'profile_denied',403)
@@ -65,6 +71,8 @@ class Engine:
     def current(self,*,verify_code=True):
         if verify_code:
             self.source(self.config)
+            if self.extra_pin and self.extra_pin()!=self.doc['baseline_sha256']:
+                return False
         return (self.path.lstat().st_nlink==1 and
                 c.sha256(c.decode(private_file(self.path,4194304),4194304))==self.revision)
 
@@ -72,8 +80,11 @@ class Engine:
 def scope(border,doc,binding=None):
     """Keep tenant, installation, exact integration, device, member and VRF as typed effects."""
     b=binding or {}
-    unit={'border':[border], 'tool':[b.get('tool',TOOL)],'workflow':[doc['id']],
-          'integration':['reachability:'+doc['tenant']], 'device':[b.get('resource',doc['entry'])],
+    resource='operations' in doc
+    action='configuration-baseline' if resource else TOOL
+    integration=('baseline:' if resource else 'reachability:')+doc['tenant']
+    unit={'border':[border], 'tool':[b.get('tool',action)],'workflow':[doc['id']],
+          'integration':[integration], 'device':[b.get('resource',doc['entry'])],
           'tag':['vrf:'+doc['vrf']]}
     if binding:
         unit['mcp']=[b['integration']]
@@ -114,12 +125,13 @@ def available(service,cookie):
 
 
 class Access:
-    def __init__(self,service,cookie,profile):
+    def __init__(self,service,cookie,profile,*,resource=False):
         self.service=service
         self.hashed=digest(cookie)
         self.local=service.owner.local
         self.border=service.identity['installation_id']
-        self.engine=Engine(_root(service),profile)
+        path=Path(service.owner.directory)/'baseline-evidence' if resource else _root(service)
+        self.engine=Engine(path,profile,resource=resource)
         self.doc=self.engine.doc
         self.revision_hash=self.engine.revision
         self.actor=self.doc['subject']
@@ -161,6 +173,19 @@ class Access:
             return True
         return self.local._named_tx(self.hashed,'reachability',{},check)
 
+    def open_broker(self,loop):
+        engine=self.engine
+        ledger=engine.broker.Journal(engine.folder/'evidence-journal.db')
+        def invoke(b,q,seconds):
+            c.require(b.get('member') and engine.current() and self.allowed(self.actor,b,q),
+                      'member_read_refused',403)
+            return wire.wait(loop,wire.send(self.service,self,b,q,seconds),seconds)
+        broker=engine.broker.Broker(self.doc,self.actor,authorize=self.allowed,invoke=invoke,
+                                    clock=self.service.owner.now,journal=ledger,contract=engine.contract)
+        broker.budget.max_seconds=min(broker.budget.max_seconds,120)
+        broker.budget.max_result_tokens=min(broker.budget.max_result_tokens,24000)
+        return broker
+
     def allowed(self,actor,b,q):
         return (actor==self.actor and q['tenant']==self.doc['tenant'] and q['vrf']==self.doc['vrf']
                 and q['resource']==b['resource'] and q['capability']==b['capability'] and self.authorize(b))
@@ -169,18 +194,11 @@ class Access:
 def _run(service,cookie,request,loop):
     access=Access(service,cookie,request['profile'])
     engine=access.engine
-    ledger=engine.broker.Journal(engine.folder/'evidence-journal.db')
+    broker=access.open_broker(loop)
+    ledger=broker.journal
     nonce=c.sha256(['reachability',access.actor,request['client_nonce']])
     access.operation=str(uuid.uuid4())
     tag=c.sha256([access.revision_hash,request])
-    def invoke(b,q,seconds):
-        c.require(b.get('member') and access.engine.current() and access.allowed(access.actor,b,q),
-                  'member_read_refused',403)
-        return wire.wait(loop,wire.send(service,access,b,q,seconds),seconds)
-    broker=engine.broker.Broker(access.doc,access.actor,authorize=access.allowed,invoke=invoke,
-                                clock=service.owner.now,journal=ledger)
-    broker.budget.max_seconds=min(broker.budget.max_seconds,120)
-    broker.budget.max_result_tokens=min(broker.budget.max_result_tokens,24000)
     analysis=engine.adaptive
     analysis.selected_request(access.doc,request['flow'])
     if request['reference'] is not None:
