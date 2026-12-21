@@ -31,8 +31,8 @@ COMMIT 2 (helper core plus its tests; T005 is a separate one-line data commit la
 **Goal**: install, configure one cluster read-only, get live answers; no write possible (FR-001, FR-004, FR-012, FR-014, FR-015 for the read surface).
 **Independent test**: clean host, one cluster; cluster status, guests, one guest's config and firewall rules, storage all come from the server; a write is refused; invalid token halts and reports.
 
-- [ ] T009 [P] [US1] Write `tests/proxmox/test_modes.py` (read-only part): `.env` to `clusters.json`/secret file/unit rendering, 0600/0700 modes, `root@pam` and `PROXMOX_APPROVER_*` refused, `PROXMOX_CLUSTERS_FILE` overrides the single-cluster variables, agent token scopes `tools '*'`/`actions read`, loopback host and no allowed-host flags
-- [ ] T010 [P] [US1] Write `tests/proxmox/test_registration.py`: `proxmox-mcp` entry shape in `config/openclaw.json`, default port from `config/mcp-env-defaults.json`, and `scripts/openclaw-to-hermes-mcp.py` output (`enabled: false` without `PROXMOX_MCP_TOKEN`, url+headers with it)
+- [X] T009 [P] [US1] Write `tests/proxmox/test_modes.py` (read-only part): `.env` to `clusters.json`/secret file/unit rendering, 0600/0700 modes, `root@pam` and `PROXMOX_APPROVER_*` refused, `PROXMOX_CLUSTERS_FILE` overrides the single-cluster variables, agent token scopes `tools '*'`/`actions read`, loopback host and no allowed-host flags
+- [X] T010 [P] [US1] Write `tests/proxmox/test_registration.py`: `proxmox-mcp` entry shape in `config/openclaw.json`, default port from `config/mcp-env-defaults.json`, and `scripts/openclaw-to-hermes-mcp.py` output (`enabled: false` without `PROXMOX_MCP_TOKEN`, url+headers with it)
 
 COMMIT 3 (US1 tests)
 

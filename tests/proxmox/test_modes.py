@@ -1,0 +1,116 @@
+"""Read-only mode of scripts/proxmox-enable.sh (spec 286, FR-001/FR-004/FR-012, contracts/registration.md).
+
+Active once the script exists (commit 5). Interface assumed from the contract: `RUNTIME_HOME` locates `.env` and the
+`proxmox/` tree; the server binary and `systemctl` are fakes that log their argv. The fake binary prints a bare
+token line for `token` subcommands; adjust `FAKE_SERVER` if the real output format differs.
+"""
+import json
+import subprocess
+import unittest
+
+from common import ROOT, Case, executable
+
+SCRIPT = ROOT / "scripts" / "proxmox-enable.sh"
+FAKE_SERVER = """#!/bin/sh
+echo "$@" >> "$FAKE_LOG_DIR/server.log"
+case "$1" in
+  --version) echo "rust-proxmoxmcp 1.1.0";;
+  token) echo "pmcp_fake_agent_token_0123456789";;
+esac
+exit 0
+"""
+FAKE_SYSTEMCTL = '#!/bin/sh\necho "$@" >> "$FAKE_LOG_DIR/systemctl.log"\nexit 0\n'
+BASE_ENV = {"PROXMOX_CLUSTER_NAME": "lab", "PROXMOX_ENDPOINT": "https://pve.example.org:8006",
+            "PROXMOX_TOKEN_ID": "netclaw@pve!agent", "PROXMOX_TOKEN_SECRET": "s3cr3t-value"}
+
+
+@unittest.skipUnless(SCRIPT.exists(), "until commit 5 (scripts/proxmox-enable.sh)")
+class ReadOnlyModeTest(Case):
+    def setUp(self):
+        super().setUp()
+        self.publish(tarball_kwargs={"binary_text": FAKE_SERVER})
+        self.assertEqual(self.call("extbin_install proxmox").returncode, 0)
+        executable(self.bin / "systemctl", FAKE_SYSTEMCTL)
+        self.runtime.mkdir(exist_ok=True)
+
+    def write_env(self, **values):
+        merged = {**BASE_ENV, **values}
+        (self.runtime / ".env").write_text("".join(f"{k}={v}\n" for k, v in merged.items() if v is not None))
+
+    def run_script(self, *args, code=0):
+        done = subprocess.run(["bash", str(SCRIPT), *args], capture_output=True, text=True, env=self.env(), timeout=60)
+        self.assertEqual(done.returncode, code, done.stdout + done.stderr)
+        return done.stdout + done.stderr
+
+    def units(self):
+        return list((self.home / ".config" / "systemd" / "user").glob("*proxmox*.service"))
+
+    def server_log(self):
+        log = self.logs / "server.log"
+        return log.read_text() if log.exists() else ""
+
+    def test_configure_renders_private_files_without_a_secret_in_clusters_json(self):
+        self.write_env()
+        self.run_script("configure")
+        root = self.proxmox_root()
+        clusters = json.loads((root / "clusters.json").read_text())
+        entry = clusters["devices"]["lab"]
+        self.assertEqual((clusters["version"], entry["endpoint"], entry["token_id"]),
+                         (1, "https://pve.example.org:8006", "netclaw@pve!agent"))
+        self.assertIn("protected", entry["protected_tags"])
+        self.assertNotIn("s3cr3t-value", (root / "clusters.json").read_text())
+        secret = root / "secrets" / "lab.token"
+        self.assertEqual(secret.read_text().strip(), "s3cr3t-value")
+        self.assertEqual(self.mode(root / "clusters.json"), 0o600)
+        self.assertEqual(self.mode(secret), 0o600)
+        self.assertEqual(self.mode(secret.parent), 0o700)
+        self.assertRegex((self.runtime / ".env").read_text(), r"(?m)^PROXMOX_MCP_TOKEN=\S+")
+
+    def test_unit_is_loopback_read_only_and_never_protectedtag(self):
+        self.write_env()
+        self.run_script("configure")
+        (unit,) = self.units()
+        text = unit.read_text()
+        self.assertIn("--host 127.0.0.1", text)
+        self.assertIn("--port 30031", text)
+        self.assertIn("--transport streamable-http", text)
+        for forbidden in ("--lab-mode", "--allow-direct-commit", "--protectedtag", "--allowed-host", "--allowed-origin"):
+            self.assertNotIn(forbidden, text)
+
+    def test_agent_token_is_read_only_with_every_tool(self):
+        self.write_env()
+        self.run_script("configure")
+        scopes = [line for line in self.server_log().splitlines() if "set-scopes" in line]
+        self.assertTrue(scopes, self.server_log())
+        self.assertIn("*", scopes[-1])
+        self.assertRegex(scopes[-1], r"actions?[ =]read(\s|$)")
+        self.assertNotIn("destructive", scopes[-1])
+
+    def test_root_at_pam_refused_before_anything_is_written(self):
+        self.write_env(PROXMOX_TOKEN_ID="root@pam!x")
+        self.assertIn("root@pam", self.run_script("configure", code=2))
+        self.assertFalse((self.proxmox_root() / "clusters.json").exists())
+        self.assertEqual(self.units(), [])
+
+    def test_approver_variables_refused(self):
+        self.write_env(PROXMOX_APPROVER_TOKEN="x")
+        self.assertIn("PROXMOX_APPROVER", self.run_script("configure", code=2))
+        self.assertFalse((self.proxmox_root() / "clusters.json").exists())
+
+    def test_clusters_file_overrides_single_cluster_variables(self):
+        other = self.tmp / "clusters.json"
+        other.write_text(json.dumps({"version": 1, "devices": {"far": {"endpoint": "https://far.example.org:8006",
+                         "token_id": "u@pve!t", "token_secret_file": str(self.tmp / "far.token"), "protected_vmids": [],
+                         "protected_tags": ["protected"]}}}))
+        self.write_env(PROXMOX_CLUSTERS_FILE=str(other))
+        self.run_script("configure")
+        self.assertIn(f"--clusters-file {other}", self.units()[0].read_text())
+
+    def test_without_a_service_manager_exit_4_with_the_fix(self):
+        self.write_env()
+        (self.bin / "systemctl").unlink()
+        self.assertIn("systemd", self.run_script("start", code=4))
+
+
+if __name__ == "__main__":
+    unittest.main()
