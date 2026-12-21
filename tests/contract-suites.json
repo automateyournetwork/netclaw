@@ -82,10 +82,12 @@
         ],
         "packages": [
           "pytest>=8,<9",
+          "cryptography>=46,<52",
           "pyyaml>=6.0.0,<7"
         ],
         "required_imports": [
           "pytest",
+          "cryptography",
           "fastmcp",
           "mcp",
           "yaml"

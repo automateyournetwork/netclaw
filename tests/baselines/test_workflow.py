@@ -300,3 +300,78 @@ def test_prechange_facts_cannot_satisfy_mandatory_postcheck():
     assert outcome['intended_present'] and not outcome['fresh'] and not outcome['verified']
     with pytest.raises(Error):
         postcheck(p,dict(receipt,binding='1'*64),versions,EDGE,mixed,NOW+3,operational=True)
+
+
+def test_packaged_gateway_query_over_verified_loopback_https(tmp_path):
+    """Run the unmodified read-only gateway CLI with mapped arguments and a temporary NetBox peer."""
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    import os
+    import secrets
+    import ssl
+    import subprocess
+    import threading
+    from urllib.parse import urlsplit, parse_qs
+    from baseline_test_tls import loopback_certificate
+
+    src=ROOT/'itential/gateway-services'
+    decorator=yaml.safe_load((src/'services.yaml').read_text())['decorators'][0]
+    binding={'provider':'itential','id':decorator['name'],'version':'1.0','action':'verify',
+             'schema':normalize_schema(decorator['schema']),
+             'map':{'object':{'fixed':'devices'},'site':'site','name':'resource','limit':{'fixed':'1'}}}
+    p=proposal(binding)
+    assert p['validated'] and not p['authorized'] and p['workflow']['id']=='netclaw-netbox-query'
+
+    requests=[]
+    token=secrets.token_hex(16)
+    class FakeNetBox(BaseHTTPRequestHandler):
+        def do_GET(self):
+            parts=urlsplit(self.path)
+            if self.headers.get('Authorization') != 'Bearer '+token:
+                self.send_error(403)
+                return
+            requests.append((parts.path,parse_qs(parts.query)))
+            body=json.dumps({'count':1,'results':[{'id':42,'name':'edge','site':{'name':'YOW'}}]}).encode()
+            self.send_response(200)
+            self.send_header('Content-Type','application/json')
+            self.send_header('Content-Length',str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self,*args):
+            pass
+
+    def private(path,data):
+        with os.fdopen(os.open(path,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600),'wb') as stream:
+            stream.write(data)
+    loopback_certificate(tmp_path,private)
+    ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.load_cert_chain(tmp_path/'cert.pem',tmp_path/'key.pem')
+    with ThreadingHTTPServer(('127.0.0.1',0),FakeNetBox) as server:
+        server.socket=ctx.wrap_socket(server.socket,server_side=True)
+        worker=threading.Thread(target=server.serve_forever,daemon=True)
+        worker.start()
+        try:
+            outputs=[]
+            def invoke(bound,values,op):
+                assert bound==fingerprint(binding)
+                argv=[sys.executable,'-I','-B',str(src/'netbox-query/main.py')]
+                for key in ('object','site','name','limit'):
+                    argv.extend(['--'+key,values[key]])
+                result=subprocess.run(argv,env={'NETBOX_URL':f'https://127.0.0.1:{server.server_port}',
+                    'NETBOX_TOKEN':token,'SSL_CERT_FILE':str(tmp_path/'cert.pem'),'NO_PROXY':'*'},
+                    check=True,timeout=10,cwd=tmp_path,stdin=subprocess.DEVNULL,capture_output=True)
+                outputs.append(json.loads(result.stdout))
+                return {'state':'succeeded' if outputs[-1].get('success') else 'failed','id':op}
+            with sqlite3.connect(':memory:') as db:
+                runner=gate(db,preset=p,send=invoke)
+                with pytest.raises(Error):
+                    runner.dispatch('execute')
+                assert not requests
+                receipt=runner.dispatch('verify')
+                assert receipt['state']=='succeeded' and not receipt['verified']
+                assert token not in str(receipt)
+            assert requests==[('/api/dcim/devices/',{'name':['edge'],'site':['YOW'],'limit':['1']})]
+            assert len(outputs)==1 and outputs[0]['results']==[{'id':42,'name':'edge','status':None,'site':'YOW'}]
+        finally:
+            server.shutdown()
+            worker.join(timeout=3)

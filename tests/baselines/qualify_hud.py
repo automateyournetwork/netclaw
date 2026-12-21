@@ -5,10 +5,6 @@ and, optionally, an existing owner-private directory for synthetic screenshots.
 """
 import argparse
 import asyncio
-import base64
-from datetime import datetime, timedelta, timezone
-import hashlib
-import ipaddress
 import json
 import os
 from pathlib import Path
@@ -18,31 +14,13 @@ import tempfile
 import time
 
 import pytest
-from cryptography import x509
-from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import ec
+from baseline_test_tls import loopback_certificate
 
 ROOT=Path(__file__).resolve().parents[2]
 sys.path[:0]=[str(ROOT/'tests/n2n'),str(ROOT/'mcp-servers/protocol-mcp'),str(ROOT)]
 from bgp.federation.protected_owner import write_private
 from bgp.federation.protected_service import OperatorBridge
 from test_named_baseline_288 import make_lab, ENGINEER
-
-
-def loopback_certificate(root):
-    key=ec.generate_private_key(ec.SECP256R1())
-    name=x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME,'127.0.0.1')])
-    now=datetime.now(timezone.utc)
-    cert=(x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
-          .serial_number(x509.random_serial_number()).not_valid_before(now-timedelta(minutes=1))
-          .not_valid_after(now+timedelta(minutes=15))
-          .add_extension(x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address('127.0.0.1'))]),critical=False)
-          .sign(key,hashes.SHA256()))
-    write_private(root/'cert.pem',cert.public_bytes(serialization.Encoding.PEM))
-    write_private(root/'key.pem',key.private_bytes(serialization.Encoding.PEM,serialization.PrivateFormat.PKCS8,
-                                                   serialization.NoEncryption()))
-    spki=key.public_key().public_bytes(serialization.Encoding.DER,serialization.PublicFormat.SubjectPublicKeyInfo)
-    return base64.b64encode(hashlib.sha256(spki).digest()).decode('ascii')
 
 
 async def exercise(root,opts,patch):
@@ -52,7 +30,7 @@ async def exercise(root,opts,patch):
     write_private(root/'netclaw-hud/installation.json',{'schemaVersion':1,'installationId':fixture.iid})
     write_private(state/'protected-profile.json',{'schemaVersion':1,'role':'border','identity':fixture.service.identity})
     write_private(state/'protected-operator.env',('NETCLAW_PROTECTED_OPERATOR_TOKEN='+secrets.token_urlsafe(32)+'\n').encode())
-    pin=loopback_certificate(root)
+    pin=loopback_certificate(root,write_private)
     async def no_analysis_grants(_):
         return {'grants':[]}
     fixture.service.analysis_grants=no_analysis_grants
