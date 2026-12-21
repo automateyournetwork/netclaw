@@ -59,6 +59,9 @@
 - [x] T028 [US6] Test scoped job status, durable verification, stale readback and renewal of authority in `tests/baselines/test_workflow.py`. Complete the host contract in `baselines/workflow.py`. FR-011, FR-016.
 - [x] T029 [US6] Demonstrate a reviewed service request through a local integration and test consumption of policy by a trusted change boundary. Record which effects are simulated in `verification.md`. FR-011, FR-015, FR-016.
 
+- [ ] T030 [US3] Replay the exact generic customer request, multi-customer clarification and invalid existing description example. Exercise the HUD questionnaire and typed evidence in `tests/baselines/` and `ui/netclaw-visual/src/dashboard/`. FR-006, FR-014.
+- [ ] T031 [US4] Exercise the actual packaged Itential service over loopback with approved variables. Validate the public acceptance ledger against executable test and implementation paths. FR-005, FR-013, FR-015.
+
 ## Dependency order
 
-T001–T004 establish the data contract. Then T005, T009, T012 and T015 can advance independently. T006–T008 require scoped evidence from T012. T010–T011 use T004, T006 and T009. T013–T016 require the policy core. T017–T018 follow T011. T019 integrates all local transactions. T020 uses T019 and T021 uses the read-only core. T022–T023 integrate the feature. T025–T029 address review findings before the final T024 evidence review. Module paths written as `baselines/` are relative to `mcp-servers/baseline-mcp/`. Each story has an independent test in [the specification](spec.md).
+T001–T004 establish the data contract. Then T005, T009, T012 and T015 can advance independently. T006–T008 require scoped evidence from T012. T010–T011 use T004, T006 and T009. T013–T016 require the policy core. T017–T018 follow T011. T019 integrates all local transactions. T020 uses T019 and T021 uses the read-only core. T022–T023 integrate the feature. T025–T031 address review findings before the final T024 evidence review. Module paths written as `baselines/` are relative to `mcp-servers/baseline-mcp/`. Each story has an independent test in [the specification](spec.md).
