@@ -25753,7 +25753,9 @@
       "servers": [
         "proxmox-mcp"
       ],
-      "skills": [],
+      "skills": [
+        "proxmox-ops"
+      ],
       "settings": [
         {
           "key": "PROXMOX_ENDPOINT",
@@ -25859,7 +25861,7 @@
         },
         {
           "role": "netclaw",
-          "target": "specs/286-proxmox-mcp/spec.md",
+          "target": "workspace/skills/proxmox-ops/SKILL.md",
           "unavailableReason": ""
         },
         {
@@ -32942,6 +32944,34 @@
       }
     },
     {
+      "id": "proxmox-ops",
+      "title": "proxmox-ops",
+      "description": "Read this for any question about Proxmox VE (PVE): clusters, nodes, guests (VMs and LXC containers), storage, snapshots, backups, tasks and firewall rules, for example when a vSRX, vMX or other lab guest runs on a hypervisor. Routes to the proxmox-mcp server, covers addressing by cluster and VMID, the several-cluster rule, what to do when it is not installed, when the token is refused or the cluster is unreachable, and what never to print. This skill covers the read-only tools; write modes are documented as they land.",
+      "path": "workspace/skills/proxmox-ops/SKILL.md",
+      "sha256": "a643c229f483e197642fd5146cb7a3f034003a5714121bb40a5ab7146b6da33e",
+      "components": [
+        "proxmox"
+      ],
+      "servers": [
+        "proxmox-mcp"
+      ],
+      "availability": "supported",
+      "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/proxmox-ops/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/proxmox-ops/SKILL.md"
+      }
+    },
+    {
       "id": "reachability-analysis",
       "title": "reachability-analysis",
       "description": "Communication analysis through the reachability-mcp server: can a source reach a destination on a port, and if not, why. Gives a verdict, forward and return paths hop by hop with cited evidence, root causes, hypotheses and advisory remediation across IOS/IOS-XE routing, access lists, NAT, site-to-site IPsec and F5 BIG-IP. Read-only.",
@@ -35665,6 +35695,22 @@
         "mcp-servers/reachability-mcp/README.md",
         "docs/REACHABILITY.md"
       ]
+    },
+    {
+      "surface": "proxmox",
+      "components": [
+        "proxmox"
+      ],
+      "role": "install",
+      "reason": "Proxmox VE API token (never root@pam) for the pinned rust-proxmoxmcp server. Local HTTP service on loopback; read-only by default. See docs/PROXMOX.md.",
+      "fieldKeys": [
+        "PROXMOX_ENDPOINT",
+        "PROXMOX_TOKEN_ID",
+        "PROXMOX_TOKEN_SECRET",
+        "PROXMOX_MCP_PORT",
+        "PROXMOX_MCP_TOKEN"
+      ],
+      "files": []
     }
   ],
   "choices": [

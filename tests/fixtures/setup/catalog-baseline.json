@@ -1231,6 +1231,7 @@
     "prisma-sdwan-topology",
     "prometheus-monitoring",
     "protocol-participation",
+    "proxmox-ops",
     "pyats-asa-firewall",
     "pyats-config-mgmt",
     "pyats-dynamic-test",

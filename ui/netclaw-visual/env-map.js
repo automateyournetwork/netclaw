@@ -1041,6 +1041,17 @@ export const ENV_MAP = {
       "docs/REACHABILITY.md"
     ],
     "notes": "Read-only communication analysis. Configure an offline snapshot, a pinned SSH testbed, a trusted targeted inventory or private source profiles. Legacy REST settings support one endpoint per integration."
+  },
+  "proxmox": {
+    "env": [
+      "PROXMOX_ENDPOINT",
+      "PROXMOX_TOKEN_ID",
+      "PROXMOX_TOKEN_SECRET",
+      "PROXMOX_MCP_PORT",
+      "PROXMOX_MCP_TOKEN"
+    ],
+    "files": [],
+    "notes": "Proxmox VE API token (never root@pam) for the pinned rust-proxmoxmcp server. Local HTTP service on loopback; read-only by default. See docs/PROXMOX.md."
   }
 };
 export const COMPONENT_ALIASES = {
@@ -1322,6 +1333,9 @@ export const COMPONENT_ALIASES = {
   ],
   "reachability": [
     "reachability"
+  ],
+  "proxmox": [
+    "proxmox"
   ]
 };
 export const COMPONENT_SETTINGS = {

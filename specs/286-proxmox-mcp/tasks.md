@@ -49,9 +49,9 @@ COMMIT 4 (US1 catalog and installer function; generated catalog.sh excluded)
 
 COMMIT 5 (US1 registration, env, service script read-only)
 
-- [ ] T018 [P] [US1] Create `workspace/skills/proxmox-ops/SKILL.md` (read part): tools by tier, `(cluster, vmid)` addressing, several-cluster rule, not-installed message naming component `proxmox`, halt on 401/unreachable, redact credential-shaped text, never echo tokens, after a server restart mid-apply report the reconciled final state before doing anything else
-- [ ] T019 [P] [US1] Create `docs/PROXMOX.md` (install, Proxmox-side least-privilege roles: audit-only for read-only, the `ProxmoxMcp` role for writes, never `root@pam`, private CA, WSL2 systemd, uninstall; Principle XII: tool inventory by tier, env vars, transport, install steps)
-- [ ] T020 [P] [US1] Add the HUD node and annotation entries to `ui/netclaw-visual/server.js`, regenerate `ui/netclaw-visual/env-map.js`, add a case to `ui/netclaw-visual/test/mcp-configuration.mjs`
+- [X] T018 [P] [US1] Create `workspace/skills/proxmox-ops/SKILL.md` (read part): tools by tier, `(cluster, vmid)` addressing, several-cluster rule, not-installed message naming component `proxmox`, halt on 401/unreachable, redact credential-shaped text, never echo tokens, after a server restart mid-apply report the reconciled final state before doing anything else
+- [X] T019 [P] [US1] Create `docs/PROXMOX.md` (install, Proxmox-side least-privilege roles: audit-only for read-only, the `ProxmoxMcp` role for writes, never `root@pam`, private CA, WSL2 systemd, uninstall; Principle XII: tool inventory by tier, env vars, transport, install steps)
+- [X] T020 [P] [US1] Add the HUD node and annotation entries to `ui/netclaw-visual/server.js`, regenerate `ui/netclaw-visual/env-map.js`, add a case to `ui/netclaw-visual/test/mcp-configuration.mjs`
 
 COMMIT 6 (US1 skill, docs, HUD)
 

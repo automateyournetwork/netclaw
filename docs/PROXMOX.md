@@ -1,0 +1,129 @@
+# Proxmox VE (spec 286)
+
+NetClaw can read a Proxmox VE cluster through [rust-proxmoxmcp](https://github.com/mechubsec/rustproxmoxmcp), an external
+MIT-licensed server. Lab and virtual-network work (vSRX, vMX, other guests on PVE) then gets live answers about nodes,
+guests, storage, snapshots, tasks and firewall rules instead of guesses. It is optional and off by default.
+
+This page covers the **read-only** setup, which is the default. Write modes (lab, two-person, direct-commit) are
+documented here as they land; until then the agent token cannot change anything.
+
+```
+NetClaw --(Bearer, http://127.0.0.1:30031/mcp)--> rust-proxmoxmcp --(API token, HTTPS)--> Proxmox VE
+```
+
+| | |
+|---|---|
+| Needs | Linux x86_64 (WSL2 x86_64 included; no macOS or arm64 build upstream), `curl`, `tar`, `sha256sum`, `systemd --user` |
+| Server | rust-proxmoxmcp 1.1.0, pinned in `config/external-binaries.json` |
+| Skill | `proxmox-ops` |
+| Transport | streamable HTTP on loopback, `PROXMOX_MCP_PORT` (default 30031), bearer `PROXMOX_MCP_TOKEN` |
+| Tools | 36 in the read-only agent view (cluster, nodes, guests, storage, tasks, snapshots, firewall reads) |
+
+## 1. On Proxmox: a token with audit rights only
+
+Never use `root@pam`; `proxmox-enable.sh` refuses it. Create a service user and an API token:
+
+1. Datacenter, Permissions, Roles: add a role with `VM.Audit,Sys.Audit,Datastore.Audit`.
+2. Add a user such as `netclaw@pve` and an API token `agent` for it (untick "Privilege Separation" or grant the token the
+   same role).
+3. Datacenter, Permissions: give the user or token that role on path `/`.
+4. Tag every guest that must never change `protected`. The server refuses writes to those guests whatever mode is on.
+
+For writes later, the server README's `ProxmoxMcp` role is used instead of the audit-only one.
+
+A cluster with a private CA: save its CA certificate as PEM and set `PROXMOX_CA_PATH`. There is no option to skip
+certificate verification.
+
+## 2. Install and enable
+
+```bash
+./scripts/install.sh --add "proxmox"      # verified binary only; nothing started
+```
+
+Put these in the runtime `.env` (names are in `.env.example`; the token secret is shown once by Proxmox):
+
+```
+PROXMOX_ENDPOINT=https://pve.example.org:8006
+PROXMOX_TOKEN_ID=netclaw@pve!agent
+PROXMOX_TOKEN_SECRET=<secret>
+```
+
+```bash
+./scripts/proxmox-enable.sh enable            # render files, mint the agent token, write the user unit, start
+./scripts/proxmox-enable.sh diagnose --live   # initialize + tools/list over loopback with the agent token
+```
+
+`enable` writes `PROXMOX_MCP_TOKEN` to `.env` and renders `clusters.json`, the secret file (0600) and the unit under
+`<runtime-home>/proxmox/`. Restart the gateway so the `proxmox-mcp` registration is picked up. Then ask:
+"cluster health", "list guests on pve", "firewall rules for guest 600".
+
+**WSL2:** `systemd --user` is needed. Add `[boot]` and `systemd=true` to `/etc/wsl.conf`, run `wsl --shutdown`, reopen
+the shell and run `loginctl enable-linger $USER`. Without it the script exits 4 and prints this fix.
+
+## Inventory formats
+
+`PROXMOX_CLUSTERS_FILE` points at an operator-managed multi-cluster file and overrides the single-cluster variables. Only
+the canonical envelope is accepted:
+
+```json
+{"version": 1, "devices": {"pve": {"endpoint": "https://pve.example.org:8006", "token_id": "netclaw@pve!agent",
+  "token_secret_file": "/path/to/pve.token", "protected_vmids": [], "protected_tags": ["protected"],
+  "ca_pem_path": "/path/to/ca.pem"}}}
+```
+
+`token_secret_env` may replace `token_secret_file`; `ca_pem_path` is optional. The flat-map Junos and array PAN-OS
+inventory formats are refused on purpose, so a file written for another server is never half-read.
+
+## Tools by tier
+
+All 36 tools below are readable by the agent token in read-only mode. The write tools exist on the server but are outside
+that token, so they are refused by scope.
+
+| Group | Tools |
+|---|---|
+| Cluster and nodes | `get_cluster_status`, `get_nodes`, `get_node_status` |
+| Guests | `get_vms`, `get_containers`, `get_guest_status`, `get_vm_config`, `get_container_config`, `get_container_ip` |
+| Storage and content | `get_storage`, `list_isos`, `list_templates`, `list_backups`, `list_snapshots` |
+| Tasks | `list_tasks`, `get_task_status` |
+| Firewall | cluster, node and guest rules and options; aliases, ipsets and their entries; security groups |
+| Change sets | `get_*_change_set`: read only |
+
+Guest-addressed tools take `(cluster, vmid)`; the server resolves the node, so migration does not break a question.
+
+## Environment variables
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PROXMOX_CLUSTER_NAME` | `pve` | name used in every tool call |
+| `PROXMOX_ENDPOINT` | none | `https://host:8006`, required |
+| `PROXMOX_TOKEN_ID` | none | `user@realm!tokenid`; `root@pam` refused |
+| `PROXMOX_TOKEN_SECRET` | none | private; rendered to a 0600 file |
+| `PROXMOX_CA_PATH` | empty | PEM for a private CA |
+| `PROXMOX_PROTECTED_TAGS`, `PROXMOX_PROTECTED_VMIDS` | `protected`, empty | written to the cluster entry; `protected` is always included |
+| `PROXMOX_CLUSTERS_FILE` | empty | multi-cluster file, see above |
+| `PROXMOX_WRITE_MODE` | `read-only` | the only value in use today |
+| `PROXMOX_MCP_PORT` | `30031` | loopback port |
+| `PROXMOX_MCP_TOKEN` | generated | agent bearer, written by `enable` |
+| `PROXMOX_MCP_BIN` | empty | operator-supplied binary (the version gate still applies) |
+
+## Day to day
+
+```bash
+./scripts/proxmox-enable.sh status | start | stop | restart | disable
+./scripts/proxmox-enable.sh diagnose [--live]
+```
+
+If a token is refused or the cluster is unreachable, NetClaw stops and reports it instead of assuming state. Exit codes:
+0 ok, 2 usage or configuration, 3 version gate, 4 service manager unavailable, 5 diagnose failure.
+
+## Upgrade and remove
+
+```bash
+cp ~/.openclaw/proxmox/changeset-state.json ~/.openclaw/proxmox/changeset-state.json.pre-upgrade   # if the file exists
+# bump version and sha256 in config/external-binaries.json, then:
+./scripts/install.sh --add "proxmox" && ./scripts/proxmox-enable.sh restart
+./scripts/proxmox-enable.sh remove            # unit and binary; keeps config and credentials
+./scripts/proxmox-enable.sh remove --purge    # also deletes them
+```
+
+A tampered tarball or a checksum or signature mismatch aborts the install and leaves no binary or registration behind.

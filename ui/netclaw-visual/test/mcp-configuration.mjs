@@ -87,6 +87,22 @@ test("Tines exposes its settings with the API key as a secret and write/run swit
   }
   assert.doesNotMatch(JSON.stringify(snapshot), /fixture-tines-key/);
 });
+test("Proxmox exposes its settings with the token secrets hidden", () => {
+  const snapshot = createMcpConfiguration({
+    getFile: () => "/missing/fixture.env",
+    getValues: () => ({ PROXMOX_TOKEN_SECRET: "fixture-pve-secret", PROXMOX_MCP_TOKEN: "fixture-bearer" }),
+    mapping: ENV_MAP,
+    installationId: "x",
+  }).snapshot();
+  const proxmox = snapshot.integrations.find(d => d.id === "proxmox");
+  assert.deepEqual(proxmox?.components, ["proxmox"]);
+  for (const key of ["PROXMOX_TOKEN_SECRET", "PROXMOX_MCP_TOKEN"]) {
+    const field = proxmox.fields.find(f => f.key === key);
+    assert.equal(field.kind, "secret");
+    assert.equal(field.isSet, true);
+  }
+  assert.doesNotMatch(JSON.stringify(snapshot), /fixture-pve-secret|fixture-bearer/);
+});
 test("scoped save preserves unrelated values, verifies replacement, rejects stale and cross-card changes", (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nc151-env-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
