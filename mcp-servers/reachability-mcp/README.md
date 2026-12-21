@@ -1,5 +1,7 @@
 # reachability-mcp
 
+An operator can opt into [authorized evidence profiles](../../docs/AUTHORIZED-EVIDENCE.md) from the CLI, MCP or named HUD. This mode accepts targeted observations, includes an offline replay exercise and never falls back to a direct collector. Its adaptive transports use the installed MCP SDK. The native mode below remains available with its existing source configuration.
+
 The communication analysis engine for [issue #481](https://github.com/automateyournetwork/netclaw/issues/481):
 "can this source reach this destination on this port, and if not, why". Standard library only.
 

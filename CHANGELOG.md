@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.3.0] - 2026-12-21
+
+Reachability can use targeted MCP evidence through expiring profiles, compare verified working flows and report precise gaps. Named HUD users can request signed, individually authorized member reads.
+[Spec 290](specs/290-authorized-evidence/spec.md) · [Release notes](docs/releases/2.3.0.md)
+
 ## [2.2.0] - 2026-12-21
 
 Managed pyATS now reuses captured output when parsing fails. Operators can enable selective static loading, bounded concurrent reads, device and command budgets, request-scoped connection reuse and compact or structured answers.
