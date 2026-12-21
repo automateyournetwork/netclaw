@@ -21,8 +21,10 @@ The Compose rendering tests skip when the CLI plugin is unavailable.
 ## Live checks still required
 
 No Docker daemon, image build, privileged operation, endpoint or live gateway
-was used. The offline package cache lacked grpcio, so no standalone gNMI
-runtime import was attempted locally. The image build checks runtime imports
+was used. A separate macOS Python 3.12 environment installed the gNMI requirements
+from wheels. With networking blocked, imports of gnmi_client, itsm_gate,
+subscription_manager, fastmcp_tasks and gnmi_mcp_server passed with no
+device targets configured. The image build checks runtime imports
 after switching users. On a deployment host, verify startup, discovery and
 certificate access with a permitted read. For the gateway, verify provisioning,
 Platform reconnection, health and any site-specific services after recreation.
