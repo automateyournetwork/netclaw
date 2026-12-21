@@ -83,11 +83,46 @@ pip install -r requirements.txt
 ```bash
 # Run directly (stdio transport)
 python gnmi_mcp_server.py
-
-# Docker
-docker build -t gnmi-mcp .
-docker run --env-file .env gnmi-mcp
 ```
+
+## Docker stdio
+
+Run these commands in this directory. Use Docker Compose with raw environment
+file support. Create a private, mode-0600 environment file outside the build
+context containing only the server's required settings. Put one literal
+`KEY=value` per line. Use single-line JSON for `GNMI_TARGETS` without surrounding
+shell quotes. Include only the required ServiceNow settings for authorized writes.
+Docker administrators can inspect container environment values. Never supply
+the full NetClaw environment or publish rendered Compose output.
+
+```bash
+docker build -t gnmi-mcp:local .
+export GNMI_MCP_ENV_FILE="$HOME/.config/netclaw/gnmi.env"
+docker compose --env-file /dev/null -f compose.yaml run --rm --no-deps -T gnmi
+```
+
+Use the last command as the MCP client's stdio command after building locally.
+Set its working directory here and supply the file path in its environment.
+The service runs with UID and GID 10001, no Linux capabilities, no privilege
+escalation and a read-only root filesystem. Its home and temporary files are
+ephemeral. Outbound device and ServiceNow connections remain available.
+
+When migrating from `docker run`, rebuild the local image, remove any mounts
+over `/app` and update certificate paths. For mTLS, mount only a dedicated
+certificate directory read-only. Grant UID 10001 read access to the necessary
+files without making private keys world-readable. For example, use a separate
+Compose override and add `-f /path/to/override.yaml` after `-f compose.yaml`.
+
+```yaml
+services:
+  gnmi:
+    volumes:
+      - /path/to/dedicated-certs:/certs:ro
+```
+
+Check MCP discovery and a permitted read before restoring traffic. If startup
+fails, stop the new service and restore the previous trusted image and launch
+configuration. Rotate any credentials that may have entered an older image.
 
 ## Security
 
