@@ -391,6 +391,23 @@ def _venv_python(env_path: Path) -> Path:
     return env_path / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 
 
+def _evidence_python(suite_id: str, executable: Path) -> bool:
+    """Registered MCP children require a protected executable and a minimal environment."""
+    if suite_id not in ("n2n", "baselines", "reachability") or os.name == "nt":
+        return True
+    try:
+        if not executable.is_absolute() or not executable.is_file() or executable.stat().st_mode & 0o022:
+            return False
+        result = subprocess.run(
+            [str(executable), "-E", "-s", "-B", "-c", "import ssl, sqlite3"],
+            env={"PATH": "/usr/bin:/bin", "PYTHONNOUSERSITE": "1", "PYTHON_DOTENV_DISABLED": "1"},
+            capture_output=True, timeout=10,
+        )
+        return result.returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
 def _credential_names(config: dict) -> list[str]:
     live = config.get("live", {})
     return sorted(set(live.get("env", []) + [name for group in live.get("env_groups", []) for name in group]))
@@ -640,7 +657,8 @@ def _build_suite_environment(suite_id: str, config: dict, manifest: dict, root: 
     except (OSError, json.JSONDecodeError):
         existing = {}
     interpreter = _venv_python(env_path)
-    if existing.get("fingerprint") == fingerprint and interpreter.is_file():
+    if (existing.get("fingerprint") == fingerprint and interpreter.is_file()
+            and _evidence_python(suite_id, interpreter)):
         return
     env_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -648,7 +666,13 @@ def _build_suite_environment(suite_id: str, config: dict, manifest: dict, root: 
     uv = shutil.which("uv")
     current_version = f"{sys.version_info.major}.{sys.version_info.minor}"
     base_python = sys.executable if current_version == python_version else shutil.which(f"python{python_version}")
-    if uv:
+    # Never change the permissions on a shared host cache or relax the enrolled
+    # client's checks. Use a separately managed interpreter where necessary.
+    if base_python and not _evidence_python(suite_id, Path(base_python)):
+        if not uv:
+            raise RuntimeError(f"{suite_id}: use a private, independently runnable Python {python_version} or uv")
+        _run_checked([uv, "venv", "--managed-python", "--python", python_version, str(env_path)], root)
+    elif uv:
         try:
             _run_checked([uv, "venv", "--python", python_version, str(env_path)], root)
         except RuntimeError:
@@ -666,6 +690,9 @@ def _build_suite_environment(suite_id: str, config: dict, manifest: dict, root: 
     interpreter = _venv_python(env_path)
     if not interpreter.is_file():
         raise RuntimeError(f"{suite_id}: virtual environment did not create {interpreter}")
+
+    if not _evidence_python(suite_id, interpreter):
+        raise RuntimeError(f"{suite_id}: unsafe or non-standalone MCP test interpreter")
 
     def install(args: list[str], cwd: Path) -> None:
         if uv:
@@ -708,7 +735,8 @@ def prepare_suite(suite_id: str, config: dict, manifest: dict, root: Path) -> No
                 not (env_path / 'pyvenv.cfg').is_file()):
             raise RuntimeError(f'{suite_id}: runtime ownership metadata does not match {value}')
         fingerprint, _ = _fingerprint(suite_id, config, manifest, root)
-        if existing.get('fingerprint') == fingerprint and _venv_python(env_path).is_file():
+        if (existing.get('fingerprint') == fingerprint and _venv_python(env_path).is_file()
+                and _evidence_python(suite_id, _venv_python(env_path))):
             _prepare_artifacts(suite_id, config, root)
             return
         # The old virtualenv is a recovery point, not a runnable relocated venv.

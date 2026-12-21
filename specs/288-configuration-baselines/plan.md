@@ -43,3 +43,7 @@ Deliver the deterministic core first, then the authenticated boundary and applic
 4. Connect the existing assessment window and history to durable private notifications. Exercise due windows explicitly from test code. Supply a bounded operator entry point for existing scheduling systems.
 5. Use the existing schema and handoff checks at a real, fixed transport boundary. Exercise schema discovery, submission, polling, failure and unknown outcomes using temporary loopback services. Distinguish driver interoperability, native platform coverage and independent deployment.
 6. Recheck all 124 requirements and scenarios, private data handling, regression gates, release metadata and migration. No customer sends, scheduler activation or package publication.
+
+## Regression follow-up
+
+Collect both consuming suites in isolated environments without PYTHONPATH. Use the same minimal child environment as the registered provider when checking interpreter availability. If the host is writable by another account, request a separate managed Python. Never change the provider check or the shared installation to make a test pass.
