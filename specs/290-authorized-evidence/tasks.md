@@ -22,9 +22,9 @@
 
 ## Protected execution
 
-- [ ] T012 [US5] Prove signed proof boundaries, identity, expiry, grant revocation, member isolation, budget and replay refusal in tests/n2n.
-- [ ] T013 [US5] Add named access and member dispatch under bgp/federation with separately approved profiles, signed results and audit.
-- [ ] T014 [US5] Surface the action through existing authenticated HUD access. Test the application and browser with synthetic operators and no paid calls.
+- [x] T012 [US5] Prove signed proof boundaries, identity, expiry, grant revocation, member isolation, budget and replay refusal in tests/n2n.
+- [x] T013 [US5] Add named access and member dispatch under bgp/federation with separately approved profiles, signed results and audit.
+- [x] T014 [US5] Surface the action through existing authenticated HUD access. Test the application and browser with synthetic operators and no paid calls.
 
 ## Verification
 

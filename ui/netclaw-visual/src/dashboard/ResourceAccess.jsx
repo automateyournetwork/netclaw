@@ -1,4 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react';
+import ReachabilityPanel from './ReachabilityPanel.jsx';
 import {availableActions, reviewerInbox, reviewDetails, submitDecision, executeApproved, executionStatus, peerEligibility, knowledgeMatches} from '../shared/access-review.js';
 
 function PolicyReview({policy, busy, canConfirm, confirm}) {
@@ -40,6 +41,7 @@ function PolicyEditor({policy, busy, canWrite, save}) {
 }
 
 export default function ResourceAccess({api, subject}) {
+  const [generation,setGeneration] = useState(0);
   const [actions,setActions] = useState([]), [busy,setBusy] = useState(false), [error,setError] = useState('');
   const [reviews,setReviews] = useState(null), [review,setReview] = useState(null), [selected,setSelected] = useState(''), [result,setResult] = useState(null);
   const [policy,setPolicy] = useState(null), [audit,setAudit] = useState(null), [windowMs,setWindowMs] = useState(null);
@@ -88,7 +90,8 @@ export default function ResourceAccess({api, subject}) {
   }
   return <section className="panel" aria-label="Resource access"><h3>Resource access</h3>
     {error && <p role="alert">{error}</p>}
-    <button disabled={busy} onClick={() => run(async () => {setReview(null);setReviews(null);setAudit(null);setPolicy(null);setResult(null);setActions(availableActions(await call({action:'capabilities'})));})}>Refresh permissions</button>
+    <button disabled={busy} onClick={() => run(async () => {setReview(null);setReviews(null);setAudit(null);setPolicy(null);setResult(null);setGeneration(n => n + 1);setActions(availableActions(await call({action:'capabilities'})));})}>Refresh permissions</button>
+    {has('reachability') && <ReachabilityPanel key={subject+'.'+generation} call={call} run={run} busy={busy}/>}
     {has('inbox') && <button disabled={busy} onClick={() => run(async () => {setReview(null);setReviews(reviewerInbox(await call({action:'inbox'})));})}>Assigned reviews</button>}
     {reviews && <ul>{!reviews.length && <li>No pending reviews</li>}{reviews.map(r => <li key={r.review_id}><button disabled={busy || !has('review')} onClick={() => run(async () => {
       setSelected(r.review_id);setResult(null);setReview(reviewDetails(await call({action:'review', review_id:r.review_id}), r.review_id));
