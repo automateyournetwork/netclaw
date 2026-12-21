@@ -60,8 +60,8 @@
     "test:workspace": "node --test test/claw-*.test.mjs"
   },
   "dependencies": {
-    "@modelcontextprotocol/server": "2.5.0",
-    "marked": "18.4.1",
+    "@modelcontextprotocol/server": "2.6.0",
+    "marked": "18.4.2",
     "react": "18.3.1",
     "react-dom": "18.3.1",
     "three": "0.187.0",
@@ -74,7 +74,7 @@
     "@vscode/test-electron": "3.1.0",
     "@vscode/vsce": "4.1.1",
     "esbuild": "0.28.2",
-    "prettier": "3.10.2",
+    "prettier": "3.10.3",
     "typescript": "5.9.3"
   },
   "contributes": {

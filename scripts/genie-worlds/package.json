@@ -11,10 +11,10 @@
     "start": "node cli.mjs serve"
   },
   "dependencies": {
-    "@google/genai": "3.9.0",
-    "ws": "8.23.2"
+    "@google/genai": "3.11.1",
+    "ws": "8.23.3"
   },
   "devDependencies": {
-    "playwright-core": "1.66.0"
+    "playwright-core": "1.66.1"
   }
 }
