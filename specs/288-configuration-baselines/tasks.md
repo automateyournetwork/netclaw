@@ -68,12 +68,14 @@ T001–T004 establish the data contract. Then T005, T009, T012 and T015 can adva
 
 ## Integration follow-up
 
-- [ ] T032 [US4] Add tests in `tests/baselines` for bounded resource projections, stale and conflicting evidence, existing memory, true SDK calls and VTI paths. Use the shared Spec 290 ledger and dispatcher in `baselines/providers.py`.
-- [ ] T033 [US4] Test two authorities in `tests/n2n`, integrate registered resource reads into `named_baseline.py` and the signed member path. Expose the opt-in on the existing HUD. Recheck disclosure after grant or source changes.
-- [ ] T034 [US1] Test and implement model proposal lineage, independent review, no raw model retention and more conservative secret refusal across `baselines/schema.py` and `workspace.py`.
+- [x] T032 [US4] Add tests in `tests/baselines` for bounded resource projections, stale and conflicting evidence, existing memory, true SDK calls and VTI paths. Use the shared Spec 290 ledger and dispatcher in `baselines/providers.py`.
+- [x] T033 [US4] Test two authorities in `tests/n2n`, integrate registered resource reads into `named_baseline.py` and the signed member path. Expose the opt-in on the existing HUD. Recheck disclosure after grant or source changes.
+- [x] T034 [US1] Test and implement model proposal lineage, independent review, no raw model retention and more conservative secret refusal across `baselines/schema.py` and `workspace.py`.
 - [ ] T035 [US3] Exercise ordinary configuration intents, inventory-backed preparation and authenticated standards checks on real analyzer recommendations in the protected bridge.
 - [ ] T036 [US2] Qualify the fixed-scope assessment entry point, persistent event filtering, exact recipients and revocation. Exercise one window at a time and preserve uncertain claims.
 - [ ] T037 [US6] Exercise discovery, service and change requests, job execution and status over a registered transport. Preserve separate decisions, lost receipts and independent verification.
 - [ ] T038 [US7] Reproduce applicable scenarios in the authenticated HUD, re-evaluate all 124 criteria, run regressions and update the migration and qualification evidence.
 
 T032 precedes T033 and the evidence-dependent checks in T035. T034, T036 and T037 use the existing lifecycle and handoff contracts. T038 follows all integration work.
+
+- [x] T039 [US4] Verify fresh, independent collection of both consumer suites with no caller-provided Python path. Reproduce and correct the Spec 290 import failure reported on a clean runner.
