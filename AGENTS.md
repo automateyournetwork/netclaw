@@ -318,6 +318,8 @@ When unsure about severity or approach: escalate. Say "I'd recommend verifying t
 - files under `<runtime-home>/proxmox/` (0600/0700); `.env` for settings; no database (286-proxmox-mcp)
 - Python 3.10+ standard library, isolated Python 3.12 for managed pyATS + Existing pyATS and Genie 25.2, MCP SDK 2.3.0 and reachability FastMCP (287-reconcile-parser-evidence)
 - Transient raw responses, existing operator-owned snapshots and local audit (287-reconcile-parser-evidence)
+- Python 3.10+ standard library, isolated Python 3.12 MCP and federation runtimes, HUD JavaScript and React + Existing FastMCP 4.1.2 and MCP 2.3.0, R17 named grants and audit, React, Vite and Node (288-configuration-baselines)
+- Private owner-selected JSON snapshots, immutable records in standalone named Border transactions, private local Git mirror and scoped handoff ledger (288-configuration-baselines)
 - Python 3.10+ and isolated Python 3.12 for realistic offline tests + Existing MCP 2.3.0, pyATS and Genie 25.2, SQLite and PyYAML (289-pyats-performance)
 - In-memory generations and leases, optional owner-only SQLite budget ledger (289-pyats-performance)
 - Python 3.10+ for the engine, existing isolated Python 3.12 MCP/federation and supported Node/React HUD + Existing standard library, MCP SDK, FastMCP, signed federation, R17 grants and browser stack (290-authorized-evidence)

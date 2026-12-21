@@ -25743,6 +25743,102 @@
         "note": "Read-only by construction: only allowlisted show commands over SSH and REST GETs; no configuration path exists. The device accounts it is given are the backstop; read-only accounts are recommended.",
         "source": "mcp-servers/reachability-mcp/reachability/collect.py"
       }
+    },
+    {
+      "id": "baseline",
+      "category": "Analysis & Diagrams",
+      "title": "Configuration Baselines",
+      "description": "Review standards, assess compliance and prepare service proposals from a private offline export (7 tools)",
+      "whenToChoose": "Use a private single-tenant export for rule resolution, configuration checks, service preparation and discovery. The separate named Border controls approval and activation.",
+      "order": 128,
+      "platforms": [
+        "macos",
+        "wsl2"
+      ],
+      "platformReason": "Target platform per installer-preflight policy; native dependencies and actual discovery are checked separately.",
+      "dependencies": [],
+      "prerequisites": [
+        "Python 3.12 for the tested isolated component runtime.",
+        "A private, single-tenant snapshot is required for offline tool results."
+      ],
+      "installer": {
+        "function": "component_install_baseline",
+        "mode": "scoped",
+        "effects": [
+          "runtime-home",
+          "owned-source",
+          "download"
+        ],
+        "reason": "Uses the fixed component function with owned source/runtime paths; execution requires the scoped bridge and postcondition checks."
+      },
+      "servers": [
+        "baseline-mcp"
+      ],
+      "skills": [
+        "configuration-baseline"
+      ],
+      "settings": [
+        {
+          "key": "NETCLAW_BASELINE_SNAPSHOT",
+          "label": "Configuration baseline snapshot",
+          "help": "Absolute path to a private single-tenant JSON export for offline previews. No live collection. Use the named Border for governance.",
+          "classification": "private",
+          "valueType": "path",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/baseline-mcp/server.py",
+              "checkedAt": "2026-12-21",
+              "note": "Operator-selected offline source (spec 288)."
+            }
+          ]
+        }
+      ],
+      "links": [
+        {
+          "role": "upstream",
+          "target": "mcp-servers/baseline-mcp/README.md",
+          "unavailableReason": ""
+        },
+        {
+          "role": "netclaw",
+          "target": "docs/CONFIGURATION-BASELINES.md",
+          "unavailableReason": ""
+        }
+      ],
+      "verification": {
+        "adapter": "native-discovery",
+        "level": "discovery",
+        "reason": "Verify the expected tools over stdio."
+      },
+      "estimate": {
+        "schemas": 7,
+        "method": "documented",
+        "source": "mcp-servers/baseline-mcp/README.md",
+        "reason": "Seven fixed preview tools."
+      },
+      "provenance": [
+        {
+          "source": "scripts/lib/install-steps.sh#component_install_baseline",
+          "checkedAt": "2026-12-21",
+          "note": "Isolated component installer (spec 288)."
+        },
+        {
+          "source": "mcp-servers/baseline-mcp/README.md",
+          "checkedAt": "2026-12-21",
+          "note": "Tool inputs and output limits."
+        }
+      ],
+      "kind": "mcp-integration",
+      "access": {
+        "mode": "read-only",
+        "note": "Only reads the operator-selected export. No device access, review, activation or execution tools.",
+        "source": "mcp-servers/baseline-mcp/server.py"
+      }
     }
   ],
   "skills": [
@@ -32814,6 +32910,34 @@
         "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
         "source": "workspace/skills/reachability-analysis/SKILL.md"
       }
+    },
+    {
+      "id": "configuration-baseline",
+      "title": "configuration-baseline",
+      "description": "Review configuration standards, check compliance and drift, discover recurring patterns or prepare a VPN service proposal. Use the tenant's authorized baseline workflow and explain missing evidence, naming rules, exceptions, verification and rollback.",
+      "path": "workspace/skills/configuration-baseline/SKILL.md",
+      "sha256": "7c53c666cc9c179f34ab722812a0b5fbfb4b706fed4b9f3e6a466b6ac8120bd5",
+      "components": [
+        "baseline"
+      ],
+      "servers": [
+        "baseline-mcp"
+      ],
+      "availability": "supported",
+      "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/configuration-baseline/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/configuration-baseline/SKILL.md"
+      }
     }
   ],
   "profiles": [
@@ -33138,7 +33262,8 @@
         "solarwinds",
         "tines",
         "holddown",
-        "reachability"
+        "reachability",
+        "baseline"
       ]
     }
   ],
@@ -35510,6 +35635,21 @@
       "files": [
         "mcp-servers/reachability-mcp/README.md",
         "docs/REACHABILITY.md"
+      ]
+    },
+    {
+      "surface": "baseline",
+      "components": [
+        "baseline"
+      ],
+      "role": "install",
+      "reason": "Single-tenant configuration standards preview. Named approvals are separate.",
+      "fieldKeys": [
+        "NETCLAW_BASELINE_SNAPSHOT"
+      ],
+      "files": [
+        "mcp-servers/baseline-mcp/README.md",
+        "docs/CONFIGURATION-BASELINES.md"
       ]
     }
   ],

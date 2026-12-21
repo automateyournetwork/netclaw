@@ -767,6 +767,12 @@
       "Analysis & Diagrams",
       "Communication Analysis",
       "Can a source reach a destination on a port, and why not: verdict, forward and return paths, root cause and advisory remediation across IOS/IOS-XE routing, ACLs, NAT, IPsec and F5 BIG-IP. Read-only (2 tools)"
+    ],
+    [
+      "baseline",
+      "Analysis & Diagrams",
+      "Configuration Baselines",
+      "Review standards, assess compliance and prepare service proposals from a private offline export (7 tools)"
     ]
   ],
   "profiles": {
@@ -1047,7 +1053,8 @@
       "solarwinds",
       "tines",
       "holddown",
-      "reachability"
+      "reachability",
+      "baseline"
     ]
   },
   "skillIds": [
@@ -1103,6 +1110,7 @@
     "cml-packet-capture",
     "cml-topology-builder",
     "comfyui-topology-viz",
+    "configuration-baseline",
     "convergence-observations",
     "convergence-setup",
     "datadog-apm",

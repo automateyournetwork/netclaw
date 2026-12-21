@@ -156,6 +156,7 @@ class Inventory:
                 off = disabled or _disabled(entry) or (field == 'mcp.servers' and _disabled(config.get('mcp')))
                 self.observe('mcp', name, location, transport=mode, disabled=off)
                 capability = {'memory-mcp': 'memory', 'discovery-mcp': 'discovery',
+                              'baseline-mcp': 'configuration-baseline',
                               'reachability-mcp': 'reachability'}.get(name)
                 if capability:
                     self.observe('capability', capability, location, disabled=off)

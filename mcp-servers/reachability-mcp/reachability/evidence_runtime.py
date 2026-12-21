@@ -15,8 +15,8 @@ from urllib.parse import urlsplit
 
 from .evidence_adapters import asa_command, check, ios_route
 from .evidence_broker import Broker, Denied, Journal, Receipt, require
-from .evidence_contract import (check_demand, digest, encode, fields, label, number, observation,
-                                profile)
+from . import evidence_contract as flow_contract
+from .evidence_contract import digest, encode, fields, label, number
 from .route_evidence import parse_command
 
 MAX_REPLY = 65536
@@ -53,9 +53,9 @@ def private(path, limit=4194304):
         return data
 
 
-def read_profile(path):
+def read_profile(path, *, contract=flow_contract):
     try:
-        return profile(parse(private(path),4194304))
+        return contract.profile(parse(private(path),4194304))
     except Exception:
         raise Denied('invalid_evidence_profile') from None
 
@@ -126,7 +126,8 @@ def validate_client(c):
 
 
 def memory_arguments(subject, q):
-    return {'entity':'reachability:'+digest([subject,q]), 'key':q['capability']}
+    prefix = 'baseline:' if q.get('direction')=='resource' else 'reachability:'
+    return {'entity':prefix+digest([subject,q]), 'key':q['capability']}
 
 
 def pyats_arguments(q, platform, seconds):
@@ -173,7 +174,7 @@ def _response(result):
     return data
 
 
-def receipt(doc,b,q,args,data,now):
+def receipt(doc,b,q,args,data,now,*,contract=flow_contract):
     cap = q['capability']
     common = dict(query=q,integration=b['integration'],tool=b['tool'])
     if b['adapter']=='fact':
@@ -219,7 +220,7 @@ def receipt(doc,b,q,args,data,now):
             item = dict(common,observed_ms=data['observed_ms'],capture=data['capture'],
                         classification='operational',quality=quality,fact=data['fact'])
         count,tools=1,1
-    return Receipt(observation(item,b,q,now,doc['limits']['age_ms']),count,tools)
+    return Receipt(contract.observation(item,b,q,now,doc['limits']['age_ms']),count,tools)
 
 
 async def _call(streams,b,args,seconds,recheck):
@@ -287,7 +288,8 @@ async def _client(c,b,q,args,seconds,recheck,directory):
 class Dispatcher:
     """Bindings are owner configuration. No executable or endpoint comes from a demand."""
 
-    def __init__(self,doc,directory):
+    def __init__(self,doc,directory,*,contract=flow_contract):
+        self.contract = contract
         self.doc = doc
         self.directory=Path(directory)
         self.path = self.directory/(doc['id']+'.clients.json')
@@ -305,7 +307,7 @@ class Dispatcher:
         return digest(parse(private(self.path,262144),262144))==self.rev
 
     def dispatch(self,b,q,seconds,recheck):
-        check(check_demand(self.doc,q)==q and b in self.doc['bindings'] and b['resource']==q['resource']
+        check(self.contract.check_demand(self.doc,q)==q and b in self.doc['bindings'] and b['resource']==q['resource']
               and b['capability']==q['capability'] and self.doc['mode']=='adaptive' and self.current())
         c = self.clients['clients'][b['integration']]
         check((c['transport']=='managed-pyats')==(b['adapter']=='pyats'))
@@ -313,18 +315,18 @@ class Dispatcher:
         def current():
             return self.current() and recheck() is True
         data = asyncio.run(asyncio.wait_for(_client(c,b,q,args,seconds,current,self.directory),timeout=seconds))
-        return receipt(self.doc,b,q,args,data,time.time_ns()//1000000)
+        return receipt(self.doc,b,q,args,data,time.time_ns()//1000000,contract=self.contract)
 
 
-def standalone(path,subject,*,budget=None):
+def standalone(path,subject,*,budget=None,contract=flow_contract):
     path=Path(path)
-    doc=read_profile(path)
+    doc=read_profile(path,contract=contract)
     require(doc['subject']==subject and not any('member' in b for b in doc['bindings']), 'profile_denied')
     revision=digest(doc)
     provider=None
     journal=None
     if doc['mode']=='adaptive':
-        provider=Dispatcher(doc,path.parent)
+        provider=Dispatcher(doc,path.parent,contract=contract)
         journal=Journal(path.parent/'evidence-journal.db')
 
     def allowed(actor,b,q):
@@ -334,5 +336,5 @@ def standalone(path,subject,*,budget=None):
     def invoke(b,q,remaining):
         return provider.dispatch(b,q,remaining,lambda: allowed(subject,b,q) and broker.remaining()>0)
 
-    broker=Broker(doc,subject,authorize=allowed,invoke=invoke if provider else None,journal=journal,budget=budget)
+    broker=Broker(doc,subject,authorize=allowed,invoke=invoke if provider else None,journal=journal,budget=budget,contract=contract)
     return broker

@@ -601,6 +601,7 @@ verify_component() {
         fmc)             verify_dir  "$name" "$FMC_MCP_DIR" ;;
         panorama)        verify_file "$name" "$NETCLAW_DIR/mcp-servers/panorama-mcp/server.py" ;;
         tines)           verify_file "$name" "$NETCLAW_DIR/mcp-servers/tines-mcp/server.py" ;;
+        baseline)        verify_file "$name" "$NETCLAW_DIR/mcp-servers/baseline-mcp/server.py" ;;
         reachability)    verify_file "$name" "$NETCLAW_DIR/mcp-servers/reachability-mcp/server.py" ;;
         fortinet)        verify_file "$name" "$FORTINET_MCP_DIR/server.py" ;;
         greynoise-community) verify_file "$name" "$NETCLAW_DIR/mcp-servers/greynoise-community-mcp/server.py" ;;

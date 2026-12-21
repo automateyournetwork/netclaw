@@ -11,8 +11,8 @@ from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
 
-from .evidence_contract import (ObservationError, check_demand, digest, number, observation,
-                                profile)
+from . import evidence_contract as flow_contract
+from .evidence_contract import ObservationError, digest, number
 from .model import Budget
 
 
@@ -86,9 +86,12 @@ class Broker:
     invoke(binding, query, remaining_seconds) returning a metered Receipt.
     """
 
-    def __init__(self, document, subject, *, authorize, invoke=None, clock=None, journal=None, budget=None):
+    def __init__(self, document, subject, *, authorize, invoke=None, clock=None, journal=None, budget=None,
+                 contract=flow_contract):
         self.clock = clock or (lambda: time.time_ns()//1000000)
-        self.doc = doc = profile(document)
+        # The trusted host chooses a contract. No selector or import path comes from an MCP call.
+        self.contract = contract
+        self.doc = doc = self.contract.profile(document)
         self.subject = subject
         require(doc['subject']==subject and self.clock()<doc['expires_ms'], 'profile_denied')
         self.revision = digest(doc)
@@ -110,7 +113,7 @@ class Broker:
         self.bindings = {(r['resource'],r['capability']):r for r in doc['bindings']}
         self.archive = {}
         for item in doc['archive']:
-            q = check_demand(doc,item.get('query') if isinstance(item,dict) else None)
+            q = self.contract.check_demand(doc,item.get('query') if isinstance(item,dict) else None)
             self.archive.setdefault(digest(q),[]).append(item)
         self.cache, self.spent, self.resources = {}, set(), set()
         self.stats = dict(cache_hits=0, archive_hits=0, stale=0, unknown=0,
@@ -145,7 +148,7 @@ class Broker:
                 require(0 <= self.clock()-when <= self.age, 'observation_expired')
 
     def admit(self, query):
-        q = check_demand(self.doc,query)
+        q = self.contract.check_demand(self.doc,query)
         binding = self.bindings.get((q['resource'],q['capability']))
         require(binding is not None, 'capability_unavailable')
         with self.lock:
@@ -195,7 +198,7 @@ class Broker:
             if self.clock() - when > self.age:
                 self.stats['stale'] += 1
                 continue
-            item = observation(raw,binding,query,self.clock(),self.age)
+            item = self.contract.observation(raw,binding,query,self.clock(),self.age)
             current.append(item)
         if not current:
             return None
@@ -244,7 +247,7 @@ class Broker:
             number(receipt.commands,0,binding['commands'])
             number(receipt.tools,1,binding['tools'])
             self.permitted(binding,query)
-            item = observation(receipt.item,binding,query,self.clock(),self.age)
+            item = self.contract.observation(receipt.item,binding,query,self.clock(),self.age)
             if self.journal is not None:
                 self.journal.finish(nonce,item,self.clock())
             self.stats['confirmed_commands'] += receipt.commands
@@ -261,10 +264,17 @@ class Broker:
         require(item['quality']!='conflicting','conflicting_observations')
         return self._deliver(key,item,binding,query)
 
+    def resolve(self, query):
+        """Expose only a fixed admission outcome across isolated package imports."""
+        try:
+            return self.request(query), None
+        except Denied as exc:
+            return None, str(exc)
+
     def request(self, query):
         """Resolve one fact. No command, path, endpoint or approval is accepted here."""
         try:
-            q = check_demand(self.doc,query)
+            q = self.contract.check_demand(self.doc,query)
             binding = self.bindings.get((q['resource'],q['capability']))
             require(binding is not None, 'capability_unavailable')
             key = digest(q)

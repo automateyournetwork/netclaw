@@ -21,7 +21,7 @@ _LOCK=threading.Lock()
 
 class Engine:
     """Use the installed sibling, with the same whole-package pin as contract v3."""
-    def __init__(self,folder,name):
+    def __init__(self,folder,name,*,resource=False):
         from .protected_docker import reachability_engine_files
         c.require(wire.ID.fullmatch(name),'profile_denied',403)
         self.folder=private_directory(folder)
@@ -49,6 +49,12 @@ class Engine:
             self.runtime=importlib.import_module(module+'.evidence_runtime')
             self.contract=importlib.import_module(module+'.evidence_contract')
             self.broker=importlib.import_module(module+'.evidence_broker')
+        self.extra_pin=None
+        if resource:
+            from . import named_baseline
+            self.extra_pin=named_baseline.package_digest
+            c.require(raw.get('baseline_sha256')==self.extra_pin(),'baseline_package_changed',503)
+            self.contract=named_baseline.provider_contract(self.contract)
         self.doc=self.contract.profile(raw)
         c.require(self.doc['id']==name and all(b.get('member') or b['adapter']=='archive'
                   for b in self.doc['bindings']),'profile_denied',403)
@@ -65,6 +71,8 @@ class Engine:
     def current(self,*,verify_code=True):
         if verify_code:
             self.source(self.config)
+            if self.extra_pin and self.extra_pin()!=self.doc['baseline_sha256']:
+                return False
         return (self.path.lstat().st_nlink==1 and
                 c.sha256(c.decode(private_file(self.path,4194304),4194304))==self.revision)
 
@@ -72,8 +80,11 @@ class Engine:
 def scope(border,doc,binding=None):
     """Keep tenant, installation, exact integration, device, member and VRF as typed effects."""
     b=binding or {}
-    unit={'border':[border], 'tool':[b.get('tool',TOOL)],'workflow':[doc['id']],
-          'integration':['reachability:'+doc['tenant']], 'device':[b.get('resource',doc['entry'])],
+    resource='operations' in doc
+    action='configuration-baseline' if resource else TOOL
+    integration=('baseline:' if resource else 'reachability:')+doc['tenant']
+    unit={'border':[border], 'tool':[b.get('tool',action)],'workflow':[doc['id']],
+          'integration':[integration], 'device':[b.get('resource',doc['entry'])],
           'tag':['vrf:'+doc['vrf']]}
     if binding:
         unit['mcp']=[b['integration']]
@@ -114,12 +125,13 @@ def available(service,cookie):
 
 
 class Access:
-    def __init__(self,service,cookie,profile):
+    def __init__(self,service,cookie,profile,*,resource=False):
         self.service=service
         self.hashed=digest(cookie)
         self.local=service.owner.local
         self.border=service.identity['installation_id']
-        self.engine=Engine(_root(service),profile)
+        path=Path(service.owner.directory)/'baseline-evidence' if resource else _root(service)
+        self.engine=Engine(path,profile,resource=resource)
         self.doc=self.engine.doc
         self.revision_hash=self.engine.revision
         self.actor=self.doc['subject']
@@ -137,7 +149,7 @@ class Access:
             review_id=self.operation,revision=self.revision,digest=tag,action='diagnose',resources=[self.effect],
             targets=[self.doc['entry']],summary=TOOL,change_ref=None,state=phase))
 
-    def authorize(self,binding=None,*,event=None):
+    def authorize(self,binding=None,*,event=None,response=None):
         c.require(enabled(self.service,'border') and self.engine.current(verify_code=binding is None)
                   and not (self.engine.folder/(self.doc['id']+'.clients.json')).exists(),'profile_denied',403)
         def check(tx):
@@ -156,10 +168,30 @@ class Access:
                 self.expires=min(self.expires,decision['expires_ms'])
                 c.require(decision['allowed'] and decision['subject']==self.actor and decision['revision']==self.revision
                           and explicit(rules,self.actor,action,effect,tx.now),'reachability_denied',403)
-            if event:
+            if response is not None:
+                result,data=response
+                from . import named_baseline
+                named_baseline.annotate_reachability(self,tx,result,data)
+                data['expires_ms']=min(data['expires_ms'],self.expires)
+                c.require(self.service.owner.now()<data['expires_ms'],'reachability_denied',403)
+                self._event(tx,'completed',c.sha256([event[1],data]))
+            elif event:
                 self._event(tx,*event)
             return True
         return self.local._named_tx(self.hashed,'reachability',{},check)
+
+    def open_broker(self,loop):
+        engine=self.engine
+        ledger=engine.broker.Journal(engine.folder/'evidence-journal.db')
+        def invoke(b,q,seconds):
+            c.require(b.get('member') and engine.current() and self.allowed(self.actor,b,q),
+                      'member_read_refused',403)
+            return wire.wait(loop,wire.send(self.service,self,b,q,seconds),seconds)
+        broker=engine.broker.Broker(self.doc,self.actor,authorize=self.allowed,invoke=invoke,
+                                    clock=self.service.owner.now,journal=ledger,contract=engine.contract)
+        broker.budget.max_seconds=min(broker.budget.max_seconds,120)
+        broker.budget.max_result_tokens=min(broker.budget.max_result_tokens,24000)
+        return broker
 
     def allowed(self,actor,b,q):
         return (actor==self.actor and q['tenant']==self.doc['tenant'] and q['vrf']==self.doc['vrf']
@@ -169,18 +201,11 @@ class Access:
 def _run(service,cookie,request,loop):
     access=Access(service,cookie,request['profile'])
     engine=access.engine
-    ledger=engine.broker.Journal(engine.folder/'evidence-journal.db')
+    broker=access.open_broker(loop)
+    ledger=broker.journal
     nonce=c.sha256(['reachability',access.actor,request['client_nonce']])
     access.operation=str(uuid.uuid4())
     tag=c.sha256([access.revision_hash,request])
-    def invoke(b,q,seconds):
-        c.require(b.get('member') and access.engine.current() and access.allowed(access.actor,b,q),
-                  'member_read_refused',403)
-        return wire.wait(loop,wire.send(service,access,b,q,seconds),seconds)
-    broker=engine.broker.Broker(access.doc,access.actor,authorize=access.allowed,invoke=invoke,
-                                clock=service.owner.now,journal=ledger)
-    broker.budget.max_seconds=min(broker.budget.max_seconds,120)
-    broker.budget.max_result_tokens=min(broker.budget.max_result_tokens,24000)
     analysis=engine.adaptive
     analysis.selected_request(access.doc,request['flow'])
     if request['reference'] is not None:
@@ -197,7 +222,7 @@ def _run(service,cookie,request,loop):
                   expires_ms=expires,result=out)
         c.require(len(c.encode(data))<=131072,'result_budget_exceeded',413)
         broker.verify_disclosure()
-        access.authorize(event=('completed',c.sha256([tag,data])))
+        access.authorize(event=('completed',tag),response=(result,data))
         ledger.finish(nonce,data,service.owner.now())
         return data
     except Exception:

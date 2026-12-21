@@ -70,6 +70,32 @@
       },
       "timeout_seconds": 300
     },
+    "baselines": {
+      "kind": "pytest",
+      "paths": [
+        "tests/baselines"
+      ],
+      "environment": {
+        "path": ".contract-test-envs/baselines",
+        "requirements": [
+          "mcp-servers/baseline-mcp/requirements.txt"
+        ],
+        "packages": [
+          "pytest>=8,<9",
+          "cryptography>=46,<52",
+          "pyyaml>=6.0.0,<7"
+        ],
+        "required_imports": [
+          "pytest",
+          "cryptography",
+          "fastmcp",
+          "mcp",
+          "yaml"
+        ],
+        "prepend_path": true
+      },
+      "timeout_seconds": 300
+    },
     "bgp-intel": {
       "kind": "shell",
       "command": [

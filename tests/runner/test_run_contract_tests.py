@@ -228,6 +228,25 @@ def test_default_run_strips_live_credentials(runner) -> int:
         temp.cleanup()
 
 
+def test_evidence_runtime_needs_an_independently_executable_interpreter(runner) -> int:
+    if os.name=='nt':
+        return 0
+    with tempfile.TemporaryDirectory() as d:
+        exe=Path(d)/'python'
+        exe.write_text('#!/bin/sh\ntest -z "$LD_LIBRARY_PATH"\n')
+        exe.chmod(0o755)
+        with patch.dict(os.environ,{'LD_LIBRARY_PATH':'ambient'}):
+            assert runner._evidence_python('reachability',exe)
+        exe.chmod(0o775)
+        for suite in ('n2n','reachability','baselines'):
+            assert not runner._evidence_python(suite,exe)
+        assert runner._evidence_python('other',exe)
+        exe.chmod(0o755)
+        exe.write_text('#!/bin/sh\ntest -n "$LD_LIBRARY_PATH"\n')
+        assert not runner._evidence_python('baselines',exe)
+    return 0
+
+
 def test_prepare_is_isolated_and_fingerprinted(runner) -> int:
     temp, root, path = fake_repo()
     try:
@@ -495,6 +514,7 @@ def main() -> int:
         test_preflight_distinguishes_dependency_live_and_docker,
         test_output_never_contains_credential_value,
         test_default_run_strips_live_credentials,
+        test_evidence_runtime_needs_an_independently_executable_interpreter,
         test_prepare_is_isolated_and_fingerprinted,
         test_artifact_checksum_mismatch_is_refused,
         test_missing_pinned_image_is_a_docker_gap,

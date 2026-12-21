@@ -88,7 +88,7 @@ export function readProtectedDescriptor(installation) {
 export function createProtectedClient(installation, { readDescriptor = readProtectedDescriptor, timeout } = {}) {
   return { async call(method, params) {
     if (!METHODS.has(method)) throw new ProtectedError('invalid_method', 400);
-    const wait = timeout ?? (method === 'owner.access' && params?.request?.action === 'reachability' ? 130000 : 30000);
+    const wait = timeout ?? (method === 'owner.access' && ['reachability','baseline'].includes(params?.request?.action) ? 130000 : 30000);
     const binding = readDescriptor(installation), body = JSON.stringify({ method, params });
     if (Buffer.byteLength(body) > 1024 * 1024) throw new ProtectedError('payload_too_large', 413);
     return new Promise((resolve, reject) => {

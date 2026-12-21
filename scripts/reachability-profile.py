@@ -14,24 +14,32 @@ ENGINE=ROOT/'mcp-servers/reachability-mcp/reachability'
 sys.path.insert(0,str(ENGINE.parent))
 
 
-def pin():
+def pin(baseline=False):
     from reachability.evidence_contract import digest
-    paths=sorted(ENGINE.glob('*.py'))
-    if any(p.is_symlink() or p.stat().st_mode & 0o022 for p in paths):
+    directory=ROOT/'mcp-servers/baseline-mcp/baselines' if baseline else ENGINE
+    paths=sorted(directory.glob('*.py'))
+    if not paths or directory.resolve()!=directory or any(p.is_symlink() or p.stat().st_mode & 0o022 for p in paths):
         raise ValueError('unsafe_source')
-    return digest({'schema':'netclaw.reachability.engine.v1',
+    schema='netclaw.baselines.engine.v1' if baseline else 'netclaw.reachability.engine.v1'
+    return digest({'schema':schema,
                    'files':{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}})
 
 
-def verify(file,role,member=None):
+def verify(file,role,member=None,baseline=False):
     from reachability.evidence_runtime import Dispatcher,read_profile,validate_client
-    from reachability.evidence_contract import check,check_demand,observation
-    doc=read_profile(file)
+    from reachability import evidence_contract as contract
+    check=contract.check
+    if baseline:
+        sys.path.insert(0,str(ROOT/'mcp-servers/baseline-mcp'))
+        from baselines.providers import Contract
+        contract=Contract(contract)
+    doc=read_profile(file,contract=contract)
     stamp=time.time_ns()//1000000
     check(doc['expires_ms']>stamp)
     if role!='standalone':
         import re
         import uuid
+        check(not baseline or doc.get('baseline_sha256')==pin(True))
         check(str(uuid.UUID(doc['subject']))==doc['subject'] and doc.get('engine_sha256')==pin()
               and doc['id']+'.json'==file.name and re.fullmatch('[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}',doc['id']))
     providers=set()
@@ -59,9 +67,9 @@ def verify(file,role,member=None):
     check(not member or providers)
     stale=0
     for item in doc['archive']:
-        q=check_demand(doc,item['query'])
+        q=contract.check_demand(doc,item['query'])
         when=item['observed_ms']
-        observation(item,bindings[(q['resource'],q['capability'])],q,when,doc['limits']['age_ms'])
+        contract.observation(item,bindings[(q['resource'],q['capability'])],q,when,doc['limits']['age_ms'])
         check(when<=stamp)
         stale+=int(stamp-when>doc['limits']['age_ms'])
     return dict(valid=True,role=role,mode=doc['mode'],resources=len(doc['resources']),bindings=len(bindings),
@@ -92,18 +100,22 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     how=parser.add_mutually_exclusive_group(required=True)
     how.add_argument('--engine-sha256',action='store_true')
+    how.add_argument('--baseline-sha256',action='store_true')
+    parser.add_argument('--baseline',action='store_true',help='check a baseline resource profile')
     how.add_argument('--example-replay',action='store_true',help='print a synthetic 15-minute replay profile')
     how.add_argument('--check',type=Path,metavar='ABSOLUTE_FILE')
     parser.add_argument('--role',choices=('standalone','border','member'),default='standalone')
     parser.add_argument('--member',help='local member identity, required only with --role member')
     args=parser.parse_args()
     try:
+        if args.baseline and not args.check:
+            parser.error('--baseline needs --check')
         if args.example_replay:
             print(json.dumps(example_replay(),indent=2))
-        elif args.engine_sha256:
-            print(pin())
+        elif args.engine_sha256 or args.baseline_sha256:
+            print(pin(args.baseline_sha256))
         else:
-            print(json.dumps(verify(args.check,args.role,args.member),sort_keys=True))
+            print(json.dumps(verify(args.check,args.role,args.member,args.baseline),sort_keys=True))
         return 0
     except Exception:
         print('{"valid":false,"reason":"private_profile_or_registration_refused"}')

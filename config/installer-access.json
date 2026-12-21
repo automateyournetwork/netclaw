@@ -476,6 +476,25 @@
         "REACHABILITY_EVIDENCE_PROFILE",
         "REACHABILITY_LAB_ALLOW_UNKNOWN_SSH"
       ]
+    },
+    "baseline": {
+      "servers": [
+        "baseline-mcp"
+      ],
+      "script": "mcp-servers/baseline-mcp/server.py",
+      "expected_tools": [
+        "baseline_catalog",
+        "baseline_draft",
+        "baseline_resolve",
+        "baseline_prepare",
+        "baseline_validate",
+        "baseline_assess",
+        "baseline_discover"
+      ],
+      "environment_keys": [
+        "NETCLAW_BASELINE_SNAPSHOT",
+        "N2N_PROTECTED_OPERATIONS"
+      ]
     }
   }
 }

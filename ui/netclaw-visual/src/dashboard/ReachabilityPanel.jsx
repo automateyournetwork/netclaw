@@ -4,6 +4,21 @@ const blank = {profile:'',source:'',destination:'',protocol:'tcp',port:'',workin
 const word = value => String(value || '').replaceAll('_',' ').replaceAll('-',' ');
 const clock = time => new Date(time).toLocaleTimeString();
 
+function Recommendation({row,review}) {
+  const rules=review?.rules.filter(rule=>rule.simulated || rule.state!=='compliant')??[];
+  const status=review?.state==='standards_blocked'?'Blocked by approved standards':word(review?.state)||'Standards not assessed';
+  return <div className="reach-observation">
+    <strong>{row.device} · {row.action}</strong>
+    <p>{status}. No change authorized.</p>
+    {rules.map(rule=><div key={rule.version+'/'+rule.rule}>
+      <b>{rule.baseline} / {rule.rule}</b> · {word(rule.state)}
+      {rule.simulated && <span> · Expected {rule.fact} = {JSON.stringify(rule.expected)}</span>}
+      <small title={rule.version}>Version {rule.version.slice(0,12)}</small>
+    </div>)}
+    {review && <details><summary>Policy review</summary><pre>{JSON.stringify(review,null,2)}</pre></details>}
+  </div>;
+}
+
 function Outcome({report,clear}) {
   const {result,expires_ms:expiry} = report;
   const {paths=[],targeting,verdict,budget,explanation} = result;
@@ -36,7 +51,7 @@ function Outcome({report,clear}) {
         <ul>{targeting.demands.map((d,i)=><li key={i}><strong>{d.resource} · {d.direction}</strong> {d.capability} · {word(d.reason)}</li>)}</ul>
       </details>}
       {result.remediation.length>0 && <details open><summary>Recommendations for review</summary>
-        {result.remediation.map((r,i)=><p key={i}>{r.device} · {r.action}</p>)}</details>}
+        {result.remediation.map((r,i)=><Recommendation key={i} row={r} review={result.standards?.find(v=>v.index===i)}/>)}</details>}
       {result.divergences.length>0 && <details><summary>Working reference differences</summary>
         {result.divergences.map((d,i)=><div key={i}>{d.device} · {d.capability} · {d.direction} · {d.earliest_confirmed?'First confirmed divergence':word(d.assessment)}</div>)}</details>}
       <details><summary>Observations ({targeting.facts.length})</summary>
