@@ -87,7 +87,7 @@ COMMIT 9 (US2 service script, skill, docs)
 **Independent test**: two-person with a test approver token; agent self-approval refused; helper shows the stored preview then approves; apply succeeds; agent cannot read `tokens.json`.
 
 - [X] T031 [P] [US3] Write `tests/proxmox/test_approve.py` against the stand-in server: all three kinds call the right `get_*` and `approve_*` tools with the right arguments, preview printed verbatim with escapes neutralised, typed-confirmation required, refusal and non-awaiting states exit 3/5, token absent from argv, stdout, stderr and files, non-loopback URL refused
-- [ ] T032 [P] [US3] Extend `tests/proxmox/test_modes.py`: two-person without the system form exits 6, `diagnose` two-person checks (scope, user, modes, `.env` has no `PROXMOX_TOKEN_SECRET`), `migrate-system` and `migrate-user` command sequences against a fake `sudo`/`systemctl`
+- [X] T032 [P] [US3] Extend `tests/proxmox/test_modes.py`: two-person without the system form exits 6, `diagnose` two-person checks (scope, user, modes, `.env` has no `PROXMOX_TOKEN_SECRET`), `migrate-system` and `migrate-user` command sequences against a fake `sudo`/`systemctl`
 
 COMMIT 10 (US3 tests)
 

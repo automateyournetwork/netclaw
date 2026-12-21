@@ -1,0 +1,244 @@
+"""Two-person mode: the system unit under `proxmoxmcp`, `migrate-system`, `migrate-user`, `diagnose` (spec 286, research D4).
+
+No real sudo: `PROXMOX_SUDO` points at a fake that logs its argv, re-roots absolute system paths under
+`PROXMOX_SYSTEM_ROOT`, and makes files "belong to another user" by dropping every permission bit.
+Needs a non-root user (os.access is what diagnose relies on).
+"""
+import os
+import subprocess
+import unittest
+
+from common import SCRIPT, VERSION, ScriptCase, executable
+
+FAKE_SUDO = r'''#!/usr/bin/env python3
+import os, sys
+root, log = os.environ["PROXMOX_SYSTEM_ROOT"], os.environ["FAKE_LOG_DIR"]
+argv = sys.argv[1:]
+open(log + "/sudo.log", "a").write(" ".join(argv) + "\n")
+if argv[:1] == ["-v"]:
+    sys.exit(0)
+if argv[:1] == ["-u"]:
+    argv = argv[2:]
+argv = [root + a if a.startswith(("/etc/", "/var/", "/usr/local/")) else a for a in argv]
+name, args = argv[0], argv[1:]
+if name == "systemd-sysusers":
+    sys.exit(0)
+if name == "systemd-tmpfiles":
+    for line in open(args[-1]):
+        if line.startswith("d "):
+            os.makedirs(root + line.split()[1], exist_ok=True)
+    sys.exit(0)
+if name == "install":
+    cleaned, skip = [], False
+    for a in args:
+        if skip:
+            skip = False
+        elif a in ("-o", "-g"):
+            skip = True
+        else:
+            cleaned.append(a)
+    done = os.system(" ".join(["install"] + ["'%s'" % a for a in cleaned]))
+    dst = cleaned[-1]
+    if done == 0 and "-d" not in cleaned and os.path.isfile(dst):
+        owned_by_root = "-o" in args and args[args.index("-o") + 1] == "root"
+        os.chmod(dst, 0o555 if owned_by_root and os.access(dst, os.X_OK) else 0o444 if owned_by_root else 0)
+    sys.exit(1 if done else 0)
+if name == "tee":
+    os.chmod(args[0], 0o600)
+    open(args[0], "w").write(sys.stdin.read())
+    os.chmod(args[0], 0o444 if "systemd" in args[0] else 0)
+    sys.exit(0)
+os.execvp(name, argv)
+'''
+
+FAKE_SYSTEMCTL = r'''#!/bin/sh
+echo "$@" >> "$FAKE_LOG_DIR/systemctl.log"
+case "$1" in
+  --user) exit 0;;
+  is-active) echo active; exit 0;;
+  show) if [ -f "$FAKE_LOG_DIR/show.txt" ]; then cat "$FAKE_LOG_DIR/show.txt"; else cat <<EOS
+LoadState=loaded
+ActiveState=active
+User=proxmoxmcp
+MainPID=4242
+FragmentPath=/etc/systemd/system/rust-proxmoxmcp.service
+ExecStart={ path=/usr/local/bin/rust-proxmoxmcp ; argv[]=/usr/local/bin/rust-proxmoxmcp --host 127.0.0.1 --port 30031 --tokens-file /var/lib/proxmoxmcp/tokens.json }
+EOS
+  fi; exit 0;;
+esac
+exit 0
+'''
+
+PACKAGING = {"rust-proxmoxmcp.sysusers": 'u proxmoxmcp - "svc" /var/lib/proxmoxmcp /usr/sbin/nologin\n',
+             "rust-proxmoxmcp.tmpfiles": "d /etc/proxmoxmcp 0750 root proxmoxmcp -\nd /etc/proxmoxmcp/secrets 0700 proxmoxmcp proxmoxmcp -\n"
+                                         "d /var/lib/proxmoxmcp 0700 proxmoxmcp proxmoxmcp -\n",
+             "rust-proxmoxmcp.service": "[Service]\nUser=proxmoxmcp\nExecStart=/usr/local/bin/rust-proxmoxmcp\n"}
+UNIT = "rust-proxmoxmcp.service"
+
+
+@unittest.skipUnless("migrate_system" in (SCRIPT.parent / "proxmox_enable.py").read_text() and os.geteuid() != 0,
+                     "until commit 12b (migrate-system); needs a non-root user")
+class TwoPersonTest(ScriptCase):
+    def setUp(self):
+        super().setUp()
+        packaging = self.proxmox_root() / "bin" / VERSION / "packaging" / "systemd"
+        packaging.mkdir(parents=True)
+        for name, text in PACKAGING.items():
+            (packaging / name).write_text(text)
+        self.sysroot = self.tmp / "sys"
+        self.sysroot.mkdir()
+        executable(self.bin / "sudo", FAKE_SUDO)
+        executable(self.bin / "systemctl", FAKE_SYSTEMCTL)
+        self.sudo = str(self.bin / "sudo")
+
+    def run_script(self, *args, code=0, **env):
+        return super().run_script(*args, code=code, PROXMOX_SUDO=self.sudo, PROXMOX_SYSTEM_ROOT=str(self.sysroot), **env)
+
+    def sys_path(self, path):
+        return self.sysroot / path.lstrip("/")
+
+    def sudo_log(self):
+        return (self.logs / "sudo.log").read_text()
+
+    def migrate(self, **env):
+        self.write_env(PROXMOX_WRITE_MODE="two-person", **env)
+        self.run_script("configure", code=6)
+        self.proxmox_root().mkdir(exist_ok=True, mode=0o700)
+        (self.proxmox_root() / "tokens.json").write_text('{"version":1,"tokens":[{"name":"netclaw-agent"}]}')
+        (self.proxmox_root() / "changeset-state.json").write_text('{"marker":"state"}')
+        return self.run_script("migrate-system")
+
+    def test_two_person_without_the_system_form_exits_6_and_names_the_fix(self):
+        self.write_env(PROXMOX_WRITE_MODE="two-person")
+        for command in ("configure", "enable", "start", "restart"):
+            self.assertIn("migrate-system", self.run_script(command, code=6))
+        self.assertIn("migrate-system", self.run_script("diagnose", code=5))
+
+    def test_migrate_system_refuses_the_wrong_mode_and_a_missing_secret(self):
+        self.write_env(PROXMOX_WRITE_MODE="lab")
+        self.assertIn("two-person", self.run_script("migrate-system", code=2))
+        self.write_env(PROXMOX_WRITE_MODE="two-person", PROXMOX_TOKEN_SECRET="")
+        self.assertIn("PROXMOX_TOKEN_SECRET", self.run_script("migrate-system", code=2))
+        self.assertFalse((self.logs / "sudo.log").exists())
+
+    def test_migrate_system_runs_the_privileged_steps_in_order_through_one_sudo_session(self):
+        self.assertIn("diagnose ok", self.migrate())
+        log = self.sudo_log().splitlines()
+        needles = ["-v", "systemd-sysusers", "systemd-tmpfiles --create", "install -m 0755 -o root -g root",
+                   "/usr/local/bin/rust-proxmoxmcp token set-scopes", f"systemctl daemon-reload", f"systemctl enable {UNIT}",
+                   f"systemctl restart {UNIT}"]
+        positions = [next(i for i, line in enumerate(log) if needle in line) for needle in needles]
+        self.assertEqual(positions, sorted(positions), log)
+        self.assertTrue(all(line.split()[0] in ("-v", "-u", "systemd-sysusers", "systemd-tmpfiles", "install", "tee", "systemctl")
+                            for line in log), log)
+        self.assertIn("--user stop netclaw-proxmox-mcp.service", self.systemctl_log())
+
+    def test_migrate_system_moves_state_and_renders_etc_without_leaving_secrets_in_the_runtime_home(self):
+        self.migrate()
+        for path in (self.sys_path("/var/lib/proxmoxmcp/tokens.json"), self.sys_path("/var/lib/proxmoxmcp/changeset-state.json")):
+            os.chmod(path, 0o600)
+        self.assertIn("netclaw-agent", self.sys_path("/var/lib/proxmoxmcp/tokens.json").read_text())
+        self.assertIn("marker", self.sys_path("/var/lib/proxmoxmcp/changeset-state.json").read_text())
+        clusters = self.sys_path("/etc/proxmoxmcp/clusters.json")
+        os.chmod(clusters, 0o600)
+        self.assertIn("/etc/proxmoxmcp/secrets/lab.token", clusters.read_text())
+        secret = self.sys_path("/etc/proxmoxmcp/secrets/lab.token")
+        os.chmod(secret, 0o600)
+        self.assertEqual(secret.read_text().strip(), "s3cr3t-value")
+        self.assertNotIn("s3cr3t-value", self.sudo_log())
+        root = self.proxmox_root()
+        for gone in ("tokens.json", "changeset-state.json", "clusters.json", "secrets"):
+            self.assertFalse((root / gone).exists(), gone)
+        self.assertEqual(self.units(), [])
+        env = (self.runtime / ".env").read_text()
+        self.assertRegex(env, r'(?m)^PROXMOX_TOKEN_SECRET=("")?$')
+        self.assertRegex(env, r"(?m)^PROXMOX_MCP_TOKEN=\S+")
+
+    def test_drop_in_carries_loopback_flags_and_no_lab_or_protectedtag(self):
+        self.migrate()
+        dropin = self.sys_path(f"/etc/systemd/system/{UNIT}.d/netclaw.conf").read_text()
+        for wanted in ("ExecStart=\n", "--host 127.0.0.1", "--port 30031", "--tokens-file /var/lib/proxmoxmcp/tokens.json",
+                       "--state-file /var/lib/proxmoxmcp/changeset-state.json", "--clusters-file /etc/proxmoxmcp/clusters.json"):
+            self.assertIn(wanted, dropin)
+        for forbidden in ("--lab-mode", "--protectedtag", "--allow-direct-commit", "--allowed-host"):
+            self.assertNotIn(forbidden, dropin)
+
+    def test_agent_token_in_two_person_has_the_lifecycle_tools_and_no_approve_tool(self):
+        self.migrate(PROXMOX_AGENT_GUESTS="tag:disposable")
+        scopes = [line for line in self.server_log().splitlines() if "set-scopes" in line][-1]
+        self.assertIn("plan_proxmox_destroy", scopes)
+        self.assertIn("apply_ha_rule_change", scopes)
+        self.assertIn("read,low,destructive", scopes)
+        self.assertIn("tag:disposable", scopes)
+        self.assertNotIn("approve_", scopes)
+        self.assertIn("/var/lib/proxmoxmcp/tokens.json", scopes)
+
+    def test_commands_act_on_the_system_form(self):
+        self.migrate()
+        for verb in ("restart", "stop", "start"):
+            self.run_script(verb)
+            self.assertIn(f"systemctl {verb} {UNIT}", self.sudo_log())
+        self.assertNotIn("--user restart", self.systemctl_log())
+        self.assertIn("rust-proxmoxmcp 1.1.0", self.run_script("status"))
+        self.run_script("remove")
+        self.assertFalse(self.sys_path(f"/etc/systemd/system/{UNIT}").exists())
+        self.assertFalse(self.sys_path("/usr/local/bin/rust-proxmoxmcp").exists())
+        self.assertTrue(self.sys_path("/var/lib/proxmoxmcp").exists())
+        self.run_script("remove", "--purge")
+        self.assertFalse(self.sys_path("/var/lib/proxmoxmcp").exists())
+
+    def test_lab_configure_is_refused_while_the_system_form_is_installed(self):
+        self.migrate()
+        self.write_env(PROXMOX_WRITE_MODE="lab", PROXMOX_TOKEN_SECRET="s3cr3t-value")
+        self.assertIn("migrate-user", self.run_script("configure", code=2))
+
+    def test_diagnose_two_person_names_each_separation_failure(self):
+        self.migrate()
+        self.assertIn("diagnose ok", self.run_script("diagnose"))
+        show = self.logs / "show.txt"
+        base = ("LoadState=loaded\nActiveState=active\nUser=proxmoxmcp\nMainPID=1\n"
+                "FragmentPath=/etc/systemd/system/rust-proxmoxmcp.service\nExecStart={ argv[]=/usr/local/bin/rust-proxmoxmcp --host 127.0.0.1 }\n")
+        for text, needle in ((base.replace("User=proxmoxmcp", "User=mharman"), "user"),
+                             (base.replace("/etc/systemd/system", "/home/x/.config/systemd/user"), "system"),
+                             (base.replace("--host 127.0.0.1", "--host 127.0.0.1 --lab-mode"), "--lab-mode"),
+                             (base.replace("LoadState=loaded", "LoadState=not-found"), "not loaded")):
+            show.write_text(text)
+            self.assertIn(needle, self.run_script("diagnose", code=5))
+        show.unlink()
+        tokens = self.sys_path("/var/lib/proxmoxmcp/tokens.json")
+        tokens.chmod(0o600)
+        self.assertIn("tokens.json", self.run_script("diagnose", code=5))
+        tokens.chmod(0)
+        binary = self.sys_path("/usr/local/bin/rust-proxmoxmcp")
+        binary.chmod(0o755)
+        self.assertIn("binary", self.run_script("diagnose", code=5))
+        binary.chmod(0o555)
+        (self.runtime / ".env").write_text((self.runtime / ".env").read_text() + "PROXMOX_TOKEN_SECRET=back\n")
+        self.assertIn("PROXMOX_TOKEN_SECRET", self.run_script("diagnose", code=5))
+
+    def test_migrate_user_refuses_two_person_and_a_missing_system_form(self):
+        self.write_env(PROXMOX_WRITE_MODE="lab")
+        self.assertIn("system", self.run_script("migrate-user", code=2))
+        self.migrate()
+        self.assertIn("read-only or lab", self.run_script("migrate-user", code=2))
+
+    def test_migrate_user_moves_state_back_and_removes_the_system_form(self):
+        self.migrate()
+        self.write_env(PROXMOX_WRITE_MODE="lab", PROXMOX_TOKEN_SECRET="s3cr3t-value")
+        self.run_script("migrate-user")
+        log = self.sudo_log()
+        self.assertIn(f"systemctl stop {UNIT}", log)
+        self.assertIn(f"systemctl disable {UNIT}", log)
+        root = self.proxmox_root()
+        self.assertIn("netclaw-agent", (root / "tokens.json").read_text())
+        self.assertIn("marker", (root / "changeset-state.json").read_text())
+        self.assertEqual(self.mode(root / "tokens.json"), 0o600)
+        self.assertEqual((root / "secrets" / "lab.token").read_text().strip(), "s3cr3t-value")
+        self.assertIn("--lab-mode", self.units()[0].read_text())
+        self.assertFalse(self.sys_path(f"/etc/systemd/system/{UNIT}").exists())
+        self.assertFalse(self.sys_path("/etc/proxmoxmcp").exists())
+        self.assertFalse(self.sys_path("/var/lib/proxmoxmcp").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
