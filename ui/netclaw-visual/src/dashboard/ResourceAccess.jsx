@@ -1,6 +1,8 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {availableActions, reviewerInbox, reviewDetails, submitDecision, executeApproved, executionStatus, peerEligibility, knowledgeMatches} from '../shared/access-review.js';
 
+import BaselineWorkspace from './BaselineWorkspace.jsx';
+
 function PolicyReview({policy, busy, canConfirm, confirm}) {
   // Spec 209 FR-031: deny dimensions that fail closed, and delegated grants waiting for a root manager.
   const warnings = policy.warnings || [], queue = policy.needs_review || [];
@@ -88,7 +90,8 @@ export default function ResourceAccess({api, subject}) {
   }
   return <section className="panel" aria-label="Resource access"><h3>Resource access</h3>
     {error && <p role="alert">{error}</p>}
-    <button disabled={busy} onClick={() => run(async () => {setReview(null);setReviews(null);setAudit(null);setPolicy(null);setResult(null);setActions(availableActions(await call({action:'capabilities'})));})}>Refresh permissions</button>
+    <button disabled={busy} onClick={() => run(async () => {setReview(null);setReviews(null);setAudit(null);setPolicy(null);setResult(null);setActions([]);setActions(availableActions(await call({action:'capabilities'})));})}>Refresh permissions</button>
+    {has('baseline') && <BaselineWorkspace key={key} call={call} />}
     {has('inbox') && <button disabled={busy} onClick={() => run(async () => {setReview(null);setReviews(reviewerInbox(await call({action:'inbox'})));})}>Assigned reviews</button>}
     {reviews && <ul>{!reviews.length && <li>No pending reviews</li>}{reviews.map(r => <li key={r.review_id}><button disabled={busy || !has('review')} onClick={() => run(async () => {
       setSelected(r.review_id);setResult(null);setReview(reviewDetails(await call({action:'review', review_id:r.review_id}), r.review_id));

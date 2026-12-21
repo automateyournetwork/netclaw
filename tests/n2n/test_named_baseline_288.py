@@ -20,11 +20,15 @@ ROOT = Path(__file__).resolve().parents[2]
 
 @pytest.fixture
 def lab(tmp_path, monkeypatch):
+    return make_lab(tmp_path,monkeypatch)
+
+
+def make_lab(tmp_path, monkeypatch, *, clock=lambda:1800000000000):
     monkeypatch.setenv('NETCLAW_R17_NAMED_EXECUTION','1')
-    now=1800000000000
+    now=clock()
     home=tmp_path.resolve()
     iid=str(uuid.uuid4())
-    owner=OwnerAuthority(home/'netclaw-federation',iid,clock_ms=lambda:now)
+    owner=OwnerAuthority(home/'netclaw-federation',iid,clock_ms=clock)
     local=owner.local
     local.bootstrap('root','Manager',OWNER)
     admin=local.authenticate('root',OWNER)['cookie']

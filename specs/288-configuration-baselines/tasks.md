@@ -42,7 +42,7 @@
 ## US7 · Protected integration and UI
 
 - [x] T019 [US7] Add real standalone Border authentication, independent attestations, audit, denial and tenant tests to `tests/n2n/test_named_baseline_288.py`. Connect `named_baseline.py` and `named_access.py` under `mcp-servers/protocol-mcp/bgp/federation/`. FR-010, FR-012.
-- [ ] T020 [US7] Implement and test a scoped standards and service workflow under `ui/netclaw-visual/src/dashboard/` and `src/shared/access-review.js`. Verify review, evidence, coverage, permission and session states. FR-004, FR-010, FR-014.
+- [x] T020 [US7] Implement and test a scoped standards and service workflow under `ui/netclaw-visual/src/dashboard/` and `src/shared/access-review.js`. Verify review, evidence, coverage, permission and session states. FR-004, FR-010, FR-014.
 - [x] T021 [P] [US7] Exercise stdio lifecycle and refusals in `tests/baselines/test_server.py`. Register the offline tools in `mcp-servers/baseline-mcp/server.py`. FR-005, FR-010, FR-012.
 
 ## Coherence and qualification

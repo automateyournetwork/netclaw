@@ -1,0 +1,83 @@
+/* Authenticated baseline review lives inside the existing named operator panel. */
+.bs-workspace {
+  --bs-edge: #334558;
+  container: baseline / inline-size;
+  min-width: 0;
+  border-top: 1px solid var(--bs-edge);
+  border-bottom: 1px solid var(--bs-edge);
+  padding: 1.25rem 0;
+  margin: 1rem 0;
+  color: #e3ecf5;
+  overflow-wrap: anywhere;
+}
+.bs-workspace :where(article,section,fieldset,input,textarea,select,div,form,label) {min-width: 0}
+.bs-workspace h4 {font-size: 1.12rem; margin: 0 0 .25rem}
+.bs-workspace h5 {font-size: 1rem; margin: 0; letter-spacing: -.01em}
+.bs-workspace p, .bs-workspace li {font-size: .9rem; line-height: 1.6}
+.bs-workspace small {color: #aec0d1; font-size: .82rem; line-height: 1.5}
+.bs-workspace code {color: #b8ccdf; white-space: normal}
+.bs-head, .bs-line, .bs-row, .bs-workspace .bs-head form, .bs-workspace nav {
+  display: flex; flex-direction: row; flex-wrap: wrap; gap: .65rem; align-items: center;
+}
+.bs-head, .bs-line {justify-content: space-between}
+.bs-head p {color: #b2c3d2}
+.bs-workspace .bs-head form, .bs-bottom, .bs-head {align-items: flex-end}
+.bs-workspace .bs-head form {gap: .6rem}
+.bs-workspace input[type=text], .bs-workspace input:not([type]) {min-height: 2.8rem; border-color: #56697c}
+.bs-diff {display: grid; grid-template-columns: minmax(6rem,1fr) 2fr; gap: 1rem; align-items:center; font-size: .9rem}
+.bs-diff .bs-values {grid-template-columns: 1fr 1fr}
+.bs-workspace .bs-grid:empty {display: none}
+.bs-workspace .bs-resources {grid-template-columns: repeat(auto-fill,minmax(min(100%,12rem),1fr))}
+.bs-workspace .bs-body {margin: 1rem 0 0; padding: 0; border: none; display: grid; gap: 1.25rem}
+.bs-sr {position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)}
+.bs-workspace nav {border-bottom: 1px solid var(--bs-edge); gap: .25rem}
+.bs-workspace nav button {background: transparent; border: none; border-radius: 0; border-bottom: 2px solid transparent; padding: .75rem; color: #bfcedf}
+.bs-workspace nav button[aria-pressed=true] {color: #ffa484; border-color: var(--orange); font-weight: 650}
+.bs-workspace nav button:hover {background: #202f3e}
+.bs-workspace label {font-size: .86rem; font-weight: 550; gap: .35rem}
+.bs-workspace :is(input,textarea,select) {
+  width: 100%; max-width: 100%; background: #101923; color: inherit;
+  font: inherit; padding: .7rem; border: 1px solid #53677c; border-radius: .4rem;
+}
+.bs-workspace textarea {font: .88rem/1.5 ui-monospace,monospace; resize: vertical}
+.bs-workspace :is(input,textarea,select,button,summary):focus-visible {outline: 2px solid var(--orange); outline-offset: 2px}
+.bs-workspace button {font-size: .875rem; line-height: 1.35; border-color: #405369; min-height: 2.8rem}
+.bs-workspace button.primary {background: #ff9c78; border-color: #ff9c78; color: #201613; font-weight: 650}
+.bs-workspace button.primary:hover:not(:disabled) {background: #ffb69b}
+.bs-workspace button:disabled {cursor: not-allowed; opacity: .52}
+.bs-workspace .bs-fit {justify-self: start}
+.bs-workspace .bs-grid, .bs-values {display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem),1fr)); gap: .8rem; align-items: end}
+.bs-workspace .bs-resources {max-height: 15rem; overflow-y: auto; padding: .18rem; align-items: stretch}
+.bs-workspace .bs-choice {display: flex; gap: .75rem; align-items: center; cursor: pointer; padding: .65rem .8rem; background: #101923; border: 1px solid var(--bs-edge); border-radius: .5rem}
+.bs-workspace .bs-choice:has(:checked) {border-color: #6899c7; background: #192e43}
+.bs-workspace .bs-choice input {width: 1.1rem; height: 1.1rem; flex-shrink: 0; accent-color: #ff9c78; margin: 0}
+.bs-choice span, .bs-workspace .bs-stack, .bs-workspace .bs-card {display: grid; gap: .85rem}
+.bs-choice span {gap: .2rem}
+.bs-workspace .bs-card {background: #101b26; padding: 1.1rem; border: 1px solid var(--bs-edge); border-radius: .6rem}
+.bs-line, .bs-rule {padding: .6rem 0; border-bottom: 1px solid var(--bs-edge)}
+.bs-rule {display: grid; gap: .55rem}
+.bs-rule > button {justify-self: start}
+.bs-status {color: #c2d7eb; background: #2c4155; padding: .26rem .55rem; border-radius: .35rem; font-size: .8rem; font-weight: 600}
+.bs-status:first-letter {text-transform: uppercase}
+.bs-status:is([data-state=active],[data-state=approved],[data-state=compliant],[data-state=validated_proposal]) {color: #9ce6cb; background: #173d38}
+.bs-status:is([data-state=unknown],[data-state=pending],[data-state=approved_exception],[data-state=needs_evidence]) {color: #ffd799; background: #48351e}
+.bs-status:is([data-state=non_compliant],[data-state=conflict],[data-state=blocked],[data-state=rejected]) {color: #ffbbb0; background: #51282b}
+.bs-values {grid-template-columns: repeat(auto-fit, minmax(min(100%,8rem),1fr)); align-items: start; margin: 0}
+.bs-values div {border-left: 2px solid var(--bs-edge); padding-left: .7rem}
+.bs-values dt {font-size: .8rem; color: #b4c7dc}
+.bs-values dd {margin: .25rem 0 0; font-size: .95rem; font-weight: 600}
+.bs-values small {display: block; font-weight: normal}
+.bs-warning {border-left: .2rem solid #f8bc6b; padding: .6rem .8rem; background: #31291f; color: #ffd39a}
+.bs-workspace progress {width: 100%; accent-color: #8acfd3}
+.bs-workspace summary {color: #b2d7fa; cursor: pointer; font-size: .88rem; line-height: 1.65}
+.bs-workspace pre {font-size: .82rem; border-color: var(--bs-edge); max-height: 23rem}
+@container baseline (max-width: 540px) {
+  .bs-head form, .bs-head label, .bs-bottom label {width: 100%}
+  .bs-diff {grid-template-columns: 1fr}
+  .bs-workspace .bs-head form button {flex: 1 1 auto}
+  .bs-workspace nav button:last-child:nth-child(odd) {grid-column: 1 / -1}
+  .bs-workspace .bs-card {padding: .75rem}
+  .bs-workspace nav {display: grid; grid-template-columns: repeat(2, minmax(0,1fr))}
+  .bs-workspace nav button {padding: .55rem .25rem}
+  .bs-workspace .bs-line {align-items: start; flex-direction: column}
+}
