@@ -235,12 +235,37 @@ If a token is refused or the cluster is unreachable, NetClaw stops and reports i
 
 ## Upgrade and remove
 
+Upgrade (user form):
+
 ```bash
 cp ~/.openclaw/proxmox/changeset-state.json ~/.openclaw/proxmox/changeset-state.json.pre-upgrade   # if the file exists
 # bump version and sha256 in config/external-binaries.json, then:
-./scripts/install.sh --add "proxmox" && ./scripts/proxmox-enable.sh restart
-./scripts/proxmox-enable.sh remove            # unit and binary; keeps config and credentials
+./scripts/install.sh --add "proxmox"          # runs extbin_upgrade: installs alongside, flips `current` only after --version passes
+./scripts/proxmox-enable.sh restart
+```
+
+The new version is downloaded and verified (pin hash, published hash, cosign) next to the old one. `bin/current` moves
+only once the new binary reports the pinned version, and the old version directory is deleted only after that. Any
+failure leaves the previous install exactly as it was. `restart` is separate on purpose: nothing restarts the service for
+you.
+
+Upgrade (two-person, system form): the root-owned copy is not touched by the install. After the steps above, replace it
+and restart (`restart` then runs the version gate on the new copy):
+
+```bash
+sudo install -m 0755 -o root -g root ~/.openclaw/proxmox/bin/current /usr/local/bin/rust-proxmoxmcp
+./scripts/proxmox-enable.sh restart
+```
+
+Remove:
+
+```bash
+./scripts/proxmox-enable.sh remove            # unit(s) and binaries; keeps config, credentials, tokens and state
 ./scripts/proxmox-enable.sh remove --purge    # also deletes them
 ```
+
+In the system form `remove` stops and disables `rust-proxmoxmcp.service` and deletes the unit, drop-in and
+`/usr/local/bin/rust-proxmoxmcp` through `sudo`; `/etc/proxmoxmcp` and `/var/lib/proxmoxmcp` stay unless `--purge`.
+PROXMOX_* values in `.env` are never edited by `remove`.
 
 A tampered tarball or a checksum or signature mismatch aborts the install and leaves no binary or registration behind.

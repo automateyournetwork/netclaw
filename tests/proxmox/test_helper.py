@@ -152,6 +152,86 @@ class HelperTest(Case):
         (self.runtime / "tools" / "cosign-3.1.7").unlink()
         self.assertEqual(self.call("extbin_cosign", **path_without_cosign).returncode, 3)
 
+    def pin_version(self, version):
+        """Re-pin proxmox at `version` with a fresh synthetic release published under that version's names."""
+        import common
+        asset, top = f"rust-proxmoxmcp_{version}_amd64.tar.gz", f"rust-proxmoxmcp_{version}_amd64"
+        fake = common.FAKE_BINARY.replace(VERSION, version)
+        data = fake.encode()
+        with common.tarfile.open(self.release / asset, "w:gz") as tar:
+            info = common.tarfile.TarInfo(f"{top}/rust-proxmoxmcp")
+            info.size, info.mode = len(data), 0o755
+            tar.addfile(info, common.io.BytesIO(data))
+        real = common.sha256(self.release / asset)
+        (self.release / f"{asset}.sha256").write_text(f"{real}  {asset}\n")
+        (self.release / f"{asset}.cosign.bundle").write_text("{}")
+        pins = json.loads(self.pins.read_text())
+        pins["servers"]["proxmox"].update(version=version, sha256=real)
+        self.pins.write_text(json.dumps(pins))
+
+    def test_upgrade_keeps_old_until_new_passes_then_prunes(self):
+        self.assertEqual(self.install().returncode, 0)
+        self.pin_version("1.2.0")
+        result = self.call("extbin_upgrade proxmox")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        root = self.proxmox_root() / "bin"
+        self.assertEqual(self.call("extbin_current proxmox").stdout.strip(), "1.2.0")
+        self.assertEqual(os.readlink(root / "current"), "1.2.0/rust-proxmoxmcp")
+        self.assertFalse((root / VERSION).exists(), "the old version directory is pruned after success")
+        self.assertIn(VERSION, result.stdout)
+
+    def test_failed_upgrade_leaves_the_previous_install_working(self):
+        self.assertEqual(self.install().returncode, 0)
+        self.pin_version("1.2.0")
+        asset = "rust-proxmoxmcp_1.2.0_amd64.tar.gz"
+        (self.release / f"{asset}.sha256").write_text(f"{'3' * 64}  {asset}\n")
+        before = sorted(str(p) for p in self.runtime.rglob("*"))
+        self.assertEqual(self.call("extbin_upgrade proxmox").returncode, 3)
+        self.assertEqual(sorted(str(p) for p in self.runtime.rglob("*")), before)
+        self.assertEqual(self.call("extbin_current proxmox").stdout.strip(), VERSION)
+        self.assertEqual(self.call(f"{self.proxmox_root()}/bin/current --version").returncode, 0)
+
+    def test_second_pin_entry_installs_with_no_new_download_code(self):
+        import hashlib
+        import common
+        asset, top = "other-mcp_2.0.0_amd64.tar.gz", "other-mcp_2.0.0_amd64"
+        fake = '#!/bin/sh\necho "other-mcp 2.0.0"\n'
+        data = fake.encode()
+        with common.tarfile.open(self.release / asset, "w:gz") as tar:
+            info = common.tarfile.TarInfo(f"{top}/other-mcp")
+            info.size, info.mode = len(data), 0o755
+            tar.addfile(info, common.io.BytesIO(data))
+        real = hashlib.sha256((self.release / asset).read_bytes()).hexdigest()
+        (self.release / f"{asset}.sha256").write_text(f"{real}  {asset}\n")
+        (self.release / f"{asset}.cosign.bundle").write_text("{}")
+        pins = json.loads(self.pins.read_text())
+        pins["servers"]["other"] = {**pins["servers"]["proxmox"], "repo": "mechubsec/other-mcp", "version": "2.0.0", "sha256": real,
+                                    "assetTemplate": "other-mcp_{version}_amd64.tar.gz", "binaryMember": f"{top}/other-mcp"}
+        self.pins.write_text(json.dumps(pins))
+        self.assertEqual(self.call("extbin_install other").returncode, 0)
+        self.assertEqual(self.call("extbin_current other").stdout.strip(), "2.0.0")
+        self.assertTrue((self.runtime / "other" / "bin" / "2.0.0" / "other-mcp").is_file())
+
+    def test_remove_keeps_config_and_credentials_unless_purged(self):
+        self.assertEqual(self.install().returncode, 0)
+        root = self.proxmox_root()
+        (root / "secrets").mkdir()
+        (root / "secrets" / "pve.token").write_text("x")
+        (root / "clusters.json").write_text("{}")
+        self.assertEqual(self.call("extbin_remove proxmox").returncode, 0)
+        self.assertFalse((root / "bin").exists())
+        self.assertEqual(self.call("extbin_current proxmox").stdout.strip(), "")
+        self.assertTrue((root / "secrets" / "pve.token").is_file() and (root / "clusters.json").is_file())
+        self.assertEqual(self.call("extbin_remove proxmox").returncode, 0)  # idempotent
+        self.assertEqual(self.call("extbin_remove proxmox --purge").returncode, 0)
+        self.assertFalse(root.exists())
+
+    def test_remove_refuses_bad_ids_and_unknown_servers(self):
+        (self.runtime / "tools").mkdir(parents=True)
+        for ident in ("'../x'", "nope"):
+            self.assertEqual(self.call(f"extbin_remove {ident} --purge").returncode, 2, ident)
+        self.assertTrue((self.runtime / "tools").is_dir())
+
 
 if __name__ == "__main__":
     unittest.main()

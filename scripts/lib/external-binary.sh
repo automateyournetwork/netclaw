@@ -189,3 +189,31 @@ json.dump({"id": cid, "version": ver, "sha256": sha,
     echo "promotion failed; previous installation restored" >&2
     return 5
 )
+
+# Install the pinned release alongside the current one; `current` only moves after the new binary passes --version
+# (extbin_install guarantees that and restores the old install on any failure). Older version directories are pruned
+# only after success. Restarting the service is the caller's job.
+extbin_upgrade() (
+    local id="$1" before after root dir
+    before=$(extbin_current "$id")
+    extbin_install "$id" || return $?
+    after=$(extbin_current "$id")
+    root="$(_extbin_home)/$id/bin"
+    for dir in "$root"/*/; do
+        dir=${dir%/}
+        [[ "$(basename "$dir")" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$(basename "$dir")" != "$after" ]] && rm -rf "$dir"
+    done
+    echo "upgraded $id ${before:-none} -> $after"
+)
+
+# Remove the binaries, symlink and installed.json of <id>; config and credentials stay unless --purge removes the whole id directory.
+extbin_remove() (
+    local id="$1" home
+    [[ "$id" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "invalid external binary id" >&2; return 2; }
+    home=$(_extbin_get "servers.$id.repo")
+    [ -n "$home" ] || [ -f "$(_extbin_home)/$id/bin/installed.json" ] || { echo "unknown external binary '$id'" >&2; return 2; }
+    home=$(_extbin_home)
+    rm -rf "${home:?}/$id/bin"
+    [ "${2:-}" != "--purge" ] || rm -rf "${home:?}/$id"
+    echo "removed $id${2:+ ($2)}"
+)

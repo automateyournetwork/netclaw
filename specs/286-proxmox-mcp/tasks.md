@@ -113,9 +113,9 @@ COMMIT 13 (US3 skill and docs)
 **Goal**: install, upgrade and remove through the helper only; tampering aborts cleanly; the next server needs one entry and a few lines (FR-003, FR-016, SC-002).
 **Independent test**: install, upgrade to a second pinned version, remove; a tampered tarball aborts with nothing left behind.
 
-- [ ] T040 [P] [US4] Extend `tests/proxmox/test_helper.py`: upgrade keeps the old version until the new one passes `--version`, failed upgrade leaves the previous install working, `extbin_remove` keeps config and credentials and `--purge` deletes them, second pin entry installs with no new download code
-- [ ] T041 [US4] Implement `extbin_upgrade` and `extbin_remove` in `scripts/lib/external-binary.sh`; wire `proxmox-enable.sh remove` and a documented upgrade path to them
-- [ ] T042 [P] [US4] Document upgrade (copy `changeset-state.json` first, bump pin, install, restart) and removal in `docs/PROXMOX.md`, and "adding the next external binary server" in `docs/ADDING-AN-MCP.md`
+- [X] T040 [P] [US4] Extend `tests/proxmox/test_helper.py`: upgrade keeps the old version until the new one passes `--version`, failed upgrade leaves the previous install working, `extbin_remove` keeps config and credentials and `--purge` deletes them, second pin entry installs with no new download code
+- [X] T041 [US4] Implement `extbin_upgrade` and `extbin_remove` in `scripts/lib/external-binary.sh`; wire `proxmox-enable.sh remove` and a documented upgrade path to them
+- [X] T042 [P] [US4] Document upgrade (copy `changeset-state.json` first, bump pin, install, restart) and removal in `docs/PROXMOX.md`, and "adding the next external binary server" in `docs/ADDING-AN-MCP.md`
 - [ ] T043 [US4] LIVE: on VM 637 tamper with a downloaded tarball and then with its bundle (expect abort, nothing installed), upgrade between two real pinned versions when a second release exists, and remove; record in `verification.md`
 
 COMMIT 14 (US4 upgrade/remove, tests, docs)

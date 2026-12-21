@@ -3149,7 +3149,7 @@ echo "  Source: mechubsec/rustproxmoxmcp release, sha256-pinned and cosign-verif
 
 # Binary only: units, tokens and credentials belong to scripts/proxmox-enable.sh, which the operator runs.
 extbin_check_platform proxmox || return $?
-extbin_install proxmox || return $?
+extbin_upgrade proxmox || return $?  # first install and later pin bumps alike; prunes the old version after success
 
 log_info "Installed $(extbin_current proxmox). Next: set the PROXMOX_* values in .env, then:"
 echo "    ./scripts/proxmox-enable.sh enable"

@@ -491,7 +491,11 @@ def remove(paths: Paths, purge: bool) -> None:
     paths.unit.unlink(missing_ok=True)
     if shutil.which("systemctl"):
         systemctl("daemon-reload", check=False)
-    shutil.rmtree(paths.root / "bin", ignore_errors=True)
+    helper = Path(__file__).with_name("lib") / "external-binary.sh"
+    done = subprocess.run(["bash", "-c", 'source "$1"; extbin_remove proxmox', "_", str(helper)], capture_output=True, text=True,
+                          env={**os.environ, "RUNTIME_HOME": str(paths.home)})
+    if done.returncode:
+        raise Refused(f"removing the binary failed: {done.stderr.strip()[:300]}", 5)
     if purge:
         shutil.rmtree(paths.root, ignore_errors=True)
         print("purged; PROXMOX_* values in .env are left for you to remove")
