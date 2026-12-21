@@ -7,54 +7,23 @@ token line for `token` subcommands; adjust `FAKE_SERVER` if the real output form
 import json
 import shutil
 import subprocess
+import sys
 import unittest
 
-from common import ROOT, Case, executable, start_mcp_server
+from common import ROOT, SCRIPT, ScriptCase, executable, start_mcp_server
 
-SCRIPT = ROOT / "scripts" / "proxmox-enable.sh"
-FAKE_SERVER = """#!/bin/sh
-echo "$@" >> "$FAKE_LOG_DIR/server.log"
-case "$1" in
-  --version) echo "rust-proxmoxmcp 1.1.0";;
-  token) echo "pmcp_fake_agent_token_0123456789";;
-esac
-exit 0
-"""
-FAKE_SYSTEMCTL = '#!/bin/sh\necho "$@" >> "$FAKE_LOG_DIR/systemctl.log"\nexit 0\n'
-BASE_ENV = {"PROXMOX_CLUSTER_NAME": "lab", "PROXMOX_ENDPOINT": "https://pve.example.org:8006",
-            "PROXMOX_TOKEN_ID": "netclaw@pve!agent", "PROXMOX_TOKEN_SECRET": "s3cr3t-value"}
+
+LAB = "PROXMOX_AGENT_GUESTS" in (ROOT / "scripts" / "proxmox_enable.py").read_text()
+LIFECYCLE = ["plan_proxmox_destroy", "get_proxmox_change_set", "apply_proxmox_change_set", "plan_restore_new_vmid",
+             "apply_restore_new_vmid", "plan_firewall_change", "get_firewall_change_set", "apply_firewall_change",
+             "plan_ha_rule_change", "get_ha_rule_change_set", "apply_ha_rule_change"]
+DIRECT = ["stop_vm", "shutdown_vm", "reset_vm", "stop_container", "restart_container", "stop_task", "clone_vm", "create_vm",
+          "create_container", "resize_disk", "create_backup", "start_vm", "start_container", "create_snapshot", "download_iso",
+          "update_container_resources"]
 
 
 @unittest.skipUnless(SCRIPT.exists(), "until commit 5 (scripts/proxmox-enable.sh)")
-class ReadOnlyModeTest(Case):
-    def setUp(self):
-        super().setUp()
-        self.publish(tarball_kwargs={"binary_text": FAKE_SERVER})
-        self.assertEqual(self.call("extbin_install proxmox").returncode, 0)
-        executable(self.bin / "systemctl", FAKE_SYSTEMCTL)
-        self.runtime.mkdir(exist_ok=True)
-
-    def write_env(self, **values):
-        merged = {**BASE_ENV, **values}
-        (self.runtime / ".env").write_text("".join(f"{k}={v}\n" for k, v in merged.items() if v is not None))
-
-    def run_script(self, *args, code=0, **env):
-        done = subprocess.run([shutil.which("bash"), str(SCRIPT), *args], capture_output=True, text=True, env=self.env(**env), timeout=60)
-        self.assertEqual(done.returncode, code, done.stdout + done.stderr)
-        return done.stdout + done.stderr
-
-    def units(self):
-        return list((self.home / ".config" / "systemd" / "user").glob("*proxmox*.service"))
-
-    def fake_tokens_file(self):
-        """The fake server binary mints nothing; stand in for the file the real one writes (0600)."""
-        (self.proxmox_root() / "tokens.json").write_text('{"version":1,"tokens":[]}')
-        (self.proxmox_root() / "tokens.json").chmod(0o600)
-
-    def server_log(self):
-        log = self.logs / "server.log"
-        return log.read_text() if log.exists() else ""
-
+class ReadOnlyModeTest(ScriptCase):
     def test_configure_renders_private_files_without_a_secret_in_clusters_json(self):
         self.write_env()
         self.run_script("configure")
@@ -121,9 +90,7 @@ class ReadOnlyModeTest(Case):
             (minimal / tool).symlink_to(shutil.which(tool))
         self.assertIn("systemd", self.run_script("start", code=4, PATH=str(minimal)))
 
-    def test_lab_and_two_person_are_refused_in_this_build(self):
-        self.write_env(PROXMOX_WRITE_MODE="lab")
-        self.assertIn("not yet supported", self.run_script("configure", code=2))
+    def test_two_person_is_refused_without_the_system_form(self):
         self.write_env(PROXMOX_WRITE_MODE="two-person")
         self.run_script("configure", code=6)
         self.assertFalse((self.proxmox_root() / "clusters.json").exists())
@@ -180,14 +147,6 @@ class ReadOnlyModeTest(Case):
         out = self.run_script("diagnose", "--live", code=5)
         self.assertRegex(out, r"HALT: cluster lab did not answer.*Connection refused")
 
-    def active_systemctl(self):
-        """A fake manager that reports the unit active, so reload paths run."""
-        executable(self.bin / "systemctl", '#!/bin/sh\necho "$@" >> "$FAKE_LOG_DIR/systemctl.log"\n'
-                   '[ "$2" = is-active ] && echo active\nexit 0\n')
-
-    def systemctl_log(self):
-        return (self.logs / "systemctl.log").read_text()
-
     def test_configure_signals_a_running_server_after_minting_the_token(self):
         self.write_env()
         self.active_systemctl()
@@ -222,6 +181,105 @@ class ReadOnlyModeTest(Case):
             self.assertIn("cluster bad", out)
             self.assertIn(text, out)
             self.assertEqual(self.units(), [])
+
+
+@unittest.skipUnless(LAB, "until commit 9 (lab write mode)")
+class LabModeTest(ScriptCase):
+    def lab_env(self, **extra):
+        self.write_env(PROXMOX_WRITE_MODE="lab", PROXMOX_AGENT_GUESTS="tag:disposable", **extra)
+
+    def scopes(self):
+        """The argv of the last `token set-scopes` call, as a dict of flag -> value."""
+        line = [l for l in self.server_log().splitlines() if "set-scopes" in l][-1].split()
+        return {flag: line[i + 1] for i, flag in enumerate(line) if flag.startswith("--") and i + 1 < len(line)}
+
+    def unit_text(self):
+        return self.units()[0].read_text()
+
+    def test_lab_unit_has_lab_mode_and_never_protectedtag(self):
+        self.lab_env()
+        self.run_script("configure")
+        text = self.unit_text()
+        self.assertIn("--lab-mode", text)
+        for forbidden in ("--protectedtag", "--allow-direct-commit", "--allowed-host", "--allowed-origin"):
+            self.assertNotIn(forbidden, text)
+
+    def test_writes_need_a_valid_guest_selector(self):
+        for guests, text in ((None, "PROXMOX_AGENT_GUESTS"), ("*", "never"), ("tag:disposable,*", "never"), ("host:x", "selector"),
+                             ("vmid:700-600", "selector"), ("vmid:abc", "selector"), ("tag:", "selector"), ("type:vm", "selector")):
+            self.write_env(PROXMOX_WRITE_MODE="lab", PROXMOX_AGENT_GUESTS=guests)
+            self.assertIn(text, self.run_script("configure", code=2), guests)
+            self.assertEqual(self.units(), [])
+            self.assertFalse((self.proxmox_root() / "clusters.json").exists())
+
+    def test_accepted_selectors_reach_the_token_grant(self):
+        self.write_env(PROXMOX_WRITE_MODE="lab", PROXMOX_AGENT_GUESTS="vmid:600-699, tag:disposable,type:lxc")
+        self.run_script("configure")
+        self.assertEqual(self.scopes()["--guests"], "vmid:600-699,tag:disposable,type:lxc")
+
+    def test_agent_token_gets_lifecycle_tools_and_no_approve_or_direct_tool(self):
+        self.lab_env()
+        self.run_script("configure")
+        scopes = self.scopes()
+        tools = scopes["--tools"].split(",")
+        self.assertEqual((scopes["--actions"], scopes["--guests"], "--yes" in self.server_log()),
+                         ("read,low,destructive", "tag:disposable", True))
+        self.assertIn("*", tools)
+        for tool in LIFECYCLE + ["rollback_snapshot", "delete_vm", "delete_snapshot"]:
+            self.assertIn(tool, tools)
+        self.assertEqual([t for t in tools if t.startswith("approve_") or t in DIRECT], [])
+
+    def test_a_running_server_is_signalled_after_the_scopes_change(self):
+        self.lab_env()
+        self.active_systemctl()
+        self.run_script("configure")
+        self.assertIn("kill -s HUP netclaw-proxmox-mcp.service", self.systemctl_log())
+
+    def test_switching_back_to_read_only_narrows_scopes_and_drops_lab_mode(self):
+        self.lab_env()
+        self.run_script("configure")
+        self.write_env()
+        self.run_script("configure")
+        scopes = self.scopes()
+        self.assertEqual((scopes["--tools"], scopes["--guests"], scopes["--actions"]), ("*", "*", "read"))
+        self.assertNotIn("--lab-mode", self.unit_text())
+
+    def test_diagnose_flags_protectedtag_in_the_unit_and_lab_mode_outside_lab(self):
+        self.lab_env()
+        self.run_script("configure")
+        self.fake_tokens_file()
+        self.assertIn("diagnose ok", self.run_script("diagnose"))
+        unit = self.units()[0]
+        unit.write_text(unit.read_text().replace("--lab-mode", "--lab-mode --protectedtag"))
+        self.assertIn("--protectedtag", self.run_script("diagnose", code=5))
+        self.write_env()
+        unit.write_text(unit.read_text().replace(" --protectedtag", ""))
+        self.assertIn("--lab-mode", self.run_script("diagnose", code=5))
+
+    def test_diagnose_flags_protectedtag_on_the_live_command_line(self):
+        self.lab_env()
+        self.run_script("configure")
+        self.fake_tokens_file()
+        process = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", "--protectedtag"])
+        self.addCleanup(process.kill)
+        executable(self.bin / "systemctl", f'#!/bin/sh\n[ "$2" = show ] && echo MainPID={process.pid}\nexit 0\n')
+        self.assertIn("--protectedtag", self.run_script("diagnose", code=5))
+        executable(self.bin / "systemctl", '#!/bin/sh\n[ "$2" = show ] && echo MainPID=0\nexit 0\n')
+        self.assertIn("diagnose ok", self.run_script("diagnose"))
+
+    def test_live_diagnose_in_lab_needs_the_lifecycle_tools_and_no_approve_tool(self):
+        self.lab_env()
+        self.run_script("configure")
+        self.fake_tokens_file()
+        server = start_mcp_server(token="pmcp_fake_agent_token_0123456789", tools=["get_cluster_status"])
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        (self.runtime / ".env").write_text((self.runtime / ".env").read_text() + f"PROXMOX_MCP_PORT={server.server_address[1]}\n")
+        self.assertIn("plan_proxmox_destroy", self.run_script("diagnose", "--live", code=5))
+        server.tools = ["get_cluster_status"] + LIFECYCLE
+        self.assertIn("diagnose ok", self.run_script("diagnose", "--live"))
+        server.tools += ["approve_proxmox_change_set"]
+        self.assertIn("approve_", self.run_script("diagnose", "--live", code=5))
 
 
 if __name__ == "__main__":

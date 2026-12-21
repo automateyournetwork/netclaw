@@ -208,3 +208,59 @@ def start_mcp_server(token="agent-secret", server_version=VERSION, tools=None, c
     server.url = f"http://127.0.0.1:{server.server_address[1]}/mcp"
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server
+
+
+SCRIPT = ROOT / "scripts" / "proxmox-enable.sh"
+FAKE_SERVER = """#!/bin/sh
+echo "$@" >> "$FAKE_LOG_DIR/server.log"
+case "$1" in
+  --version) echo "rust-proxmoxmcp ${FAKE_SERVER_VERSION:-1.1.0}";;
+  token) echo "pmcp_fake_agent_token_0123456789";;
+esac
+exit 0
+"""
+FAKE_SYSTEMCTL = '#!/bin/sh\necho "$@" >> "$FAKE_LOG_DIR/systemctl.log"\nexit 0\n'
+BASE_ENV = {"PROXMOX_CLUSTER_NAME": "lab", "PROXMOX_ENDPOINT": "https://pve.example.org:8006",
+            "PROXMOX_TOKEN_ID": "netclaw@pve!agent", "PROXMOX_TOKEN_SECRET": "s3cr3t-value"}
+
+
+
+
+class ScriptCase(Case):
+    """A case with the pinned fake server installed, a fake `systemctl` and helpers to run proxmox-enable.sh."""
+
+    def setUp(self):
+        super().setUp()
+        self.publish(tarball_kwargs={"binary_text": FAKE_SERVER})
+        self.assertEqual(self.call("extbin_install proxmox").returncode, 0)
+        executable(self.bin / "systemctl", FAKE_SYSTEMCTL)
+        self.runtime.mkdir(exist_ok=True)
+
+    def write_env(self, **values):
+        merged = {**BASE_ENV, **values}
+        (self.runtime / ".env").write_text("".join(f"{k}={v}\n" for k, v in merged.items() if v is not None))
+
+    def run_script(self, *args, code=0, **env):
+        done = subprocess.run([shutil.which("bash"), str(SCRIPT), *args], capture_output=True, text=True, env=self.env(**env), timeout=60)
+        self.assertEqual(done.returncode, code, done.stdout + done.stderr)
+        return done.stdout + done.stderr
+
+    def units(self):
+        return list((self.home / ".config" / "systemd" / "user").glob("*proxmox*.service"))
+
+    def fake_tokens_file(self):
+        """The fake server binary mints nothing; stand in for the file the real one writes (0600)."""
+        (self.proxmox_root() / "tokens.json").write_text('{"version":1,"tokens":[]}')
+        (self.proxmox_root() / "tokens.json").chmod(0o600)
+
+    def server_log(self):
+        log = self.logs / "server.log"
+        return log.read_text() if log.exists() else ""
+
+    def active_systemctl(self):
+        """A fake manager that reports the unit active, so reload paths run."""
+        executable(self.bin / "systemctl", '#!/bin/sh\necho "$@" >> "$FAKE_LOG_DIR/systemctl.log"\n'
+                   '[ "$2" = is-active ] && echo active\nexit 0\n')
+
+    def systemctl_log(self):
+        return (self.logs / "systemctl.log").read_text()

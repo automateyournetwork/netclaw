@@ -67,8 +67,8 @@ COMMIT 7 (US1 top-level docs and coverage)
 **Goal**: `lab` mode applies the plan, preview, apply, verify sequence with GAIT; protected guests refused (FR-005, FR-006, FR-010, FR-011 lab exception, FR-013).
 **Independent test**: default lab install with writes enabled; snapshot rollback on a disposable guest verifies and is in GAIT; the same on a `protected` guest is refused; a stale plan is refused.
 
-- [ ] T024 [P] [US2] Extend `tests/proxmox/test_modes.py`: lab renders `--lab-mode` and never `--protectedtag` (SC-003), writes need `PROXMOX_AGENT_GUESTS`, agent token tool list has the lifecycle tools and no `approve_*`, `set-scopes` plus SIGHUP path, mode switch back to read-only narrows scopes
-- [ ] T025 [P] [US2] Write `tests/proxmox/test_version_gate.py`: writes refused for a binary below 1.1.0 at `configure`, `start` and `diagnose` (stand-in `serverInfo.version`), reads still allowed, `PROXMOX_MCP_BIN` override gated too
+- [X] T024 [P] [US2] Extend `tests/proxmox/test_modes.py`: lab renders `--lab-mode` and never `--protectedtag` (SC-003), writes need `PROXMOX_AGENT_GUESTS`, agent token tool list has the lifecycle tools and no `approve_*`, `set-scopes` plus SIGHUP path, mode switch back to read-only narrows scopes
+- [X] T025 [P] [US2] Write `tests/proxmox/test_version_gate.py`: writes refused for a binary below 1.1.0 at `configure`, `start` and `diagnose` (stand-in `serverInfo.version`), reads still allowed, `PROXMOX_MCP_BIN` override gated too
 
 COMMIT 8 (US2 tests)
 
