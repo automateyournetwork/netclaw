@@ -122,6 +122,8 @@ const { readTerminalKnownHosts, trustTerminalHost, forgetTerminalHost } = create
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '../..');
 const app = express();
+// Security middleware and route handlers must agree on the exact API prefix.
+app.set('case sensitive routing', true);
 const ports = hudPorts();
 const chatDeadlines = chatTimeouts();
 const allowedLocalRequest = createLocalAccess(ports, { crossSiteOpenPath: process.env.NETCLAW_HUD_AUTH === 'itential' ? '/api/hud/local/open' : null });

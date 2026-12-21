@@ -39,6 +39,31 @@ Every `/api` route of the local HUD needs one of these:
 
 `NETCLAW_HUD_LEGACY_LOCAL`, the pre-2.0 switch that restored key-less access, was **removed in NetClaw 2.0**. If it is still set, the HUD refuses to start with `legacy_local_removed`. Unset it, update older clients (the VS Code extension reads the key file itself), and use `netclaw hud open` to sign a browser in.
 
+### Upgrading local HUD sessions (spec 293)
+
+Restart the HUD after upgrading. Sign in again with `netclaw hud open` or your
+Itential Platform. Existing untagged sessions require fresh authentication.
+For a still-valid local binding, open the link in the same browser to move its
+conversations to a new cookie. Itential sessions always start separately.
+
+The HUD checks the issuing key, installation, sign-in mode, identity and
+expiration when accepting a cookie. An ordinary restart keeps current sessions.
+After key rotation, previous cookies no longer authorize API calls, WebSocket
+upgrades or terminal connections. Stop **all** HUD processes for that home
+before rotating. New sessions after rotation start without the old conversations.
+Signing out cancels unredeemed VS Code handoffs. Already connected clients
+have their own sessions and must sign out separately.
+
+Use the documented capitalization for API routes. The HUD stores empty,
+private sign-in receipts under `<home>/hud-bindings/redeemed`. Do not remove
+them while links could still be valid. A new redemption removes expired
+receipts. If storage is unavailable, fix ownership and permissions and request
+a new link. Use mode `0700` for private directories and `0600` for key files.
+
+Before downgrading, stop all HUD processes and move the binding directory
+to private backup storage. An older server cannot enforce the new session
+checks. After restoring the older version, sign in again.
+
 ## Open-lab
 
 An **open-lab** HUD has no sign-in at all: anyone who can reach it can use it. It is only for a disposable lab. It is exclusive (no named or protected features alongside it), read-only for operations, and its URL must stay private. Scripted cloud deployments that still run in open-lab say so in their guides. Use a protected Border with SSO for anything shared.
