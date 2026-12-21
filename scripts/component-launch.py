@@ -25,25 +25,50 @@ def runtime_root(env):
 
 
 
-def environment(env):
-    result = dict(env)
-    path = Path(env.get('NETCLAW_RUNTIME_ENV', str(runtime_root(env).parent / '.env')))
-    if path.is_file():
-        spec = importlib.util.spec_from_file_location('launch_dotenv', ROOT / 'scripts/write-env.py')
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        # Literal parsing only; explicit runtime/entry env wins over dotenv.
-        for key, value in module.values(path.read_text()).items():
-            result.setdefault(key, value)
+# Process settings may come from the caller, never from a shared dotenv file.
+PROCESS_KEYS = frozenset({
+    'HOME', 'PATH', 'LANG', 'LC_ALL', 'TMPDIR', 'TEMP', 'TMP', 'SYSTEMROOT',
+    'SSL_CERT_FILE', 'SSL_CERT_DIR', 'NODE_EXTRA_CA_CERTS', 'REQUESTS_CA_BUNDLE',
+    'NO_PROXY', 'no_proxy',
+})
+DEVICE_KEY = re.compile(r'PYATS_DEVICE_(?:[A-Z0-9]+_)*(?:USERNAME|PASSWORD)')
+
+
+def child_environment(source, keys):
+    result = {key: source[key] for key in PROCESS_KEYS.union(keys) if key in source}
+    result['PYTHON_DOTENV_DISABLED'] = '1'
     return result
 
 
+def environment(component, rule, inherited):
+    keys = rule.get('environment_keys')
+    if not isinstance(keys, list) or not all(isinstance(k, str) for k in keys):
+        raise ValueError('Missing component environment policy')
+    allowed = set(keys)
+    # Keep operator overrides for resolving the launch command only.
+    lookup = {rule.get('script_env'), rule.get('command_env')} - {None}
+    path = Path(inherited.get('NETCLAW_RUNTIME_ENV', str(runtime_root(inherited).parent / '.env')))
+    values = {}
+    if path.is_file() and (allowed or lookup):
+        spec = importlib.util.spec_from_file_location('launch_dotenv', ROOT / 'scripts/write-env.py')
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        values = module.values(path.read_text())
+    if component == 'pyats':
+        allowed.update(k for k in values.keys() | inherited.keys()
+                       if len(k) <= 128 and DEVICE_KEY.fullmatch(k))
+    selected = {k: values[k] for k in allowed | lookup if k in values}
+    selected.update(inherited)
+    return selected, allowed
+
+
 def resolve(component, server=None, env=None, repo=ROOT):
-    env = environment(os.environ if env is None else env)
     rule = CONTRACT[component]
+    env, allowed = environment(component, rule, os.environ if env is None else env)
     if component == 'pyats':
         # The API and consumer share this selected installation's fixed vault.
         # A model-supplied artifact path can never choose a different issuer.
+        allowed.add('NETCLAW_CHANGE_ROOT')
         env['NETCLAW_CHANGE_ROOT'] = str(runtime_root(env).parent / 'netclaw-changes')
     server = server or rule['servers'][0]
     if server not in rule['servers']:
@@ -83,21 +108,13 @@ def resolve(component, server=None, env=None, repo=ROOT):
         parts += rule.get('args', [])
         if rule.get('pythonpath'):
             source = str(repo / rule['pythonpath'])
-            env['PYTHONPATH'] = source + (os.pathsep + env['PYTHONPATH'] if env.get('PYTHONPATH') else '')
+            allowed.add('PYTHONPATH')
+            env['PYTHONPATH'] = source
     executable = shutil.which(parts[0], path=env.get('PATH', os.defpath))
     if not executable:
         raise ValueError(f'{component}: launcher unavailable; rerun install.sh --add {component}')
     parts[0] = executable
-    if 'environment_keys' in rule:
-        # Only forward provider settings named by this component, alongside
-        # process and transport settings needed by Python, Node, TLS and proxies.
-        process_keys = {'HOME','PATH','LANG','LC_ALL','TMPDIR','TEMP','TMP','SYSTEMROOT',
-                        'SSL_CERT_FILE','SSL_CERT_DIR','NODE_EXTRA_CA_CERTS',
-                        'HTTP_PROXY','HTTPS_PROXY','ALL_PROXY','NO_PROXY',
-                        'http_proxy','https_proxy','all_proxy','no_proxy'}
-        allowed = process_keys.union(rule['environment_keys'])
-        env = {key: value for key, value in env.items() if key in allowed}
-    return parts, env, str(cwd)
+    return parts, child_environment(env, allowed), str(cwd)
 
 
 def unpinned(command):
@@ -140,7 +157,7 @@ def main():
         os.execvpe(command[0], command, env)
     except (OSError, ValueError) as error:
         # Do not dump env/config, upstream diagnostics or credential values.
-        print(str(error) if isinstance(error, ValueError) else 'Component launch failed; check installation paths.', file=sys.stderr)
+        print('Component launch failed; check the component configuration and installation paths.', file=sys.stderr)
         return 1
 
 

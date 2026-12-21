@@ -1,0 +1,23 @@
+# Verification
+
+Ran the following from the fork worktree. The first group used Python 3.13
+with the test and Blender dependencies. The second used the separate Python
+3.12 FastMCP test environment.
+
+```sh
+python3 -m pytest -o addopts='' -q -rs tests/unit/test_mcp_environment_isolation.py tests/unit/test_installer_followups.py tests/unit/test_pyats_http_bridge.py tests/unit/test_211_labs_scripts_hardening.py tests/test_blender_security.py tests/unit/test_mcp_env_defaults.py
+python3 -m pytest -o addopts='' -q tests/unit/test_threat_intelligence.py
+python3 scripts/verify-spec-artifacts.py
+python3 scripts/verify-catalog-coverage.py
+git diff --cached --check
+```
+
+155 passed and one optional native OpenClaw module test skipped in the first
+group. All 15 FastMCP tests passed in the second. An earlier combined run
+lacked FastMCP in the Blender environment. The separate environment resolved it.
+
+The 25 policy cases use fixture launch commands. Additional tests cover
+unrelated process and dotenv secrets, provider access, pyATS device references,
+custom commands, override refusal, Hermes projection and failure redaction.
+No live credentials, production servers, real devices, Docker, browser, or
+full provider installations were used.

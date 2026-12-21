@@ -16,6 +16,20 @@
         "netclaw_testbed_compose",
         "pyats_testbed_validate",
         "pyats_testbed_activate"
+      ],
+      "environment_keys": [
+        "PYATS_TESTBED_PATH",
+        "PYATS_VENV",
+        "PYATS_UPSTREAM_SCRIPT",
+        "PYATS_SESSION_FILE",
+        "PYATS_MCP_ARTIFACTS_DIR",
+        "PYATS_MCP_DYNAMIC_ONLY",
+        "NETCLAW_TESTBED_MODE",
+        "NETCLAW_TESTBED_SOURCES",
+        "NETCLAW_USERNAME",
+        "NETCLAW_PASSWORD",
+        "NETCLAW_ENABLE_PASSWORD",
+        "MCP_CALL_TIMEOUT"
       ]
     },
     "netbox": {
@@ -36,6 +50,13 @@
       ],
       "expected_tools": [
         "netbox_get_objects"
+      ],
+      "environment_keys": [
+        "NETBOX_URL",
+        "NETBOX_TOKEN",
+        "NETBOX_VERIFY_SSL",
+        "NETBOX_CA_BUNDLE",
+        "NETBOX_TIMEOUT"
       ]
     },
     "servicenow": {
@@ -51,6 +72,17 @@
       ],
       "expected_tools": [
         "list_tool_packages"
+      ],
+      "environment_keys": [
+        "SERVICENOW_INSTANCE_URL",
+        "SERVICENOW_USERNAME",
+        "SERVICENOW_PASSWORD",
+        "SERVICENOW_AUTH_TYPE",
+        "SERVICENOW_CLIENT_ID",
+        "SERVICENOW_CLIENT_SECRET",
+        "SERVICENOW_TOKEN",
+        "SERVICENOW_API_KEY",
+        "SERVICENOW_TOOL_PACKAGE"
       ]
     },
     "nvd-cve": {
@@ -67,6 +99,9 @@
       ],
       "expected_tools": [
         "search_cve"
+      ],
+      "environment_keys": [
+        "NVD_API_KEY"
       ]
     },
     "subnet-calc": {
@@ -77,7 +112,8 @@
       "script_env": "SUBNET_MCP_SCRIPT",
       "expected_tools": [
         "subnet_calculator"
-      ]
+      ],
+      "environment_keys": []
     },
     "wikipedia": {
       "servers": [
@@ -87,7 +123,8 @@
       "script_env": "WIKIPEDIA_MCP_SCRIPT",
       "expected_tools": [
         "search_pages"
-      ]
+      ],
+      "environment_keys": []
     },
     "markmap": {
       "servers": [
@@ -98,7 +135,8 @@
       "script_env": "MARKMAP_MCP_SCRIPT",
       "expected_tools": [
         "markmap_generate"
-      ]
+      ],
+      "environment_keys": []
     },
     "drawio-rfc": {
       "servers": [
@@ -117,7 +155,8 @@
           "@mjpitz/mcp-rfc@0.2504.4"
         ]
       },
-      "expected_tools": []
+      "expected_tools": [],
+      "environment_keys": []
     },
     "packet-buddy": {
       "servers": [
@@ -127,6 +166,9 @@
       "script_env": "PACKET_BUDDY_MCP_SCRIPT",
       "expected_tools": [
         "list_pcaps"
+      ],
+      "environment_keys": [
+        "PCAP_UPLOAD_DIR"
       ]
     },
     "nmap": {
@@ -136,7 +178,10 @@
       "script": "mcp-servers/nmap-mcp/server.py",
       "script_env": "NMAP_MCP_SCRIPT",
       "cwd": "mcp-servers/nmap-mcp",
-      "expected_tools": []
+      "expected_tools": [],
+      "environment_keys": [
+        "NMAP_ALLOWED_CIDRS"
+      ]
     },
     "gtrace": {
       "servers": [
@@ -149,7 +194,8 @@
       ],
       "expected_tools": [
         "traceroute"
-      ]
+      ],
+      "environment_keys": []
     },
     "tts": {
       "servers": [
@@ -159,6 +205,10 @@
       "script_env": "TTS_MCP_SCRIPT",
       "expected_tools": [
         "list_voices"
+      ],
+      "environment_keys": [
+        "TTS_OUTPUT_DIR",
+        "TTS_DEFAULT_VOICE"
       ]
     },
     "hermes-hud": {
@@ -194,7 +244,13 @@
             "hermes_federation_stop"
           ]
         }
-      }
+      },
+      "environment_keys": [
+        "HERMES_HOME",
+        "NETCLAW_HUD_INSTALLATION_ID",
+        "NETCLAW_HERMES_HUD_API_KEY",
+        "NETCLAW_HERMES_HUD_PORT"
+      ]
     },
     "n2n": {
       "servers": [
@@ -203,6 +259,20 @@
       "script": "mcp-servers/n2n-mcp/server.py",
       "expected_tools": [
         "n2n_status"
+      ],
+      "environment_keys": [
+        "BGP_DAEMON_API",
+        "HERMES_HOME",
+        "OPENCLAW_STATE_DIR",
+        "N2N_ROLE",
+        "NETCLAW_DAEMON_API_KEY_FILE",
+        "NETCLAW_FEDERATION_SCOPED",
+        "NETCLAW_FEDERATION_EFFECT_PERMIT",
+        "NETCLAW_FEDERATION_JSON",
+        "NETCLAW_FEDERATION_BROKER_URL",
+        "NETCLAW_INSTALLATION_ID",
+        "NETCLAW_RUNTIME",
+        "NETCLAW_SETUP_STATUS_ONLY"
       ]
     },
     "netconverter": {
@@ -226,6 +296,21 @@
         "netconverter_job_status",
         "netconverter_wait_for_job",
         "netconverter_download"
+      ],
+      "environment_keys": [
+        "NETCONVERTER_MODE",
+        "NETCONVERTER_API_KEY",
+        "NETCONVERTER_ACCOUNT_REF",
+        "NETCONVERTER_DATA_DIR",
+        "NETCONVERTER_INSTALLATION_ID",
+        "NETCONVERTER_WORKSPACE",
+        "NETCONVERTER_EXECUTABLE",
+        "NETCONVERTER_AUTH",
+        "NETCONVERTER_MCP_AUTH",
+        "NETCONVERTER_MCP_URL",
+        "NETCONVERTER_MCP_VIEW",
+        "NETCONVERTER_NO_UPDATE_CHECK",
+        "NETCONVERTER_URL"
       ]
     },
     "convergence-read": {
@@ -238,6 +323,14 @@
         "convergence_flow_summary",
         "convergence_flow_evidence",
         "convergence_vm_security"
+      ],
+      "environment_keys": [
+        "CONVERGENCE_ENABLED",
+        "CONVERGENCE_API_URL",
+        "CONVERGENCE_API_TOKEN",
+        "CONVERGENCE_SITE",
+        "CONVERGENCE_EXPORTERS",
+        "CONVERGENCE_ALLOW_LOOPBACK_HTTP"
       ]
     },
     "greynoise-community": {

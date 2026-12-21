@@ -104,7 +104,9 @@ def companion_env(env_block: dict, env_file_vars: dict[str, str]) -> dict[str, s
     (``MANAGEMENT_HOST``, ``API_KEY``), since those share no prefix. Only the
     parsed .env file is a source — never the porting shell's ambient environment
     — so the output stays reproducible and free of unrelated host vars."""
-    prefixes = {k.split("_", 1)[0] for k in env_block if "_" in k}
+    # Runtime pointers are shared by many wrappers. They never grant access
+    # to the rest of the NETCLAW namespace, including companion API keys.
+    prefixes = {k.split("_", 1)[0] for k in env_block if "_" in k} - {"NETCLAW"}
     return {
         k: v
         for k, v in env_file_vars.items()
