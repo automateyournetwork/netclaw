@@ -59,6 +59,25 @@ class CommandAuthorization(unittest.TestCase):
                     self.assertFalse(evaluate(command, platform).allowed)
         self.assertFalse(evaluate("vtysh -c 'show version'", "arista_eos").allowed)
 
+    def test_every_mapped_driver_has_an_authorized_readiness_probe(self):
+        for platform in raw.NETMIKO_DRIVER:
+            inventory = Resolution([Device("device", "fixture.invalid", platform)], Source.OPERATOR)
+            with self.subTest(platform=platform), patch.object(raw.inv, "resolve", return_value=inventory), \
+                 patch.object(raw, "run_command", return_value={"status": "ok"}) as run:
+                result = raw.check_reachability("device")
+                run.assert_called_once_with("device", result["probe"])
+                self.assertTrue(evaluate(result["probe"], platform, Mode.READ_ONLY).allowed)
+                if platform == "cumulus_linux":
+                    self.assertEqual(result["probe"], "uptime")
+
+    def test_denied_probe_does_not_claim_tcp_reachability(self):
+        inventory = Resolution([Device("device", "fixture.invalid", "cumulus_linux")], Source.OPERATOR)
+        with patch.object(raw.inv, "resolve", return_value=inventory), \
+             patch.object(raw, "run_command", return_value={"status": "denied"}):
+            result = raw.check_reachability("device")
+            self.assertFalse(result["tcp"])
+            self.assertFalse(result["auth"])
+
     def test_denied_fleet_does_not_resolve_credentials_or_connect(self):
         inventory = Resolution([Device("a", "a.invalid", "frr"),
                                 Device("b", "b.invalid", "arista_eos")], Source.OPERATOR)
