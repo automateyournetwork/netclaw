@@ -147,6 +147,8 @@ class Case(unittest.TestCase):
         return stat.S_IMODE(os.stat(path).st_mode)
 
 
+CHANGE_SET_TOOLS = {"get_proxmox_change_set", "approve_proxmox_change_set", "get_firewall_change_set",
+                    "approve_firewall_change", "get_ha_rule_change_set", "approve_ha_rule_change"}
 MCP_TOOLS = ["get_cluster_status", "get_vms", "get_proxmox_change_set", "approve_proxmox_change_set"]
 
 
@@ -186,12 +188,18 @@ class _McpHandler(BaseHTTPRequestHandler):
             result = {"tools": [{"name": n, "inputSchema": {"type": "object"}} for n in srv.tools]}
         elif method == "tools/call":
             name, args = msg["params"]["name"], msg["params"].get("arguments", {})
-            result = {"content": [{"type": "text", "text": json.dumps(srv.change_sets.get(args.get("change_set_id")))}]}
+            record = srv.change_sets.get(args.get("change_set_id"))
+            result = {"content": [{"type": "text", "text": json.dumps(record)}]}
+            srv.calls.append((name, args))
+            if name in CHANGE_SET_TOOLS and record is None:
+                result = {"content": [{"type": "text", "text": "unknown change set"}], "isError": True}
+            elif name in CHANGE_SET_TOOLS and name.startswith("approve") and record.get("approve_error"):
+                result = {"content": [{"type": "text", "text": record["approve_error"]}], "isError": True}
             if name == "get_cluster_status":
                 error = srv.cluster_errors.get(args.get("cluster"))
                 result = {"content": [{"type": "text", "text": error or "{}"}], "isError": bool(error)}
-            if name == "approve_proxmox_change_set" and args.get("change_set_id") in srv.change_sets:
-                srv.change_sets[args["change_set_id"]]["state"] = "approved"
+            if name.startswith("approve") and name in CHANGE_SET_TOOLS and not result.get("isError"):
+                record["state"] = "Approved"
         else:
             result = {}
         self._reply({"jsonrpc": "2.0", "id": msg["id"], "result": result})
@@ -205,6 +213,7 @@ def start_mcp_server(token="agent-secret", server_version=VERSION, tools=None, c
     server.change_sets = {} if change_sets is None else change_sets
     server.cluster_errors = {}  # cluster name -> error text; get_cluster_status then answers isError
     server.requests = []
+    server.calls = []  # (tool name, arguments) of every tools/call
     server.url = f"http://127.0.0.1:{server.server_address[1]}/mcp"
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server
