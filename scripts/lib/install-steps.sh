@@ -910,12 +910,12 @@ echo "  Source: https://github.com/zereight/gitlab-mcp"
 echo "  Auth: GitLab Personal Access Token (PAT)"
 echo "  Transport: stdio via npx @zereight/mcp-gitlab@3.4.2"
 
-# GitLab MCP runs via npx — requires Node.js 18+
+# GitLab MCP runs via npx — requires Node.js 20+
 if command -v npx &> /dev/null; then
     log_info "npx found — GitLab MCP server will auto-install on first use via: npx -y @zereight/mcp-gitlab@3.4.2"
 else
-    log_warn "npx not found — GitLab MCP server requires Node.js 18+ with npx"
-    log_info "Install Node.js 18+: https://nodejs.org/"
+    log_warn "npx not found — GitLab MCP server requires Node.js 20+ with npx"
+    log_info "Install Node.js 20+: https://nodejs.org/"
 fi
 
 echo ""

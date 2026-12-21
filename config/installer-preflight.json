@@ -68,8 +68,8 @@
       ]
     },
     "aws": {
-      "optional_commands": [
-        "dot"
+      "commands": [
+        "uv"
       ]
     },
     "cml": {
