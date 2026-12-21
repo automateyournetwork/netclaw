@@ -251,7 +251,8 @@ class TwoPersonTest(ScriptCase):
         self.run_script("configure")
         self.assertIn("--port 30099", self.sys_path(f"/etc/systemd/system/{UNIT}.d/netclaw.conf").read_text())
         tail = self.sudo_log()[len(before):]
-        self.assertLess(tail.index("daemon-reload"), tail.index(f"systemctl restart {UNIT}"))
+        self.assertLess(tail.index("daemon-reload"), tail.index(f"systemctl try-restart {UNIT}"))
+        self.assertNotIn(f"systemctl restart {UNIT}", tail)  # configure never starts a stopped unit
 
     def test_migrate_user_refuses_two_person_and_a_missing_system_form(self):
         self.write_env(PROXMOX_WRITE_MODE="lab")

@@ -696,7 +696,7 @@ def system_command(paths: Paths, cmd: str, with_live: bool) -> None:
             sudo("systemctl", "daemon-reload")
     if cmd == "configure":
         if changed:
-            sudo("systemctl", "restart", SYSUNIT)
+            sudo("systemctl", "try-restart", SYSUNIT)  # applies the new drop-in without starting a stopped unit
         elif system_show("ActiveState").get("ActiveState") == "active":  # the server keeps its token store until signalled
             sudo("systemctl", "kill", "-s", "HUP", SYSUNIT)
         return
