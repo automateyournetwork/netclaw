@@ -3142,6 +3142,22 @@ echo "  Guide: docs/HOLDDOWN.md"
 echo ""
 }
 
+# ── Proxmox VE: pinned rust-proxmoxmcp binary (spec 286) ─
+component_install_proxmox() {
+log_step "Preparing Proxmox VE (rust-proxmoxmcp)..."
+echo "  Source: mechubsec/rustproxmoxmcp release, sha256-pinned and cosign-verified (Linux x86_64 only)"
+
+# Binary only: units, tokens and credentials belong to scripts/proxmox-enable.sh, which the operator runs.
+extbin_check_platform proxmox || return $?
+extbin_install proxmox || return $?
+
+log_info "Installed $(extbin_current proxmox). Next: set the PROXMOX_* values in .env, then:"
+echo "    ./scripts/proxmox-enable.sh enable"
+echo "  Guide: docs/PROXMOX.md"
+
+echo ""
+}
+
 # ── Elastic Agent Builder MCP (spec 212, issue #358) ─
 component_install_elastic_agent_builder() {
 log_step "Preparing Elastic Agent Builder (official remote MCP in Kibana)..."

@@ -36,9 +36,9 @@ COMMIT 2 (helper core plus its tests; T005 is a separate one-line data commit la
 
 COMMIT 3 (US1 tests)
 
-- [ ] T011 [US1] Add the `proxmox` component to `config/components/catalog.json` (category Labs & Simulation, platforms `["wsl2"]` plus reason, scoped, effects runtime-home+download, server `proxmox-mcp`, skill `proxmox-ops`, settings, links, verification, estimate placeholder) and regenerate `scripts/lib/catalog.sh` with `scripts/build-catalog.py`; no profile membership
-- [ ] T012 [US1] Add `component_install_proxmox()` to `scripts/lib/install-steps.sh` (platform check, `extbin_install proxmox`, print next steps; no unit, no start); add the case in `scripts/lib/plan-steps.sh` and the verify case in `scripts/install.sh`
-- [ ] T013 [US1] Update `config/components/effects.json` (function hash, adapter `isolated-shell`, as junos), add the `proxmox` entry to `config/installer-access.json`, update `tests/fixtures/setup/catalog-baseline.json`, `tests/unit/test_installer_followups.py`, `tests/unit/test_mcp_env_defaults.py`
+- [X] T011 [US1] Add the `proxmox` component to `config/components/catalog.json` (category Labs & Simulation, platforms `["wsl2"]` plus reason, scoped, effects runtime-home+download, server `proxmox-mcp`, skill `proxmox-ops`, settings, links, verification, estimate placeholder) and regenerate `scripts/lib/catalog.sh` with `scripts/build-catalog.py`; no profile membership
+- [X] T012 [US1] Add `component_install_proxmox()` to `scripts/lib/install-steps.sh` (platform check, `extbin_install proxmox`, print next steps; no unit, no start); add the case in `scripts/lib/plan-steps.sh` and the verify case in `scripts/install.sh`
+- [X] T013 [US1] Update `config/components/effects.json` (function hash, adapter `isolated-shell`, as junos), add the `proxmox` entry to `config/installer-access.json`, update `tests/fixtures/setup/catalog-baseline.json`, `tests/unit/test_installer_followups.py`, `tests/unit/test_mcp_env_defaults.py`
 
 COMMIT 4 (US1 catalog and installer function; generated catalog.sh excluded)
 
