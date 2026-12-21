@@ -15,3 +15,11 @@ Trusted adapters authorize the exact subject, tenant, resource, tool and argumen
 ## Definition and change interfaces
 
 Support structured versioned JSON, literal comparisons, set or prefix semantics, typed fields, fixed substitutions, simple equality conditions and a bounded name grammar. Approval applies to the reviewed immutable digest. A commit supplied by a trusted private Git mirror is a draft source. Record synchronization problems explicitly. All mandatory rules must be satisfied or covered by a valid exception. A validated proposal includes target, evidence, dependencies, rollback, verification and mapped parameters. A reviewed request, an approved change in its window, verified authority and fresh validation must still precede any enabled external effect. A durable spent marker precedes the first possible send. Unexpected replies stay unknown and cannot trigger automatic retry.
+
+## Qualification refinements
+
+A set of mandatory constraints must be considered together. A conflict may exist even where every pair of alternatives intersects. Unsupported parsed fields cannot prove absence. A different coverage set does not by itself prove configuration drift. Historical data keeps the policy owner as well as the target tenant and service. No private resource population is a source for shared publication.
+
+The host may supply historical evidence from a trusted, authorized source. Match the full query scope and reauthorize before release. An unresolved route is an observation only. Retain both operational and compliance decisions for a working comparison.
+
+A status read must match the original external job and authority. A terminal result cannot regress. A success receipt precedes independent verification of fresh readback, current standards and operational effect. Persist only bounded references to that verification. Unknown operations stay fenced. Integration tests may use a local service and synthetic records without expanding any change grant.

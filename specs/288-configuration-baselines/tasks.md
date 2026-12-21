@@ -51,6 +51,14 @@
 - [x] T023 Update `README.md`, `SOUL.md`, `TOOLS.md`, `.env.example`, `docs/CONFIGURATION-BASELINES.md` and the server guide. Document the adapter matrix, constraints and rollback. FR-013.
 - [ ] T024 Execute the contract, authorization, UI, build and coherence checks. Record each of 124 criteria and open boundaries in `specs/288-configuration-baselines/verification.md`. FR-001 through FR-017.
 
+## Qualification follow-ups
+
+- [ ] T025 [US1] Exercise jointly impossible obligations, type-sensitive equivalence, unsupported IOS text and source collisions. Tighten policy, service and evidence decisions in `baselines/` with regressions in `tests/baselines/`. FR-003, FR-006, FR-014.
+- [ ] T026 [US2] Preserve policy owner and service in event identity, page history, isolate organizational publication and verify both review identities in the named audit trail. Exercise changes in `tests/baselines/` and `tests/n2n/test_named_baseline_288.py`. FR-007, FR-010, FR-012.
+- [ ] T027 [US4] Test reuse of prior authorized managed observations and independent compliance review of real analyzer outputs in `tests/baselines/`. Complete the checks in `baselines/evidence.py` and `baselines/assessment.py`. FR-005, FR-009.
+- [ ] T028 [US6] Test scoped job status, durable verification, stale readback and renewal of authority in `tests/baselines/test_workflow.py`. Complete the host contract in `baselines/workflow.py`. FR-011, FR-016.
+- [ ] T029 [US6] Demonstrate a reviewed service request through a local integration and test consumption of policy by a trusted change boundary. Record which effects are simulated in `verification.md`. FR-011, FR-015, FR-016.
+
 ## Dependency order
 
-T001–T004 establish the data contract. Then T005, T009, T012 and T015 can advance independently. T006–T008 require scoped evidence from T012. T010–T011 use T004, T006 and T009. T013–T016 require the policy core. T017–T018 follow T011. T019 integrates all local transactions. T020 uses T019 and T021 uses the read-only core. T022–T024 finish and verify the delivered scope. Module paths written as `baselines/` are relative to `mcp-servers/baseline-mcp/`. Each story has an independent test in [the specification](spec.md).
+T001–T004 establish the data contract. Then T005, T009, T012 and T015 can advance independently. T006–T008 require scoped evidence from T012. T010–T011 use T004, T006 and T009. T013–T016 require the policy core. T017–T018 follow T011. T019 integrates all local transactions. T020 uses T019 and T021 uses the read-only core. T022–T023 integrate the feature. T025–T029 address review findings before the final T024 evidence review. Module paths written as `baselines/` are relative to `mcp-servers/baseline-mcp/`. Each story has an independent test in [the specification](spec.md).
