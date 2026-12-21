@@ -187,6 +187,9 @@ class _McpHandler(BaseHTTPRequestHandler):
         elif method == "tools/call":
             name, args = msg["params"]["name"], msg["params"].get("arguments", {})
             result = {"content": [{"type": "text", "text": json.dumps(srv.change_sets.get(args.get("change_set_id")))}]}
+            if name == "get_cluster_status":
+                error = srv.cluster_errors.get(args.get("cluster"))
+                result = {"content": [{"type": "text", "text": error or "{}"}], "isError": bool(error)}
             if name == "approve_proxmox_change_set" and args.get("change_set_id") in srv.change_sets:
                 srv.change_sets[args["change_set_id"]]["state"] = "approved"
         else:
@@ -200,6 +203,7 @@ def start_mcp_server(token="agent-secret", server_version=VERSION, tools=None, c
     server.token, server.server_version = token, server_version
     server.tools = MCP_TOOLS if tools is None else tools
     server.change_sets = {} if change_sets is None else change_sets
+    server.cluster_errors = {}  # cluster name -> error text; get_cluster_status then answers isError
     server.requests = []
     server.url = f"http://127.0.0.1:{server.server_address[1]}/mcp"
     threading.Thread(target=server.serve_forever, daemon=True).start()

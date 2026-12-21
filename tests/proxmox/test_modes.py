@@ -166,6 +166,63 @@ class ReadOnlyModeTest(Case):
         server.token = "other"
         self.assertIn("HALT", self.run_script("diagnose", "--live", code=5))
 
+    def test_diagnose_live_halts_when_a_cluster_does_not_answer(self):
+        self.write_env()
+        self.run_script("configure")
+        self.fake_tokens_file()
+        server = start_mcp_server(token="pmcp_fake_agent_token_0123456789", tools=["get_cluster_status"])
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        (self.runtime / ".env").write_text((self.runtime / ".env").read_text() + f"PROXMOX_MCP_PORT={server.server_address[1]}\n")
+        self.assertIn("cluster lab answered", self.run_script("diagnose", "--live"))
+        self.assertEqual([r["params"]["arguments"] for r in server.requests if r["method"] == "tools/call"], [{"cluster": "lab"}])
+        server.cluster_errors["lab"] = "http: failed to connect: Connection refused"
+        out = self.run_script("diagnose", "--live", code=5)
+        self.assertRegex(out, r"HALT: cluster lab did not answer.*Connection refused")
+
+    def active_systemctl(self):
+        """A fake manager that reports the unit active, so reload paths run."""
+        executable(self.bin / "systemctl", '#!/bin/sh\necho "$@" >> "$FAKE_LOG_DIR/systemctl.log"\n'
+                   '[ "$2" = is-active ] && echo active\nexit 0\n')
+
+    def systemctl_log(self):
+        return (self.logs / "systemctl.log").read_text()
+
+    def test_configure_signals_a_running_server_after_minting_the_token(self):
+        self.write_env()
+        self.active_systemctl()
+        self.run_script("configure")
+        self.assertIn("kill -s HUP netclaw-proxmox-mcp.service", self.systemctl_log())
+
+    def test_configure_does_not_signal_a_stopped_server(self):
+        self.write_env()
+        self.run_script("configure")
+        self.assertNotIn("kill", self.systemctl_log())
+
+    def test_enable_restarts_an_already_active_service(self):
+        self.write_env()
+        self.active_systemctl()
+        self.run_script("enable")
+        log = self.systemctl_log()
+        self.assertIn("restart netclaw-proxmox-mcp.service", log)
+        self.assertNotIn(" start netclaw", log)
+
+    def clusters_file(self, **entry):
+        base = {"endpoint": "https://far.example.org:8006", "token_id": "u@pve!t", "token_secret_file": str(self.tmp / "far.token"),
+                "protected_vmids": [], "protected_tags": ["protected"]}
+        path = self.tmp / "multi.json"
+        path.write_text(json.dumps({"version": 1, "devices": {"good": base, "bad": {**base, **entry}}}))
+        return path
+
+    def test_clusters_file_entries_get_the_single_cluster_checks(self):
+        for entry, text in ({"token_id": "root@pam!x"}, "root@pam"), ({"endpoint": "http://far.example.org:8006"}, "https://"), \
+                ({"token_secret": "inline", "token_secret_file": ""}, "never inline"):
+            self.write_env(PROXMOX_CLUSTERS_FILE=str(self.clusters_file(**entry)))
+            out = self.run_script("configure", code=2)
+            self.assertIn("cluster bad", out)
+            self.assertIn(text, out)
+            self.assertEqual(self.units(), [])
+
 
 if __name__ == "__main__":
     unittest.main()

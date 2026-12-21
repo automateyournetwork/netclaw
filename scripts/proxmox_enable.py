@@ -63,6 +63,26 @@ def read_env(paths: Paths) -> dict:
     return WRITE_ENV.values(paths.env.read_text()) if paths.env.is_file() else {}
 
 
+def check_clusters_file(path: str) -> list:
+    """Apply the single-cluster rules to every cluster of an operator file; return the cluster names."""
+    try:
+        devices = json.loads(Path(path).read_text())["devices"]
+        assert isinstance(devices, dict) and devices
+    except (OSError, ValueError, KeyError, AssertionError):
+        raise Refused(f"PROXMOX_CLUSTERS_FILE {path} is not a clusters file with a non-empty `devices` object") from None
+    for name, entry in devices.items():
+        entry = entry if isinstance(entry, dict) else {}
+        if str(entry.get("token_id", "")).lower().startswith("root@pam"):
+            raise Refused(f"cluster {name}: token_id is a root@pam token; use a least-privilege API token")
+        if not str(entry.get("endpoint", "")).startswith("https://"):
+            raise Refused(f"cluster {name}: endpoint must be an https:// URL (there is no skip-verify option)")
+        if "token_secret" in entry or not (entry.get("token_secret_file") or entry.get("token_secret_env")):
+            raise Refused(f"cluster {name}: the API secret must come from token_secret_file or token_secret_env, never inline")
+        if entry.get("ca_pem_path") and not Path(entry["ca_pem_path"]).is_file():
+            raise Refused(f"cluster {name}: ca_pem_path {entry['ca_pem_path']} does not exist")
+    return list(devices)
+
+
 def settings(paths: Paths) -> dict:
     """Validate `.env` and return the effective settings; refuses before anything is written."""
     env = read_env(paths)
@@ -83,6 +103,7 @@ def settings(paths: Paths) -> dict:
     if found["clusters_file"]:
         if not Path(found["clusters_file"]).is_file():
             raise Refused(f"PROXMOX_CLUSTERS_FILE {found['clusters_file']} does not exist")
+        found["clusters"] = check_clusters_file(found["clusters_file"])
         return found
     name = env.get("PROXMOX_CLUSTER_NAME") or "pve"
     endpoint, token_id, secret = (env.get(k, "") for k in ("PROXMOX_ENDPOINT", "PROXMOX_TOKEN_ID", "PROXMOX_TOKEN_SECRET"))
@@ -107,7 +128,7 @@ def settings(paths: Paths) -> dict:
              "protected_vmids": vmids, "protected_tags": tags}
     if ca:
         entry["ca_pem_path"] = ca
-    return {**found, "name": name, "secret": secret, "entry": entry}
+    return {**found, "clusters": [name], "name": name, "secret": secret, "entry": entry}
 
 
 def binary(paths: Paths, env: dict) -> str:
@@ -122,6 +143,10 @@ def systemctl(*args: str, check: bool = True) -> subprocess.CompletedProcess:
     if check and done.returncode:
         raise Refused(f"systemctl --user {' '.join(args)} failed: {(done.stderr or done.stdout).strip()}", 5)
     return done
+
+
+def is_active() -> bool:
+    return shutil.which("systemctl") is not None and systemctl("is-active", UNIT, check=False).stdout.strip() == "active"
 
 
 def require_manager() -> None:
@@ -194,6 +219,8 @@ def configure(paths: Paths) -> None:
         WRITE_ENV.write_private(paths.secrets / f"{cfg['name']}.token", cfg["secret"] + "\n")
         WRITE_ENV.write_private(paths.clusters, json.dumps({"version": 1, "devices": {cfg["name"]: cfg["entry"]}}, indent=2) + "\n")
     mint_agent_token(paths, cfg, server)
+    if is_active():  # the server keeps its token store in memory until it is signalled
+        systemctl("kill", "-s", "HUP", UNIT)
     if not cfg["env"].get("PROXMOX_MCP_PORT"):
         WRITE_ENV.update(paths.env, "PROXMOX_MCP_PORT", cfg["port"])
     paths.unit.parent.mkdir(parents=True, exist_ok=True)
@@ -232,7 +259,7 @@ def mcp(url: str, token: str, body: dict, session: str = "") -> tuple[dict, str]
     return (json.loads(data[0] if data else text) if (data or text.strip()) else {}), sid
 
 
-def live(paths: Paths, env: dict, problems: list) -> None:
+def live(paths: Paths, env: dict, clusters: list, problems: list) -> None:
     token, url = env.get("PROXMOX_MCP_TOKEN", ""), f"http://127.0.0.1:{env.get('PROXMOX_MCP_PORT') or DEFAULT_PORT}/mcp"
     if not token:
         return problems.append("PROXMOX_MCP_TOKEN is empty in .env")
@@ -251,6 +278,19 @@ def live(paths: Paths, env: dict, problems: list) -> None:
         problems.append("tools/list returned no tools")
     if any(n.startswith("approve_") for n in names):
         problems.append("the agent token can see an approve_* tool")
+    for number, cluster in enumerate(clusters, start=3):
+        try:
+            reply, _ = mcp(url, token, {"jsonrpc": "2.0", "id": number, "method": "tools/call", "params": {
+                "name": "get_cluster_status", "arguments": {"cluster": cluster}}}, session)
+        except (OSError, ValueError) as err:
+            problems.append(f"HALT: cluster {cluster}: get_cluster_status failed: {err}")
+            continue
+        result = reply.get("result", {})
+        if reply.get("error") or result.get("isError"):
+            detail = str(reply.get("error") or [c.get("text", "") for c in result.get("content", [])])[:200]
+            problems.append(f"HALT: cluster {cluster} did not answer get_cluster_status: {detail}")
+        else:
+            print(f"live: cluster {cluster} answered")
 
 
 def diagnose(paths: Paths, with_live: bool) -> None:
@@ -287,7 +327,7 @@ def diagnose(paths: Paths, with_live: bool) -> None:
     if not cfg["env"].get("PROXMOX_MCP_TOKEN"):
         problems.append("PROXMOX_MCP_TOKEN is empty in .env")
     if with_live:
-        live(paths, cfg["env"], problems)
+        live(paths, cfg["env"], cfg["clusters"], problems)
     if problems:
         raise Refused("diagnose failed:\n  " + "\n  ".join(problems), 5)
     print("diagnose ok")
@@ -323,7 +363,9 @@ def main(argv: list[str] | None = None) -> int:
             systemctl("enable", UNIT)
         if args.cmd in ("enable", "start", "stop", "restart", "disable") and args.cmd != "configure":
             need_unit(paths)
-            systemctl({"enable": "start", "disable": "stop"}.get(args.cmd, args.cmd), UNIT)
+            # a running service must be restarted so it reads the new unit, clusters and tokens
+            verb = "restart" if args.cmd == "enable" and is_active() else {"enable": "start", "disable": "stop"}.get(args.cmd, args.cmd)
+            systemctl(verb, UNIT)
             if args.cmd == "disable":
                 systemctl("disable", UNIT)
         if args.cmd == "status":
