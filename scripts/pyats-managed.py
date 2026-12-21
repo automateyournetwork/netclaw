@@ -180,6 +180,12 @@ class ManagedTestbeds:
                         'lifetime':'this MCP process only'})
 
     async def call(self,name,args):
+        if 'NETCLAW_EVIDENCE_BINDING' in os.environ:
+            # A one-shot evidence launcher cannot issue any other upstream read.
+            expected = json.loads(os.environ['NETCLAW_EVIDENCE_BINDING'])['args']
+            if (not self.bounded or name!='pyats_run_show_command' or args!=expected
+                    or args.get('output_mode') not in ('route_evidence','asa_evidence')):
+                return rejected('evidence_binding_required')
         if self.bounded:
             if name not in self.server._READ_TOOLS:
                 return rejected('requires_separate_authorized_runtime')
@@ -194,13 +200,13 @@ class ManagedTestbeds:
                 async with self.lock:
                     self.readers += 1
                 try:
-                    if mode == 'route_evidence' and name == 'pyats_run_show_command':
+                    if mode in ('route_evidence','asa_evidence') and name == 'pyats_run_show_command':
                         if self.server._CONN_CACHE_TTL:
                             return rejected('requires_idle_uncached_static_testbed')
-                        from pyats_route import lookup
+                        from pyats_route import lookup, asa_lookup
 
                         def route(device_name):
-                            return lookup(self.server, args)
+                            return (lookup if mode=='route_evidence' else asa_lookup)(self.server, args)
 
                         return encoded(await self.server._read(route, args.get('device_name')))
                     if mode != 'inline':
@@ -330,7 +336,12 @@ class ManagedTestbeds:
             implementation = factory(tool.name, original, signature)
             if hasattr(self.server, 'present'):
                 implementation = self.server.present(implementation, tool.name)
-            self.server.mcp.add_tool(implementation,name=tool.name,description=description,annotations=tool.annotations)
+            annotations = tool.annotations
+            if tool.name == 'pyats_run_show_command' and 'NETCLAW_EVIDENCE_BINDING' in os.environ:
+                # The one-shot registration enforces an exact read argument set.
+                from mcp.types import ToolAnnotations
+                annotations = ToolAnnotations(read_only_hint=True,destructive_hint=False,open_world_hint=True)
+            self.server.mcp.add_tool(implementation,name=tool.name,description=description,annotations=annotations)
         async def netclaw_testbed_compose(envelope:dict) -> str:
             """Build an immutable candidate from scoped source records; no activation or device I/O. Envelope schema1: name, sources[{kind,owner,scope,capturedAt,complete:true,total,records,mapping?,osMap?,defaults:{port:22}?,endpoints?}], credentials? (device env references only), maxAgeSeconds?. See docs/DYNAMIC-TESTBEDS.md. Review preview, call pyats_testbed_validate(check_reachability=false), then explicitly activate. Inventory lasts for this MCP process."""
             return await self.call('netclaw_testbed_compose',{'envelope':envelope})
