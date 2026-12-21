@@ -19,9 +19,9 @@
 
 ## US3 · Adaptive preparation
 
-- [ ] T009 [P] [US3] Exercise naming, typed fields, conditional changes and ambiguity in `tests/baselines/test_service.py`. Implement `baselines/service.py`. FR-014.
-- [ ] T010 [US3] Test automated resolution, dependency and conflict detection, diff, rollback and validated VPN preparation in `tests/baselines/test_service.py`. Finish `baselines/service.py`. FR-004.
-- [ ] T011 [US3] Verify manual and discovered schemas, typed mapping and a checked-in Itential service in `tests/baselines/test_workflow.py` and `baselines/workflow.py`. FR-005, FR-015.
+- [x] T009 [P] [US3] Exercise naming, typed fields, conditional changes and ambiguity in `tests/baselines/test_service.py`. Implement `baselines/service.py`. FR-014.
+- [x] T010 [US3] Test automated resolution, dependency and conflict detection, diff, rollback and validated VPN preparation in `tests/baselines/test_service.py`. Finish `baselines/service.py`. FR-004.
+- [x] T011 [US3] Verify manual and discovered schemas, typed mapping and a checked-in Itential service in `tests/baselines/test_workflow.py` and `baselines/workflow.py`. FR-005, FR-015.
 
 ## US4 · Evidence and remediation
 
@@ -31,13 +31,13 @@
 
 ## US5 · Discovery and Git
 
-- [ ] T015 [P] [US5] Test grouping, deviations, variables, coverage and alternatives in `tests/baselines/test_discovery.py`. Implement `baselines/discovery.py`. FR-017.
+- [x] T015 [P] [US5] Test grouping, deviations, variables, coverage and alternatives in `tests/baselines/test_discovery.py`. Implement `baselines/discovery.py`. FR-017.
 - [ ] T016 [US5] Test pinned private import, export, invalid sync and review-only revisions in `tests/baselines/test_workspace.py`. Implement `baselines/sources.py`. FR-002, FR-017.
 
 ## US6 · Change and automation
 
-- [ ] T017 [US6] Exercise exact binding, revocation, separate permissions and drift in `tests/baselines/test_workflow.py`. Implement validation at handoff in `baselines/workflow.py`. FR-011, FR-016.
-- [ ] T018 [US6] Test lost replies, restart, distinct submitted, completed and verified results in `tests/baselines/test_workflow.py`. Persist spent markers and verification in `baselines/workflow.py`. FR-011, FR-016.
+- [x] T017 [US6] Exercise exact binding, revocation, separate permissions and drift in `tests/baselines/test_workflow.py`. Implement validation at handoff in `baselines/workflow.py`. FR-011, FR-016.
+- [x] T018 [US6] Test lost replies, restart, distinct submitted, completed and verified results in `tests/baselines/test_workflow.py`. Persist spent markers and verification in `baselines/workflow.py`. FR-011, FR-016.
 
 ## US7 · Protected integration and UI
 

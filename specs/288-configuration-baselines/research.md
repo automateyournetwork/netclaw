@@ -26,6 +26,8 @@ The [request](https://github.com/automateyournetwork/netclaw/issues/533) permits
 
 **Rationale.** The existing named adapter is a narrow interface-description operation. Repurposing it to launch an arbitrary playbook would bypass its contract. A drifted baseline, expired exception or changed inventory must invalidate earlier validation. A new approval cannot make an uncertain external receipt safe to retry. The existing gateway device-show example does not establish trusted host identity for a production rollout. No such workflow is invoked.
 
+The first real decorator import revealed an unintended null property named `max 200)`. An unquoted comma split the inline description. Quoting that scalar restores the documented schema and preserves the exact service inputs. The regression uses the actual decorator and unchanged CLI entry point with a simulated NetBox transport.
+
 ## Delivery and qualification
 
 Keep evidence for synthetic tests, actual local integrations, authenticated protected requests, read-only device replay and live automation separate. The [enterprise issue](https://github.com/automateyournetwork/netclaw/issues/472) and [reachability issue](https://github.com/automateyournetwork/netclaw/issues/481) retain their own acceptance. This work cannot move either matrix by inference.
