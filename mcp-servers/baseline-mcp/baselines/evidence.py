@@ -168,6 +168,8 @@ class Evidence:
         if len({encode(r['facts'].get(fact)) for r in selected}) > 1:
             return {'state': 'conflict', 'reason': 'conflicting_sources', 'evidence': citations}
         if fact not in selected[0]['facts']:
+            if targeted:
+                return {'state': 'unknown', 'reason': 'unobserved_path_field', 'evidence': citations}
             return {'state': 'absent', 'evidence': citations}
         return {'state': 'known', 'value': deepcopy(selected[0]['facts'][fact]), 'evidence': citations}
 
@@ -300,8 +302,11 @@ class Broker:
 
 
 def _route_facts(item):
-    return {'next_hops': [p['next_hop'] for p in item['paths']],
-            'interfaces': [p['outgoing_interface'] for p in item['paths']]}
+    paths = item['paths']
+    facts = {'interfaces': [p['outgoing_interface'] for p in paths]}
+    if paths and all(p['next_hop'] is not None for p in paths):
+        facts['next_hops'] = [p['next_hop'] for p in paths]
+    return facts
 
 
 def route_adapter():
