@@ -221,6 +221,38 @@ class TwoPersonTest(ScriptCase):
         (self.runtime / ".env").write_text((self.runtime / ".env").read_text() + "PROXMOX_TOKEN_SECRET=back\n")
         self.assertIn("PROXMOX_TOKEN_SECRET", self.run_script("diagnose", code=5))
 
+    def test_diagnose_rejects_a_readable_but_unwritable_secret(self):
+        self.migrate()
+        secret = self.sys_path("/etc/proxmoxmcp/secrets/lab.token")
+        secret.chmod(0o444)
+        self.assertIn("Proxmox API secret", self.run_script("diagnose", code=5))
+        secret.chmod(0)
+        tokens = self.sys_path("/var/lib/proxmoxmcp/tokens.json")
+        tokens.chmod(0o444)
+        self.assertIn("token store", self.run_script("diagnose", code=5))
+
+    def test_migrate_system_copies_a_custom_ca_into_etc(self):
+        ca = self.tmp / "private-ca.pem"
+        ca.write_text("PEM-DATA\n")
+        self.migrate(PROXMOX_CA_PATH=str(ca))
+        copy = self.sys_path("/etc/proxmoxmcp/ca.pem")
+        self.assertEqual(copy.read_text(), "PEM-DATA\n")
+        clusters = self.sys_path("/etc/proxmoxmcp/clusters.json")
+        clusters.chmod(0o600)
+        self.assertIn('"ca_pem_path": "/etc/proxmoxmcp/ca.pem"', clusters.read_text())
+        self.assertNotIn(str(ca), clusters.read_text())
+
+    def test_configure_re_renders_the_drop_in_when_the_port_changes(self):
+        self.migrate()
+        before = self.sudo_log()
+        self.run_script("configure")
+        self.assertEqual(self.sudo_log().count("daemon-reload"), before.count("daemon-reload"))  # unchanged: no reload
+        (self.runtime / ".env").write_text((self.runtime / ".env").read_text() + "PROXMOX_MCP_PORT=30099\n")
+        self.run_script("configure")
+        self.assertIn("--port 30099", self.sys_path(f"/etc/systemd/system/{UNIT}.d/netclaw.conf").read_text())
+        tail = self.sudo_log()[len(before):]
+        self.assertLess(tail.index("daemon-reload"), tail.index(f"systemctl restart {UNIT}"))
+
     def test_migrate_user_refuses_two_person_and_a_missing_system_form(self):
         self.write_env(PROXMOX_WRITE_MODE="lab")
         self.assertIn("system", self.run_script("migrate-user", code=2))

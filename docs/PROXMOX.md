@@ -85,8 +85,11 @@ PROXMOX_AGENT_GUESTS=tag:disposable        # optional; default is every guest (*
 - **What the agent can do:** plan and apply change sets (`plan_proxmox_destroy`, `plan_restore_new_vmid`,
   `plan_firewall_change`, `plan_ha_rule_change` and their `apply_*` and `get_*change_set` tools). It has no `approve_*`
   tool, and the direct-commit tools (stop, start, clone, snapshot create and so on) stay off.
-- **Needs rust-proxmoxmcp >= 1.1.0** (`minWriteVersion` in `config/external-binaries.json`): `configure`, `start`,
-  `restart` and `diagnose` exit 3 on an older binary, including a `PROXMOX_MCP_BIN` override. Reads are unaffected.
+- **Needs rust-proxmoxmcp >= 1.1.0** (`minWriteVersion` in `config/external-binaries.json`): the gate judges the binary the
+  **unit runs** (its `ExecStart`). `configure` and `enable`, which re-render the unit from `PROXMOX_MCP_BIN`, exit 3 for
+  an older override; `start`, `restart` and `diagnose` exit 3 only if the unit already runs an older binary, so with an
+  override not yet applied they exit 0. `diagnose --live` exits 3 when the running server reports an older version.
+  Reads are unaffected.
 - **Back to read-only:** set `PROXMOX_WRITE_MODE=read-only`, run `enable`. The token narrows to `read` (signalled with
   SIGHUP) and `--lab-mode` leaves the unit.
 

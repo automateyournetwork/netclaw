@@ -560,6 +560,10 @@ def migrate_system(paths: Paths) -> None:
     sudo("systemd-sysusers", str(parts["sysusers"]))
     sudo("systemd-tmpfiles", "--create", str(parts["tmpfiles"]))
     sudo("install", "-m", "0755", "-o", "root", "-g", "root", "-D", server, SYS_BIN)
+    ca = cfg["entry"].get("ca_pem_path")
+    if ca:  # a public CA certificate: root-owned and world-readable, in a place ProtectHome=yes does not hide
+        sudo("install", "-m", "0644", "-o", "root", "-g", "root", ca, f"{SYS_ETC}/ca.pem")
+        cfg["entry"]["ca_pem_path"] = f"{SYS_ETC}/ca.pem"
     put(f"{SYS_ETC}/clusters.json", json.dumps({"version": 1, "devices": {cfg["name"]: cfg["entry"]}}, indent=2) + "\n")
     put(f"{SYS_ETC}/secrets/{cfg['name']}.token", cfg["secret"] + "\n")
     had_token = has_agent_token(paths.tokens)
@@ -641,10 +645,10 @@ def diagnose_system(paths: Paths, with_live: bool) -> None:
     if paths.unit.is_file():
         problems.append(f"{paths.unit} still exists; the user unit must be gone")
     secret = f"{SYS_ETC}/secrets/{cfg['name']}.token"
-    for path, what, rights in ((f"{SYS_LIB}/tokens.json", "token store", os.R_OK | os.W_OK), (secret, "Proxmox API secret", os.R_OK | os.W_OK),
-                               (f"{SYS_LIB}/changeset-state.json", "change-set state", os.W_OK), (f"{SYS_ETC}/clusters.json", "clusters file", os.W_OK),
-                               (SYS_BIN, "server binary", os.W_OK)):
-        if os.access(sys_path(path), rights):
+    for path, what, rights in ((f"{SYS_LIB}/tokens.json", "token store", (os.R_OK, os.W_OK)), (secret, "Proxmox API secret", (os.R_OK, os.W_OK)),
+                               (f"{SYS_LIB}/changeset-state.json", "change-set state", (os.W_OK,)), (f"{SYS_ETC}/clusters.json", "clusters file", (os.W_OK,)),
+                               (SYS_BIN, "server binary", (os.W_OK,))):
+        if any(os.access(sys_path(path), right) for right in rights):  # each right on its own: readable-only is still a leak
             problems.append(f"the {what} {path} is readable or writable by this user; two-person separation is not in place")
     if not sys_path(SYS_BIN).is_file():
         problems.append(f"the server binary {SYS_BIN} is missing")
@@ -680,8 +684,20 @@ def system_command(paths: Paths, cmd: str, with_live: bool) -> None:
     if cmd in ("configure", "enable"):  # clusters and secrets are the operator's in /etc/proxmoxmcp; NetClaw only re-scopes its token
         mint_agent_token(paths, cfg, SYS_BIN, f"{SYS_LIB}/tokens.json", True, service_cli)
         print(f"re-scoped the agent token for two-person ({SYSUNIT})")
+    changed = False
+    if cmd in ("configure", "enable"):  # NetClaw's flags (port) live in its drop-in; keep it current
+        if not cfg["env"].get("PROXMOX_MCP_PORT"):
+            WRITE_ENV.update(paths.env, "PROXMOX_MCP_PORT", cfg["port"])
+        wanted = render_dropin(cfg)
+        dropin = sys_path(SYS_DROPIN)
+        changed = not dropin.is_file() or dropin.read_text() != wanted
+        if changed:
+            put(SYS_DROPIN, wanted, "0644", "root")
+            sudo("systemctl", "daemon-reload")
     if cmd == "configure":
-        if system_show("ActiveState").get("ActiveState") == "active":  # the server keeps its token store until signalled
+        if changed:
+            sudo("systemctl", "restart", SYSUNIT)
+        elif system_show("ActiveState").get("ActiveState") == "active":  # the server keeps its token store until signalled
             sudo("systemctl", "kill", "-s", "HUP", SYSUNIT)
         return
     if cmd == "enable":
