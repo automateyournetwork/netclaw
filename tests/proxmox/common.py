@@ -200,6 +200,7 @@ class _McpHandler(BaseHTTPRequestHandler):
                 result = {"content": [{"type": "text", "text": error or "{}"}], "isError": bool(error)}
             if name.startswith("approve") and name in CHANGE_SET_TOOLS and not result.get("isError"):
                 record["state"] = "Approved"
+                result = {"content": [{"type": "text", "text": json.dumps(record)}]}
         else:
             result = {}
         self._reply({"jsonrpc": "2.0", "id": msg["id"], "result": result})

@@ -91,8 +91,8 @@ COMMIT 9 (US2 service script, skill, docs)
 
 COMMIT 10 (US3 tests)
 
-- [ ] T033 [US3] Create `scripts/proxmox_approve.py` per [approve-helper.md](contracts/approve-helper.md): session handshake, kind table, verbatim preview with escaping, typed confirmation, receipt line, exit codes, token from prompt or `--token-stdin` only
-- [ ] T034 [US3] Create `scripts/proxmox-approve.sh` wrapper (argument parsing for `guest`, `firewall`, `ha`)
+- [X] T033 [US3] Create `scripts/proxmox_approve.py` per [approve-helper.md](contracts/approve-helper.md): session handshake, kind table, verbatim preview with escaping, typed confirmation, receipt line, exit codes, token from prompt or `--token-stdin` only
+- [X] T034 [US3] Create `scripts/proxmox-approve.sh` wrapper (argument parsing for `guest`, `firewall`, `ha`)
 
 COMMIT 11 (US3 approve helper)
 
