@@ -17,6 +17,10 @@ argv = sys.argv[1:]
 open(log + "/sudo.log", "a").write(" ".join(argv) + "\n")
 if argv[:1] == ["-v"]:
     sys.exit(0)
+if argv[:3] == ["-k", "-n", "-l"]:
+    grant = os.environ.get("FAKE_NOPASSWD_GRANT")
+    print(f"    (root) NOPASSWD: {grant}" if grant else "", end="")
+    sys.exit(0 if grant else 1)
 if argv[:2] == ["-k", "-n"]:
     sys.exit(0 if os.environ.get("FAKE_NOPASSWD") else 1)
 if argv[:1] == ["-u"]:
@@ -227,6 +231,8 @@ class TwoPersonTest(ScriptCase):
         self.migrate()
         self.assertIn("passwordless sudo", self.run_script("diagnose", code=5, FAKE_NOPASSWD="1"))
         self.assertIn("-k -n true", self.sudo_log())
+        # A command-scoped grant fails `true` but still reads the secrets.
+        self.assertIn("passwordless sudo", self.run_script("diagnose", code=5, FAKE_NOPASSWD_GRANT="/usr/bin/cat"))
         self.assertIn("diagnose ok", self.run_script("diagnose"))
 
     def test_diagnose_flags_a_running_service_that_disagrees_with_the_direct_commit_setting(self):

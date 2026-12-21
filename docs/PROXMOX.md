@@ -122,7 +122,8 @@ runs as `rust-proxmoxmcp.service` under the dedicated `proxmoxmcp` user, not as 
 
 The agent's account also **must not have passwordless sudo** (or be root): `sudo cat` would read the approver's token
 and the Proxmox secret, and the separation would be gone. Password-protected sudo is fine, since the agent cannot type
-the password. `diagnose` checks this with `sudo -k -n true` and fails (exit 5) when it succeeds.
+the password. `diagnose` fails (exit 5) when `sudo -k -n true` succeeds or `sudo -k -n -l` lists any `NOPASSWD` grant,
+even a narrow one such as `NOPASSWD: /usr/bin/cat`.
 
 ```
 PROXMOX_WRITE_MODE=two-person

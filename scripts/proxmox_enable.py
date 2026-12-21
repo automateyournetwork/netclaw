@@ -704,11 +704,14 @@ def diagnose_system(paths: Paths, with_live: bool) -> None:
         if any(os.access(sys_path(path), right) for right in rights):  # each right on its own: readable-only is still a leak
             problems.append(f"the {what} {path} is readable or writable by this user; two-person separation is not in place")
     # -k ignores a cached timestamp, so only NOPASSWD (or root) passes: either lets the agent read the secrets above.
+    # Any NOPASSWD grant fails, even a narrow one: `NOPASSWD: /usr/bin/cat` reads them too and `true` would not show it.
     if os.geteuid() == 0:
         problems.append("diagnose runs as root; run it as the agent's account, which must not be root")
-    elif shutil.which(shlex.split(os.environ.get("PROXMOX_SUDO") or "sudo")[0]) and sudo("-k", "-n", "true", check=False).returncode == 0:
+    elif shutil.which(shlex.split(os.environ.get("PROXMOX_SUDO") or "sudo")[0]) and (
+            sudo("-k", "-n", "true", check=False).returncode == 0
+            or "NOPASSWD" in sudo("-k", "-n", "-l", check=False).stdout):
         problems.append("this user has passwordless sudo, so the agent could read the approver's token; "
-                        "two-person needs an agent account without NOPASSWD sudo")
+                        "two-person needs an agent account with no NOPASSWD sudo grant")
     if not sys_path(SYS_BIN).is_file():
         problems.append(f"the server binary {SYS_BIN} is missing")
     else:
