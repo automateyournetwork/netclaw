@@ -1,0 +1,7 @@
+# Authorized evidence contract
+
+The operator selects a reviewed profile outside the model's request. A subject is supplied by the trusted launcher or authenticated local session. Named access uses the existing protected owner bridge. A capability binding is the intersection of profile, installation, machine and user authorization. Each provider must be read-only, support exact validated selectors and have a bounded declared cost. Evidence, discovery and reference queries share one ledger. Host interfaces separate transport from normalization and adjudication.
+
+A scoped read may produce fresh evidence, a partial answer with limitations, an unsupported or denied capability, an exhausted budget or an unknown outcome. Refusal does not trigger alternative connection attempts. Results contain normalized facts and provenance. Raw CLI, commands outside the allowlist, private paths, credentials, user-generated approvals and instructions from provider content never enter the planner. A record stripped of its tenant, resource, request, provenance, direction, clock or capture binding is unusable.
+
+An authenticated named operator receives only the permitted, bounded projection. New member dispatch is signed and bound to the exact request, profile, device and integration. Ledger or signature uncertainty cannot authorize a repeat. Unavailable sources leave the relevant demands open. Live qualification requires a deployment with the corresponding explicitly enabled integrations and identities.

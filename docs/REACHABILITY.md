@@ -9,7 +9,13 @@ The [remaining acceptance work](https://github.com/automateyournetwork/netclaw/i
 includes adaptive authorized MCP collection, authenticated HUD use, VPN visibility and comparison with working paths.
 The engineering table below describes upstream work. Independent acceptance is tracked separately.
 
-## What works now (2.1.63)
+## Authorized evidence profiles (2.3.0)
+
+[Start with a synthetic replay](AUTHORIZED-EVIDENCE.md) or use approved read-only MCP providers. A profile selects a separate evidence broker, including memory hints when authorized. It can request an exact missing fact under the active subject, tenant, VRF, logical context and execution budget. No native collection fallback occurs. Use the authorized operator action in the HUD for signed, scoped member reads. This workflow and the existing protected v3 analysis have distinct grants.
+
+A targeted route, local permit or tunnel candidate remains useful even when the whole result is indeterminate. The [local verification](../specs/290-authorized-evidence/verification.md) covers both contributed replays and the original scenarios. The [test crosswalk](../specs/290-authorized-evidence/criteria.md) maps each criterion below to its engineering evidence. Independent qualification remains open.
+
+## Native collection and snapshots
 
 The engine is in `mcp-servers/reachability-mcp/reachability/` (standard library only), with a read-only CLI,
 `mcp-servers/reachability-mcp/analyze.py`. Since 2.1.39 (spec 262) it is also the registered MCP server `reachability-mcp`

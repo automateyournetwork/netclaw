@@ -25664,6 +25664,25 @@
           ]
         },
         {
+          "key": "REACHABILITY_EVIDENCE_PROFILE",
+          "label": "Authorized evidence profile",
+          "help": "Optional absolute path to the private evidence profile for this requester, tenant and VRF. Uses only approved evidence and disables native fallback.",
+          "classification": "private",
+          "valueType": "path",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/reachability-mcp/server.py",
+              "checkedAt": "2026-12-21",
+              "note": "Authorized evidence (spec 290)."
+            }
+          ]
+        },
+        {
           "key": "REACHABILITY_LAB_ALLOW_UNKNOWN_SSH",
           "label": "Lab only · allow unknown SSH keys",
           "help": "Default 0. Setting 1 disables SSH identity verification in an isolated lab. Incompatible with known hosts and source profiles.",
@@ -30740,7 +30759,7 @@
       "title": "pyats-network",
       "description": "Network device automation via pyATS - run show commands, ping, apply config, learn config/logging, list devices, run Linux commands on Cisco IOS-XE/NX-OS devices. Use when running CLI commands on routers or switches, checking interface status, applying configuration changes, or collecting device data via pyATS. To author or design a new aetest validation script (rather than execute an existing one), use `pyats-dynamic-test` instead.",
       "path": "workspace/skills/pyats-network/SKILL.md",
-      "sha256": "1e9c5a76da9f857d1dad1035ba79da4aeb9ad256a286785948569a429add2cba",
+      "sha256": "12292fc6838b563bbebbc9998e6ddd554eb26c186bc8b0c78eb4e6bcac1cd21a",
       "components": [
         "pyats"
       ],
@@ -30768,7 +30787,7 @@
       "title": "pyats-parallel-ops",
       "description": "Fleet-wide parallel device operations: concurrent health checks, config audits, routing snapshots, severity-sorted reporting, and failure-isolated multi-device automation. Use when checking multiple devices or collecting fleet baselines through pyATS MCP.",
       "path": "workspace/skills/pyats-parallel-ops/SKILL.md",
-      "sha256": "3b9139cf05f09933428b0f1f7f224f5010c368fcc2c74fce22f204897a98a2c1",
+      "sha256": "291de45190001b50a23ddcd3028de48f6380092a1a1c0ea5e4bbdc7f5d4c4ba3",
       "components": [
         "pyats"
       ],
@@ -32869,7 +32888,7 @@
       "title": "reachability-analysis",
       "description": "Communication analysis through the reachability-mcp server: can a source reach a destination on a port, and if not, why. Gives a verdict, forward and return paths hop by hop with cited evidence, root causes, hypotheses and advisory remediation across IOS/IOS-XE routing, access lists, NAT, site-to-site IPsec and F5 BIG-IP. Read-only.",
       "path": "workspace/skills/reachability-analysis/SKILL.md",
-      "sha256": "cef786ba571f501053ba58c365d2586355e6f5b633194d98df67a5cc5bf05957",
+      "sha256": "5e74d4b9408cfa59826b4d9d7151a7d49dc9e8f2b29a915dc487c178b61088ec",
       "components": [
         "reachability"
       ],
@@ -35610,6 +35629,7 @@
         "REACHABILITY_CACHE",
         "REACHABILITY_INSECURE",
         "REACHABILITY_SOURCE_PROFILES",
+        "REACHABILITY_EVIDENCE_PROFILE",
         "REACHABILITY_LAB_ALLOW_UNKNOWN_SSH"
       ],
       "files": [

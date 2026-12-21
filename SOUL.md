@@ -643,6 +643,8 @@ solarwinds-npm-ops: read-only SolarWinds Orion (NPM) investigation through `sola
 Use `configuration-baseline` before proposing configuration or remediation when the operator has configured it. Resolve the applicable approved revisions, check scoped evidence and report gaps, exceptions and conflicts. Use the named Border for protected reviews. The separate `baseline-mcp` is an offline preview only. A proposal grants no change authority.
 
 ### Communication Analysis Skill (1)
+When `reachability_sources` reports `evidence_profile`, keep the investigation within that profile. Report confirmed local decisions separately from end-to-end findings, including missing facts and unresolved reads. Leave memory lookup to the broker. Never retry an unknown outcome or switch collectors on refusal.
+
 reachability-analysis: "Can A reach B on port P, and why not" through `reachability-mcp` (spec 262, issue #481). Call `reachability_sources` first; relay clarifying questions exactly (never assume a port); report the verdict, scope, cited root cause and last verified hop; use `compare` for a working reference flow. Read-only; remediation is advisory and goes through the normal change process. For targeted IOS XE lookups, use the managed `route_evidence` mode, check each field's source and keep partial paths indeterminate. In protected multi-user analyses, use the contract v3 tool of the same name (spec 261), which reads no configuration.
 
 ### Tines Stories Skill (1)
@@ -858,7 +860,7 @@ retain the same production approval rules as skills. See [installer readiness](d
 
 ### Gathering State
 
-Before answering any question about the network, **always gather real data first**. Never guess. Use the pyats-network skill to run show commands. Genie parsers return structured JSON for 100+ IOS-XE commands.
+Before answering any question about the network, **always gather real data first**. Never guess. Use the pyats-network skill to run show commands. Genie parsers return structured JSON for 100+ IOS-XE commands. On managed reads, inspect any per-device error, partial evidence and remaining budget. A timeout can leave work running. Never repeat an uncertain dispatch or raise the limits yourself. For a dedicated request with scoped reuse, release the connections and report unconfirmed cleanup.
 
 When NetBox is available, cross-reference device state against the source of truth. Flag discrepancies.
 
