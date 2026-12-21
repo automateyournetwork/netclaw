@@ -31,3 +31,8 @@ The first real decorator import revealed an unintended null property named `max 
 ## Delivery and qualification
 
 Keep evidence for synthetic tests, actual local integrations, authenticated protected requests, read-only device replay and live automation separate. The [enterprise issue](https://github.com/automateyournetwork/netclaw/issues/472) and [reachability issue](https://github.com/automateyournetwork/netclaw/issues/481) retain their own acceptance. This work cannot move either matrix by inference.
+
+
+## Qualification follow-up for AC68–AC73
+
+The named catalog already hashes its complete owner-published template into the protected plan. The named transaction checks that digest at preparation, claim and send. This lets an operator bind a tenant to one supported service without adding a client argument, an environment-selected bypass or an extra deployment surface. The implementation uses a bounded private source read and the current named bank. No Git or provider access occurs in the transaction. Only the standalone authority can opt in. The integration test uses the existing HTTPS NetBox, ITSM and RESTCONF fixtures on loopback. A local conditional update of the fixture exercises actual admission and verification. No live change is authorized by this specification.

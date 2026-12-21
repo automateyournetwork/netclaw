@@ -23,3 +23,12 @@ A set of mandatory constraints must be considered together. A conflict may exist
 The host may supply historical evidence from a trusted, authorized source. Match the full query scope and reauthorize before release. An unresolved route is an observation only. Retain both operational and compliance decisions for a working comparison.
 
 A status read must match the original external job and authority. A terminal result cannot regress. A success receipt precedes independent verification of fresh readback, current standards and operational effect. Persist only bounded references to that verification. Unknown operations stay fenced. Integration tests may use a local service and synthetic records without expanding any change grant.
+
+
+## Existing named change admission
+
+The optional `baseline_tenant` belongs to the owner-published standalone RESTCONF description template. It is bound into the existing catalog digest. Clients cannot supply this field in a named plan, turn off a published check or add a command. The owner selects the underlying tenant. Refuse unsupported clustered and non-description templates.
+
+The trusted check uses the exact installed resource identity, resolved NetBox device role, interface, prior description and approved policy from the same named authority. Require a current explicit baseline read and prepare grant. Evaluate `interface.description` for service `interface-description`. At least one mandatory rule on that field and all mandatory decisions must pass or be covered by precise approved exceptions. Missing, stale, unsupported or conflicting evidence stops the operation. The requester and independent reviewer see a digest of the decision. No policy text enters the member packet.
+
+Bind the validation result in the review digest. Recheck it before approval, claim and final send, inside the identity transaction. Current requester, reviewer, change record, member, inventory, artifact, incident, ETag and audit checks remain authoritative. No change to the signed member protocol, writer, execution permission, service ticket or retry behavior. Existing ungated templates keep their existing contract. A policy change on a gated template requires a new review. A refused or interrupted effect retains its original state.
