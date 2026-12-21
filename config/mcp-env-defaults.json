@@ -193,9 +193,6 @@
     "aws-cost-explorer-mcp": {
       "AWS_REGION": "us-east-1"
     },
-    "aws-diagram-mcp": {
-      "AWS_REGION": "us-east-1"
-    },
     "kubeshark-mcp": {
       "KUBESHARK_MCP_URL": "http://localhost:8898/mcp"
     },

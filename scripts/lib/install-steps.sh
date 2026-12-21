@@ -1418,43 +1418,9 @@ echo ""
 
 # ── Step 33: AWS Cloud MCP Servers (6 servers) ──────────────────
 component_install_aws() {
-log_step "Installing AWS Cloud MCP Servers..."
-echo "  Source: https://github.com/awslabs/mcp"
-echo "  6 AWS MCP servers for cloud networking, monitoring, security, costs, diagrams"
-
-# AWS MCPs require uv (Rust-based Python package manager) for uvx runtime
-if command -v uvx &> /dev/null; then
-    log_info "uvx found — AWS MCP servers will run via uvx at runtime"
-else
-    _install_verified_tools uv || return 1
-fi
-
-# Pre-validate AWS MCP packages (uvx will download on first run)
-if command -v uvx &> /dev/null; then
-    AWS_MCPS=(
-        "awslabs.aws-network-mcp-server"
-        "awslabs.cloudwatch-mcp-server"
-        "awslabs.iam-mcp-server"
-        "awslabs.cloudtrail-mcp-server"
-        "awslabs.cost-explorer-mcp-server"
-        "awslabs.aws-diagram-mcp-server"
-    )
-    for pkg in "${AWS_MCPS[@]}"; do
-        echo "  Validating: $pkg"
-    done
-    log_info "AWS MCP servers ready (6 servers via uvx — downloaded on first use)"
-
-    # Check for graphviz (required by aws-diagram-mcp-server)
-    if command -v dot &> /dev/null; then
-        log_info "GraphViz found (required for AWS Diagram MCP)"
-    else
-        log_warn "GraphViz not found — install for AWS architecture diagrams: apt install graphviz"
-    fi
-else
-    log_warn "uvx not available — AWS MCP servers skipped"
-fi
-
-echo ""
+    log_step "Installing locked AWS MCP servers"
+    netclaw_build python3 -I -S -B "$NETCLAW_DIR/scripts/aws-mcp.py" install "$NETCLAW_RUNTIME_ROOT" 3.12 || return 1
+    log_info "AWS MCP packages installed. Configure a named AWS profile before cloud discovery."
 }
 
 # ── Step 34: Google Cloud MCP Servers (4 servers) ───────────────

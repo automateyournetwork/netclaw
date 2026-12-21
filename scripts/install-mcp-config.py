@@ -74,6 +74,21 @@ def file_revision(path):
     return hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else 'missing'
 
 
+def legacy_aws(name, entry, cwd):
+    # Exact old commands only. Preserve custom wrappers for explicit reconciliation.
+    args = {
+        "aws-network-mcp": ["--with", "fastmcp==4.1.2", "--with", "mcp==2.3.0",
+                            "awslabs.aws-network-mcp-server==0.0.17"],
+        "aws-cloudwatch-mcp": ["awslabs.cloudwatch-mcp-server@latest"],
+        "aws-cloudtrail-mcp": ["awslabs.cloudtrail-mcp-server@latest"],
+        "aws-iam-mcp": ["awslabs.iam-mcp-server@latest", "--readonly"],
+        "aws-cost-explorer-mcp": ["awslabs.cost-explorer-mcp-server@latest"],
+        "aws-diagram-mcp": ["awslabs.aws-diagram-mcp-server@latest"],
+    }
+    return (name in args and entry.get("command") == "uvx" and entry.get("args") == args[name]
+            and entry.get("cwd") in (None, cwd) and "url" not in entry)
+
+
 def merge_config(path, generated, template, expected_revision=None, expected_managed_revision=None):
     original = path.read_text() if path.exists() else '{}'
     config = json.loads(original)
@@ -100,7 +115,7 @@ def merge_config(path, generated, template, expected_revision=None, expected_man
                               and existing.get('args') == ['blender-mcp']
                               and existing.get('cwd') in (None, entry.get('cwd'))
                               and 'url' not in existing)
-            if not legacy_blender and launch(existing) not in (launch(template[name]), launch(normalized), launch(with_cwd),
+            if not legacy_blender and not legacy_aws(name, existing, entry.get("cwd")) and launch(existing) not in (launch(template[name]), launch(normalized), launch(with_cwd),
                                         launch(prior.get(name, {})), launch(entry)):
                 conflicts.append(name)
                 continue
@@ -119,6 +134,10 @@ def merge_config(path, generated, template, expected_revision=None, expected_man
                 else:
                     updated['env'][key] = migrate_known_value(name, value,
                         template[name].get('env', {}).get(key), entry.get('env', {}).get(key))
+            if name.startswith('aws-') and 'scripts/aws-mcp.py' in template[name].get('args', []):
+                for key in list(updated['env']):
+                    if key.startswith('AWS_') and key not in entry.get('env', {}):
+                        del updated['env'][key]
             for key in ('url',):
                 if key in existing:
                     updated[key] = (entry.get(key) if key in prior.get(name, {})
@@ -184,10 +203,12 @@ def main():
             continue
         record = args.runtime_root / 'records' / component
         runtime = record.read_text().strip() if record.exists() else None
+        if component == 'aws' and not runtime and not args.describe:
+            raise ValueError('Install the locked AWS runtime before registration')
         generated[name] = native_entry(name, bind_entry(entry, repo, runtime), values, repo)
         if component == 'gait':
             generated[name].setdefault('env', {})['GAIT_VENV'] = str(args.runtime_root.resolve().parent / 'gait-venv')
-        if 'scripts/component-launch.py' in entry.get('args', []):
+        if 'scripts/component-launch.py' in entry.get('args', []) or (component == 'aws' and name != 'aws-diagram-mcp'):
             generated[name].setdefault('env', {}).update({
                 'NETCLAW_RUNTIME_ROOT': str(args.runtime_root.resolve()),
                 'NETCLAW_RUNTIME_ENV': str(args.runtime_root.resolve().parent / '.env'),

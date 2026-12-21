@@ -108,7 +108,7 @@ def companion_env(env_block: dict, env_file_vars: dict[str, str]) -> dict[str, s
     return {
         k: v
         for k, v in env_file_vars.items()
-        if k not in env_block and "_" in k and k.split("_", 1)[0] in prefixes
+        if not k.startswith("AWS_") and k not in env_block and "_" in k and k.split("_", 1)[0] in prefixes
     }
 
 
@@ -162,7 +162,7 @@ def emit_yaml(
                 for hk, hv in headers.items():
                     lines.append(f"      {hk}: {yaml_scalar(expand(str(hv), env))}")
         env_block = spec.get("env") or {}
-        companions = companion_env(env_block, env_file_vars)
+        companions = {} if name.startswith("aws-") else companion_env(env_block, env_file_vars)
         if env_block or companions:
             lines.append("    env:")
             for ek, ev in env_block.items():
@@ -205,7 +205,7 @@ def main() -> int:
     env.update(env_file_vars)
 
     injected = sum(
-        len(companion_env(s.get("env") or {}, env_file_vars)) for s in servers.values()
+        len(companion_env(s.get("env") or {}, env_file_vars)) for name, s in servers.items() if not name.startswith("aws-")
     )
     if injected:
         print(f"[INFO] materialised {injected} .env var(s) implicitly inherited under "

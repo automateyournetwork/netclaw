@@ -993,73 +993,90 @@
       }
     },
     "aws-network-mcp": {
-      "command": "uvx",
+      "command": "python3",
       "args": [
-        "--with",
-        "fastmcp==4.1.2",
-        "--with",
-        "mcp==2.3.0",
-        "awslabs.aws-network-mcp-server==0.0.17"
+        "-I",
+        "-S",
+        "-B",
+        "-u",
+        "scripts/aws-mcp.py",
+        "aws-network-mcp"
       ],
       "env": {
-        "AWS_ACCESS_KEY_ID": "${AWS_ACCESS_KEY_ID}",
-        "AWS_SECRET_ACCESS_KEY": "${AWS_SECRET_ACCESS_KEY}",
+        "AWS_PROFILE": "${AWS_PROFILE}",
         "AWS_REGION": "${AWS_REGION}"
       }
     },
     "aws-cloudwatch-mcp": {
-      "command": "uvx",
+      "command": "python3",
       "args": [
-        "awslabs.cloudwatch-mcp-server@latest"
+        "-I",
+        "-S",
+        "-B",
+        "-u",
+        "scripts/aws-mcp.py",
+        "aws-cloudwatch-mcp"
       ],
       "env": {
-        "AWS_ACCESS_KEY_ID": "${AWS_ACCESS_KEY_ID}",
-        "AWS_SECRET_ACCESS_KEY": "${AWS_SECRET_ACCESS_KEY}",
+        "AWS_PROFILE": "${AWS_PROFILE}",
         "AWS_REGION": "${AWS_REGION}"
       }
     },
     "aws-iam-mcp": {
-      "command": "uvx",
+      "command": "python3",
       "args": [
-        "awslabs.iam-mcp-server@latest",
-        "--readonly"
+        "-I",
+        "-S",
+        "-B",
+        "-u",
+        "scripts/aws-mcp.py",
+        "aws-iam-mcp"
       ],
       "env": {
-        "AWS_ACCESS_KEY_ID": "${AWS_ACCESS_KEY_ID}",
-        "AWS_SECRET_ACCESS_KEY": "${AWS_SECRET_ACCESS_KEY}",
+        "AWS_PROFILE": "${AWS_PROFILE}",
         "AWS_REGION": "${AWS_REGION}"
       }
     },
     "aws-cloudtrail-mcp": {
-      "command": "uvx",
+      "command": "python3",
       "args": [
-        "awslabs.cloudtrail-mcp-server@latest"
+        "-I",
+        "-S",
+        "-B",
+        "-u",
+        "scripts/aws-mcp.py",
+        "aws-cloudtrail-mcp"
       ],
       "env": {
-        "AWS_ACCESS_KEY_ID": "${AWS_ACCESS_KEY_ID}",
-        "AWS_SECRET_ACCESS_KEY": "${AWS_SECRET_ACCESS_KEY}",
+        "AWS_PROFILE": "${AWS_PROFILE}",
         "AWS_REGION": "${AWS_REGION}"
       }
     },
     "aws-cost-explorer-mcp": {
-      "command": "uvx",
+      "command": "python3",
       "args": [
-        "awslabs.cost-explorer-mcp-server@latest"
+        "-I",
+        "-S",
+        "-B",
+        "-u",
+        "scripts/aws-mcp.py",
+        "aws-cost-explorer-mcp"
       ],
       "env": {
-        "AWS_ACCESS_KEY_ID": "${AWS_ACCESS_KEY_ID}",
-        "AWS_SECRET_ACCESS_KEY": "${AWS_SECRET_ACCESS_KEY}",
+        "AWS_PROFILE": "${AWS_PROFILE}",
         "AWS_REGION": "${AWS_REGION}"
       }
     },
     "aws-diagram-mcp": {
-      "command": "uvx",
+      "command": "python3",
       "args": [
-        "awslabs.aws-diagram-mcp-server@latest"
-      ],
-      "env": {
-        "AWS_REGION": "${AWS_REGION}"
-      }
+        "-I",
+        "-S",
+        "-B",
+        "-u",
+        "scripts/aws-mcp.py",
+        "aws-diagram-mcp"
+      ]
     },
     "gcp-compute-mcp": {
       "url": "https://compute.googleapis.com/mcp",

@@ -635,7 +635,7 @@ NetClaw is an autonomous network engineering agent powered by Claude that can:
 - **Monitor** AWS CloudWatch — query metrics (VPN tunnel state, NAT GW drops, TGW traffic), check alarms, run Logs Insights queries, analyze VPC flow logs
 - **Audit** AWS security — IAM users/roles/policies (read-only), CloudTrail API event history, credential rotation compliance, MFA enforcement
 - **Analyze** AWS costs — service breakdowns, network cost drivers (NAT GW, TGW, VPN, data transfer), monthly trends, forecasts, anomaly investigation
-- **Diagram** AWS architecture — auto-discover and render VPCs, subnets, TGWs, load balancers as visual topology diagrams (requires graphviz)
+- **Diagram** AWS architecture — render approved resource labels and connections as local SVG
 - **Stream** gNMI telemetry from Cisco IOS-XE, IOS-XR, Juniper, Arista, and Nokia SR OS devices — structured YANG model queries, SAMPLE/ON_CHANGE subscriptions, ITSM-gated configuration changes, YANG capability browsing, and gNMI-vs-CLI state comparison
 - **Audit** every action in an immutable Git-based trail (GAIT) — there is always an answer to "what did the AI do and why"
 - **Track** token consumption and cost in real-time — every interaction displays input/output tokens, USD cost, and GCF savings. Session-level tracking with per-tool breakdown. Powered by Anthropic's `count_tokens()` API with local estimation fallback
@@ -788,7 +788,7 @@ Human (Slack / WebEx / WebChat / Mobile / Zoom) --> NetClaw (CCIE Agent on OpenC
                                 |     MCP: AWS IAM            --> Users, roles, policies (read-only)
                                 |     MCP: AWS CloudTrail     --> API event audit trail
                                 |     MCP: AWS Cost Explorer  --> Spending analysis, forecasts
-                                |     MCP: AWS Diagram        --> Architecture visualization (graphviz)
+                                |     MCP: AWS Diagram        --> Local SVG rendering
                                 |
                                 |-- GCP CLOUD (remote HTTP):
                                 |     MCP: Compute Engine     --> VMs, disks, templates (28 tools)
@@ -875,12 +875,12 @@ Optional [Convergence](docs/CONVERGENCE.md) connects a separately operated obser
 | 18 | ThousandEyes (community) | [CiscoDevNet/thousandeyes-mcp-community](https://github.com/CiscoDevNet/thousandeyes-mcp-community) | stdio (Python) | Tests, agents, path visualization, dashboards, users, account groups (9 read-only tools) |
 | 19 | ThousandEyes (official) | [CiscoDevNet/ThousandEyes-MCP-Server-official](https://github.com/CiscoDevNet/ThousandEyes-MCP-Server-official) | Remote HTTP | Alerts, outages, BGP routes, instant tests, endpoint agents, anomalies, AI views (~20 tools) |
 | 20 | Cisco RADKit | [CiscoDevNet/radkit-mcp-server-community](https://github.com/CiscoDevNet/radkit-mcp-server-community) | stdio (Python) | Cloud-relayed remote device access — CLI exec, SNMP GET, device inventory, attribute inspection (5 tools) |
-| 21 | AWS Network | [awslabs/aws-network-mcp-server](https://github.com/awslabs/mcp) | uvx (Python) | VPC, TGW, Cloud WAN, VPN, Network Firewall, flow logs (27 tools) |
-| 22 | AWS CloudWatch | [awslabs/cloudwatch-mcp-server](https://github.com/awslabs/mcp) | uvx (Python) | CloudWatch metrics, alarms, Logs Insights queries |
-| 23 | AWS IAM | [awslabs/iam-mcp-server](https://github.com/awslabs/mcp) | uvx (Python) | IAM users, roles, policies (read-only mode) |
-| 24 | AWS CloudTrail | [awslabs/cloudtrail-mcp-server](https://github.com/awslabs/mcp) | uvx (Python) | API event audit trail, security investigation |
-| 25 | AWS Cost Explorer | [awslabs/cost-explorer-mcp-server](https://github.com/awslabs/mcp) | uvx (Python) | Spending analysis, forecasts, anomaly detection |
-| 26 | AWS Diagram | [awslabs/aws-diagram-mcp-server](https://github.com/awslabs/mcp) | uvx (Python) | Architecture diagrams from live infrastructure (graphviz) |
+| 21 | AWS Network | [awslabs/aws-network-mcp-server](https://github.com/awslabs/mcp) | Locked Python 3.12 | VPC, TGW, Cloud WAN, VPN, Network Firewall, flow logs (27 tools) |
+| 22 | AWS CloudWatch | [awslabs/cloudwatch-mcp-server](https://github.com/awslabs/mcp) | Locked Python 3.12 | CloudWatch metrics, alarms, Logs Insights queries |
+| 23 | AWS IAM | [awslabs/iam-mcp-server](https://github.com/awslabs/mcp) | Locked Python 3.12 | IAM users, roles, policies (read-only mode) |
+| 24 | AWS CloudTrail | [awslabs/cloudtrail-mcp-server](https://github.com/awslabs/mcp) | Locked Python 3.12 | API event audit trail, security investigation |
+| 25 | AWS Cost Explorer | [awslabs/billing-cost-management-mcp-server](https://github.com/awslabs/mcp) | Locked Python 3.12 | Spending analysis, forecasts, anomaly detection |
+| 26 | AWS Diagram | [Local renderer](scripts/aws-mcp.py) | Locked Python 3.12 | SVG from structured resource data |
 | 27 | GCP Compute Engine | [Google Cloud](https://docs.cloud.google.com/compute/docs/reference/mcp) | Remote HTTP | VMs, disks, templates, instance groups, snapshots (28 tools) |
 | 28 | GCP Cloud Monitoring | [Google Cloud](https://docs.cloud.google.com/monitoring/api/ref_v3/mcp) | Remote HTTP | Time series metrics, alert policies, active alerts (6 tools) |
 | 29 | GCP Cloud Logging | [Google Cloud](https://docs.cloud.google.com/logging/docs/reference/v2/mcp) | Remote HTTP | Log search, VPC flow logs, firewall logs, audit logs (6 tools) |
@@ -1381,7 +1381,7 @@ Questions are authored dynamically; none of these skills executes a network chan
 | **aws-cloud-monitoring** | CloudWatch monitoring: query metrics for any AWS service (VPN TunnelState, NAT GW ActiveConnectionCount/PacketsDropCount, TGW BytesIn/Out, ELB HealthyHostCount/TargetResponseTime, EC2 NetworkIn/Out), check alarms in ALARM state, run Logs Insights queries across log groups, analyze VPC and TGW flow logs for traffic patterns and rejected connections. |
 | **aws-security-audit** | AWS security posture via IAM MCP (read-only) + CloudTrail MCP: IAM users/access keys/MFA status, roles/trust policies, overly permissive policies (`ec2:*`, `*:*`), CloudTrail API event search by user/service/resource/time, incident investigation timeline, compliance checks (root access, key rotation, unused credentials). |
 | **aws-cost-ops** | AWS spending analysis via Cost Explorer MCP: cost breakdown by service/account/region/tag, daily/monthly trends, forecasts, anomaly detection. Network cost focus: NAT GW data processing ($0.045/GB), TGW data processing ($0.02/GB), VPN hourly + data, ELB LCU, cross-AZ/cross-region/internet transfer. Optimization recommendations. |
-| **aws-architecture-diagram** | Generate visual AWS architecture diagrams from live infrastructure: auto-discover VPCs, subnets, TGWs, load balancers, render as PNG/SVG/PDF. Network topology, VPC detail, and multi-account hub-spoke diagram workflows. Requires graphviz. |
+| **aws-architecture-diagram** | Render supplied resource labels and links as local SVG without cloud credentials |
 
 ### GCP Cloud Skills (3)
 
@@ -2003,21 +2003,15 @@ NetClaw extends into public cloud infrastructure. Each cloud provider gets its o
 
 #### Credentials
 
-You need an IAM user with programmatic access. Three values:
+Set `AWS_PROFILE` to a named, least-privilege AWS CLI profile in the runtime user's home.
+Use SSO, an assumed role or temporary session credentials. Set `AWS_REGION` if needed
+(default `us-east-1`). See the [AWS migration and trust guide](docs/AWS-MCP.md)
+before upgrading. The local diagram tool needs no AWS identity.
 
-| Variable | Example | Description |
-|----------|---------|-------------|
-| `AWS_ACCESS_KEY_ID` | `AKIAIOSFODNN7EXAMPLE` | IAM access key ID |
-| `AWS_SECRET_ACCESS_KEY` | `wJalrXUtnFEMI/K7MDENG/...` | IAM secret access key |
-| `AWS_REGION` | `us-east-1` | Default region for API calls |
+#### Example IAM permissions
 
-Or use a named AWS CLI profile instead: `AWS_PROFILE=my-profile`
-
-Run `./scripts/setup.sh` — the wizard prompts for all three values.
-
-#### IAM Policy (Minimum Permissions)
-
-Create an IAM policy with these permissions and attach it to your NetClaw IAM user:
+Review each action for your selected workflows and restrict the role accordingly.
+The example is a starting point and may omit permissions for optional operations.
 
 ```json
 {
@@ -2080,19 +2074,6 @@ Create an IAM policy with these permissions and attach it to your NetClaw IAM us
         "ce:GetDimensionValues"
       ],
       "Resource": "*"
-    },
-    {
-      "Sid": "NetClawDiagram",
-      "Effect": "Allow",
-      "Action": [
-        "ec2:Describe*",
-        "elasticloadbalancing:Describe*",
-        "rds:Describe*",
-        "lambda:List*",
-        "ecs:Describe*",
-        "ecs:List*"
-      ],
-      "Resource": "*"
     }
   ]
 }
@@ -2106,13 +2087,12 @@ Create an IAM policy with these permissions and attach it to your NetClaw IAM us
 | `aws-cloud-monitoring` | CloudWatch metrics (VPN tunnel state, NAT GW drops, TGW traffic, ELB health), alarms, Logs Insights queries, VPC/TGW flow log analysis |
 | `aws-security-audit` | IAM users/roles/policies (read-only), MFA compliance, access key rotation, CloudTrail API event history, incident investigation |
 | `aws-cost-ops` | Spending by service/region/tag, monthly trends, forecasts, anomaly detection, network cost drivers (NAT GW $0.045/GB, TGW $0.02/GB) |
-| `aws-architecture-diagram` | Auto-discover infrastructure, render VPC/subnet/TGW topology as PNG/SVG/PDF (requires `graphviz`) |
+| `aws-architecture-diagram` | Render supplied resource labels and links as local SVG without cloud credentials |
 
 #### Prerequisites
 
-- AWS account with IAM user (programmatic access)
-- `graphviz` for architecture diagrams: `apt install graphviz` or `brew install graphviz`
-- `uv` and `uvx` on PATH before installation for running AWS MCP servers
+- Installed Python 3.12 and uv for setup. No package manager is needed at launch.
+- A named AWS profile for the five cloud integrations.
 
 #### Cost Notes
 
@@ -2936,7 +2916,7 @@ netclaw/
 │       ├── aws-cloud-monitoring/      # AWS CloudWatch metrics, alarms, flow logs
 │       ├── aws-security-audit/        # AWS IAM + CloudTrail security posture
 │       ├── aws-cost-ops/              # AWS Cost Explorer spending analysis
-│       ├── aws-architecture-diagram/  # AWS architecture visualization (graphviz)
+│       ├── aws-architecture-diagram/  # AWS architecture visualization (local SVG)
 │       ├── gcp-compute-ops/           # GCP VMs, disks, templates, instance groups
 │       ├── gcp-cloud-monitoring/      # GCP metrics, alerts, time series
 │       ├── gcp-cloud-logging/         # GCP log search, VPC flow logs, audit logs
@@ -3097,8 +3077,7 @@ Optional (for full feature set):
 - Cisco RADKit service instance with onboarded devices and certificate-based identity, Python 3.10+ (for cloud-relayed remote device CLI/SNMP access)
 - Juniper devices with NETCONF enabled and Python 3.10+ with PyEZ (for JunOS device automation — CLI, config, templates, facts, batch ops)
 - Arista CloudVision Portal with service account token, Python 3.12+ and `uv` (for CVP device inventory, events, connectivity monitoring, tag management)
-- AWS account with IAM credentials (`AWS_ACCESS_KEY_ID` + `AWS_SECRET_ACCESS_KEY`) for AWS cloud skills
-- graphviz (`apt install graphviz` or `brew install graphviz`) for AWS architecture diagrams
+- Named AWS profile with read-only cloud permissions
 - OpsMill Infrahub instance + API token (optional — schema-driven source of truth alternative; Python 3.13+ for the MCP server)
 - Itential Automation Platform instance + credentials (optional — network orchestration, compliance, golden config)
 - Google Cloud project with service account or `gcloud` CLI (for GCP Compute, Monitoring, Logging skills)
@@ -3305,7 +3284,7 @@ Ask NetClaw anything you'd ask a senior network engineer:
 --> aws-security-audit: users without MFA, stale access keys, overly permissive policies, CloudTrail suspicious events
 
 "Draw our AWS network architecture"
---> aws-architecture-diagram: auto-discover VPCs/TGWs/subnets, generate PNG topology diagram
+--> aws-architecture-diagram: render supplied VPC/TGW/subnet connections as SVG
 
 "List all our GCP VMs"
 --> gcp-compute-ops: search_projects, list_instances per project, formatted inventory with status and IPs

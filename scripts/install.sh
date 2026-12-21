@@ -616,7 +616,14 @@ verify_component() {
         nvd-cve)         verify_file "$name" "$NVD_MCP_DIR/mcp_nvd/main.py" ;;
         nmap)            verify_file "$name" "$NMAP_MCP_DIR/server.py" ;;
         fwrule)          verify_dir  "$name" "$FWRULE_MCP_DIR" ;;
-        aws)             verify_runner "$name" uvx "6 servers run via uvx" ;;
+        aws)
+            if [ -x "${runtime_python:-}" ] && "$runtime_python" -I -S -B "$NETCLAW_DIR/scripts/aws-mcp.py" verify; then
+                log_info "$name: locked files verified (cloud access untested)"
+                SERVERS_OK=$((SERVERS_OK + 1))
+            else
+                log_error "$name: missing or changed AWS runtime"
+                SERVERS_FAIL=$((SERVERS_FAIL + 1))
+            fi ;;
         azure)           verify_dir  "$name" "$AZURE_NET_MCP_DIR" ;;
         gcp|cloudflare|terraform|vault|zscaler|datadog|jenkins|kubeshark|ue5|forward)
                          verify_remote "$name" ;;

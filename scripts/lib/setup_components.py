@@ -97,6 +97,13 @@ def dependency_ready(component,deploy,harness,*,effect=None):
         runtime=launcher_runtime(component,deploy,raw,name)
         # A missing Python environment must not fall back to the engine's
         # interpreter just because it happens to have one package installed.
+        if component == 'aws' and name == 'aws-network-mcp':
+            if not runtime:
+                return False
+            try:
+                helper(deploy.source, 'aws-mcp.py').verify(Path(runtime).parents[2])
+            except (ValueError, KeyError, OSError, TypeError):
+                return False
         if raw['command'] in ('python','python3') and not runtime:return False
         if raw.get('args')==['-u','scripts/component-launch.py',component,'--server',name] and not wrapper_ready(component,name,deploy,harness,runtime):return False
         entry=binder.bind_entry(raw,deploy.source,runtime)

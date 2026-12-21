@@ -10163,7 +10163,7 @@
       "platformReason": "Target platform per installer-preflight policy; native dependencies and actual discovery are checked separately.",
       "dependencies": [],
       "prerequisites": [
-        "Python 3.10 or newer for the selected isolated component runtime."
+        "Python 3.12 and uv for installation. A named AWS profile for cloud tools."
       ],
       "installer": {
         "function": "component_install_aws",
@@ -10190,36 +10190,12 @@
       ],
       "settings": [
         {
-          "key": "AWS_ACCESS_KEY_ID",
-          "label": "Aws Access Key Id",
-          "help": "AWS Cloud (IAM credentials for 6 AWS MCP servers)",
-          "classification": "secret",
-          "valueType": "string",
-          "required": "always",
-          "condition": null,
-          "example": "",
-          "sharedWith": [],
-          "input": "user",
-          "provenance": [
-            {
-              "source": "config/openclaw.json#aws-network-mcp,aws-cloudwatch-mcp,aws-iam-mcp,aws-cloudtrail-mcp,aws-cost-explorer-mcp,aws-diagram-mcp",
-              "checkedAt": "2026-10-17",
-              "note": "Exact selected registration substitutions."
-            },
-            {
-              "source": "ui/netclaw-visual/env-map.js",
-              "checkedAt": "2026-10-17",
-              "note": "Existing card field inventory; requirement and classification reconciled into this catalog."
-            }
-          ]
-        },
-        {
           "key": "AWS_PROFILE",
-          "label": "Aws Profile",
-          "help": "Or use a named profile instead:",
+          "label": "AWS profile",
+          "help": "Named read-only SSO, role or temporary session profile in the runtime home.",
           "classification": "private",
           "valueType": "string",
-          "required": "optional",
+          "required": "always",
           "condition": null,
           "example": "my-profile",
           "sharedWith": [],
@@ -10239,37 +10215,13 @@
         },
         {
           "key": "AWS_REGION",
-          "label": "Aws Region",
-          "help": "IAM credentials or named AWS CLI profile.",
+          "label": "AWS region",
+          "help": "Region for AWS service calls.",
           "classification": "public",
           "valueType": "string",
           "required": "optional",
           "condition": null,
           "example": "us-east-1",
-          "sharedWith": [],
-          "input": "user",
-          "provenance": [
-            {
-              "source": "config/openclaw.json#aws-network-mcp,aws-cloudwatch-mcp,aws-iam-mcp,aws-cloudtrail-mcp,aws-cost-explorer-mcp,aws-diagram-mcp",
-              "checkedAt": "2026-10-17",
-              "note": "Exact selected registration substitutions."
-            },
-            {
-              "source": "ui/netclaw-visual/env-map.js",
-              "checkedAt": "2026-10-17",
-              "note": "Existing card field inventory; requirement and classification reconciled into this catalog."
-            }
-          ]
-        },
-        {
-          "key": "AWS_SECRET_ACCESS_KEY",
-          "label": "Aws Secret Access Key",
-          "help": "IAM credentials or named AWS CLI profile.",
-          "classification": "secret",
-          "valueType": "string",
-          "required": "always",
-          "condition": null,
-          "example": "",
           "sharedWith": [],
           "input": "user",
           "provenance": [
@@ -26462,19 +26414,14 @@
     {
       "id": "aws-architecture-diagram",
       "title": "aws-architecture-diagram",
-      "description": "AWS architecture diagrams — generate visual network topology diagrams from live AWS infrastructure. Use when drawing AWS network diagrams, visualizing VPCs, mapping Transit Gateway topology, or generating architecture documentation.",
+      "description": "AWS architecture diagrams — generate visual network topology diagrams from supplied AWS resource data. Use when drawing AWS network diagrams, visualizing VPCs, mapping Transit Gateway topology, or generating architecture documentation.",
       "path": "workspace/skills/aws-architecture-diagram/SKILL.md",
-      "sha256": "1651a3c0fbdc825fa9ec00f3228f9a1faaf2da3d6738613621477d4e72e15678",
+      "sha256": "64b20497fa6ab8aa9b787db18ac12ed9ea26fb5c2741c43323bffc0671f0bdfb",
       "components": [
         "aws"
       ],
       "servers": [
-        "aws-cloudtrail-mcp",
-        "aws-cloudwatch-mcp",
-        "aws-cost-explorer-mcp",
-        "aws-diagram-mcp",
-        "aws-iam-mcp",
-        "aws-network-mcp"
+        "aws-diagram-mcp"
       ],
       "availability": "supported",
       "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
@@ -26497,17 +26444,12 @@
       "title": "aws-cloud-monitoring",
       "description": "AWS CloudWatch monitoring — metrics, alarms, log queries, VPC flow log analysis, network performance. Use when checking AWS alarms, analyzing VPC flow logs, investigating network latency, or monitoring VPN and NAT Gateway metrics.",
       "path": "workspace/skills/aws-cloud-monitoring/SKILL.md",
-      "sha256": "c1f27def2ad323552ae6a1e8d7c4406a2219bb26d9b7775e88b9d1cb4968cf1c",
+      "sha256": "dfaa92824c2fd81a57cb1977eb73c9ad285511726624b1d18cbd4cd11b166625",
       "components": [
         "aws"
       ],
       "servers": [
-        "aws-cloudtrail-mcp",
-        "aws-cloudwatch-mcp",
-        "aws-cost-explorer-mcp",
-        "aws-diagram-mcp",
-        "aws-iam-mcp",
-        "aws-network-mcp"
+        "aws-cloudwatch-mcp"
       ],
       "availability": "supported",
       "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
@@ -26530,17 +26472,12 @@
       "title": "aws-cost-ops",
       "description": "AWS Cost Explorer — spending analysis, service breakdowns, forecasts, cost anomalies. Use when analyzing AWS spending, investigating cost spikes, reviewing network cost drivers like NAT Gateway, or forecasting next month's bill.",
       "path": "workspace/skills/aws-cost-ops/SKILL.md",
-      "sha256": "2920dbbd6834ec837713fe20562b0935aba292170ed79f0df59cd5624502c219",
+      "sha256": "81e6bbe85254bcd661674ed68d888cc826536557569510a4f8c0c01a8657dd53",
       "components": [
         "aws"
       ],
       "servers": [
-        "aws-cloudtrail-mcp",
-        "aws-cloudwatch-mcp",
-        "aws-cost-explorer-mcp",
-        "aws-diagram-mcp",
-        "aws-iam-mcp",
-        "aws-network-mcp"
+        "aws-cost-explorer-mcp"
       ],
       "availability": "supported",
       "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
@@ -26563,16 +26500,11 @@
       "title": "aws-network-ops",
       "description": "AWS cloud networking — VPC, Transit Gateway, Cloud WAN, VPN, Network Firewall, ENI, flow logs. Use when auditing AWS VPCs, troubleshooting connectivity between EC2 instances, checking Transit Gateway routes, or investigating VPN tunnel status.",
       "path": "workspace/skills/aws-network-ops/SKILL.md",
-      "sha256": "407e420e236eb292f58c40749c361063473d66731e32bed19bcaaa99c9aaf7af",
+      "sha256": "b95edc4fe0b9fa655d042ecd8dad0c4dd62203850273f03982b0d0bb132f2762",
       "components": [
         "aws"
       ],
       "servers": [
-        "aws-cloudtrail-mcp",
-        "aws-cloudwatch-mcp",
-        "aws-cost-explorer-mcp",
-        "aws-diagram-mcp",
-        "aws-iam-mcp",
         "aws-network-mcp"
       ],
       "availability": "supported",
@@ -26596,17 +26528,13 @@
       "title": "aws-security-audit",
       "description": "AWS security auditing — IAM users/roles/policies, CloudTrail API events, security posture analysis. Use when auditing IAM permissions, investigating security incidents, checking MFA compliance, or tracing API activity in CloudTrail.",
       "path": "workspace/skills/aws-security-audit/SKILL.md",
-      "sha256": "9ce1a56f9a12328e283cbdfd0c2913d78e5d43a6193b711c9271b3ae2928f8b3",
+      "sha256": "e48cb1272c80009eb487917b69438550cfc890e551e4a1fd645aba27cee154a8",
       "components": [
         "aws"
       ],
       "servers": [
         "aws-cloudtrail-mcp",
-        "aws-cloudwatch-mcp",
-        "aws-cost-explorer-mcp",
-        "aws-diagram-mcp",
-        "aws-iam-mcp",
-        "aws-network-mcp"
+        "aws-iam-mcp"
       ],
       "availability": "supported",
       "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
@@ -35451,10 +35379,8 @@
         "aws"
       ],
       "role": "install",
-      "reason": "IAM credentials or named AWS CLI profile.",
+      "reason": "Named AWS profile and optional region. Keep credentials outside NetClaw.",
       "fieldKeys": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
         "AWS_REGION",
         "AWS_PROFILE"
       ],

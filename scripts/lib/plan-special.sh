@@ -64,7 +64,11 @@ case "$component" in
     # install LibreOffice as an incidental effect of installing this package.
     netclaw_pip_install -e "$MCP_DIR/rag-mcp"
     ;;
-  aws|ipfabric|elastic|github)
+  aws)
+    command -v uv >/dev/null || exit 78
+    netclaw_build "$NETCLAW_PY" -I -S -B "$NETCLAW_DIR/scripts/aws-mcp.py" install "$NETCLAW_RUNTIME_ROOT" "$NETCLAW_PY"
+    ;;
+  ipfabric|elastic|github)
     # Existing uvx/npx or remote/container transports: native discovery is the
     # operational check. No shell bootstrap, placeholder credentials or images.
     ;;
