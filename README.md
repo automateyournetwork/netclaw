@@ -10,7 +10,9 @@ Work from chat, the visual HUD, your phone, or a Zoom meeting. Start with one Ne
 
 **Start here:** [Choose a runtime](#hermes-or-openclaw) · [Install](#quick-install) · [Capabilities](#what-it-does) · [RAG](#rag--answers-grounded-in-your-documents) · [GCF](#gcf--compact-network-evidence) · [Mobile](#netclaw-mobile--your-network-in-your-pocket) · [Zoom](#zoom--network-investigations-in-the-meeting) · [VS Code](#vs-code-extension) · [HUD](#visual-hud) · [Jev](#optional-jev-science-officer)
 
-**Project:** [Source version 2.1.63](VERSION) · [Release notes](docs/releases/2.1.63.md) · [Contributing — numbered specs + Spec Kit](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
+**Project:** [Source version 2.2.0](VERSION) · [Release notes](docs/releases/2.2.0.md) · [Contributing — numbered specs + Spec Kit](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
+
+**Managed pyATS performance.** Parse a single read, [set collection limits](docs/PYATS-HTTP-MIGRATION.md#collection-controls) and choose compact or structured answers. Large static inventories can opt into selective loading.
 
 **Targeted route evidence.** The managed pyATS tool can recover missing next hops and interfaces from one IOS XE response. [Check field provenance and replay a lookup](docs/REACHABILITY.md#targeted-route-evidence) without collecting a full routing table.
 

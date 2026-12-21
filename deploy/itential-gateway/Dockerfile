@@ -14,7 +14,7 @@ ARG OPENCLAW_SLACK_VERSION=2026.7.1
 ARG NETBOX_MCP_REF=c2538cc9579a76e31a5fd87a472194207fbcdea4
 # pyATS: NetClaw's managed pyATS MCP at its pinned revision and layout (upstream/ + marker).
 # Alpine (musl) override: pyats 25.2 has no musllinux wheels, so pyats[full] is 26.11 here only.
-ARG PYATS_MCP_REVISION=727ff7d81a0deec9e6627ccc252cafae0aa2122d
+ARG PYATS_MCP_REVISION=10387d5d3fb9163f1fc2e6d03e1edb717154cc3e
 ARG PYATS_MUSL_VERSION=26.11
 # Itential MCP and skills, fetched at pinned commits (GPL; not vendored into NetClaw).
 ARG ITENTIAL_MCP_REF=fea0fd7da2691e3a9978f47d7773dc9db63ebf44

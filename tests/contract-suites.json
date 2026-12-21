@@ -1377,7 +1377,8 @@
       "kind": "pytest",
       "paths": [
         "tests/reachability",
-        "tests/test_pyats_dynamic_runtime.py"
+        "tests/test_pyats_dynamic_runtime.py",
+        "tests/test_pyats_session.py"
       ],
       "environment": {
         "path": ".contract-test-envs/reachability",
