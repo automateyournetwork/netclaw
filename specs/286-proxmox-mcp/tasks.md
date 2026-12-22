@@ -60,7 +60,7 @@ COMMIT 6 (US1 skill, docs, HUD)
 
 COMMIT 7 (US1 top-level docs and coverage)
 
-- [ ] T023 [US1] LIVE: on VM 637 install the pinned release, configure the contributor's cluster read-only with an audit-only Proxmox token, run `diagnose --live`, ask cluster health, guest list, a guest's config and firewall rules, storage; move a disposable guest between nodes and re-ask by ID; break the token and confirm NetClaw halts; time it for SC-001; record in `verification.md`
+- [X] T023 [US1] LIVE: on VM 637 install the pinned release, configure the contributor's cluster read-only with an audit-only Proxmox token, run `diagnose --live`, ask cluster health, guest list, a guest's config and firewall rules, storage; move a disposable guest between nodes and re-ask by ID; break the token and confirm NetClaw halts; time it for SC-001; record in `verification.md`
 
 ## Phase 4: User Story 2 - Governed lab changes (P2)
 
@@ -79,7 +79,7 @@ COMMIT 8 (US2 tests)
 
 COMMIT 9 (US2 service script, skill, docs)
 
-- [ ] T030 [US2] LIVE: on VM 637, enable lab mode with `PROXMOX_AGENT_GUESTS=tag:disposable`; resolve each VMID to name and tags first and confirm none is `protected`; snapshot-rollback a disposable guest with verify and GAIT record (SC-004); attempt a mutation on a `protected` guest (expect server refusal, no retry); change the guest between plan and apply (expect stale-plan refusal); confirm a 1.0.0 binary is refused for writes; record in `verification.md`
+- [X] T030 [US2] LIVE: on VM 637, enable lab mode with `PROXMOX_AGENT_GUESTS=tag:disposable`; resolve each VMID to name and tags first and confirm none is `protected`; snapshot-rollback a disposable guest with verify and GAIT record (SC-004); attempt a mutation on a `protected` guest (expect server refusal, no retry); change the guest between plan and apply (expect stale-plan refusal); confirm a 1.0.0 binary is refused for writes; record in `verification.md`
 
 ## Phase 5: User Story 3 - Two-person production changes (P3)
 
@@ -106,7 +106,7 @@ COMMIT 12 (US3 migration)
 
 COMMIT 13 (US3 skill and docs)
 
-- [ ] T039 [US3] LIVE: on VM 637 run `migrate-system` and `diagnose`; as the agent's user confirm `tokens.json`, the state file and the binary are unreadable or unwritable and `.env` has no Proxmox API secret; plan a change as the agent; have the agent attempt approval (expect refusal); approve with the helper for a guest change set, then a firewall change set, then an HA rule change set if the cluster has HA; apply and verify each; run `migrate-user` and confirm lab still works; record in `verification.md`
+- [X] T039 [US3] LIVE: on VM 637 run `migrate-system` and `diagnose`; as the agent's user confirm `tokens.json`, the state file and the binary are unreadable or unwritable and `.env` has no Proxmox API secret; plan a change as the agent; have the agent attempt approval (expect refusal); approve with the helper for a guest change set, then a firewall change set, then an HA rule change set if the cluster has HA; apply and verify each; run `migrate-user` and confirm lab still works; record in `verification.md`
 
 ## Phase 6: User Story 4 - Reusable install pattern (P4)
 
@@ -116,7 +116,7 @@ COMMIT 13 (US3 skill and docs)
 - [X] T040 [P] [US4] Extend `tests/proxmox/test_helper.py`: upgrade keeps the old version until the new one passes `--version`, failed upgrade leaves the previous install working, `extbin_remove` keeps config and credentials and `--purge` deletes them, second pin entry installs with no new download code
 - [X] T041 [US4] Implement `extbin_upgrade` and `extbin_remove` in `scripts/lib/external-binary.sh`; wire `proxmox-enable.sh remove` and a documented upgrade path to them
 - [X] T042 [P] [US4] Document upgrade (copy `changeset-state.json` first, bump pin, install, restart) and removal in `docs/PROXMOX.md`, and "adding the next external binary server" in `docs/ADDING-AN-MCP.md`
-- [ ] T043 [US4] LIVE: on VM 637 tamper with a downloaded tarball and then with its bundle (expect abort, nothing installed), upgrade between two real pinned versions when a second release exists, and remove; record in `verification.md`
+- [X] T043 [US4] LIVE: on VM 637 tamper with a downloaded tarball and then with its bundle (expect abort, nothing installed), upgrade between two real pinned versions when a second release exists, and remove; record in `verification.md`
 
 COMMIT 14 (US4 upgrade/remove, tests, docs)
 
@@ -130,18 +130,18 @@ COMMIT 14 (US4 upgrade/remove, tests, docs)
 
 COMMIT 15 (US5 code and docs)
 
-- [ ] T046 [US5] LIVE: on VM 637 with the flag off confirm `stop_vm` is refused; set it, stop and start a disposable guest, verify state and GAIT record; confirm a `protected` guest is still refused; record in `verification.md`
+- [X] T046 [US5] LIVE: on VM 637 with the flag off confirm `stop_vm` is refused; set it, stop and start a disposable guest, verify state and GAIT record; confirm a `protected` guest is still refused; record in `verification.md`
 
 ## Phase 8: Polish and verification
 
 - [X] T047 [P] Add `tests/proxmox/test_docs.py` checks for Principle XI presence (README, SOUL.md, TOOLS.md, skill, `.env.example`, `docs/PROXMOX.md`, registration, catalog, HUD) and for the posture sentences (lab lifts no protection, two-person needs the system unit)
 - [X] T048 VERIFY (VM 637): measure `tools/list` of the pinned release (1.1.2: 36 read-only, 44 lab, 60 lab with direct-commit) and set the catalog `estimate` and HUD `toolEstimate` from it; replace placeholders
 - [X] T049 VERIFY (VM 637): which user-unit sandbox directives work (`ProtectSystem`, `ProtectHome`, `IPAddress*`, `SystemCallFilter`); keep only those that start cleanly, record the result in `docs/PROXMOX.md` and `verification.md`
-- [ ] T050 Run the Principle XI checklist from `.specify/memory/constitution.md` and mark each item (including the non-applicable `mcp-servers/` README, explained in the PR)
-- [ ] T051 Run CONTRIBUTING verification and record actual commands and results in `specs/286-proxmox-mcp/verification.md`: `python3 scripts/verify-spec-artifacts.py`; `python3 scripts/reconcile-mcp.py --surface catalog --surface dependencies --surface docs --surface meraki-ids --surface packages --surface portability`; `python3 scripts/run-contract-tests.py --list`; `--matrix`; `--suite proxmox --prepare`; `--suite reconcile --prepare`; `python3 scripts/verify-catalog-coverage.py`; `npm --prefix ui/netclaw-visual ci && npm --prefix ui/netclaw-visual test && npm --prefix ui/netclaw-visual run build`; report `PASS`/`FAIL`/`BLOCKED_DEPENDENCY`/`NEEDS_LIVE_CREDENTIALS` honestly
-- [ ] T052 Record the GAIT session log for the implementation work (`gait-session-tracking`) and reference it in `verification.md`
-- [ ] T053 Prepare the minor release with `scripts/prepare-release.py` (VERSION, changelog, release notes per `docs/RELEASING.md`); coordinate the number against current main
-- [ ] T054 Draft the milestone blog post for review (Principle XVII); if the WordPress server is unavailable, note it in the session log and remind the owner
+- [X] T050 Run the Principle XI checklist from `.specify/memory/constitution.md` and mark each item (including the non-applicable `mcp-servers/` README, explained in the PR)
+- [X] T051 Run CONTRIBUTING verification and record actual commands and results in `specs/286-proxmox-mcp/verification.md`: `python3 scripts/verify-spec-artifacts.py`; `python3 scripts/reconcile-mcp.py --surface catalog --surface dependencies --surface docs --surface meraki-ids --surface packages --surface portability`; `python3 scripts/run-contract-tests.py --list`; `--matrix`; `--suite proxmox --prepare`; `--suite reconcile --prepare`; `python3 scripts/verify-catalog-coverage.py`; `npm --prefix ui/netclaw-visual ci && npm --prefix ui/netclaw-visual test && npm --prefix ui/netclaw-visual run build`; report `PASS`/`FAIL`/`BLOCKED_DEPENDENCY`/`NEEDS_LIVE_CREDENTIALS` honestly
+- [X] T052 Record the GAIT session log for the implementation work (`gait-session-tracking`) and reference it in `verification.md`
+- [X] T053 Prepare the minor release with `scripts/prepare-release.py` (VERSION, changelog, release notes per `docs/RELEASING.md`); coordinate the number against current main
+- [X] T054 Draft the milestone blog post for review (Principle XVII); if the WordPress server is unavailable, note it in the session log and remind the owner
 - [ ] T055 Open the PR with the spec number in the title, linking `specs/286-proxmox-mcp/` and `verification.md`; state the platform label, the same-account limit for lab, the non-applicable `mcp-servers/` README, and which live tests ran only on VM 637
 
 COMMIT 16 (T047 test, T048 estimates, T049 results); COMMIT 17 (verification.md, release files)
