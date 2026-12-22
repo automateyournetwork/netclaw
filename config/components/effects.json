@@ -1152,7 +1152,7 @@
     {
       "id": "proxmox",
       "function": "component_install_proxmox",
-      "sha256": "79d1b9171d868cc987a17b1c7e5fe267939203b8561370b124124b673e2b2880",
+      "sha256": "259d984a3a8de98c650b323b3c64012761e25c1752ff1ad9a714ea945a4571fc",
       "adapter": "isolated-shell",
       "reason": "Downloads one pinned release into the isolated runtime home after sha256 and cosign checks; no credentials, units or services during setup. scripts/proxmox-enable.sh does those.",
       "postcondition": "selected-registration-artifacts-and-discovery",
