@@ -3123,7 +3123,7 @@ echo "  Changes only after a person answers /pushok in a separate approval chann
 # settings. The registration needs those paths, so it is written by the administrator script.
 log_info "External MCP — install and set it up with its own tools, then register it:"
 echo "    curl -fsSL https://navigator.atomidea.com/install.sh -o navigator-install.sh   # read it first"
-echo "    bash navigator-install.sh --version 0.3.4"
+echo "    bash navigator-install.sh --version 0.4.1"
 echo "    scripts/navigator-enable.sh enable            # OpenClaw runtime; Hermes: navigator-enable.sh hermes"
 echo "    scripts/navigator-enable.sh diagnose --live"
 echo "  Guide: docs/NAVIGATOR.md"

@@ -23419,7 +23419,7 @@
         "schemas": 16,
         "method": "documented",
         "source": "specs/204-navigator-integration/verification.md",
-        "reason": "tools/list of navigator-mcp 0.3.4 on a lab host (16 tools)."
+        "reason": "tools/list of navigator-mcp 0.4.1 on a lab host (16 tools)."
       },
       "provenance": [
         {
@@ -32670,7 +32670,7 @@
       "title": "navigator",
       "description": "NAVIGATOR change control (external MCP, navigator-mcp) for device reads and configuration changes that a person approves out of band. Use when NAVIGATOR is enabled and the user asks to look at, or change, devices in a NAVIGATOR inventory. Reads go through `device`; every change is `change action=propose`, then a person answers `/pushok CODE` in a separate approval channel, then NAVIGATOR applies exactly that diff with a rollback. The agent never sees, asks for or relays an approval code.",
       "path": "workspace/skills/navigator/SKILL.md",
-      "sha256": "b02ea7dcaee8b650136cb362404969afb7b67991a1a6eb436f015e32a917720d",
+      "sha256": "9cc11fa8428408193f0c11cf4b0b1058fc2ce5b4104fdb29f6684bb1b11d7f75",
       "components": [
         "navigator"
       ],
