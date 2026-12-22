@@ -61,8 +61,8 @@ async def _dial_loop(svc, host, port, token):
                     log.info("enroll failed (%s); retrying via pinned-key hello", e)
                     used_token = ""
                 else:
-                    log.info("dial to Border %s:%d failed (%s) — retry in %ds",
-                             host, port, e, backoff)
+                    log.info("dial to Border %s failed (%s), retry in %ds",
+                             host if port == 0 else "%s:%d" % (host, port), e, backoff)
                     backoff = min(backoff * 2, 60)
         await asyncio.sleep(10 if svc.border_channel is not None else backoff)
 
@@ -141,10 +141,21 @@ async def _run(idle_exit):
         from bgp.federation.endpoint_registry import configured
         runtime.fence(initialize=True)
         entry = configured(runtime=runtime).entry(os.environ.get('N2N_BORDER_REGISTRY_ID'), direction='dial', service='in2n')
-        endpoint = entry['routing_host'] + ':' + str(entry['routing_port'])
-    if ":" not in endpoint:
-        log.error("N2N_BORDER_ENDPOINT (host:port) is required"); return 2
-    host, _, port = endpoint.rpartition(":")
+        from bgp.federation.endpoint_registry import route
+        host, port = route(entry)
+        endpoint = host if port == 0 else '%s:%s' % (host, port)
+    from bgp.federation.ziti_transport import service_name
+    try:
+        ziti = service_name(endpoint)
+    except ValueError as error:
+        log.error("N2N_BORDER_ENDPOINT: %s", error); return 2
+    if ziti:  # spec 291: ziti://<service> is dialed over OpenZiti and has no port
+        endpoint = host = 'ziti://' + ziti
+        port = 0
+    elif ":" not in endpoint:
+        log.error("N2N_BORDER_ENDPOINT (host:port or ziti://<service>) is required"); return 2
+    else:
+        host, _, port = endpoint.rpartition(":")
     token = os.environ.get("N2N_ENROLLMENT_TOKEN", "")
 
     log.info("iN2N member %s starting — Border %s, scope=%s, model=%s, idle_exit=%s",

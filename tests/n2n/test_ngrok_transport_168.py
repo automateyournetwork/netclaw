@@ -45,7 +45,7 @@ async def test_listener_readiness_requires_current_bound_identity(tmp_path, mate
 
 
 @asynccontextmanager
-async def pair(tmp_path, material, *, direct=False):
+async def pair(tmp_path, material, *, direct=False, ziti=None):
     border = _service(tmp_path/'border', 65001, '1.2.3.4', 'Border')
     member = _service(tmp_path/'member', 65001, '1.2.3.4', 'Member')
     border.risk.set_role('border', risk_name='example', enabled_stacks='in2n')
@@ -89,6 +89,8 @@ async def pair(tmp_path, material, *, direct=False):
     border._test_forwarder = forwarder
     dial = {k:v for k,v in registration.items() if k not in ('bind_host','bind_port','cert_file','key_file')}
     dial.update(direction='dial', routing_port=(server if direct else forwarder).sockets[0].getsockname()[1])
+    if ziti:  # spec 291: the member dials an OpenZiti service, converted by the caller's fake
+        dial = ziti(dial)
     if direct:
         from bgp.federation.endpoint_registry import validate_entry
         validate_entry(registration, 2); validate_entry(dial, 2)
@@ -107,7 +109,8 @@ async def pair(tmp_path, material, *, direct=False):
 
 
 async def dial(member, entry, token=''):
-    return await member.dial_border(entry['routing_host'], entry['routing_port'],
+    from bgp.federation.endpoint_registry import route
+    return await member.dial_border(*route(entry),
                                     enrollment_token=token, registration=entry, registry_revision=1)
 
 
@@ -337,7 +340,7 @@ async def test_address_relocation_preserves_keys_without_work_replay(tmp_path, m
 
 
 @asynccontextmanager
-async def external_pair(tmp_path, *, direct=False):
+async def external_pair(tmp_path, *, direct=False, ziti=None):
     services, entries, registries, servers, writers = [], [], [], [], []
     for index in range(2):
         home = tmp_path / ('external-' + str(index))
@@ -371,6 +374,8 @@ async def external_pair(tmp_path, *, direct=False):
     for index in range(2):
         remote = {k:v for k,v in entries[1-index].items() if k not in ('bind_host','bind_port','cert_file','key_file')}
         remote.update(id='peer', direction='dial')
+        if ziti:  # spec 291: the peer is dialed over an OpenZiti service, converted by the caller's fake
+            remote = ziti(remote)
         registries[index].replace({'schemaVersion':2 if direct else 1, 'installationId':str(index), 'revision':1,
                                    'entries':[entries[index],remote]}, expected_revision=0)
         services[index].manager.local_consent(services[1-index].local_as, services[1-index].router_id)
@@ -397,7 +402,7 @@ async def test_public_ncfed_tls_pinned_identity_and_consent(tmp_path):
         assert b.channels[a.local_identity].attestation == 'possession'
         assert not a.member_channels and not b.member_channels
         from bgp.federation.endpoint_registry import transport_kind
-        expected = 'other' if transport_kind(entries[0]) == 'direct_tcp' else 'ngrok'
+        expected = 'ngrok' if transport_kind(entries[0]) == 'ngrok_tcp' else 'other'
         assert a.manager.get_peer(b.local_identity)['transport'] == expected
         assert b.manager.get_peer(a.local_identity)['transport'] == expected
 

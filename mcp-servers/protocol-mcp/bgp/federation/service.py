@@ -454,7 +454,7 @@ class FederationService:
             # leave its authenticated direct peer with the legacy ngrok default.
             from .endpoint_registry import transport_kind
             self.manager.upsert_peer(channel.peer_as, channel.peer_router_id,
-                transport='other' if transport_kind(strict_peer) == 'direct_tcp' else 'ngrok')
+                transport='ngrok' if transport_kind(strict_peer) == 'ngrok_tcp' else 'other')
         state = self.manager._recompute_state(channel.peer_identity)
         if state == PeerState.FEDERATED:
             asyncio.create_task(self._advertise_to(channel))
@@ -922,9 +922,9 @@ class FederationService:
                 raise ValueError('strict external Border registration and consent required')
             local_registration = local[0]
             self.registered_credential(local_registration)
-            host, port = registration['routing_host'], registration['routing_port']
-            from .endpoint_registry import transport_kind
-            transport = 'other' if transport_kind(registration) == 'direct_tcp' else 'ngrok'
+            from .endpoint_registry import route, transport_kind
+            host, port = route(registration)
+            transport = 'ngrok' if transport_kind(registration) == 'ngrok_tcp' else 'other'
             self.observe_transport(registration['id'], revision, 'connecting')
         from ..constants import ncfed_initiates
         if not ncfed_initiates(self.local_as, self.router_id, peer_as, router_id):
@@ -945,6 +945,7 @@ class FederationService:
             # Spec 211: the shared port of a TCP-MD5 BGP peer drops unsigned SYNs from
             # our address, so sign this dial when (host, port) is such a peer; with no
             # MD5 peers configured this is exactly asyncio.open_connection.
+            # Spec 291: a ziti://<service> host is dialed over OpenZiti by the same call.
             from ..transport_security import open_connection as _ts_open_connection
             reader, writer = await asyncio.wait_for(_ts_open_connection(host, port), timeout=30.0)
             writer.write(build_handshake(self.local_as, self.router_id))
@@ -1211,8 +1212,9 @@ class FederationService:
                         if len(approved) != 1:
                             h['state'] = 'unavailable'
                             continue
-                        peer = dict(peer, endpoint_host=approved[0]['routing_host'],
-                                    endpoint_port=approved[0]['routing_port'],
+                        from .endpoint_registry import route
+                        approved_host, approved_port = route(approved[0])
+                        peer = dict(peer, endpoint_host=approved_host, endpoint_port=approved_port,
                                     endpoint_updated_at='registry:' + str(document['revision']))
 
                     # FR-013: an endpoint change means the peer re-registered. Reset the
@@ -1249,7 +1251,9 @@ class FederationService:
                     from ..constants import ncfed_initiates
                     if not ncfed_initiates(self.local_as, self.router_id, peer['peer_as'], peer['router_id']):
                         continue
-                    if not peer.get("endpoint_host") or not peer.get("endpoint_port"):
+                    # Spec 291: a ziti://<service> endpoint has no port.
+                    if not peer.get("endpoint_host") or not (peer.get("endpoint_port")
+                                                             or str(peer["endpoint_host"]).startswith("ziti://")):
                         # FR-023: no endpoint → never dialled. This pre-existing skip is
                         # what makes forget_peer_endpoint (US4) take effect with no
                         # restart, since list_peers() is re-read every iteration.
@@ -1393,7 +1397,9 @@ class FederationService:
             if entry['direction'] == 'listen':
                 active = getattr(self, '_registered_listeners', {}).get(entry['id'])
                 current = registrations[entry['id']]
-                stable = lambda value: {k:v for k,v in value.items() if k not in ('routing_host','routing_port','reservation_id','address_ref')}
+                # spec 291: for ziti, address_ref names the bound service, so a change needs a rebind.
+                stable = lambda value: {k:v for k,v in value.items() if k not in ('routing_host','routing_port','reservation_id')
+                                        and (k != 'address_ref' or value.get('transport') == 'ziti')}
                 listener = getattr(self, '_in2n_server' if entry['service'] == 'in2n' else '_public_ncfed_server', None)
                 entry['listener_ready'] = bool(active and stable(active) == stable(current)
                                               and listener and listener.is_serving())
@@ -3029,13 +3035,21 @@ class FederationService:
             if (registration['direction'] != 'dial' or registration['service'] != 'in2n'
                     or not member_id or registration['application_identity'] != member_id.split('/', 1)[0] + '/border'):
                 raise ValueError('member requires its enrolled Border registration')
-            host, port = registration['routing_host'], registration['routing_port']
+            from .endpoint_registry import route, transport_kind
+            host, port = route(registration)
             self.observe_transport(registration['id'], registry_revision, 'connecting')
             try:
+                sock = writer = None
+                if transport_kind(registration) == 'ziti':
+                    from . import ziti_transport
+                    sock = await ziti_transport.connect_socket(registration['address_ref'])
                 reader, writer = await open_connection(host, port, ca_file=registration['ca_file'],
-                                                       server_hostname=registration['tls_server_name'])
+                                                       server_hostname=registration['tls_server_name'],
+                                                       sock=sock)
                 self.observe_transport(registration['id'], registry_revision, 'tls_verified')
             except BaseException as error:
+                if sock is not None and writer is None:
+                    sock.close()  # open_connection may fail before it owns the socket (a bad ca_file)
                 import ssl
                 reason = ('connection_cancelled' if isinstance(error, asyncio.CancelledError) else
                           'tls_identity_refused' if isinstance(error, (ssl.SSLError, ValueError)) else
@@ -3046,7 +3060,15 @@ class FederationService:
             options = {'ssl': ssl_context}
             if ssl_context and server_hostname:
                 options['server_hostname'] = server_hostname
-            reader, writer = await asyncio.wait_for(asyncio.open_connection(host, port, **options), timeout=30.0)
+            from . import ziti_transport
+            ziti_service = ziti_transport.service_name(host)
+            if ziti_service:
+                # Spec 291: the classic member dials the Border's OpenZiti service; NetClaw TLS runs inside it.
+                if not ssl_context or not server_hostname:
+                    raise ValueError('a ziti:// Border endpoint requires TLS and N2N_IN2N_TLS_NAME')
+                reader, writer = await ziti_transport.open_connection(ziti_service, **options)
+            else:
+                reader, writer = await asyncio.wait_for(asyncio.open_connection(host, port, **options), timeout=30.0)
         from .internal_security import channel_binding
         try:
             binding = channel_binding(writer, strict=strict)
@@ -3192,7 +3214,7 @@ class FederationService:
             # ambient host CLI cannot describe that runtime or run on its behalf.
             if not self.protected_enabled:
                 self._skill_report_task = asyncio.create_task(self._report_skill_status(ch))
-            logger.info("iN2N: dialed Border %s:%s as %s (%s)", host, port, member_id,
+            logger.info("iN2N: dialed Border %s as %s (%s)", host if port == 0 else "%s:%s" % (host, port), member_id,
                         {k: v for k, v in resp.items() if k not in ("risk_ca", "hub_attestation")})
             return resp
         except BaseException:

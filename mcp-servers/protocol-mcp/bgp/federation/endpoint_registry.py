@@ -20,8 +20,11 @@ PROFILES = {'in2n': 'in2n-tls-exporter-v1', 'en2n': 'en2n-tls13-v1'}
 COMMON = {'id', 'direction', 'service', 'profile', 'routing_host', 'routing_port',
           'tls_server_name', 'ca_file', 'application_identity', 'application_trust', 'reservation_id'}
 COMMON_V2 = (COMMON - {'reservation_id'}) | {'transport', 'address_ref'}
-TRANSPORTS = {'direct_tcp', 'ngrok_tcp'}
+TRANSPORTS = {'direct_tcp', 'ngrok_tcp', 'ziti'}  # spec 291: ziti carries bytes, TLS checks unchanged
 LISTEN = {'bind_host', 'bind_port', 'cert_file', 'key_file'}
+# Spec 291: a ziti entry is reached by the OpenZiti service named in address_ref, so it has no TCP route and no
+# TCP listener address.
+ZITI_ABSENT = {'routing_host', 'routing_port', 'bind_host', 'bind_port'}
 audit = logging.getLogger('n2n.audit')
 
 
@@ -81,6 +84,13 @@ def transport_kind(entry):
     return entry.get('transport', 'ngrok_tcp')
 
 
+def route(entry):
+    """(host, port) to dial; a ziti entry dials ``ziti://<address_ref>`` and has no port."""
+    if transport_kind(entry) == 'ziti':
+        return 'ziti://' + entry['address_ref'], 0
+    return entry['routing_host'], entry['routing_port']
+
+
 def entry_schema(entry):
     return 2 if 'transport' in entry or 'address_ref' in entry else 1
 
@@ -90,16 +100,20 @@ def validate_entry(entry, schema_version=None):
         raise ValueError('endpoint direction must be listen or dial')
     schema_version = entry_schema(entry) if schema_version is None else schema_version
     keys = (COMMON_V2 if schema_version == 2 else COMMON) | (LISTEN if entry['direction'] == 'listen' else set())
+    ziti = schema_version == 2 and entry.get('transport') == 'ziti'
+    if ziti:
+        keys -= ZITI_ABSENT
     if set(entry) != keys:
         raise ValueError('endpoint fields are missing or unknown')
     if not _text(entry['id'], r'[a-z][a-z0-9_-]*', 64):
         raise ValueError('invalid endpoint ID')
     if entry['service'] not in PROFILES or entry['profile'] != PROFILES[entry['service']]:
         raise ValueError('strict service/profile mismatch')
-    if not _host(entry['routing_host']) or not _port(entry['routing_port']) or not _host(entry['tls_server_name']):
+    if not _host(entry['tls_server_name']) or not ziti and (not _host(entry['routing_host'])
+                                                            or not _port(entry['routing_port'])):
         raise ValueError('explicit routing host/port and independent TLS name required')
     if schema_version == 2 and (not isinstance(entry['transport'], str) or entry['transport'] not in TRANSPORTS):
-        raise ValueError('explicit direct_tcp or ngrok_tcp transport required')
+        raise ValueError('explicit direct_tcp, ngrok_tcp or ziti transport required')
     reference = entry['address_ref'] if schema_version == 2 else entry['reservation_id']
     if not _text(reference, r'[A-Za-z0-9_-]+', 128):
         raise ValueError('explicit stable address reference required; verify with provider separately')
@@ -115,7 +129,7 @@ def validate_entry(entry, schema_version=None):
         if key in entry and (not isinstance(entry[key], str) or '\x00' in entry[key]
                              or len(entry[key]) > 4096 or not Path(entry[key]).is_absolute()):
             raise ValueError('local certificate references must be absolute paths')
-    if entry['direction'] == 'listen':
+    if entry['direction'] == 'listen' and not ziti:
         if not isinstance(entry['bind_host'], str):
             raise ValueError('explicit listener IP required')
         try:
@@ -144,12 +158,14 @@ def validate(value, installation):
     ids, addresses, listeners = set(), set(), set()
     for entry in value['entries']:
         validate_entry(entry, value['schemaVersion'])
-        address = (entry['routing_host'].lower(), entry['routing_port'])
+        # Spec 291: a ziti entry's address is its OpenZiti service; it has no routing or bind address.
+        ziti = entry.get('transport') == 'ziti'
+        address = ('ziti', entry['address_ref']) if ziti else (entry['routing_host'].lower(), entry['routing_port'])
         if entry['id'] in ids or address in addresses:
             raise ValueError('duplicate registry ID or public address')
         ids.add(entry['id']); addresses.add(address)
         if entry['direction'] == 'listen':
-            listener = (entry['bind_host'], entry['bind_port'])
+            listener = address if ziti else (entry['bind_host'], entry['bind_port'])
             if listener in listeners:
                 raise ValueError('services require distinct upstream listeners')
             listeners.add(listener)
@@ -258,7 +274,12 @@ class Registry:
             if not matches:
                 raise ValueError('endpoint ID not registered')
             reference_key = 'address_ref' if current['schemaVersion'] == 2 else 'reservation_id'
-            matches[0].update(routing_host=host, routing_port=port, **{reference_key: reservation_id})
+            if matches[0].get('transport') == 'ziti':  # spec 291: the service name is the whole address
+                if host is not None or port is not None:
+                    raise ValueError('a ziti endpoint has no host or port; change --address-ref only')
+                matches[0]['address_ref'] = reservation_id
+            else:
+                matches[0].update(routing_host=host, routing_port=port, **{reference_key: reservation_id})
             return self._save(value, current, expected_revision)
 
     def recover(self, *, expected_revision):
@@ -278,7 +299,8 @@ class Registry:
         value = self.load() if document is None else validate(document, self.installation)
         return {'schemaVersion': value['schemaVersion'], 'installationId': self.installation, 'revision': value['revision'],
                 'services': [{key: entry[key] for key in ('id','service','direction','profile',
-                             'routing_host','routing_port','tls_server_name','application_identity')}
+                             'tls_server_name','application_identity')}
+                            | dict(zip(('routing_host', 'routing_port'), route(entry)))
                             | {'transport': transport_kind(entry), 'configured': True, 'tcp_reachable': None, 'tls_verified': False,
                                'authenticated': False, 'observation': 'not_observed'}
                             for entry in value['entries']]}

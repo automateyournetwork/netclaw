@@ -48,9 +48,27 @@ LOCAL_AS    = int(os.environ.get("NETCLAW_LOCAL_AS", "65001"))
 BGP_PEERS   = json.loads(os.environ.get("NETCLAW_BGP_PEERS", "[]"))
 API_PORT    = int(os.environ.get("BGP_API_PORT", "8179"))
 BGP_LISTEN_PORT = int(os.environ.get("BGP_LISTEN_PORT", "1179"))
-BGP_LISTEN_HOST = os.environ.get("BGP_LISTEN_HOST", "0.0.0.0")
-if BGP_LISTEN_HOST not in ("0.0.0.0", "127.0.0.1"):
-    raise ValueError("BGP_LISTEN_HOST must be an explicit supported bind address")
+def bgp_listen_host(environ=os.environ):
+    """Spec 291: a claw that uses OpenZiti opens no TCP mesh listener unless BGP_LISTEN_HOST asks for one.
+
+    None means no TCP listener. N2N_MESH_ZITI_SERVICE moves the listener to OpenZiti instead."""
+    host = environ.get("BGP_LISTEN_HOST")
+    uses_ziti = any(environ.get(k) for k in ("N2N_ZITI_IDENTITY", "N2N_IN2N_ZITI_SERVICE", "N2N_MESH_ZITI_SERVICE"))
+    if host is None and uses_ziti:
+        if not environ.get("N2N_MESH_ZITI_SERVICE"):
+            logger.warning(
+                "This claw uses OpenZiti: the mesh port (BGP, NCFED, NCTUN) opens no TCP listener, so it only dials "
+                "out. Set N2N_MESH_ZITI_SERVICE to accept eN2N peers over OpenZiti, or BGP_LISTEN_HOST to accept "
+                "them over TCP.")
+        return None
+    if host is None:
+        host = "0.0.0.0"
+    if host not in ("0.0.0.0", "127.0.0.1"):
+        raise ValueError("BGP_LISTEN_HOST must be an explicit supported bind address")
+    return host
+
+
+BGP_LISTEN_HOST = bgp_listen_host()
 # Spec 211 (F-003): auto-accepting BGP OPENs from any unconfigured AS is an
 # explicit operator opt-in (NETCLAW_MESH_OPEN=true); the default fails closed.
 MESH_OPEN   = os.environ.get("NETCLAW_MESH_OPEN", "false").lower() in ("true", "1", "yes")
@@ -89,7 +107,7 @@ def peer_transport_options(peer, environ=None):
     from bgp.transport_security import (TransportConfigError, parse_import_prefixes, parse_max_prefix,
                                         validate_md5_key, require_md5_support, literal_ip)
     environ = os.environ if environ is None else environ
-    desc = f"AS{peer.get('as')} {peer.get('ip') or 'accept_any_source'}"
+    desc = f"AS{peer.get('as')} {peer.get('ip') or peer.get('ziti_identity') or 'accept_any_source'}"
     rules = parse_import_prefixes(peer.get("import_prefixes"))
     max_prefix = parse_max_prefix(peer.get("max_prefix", MAX_PREFIX_DEFAULT))
     restart = parse_max_prefix(peer.get("max_prefix_restart", MAX_PREFIX_RESTART_DEFAULT))
@@ -107,6 +125,9 @@ def peer_transport_options(peer, environ=None):
     md5 = None
     if key is not None:
         md5 = validate_md5_key(key, desc)
+        if peer.get("ziti_identity") or str(peer.get("ip", "")).startswith("ziti://"):  # spec 291
+            raise TransportConfigError(f"peer {desc}: TCP-MD5 cannot protect an OpenZiti peer; OpenZiti Dial "
+                                       "policies decide who can reach it")
         require_md5_support(desc)
         if peer.get("accept_any_source") or peer.get("hostname") or literal_ip(str(peer.get("ip", ""))) is None:
             raise TransportConfigError(
@@ -127,6 +148,8 @@ def _warn_accept_any_source(peer_as):
 EDGE_WS_PING_INTERVAL = int(os.environ.get("N2N_EDGE_WS_PING_INTERVAL", "30"))
 EDGE_WS_PING_TIMEOUT  = int(os.environ.get("N2N_EDGE_WS_PING_TIMEOUT", "90"))
 MESH_ENDPOINT = os.environ.get("NETCLAW_MESH_ENDPOINT", "")
+# Spec 291: the mesh listener (BGP, NCFED, NCTUN) binds this OpenZiti service and opens no TCP port.
+MESH_ZITI_SERVICE = os.environ.get("N2N_MESH_ZITI_SERVICE", "")
 LOCAL_IPV6  = os.environ.get("NETCLAW_LOCAL_IPV6", "")
 DRY_RUN     = os.environ.get("NETCLAW_DRY_RUN", "").lower() in ("true", "1", "yes")
 
@@ -140,6 +163,8 @@ _federation = None
 
 # Global speaker reference for the API
 _speaker = None
+# Spec 291: True until an OpenZiti bind at startup has succeeded, so `start` does not report a claw that exits.
+_ziti_starting = False
 # In-memory table of injected routes: prefix -> route_dict
 _injected = {}
 
@@ -741,7 +766,13 @@ async def handle_n2n(method, path, body):
                          "transport": updated.get("transport") or "ngrok"}
 
         if path == "/n2n/connect" and method == "POST":
-            if not all(body.get(k) for k in ("peer", "host", "port")):
+            # Spec 291: "host": "ziti://<service>" dials an OpenZiti service and takes no port.
+            from bgp.federation.ziti_transport import service_name
+            try:
+                ziti_host = service_name(body.get("host"))
+            except ValueError as error:
+                return 400, {"error": str(error)}
+            if not all(body.get(k) for k in ("peer", "host") + (() if ziti_host else ("port",))):
                 return 400, {"error": "missing required field 'peer', 'host', or 'port'"}
             m = re.match(r"as(\d+)-(.+)", body["peer"])
             if not m:
@@ -750,7 +781,8 @@ async def handle_n2n(method, path, body):
             # Feature 108 (T007): optional transport hint (ngrok, cloudflare_tunnel, etc.)
             transport = body.get("transport")
             state = mgr.local_consent(pa, rid, body.get("display_name"))
-            asyncio.create_task(fed.open_channel(pa, rid, body["host"], int(body["port"]), transport=transport))
+            asyncio.create_task(fed.open_channel(pa, rid, body["host"], 0 if ziti_host else int(body["port"]),
+                                                 transport=transport))
             return 200, {"identity": body["peer"], "state": state.value, "dialing": True}
 
         if path == "/n2n/trust" and method == "POST":
@@ -1163,6 +1195,20 @@ def _sync_risk_from_env(fed):
         logger.warning("iN2N env role rejected: %s", e)
 
 
+def classic_in2n_ziti_service(environ, registry=False):
+    """Spec 291: the classic Border's iN2N OpenZiti service, or None. Conflicting settings raise ValueError."""
+    service = environ.get("N2N_IN2N_ZITI_SERVICE", "")
+    if not service:
+        return None
+    if registry:
+        raise ValueError('N2N_IN2N_ZITI_SERVICE applies to a classic Border only; with N2N_ENDPOINT_REGISTRY use a '
+                         'transport: ziti entry')
+    if environ.get("N2N_IN2N_PORT"):
+        raise ValueError('set N2N_IN2N_ZITI_SERVICE or N2N_IN2N_PORT, not both')
+    from bgp.federation.ziti_transport import service_name, SCHEME
+    return service_name(SCHEME + service)
+
+
 async def _start_in2n(fed):
     """iN2N (feature 056): start per role. A Border listens for member dial-ins;
     a Member dials the Border outbound (no inbound port). Standalone does nothing."""
@@ -1186,9 +1232,21 @@ async def _start_in2n(fed):
                 if len(entries) != 1:
                     raise ValueError('strict Border requires one iN2N listen registration')
                 registration, revision = entries[0], document['revision']
-            port = registration['bind_port'] if registration else int(os.environ.get("N2N_IN2N_PORT", "0") or 0)
-            if not port:
-                logger.info("iN2N Border: set N2N_IN2N_PORT to accept member dial-ins")
+            from bgp.federation import ziti_transport
+            from bgp.federation.endpoint_registry import transport_kind
+            # Spec 291: a ziti Border binds an OpenZiti service and opens no TCP listener. Registry: the in2n
+            # entry's address_ref. Classic: N2N_IN2N_ZITI_SERVICE, used instead of N2N_IN2N_PORT.
+            classic_ziti = classic_in2n_ziti_service(os.environ, registry=bool(registration))
+            if classic_ziti:
+                ziti_service_name = classic_ziti
+            elif registration and transport_kind(registration) == 'ziti':
+                ziti_service_name = registration['address_ref']
+            else:
+                ziti_service_name = None
+            port = (registration.get('bind_port') if registration
+                    else int(os.environ.get("N2N_IN2N_PORT", "0") or 0))
+            if not port and not ziti_service_name:
+                logger.info("iN2N Border: set N2N_IN2N_PORT or N2N_IN2N_ZITI_SERVICE to accept member dial-ins")
                 return
 
             async def on_conn(reader, writer):
@@ -1198,10 +1256,16 @@ async def _start_in2n(fed):
                     logger.warning("iN2N accept failed: %s", e)
 
             from bgp.federation.internal_security import server_context
-            bind = registration['bind_host'] if registration else os.environ.get("N2N_IN2N_BIND", "127.0.0.1")
+            bind = registration.get('bind_host') if registration else os.environ.get("N2N_IN2N_BIND", "127.0.0.1")
             if registration:
                 from bgp.federation.exporter_tls import start_server
-                server = await start_server(on_conn, bind, port, cert_file=registration['cert_file'], key_file=registration['key_file'])
+                sock = await ziti_transport.bind_socket(ziti_service_name) if ziti_service_name else None
+                server = await start_server(on_conn, bind, port, cert_file=registration['cert_file'],
+                                            key_file=registration['key_file'], sock=sock)
+            elif ziti_service_name:
+                # server_context of a non-loopback name: the certificate and key are required.
+                ziti_ssl = server_context(ziti_transport.SCHEME + ziti_service_name)
+                server = await ziti_transport.start_server(on_conn, ziti_service_name, ssl=ziti_ssl)
             else:
                 server = await asyncio.start_server(on_conn, bind, port, ssl=server_context(bind))
             fed._in2n_server = server  # keep a ref
@@ -1215,13 +1279,21 @@ async def _start_in2n(fed):
                 async def on_external(reader, writer):
                     await fed.accept_public_ncfed(reader, writer, external_entry, revision)
                 try:
-                    fed._public_ncfed_server = await asyncio.start_server(
-                        on_external, external_entry['bind_host'], external_entry['bind_port'])
+                    if transport_kind(external_entry) == 'ziti':
+                        fed._public_ncfed_server = await ziti_transport.start_server(
+                            on_external, external_entry['address_ref'])
+                    else:
+                        fed._public_ncfed_server = await asyncio.start_server(
+                            on_external, external_entry['bind_host'], external_entry['bind_port'])
                     fed._registered_listeners = {registration['id']: dict(registration), external_entry['id']: dict(external_entry)}
                 except BaseException:
                     server.close()
                     raise
-            logger.info("iN2N Border listener on %s:%d (risk=%s)", bind, port, risk["risk_name"])
+            if ziti_service_name:
+                logger.info("iN2N Border on OpenZiti service %s, no TCP listener (risk=%s)",
+                            ziti_service_name, risk["risk_name"])
+            else:
+                logger.info("iN2N Border listener on %s:%d (risk=%s)", bind, port, risk["risk_name"])
             # feature 057: on entering production, REQUIRE (verify, never mutate)
             # security.mode=defenseclaw so the Border's OWN model turns (via the
             # OpenClaw gateway) are guarded (T019a/FR-007), then start the background
@@ -1238,8 +1310,11 @@ async def _start_in2n(fed):
             asyncio.create_task(_in2n_posture_poller(fed))
         elif role == "member" and (registry or risk.get("border_endpoint")):
             if registry:
-                entry = registry.entry(os.environ.get('N2N_BORDER_REGISTRY_ID'), direction='dial', service='in2n')
-                host, port = entry['routing_host'], entry['routing_port']
+                from bgp.federation.endpoint_registry import route
+                host, port = route(registry.entry(os.environ.get('N2N_BORDER_REGISTRY_ID'), direction='dial',
+                                                  service='in2n'))
+            elif risk["border_endpoint"].startswith("ziti://"):  # spec 291: a service has no port
+                host, port = risk["border_endpoint"], 0
             else:
                 host, _, port = risk["border_endpoint"].rpartition(":")
             token = os.environ.get("N2N_ENROLLMENT_TOKEN", "")
@@ -1248,7 +1323,7 @@ async def _start_in2n(fed):
                         host, risk.get("self_member_id"))
     except Exception as e:
         logger.error("iN2N start error: %s", e)
-        if os.environ.get('N2N_ENDPOINT_REGISTRY'):
+        if os.environ.get('N2N_ENDPOINT_REGISTRY') or os.environ.get('N2N_IN2N_ZITI_SERVICE'):
             raise
 
 
@@ -1544,7 +1619,7 @@ async def handle_http(reader, writer):
             resp_body = {"status": "running", "peers": peers, "injected_routes": list(_injected.keys()),
                 "installation_id":runtime.installation,"harness_type":runtime.kind,"pid":os.getpid(),
                 "n2n_enabled":bool(N2N_ENABLED),
-                "federation_ready":federation_ready(runtime)}
+                "federation_ready":federation_ready(runtime),"starting":_ziti_starting}
 
         elif method == "GET" and path == "/rib":
             loc_rib_data = {}
@@ -1767,7 +1842,7 @@ async def _current_ngrok_endpoint():
         # An invalid explicit registry never falls through to tunnel discovery.
         registry = configured(runtime=getattr(_federation, 'runtime', None))
         entries = [e for e in registry.load()['entries'] if e['service'] == 'en2n' and e['direction'] == 'listen']
-        if len(entries) != 1:
+        if len(entries) != 1 or entries[0].get('transport') == 'ziti':  # spec 291: no TCP endpoint to announce
             return None
         entry = entries[0]
         host = '[' + entry['routing_host'] + ']' if ':' in entry['routing_host'] else entry['routing_host']
@@ -1810,6 +1885,14 @@ async def _endpoint_watcher():
 async def main():
     global _speaker
     global _federation
+    global _ziti_starting
+    _ziti_starting = any(os.environ.get(k) for k in ("N2N_IN2N_ZITI_SERVICE", "N2N_MESH_ZITI_SERVICE"))
+    # Spec 291: refuse conflicting classic OpenZiti settings before the registry file is read.
+    try:
+        classic_in2n_ziti_service(os.environ, registry=bool(os.environ.get('N2N_ENDPOINT_REGISTRY')))
+    except ValueError as error:
+        logger.critical("Refusing to start: iN2N on OpenZiti: %s", error)
+        raise SystemExit(2)
     from bgp.federation.runtime import selected
     from bgp.federation.human_entry import installation_role
     runtime = selected()
@@ -1862,6 +1945,8 @@ async def main():
         mesh_endpoint = None
     elif os.environ.get('N2N_ENDPOINT_REGISTRY'):
         mesh_endpoint = await _current_ngrok_endpoint()
+    elif MESH_ZITI_SERVICE and not mesh_endpoint:
+        mesh_endpoint = 'ziti://' + MESH_ZITI_SERVICE
     elif not mesh_endpoint:
         try:
             import urllib.request
@@ -1879,10 +1964,12 @@ async def main():
     # Create kernel route manager for FIB installation
     krm = KernelRouteManager(dry_run=DRY_RUN)
 
+    # Spec 291: None (an OpenZiti claw) means no TCP mesh listener at all.
+    mesh_listen_ip = '127.0.0.1' if selected_transport and BGP_LISTEN_HOST is not None else BGP_LISTEN_HOST
     _speaker = BGPSpeaker(
         local_as=LOCAL_AS,
         router_id=ROUTER_ID,
-        listen_ip='127.0.0.1' if selected_transport else BGP_LISTEN_HOST,
+        listen_ip=mesh_listen_ip,
         listen_port=BGP_LISTEN_PORT,
         kernel_route_manager=krm,
         mesh_open=MESH_OPEN,
@@ -1890,13 +1977,27 @@ async def main():
         local_ipv6=LOCAL_IPV6 or None,
     )
     _speaker.agent.tunnel_any_source = TUNNEL_ANY_SOURCE
+    if MESH_ZITI_SERVICE:
+        from bgp.federation.ziti_transport import service_name
+        try:
+            _speaker.agent.ziti_service = service_name('ziti://' + MESH_ZITI_SERVICE)
+        except ValueError as error:
+            logger.critical("Refusing to start: N2N_MESH_ZITI_SERVICE: %s", error)
+            raise SystemExit(2)
+    try:
+        classic_in2n_ziti_service(os.environ, registry=selected_transport)
+    except ValueError as error:
+        logger.critical("Refusing to start: %s", error)
+        raise SystemExit(2)
     _speaker.agent.tunnel_manager.max_tunnels = MAX_TUNNELS
     from bgp.transport_security import parse_max_prefix, TransportConfigError
     _speaker.agent.default_max_prefix = parse_max_prefix(MAX_PREFIX_DEFAULT)
     _speaker.agent.default_max_prefix_restart = parse_max_prefix(MAX_PREFIX_RESTART_DEFAULT)
     if MESH_OPEN:
-        logger.warning("NETCLAW_MESH_OPEN=true: BGP OPENs from any unconfigured AS on %s:%d are auto-accepted",
-                       '127.0.0.1' if selected_transport else BGP_LISTEN_HOST, BGP_LISTEN_PORT)
+        logger.warning("NETCLAW_MESH_OPEN=true: BGP OPENs from any unconfigured AS on %s are auto-accepted",
+                       " and ".join(filter(None, (MESH_ZITI_SERVICE,
+                                                  mesh_listen_ip and f"{mesh_listen_ip}:{BGP_LISTEN_PORT}")))
+                       or "no listener")
 
     for peer in BGP_PEERS:
         accept_any_source = bool(peer.get("accept_any_source", False))
@@ -1926,9 +2027,25 @@ async def main():
         else:
             # Type 1: Local FRR peer (ip is an IP address)
             # Type 2: Outbound mesh peer (ip is a hostname like ngrok endpoint)
+            # Spec 291: "ip": "ziti://<service>" dials an OpenZiti service; "ziti_identity": "<name>" is a passive
+            # peer that reaches our OpenZiti mesh service, matched by its caller identity name, not by address.
+            peer_ip = peer.get("ip")
             try:
+                if "ziti_identity" in peer:
+                    from bgp.federation.ziti_transport import CALLER_NAME
+                    if not re.fullmatch(CALLER_NAME, str(peer["ziti_identity"])) or "ip" in peer:
+                        raise TransportConfigError(f"AS{peer['as']}: ziti_identity needs an OpenZiti identity "
+                                                   "name and no ip")
+                    peer_ip, peer_passive, is_hostname = "ziti-identity:" + peer["ziti_identity"], True, False
+                else:
+                    from bgp.federation.ziti_transport import service_name
+                    try:
+                        if service_name(peer_ip):
+                            is_hostname = False
+                    except ValueError as error:
+                        raise TransportConfigError(f"AS{peer['as']}: {error}") from None
                 _speaker.add_peer(
-                    peer_ip=peer["ip"],
+                    peer_ip=peer_ip,
                     peer_as=peer["as"],
                     peer_port=peer_port,
                     passive=peer_passive,
@@ -1939,7 +2056,7 @@ async def main():
                 logger.critical("Refusing to start: %s", error)
                 raise SystemExit(2)
             logger.info("Added peer %s AS%s port=%s passive=%s hostname=%s",
-                        peer["ip"], peer["as"], peer_port, peer_passive, is_hostname)
+                        peer_ip, peer["as"], peer_port, peer_passive, is_hostname)
         if hardening["import_prefixes"] is not None or hardening["max_prefix"] or hardening["md5_password"]:
             from bgp.transport_security import describe_rules
             logger.info("Peer AS%s hardening: import_prefixes=%s max_prefix=%s restart=%ss tcp_md5=%s",
@@ -1979,10 +2096,12 @@ async def main():
         logger.info("N2N federation disabled (set N2N_ENABLED=true to enable)")
 
     logger.info("Starting BGP speaker...")
+    from bgp.federation.ziti_transport import ZitiUnavailable
     try:
         await _speaker.start()
-    except TransportConfigError as error:
+    except (TransportConfigError, ZitiUnavailable) as error:
         # Spec 211: e.g. a kernel without TCP_MD5SIG -- refuse, never run unsigned.
+        # Spec 291: N2N_MESH_ZITI_SERVICE that cannot bind -- refuse, never fall back to TCP.
         logger.critical("Refusing to start: %s", error)
         raise SystemExit(2)
 
@@ -1997,6 +2116,13 @@ async def main():
         # dialer (Member) per this claw's role. Members dial outbound only.
         if selected_transport:
             await _start_in2n(_federation)
+        elif os.environ.get("N2N_IN2N_ZITI_SERVICE"):
+            # Spec 291: a classic OpenZiti Border whose iN2N service does not bind stops, as the registry path does.
+            try:
+                await _start_in2n(_federation)
+            except (ValueError, ConnectionError, OSError) as error:
+                logger.critical("Refusing to start: iN2N on OpenZiti: %s", error)
+                raise SystemExit(2)
         else:
             asyncio.create_task(_start_in2n(_federation))
         # NCFED Edge Node (feature 066): a Border listens for phone dial-ins
@@ -2009,6 +2135,8 @@ async def main():
         # Claw certification (feature 060): obtain/refresh the domain-verified
         # credential (if configured) and run the automatic renewal scheduler.
         asyncio.create_task(_start_cert_lifecycle(_federation))
+
+    _ziti_starting = False
 
     # Auto-advertise identity route (router-id as /32)
     _speaker.agent.originate_route(f"{ROUTER_ID}/32")
