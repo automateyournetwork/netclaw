@@ -54,6 +54,11 @@ class DocTests(unittest.TestCase):
         pins = set(re.findall(r"--version (\d+\.\d+\.\d+)", TEXT(DOC) + TEXT("scripts/lib/install-steps.sh")))
         self.assertEqual(len(pins), 1, pins)
 
+    def test_production_goes_through_approval(self):
+        for p in (DOC, SKILL):
+            self.assertIn("PRODUCTION", TEXT(p))
+            self.assertNotIn("refused unless the host", TEXT(p), p)
+
     def test_catalog_entry(self):
         cat = json.loads(TEXT("config/components/catalog.json"))
         comp = next(c for c in cat["components"] if c["id"] == "navigator")

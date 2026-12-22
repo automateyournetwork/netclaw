@@ -2,7 +2,7 @@
 
 ```bash
 # On the device host: install and set up NAVIGATOR (its own tools; see docs/NAVIGATOR.md)
-bash navigator-install.sh --version 0.3.4
+bash navigator-install.sh --version 0.4.1
 navigator-setup
 navigator-setup test-approval
 

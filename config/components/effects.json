@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "sourceSha256": "0dc7369193744148f6e3fe2ae4fdd8754ee3704a2f5c98e683fd9ea69036d3f8",
+  "sourceSha256": "2f5805175e708357e192add73dc9417829d9bf412a6134cd2ee83fb1b861808e",
   "components": [
     {
       "id": "hermes-hud",
@@ -1098,7 +1098,7 @@
     {
       "id": "navigator",
       "function": "component_install_navigator",
-      "sha256": "489f82826a00d864dfef9a5026d8adfb11de7dfa6bce44fe9033c85629cb3dc6",
+      "sha256": "a0455355498defe9542f9a51b1144cd9ef4e32ade8a7c2d8d5a89561e16eb3c3",
       "adapter": "isolated-shell",
       "reason": "Prints administrator instructions only; no install, download or credential access during setup. Registration is written by scripts/navigator-enable.sh.",
       "postcondition": "selected-registration-artifacts-and-discovery",
