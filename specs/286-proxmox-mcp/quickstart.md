@@ -1,6 +1,6 @@
 # Quickstart: Proxmox VE integration (spec 286)
 
-Linux x86_64 (WSL2 x86_64 included). Needs rustproxmoxmcp 1.1.0 released and its sha256 filled in `config/external-binaries.json`.
+Linux x86_64 (WSL2 x86_64 included). Needs rustproxmoxmcp 1.1.1 released and its sha256 filled in `config/external-binaries.json`.
 
 ## 1. Proxmox side (once per cluster)
 

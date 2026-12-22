@@ -3,9 +3,9 @@
   "servers": {
     "proxmox": {
       "repo": "mechubsec/rustproxmoxmcp",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "assetTemplate": "rust-proxmoxmcp_{version}_amd64.tar.gz",
-      "sha256": "4c81824144a7992fefb1928e19732429c865424bd7192072e1b52d1c2d9ad6b2",
+      "sha256": "54028747c2a68142c47724bea0f005bb8d4766a13eb8d4733665cbae212e3dd7",
       "binaryMember": "rust-proxmoxmcp_{version}_amd64/rust-proxmoxmcp",
       "signature": {
         "issuer": "https://token.actions.githubusercontent.com",

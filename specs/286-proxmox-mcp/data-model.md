@@ -8,7 +8,7 @@ No database. State is a pin file, a few 0600 files, and `.env` values. Files liv
 |---|---|
 | `schema` | `1` |
 | `servers.<id>.repo` | `owner/name`, GitHub release host only |
-| `version` | exact `MAJOR.MINOR.PATCH`; Proxmox `1.1.0` |
+| `version` | exact `MAJOR.MINOR.PATCH`; Proxmox `1.1.1` |
 | `assetTemplate` | `rust-proxmoxmcp_{version}_amd64.tar.gz`; `.sha256` and `.cosign.bundle` are appended |
 | `sha256` | 64 hex; **empty means "unreleased": install refuses** |
 | `binaryMember` | path of the executable inside the tarball, `rust-proxmoxmcp_{version}_amd64/rust-proxmoxmcp` |
