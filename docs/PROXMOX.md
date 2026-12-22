@@ -17,7 +17,7 @@ NetClaw --(Bearer, http://127.0.0.1:30031/mcp)--> rust-proxmoxmcp --(API token, 
 | Server | rust-proxmoxmcp 1.1.2, pinned in `config/external-binaries.json` |
 | Skill | `proxmox-ops` |
 | Transport | streamable HTTP on loopback, `PROXMOX_MCP_PORT` (default 30031), bearer `PROXMOX_MCP_TOKEN` |
-| Tools | 36 in the read-only agent view (cluster, nodes, guests, storage, tasks, snapshots, firewall reads) |
+| Tools | 36 in the read-only agent view (cluster, nodes, guests, storage, tasks, snapshots, firewall reads); 44 in lab, 60 in lab with direct-commit (measured on 1.1.2) |
 
 ## 1. On Proxmox: a token with audit rights only
 
@@ -66,6 +66,14 @@ PROXMOX_TOKEN_SECRET=<secret>
 
 **WSL2:** `systemd --user` is needed. Add `[boot]` and `systemd=true` to `/etc/wsl.conf`, run `wsl --shutdown`, reopen
 the shell and run `loginctl enable-linger $USER`. Without it the script exits 4 and prints this fix.
+
+**User-unit sandbox** (checked on Ubuntu with systemd 259): a user manager enforces seccomp and no-new-privileges
+directives, and the unit relies on those: `NoNewPrivileges`, `SystemCallFilter=@system-service`, `RestrictAddressFamilies`,
+`MemoryDenyWriteExecute`, `LockPersonality`, `RestrictNamespaces`, `RestrictRealtime`, `RestrictSUIDSGID`, plus
+`UMask=0077`. `ProtectSystem`, `ProtectHome`, `PrivateTmp` and `ProtectKernelTunables` need a mount namespace, which a
+user manager cannot create where unprivileged user namespaces are restricted (Ubuntu's default): they start but do
+nothing there (the unit keeps `PrivateTmp` for hosts where it applies). `IPAddressDeny` is not enforced in a user manager. `PrivateDevices` and `ProtectKernelModules` stop the unit
+from starting. The two-person system unit has upstream's full sandbox.
 
 ## 3. Lab write mode (lab clusters only)
 

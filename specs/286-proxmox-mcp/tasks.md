@@ -134,9 +134,9 @@ COMMIT 15 (US5 code and docs)
 
 ## Phase 8: Polish and verification
 
-- [ ] T047 [P] Add `tests/proxmox/test_docs.py` checks for Principle XI presence (README, SOUL.md, TOOLS.md, skill, `.env.example`, `docs/PROXMOX.md`, registration, catalog, HUD) and for the posture sentences (lab lifts no protection, two-person needs the system unit)
-- [ ] T048 VERIFY (VM 637): measure `tools/list` of the pinned 1.1.0 and set the catalog `estimate` and HUD `toolEstimate` from it; replace placeholders
-- [ ] T049 VERIFY (VM 637): which user-unit sandbox directives work (`ProtectSystem`, `ProtectHome`, `IPAddress*`, `SystemCallFilter`); keep only those that start cleanly, record the result in `docs/PROXMOX.md` and `verification.md`
+- [X] T047 [P] Add `tests/proxmox/test_docs.py` checks for Principle XI presence (README, SOUL.md, TOOLS.md, skill, `.env.example`, `docs/PROXMOX.md`, registration, catalog, HUD) and for the posture sentences (lab lifts no protection, two-person needs the system unit)
+- [X] T048 VERIFY (VM 637): measure `tools/list` of the pinned release (1.1.2: 36 read-only, 44 lab, 60 lab with direct-commit) and set the catalog `estimate` and HUD `toolEstimate` from it; replace placeholders
+- [X] T049 VERIFY (VM 637): which user-unit sandbox directives work (`ProtectSystem`, `ProtectHome`, `IPAddress*`, `SystemCallFilter`); keep only those that start cleanly, record the result in `docs/PROXMOX.md` and `verification.md`
 - [ ] T050 Run the Principle XI checklist from `.specify/memory/constitution.md` and mark each item (including the non-applicable `mcp-servers/` README, explained in the PR)
 - [ ] T051 Run CONTRIBUTING verification and record actual commands and results in `specs/286-proxmox-mcp/verification.md`: `python3 scripts/verify-spec-artifacts.py`; `python3 scripts/reconcile-mcp.py --surface catalog --surface dependencies --surface docs --surface meraki-ids --surface packages --surface portability`; `python3 scripts/run-contract-tests.py --list`; `--matrix`; `--suite proxmox --prepare`; `--suite reconcile --prepare`; `python3 scripts/verify-catalog-coverage.py`; `npm --prefix ui/netclaw-visual ci && npm --prefix ui/netclaw-visual test && npm --prefix ui/netclaw-visual run build`; report `PASS`/`FAIL`/`BLOCKED_DEPENDENCY`/`NEEDS_LIVE_CREDENTIALS` honestly
 - [ ] T052 Record the GAIT session log for the implementation work (`gait-session-tracking`) and reference it in `verification.md`

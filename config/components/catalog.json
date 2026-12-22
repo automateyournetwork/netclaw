@@ -25876,10 +25876,10 @@
         "reason": "Verify this component through its selected-harness registration; artifact presence alone is insufficient."
       },
       "estimate": {
-        "schemas": null,
-        "method": "unknown",
-        "source": "specs/286-proxmox-mcp/plan.md",
-        "reason": "Placeholder until measured from the 1.1.0 tools/list (spec 286 T023)."
+        "schemas": 36,
+        "method": "measured",
+        "source": "specs/286-proxmox-mcp/verification.md",
+        "reason": "Live tools/list of rust-proxmoxmcp 1.1.2 in the read-only default; lab mode lists 44 and lab with direct-commit 60."
       },
       "provenance": [
         {

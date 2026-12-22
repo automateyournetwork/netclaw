@@ -1,5 +1,6 @@
 """Docs: the proxmox-ops skill delegates audit and change-request handling by reference (spec 286, T028)."""
 import importlib.util
+import json
 import re
 import unittest
 
@@ -53,6 +54,41 @@ class SkillReferencesTest(unittest.TestCase):
     def test_narrowing_the_guest_selector_is_documented_as_narrowing_reads(self):
         self.assertIn("guest-level reads", SKILL)
         self.assertIn("guest-level reads", (ROOT / "docs" / "PROXMOX.md").read_text())
+
+
+def _read(*parts):
+    return ROOT.joinpath(*parts).read_text()
+
+
+class PrincipleElevenTest(unittest.TestCase):
+    """Principle XI: every surface that lists integrations names Proxmox with something specific."""
+
+    def test_prose_surfaces_link_the_guide_and_name_the_skill(self):
+        for path in ("README.md", "SOUL.md", "TOOLS.md"):
+            text = _read(path)
+            self.assertIn("docs/PROXMOX.md", text, path)
+            self.assertIn("proxmox-ops", text, path)
+        self.assertIn("proxmox-mcp", _read("TOOLS.md"))
+
+    def test_env_example_lists_the_write_mode_switch(self):
+        self.assertIn("PROXMOX_WRITE_MODE", _read(".env.example"))
+
+    def test_catalog_has_a_proxmox_component(self):
+        catalog = json.loads(_read("config", "components", "catalog.json"))
+        self.assertEqual([c["estimate"]["schemas"] for c in catalog["components"] if c["id"] == "proxmox"], [36])
+
+    def test_hud_has_a_proxmox_node(self):
+        self.assertIn("id: 'proxmox'", _read("ui", "netclaw-visual", "server.js"))
+
+
+class PostureTest(unittest.TestCase):
+    def test_lab_mode_lifts_no_protection(self):
+        self.assertIn("lifts no guest protection", _read("docs", "PROXMOX.md"))
+        self.assertIn("waives **two-person approval and nothing else**", SKILL)
+
+    def test_two_person_needs_the_system_unit(self):
+        self.assertRegex(_read("docs", "PROXMOX.md"), r"two-person[^\n]*(system unit|migrate-system)")
+        self.assertRegex(SKILL, r"(?s)Two-person mode.{0,200}system service")
 
 
 if __name__ == "__main__":
