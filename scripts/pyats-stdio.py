@@ -6,6 +6,8 @@ Default lifetime follows STDIO. An explicitly started foreground session can
 retain inventory across client turns; no automatic daemon or restart is used.
 """
 import json
+import threading
+from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
 import signal
@@ -32,7 +34,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         raise ValueError('MCP redirects refused')
 
 
-def forward(url, message, timeout, token):
+def forward(url, message, timeout, token, *, read_key=None, cancel_key=None):
     params = message.get('params') or {}
     meta = params.get('_meta') or {}
     protocol = meta.get('io.modelcontextprotocol/protocolVersion', '2025-06-18')
@@ -51,6 +53,10 @@ def forward(url, message, timeout, token):
         if not isinstance(name, str):
             raise ValueError('Invalid MCP routing name')
         headers['MCP-Name'] = quote(name, safe='')
+    if read_key:
+        headers['X-NetClaw-Read'] = read_key
+    if cancel_key:
+        headers['X-NetClaw-Cancel'] = cancel_key
     request = urllib.request.Request(url, data=json.dumps(message).encode(), headers=headers)
     # Ignore proxy environment variables: private RPC must never go to a proxy.
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
@@ -107,10 +113,18 @@ def main():
         raise ValueError('MCP_CALL_TIMEOUT must be between 0 and 3600 seconds')
     descriptor = os.environ.get('PYATS_SESSION_FILE')
     if descriptor and not args.serve_session:
-        session = read_session(Path(descriptor), binding(os.environ, python, script))
+        expected = binding(os.environ, python, script)
+        session = read_session(Path(descriptor), expected)
+
+        def check_owner():
+            if read_session(Path(descriptor), expected) != session:
+                raise ValueError('Session identity changed')
+
         relay(f"http://127.0.0.1:{session['port']}/mcp", timeout, session['token'],
-              lambda: read_session(Path(descriptor), binding(os.environ, python, script)))
+              check_owner)
         return 0
+    if args.serve_session and os.environ.get('PYATS_MCP_CONN_CACHE_TTL', '0') != '0':
+        raise ValueError('Shared foreground sessions cannot reuse device connections')
     session_binding = binding(os.environ, python, script) if args.serve_session else None
     if args.serve_session and args.serve_session.exists():
         raise ValueError('Session descriptor already exists; use a new path')
@@ -169,22 +183,92 @@ def main():
 
 
 def relay(url, timeout, token, check=None):
-    for line in sys.stdin:
-        message = None
+    """Bound concurrent RPCs. Keep initialization and control messages in order."""
+    workers = int(os.environ.get('PYATS_MCP_MAX_PARALLEL', '1'))
+    if not 1 <= workers <= 256:
+        raise ValueError('Invalid pyATS parallel limit')
+    workers = min(workers, 32)
+    concurrent = 'PYATS_MCP_MAX_PARALLEL' in os.environ or 'PYATS_MCP_CALL_TIMEOUT' in os.environ
+    pending = {}
+    writing = threading.Lock()
+    state = threading.Lock()
+
+    def emit(value):
+        with writing:
+            print(json.dumps(value), flush=True)
+
+    def fail(rid, reason):
+        emit({'jsonrpc': '2.0', 'id': rid, 'error': {
+            'code': -32603, 'message': 'pyATS HTTP bridge: ' + reason}})
+
+    def submit(message, key=None, cancel=None):
+        rid = message.get('id')
         try:
-            message = json.loads(line)
-            if not isinstance(message, dict):
-                raise ValueError('MCP message must be an object')
             if check:
-                check()  # Recheck expiry, ownership and live process every call.
-            result = forward(url, message, timeout, token)
-            if result is not None:
-                print(json.dumps(result), flush=True)
+                check()
+            result = forward(url, message, timeout, token, read_key=key, cancel_key=cancel)
+            if 'id' not in message:
+                return
+            if (not isinstance(result, dict) or result.get('jsonrpc') != '2.0'
+                    or type(result.get('id')) is not type(rid) or result.get('id') != rid
+                    or ('result' in result) == ('error' in result)):
+                raise ValueError('Unmatched RPC response')
+            emit(result)
         except Exception as error:
-            # Never echo request arguments (may contain credentials/config).
-            result = {'jsonrpc': '2.0', 'id': message.get('id') if isinstance(message, dict) else None,
-                      'error': {'code': -32603, 'message': f'pyATS HTTP bridge: {type(error).__name__}'}}
-            print(json.dumps(result), flush=True)
+            if key and isinstance(error, (TimeoutError, urllib.error.URLError)):
+                try:
+                    if check:
+                        check()
+                    forward(url, {'jsonrpc': '2.0', 'method': 'notifications/cancelled',
+                                  'params': {'requestId': rid}}, min(2, timeout), token,
+                            cancel_key=key)
+                except Exception:
+                    pass  # The worker retains ownership until it actually exits.
+            if 'id' in message:
+                fail(rid, type(error).__name__)
+        finally:
+            if key:
+                with state:
+                    pending.pop(rid, None)
+
+    pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix='pyats-relay')
+    try:
+        for line in sys.stdin:
+            try:
+                message = json.loads(line)
+                if not isinstance(message, dict):
+                    raise ValueError
+                rid = message.get('id')
+                if 'id' in message and type(rid) not in (str, int):
+                    raise ValueError
+                method = message.get('method')
+                if method == 'notifications/cancelled':
+                    target = (message.get('params') or {}).get('requestId')
+                    with state:
+                        cancel = pending.get(target) if type(target) in (int, str) else None
+                    submit(message, cancel=cancel)
+                    continue
+                with state:
+                    duplicate = rid in pending
+                    full = len(pending) >= workers
+                    async_call = concurrent and rid is not None and method == 'tools/call'
+                    if async_call and not duplicate and not full:
+                        key = pending[rid] = secrets.token_hex(32)
+                if duplicate:
+                    fail(rid, 'duplicate request id')
+                elif async_call and full:
+                    fail(rid, 'bounded request capacity reached')
+                elif async_call:
+                    pool.submit(submit, message, key)
+                else:
+                    submit(message)
+            except (ValueError, TypeError, AttributeError) as error:
+                fail(None, type(error).__name__)
+    except BaseException:
+        pool.shutdown(wait=False, cancel_futures=True)
+        raise
+    else:
+        pool.shutdown()
 
 
 if __name__ == '__main__':

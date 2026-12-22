@@ -299,6 +299,9 @@ def validate_payload(schema, p):
         return protected_analysis.validate(schema, p)
     if schema in named_device.SCHEMAS:
         return named_device.validate(schema, p)
+    from . import named_evidence
+    if schema in named_evidence.SCHEMAS:
+        return named_evidence.validate(schema, p)
     if schema in named_integration_read.SCHEMAS:
         return named_integration_read.validate(schema, p)
     if isinstance(schema,str) and schema.startswith('netclaw.ha.named.change'):

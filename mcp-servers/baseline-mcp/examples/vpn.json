@@ -1,0 +1,178 @@
+{
+  "id": "engineering",
+  "scope": {},
+  "rules": [
+    {
+      "id": "naming",
+      "fact": "vpn.description",
+      "op": "name",
+      "value": "tunnel",
+      "mode": "mandatory",
+      "severity": "high",
+      "evidence": "configuration"
+    }
+  ],
+  "names": {
+    "tunnel": {
+      "separator": "-",
+      "parts": [
+        {
+          "field": "customer",
+          "min": 3,
+          "max": 6,
+          "chars": "upper"
+        },
+        {
+          "literal": "VPN"
+        },
+        {
+          "field": "site",
+          "chars": "upper",
+          "min": 3,
+          "max": 3
+        },
+        {
+          "field": "role",
+          "values": [
+            "PRI",
+            "SEC"
+          ],
+          "optional": true
+        },
+        {
+          "literal": "BGP",
+          "when": {
+            "routing": "bgp"
+          }
+        }
+      ]
+    }
+  },
+  "services": [
+    {
+      "id": "vpn",
+      "aliases": [
+        "site-to-site vpn",
+        "vpn"
+      ],
+      "parameters": [
+        {
+          "id": "customer",
+          "type": "label",
+          "inventory": "customer",
+          "required": true
+        },
+        {
+          "id": "site",
+          "type": "label",
+          "inventory": "site",
+          "required": true
+        },
+        {
+          "id": "vrf",
+          "type": "label",
+          "inventory": "vrf",
+          "required": true
+        },
+        {
+          "id": "role",
+          "type": "enum",
+          "choices": [
+            "PRI",
+            "SEC"
+          ],
+          "default": "PRI"
+        },
+        {
+          "id": "peer",
+          "type": "ipv4",
+          "required": true
+        },
+        {
+          "id": "networks",
+          "type": "prefixes",
+          "required": true
+        },
+        {
+          "id": "routing",
+          "type": "enum",
+          "choices": [
+            "static",
+            "bgp"
+          ],
+          "required": true
+        },
+        {
+          "id": "asn",
+          "type": "asn",
+          "required": true,
+          "when": {
+            "routing": "bgp"
+          }
+        }
+      ],
+      "outputs": {
+        "vpn.peer": "peer",
+        "vpn.remote": "networks",
+        "vpn.vrf": "vrf",
+        "vpn.routing": "routing",
+        "vpn.asn": "asn"
+      },
+      "names_for": {
+        "vpn.description": "tunnel"
+      },
+      "unique": {
+        "vpn.peer": "allocated.peers"
+      },
+      "depends": [
+        "management.reachable"
+      ],
+      "verify": [
+        "Read the tunnel state",
+        "Verify return routing"
+      ],
+      "rollback": [
+        "Restore the reviewed previous configuration"
+      ],
+      "workflow": {
+        "provider": "ansible",
+        "id": "vpn-service",
+        "version": "1.2",
+        "action": "execute",
+        "schema": {
+          "customer": {
+            "type": "label",
+            "required": true
+          },
+          "vpn.peer": {
+            "type": "ipv4",
+            "required": true
+          },
+          "vpn.subnets": {
+            "type": "prefixes",
+            "required": true
+          },
+          "vpn.remote_asn": {
+            "type": "asn"
+          },
+          "vpn.vrf": {
+            "type": "label",
+            "required": true
+          },
+          "tunnel": {
+            "type": "text",
+            "required": true
+          }
+        },
+        "map": {
+          "customer": "customer",
+          "vpn.peer": "peer",
+          "vpn.subnets": "networks",
+          "vpn.remote_asn": "asn",
+          "vpn.vrf": "vrf",
+          "tunnel": "vpn.description"
+        }
+      }
+    }
+  ]
+}

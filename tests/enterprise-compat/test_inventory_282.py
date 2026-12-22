@@ -217,3 +217,14 @@ def test_matrix_and_preview_share_signed_inputs_and_output(tmp_path, capsys):
     for command in ('validate', 'matrix', 'preview'):
         assert ec.main([command, *argv]) == 1
         assert not capsys.readouterr().out
+
+
+def test_offline_baseline_is_visible_and_does_not_qualify_protected_agent_access(tmp_path):
+    path = write(tmp_path/'inventory.json',{'mcpServers':{'baseline-mcp':{'command':'python3','transport':'stdio',
+                               'env':{'NETCLAW_BASELINE_SNAPSHOT':'withheld-private-source.json'}}}})
+    result = ec.preview(path,REGISTRY)
+    rows = indexed(result)
+    assert rows['mcp:baseline-mcp']['state']=='NOT_QUALIFIED'
+    assert rows['capability:configuration-baseline']['configured']
+    assert not rows['capability:configuration-baseline']['authorized']
+    assert 'withheld-private-source' not in json.dumps(result)

@@ -60,7 +60,8 @@ def validate_template(plan):
         plan,
         'member tool command_template parameters_sha256 baseline_sha256 rollback_sha256 '
         'inventory_origin inventory_instance devices change_ref expires_ms'
-        + (' description_change' if leaf else ''),
+        + (' description_change' if leaf else '')
+        + (' baseline_tenant' if leaf and 'baseline_tenant' in plan else ''),
     )
     ident(plan['member'])
     for field in ('tool', 'command_template', 'inventory_instance'):
@@ -71,6 +72,12 @@ def validate_template(plan):
     require(isinstance(plan['devices'], list) and 0 < len(plan['devices']) <= 16, 'invalid_inventory_record')
     devices = [_object_id(item) for item in plan['devices']]
     require(devices == sorted(set(devices)), 'invalid_inventory_record')
+    if 'baseline_tenant' in plan:
+        from .named_baseline import TENANT
+        tenant = plan['baseline_tenant']
+        require(isinstance(tenant,str) and TENANT.fullmatch(tenant) and tenant!='organization'
+                and isinstance(plan['change_ref'],dict) and plan['change_ref'].get('mode')=='production',
+                'invalid_baseline_binding')
     if leaf:
         from .named_change_adapter import validate_intent, intent_sha256
 
@@ -115,7 +122,7 @@ def write_local(db, document):
     db.execute('INSERT OR REPLACE INTO resource_catalog VALUES(1,?)', (encode(document),))
 
 
-def publish(current, actor, policy, name, template, revision):
+def publish(current, actor, policy, name, template, revision, *, standalone=False):
     require(
         policy
         and actor['roles'] == ['owner']
@@ -133,6 +140,7 @@ def publish(current, actor, policy, name, template, revision):
         del plans[name]
     else:
         validate_template(template)
+        require(standalone or 'baseline_tenant' not in template, 'baseline_unavailable', 403)
         plans[name] = template
     updated = {'revision': revision + 1, 'plans': plans}
     require(len(plans) <= 128 and len(encode(updated)) <= 48 * 1024, 'catalog_capacity', 409)

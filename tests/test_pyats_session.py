@@ -1,5 +1,6 @@
 """Persistent session boundary tests; synthetic state only."""
 import asyncio
+from contextvars import ContextVar
 import json
 import os
 from pathlib import Path
@@ -9,7 +10,7 @@ import time
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'scripts/lib'))
-from pyats_session import BearerAuth, binding, publish, read
+from pyats_session import BearerAuth, ReadCancellation, binding, publish, read
 
 
 class SessionTests(unittest.TestCase):
@@ -29,6 +30,47 @@ class SessionTests(unittest.TestCase):
             with self.assertRaises(ValueError):read(path,identity)
             link=path.with_name('linked.json');link.symlink_to(path)
             with self.assertRaises(OSError):read(link,identity)
+
+    def test_private_read_cancellation_before_and_during_dispatch(self):
+        async def run():
+            signal = ContextVar('signal', default=None)
+            observed = []
+            sent = []
+            entered, release = asyncio.Event(), asyncio.Event()
+
+            async def echo(scope, receive, send):
+                entered.set()
+                await release.wait()
+                observed.append(signal.get().is_set())
+
+            async def send(response):
+                if 'status' in response:
+                    sent.append(response['status'])
+
+            cancel = ReadCancellation(echo, signal)
+            auth = BearerAuth(cancel, 'a'*64)
+
+            async def invoke(header, key, bearer=b'a'*64):
+                await auth({'type':'http', 'method':'POST', 'headers':[
+                    (b'authorization', b'Bearer '+bearer), (header, key)]}, None, send)
+
+            running = asyncio.create_task(invoke(b'x-netclaw-read', b'e'*64))
+            await asyncio.wait_for(entered.wait(), 1)
+            await invoke(b'x-netclaw-cancel', b'e'*64, b'bad')
+            self.assertFalse(cancel.pending[b'e'*64].is_set())
+            await invoke(b'x-netclaw-cancel', b'f'*64)
+            self.assertFalse(cancel.pending[b'e'*64].is_set())
+            await invoke(b'x-netclaw-cancel', b'e'*64)
+            release.set()
+            await running
+            await invoke(b'x-netclaw-read', b'f'*64)
+            await invoke(b'x-netclaw-read', b'd'*64)
+            await invoke(b'x-netclaw-read', b'invalid')
+            self.assertEqual(observed, [True, True, False])
+            self.assertEqual(sent, [401, 202, 202, 400])
+            self.assertEqual(cancel.pending, {})
+            self.assertIsNone(signal.get())
+        asyncio.run(run())
 
     def test_auth_precedes_all_mcp_methods(self):
         async def run():

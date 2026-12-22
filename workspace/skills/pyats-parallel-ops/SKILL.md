@@ -17,6 +17,10 @@ not perform device operations. The static examples below apply to static mode.
 See `docs/DYNAMIC-TESTBEDS.md`; all existing device/change-control requirements apply.
 
 
+## Limited reads
+
+In a bounded collection profile, use `pyats_run_show_command_multi`. Allow for the entire batch in the authorized device and command budget. Do not work around a refusal by splitting a batch, launching more processes or using pCalls. Report completed results, partial observations, timeouts and unconfirmed cleanup per device. Never repeat an uncertain dispatch. At the end of a dedicated reuse scope, call `pyats_disconnect_all` if advertised and check `unconfirmed`.
+
 ## Runtime and discovery
 
 Use the modern pyATS MCP Streamable HTTP server. For stateless HTTP set

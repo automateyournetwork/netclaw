@@ -268,6 +268,7 @@ const INTEGRATION_CATALOG = [
   { id: 'infrahub', name: 'Infrahub', category: 'Source of Truth', prefixes: ['infrahub-'], color: '#06d6a0', transport: 'stdio', toolEstimate: 10, description: 'Schema-driven SoT with branch-isolated writes submitted as Proposed Changes.' },
   { id: 'infoblox', name: 'Infoblox', category: 'Source of Truth', prefixes: ['infoblox-'], color: '#73d2de', transport: 'stdio', toolEstimate: 10, description: 'DNS, DHCP, and IPAM operations.' },
   { id: 'tines', name: 'Tines Stories', category: 'Governance', prefixes: ['tines_'], color: '#5d3fd3', transport: 'stdio', toolEstimate: 13, description: 'Tines automation stories: read, export and inspect runs; create, change and run stories when switched on, each previewed and confirmed.' },
+  { id: 'baseline', name: 'Configuration Baselines', category: 'Analysis', prefixes: ['baseline_'], color: '#398a9b', transport: 'stdio', toolEstimate: 7, description: 'Check approved configuration standards, identify evidence gaps and prepare service proposals from a private export.' },
   { id: 'reachability', name: 'Communication Analysis', category: 'Analysis', prefixes: ['reachability_'], color: '#1f8a70', transport: 'stdio', toolEstimate: 2, description: 'Can A reach B on port P, and why not: verdict, paths, root cause and advisory remediation across IOS/IOS-XE, ACLs, NAT, IPsec and F5 BIG-IP. Read-only.' },
   { id: 'servicenow', name: 'ServiceNow', category: 'Governance', prefixes: ['servicenow-'], color: '#ffd166', transport: 'stdio', toolEstimate: 12, description: 'Change gating and ITSM workflow integration.' },
   { id: 'gait', name: 'GAIT', category: 'Governance', prefixes: ['gait-'], color: '#f4a261', transport: 'stdio', toolEstimate: 9, description: 'Git-backed audit history and turn tracking.' },
@@ -1924,6 +1925,9 @@ function resolveActivations(message, graph) {
     'orion': ['solarwinds'],
     'swql': ['solarwinds'],
 
+    'configuration baseline': ['baseline'],
+    'configuration standard': ['baseline'],
+    'baseline compliance': ['baseline'],
     'reachability': ['reachability'],
     'can reach': ['reachability'],
     'connectivity': ['reachability'],

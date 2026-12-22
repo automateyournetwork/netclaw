@@ -2104,6 +2104,14 @@ component_install_tines() {
     log_info "Check access with: python3 mcp-servers/tines-mcp/probe.py"
 }
 
+# Configuration standards preview (spec 288, issue #533).
+component_install_baseline() {
+    log_step "Installing the read-only configuration baseline MCP..."
+    netclaw_pip_install -r "$NETCLAW_DIR/mcp-servers/baseline-mcp/requirements.txt" || return 1
+    log_info "Set NETCLAW_BASELINE_SNAPSHOT to a private single-tenant export for offline previews."
+    log_info "Protected installations use the named Border to review and activate standards."
+}
+
 # ── Communication analysis MCP (spec 262, issue #481): read-only reachability and root cause ─────
 component_install_reachability() {
     log_step "Installing the communication analysis (reachability) MCP..."
@@ -3117,7 +3125,7 @@ echo "  Changes only after a person answers /pushok in a separate approval chann
 # settings. The registration needs those paths, so it is written by the administrator script.
 log_info "External MCP — install and set it up with its own tools, then register it:"
 echo "    curl -fsSL https://navigator.atomidea.com/install.sh -o navigator-install.sh   # read it first"
-echo "    bash navigator-install.sh --version 0.3.4"
+echo "    bash navigator-install.sh --version 0.4.1"
 echo "    scripts/navigator-enable.sh enable            # OpenClaw runtime; Hermes: navigator-enable.sh hermes"
 echo "    scripts/navigator-enable.sh diagnose --live"
 echo "  Guide: docs/NAVIGATOR.md"

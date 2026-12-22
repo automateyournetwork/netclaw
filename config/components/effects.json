@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "sourceSha256": "7b53a342ded9518b14d3cecb12ed6aee5a5700cd1c2d719018a0f38f26842e8e",
+  "sourceSha256": "73f329367757ad8617584e43239dbe2a70ee609324ef6092a5033468f09bd2d6",
   "components": [
     {
       "id": "hermes-hud",
@@ -1098,7 +1098,7 @@
     {
       "id": "navigator",
       "function": "component_install_navigator",
-      "sha256": "489f82826a00d864dfef9a5026d8adfb11de7dfa6bce44fe9033c85629cb3dc6",
+      "sha256": "a0455355498defe9542f9a51b1144cd9ef4e32ade8a7c2d8d5a89561e16eb3c3",
       "adapter": "isolated-shell",
       "reason": "Prints administrator instructions only; no install, download or credential access during setup. Registration is written by scripts/navigator-enable.sh.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -1175,6 +1175,15 @@
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
       "source": "scripts/lib/install-steps.sh#component_install_reachability"
+    },
+    {
+      "id": "baseline",
+      "function": "component_install_baseline",
+      "sha256": "bdfb03407c4c1d83acdefdf39d306d8a68d3d991b7cb9860c1c8d8b621b13c0b",
+      "adapter": "isolated-shell",
+      "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
+      "postcondition": "selected-registration-artifacts-and-discovery",
+      "source": "scripts/lib/install-steps.sh#component_install_baseline"
     }
   ]
 }

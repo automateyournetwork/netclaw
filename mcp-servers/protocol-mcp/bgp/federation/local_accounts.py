@@ -542,7 +542,8 @@ class LocalAccounts(DeviceBindingMethods, NamedReviewMethods):
         with self.authority.locked() as db, transaction(db):
             session, policy, _, _ = self._resource_context(db, digest(cookie))
             principal = session['principal']
-            updated = resource_catalog.publish(resource_catalog.read_local(db), principal, policy, name, template, revision)
+            updated = resource_catalog.publish(resource_catalog.read_local(db), principal, policy, name, template,
+                                               revision, standalone=True)
             resource_catalog.write_local(db, updated)
             self.event(db, 'resource_catalog_changed', principal['subject'], detail=str(updated['revision']))
             return {'revision': updated['revision']}

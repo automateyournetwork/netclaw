@@ -2073,6 +2073,10 @@ Without `confirm=true` every write and run returns a preview. The client lists e
 no delete, credential or resource routes, no redirects. Offline contract tests: `tests/tines/`.
 Tines' hosted Tines Stories MCP (`https://<tenant>.tines.com/mcp`, OAuth) is an optional, ungated alternative.
 
+## Configuration baselines (`baseline-mcp`, spec 288)
+
+The optional `baseline` component provides seven read-only stdio tools over a single-tenant JSON export selected by `NETCLAW_BASELINE_SNAPSHOT`. Begin with `baseline_catalog`. See [source format, operator controls and limits](docs/CONFIGURATION-BASELINES.md). For a protected installation use named Border grants and **Resource access → Configuration baselines**. Never supply source paths or approval credentials in prompts. No tool can activate a standard or deploy a proposal. See [integration setup](docs/BASELINE-INTEGRATIONS.md) for signed evidence, the private inbox and host-only workflow admission.
+
 ## Communication analysis (`reachability-mcp`, spec 262)
 
 NetClaw-authored, `mcp-servers/reachability-mcp/`, stdio. The engine is standard library only. Issue #481; see
@@ -2083,7 +2087,9 @@ NetClaw-authored, `mcp-servers/reachability-mcp/`, stdio. The engine is standard
 | `reachability_analyze(request \| source, destination, protocol, port, tenant, compare, reference, max_devices, max_commands, max_age_minutes, max_references)` | Verdict, paths, root causes, hypotheses, limitations, advisory remediation |
 | `reachability_sources()` | Which evidence sources the operator configured (kinds and counts only) |
 
-Sources come from the environment, never from the agent: `REACHABILITY_SNAPSHOT` (offline), `REACHABILITY_TESTBED`
+With `REACHABILITY_EVIDENCE_PROFILE` and `REACHABILITY_REQUESTER`, the [authorized evidence broker](docs/AUTHORIZED-EVIDENCE.md) owns all collection and memory lookup. Inspect `targeting.demands` and `targeting.accounting`. Keep unresolved reads fenced. Named operators use the authenticated resource screen and reviewed member scope. No direct fallback, active verification or externally supplied memory is available in this mode.
+
+For native collection, sources come from the environment, never from the agent: `REACHABILITY_SNAPSHOT` (offline), `REACHABILITY_TESTBED`
 (IOS/IOS-XE over SSH), `REACHABILITY_BIGIP` with `REACHABILITY_F5_USER`/`REACHABILITY_F5_PASSWORD`,
 `REACHABILITY_INVENTORY` (targeted collection at scale), `REACHABILITY_CACHE`, `REACHABILITY_KNOWN_HOSTS` (required for SSH).
 Use `REACHABILITY_SOURCE_PROFILES` for private credential files, per-source CA bundles and a fixed tenant. See the
@@ -2092,6 +2098,7 @@ Read-only collection uses allowlisted show commands and REST queries with authen
 clarification, budget_exhausted, invalid_request, not_configured, collection_refused and collection_failed.
 For memory (spec 263), pass `memory_get_facts` responses as
 `remembered`; each result returns `memory_facts` for `memory_record_fact` (VPN topology, working reference, verdict).
+The [managed pyATS collection profile](docs/PYATS-HTTP-MIGRATION.md#collection-controls) supports selective static inventory, read deadlines, command and resource accounting and opt-in compact or structured output. Isolate reusable connections to one authorized request. Check `unconfirmed` after `pyats_disconnect_all`. Keep private reads uncached.
 For a targeted IOS XE read, use managed `pyats_run_show_command` with `output_mode=route_evidence` and a single attempt.
 The original response is used only in memory. The standalone analyzer accepts `vrf` and `source_device` selectors
 for scoped observations in an operator snapshot. [Procedure and restrictions](docs/REACHABILITY.md#targeted-route-evidence).

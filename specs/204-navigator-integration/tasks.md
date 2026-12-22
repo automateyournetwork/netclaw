@@ -37,3 +37,11 @@
 
 - [X] T011 Run the gates; compare failures with main
 - [X] T012 Lab end-to-end on lab devices only; write verification.md with real results and the not-verified list
+
+## Phase 7: Follow-up, navigator-mcp 0.4.1
+
+- [X] T013 Guide, installer text and quickstart: pin 0.4.1; correct the PRODUCTION statement; chat users; isolated
+  `HERMES_HOME` limit
+- [X] T014 [P] Skill: PRODUCTION statement, one ticket for several devices; refresh the catalog hashes
+- [X] T015 [P] Resolve the two open clarifications with the safe default (no change to other claws or skills)
+- [X] T016 Test that the guide and the skill no longer say production is refused; live check with 0.4.1; verification.md

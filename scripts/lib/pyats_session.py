@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 import stat
 import time
+import threading
 
 SESSION_TOKEN = re.compile(r'[a-f0-9]{64}')
 
@@ -24,6 +25,14 @@ def binding(env, python, upstream):
              'mode': env.get('NETCLAW_TESTBED_MODE', 'static'),
              'sources': env.get('NETCLAW_TESTBED_SOURCES', ''),
              'static': env.get('PYATS_TESTBED_PATH', '') if env.get('NETCLAW_TESTBED_MODE') != 'dynamic' else ''}
+    controls = {k: env[k] for k in (
+        'PYATS_MCP_MAX_CLI', 'PYATS_MCP_MAX_DEVICES', 'PYATS_MCP_MAX_PARALLEL',
+        'PYATS_MCP_MAX_ABANDONED', 'PYATS_MCP_REQUEST_SCOPE', 'PYATS_MCP_BUDGET_DB',
+        'PYATS_MCP_CALL_TIMEOUT', 'PYATS_MCP_CONN_CACHE_TTL', 'PYATS_MCP_MAX_CACHED',
+        'PYATS_MCP_TESTBED_LAZY', 'PYATS_MCP_TESTBED_RELOAD', 'PYATS_MCP_RESULT_MODE'
+    ) if k in env}
+    if controls:
+        value['collection'] = controls
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
 
 
@@ -81,3 +90,46 @@ class BearerAuth:
                 await send({'type': 'http.response.body', 'body': b'{"error":"unauthorized"}'})
                 return
         await self.app(scope, receive, send)
+
+class ReadCancellation:
+    """Private bearer-authenticated cancellation before stateless HTTP dispatch.
+
+    Only the owning relay knows the random correlation key. MCP arguments,
+    task IDs and caller-controlled scope metadata cannot select another job.
+    """
+
+    def __init__(self, app, signal):
+        self.app, self.signal = app, signal
+        self.pending = {}
+        self.early = {}
+
+    async def __call__(self, scope, receive, send):
+        if scope['type'] != 'http':
+            return await self.app(scope, receive, send)
+        headers = dict(scope.get('headers', ()))
+        key = headers.get(b'x-netclaw-read', b'')
+        cancel = headers.get(b'x-netclaw-cancel', b'')
+        if not key and not cancel:
+            return await self.app(scope, receive, send)
+        if (key and cancel or not re.fullmatch(rb'[a-f0-9]{64}', key or cancel)
+                or key in self.pending or scope.get('method') != 'POST'):
+            await send({'type': 'http.response.start', 'status': 400, 'headers': []})
+            return await send({'type': 'http.response.body', 'body': b''})
+        now = time.monotonic()
+        self.early = {k: t for k, t in self.early.items() if now < t}
+        if cancel:
+            if cancel in self.pending:
+                self.pending[cancel].set()
+            elif len(self.early) < 256:
+                self.early[cancel] = now + 30
+            await send({'type': 'http.response.start', 'status': 202, 'headers': []})
+            return await send({'type': 'http.response.body', 'body': b''})
+        event = self.pending[key] = threading.Event()
+        if self.early.pop(key, None):
+            event.set()
+        token = self.signal.set(event)
+        try:
+            return await self.app(scope, receive, send)
+        finally:
+            self.pending.pop(key, None)
+            self.signal.reset(token)

@@ -110,6 +110,8 @@ def projection(row, now, *, include_detail=True):
     if include_detail and 'description_change' in plan:
         from .named_change_adapter import review_summary
         summary = review_summary(plan['description_change'])
+        if row.get('standards'):
+            summary += ' Reviewed standards digest ' + row['standards'] + '.'
     return {'review_id': plan['operation_id'], 'revision': row['revision'], 'digest': row['digest'],
             'requester': row['requester'], 'action': plan['action'], 'targets': targets,
             'summary': summary,
@@ -204,20 +206,32 @@ def current_requester(tx, row, action):
             tx.person(origin) == row['request_person'], 'requester_changed', 403)
 
 
+def _standards(tx, hashed, catalog_ref, plan):
+    tenant = tx.check_catalog(catalog_ref, plan)
+    if tenant is not None:
+        from .named_baseline import description_gate
+        return description_gate(tx,hashed,tenant,plan)
+
+
+def _current_catalog(tx,row,plan):
+    digest = _standards(tx,row['request_session'],row['catalog_ref'],plan)
+    require(row.get('standards') == digest, 'baseline_validation_changed', 409)
+
+
 def prepare(tx, hashed, plan, expected_revision, catalog_ref):
     require(type(expected_revision) is int and expected_revision >= 0)
     if catalog_ref is not None:
         exact(catalog_ref, 'plan_id client_nonce')
         ref(catalog_ref['plan_id'])
         ref(catalog_ref['client_nonce'])
-        tx.check_catalog(catalog_ref, plan)
     who = authorize(tx, hashed, 'prepare', plan['resources'])
+    standards = _standards(tx,hashed,catalog_ref,plan) if catalog_ref is not None else None
     person = tx.person(hashed)
     require(person, 'independent_enrollment_required', 403)
     old = tx.get(item(plan['operation_id']))
     if old:
         require(old['requester'] == who, 'review_not_found', 404)
-        if old['plan'] == plan:
+        if old['plan'] == plan and old.get('standards') == standards:
             return projection(old, tx.now)
         require(old['state'] in ('pending','approved','rejected') and old['revision'] == expected_revision,
                 'review_revision_changed', 409)
@@ -227,6 +241,9 @@ def prepare(tx, hashed, plan, expected_revision, catalog_ref):
     rev = expected_revision + 1
     row = {'requester': who, 'request_session': hashed, 'request_person': person, 'request_attestor':list(tx.certifier(hashed)), 'revision': rev, 'plan': plan, 'catalog_ref': catalog_ref,
            'state': 'pending', 'digest': sha256(['netclaw.named-review.v1', tx.audience, who, rev, plan])}
+    if standards is not None:
+        row['standards'] = standards
+        row['digest'] = sha256(['netclaw.named-standards-review.v1',row['digest'],standards])
     pending = {k:v for k,v in (tx.get(PENDING) or {}).items() if v['expires_ms'] > tx.now}
     pending[plan['operation_id']] = {'requester':who, 'request_person':person, 'request_attestor':row['request_attestor'], 'revision':rev,
                                     'plan':{'resources':plan['resources']}, 'expires_ms':plan['expires_ms']}
@@ -294,6 +311,8 @@ def review(tx, hashed, request):
         require(row['decision_session'] == hashed and row['decision'] == request['decision'], 'review_closed', 409)
         return dict(projection(row, tx.now), state=row['decision_state'])
     require(row['state'] == 'pending', 'review_closed', 409)
+    if request['decision']=='approve' and row.get('standards'):
+        _current_catalog(tx,row,row['plan'])
     terminal = 'approved' if request['decision'] == 'approve' else 'rejected'
     row = dict(row, state=terminal, decision=request['decision'], decision_session=hashed,
                approver=who, approver_person=tx.person(hashed), decision_state=terminal)
@@ -312,7 +331,7 @@ def claim(tx, rid, digest, operation_id, ordinal, member, current_plan, executin
             'named_claim_refused', 409)
     require(state(row, tx.now) == 'approved', 'review_expired', 409)
     if row['catalog_ref'] is not None:
-        tx.check_catalog(row['catalog_ref'], current_plan)
+        _current_catalog(tx,row,current_plan)
     current_requester(tx, row, 'prepare')
     current_requester(tx, row, 'execute')
     if executing_session is not None:
@@ -345,7 +364,7 @@ def effect_state(tx, review_id, digest, member, next_state, evidence_sha256, cur
         require(tx.now < row['plan']['expires_ms'], 'review_expired',409)
         if row['catalog_ref'] is not None:
             require(current_plan is not None and frozen(current_plan) == row['plan'], 'review_catalog_changed',409)
-            tx.check_catalog(row['catalog_ref'], current_plan)
+            _current_catalog(tx,row,current_plan)
         current_requester(tx, row, 'prepare')
         current_requester(tx, row, 'execute')
         if executing_session is not None:

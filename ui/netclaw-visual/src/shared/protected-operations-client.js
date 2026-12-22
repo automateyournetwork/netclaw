@@ -36,7 +36,7 @@ export function createProtectedOperationsApi(installationId, onSessionLost = () 
     else if (!openLab && (workspace || method !== 'GET')) headers['X-NetClaw-CSRF'] = csrf || '';
     let response, value;
     try {
-      response = await fetch(path, { method, headers, credentials: openLab ? 'omit' : 'same-origin', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(35000), ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+      response = await fetch(path, { method, headers, credentials: openLab ? 'omit' : 'same-origin', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(resource && ['reachability','baseline'].includes(body?.action) ? 135000 : 35000), ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
       value = await response.json();
     } catch {
       throw Object.assign(Error('The response was not confirmed. Check this operation’s status; nothing was resent.'), { uncertain: true });

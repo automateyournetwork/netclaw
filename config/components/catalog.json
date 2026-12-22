@@ -23419,7 +23419,7 @@
         "schemas": 16,
         "method": "documented",
         "source": "specs/204-navigator-integration/verification.md",
-        "reason": "tools/list of navigator-mcp 0.3.4 on a lab host (16 tools)."
+        "reason": "tools/list of navigator-mcp 0.4.1 on a lab host (16 tools)."
       },
       "provenance": [
         {
@@ -25664,6 +25664,25 @@
           ]
         },
         {
+          "key": "REACHABILITY_EVIDENCE_PROFILE",
+          "label": "Authorized evidence profile",
+          "help": "Optional absolute path to the private evidence profile for this requester, tenant and VRF. Uses only approved evidence and disables native fallback.",
+          "classification": "private",
+          "valueType": "path",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/reachability-mcp/server.py",
+              "checkedAt": "2026-12-21",
+              "note": "Authorized evidence (spec 290)."
+            }
+          ]
+        },
+        {
           "key": "REACHABILITY_LAB_ALLOW_UNKNOWN_SSH",
           "label": "Lab only · allow unknown SSH keys",
           "help": "Default 0. Setting 1 disables SSH identity verification in an isolated lab. Incompatible with known hosts and source profiles.",
@@ -25726,12 +25745,108 @@
       }
     },
     {
+      "id": "baseline",
+      "category": "Analysis & Diagrams",
+      "title": "Configuration Baselines",
+      "description": "Review standards, assess compliance and prepare service proposals from a private offline export (7 tools)",
+      "whenToChoose": "Use a private single-tenant export for rule resolution, configuration checks, service preparation and discovery. The separate named Border controls approval and activation.",
+      "order": 128,
+      "platforms": [
+        "macos",
+        "wsl2"
+      ],
+      "platformReason": "Target platform per installer-preflight policy; native dependencies and actual discovery are checked separately.",
+      "dependencies": [],
+      "prerequisites": [
+        "Python 3.12 for the tested isolated component runtime.",
+        "A private, single-tenant snapshot is required for offline tool results."
+      ],
+      "installer": {
+        "function": "component_install_baseline",
+        "mode": "scoped",
+        "effects": [
+          "runtime-home",
+          "owned-source",
+          "download"
+        ],
+        "reason": "Uses the fixed component function with owned source/runtime paths; execution requires the scoped bridge and postcondition checks."
+      },
+      "servers": [
+        "baseline-mcp"
+      ],
+      "skills": [
+        "configuration-baseline"
+      ],
+      "settings": [
+        {
+          "key": "NETCLAW_BASELINE_SNAPSHOT",
+          "label": "Configuration baseline snapshot",
+          "help": "Absolute path to a private single-tenant JSON export for offline previews. No live collection. Use the named Border for governance.",
+          "classification": "private",
+          "valueType": "path",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "mcp-servers/baseline-mcp/server.py",
+              "checkedAt": "2026-12-21",
+              "note": "Operator-selected offline source (spec 288)."
+            }
+          ]
+        }
+      ],
+      "links": [
+        {
+          "role": "upstream",
+          "target": "mcp-servers/baseline-mcp/README.md",
+          "unavailableReason": ""
+        },
+        {
+          "role": "netclaw",
+          "target": "docs/CONFIGURATION-BASELINES.md",
+          "unavailableReason": ""
+        }
+      ],
+      "verification": {
+        "adapter": "native-discovery",
+        "level": "discovery",
+        "reason": "Verify the expected tools over stdio."
+      },
+      "estimate": {
+        "schemas": 7,
+        "method": "documented",
+        "source": "mcp-servers/baseline-mcp/README.md",
+        "reason": "Seven fixed preview tools."
+      },
+      "provenance": [
+        {
+          "source": "scripts/lib/install-steps.sh#component_install_baseline",
+          "checkedAt": "2026-12-21",
+          "note": "Isolated component installer (spec 288)."
+        },
+        {
+          "source": "mcp-servers/baseline-mcp/README.md",
+          "checkedAt": "2026-12-21",
+          "note": "Tool inputs and output limits."
+        }
+      ],
+      "kind": "mcp-integration",
+      "access": {
+        "mode": "read-only",
+        "note": "Only reads the operator-selected export. No device access, review, activation or execution tools.",
+        "source": "mcp-servers/baseline-mcp/server.py"
+      }
+    },
+    {
       "id": "proxmox",
       "category": "Labs & Simulation",
       "title": "Proxmox VE",
       "description": "Proxmox VE clusters through the pinned rust-proxmoxmcp server: read-only by default, governed lab changes (installed separately from the server binary)",
       "whenToChoose": "Questions about, or governed changes to, guests, storage, firewall rules and tasks on a Proxmox VE cluster. Read-only unless you turn on lab mode; the server, not the agent, refuses changes to protected guests.",
-      "order": 128,
+      "order": 129,
       "platforms": [
         "wsl2"
       ],
@@ -30819,7 +30934,7 @@
       "title": "pyats-network",
       "description": "Network device automation via pyATS - run show commands, ping, apply config, learn config/logging, list devices, run Linux commands on Cisco IOS-XE/NX-OS devices. Use when running CLI commands on routers or switches, checking interface status, applying configuration changes, or collecting device data via pyATS. To author or design a new aetest validation script (rather than execute an existing one), use `pyats-dynamic-test` instead.",
       "path": "workspace/skills/pyats-network/SKILL.md",
-      "sha256": "1e9c5a76da9f857d1dad1035ba79da4aeb9ad256a286785948569a429add2cba",
+      "sha256": "12292fc6838b563bbebbc9998e6ddd554eb26c186bc8b0c78eb4e6bcac1cd21a",
       "components": [
         "pyats"
       ],
@@ -30847,7 +30962,7 @@
       "title": "pyats-parallel-ops",
       "description": "Fleet-wide parallel device operations: concurrent health checks, config audits, routing snapshots, severity-sorted reporting, and failure-isolated multi-device automation. Use when checking multiple devices or collecting fleet baselines through pyATS MCP.",
       "path": "workspace/skills/pyats-parallel-ops/SKILL.md",
-      "sha256": "3b9139cf05f09933428b0f1f7f224f5010c368fcc2c74fce22f204897a98a2c1",
+      "sha256": "291de45190001b50a23ddcd3028de48f6380092a1a1c0ea5e4bbdc7f5d4c4ba3",
       "components": [
         "pyats"
       ],
@@ -32730,7 +32845,7 @@
       "title": "navigator",
       "description": "NAVIGATOR change control (external MCP, navigator-mcp) for device reads and configuration changes that a person approves out of band. Use when NAVIGATOR is enabled and the user asks to look at, or change, devices in a NAVIGATOR inventory. Reads go through `device`; every change is `change action=propose`, then a person answers `/pushok CODE` in a separate approval channel, then NAVIGATOR applies exactly that diff with a rollback. The agent never sees, asks for or relays an approval code.",
       "path": "workspace/skills/navigator/SKILL.md",
-      "sha256": "b02ea7dcaee8b650136cb362404969afb7b67991a1a6eb436f015e32a917720d",
+      "sha256": "9cc11fa8428408193f0c11cf4b0b1058fc2ce5b4104fdb29f6684bb1b11d7f75",
       "components": [
         "navigator"
       ],
@@ -32944,6 +33059,62 @@
       }
     },
     {
+      "id": "reachability-analysis",
+      "title": "reachability-analysis",
+      "description": "Communication analysis through the reachability-mcp server: can a source reach a destination on a port, and if not, why. Gives a verdict, forward and return paths hop by hop with cited evidence, root causes, hypotheses and advisory remediation across IOS/IOS-XE routing, access lists, NAT, site-to-site IPsec and F5 BIG-IP. Read-only.",
+      "path": "workspace/skills/reachability-analysis/SKILL.md",
+      "sha256": "5e74d4b9408cfa59826b4d9d7151a7d49dc9e8f2b29a915dc487c178b61088ec",
+      "components": [
+        "reachability"
+      ],
+      "servers": [
+        "reachability-mcp"
+      ],
+      "availability": "supported",
+      "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/reachability-analysis/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/reachability-analysis/SKILL.md"
+      }
+    },
+    {
+      "id": "configuration-baseline",
+      "title": "configuration-baseline",
+      "description": "Review configuration standards, check compliance and drift, discover recurring patterns or prepare a VPN service proposal. Use the tenant's authorized baseline workflow and explain missing evidence, naming rules, exceptions, verification and rollback.",
+      "path": "workspace/skills/configuration-baseline/SKILL.md",
+      "sha256": "7c53c666cc9c179f34ab722812a0b5fbfb4b706fed4b9f3e6a466b6ac8120bd5",
+      "components": [
+        "baseline"
+      ],
+      "servers": [
+        "baseline-mcp"
+      ],
+      "availability": "supported",
+      "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/configuration-baseline/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/configuration-baseline/SKILL.md"
+      }
+    },
+    {
       "id": "proxmox-ops",
       "title": "proxmox-ops",
       "description": "Read this for any question about Proxmox VE (PVE): clusters, nodes, guests (VMs and LXC containers), storage, snapshots, backups, tasks and firewall rules, for example when a vSRX, vMX or other lab guest runs on a hypervisor. Routes to the proxmox-mcp server, covers addressing by cluster and VMID, the several-cluster rule, what to do when it is not installed, when the token is refused or the cluster is unreachable, and what never to print. Also covers lab write mode: the governed plan, preview, apply and verify workflow with a GAIT record.",
@@ -32969,34 +33140,6 @@
         "mode": "unknown",
         "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
         "source": "workspace/skills/proxmox-ops/SKILL.md"
-      }
-    },
-    {
-      "id": "reachability-analysis",
-      "title": "reachability-analysis",
-      "description": "Communication analysis through the reachability-mcp server: can a source reach a destination on a port, and if not, why. Gives a verdict, forward and return paths hop by hop with cited evidence, root causes, hypotheses and advisory remediation across IOS/IOS-XE routing, access lists, NAT, site-to-site IPsec and F5 BIG-IP. Read-only.",
-      "path": "workspace/skills/reachability-analysis/SKILL.md",
-      "sha256": "cef786ba571f501053ba58c365d2586355e6f5b633194d98df67a5cc5bf05957",
-      "components": [
-        "reachability"
-      ],
-      "servers": [
-        "reachability-mcp"
-      ],
-      "availability": "supported",
-      "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
-      "links": [
-        {
-          "role": "skill",
-          "target": "workspace/skills/reachability-analysis/SKILL.md",
-          "unavailableReason": ""
-        }
-      ],
-      "kind": "skill",
-      "access": {
-        "mode": "unknown",
-        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
-        "source": "workspace/skills/reachability-analysis/SKILL.md"
       }
     }
   ],
@@ -33323,6 +33466,7 @@
         "tines",
         "holddown",
         "reachability",
+        "baseline",
         "proxmox"
       ]
     }
@@ -35689,11 +35833,27 @@
         "REACHABILITY_CACHE",
         "REACHABILITY_INSECURE",
         "REACHABILITY_SOURCE_PROFILES",
+        "REACHABILITY_EVIDENCE_PROFILE",
         "REACHABILITY_LAB_ALLOW_UNKNOWN_SSH"
       ],
       "files": [
         "mcp-servers/reachability-mcp/README.md",
         "docs/REACHABILITY.md"
+      ]
+    },
+    {
+      "surface": "baseline",
+      "components": [
+        "baseline"
+      ],
+      "role": "install",
+      "reason": "Single-tenant configuration standards preview. Named approvals are separate.",
+      "fieldKeys": [
+        "NETCLAW_BASELINE_SNAPSHOT"
+      ],
+      "files": [
+        "mcp-servers/baseline-mcp/README.md",
+        "docs/CONFIGURATION-BASELINES.md"
       ]
     },
     {

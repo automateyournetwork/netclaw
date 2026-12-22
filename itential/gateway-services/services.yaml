@@ -13,7 +13,7 @@ decorators:
           description: NetBox object type to list (read-only)
         site: {type: string, description: Optional site slug filter}
         name: {type: string, description: Optional exact name filter}
-        limit: {type: string, description: Max rows (default 25, max 200)}
+        limit: {type: string, description: "Max rows (default 25, max 200)"}
   - name: netclaw-netbox-tofu-sites
     schema:
       $id: netclaw-netbox-tofu-sites

@@ -16,7 +16,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'scripts/lib'))
 sys.path.append(str(ROOT/'mcp-servers/reachability-mcp'))
 from pyats_testbeds import compose, catalog, environment_policy, TestbedError
-from pyats_session import BearerAuth, SESSION_TOKEN
+from pyats_session import BearerAuth, ReadCancellation, SESSION_TOKEN
 from migration_artifacts import PrivateMigration, Refused, digest, pack
 from artifacts import read_file
 
@@ -50,6 +50,9 @@ class ManagedTestbeds:
         self.policy=environment_policy(self.env)
         self.lock=asyncio.Lock();self.used=set();self.candidates={};self.validated={}
         self.private_write_uncertain=False
+        self.readers = 0
+        self.collection = getattr(server, 'collection', None)
+        self.bounded = bool(self.collection and self.collection.enabled)
         self.original={name:getattr(server,name) for name in dir(server) if name.startswith('pyats_') and inspect.iscoroutinefunction(getattr(server,name))}
         self.private = PrivateMigration(self.env['NETCLAW_CHANGE_ROOT']) if self.env.get('NETCLAW_CHANGE_ROOT') else None
         # The upstream operation-log tool is model-visible. Do not put private
@@ -153,7 +156,8 @@ class ManagedTestbeds:
 
     def busy(self):
         runtime=getattr(self.server,'task_runtime',None)
-        return self.lock.locked() or any(not job.done() for job in getattr(runtime,'jobs',{}).values())
+        return bool(self.readers or (self.bounded and self.collection.busy) or self.lock.locked()
+                    or any(not job.done() for job in getattr(runtime,'jobs',{}).values()))
 
     async def build(self,envelope,dry_run=False):
         if self.policy['mode']!='dynamic':raise TestbedError('select_dynamic_mode_and_sources_before_composition')
@@ -176,6 +180,42 @@ class ManagedTestbeds:
                         'lifetime':'this MCP process only'})
 
     async def call(self,name,args):
+        if 'NETCLAW_EVIDENCE_BINDING' in os.environ:
+            # A one-shot evidence launcher cannot issue any other upstream read.
+            expected = json.loads(os.environ['NETCLAW_EVIDENCE_BINDING'])['args']
+            if (not self.bounded or name!='pyats_run_show_command' or args!=expected
+                    or args.get('output_mode') not in ('route_evidence','asa_evidence')):
+                return rejected('evidence_binding_required')
+        if self.bounded:
+            if name not in self.server._READ_TOOLS:
+                return rejected('requires_separate_authorized_runtime')
+            if name in ('pyats_run_show_command', 'pyats_run_show_command_multi',
+                        'pyats_show_logging', 'pyats_device_health', 'pyats_get_neighbors',
+                        'pyats_find_interface_by_ip', 'pyats_ping_from_network_device',
+                        'pyats_show_running_config', 'pyats_disconnect_all'):
+                args = dict(args)
+                mode = args.pop('output_mode', 'inline')
+                if args.pop('change_ref', None):
+                    return rejected('requires_separate_authorized_runtime')
+                async with self.lock:
+                    self.readers += 1
+                try:
+                    if mode in ('route_evidence','asa_evidence') and name == 'pyats_run_show_command':
+                        if self.server._CONN_CACHE_TTL:
+                            return rejected('requires_idle_uncached_static_testbed')
+                        from pyats_route import lookup, asa_lookup
+
+                        def route(device_name):
+                            return (lookup if mode=='route_evidence' else asa_lookup)(self.server, args)
+
+                        return encoded(await self.server._read(route, args.get('device_name')))
+                    if mode != 'inline':
+                        return rejected('requires_separate_authorized_runtime')
+                    return await self.original[name](**args)
+                except Exception:
+                    return rejected('bounded_collection_failed')
+                finally:
+                    self.readers -= 1
         if name=='pyats_testbed_activate' and self.busy():return rejected('inventory_busy_retry_after_operations_complete')
         async with self.lock:
             try:
@@ -227,7 +267,7 @@ class ManagedTestbeds:
                 if name=='pyats_testbed_delete' and candidate_name==self.server._dynamic_testbeds.active_name:
                     raise TestbedError('active_candidate_cannot_be_deleted')
                 result=await self.original[name](**args)
-                if name=='pyats_list_devices' and self.private:
+                if name=='pyats_list_devices' and self.private and not self.bounded:
                     try:
                         current,_=self.private_inventory()
                         value=json.loads(result);value['privateMigration']={k:current[k] for k in ('harness','testbed','installation')}
@@ -293,7 +333,15 @@ class ManagedTestbeds:
             if tool.name=='pyats_show_running_config':description+=' Use output_mode=private for bounded local artifact metadata without model-visible configuration. Optional change_ref captures the exact record baseline during PREPARE. No caller-chosen path; fixed IOS/IOS-XE and Junos display-set collection. Live vendor qualification is separate.'
             if tool.name=='pyats_testbed_build':description='Managed build: source=inline and data=reviewed composition envelope (same name). Prefer netclaw_testbed_compose. Raw native/file/REST fetch, arbitrary mappings, static merge and activate=True are refused.'
             if tool.name=='pyats_testbed_source_inventories':description='Managed source inventories are discovered with the selected source MCP. This tool returns guidance; it does not fetch native Itential inventory.'
-            self.server.mcp.add_tool(factory(tool.name,original,signature),name=tool.name,description=description,annotations=tool.annotations)
+            implementation = factory(tool.name, original, signature)
+            if hasattr(self.server, 'present'):
+                implementation = self.server.present(implementation, tool.name)
+            annotations = tool.annotations
+            if tool.name == 'pyats_run_show_command' and 'NETCLAW_EVIDENCE_BINDING' in os.environ:
+                # The one-shot registration enforces an exact read argument set.
+                from mcp.types import ToolAnnotations
+                annotations = ToolAnnotations(read_only_hint=True,destructive_hint=False,open_world_hint=True)
+            self.server.mcp.add_tool(implementation,name=tool.name,description=description,annotations=annotations)
         async def netclaw_testbed_compose(envelope:dict) -> str:
             """Build an immutable candidate from scoped source records; no activation or device I/O. Envelope schema1: name, sources[{kind,owner,scope,capturedAt,complete:true,total,records,mapping?,osMap?,defaults:{port:22}?,endpoints?}], credentials? (device env references only), maxAgeSeconds?. See docs/DYNAMIC-TESTBEDS.md. Review preview, call pyats_testbed_validate(check_reachability=false), then explicitly activate. Inventory lasts for this MCP process."""
             return await self.call('netclaw_testbed_compose',{'envelope':envelope})
@@ -321,9 +369,19 @@ def main():
     server=importlib.util.module_from_spec(spec);sys.modules[spec.name]=server;spec.loader.exec_module(server)
     required=('pyats_testbed_build','pyats_testbed_validate','pyats_testbed_activate','pyats_testbed_sources')
     if any(not hasattr(server,name) for name in required):raise RuntimeError('Pinned dynamic upstream runtime required')
+    controls = ('MAX_PARALLEL', 'MAX_CLI', 'MAX_DEVICES', 'MAX_ABANDONED',
+                'REQUEST_SCOPE', 'BUDGET_DB', 'RESULT_MODE', 'CALL_TIMEOUT',
+                'TESTBED_LAZY', 'TESTBED_RELOAD', 'MAX_CACHED')
+    if not hasattr(server, 'collection') and (
+            any('PYATS_MCP_' + k in os.environ for k in controls)
+            or os.environ.get('PYATS_MCP_CONN_CACHE_TTL', '0') != '0'):
+        raise RuntimeError('Collection controls require the pinned upstream version')
     managed=ManagedTestbeds(server);asyncio.run(managed.register())
     import uvicorn
     app = server.mcp.streamable_http_app(json_response=True, stateless_http=True, host=host)
+    if managed.bounded:
+        from pyats_tasks import cancel_signal
+        app = ReadCancellation(app, cancel_signal)
     uvicorn.run(BearerAuth(app, token), host=host, port=int(os.environ['PYATS_MCP_HTTP_PORT']), log_level='warning')
 
 

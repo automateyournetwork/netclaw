@@ -1034,6 +1034,7 @@ export const ENV_MAP = {
       "REACHABILITY_CACHE",
       "REACHABILITY_INSECURE",
       "REACHABILITY_SOURCE_PROFILES",
+      "REACHABILITY_EVIDENCE_PROFILE",
       "REACHABILITY_LAB_ALLOW_UNKNOWN_SSH"
     ],
     "files": [
@@ -1041,6 +1042,16 @@ export const ENV_MAP = {
       "docs/REACHABILITY.md"
     ],
     "notes": "Read-only communication analysis. Configure an offline snapshot, a pinned SSH testbed, a trusted targeted inventory or private source profiles. Legacy REST settings support one endpoint per integration."
+  },
+  "baseline": {
+    "env": [
+      "NETCLAW_BASELINE_SNAPSHOT"
+    ],
+    "files": [
+      "mcp-servers/baseline-mcp/README.md",
+      "docs/CONFIGURATION-BASELINES.md"
+    ],
+    "notes": "Single-tenant configuration standards preview. Named approvals are separate."
   },
   "proxmox": {
     "env": [
@@ -1333,6 +1344,9 @@ export const COMPONENT_ALIASES = {
   ],
   "reachability": [
     "reachability"
+  ],
+  "baseline": [
+    "baseline"
   ],
   "proxmox": [
     "proxmox"
@@ -16253,6 +16267,25 @@ export const COMPONENT_SETTINGS = {
       ]
     },
     {
+      "key": "REACHABILITY_EVIDENCE_PROFILE",
+      "label": "Authorized evidence profile",
+      "help": "Optional absolute path to the private evidence profile for this requester, tenant and VRF. Uses only approved evidence and disables native fallback.",
+      "classification": "private",
+      "valueType": "path",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/reachability-mcp/server.py",
+          "checkedAt": "2026-12-21",
+          "note": "Authorized evidence (spec 290)."
+        }
+      ]
+    },
+    {
       "key": "REACHABILITY_LAB_ALLOW_UNKNOWN_SSH",
       "label": "Lab only · allow unknown SSH keys",
       "help": "Default 0. Setting 1 disables SSH identity verification in an isolated lab. Incompatible with known hosts and source profiles.",
@@ -16268,6 +16301,27 @@ export const COMPONENT_SETTINGS = {
           "source": "mcp-servers/reachability-mcp/server.py",
           "checkedAt": "2026-12-20",
           "note": "Standalone source trust (spec 283)."
+        }
+      ]
+    }
+  ],
+  "baseline": [
+    {
+      "key": "NETCLAW_BASELINE_SNAPSHOT",
+      "label": "Configuration baseline snapshot",
+      "help": "Absolute path to a private single-tenant JSON export for offline previews. No live collection. Use the named Border for governance.",
+      "classification": "private",
+      "valueType": "path",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "mcp-servers/baseline-mcp/server.py",
+          "checkedAt": "2026-12-21",
+          "note": "Operator-selected offline source (spec 288)."
         }
       ]
     }

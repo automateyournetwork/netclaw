@@ -235,6 +235,8 @@ def main(argv=None):
     p.add_argument('request', help='plain-language request, or JSON with --json')
     p.add_argument('--json', action='store_true')
     p.add_argument('--snapshot')
+    p.add_argument('--evidence-profile',default=os.environ.get('REACHABILITY_EVIDENCE_PROFILE') or None,
+                   help='single private subject-bound evidence profile, no native fallback')
     p.add_argument('--testbed')
     p.add_argument('--bigip', action='append')
     p.add_argument('--source-profiles', default=os.environ.get('REACHABILITY_SOURCE_PROFILES') or None,
@@ -281,6 +283,8 @@ def main(argv=None):
     if not a.snapshot and (a.insecure or a.lab_allow_unknown_ssh):
         print('LAB ONLY. A peer verification check was explicitly disabled.', file=sys.stderr)
     try:
+        if a.evidence_profile is not None:
+            require(not (a.remembered or a.memory_facts),'broker_memory_uses_authorized_provider')
         if a.remembered:
             a.remembered = json.loads(Path(a.remembered).read_text())
         code, payload = run(a, json.loads(a.request) if a.json else parse_natural(a.request))
@@ -293,6 +297,24 @@ def main(argv=None):
     if code == 0:
         result = payload
         from reachability.model import fit_tokens
+        if a.evidence_profile is not None:
+            from reachability.adaptive import project
+            try:
+                out = project(result)
+                view = out['explanation']
+                if a.output == 'json':
+                    view = json.dumps(out)
+                elif a.output in ('mermaid', 'svg', 'html') and not out.get('truncated'):
+                    from reachability.render import render
+                    rendered = render(out, a.output)
+                    if (len(rendered.encode())+3)//4 <= result.budget.max_result_tokens:
+                        view = rendered
+                result._broker.verify_disclosure()
+            except Exception:
+                print(json.dumps({'outcome':'collection_refused','reason':'evidence_profile_refused'}))
+                return 2
+            print(view)
+            return 0
         out = fit_tokens(result.as_dict(max_age_ms=a.max_age_min * 60000), a.max_result_tokens)
         if a.memory_facts:
             from reachability.memory import facts
@@ -301,7 +323,7 @@ def main(argv=None):
             from reachability.render import render
             print(render(out, a.output))
         else:
-            print(json.dumps(out, indent=2, default=str) if a.output == 'json' or a.memory_facts else result.explanation)
+            print(json.dumps(out, indent=2, default=str) if a.output == 'json' or a.memory_facts else out.get('explanation',result.explanation))
     else:
         print(json.dumps(payload, indent=2))
     return code
@@ -317,10 +339,36 @@ def _conclude(a, result):
     return result
 
 
+def _profiled(a,raw):
+    from reachability.adaptive import investigate
+    from reachability.evidence_runtime import standalone
+    require(not any(getattr(a,k,None) for k in ('snapshot','source_profiles','testbed','inventory','cache',
+        'bigip','apic','fmc','ise','netscaler','insecure','lab_allow_unknown_ssh','asa_trace','active_authorization',
+        'remembered','memory_facts','conclusions')), 'evidence_profile_conflict')
+    if a.tenant:
+        require(raw.get('tenant',a.tenant)==a.tenant,'source_tenant_mismatch')
+        raw['tenant']=a.tenant
+    budget=Budget(max_device_queries=a.max_devices,max_commands=a.max_commands,max_tool_calls=a.max_tool_calls,
+                  max_retries=0,max_concurrency=1,max_result_tokens=a.max_result_tokens)
+    try:
+        require(a.evidence_profile and a.requester and a.max_age_min>0 and a.max_references>=1 and
+                min(a.max_devices,a.max_commands,a.max_tool_calls,a.max_result_tokens)>=0,'profile_limits')
+        broker=standalone(a.evidence_profile,a.requester,budget=budget)
+        broker.age=min(broker.age,a.max_age_min*60000)
+        reference=json.loads(a.reference) if isinstance(a.reference,str) else a.reference
+        return 0, investigate(broker,raw,reference=reference,compare=a.compare)
+    except Clarification as c:
+        return 3, {'clarification':c.as_dict()}
+    except Exception:
+        raise SourceRefused('evidence_profile_refused') from None
+
+
 def run(a, raw):
     """One analysis (shared by the CLI and the MCP server, spec 262). Returns (0, result), (3, clarification)
     or (4, budget exhausted)."""
     raw = dict(raw)
+    if getattr(a,'evidence_profile',None) is not None:
+        return _profiled(a, raw)
     from reachability import memory as _memory
     remembered = getattr(a, 'remembered', None)
     remembered = None if remembered is None else _memory.parse(remembered, int(time.time() * 1000), a.max_age_min * 60000)
