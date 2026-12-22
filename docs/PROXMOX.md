@@ -14,7 +14,7 @@ NetClaw --(Bearer, http://127.0.0.1:30031/mcp)--> rust-proxmoxmcp --(API token, 
 | | |
 |---|---|
 | Needs | Linux x86_64 (WSL2 x86_64 included; no macOS or arm64 build upstream), `curl`, `tar`, `sha256sum`, `systemd --user` |
-| Server | rust-proxmoxmcp 1.1.1, pinned in `config/external-binaries.json` |
+| Server | rust-proxmoxmcp 1.1.2, pinned in `config/external-binaries.json` |
 | Skill | `proxmox-ops` |
 | Transport | streamable HTTP on loopback, `PROXMOX_MCP_PORT` (default 30031), bearer `PROXMOX_MCP_TOKEN` |
 | Tools | 36 in the read-only agent view (cluster, nodes, guests, storage, tasks, snapshots, firewall reads) |
@@ -111,7 +111,7 @@ PROXMOX_AGENT_GUESTS=tag:disposable        # optional; default is every guest (*
   an older override; `start`, `restart` and `diagnose` exit 3 only if the unit already runs an older binary, so with an
   override not yet applied they exit 0. `diagnose --live` exits 3 when the running server reports an older version.
   Reads are unaffected. On 1.1.0 every firewall and HA-rule apply against a non-empty object is refused with
-  `fingerprint changed` (rustproxmoxmcp #271); the pinned 1.1.1 fixes it.
+  `fingerprint changed` (rustproxmoxmcp #271); 1.1.1 fixes it.
 - **Back to read-only:** set `PROXMOX_WRITE_MODE=read-only`, run `enable`. The token narrows to `read` (signalled with
   SIGHUP) and `--lab-mode` leaves the unit.
 
@@ -151,8 +151,9 @@ run can be repeated. `PROXMOX_CLUSTERS_FILE` is not supported with two-person ye
 yourself.
 
 After editing a clusters file yourself (`PROXMOX_CLUSTERS_FILE`, or `/etc/proxmoxmcp/clusters.json` in two-person), run
-`restart`: rust-proxmoxmcp 1.1.1 re-reads the file on SIGHUP but keeps enforcing the protection pins and tags it started
-with. `configure` restarts a running server itself when the file it renders changes.
+`restart`. A SIGHUP applies protection pin and tag changes only from rust-proxmoxmcp 1.1.2 (#275), and endpoint, credential,
+CA and cluster-list changes always need a restart. `configure` restarts a running server itself when the file it renders
+changes.
 
 The agent token gets the plan, apply and `get_*` tools and no `approve_*` tool. `start`, `stop`, `restart`, `status`,
 `diagnose` and `remove` act on whichever form is installed (system commands run through `sudo`; `remove` keeps

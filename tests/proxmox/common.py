@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[2]
 HELPER = ROOT / "scripts" / "lib" / "external-binary.sh"
 REAL_PINS = ROOT / "config" / "external-binaries.json"
 
-VERSION = "1.1.1"
+VERSION = "1.1.2"
 ASSET = f"rust-proxmoxmcp_{VERSION}_amd64.tar.gz"
 TOP = f"rust-proxmoxmcp_{VERSION}_amd64"
 RELEASE_URL = f"https://github.com/mechubsec/rustproxmoxmcp/releases/download/v{VERSION}"
@@ -230,7 +230,7 @@ SCRIPT = ROOT / "scripts" / "proxmox-enable.sh"
 FAKE_SERVER = """#!/bin/sh
 echo "$@" >> "$FAKE_LOG_DIR/server.log"
 case "$1" in
-  --version) echo "rust-proxmoxmcp ${FAKE_SERVER_VERSION:-1.1.1}";;
+  --version) echo "rust-proxmoxmcp ${FAKE_SERVER_VERSION:-1.1.2}";;
   token) echo "pmcp_fake_agent_token_0123456789";;
 esac
 exit 0

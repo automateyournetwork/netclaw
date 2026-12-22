@@ -190,7 +190,7 @@ class TwoPersonTest(ScriptCase):
             self.run_script(verb)
             self.assertIn(f"systemctl {verb} {UNIT}", self.sudo_log())
         self.assertNotIn("--user restart", self.systemctl_log())
-        self.assertIn("rust-proxmoxmcp 1.1.1", self.run_script("status"))
+        self.assertIn("rust-proxmoxmcp 1.1.2", self.run_script("status"))
         self.run_script("remove")
         self.assertFalse(self.sys_path(f"/etc/systemd/system/{UNIT}").exists())
         self.assertFalse(self.sys_path("/usr/local/bin/rust-proxmoxmcp").exists())

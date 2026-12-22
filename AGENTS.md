@@ -314,7 +314,7 @@ When unsure about severity or approach: escalate. Say "I'd recommend verifying t
 - Installation-private environment and configuration, in-memory request state, private qualification output (232-cisco-iq-read-reliability)
 - Python 3.12 federation, Python 3.10+ utilities and the supported Node HUD runtime + Existing MCP SDK, Docker, OpenClaw, Ollama, DefenseClaw and the current HUD (233-protected-openclaw-runtime)
 - Existing private installation packets, signed receipts, operation SQLite and GAIT records (233-protected-openclaw-runtime)
-- Bash (installer, helper, service script), Python 3.10+ stdlib (approve helper, tests); server is an external Rust binary, not built here + `rust-proxmoxmcp` 1.1.1 (MIT, pinned), `cosign` >= 3 (PATH or pinned 3.1.7), `curl`, `tar`, `sha256sum`, `systemd --user` (286-proxmox-mcp)
+- Bash (installer, helper, service script), Python 3.10+ stdlib (approve helper, tests); server is an external Rust binary, not built here + `rust-proxmoxmcp` 1.1.2 (MIT, pinned), `cosign` >= 3 (PATH or pinned 3.1.7), `curl`, `tar`, `sha256sum`, `systemd --user` (286-proxmox-mcp)
 - files under `<runtime-home>/proxmox/` (0600/0700); `.env` for settings; no database (286-proxmox-mcp)
 - Python 3.10+ standard library, isolated Python 3.12 for managed pyATS + Existing pyATS and Genie 25.2, MCP SDK 2.3.0 and reachability FastMCP (287-reconcile-parser-evidence)
 - Transient raw responses, existing operator-owned snapshots and local audit (287-reconcile-parser-evidence)
