@@ -59,6 +59,7 @@ Upstream fixes, each filed and released:
 | `npm --prefix ui/netclaw-visual ci && npm --prefix ui/netclaw-visual test && npm --prefix ui/netclaw-visual run build` | PASS (754 tests: 753 pass, 1 skipped; build ok) |
 | `python3 scripts/build-catalog.py --check`, `node scripts/build-catalog.mjs --check`, `python3 scripts/check-catalog-metadata.py` | PASS |
 | `tests/proxmox/run-tests.sh` | PASS (all suites) |
+| HUD in a browser (headless Chromium, scratch runtime home, local sign-in link) | PASS: `/api/graph` returns the `proxmox` node (Labs, http, `toolEstimate` 36); Configuration view filtered to `proxmox` lists the five `PROXMOX_*` variables as Not set with the masked-value note; no console errors |
 | `python3 scripts/prepare-release.py --check`, `python3 scripts/test-prepare-release.py` | PASS |
 
 The `startup` reconcile surface needs Python modules that are not installed on the contributor's machine. That gap predates this spec, so the surface was run in CI only.
@@ -82,8 +83,9 @@ The `startup` reconcile surface needs Python modules that are not installed on t
 
 `tests/proxmox/test_docs.py` (T047) checks that these artifacts are present, and checks the posture sentences.
 
-## GAIT (T052)
+## GAIT and daily log (T052)
 
+- The daily log `memory/2026-12-22.md` (git-ignored, per AGENTS.md) sits beside the GAIT repository on the test VM.
 - The implementation session is recorded on the test VM as GAIT branch `spec286-implementation-2026-12-22`. It has five shareable turns: implementation commits, live T023/T030/T039, upstream 1.1.1, live T043/T046 with upstream 1.1.2, and polish and release prep.
 - The live write tests wrote their own agent branches:
   - `proxmox-rollback-vmid604-2026-12-21`

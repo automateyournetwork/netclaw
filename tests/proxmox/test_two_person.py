@@ -209,7 +209,7 @@ class TwoPersonTest(ScriptCase):
         show = self.logs / "show.txt"
         base = ("LoadState=loaded\nActiveState=active\nUser=proxmoxmcp\nMainPID=1\n"
                 "FragmentPath=/etc/systemd/system/rust-proxmoxmcp.service\nExecStart={ argv[]=/usr/local/bin/rust-proxmoxmcp --host 127.0.0.1 }\n")
-        for text, needle in ((base.replace("User=proxmoxmcp", "User=mharman"), "user"),
+        for text, needle in ((base.replace("User=proxmoxmcp", "User=operator"), "user"),
                              (base.replace("/etc/systemd/system", "/home/x/.config/systemd/user"), "system"),
                              (base.replace("--host 127.0.0.1", "--host 127.0.0.1 --lab-mode"), "--lab-mode"),
                              (base.replace("LoadState=loaded", "LoadState=not-found"), "not loaded")):

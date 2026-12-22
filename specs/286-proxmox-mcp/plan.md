@@ -4,12 +4,12 @@
 
 ## Summary
 
-Add the external `mechubsec/rustproxmoxmcp` v1.1.0 server as an optional catalog component `proxmox`. A new shared Bash helper (`scripts/lib/external-binary.sh`, pins in `config/external-binaries.json`) installs the pinned, hash-checked, cosign-verified tarball for Linux x86_64. `scripts/proxmox-enable.sh` renders config from `.env`, mints the agent token, and runs the server on loopback: a `systemd --user` unit for read-only and lab, a system unit under a dedicated `proxmoxmcp` user for two-person (OS-level separation, one-time sudo migration). NetClaw registers it with the existing `url` + `headers` shape. Read-only is the default; `lab` and `two-person` write modes, direct-commit and the agent token's scopes all derive from two `.env` variables. A stdlib approval helper (guest, firewall and HA change sets) lets a human approve with a token NetClaw never holds. One skill, `proxmox-ops`, routes questions and wraps writes in observe, baseline, plan, preview, apply, verify, GAIT, with the existing ServiceNow workflow for production. Details and measurements: [research.md](research.md).
+Add the external `mechubsec/rustproxmoxmcp` server (pinned 1.1.2; writes need ≥ 1.1.0) as an optional catalog component `proxmox`. A new shared Bash helper (`scripts/lib/external-binary.sh`, pins in `config/external-binaries.json`) installs the pinned, hash-checked, cosign-verified tarball for Linux x86_64. `scripts/proxmox-enable.sh` renders config from `.env`, mints the agent token, and runs the server on loopback: a `systemd --user` unit for read-only and lab, a system unit under a dedicated `proxmoxmcp` user for two-person (OS-level separation, one-time sudo migration). NetClaw registers it with the existing `url` + `headers` shape. Read-only is the default; `lab` and `two-person` write modes, direct-commit and the agent token's scopes all derive from two `.env` variables. A stdlib approval helper (guest, firewall and HA change sets) lets a human approve with a token NetClaw never holds. One skill, `proxmox-ops`, routes questions and wraps writes in observe, baseline, plan, preview, apply, verify, GAIT, with the existing ServiceNow workflow for production. Details and measurements: [research.md](research.md).
 
 ## Technical Context
 
 **Language/Version**: Bash (installer, helper, service script), Python 3.10+ stdlib (approve helper, tests); server is an external Rust binary, not built here
-**Primary Dependencies**: `rust-proxmoxmcp` 1.1.0 (MIT, pinned), `cosign` >= 3 (PATH or pinned 3.1.7), `curl`, `tar`, `sha256sum`, `systemd --user` (system unit and sudo for two-person)
+**Primary Dependencies**: `rust-proxmoxmcp` 1.1.2 (MIT, pinned), `cosign` >= 3 (PATH or pinned 3.1.7), `curl`, `tar`, `sha256sum`, `systemd --user` (system unit and sudo for two-person)
 **Storage**: files under `<runtime-home>/proxmox/` (0600/0700); `.env` for settings; no database
 **Testing**: `tests/proxmox/run-tests.sh` (unittest, fake cosign, local tarballs, stand-in MCP HTTP server), declared in `tests/contract-suites.json` with an opt-in live block; existing suites and `verify-catalog-coverage.py` unchanged
 **Target Platform**: Linux x86_64 incl. WSL2 x86_64; OpenClaw and Hermes runtimes
@@ -88,4 +88,4 @@ tests/proxmox/{common.py,test_helper.py,test_modes.py,test_registration.py,test_
 
 ## Dependencies on upstream
 
-The v1.1.0 release (release PR mechubsec/rustproxmoxmcp#269, in CI) and its tarball sha256 are a blocking task for the pin and every live test (spec assumption). Offline helper tests can proceed against synthetic tarballs and a fake cosign.
+The v1.1.0 release (mechubsec/rustproxmoxmcp#269) and its tarball sha256 were a blocking task for the pin and every live test (spec assumption); it shipped, and live testing then moved the pin to 1.1.1 (#271) and 1.1.2 (#275). Offline helper tests can proceed against synthetic tarballs and a fake cosign.
