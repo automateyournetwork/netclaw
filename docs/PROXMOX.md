@@ -150,6 +150,10 @@ that variable is set, because the agent could otherwise call Proxmox directly. T
 run can be repeated. `PROXMOX_CLUSTERS_FILE` is not supported with two-person yet: manage `/etc/proxmoxmcp/clusters.json`
 yourself.
 
+After editing a clusters file yourself (`PROXMOX_CLUSTERS_FILE`, or `/etc/proxmoxmcp/clusters.json` in two-person), run
+`restart`: rust-proxmoxmcp 1.1.1 re-reads the file on SIGHUP but keeps enforcing the protection pins and tags it started
+with. `configure` restarts a running server itself when the file it renders changes.
+
 The agent token gets the plan, apply and `get_*` tools and no `approve_*` tool. `start`, `stop`, `restart`, `status`,
 `diagnose` and `remove` act on whichever form is installed (system commands run through `sudo`; `remove` keeps
 `/etc/proxmoxmcp` and `/var/lib/proxmoxmcp` unless `--purge`). `diagnose` in this form fails unless the unit is

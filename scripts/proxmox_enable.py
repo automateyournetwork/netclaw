@@ -336,11 +336,15 @@ def configure(paths: Paths) -> None:
     require_manager()
     paths.root.mkdir(parents=True, exist_ok=True, mode=0o700)
     paths.root.chmod(0o700)
+    clusters_changed = False
     if not cfg["clusters_file"]:
         paths.secrets.mkdir(mode=0o700, exist_ok=True)
         paths.secrets.chmod(0o700)
         WRITE_ENV.write_private(paths.secrets / f"{cfg['name']}.token", cfg["secret"] + "\n")
-        WRITE_ENV.write_private(paths.clusters, json.dumps({"version": 1, "devices": {cfg["name"]: cfg["entry"]}}, indent=2) + "\n")
+        wanted_clusters = json.dumps({"version": 1, "devices": {cfg["name"]: cfg["entry"]}}, indent=2) + "\n"
+        # SIGHUP re-reads clusters.json, but rust-proxmoxmcp <= 1.1.1 keeps enforcing the startup protection pins and tags
+        clusters_changed = not paths.clusters.is_file() or paths.clusters.read_text() != wanted_clusters
+        WRITE_ENV.write_private(paths.clusters, wanted_clusters)
     mint_agent_token(paths, cfg, server)
     if is_active():  # the server keeps its token store in memory until it is signalled
         systemctl("kill", "-s", "HUP", UNIT)
@@ -351,7 +355,7 @@ def configure(paths: Paths) -> None:
     changed = not paths.unit.is_file() or paths.unit.read_text() != wanted_unit
     paths.unit.write_text(wanted_unit)
     systemctl("daemon-reload")
-    if changed and is_active():  # a flag that left the unit must also leave the running process
+    if (changed or clusters_changed) and is_active():  # a flag that left the unit, or a new pin, must reach the running process
         systemctl("try-restart", UNIT)
     print(f"configured {cfg['mode']} Proxmox MCP on 127.0.0.1:{cfg['port']} ({paths.unit})")
 

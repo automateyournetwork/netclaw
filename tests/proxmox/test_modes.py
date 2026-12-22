@@ -152,6 +152,17 @@ class ReadOnlyModeTest(ScriptCase):
         self.run_script("configure")
         self.assertIn("kill -s HUP netclaw-proxmox-mcp.service", self.systemctl_log())
 
+    def test_configure_restarts_a_running_server_when_the_protection_pins_change(self):
+        self.write_env()
+        self.active_systemctl()
+        self.run_script("configure")
+        (self.logs / "systemctl.log").write_text("")
+        self.run_script("configure")
+        self.assertNotIn("try-restart", self.systemctl_log())  # unchanged clusters.json: the SIGHUP is enough
+        self.write_env(PROXMOX_PROTECTED_VMIDS="604")
+        self.run_script("configure")
+        self.assertIn("try-restart netclaw-proxmox-mcp.service", self.systemctl_log())
+
     def test_configure_does_not_signal_a_stopped_server(self):
         self.write_env()
         self.run_script("configure")
