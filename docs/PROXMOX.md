@@ -29,7 +29,12 @@ Never use `root@pam`; `proxmox-enable.sh` refuses it. Create a service user and 
 3. Datacenter, Permissions: give the user or token that role on path `/`.
 4. Tag every guest that must never change `protected`. The server refuses writes to those guests whatever mode is on.
 
-For writes later, the server README's `ProxmoxMcp` role is used instead of the audit-only one.
+For writes later, the server README's `ProxmoxMcp` role is used instead of the audit-only one. Add to it what the
+change sets you plan need, or apply fails with a redacted `proxmox api rejected` error:
+
+- guest firewall change sets: `VM.Config.Network` (checked on the guest; grant it with the role, on `/` or the pool);
+- cluster or node firewall and HA rule change sets: `Sys.Modify` on `/`. This also lets the token reboot nodes and
+  change node network and disks, so leave it out unless you need those change sets.
 
 A cluster with a private CA: save its CA certificate as PEM and set `PROXMOX_CA_PATH`. There is no option to skip
 certificate verification.

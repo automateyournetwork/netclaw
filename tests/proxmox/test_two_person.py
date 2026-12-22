@@ -315,8 +315,13 @@ class TwoPersonTest(ScriptCase):
 
     def test_migrate_user_moves_state_back_and_removes_the_system_form(self):
         self.migrate()
+        store = self.sys_path("/var/lib/proxmoxmcp/tokens.json")
+        store.chmod(0o600)  # the operator minted an approver while in two-person
+        store.write_text('{"version":1,"tokens":[{"name":"netclaw-agent","actor_type":"agent"},{"name":"approver-op","actor_type":"human"}]}')
+        store.chmod(0)
         self.write_env(PROXMOX_WRITE_MODE="lab", PROXMOX_TOKEN_SECRET="s3cr3t-value")
-        self.run_script("migrate-user")
+        self.assertIn("approver-op", self.run_script("migrate-user"))
+        self.assertNotIn("approver-op", (self.proxmox_root() / "tokens.json").read_text())
         log = self.sudo_log()
         self.assertIn(f"systemctl stop {UNIT}", log)
         self.assertIn(f"systemctl disable {UNIT}", log)

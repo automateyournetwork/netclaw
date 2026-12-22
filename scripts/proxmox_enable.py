@@ -638,6 +638,19 @@ def migrate_system(paths: Paths) -> None:
     diagnose_system(paths, False)
 
 
+def drop_human_tokens(store: Path) -> None:
+    """An approver's token must not follow the store into the agent's runtime home: it would stay valid on the lab service."""
+    if not store.is_file():
+        return
+    data = json.loads(store.read_text())
+    humans = [entry.get("name", "?") for entry in data.get("tokens", []) if entry.get("actor_type") == "human"]
+    if not humans:
+        return
+    data["tokens"] = [entry for entry in data["tokens"] if entry.get("actor_type") != "human"]
+    store.write_text(json.dumps(data, indent=2) + "\n")
+    print(f"revoked human token(s) {', '.join(humans)}: approvers do not carry over to the user unit")
+
+
 def migrate_user(paths: Paths) -> None:
     """Reverse of migrate-system: back to the `systemd --user` unit for read-only or lab."""
     if not system_installed():
@@ -656,6 +669,7 @@ def migrate_user(paths: Paths) -> None:
     for name in ("tokens.json", "changeset-state.json", "audit.jsonl"):
         if sudo("test", "-f", f"{SYS_LIB}/{name}", check=False).returncode == 0:
             sudo("install", "-m", "0600", "-o", str(os.getuid()), "-g", str(os.getgid()), f"{SYS_LIB}/{name}", str(paths.root / name))
+    drop_human_tokens(paths.root / "tokens.json")
     configure(paths)
     sudo("rm", "-rf", SYS_UNIT, f"{SYS_UNIT}.d", SYS_BIN, SYS_ETC, SYS_LIB)
     sudo("systemctl", "daemon-reload")

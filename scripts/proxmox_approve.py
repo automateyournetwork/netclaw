@@ -95,7 +95,7 @@ class Parser(argparse.ArgumentParser):
 def parse(argv: list) -> argparse.Namespace:
     parser = Parser(prog="proxmox-approve.sh", description=__doc__.splitlines()[0])
     parser.add_argument("--url", default=f"http://127.0.0.1:{os.environ.get('PROXMOX_MCP_PORT') or DEFAULT_PORT}/mcp")
-    parser.add_argument("--token-stdin", action="store_true", help="read the token, then the confirmation, from stdin lines")
+    parser.add_argument("--token-stdin", action="store_true", help="read the token from stdin; the typed confirmation still comes from /dev/tty")
     parser.add_argument("--allow-remote", action="store_true")
     sub = parser.add_subparsers(dest="kind", required=True)
     guest = sub.add_parser("guest", help="destroy, restore and snapshot change sets")
