@@ -57,7 +57,7 @@ person approves the interruption on that exact port, under the normal change con
 to get past a refusal. Allow 60 seconds for the call. After `incomplete` or `outcome_unknown`, read
 the stored result before considering another test.
 
-For power, fans, temperature and reset history, follow `pyats-platform-health`. For stacks and StackPower, follow `pyats-stack-health`. For licenses, follow `pyats-license-status`. For event policies, follow `pyats-eem`. For YANG data, follow `pyats-restconf`. For changes that undo themselves, follow `pyats-netconf`. For ASIC tables and drops, follow `pyats-hardware-forwarding`. Before an upgrade, follow `pyats-upgrade-readiness`. In a bundle, `no_data` means the read found no entries. `failed` and `not_run` are evidence gaps, not
+For power, fans, temperature and reset history, follow `pyats-platform-health`. For stacks and StackPower, follow `pyats-stack-health`. For licenses, follow `pyats-license-status`. For event policies, follow `pyats-eem`. For YANG data, follow `pyats-restconf`. For changes that undo themselves, follow `pyats-netconf`. For ASIC tables and drops, follow `pyats-hardware-forwarding`. Before an upgrade, follow `pyats-upgrade-readiness`. To compare state before and after a change, follow `pyats-state-compare`. To capture packets, follow `pyats-packet-capture`. To run a script on the device, follow `pyats-guest-shell`. In a bundle, `no_data` means the read found no entries. `failed` and `not_run` are evidence gaps, not
 healthy results.
 
 ## Server & Testbed

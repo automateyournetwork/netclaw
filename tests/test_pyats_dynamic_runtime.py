@@ -91,7 +91,7 @@ class NativeDynamicTests(unittest.IsolatedAsyncioTestCase):
             params=StdioServerParameters(command=sys.executable,args=[str(ROOT/'scripts/pyats-stdio.py')],
                                         env={**self.env,'PYATS_SESSION_FILE':str(descriptor)},cwd=self.private)
             async with Client(stdio_client(params,errlog=self.errors),read_timeout_seconds=60) as first:
-                self.assertEqual(len((await first.list_tools()).tools),41)
+                self.assertEqual(len((await first.list_tools()).tools),45)
                 candidate=fixture(name='across-turns')
                 self.assertEqual((await self.call('netclaw_testbed_compose',{'envelope':candidate},first))['status'],'completed')
                 self.assertEqual((await self.call('pyats_testbed_validate',{'name':'across-turns'},first))['status'],'completed')
@@ -113,7 +113,7 @@ class NativeDynamicTests(unittest.IsolatedAsyncioTestCase):
     @native_case
     async def test_all_sources_actual_builder_schema_activation_and_guards(self):
         tools=(await self.client.list_tools()).tools
-        self.assertEqual(len(tools),41)
+        self.assertEqual(len(tools),45)
         config=next(t for t in tools if t.name=='pyats_configure_device')
         self.assertIn('artifact_ref',config.input_schema['properties'])
         self.assertIn('grant_ref',config.input_schema['properties'])

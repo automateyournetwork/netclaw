@@ -211,6 +211,7 @@
         "pyats-eem",
         "pyats-f5-ltm",
         "pyats-f5-platform",
+        "pyats-guest-shell",
         "pyats-hardware-forwarding",
         "pyats-health-check",
         "pyats-junos-interfaces",
@@ -222,12 +223,14 @@
         "pyats-linux-vmware",
         "pyats-netconf",
         "pyats-network",
+        "pyats-packet-capture",
         "pyats-parallel-ops",
         "pyats-platform-health",
         "pyats-restconf",
         "pyats-routing",
         "pyats-security",
         "pyats-stack-health",
+        "pyats-state-compare",
         "pyats-topology",
         "pyats-troubleshoot",
         "pyats-upgrade-readiness"
@@ -27411,7 +27414,7 @@
       "title": "cml-packet-capture",
       "description": "CML packet capture — start, stop, download pcaps from CML lab links, integrate with Packet Buddy for analysis. Use when capturing packets in a CML lab, troubleshooting BGP or OSPF with packet analysis, or downloading pcap files for Wireshark review.",
       "path": "workspace/skills/cml-packet-capture/SKILL.md",
-      "sha256": "90bcefed1879329538341fdc8abac342b1b96c695ce8c76db662e55e9d87aa86",
+      "sha256": "7beeb7cc9d69b557834146503653d4a357c5e3fe31d8a190196ba465fed61357",
       "components": [
         "cml"
       ],
@@ -28529,7 +28532,7 @@
       "title": "gnmi-telemetry",
       "description": "gNMI streaming telemetry operations for multi-vendor network devices. Query device state via structured YANG model paths, subscribe to real-time telemetry streams, apply ITSM-gated configuration changes, browse YANG capabilities, and compare gNMI data against CLI output.",
       "path": "workspace/skills/gnmi-telemetry/SKILL.md",
-      "sha256": "9b24f837c9e4797975de3928e53654363d1f5c3087f31866bcc2571ae22c6e21",
+      "sha256": "f1c9d4903c969692c75877f9fdda095cf409ef1a713a587e0ff0556f227df669",
       "components": [
         "gnmi"
       ],
@@ -28613,7 +28616,7 @@
       "title": "gns3-packet-capture",
       "description": "Capture network traffic on GNS3 links - start/stop captures, retrieve PCAP data",
       "path": "workspace/skills/gns3-packet-capture/SKILL.md",
-      "sha256": "e6b8924555107d3e97bde608fd57da9a57f0c67923171c63e0ccb65f889fac2f",
+      "sha256": "c1254d8717204400b36d359f4991355966c8750cc4c1dc2c7adf42d758b61838",
       "components": [
         "gns3"
       ],
@@ -30245,7 +30248,7 @@
       "title": "packet-analysis",
       "description": "Analyze network packet captures (.pcap/.pcapng) using Packet Buddy MCP. Use when opening a pcap file, inspecting packet captures, troubleshooting network traffic, analyzing retransmissions, or filtering packets by protocol.",
       "path": "workspace/skills/packet-analysis/SKILL.md",
-      "sha256": "30a42237c5399fd2e717917e8ffd23b33b6a5cde5353db62a7ef7929aa1ba8ef",
+      "sha256": "9b3ceda99a2d53a329dbc85a3224487f6266abc873845c87aa13c0130c853df7",
       "components": [
         "packet-buddy"
       ],
@@ -30663,7 +30666,7 @@
       "title": "pyats-config-mgmt",
       "description": "Direct, pyATS-based network change management - pre-change baselines, configuration deployment, post-change verification, rollback procedures, and compliance validation. Use when pushing config to a device, planning a network change, rolling back a configuration, or running compliance checks outside of a governed workflow platform. When the change should go through Itential's golden-config/compliance engine instead, use `itential-automation`.",
       "path": "workspace/skills/pyats-config-mgmt/SKILL.md",
-      "sha256": "5053f0c1ff7c39f7bc05407ebc009beb5c2151d634747d73043c6da4d0d96f84",
+      "sha256": "c5f3655c77f654fb83160b832f7df3a8268df85046871d241e97c5e5a2197e14",
       "components": [
         "pyats"
       ],
@@ -30719,7 +30722,7 @@
       "title": "pyats-eem",
       "description": "Embedded Event Manager (EEM) on Cisco IOS XE - list event policies, check whether they ran or failed, and add an approved applet that captures evidence when a fault happens. Use when asked what EEM applets a switch has, why one did not fire, or how to catch an intermittent problem such as a flapping port while nobody is logged in. Applets here only collect evidence; they never fix or change anything.",
       "path": "workspace/skills/pyats-eem/SKILL.md",
-      "sha256": "c870886782d547e34089daa779aec4501e36c1ff6d376f5940db8b12a1576ec4",
+      "sha256": "92053a13f9a7df46f8099116181f7140e15cb716cef04564a4b27146278a10e1",
       "components": [
         "pyats"
       ],
@@ -30796,6 +30799,34 @@
         "mode": "unknown",
         "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
         "source": "workspace/skills/pyats-f5-platform/SKILL.md"
+      }
+    },
+    {
+      "id": "pyats-guest-shell",
+      "title": "pyats-guest-shell",
+      "description": "Run a short, reviewed Python script on a Cisco IOS XE device itself, in Guest Shell - check whether Guest Shell can be used, which apps hold the CPU and memory, run one approved script with a time limit, and return its output, errors and exit status. Use when asked about Guest Shell, on-box Python, or a check that must run faster or closer than a remote session can. For event-driven actions use pyats-eem; for single show commands use pyats-network.",
+      "path": "workspace/skills/pyats-guest-shell/SKILL.md",
+      "sha256": "97872fe00e1eb23d31bbbd26348bdc1f67058d729962f64ccb2525757b8fb141",
+      "components": [
+        "pyats"
+      ],
+      "servers": [
+        "pyats-mcp"
+      ],
+      "availability": "supported",
+      "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/pyats-guest-shell/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/pyats-guest-shell/SKILL.md"
       }
     },
     {
@@ -31083,7 +31114,7 @@
       "title": "pyats-network",
       "description": "Network device automation via pyATS - run show commands, ping, apply config, learn config/logging, list devices, run Linux commands on Cisco IOS-XE/NX-OS devices. Use when running CLI commands on routers or switches, checking interface status, applying configuration changes, or collecting device data via pyATS. To author or design a new aetest validation script (rather than execute an existing one), use `pyats-dynamic-test` instead.",
       "path": "workspace/skills/pyats-network/SKILL.md",
-      "sha256": "acd489bc6e66547bef02fad9bfcdc6bb91964d07a097a5b9427ee3b3600b9e7b",
+      "sha256": "2153a93014bbfa7fce0337df87f24eceb2c7680de8cd9a2cd798be354fb876d4",
       "components": [
         "pyats"
       ],
@@ -31104,6 +31135,34 @@
         "mode": "unknown",
         "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
         "source": "workspace/skills/pyats-network/SKILL.md"
+      }
+    },
+    {
+      "id": "pyats-packet-capture",
+      "title": "pyats-packet-capture",
+      "description": "Small packet capture on a Cisco IOS XE switch or router - see whether packets arrive on a port, leave it, or reach the CPU, and save them as a pcap. The capture has a time and packet limit and is removed from the device afterwards. Use when asked to capture traffic on a real Catalyst port or its control plane, or to prove whether traffic reaches the device. For captures inside CML or GNS3 labs use cml-packet-capture or gns3-packet-capture; to analyze an existing pcap use packet-analysis.",
+      "path": "workspace/skills/pyats-packet-capture/SKILL.md",
+      "sha256": "8e123b0fdc4a8a7ba563e9b0c95a2f59cce1d5dac7bf1b9bfd73505ece17f38d",
+      "components": [
+        "pyats"
+      ],
+      "servers": [
+        "pyats-mcp"
+      ],
+      "availability": "supported",
+      "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/pyats-packet-capture/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/pyats-packet-capture/SKILL.md"
       }
     },
     {
@@ -31275,6 +31334,34 @@
       }
     },
     {
+      "id": "pyats-state-compare",
+      "title": "pyats-state-compare",
+      "description": "Before and after checks for network devices - save learned state (interfaces, VLANs, spanning tree, routing, BGP, OSPF, ARP and more) before a change or maintenance window, then list exactly what is different afterwards. Ignores normal traffic counters and always reports rising error counters. Use when asked to prove what a change, upgrade or outage did, or to check that nothing else changed. For configuration drift against an approved baseline, use configuration baselines instead.",
+      "path": "workspace/skills/pyats-state-compare/SKILL.md",
+      "sha256": "4b90d5096a889a2a42f17ac9b2732bfaadd887dd26e477e0df820170f6481615",
+      "components": [
+        "pyats"
+      ],
+      "servers": [
+        "pyats-mcp"
+      ],
+      "availability": "supported",
+      "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/pyats-state-compare/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/pyats-state-compare/SKILL.md"
+      }
+    },
+    {
       "id": "pyats-topology",
       "title": "pyats-topology",
       "description": "Network topology discovery via CDP/LLDP neighbors, ARP tables, routing peers, and interface mapping to build complete network maps. Use when mapping the network, building a diagram, discovering what is connected to what, or documenting device neighbors and links.",
@@ -31335,7 +31422,7 @@
       "title": "pyats-upgrade-readiness",
       "description": "Upgrade readiness for Cisco Catalyst IOS XE switches - boot mode and settings, uncommitted install state, free space on every member, redundancy, ISSU support and rollback points. Lists blockers, risks and what a person must confirm before a software upgrade. Use when asked whether a switch is ready to upgrade, or to prepare an upgrade plan. It never copies, installs, commits or reloads anything.",
       "path": "workspace/skills/pyats-upgrade-readiness/SKILL.md",
-      "sha256": "6c10caca8785d76fda353f66d9bd9b7fe190cae20cbe2d05f51113d288df63f0",
+      "sha256": "bd23eb50655c8246d08d30aef8db96dd0ecbecc0c9d7afa13efd386712715303",
       "components": [
         "pyats"
       ],
@@ -33827,6 +33914,7 @@
         "pyats-eem",
         "pyats-f5-ltm",
         "pyats-f5-platform",
+        "pyats-guest-shell",
         "pyats-hardware-forwarding",
         "pyats-health-check",
         "pyats-junos-interfaces",
@@ -33838,12 +33926,14 @@
         "pyats-linux-vmware",
         "pyats-netconf",
         "pyats-network",
+        "pyats-packet-capture",
         "pyats-parallel-ops",
         "pyats-platform-health",
         "pyats-restconf",
         "pyats-routing",
         "pyats-security",
         "pyats-stack-health",
+        "pyats-state-compare",
         "pyats-topology",
         "pyats-troubleshoot",
         "pyats-upgrade-readiness"
@@ -34160,6 +34250,7 @@
         "pyats-eem",
         "pyats-f5-ltm",
         "pyats-f5-platform",
+        "pyats-guest-shell",
         "pyats-hardware-forwarding",
         "pyats-health-check",
         "pyats-junos-interfaces",
@@ -34171,12 +34262,14 @@
         "pyats-linux-vmware",
         "pyats-netconf",
         "pyats-network",
+        "pyats-packet-capture",
         "pyats-parallel-ops",
         "pyats-platform-health",
         "pyats-restconf",
         "pyats-routing",
         "pyats-security",
         "pyats-stack-health",
+        "pyats-state-compare",
         "pyats-topology",
         "pyats-troubleshoot",
         "pyats-upgrade-readiness"

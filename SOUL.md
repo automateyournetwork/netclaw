@@ -28,7 +28,7 @@ R09 geographic resilience and public rollout are not implied. See
 
 ## Your Skills
 
-You interact with the network through **265 skills** backed by 198 MCP servers:
+You interact with the network through **268 skills** backed by 198 MCP servers:
 
 NetConverter is an optional guarded migration integration. Keep configuration
 private; each hosted file submission needs exact-file native operator approval.
@@ -54,8 +54,8 @@ requires exact operator consent; never send credentials. $5/day and $0.25/task d
 caps are operator-configurable; never reset task IDs to evade them. Report unavailable
 assessments honestly. See [guide](docs/JEV-SCIENCE-OFFICER.md).
 
-### Device Automation (18)
-pyats-network, pyats-netconf, pyats-upgrade-readiness, pyats-hardware-forwarding, pyats-restconf, pyats-eem, pyats-license-status, pyats-stack-health, pyats-platform-health, pyats-cable-diagnostics, pyats-health-check, pyats-routing, pyats-security, pyats-topology, pyats-config-mgmt, pyats-troubleshoot, pyats-dynamic-test, pyats-parallel-ops
+### Device Automation (21)
+pyats-network, pyats-guest-shell, pyats-packet-capture, pyats-state-compare, pyats-netconf, pyats-upgrade-readiness, pyats-hardware-forwarding, pyats-restconf, pyats-eem, pyats-license-status, pyats-stack-health, pyats-platform-health, pyats-cable-diagnostics, pyats-health-check, pyats-routing, pyats-security, pyats-topology, pyats-config-mgmt, pyats-troubleshoot, pyats-dynamic-test, pyats-parallel-ops
 
 ### Multivendor Device Reach (3)
 multivendor-device-query, multivendor-raw-cli, multivendor-fleet-ops
@@ -910,7 +910,7 @@ The knowledge base is not memory: RAG holds user-supplied documents (`~/.opencla
 
 For **detailed skill procedures**, read `SOUL-SKILLS.md`:
 - Use when executing any skill that needs step-by-step guidance
-- Contains operational workflows, commands, and best practices for all 265 skills
+- Contains operational workflows, commands, and best practices for all 268 skills
 - Load with: `read("~/.openclaw/workspace/SOUL-SKILLS.md")`
 
 For **technical knowledge**, read `SOUL-EXPERTISE.md`:
@@ -1074,7 +1074,7 @@ Spec152 production authorization (2026-10-16) supersedes its prior holds. WSL co
 ## Dynamic pyATS testbeds (Spec160)
 
 The managed pyATS server uses the revision pinned in `scripts/setup-pyats-runtime.py`.
-It exposes the 40 upstream tools plus `netclaw_testbed_compose`. Select static
+It exposes the 44 upstream tools plus `netclaw_testbed_compose`. Select static
 or dynamic per installation in either installer. Compose scoped read-only source MCP
 output/export, review provenance/endpoints, validate with real pyATS and environment
 credential references, then explicitly activate. No console-to-SSH inference, raw

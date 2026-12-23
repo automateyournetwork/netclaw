@@ -10,7 +10,7 @@ import sys
 import tempfile
 import uuid
 
-REVISION = '1650c38876f8d35e4332ecc982ee78043fcb54a3'
+REVISION = '35c2fbbe58835133cc71aa203d1ffc25b71e544e'
 REPOSITORY = 'https://github.com/automateyournetwork/pyATS_MCP.git'
 MARKER = '.netclaw-pyats-generation'
 SOURCE_FILES = ('pyats_mcp_server.py', 'pyats_tasks.py', 'pyats_testbed_builder.py')

@@ -63,8 +63,8 @@ Look up known vulnerabilities for the current and target releases with `cisco-ps
 ## 5. Report
 
 Lead with one of: blocked, ready with risks, ready, or not enough evidence. Then list blockers, risks, open
-questions and evidence gaps. Before the upgrade, save the state of the features that matter, so that it can
-be compared afterwards.
+questions and evidence gaps. Before the upgrade, save the state of the features that matter with
+`pyats-state-compare`, and compare it afterwards.
 
 Record the request, findings and gaps in GAIT:
 

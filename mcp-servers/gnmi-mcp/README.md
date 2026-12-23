@@ -1,6 +1,6 @@
 # gNMI Streaming Telemetry MCP Server
 
-A FastMCP server providing gNMI (gRPC Network Management Interface) operations as MCP tools for NetClaw. Supports multi-vendor devices (Cisco IOS-XR, Juniper, Arista, Nokia SR OS) through OpenConfig and vendor-native YANG models.
+A FastMCP server providing gNMI (gRPC Network Management Interface) operations as MCP tools for NetClaw. Supports multi-vendor devices (Cisco IOS-XE, Cisco IOS-XR, Juniper, Arista, Nokia SR OS) through OpenConfig and vendor-native YANG models.
 
 ## Tools (10)
 
@@ -25,6 +25,7 @@ A FastMCP server providing gNMI (gRPC Network Management Interface) operations a
 
 | Vendor | Default Port | Default Encoding | ON_CHANGE |
 |--------|-------------|-------------------|-----------|
+| Cisco IOS-XE (`cisco-iosxe`) | 9339 | JSON_IETF | Yes |
 | Cisco IOS-XR | 57400 | JSON_IETF | Yes |
 | Juniper | 32767 | JSON_IETF | Yes |
 | Arista | 6030 | JSON | Yes |
@@ -42,6 +43,8 @@ A FastMCP server providing gNMI (gRPC Network Management Interface) operations a
 | `GNMI_DEFAULT_PORT` | No | Override default gNMI port |
 | `GNMI_MAX_RESPONSE_SIZE` | No | Response truncation threshold in bytes (default 1MB) |
 | `GNMI_MAX_SUBSCRIPTIONS` | No | Max concurrent subscriptions (default 50) |
+
+**Set a CA file for every target.** Without `tls_ca_cert` or `GNMI_TLS_CA_CERT`, the client accepts the certificate that the device presents, so it cannot detect an impostor.
 
 ### GNMI_TARGETS Format
 

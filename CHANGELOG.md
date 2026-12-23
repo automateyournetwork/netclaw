@@ -7,6 +7,25 @@ NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs incremen
 Proxmox `migrate-system` no longer imports the agent-writable token store, so a planted approver token cannot reach two-person mode.
 
 Spec [286-proxmox-mcp](specs/286-proxmox-mcp/spec.md). See [release notes](docs/releases/2.14.1.md).
+## [2.18.0] - 2026-12-23
+
+Operators can run a short, approved Python script on an IOS XE device itself, in Guest Shell.
+[Spec 304](specs/304-guest-shell/spec.md) · [Release notes](docs/releases/2.18.0.md)
+
+## [2.17.0] - 2026-12-23
+
+Operators can take a small, approved packet capture on a real IOS XE port or its control plane.
+[Spec 300](specs/300-packet-capture/spec.md) · [Release notes](docs/releases/2.17.0.md)
+
+## [2.16.0] - 2026-12-23
+
+Operators can save a device's state before a change and see exactly what is different afterwards.
+[Spec 299](specs/299-state-compare/spec.md) · [Release notes](docs/releases/2.16.0.md)
+
+## [2.15.0] - 2026-12-23
+
+Operators can read and stream live values from IOS XE over gNMI. Subscriptions, data filters and large responses now work correctly for every vendor.
+[Spec 302](specs/302-live-telemetry/spec.md) · [Release notes](docs/releases/2.15.0.md)
 
 ## [2.14.0] - 2026-12-23
 

@@ -10,7 +10,7 @@ async function waitFor(find, label) {
   while(Date.now()<deadline) { const value=find(); if(value)return value; await settle(); }
   assert.fail(`Timed out waiting for ${label}`);
 }
-async function app(t, preview=true, fetcher, runtime){const errors=[];const virtualConsole=new VirtualConsole();virtualConsole.on('jsdomError',e=>errors.push(e.message));const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost:3000',runScripts:'outside-only',pretendToBeVisual:true,virtualConsole});dom.window.NETCLAW_PREVIEW=preview;if(fetcher)dom.window.fetch=(url,options)=>url==='/api/runtime'?Promise.resolve({ok:true,json:async()=>(runtime || {kind:'openclaw',installationId:'11111111-1111-4111-8111-111111111111',label:'OpenClaw',readiness:{ready:true},capabilities:{}})}):fetcher(url,options);dom.window.Headers=Headers;dom.window.AbortSignal=AbortSignal;dom.window.AbortController=AbortController;dom.window.eval(js);t.after(()=>dom.window.close());await settle();return {document:dom.window.document,window:dom.window,errors};}
+async function app(t, preview=true, fetcher, runtime){const errors=[];const virtualConsole=new VirtualConsole();virtualConsole.on('jsdomError',e=>errors.push(e.message));const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost:3000',runScripts:'outside-only',pretendToBeVisual:true,virtualConsole});dom.window.NETCLAW_PREVIEW=preview;if(fetcher)dom.window.fetch=(url,options)=>url==='/api/runtime'?Promise.resolve({ok:true,json:async()=>(runtime || {kind:'openclaw',installationId:'11111111-1111-4111-8111-111111111111',label:'OpenClaw',readiness:{ready:true},capabilities:{}})}):fetcher(url,options);dom.window.Headers=Headers;dom.window.AbortSignal=AbortSignal;dom.window.AbortController=AbortController;dom.window.eval(js);t.after(()=>dom.window.close());await settle();await waitFor(()=>dom.window.document.querySelector('h1'),'the first page');return {document:dom.window.document,window:dom.window,errors};}
 function click(document,label){const button=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===label || b.textContent.trim().startsWith(label));assert.ok(button,`button ${label}`);button.click();}
 test('sending from Avatar unlocks voice before the request and speaks only a safe notice',async t=>{
   const calls=[],order=[];let finish;
@@ -31,7 +31,7 @@ test('sending from Avatar unlocks voice before the request and speaks only a saf
   };
   click(document,'Avatar');await settle();
   assert.match(document.querySelector('.local-pal-state').textContent,/Voice off/);
-  typeChat(window,document,'Check this');await settle();
+  await typeChat(window,document,'Check this');await settle();
   document.querySelector('.chat-composer').dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));await settle();
   assert.deepEqual(order.slice(0,2),['unlock','chat']);
   finish();await settle();await settle();
@@ -49,7 +49,7 @@ test('local Pal shares the Chat draft and thread; avatar choice never starts Tav
   const {document,window,errors}=await app(t,false,async(url,options={})=>{
     calls.push([url,options]);return {ok:true,json:async()=>url==='/api/pal/local/status'?{available:true,maxCharacters:1800}:url==='/api/chat/models'?{models:[]}:{}};
   });
-  typeChat(window,document,'Keep this question while I choose a Pal');await settle();
+  await typeChat(window,document,'Keep this question while I choose a Pal');await settle();
   const chat=document.querySelector('.standard-chat');
   click(document,'Avatar');await settle();
   assert.deepEqual([...document.querySelector('[aria-label="Chat interface"]').querySelectorAll('button,a')].map(node=>node.textContent),['Chat','Canvas','OpenClaw ↗','Avatar']);
@@ -129,8 +129,8 @@ test('Overview labels LAB separately and Security distinguishes DefenseClaw, Ope
   const {document}=await app(t);click(document,'01Overview');await settle();assert.match(document.body.textContent,/LAB bypass enabled/);click(document,'Inspect Security');await settle();assert.match(document.body.textContent,/Host member confinement/);assert.match(document.body.textContent,/OpenShell is not required/);assert.match(document.body.textContent,/Observe mode/);click(document,'DefenseClaw logs');await settle();assert.equal(document.querySelector('select').value,'defenseclaw');assert.match(document.body.textContent,/tail -n 200 ~\/\.defenseclaw\/gateway.log/);
 });
 
-function typeChat(window, document, value) {
-  const input = document.querySelector('#standard-chat-message');
+async function typeChat(window, document, value) {
+  const input = await waitFor(()=>document.querySelector('#standard-chat-message'),'the Chat composer');
   Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype,'value').set.call(input,value);
   input.dispatchEvent(new window.Event('input',{bubbles:true}));
 }
@@ -140,7 +140,7 @@ function submitChat(window, document) {
 test('Chat is default; native OpenClaw opens separately and Canvas and Chat drafts survive navigation',async t=>{
   const {document,window,errors}=await app(t,false,async url=>({ok:true,json:async()=>url==='/api/hud/runtime'?{controlUi:{available:true,port:19443,basePath:'/ops',tls:true}}:{}}));
   assert.match(document.querySelector('h1').textContent,/^Chat/);
-  typeChat(window,document,'Unsent private question');await settle();
+  await typeChat(window,document,'Unsent private question');await settle();
   const link=document.querySelector('.chat-switch a');assert.equal(link.href,'https://127.0.0.1:19443/ops/');assert.equal(link.target,'_blank');assert.match(link.rel,/noopener/);assert.match(link.rel,/noreferrer/);assert.equal(link.getAttribute('referrerpolicy'),'no-referrer');
   click(document,'02Canvas');await settle();const frame=document.querySelector('iframe');assert.ok(frame);
   link.addEventListener('click',e=>e.preventDefault());link.click();await settle();assert.equal(document.querySelector('iframe'),frame);
@@ -150,7 +150,7 @@ test('Chat is default; native OpenClaw opens separately and Canvas and Chat draf
 test('standard Chat bootstraps scoped session, sends isolated chronological turns and retains response while hidden',async t=>{
   const calls=[];let deliver;const reply=new Promise(resolve=>deliver=resolve);
   const {document,window,errors}=await app(t,false,async(url,options={})=>{calls.push([url,options]);if(url==='/api/chat')return reply;return{ok:true,json:async()=>({})};});
-  typeChat(window,document,'First question');await settle();submitChat(window,document);submitChat(window,document);await settle();
+  await typeChat(window,document,'First question');await settle();submitChat(window,document);submitChat(window,document);await settle();
   assert.equal(calls.filter(([url])=>url==='/api/chat').length,1);
   assert.ok(calls.findIndex(([url])=>url==='/api/hud/session')<calls.findIndex(([url])=>url==='/api/chat'));
   const body=JSON.parse(calls.find(([url])=>url==='/api/chat')[1].body);assert.match(body.hudThread,/^chat-/);assert.deepEqual(body.messages,[{role:'user',content:'First question'}]);
@@ -164,20 +164,20 @@ test('standard Chat bootstraps scoped session, sends isolated chronological turn
 test('failed bootstrap, HTTP failure, gateway fallback and empty replies restore drafts without fabricated assistant messages',async t=>{
   for(const mode of ['bootstrap','http','fallback','empty','network']){
     const calls=[];const {document,window}=await app(t,false,async(url,options)=>{calls.push(url);if(url==='/api/hud/session')return {ok:mode!=='bootstrap'};if(url==='/api/chat'){if(mode==='network')throw new window.TypeError('private transport detail');return{ok:mode!=='http',status:503,json:async()=>({fromGateway:mode!=='fallback',response:mode==='empty'?'':'UNVERIFIED FALLBACK'})};}return{ok:true,json:async()=>({})};});
-    typeChat(window,document,'Retain this draft');await settle();submitChat(window,document);await settle();
+    await typeChat(window,document,'Retain this draft');await settle();submitChat(window,document);await settle();
     assert.equal(document.querySelector('#standard-chat-message').value,'Retain this draft',mode);assert.equal(document.querySelectorAll('.chat-message.assistant').length,0,mode);assert.ok(document.querySelector('[role=alert]'),mode);assert.doesNotMatch(document.querySelector('[role=alert]').textContent,/UNVERIFIED|private transport/);
     assert.equal(calls.filter(url=>url==='/api/chat').length,mode==='bootstrap'?0:1,mode);
   }
 });
 test('new chat archives history and previous chat restores its original context',async t=>{
   const sent=[];const {document,window}=await app(t,false,async(url,options)=>{if(url==='/api/chat'){sent.push(JSON.parse(options.body));return{ok:true,json:async()=>({fromGateway:true,response:'Synthetic answer'})};}return{ok:true,json:async()=>({})};});
-  for(const question of ['One','Two']){typeChat(window,document,question);await settle();submitChat(window,document);await settle();}
+  for(const question of ['One','Two']){await typeChat(window,document,question);await settle();submitChat(window,document);await settle();}
   assert.equal(sent[0].hudThread,sent[1].hudThread);assert.equal(sent[1].messages.length,3);
   click(document,'New chat');await settle();assert.equal(document.querySelectorAll('.chat-message').length,0);
   const picker=document.querySelector('#previous-chat');picker.value=`local:${sent[0].hudThread}`;picker.dispatchEvent(new window.Event('change',{bubbles:true}));await settle();
   assert.equal(document.querySelectorAll('.chat-message').length,4);
   click(document,'New chat');await settle();
-  typeChat(window,document,'Fresh');await settle();submitChat(window,document);await settle();assert.notEqual(sent[2].hudThread,sent[1].hudThread);assert.deepEqual(sent[2].messages,[{role:'user',content:'Fresh'}]);
+  await typeChat(window,document,'Fresh');await settle();submitChat(window,document);await settle();assert.notEqual(sent[2].hudThread,sent[1].hudThread);assert.deepEqual(sent[2].messages,[{role:'user',content:'Fresh'}]);
 });
 test('native switch remains disabled for failed runtime reads and synthetic preview never sends',async t=>{
   const {document}=await app(t,false,async url=>({ok:url!=='/api/hud/runtime',json:async()=>({})}));assert.equal(document.querySelector('.chat-switch a'),null);assert.equal(document.querySelector('.chat-unavailable button').disabled,true);
@@ -185,7 +185,7 @@ test('native switch remains disabled for failed runtime reads and synthetic prev
 });
 test('composer Enter sends but Shift+Enter and IME composition do not',async t=>{
   const sent=[];const {document,window}=await app(t,false,async(url,options)=>{if(url==='/api/chat')sent.push(JSON.parse(options.body));return{ok:true,json:async()=>url==='/api/chat'?{fromGateway:true,response:'Synthetic answer'}:{}};});
-  typeChat(window,document,'Keyboard question');await settle();const input=document.querySelector('#standard-chat-message');
+  await typeChat(window,document,'Keyboard question');await settle();const input=document.querySelector('#standard-chat-message');
   input.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Enter',shiftKey:true,bubbles:true,cancelable:true}));
   input.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Enter',isComposing:true,bubbles:true,cancelable:true}));await settle();assert.equal(sent.length,0);
   input.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));await settle();assert.equal(sent.length,1);
@@ -202,7 +202,7 @@ test('Avatar quiet preference survives switching views and never starts automati
   const select=await waitFor(()=>document.querySelector('#local-pal-autospeak'),'Avatar speech setting');select.value='off';select.dispatchEvent(new window.Event('change',{bubbles:true}));await settle();
   click(document,'00Chat');await settle();click(document,'Avatar');
   assert.equal((await waitFor(()=>document.querySelector('#local-pal-autospeak'),'Avatar speech setting')).value,'off');
-  typeChat(window,document,'A quiet question');await settle();
+  await typeChat(window,document,'A quiet question');await settle();
   document.querySelector('.chat-composer').dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));
   await waitFor(()=>/Saved answer/.test(document.querySelector('.chat-transcript')?.textContent),'the reply');
   assert.equal(speech.length,0);assert.match(document.querySelector('.local-pal-state').textContent,/Voice off/);
@@ -220,7 +220,7 @@ test('full open lab workspace offers normal Chat Canvas RAG members and protecte
   return {ok:true,json:async()=>url==='/api/chat/models'?{models:[],selectionSupported:false}:url==='/api/chat/conversations'?{conversations:[],sourceAvailable:true}:url==='/api/chat'?{fromGateway:true,response:'A fixture conversation reply'}:url==='/api/rag/stats'?{document_count:1,total_chunks:1,collections:['documents']}:url==='/api/rag/documents'?{documents:[{id:'doc',title:'Actual fixture document',ingest_status:'ready'}]}:url==='/api/hud/operations/catalog'?{revision:'fixture',members:[]}: {}};
  },runtime);
  await waitFor(()=>document.querySelector('#standard-chat-message'),'normal Chat composer: '+JSON.stringify({errors,body:document.body.textContent}));assert.match(document.querySelector('h1').textContent,/Chat/);
- typeChat(window,document,'Hello shared lab');await settle();submitChat(window,document);await waitFor(()=>document.body.textContent.includes('A fixture conversation reply'),'conversation response');
+ await typeChat(window,document,'Hello shared lab');await settle();submitChat(window,document);await waitFor(()=>document.body.textContent.includes('A fixture conversation reply'),'conversation response');
  const chat=calls.find(([url])=>url==='/api/chat');assert.equal(chat[1].credentials,'omit');assert.equal(chat[1].headers.get('X-NetClaw-Installation'),id);
  click(document,'02Canvas');await settle();assert.equal(document.querySelector('iframe').getAttribute('src'),'/canvas.html?embedded=1');
  click(document,'12RAG');await waitFor(()=>document.body.textContent.includes('Actual fixture document'),'RAG inventory');

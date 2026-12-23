@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "sourceSha256": "73f329367757ad8617584e43239dbe2a70ee609324ef6092a5033468f09bd2d6",
+  "sourceSha256": "fda558f0ae977dc208f0cab128ca0405f13eee6c0a2c8cbc714135038f8989f5",
   "components": [
     {
       "id": "hermes-hud",
@@ -68,7 +68,7 @@
     {
       "id": "gnmi",
       "function": "component_install_gnmi",
-      "sha256": "7c698daea1da1170ea11ce2ea8765d8d03bcb14a25553f7d7b02018689d228b5",
+      "sha256": "0d695bd6482fa6a6ea090b19433c000401d39ac9e9ed961649d86170a34dc2ca",
       "adapter": "isolated-shell",
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
