@@ -485,10 +485,10 @@
         "reason": "Expected access path is recorded in installer-access.json."
       },
       "estimate": {
-        "schemas": 35,
+        "schemas": 38,
         "method": "documented",
-        "source": "specs/160-dynamic-pyats-testbeds/verification.md",
-        "reason": "34 pinned upstream tools plus NetClaw managed composition; discovery is not live device qualification."
+        "source": "specs/292-pyats-cable-diagnostics/verification.md",
+        "reason": "37 pinned upstream tools plus NetClaw managed composition; discovery is not live device qualification."
       },
       "provenance": [
         {
@@ -30934,7 +30934,7 @@
       "title": "pyats-network",
       "description": "Network device automation via pyATS - run show commands, ping, apply config, learn config/logging, list devices, run Linux commands on Cisco IOS-XE/NX-OS devices. Use when running CLI commands on routers or switches, checking interface status, applying configuration changes, or collecting device data via pyATS. To author or design a new aetest validation script (rather than execute an existing one), use `pyats-dynamic-test` instead.",
       "path": "workspace/skills/pyats-network/SKILL.md",
-      "sha256": "12292fc6838b563bbebbc9998e6ddd554eb26c186bc8b0c78eb4e6bcac1cd21a",
+      "sha256": "082ef0627faab3868e94bacf72a676d8e77fdea62fd4011a74aa8c546654ba13",
       "components": [
         "pyats"
       ],
@@ -31074,7 +31074,7 @@
       "title": "pyats-troubleshoot",
       "description": "Systematic network troubleshooting - connectivity, routing, interface, protocol, and performance issues using structured OSI-layer and divide-and-conquer methodology, via direct CLI/pyATS access. Use when something is broken, a device is unreachable, a link is flapping, users report slow performance, or an OSPF/BGP adjacency is down. For a device managed by Catalyst Center, start with `catc-troubleshoot`'s controller/assurance view instead. Once a fault is isolated to routing specifically, `pyats-routing` covers RIB/FIB, redistribution, and convergence in more depth.",
       "path": "workspace/skills/pyats-troubleshoot/SKILL.md",
-      "sha256": "e20b3afbb064fd7c7a7589ac1b0c496060fe567fd61ce30e7f45461f43c7a40a",
+      "sha256": "2ec730b930144b87baa30f92eb7dfc16f060a959a6e03dd41e6da1cd1cbf8c5f",
       "components": [
         "pyats"
       ],
