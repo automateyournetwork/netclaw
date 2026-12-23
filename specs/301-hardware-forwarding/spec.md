@@ -1,6 +1,6 @@
 # Hardware forwarding on Catalyst 9000 switches
 
-**Feature branch** `301-hardware-forwarding` · **Created** 2026-12-23 · **Status** In progress
+**Feature branch** `301-hardware-forwarding` · **Created** 2026-12-23 · **Status** Complete
 
 ## User scenarios and testing
 
