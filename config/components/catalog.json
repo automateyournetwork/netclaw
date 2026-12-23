@@ -31134,7 +31134,7 @@
       "title": "pyats-stack-health",
       "description": "Stack health on Cisco Catalyst IOS XE switches - members and roles, stack ports, ring redundancy, standby state, StackPower budget and StackWise Virtual. Tells a standalone switch from a degraded stack. Use when asked whether a switch stack is healthy, a member or stack cable is missing, a stack can survive a failure, or shared stack power is enough. For power supplies, fans and temperature use `pyats-platform-health`.",
       "path": "workspace/skills/pyats-stack-health/SKILL.md",
-      "sha256": "eae0852541d763b84c59111cda746d085e935bf25fa95b7d89b7a3d93947318c",
+      "sha256": "31c7aebfee49ed2374aaf102284f1a350bd2e2ae109bba0dd911436322d872af",
       "components": [
         "pyats"
       ],
