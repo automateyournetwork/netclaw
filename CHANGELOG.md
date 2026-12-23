@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.13.0] - 2026-12-23
+
+Operators can check whether a Catalyst switch is ready for a software upgrade, with blockers, risks and open questions listed separately.
+[Spec 303](specs/303-upgrade-readiness/spec.md) · [Release notes](docs/releases/2.13.0.md)
+
 ## [2.12.0] - 2026-12-23
 
 Operators can check whether a Catalyst 9000 switch's hardware matches its software, and find stuck programming, full tables and rising drops.
