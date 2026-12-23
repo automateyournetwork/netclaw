@@ -30,6 +30,8 @@ IOS XE results are text. `no_data` for active, pending or environment normally m
 
 ## 2. Draft an applet
 
+To run a script once, now, use `pyats-guest-shell` instead.
+
 Only collect evidence. **Never use an applet to change configuration, shut or bounce a port, reload,
 delete files, or send data off the device.** The tools block some of these, but not all.
 

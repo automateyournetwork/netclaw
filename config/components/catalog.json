@@ -211,6 +211,7 @@
         "pyats-eem",
         "pyats-f5-ltm",
         "pyats-f5-platform",
+        "pyats-guest-shell",
         "pyats-hardware-forwarding",
         "pyats-health-check",
         "pyats-junos-interfaces",
@@ -30721,7 +30722,7 @@
       "title": "pyats-eem",
       "description": "Embedded Event Manager (EEM) on Cisco IOS XE - list event policies, check whether they ran or failed, and add an approved applet that captures evidence when a fault happens. Use when asked what EEM applets a switch has, why one did not fire, or how to catch an intermittent problem such as a flapping port while nobody is logged in. Applets here only collect evidence; they never fix or change anything.",
       "path": "workspace/skills/pyats-eem/SKILL.md",
-      "sha256": "c870886782d547e34089daa779aec4501e36c1ff6d376f5940db8b12a1576ec4",
+      "sha256": "92053a13f9a7df46f8099116181f7140e15cb716cef04564a4b27146278a10e1",
       "components": [
         "pyats"
       ],
@@ -30798,6 +30799,34 @@
         "mode": "unknown",
         "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
         "source": "workspace/skills/pyats-f5-platform/SKILL.md"
+      }
+    },
+    {
+      "id": "pyats-guest-shell",
+      "title": "pyats-guest-shell",
+      "description": "Run a short, reviewed Python script on a Cisco IOS XE device itself, in Guest Shell - check whether Guest Shell can be used, which apps hold the CPU and memory, run one approved script with a time limit, and return its output, errors and exit status. Use when asked about Guest Shell, on-box Python, or a check that must run faster or closer than a remote session can. For event-driven actions use pyats-eem; for single show commands use pyats-network.",
+      "path": "workspace/skills/pyats-guest-shell/SKILL.md",
+      "sha256": "97872fe00e1eb23d31bbbd26348bdc1f67058d729962f64ccb2525757b8fb141",
+      "components": [
+        "pyats"
+      ],
+      "servers": [
+        "pyats-mcp"
+      ],
+      "availability": "supported",
+      "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/pyats-guest-shell/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/pyats-guest-shell/SKILL.md"
       }
     },
     {
@@ -31085,7 +31114,7 @@
       "title": "pyats-network",
       "description": "Network device automation via pyATS - run show commands, ping, apply config, learn config/logging, list devices, run Linux commands on Cisco IOS-XE/NX-OS devices. Use when running CLI commands on routers or switches, checking interface status, applying configuration changes, or collecting device data via pyATS. To author or design a new aetest validation script (rather than execute an existing one), use `pyats-dynamic-test` instead.",
       "path": "workspace/skills/pyats-network/SKILL.md",
-      "sha256": "72cda747d232a1e3da731f17630b014ae6550879255cc2ab4a4b4f2763cdf4a7",
+      "sha256": "2153a93014bbfa7fce0337df87f24eceb2c7680de8cd9a2cd798be354fb876d4",
       "components": [
         "pyats"
       ],
@@ -33885,6 +33914,7 @@
         "pyats-eem",
         "pyats-f5-ltm",
         "pyats-f5-platform",
+        "pyats-guest-shell",
         "pyats-hardware-forwarding",
         "pyats-health-check",
         "pyats-junos-interfaces",
@@ -34220,6 +34250,7 @@
         "pyats-eem",
         "pyats-f5-ltm",
         "pyats-f5-platform",
+        "pyats-guest-shell",
         "pyats-hardware-forwarding",
         "pyats-health-check",
         "pyats-junos-interfaces",
