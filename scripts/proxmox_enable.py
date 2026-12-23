@@ -643,7 +643,8 @@ def migrate_system(paths: Paths) -> None:
     shutil.rmtree(paths.secrets, ignore_errors=True)
     WRITE_ENV.update(paths.env, "PROXMOX_TOKEN_SECRET", "")
     print(f"migrated to {SYSUNIT} running as {SERVICE_USER}; PROXMOX_TOKEN_SECRET is blank in {paths.env}")
-    print("tokens and open change sets from the user unit were not carried over: re-plan open changes, then mint approver tokens")
+    print("tokens and open change sets from the user unit were not carried over: restart the gateway for the new PROXMOX_MCP_TOKEN, "
+          "re-plan open changes, then mint approver tokens")
     diagnose_system(paths, False)
 
 

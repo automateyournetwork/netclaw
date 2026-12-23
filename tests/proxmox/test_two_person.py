@@ -157,6 +157,7 @@ class TwoPersonTest(ScriptCase):
     def test_migrate_system_carries_only_the_audit_log_and_renders_etc_without_leaving_secrets_in_the_runtime_home(self):
         out = self.migrate()
         self.assertIn("not carried over", out)
+        self.assertIn("restart the gateway", out)
         audit = self.sys_path("/var/lib/proxmoxmcp/audit.jsonl")
         os.chmod(audit, 0o600)
         self.assertIn("marker", audit.read_text())
