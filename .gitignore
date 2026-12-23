@@ -96,6 +96,7 @@ mcp-servers/tavus-pal-mcp/.venv/
 !mcp-servers/ipfix-mcp/
 !mcp-servers/multivendor-cli-mcp/
 !mcp-servers/cisco-psirt-mcp/
+!mcp-servers/catalyst-edge-mcp/
 !mcp-servers/greynoise-community-mcp/
 !mcp-servers/solarwinds-mcp/
 !mcp-servers/netscaler-mcp/

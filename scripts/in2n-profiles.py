@@ -124,6 +124,8 @@ PROFILE_MATCHERS = {
                     "desc": "Nmap scanning + service detection"},
     "nvd":         {"exact": ["nvd-cve"], "requires_env": ["NVD_API_KEY"],
                     "desc": "NVD CVE lookup"},
+    "psirt":       {"exact": ["cisco-psirt-advisories"], "requires_env": ["CISCO_CLIENT_ID"],
+                    "desc": "Cisco PSIRT openVuln advisories"},
     "fwrule":      {"exact": ["fwrule-analyzer"], "requires_env": ["FWRULE_MCP_DIR"],
                     "desc": "Firewall-rule analysis"},
     # ── clouds (each dedicated) ──
@@ -181,7 +183,7 @@ ENV_PREFIXES = {
     "paloalto": ["PANORAMA_", "PANOS_", "FMC_"],
     "fortimanager": ["FORTINET_", "FORTIMANAGER_", "FORTIGATE_", "FORTIANALYZER_"],
     "zscaler": ["ZSCALER_", "ZIA_", "ZPA_", "ZDX_"], "claroty": ["CLAROTY_"],
-    "nmap": ["NMAP_"], "nvd": ["NVD_"], "fwrule": ["FWRULE_"],
+    "nmap": ["NMAP_"], "nvd": ["NVD_"], "psirt": ["CISCO_CLIENT_", "CISCO_PSIRT_"], "fwrule": ["FWRULE_"],
     "aws": ["AWS_"], "azure": ["AZURE_"], "gcp": ["GOOGLE_", "GCP_"],
     "netbox": ["NETBOX_"], "nautobot": ["NAUTOBOT_"], "infrahub": ["INFRAHUB_"],
     "infoblox": ["INFOBLOX_"], "github": ["GITHUB_"],
@@ -914,7 +916,7 @@ MCP_SERVERS = {
     "checkpoint": ["chkp-management", "chkp-management-logs",
         "chkp-policy-insights", "chkp-threat-prevention", "chkp-quantum-gaia"],
     "paloalto": ["panorama-mcp", "cisco-fmc-mcp"], "fortimanager": ["fortinet-mcp"], "zscaler": ["zscaler-mcp"],
-    "claroty": ["claroty-mcp"], "nmap": ["nmap-mcp"], "nvd": ["nvd-cve-mcp"], "fwrule": ["fwrule-mcp"],
+    "claroty": ["claroty-mcp"], "nmap": ["nmap-mcp"], "nvd": ["nvd-cve-mcp"], "psirt": ["cisco-psirt-mcp"], "fwrule": ["fwrule-mcp"],
     # clouds
     "aws": ["aws-network-mcp", "aws-iam-mcp", "aws-cloudtrail-mcp", "aws-cloudwatch-mcp",
             "aws-cost-explorer-mcp", "aws-diagram-mcp"],

@@ -69,6 +69,16 @@
         "search_cve"
       ]
     },
+    "cisco-psirt": {
+      "servers": [
+        "cisco-psirt-mcp"
+      ],
+      "script": "mcp-servers/cisco-psirt-mcp/server.py",
+      "script_env": "CISCO_PSIRT_MCP_SCRIPT",
+      "expected_tools": [
+        "check_version"
+      ]
+    },
     "subnet-calc": {
       "servers": [
         "subnet-calc-mcp"

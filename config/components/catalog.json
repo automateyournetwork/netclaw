@@ -207,6 +207,7 @@
         "pyats-asa-firewall",
         "pyats-config-mgmt",
         "pyats-dynamic-test",
+        "pyats-edge-aetest",
         "pyats-f5-ltm",
         "pyats-f5-platform",
         "pyats-health-check",

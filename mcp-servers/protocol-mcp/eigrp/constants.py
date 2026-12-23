@@ -1,0 +1,75 @@
+"""EIGRP protocol constants — RFC 7868."""
+
+# RFC 7868 Section 6.1: EIGRP is carried directly in IP, protocol number 88.
+IP_PROTO_EIGRP = 88
+# RFC 7868 Section 6.1 / IANA: all-EIGRP-routers multicast group.
+EIGRP_MCAST_V4 = "224.0.0.10"
+
+# RFC 7868 Section 6.5: header version is 2 (not the TLV version).
+HEADER_VERSION = 2
+
+# RFC 7868 Section 6.5 opcodes.
+OPC_UPDATE = 1
+OPC_REQUEST = 2
+OPC_QUERY = 3
+OPC_REPLY = 4
+OPC_HELLO = 5
+OPC_SIAQUERY = 10
+OPC_SIAREPLY = 11
+
+OPCODE_NAMES = {
+    OPC_UPDATE: "UPDATE", OPC_REQUEST: "REQUEST", OPC_QUERY: "QUERY",
+    OPC_REPLY: "REPLY", OPC_HELLO: "HELLO", OPC_SIAQUERY: "SIA-QUERY",
+    OPC_SIAREPLY: "SIA-REPLY",
+}
+
+# RFC 7868 Section 6.5 header flags.
+FLAG_INIT = 0x01
+FLAG_CR = 0x02
+FLAG_RS = 0x04
+FLAG_EOT = 0x08
+
+# RFC 7868 Section 6.5 VRID: unicast address family.
+VRID_UNICAST = 0x0000
+
+# RFC 7868 Section 6.7 generic TLVs.
+TLV_PARAMETER = 0x0001
+TLV_AUTHENTICATION = 0x0002
+TLV_SEQUENCE = 0x0003
+TLV_SOFTWARE_VERSION = 0x0004
+TLV_MULTICAST_SEQUENCE = 0x0005
+TLV_PEER_INFORMATION = 0x0006
+TLV_PEER_TERMINATION = 0x0007
+TLV_PEER_TID_LIST = 0x0008
+
+# RFC 7868 Section 6.8.5 IPv4 TLVs.
+TLV_IPV4_INTERNAL = 0x0102
+TLV_IPV4_EXTERNAL = 0x0103
+TLV_IPV4_COMMUNITY = 0x0104
+
+# RFC 7868 Section 6.7.1 default K-values and timers (Section 5.3.2: Hello 5 s,
+# Hold time 3x Hello).
+DEFAULT_K = (1, 0, 1, 0, 0, 0)
+DEFAULT_HELLO_INTERVAL = 5
+DEFAULT_HOLD_TIME = 15
+
+# RFC 7868 Section 6.8.1 classic flag field (per-route flags).
+ROUTE_FLAG_SOURCE_WITHDRAW = 0x01
+ROUTE_FLAG_CANDIDATE_DEFAULT = 0x02
+ROUTE_FLAG_ACTIVE = 0x04
+
+# RFC 7868 Section 6.8.2: delay 0xFFFFFFFF means unreachable.
+DELAY_INFINITY = 0xFFFFFFFF
+
+# RFC 7868 Section 5.2: retransmit for at most 5 s, 16 attempts, then reset.
+RTP_MAX_RETRANSMITS = 16
+RTP_MAX_RTO = 5.0
+RTP_MIN_RTO = 0.2
+RTP_INITIAL_RTO = 1.0
+
+# RFC 7868 Section 4.4.1: SIA interval 180 s (two halves of 90 s), up to three
+# SIA-QUERY rounds.
+SIA_ACTIVE_TIME = 180.0
+SIA_MAX_ROUNDS = 3
+
+SEQ_MAX = 0xFFFFFFFF

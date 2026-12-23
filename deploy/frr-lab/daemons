@@ -1,0 +1,17 @@
+bgpd=yes
+ospfd=yes
+ospf6d=no
+ripd=no
+ripngd=no
+isisd=yes
+eigrpd=yes
+pimd=no
+ldpd=no
+nhrpd=no
+sharpd=no
+vtysh_enable=yes
+zebra_options="  -A 127.0.0.1 -s 90000000"
+bgpd_options="   -A 127.0.0.1"
+ospfd_options="  -A 127.0.0.1"
+isisd_options="  -A 127.0.0.1"
+eigrpd_options=" -A 127.0.0.1"
