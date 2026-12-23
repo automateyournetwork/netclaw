@@ -11,6 +11,7 @@ Tested on 2026-12-23 on a reserved DevNet Catalyst 9300-48T, IOS XE 26.02.01, wi
 | `event manager run` worked for an `event none` applet. It gave no usable result for a syslog applet | Prove an event applet by its real event or a harmless equivalent |
 | The configuration tools refuse `reload`, `erase`, `delete` and `format`, even inside applet actions | Keep. The skill also forbids configuration changes, which the tools would allow |
 | The configuration tools split lines at `;` | Do not use `;` in an applet |
+| `pyats_configure_with_diff` takes over a minute, and the bridge gives up after 30 seconds although the change is made | Set `MCP_CALL_TIMEOUT=180` in the live-device skills added since spec 292, and explain what a timeout means |
 | Each `$MCP_CALL` starts a new process, so a rollback point is lost between calls | Remove an applet by name instead of relying on rollback |
 
 ## Rollback defect

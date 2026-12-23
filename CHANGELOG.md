@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.10.0] - 2026-12-23
+
+Operators can inspect Embedded Event Manager policies and add approved applets that capture evidence of intermittent faults. Configuration rollback now works on IOS XE and checks its result.
+[Spec 296](specs/296-eem/spec.md) · [Release notes](docs/releases/2.10.0.md)
+
 ## [2.9.0] - 2026-12-23
 
 Operators can check a Catalyst switch's licenses, enforcement and reporting deadlines. Overdue reporting is found even when every license reads as in use.
