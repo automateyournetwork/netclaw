@@ -77,6 +77,7 @@ Start and stop packet captures on links in GNS3 projects. Capture network traffi
 - **gns3-link-management**: List links to find the one to capture
 - **gns3-node-operations**: Ensure nodes are running before capturing
 - **packet-analysis**: Hand off PCAP data for deep inspection
+- **pyats-packet-capture**: Capture on a real IOS XE device instead of a lab link
 
 ## Capture Output
 

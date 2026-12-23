@@ -145,6 +145,13 @@ Before and after checks, read-only:
 3. **Judge** each difference as expected or unexpected, and treat `unknown` as a gap
 4. **Report** and record in GAIT
 
+### pyats-packet-capture
+Packet capture on IOS XE devices:
+1. **Get approval** for the port, reason and audience
+2. **Capture** with a filter and small limits
+3. **Judge** the packet summary; an empty capture is not proof
+4. **Hand over** the pcap to packet-analysis if needed, then record in GAIT without packet contents
+
 ### pyats-dynamic-test
 Generate and execute deterministic pyATS aetest scripts from natural language requirements. Define testcases, setup/cleanup, pass/fail criteria. Execute and report results.
 
@@ -1756,6 +1763,7 @@ The skills above are documented with full step-by-step operational procedures. T
 | `pyats-linux-vmware` | VMware ESXi host operations via pyATS — VM inventory, snapshot management, hypervisor inspection across ESXi hosts in the testbed. Use when listing VMs on ES... | `workspace/skills/pyats-linux-vmware/SKILL.md` |
 | `pyats-netconf` | Safe NETCONF changes on Cisco IOS XE - preview what a change would do, apply it so the device undoes it by itself unless it is kept, then keep or undo it. Us... | `workspace/skills/pyats-netconf/SKILL.md` |
 | `pyats-network` | Network device automation via pyATS - run show commands, ping, apply config, learn config/logging, list devices, run Linux commands, execute dynamic tests on... | `workspace/skills/pyats-network/SKILL.md` |
+| `pyats-packet-capture` | Small packet capture on a Cisco IOS XE switch or router - see whether packets arrive on a port, leave it, or reach the CPU, and save them as a pcap. The capt... | `workspace/skills/pyats-packet-capture/SKILL.md` |
 | `pyats-parallel-ops` | Fleet-wide parallel device operations - concurrent health checks, config audits, routing snapshots, severity-sorted reporting, and failure-isolated multi-dev... | `workspace/skills/pyats-parallel-ops/SKILL.md` |
 | `pyats-platform-health` | Physical health of Cisco Catalyst IOS XE switches - power supplies, fans, temperature sensors, CPU and memory, plus reset and temperature history from the on... | `workspace/skills/pyats-platform-health/SKILL.md` |
 | `pyats-restconf` | RESTCONF and YANG on Cisco IOS XE - find the right model on the device, read selected structured state, and make one small approved change. Use when no Genie... | `workspace/skills/pyats-restconf/SKILL.md` |

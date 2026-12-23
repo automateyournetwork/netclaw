@@ -222,6 +222,7 @@
         "pyats-linux-vmware",
         "pyats-netconf",
         "pyats-network",
+        "pyats-packet-capture",
         "pyats-parallel-ops",
         "pyats-platform-health",
         "pyats-restconf",
@@ -27412,7 +27413,7 @@
       "title": "cml-packet-capture",
       "description": "CML packet capture — start, stop, download pcaps from CML lab links, integrate with Packet Buddy for analysis. Use when capturing packets in a CML lab, troubleshooting BGP or OSPF with packet analysis, or downloading pcap files for Wireshark review.",
       "path": "workspace/skills/cml-packet-capture/SKILL.md",
-      "sha256": "90bcefed1879329538341fdc8abac342b1b96c695ce8c76db662e55e9d87aa86",
+      "sha256": "7beeb7cc9d69b557834146503653d4a357c5e3fe31d8a190196ba465fed61357",
       "components": [
         "cml"
       ],
@@ -28614,7 +28615,7 @@
       "title": "gns3-packet-capture",
       "description": "Capture network traffic on GNS3 links - start/stop captures, retrieve PCAP data",
       "path": "workspace/skills/gns3-packet-capture/SKILL.md",
-      "sha256": "e6b8924555107d3e97bde608fd57da9a57f0c67923171c63e0ccb65f889fac2f",
+      "sha256": "c1254d8717204400b36d359f4991355966c8750cc4c1dc2c7adf42d758b61838",
       "components": [
         "gns3"
       ],
@@ -30246,7 +30247,7 @@
       "title": "packet-analysis",
       "description": "Analyze network packet captures (.pcap/.pcapng) using Packet Buddy MCP. Use when opening a pcap file, inspecting packet captures, troubleshooting network traffic, analyzing retransmissions, or filtering packets by protocol.",
       "path": "workspace/skills/packet-analysis/SKILL.md",
-      "sha256": "30a42237c5399fd2e717917e8ffd23b33b6a5cde5353db62a7ef7929aa1ba8ef",
+      "sha256": "9b3ceda99a2d53a329dbc85a3224487f6266abc873845c87aa13c0130c853df7",
       "components": [
         "packet-buddy"
       ],
@@ -31084,7 +31085,7 @@
       "title": "pyats-network",
       "description": "Network device automation via pyATS - run show commands, ping, apply config, learn config/logging, list devices, run Linux commands on Cisco IOS-XE/NX-OS devices. Use when running CLI commands on routers or switches, checking interface status, applying configuration changes, or collecting device data via pyATS. To author or design a new aetest validation script (rather than execute an existing one), use `pyats-dynamic-test` instead.",
       "path": "workspace/skills/pyats-network/SKILL.md",
-      "sha256": "db22344d4ef0406b30d3f2d039d9185d253d725f8e4eb9c533274df291693059",
+      "sha256": "72cda747d232a1e3da731f17630b014ae6550879255cc2ab4a4b4f2763cdf4a7",
       "components": [
         "pyats"
       ],
@@ -31105,6 +31106,34 @@
         "mode": "unknown",
         "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
         "source": "workspace/skills/pyats-network/SKILL.md"
+      }
+    },
+    {
+      "id": "pyats-packet-capture",
+      "title": "pyats-packet-capture",
+      "description": "Small packet capture on a Cisco IOS XE switch or router - see whether packets arrive on a port, leave it, or reach the CPU, and save them as a pcap. The capture has a time and packet limit and is removed from the device afterwards. Use when asked to capture traffic on a real Catalyst port or its control plane, or to prove whether traffic reaches the device. For captures inside CML or GNS3 labs use cml-packet-capture or gns3-packet-capture; to analyze an existing pcap use packet-analysis.",
+      "path": "workspace/skills/pyats-packet-capture/SKILL.md",
+      "sha256": "8e123b0fdc4a8a7ba563e9b0c95a2f59cce1d5dac7bf1b9bfd73505ece17f38d",
+      "components": [
+        "pyats"
+      ],
+      "servers": [
+        "pyats-mcp"
+      ],
+      "availability": "supported",
+      "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/pyats-packet-capture/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/pyats-packet-capture/SKILL.md"
       }
     },
     {
@@ -33867,6 +33896,7 @@
         "pyats-linux-vmware",
         "pyats-netconf",
         "pyats-network",
+        "pyats-packet-capture",
         "pyats-parallel-ops",
         "pyats-platform-health",
         "pyats-restconf",
@@ -34201,6 +34231,7 @@
         "pyats-linux-vmware",
         "pyats-netconf",
         "pyats-network",
+        "pyats-packet-capture",
         "pyats-parallel-ops",
         "pyats-platform-health",
         "pyats-restconf",

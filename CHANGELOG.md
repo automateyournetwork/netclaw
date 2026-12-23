@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.17.0] - 2026-12-23
+
+Operators can take a small, approved packet capture on a real IOS XE port or its control plane.
+[Spec 300](specs/300-packet-capture/spec.md) · [Release notes](docs/releases/2.17.0.md)
+
 ## [2.16.0] - 2026-12-23
 
 Operators can save a device's state before a change and see exactly what is different afterwards.
