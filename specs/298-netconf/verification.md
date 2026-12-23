@@ -30,6 +30,7 @@ The commands were run by the developer's coding agent, not by a deployed NetClaw
 | `unit`, `setup-installer`, `pyats-tasks`, `reachability`, `itential-gateway`, `skill-limits` and `token-budget` suites on the new pin | Passed. `pyats-tasks` first needed `lxml` in its test environment |
 | Managed runtime, session and testbed tests on the new pin | Passed, after the expected tool count was changed from 38 to 41 |
 | HUD test for the Avatar speech setting | Made to wait for the page. It failed at random in CI, also before this spec. 3 of 3 runs passed |
+| HUD test for retrying a file edit | Made to wait until the retry button is enabled. It failed once in CI; the page itself was correct |
 | VS Code extension build tools: `parse5` 8.1.1 for a new high-severity advisory that failed CI | Check, build, 260 tests, audit and packaging passed. No extension was published |
 
 ## Not tested
