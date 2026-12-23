@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.11.0] - 2026-12-23
+
+Operators can read selected YANG data over RESTCONF and make one approved change with read-back and undo. RESTCONF changes with JSON bodies now work.
+[Spec 297](specs/297-restconf/spec.md) · [Release notes](docs/releases/2.11.0.md)
+
 ## [2.10.0] - 2026-12-23
 
 Operators can inspect Embedded Event Manager policies and add approved applets that capture evidence of intermittent faults. Configuration rollback now works on IOS XE and checks its result.

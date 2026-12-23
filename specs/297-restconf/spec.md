@@ -1,6 +1,6 @@
 # RESTCONF and YANG on Catalyst switches
 
-**Feature branch** `297-restconf` · **Created** 2026-12-23 · **Status** In progress
+**Feature branch** `297-restconf` · **Created** 2026-12-23 · **Status** Implemented
 
 ## User scenarios and testing
 
