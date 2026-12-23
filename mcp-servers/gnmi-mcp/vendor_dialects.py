@@ -78,6 +78,13 @@ def get_path_origin(vendor: str | None) -> str | None:
     return dialect.path_prefix if dialect else None
 
 
+def device_path(vendor: str | None, path: str) -> str:
+    """Add the origin that IOS XE needs for its native models: ``rfc7951``."""
+    if vendor == "cisco-iosxe" and path.startswith("/Cisco-IOS-XE-"):
+        return "/rfc7951:" + path[1:]
+    return path
+
+
 def supports_on_change(vendor: str | None) -> bool:
     """Return whether ON_CHANGE subscriptions are supported."""
     dialect = get_dialect(vendor)

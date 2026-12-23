@@ -18,7 +18,7 @@ An engineer wants to see CPU load, counters or port state while a problem happen
 
 ## Requirements
 
-- **FR-001** Add `cisco-iosxe` to the gNMI server, with port 9339 and JSON_IETF.
+- **FR-001** Add `cisco-iosxe` to the gNMI server, with port 9339, JSON_IETF and the origin that native paths need.
 - **FR-002** Send `data_type` to the device, and refuse unknown values.
 - **FR-003** Parse subscription updates into paths and values for every vendor.
 - **FR-004** Return a valid result when a response is too large.

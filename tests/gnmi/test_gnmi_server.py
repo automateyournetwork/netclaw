@@ -6,6 +6,7 @@ import datetime
 import ipaddress
 import json
 import sys
+import threading
 import time
 from concurrent import futures
 from pathlib import Path
@@ -51,7 +52,17 @@ class Device(rpc.gNMIServicer):
         return pb.GetResponse(notification=[note(self.value)])
 
     def Subscribe(self, requests, context):
-        self.subscribes.append(next(requests))
+        request = next(requests)
+        self.subscribes.append(request)
+        if request.subscribe.subscription[0].path.elem[0].name == "unsupported":
+            context.abort(grpc.StatusCode.INVALID_ARGUMENT, "filter-type is not supported")
+        # Like IOS XE: send nothing once the client has closed its request side.
+        closed = threading.Event()
+        threading.Thread(target=lambda: (list(requests), closed.set()), daemon=True).start()
+        if closed.wait(0.3):
+            while context.is_active():
+                time.sleep(0.05)
+            return
         yield pb.SubscribeResponse(update=note(1))
         yield pb.SubscribeResponse(sync_response=True)
         yield pb.SubscribeResponse(update=note(2))
@@ -135,6 +146,27 @@ def test_data_type_reaches_the_device(device, asked, sent):
     assert device.gets[-1].encoding == pb.JSON_IETF
 
 
+@pytest.mark.parametrize(
+    "asked, origin, first",
+    [
+        ("/Cisco-IOS-XE-process-cpu-oper:cpu-usage/x", "rfc7951", "Cisco-IOS-XE-process-cpu-oper:cpu-usage"),
+        ("/interfaces/interface[name=Gi1/0/1]", "", "interfaces"),
+        ("/openconfig:interfaces/interface", "openconfig", "interfaces"),
+    ],
+)
+def test_iosxe_native_paths_get_the_right_origin(device, asked, origin, first):
+    srv.gnmi_get("sw1", [asked])
+    srv.gnmi_subscribe("sw1", [asked], "SAMPLE")
+    wait_for(lambda: device.subscribes)
+    for sent in (device.gets[-1].path[0], device.subscribes[-1].subscribe.subscription[0].path):
+        assert (sent.origin, sent.elem[0].name) == (origin, first)
+
+
+def test_native_paths_of_other_vendors_are_unchanged():
+    path = "/Cisco-IOS-XR-ifmgr-oper:interfaces"
+    assert vendor_dialects.device_path("cisco-iosxr", path) == path
+
+
 def test_unknown_data_type_is_refused(device):
     out = json.loads(srv.gnmi_get("sw1", ["/cpu"], data_type="EVERYTHING"))
     assert "data_type" in out["message"] and not device.gets
@@ -156,6 +188,8 @@ def test_updates_have_paths_and_values(device, mode):
     updates = manager.get_updates(sub["subscription_id"])
     assert [(u.path, u.value) for u in updates] == [("cpu/five-seconds", 1), ("cpu/five-seconds", 2)]
     assert device.subscribes[-1].subscribe.encoding == pb.JSON_IETF
+    # IOS XE refuses any request with a QoS marking.
+    assert not device.subscribes[-1].subscribe.HasField("qos")
     entry = device.subscribes[-1].subscribe.subscription[0]
     assert pb.SubscriptionMode.Name(entry.mode) == mode
     assert entry.sample_interval == (5_000_000_000 if mode == "SAMPLE" else 0)
@@ -171,3 +205,10 @@ def test_cancelled_subscription_stops_and_stays_cancelled(device):
     assert not manager._threads[sub_id].is_alive()
     (sub,) = manager.list_subscriptions()
     assert sub.status.value == "CANCELLED" and sub.error_message is None
+
+
+def test_refused_subscription_becomes_an_error(device):
+    srv.gnmi_subscribe("sw1", ["/unsupported"], "ON_CHANGE")
+    (sub,) = srv._sub_manager.list_subscriptions()
+    wait_for(lambda: sub.status.value == "ERROR")
+    assert "filter-type is not supported" in sub.error_message

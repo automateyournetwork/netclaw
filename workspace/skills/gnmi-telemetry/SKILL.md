@@ -72,8 +72,11 @@ unsubscribe. Separate one-shot calls lose the subscription.
 
 ## Cisco IOS-XE
 
-- `Device has not been provisioned` means that gNMI is on but still waits for a certificate. Report it. Changing
-  the `gnxi` settings is a separate approved change.
+- `Device has not been provisioned` means that gNMI is on but has no CA-signed certificate. A self-signed one is
+  not enough. Installing one and naming it in `gnxi secure-trustpoint` is a separate approved change.
+- The user name and password work only with `gnxi secure-password-auth`.
+- Native paths work as written, such as `/Cisco-IOS-XE-process-cpu-oper:cpu-usage/cpu-utilization/five-seconds`.
+- Many paths refuse `ON_CHANGE` with `not supported by the specified filter`. Use `SAMPLE` for those.
 
 ## Required Environment Variables
 
