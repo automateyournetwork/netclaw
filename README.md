@@ -372,6 +372,14 @@ classic standalone NetClaw is just "a risk of one, its own Border."
 > (`scripts/patch-claw-certs.sh`). New to peering? See
 > [docs/N2N-FEDERATION-GUIDE.md](docs/N2N-FEDERATION-GUIDE.md).
 
+### No open ports with OpenZiti (spec 291)
+
+Optional. The Border binds an [OpenZiti](https://openziti.io) service by name instead of opening TCP ports 11790,
+11791 or 1179, and members and peers dial that service. Only identities the OpenZiti admin authorizes can reach it.
+NetClaw's TLS, pinning, enrollment tokens and consent are unchanged. Works for a classic Border, a registry Border and
+classic eN2N between Borders. Guide: **[N2N over OpenZiti](docs/N2N-OVER-OPENZITI.md)**; what changes for an operator:
+[before and after](docs/N2N-OPENZITI-BEFORE-AFTER.md).
+
 ### Production mode — enforced, honest, and durable (feature 057)
 
 `N2N_RISK_MODE=production` **enforces**, fail-closed, rather than merely flagging.

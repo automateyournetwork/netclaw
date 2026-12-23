@@ -20,6 +20,8 @@ python3 scripts/migrate-in2n-transport.py --env-file ~/.openclaw/.env \
 ```
 
 For a narrower listener, replace `0.0.0.0` with the Border's management address.
+To open no TCP port at all, bind an OpenZiti service instead with `--ziti-service` and
+`--ziti-identity`; see [N2N-OVER-OPENZITI.md](N2N-OVER-OPENZITI.md).
 The migration validates certificate/key loading before any writes and sets
 `N2N_IN2N_BIND`, `N2N_IN2N_TLS_CERT`, and `N2N_IN2N_TLS_KEY`. It preserves the port,
 member registry, tokens, keys, and unrelated environment settings.

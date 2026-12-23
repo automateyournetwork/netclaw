@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Explicit endpoint registry and selected transport lifecycle (R01).
 
+Despite the file name, this serves every registry transport behind `netclaw peering transport`: direct_tcp,
+ngrok_tcp and ziti (spec 291).
+
 No reservation/account mutation is implemented. Start/run are explicit operator
 actions and can activate already-reserved public endpoints; never run as probes.
 """
@@ -24,7 +27,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/'mcp-servers/protocol-mcp'))
 from bgp.federation.runtime import selected, read_private, write_private, private_dir
-from bgp.federation.endpoint_registry import Registry, validate, configured, export_bundle, import_bundle, transport_kind, _atomic, _unique
+from bgp.federation.endpoint_registry import Registry, validate, configured, export_bundle, import_bundle, transport_kind, route, _atomic, _unique
 
 
 def environment(runtime):
@@ -248,10 +251,43 @@ class Controller:
         return code
 
 
+def initialize(cert_file=None):
+    """Spec 291: create this claw's installation identity, and on a Border its risk CA, before a first
+    registry. Prints the values a registry needs: installationId and, on a Border, the in2n
+    application_identity and application_trust (the risk CA certificate), and the en2n application_identity
+    and, with --file <cert_file>, its application_trust (the certificate's key pin). Safe to run again."""
+    runtime = selected(initialize=True).fence(initialize=True)
+    result = {'installationId': runtime.installation}
+    spec = importlib.util.spec_from_file_location('_init_env', ROOT/'scripts/write-env.py')
+    module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
+    try:
+        env = module.values(runtime.env_file.read_text())
+    except FileNotFoundError:
+        env = {}
+    if env.get('N2N_ROLE') != 'border':
+        return result
+    if not env.get('N2N_RISK_NAME'):
+        raise ValueError('set N2N_RISK_NAME in %s before init on a Border' % runtime.env_file)
+    from bgp.federation.manager import FederationManager
+    from bgp.federation.risk import RiskManager
+    risk = RiskManager(FederationManager(base_dir=str(runtime.base)))
+    risk.set_role('border', risk_name=env['N2N_RISK_NAME'], description=env.get('N2N_RISK_DESCRIPTION'),
+                  enabled_stacks=env.get('N2N_ENABLED_STACKS'))
+    ca_cert, _ = risk.ensure_risk_ca()
+    result['in2n'] = {'application_identity': '%s/border' % env['N2N_RISK_NAME'], 'application_trust': ca_cert}
+    if not (env.get('NETCLAW_LOCAL_AS') and env.get('NETCLAW_ROUTER_ID')):
+        raise ValueError('set NETCLAW_LOCAL_AS and NETCLAW_ROUTER_ID in %s before init on a Border' % runtime.env_file)
+    result['en2n'] = {'application_identity': 'as%s-%s' % (env['NETCLAW_LOCAL_AS'], env['NETCLAW_ROUTER_ID'])}
+    if cert_file:
+        from bgp.federation.certs import key_fingerprint
+        result['en2n']['application_trust'] = key_fingerprint(Path(cert_file).read_text())
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=('status','validate','render','unit','start','stop','run',
-                                         'register','export','import','address','recover','endpoint'))
+                                         'register','export','import','address','recover','endpoint','init'))
     parser.add_argument('--file')
     parser.add_argument('--id')
     parser.add_argument('--host')
@@ -260,15 +296,20 @@ def main():
     parser.add_argument('--address-ref')
     parser.add_argument('--expected-revision', type=int)
     args = parser.parse_args()
+    if args.action == 'init':
+        print(json.dumps(initialize(args.file), indent=2)); return 0
     runtime = selected()
     control = Controller(runtime)
     env = environment(runtime)
     if args.action in ('start','stop','status','run','unit') and env.get('N2N_ENDPOINT_REGISTRY'):
         entries = [e for e in control.registry().load()['entries'] if e['direction'] == 'listen']
         kinds = {transport_kind(e) for e in entries}
-        if 'direct_tcp' in kinds:
-            if kinds != {'direct_tcp'} or len(entries) != 2 or {e['service'] for e in entries} != {'in2n','en2n'}:
-                raise ValueError('direct lifecycle requires two direct Border service registrations; mixed transports refused')
+        # Spec 291: ziti listeners are bound by the federation daemon itself, exactly like direct_tcp.
+        if kinds & {'direct_tcp', 'ziti'}:
+            if (kinds not in ({'direct_tcp'}, {'ziti'}) or len(entries) != 2
+                    or {e['service'] for e in entries} != {'in2n','en2n'}):
+                raise ValueError('direct or ziti lifecycle requires two Border service registrations of one '
+                                 'transport; mixed transports refused')
             if env.get('N2N_ROLE') != 'border':
                 raise ValueError('direct lifecycle requires an explicitly configured Border')
             if args.action == 'unit':
@@ -317,7 +358,8 @@ def main():
         elif args.action == 'endpoint':
             entries = [e for e in registry.load()['entries'] if e['service'] == 'en2n' and e['direction'] == 'listen']
             if len(entries) != 1: raise ValueError('one external Border registration required')
-            print(address(entries[0]['routing_host'], entries[0]['routing_port'])); return 0
+            host, port = route(entries[0])
+            print(host if transport_kind(entries[0]) == 'ziti' else address(host, port)); return 0
         else: result = registry.status()
     print(json.dumps(result, indent=2))
     return 0

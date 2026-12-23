@@ -236,6 +236,13 @@ async def open_connection(host: str, port: int, *, md5_key: Optional[bytes] = No
     unchanged. A registered key is only matched against a literal or resolved
     address equal to the configured peer address.
     """
+    from .federation import ziti_transport
+    service = ziti_transport.service_name(host)
+    if service:
+        # Spec 291: a ziti://<service> peer is dialed over OpenZiti; TCP-MD5 cannot sign that.
+        if md5_key is not None:
+            raise TransportConfigError(f"TCP-MD5 cannot protect OpenZiti peer {host}")
+        return await ziti_transport.open_connection(service, **kwargs)
     requested_host = host
     if md5_key is None and _MD5_PEERS:
         md5_key = md5_key_for(host, port)

@@ -159,6 +159,10 @@ class BGPAgent:
 
         # TCP listener
         self.server: Optional[asyncio.Server] = None
+        # Spec 291: when set (N2N_MESH_ZITI_SERVICE), the agent also accepts on this OpenZiti service. An accepted
+        # connection's peer is 'ziti-identity:<caller identity name>'. The TCP listener opens only when listen_ip is set.
+        self.ziti_service: Optional[str] = None
+        self.ziti_server: Optional[asyncio.Server] = None
 
         # Decision process task
         self.decision_process_task: Optional[asyncio.Task] = None
@@ -193,9 +197,10 @@ class BGPAgent:
             await session.stop()
 
         # Stop listener
-        if self.server:
-            self.server.close()
-            await self.server.wait_closed()
+        for server in (self.server, self.ziti_server):
+            if server:
+                server.close()
+                await server.wait_closed()
 
         # Stop decision process
         if self.decision_process_task and not self.decision_process_task.done():
@@ -209,6 +214,17 @@ class BGPAgent:
 
     async def _start_listener(self) -> None:
         """Start TCP listener for incoming BGP connections"""
+        if self.ziti_service:
+            # Spec 291: no silent active-only fallback: a Border that asked for OpenZiti and cannot bind it refuses
+            # to start.
+            from .federation import ziti_transport
+            self.ziti_server = await ziti_transport.start_server(self._handle_incoming_connection, self.ziti_service)
+            self.logger.info(f"Listening for BGP, NCFED and NCTUN on OpenZiti service {self.ziti_service}")
+        if self.listen_ip is None:
+            if not self.ziti_service:
+                # Spec 291: an OpenZiti claw without a mesh service opens no TCP port and only dials out.
+                self.logger.info("No TCP listener for BGP, NCFED and NCTUN: this claw only dials out")
+            return
         try:
             self.server = await asyncio.start_server(
                 self._handle_incoming_connection,
@@ -718,6 +734,9 @@ class BGPAgent:
         if config.md5_password:
             # Spec 211: refuse (raise) rather than run an MD5-configured peer unsigned.
             from .transport_security import require_md5_support, literal_ip, TransportConfigError
+            if peer_ip.startswith(('ziti://', 'ziti-identity:')):
+                raise TransportConfigError(f"AS{config.peer_as} {peer_ip}: TCP-MD5 cannot be used on an OpenZiti "
+                                           "peer; OpenZiti Dial policies decide who can reach it")
             require_md5_support(f"AS{config.peer_as} {peer_ip}")
             if config.accept_any_source or config.hostname or literal_ip(peer_ip) is None:
                 raise TransportConfigError(

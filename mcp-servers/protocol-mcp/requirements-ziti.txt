@@ -1,0 +1,5 @@
+# Optional: only for claws that use OpenZiti (spec 291). Not installed by default.
+# Pinned: ziti-sdk-py teardown has a known double free; 1.7.1 is the version tested (Linux x86_64 only).
+# PyPI has only the source archive. Its build downloads the OpenZiti C SDK 1.18.3 from GitHub releases without
+# a checksum, so this hash covers the Python source, not the native library.
+openziti==1.7.1 --hash=sha256:1c403a4391f41d91a84d5c7ae6d415d0c3403d0c18636d46786ce2fc910fd96f

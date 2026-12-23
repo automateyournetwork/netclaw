@@ -138,7 +138,7 @@ def main():
             if process.poll() is not None:raise RuntimeError('selected daemon failed; inspect '+str(output))
             try:
                 result=status(runtime)
-                if result.get('pid')==process.pid and (result.get('federation_ready') or result.get('n2n_enabled') is False):
+                if result.get('pid')==process.pid and not result.get('starting') and (result.get('federation_ready') or result.get('n2n_enabled') is False):
                     print(json.dumps(result));return
             except (OSError,ValueError):pass
             time.sleep(.2)

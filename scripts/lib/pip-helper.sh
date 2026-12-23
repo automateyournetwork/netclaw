@@ -266,7 +266,8 @@ netclaw_venv_create() {
     fi
 
     if command -v uv >/dev/null 2>&1; then
-        uv venv --seed --python "$base" "$dest" && return 0
+        # The caller has already written .netclaw-managed into $dest; newer uv refuses a non-empty directory.
+        uv venv --seed --allow-existing --python "$base" "$dest" && return 0
     fi
 
     echo "netclaw_venv_create: cannot create a virtualenv at $dest" >&2
