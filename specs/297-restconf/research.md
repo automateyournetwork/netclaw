@@ -14,6 +14,7 @@ Tested on 2026-12-23 on a reserved DevNet Catalyst 9300-48T, IOS XE 26.02.01, th
 
 ## Decisions
 
-- **No new tool.** The existing one covers every case. It has no guard on destructive requests, so the skill sets the limits.
+- **Fix the existing tool.** The first test called the function directly and passed. Through the MCP layer, every JSON body was refused, because the SDK decodes JSON strings before the tool sees them. [pyATS_MCP #30](https://github.com/automateyournetwork/pyATS_MCP/pull/30) fixes this.
+- **No new tool.** The fixed one covers every case. It has no guard on destructive requests, so the skill sets the limits.
 - **Certificates.** The switch has a self-signed certificate without an address, so even trusting that certificate fails the name check. The connector supports `verify` with a CA file or `false`. The skill recommends a proper device certificate. The live tests used `verify: false`, in a temporary testbed file only.
 - **Pinning a certificate fingerprint** was considered. The connector opens its session internally, so it would need a patch to the library.

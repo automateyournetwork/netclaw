@@ -1,6 +1,6 @@
 # Embedded Event Manager on Catalyst switches
 
-**Feature branch** `296-eem` · **Created** 2026-12-23 · **Status** In progress
+**Feature branch** `296-eem` · **Created** 2026-12-23 · **Status** Implemented
 
 ## User scenarios and testing
 

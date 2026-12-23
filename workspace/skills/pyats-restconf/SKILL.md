@@ -32,7 +32,7 @@ yourself: the login would then go to anything that answers at that address. Offe
 Search the device's own list before guessing a path. It is about 40 KB, so filter it rather than showing it.
 
 ```bash
-PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "${PYATS_PYTHON:-python3} -u $PYATS_MCP_SCRIPT" pyats_rest_request '{"device_name":"SW1","method":"GET","api_url":"/restconf/data/ietf-yang-library:modules-state/module?fields=name;revision"}'
+MCP_CALL_TIMEOUT=180 PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "${PYATS_PYTHON:-python3} -u $PYATS_MCP_SCRIPT" pyats_rest_request '{"device_name":"SW1","method":"GET","api_url":"/restconf/data/ietf-yang-library:modules-state/module?fields=name;revision"}'
 ```
 
 | Need | Models |
@@ -48,7 +48,7 @@ PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "${PYATS_PYTHON:-python
 - Never read all of `Cisco-IOS-XE-native:native`. It is the whole configuration, including secrets.
 
 ```bash
-PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "${PYATS_PYTHON:-python3} -u $PYATS_MCP_SCRIPT" pyats_rest_request '{"device_name":"SW1","method":"GET","api_url":"/restconf/data/Cisco-IOS-XE-interfaces-oper:interfaces/interface=GigabitEthernet1%2F0%2F37?fields=name;admin-status;oper-status;statistics/in-errors"}'
+MCP_CALL_TIMEOUT=180 PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "${PYATS_PYTHON:-python3} -u $PYATS_MCP_SCRIPT" pyats_rest_request '{"device_name":"SW1","method":"GET","api_url":"/restconf/data/Cisco-IOS-XE-interfaces-oper:interfaces/interface=GigabitEthernet1%2F0%2F37?fields=name;admin-status;oper-status;statistics/in-errors"}'
 ```
 
 | Result | Meaning |
@@ -66,7 +66,7 @@ PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "${PYATS_PYTHON:-python
 3. `PATCH` the smallest resource, one leaf where possible:
 
 ```bash
-PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "${PYATS_PYTHON:-python3} -u $PYATS_MCP_SCRIPT" pyats_rest_request '{"device_name":"SW1","method":"PATCH","api_url":"/restconf/data/Cisco-IOS-XE-native:native/interface/GigabitEthernet=1%2F0%2F37","payload":"{\"Cisco-IOS-XE-native:GigabitEthernet\":[{\"name\":\"1/0/37\",\"description\":\"Lab bench 4\"}]}"}'
+MCP_CALL_TIMEOUT=180 PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "${PYATS_PYTHON:-python3} -u $PYATS_MCP_SCRIPT" pyats_rest_request '{"device_name":"SW1","method":"PATCH","api_url":"/restconf/data/Cisco-IOS-XE-native:native/interface/GigabitEthernet=1%2F0%2F37","payload":"{\"Cisco-IOS-XE-native:GigabitEthernet\":[{\"name\":\"1/0/37\",\"description\":\"Lab bench 4\"}]}"}'
 ```
 
 4. `GET` it again. A 204 alone is not proof. Confirm the value, and that service on that port still works.

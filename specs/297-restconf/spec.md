@@ -25,7 +25,8 @@ A device uses a self-signed certificate. NetClaw explains the failure and how to
 - **FR-002** Reads use `GET`, with `fields` or a list key to keep results small.
 - **FR-003** Changes need approval, target the smallest resource and are read back. `PUT` and `DELETE` on containers or whole lists are forbidden.
 - **FR-004** Never disable certificate checks without the engineer's explicit decision.
-- **FR-005** Update the catalog, counts, indexes and release files together.
+- **FR-005** `pyats_rest_request` accepts a JSON body sent by an MCP client. Pin the commit merged to upstream `main`.
+- **FR-006** Update the catalog, counts, indexes and release files together.
 
 ## Success criteria
 

@@ -17,7 +17,7 @@ the testbed (`docs/DYNAMIC-TESTBEDS.md`). Confirm the device name with `pyats_li
 ## 1. Collect
 
 ```bash
-PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "${PYATS_PYTHON:-python3} -u $PYATS_MCP_SCRIPT" pyats_diagnostic_bundle '{"device_name":"SW1","bundle":"platform_health"}'
+MCP_CALL_TIMEOUT=180 PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "${PYATS_PYTHON:-python3} -u $PYATS_MCP_SCRIPT" pyats_diagnostic_bundle '{"device_name":"SW1","bundle":"platform_health"}'
 ```
 
 Check `summary` and every `state` before reading values. `failed`, `not_run` and `raw` are evidence
@@ -58,7 +58,7 @@ power was applied. It does not say why power was lost: check the power feed and 
 If the restart is unexplained, read the onboard messages. The output is large, so ask for it only then:
 
 ```bash
-PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "${PYATS_PYTHON:-python3} -u $PYATS_MCP_SCRIPT" pyats_run_show_command '{"device_name":"SW1","command":"show logging onboard switch active message detail"}'
+MCP_CALL_TIMEOUT=180 PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "${PYATS_PYTHON:-python3} -u $PYATS_MCP_SCRIPT" pyats_run_show_command '{"device_name":"SW1","command":"show logging onboard switch active message detail"}'
 ```
 
 ## 4. Report

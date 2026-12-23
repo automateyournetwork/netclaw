@@ -18,7 +18,7 @@ the testbed (`docs/DYNAMIC-TESTBEDS.md`). Confirm the device name with `pyats_li
 ## 1. See what is there
 
 ```bash
-PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "${PYATS_PYTHON:-python3} -u $PYATS_MCP_SCRIPT" pyats_diagnostic_bundle '{"device_name":"SW1","bundle":"eem"}'
+MCP_CALL_TIMEOUT=180 PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "${PYATS_PYTHON:-python3} -u $PYATS_MCP_SCRIPT" pyats_diagnostic_bundle '{"device_name":"SW1","bundle":"eem"}'
 ```
 
 IOS XE results are text. `no_data` for active, pending or environment normally means there are none.
@@ -61,11 +61,14 @@ Show the exact lines, the event, how often it could fire, where the evidence goe
 command and date. After approval:
 
 ```bash
-PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "${PYATS_PYTHON:-python3} -u $PYATS_MCP_SCRIPT" pyats_configure_with_diff '{"device_name":"SW1","config_commands":["event manager applet NETCLAW-LINK-DOWN"," event syslog pattern \"Interface GigabitEthernet1/0/37, changed state to down\" maxrun 30 ratelimit 60"," action 1.0 cli command \"enable\""," action 2.0 cli command \"show interfaces GigabitEthernet1/0/37\""," action 3.0 syslog msg \"netclaw saw GigabitEthernet1/0/37 go down\""]}'
+MCP_CALL_TIMEOUT=180 PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "${PYATS_PYTHON:-python3} -u $PYATS_MCP_SCRIPT" pyats_configure_with_diff '{"device_name":"SW1","config_commands":["event manager applet NETCLAW-LINK-DOWN"," event syslog pattern \"Interface GigabitEthernet1/0/37, changed state to down\" maxrun 30 ratelimit 60"," action 1.0 cli command \"enable\""," action 2.0 cli command \"show interfaces GigabitEthernet1/0/37\""," action 3.0 syslog msg \"netclaw saw GigabitEthernet1/0/37 go down\""]}'
 ```
 
 The difference must contain only the applet. Do not save the configuration unless asked: without a save,
 a reload also removes the applet.
+
+The call can take over a minute. The bridge stops waiting after 30 seconds unless `MCP_CALL_TIMEOUT` is
+set, **but the change may still have been made**. After a timeout, read the bundle before trying again.
 
 This tool also writes a rollback copy of the running configuration to `flash:pyats-mcp-rollback.cfg`.
 
@@ -83,7 +86,7 @@ Remove the applet by name. Do not rely on `pyats_rollback_config`: each command 
 process, which does not remember the rollback point.
 
 ```bash
-PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "${PYATS_PYTHON:-python3} -u $PYATS_MCP_SCRIPT" pyats_configure_with_diff '{"device_name":"SW1","config_commands":["no event manager applet NETCLAW-LINK-DOWN"],"save_rollback_snapshot":false}'
+MCP_CALL_TIMEOUT=180 PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "${PYATS_PYTHON:-python3} -u $PYATS_MCP_SCRIPT" pyats_configure_with_diff '{"device_name":"SW1","config_commands":["no event manager applet NETCLAW-LINK-DOWN"],"save_rollback_snapshot":false}'
 ```
 
 Confirm that the difference shows only its lines leaving and that the bundle no longer lists it. Tell the

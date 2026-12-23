@@ -30632,7 +30632,7 @@
       "title": "pyats-cable-diagnostics",
       "description": "Copper cable diagnosis on Cisco IOS and IOS XE switch ports with TDR - finds the port, reads evidence and the stored result first, asks before a disruptive test, explains the bad wire pair and distance, and confirms the link recovered. Use when asked whether a cable is bad, why a copper port is down, flapping, erroring or stuck at a low speed, or how far away a cable fault is. For fibre, routing or wider faults use `pyats-troubleshoot`.",
       "path": "workspace/skills/pyats-cable-diagnostics/SKILL.md",
-      "sha256": "03f67c315208bae328e2f06e1fa07f65036a764b83acc87eb33c3621396f617c",
+      "sha256": "dcbbc4d3c9c1920f73c3bc161f72527cf29b54d77c636efff1013453797faba1",
       "components": [
         "pyats"
       ],
@@ -30716,7 +30716,7 @@
       "title": "pyats-eem",
       "description": "Embedded Event Manager (EEM) on Cisco IOS XE - list event policies, check whether they ran or failed, and add an approved applet that captures evidence when a fault happens. Use when asked what EEM applets a switch has, why one did not fire, or how to catch an intermittent problem such as a flapping port while nobody is logged in. Applets here only collect evidence; they never fix or change anything.",
       "path": "workspace/skills/pyats-eem/SKILL.md",
-      "sha256": "0d81e72f58b5c8b74e14d51237e24d4804fa6ba0762e8f93aeb2b2f52997d413",
+      "sha256": "c870886782d547e34089daa779aec4501e36c1ff6d376f5940db8b12a1576ec4",
       "components": [
         "pyats"
       ],
@@ -30912,7 +30912,7 @@
       "title": "pyats-license-status",
       "description": "Smart Licensing status on Cisco Catalyst IOS XE switches - licenses in use, perpetual or subscription, enforcement, transport, and usage reporting deadlines. Finds overdue reporting that an IN USE status hides. Use when asked whether a switch is licensed correctly, which licenses it uses, or whether license reporting is late. Reads the device only; it cannot see contracts or a Smart Account.",
       "path": "workspace/skills/pyats-license-status/SKILL.md",
-      "sha256": "5a7846861312d25683863250f862c659046700dcd6ad67b26158ac471af387d7",
+      "sha256": "8b4728fad59e45acabddd66725bffd8885a8082e918e6fe9c06a2b5c0a5ed79c",
       "components": [
         "pyats"
       ],
@@ -31080,7 +31080,7 @@
       "title": "pyats-platform-health",
       "description": "Physical health of Cisco Catalyst IOS XE switches - power supplies, fans, temperature sensors, CPU and memory, plus reset and temperature history from the onboard failure log. Separates failed, absent and unread parts. Use when asked whether a switch's hardware, power, fans or temperature are healthy, or whether it keeps restarting. For a full device check including interfaces, NTP and logs use `pyats-health-check`; for server hardware use `hardware-health-check`.",
       "path": "workspace/skills/pyats-platform-health/SKILL.md",
-      "sha256": "c0006e4a2a507c4a41768edd10cb005840eadcfcd6984a69adaca76fb082bfac",
+      "sha256": "f2edb7d3055ecf639c6f2a2a7dec1884f26f850bd8e7c00ca53d14b48c072a6f",
       "components": [
         "pyats"
       ],
@@ -31108,7 +31108,7 @@
       "title": "pyats-restconf",
       "description": "RESTCONF and YANG on Cisco IOS XE - find the right model on the device, read selected structured state, and make one small approved change. Use when no Genie parser covers a command, when only a few fields are needed, or when someone asks for RESTCONF, YANG, native, IETF or OpenConfig data. For ordinary show commands use `pyats-network`; for Catalyst Center or NSO use their own skills.",
       "path": "workspace/skills/pyats-restconf/SKILL.md",
-      "sha256": "8a0f592e1b73abada9c38b4f77e26f904d08e98440c5aa5d927e47ef14203bc3",
+      "sha256": "7c0d97b5a7be47226fbcce28e8d0d8a8882752ca25cc0691b3482411cd0972f4",
       "components": [
         "pyats"
       ],
@@ -31192,7 +31192,7 @@
       "title": "pyats-stack-health",
       "description": "Stack health on Cisco Catalyst IOS XE switches - members and roles, stack ports, ring redundancy, standby state, StackPower budget and StackWise Virtual. Tells a standalone switch from a degraded stack. Use when asked whether a switch stack is healthy, a member or stack cable is missing, a stack can survive a failure, or shared stack power is enough. For power supplies, fans and temperature use `pyats-platform-health`.",
       "path": "workspace/skills/pyats-stack-health/SKILL.md",
-      "sha256": "31c7aebfee49ed2374aaf102284f1a350bd2e2ae109bba0dd911436322d872af",
+      "sha256": "d7b12b46b0a88cdfaed977c5439fd4a67630b2188ada69fa5ba911ab7d48032f",
       "components": [
         "pyats"
       ],
