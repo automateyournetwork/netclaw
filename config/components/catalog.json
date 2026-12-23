@@ -222,6 +222,7 @@
         "pyats-platform-health",
         "pyats-routing",
         "pyats-security",
+        "pyats-stack-health",
         "pyats-topology",
         "pyats-troubleshoot"
       ],
@@ -30964,7 +30965,7 @@
       "title": "pyats-network",
       "description": "Network device automation via pyATS - run show commands, ping, apply config, learn config/logging, list devices, run Linux commands on Cisco IOS-XE/NX-OS devices. Use when running CLI commands on routers or switches, checking interface status, applying configuration changes, or collecting device data via pyATS. To author or design a new aetest validation script (rather than execute an existing one), use `pyats-dynamic-test` instead.",
       "path": "workspace/skills/pyats-network/SKILL.md",
-      "sha256": "6c156585ea3c3b503568ecaeb52402d835db29d0648b4328fb774854667bb903",
+      "sha256": "25c6cd25b9a360621028e4f4ffb377633477ade87d0ec2db217ad5d9dcbc27bc",
       "components": [
         "pyats"
       ],
@@ -31020,7 +31021,7 @@
       "title": "pyats-platform-health",
       "description": "Physical health of Cisco Catalyst IOS XE switches - power supplies, fans, temperature sensors, CPU and memory, plus reset and temperature history from the onboard failure log. Separates failed, absent and unread parts. Use when asked whether a switch's hardware, power, fans or temperature are healthy, or whether it keeps restarting. For a full device check including interfaces, NTP and logs use `pyats-health-check`; for server hardware use `hardware-health-check`.",
       "path": "workspace/skills/pyats-platform-health/SKILL.md",
-      "sha256": "d502044b2e3bddfe75cd6329c1626710ed9abccbb52edec5dfc9f5834b3165d5",
+      "sha256": "c0006e4a2a507c4a41768edd10cb005840eadcfcd6984a69adaca76fb082bfac",
       "components": [
         "pyats"
       ],
@@ -31097,6 +31098,34 @@
         "mode": "unknown",
         "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
         "source": "workspace/skills/pyats-security/SKILL.md"
+      }
+    },
+    {
+      "id": "pyats-stack-health",
+      "title": "pyats-stack-health",
+      "description": "Stack health on Cisco Catalyst IOS XE switches - members and roles, stack ports, ring redundancy, standby state, StackPower budget and StackWise Virtual. Tells a standalone switch from a degraded stack. Use when asked whether a switch stack is healthy, a member or stack cable is missing, a stack can survive a failure, or shared stack power is enough. For power supplies, fans and temperature use `pyats-platform-health`.",
+      "path": "workspace/skills/pyats-stack-health/SKILL.md",
+      "sha256": "31c7aebfee49ed2374aaf102284f1a350bd2e2ae109bba0dd911436322d872af",
+      "components": [
+        "pyats"
+      ],
+      "servers": [
+        "pyats-mcp"
+      ],
+      "availability": "supported",
+      "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/pyats-stack-health/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/pyats-stack-health/SKILL.md"
       }
     },
     {
@@ -33635,6 +33664,7 @@
         "pyats-platform-health",
         "pyats-routing",
         "pyats-security",
+        "pyats-stack-health",
         "pyats-topology",
         "pyats-troubleshoot"
       ],
@@ -33961,6 +33991,7 @@
         "pyats-platform-health",
         "pyats-routing",
         "pyats-security",
+        "pyats-stack-health",
         "pyats-topology",
         "pyats-troubleshoot"
       ],
