@@ -83,6 +83,13 @@ Use pCall for multi-hop parallel collection. Cross-reference NetBox for expected
 4. **Test once** and explain the bad pairs, distance, tolerance and next step
 5. **Confirm** link and spanning-tree recovery, then record in GAIT
 
+### pyats-platform-health
+Physical health of Catalyst switches, read-only:
+1. **Collect** the `platform_health` bundle; failed or unread commands are gaps, not good news
+2. **Compare** power across three sources, because one can omit a supply with no input
+3. **Judge** fans, temperatures against their ranges, CPU, memory and reset history
+4. **Report** healthy, needs attention or incomplete, then record in GAIT
+
 ### pyats-dynamic-test
 Generate and execute deterministic pyATS aetest scripts from natural language requirements. Define testcases, setup/cleanup, pass/fail criteria. Execute and report results.
 
@@ -1691,6 +1698,7 @@ The skills above are documented with full step-by-step operational procedures. T
 | `pyats-linux-vmware` | VMware ESXi host operations via pyATS — VM inventory, snapshot management, hypervisor inspection across ESXi hosts in the testbed. Use when listing VMs on ES... | `workspace/skills/pyats-linux-vmware/SKILL.md` |
 | `pyats-network` | Network device automation via pyATS - run show commands, ping, apply config, learn config/logging, list devices, run Linux commands, execute dynamic tests on... | `workspace/skills/pyats-network/SKILL.md` |
 | `pyats-parallel-ops` | Fleet-wide parallel device operations - concurrent health checks, config audits, routing snapshots, severity-sorted reporting, and failure-isolated multi-dev... | `workspace/skills/pyats-parallel-ops/SKILL.md` |
+| `pyats-platform-health` | Physical health of Cisco Catalyst IOS XE switches - power supplies, fans, temperature sensors, CPU and memory, plus reset and temperature history from the on... | `workspace/skills/pyats-platform-health/SKILL.md` |
 | `pyats-routing` | CCIE-level routing protocol analysis - OSPF, BGP, EIGRP, IS-IS, static routes, RIB/FIB verification, redistribution audit, and convergence validation. Use wh... | `workspace/skills/pyats-routing/SKILL.md` |
 | `pyats-security` | Network security audit - ACLs, AAA, control plane policing, management plane hardening, encryption, port security, and CIS benchmark checks. Use when auditin... | `workspace/skills/pyats-security/SKILL.md` |
 | `pyats-topology` | Network topology discovery via CDP/LLDP neighbors, ARP tables, routing peers, and interface mapping to build complete network maps. Use when mapping the netw... | `workspace/skills/pyats-topology/SKILL.md` |

@@ -141,6 +141,8 @@ PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "${PYATS_PYTHON:-python
 PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "${PYATS_PYTHON:-python3} -u $PYATS_MCP_SCRIPT" pyats_run_show_command '{"device_name":"R1","command":"show platform"}'
 ```
 
+On a Catalyst switch, follow `pyats-platform-health` for power, fans, temperature and reset history.
+
 **Report:** Module status (ok/fail), serial numbers, PID, transceiver types and DOM readings.
 
 ### Step 6: NTP Synchronization

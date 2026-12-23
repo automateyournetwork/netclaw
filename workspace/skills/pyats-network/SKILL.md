@@ -45,7 +45,7 @@ requires rebuilding, validating and activating in the new process.
 ```bash
 # Find a command that returns structured JSON. Contacts no device.
 PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "${PYATS_PYTHON:-python3} -u $PYATS_MCP_SCRIPT" pyats_search_parsers '{"query":"power inline","os":"iosxe"}'
-# Collect related IOS XE reads: interface, layer2, hardware, capacity or access_security.
+# Collect related IOS XE reads: interface, layer2, hardware, platform_health, capacity or access_security.
 PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "${PYATS_PYTHON:-python3} -u $PYATS_MCP_SCRIPT" pyats_diagnostic_bundle '{"device_name":"SW1","bundle":"interface","interface":"Gi1/0/37"}'
 # Read the last stored copper cable test (TDR) for one IOS or IOS XE port.
 PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "${PYATS_PYTHON:-python3} -u $PYATS_MCP_SCRIPT" pyats_cable_diagnostics '{"device_name":"SW1","interface":"Gi1/0/37"}'
@@ -57,7 +57,7 @@ person approves the interruption on that exact port, under the normal change con
 to get past a refusal. Allow 60 seconds for the call. After `incomplete` or `outcome_unknown`, read
 the stored result before considering another test.
 
-In a bundle, `no_data` means the read found no entries. `failed` and `not_run` are evidence gaps, not
+For power, fans, temperature and reset history, follow `pyats-platform-health`. In a bundle, `no_data` means the read found no entries. `failed` and `not_run` are evidence gaps, not
 healthy results.
 
 ## Server & Testbed

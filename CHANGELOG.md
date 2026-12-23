@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.7.0] - 2026-12-23
+
+Operators can check a Catalyst switch's power, fans, temperature and reset history. Power is compared across sources so an unpowered supply is not overlooked.
+[Spec 293](specs/293-platform-health/spec.md) · [Release notes](docs/releases/2.7.0.md)
+
 ## [2.6.0] - 2026-12-23
 
 Operators can ask whether a copper cable is bad and run an approved test, search Genie parsers and collect related IOS XE evidence in one call. The managed pyATS runtime moves to 26.9.

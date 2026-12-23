@@ -219,6 +219,7 @@
         "pyats-linux-vmware",
         "pyats-network",
         "pyats-parallel-ops",
+        "pyats-platform-health",
         "pyats-routing",
         "pyats-security",
         "pyats-topology",
@@ -30767,7 +30768,7 @@
       "title": "pyats-health-check",
       "description": "Comprehensive cross-platform network device health monitoring - CPU, memory, interfaces, hardware, NTP, logging, environment, and uptime analysis. Use when running a device health check, monitoring CPU or memory usage, checking interface errors, or validating NTP sync. For Juniper-specific deep system operations (firewall counters, DDoS protection, chassis alarms, services accounting), use `pyats-junos-system` instead.",
       "path": "workspace/skills/pyats-health-check/SKILL.md",
-      "sha256": "ddaced4c2615dad89a2ea146468a1197aa4d3f73dcf6c4c52dc327a985e06308",
+      "sha256": "9386b1d59e4773b660b15b22f175514f5af50c3913482fb8ee03b697f91a29de",
       "components": [
         "pyats"
       ],
@@ -30963,7 +30964,7 @@
       "title": "pyats-network",
       "description": "Network device automation via pyATS - run show commands, ping, apply config, learn config/logging, list devices, run Linux commands on Cisco IOS-XE/NX-OS devices. Use when running CLI commands on routers or switches, checking interface status, applying configuration changes, or collecting device data via pyATS. To author or design a new aetest validation script (rather than execute an existing one), use `pyats-dynamic-test` instead.",
       "path": "workspace/skills/pyats-network/SKILL.md",
-      "sha256": "8f5a0c6dc642126fee3cd90b3924573974c359b70ecaf59110b85e0ac05a9120",
+      "sha256": "6c156585ea3c3b503568ecaeb52402d835db29d0648b4328fb774854667bb903",
       "components": [
         "pyats"
       ],
@@ -31012,6 +31013,34 @@
         "mode": "unknown",
         "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
         "source": "workspace/skills/pyats-parallel-ops/SKILL.md"
+      }
+    },
+    {
+      "id": "pyats-platform-health",
+      "title": "pyats-platform-health",
+      "description": "Physical health of Cisco Catalyst IOS XE switches - power supplies, fans, temperature sensors, CPU and memory, plus reset and temperature history from the onboard failure log. Separates failed, absent and unread parts. Use when asked whether a switch's hardware, power, fans or temperature are healthy, or whether it keeps restarting. For a full device check including interfaces, NTP and logs use `pyats-health-check`; for server hardware use `hardware-health-check`.",
+      "path": "workspace/skills/pyats-platform-health/SKILL.md",
+      "sha256": "d502044b2e3bddfe75cd6329c1626710ed9abccbb52edec5dfc9f5834b3165d5",
+      "components": [
+        "pyats"
+      ],
+      "servers": [
+        "pyats-mcp"
+      ],
+      "availability": "supported",
+      "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/pyats-platform-health/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/pyats-platform-health/SKILL.md"
       }
     },
     {
@@ -33603,6 +33632,7 @@
         "pyats-linux-vmware",
         "pyats-network",
         "pyats-parallel-ops",
+        "pyats-platform-health",
         "pyats-routing",
         "pyats-security",
         "pyats-topology",
@@ -33928,6 +33958,7 @@
         "pyats-linux-vmware",
         "pyats-network",
         "pyats-parallel-ops",
+        "pyats-platform-health",
         "pyats-routing",
         "pyats-security",
         "pyats-topology",
