@@ -142,7 +142,8 @@ COMMIT 15 (US5 code and docs)
 - [X] T052 Record the GAIT session log for the implementation work (`gait-session-tracking`) and reference it in `verification.md`
 - [X] T053 Prepare the minor release with `scripts/prepare-release.py` (VERSION, changelog, release notes per `docs/RELEASING.md`); coordinate the number against current main
 - [X] T054 Draft the milestone blog post for review (Principle XVII); if the WordPress server is unavailable, note it in the session log and remind the owner
-- [ ] T055 Open the PR with the spec number in the title, linking `specs/286-proxmox-mcp/` and `verification.md`; state the platform label, the same-account limit for lab, the non-applicable `mcp-servers/` README, and which live tests ran only on VM 637
+- [X] T055 Open the PR with the spec number in the title, linking `specs/286-proxmox-mcp/` and `verification.md`; state the platform label, the same-account limit for lab, the non-applicable `mcp-servers/` README, and which live tests ran only on VM 637
+- [X] T056 Follow-up (security review after #541): `migrate-system` carries only `audit.jsonl` into `/var/lib/proxmoxmcp` and mints a fresh agent token there; `tests/proxmox/test_two_person.py` plants a human token and change-set state in the user store and checks neither reaches the system form; `docs/PROXMOX.md` says to restart the gateway for the new agent bearer, re-plan open changes and mint approvers after migrating
 
 COMMIT 16 (T047 test, T048 estimates, T049 results); COMMIT 17 (verification.md, release files)
 

@@ -115,9 +115,19 @@ class TwoPersonTest(ScriptCase):
         self.write_env(PROXMOX_WRITE_MODE="two-person", **env)
         self.run_script("configure", code=6)
         self.proxmox_root().mkdir(exist_ok=True, mode=0o700)
-        (self.proxmox_root() / "tokens.json").write_text('{"version":1,"tokens":[{"name":"netclaw-agent"}]}')
+        (self.proxmox_root() / "tokens.json").write_text(  # the agent's account could plant an approver here before migrating
+            '{"version":1,"tokens":[{"name":"netclaw-agent"},{"name":"planted","actor_type":"human"}]}')
         (self.proxmox_root() / "changeset-state.json").write_text('{"marker":"state"}')
+        (self.proxmox_root() / "audit.jsonl").write_text('{"event":"marker"}\n')
         return self.run_script("migrate-system")
+
+    def fake_system_store(self):
+        """The fake server mints nothing; stand in for the store and state the real one writes as the service user."""
+        for name, text in (("tokens.json", '{"version":1,"tokens":[{"name":"netclaw-agent","actor_type":"agent"}]}'),
+                           ("changeset-state.json", '{"marker":"state"}')):
+            path = self.sys_path(f"/var/lib/proxmoxmcp/{name}")
+            path.write_text(text)
+            path.chmod(0)
 
     def test_two_person_without_the_system_form_exits_6_and_names_the_fix(self):
         self.write_env(PROXMOX_WRITE_MODE="two-person")
@@ -140,16 +150,20 @@ class TwoPersonTest(ScriptCase):
                    f"systemctl restart {UNIT}"]
         positions = [next(i for i, line in enumerate(log) if needle in line) for needle in needles]
         self.assertEqual(positions, sorted(positions), log)
-        self.assertTrue(all(line.split()[0] in ("-v", "-k", "-u", "systemd-sysusers", "systemd-tmpfiles", "install", "tee", "systemctl")
+        self.assertTrue(all(line.split()[0] in ("-v", "-k", "-u", "systemd-sysusers", "systemd-tmpfiles", "install", "tee", "systemctl", "test")
                             for line in log), log)
         self.assertIn("--user stop netclaw-proxmox-mcp.service", self.systemctl_log())
 
-    def test_migrate_system_moves_state_and_renders_etc_without_leaving_secrets_in_the_runtime_home(self):
-        self.migrate()
-        for path in (self.sys_path("/var/lib/proxmoxmcp/tokens.json"), self.sys_path("/var/lib/proxmoxmcp/changeset-state.json")):
-            os.chmod(path, 0o600)
-        self.assertIn("netclaw-agent", self.sys_path("/var/lib/proxmoxmcp/tokens.json").read_text())
-        self.assertIn("marker", self.sys_path("/var/lib/proxmoxmcp/changeset-state.json").read_text())
+    def test_migrate_system_carries_only_the_audit_log_and_renders_etc_without_leaving_secrets_in_the_runtime_home(self):
+        out = self.migrate()
+        self.assertIn("not carried over", out)
+        self.assertIn("restart the gateway", out)
+        audit = self.sys_path("/var/lib/proxmoxmcp/audit.jsonl")
+        os.chmod(audit, 0o600)
+        self.assertIn("marker", audit.read_text())
+        for fresh in ("tokens.json", "changeset-state.json"):  # the fake server mints nothing, so nothing is there at all
+            self.assertFalse(self.sys_path(f"/var/lib/proxmoxmcp/{fresh}").exists(), fresh)
+        self.assertRegex(self.server_log(), r"(?m)^token add --tokens-file \S*/var/lib/proxmoxmcp/tokens.json --name netclaw-agent ")
         clusters = self.sys_path("/etc/proxmoxmcp/clusters.json")
         os.chmod(clusters, 0o600)
         self.assertIn("/etc/proxmoxmcp/secrets/lab.token", clusters.read_text())
@@ -205,6 +219,7 @@ class TwoPersonTest(ScriptCase):
 
     def test_diagnose_two_person_names_each_separation_failure(self):
         self.migrate()
+        self.fake_system_store()
         self.assertIn("diagnose ok", self.run_script("diagnose"))
         show = self.logs / "show.txt"
         base = ("LoadState=loaded\nActiveState=active\nUser=proxmoxmcp\nMainPID=1\n"
@@ -257,6 +272,7 @@ class TwoPersonTest(ScriptCase):
 
     def test_diagnose_rejects_a_readable_but_unwritable_secret(self):
         self.migrate()
+        self.fake_system_store()
         secret = self.sys_path("/etc/proxmoxmcp/secrets/lab.token")
         secret.chmod(0o444)
         self.assertIn("Proxmox API secret", self.run_script("diagnose", code=5))
@@ -315,6 +331,7 @@ class TwoPersonTest(ScriptCase):
 
     def test_migrate_user_moves_state_back_and_removes_the_system_form(self):
         self.migrate()
+        self.fake_system_store()
         store = self.sys_path("/var/lib/proxmoxmcp/tokens.json")
         store.chmod(0o600)  # the operator minted an approver while in two-person
         store.write_text('{"version":1,"tokens":[{"name":"netclaw-agent","actor_type":"agent"},{"name":"approver-op","actor_type":"human"}]}')

@@ -150,12 +150,14 @@ PROXMOX_AGENT_GUESTS=tag:disposable        # optional, as in lab mode
 
 `migrate-system` needs `sudo` and `systemd`, and works from the packaging in the verified tarball (kept in
 `<runtime-home>/proxmox/bin/<version>/packaging/`, no second download). It stops the user unit, creates the `proxmoxmcp`
-user and directories, installs the binary root-owned at `/usr/local/bin/rust-proxmoxmcp`, moves `tokens.json` and the
-change-set state to `/var/lib/proxmoxmcp`, renders `/etc/proxmoxmcp/clusters.json` and `secrets/<cluster>.token` from
+user and directories, installs the binary root-owned at `/usr/local/bin/rust-proxmoxmcp`, mints a fresh agent token in
+`/var/lib/proxmoxmcp/tokens.json`, moves only the audit log there, renders `/etc/proxmoxmcp/clusters.json` and `secrets/<cluster>.token` from
 `.env`, writes a drop-in with NetClaw's flags (loopback HTTP; never `--lab-mode` or `--protectedtag`), starts the unit,
 deletes the copies in the runtime home, and **blanks `PROXMOX_TOKEN_SECRET` in `.env`**. Two-person refuses to run while
-that variable is set, because the agent could otherwise call Proxmox directly. The agent's bearer stays valid. A failed
-run can be repeated. `PROXMOX_CLUSTERS_FILE` is not supported with two-person yet: manage `/etc/proxmoxmcp/clusters.json`
+that variable is set, because the agent could otherwise call Proxmox directly. The user-unit token store and open change
+sets are not carried over, because the agent's account could write them (a planted approver token would approve its own
+plans). So the agent gets a new bearer in `PROXMOX_MCP_TOKEN`: **restart the gateway** so its `proxmox-mcp` registration
+sends it, re-plan open changes, and mint approver tokens. A failed run can be repeated. `PROXMOX_CLUSTERS_FILE` is not supported with two-person yet: manage `/etc/proxmoxmcp/clusters.json`
 yourself.
 
 After editing a clusters file yourself (`PROXMOX_CLUSTERS_FILE`, or `/etc/proxmoxmcp/clusters.json` in two-person), run

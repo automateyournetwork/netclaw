@@ -92,6 +92,21 @@ The `startup` reconcile surface needs Python modules that are not installed on t
   - `proxmox-start-ct604-net-test-2026-12-22`
   - `proxmox-stop-ct604-net-test-2026-12-22`
 
+## Follow-up T056 (2026-12-23): `migrate-system` no longer imports the user-unit token store
+
+A security review after #541 found that `migrate-system` copied `tokens.json` and `changeset-state.json` from the
+runtime home, which the agent's account can write in lab mode. A token the agent added there with `--actor-type human`
+would have become a working approver in two-person mode. `migrate-system` now carries only `audit.jsonl`, mints a fresh
+agent token in `/var/lib/proxmoxmcp/tokens.json`, and tells the operator to re-plan open changes and mint approvers.
+
+| Command | Result |
+|---|---|
+| `tests/proxmox/run-tests.sh` | PASS (all suites) |
+| `python3 -m unittest test_two_person` (in `tests/proxmox`) | PASS (17 tests); the fixture plants a human token and change-set state, and neither reaches `/var/lib/proxmoxmcp` |
+
+Not re-run live: VM 637 no longer has the proxmox component or the test PVE users. The change only removes two copies
+and is covered offline.
+
 ## Known limits
 
 - Lab mode runs the server under the operator's own account, so it waives approval only. Two-person mode is the separation boundary.

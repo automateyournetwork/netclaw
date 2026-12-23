@@ -621,10 +621,11 @@ def migrate_system(paths: Paths) -> None:
         cfg["entry"]["ca_pem_path"] = f"{SYS_ETC}/ca.pem"
     put(f"{SYS_ETC}/clusters.json", json.dumps({"version": 1, "devices": {cfg["name"]: cfg["entry"]}}, indent=2) + "\n")
     put(f"{SYS_ETC}/secrets/{cfg['name']}.token", cfg["secret"] + "\n")
-    had_token = has_agent_token(paths.tokens)
-    for name in ("tokens.json", "changeset-state.json", "audit.jsonl"):
-        if (paths.root / name).is_file():
-            sudo("install", "-m", "0600", "-o", SERVICE_USER, "-g", SERVICE_USER, str(paths.root / name), f"{SYS_LIB}/{name}")
+    # the user-unit token store and change-set state were writable by the agent's account (a planted human token would
+    # approve its plans), so the system form starts both fresh; only the audit log comes across
+    had_token = sudo("test", "-f", f"{SYS_LIB}/tokens.json", check=False).returncode == 0
+    if paths.audit.is_file():
+        sudo("install", "-m", "0600", "-o", SERVICE_USER, "-g", SERVICE_USER, str(paths.audit), f"{SYS_LIB}/audit.jsonl")
     mint_agent_token(paths, cfg, SYS_BIN, f"{SYS_LIB}/tokens.json", had_token, service_cli)
     if not cfg["env"].get("PROXMOX_MCP_PORT"):
         WRITE_ENV.update(paths.env, "PROXMOX_MCP_PORT", cfg["port"])
@@ -642,6 +643,8 @@ def migrate_system(paths: Paths) -> None:
     shutil.rmtree(paths.secrets, ignore_errors=True)
     WRITE_ENV.update(paths.env, "PROXMOX_TOKEN_SECRET", "")
     print(f"migrated to {SYSUNIT} running as {SERVICE_USER}; PROXMOX_TOKEN_SECRET is blank in {paths.env}")
+    print("tokens and open change sets from the user unit were not carried over: restart the gateway for the new PROXMOX_MCP_TOKEN, "
+          "re-plan open changes, then mint approver tokens")
     diagnose_system(paths, False)
 
 
