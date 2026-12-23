@@ -43,6 +43,66 @@ def test_structured_and_natural_language_requests_normalize_the_same():
     assert a.key() == b.key()
 
 
+@pytest.mark.parametrize('question', [
+    'from db01.example.com to app.example.com tcp 443',
+    'Can db01.example.com reach app.example.com?',
+    'Can db01.example.com connect to app.example.com.',
+])
+def test_plain_language_preserves_complete_hostnames(question):
+    raw = parse_natural(question)
+    assert (raw['source'], raw['destination']) == ('db01.example.com', 'app.example.com')
+
+
+@pytest.mark.parametrize('hostname,separator', [
+    ('db01-east.example.com', ''),
+    ('web.example.com', ':'),
+    ('app.example.com', ':'),
+])
+def test_plain_language_uses_the_full_name_for_resolution_and_clarification(hostname, separator):
+    raw = parse_natural(f'from 192.0.2.1 to {hostname}{separator} tcp 443')
+    with pytest.raises(Clarification) as exc:
+        normalize(raw)
+    assert exc.value.field == 'destination' and hostname in exc.value.question
+    addresses = {hostname: ['192.0.2.2']}
+    assert normalize(raw, resolver=addresses.__getitem__).destination.address == '192.0.2.2'
+
+
+@pytest.mark.parametrize('question,hostname,protocol,port', [
+    ('from 192.0.2.1 to web.example.com:tcp 443', 'web.example.com', 'tcp', 443),
+    ('from 192.0.2.1 to web.example.com:https', 'web.example.com', 'tcp', 443),
+    ('Can 192.0.2.1 reach app.example.com:DNS?', 'app.example.com', 'udp', 53),
+])
+def test_plain_language_accepts_adjacent_protocol_or_service(question, hostname, protocol, port):
+    raw = parse_natural(question)
+    request = normalize(raw, resolver={hostname: ['192.0.2.2']}.__getitem__)
+    assert request.key() == req(source='192.0.2.1', destination='192.0.2.2', protocol=protocol, port=port).key()
+
+
+@pytest.mark.parametrize('suffix', ['unknown', 'https-extra', 'tcp.example', 'https/24'])
+def test_plain_language_requires_a_complete_protocol_or_service(suffix):
+    raw = parse_natural(f'from 192.0.2.1 to web.example.com:{suffix}')
+    assert 'destination' not in raw
+
+
+@pytest.mark.parametrize('source,destination', [
+    ('192.0.2.1', '198.51.100.0/24'),
+    ('2001:db8::1', '2001:db8:1::/64'),
+    ('2001:db8::1', '2001:db8:1::'),
+])
+def test_plain_language_preserves_addresses_and_prefixes(source, destination):
+    expected = req(source=source, destination=destination)
+    for question in (f'Can {source} reach {destination} on tcp 443?',
+                     f'Check tcp 443 from {source} to {destination}.'):
+        assert normalize(parse_natural(question)).key() == expected.key()
+
+
+@pytest.mark.parametrize('suffix', ['.example', 'extra', '/25'])
+def test_plain_language_never_accepts_a_partial_prefix(suffix):
+    raw = parse_natural(f'Check tcp 443 from 192.0.2.1 to 198.51.100.0/24{suffix}')
+    with pytest.raises(Clarification):
+        normalize(raw)
+
+
 def test_service_name_supplies_protocol_and_port_and_vrf_is_kept():
     r = normalize(parse_natural('from 10.1.1.1 to 10.2.2.2 https in vrf CUST_A for customer acme'))
     assert (r.protocol, str(r.destination_ports), r.vrf, r.tenant) == ('tcp', '443', 'CUST_A', 'acme')

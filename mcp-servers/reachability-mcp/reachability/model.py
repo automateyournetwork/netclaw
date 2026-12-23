@@ -177,18 +177,25 @@ def normalize(structured, *, resolver=None, known_vrfs=None, known_tenants=None)
                                 s.get('failed_flow_evidence'), s.get('at'))
 
 
-_ADDR = r'([0-9A-Fa-f:.]+(?:/\d{1,3})?|[A-Za-z0-9][A-Za-z0-9.-]*[A-Za-z0-9])'
+_NATURAL_PROTOCOL = r'tcp|udp|icmp|sctp'
+_SERVICE_NAME = '|'.join(map(re.escape, SERVICES))
+# Match a whole hostname before trying an IP literal. Only a destination can have
+# an adjacent suffix such as :tcp or :https. Check the boundary after the suffix.
+_ADDR = r'(?<![\w.:/-])([\w.-]+|[0-9a-f:.]+(?:/\d{1,3})?)'
+_END = r'[.:]?(?![\w.:/-])'
+_SOURCE = _ADDR + _END
+_DESTINATION = _ADDR + rf'(?::(?:{_NATURAL_PROTOCOL}|{_SERVICE_NAME}))?' + _END
 
 
 def parse_natural(text):
     """Extract a structured request from plain language. Unclear parts stay unset and become questions."""
     t = ' '.join(text.strip().split())
     out = {}
-    m = re.search(r'\bfrom\s+' + _ADDR + r'\s+to\s+' + _ADDR, t, re.I) or \
-        re.search(_ADDR + r'\s+(?:reach|connect to|talk to|access|get to)\s+' + _ADDR, t, re.I)
+    m = re.search(r'\bfrom\s+' + _SOURCE + r'\s+to\s+' + _DESTINATION, t, re.I) or \
+        re.search(_SOURCE + r'\s+(?:reach|connect to|talk to|access|get to)\s+' + _DESTINATION, t, re.I)
     if m:
         out['source'], out['destination'] = m.group(1).rstrip('.?'), m.group(2).rstrip('.?')
-    m = re.search(r'\b(tcp|udp|icmp|sctp)\b(?:\s*(?:port\s*)?(\d{1,5}(?:-\d{1,5})?))?', t, re.I)
+    m = re.search(r'\b(' + _NATURAL_PROTOCOL + r')\b(?:\s*(?:port\s*)?(\d{1,5}(?:-\d{1,5})?))?', t, re.I)
     if m:
         out['protocol'] = m.group(1).lower()
         if m.group(2):

@@ -2,6 +2,10 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.4.1] - 2026-12-22
+
+Reachability keeps the full destination hostname in plain-language requests, including names such as `app.example.com` that start with hexadecimal characters.
+[Spec 248](specs/248-reachability-core/spec.md) · [Release notes](docs/releases/2.4.1.md)
 ## [2.5.0] - 2026-12-22
 
 Operators can read Proxmox VE clusters through the pinned, signed rust-proxmoxmcp server and opt in to governed lab changes, two-person approval or one-step direct-commit tools. Guest protection always holds.

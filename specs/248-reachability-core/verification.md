@@ -21,3 +21,34 @@ routes; creating a test virtual server would be a write and was not done.
 
 ## Not verified
 Firewalls, NAT rules, VPN, ACI, ISE, NetScaler, HUD/protected execution, scale (later milestones).
+
+## Hostname follow-up (2026-12-22)
+
+Before the initial fix, four new hostname cases failed and the two IP controls passed. Review then
+identified regressions with periods after prefixes and colons after hostnames. A second review
+found that a colon directly before a protocol or service dropped both endpoints. Compared with
+`375334f9`, the corrected parser preserves both endpoints for `web.example.com:tcp 443` and
+`web.example.com:https` and also keeps the complete hostname in `app.example.com:DNS`.
+
+- `pytest -q tests/reachability/test_reachability_core.py tests/reachability/test_reachability_mcp_262.py`
+  passed all 78 cases. Coverage includes periods after IPv4 and IPv6 prefixes, adjacent protocols
+  and services, compressed IPv6 ending in `::` and rejection of partial matches.
+- `python3 scripts/run-contract-tests.py --suite reachability --json` reported 656 passed and
+  13 opt-in pyATS tests skipped. The isolated environment was prepared with `--prepare`.
+
+Reproduce from the repository root with the workshop snapshot.
+
+```sh
+python3 mcp-servers/reachability-mcp/analyze.py \
+  --snapshot tests/reachability/fixtures/workshop_snapshot.json \
+  'from 192.0.2.12 to app.example.com tcp 443'
+```
+
+The CLI exited 3 and asked for the address of `app.example.com`. The CLI and MCP handler preserved all
+eight names checked. A synthetic resolver returning two addresses prompted a choice. No live DNS,
+device access or opt-in pyATS runtime acceptance was exercised.
+
+Spec artifacts, six declaration reconciliation checks, catalog coverage, contract list and matrix,
+and release metadata passed. The Spec 248 patch proposal includes the [2.4.1 release notes](../../docs/releases/2.4.1.md).
+The parser is part of the [reviewed engine fingerprint](../../docs/AUTHORIZED-EVIDENCE.md#named-hud-operation).
+Deployments using a pinned engine require review of the updated digest before rollout.
