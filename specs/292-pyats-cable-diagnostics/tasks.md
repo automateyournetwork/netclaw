@@ -9,5 +9,8 @@
 - [x] T007 Add the read tools to the bounded path in `scripts/pyats-managed.py`.
 - [x] T008 Update skills, documentation, counts and release files.
 - [x] T009 Stage the managed runtime and run the affected suites.
-- [ ] T010 Merge upstream PR #24 and pin the merged revision.
-- [ ] T011 [US1] Run a live test on a connected port after its owner approves the interruption.
+- [x] T010 Merge upstream PR #24 and pin the merged revision.
+- [x] T011 [US1] Run a live test on a connected port after its owner approves the interruption.
+- [x] T012 [US4] Add the `pyats-cable-diagnostics` skill, its contract test, catalog entry, counts and indexes.
+- [x] T013 Rerun the affected suites on the merged pin and update verification, release notes and the PR description.
+- [x] T014 Move `arguments` from `defaults` to `ssh` in `testbed/testbed.yaml`, which pyATS refused to load.

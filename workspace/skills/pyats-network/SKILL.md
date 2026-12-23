@@ -51,7 +51,7 @@ PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "${PYATS_PYTHON:-python
 PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "${PYATS_PYTHON:-python3} -u $PYATS_MCP_SCRIPT" pyats_cable_diagnostics '{"device_name":"SW1","interface":"Gi1/0/37"}'
 ```
 
-Adding `"run_test":true` starts a new cable test, which **can drop the link**. The tool refuses any
+For a question about a cable, follow `pyats-cable-diagnostics`. Adding `"run_test":true` starts a new cable test, which **can drop the link**. The tool refuses any
 port that is not `notconnect` unless `"allow_link_disruption":true` is sent. Send it only after a
 person approves the interruption on that exact port, under the normal change controls. Never set it
 to get past a refusal. Allow 60 seconds for the call. After `incomplete` or `outcome_unknown`, read

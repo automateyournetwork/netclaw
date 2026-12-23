@@ -1241,6 +1241,7 @@
     "protocol-participation",
     "proxmox-ops",
     "pyats-asa-firewall",
+    "pyats-cable-diagnostics",
     "pyats-config-mgmt",
     "pyats-dynamic-test",
     "pyats-f5-ltm",

@@ -205,6 +205,7 @@
         "evpn-vxlan-fabric",
         "kepner-tregoe-network-troubleshooting",
         "pyats-asa-firewall",
+        "pyats-cable-diagnostics",
         "pyats-config-mgmt",
         "pyats-dynamic-test",
         "pyats-f5-ltm",
@@ -30622,6 +30623,34 @@
       }
     },
     {
+      "id": "pyats-cable-diagnostics",
+      "title": "pyats-cable-diagnostics",
+      "description": "Copper cable diagnosis on Cisco IOS and IOS XE switch ports with TDR - finds the port, reads evidence and the stored result first, asks before a disruptive test, explains the bad wire pair and distance, and confirms the link recovered. Use when asked whether a cable is bad, why a copper port is down, flapping, erroring or stuck at a low speed, or how far away a cable fault is. For fibre, routing or wider faults use `pyats-troubleshoot`.",
+      "path": "workspace/skills/pyats-cable-diagnostics/SKILL.md",
+      "sha256": "03f67c315208bae328e2f06e1fa07f65036a764b83acc87eb33c3621396f617c",
+      "components": [
+        "pyats"
+      ],
+      "servers": [
+        "pyats-mcp"
+      ],
+      "availability": "supported",
+      "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/pyats-cable-diagnostics/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/pyats-cable-diagnostics/SKILL.md"
+      }
+    },
+    {
       "id": "pyats-config-mgmt",
       "title": "pyats-config-mgmt",
       "description": "Direct, pyATS-based network change management - pre-change baselines, configuration deployment, post-change verification, rollback procedures, and compliance validation. Use when pushing config to a device, planning a network change, rolling back a configuration, or running compliance checks outside of a governed workflow platform. When the change should go through Itential's golden-config/compliance engine instead, use `itential-automation`.",
@@ -30934,7 +30963,7 @@
       "title": "pyats-network",
       "description": "Network device automation via pyATS - run show commands, ping, apply config, learn config/logging, list devices, run Linux commands on Cisco IOS-XE/NX-OS devices. Use when running CLI commands on routers or switches, checking interface status, applying configuration changes, or collecting device data via pyATS. To author or design a new aetest validation script (rather than execute an existing one), use `pyats-dynamic-test` instead.",
       "path": "workspace/skills/pyats-network/SKILL.md",
-      "sha256": "082ef0627faab3868e94bacf72a676d8e77fdea62fd4011a74aa8c546654ba13",
+      "sha256": "8f5a0c6dc642126fee3cd90b3924573974c359b70ecaf59110b85e0ac05a9120",
       "components": [
         "pyats"
       ],
@@ -31074,7 +31103,7 @@
       "title": "pyats-troubleshoot",
       "description": "Systematic network troubleshooting - connectivity, routing, interface, protocol, and performance issues using structured OSI-layer and divide-and-conquer methodology, via direct CLI/pyATS access. Use when something is broken, a device is unreachable, a link is flapping, users report slow performance, or an OSPF/BGP adjacency is down. For a device managed by Catalyst Center, start with `catc-troubleshoot`'s controller/assurance view instead. Once a fault is isolated to routing specifically, `pyats-routing` covers RIB/FIB, redistribution, and convergence in more depth.",
       "path": "workspace/skills/pyats-troubleshoot/SKILL.md",
-      "sha256": "2ec730b930144b87baa30f92eb7dfc16f060a959a6e03dd41e6da1cd1cbf8c5f",
+      "sha256": "b6d5aedd8cbb0d983591fad2e1b7f65676f43767a9b0c38786f66f81352e6302",
       "components": [
         "pyats"
       ],
@@ -33560,6 +33589,7 @@
         "evpn-vxlan-fabric",
         "kepner-tregoe-network-troubleshooting",
         "pyats-asa-firewall",
+        "pyats-cable-diagnostics",
         "pyats-config-mgmt",
         "pyats-dynamic-test",
         "pyats-f5-ltm",
@@ -33884,6 +33914,7 @@
         "evpn-vxlan-fabric",
         "kepner-tregoe-network-troubleshooting",
         "pyats-asa-firewall",
+        "pyats-cable-diagnostics",
         "pyats-config-mgmt",
         "pyats-dynamic-test",
         "pyats-f5-ltm",

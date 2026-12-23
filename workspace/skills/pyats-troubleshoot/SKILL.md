@@ -226,7 +226,7 @@ PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "${PYATS_PYTHON:-python
 
 `fault` names the bad pairs and their approximate distance in metres. `open_at_port` usually means no
 cable is plugged in. Check `last_run` for age. A new test (`"run_test":true`) can drop the link, so get
-approval for that port first. See `pyats-network`.
+approval for that port first. Follow `pyats-cable-diagnostics` for the whole procedure.
 
 **Common causes of interface flapping:**
 - Bad cable or SFP (CRC errors, input errors)

@@ -4,7 +4,7 @@ NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs incremen
 
 ## [2.6.0] - 2026-12-23
 
-Operators can run approved copper cable tests, search Genie parsers and collect related IOS XE evidence in one call. The managed pyATS runtime moves to 26.9.
+Operators can ask whether a copper cable is bad and run an approved test, search Genie parsers and collect related IOS XE evidence in one call. The managed pyATS runtime moves to 26.9.
 [Spec 292](specs/292-pyats-cable-diagnostics/spec.md) · [Release notes](docs/releases/2.6.0.md)
 
 ## [2.5.0] - 2026-12-22

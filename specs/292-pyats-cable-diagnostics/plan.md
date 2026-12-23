@@ -11,7 +11,7 @@ Python 3.10 to 3.12, MCP 2.3, pyATS and Genie 26.9. The Alpine Gateway image kee
 1. Add and test the tools in `automateyournetwork/pyATS_MCP`, including a live check on a physical switch.
 2. Pin that revision in `scripts/setup-pyats-runtime.py`, `deploy/itential-gateway/Dockerfile`, `mcp-servers/reachability-mcp/reachability/evidence_runtime.py` and the migration guide.
 3. Route the two read tools through the bounded reader path in `scripts/pyats-managed.py`.
-4. Update the network and troubleshooting skills, documentation, tool counts and release files.
+4. Add the `pyats-cable-diagnostics` skill and link to it from the network and troubleshooting skills. Update documentation, tool counts and release files.
 5. Stage a real managed runtime and run the affected suites.
 
 ## Constitution check
