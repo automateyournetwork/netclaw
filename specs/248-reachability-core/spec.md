@@ -10,6 +10,11 @@ issue suggests ten milestones and stays open until all 82 mandatory criteria are
 - FR-1 Request normalization (section 4, AC01-AC03): plain language and JSON; IPv4/IPv6; protocol and port ranges;
   tenant, VRF and security context. Ambiguity raises a targeted question: no port is never "every port"; a name with
   several addresses, several VRFs, several tenants or several possible gateways are never chosen silently.
+  Plain-language requests must preserve the entire source and destination hostname, including names
+  beginning with hexadecimal characters. Resolution and clarification must use the same name as structured
+  input. A colon may separate the destination from a recognized protocol or service with or
+  without whitespace. Ignore a sentence-ending period after a CIDR prefix. Preserve IPv6
+  separators and never accept a partial prefix.
 - FR-2 Evidence and result model (sections 37-38, AC09, AC10): seven evidence classes, observation and collection
   times, freshness; verdict ALLOWED/BLOCKED/CONDITIONAL/INDETERMINATE with an explicit scope; root causes,
   contributing factors and hypotheses kept separate; credential lines removed from all stored evidence.

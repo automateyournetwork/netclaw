@@ -16,3 +16,11 @@ fixture of the real workshop evidence plus synthetic topologies. Qualify live on
 - [x] 42 tests including the live fixture
 - [x] Live qualification on the workshop lab
 - [x] Acceptance matrix `docs/REACHABILITY.md`
+
+## Hostname follow-up
+
+Cover both plain-language request forms in the core tests. Extract each endpoint as a whole in
+`model.py` and leave validation and resolution to the existing normalization path. Use an offline
+resolver fixture and check IP literals and CIDR prefixes alongside the hostname cases.
+Test punctuation after a complete endpoint, IPv6 compression and malformed suffixes together.
+Match adjacent protocol and service names using the same vocabulary as request parsing.

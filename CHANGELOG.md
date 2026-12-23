@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.4.1] - 2026-12-22
+
+Reachability keeps the full destination hostname in plain-language requests, including names such as `app.example.com` that start with hexadecimal characters.
+[Spec 248](specs/248-reachability-core/spec.md) · [Release notes](docs/releases/2.4.1.md)
+
 ## [2.4.0] - 2026-12-21
 
 Operators can review engineering standards, assess compliance, inspect policy conflicts in reachability advice, prepare validated service proposals and track workflow outcomes. Signed member reads and private assessment windows are opt-in.
