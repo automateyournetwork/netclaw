@@ -37,7 +37,8 @@ Store this output — it is the rollback reference.
 
 #### 1B: Capture Relevant State
 
-Depending on the change type, capture the appropriate state:
+For learned features such as interfaces, VLANs, spanning tree and routing, prefer `pyats-state-compare`. It saves
+the state and lists exact differences in Phase 3. For anything else, capture the output that fits the change:
 
 **For interface changes:**
 ```bash

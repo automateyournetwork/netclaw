@@ -227,6 +227,7 @@
         "pyats-routing",
         "pyats-security",
         "pyats-stack-health",
+        "pyats-state-compare",
         "pyats-topology",
         "pyats-troubleshoot",
         "pyats-upgrade-readiness"
@@ -30662,7 +30663,7 @@
       "title": "pyats-config-mgmt",
       "description": "Direct, pyATS-based network change management - pre-change baselines, configuration deployment, post-change verification, rollback procedures, and compliance validation. Use when pushing config to a device, planning a network change, rolling back a configuration, or running compliance checks outside of a governed workflow platform. When the change should go through Itential's golden-config/compliance engine instead, use `itential-automation`.",
       "path": "workspace/skills/pyats-config-mgmt/SKILL.md",
-      "sha256": "5053f0c1ff7c39f7bc05407ebc009beb5c2151d634747d73043c6da4d0d96f84",
+      "sha256": "c5f3655c77f654fb83160b832f7df3a8268df85046871d241e97c5e5a2197e14",
       "components": [
         "pyats"
       ],
@@ -31054,7 +31055,7 @@
       "title": "pyats-network",
       "description": "Network device automation via pyATS - run show commands, ping, apply config, learn config/logging, list devices, run Linux commands on Cisco IOS-XE/NX-OS devices. Use when running CLI commands on routers or switches, checking interface status, applying configuration changes, or collecting device data via pyATS. To author or design a new aetest validation script (rather than execute an existing one), use `pyats-dynamic-test` instead.",
       "path": "workspace/skills/pyats-network/SKILL.md",
-      "sha256": "eb930e0ed550fcc8f0266849747d37e3a8dc7f21d1faecebd4abedfb455258c1",
+      "sha256": "2adb6b26368554a7513b20c653375d286e1c0b0000b63bcaa6fab70375d18e99",
       "components": [
         "pyats"
       ],
@@ -31246,6 +31247,34 @@
       }
     },
     {
+      "id": "pyats-state-compare",
+      "title": "pyats-state-compare",
+      "description": "Before and after checks for network devices - save learned state (interfaces, VLANs, spanning tree, routing, BGP, OSPF, ARP and more) before a change or maintenance window, then list exactly what is different afterwards. Ignores normal traffic counters and always reports rising error counters. Use when asked to prove what a change, upgrade or outage did, or to check that nothing else changed. For configuration drift against an approved baseline, use configuration baselines instead.",
+      "path": "workspace/skills/pyats-state-compare/SKILL.md",
+      "sha256": "4b90d5096a889a2a42f17ac9b2732bfaadd887dd26e477e0df820170f6481615",
+      "components": [
+        "pyats"
+      ],
+      "servers": [
+        "pyats-mcp"
+      ],
+      "availability": "supported",
+      "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/pyats-state-compare/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/pyats-state-compare/SKILL.md"
+      }
+    },
+    {
       "id": "pyats-topology",
       "title": "pyats-topology",
       "description": "Network topology discovery via CDP/LLDP neighbors, ARP tables, routing peers, and interface mapping to build complete network maps. Use when mapping the network, building a diagram, discovering what is connected to what, or documenting device neighbors and links.",
@@ -31306,7 +31335,7 @@
       "title": "pyats-upgrade-readiness",
       "description": "Upgrade readiness for Cisco Catalyst IOS XE switches - boot mode and settings, uncommitted install state, free space on every member, redundancy, ISSU support and rollback points. Lists blockers, risks and what a person must confirm before a software upgrade. Use when asked whether a switch is ready to upgrade, or to prepare an upgrade plan. It never copies, installs, commits or reloads anything.",
       "path": "workspace/skills/pyats-upgrade-readiness/SKILL.md",
-      "sha256": "6c10caca8785d76fda353f66d9bd9b7fe190cae20cbe2d05f51113d288df63f0",
+      "sha256": "bd23eb50655c8246d08d30aef8db96dd0ecbecc0c9d7afa13efd386712715303",
       "components": [
         "pyats"
       ],
@@ -33814,6 +33843,7 @@
         "pyats-routing",
         "pyats-security",
         "pyats-stack-health",
+        "pyats-state-compare",
         "pyats-topology",
         "pyats-troubleshoot",
         "pyats-upgrade-readiness"
@@ -34146,6 +34176,7 @@
         "pyats-routing",
         "pyats-security",
         "pyats-stack-health",
+        "pyats-state-compare",
         "pyats-topology",
         "pyats-troubleshoot",
         "pyats-upgrade-readiness"

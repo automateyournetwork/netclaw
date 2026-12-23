@@ -131,6 +131,13 @@ Upgrade readiness for Catalyst switches, read-only:
 3. **Judge** blockers and risks, including whether an outage is expected
 4. **Ask** a person to confirm what the tools cannot see, then record in GAIT
 
+### pyats-state-compare
+Before and after checks, read-only:
+1. **Save** the features that the change can affect, and those that must not change
+2. **Compare** after the change
+3. **Judge** each difference as expected or unexpected, and treat `unknown` as a gap
+4. **Report** and record in GAIT
+
 ### pyats-dynamic-test
 Generate and execute deterministic pyATS aetest scripts from natural language requirements. Define testcases, setup/cleanup, pass/fail criteria. Execute and report results.
 
@@ -1747,6 +1754,7 @@ The skills above are documented with full step-by-step operational procedures. T
 | `pyats-routing` | CCIE-level routing protocol analysis - OSPF, BGP, EIGRP, IS-IS, static routes, RIB/FIB verification, redistribution audit, and convergence validation. Use wh... | `workspace/skills/pyats-routing/SKILL.md` |
 | `pyats-security` | Network security audit - ACLs, AAA, control plane policing, management plane hardening, encryption, port security, and CIS benchmark checks. Use when auditin... | `workspace/skills/pyats-security/SKILL.md` |
 | `pyats-stack-health` | Stack health on Cisco Catalyst IOS XE switches - members and roles, stack ports, ring redundancy, standby state, StackPower budget and StackWise Virtual. Tel... | `workspace/skills/pyats-stack-health/SKILL.md` |
+| `pyats-state-compare` | Before and after checks for network devices - save learned state (interfaces, VLANs, spanning tree, routing, BGP, OSPF, ARP and more) before a change or main... | `workspace/skills/pyats-state-compare/SKILL.md` |
 | `pyats-topology` | Network topology discovery via CDP/LLDP neighbors, ARP tables, routing peers, and interface mapping to build complete network maps. Use when mapping the netw... | `workspace/skills/pyats-topology/SKILL.md` |
 | `pyats-troubleshoot` | Systematic network troubleshooting - connectivity, routing, interface, protocol, and performance issues using structured OSI-layer and divide-and-conquer met... | `workspace/skills/pyats-troubleshoot/SKILL.md` |
 | `pyats-upgrade-readiness` | Upgrade readiness for Cisco Catalyst IOS XE switches - boot mode and settings, uncommitted install state, free space on every member, redundancy, ISSU suppor... | `workspace/skills/pyats-upgrade-readiness/SKILL.md` |
