@@ -118,7 +118,7 @@ def validate_client(c):
         check(Path(c['venv']).is_absolute())
         _absolute(venv/'bin/python')
         check(parse(private(venv/'.netclaw-pyats-generation')) ==
-              {'revision':'5b274b5408d223bec58ae49bb1ec64b51574ad9a'})
+              {'revision':'9263a0b5f3d5f1de23e028ef53fa923aedaea640'})
         testbed=private(c['testbed'])
         check(hashlib.sha256(testbed).hexdigest()==c['sha256'])
         credential_environment(c,testbed)
