@@ -2,6 +2,16 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.15.0] - 2026-12-23
+
+Operators can read and stream live values from IOS XE over gNMI. Subscriptions, data filters and large responses now work correctly for every vendor.
+[Spec 302](specs/302-live-telemetry/spec.md) · [Release notes](docs/releases/2.15.0.md)
+
+## [2.14.0] - 2026-12-23
+
+Operators can make NETCONF changes on IOS XE that the device undoes by itself unless they are kept.
+[Spec 298](specs/298-netconf/spec.md) · [Release notes](docs/releases/2.14.0.md)
+
 ## [2.13.0] - 2026-12-23
 
 Operators can check whether a Catalyst switch is ready for a software upgrade, with blockers, risks and open questions listed separately.

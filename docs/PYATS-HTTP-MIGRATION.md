@@ -1,6 +1,6 @@
 # Upgrade pyATS to stateless HTTP
 
-NetClaw pins pyATS MCP revision `194a8be29a4586e61b54a90c769d861ee4e1bc3c`,
+NetClaw pins pyATS MCP revision `1650c38876f8d35e4332ecc982ee78043fcb54a3`,
 including HTTP bearer authentication, native process pCalls, Tasks and dynamic testbeds. This revision requires MCP SDK 2.x and
 supports Streamable HTTP rather than direct STDIO. Install its dependencies in a
 separate environment so other MCP 1.x integrations keep working.

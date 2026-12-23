@@ -7,4 +7,4 @@
 - [x] T005 Add the `gnmi` contract suite.
 - [x] T006 Update the skill, README and vendor lists.
 - [x] T007 [US1] [US2] Read, subscribe and cancel on the live switch, and record the result against SC-002.
-- [ ] T008 Rerun the affected suites, prepare the release and record verification.
+- [x] T008 Rerun the affected suites, prepare the release and record verification.

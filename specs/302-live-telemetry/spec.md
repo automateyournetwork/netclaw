@@ -1,6 +1,6 @@
 # Live telemetry from IOS XE over gNMI
 
-**Feature branch** `302-live-telemetry` · **Created** 2026-12-23 · **Status** In progress
+**Feature branch** `302-live-telemetry` · **Created** 2026-12-23 · **Status** Complete
 
 ## User scenarios and testing
 
