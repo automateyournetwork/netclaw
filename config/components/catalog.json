@@ -228,7 +228,8 @@
         "pyats-security",
         "pyats-stack-health",
         "pyats-topology",
-        "pyats-troubleshoot"
+        "pyats-troubleshoot",
+        "pyats-upgrade-readiness"
       ],
       "settings": [
         {
@@ -31053,7 +31054,7 @@
       "title": "pyats-network",
       "description": "Network device automation via pyATS - run show commands, ping, apply config, learn config/logging, list devices, run Linux commands on Cisco IOS-XE/NX-OS devices. Use when running CLI commands on routers or switches, checking interface status, applying configuration changes, or collecting device data via pyATS. To author or design a new aetest validation script (rather than execute an existing one), use `pyats-dynamic-test` instead.",
       "path": "workspace/skills/pyats-network/SKILL.md",
-      "sha256": "8af8efc76cc0b1b31246141b610052ff687d8ccf9bc9e956c09f828262705163",
+      "sha256": "eb930e0ed550fcc8f0266849747d37e3a8dc7f21d1faecebd4abedfb455258c1",
       "components": [
         "pyats"
       ],
@@ -31109,7 +31110,7 @@
       "title": "pyats-platform-health",
       "description": "Physical health of Cisco Catalyst IOS XE switches - power supplies, fans, temperature sensors, CPU and memory, plus reset and temperature history from the onboard failure log. Separates failed, absent and unread parts. Use when asked whether a switch's hardware, power, fans or temperature are healthy, or whether it keeps restarting. For a full device check including interfaces, NTP and logs use `pyats-health-check`; for server hardware use `hardware-health-check`.",
       "path": "workspace/skills/pyats-platform-health/SKILL.md",
-      "sha256": "f2edb7d3055ecf639c6f2a2a7dec1884f26f850bd8e7c00ca53d14b48c072a6f",
+      "sha256": "9c0711cf74ef5b61d09ce2940fe5c9f64d9aa4339e1e8f7d82e98468d1b295f8",
       "components": [
         "pyats"
       ],
@@ -31298,6 +31299,34 @@
         "mode": "unknown",
         "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
         "source": "workspace/skills/pyats-troubleshoot/SKILL.md"
+      }
+    },
+    {
+      "id": "pyats-upgrade-readiness",
+      "title": "pyats-upgrade-readiness",
+      "description": "Upgrade readiness for Cisco Catalyst IOS XE switches - boot mode and settings, uncommitted install state, free space on every member, redundancy, ISSU support and rollback points. Lists blockers, risks and what a person must confirm before a software upgrade. Use when asked whether a switch is ready to upgrade, or to prepare an upgrade plan. It never copies, installs, commits or reloads anything.",
+      "path": "workspace/skills/pyats-upgrade-readiness/SKILL.md",
+      "sha256": "6c10caca8785d76fda353f66d9bd9b7fe190cae20cbe2d05f51113d288df63f0",
+      "components": [
+        "pyats"
+      ],
+      "servers": [
+        "pyats-mcp"
+      ],
+      "availability": "supported",
+      "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/pyats-upgrade-readiness/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/pyats-upgrade-readiness/SKILL.md"
       }
     },
     {
@@ -33786,7 +33815,8 @@
         "pyats-security",
         "pyats-stack-health",
         "pyats-topology",
-        "pyats-troubleshoot"
+        "pyats-troubleshoot",
+        "pyats-upgrade-readiness"
       ],
       "servers": [
         "pyats-mcp"
@@ -34117,7 +34147,8 @@
         "pyats-security",
         "pyats-stack-health",
         "pyats-topology",
-        "pyats-troubleshoot"
+        "pyats-troubleshoot",
+        "pyats-upgrade-readiness"
       ],
       "servers": [
         "pyats-mcp"

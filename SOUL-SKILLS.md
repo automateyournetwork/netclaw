@@ -124,6 +124,13 @@ Hardware forwarding on Catalyst 9000, read-only:
 2. **Judge** routes in hardware, stuck objects, full tables and rising drops
 3. **Report** for the active switch only, then record in GAIT
 
+### pyats-upgrade-readiness
+Upgrade readiness for Catalyst switches, read-only:
+1. **Get the target** and its requirements from Cisco's release notes
+2. **Collect** the `upgrade` bundle
+3. **Judge** blockers and risks, including whether an outage is expected
+4. **Ask** a person to confirm what the tools cannot see, then record in GAIT
+
 ### pyats-dynamic-test
 Generate and execute deterministic pyATS aetest scripts from natural language requirements. Define testcases, setup/cleanup, pass/fail criteria. Execute and report results.
 
@@ -1742,6 +1749,7 @@ The skills above are documented with full step-by-step operational procedures. T
 | `pyats-stack-health` | Stack health on Cisco Catalyst IOS XE switches - members and roles, stack ports, ring redundancy, standby state, StackPower budget and StackWise Virtual. Tel... | `workspace/skills/pyats-stack-health/SKILL.md` |
 | `pyats-topology` | Network topology discovery via CDP/LLDP neighbors, ARP tables, routing peers, and interface mapping to build complete network maps. Use when mapping the netw... | `workspace/skills/pyats-topology/SKILL.md` |
 | `pyats-troubleshoot` | Systematic network troubleshooting - connectivity, routing, interface, protocol, and performance issues using structured OSI-layer and divide-and-conquer met... | `workspace/skills/pyats-troubleshoot/SKILL.md` |
+| `pyats-upgrade-readiness` | Upgrade readiness for Cisco Catalyst IOS XE switches - boot mode and settings, uncommitted install state, free space on every member, redundancy, ISSU suppor... | `workspace/skills/pyats-upgrade-readiness/SKILL.md` |
 | `radkit-remote-access` | Cisco RADKit — cloud-relayed remote device access, CLI execution, SNMP polling, device inventory discovery, attribute inspection. Use when accessing remote n... | `workspace/skills/radkit-remote-access/SKILL.md` |
 | `rfc-lookup` | Search and retrieve IETF RFC documents - lookup by number, search by keyword, extract sections. Use when looking up an RFC, checking protocol specifications,... | `workspace/skills/rfc-lookup/SKILL.md` |
 | `sdwan-ops` | Cisco SD-WAN vManage read-only operations — fabric devices, WAN Edge inventory, templates, policies, alarms, events, interface stats, BFD sessions, OMP route... | `workspace/skills/sdwan-ops/SKILL.md` |

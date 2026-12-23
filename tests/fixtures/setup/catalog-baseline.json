@@ -1265,6 +1265,7 @@
     "pyats-stack-health",
     "pyats-topology",
     "pyats-troubleshoot",
+    "pyats-upgrade-readiness",
     "qualys-network-assessment",
     "radkit-remote-access",
     "rag",
