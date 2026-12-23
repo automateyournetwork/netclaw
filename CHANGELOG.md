@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.18.0] - 2026-12-23
+
+Operators can run a short, approved Python script on an IOS XE device itself, in Guest Shell.
+[Spec 304](specs/304-guest-shell/spec.md) · [Release notes](docs/releases/2.18.0.md)
+
 ## [2.17.0] - 2026-12-23
 
 Operators can take a small, approved packet capture on a real IOS XE port or its control plane.

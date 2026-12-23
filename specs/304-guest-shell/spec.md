@@ -1,6 +1,6 @@
 # Run a script in Guest Shell
 
-**Feature branch** `304-guest-shell` · **Created** 2026-12-23 · **Status** In progress
+**Feature branch** `304-guest-shell` · **Created** 2026-12-23 · **Status** Complete
 
 ## User scenarios and testing
 
