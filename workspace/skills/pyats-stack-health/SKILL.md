@@ -42,8 +42,9 @@ For one member, ask how many are expected or check the source of truth. If one i
 ## 3. Judge a physical stack
 
 - **Members:** every expected member is present and `ready`. Report `removed`, `provisioned` or any
-  other state, and any version mismatch, by switch number.
-- **Roles:** one `active` and one `standby`. Without a standby, the stack cannot fail over cleanly.
+  other state, and any version mismatch, by switch number. A neighbor number in `ports` that is not in
+  the member list also points to a missing member.
+- **Roles:** one `active` (`master` on older releases) and one `standby`. Without a standby, the stack cannot fail over cleanly.
 - **Ports:** both ports on every member are `ok`. Name each one that is not, as switch/port, with the
   neighbor that should be there. One broken link leaves the stack working **without ring redundancy**;
   the next one can split it.
