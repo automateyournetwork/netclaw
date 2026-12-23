@@ -30802,7 +30802,7 @@
       "title": "pyats-hardware-forwarding",
       "description": "Hardware forwarding on Cisco Catalyst 9000 switches - whether routes reached the ASIC, stuck or failed programming, full TCAM and hash tables, ASIC drops and CPU queue drops. Use when routing, ARP and interfaces look right but traffic still fails, when some routes or ACL entries do not take effect, or when the control plane is slow under load. Check interfaces, spanning tree and routing first with `pyats-troubleshoot`.",
       "path": "workspace/skills/pyats-hardware-forwarding/SKILL.md",
-      "sha256": "df3915d49aadf45dab1dfc666004b1635904eccc5c390eb34061dcd548f16988",
+      "sha256": "3129cd8181443e4dedca659730ae3a4d7ea579a0962f78a34efb431137798220",
       "components": [
         "pyats"
       ],

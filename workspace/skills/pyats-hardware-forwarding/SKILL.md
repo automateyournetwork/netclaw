@@ -42,6 +42,7 @@ The object manager and CPU queue rate results are text. Read them even when the 
 - **Control Plane TCAM** is often above 50% on a healthy switch. Compare it with an earlier reading.
 - A full security ACL or route table means that new entries may be handled in software or not at all.
 - In `drops exceptions`, the switch works out the difference since **anyone** last ran the command.
+- `NO_EXCEPTION` and `ALLOW_...` counters are not drops. They rise on a healthy switch.
 - Policer drops protect the CPU. Find the traffic that causes them before suggesting a higher limit.
 - `INVALID_VLAN` drops usually point to tagged frames for a VLAN that is not allowed on the port.
 
