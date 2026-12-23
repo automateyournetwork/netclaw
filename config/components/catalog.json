@@ -222,6 +222,7 @@
         "pyats-network",
         "pyats-parallel-ops",
         "pyats-platform-health",
+        "pyats-restconf",
         "pyats-routing",
         "pyats-security",
         "pyats-stack-health",
@@ -31023,7 +31024,7 @@
       "title": "pyats-network",
       "description": "Network device automation via pyATS - run show commands, ping, apply config, learn config/logging, list devices, run Linux commands on Cisco IOS-XE/NX-OS devices. Use when running CLI commands on routers or switches, checking interface status, applying configuration changes, or collecting device data via pyATS. To author or design a new aetest validation script (rather than execute an existing one), use `pyats-dynamic-test` instead.",
       "path": "workspace/skills/pyats-network/SKILL.md",
-      "sha256": "5b9a0a6a2a453396c02cc65bd65ec24adbb9ae6eac2b92f70bb8ee8c1c349d84",
+      "sha256": "bfbf59e67e22529051ed3896ec49cffab56fd4cd590c13765e6594c5c2d1ec0e",
       "components": [
         "pyats"
       ],
@@ -31100,6 +31101,34 @@
         "mode": "unknown",
         "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
         "source": "workspace/skills/pyats-platform-health/SKILL.md"
+      }
+    },
+    {
+      "id": "pyats-restconf",
+      "title": "pyats-restconf",
+      "description": "RESTCONF and YANG on Cisco IOS XE - find the right model on the device, read selected structured state, and make one small approved change. Use when no Genie parser covers a command, when only a few fields are needed, or when someone asks for RESTCONF, YANG, native, IETF or OpenConfig data. For ordinary show commands use `pyats-network`; for Catalyst Center or NSO use their own skills.",
+      "path": "workspace/skills/pyats-restconf/SKILL.md",
+      "sha256": "8a0f592e1b73abada9c38b4f77e26f904d08e98440c5aa5d927e47ef14203bc3",
+      "components": [
+        "pyats"
+      ],
+      "servers": [
+        "pyats-mcp"
+      ],
+      "availability": "supported",
+      "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/pyats-restconf/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/pyats-restconf/SKILL.md"
       }
     },
     {
@@ -33722,6 +33751,7 @@
         "pyats-network",
         "pyats-parallel-ops",
         "pyats-platform-health",
+        "pyats-restconf",
         "pyats-routing",
         "pyats-security",
         "pyats-stack-health",
@@ -34051,6 +34081,7 @@
         "pyats-network",
         "pyats-parallel-ops",
         "pyats-platform-health",
+        "pyats-restconf",
         "pyats-routing",
         "pyats-security",
         "pyats-stack-health",
