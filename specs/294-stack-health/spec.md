@@ -1,6 +1,6 @@
 # Stack and StackPower health for Catalyst switches
 
-**Feature branch** `294-stack-health` · **Created** 2026-12-23 · **Status** In progress
+**Feature branch** `294-stack-health` · **Created** 2026-12-23 · **Status** Implemented
 
 ## User scenarios and testing
 
