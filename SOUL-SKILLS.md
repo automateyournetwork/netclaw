@@ -90,6 +90,13 @@ Physical health of Catalyst switches, read-only:
 3. **Judge** fans, temperatures against their ranges, CPU, memory and reset history
 4. **Report** healthy, needs attention or incomplete, then record in GAIT
 
+### pyats-stack-health
+Stack health on Catalyst switches, read-only:
+1. **Collect** the `stack` bundle; take port state from `show switch detail`
+2. **Decide** whether it is standalone, a physical stack or StackWise Virtual
+3. **Judge** members, roles, ports, ring, redundancy and StackPower
+4. **Report** what the next failure would do, then record in GAIT
+
 ### pyats-dynamic-test
 Generate and execute deterministic pyATS aetest scripts from natural language requirements. Define testcases, setup/cleanup, pass/fail criteria. Execute and report results.
 
@@ -1701,6 +1708,7 @@ The skills above are documented with full step-by-step operational procedures. T
 | `pyats-platform-health` | Physical health of Cisco Catalyst IOS XE switches - power supplies, fans, temperature sensors, CPU and memory, plus reset and temperature history from the on... | `workspace/skills/pyats-platform-health/SKILL.md` |
 | `pyats-routing` | CCIE-level routing protocol analysis - OSPF, BGP, EIGRP, IS-IS, static routes, RIB/FIB verification, redistribution audit, and convergence validation. Use wh... | `workspace/skills/pyats-routing/SKILL.md` |
 | `pyats-security` | Network security audit - ACLs, AAA, control plane policing, management plane hardening, encryption, port security, and CIS benchmark checks. Use when auditin... | `workspace/skills/pyats-security/SKILL.md` |
+| `pyats-stack-health` | Stack health on Cisco Catalyst IOS XE switches - members and roles, stack ports, ring redundancy, standby state, StackPower budget and StackWise Virtual. Tel... | `workspace/skills/pyats-stack-health/SKILL.md` |
 | `pyats-topology` | Network topology discovery via CDP/LLDP neighbors, ARP tables, routing peers, and interface mapping to build complete network maps. Use when mapping the netw... | `workspace/skills/pyats-topology/SKILL.md` |
 | `pyats-troubleshoot` | Systematic network troubleshooting - connectivity, routing, interface, protocol, and performance issues using structured OSI-layer and divide-and-conquer met... | `workspace/skills/pyats-troubleshoot/SKILL.md` |
 | `radkit-remote-access` | Cisco RADKit — cloud-relayed remote device access, CLI execution, SNMP polling, device inventory discovery, attribute inspection. Use when accessing remote n... | `workspace/skills/radkit-remote-access/SKILL.md` |
