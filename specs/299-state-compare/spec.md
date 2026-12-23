@@ -1,6 +1,6 @@
 # Before and after checks
 
-**Feature branch** `299-state-compare` · **Created** 2026-12-23 · **Status** In progress
+**Feature branch** `299-state-compare` · **Created** 2026-12-23 · **Status** Complete
 
 ## User scenarios and testing
 
