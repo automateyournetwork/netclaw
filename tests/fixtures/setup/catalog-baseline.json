@@ -773,6 +773,12 @@
       "Analysis & Diagrams",
       "Configuration Baselines",
       "Review standards, assess compliance and prepare service proposals from a private offline export (7 tools)"
+    ],
+    [
+      "proxmox",
+      "Labs & Simulation",
+      "Proxmox VE",
+      "Proxmox VE clusters through the pinned rust-proxmoxmcp server: read-only by default, governed lab changes (installed separately from the server binary)"
     ]
   ],
   "profiles": {
@@ -1054,7 +1060,8 @@
       "tines",
       "holddown",
       "reachability",
-      "baseline"
+      "baseline",
+      "proxmox"
     ]
   },
   "skillIds": [
@@ -1232,6 +1239,7 @@
     "prisma-sdwan-topology",
     "prometheus-monitoring",
     "protocol-participation",
+    "proxmox-ops",
     "pyats-asa-firewall",
     "pyats-config-mgmt",
     "pyats-dynamic-test",

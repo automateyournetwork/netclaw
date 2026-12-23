@@ -201,6 +201,22 @@ history they all passed while seven registered servers could not start.
 
 ---
 
+## Adding the next external binary MCP server
+
+For a pinned, signed release binary (spec 286, `scripts/lib/external-binary.sh`) there is no download code to write:
+
+1. Add one entry under `servers` in `config/external-binaries.json` (`repo`, `version`, `sha256`, `assetTemplate`,
+   `binaryMember`, `signature`, `platform`). An empty `sha256` means "unreleased" and the install refuses.
+2. Add `component_install_<id>()` to `scripts/lib/install-steps.sh` that calls `extbin_install <id>` (or `extbin_upgrade <id>`
+   when the component may be re-run: it also prunes the previous version after the new one passes `--version`), then does
+   the server's own configuration.
+3. Removal is `extbin_remove <id> [--purge]`; it never touches config or credentials without `--purge`.
+
+The helper does the HTTPS-only fetch, the three verifications, safe extraction and the `--version` check, and installs
+under `<runtime-home>/<id>/bin/`. A test in `tests/proxmox/test_helper.py` installs a second pin entry with no new code.
+
+---
+
 ## Checklist
 
 ```

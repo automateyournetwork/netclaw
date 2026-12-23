@@ -7,6 +7,19 @@
 
 ## Clarifications
 
+### Session 2026-12-22 (during implementation)
+
+- Q: Which server release is pinned? → A: 1.1.2. Live tests found two upstream defects, both fixed and released before the pin moved. 1.1.0 fingerprinted firewall and HA objects with Proxmox's per-request JSON key order, so every non-empty firewall or HA apply was refused (mechubsec/rustproxmoxmcp#271, 1.1.1). Up to 1.1.1 a SIGHUP did not apply new protection pins or tags (#275, 1.1.2). Writes still need ≥ 1.1.0 (FR-013), because on 1.1.0 these failures refuse a change and never apply a wrong one.
+- Q: Does `configure` rely on SIGHUP when the protection settings change? → A: No. It restarts a running server whenever the `clusters.json` it renders changes, so a newly protected guest is enforced on any supported server version.
+- Q: Which sandbox directives does the user unit carry? → A: Those a user manager enforces (seccomp and no-new-privileges), verified on the test VM. Mount-namespace and `IPAddress*` directives do nothing in a user manager where unprivileged user namespaces are restricted; the docs say so.
+- Q: Which Proxmox privileges do writes need beyond the audit role? → A: `VM.Config.Network` on the guest for guest firewall changes, and `Sys.Modify` on `/` for cluster and node firewall and HA rules. Documented in `docs/PROXMOX.md`.
+
+### Session 2026-12-21
+
+- Q: Does guest protection block every direct-commit tool on a protected guest? → A: No. rust-proxmoxmcp 1.1.0 (`resolve.rs`, `tier.rs`) refuses destructive and *interrupting* operations on a protected guest; start, snapshot and backup are Low and not interrupting, so they stay available. Of the 16 direct tools, protection refuses `stop_vm`, `shutdown_vm`, `reset_vm`, `stop_container`, `restart_container`, `stop_task`, `update_container_resources` and `create_backup` in `stop` or `suspend` mode; it allows `start_vm`, `start_container`, `create_snapshot`, `create_backup` (snapshot mode), `clone_vm`, `resize_disk` (grow; a shrink is refused outright), `create_vm`, `create_container` and `download_iso`. Guest selectors cannot express "not tagged protected", so NetClaw cannot block these per guest: operators who want them kept off production guests narrow `PROXMOX_AGENT_GUESTS`. No code change.
+- Q: Does two-person separation hold if the agent's account has passwordless sudo? → A: No; `sudo` reads the approver's token and the Proxmox secret. Two-person `diagnose` fails (exit 5) when the agent's account is root, `sudo -k -n true` succeeds, or `sudo -k -n -l` lists any NOPASSWD grant (a command-scoped grant such as `cat` reads the secrets too); password-protected sudo is allowed. Lab mode is single-person and is not checked.
+- Q: Which guests can lab mode write by default? → A: All of them, matching rustjunosmcp's device scope; the server's `protected` tag and protected VMIDs remain the guard and `--protectedtag` is never passed. `PROXMOX_AGENT_GUESTS` is optional and narrows the agent token; because a token has one guest selector, narrowing it also narrows guest-level reads (cluster, node and storage reads are unaffected).
+
 ### Session 2026-12-20
 
 - Q: Which write scope belongs in this spec? → A: Reads plus governed writes (plan → approve → apply), not read-only.
@@ -98,7 +111,7 @@ An operator who wants NetClaw to start, stop, clone, create, resize or back up g
 **Acceptance Scenarios**:
 
 1. **Given** the flag is not set, **When** a direct-commit operation is requested, **Then** the server refuses it, and NetClaw explains which flag enables it.
-2. **Given** the flag is set and the guest is protected, **When** a direct-commit operation is requested, **Then** the server refuses it.
+2. **Given** the flag is set and the guest is protected, **When** an interrupting direct-commit operation (`stop_vm`, `shutdown_vm`, `reset_vm`, `stop_container`, `restart_container`, `stop_task`, `update_container_resources`, or `create_backup` in `stop` or `suspend` mode) is requested, **Then** the server refuses it. The non-interrupting direct tools (`start_vm`, `start_container`, `create_snapshot`, `create_backup` in snapshot mode, `clone_vm`, `resize_disk` grow, `create_vm`, `create_container`, `download_iso`) are allowed on a protected guest by design (rust-proxmoxmcp 1.1.0); operators who want them kept off production guests narrow `PROXMOX_AGENT_GUESTS`.
 
 ### Edge Cases
 
@@ -128,7 +141,7 @@ An operator who wants NetClaw to start, stop, clone, create, resize or back up g
 - **FR-011**: In two-person mode on a production cluster, NetClaw MUST require an approved ServiceNow change request before planning. Lab mode follows the lab exception in Principle III and is still GAIT-logged.
 - **FR-012**: All secrets (Proxmox API token secret, agent bearer credential) MUST come from `.env` variables documented without values in `.env.example` (Principle XIII). NetClaw MUST document the least-privilege Proxmox role the server needs and MUST NOT recommend `root@pam`.
 - **FR-013**: NetClaw MUST refuse to enable writes against a server older than 1.1.0 and say why.
-- **FR-014**: A Proxmox skill MUST route Proxmox questions and changes to this server, document its tools, modes and environment variables, and state that lab mode does not lift guest protection.
+- **FR-014**: A Proxmox skill MUST route Proxmox questions and changes to this server, document its tools, modes and environment variables, and state that lab mode does not lift guest protection. Docs and skill MUST state exactly which direct-commit tools protection refuses (the interrupting ones) and which it allows on a protected guest (start, snapshot, snapshot-mode backup and the other non-interrupting tools), and that narrowing `PROXMOX_AGENT_GUESTS` is how an operator keeps those off specific guests.
 - **FR-015**: All Principle XI artifacts MUST be updated in the same PR: README, SOUL.md, TOOLS.md, the skill's SKILL.md, `.env.example`, the MCP registration, the catalog entry and install function, catalog coverage, the HUD node, and tests. Any item that does not apply MUST be explained.
 - **FR-016**: Documentation MUST cover upgrade and removal, including taking a snapshot of the change-set state before upgrading.
 
@@ -145,14 +158,14 @@ An operator who wants NetClaw to start, stop, clone, create, resize or back up g
 
 - **SC-001**: On a clean host, an operator can go from "component selected" to a correct live answer about their cluster in under 10 minutes, following only the documented steps.
 - **SC-002**: 100% of install attempts with a tampered tarball or a mismatched checksum abort, leaving no binary or registration behind.
-- **SC-003**: In the default configuration, 0 mutating operations succeed against protected guests, and 0 direct-commit operations succeed.
+- **SC-003**: In the default configuration, 0 mutating operations succeed against protected guests, and 0 direct-commit operations succeed. With direct-commit on, 0 interrupting or destructive operations succeed against protected guests; the non-interrupting direct tools remain allowed by the server's design.
 - **SC-004**: Every applied Proxmox change in the verification run has a matching GAIT record with its baseline, preview, result and verification.
 - **SC-005**: In two-person mode, the agent's own approval attempt is refused every time it is tried, and a change applies only after the helper's approval.
 - **SC-006**: The existing contract test suites and catalog coverage pass unchanged, apart from the additions this spec makes.
 
 ## Assumptions
 
-- rustproxmoxmcp 1.1.0 ships the fixes for #267 and mecmcp#699 before this spec is implemented. Implementation is blocked until it does.
+- rustproxmoxmcp 1.1.0 ships the fixes for #267 and mecmcp#699 before this spec is implemented. Implementation is blocked until it does. (Met; the pin later moved to 1.1.2, see Clarifications 2026-12-22.)
 - The server always runs as a local service bound to loopback (see Clarifications). Read-only installs give NetClaw's credential the read tier only.
 - The live acceptance target is the maintainer-independent test VM (a disposable NetClaw install on the contributor's own Proxmox cluster) against disposable guests only. Results on other clusters are not claimed.
 - UniFi, the Junos alternative and the SRX skills are separate specs that reuse the helper from FR-003.

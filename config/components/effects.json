@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "sourceSha256": "2f5805175e708357e192add73dc9417829d9bf412a6134cd2ee83fb1b861808e",
+  "sourceSha256": "73f329367757ad8617584e43239dbe2a70ee609324ef6092a5033468f09bd2d6",
   "components": [
     {
       "id": "hermes-hud",
@@ -1148,6 +1148,15 @@
       "reason": "Prints administrator instructions only; no install, download or credential access during setup. The junos-mcp entry is changed by scripts/holddown-enable.sh.",
       "postcondition": "selected-registration-artifacts-and-discovery",
       "source": "scripts/lib/install-steps.sh#component_install_holddown"
+    },
+    {
+      "id": "proxmox",
+      "function": "component_install_proxmox",
+      "sha256": "259d984a3a8de98c650b323b3c64012761e25c1752ff1ad9a714ea945a4571fc",
+      "adapter": "isolated-shell",
+      "reason": "Downloads one pinned release into the isolated runtime home after sha256 and cosign checks; no credentials, units or services during setup. scripts/proxmox-enable.sh does those.",
+      "postcondition": "selected-registration-artifacts-and-discovery",
+      "source": "scripts/lib/install-steps.sh#component_install_proxmox"
     },
     {
       "id": "tines",

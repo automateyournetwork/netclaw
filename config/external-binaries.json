@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "servers": {
+    "proxmox": {
+      "repo": "mechubsec/rustproxmoxmcp",
+      "version": "1.1.2",
+      "assetTemplate": "rust-proxmoxmcp_{version}_amd64.tar.gz",
+      "sha256": "340abd63bf87b17146d9f9468b6547d64f8281141ac89adc64ebdba914fcb1eb",
+      "binaryMember": "rust-proxmoxmcp_{version}_amd64/rust-proxmoxmcp",
+      "signature": {
+        "issuer": "https://token.actions.githubusercontent.com",
+        "identityRegexp": "^https://github\\.com/mechubsec/mecmcp/\\.github/workflows/reusable-sign-release-tarball\\.yml@[0-9a-f]{40}$"
+      },
+      "platform": {"os": "linux", "arch": "x86_64"},
+      "minWriteVersion": "1.1.0"
+    }
+  },
+  "tools": {
+    "cosign": {
+      "minMajor": 3,
+      "fallbackVersion": "3.1.7",
+      "fallbackSha256": "51c91de4d1a42872db0067b48518175e8cb08f6c1d53c21bdc8cb1c552f53afe"
+    }
+  }
+}

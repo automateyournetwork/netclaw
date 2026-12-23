@@ -7,6 +7,8 @@
 # shellcheck source=scripts/lib/pip-helper.sh
 source "$(dirname "${BASH_SOURCE[0]}")/pip-helper.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/runtime-install.sh"
+# shellcheck source=scripts/lib/external-binary.sh
+source "$(dirname "${BASH_SOURCE[0]}")/external-binary.sh"
 # NetClaw install steps — one function per component.
 # Extracted mechanically from the original monolithic install.sh (all install
 # logic preserved). Sourced by scripts/install.sh; requires lib/common.sh first.
@@ -3144,6 +3146,22 @@ echo "    uv tool install holddown==0.48.0"
 echo "    scripts/holddown-enable.sh enable            # without a policy, prints the command that makes one"
 echo "    scripts/holddown-enable.sh diagnose --live"
 echo "  Guide: docs/HOLDDOWN.md"
+
+echo ""
+}
+
+# ── Proxmox VE: pinned rust-proxmoxmcp binary (spec 286) ─
+component_install_proxmox() {
+log_step "Preparing Proxmox VE (rust-proxmoxmcp)..."
+echo "  Source: mechubsec/rustproxmoxmcp release, sha256-pinned and cosign-verified (Linux x86_64 only)"
+
+# Binary only: units, tokens and credentials belong to scripts/proxmox-enable.sh, which the operator runs.
+extbin_check_platform proxmox || return $?
+extbin_upgrade proxmox || return $?  # first install and later pin bumps alike; prunes the old version after success
+
+log_info "Installed $(extbin_current proxmox). Next: set the PROXMOX_* values in .env, then:"
+echo "    ./scripts/proxmox-enable.sh enable"
+echo "  Guide: docs/PROXMOX.md"
 
 echo ""
 }
