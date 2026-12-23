@@ -1,6 +1,6 @@
 # NETCONF changes that undo themselves
 
-**Feature branch** `298-netconf` · **Created** 2026-12-23 · **Status** In progress
+**Feature branch** `298-netconf` · **Created** 2026-12-23 · **Status** Complete
 
 ## User scenarios and testing
 

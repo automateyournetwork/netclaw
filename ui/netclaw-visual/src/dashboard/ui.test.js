@@ -198,16 +198,16 @@ test('Avatar quiet preference survives switching views and never starts automati
     if(url==='/api/pal/local/speech')speech.push(options);
     return {ok:true,json:async()=>url==='/api/pal/local/status'?{available:true,maxCharacters:1800}:url==='/api/chat'?{fromGateway:true,response:'Saved answer'}:url==='/api/chat/models'?{models:[]}:{}};
   });
-  click(document,'Avatar');await settle();
-  const select=document.querySelector('#local-pal-autospeak');select.value='off';select.dispatchEvent(new window.Event('change',{bubbles:true}));await settle();
-  click(document,'00Chat');await settle();click(document,'Avatar');await settle();
-  assert.equal(document.querySelector('#local-pal-autospeak').value,'off');
+  click(document,'Avatar');
+  const select=await waitFor(()=>document.querySelector('#local-pal-autospeak'),'Avatar speech setting');select.value='off';select.dispatchEvent(new window.Event('change',{bubbles:true}));await settle();
+  click(document,'00Chat');await settle();click(document,'Avatar');
+  assert.equal((await waitFor(()=>document.querySelector('#local-pal-autospeak'),'Avatar speech setting')).value,'off');
   typeChat(window,document,'A quiet question');await settle();
-  document.querySelector('.chat-composer').dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));await settle();
-  assert.match(document.querySelector('.chat-transcript').textContent,/Saved answer/);
+  document.querySelector('.chat-composer').dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));
+  await waitFor(()=>/Saved answer/.test(document.querySelector('.chat-transcript')?.textContent),'the reply');
   assert.equal(speech.length,0);assert.match(document.querySelector('.local-pal-state').textContent,/Voice off/);
-  click(document,'00Chat');await settle();click(document,'Avatar');await settle();
-  assert.ok([...document.querySelectorAll('button')].find(button=>button.textContent==='Read latest reply'));
+  click(document,'00Chat');await settle();click(document,'Avatar');
+  await waitFor(()=>[...document.querySelectorAll('button')].find(button=>button.textContent==='Read latest reply'),'Read latest reply');
   assert.equal(speech.length,0);assert.deepEqual(errors,[]);
 });
 
