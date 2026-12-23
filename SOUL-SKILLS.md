@@ -118,6 +118,19 @@ RESTCONF and YANG on IOS XE:
 3. **Read** selected fields; a 404 is not proof of health
 4. **Change** one approved leaf, read it back, then record in GAIT
 
+### pyats-hardware-forwarding
+Hardware forwarding on Catalyst 9000, read-only:
+1. **Collect** the `forwarding` bundle twice, about a minute apart
+2. **Judge** routes in hardware, stuck objects, full tables and rising drops
+3. **Report** for the active switch only, then record in GAIT
+
+### pyats-upgrade-readiness
+Upgrade readiness for Catalyst switches, read-only:
+1. **Get the target** and its requirements from Cisco's release notes
+2. **Collect** the `upgrade` bundle
+3. **Judge** blockers and risks, including whether an outage is expected
+4. **Ask** a person to confirm what the tools cannot see, then record in GAIT
+
 ### pyats-netconf
 NETCONF changes on IOS XE that undo themselves:
 1. **Preview** the change on the device
@@ -1725,6 +1738,7 @@ The skills above are documented with full step-by-step operational procedures. T
 | `pyats-eem` | Embedded Event Manager (EEM) on Cisco IOS XE - list event policies, check whether they ran or failed, and add an approved applet that captures evidence when ... | `workspace/skills/pyats-eem/SKILL.md` |
 | `pyats-f5-ltm` | F5 BIG-IP LTM/GTM operations via pyATS iControl REST — virtual servers, pools, nodes, monitors, profiles, iRules, persistence, GTM wide IPs, DNS, data groups... | `workspace/skills/pyats-f5-ltm/SKILL.md` |
 | `pyats-f5-platform` | F5 BIG-IP platform operations via pyATS iControl REST — system, networking, HA/CM, auth, analytics, security, APM, live-update, ADC certs, file management. U... | `workspace/skills/pyats-f5-platform/SKILL.md` |
+| `pyats-hardware-forwarding` | Hardware forwarding on Cisco Catalyst 9000 switches - whether routes reached the ASIC, stuck or failed programming, full TCAM and hash tables, ASIC drops and... | `workspace/skills/pyats-hardware-forwarding/SKILL.md` |
 | `pyats-health-check` | Comprehensive network device health monitoring - CPU, memory, interfaces, hardware, NTP, logging, environment, and uptime analysis. Use when running a device... | `workspace/skills/pyats-health-check/SKILL.md` |
 | `pyats-junos-interfaces` | JunOS interface operations via pyATS — physical/logical interfaces, LACP, CoS, LLDP, ARP, BFD, IPv6 neighbors, traffic monitoring, optics diagnostics. Use wh... | `workspace/skills/pyats-junos-interfaces/SKILL.md` |
 | `pyats-junos-routing` | JunOS routing operations via pyATS — OSPF/OSPFv3, BGP, route table, MPLS/LDP/RSVP, TED, PFE, ping, traceroute across Juniper devices. Use when checking Junip... | `workspace/skills/pyats-junos-routing/SKILL.md` |
@@ -1743,6 +1757,7 @@ The skills above are documented with full step-by-step operational procedures. T
 | `pyats-stack-health` | Stack health on Cisco Catalyst IOS XE switches - members and roles, stack ports, ring redundancy, standby state, StackPower budget and StackWise Virtual. Tel... | `workspace/skills/pyats-stack-health/SKILL.md` |
 | `pyats-topology` | Network topology discovery via CDP/LLDP neighbors, ARP tables, routing peers, and interface mapping to build complete network maps. Use when mapping the netw... | `workspace/skills/pyats-topology/SKILL.md` |
 | `pyats-troubleshoot` | Systematic network troubleshooting - connectivity, routing, interface, protocol, and performance issues using structured OSI-layer and divide-and-conquer met... | `workspace/skills/pyats-troubleshoot/SKILL.md` |
+| `pyats-upgrade-readiness` | Upgrade readiness for Cisco Catalyst IOS XE switches - boot mode and settings, uncommitted install state, free space on every member, redundancy, ISSU suppor... | `workspace/skills/pyats-upgrade-readiness/SKILL.md` |
 | `radkit-remote-access` | Cisco RADKit — cloud-relayed remote device access, CLI execution, SNMP polling, device inventory discovery, attribute inspection. Use when accessing remote n... | `workspace/skills/radkit-remote-access/SKILL.md` |
 | `rfc-lookup` | Search and retrieve IETF RFC documents - lookup by number, search by keyword, extract sections. Use when looking up an RFC, checking protocol specifications,... | `workspace/skills/rfc-lookup/SKILL.md` |
 | `sdwan-ops` | Cisco SD-WAN vManage read-only operations — fabric devices, WAN Edge inventory, templates, policies, alarms, events, interface stats, BFD sessions, OMP route... | `workspace/skills/sdwan-ops/SKILL.md` |

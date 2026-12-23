@@ -77,5 +77,5 @@ python3 $MCP_CALL "python3 -u $GAIT_MCP_SCRIPT" gait_record_turn '{"user_text":"
 
 - Live-tested on a standalone Catalyst 9300-48T with IOS XE. Stacks and other Catalyst models may reject
   some commands. Onboard logs come from the active switch only.
-  For stack members, ports and shared power, use `pyats-stack-health`.
+  For stack members, ports and shared power, use `pyats-stack-health`. Before an upgrade, also use `pyats-upgrade-readiness`.
 - This skill never restarts, reseats or configures anything.

@@ -211,6 +211,7 @@
         "pyats-eem",
         "pyats-f5-ltm",
         "pyats-f5-platform",
+        "pyats-hardware-forwarding",
         "pyats-health-check",
         "pyats-junos-interfaces",
         "pyats-junos-routing",
@@ -228,7 +229,8 @@
         "pyats-security",
         "pyats-stack-health",
         "pyats-topology",
-        "pyats-troubleshoot"
+        "pyats-troubleshoot",
+        "pyats-upgrade-readiness"
       ],
       "settings": [
         {
@@ -30797,6 +30799,34 @@
       }
     },
     {
+      "id": "pyats-hardware-forwarding",
+      "title": "pyats-hardware-forwarding",
+      "description": "Hardware forwarding on Cisco Catalyst 9000 switches - whether routes reached the ASIC, stuck or failed programming, full TCAM and hash tables, ASIC drops and CPU queue drops. Use when routing, ARP and interfaces look right but traffic still fails, when some routes or ACL entries do not take effect, or when the control plane is slow under load. Check interfaces, spanning tree and routing first with `pyats-troubleshoot`.",
+      "path": "workspace/skills/pyats-hardware-forwarding/SKILL.md",
+      "sha256": "3129cd8181443e4dedca659730ae3a4d7ea579a0962f78a34efb431137798220",
+      "components": [
+        "pyats"
+      ],
+      "servers": [
+        "pyats-mcp"
+      ],
+      "availability": "supported",
+      "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/pyats-hardware-forwarding/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/pyats-hardware-forwarding/SKILL.md"
+      }
+    },
+    {
       "id": "pyats-health-check",
       "title": "pyats-health-check",
       "description": "Comprehensive cross-platform network device health monitoring - CPU, memory, interfaces, hardware, NTP, logging, environment, and uptime analysis. Use when running a device health check, monitoring CPU or memory usage, checking interface errors, or validating NTP sync. For Juniper-specific deep system operations (firewall counters, DDoS protection, chassis alarms, services accounting), use `pyats-junos-system` instead.",
@@ -31053,7 +31083,7 @@
       "title": "pyats-network",
       "description": "Network device automation via pyATS - run show commands, ping, apply config, learn config/logging, list devices, run Linux commands on Cisco IOS-XE/NX-OS devices. Use when running CLI commands on routers or switches, checking interface status, applying configuration changes, or collecting device data via pyATS. To author or design a new aetest validation script (rather than execute an existing one), use `pyats-dynamic-test` instead.",
       "path": "workspace/skills/pyats-network/SKILL.md",
-      "sha256": "ba041871aa650e1096cf2e6576fe212d25d1450822e5c9a95a4a94658c42a488",
+      "sha256": "acd489bc6e66547bef02fad9bfcdc6bb91964d07a097a5b9427ee3b3600b9e7b",
       "components": [
         "pyats"
       ],
@@ -31109,7 +31139,7 @@
       "title": "pyats-platform-health",
       "description": "Physical health of Cisco Catalyst IOS XE switches - power supplies, fans, temperature sensors, CPU and memory, plus reset and temperature history from the onboard failure log. Separates failed, absent and unread parts. Use when asked whether a switch's hardware, power, fans or temperature are healthy, or whether it keeps restarting. For a full device check including interfaces, NTP and logs use `pyats-health-check`; for server hardware use `hardware-health-check`.",
       "path": "workspace/skills/pyats-platform-health/SKILL.md",
-      "sha256": "f2edb7d3055ecf639c6f2a2a7dec1884f26f850bd8e7c00ca53d14b48c072a6f",
+      "sha256": "9c0711cf74ef5b61d09ce2940fe5c9f64d9aa4339e1e8f7d82e98468d1b295f8",
       "components": [
         "pyats"
       ],
@@ -31277,7 +31307,7 @@
       "title": "pyats-troubleshoot",
       "description": "Systematic network troubleshooting - connectivity, routing, interface, protocol, and performance issues using structured OSI-layer and divide-and-conquer methodology, via direct CLI/pyATS access. Use when something is broken, a device is unreachable, a link is flapping, users report slow performance, or an OSPF/BGP adjacency is down. For a device managed by Catalyst Center, start with `catc-troubleshoot`'s controller/assurance view instead. Once a fault is isolated to routing specifically, `pyats-routing` covers RIB/FIB, redistribution, and convergence in more depth.",
       "path": "workspace/skills/pyats-troubleshoot/SKILL.md",
-      "sha256": "b6d5aedd8cbb0d983591fad2e1b7f65676f43767a9b0c38786f66f81352e6302",
+      "sha256": "7a504ff803b76a80703928ca31aac6ebd47d5b5f62a643212296b56b4012fa08",
       "components": [
         "pyats"
       ],
@@ -31298,6 +31328,34 @@
         "mode": "unknown",
         "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
         "source": "workspace/skills/pyats-troubleshoot/SKILL.md"
+      }
+    },
+    {
+      "id": "pyats-upgrade-readiness",
+      "title": "pyats-upgrade-readiness",
+      "description": "Upgrade readiness for Cisco Catalyst IOS XE switches - boot mode and settings, uncommitted install state, free space on every member, redundancy, ISSU support and rollback points. Lists blockers, risks and what a person must confirm before a software upgrade. Use when asked whether a switch is ready to upgrade, or to prepare an upgrade plan. It never copies, installs, commits or reloads anything.",
+      "path": "workspace/skills/pyats-upgrade-readiness/SKILL.md",
+      "sha256": "6c10caca8785d76fda353f66d9bd9b7fe190cae20cbe2d05f51113d288df63f0",
+      "components": [
+        "pyats"
+      ],
+      "servers": [
+        "pyats-mcp"
+      ],
+      "availability": "supported",
+      "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/pyats-upgrade-readiness/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/pyats-upgrade-readiness/SKILL.md"
       }
     },
     {
@@ -33769,6 +33827,7 @@
         "pyats-eem",
         "pyats-f5-ltm",
         "pyats-f5-platform",
+        "pyats-hardware-forwarding",
         "pyats-health-check",
         "pyats-junos-interfaces",
         "pyats-junos-routing",
@@ -33786,7 +33845,8 @@
         "pyats-security",
         "pyats-stack-health",
         "pyats-topology",
-        "pyats-troubleshoot"
+        "pyats-troubleshoot",
+        "pyats-upgrade-readiness"
       ],
       "servers": [
         "pyats-mcp"
@@ -34100,6 +34160,7 @@
         "pyats-eem",
         "pyats-f5-ltm",
         "pyats-f5-platform",
+        "pyats-hardware-forwarding",
         "pyats-health-check",
         "pyats-junos-interfaces",
         "pyats-junos-routing",
@@ -34117,7 +34178,8 @@
         "pyats-security",
         "pyats-stack-health",
         "pyats-topology",
-        "pyats-troubleshoot"
+        "pyats-troubleshoot",
+        "pyats-upgrade-readiness"
       ],
       "servers": [
         "pyats-mcp"

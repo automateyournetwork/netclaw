@@ -105,6 +105,9 @@ PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "${PYATS_PYTHON:-python
 
 ---
 
+If routing, ARP and interfaces all look right on a Catalyst 9000 but traffic still fails, check the hardware
+with `pyats-hardware-forwarding`.
+
 ## Symptom: "Routing Protocol Adjacency Down"
 
 ### OSPF Neighbor Down
