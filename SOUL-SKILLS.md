@@ -97,6 +97,13 @@ Stack health on Catalyst switches, read-only:
 3. **Judge** members, roles, ports, ring, redundancy and StackPower
 4. **Report** what the next failure would do, then record in GAIT
 
+### pyats-license-status
+Smart Licensing status on Catalyst switches, read-only:
+1. **Collect** the `licensing` bundle
+2. **Check the clock** before judging any deadline
+3. **Judge** use, enforcement, reporting and transport separately; `IN USE` is not proof of compliance
+4. **Report** overdue or current with the next step, then record in GAIT
+
 ### pyats-dynamic-test
 Generate and execute deterministic pyATS aetest scripts from natural language requirements. Define testcases, setup/cleanup, pass/fail criteria. Execute and report results.
 
@@ -1700,6 +1707,7 @@ The skills above are documented with full step-by-step operational procedures. T
 | `pyats-junos-interfaces` | JunOS interface operations via pyATS — physical/logical interfaces, LACP, CoS, LLDP, ARP, BFD, IPv6 neighbors, traffic monitoring, optics diagnostics. Use wh... | `workspace/skills/pyats-junos-interfaces/SKILL.md` |
 | `pyats-junos-routing` | JunOS routing operations via pyATS — OSPF/OSPFv3, BGP, route table, MPLS/LDP/RSVP, TED, PFE, ping, traceroute across Juniper devices. Use when checking Junip... | `workspace/skills/pyats-junos-routing/SKILL.md` |
 | `pyats-junos-system` | JunOS system operations via pyATS — chassis health, hardware inventory, system info, NTP, SNMP, files/logs, firewall counters, DDoS protection, services acco... | `workspace/skills/pyats-junos-system/SKILL.md` |
+| `pyats-license-status` | Smart Licensing status on Cisco Catalyst IOS XE switches - licenses in use, perpetual or subscription, enforcement, transport, and usage reporting deadlines.... | `workspace/skills/pyats-license-status/SKILL.md` |
 | `pyats-linux-network` | Linux host network operations via pyATS — interface configuration, routing tables, network connections, and multi-table route inspection across fleet hosts. ... | `workspace/skills/pyats-linux-network/SKILL.md` |
 | `pyats-linux-system` | Linux host system operations via pyATS — process monitoring, filesystem inspection, Docker container stats, package/tool verification across fleet hosts. Use... | `workspace/skills/pyats-linux-system/SKILL.md` |
 | `pyats-linux-vmware` | VMware ESXi host operations via pyATS — VM inventory, snapshot management, hypervisor inspection across ESXi hosts in the testbed. Use when listing VMs on ES... | `workspace/skills/pyats-linux-vmware/SKILL.md` |

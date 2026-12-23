@@ -214,6 +214,7 @@
         "pyats-junos-interfaces",
         "pyats-junos-routing",
         "pyats-junos-system",
+        "pyats-license-status",
         "pyats-linux-network",
         "pyats-linux-system",
         "pyats-linux-vmware",
@@ -30877,6 +30878,34 @@
       }
     },
     {
+      "id": "pyats-license-status",
+      "title": "pyats-license-status",
+      "description": "Smart Licensing status on Cisco Catalyst IOS XE switches - licenses in use, perpetual or subscription, enforcement, transport, and usage reporting deadlines. Finds overdue reporting that an IN USE status hides. Use when asked whether a switch is licensed correctly, which licenses it uses, or whether license reporting is late. Reads the device only; it cannot see contracts or a Smart Account.",
+      "path": "workspace/skills/pyats-license-status/SKILL.md",
+      "sha256": "5a7846861312d25683863250f862c659046700dcd6ad67b26158ac471af387d7",
+      "components": [
+        "pyats"
+      ],
+      "servers": [
+        "pyats-mcp"
+      ],
+      "availability": "supported",
+      "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/pyats-license-status/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/pyats-license-status/SKILL.md"
+      }
+    },
+    {
       "id": "pyats-linux-network",
       "title": "pyats-linux-network",
       "description": "Linux host network operations via pyATS — interface configuration, routing tables, network connections, and multi-table route inspection across fleet hosts. Use when checking Linux interface status, viewing routing tables, auditing host network config, or comparing routes across hosts.",
@@ -30965,7 +30994,7 @@
       "title": "pyats-network",
       "description": "Network device automation via pyATS - run show commands, ping, apply config, learn config/logging, list devices, run Linux commands on Cisco IOS-XE/NX-OS devices. Use when running CLI commands on routers or switches, checking interface status, applying configuration changes, or collecting device data via pyATS. To author or design a new aetest validation script (rather than execute an existing one), use `pyats-dynamic-test` instead.",
       "path": "workspace/skills/pyats-network/SKILL.md",
-      "sha256": "25c6cd25b9a360621028e4f4ffb377633477ade87d0ec2db217ad5d9dcbc27bc",
+      "sha256": "70efae8c9a96db1620e641f1e2928113f7bcabce9184e9d7e8e7fc155176a9f8",
       "components": [
         "pyats"
       ],
@@ -33656,6 +33685,7 @@
         "pyats-junos-interfaces",
         "pyats-junos-routing",
         "pyats-junos-system",
+        "pyats-license-status",
         "pyats-linux-network",
         "pyats-linux-system",
         "pyats-linux-vmware",
@@ -33983,6 +34013,7 @@
         "pyats-junos-interfaces",
         "pyats-junos-routing",
         "pyats-junos-system",
+        "pyats-license-status",
         "pyats-linux-network",
         "pyats-linux-system",
         "pyats-linux-vmware",
