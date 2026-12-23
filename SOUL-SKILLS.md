@@ -118,6 +118,13 @@ RESTCONF and YANG on IOS XE:
 3. **Read** selected fields; a 404 is not proof of health
 4. **Change** one approved leaf, read it back, then record in GAIT
 
+### pyats-netconf
+NETCONF changes on IOS XE that undo themselves:
+1. **Preview** the change on the device
+2. **Apply** it after approval, with a time limit
+3. **Check** the network, then keep or undo; otherwise the device undoes it
+4. **Record** the outcome in GAIT
+
 ### pyats-dynamic-test
 Generate and execute deterministic pyATS aetest scripts from natural language requirements. Define testcases, setup/cleanup, pass/fail criteria. Execute and report results.
 
@@ -1726,6 +1733,7 @@ The skills above are documented with full step-by-step operational procedures. T
 | `pyats-linux-network` | Linux host network operations via pyATS — interface configuration, routing tables, network connections, and multi-table route inspection across fleet hosts. ... | `workspace/skills/pyats-linux-network/SKILL.md` |
 | `pyats-linux-system` | Linux host system operations via pyATS — process monitoring, filesystem inspection, Docker container stats, package/tool verification across fleet hosts. Use... | `workspace/skills/pyats-linux-system/SKILL.md` |
 | `pyats-linux-vmware` | VMware ESXi host operations via pyATS — VM inventory, snapshot management, hypervisor inspection across ESXi hosts in the testbed. Use when listing VMs on ES... | `workspace/skills/pyats-linux-vmware/SKILL.md` |
+| `pyats-netconf` | Safe NETCONF changes on Cisco IOS XE - preview what a change would do, apply it so the device undoes it by itself unless it is kept, then keep or undo it. Us... | `workspace/skills/pyats-netconf/SKILL.md` |
 | `pyats-network` | Network device automation via pyATS - run show commands, ping, apply config, learn config/logging, list devices, run Linux commands, execute dynamic tests on... | `workspace/skills/pyats-network/SKILL.md` |
 | `pyats-parallel-ops` | Fleet-wide parallel device operations - concurrent health checks, config audits, routing snapshots, severity-sorted reporting, and failure-isolated multi-dev... | `workspace/skills/pyats-parallel-ops/SKILL.md` |
 | `pyats-platform-health` | Physical health of Cisco Catalyst IOS XE switches - power supplies, fans, temperature sensors, CPU and memory, plus reset and temperature history from the on... | `workspace/skills/pyats-platform-health/SKILL.md` |

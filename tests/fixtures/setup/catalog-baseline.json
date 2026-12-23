@@ -1255,6 +1255,7 @@
     "pyats-linux-network",
     "pyats-linux-system",
     "pyats-linux-vmware",
+    "pyats-netconf",
     "pyats-network",
     "pyats-parallel-ops",
     "pyats-platform-health",

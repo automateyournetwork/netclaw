@@ -219,6 +219,7 @@
         "pyats-linux-network",
         "pyats-linux-system",
         "pyats-linux-vmware",
+        "pyats-netconf",
         "pyats-network",
         "pyats-parallel-ops",
         "pyats-platform-health",
@@ -31020,11 +31021,39 @@
       }
     },
     {
+      "id": "pyats-netconf",
+      "title": "pyats-netconf",
+      "description": "Safe NETCONF changes on Cisco IOS XE - preview what a change would do, apply it so the device undoes it by itself unless it is kept, then keep or undo it. Use for risky or remote changes that could cut off access, when someone asks for a commit-confirmed, a self-reverting change or a dry run on the device, or to read YANG data over NETCONF. For one small RESTCONF change use `pyats-restconf`; for Junos use the Junos skills.",
+      "path": "workspace/skills/pyats-netconf/SKILL.md",
+      "sha256": "d4f172acad7f41edec36a47819561ef5016a30a77d1807d1304c994387c1018b",
+      "components": [
+        "pyats"
+      ],
+      "servers": [
+        "pyats-mcp"
+      ],
+      "availability": "supported",
+      "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/pyats-netconf/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/pyats-netconf/SKILL.md"
+      }
+    },
+    {
       "id": "pyats-network",
       "title": "pyats-network",
       "description": "Network device automation via pyATS - run show commands, ping, apply config, learn config/logging, list devices, run Linux commands on Cisco IOS-XE/NX-OS devices. Use when running CLI commands on routers or switches, checking interface status, applying configuration changes, or collecting device data via pyATS. To author or design a new aetest validation script (rather than execute an existing one), use `pyats-dynamic-test` instead.",
       "path": "workspace/skills/pyats-network/SKILL.md",
-      "sha256": "bfbf59e67e22529051ed3896ec49cffab56fd4cd590c13765e6594c5c2d1ec0e",
+      "sha256": "ba041871aa650e1096cf2e6576fe212d25d1450822e5c9a95a4a94658c42a488",
       "components": [
         "pyats"
       ],
@@ -31108,7 +31137,7 @@
       "title": "pyats-restconf",
       "description": "RESTCONF and YANG on Cisco IOS XE - find the right model on the device, read selected structured state, and make one small approved change. Use when no Genie parser covers a command, when only a few fields are needed, or when someone asks for RESTCONF, YANG, native, IETF or OpenConfig data. For ordinary show commands use `pyats-network`; for Catalyst Center or NSO use their own skills.",
       "path": "workspace/skills/pyats-restconf/SKILL.md",
-      "sha256": "7c0d97b5a7be47226fbcce28e8d0d8a8882752ca25cc0691b3482411cd0972f4",
+      "sha256": "3eda61fba9f162c7763a859d821570014fca93e8b40cba1f1fffafbc8a4ea42f",
       "components": [
         "pyats"
       ],
@@ -33748,6 +33777,7 @@
         "pyats-linux-network",
         "pyats-linux-system",
         "pyats-linux-vmware",
+        "pyats-netconf",
         "pyats-network",
         "pyats-parallel-ops",
         "pyats-platform-health",
@@ -34078,6 +34108,7 @@
         "pyats-linux-network",
         "pyats-linux-system",
         "pyats-linux-vmware",
+        "pyats-netconf",
         "pyats-network",
         "pyats-parallel-ops",
         "pyats-platform-health",
