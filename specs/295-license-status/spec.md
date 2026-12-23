@@ -1,6 +1,6 @@
 # License status for Catalyst switches
 
-**Feature branch** `295-license-status` · **Created** 2026-12-23 · **Status** In progress
+**Feature branch** `295-license-status` · **Created** 2026-12-23 · **Status** Implemented
 
 ## User scenarios and testing
 
