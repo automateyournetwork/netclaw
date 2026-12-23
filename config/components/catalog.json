@@ -28528,7 +28528,7 @@
       "title": "gnmi-telemetry",
       "description": "gNMI streaming telemetry operations for multi-vendor network devices. Query device state via structured YANG model paths, subscribe to real-time telemetry streams, apply ITSM-gated configuration changes, browse YANG capabilities, and compare gNMI data against CLI output.",
       "path": "workspace/skills/gnmi-telemetry/SKILL.md",
-      "sha256": "9b24f837c9e4797975de3928e53654363d1f5c3087f31866bcc2571ae22c6e21",
+      "sha256": "6f00022db2947bb6d5ec23d7c9d18b3d850803b89671d42a7053a665c39124a3",
       "components": [
         "gnmi"
       ],

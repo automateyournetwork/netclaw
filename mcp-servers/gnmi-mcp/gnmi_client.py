@@ -315,7 +315,11 @@ class GnmiClientWrapper:
         try:
             client = self._connect(target)
             try:
-                result = client.get(path=paths, encoding=encoding or target.encoding or get_default_encoding(target.vendor))
+                result = client.get(
+                    path=paths,
+                    encoding=(encoding or target.encoding or get_default_encoding(target.vendor)).lower(),
+                    datatype=data_type.lower(),
+                )
                 return self.format_get_response(result, target_name)
             finally:
                 client.close()
@@ -395,8 +399,9 @@ class GnmiClientWrapper:
                 sub_entry["mode"] = "on_change"
             subscribe_config["subscription"].append(sub_entry)
 
-        telemetry = client.subscribe(subscribe=subscribe_config)
-        return client, telemetry
+        # pygnmi yields raw protobuf messages here; parse them into paths and values.
+        stream = client.subscribe(subscribe=subscribe_config)
+        return client, (telemetryParser(message) for message in stream)
 
     def check_reachability(self, target_name: str) -> bool:
         """Check whether a target device is reachable via gNMI."""

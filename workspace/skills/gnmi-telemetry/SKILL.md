@@ -52,17 +52,35 @@ gNMI streaming telemetry operations for multi-vendor network devices. Query devi
 
 ## Supported Vendors
 
+- Cisco IOS-XE (`cisco-iosxe`, port 9339, JSON_IETF encoding)
 - Cisco IOS-XR (port 57400, JSON_IETF encoding)
 - Juniper (port 32767, JSON_IETF encoding)
 - Arista (port 6030, JSON encoding)
 - Nokia SR OS (port 57400, JSON_IETF encoding)
+
+## Reading Values Over Time
+
+Subscriptions live in the server process. Use one persistent `gnmi-mcp` session to subscribe, read updates and
+unsubscribe. Separate one-shot calls lose the subscription.
+
+- Subscribe to **one value or one small container**, never to a whole model. Start at 10 seconds or slower.
+- Read a counter at least twice before calling it rising. One sample only shows the value.
+- `ON_CHANGE` sends a value only when it changes, and not every path supports it. No updates does not mean a
+  healthy device. Check the subscription's status and error with `gnmi_get_subscriptions`.
+- Always unsubscribe when done, also after an error.
+- `"truncated": true` means that **no values were returned**. Ask for a narrower path.
+
+## Cisco IOS-XE
+
+- `Device has not been provisioned` means that gNMI is on but still waits for a certificate. Report it. Changing
+  the `gnxi` settings is a separate approved change.
 
 ## Required Environment Variables
 
 | Variable | Description |
 |----------|-------------|
 | `GNMI_TARGETS` | JSON array of target devices (name, host, port, credentials, vendor) |
-| `GNMI_TLS_CA_CERT` | CA certificate for TLS server verification |
+| `GNMI_TLS_CA_CERT` | CA certificate for TLS server verification. Without it, any certificate that the device presents is accepted |
 | `GNMI_TLS_CLIENT_CERT` | Client certificate for mTLS (optional) |
 | `GNMI_TLS_CLIENT_KEY` | Client private key for mTLS (optional) |
 

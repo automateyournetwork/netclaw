@@ -2,7 +2,7 @@
 
 Handles vendor-specific gNMI behaviour: default ports, encodings,
 path prefixes, origin handling, and ON_CHANGE support for
-Cisco IOS-XR, Juniper, Arista, and Nokia SR OS.
+Cisco IOS-XE, Cisco IOS-XR, Juniper, Arista, and Nokia SR OS.
 """
 
 from __future__ import annotations
@@ -15,6 +15,13 @@ from models import VendorDialect
 # ---------------------------------------------------------------------------
 
 VENDOR_DIALECTS: dict[str, VendorDialect] = {
+    "cisco-iosxe": VendorDialect(
+        vendor_id="cisco-iosxe",
+        default_port=9339,
+        default_encoding="JSON_IETF",
+        path_prefix="openconfig",
+        supports_on_change=True,
+    ),
     "cisco-iosxr": VendorDialect(
         vendor_id="cisco-iosxr",
         default_port=57400,

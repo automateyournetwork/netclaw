@@ -152,6 +152,12 @@ def gnmi_get(
         _gait_log("gnmi_get", target=target, paths=paths, status="error", error=err)
         return json.dumps({"error": GnmiErrorCode.PATH_ERROR.value, "message": err})
 
+    wanted = (data_type or GnmiDataType.ALL.value).upper()
+    if wanted not in GnmiDataType.__members__:
+        msg = f"data_type must be one of: {', '.join(GnmiDataType.__members__)}"
+        _gait_log("gnmi_get", target=target, paths=paths, status="error", error=msg)
+        return json.dumps({"error": GnmiErrorCode.RPC_ERROR.value, "message": msg})
+
     # Validate target exists
     if target not in _targets:
         msg = f"Target '{target}' is not configured. Use gnmi_list_targets to see available targets."
@@ -163,23 +169,27 @@ def gnmi_get(
             target_name=target,
             paths=paths,
             encoding=encoding,
-            data_type=data_type or "ALL",
+            data_type=wanted,
         )
 
         # Serialise and check size
         resp_json = response.model_dump_json(indent=2)
         max_size = get_max_response_size()
-        truncated_json, was_truncated, original_size = truncate_response(resp_json, max_size)
+        _, was_truncated, original_size = truncate_response(resp_json, max_size)
 
         if was_truncated:
-            # Re-build with truncation notice
-            result = json.loads(truncated_json) if truncated_json.strip() else {}
-            result["truncated"] = True
-            result["total_size_bytes"] = original_size
-            result["notice"] = (
-                f"Response truncated from {original_size} bytes to {max_size} bytes. "
-                "Use more specific YANG paths to narrow the query."
-            )
+            # Part of a JSON document cannot be parsed, so return no values at all.
+            result = {
+                "target": target,
+                "timestamp": response.timestamp,
+                "results": [],
+                "truncated": True,
+                "total_size_bytes": original_size,
+                "notice": (
+                    f"The response is {original_size} bytes and the limit is {max_size} bytes, "
+                    "so no values are returned. Use more specific YANG paths to narrow the query."
+                ),
+            }
             output = json.dumps(result, indent=2, default=str)
         else:
             output = resp_json

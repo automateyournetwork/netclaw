@@ -677,6 +677,29 @@
       },
       "timeout_seconds": 600
     },
+    "gnmi": {
+      "kind": "pytest",
+      "paths": [
+        "tests/gnmi"
+      ],
+      "environment": {
+        "path": ".contract-test-envs/gnmi",
+        "requirements": [
+          "mcp-servers/gnmi-mcp/requirements.txt"
+        ],
+        "packages": [
+          "pytest>=8,<9"
+        ],
+        "required_imports": [
+          "pytest",
+          "fastmcp",
+          "grpc",
+          "pygnmi"
+        ],
+        "prepend_path": true
+      },
+      "timeout_seconds": 300
+    },
     "token-budget": {
       "kind": "pytest",
       "paths": [
