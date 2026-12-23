@@ -1250,6 +1250,7 @@
     "pyats-junos-interfaces",
     "pyats-junos-routing",
     "pyats-junos-system",
+    "pyats-license-status",
     "pyats-linux-network",
     "pyats-linux-system",
     "pyats-linux-vmware",
