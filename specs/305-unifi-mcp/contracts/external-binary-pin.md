@@ -4,6 +4,6 @@ The helper contract is [spec 286's](../../286-proxmox-mcp/contracts/external-bin
 
 UniFi adds exactly:
 
-1. One entry under `servers.unifi` in `config/external-binaries.json` (data-model.md). `sha256` stays empty until v0.9.0 is published; an empty pin refuses to install.
+1. One entry under `servers.unifi` in `config/external-binaries.json` (data-model.md). `sha256` is `e11f24ade0464a1520a728281f1520b8d2bd09268ee9e398a97e6911ea4834dd` (v0.9.1); an empty pin would refuse to install.
 2. `component_install_unifi()` in `scripts/lib/install-steps.sh`: platform check, `extbin_install unifi`, compare the tarball's `BUILD-INFO` `binary_sha256` with the installed binary (advisory, failure aborts like any check), print the next steps. It starts nothing and writes no unit.
 3. Tests in `tests/unifi/test_helper.py` that reuse the harness and prove the second pin installs, upgrades and removes with no change to `scripts/lib/external-binary.sh`. If any helper change turns out to be needed, it is a defect in the 286 contract and is reported, not worked around.

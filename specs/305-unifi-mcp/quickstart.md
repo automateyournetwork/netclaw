@@ -1,6 +1,6 @@
 # Quickstart: UniFi Network integration (spec 305)
 
-Linux x86_64 (WSL2 x86_64 included). Needs rustunifimcp 0.9.0 released and its sha256 filled in `config/external-binaries.json`. Controller: UniFi Network 10.5.67 or UniFi OS Server 5.1.37 or later, with a certificate that verifies (see below). Examples use reserved values only.
+Linux x86_64 (WSL2 x86_64 included). Installs rustunifimcp 0.9.1, pinned with its sha256 in `config/external-binaries.json`. Controller: UniFi Network 10.5.67 or UniFi OS Server 5.1.37 or later, with a certificate that verifies (see below). Examples use reserved values only.
 
 ## 1. Controller side (once)
 

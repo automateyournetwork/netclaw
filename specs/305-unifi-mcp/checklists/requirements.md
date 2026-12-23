@@ -31,7 +31,7 @@
 
 ## Notes
 
-- Implementation is blocked on rustunifimcp v0.9.0 (lab-mode waiver at stage time, mechubsec/rustunifimcp#219) and its tarball sha256; offline tasks are not.
+- rustunifimcp v0.9.1 is released (lab-mode waiver at stage time, mechubsec/rustunifimcp#219, with the approval checks run at staging, #227) and its tarball sha256 is pinned; implementation is not blocked on the server.
 - The spec closes the UniFi deferral in `specs/097-open-territory-triage/TRIAGE.md` and `docs/COVERAGE-ROADMAP.md` (FR-016); those edits belong to the implementation PR.
 - No real hostnames, addresses, MACs, serials or site names appear in this spec set; examples use `unifi.example.org` and `192.0.2.0/24`.
 - Spec Kit commands were followed from `.agents/skills/speckit-*/SKILL.md` manually (no slash commands in this agent), as for spec 286.

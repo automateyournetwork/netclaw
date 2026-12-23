@@ -4,7 +4,7 @@
 
 ## Summary
 
-Add the external `mechubsec/rustunifimcp` server (pinned v0.9.0; writes need >= 0.9.0) as an optional catalog component `unifi`. It is the second user of spec 286's shared helper (`scripts/lib/external-binary.sh`, pins in `config/external-binaries.json`): one new pin entry and one install function, no helper change. `scripts/unifi-enable.sh` renders config from `.env`, mints the agent token and runs the server on loopback: a `systemd --user` unit for read-only and lab, a system unit under a dedicated `unifimcp` user for two-person (OS-level separation, one-time sudo migration that starts the token store and change-set state clean). NetClaw registers it with the existing `url` + `headers` shape. Read-only is the default; lab and two-person modes, direct-commit and the agent token's tool list derive from two `.env` variables. A stdlib approval helper approves with a token NetClaw never holds, bound to the plan digest the human read. One skill, `unifi-ops`, wraps writes in observe, baseline, create, stage, diff, validate, preview, apply, verify, GAIT, with the existing ServiceNow workflow for production. Details and the server facts relied on: [research.md](research.md).
+Add the external `mechubsec/rustunifimcp` server (pinned v0.9.1; writes need >= 0.9.1) as an optional catalog component `unifi`. It is the second user of spec 286's shared helper (`scripts/lib/external-binary.sh`, pins in `config/external-binaries.json`): one new pin entry and one install function, no helper change. `scripts/unifi-enable.sh` renders config from `.env`, mints the agent token and runs the server on loopback: a `systemd --user` unit for read-only and lab, a system unit under a dedicated `unifimcp` user for two-person (OS-level separation, one-time sudo migration that starts the token store and change-set state clean). NetClaw registers it with the existing `url` + `headers` shape. Read-only is the default; lab and two-person modes, direct-commit and the agent token's tool list derive from two `.env` variables. A stdlib approval helper approves with a token NetClaw never holds, bound to the plan digest the human read. One skill, `unifi-ops`, wraps writes in observe, baseline, create, stage, diff, validate, preview, apply, verify, GAIT, with the existing ServiceNow workflow for production. Details and the server facts relied on: [research.md](research.md).
 
 **Reused from 286 unchanged**: `scripts/lib/external-binary.sh` and its three-check install, cosign handling, `config/external-binaries.json` schema, the registration shape, the Hermes translation, the catalog and installer touch list, the suite layout and the fake-cosign / synthetic-tarball / stand-in-MCP-server test harness (`tests/proxmox/common.py`).
 **New for UniFi**: one pin entry, `component_install_unifi`, `scripts/unifi_enable.py` (same verbs and exit codes as `proxmox_enable.py`, different token model, unit rendering and checks), `scripts/unifi_approve.py`, skill `unifi-ops`, `docs/UNIFI.md`, `tests/unifi/`, plus documentation edits that close the triage deferral.
@@ -12,13 +12,13 @@ Add the external `mechubsec/rustunifimcp` server (pinned v0.9.0; writes need >= 
 ## Technical Context
 
 **Language/Version**: Bash (installer, wrapper scripts), Python 3.10+ stdlib (enable and approve helpers, tests); the server is an external Rust binary, not built here
-**Primary Dependencies**: `rustunifimcp` 0.9.0 (MIT, pinned), `cosign` >= 3 (PATH or the helper's pinned fetch), `curl`, `tar`, `sha256sum`, `systemd --user` (system unit and sudo for two-person)
+**Primary Dependencies**: `rustunifimcp` 0.9.1 (MIT, pinned), `cosign` >= 3 (PATH or the helper's pinned fetch), `curl`, `tar`, `sha256sum`, `systemd --user` (system unit and sudo for two-person)
 **Storage**: files under `<runtime-home>/unifi/` (0600/0700); `.env` for settings; no database
 **Testing**: `tests/unifi/run-tests.sh` (unittest, no network), declared in `tests/contract-suites.json` with an opt-in live block; existing suites and `verify-catalog-coverage.py` unchanged
 **Target Platform**: Linux x86_64 incl. WSL2 x86_64; OpenClaw and Hermes runtimes
 **Project Type**: installer component plus skill (no vendored server)
 **Performance Goals**: SC-001, under 10 minutes to a live answer
-**Constraints**: loopback only, no Docker, no sudo except the one-time `migrate-system`, no skip-verify TLS, no `--allow-self-approval`, writes refused below server 0.9.0 and controller 10.5.67
+**Constraints**: loopback only, no Docker, no sudo except the one-time `migrate-system`, no skip-verify TLS, no `--allow-self-approval`, writes refused below server 0.9.1 and controller 10.5.67
 **Scale/Scope**: one controller from `.env`, more via an operator-supplied `controllers.json`; 23 server tools (11, 18 or 21 exposed to the agent token)
 
 ## Constitution Check
@@ -85,7 +85,7 @@ tests/unifi/{common.py,test_helper.py,test_modes.py,test_registration.py,test_ve
 
 ## Risks
 
-- **Server is beta and v0.9.0 is not yet released.** The pin, every live task and the lab-mode behaviour depend on it. Offline work proceeds on synthetic tarballs.
+- **Server is beta.** v0.9.1 is released and pinned; a later server change to lab mode or the change-set lifecycle would need the pin and the version gate revisited.
 - **Two-person needs sudo once and systemd**; WSL2 needs `systemd=true` (as 286).
 - **`IPAddressAllow` in the shipped unit** covers loopback, link-local and RFC 1918 only, and is not enforced in a user manager or an unprivileged LXC. A controller on another range is blocked under the system unit; documented and surfaced by `diagnose --live`.
 - **No atomic apply**; `partial_rollback_failed` leaves the controller in a mixed state. Mitigated by small change sets, the diff and preview, and verification, and stated in the preview and the docs.
@@ -95,4 +95,4 @@ tests/unifi/{common.py,test_helper.py,test_modes.py,test_registration.py,test_ve
 
 ## Dependencies on upstream
 
-v0.9.0 (lab-mode waiver at stage time, #219) with its tarball sha256 gates the pin and all live tasks. Everything marked offline in tasks.md does not wait for it.
+v0.9.1 (lab-mode waiver at stage time, #219 and #227) is released and its tarball sha256 is pinned, so nothing is blocked on the server.

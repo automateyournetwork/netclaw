@@ -20,7 +20,7 @@ This spec is modelled on [spec 286](../286-proxmox-mcp/spec.md). Where a decisio
 - Q: What does migration to the system (two-person) form carry over? → A: Only the audit log. The token store and change-set state of the user unit are agent-writable, so a planted human token could approve its own plans. The system form mints a fresh agent token, starts change-set state empty, and tells the operator to restart the gateway. (Draft, carried from spec 286 follow-up T056, PR #556)
 - Q: Which hosts are supported? → A: Linux x86_64 only, WSL2 x86_64 included; the installer refuses anything else before downloading. (Draft, carried from spec 286)
 - Q: Which runtimes? → A: OpenClaw and Hermes, through the existing `RUNTIME_HOME` resolution; the server's files live under `<runtime-home>/unifi/`. (Draft, carried from spec 286)
-- Q: Which server version is pinned? → A: v0.9.0, the first release in which lab mode waives approval at stage time (mechubsec/rustunifimcp#219). It is the version to pin, and it also sets the minimum for writes. The tarball sha256 is TBD until the release is published; an empty sha256 makes the install refuse. (Draft; the pin differs from 286 only in value.)
+- Q: Which server version is pinned? → A: v0.9.1. v0.9.0 is the first release in which lab mode waives approval at stage time (mechubsec/rustunifimcp#219); v0.9.1 also runs the approval checks at staging, so a lab-mode waiver never covers a plan apply would refuse (#227). v0.9.1 is the version to pin and the minimum for writes; its tarball sha256 is recorded in research.md D1. (Draft; the pin differs from 286 only in value.)
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -111,7 +111,7 @@ An operator who wants NetClaw to restart, adopt, upgrade or power-cycle a port o
 - **Controller TLS:** the server cannot skip certificate verification. A self-signed controller needs `UNIFI_CA_PATH` and a certificate whose names match the address used; there is no insecure option.
 - **Private API off:** by default the server uses only UniFi's supported Integration API. Workflows, statistics and firewall-policy or network changes need `UNIFI_ALLOW_PRIVATE_API=true`; NetClaw reports which capability is unavailable instead of failing mysteriously.
 - **Approval window:** a staged set expires after `UNIFI_APPROVAL_TIMEOUT_SECS` (server default 300 s, counted from staging); an expired set cannot be applied.
-- **Old server:** a binary older than 0.9.0 is refused for writes (its lab mode behaves differently); reads still work.
+- **Old server:** a binary older than 0.9.1 is refused for writes (its lab mode behaves differently); reads still work.
 - **Old controller:** below UniFi Network 10.5.67 / UniFi OS Server 5.1.37, NetClaw refuses to enable writes and warns for reads.
 - **Server restarts mid-apply:** NetClaw reads the change set and reports its recorded state before doing anything else.
 - **Unsupported host:** the installer exits before any download and names Linux x86_64.
@@ -122,7 +122,7 @@ An operator who wants NetClaw to restart, adopt, upgrade or power-cycle a port o
 ### Functional Requirements
 
 - **FR-001**: NetClaw MUST offer UniFi as one optional installer catalog component (`unifi`) that is off by default and in no curated profile unless the maintainer agrees.
-- **FR-002**: The installer MUST install a pinned rustunifimcp release (>= 0.9.0) with the existing shared helper, verifying the pinned sha256, the published `.sha256` and the cosign signature, and MUST abort without partial state on any mismatch. This MUST need only a new entry in `config/external-binaries.json` and no change to `scripts/lib/external-binary.sh`.
+- **FR-002**: The installer MUST install a pinned rustunifimcp release (>= 0.9.1) with the existing shared helper, verifying the pinned sha256, the published `.sha256` and the cosign signature, and MUST abort without partial state on any mismatch. This MUST need only a new entry in `config/external-binaries.json` and no change to `scripts/lib/external-binary.sh`.
 - **FR-003**: NetClaw MUST expose the server's read tools (resources, stats, search, sites, controllers, status and the four workflows) with no write path unless the operator enables writes.
 - **FR-004**: Governed writes MUST use only the server's change-set lifecycle. NetClaw MUST show the server's diff and stored preview, including the statement that apply is not atomic, before applying.
 - **FR-005**: The default write mode MUST be lab mode. NetClaw MUST NOT pass `--allow-self-approval` when minting any token and MUST NOT grant the agent token `unifi_approve_change_set` or `unifi_add_controller` in any mode.
@@ -132,7 +132,7 @@ An operator who wants NetClaw to restart, adopt, upgrade or power-cycle a port o
 - **FR-009**: Every UniFi write MUST follow observe, baseline, change, verify, with baseline, change set ID, preview, apply outcome and verification recorded in GAIT (Principles II, IV, VIII). A failed or partial result MUST be reported from a fresh read, and NetClaw MUST NOT undo it except through a planned rollback change set.
 - **FR-010**: In two-person mode on a production controller, NetClaw MUST require an approved ServiceNow change request before staging. Lab mode follows the lab exception in Principle III and is still GAIT-logged.
 - **FR-011**: All secrets (controller API key, agent bearer) MUST come from `.env` variables documented without values in `.env.example` (Principle XIII). The docs MUST describe a least-privilege controller API key and its scope.
-- **FR-012**: NetClaw MUST refuse to enable writes against a server older than 0.9.0, and against a controller older than 10.5.67, and say why.
+- **FR-012**: NetClaw MUST refuse to enable writes against a server older than 0.9.1, and against a controller older than 10.5.67, and say why.
 - **FR-013**: Migrating from the user unit to the system unit MUST carry over only the audit log, mint a fresh agent token in the system store, start change-set state empty, blank the controller key in `.env`, and tell the operator to restart the gateway and to mint approver tokens afterwards.
 - **FR-014**: A `unifi-ops` skill MUST route UniFi questions and changes to this server, document tools by token tier, modes and variables, and state that UniFi change sets write live configuration with best-effort rollback.
 - **FR-015**: All Principle XI artifacts MUST be updated in the same PR: README, SOUL.md, TOOLS.md, the skill, `.env.example`, MCP registration, catalog entry and install function, catalog coverage, the HUD node and tests. Any item that does not apply MUST be explained.
@@ -159,7 +159,7 @@ An operator who wants NetClaw to restart, adopt, upgrade or power-cycle a port o
 
 ## Assumptions
 
-- rustunifimcp v0.9.0 is released with its tarball, `.sha256` and cosign bundle before implementation. Offline tests proceed on synthetic tarballs. (As of 2026-12-23 the latest release is v0.8.0; the lab-mode waiver at stage time is unreleased on `main`.)
+- rustunifimcp v0.9.1 is released (2026-12-23) with its tarball, `.sha256` and cosign bundle. Offline tests use synthetic tarballs.
 - The server always runs as a local service bound to loopback; plain HTTP is allowed there and no TLS or allowed-origin flags are passed.
 - Live acceptance runs on a disposable test VM with NetClaw on Hermes against a lab controller with at least one adopted device: read-only first, then a lab-mode change against a harmless object, then two-person mode. Results on other controllers are not claimed.
 - rustunifimcp is MIT-licensed, community-maintained and not affiliated with Ubiquiti Inc.

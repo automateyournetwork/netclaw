@@ -9,13 +9,13 @@ Schema and helper unchanged from [spec 286](../286-proxmox-mcp/data-model.md). T
 | Field | Value |
 |---|---|
 | `repo` | `mechubsec/rustunifimcp` |
-| `version` | `0.9.0` |
+| `version` | `0.9.1` |
 | `assetTemplate` | `rustunifimcp_{version}_amd64.tar.gz` (`.sha256` and `.cosign.bundle` appended) |
-| `sha256` | TBD until the v0.9.0 release is published; **empty means unreleased and install refuses** |
+| `sha256` | `e11f24ade0464a1520a728281f1520b8d2bd09268ee9e398a97e6911ea4834dd`; **empty would mean unreleased and install refuses** |
 | `binaryMember` | `rustunifimcp_{version}_amd64/rustunifimcp` |
 | `signature` | same issuer and mecmcp reusable-workflow regexp as `proxmox` |
 | `platform` | `{os: linux, arch: x86_64}` |
-| `minWriteVersion` | `0.9.0` |
+| `minWriteVersion` | `0.9.1` |
 
 State: `<runtime-home>/unifi/bin/<version>/rustunifimcp`, symlink `bin/current`, `bin/installed.json` written last. The tarball's `BUILD-INFO` `binary_sha256` is checked against the extracted binary by the install function as a fourth, advisory check.
 

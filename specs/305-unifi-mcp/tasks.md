@@ -4,7 +4,7 @@
 **Tests**: included (SC-002, SC-003, SC-005 and SC-006 need evidence; `tests/proxmox/` is the pattern).
 **Format**: `- [ ] T### [P] [US#] Description with path`. `[P]` = different files, no dependency on an unfinished task.
 **Commit sizing**: each `COMMIT n` line closes one reviewable commit, written to stay under about 400 hand-written changed lines. Generated files (`scripts/lib/catalog.sh`, `ui/netclaw-visual/env-map.js`, `config/components/effects.json` hashes) are regenerated in the commit that causes them and are not counted. Run the Codex review gate on each commit (load `codex-review-gate` first).
-**Blocking**: T004 (pin) and every task marked LIVE need the v0.9.0 release and its tarball sha256. Offline work does not.
+**Server release**: v0.9.1 is published and its sha256 is known (research.md D1), so no task is blocked on the server.
 **Reuse**: spec 286's helper, harness and patterns are used as they are; a task that finds it must change `scripts/lib/external-binary.sh` stops and reports a defect against the 286 contract.
 
 ## Phase 1: Setup
@@ -12,7 +12,7 @@
 - [ ] T001 Create `tests/unifi/common.py`: import the fake `cosign`, synthetic-tarball builder and stand-in streamable-HTTP MCP server from `tests/proxmox/common.py`; add a UniFi tarball layout (`rustunifimcp_<ver>_amd64/{rustunifimcp,BUILD-INFO,packaging/...}`) and stand-in `unifimcp_status`, `tools/list` per token, and `unifi_get_change_set` / `unifi_approve_change_set` replies that carry `plan_digest`, `state` and `expires_at_unix`
 - [ ] T002 [P] Create `tests/unifi/run-tests.sh` (offline default, `NEEDS_LIVE_SERVER` note) and declare suite `unifi` with an opt-in `live` block in `tests/contract-suites.json`
 - [ ] T003 [P] Add the `unifi` entry to `config/external-binaries.json` per data-model.md with `sha256: ""`
-- [ ] T004 BLOCKING: when v0.9.0 is published, fill `sha256`, record the release URL, verify the tarball by hand with the mecmcp reusable-workflow identity, and note the result in `verification.md`
+- [ ] T004 Add the v0.9.1 pin with the sha256 from research.md D1, record the release URL, re-verify the tarball by hand with the mecmcp reusable-workflow identity, and note the result in `verification.md`
 
 COMMIT 1 (test harness, pin entry; T004 is a later one-line data commit)
 
@@ -64,13 +64,13 @@ COMMIT 7 (top-level docs and coverage)
 **Independent test**: a harmless object changes and verifies in a lab; a stale plan and an expired set are refused; a `partial` outcome is reported from a fresh read.
 
 - [ ] T021 [P] [US2] Extend `tests/unifi/test_modes.py`: lab renders `--lab-mode`, never `--allow-self-approval`; the agent token has the 7 change-set tools and neither `unifi_approve_change_set` nor `unifi_add_controller`; `UNIFI_AGENT_SITES` becomes `--sites`; `set-scope --yes` plus SIGHUP applies a mode change; a mode switch back to read-only narrows the token
-- [ ] T022 [P] [US2] Write `tests/unifi/test_version_gate.py`: writes refused for a server below 0.9.0 at `configure`, `start` and `diagnose` (reads still allowed, `UNIFI_MCP_BIN` gated too); writes refused for a controller below 10.5.67; `diagnose` fails when `unifimcp_status.lab_mode` disagrees with `UNIFI_WRITE_MODE`
+- [ ] T022 [P] [US2] Write `tests/unifi/test_version_gate.py`: writes refused for a server below 0.9.1 at `configure`, `start` and `diagnose` (reads still allowed, `UNIFI_MCP_BIN` gated too); writes refused for a controller below 10.5.67; `diagnose` fails when `unifimcp_status.lab_mode` disagrees with `UNIFI_WRITE_MODE`
 
 COMMIT 8 (US2 tests)
 
 - [ ] T023 [US2] Implement lab mode in `scripts/unifi_enable.py`: `UNIFI_WRITE_MODE=lab`, token tool lists, scope application, `UNIFI_APPROVAL_TIMEOUT_SECS`, the server and controller version gates, the `lab_mode` consistency check
 - [ ] T024 [P] [US2] Extend the skill with the write workflow: name mode and controller first, observe, GAIT baseline (`gait-session-tracking`), create, stage, diff, validate, show the stored preview and its "not atomic" statement, apply, verify by fresh read, GAIT turns per data-model.md; handle `partial`, `partial_rollback_failed`, `applied_unverified`, `refused_stale` and expiry; lab exception to the CR gate; CR handling by reference to `servicenow-change-workflow`
-- [ ] T025 [P] [US2] Extend `docs/UNIFI.md`: lab mode meaning (waives the second approver only; there is no protected-object feature), lab controllers only, `UNIFI_AGENT_SITES` scope, writes need server 0.9.0, non-atomic apply, the 300 s window, which writes need the private API
+- [ ] T025 [P] [US2] Extend `docs/UNIFI.md`: lab mode meaning (waives the second approver only; there is no protected-object feature), lab controllers only, `UNIFI_AGENT_SITES` scope, writes need server 0.9.1, non-atomic apply, the 300 s window, which writes need the private API
 
 COMMIT 9 (lab implementation, skill, docs)
 
