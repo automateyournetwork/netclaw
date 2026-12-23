@@ -1264,6 +1264,7 @@
     "pyats-routing",
     "pyats-security",
     "pyats-stack-health",
+    "pyats-state-compare",
     "pyats-topology",
     "pyats-troubleshoot",
     "pyats-upgrade-readiness",
