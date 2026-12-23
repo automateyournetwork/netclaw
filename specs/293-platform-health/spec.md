@@ -1,6 +1,6 @@
 # Platform health for Catalyst switches
 
-**Feature branch** `293-platform-health` · **Created** 2026-12-23 · **Status** In progress
+**Feature branch** `293-platform-health` · **Created** 2026-12-23 · **Status** Implemented
 
 ## User scenarios and testing
 

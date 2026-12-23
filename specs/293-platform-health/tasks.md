@@ -5,7 +5,7 @@
 - [x] T003 [US1] Run the bundle on the live switch through the MCP server function.
 - [x] T004 Merge upstream and pin the merge commit.
 - [x] T005 [US1] [US2] Add the `pyats-platform-health` skill and its contract test.
-- [ ] T006 Update the catalog, counts, indexes, related skills and documentation.
-- [ ] T007 Rerun the affected suites on the new pin.
-- [ ] T008 Follow the skill on the live switch and record the result against SC-002.
-- [ ] T009 Prepare the release and record verification.
+- [x] T006 Update the catalog, counts, indexes, related skills and documentation.
+- [x] T007 Rerun the affected suites on the new pin.
+- [x] T008 Follow the skill on the live switch and record the result against SC-002.
+- [x] T009 Prepare the release and record verification.
