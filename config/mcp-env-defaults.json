@@ -10,6 +10,9 @@
       "ZOOM_PANEL_FEED_PORT": "8900",
       "N2N_ZOOM_CHANNEL_HOST": "127.0.0.1"
     },
+    "proxmox-mcp": {
+      "PROXMOX_MCP_PORT": "30031"
+    },
     "batfish-mcp": {
       "BATFISH_HOST": "localhost",
       "BATFISH_PORT": "9997",

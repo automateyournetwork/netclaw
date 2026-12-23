@@ -201,6 +201,12 @@
         "--headless=false"
       ]
     },
+    "proxmox-mcp": {
+      "url": "http://127.0.0.1:${PROXMOX_MCP_PORT}/mcp",
+      "headers": {
+        "Authorization": "Bearer ${PROXMOX_MCP_TOKEN}"
+      }
+    },
     "jenkins-mcp": {
       "url": "${JENKINS_URL}/mcp-server/mcp",
       "headers": {

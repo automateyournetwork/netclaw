@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.5.0] - 2026-12-22
+
+Operators can read Proxmox VE clusters through the pinned, signed rust-proxmoxmcp server and opt in to governed lab changes, two-person approval or one-step direct-commit tools. Guest protection always holds.
+[Spec 286](specs/286-proxmox-mcp/spec.md) · [Release notes](docs/releases/2.5.0.md)
+
 ## [2.4.0] - 2026-12-21
 
 Operators can review engineering standards, assess compliance, inspect policy conflicts in reachability advice, prepare validated service proposals and track workflow outcomes. Signed member reads and private assessment windows are opt-in.

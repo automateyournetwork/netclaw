@@ -2112,3 +2112,12 @@ tools; Holddown adds `holddown_wait_for_approval`, `holddown_change_set`, `holdd
 `holddown_confirm_change_set`. On production routers: dry run -> a person's `holddown approve <id>` outside the agent ->
 `commit confirmed` -> check -> confirm. No tool can approve; `diagnose --live` checks that, and that Holddown is what
 answers. `disable` puts the direct entry back. See `docs/HOLDDOWN.md`.
+
+## Proxmox VE (`proxmox-mcp`, spec 286)
+
+External `rust-proxmoxmcp` (pinned signed release, Linux x86_64), a local streamable-HTTP service on
+`127.0.0.1:${PROXMOX_MCP_PORT}` (default 30031) with `Authorization: Bearer ${PROXMOX_MCP_TOKEN}`. Install with
+`./scripts/install.sh --add "proxmox"`, then `./scripts/proxmox-enable.sh enable`; `diagnose --live` lists the agent's
+tools (36, read-only: cluster, nodes, guests, storage, tasks, snapshots, firewall reads). Guest tools take
+`(cluster, vmid)`. Mode today: read-only; the agent token holds no write tool. Never `root@pam`; a private CA is set with
+`PROXMOX_CA_PATH`. See `docs/PROXMOX.md` and the `proxmox-ops` skill.
