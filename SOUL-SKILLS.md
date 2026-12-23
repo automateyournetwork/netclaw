@@ -75,6 +75,14 @@ OSI-layer diagnosis methodology:
 
 Use pCall for multi-hop parallel collection. Cross-reference NetBox for expected state.
 
+### pyats-cable-diagnostics
+"Is this cable bad?" for one copper IOS or IOS XE port:
+1. **Find** the port: copper, what is connected, uplink or management path
+2. **Read** the `interface` bundle and the stored TDR result
+3. **Ask** before a new test on that exact port; it can drop the link
+4. **Test once** and explain the bad pairs, distance, tolerance and next step
+5. **Confirm** link and spanning-tree recovery, then record in GAIT
+
 ### pyats-dynamic-test
 Generate and execute deterministic pyATS aetest scripts from natural language requirements. Define testcases, setup/cleanup, pass/fail criteria. Execute and report results.
 
@@ -1669,6 +1677,7 @@ The skills above are documented with full step-by-step operational procedures. T
 | `prometheus-monitoring` | Prometheus monitoring — PromQL instant/range queries, metric discovery, metadata, scrape target health, system health checks (6 tools). Use when querying Pro... | `workspace/skills/prometheus-monitoring/SKILL.md` |
 | `protocol-participation` | Live BGP and OSPF control-plane participation — peer with real routers, inject/withdraw routes, query RIB/LSDB, adjust metrics, GRE tunnel status. Use when i... | `workspace/skills/protocol-participation/SKILL.md` |
 | `pyats-asa-firewall` | Cisco ASA firewall operations via pyATS — VPN sessions, failover state, interfaces, routing, service policies, resource usage, AnyConnect monitoring. Use whe... | `workspace/skills/pyats-asa-firewall/SKILL.md` |
+| `pyats-cable-diagnostics` | Copper cable diagnosis on Cisco IOS and IOS XE switch ports with TDR - finds the port, reads evidence and the stored result first, asks before a disruptive t... | `workspace/skills/pyats-cable-diagnostics/SKILL.md` |
 | `pyats-config-mgmt` | Network change management - pre-change baselines, configuration deployment, post-change verification, rollback procedures, and compliance validation. Use whe... | `workspace/skills/pyats-config-mgmt/SKILL.md` |
 | `pyats-dynamic-test` | Generate and execute deterministic pyATS aetest validation scripts - interface state, OSPF neighbors, BGP paths, ping matrices, and custom compliance tests. ... | `workspace/skills/pyats-dynamic-test/SKILL.md` |
 | `pyats-f5-ltm` | F5 BIG-IP LTM/GTM operations via pyATS iControl REST — virtual servers, pools, nodes, monitors, profiles, iRules, persistence, GTM wide IPs, DNS, data groups... | `workspace/skills/pyats-f5-ltm/SKILL.md` |

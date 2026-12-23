@@ -1,9 +1,15 @@
 # Upgrade pyATS to stateless HTTP
 
-NetClaw pins pyATS MCP revision `10387d5d3fb9163f1fc2e6d03e1edb717154cc3e`,
+NetClaw pins pyATS MCP revision `5b274b5408d223bec58ae49bb1ec64b51574ad9a`,
 including HTTP bearer authentication, native process pCalls, Tasks and dynamic testbeds. This revision requires MCP SDK 2.x and
 supports Streamable HTTP rather than direct STDIO. Install its dependencies in a
 separate environment so other MCP 1.x integrations keep working.
+
+This revision moves the managed runtime from pyATS and Genie 25.2 to 26.9. Check any
+automation that depends on exact parser output before upgrading. The separately locked
+protected adapter stays on 25.2 and refuses other versions, so do not point it at this
+runtime. A reachability profile that uses `managed-pyats` needs the rebuilt runtime,
+because it checks the installed revision.
 
 ## Install and migrate
 
