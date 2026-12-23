@@ -74,7 +74,7 @@ MCP_CALL_TIMEOUT=180 PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "$
 
 **Never `PUT` or `DELETE` a container, a list or a list entry.** `PUT` replaces everything below the path,
 and `DELETE` removes it. RESTCONF has no rollback, and each change takes effect immediately. For changes that
-touch several places, use `pyats-config-mgmt`.
+touch several places or could cut off access, use `pyats-netconf` or `pyats-config-mgmt`.
 
 The change is in the running configuration only. Save it only if asked.
 
