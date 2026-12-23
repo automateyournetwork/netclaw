@@ -19,7 +19,7 @@ Add the external `mechubsec/rustunifimcp` server (pinned v0.9.1; writes need >= 
 **Project Type**: installer component plus skill (no vendored server)
 **Performance Goals**: SC-001, under 10 minutes to a live answer
 **Constraints**: loopback only, no Docker, no sudo except the one-time `migrate-system`, no skip-verify TLS, no `--allow-self-approval`, writes refused below server 0.9.1 and controller 10.5.67
-**Scale/Scope**: one controller from `.env`, more via an operator-supplied `controllers.json`; 23 server tools (11, 18 or 21 exposed to the agent token)
+**Scale/Scope**: one controller from `.env`, more via an operator-supplied `controllers.json`; 23 server tools (13, 20 or 21 exposed to the agent token)
 
 ## Constitution Check
 
@@ -57,7 +57,7 @@ Add the external `mechubsec/rustunifimcp` server (pinned v0.9.1; writes need >= 
 | `.env.example` | UniFi section, names and descriptions only |
 | MCP registration | `config/openclaw.json` (`unifi-mcp`), `config/mcp-env-defaults.json` (`UNIFI_MCP_PORT`) |
 | Hermes | no separate file; a test that the entry renders `enabled: false` without a token and a full block with one |
-| Catalog | `config/components/catalog.json` then regenerate `scripts/lib/catalog.sh` with `scripts/build-catalog.py` |
+| Catalog | `config/components/catalog.json` (category `Fabric & Orchestration`, `order` 130) then regenerate `scripts/lib/catalog.sh` with `scripts/build-catalog.py` |
 | Install function | `scripts/lib/install-steps.sh` `component_install_unifi`; `plan-steps.sh` case; `install.sh` verify case; `effects.json` (adapter `isolated-shell`); `installer-access.json`; `tests/fixtures/setup/catalog-baseline.json`; `tests/unit/test_installer_followups.py`, `tests/unit/test_mcp_env_defaults.py` |
 | Shared helper | `config/external-binaries.json` (new entry only); `docs/ADDING-AN-MCP.md` note that UniFi is the second user |
 | Coverage | `verify-catalog-coverage.py` (expect no change, suffix rule); `reconcile-mcp.py` surfaces |
@@ -89,10 +89,12 @@ tests/unifi/{common.py,test_helper.py,test_modes.py,test_registration.py,test_ve
 - **Two-person needs sudo once and systemd**; WSL2 needs `systemd=true` (as 286).
 - **`IPAddressAllow` in the shipped unit** covers loopback, link-local and RFC 1918 only, and is not enforced in a user manager or an unprivileged LXC. A controller on another range is blocked under the system unit; documented and surfaced by `diagnose --live`.
 - **No atomic apply**; `partial_rollback_failed` leaves the controller in a mixed state. Mitigated by small change sets, the diff and preview, and verification, and stated in the preview and the docs.
-- **Approval window** (300 s default) can lapse during a human review; the knob is exposed (open question 5).
-- **Copied enable-script code** between `proxmox_enable.py` and `unifi_enable.py` may drift; revisit at the third external server (open question 6).
+- **Approval window** (NetClaw default 900 s, upstream's is 300 s) can still lapse during a human review; the knob `UNIFI_APPROVAL_TIMEOUT_SECS` is exposed and always passed (decided).
+- **Copied enable-script code** between `proxmox_enable.py` and `unifi_enable.py` may drift; factor the shared code out when the third external server arrives (decided).
 - **Platform label**: the catalog enum has no `linux`, so the entry mirrors `proxmox` and `junos` (`["wsl2"]` plus a `platformReason`); no new platform value is added.
 
 ## Dependencies on upstream
 
 v0.9.1 (lab-mode waiver at stage time, #219 and #227) is released and its tarball sha256 is pinned, so nothing is blocked on the server.
+
+**Follow-up, not a dependency**: a separate small change to spec 286's helper (`scripts/lib/external-binary.sh`) and `tests/proxmox/test_helper.py` to also pass `--certificate-github-workflow-repository` and `--certificate-github-workflow-ref refs/tags/v<version>`. 305 neither needs nor waits for it and changes no helper code; if it lands first, 305's tests run against it unchanged.

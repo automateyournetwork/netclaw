@@ -28,12 +28,12 @@ State: `<runtime-home>/unifi/bin/<version>/rustunifimcp`, symlink `bin/current`,
 | `UNIFI_SITE` | `default` | default site identifier |
 | `UNIFI_API_KEY` | none | private; rendered to `secrets/<name>.key` (0600). **Blanked by `migrate-system`; two-person refuses while it is set** |
 | `UNIFI_CA_PATH` | empty | PEM trust anchor for a private CA; there is no skip-verify option |
-| `UNIFI_ALLOW_PRIVATE_API` | `false` | controller `allow_private_api`; needed for the workflows' private reads and firewall-policy or network writes |
+| `UNIFI_ALLOW_PRIVATE_API` | empty (derived) | controller `allow_private_api`. Empty derives to `false` in `read-only` and `true` in `lab` and `two-person`; an explicit `true` or `false` always wins (explicit `false` with writes on: `configure` warns, `diagnose` reports). Needed for most resource kinds, all statistics, parts of the workflows, `locate`, backups and every change set of a private-surface kind (research D11) |
 | `UNIFI_CONTROLLERS_FILE` | empty | operator-managed multi-controller file; overrides the single-controller variables; not supported with two-person yet (manage `/etc/unifimcp/controllers.json` yourself) |
 | `UNIFI_WRITE_MODE` | `read-only` | `read-only`, `lab`, `two-person` (requires the system form) |
-| `UNIFI_AGENT_SITES` | empty | optional token `--sites` for the three operational tools; empty means no site restriction |
-| `UNIFI_ALLOW_DIRECT_COMMIT` | `false` | maps to `--allow-direct-commit` and to the three operational tools in the token |
-| `UNIFI_APPROVAL_TIMEOUT_SECS` | empty (server default 300) | maps to `--approval-timeout-secs` |
+| `UNIFI_AGENT_SITES` | empty | optional token `--sites` for the operational tools in the token; empty means no site restriction |
+| `UNIFI_ALLOW_DIRECT_COMMIT` | `false` | maps to `--allow-direct-commit` and adds `unifi_client_action` to the token; ignored in `read-only`. Gates only the seven actions upstream gates |
+| `UNIFI_APPROVAL_TIMEOUT_SECS` | `900` | always passed as `--approval-timeout-secs` (upstream default 300); runs from staging, not restarted by approval or waiver |
 | `UNIFI_MCP_PORT` | `30033` | loopback port |
 | `UNIFI_MCP_TOKEN` | generated | agent bearer, private, written by `configure` |
 | `UNIFI_MCP_BIN` | empty | optional operator binary (version gate still applies) |
@@ -48,16 +48,16 @@ The approver token is **not** a variable. `configure` refuses to continue if `.e
 
 | `UNIFI_WRITE_MODE` | direct flag | Unit flags | Agent token tools |
 |---|---|---|---|
-| `read-only` | ignored | none | `*` (11 read tools) |
-| `lab` | off | `--lab-mode` | `*` + 7 change-set tools |
-| `lab` | on | `--lab-mode --allow-direct-commit` | above + `unifi_device_action`, `unifi_client_action`, `unifi_backup_action` |
+| `read-only` | ignored | none | `*` (11 read tools) + `unifi_device_action`, `unifi_backup_action` (13) |
+| `lab` | off | `--lab-mode` | the above + 7 change-set tools (20) |
+| `lab` | on | `--lab-mode --allow-direct-commit` | above + `unifi_client_action` (21) |
 | `two-person` (system unit only) | off / on | none / `--allow-direct-commit` | as `lab` off / on |
 
-The 7 change-set tools: `unifi_create_change_set`, `unifi_stage_change`, `unifi_diff_change_set`, `unifi_validate_change_set`, `unifi_apply_change_set`, `unifi_get_change_set`, `unifi_cancel_change_set`. Expected `tools/list` sizes 11, 18 and 21, to be measured on the pinned release (task T040). `unifi_approve_change_set` and `unifi_add_controller` are in no NetClaw-minted token.
+The 7 change-set tools: `unifi_create_change_set`, `unifi_stage_change`, `unifi_diff_change_set`, `unifi_validate_change_set`, `unifi_apply_change_set`, `unifi_get_change_set`, `unifi_cancel_change_set`. Expected `tools/list` sizes 13, 20 and 21, to be measured on the pinned release (task T040). `unifi_approve_change_set` and `unifi_add_controller` are in no NetClaw-minted token.
 
-Direct-commit gate on the server (`--allow-direct-commit`): `restart`, `adopt`, `upgrade`, `port_action` on `unifi_device_action`; `block`, `unblock`, `reconnect` on `unifi_client_action`. Not gated by the server: `locate`, backup `trigger` and `list`; NetClaw keeps them behind the same flag.
+Direct-commit gate on the server (`--allow-direct-commit`): `restart`, `adopt`, `upgrade`, `port_action` on `unifi_device_action`; `block`, `unblock`, `reconnect` on `unifi_client_action`. Not gated by the server, and not behind the flag in NetClaw: `locate`, backup `trigger` and `list`. `unifi_device_action` mixes both kinds, so its tool is always in the token and the server refuses the gated actions while the flag is off; `unifi_client_action` has only gated actions, so it is in the token only with the flag. All three operational tools are in the server's `WRITE_TOOLS`, so `*` never reaches them and they are named explicitly. They use private routes, so they also need `allow_private_api`.
 
-Flags common to every unit: `--controllers-file`, `--tokens-file`, `--state-file <dir>/changesets.json`, `--audit-hmac-key-file`, `--transport streamable-http`, `--host 127.0.0.1`, `--port ${UNIFI_MCP_PORT}`, `--audit-format json`, `--audit-log-file`. No TLS, allowed-host, allowed-origin or `--allow-insecure-bind` flag (loopback).
+Flags common to every unit: `--controllers-file`, `--tokens-file`, `--state-file <dir>/changesets.json`, `--approval-timeout-secs ${UNIFI_APPROVAL_TIMEOUT_SECS}`, `--audit-hmac-key-file`, `--transport streamable-http`, `--host 127.0.0.1`, `--port ${UNIFI_MCP_PORT}`, `--audit-format json`, `--audit-log-file`. No TLS, allowed-host, allowed-origin or `--allow-insecure-bind` flag (loopback).
 
 ## Token profiles (`tokens.json`, digests only)
 

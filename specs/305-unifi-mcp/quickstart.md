@@ -15,16 +15,16 @@ Create a local API key for NetClaw in the controller, following the controller's
 ./scripts/unifi-enable.sh diagnose --live
 ```
 
-Ask NetClaw: "UniFi status", "list my UniFi sites", "devices on site default", "site health report". Expected: live answers; any write is refused. Workflows and statistics may need `UNIFI_ALLOW_PRIVATE_API=true`; NetClaw says so when a call is unavailable.
+Ask NetClaw: "UniFi status", "list my UniFi sites", "devices on site default", "site health report". Expected: live answers; any configuration write is refused. Read-only keeps the private API off by default, so most resource kinds (everything but devices and clients), all statistics, parts of the four workflows, `locate` and backups are unavailable and NetClaw says so. To get them without writes, set `UNIFI_ALLOW_PRIVATE_API=true` explicitly. Lab and two-person turn it on automatically.
 
 ## 3. Lab writes (single operator, lab controllers only)
 
 ```bash
-# in .env: UNIFI_WRITE_MODE=lab   (optional: UNIFI_AGENT_SITES=default to narrow the operational tools)
+# in .env: UNIFI_WRITE_MODE=lab   (optional: UNIFI_AGENT_SITES=default to narrow the operational tools; UNIFI_APPROVAL_TIMEOUT_SECS, default 900)
 ./scripts/unifi-enable.sh enable
 ```
 
-Ask for a change to a harmless object on a lab controller. NetClaw reads the object, records a baseline, creates and stages a set (approved as a lab-mode waiver), shows the diff and preview (including "apply is not atomic"), validates, applies and re-reads to verify. Everything lands in GAIT.
+The private API is now on (derived from the mode). Ask for a change to a harmless object on a lab controller, which must be staged and applied inside the 900 s window. NetClaw reads the object, records a baseline, creates and stages a set (approved as a lab-mode waiver), shows the diff and preview (including "apply is not atomic"), validates, applies and re-reads to verify. Everything lands in GAIT.
 
 ## 4. Two-person writes (system unit)
 
@@ -41,7 +41,7 @@ sudo -u unifimcp /usr/local/bin/rustunifimcp token add --tokens-file /var/lib/un
 sudo systemctl kill -s HUP rustunifimcp.service
 ```
 
-Per change (NetClaw stages after an approved ServiceNow CR for production; you approve within the approval window, 300 s from staging by default; NetClaw applies and verifies):
+Per change (NetClaw stages after an approved ServiceNow CR for production; you approve within the approval window, 900 s from staging by default (`UNIFI_APPROVAL_TIMEOUT_SECS`); NetClaw applies and verifies):
 
 ```bash
 ./scripts/unifi-approve.sh <controller> <change_set_id>
@@ -51,7 +51,7 @@ Back to lab: set `UNIFI_WRITE_MODE=lab`, restore `UNIFI_API_KEY` in `.env`, `./s
 
 ## 5. Direct-commit tools (opt-in)
 
-`UNIFI_ALLOW_DIRECT_COMMIT=true`, configure, restart. Off: `restart`, `adopt`, `upgrade`, `port_action`, `block`, `unblock` and `reconnect` are not offered to the agent and the server refuses them; NetClaw names the flag.
+`UNIFI_ALLOW_DIRECT_COMMIT=true` (lab or two-person), configure, restart. Off: `restart`, `adopt`, `upgrade`, `port_action`, `block`, `unblock` and `reconnect` are refused by the server (`unifi_client_action` is not offered to the agent at all); NetClaw names the flag. `locate` and backup `trigger` and `list` need no flag, only the private API.
 
 ## Upgrade and remove
 
@@ -64,4 +64,4 @@ cp ~/.openclaw/unifi/changesets.json ~/.openclaw/unifi/changesets.json.pre-upgra
 
 ## Live acceptance (disposable test VM, NetClaw on Hermes, lab controller)
 
-Against a lab controller with at least one adopted device, never a production site. Evidence, in order: SC-001 timing; tampered-tarball abort; read-only answers (status, sites, devices, clients, health report, topology); lab-mode change of a harmless object (for example a spare port-forward rule or a test network) with GAIT record, stale-plan refusal and expiry; `migrate-system` then `diagnose` (the agent's account cannot read the token store); two-person self-approval refusal, then helper approval and apply; direct-commit off and on with a disposable client; writes refused on a 0.8.0 binary. Results go in `verification.md`, with `NEEDS_LIVE_CREDENTIALS` shown elsewhere.
+Against a lab controller with at least one adopted device, never a production site. Evidence, in order: SC-001 timing; tampered-tarball abort; read-only answers (status, sites, devices, clients, health report, topology); lab-mode change of a harmless object (for example a spare port-forward rule or a test network) with GAIT record, stale-plan refusal and expiry; `migrate-system` then `diagnose` (the agent's account cannot read the token store); two-person self-approval refusal, then helper approval and apply; direct-commit off and on with a disposable client (and `locate` and a backup listing working with it off); writes refused on a 0.8.0 binary. Also record the three live checks of T041 to T043. Results go in `verification.md`, with `NEEDS_LIVE_CREDENTIALS` shown elsewhere.
