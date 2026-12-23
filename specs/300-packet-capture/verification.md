@@ -24,6 +24,7 @@ The skill's filter example uses example addresses, so it could only be tested wi
 |---|---|
 | Upstream tests, Python 3.10, 3.11 and 3.12 | 364 passed on each |
 | `unit`, `setup-installer`, `skill-limits` and `token-budget` suites | Passed |
+| HUD page tests, after their helpers were made to wait for the page. One had failed at random in CI | 23 passed, also in 12 repeated runs under load |
 | Suites and managed runtime tests for the pin | Passed in spec 299. The pin is unchanged |
 
 ## Not tested
