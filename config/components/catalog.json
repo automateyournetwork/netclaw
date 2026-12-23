@@ -208,6 +208,7 @@
         "pyats-cable-diagnostics",
         "pyats-config-mgmt",
         "pyats-dynamic-test",
+        "pyats-eem",
         "pyats-f5-ltm",
         "pyats-f5-platform",
         "pyats-health-check",
@@ -30710,6 +30711,34 @@
       }
     },
     {
+      "id": "pyats-eem",
+      "title": "pyats-eem",
+      "description": "Embedded Event Manager (EEM) on Cisco IOS XE - list event policies, check whether they ran or failed, and add an approved applet that captures evidence when a fault happens. Use when asked what EEM applets a switch has, why one did not fire, or how to catch an intermittent problem such as a flapping port while nobody is logged in. Applets here only collect evidence; they never fix or change anything.",
+      "path": "workspace/skills/pyats-eem/SKILL.md",
+      "sha256": "0d81e72f58b5c8b74e14d51237e24d4804fa6ba0762e8f93aeb2b2f52997d413",
+      "components": [
+        "pyats"
+      ],
+      "servers": [
+        "pyats-mcp"
+      ],
+      "availability": "supported",
+      "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/pyats-eem/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/pyats-eem/SKILL.md"
+      }
+    },
+    {
       "id": "pyats-f5-ltm",
       "title": "pyats-f5-ltm",
       "description": "F5 BIG-IP LTM/GTM operations via pyATS iControl REST — virtual servers, pools, nodes, monitors, profiles, iRules, persistence, GTM wide IPs, DNS, data groups. Use when the device is only reachable through the pyATS testbed, or for LTM/GTM configuration detail (iRules, persistence, GTM wide IPs/DNS, data groups) that `f5-health-check`/`f5-troubleshoot` don't cover. For routine health checks or active-incident troubleshooting, use those skills instead.",
@@ -30994,7 +31023,7 @@
       "title": "pyats-network",
       "description": "Network device automation via pyATS - run show commands, ping, apply config, learn config/logging, list devices, run Linux commands on Cisco IOS-XE/NX-OS devices. Use when running CLI commands on routers or switches, checking interface status, applying configuration changes, or collecting device data via pyATS. To author or design a new aetest validation script (rather than execute an existing one), use `pyats-dynamic-test` instead.",
       "path": "workspace/skills/pyats-network/SKILL.md",
-      "sha256": "70efae8c9a96db1620e641f1e2928113f7bcabce9184e9d7e8e7fc155176a9f8",
+      "sha256": "5b9a0a6a2a453396c02cc65bd65ec24adbb9ae6eac2b92f70bb8ee8c1c349d84",
       "components": [
         "pyats"
       ],
@@ -33679,6 +33708,7 @@
         "pyats-cable-diagnostics",
         "pyats-config-mgmt",
         "pyats-dynamic-test",
+        "pyats-eem",
         "pyats-f5-ltm",
         "pyats-f5-platform",
         "pyats-health-check",
@@ -34007,6 +34037,7 @@
         "pyats-cable-diagnostics",
         "pyats-config-mgmt",
         "pyats-dynamic-test",
+        "pyats-eem",
         "pyats-f5-ltm",
         "pyats-f5-platform",
         "pyats-health-check",
