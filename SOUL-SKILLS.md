@@ -152,6 +152,13 @@ Packet capture on IOS XE devices:
 3. **Judge** the packet summary; an empty capture is not proof
 4. **Hand over** the pcap to packet-analysis if needed, then record in GAIT without packet contents
 
+### pyats-guest-shell
+Scripts in Guest Shell on IOS XE:
+1. **Check** that Guest Shell runs, and which other apps use the device
+2. **Show** the exact script and get approval
+3. **Run** it with a time limit, and check its exit status
+4. **Report** anything left behind, then record in GAIT
+
 ### pyats-dynamic-test
 Generate and execute deterministic pyATS aetest scripts from natural language requirements. Define testcases, setup/cleanup, pass/fail criteria. Execute and report results.
 
@@ -1752,6 +1759,7 @@ The skills above are documented with full step-by-step operational procedures. T
 | `pyats-eem` | Embedded Event Manager (EEM) on Cisco IOS XE - list event policies, check whether they ran or failed, and add an approved applet that captures evidence when ... | `workspace/skills/pyats-eem/SKILL.md` |
 | `pyats-f5-ltm` | F5 BIG-IP LTM/GTM operations via pyATS iControl REST — virtual servers, pools, nodes, monitors, profiles, iRules, persistence, GTM wide IPs, DNS, data groups... | `workspace/skills/pyats-f5-ltm/SKILL.md` |
 | `pyats-f5-platform` | F5 BIG-IP platform operations via pyATS iControl REST — system, networking, HA/CM, auth, analytics, security, APM, live-update, ADC certs, file management. U... | `workspace/skills/pyats-f5-platform/SKILL.md` |
+| `pyats-guest-shell` | Run a short, reviewed Python script on a Cisco IOS XE device itself, in Guest Shell - check whether Guest Shell can be used, which apps hold the CPU and memo... | `workspace/skills/pyats-guest-shell/SKILL.md` |
 | `pyats-hardware-forwarding` | Hardware forwarding on Cisco Catalyst 9000 switches - whether routes reached the ASIC, stuck or failed programming, full TCAM and hash tables, ASIC drops and... | `workspace/skills/pyats-hardware-forwarding/SKILL.md` |
 | `pyats-health-check` | Comprehensive network device health monitoring - CPU, memory, interfaces, hardware, NTP, logging, environment, and uptime analysis. Use when running a device... | `workspace/skills/pyats-health-check/SKILL.md` |
 | `pyats-junos-interfaces` | JunOS interface operations via pyATS — physical/logical interfaces, LACP, CoS, LLDP, ARP, BFD, IPv6 neighbors, traffic monitoring, optics diagnostics. Use wh... | `workspace/skills/pyats-junos-interfaces/SKILL.md` |

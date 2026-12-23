@@ -1247,6 +1247,7 @@
     "pyats-eem",
     "pyats-f5-ltm",
     "pyats-f5-platform",
+    "pyats-guest-shell",
     "pyats-hardware-forwarding",
     "pyats-health-check",
     "pyats-junos-interfaces",
