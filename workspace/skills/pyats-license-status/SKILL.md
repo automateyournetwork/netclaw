@@ -18,7 +18,7 @@ the testbed (`docs/DYNAMIC-TESTBEDS.md`). Confirm the device name with `pyats_li
 ## 1. Collect
 
 ```bash
-PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "${PYATS_PYTHON:-python3} -u $PYATS_MCP_SCRIPT" pyats_diagnostic_bundle '{"device_name":"SW1","bundle":"licensing"}'
+MCP_CALL_TIMEOUT=180 PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "${PYATS_PYTHON:-python3} -u $PYATS_MCP_SCRIPT" pyats_diagnostic_bundle '{"device_name":"SW1","bundle":"licensing"}'
 ```
 
 `failed` and `not_run` are evidence gaps. `show license authorization` may return text instead of parsed

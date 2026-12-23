@@ -20,9 +20,9 @@ activated the testbed (`docs/DYNAMIC-TESTBEDS.md`). Never invent a device or por
 Confirm the device with `pyats_list_devices`, then read the port and its neighbors:
 
 ```bash
-PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "${PYATS_PYTHON:-python3} -u $PYATS_MCP_SCRIPT" pyats_diagnostic_bundle '{"device_name":"SW1","bundle":"interface","interface":"Gi1/0/37"}'
-PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "${PYATS_PYTHON:-python3} -u $PYATS_MCP_SCRIPT" pyats_get_neighbors '{"device_name":"SW1"}'
-PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "${PYATS_PYTHON:-python3} -u $PYATS_MCP_SCRIPT" pyats_diagnostic_bundle '{"device_name":"SW1","bundle":"layer2"}'
+MCP_CALL_TIMEOUT=180 PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "${PYATS_PYTHON:-python3} -u $PYATS_MCP_SCRIPT" pyats_diagnostic_bundle '{"device_name":"SW1","bundle":"interface","interface":"Gi1/0/37"}'
+MCP_CALL_TIMEOUT=180 PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "${PYATS_PYTHON:-python3} -u $PYATS_MCP_SCRIPT" pyats_get_neighbors '{"device_name":"SW1"}'
+MCP_CALL_TIMEOUT=180 PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "${PYATS_PYTHON:-python3} -u $PYATS_MCP_SCRIPT" pyats_diagnostic_bundle '{"device_name":"SW1","bundle":"layer2"}'
 ```
 
 Establish, and tell the user:
@@ -40,7 +40,7 @@ The `interface` bundle above already has errors, speed, duplex and PoE. Add the 
 which sends only `show` commands:
 
 ```bash
-PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "${PYATS_PYTHON:-python3} -u $PYATS_MCP_SCRIPT" pyats_cable_diagnostics '{"device_name":"SW1","interface":"Gi1/0/37"}'
+MCP_CALL_TIMEOUT=180 PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "${PYATS_PYTHON:-python3} -u $PYATS_MCP_SCRIPT" pyats_cable_diagnostics '{"device_name":"SW1","interface":"Gi1/0/37"}'
 ```
 
 - Compare `last_run` with the device clock (`show clock`). A result from before the problem began, or
@@ -70,7 +70,7 @@ before you start.
 Send `allow_link_disruption` only for a port that is not `notconnect`, and only after that approval:
 
 ```bash
-PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "${PYATS_PYTHON:-python3} -u $PYATS_MCP_SCRIPT" pyats_cable_diagnostics '{"device_name":"SW1","interface":"Gi1/0/37","run_test":true,"allow_link_disruption":true}'
+MCP_CALL_TIMEOUT=180 PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "${PYATS_PYTHON:-python3} -u $PYATS_MCP_SCRIPT" pyats_cable_diagnostics '{"device_name":"SW1","interface":"Gi1/0/37","run_test":true,"allow_link_disruption":true}'
 ```
 
 Allow 60 seconds. Run it **once**. After `incomplete`, `outcome_unknown` or a client timeout, repeat the
