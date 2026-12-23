@@ -73,14 +73,14 @@ class GnmiTarget(BaseModel):
     tls_client_cert: Optional[str] = Field(default=None, description="Path to client cert (mTLS)")
     tls_client_key: Optional[str] = Field(default=None, description="Path to client key (mTLS)")
     tls_skip_verify: bool = Field(default=False, description="Skip TLS verification (lab only)")
-    vendor: Optional[str] = Field(default=None, description="Vendor: cisco-iosxr, juniper, arista, nokia")
+    vendor: Optional[str] = Field(default=None, description="Vendor: cisco-iosxe, cisco-iosxr, juniper, arista, nokia")
     encoding: Optional[str] = Field(default=None, description="Preferred encoding")
 
     @field_validator("vendor")
     @classmethod
     def validate_vendor(cls, v: Optional[str]) -> Optional[str]:
         if v is not None:
-            allowed = {"cisco-iosxr", "juniper", "arista", "nokia"}
+            allowed = {"cisco-iosxe", "cisco-iosxr", "juniper", "arista", "nokia"}
             if v not in allowed:
                 raise ValueError(f"vendor must be one of {allowed}, got '{v}'")
         return v

@@ -2425,7 +2425,7 @@ component_install_gnmi() {
 log_step "Installing gNMI Streaming Telemetry MCP Server..."
 echo "  Built-in MCP server: mcp-servers/gnmi-mcp/"
 echo "  gNMI telemetry — Get, Set (ITSM-gated), Subscribe, Capabilities, YANG browsing (10 tools)"
-echo "  Vendors: Cisco IOS-XR, Juniper, Arista, Nokia SR OS via pygnmi/gRPC"
+echo "  Vendors: Cisco IOS-XE, IOS-XR, Juniper, Arista, Nokia SR OS via pygnmi/gRPC"
 
 GNMI_MCP_DIR="$MCP_DIR/gnmi-mcp"
 if [ -d "$NETCLAW_DIR/mcp-servers/gnmi-mcp" ]; then
