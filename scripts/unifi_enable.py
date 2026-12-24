@@ -386,7 +386,7 @@ def live(env: dict, controllers: list, problems: list) -> None:
         info = reported.get(name) or {}
         found = VERSION_RE.search(str(info.get("controller_version", "")))
         if not info.get("reachable"):
-            problems.append(f"HALT: controller {name} is not reachable from the server")
+            problems.append(f"HALT: controller {name} is not reachable from the server, or it rejected the API key")
         elif not found:
             problems.append(f"HALT: controller {name} reported no version")
         elif tuple(int(n) for n in found.groups()) < MIN_CONTROLLER:

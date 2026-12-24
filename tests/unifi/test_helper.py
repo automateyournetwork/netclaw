@@ -112,7 +112,7 @@ class InstallFunctionTest(common.Case):
         self.assertEqual(done.returncode, 0, done.stderr)
         root = self.runtime / "unifi"
         self.assertTrue(os.access(root / "bin" / VERSION / "rustunifimcp", os.X_OK))
-        self.assertIn("./scripts/unifi-enable.sh configure", done.stdout)
+        self.assertIn("./scripts/unifi-enable.sh enable", done.stdout)
         self.assertIn("docs/UNIFI.md", done.stdout)
         self.assertEqual(sorted(p.name for p in root.iterdir()), ["bin"])  # no units, tokens or config
         self.assertFalse((self.home / ".config").exists())

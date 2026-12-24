@@ -3023,7 +3023,7 @@ elif [ "$expected" != "$actual" ]; then
 fi
 
 log_info "Installed $(extbin_current unifi). Next: configure a controller, then:"
-echo "    ./scripts/unifi-enable.sh configure"
+echo "    ./scripts/unifi-enable.sh enable"
 echo "  Guide: docs/UNIFI.md"
 
 echo ""
