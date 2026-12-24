@@ -38,6 +38,20 @@ class HarnessSmoke(common.Case):
         record = json.loads(called["content"][0]["text"])
         self.assertEqual((record["state"], len(record["plan_digest"])), ("Staged", 64))
 
+    def test_stand_in_approval(self):
+        refused = dict(common.change_set_reply("cs-2"), approve_error="two-person control: refused")
+        server = common.start_unifi_server(change_sets=[common.change_set_reply(), refused])
+        self.addCleanup(server.shutdown)
+        headers, _ = mcp_call(server, "initialize")
+        session = headers["mcp-session-id"]
+        approve = {"name": "unifi_approve_change_set", "arguments": {"change_set_id": "cs-1"}}
+        _, called = mcp_call(server, "tools/call", approve, session)
+        self.assertEqual(json.loads(called["content"][0]["text"])["state"], "Approved")
+        approve["arguments"]["change_set_id"] = "cs-2"
+        _, called = mcp_call(server, "tools/call", approve, session)
+        self.assertTrue(called["isError"])
+        self.assertEqual(refused["state"], "Staged")
+
 
 if __name__ == "__main__":
     unittest.main()

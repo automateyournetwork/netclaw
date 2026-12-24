@@ -196,14 +196,14 @@ class _McpHandler(BaseHTTPRequestHandler):
             record = srv.change_sets.get(args.get("change_set_id"))
             result = {"content": [{"type": "text", "text": json.dumps(record)}]}
             srv.calls.append((name, args))
-            if name in CHANGE_SET_TOOLS and record is None:
+            if name in srv.change_set_tools and record is None:
                 result = {"content": [{"type": "text", "text": "unknown change set"}], "isError": True}
-            elif name in CHANGE_SET_TOOLS and name.startswith("approve") and record.get("approve_error"):
+            elif name in srv.change_set_tools and "approve" in name and record.get("approve_error"):
                 result = {"content": [{"type": "text", "text": record["approve_error"]}], "isError": True}
             if name == "get_cluster_status":
                 error = srv.cluster_errors.get(args.get("cluster"))
                 result = {"content": [{"type": "text", "text": error or "{}"}], "isError": bool(error)}
-            if name.startswith("approve") and name in CHANGE_SET_TOOLS and not result.get("isError"):
+            if "approve" in name and name in srv.change_set_tools and not result.get("isError"):
                 record["state"] = "Approved"
                 time.sleep(record.get("approve_delay", 0))  # lets a test interrupt the client mid-approval
                 result = {"content": [{"type": "text", "text": record.get("approve_reply") or json.dumps(record)}]}
@@ -212,12 +212,14 @@ class _McpHandler(BaseHTTPRequestHandler):
         self._reply({"jsonrpc": "2.0", "id": msg["id"], "result": result})
 
 
-def start_mcp_server(token="agent-secret", server_version=VERSION, tools=None, change_sets=None):
+def start_mcp_server(token="agent-secret", server_version=VERSION, tools=None, change_sets=None,
+                     change_set_tools=CHANGE_SET_TOOLS):
     """Start the stand-in on 127.0.0.1:<free port>; returns the server (`.url`, `.requests`, `.shutdown()`)."""
     server = ThreadingHTTPServer(("127.0.0.1", 0), _McpHandler)
     server.token, server.server_version = token, server_version
     server.tools = MCP_TOOLS if tools is None else tools
     server.change_sets = {} if change_sets is None else change_sets
+    server.change_set_tools = change_set_tools  # names answered by change_set_id; "approve" in a name approves
     server.cluster_errors = {}  # cluster name -> error text; get_cluster_status then answers isError
     server.requests = []
     server.calls = []  # (tool name, arguments) of every tools/call

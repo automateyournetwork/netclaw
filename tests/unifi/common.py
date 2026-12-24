@@ -63,7 +63,8 @@ def start_unifi_server(token="agent-secret", mode="read-only", change_sets=None)
     so `unifimcp_status` (no id) is served from the None key."""
     sets = {None: status_reply(mode == "lab")}
     sets.update({record["change_set_id"]: record for record in (change_sets or [])})
-    server = px.start_mcp_server(token=token, server_version=VERSION, tools=TOOLS_BY_MODE[mode], change_sets=sets)
+    server = px.start_mcp_server(token=token, server_version=VERSION, tools=TOOLS_BY_MODE[mode], change_sets=sets,
+                                 change_set_tools={"unifi_get_change_set", "unifi_approve_change_set"})
     return server
 
 
