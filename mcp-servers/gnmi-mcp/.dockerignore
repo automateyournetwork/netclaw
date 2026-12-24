@@ -1,16 +1,10 @@
-.git/
-__pycache__/
-*.pyc
-*.pyo
-*.egg-info/
-dist/
-build/
-.venv/
-venv/
-.env
-.env.*
-*.log
-.DS_Store
-Dockerfile
-.dockerignore
-README.md
+# Only the runtime's explicit inputs may enter the build context.
+**
+!requirements.txt
+!gnmi_client.py
+!gnmi_mcp_server.py
+!itsm_gate.py
+!models.py
+!subscription_manager.py
+!vendor_dialects.py
+!yang_utils.py

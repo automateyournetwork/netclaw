@@ -9,10 +9,10 @@ Official Chrome DevTools team MCP server integration for NetClaw, providing cont
 | Package | [chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp) |
 | Language | Node.js |
 | Publisher | Chrome DevTools team (Google) |
-| Transport | stdio (spawned via `npx -y chrome-devtools-mcp@latest`) — registered **twice**, once headless and once headed (see Two Registrations below) |
+| Transport | stdio (spawned via `npx -y chrome-devtools-mcp@1.17.0`) — registered **twice**, once headless and once headed (see Two Registrations below) |
 | Tools | ~50+ upstream; ~20 used by NetClaw's two skills (see contracts) |
 | Auth | None — target-site authentication happens via a one-time manual sign-in into a persistent Chrome profile, never via NetClaw |
-| Platforms | Any host with Node.js 18+. Headless mode works everywhere, including headless/no-display hosts. Headed/"Watch Mode" works anywhere a display is reachable — a Mac or Linux desktop, a Linux box with WSLg, or any host with an X11/Wayland session — with no OS-specific code; on a genuinely display-less host it will fail to launch and Pattern B (below) is the fallback. |
+| Platforms | Any host with Node.js ^20.19, ^22.12 or >=23. Headless mode works everywhere, including headless/no-display hosts. Headed/"Watch Mode" works anywhere a display is reachable — a Mac or Linux desktop, a Linux box with WSLg, or any host with an X11/Wayland session — with no OS-specific code; on a genuinely display-less host it will fail to launch and Pattern B (below) is the fallback. |
 
 ## Least Privilege (Constitution IX)
 
@@ -39,8 +39,8 @@ Two ways to install: `./scripts/install.sh --components chrome-devtools` (the mo
 `scripts/chrome-devtools-enable.sh` resolves this deterministically instead of guessing at OS-standard paths:
 
 1. Look for a system `google-chrome` / `chromium` binary on `PATH` (Linux) or the macOS app bundle.
-2. If none is found, provision one via `npx @puppeteer/browsers install chrome@stable --path ~/.cache/chrome-devtools-mcp/browsers` — the same cross-platform, Node-based installer Puppeteer itself uses. No OS package manager, no sudo, identical invocation on Linux, macOS, and WSL2.
-3. Register (or re-register) both `chrome-devtools-mcp` and `chrome-devtools-mcp-visible` with an explicit `--executablePath` pointing at whichever binary was found or provisioned — so neither registration ever depends on `--channel`'s path guess.
+2. If no browser is found, stop and ask the operator to install Chrome or Chromium from a trusted source.
+3. Register (or re-register) both `chrome-devtools-mcp` and `chrome-devtools-mcp-visible` with an explicit `--executablePath` pointing at whichever binary was found — so neither registration ever depends on `--channel`'s path guess.
 
 This runs automatically as part of `scripts/install.sh`, and can be re-run any time (idempotent) via `./scripts/chrome-devtools-enable.sh`.
 
@@ -51,7 +51,7 @@ NetClaw never stores, requests, or transmits credentials for any target site (sp
 **Pattern A — this host has a display** (desktop Linux, or WSL2 with WSLg):
 
 ```bash
-npx chrome-devtools-mcp@latest --headless=false
+npx chrome-devtools-mcp@1.17.0 --headless=false
 ```
 
 Sign in in the visible window (complete MFA/SSO as needed), then close it — the same default profile directory (`~/.cache/chrome-devtools-mcp/chrome-profile`) is what the headless automated registration uses too, so the session carries forward automatically.
@@ -67,7 +67,7 @@ ssh -R 9222:localhost:9222 <this-host>
 
 # Sign in in that local, visible Chrome window, then attach this host's
 # chrome-devtools-mcp to it for that session instead of launching its own:
-npx chrome-devtools-mcp@latest --browserUrl=http://127.0.0.1:9222
+npx chrome-devtools-mcp@1.17.0 --browserUrl=http://127.0.0.1:9222
 ```
 
 (Chrome 144+ also supports `--autoConnect` as a simpler alternative to `--browserUrl`.) Pattern B uses whatever profile the workstation's Chrome was launched with — it doesn't automatically merge into this host's default profile — so it's suited to per-session interactive use; for a persistent shared profile on a headless host, run Pattern A's command once with `--executablePath` pointed at a locally installed Chrome/Chromium binary instead.
@@ -95,7 +95,7 @@ This is the generic reference shape. `scripts/chrome-devtools-enable.sh` appends
     "command": "npx",
     "args": [
       "-y",
-      "chrome-devtools-mcp@latest",
+      "chrome-devtools-mcp@1.17.0",
       "--headless=true"
     ]
   },
@@ -103,7 +103,7 @@ This is the generic reference shape. `scripts/chrome-devtools-enable.sh` appends
     "command": "npx",
     "args": [
       "-y",
-      "chrome-devtools-mcp@latest",
+      "chrome-devtools-mcp@1.17.0",
       "--headless=false"
     ]
   }
@@ -113,8 +113,8 @@ This is the generic reference shape. `scripts/chrome-devtools-enable.sh` appends
 On a live OpenClaw instance, register (or re-register) with the resolved path baked in:
 
 ```bash
-openclaw mcp set chrome-devtools-mcp '{"command":"npx","args":["-y","chrome-devtools-mcp@latest","--headless=true","--executablePath=/path/to/chrome"]}'
-openclaw mcp set chrome-devtools-mcp-visible '{"command":"npx","args":["-y","chrome-devtools-mcp@latest","--headless=false","--executablePath=/path/to/chrome"]}'
+openclaw mcp set chrome-devtools-mcp '{"command":"npx","args":["-y","chrome-devtools-mcp@1.17.0","--headless=true","--executablePath=/path/to/chrome"]}'
+openclaw mcp set chrome-devtools-mcp-visible '{"command":"npx","args":["-y","chrome-devtools-mcp@1.17.0","--headless=false","--executablePath=/path/to/chrome"]}'
 openclaw mcp reload && openclaw gateway restart
 ```
 
@@ -164,6 +164,6 @@ Surfaced (via the skill layer) for:
 
 ## Prerequisites
 
-- Node.js 18+ (for `npx`)
+- Node.js ^20.19, ^22.12 or >=23 (for `npx`)
 - A Chrome/Chromium binary discoverable on the host (or let `chrome-devtools-mcp` auto-download one on first run)
 - Run `./scripts/chrome-devtools-enable.sh` for guided first-time setup

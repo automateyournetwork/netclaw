@@ -62,7 +62,7 @@ class SoTSchemeTests(unittest.TestCase):  # F-002
 
 class CredentialTests(unittest.TestCase):  # F-013
     def test_username_without_password_or_key_fails_before_connect(self):
-        device = Device('fixture', '127.0.0.1', 'frr')
+        device = Device('fixture', '127.0.0.1', 'arista_eos')
         with patch.dict(os.environ, {'MULTIVENDOR_USERNAME': 'fixture'}, clear=True), \
              patch('netmiko.ConnectHandler') as connect:
             result = change._send_config(device, 'hostname x', 2)
@@ -82,7 +82,7 @@ class CredentialTests(unittest.TestCase):  # F-013
         with patch.dict(os.environ, {'MULTIVENDOR_USERNAME': 'fixture'}, clear=True), \
              patch.object(raw.inv, 'resolve', return_value=res), \
              patch('netmiko.ConnectHandler') as connect:
-            result = raw.run_command('fixture', 'show version')
+            result = raw.run_command('fixture', 'vtysh -c "show version"')
             self.assertEqual(result['status'], 'auth_failed')
             connect.assert_not_called()
 

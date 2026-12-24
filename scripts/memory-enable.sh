@@ -22,7 +22,7 @@ echo ""
 # Check for uv/uvx
 if ! command -v uvx &> /dev/null; then
     echo "ERROR: uvx not found. Please install uv first:"
-    echo "  curl -LsSf https://astral.sh/uv/install.sh | sh"
+    echo "  Install uv from your trusted system package manager."
     exit 1
 fi
 

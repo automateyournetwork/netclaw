@@ -316,9 +316,10 @@ L6: Usage:
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
-Flags mentioned: none
+Flags mentioned: `--background`, `--disable-autoexec`, `--factory-startup`, `--netclaw-render`, `--python`, `--python-exit-code`, `--threads`
 
 ```text
+L398: if __name__ == "__main__" and sys.argv[-2:] == ["--", "--netclaw-render"]:
 ```
 
 ## captures/analysis-20260714/build_report2.py
@@ -2607,6 +2608,15 @@ L65: argparse.ArgumentParser(description=__doc__)
 L65: parser.add_argument('root')
 ```
 
+## scripts/blender-mcp.py
+
+Static source declarations; lexical flags may include delegated commands. No execution performed.
+
+Flags mentioned: none
+
+```text
+```
+
 ## scripts/border-harden.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
@@ -4437,15 +4447,15 @@ Static source declarations; lexical flags may include delegated commands. No exe
 Flags mentioned: `--components`, `--config`, `--describe`, `--expected-managed-revision`, `--expected-revision`, `--output`, `--repo`, `--runtime-root`
 
 ```text
-L156: argparse.ArgumentParser(description=__doc__)
-L157: parser.add_argument('--repo', type=Path, required=True)
-L158: parser.add_argument('--runtime-root', type=Path, required=True)
-L159: parser.add_argument('--components', required=True)
-L160: parser.add_argument('--output', type=Path)
-L161: parser.add_argument('--describe', action='store_true')
-L162: parser.add_argument('--expected-revision')
-L163: parser.add_argument('--expected-managed-revision')
-L164: parser.add_argument('--config', type=Path)
+L161: argparse.ArgumentParser(description=__doc__)
+L162: parser.add_argument('--repo', type=Path, required=True)
+L163: parser.add_argument('--runtime-root', type=Path, required=True)
+L164: parser.add_argument('--components', required=True)
+L165: parser.add_argument('--output', type=Path)
+L166: parser.add_argument('--describe', action='store_true')
+L167: parser.add_argument('--expected-revision')
+L168: parser.add_argument('--expected-managed-revision')
+L169: parser.add_argument('--config', type=Path)
 ```
 
 ## scripts/install-pinned-artifact.py
@@ -4811,17 +4821,17 @@ Static source declarations; lexical flags may include delegated commands. No exe
 Flags mentioned: none
 
 ```text
-L161: case "$1" in
-L162: minimal) echo "$PROFILE_MINIMAL" ;;
-L163: recommended) echo "$PROFILE_RECOMMENDED" ;;
-L164: cisco) echo "$PROFILE_CISCO" ;;
-L165: multivendor) echo "$PROFILE_MULTIVENDOR" ;;
-L166: cloud) echo "$PROFILE_CLOUD" ;;
-L167: security) echo "$PROFILE_SECURITY" ;;
-L168: labs) echo "$PROFILE_LABS" ;;
-L169: observability) echo "$PROFILE_OBSERVABILITY" ;;
-L170: full) catalog_ids | tr '\n' ' ' ;;
-L171: *) return 1 ;;
+L170: case "$1" in
+L171: minimal) echo "$PROFILE_MINIMAL" ;;
+L172: recommended) echo "$PROFILE_RECOMMENDED" ;;
+L173: cisco) echo "$PROFILE_CISCO" ;;
+L174: multivendor) echo "$PROFILE_MULTIVENDOR" ;;
+L175: cloud) echo "$PROFILE_CLOUD" ;;
+L176: security) echo "$PROFILE_SECURITY" ;;
+L177: labs) echo "$PROFILE_LABS" ;;
+L178: observability) echo "$PROFILE_OBSERVABILITY" ;;
+L179: full) catalog_ids | tr '\n' ' ' ;;
+L180: *) return 1 ;;
 ```
 
 ## scripts/lib/claw-files.mjs
@@ -5029,7 +5039,7 @@ Flags mentioned: none
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
-Flags mentioned: `--add`, `--apply`, `--args`, `--backups`, `--break-system-packages`, `--check`, `--command`, `--components`, `--config`, `--destination`, `--dns-provider`, `--domain`, `--dry-run`, `--edge`, `--env`, `--env-file`, `--executablePath`, `--force`, `--from`, `--global`, `--headless`, `--help`, `--home`, `--ignore-scripts`, `--install-daemon`, `--key-stdin`, `--listen`, `--live`, `--name`, `--no-audit`, `--no-fund`, `--no-pager`, `--no-test`, `--noconfirm`, `--node`, `--omit`, `--output`, `--path`, `--prefix`, `--quiet`, `--region`, `--repo`, `--restore`, `--reverse`, `--rm`, `--runtime`, `--runtime-root`, `--scope`, `--set`, `--show-mode`, `--sidecar`, `--source`, `--state-base`, `--target`, `--upgrade`, `--upstream`, `--user`, `--venv`, `--version`, `--vnc`, `--web`
+Flags mentioned: `--account`, `--add`, `--apply`, `--args`, `--backups`, `--break-system-packages`, `--check`, `--command`, `--components`, `--config`, `--destination`, `--dns-provider`, `--domain`, `--dry-run`, `--edge`, `--env`, `--env-file`, `--executablePath`, `--force`, `--from`, `--global`, `--headless`, `--help`, `--home`, `--host`, `--ignore-scripts`, `--install-daemon`, `--key-stdin`, `--kibana-url`, `--listen`, `--live`, `--name`, `--no-audit`, `--no-fund`, `--no-pager`, `--no-test`, `--noconfirm`, `--node`, `--omit`, `--output`, `--path`, `--prefix`, `--profile`, `--quiet`, `--region`, `--repo`, `--restore`, `--reverse`, `--rm`, `--runtime`, `--runtime-root`, `--scope`, `--set`, `--show-mode`, `--sidecar`, `--source`, `--space`, `--state-base`, `--target`, `--token-stdin`, `--upstream`, `--user`, `--venv`, `--version`, `--vnc`, `--web`
 
 ```text
 L37: case "$PKG_MGR:$id" in
@@ -5115,70 +5125,76 @@ L1997: 2)
 L2013: echo "  mesh daemon + always-on members durable systemd --user services."
 L2032: if declare -f tui_confirm >/dev/null 2>&1 && tui_confirm "Generate + enable durable systemd --user services now?"; then
 L2036: log_warn "service enable failed (systemctl --user may be unavailable on this host)"
-L2080: if netclaw_pip_install -q --upgrade iflow-mcp-cdot65-palo-alto-mcp 2>/dev/null; then
-L2415: # ── Step 50c: Install Token Optimization Library (netclaw_tokens)
-L2644: --repo "$NETCLAW_DIR" --runtime-root "$NETCLAW_RUNTIME_ROOT" \
-L2645: --components "${SUCCESSFUL_COMPONENTS:-}" --output "$generated_config" || return 1
-L2653: --source "$generated_config" \
-L2654: --repo   "$NETCLAW_DIR" \
-L2655: --env    "$RUNTIME_ENV" \
-L2656: --config "$RUNTIME_CONFIG" \
-L2657: --sidecar "$RUNTIME_HOME/netclaw-mcp-servers.yaml"; then
-L2668: --repo "$NETCLAW_DIR" --runtime-root "$NETCLAW_RUNTIME_ROOT" \
-L2669: --components "${SUCCESSFUL_COMPONENTS:-}" --output "$generated_config" \
-L2670: --config "$RUNTIME_CONFIG" || return 1
-L2679: --source "$NETCLAW_DIR/workspace/skills" \
-L2680: --destination "$RUNTIME_SKILLS" \
-L2681: --backups "$RUNTIME_HOME/skill-deployment-backups" \
-L2682: --state-base "$(basename "$RUNTIME_HOME")" || return 1
-L2696: case "$link_target" in
-L2741: testbed_mode="$(python3 "$NETCLAW_DIR/scripts/configure-testbed.py" --env "$RUNTIME_ENV" --show-mode)" || return 1
-L2931: if [ ! -f "$TWILIO_CORE_DIR/package-lock.json" ] || ! npm ci --prefix "$TWILIO_CORE_DIR" --ignore-scripts --no-audit --no-fund; then
-L3077: echo "    printf '%s' \"\$CISCO_IQ_KEY\" | scripts/cisco-iq-enable.sh enable --region <emea|us|apjc> --key-stdin"
-L3094: echo "    bash navigator-install.sh --version 0.3.4"
-L3096: echo "    scripts/navigator-enable.sh diagnose --live"
-L3160: log_info "  hermes mcp add memory-mcp --command uvx --args '--from,netclaw-memory-mcp,memory-mcp-server' --env MEMORY_DATA_DIR=$MEMORY_DATA_DIR"
-L3162: log_info "  openclaw mcp set memory-mcp '{\"command\":\"uvx\",\"args\":[\"--from\",\"netclaw-memory-mcp\",\"memory-mcp-server\"],\"env\":{\"MEMORY_DATA_DIR\":\"$MEMORY_DATA_DIR\"}}'"
-L3222: log_info "Ollama found: $(ollama --version 2>/dev/null || echo 'version unknown')"
-L3316: if ! git -C "$SKETCHFAB_MCP_DIR" apply --reverse --check "$SKETCHFAB_PATCH" 2>/dev/null; then
-L3383: echo "  for the WSL2 mirrored-networking check and the --listen fallback."
-L3465: install_output="$(npx -y @puppeteer/browsers install chrome@stable --path "$CHROME_DEVTOOLS_CACHE_DIR" 2>&1 | tail -1)"
-L3478: HEADLESS_ARGS="[\"-y\",\"chrome-devtools-mcp@latest\",\"--headless=true\",\"--executablePath=$CHROME_DEVTOOLS_EXECUTABLE\"]"
-L3479: VISIBLE_ARGS="[\"-y\",\"chrome-devtools-mcp@latest\",\"--headless=false\",\"--executablePath=$CHROME_DEVTOOLS_EXECUTABLE\"]"
-L3481: HEADLESS_ARGS="[\"-y\",\"chrome-devtools-mcp@latest\",\"--headless=true\"]"
-L3482: VISIBLE_ARGS="[\"-y\",\"chrome-devtools-mcp@latest\",\"--headless=false\"]"
-L3487: hermes mcp add chrome-devtools-mcp --command npx >/dev/null 2>&1 \
-L3489: || log_warn "Could not add chrome-devtools-mcp — add it manually: hermes mcp add chrome-devtools-mcp --command npx"
-L3491: log_info "  args: [\"-y\", \"chrome-devtools-mcp@latest\", \"--headless=true\"]"
-L3493: log_info "hermes CLI not found — add chrome-devtools-mcp later: hermes mcp add chrome-devtools-mcp --command npx"
-L3507: log_info "Sign in once per target site: npx chrome-devtools-mcp@latest --headless=false${CHROME_DEVTOOLS_EXECUTABLE:+ --executablePath=\"$CHROME_DEVTOOLS_EXECUTABLE\"}"
-L3525: case "$PKG_MGR" in
-L3526: apt)
-L3532: dnf|yum)
-L3537: pacman)
-L3539: sudo pacman -S --noconfirm $COMPUTER_USE_PACKAGES 2>/dev/null || \
-L3542: *)
-L3563: if openclaw skills install --global computer-use 2>&1 | tail -5; then
-L3569: # (0644) -- confirmed live: every action script fails with "Permission
-L3576: log_warn "Could not install the computer-use skill automatically — try manually: openclaw skills install --global computer-use"
-L3579: log_warn "openclaw CLI not found — install the skill manually once OpenClaw is set up: openclaw skills install --global computer-use"
-L3582: # The skill only ships its action scripts (click.sh, screenshot.sh, ...) --
-L3594: # and the novnc unit's --listen has no bind address) -- a real exposure
-L3598: # pattern, which this doesn't change -- it just makes it mandatory.
-L3606: # wrapper the skill's script assumes -- confirmed missing live on
-L3609: -e 's|ExecStart=.*novnc_proxy.*|ExecStart=/usr/share/novnc/utils/launch.sh --vnc localhost:5900 --listen 127.0.0.1:6080 --web /usr/share/novnc|' \
-L3610: -e 's/--listen 6080\b/--listen 127.0.0.1:6080/' \
-L3653: # but install it now so `--domain` works later without a second step).
-L3683: log_info "Domain-verified identity (optional): scripts/patch-claw-certs.sh --domain <name> --dns-provider <id>"
-L3742: # isolation from nothing. netclaw_pip_install, never bare pip — on a split
-L3848: --destination "$NETCLAW_DIR/mcp-servers/k8s-mcp/kubernetes-mcp-server" || return 1
-L3947: log_info "  docker exec nerdgram1337 nerdgram token create --name netclaw --scope read"
-L3948: log_info "  (Node.js: Settings > Tokens). Use --scope read-write only if NetClaw should edit diagrams."
-L4066: npm ci --prefix "$genie_source" --omit=dev --ignore-scripts --no-audit --no-fund || return 1
-L4100: python3 "$NETCLAW_DIR/scripts/jev-settings.py" --env-file "$RUNTIME_ENV" setup || return 1
-L4102: log_info "Enable and configure Jev: python3 scripts/jev-settings.py --env-file '$RUNTIME_ENV' setup"
-L4122: [ "$RUNTIME" = "hermes" ] || { log_error "hermes-hud requires --runtime hermes"; return 1; }
-L4125: python3 "$NETCLAW_DIR/scripts/install-hermes-hud-agent.py" --home "$RUNTIME_HOME" || return 1
+L2089: log_info "Store the API key with: python3 $PANORAMA_MCP_DIR/keygen.py <username> --host https://<panorama>"
+L2436: # ── Step 50c: Install Token Optimization Library (netclaw_tokens)
+L2665: --repo "$NETCLAW_DIR" --runtime-root "$NETCLAW_RUNTIME_ROOT" \
+L2666: --components "${SUCCESSFUL_COMPONENTS:-}" --output "$generated_config" || return 1
+L2674: --source "$generated_config" \
+L2675: --repo   "$NETCLAW_DIR" \
+L2676: --env    "$RUNTIME_ENV" \
+L2677: --config "$RUNTIME_CONFIG" \
+L2678: --sidecar "$RUNTIME_HOME/netclaw-mcp-servers.yaml"; then
+L2689: --repo "$NETCLAW_DIR" --runtime-root "$NETCLAW_RUNTIME_ROOT" \
+L2690: --components "${SUCCESSFUL_COMPONENTS:-}" --output "$generated_config" \
+L2691: --config "$RUNTIME_CONFIG" || return 1
+L2700: --source "$NETCLAW_DIR/workspace/skills" \
+L2701: --destination "$RUNTIME_SKILLS" \
+L2702: --backups "$RUNTIME_HOME/skill-deployment-backups" \
+L2703: --state-base "$(basename "$RUNTIME_HOME")" || return 1
+L2717: case "$link_target" in
+L2762: testbed_mode="$(python3 "$NETCLAW_DIR/scripts/configure-testbed.py" --env "$RUNTIME_ENV" --show-mode)" || return 1
+L2951: if [ ! -f "$TWILIO_CORE_DIR/package-lock.json" ] || ! npm ci --prefix "$TWILIO_CORE_DIR" --ignore-scripts --no-audit --no-fund; then
+L3098: echo "    printf '%s' \"\$CISCO_IQ_KEY\" | scripts/cisco-iq-enable.sh enable --region <emea|us|apjc> --account <account-id> --key-stdin"
+L3115: echo "    bash navigator-install.sh --version 0.3.4"
+L3117: echo "    scripts/navigator-enable.sh diagnose --live"
+L3134: echo "    scripts/holddown-enable.sh diagnose --live"
+L3149: echo "    printf '%s' \"\$ELASTIC_KEY\" | scripts/elastic-enable.sh enable --kibana-url https://<kibana> [--space <id>] --key-stdin"
+L3150: echo "    scripts/elastic-enable.sh diagnose --live    # also: policy-check, rotate, update, disable"
+L3214: log_info "  hermes mcp add memory-mcp --command uvx --args '--from,netclaw-memory-mcp,memory-mcp-server' --env MEMORY_DATA_DIR=$MEMORY_DATA_DIR"
+L3216: log_info "  openclaw mcp set memory-mcp '{\"command\":\"uvx\",\"args\":[\"--from\",\"netclaw-memory-mcp\",\"memory-mcp-server\"],\"env\":{\"MEMORY_DATA_DIR\":\"$MEMORY_DATA_DIR\"}}'"
+L3276: log_info "Ollama found: $(ollama --version 2>/dev/null || echo 'version unknown')"
+L3370: if ! git -C "$SKETCHFAB_MCP_DIR" apply --reverse --check "$SKETCHFAB_PATCH" 2>/dev/null; then
+L3437: echo "  for the WSL2 mirrored-networking check and the --listen fallback."
+L3519: install_output="$(npx -y @puppeteer/browsers install chrome@stable --path "$CHROME_DEVTOOLS_CACHE_DIR" 2>&1 | tail -1)"
+L3532: HEADLESS_ARGS="[\"-y\",\"chrome-devtools-mcp@latest\",\"--headless=true\",\"--executablePath=$CHROME_DEVTOOLS_EXECUTABLE\"]"
+L3533: VISIBLE_ARGS="[\"-y\",\"chrome-devtools-mcp@latest\",\"--headless=false\",\"--executablePath=$CHROME_DEVTOOLS_EXECUTABLE\"]"
+L3535: HEADLESS_ARGS="[\"-y\",\"chrome-devtools-mcp@latest\",\"--headless=true\"]"
+L3536: VISIBLE_ARGS="[\"-y\",\"chrome-devtools-mcp@latest\",\"--headless=false\"]"
+L3541: hermes mcp add chrome-devtools-mcp --command npx >/dev/null 2>&1 \
+L3543: || log_warn "Could not add chrome-devtools-mcp — add it manually: hermes mcp add chrome-devtools-mcp --command npx"
+L3545: log_info "  args: [\"-y\", \"chrome-devtools-mcp@latest\", \"--headless=true\"]"
+L3547: log_info "hermes CLI not found — add chrome-devtools-mcp later: hermes mcp add chrome-devtools-mcp --command npx"
+L3561: log_info "Sign in once per target site: npx chrome-devtools-mcp@latest --headless=false${CHROME_DEVTOOLS_EXECUTABLE:+ --executablePath=\"$CHROME_DEVTOOLS_EXECUTABLE\"}"
+L3579: case "$PKG_MGR" in
+L3580: apt)
+L3586: dnf|yum)
+L3591: pacman)
+L3593: sudo pacman -S --noconfirm $COMPUTER_USE_PACKAGES 2>/dev/null || \
+L3596: *)
+L3617: if openclaw skills install --global computer-use 2>&1 | tail -5; then
+L3623: # (0644) -- confirmed live: every action script fails with "Permission
+L3630: log_warn "Could not install the computer-use skill automatically — try manually: openclaw skills install --global computer-use"
+L3633: log_warn "openclaw CLI not found — install the skill manually once OpenClaw is set up: openclaw skills install --global computer-use"
+L3636: # The skill only ships its action scripts (click.sh, screenshot.sh, ...) --
+L3648: # and the novnc unit's --listen has no bind address) -- a real exposure
+L3652: # pattern, which this doesn't change -- it just makes it mandatory.
+L3660: # wrapper the skill's script assumes -- confirmed missing live on
+L3663: -e 's|ExecStart=.*novnc_proxy.*|ExecStart=/usr/share/novnc/utils/launch.sh --vnc localhost:5900 --listen 127.0.0.1:6080 --web /usr/share/novnc|' \
+L3664: -e 's/--listen 6080\b/--listen 127.0.0.1:6080/' \
+L3707: # but install it now so `--domain` works later without a second step).
+L3737: log_info "Domain-verified identity (optional): scripts/patch-claw-certs.sh --domain <name> --dns-provider <id>"
+L3796: # isolation from nothing. netclaw_pip_install, never bare pip — on a split
+L3938: --destination "$NETCLAW_DIR/mcp-servers/k8s-mcp/kubernetes-mcp-server" || return 1
+L3995: log_info "  ${QUALYS_VENV:-$QUALYS_MCP_DIR/.venv}/bin/qualys-cli configure --profile default"
+L3997: log_info "  scripts/qualys-admin.sh diagnose    # add --live for a read-only qualys-cli doctor"
+L4071: log_info "  docker exec nerdgram1337 nerdgram token create --name netclaw --scope read"
+L4072: log_info "  (Node.js: Settings > Tokens). Use --scope read-write only if NetClaw should edit diagrams."
+L4096: log_info "Optional free token: printf '%s' \"\$TOKEN\" | scripts/netapi-enable.sh account --token-stdin"
+L4210: npm ci --prefix "$genie_source" --omit=dev --ignore-scripts --no-audit --no-fund || return 1
+L4244: python3 "$NETCLAW_DIR/scripts/jev-settings.py" --env-file "$RUNTIME_ENV" setup || return 1
+L4246: log_info "Enable and configure Jev: python3 scripts/jev-settings.py --env-file '$RUNTIME_ENV' setup"
+L4266: [ "$RUNTIME" = "hermes" ] || { log_error "hermes-hud requires --runtime hermes"; return 1; }
+L4269: python3 "$NETCLAW_DIR/scripts/install-hermes-hud-agent.py" --home "$RUNTIME_HOME" || return 1
 ```
 
 ## scripts/lib/make-logo-art.py

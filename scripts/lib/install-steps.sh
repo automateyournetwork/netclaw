@@ -68,8 +68,8 @@ _pkg_install_cmd() {
 # Uses MISSING_IDS / NODE_TOO_OLD set by core_prereqs.
 # Returns 0 if an install command was run (caller re-checks), 1 otherwise.
 prereqs_offer_install() {
-    local ran=1 pkgs cmd sp="sudo " spe="sudo -E "
-    [ "$(id -u)" = "0" ] && { sp=""; spe=""; }
+    local ran=1 pkgs cmd sp="sudo "
+    [ "$(id -u)" = "0" ] && sp=""
     _detect_pkg_mgr
 
     if [ ! -t 0 ]; then
@@ -96,7 +96,7 @@ prereqs_offer_install() {
             read -rp "Run this install command now? [Y/n] " RUN_PREREQS
             RUN_PREREQS="${RUN_PREREQS:-y}"
             if [[ "$RUN_PREREQS" =~ ^[Yy] ]]; then
-                if bash -c "$cmd"; then
+                if env -i HOME="$HOME" PATH="$PATH" /bin/bash -c "$cmd"; then
                     log_info "Prerequisite install finished."
                     ran=0
                 else
@@ -109,8 +109,8 @@ prereqs_offer_install() {
     if [ "${NODE_TOO_OLD:-0}" -eq 1 ]; then
         local node_cmd=""
         case "$PKG_MGR" in
-            apt)     node_cmd="curl -fsSL https://deb.nodesource.com/setup_26.x | ${spe}bash - && ${sp}apt-get install -y nodejs" ;;
-            dnf|yum) node_cmd="curl -fsSL https://rpm.nodesource.com/setup_26.x | ${spe}bash - && ${sp}${PKG_MGR} install -y nodejs" ;;
+            apt)     node_cmd="${sp}apt-get install --only-upgrade -y nodejs" ;;
+            dnf|yum) node_cmd="${sp}${PKG_MGR} upgrade -y nodejs" ;;
             brew)    node_cmd="brew install node" ;;
         esac
         if [ -n "$node_cmd" ]; then
@@ -121,7 +121,7 @@ prereqs_offer_install() {
             read -rp "Run the Node.js upgrade now? [Y/n] " RUN_NODE_UP
             RUN_NODE_UP="${RUN_NODE_UP:-y}"
             if [[ "$RUN_NODE_UP" =~ ^[Yy] ]]; then
-                if bash -c "$node_cmd"; then ran=0; else log_error "Node.js upgrade failed."; fi
+                if env -i HOME="$HOME" PATH="$PATH" /bin/bash -c "$node_cmd"; then ran=0; else log_error "Node.js upgrade failed."; fi
             fi
         else
             log_warn "Select supported Node.js (26.1+ or 24.16+ on OpenClaw) manually (https://nodejs.org/ or nvm)."
@@ -236,21 +236,36 @@ _hermes_has_mcp() {
     "$interp" -c 'import mcp' >/dev/null 2>&1
 }
 
+_install_verified_tools() {
+    local bin="$HOME/.local/bin"
+    env -i PATH="$PATH" python3 -I -S "$NETCLAW_DIR/scripts/install-pinned-artifact.py" "$1" \
+        --destination "$bin" || return 1
+    export PATH="$bin:$PATH"
+    hash -r
+    log_info "Keep $bin on PATH for future sessions."
+}
+
+_install_pinned_hermes() {
+    local revision
+    revision="$(python3 -I -S -c 'import json, re, sys
+pin = json.load(open(sys.argv[1]))["revision"]
+if not re.fullmatch("[0-9a-f]{40}", pin): sys.exit(1)
+print(pin)' "$NETCLAW_DIR/config/hermes-hud-compatibility.json")" || return 1
+    if ! command -v uv >/dev/null; then
+        _install_verified_tools uv || return 1
+    fi
+    log_info "Installing Hermes with MCP support at revision $revision"
+    local checkout="$HOME/.local/share/netclaw/hermes-$revision"
+    clone_or_pull "$checkout" "https://github.com/NousResearch/hermes-agent.git" || return 1
+    netclaw_build uv --no-config tool install --python 3.14 --overrides "$NETCLAW_DIR/config/security-overrides.txt" \
+        --editable "${checkout}[mcp]" || return 1
+    export PATH="$HOME/.local/bin:$PATH"
+    hash -r
+}
+
 _hermes_ensure_mcp_extra() {
-    if _hermes_has_mcp; then
-        return 0
-    fi
-    log_warn "Hermes is installed without the 'mcp' extra; NetClaw MCP servers cannot connect without it."
-    if command -v uv &> /dev/null && uv tool list 2>/dev/null | grep -q '^hermes-agent'; then
-        log_info "Reinstalling Hermes with the mcp extra: uv tool install --force \"hermes-agent[mcp]\""
-        uv tool install --force "hermes-agent[mcp]" || true
-    fi
-    if _hermes_has_mcp; then
-        log_info "Hermes MCP support verified"
-        return 0
-    fi
-    log_error "Hermes cannot import the 'mcp' Python SDK."
-    log_warn "Fix: uv tool install --force \"hermes-agent[mcp]\"   (or: pip install 'hermes-agent[mcp]' in Hermes's environment), then re-run the installer."
+    _hermes_has_mcp && return 0
+    log_error "Hermes cannot import the MCP SDK. Repair the existing installation with the reviewed MCP extra before retrying."
     return 1
 }
 
@@ -260,19 +275,9 @@ log_step "Installing $RUNTIME_NAME..."
 # ── Hermes (Nous Research) ──
 if [ "$RUNTIME" = "hermes" ]; then
     if command -v hermes &> /dev/null; then
-        log_info "Hermes already installed: $(hermes version 2>/dev/null | head -1 || echo 'version unknown')"
+        log_info "Hermes already installed: $(hermes --version 2>/dev/null | head -1 || echo 'version unknown')"
     else
-        log_info "Installing Hermes via the Nous Research installer..."
-        if ! curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash; then
-            log_error "Hermes install script failed."
-            log_warn "Re-run manually: curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash"
-            return 1
-        fi
-        # Hermes installs the launcher to ~/.local/bin — make it reachable now.
-        case ":$PATH:" in
-            *":$HOME/.local/bin:"*) : ;;
-            *) export PATH="$HOME/.local/bin:$PATH" ;;
-        esac
+        _install_pinned_hermes || return 1
         if command -v hermes &> /dev/null; then
             log_info "Hermes installed successfully"
         else
@@ -281,7 +286,7 @@ if [ "$RUNTIME" = "hermes" ]; then
             return 1
         fi
     fi
-    hermes version >/dev/null 2>&1 || { log_error "Hermes executable verification failed"; return 1; }
+    hermes --version >/dev/null 2>&1 || { log_error "Hermes executable verification failed"; return 1; }
     _hermes_ensure_mcp_extra || return 1
     echo ""
     return 0
@@ -483,7 +488,7 @@ log_step "Setting up MCP servers directory..."
 mkdir -p "$MCP_DIR"
 
 # Legacy sudo installs leave root-owned clones behind — git then refuses
-# to pull ("dubious ownership") and npm/pip die with EACCES mid-install.
+# to inspect them ("dubious ownership") and npm/pip die with EACCES mid-install.
 # Catch it up front with the exact fix instead of failing 9 components in.
 FOREIGN_OWNED="$(find "$NETCLAW_DIR" -maxdepth 2 ! -user "$(id -un)" 2>/dev/null | head -5 || true)"
 if [ -n "$FOREIGN_OWNED" ]; then
@@ -509,7 +514,7 @@ local pyats_venv="${PYATS_VENV:-$RUNTIME_HOME/pyats-venv}"
 local previous_existed=0
 if [ -e "$pyats_venv.previous" ] || [ -L "$pyats_venv.previous" ]; then previous_existed=1; fi
 # Source and dependencies are staged together. Keep legacy clones untouched.
-python3 "$NETCLAW_DIR/scripts/setup-pyats-runtime.py" --target "$pyats_venv" || return 1
+netclaw_build python3 "$NETCLAW_DIR/scripts/setup-pyats-runtime.py" --target "$pyats_venv" || return 1
 PYATS_MCP_DIR="$pyats_venv/upstream"
 mkdir -p "$RUNTIME_HOME"
 if ! python3 "$NETCLAW_DIR/scripts/migrate-pyats-http.py" \
@@ -534,12 +539,7 @@ echo "  Source: https://github.com/Juniper/junos-mcp-server"
 echo "  Juniper device automation — CLI execution, config mgmt, Jinja2 templates, batch ops (10 tools)"
 
 JUNOS_MCP_DIR="$MCP_DIR/junos-mcp-server"
-if [ -d "$JUNOS_MCP_DIR" ]; then
-    log_info "JunOS MCP already cloned, pulling latest..."
-    git -C "$JUNOS_MCP_DIR" pull --quiet 2>/dev/null || true
-else
-    git clone https://github.com/Juniper/junos-mcp-server.git "$JUNOS_MCP_DIR" 2>/dev/null
-fi
+clone_or_pull "$JUNOS_MCP_DIR" "https://github.com/Juniper/junos-mcp-server.git" || return 1
 
 if [ -d "$JUNOS_MCP_DIR" ]; then
     PY_MINOR=$("$NETCLAW_PY" -c 'import sys; print(sys.version_info.minor)' 2>/dev/null || echo "0")
@@ -606,7 +606,7 @@ log_step "Installing Markmap MCP Server..."
 echo "  Source: https://github.com/automateyournetwork/markmap_mcp"
 
 MARKMAP_MCP_DIR="$MCP_DIR/markmap_mcp"
-clone_or_pull "$MARKMAP_MCP_DIR" "https://github.com/automateyournetwork/markmap_mcp.git"
+clone_or_pull "$MARKMAP_MCP_DIR" "https://github.com/automateyournetwork/markmap_mcp.git" || return 1
 
 MARKMAP_INNER="$MARKMAP_MCP_DIR/markmap-mcp"
 BUILD_DIR="$MARKMAP_INNER"
@@ -618,7 +618,14 @@ MARKMAP_INNER="$BUILD_DIR"
 
 log_info "Building Markmap MCP..."
 # Subshell keeps the installer's cwd intact even when the build fails.
-if (cd "$BUILD_DIR" && npm install && npm run build); then
+local lock="$NETCLAW_DIR/config/markmap-package-lock.json"
+if [ -L "$BUILD_DIR/package-lock.json" ]; then return 1; fi
+if [ -e "$BUILD_DIR/package-lock.json" ]; then
+    cmp -s "$lock" "$BUILD_DIR/package-lock.json" || return 1
+else
+    (set -C; cat "$lock" > "$BUILD_DIR/package-lock.json") || return 1
+fi
+if (cd "$BUILD_DIR" && netclaw_build npm ci --ignore-scripts --no-audit --no-fund && netclaw_build npm run build); then
     log_info "Markmap MCP ready: node $MARKMAP_INNER/dist/index.js"
 else
     log_error "Markmap npm install/build failed (see npm output above)."
@@ -636,7 +643,7 @@ log_step "Installing GAIT MCP Server..."
 echo "  Source: https://github.com/automateyournetwork/gait_mcp"
 
 GAIT_MCP_DIR="$MCP_DIR/gait_mcp"
-clone_or_pull "$GAIT_MCP_DIR" "https://github.com/automateyournetwork/gait_mcp.git"
+clone_or_pull "$GAIT_MCP_DIR" "https://github.com/automateyournetwork/gait_mcp.git" || return 1
 
 log_info "Installing GAIT dependencies..."
 # Build in the active runtime home: the generated registration points GAIT_VENV at
@@ -656,7 +663,7 @@ log_step "Installing NetBox MCP Server..."
 echo "  Source: https://github.com/netboxlabs/netbox-mcp-server"
 
 NETBOX_MCP_DIR="$MCP_DIR/netbox-mcp-server"
-clone_or_pull "$NETBOX_MCP_DIR" "https://github.com/netboxlabs/netbox-mcp-server.git"
+clone_or_pull "$NETBOX_MCP_DIR" "https://github.com/netboxlabs/netbox-mcp-server.git" || return 1
 
 log_info "Installing NetBox dependencies..."
 netclaw_pip_install httpx "fastmcp==4.1.2" "fastmcp-tasks==4.1.2" requests pydantic pydantic-settings 2>/dev/null || \
@@ -720,7 +727,7 @@ log_step "Installing ServiceNow MCP Server..."
 echo "  Source: https://github.com/echelon-ai-labs/servicenow-mcp"
 
 SERVICENOW_MCP_DIR="$MCP_DIR/servicenow-mcp"
-clone_or_pull "$SERVICENOW_MCP_DIR" "https://github.com/echelon-ai-labs/servicenow-mcp.git"
+clone_or_pull "$SERVICENOW_MCP_DIR" "https://github.com/echelon-ai-labs/servicenow-mcp.git" || return 1
 
 log_info "Installing ServiceNow dependencies..."
 netclaw_pip_install "mcp[cli]>=1.13,<2" requests "pydantic>=2.0.0" python-dotenv starlette uvicorn httpx PyYAML 2>/dev/null || \
@@ -737,7 +744,7 @@ log_step "Installing Cisco ACI MCP Server..."
 echo "  Source: https://github.com/automateyournetwork/ACI_MCP"
 
 ACI_MCP_DIR="$MCP_DIR/ACI_MCP"
-clone_or_pull "$ACI_MCP_DIR" "https://github.com/automateyournetwork/ACI_MCP.git"
+clone_or_pull "$ACI_MCP_DIR" "https://github.com/automateyournetwork/ACI_MCP.git" || return 1
 
 log_info "Installing ACI dependencies..."
 netclaw_pip_install requests pydantic python-dotenv fastmcp 2>/dev/null || \
@@ -756,7 +763,7 @@ log_step "Installing Cisco ISE MCP Server..."
 echo "  Source: https://github.com/automateyournetwork/ISE_MCP"
 
 ISE_MCP_DIR="$MCP_DIR/ISE_MCP"
-clone_or_pull "$ISE_MCP_DIR" "https://github.com/automateyournetwork/ISE_MCP.git"
+clone_or_pull "$ISE_MCP_DIR" "https://github.com/automateyournetwork/ISE_MCP.git" || return 1
 
 log_info "Installing ISE dependencies..."
 netclaw_pip_install pydantic python-dotenv fastmcp httpx aiocache aiolimiter 2>/dev/null || \
@@ -775,7 +782,7 @@ log_step "Installing Wikipedia MCP Server..."
 echo "  Source: https://github.com/automateyournetwork/Wikipedia_MCP"
 
 WIKIPEDIA_MCP_DIR="$MCP_DIR/Wikipedia_MCP"
-clone_or_pull "$WIKIPEDIA_MCP_DIR" "https://github.com/automateyournetwork/Wikipedia_MCP.git"
+clone_or_pull "$WIKIPEDIA_MCP_DIR" "https://github.com/automateyournetwork/Wikipedia_MCP.git" || return 1
 
 log_info "Installing Wikipedia dependencies..."
 netclaw_pip_install fastmcp "fastmcp-tasks==4.1.2" wikipedia pydantic 2>/dev/null || \
@@ -794,7 +801,7 @@ log_step "Installing NVD CVE MCP Server..."
 echo "  Source: https://github.com/marcoeg/mcp-nvd"
 
 NVD_MCP_DIR="$MCP_DIR/mcp-nvd"
-clone_or_pull "$NVD_MCP_DIR" "https://github.com/marcoeg/mcp-nvd.git"
+clone_or_pull "$NVD_MCP_DIR" "https://github.com/marcoeg/mcp-nvd.git" || return 1
 
 log_info "Installing NVD dependencies..."
 (cd "$NVD_MCP_DIR" && netclaw_pip_install -e .) || return 1
@@ -810,7 +817,7 @@ log_step "Installing Subnet Calculator MCP Server..."
 echo "  Source: https://github.com/automateyournetwork/GeminiCLI_SubnetCalculator_Extension"
 
 SUBNET_MCP_DIR="$MCP_DIR/subnet-calculator-mcp"
-clone_or_pull "$SUBNET_MCP_DIR" "https://github.com/automateyournetwork/GeminiCLI_SubnetCalculator_Extension.git"
+clone_or_pull "$SUBNET_MCP_DIR" "https://github.com/automateyournetwork/GeminiCLI_SubnetCalculator_Extension.git" || return 1
 
 # R05 summary preparation is explicit. Existing installed/runtime source is never
 # silently rewritten; the helper refuses any unreviewed before/after bytes.
@@ -835,7 +842,7 @@ log_step "Installing F5 BIG-IP MCP Server..."
 echo "  Source: https://github.com/czirakim/F5.MCP.server"
 
 F5_MCP_DIR="$MCP_DIR/f5-mcp-server"
-clone_or_pull "$F5_MCP_DIR" "https://github.com/czirakim/F5.MCP.server.git"
+clone_or_pull "$F5_MCP_DIR" "https://github.com/czirakim/F5.MCP.server.git" || return 1
 
 log_info "Installing F5 dependencies..."
 netclaw_pip_install -r "$F5_MCP_DIR/requirements.txt" 2>/dev/null || \
@@ -851,16 +858,11 @@ echo ""
 
 # ── Step 22: Microsoft Graph MCP (npx, no clone) ────────────────
 component_install_msgraph() {
-log_step "Caching Microsoft Graph MCP Server..."
+log_step "Configuring Microsoft Graph MCP Server..."
 echo "  Package: @microsoft/microsoft-graph-mcp"
 echo "  Auth: Azure AD app registration (Tenant ID, Client ID, Client Secret)"
 
-log_info "Pre-caching @microsoft/microsoft-graph-mcp..."
-npm cache add "@anthropic-ai/microsoft-graph-mcp" 2>/dev/null || \
-    npm cache add "@microsoft/microsoft-graph-mcp" 2>/dev/null || \
-    log_warn "Could not pre-cache Microsoft Graph MCP — will download on first use via npx"
-
-log_info "Microsoft Graph MCP ready: npx -y @anthropic-ai/microsoft-graph-mcp"
+log_info "Microsoft Graph uses on-demand registration. No installer prefetch."
 echo "  Requires: AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET in $RUNTIME_ENV"
 
 echo ""
@@ -873,7 +875,7 @@ log_step "Caching npx-based MCP servers..."
 # Spec 211 F-034: exact versions, identical to the config/installer-access.json launch variants.
 for pkg in "@drawio/mcp@1.13.1" "@mjpitz/mcp-rfc@0.2504.4"; do
     log_info "Pre-caching $pkg..."
-    npm cache add "$pkg" 2>/dev/null || log_warn "Could not pre-cache $pkg"
+    netclaw_build npm cache add "$pkg" 2>/dev/null || log_warn "Could not pre-cache $pkg"
 done
 
 echo ""
@@ -885,14 +887,14 @@ log_step "Installing GitHub MCP Server..."
 echo "  Source: https://github.com/github/github-mcp-server"
 echo "  Auth: GitHub Personal Access Token (PAT)"
 
-GITHUB_MCP_IMAGE="ghcr.io/github/github-mcp-server"
+local GITHUB_MCP_IMAGE="ghcr.io/github/github-mcp-server@sha256:7eae7f2c66ead4304e5695676cdcb17469fbf3eaa557c1fcb664adb934af7bf6"
 
 # Pull docker image if docker is available, otherwise note for manual setup
 if command -v docker &> /dev/null; then
     log_info "Pulling GitHub MCP Server Docker image..."
     docker pull "$GITHUB_MCP_IMAGE" 2>/dev/null || \
-        log_warn "Could not pull GitHub MCP image — will pull on first use"
-    log_info "GitHub MCP ready: docker run -i --rm -e GITHUB_PERSONAL_ACCESS_TOKEN ghcr.io/github/github-mcp-server"
+        { log_error "Could not pull pinned GitHub MCP image"; return 1; }
+    log_info "GitHub MCP ready: docker run -i --rm -e GITHUB_PERSONAL_ACCESS_TOKEN $GITHUB_MCP_IMAGE"
 else
     log_warn "Docker not found — GitHub MCP server requires Docker"
     log_info "Install Docker, then run: docker pull $GITHUB_MCP_IMAGE"
@@ -906,14 +908,14 @@ component_install_gitlab() {
 log_step "Configuring GitLab MCP Server..."
 echo "  Source: https://github.com/zereight/gitlab-mcp"
 echo "  Auth: GitLab Personal Access Token (PAT)"
-echo "  Transport: stdio via npx @zereight/mcp-gitlab"
+echo "  Transport: stdio via npx @zereight/mcp-gitlab@3.4.2"
 
-# GitLab MCP runs via npx — requires Node.js 18+
+# GitLab MCP runs via npx — requires Node.js 20+
 if command -v npx &> /dev/null; then
-    log_info "npx found — GitLab MCP server will auto-install on first use via: npx -y @zereight/mcp-gitlab"
+    log_info "npx found — GitLab MCP server will auto-install on first use via: npx -y @zereight/mcp-gitlab@3.4.2"
 else
-    log_warn "npx not found — GitLab MCP server requires Node.js 18+ with npx"
-    log_info "Install Node.js 18+: https://nodejs.org/"
+    log_warn "npx not found — GitLab MCP server requires Node.js 20+ with npx"
+    log_info "Install Node.js 20+: https://nodejs.org/"
 fi
 
 echo ""
@@ -940,16 +942,16 @@ component_install_atlassian() {
 log_step "Configuring Atlassian MCP Server..."
 echo "  Source: https://github.com/sooperset/mcp-atlassian"
 echo "  Auth: API Token (Cloud) or Personal Access Token (Server/DC)"
-echo "  Transport: stdio (via uvx mcp-atlassian)"
+echo "  Transport: stdio (via uvx mcp-atlassian==0.24.10)"
 
 # Atlassian MCP runs via uvx — requires uv installed
 if command -v uv &> /dev/null; then
     log_info "uv found: $(uv --version 2>/dev/null || echo 'version unknown')"
 else
-    log_warn "uv not found — install via: curl -LsSf https://astral.sh/uv/install.sh | sh"
+    log_warn "Install uv using your trusted system package manager."
 fi
 
-log_info "Atlassian MCP server runs via 'uvx mcp-atlassian'"
+log_info "Atlassian MCP server runs via 'uvx mcp-atlassian==0.24.10'"
 log_info "Supports both Jira and Confluence (Cloud + Server/DC)"
 log_info "Configure: JIRA_URL, JIRA_USERNAME, JIRA_API_TOKEN"
 log_info "Configure: CONFLUENCE_URL, CONFLUENCE_USERNAME, CONFLUENCE_API_TOKEN"
@@ -968,9 +970,8 @@ PACKET_BUDDY_MCP_DIR="$MCP_DIR/packet-buddy-mcp"
 if command -v tshark &> /dev/null; then
     log_info "tshark found: $(tshark --version 2>/dev/null | head -1)"
 else
-    log_warn "tshark not found — installing wireshark-common..."
-    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y tshark 2>/dev/null || \
-        log_warn "Could not install tshark. Install manually: apt install tshark"
+    log_error "Install tshark with your trusted package manager before selecting Packet Buddy."
+    return 1
 fi
 
 # Check for capinfos
@@ -1371,8 +1372,6 @@ echo ""
 # Check for npx (required for mcp-remote bridge)
 if command -v npx &> /dev/null; then
     log_info "npx found — ThousandEyes Official MCP will use npx mcp-remote for connectivity"
-    log_info "Pre-caching mcp-remote..."
-    npm cache add "mcp-remote" 2>/dev/null || log_warn "Could not pre-cache mcp-remote"
 else
     log_warn "npx not found — install Node.js for ThousandEyes Official MCP connectivity"
 fi
@@ -1419,56 +1418,9 @@ echo ""
 
 # ── Step 33: AWS Cloud MCP Servers (6 servers) ──────────────────
 component_install_aws() {
-log_step "Installing AWS Cloud MCP Servers..."
-echo "  Source: https://github.com/awslabs/mcp"
-echo "  6 AWS MCP servers for cloud networking, monitoring, security, costs, diagrams"
-
-# AWS MCPs require uv (Rust-based Python package manager) for uvx runtime
-if command -v uvx &> /dev/null; then
-    log_info "uvx found — AWS MCP servers will run via uvx at runtime"
-else
-    log_info "Installing uv (required for AWS MCP servers)..."
-    if command -v pip3 &> /dev/null; then
-        netclaw_pip_install uv || true
-    fi
-    if ! command -v uvx &> /dev/null; then
-        curl -LsSf https://astral.sh/uv/install.sh 2>/dev/null | sh 2>/dev/null || true
-        export PATH="$HOME/.local/bin:$PATH"
-    fi
-    if command -v uvx &> /dev/null; then
-        log_info "uv installed successfully"
-    else
-        log_warn "uv not installed — AWS MCP servers will not work"
-        log_info "Install manually: curl -LsSf https://astral.sh/uv/install.sh | sh"
-    fi
-fi
-
-# Pre-validate AWS MCP packages (uvx will download on first run)
-if command -v uvx &> /dev/null; then
-    AWS_MCPS=(
-        "awslabs.aws-network-mcp-server"
-        "awslabs.cloudwatch-mcp-server"
-        "awslabs.iam-mcp-server"
-        "awslabs.cloudtrail-mcp-server"
-        "awslabs.cost-explorer-mcp-server"
-        "awslabs.aws-diagram-mcp-server"
-    )
-    for pkg in "${AWS_MCPS[@]}"; do
-        echo "  Validating: $pkg"
-    done
-    log_info "AWS MCP servers ready (6 servers via uvx — downloaded on first use)"
-
-    # Check for graphviz (required by aws-diagram-mcp-server)
-    if command -v dot &> /dev/null; then
-        log_info "GraphViz found (required for AWS Diagram MCP)"
-    else
-        log_warn "GraphViz not found — install for AWS architecture diagrams: apt install graphviz"
-    fi
-else
-    log_warn "uvx not available — AWS MCP servers skipped"
-fi
-
-echo ""
+    log_step "Installing locked AWS MCP servers"
+    netclaw_build python3 -I -S -B "$NETCLAW_DIR/scripts/aws-mcp.py" install "$NETCLAW_RUNTIME_ROOT" 3.12 || return 1
+    log_info "AWS MCP packages installed. Configure a named AWS profile before cloud discovery."
 }
 
 # ── Step 34: Google Cloud MCP Servers (4 servers) ───────────────
@@ -1553,7 +1505,7 @@ echo "  Source: https://github.com/seanerama/clab-mcp-server"
 echo "  Deploy and manage containerized network labs (SR Linux, cEOS, FRR, etc.)"
 
 CLAB_MCP_DIR="$MCP_DIR/clab-mcp-server"
-clone_or_pull "$CLAB_MCP_DIR" "https://github.com/seanerama/clab-mcp-server.git"
+clone_or_pull "$CLAB_MCP_DIR" "https://github.com/seanerama/clab-mcp-server.git" || return 1
 
 log_info "Installing ContainerLab MCP dependencies..."
 netclaw_pip_install -r "$CLAB_MCP_DIR/requirements.txt" || \
@@ -1582,7 +1534,7 @@ echo "  Source: https://github.com/siddhartha2303/cisco-sdwan-mcp"
 echo "  Read-only vManage API — 12 tools for SD-WAN fabric monitoring"
 
 SDWAN_MCP_DIR="$MCP_DIR/cisco-sdwan-mcp"
-clone_or_pull "$SDWAN_MCP_DIR" "https://github.com/siddhartha2303/cisco-sdwan-mcp.git"
+clone_or_pull "$SDWAN_MCP_DIR" "https://github.com/siddhartha2303/cisco-sdwan-mcp.git" || return 1
 
 if [ -d "$SDWAN_MCP_DIR" ]; then
     log_info "Installing SD-WAN MCP dependencies..."
@@ -1613,12 +1565,9 @@ echo "  Source: https://github.com/grafana/mcp-grafana"
 echo "  Grafana observability — dashboards, Prometheus, Loki, alerting, incidents, OnCall (75+ tools)"
 
 if command -v uvx &> /dev/null; then
-    log_info "uvx available — Grafana MCP will run via: uvx mcp-grafana"
-    # Pre-cache the package
-    uvx --help &>/dev/null || true
-    log_info "Grafana MCP ready (runs via uvx mcp-grafana, stdio transport)"
+    log_info "Grafana MCP uses GRAFANA_USAGE_STATS=disabled uvx mcp-grafana==2.10.0 on first launch"
 else
-    log_warn "uvx not found — install uv first (curl -LsSf https://astral.sh/uv/install.sh | sh)"
+    log_warn "Install uv using your trusted system package manager."
     log_warn "Grafana MCP requires uvx to run"
 fi
 
@@ -1633,7 +1582,7 @@ echo "  Prometheus monitoring — PromQL queries, metric discovery, target healt
 
 PROMETHEUS_MCP_DIR="$MCP_DIR/prometheus-mcp-server"
 
-clone_or_pull "$PROMETHEUS_MCP_DIR" "https://github.com/pab1it0/prometheus-mcp-server.git"
+clone_or_pull "$PROMETHEUS_MCP_DIR" "https://github.com/pab1it0/prometheus-mcp-server.git" || return 1
 netclaw_pip_install -e "$PROMETHEUS_MCP_DIR" || return 1
 log_info "Prometheus MCP ready in its isolated component runtime"
 
@@ -1669,41 +1618,20 @@ echo "  Source: https://github.com/sbmilburn/nmap-mcp"
 echo "  Network scanning — host discovery, port scanning, service/OS detection, vuln scanning (14 tools)"
 
 NMAP_MCP_DIR="$MCP_DIR/nmap-mcp"
-clone_or_pull "$NMAP_MCP_DIR" "https://github.com/sbmilburn/nmap-mcp.git"
+clone_or_pull "$NMAP_MCP_DIR" "https://github.com/sbmilburn/nmap-mcp.git" || return 1
 
 # Install Python dependencies
 netclaw_pip_install -r "$NMAP_MCP_DIR/requirements.txt" || return 1
 
-# Install nmap binary if not present
-if command -v nmap &> /dev/null; then
-    log_info "nmap already installed: $(nmap --version 2>&1 | head -1)"
-else
-    log_info "Installing nmap..."
-    if command -v apt-get &> /dev/null; then
-        sudo apt-get install -y nmap 2>/dev/null || log_warn "Could not install nmap via apt-get"
-    elif command -v brew &> /dev/null; then
-        brew install nmap 2>/dev/null || log_warn "Could not install nmap via brew"
-    else
-        log_warn "nmap not found — install manually: https://nmap.org/download"
-    fi
+if ! command -v nmap >/dev/null; then
+    log_error "Install nmap with your trusted package manager before selecting this component."
+    return 1
 fi
 
-# Grant raw socket capability (Linux only — needed for SYN/OS/ARP scans)
-if [ "$(uname)" = "Linux" ] && command -v nmap &> /dev/null; then
-    if command -v setcap &> /dev/null; then
-        sudo setcap cap_net_raw+ep "$(which nmap)" 2>/dev/null && \
-            log_info "cap_net_raw set on nmap (SYN/OS/ARP scans enabled)" || \
-            log_warn "Could not set cap_net_raw on nmap — SYN/OS scans may require sudo"
-    fi
-fi
+# Host capabilities require a separate administrator decision.
+log_info "Raw socket privileges are not changed by this installer."
 
-# Add fd00::/8 (IPv6 ULA) to config if not already present
-if [ -f "$NMAP_MCP_DIR/config.yaml" ]; then
-    if ! grep -q "fd00::/8" "$NMAP_MCP_DIR/config.yaml" 2>/dev/null; then
-        sed -i '/172\.16\.0\.0\/12/a\  - "fd00::/8"           # IPv6 ULA — NetClaw overlay + lab networks' "$NMAP_MCP_DIR/config.yaml" 2>/dev/null || true
-    fi
-fi
-
+# Leave the device scope in the verified checkout unchanged.
 log_info "nmap MCP ready: $NMAP_MCP_DIR/server.py (14 tools, CIDR scope enforcement, audit logging)"
 
 echo ""
@@ -1715,89 +1643,8 @@ log_step "Installing gtrace MCP Server..."
 echo "  Source: https://github.com/hervehildenbrand/gtrace"
 echo "  Advanced traceroute (MPLS/ECMP/NAT), MTR, GlobalPing, ASN lookup, geolocation, rDNS (6 tools)"
 
-GTRACE_BIN=""
-
-# Option A: Try go install if Go 1.24+ is available
-if command -v go &> /dev/null; then
-    GO_VER=$(go version 2>/dev/null | sed -n 's/.*go\([0-9][0-9]*\.[0-9][0-9]*\).*/\1/p' | head -1)
-    GO_MAJOR=$(echo "$GO_VER" | cut -d. -f1)
-    GO_MINOR=$(echo "$GO_VER" | cut -d. -f2)
-    if [ "$GO_MAJOR" -ge 1 ] && [ "$GO_MINOR" -ge 24 ] 2>/dev/null; then
-        log_info "Go $GO_VER found — attempting go install..."
-        if go install github.com/hervehildenbrand/gtrace/cmd/gtrace@latest 2>/dev/null; then
-            GOPATH_BIN="${GOPATH:-$HOME/go}/bin/gtrace"
-            if [ -f "$GOPATH_BIN" ]; then
-                if sudo cp "$GOPATH_BIN" /usr/local/bin/gtrace && [ -x /usr/local/bin/gtrace ]; then
-                    GTRACE_BIN="/usr/local/bin/gtrace"
-                    log_info "gtrace installed via go install"
-                fi
-            fi
-        fi
-    fi
-fi
-
-# Option B: Download prebuilt binary from GitHub releases
-if [ -z "$GTRACE_BIN" ] || ! command -v gtrace &> /dev/null; then
-    log_info "Downloading gtrace prebuilt binary..."
-    GTRACE_ARCH="amd64"
-    GTRACE_OS="linux"
-    if [ "$(uname)" = "Darwin" ]; then
-        GTRACE_OS="darwin"
-        if [ "$(uname -m)" = "arm64" ]; then
-            GTRACE_ARCH="arm64"
-        fi
-    elif [ "$(uname -m)" = "aarch64" ]; then
-        GTRACE_ARCH="arm64"
-    fi
-
-    # Get latest release tag
-    GTRACE_LATEST=$(curl -fsSL "https://api.github.com/repos/hervehildenbrand/gtrace/releases/latest" 2>/dev/null | \
-        "$NETCLAW_PY" -c 'import json,sys; print(json.load(sys.stdin)["tag_name"])') || {
-        log_error "Could not read the gtrace release tag — install manually: https://github.com/hervehildenbrand/gtrace/releases"
-        return 1
-    }
-    GTRACE_VER="${GTRACE_LATEST#v}"
-    GTRACE_URL="https://github.com/hervehildenbrand/gtrace/releases/download/${GTRACE_LATEST}/gtrace_${GTRACE_VER}_${GTRACE_OS}_${GTRACE_ARCH}.tar.gz"
-
-    GTRACE_TMP=$(mktemp -d)
-    if curl -fsSL "$GTRACE_URL" -o "$GTRACE_TMP/gtrace.tar.gz" 2>/dev/null; then
-        if tar xzf "$GTRACE_TMP/gtrace.tar.gz" -C "$GTRACE_TMP" 2>/dev/null && [ -f "$GTRACE_TMP/gtrace" ]; then
-            if sudo mv "$GTRACE_TMP/gtrace" /usr/local/bin/gtrace && \
-               sudo chmod +x /usr/local/bin/gtrace && [ -x /usr/local/bin/gtrace ]; then
-                GTRACE_BIN="/usr/local/bin/gtrace"
-                log_info "gtrace $GTRACE_VER installed from GitHub release ($GTRACE_OS/$GTRACE_ARCH)"
-            else
-                log_error "Could not install gtrace in /usr/local/bin — check permissions and retry."
-                rm -f "$GTRACE_TMP/gtrace" "$GTRACE_TMP/gtrace.tar.gz"
-                rmdir "$GTRACE_TMP" 2>/dev/null || true
-                return 1
-            fi
-        else
-            log_warn "Could not extract gtrace binary — install manually: https://github.com/hervehildenbrand/gtrace/releases"
-        fi
-    else
-        log_warn "Could not download gtrace — install manually: https://github.com/hervehildenbrand/gtrace/releases"
-    fi
-    rm -rf "$GTRACE_TMP"
-fi
-
-# Grant raw socket capability (Linux only — needed for traceroute/mtr)
-if [ "$(uname)" = "Linux" ] && command -v gtrace &> /dev/null; then
-    if command -v setcap &> /dev/null; then
-        sudo setcap cap_net_raw+ep "$(which gtrace)" 2>/dev/null && \
-            log_info "cap_net_raw set on gtrace (traceroute/mtr enabled)" || \
-            log_warn "Could not set cap_net_raw on gtrace — traceroute/mtr may require sudo"
-    fi
-fi
-
-if command -v gtrace &> /dev/null; then
-    log_info "gtrace MCP ready: $(gtrace --version 2>&1 | head -1) (6 tools: traceroute, mtr, globalping, asn_lookup, geo_lookup, reverse_dns)"
-else
-    log_error "gtrace not installed — path analysis and IP enrichment skills will not work"
-    return 1
-fi
-
-echo ""
+_install_verified_tools gtrace || return 1
+log_info "Installed verified gtrace under ~/.local/bin. Raw socket privileges are not granted."
 }
 
 # ── Step 43: TTS MCP Server (Text-to-Speech via edge-tts) ───────
@@ -2180,10 +2027,10 @@ log_info "Configure DD_API_KEY, DD_APP_KEY, and optionally DD_SITE in .env"
 # ── Step 45.7: PagerDuty MCP Server (Incident Management) ───────
 component_install_pagerduty() {
 log_step "Configuring PagerDuty MCP Server..."
-echo "  Source: pip install pagerduty-mcp (uvx runner)"
+echo "  Source: pagerduty-mcp==1.1.0 (uvx, Python 3.12.x)"
 echo "  Incident management: incidents, on-call schedules, services, event orchestration (70 tools)"
 if command -v uvx &> /dev/null; then
-    log_info "uvx available for PagerDuty MCP (runs via uvx pagerduty-mcp)"
+    log_info "PagerDuty uses uvx --python 3.12 pagerduty-mcp==1.1.0 --enable-write-tools. Restrict token permissions."
 else
     log_warn "uvx not available — install uv for PagerDuty MCP: pip install uv"
 fi
@@ -2193,13 +2040,11 @@ log_info "Configure PAGERDUTY_USER_API_KEY in .env"
 # ── Step 45.8: Splunk MCP Server (Log Analytics) ────────────────
 component_install_splunk() {
 log_step "Configuring Splunk MCP Server..."
-echo "  Source: pip install splunk-mcp (uvx runner)"
-echo "  Log analytics: SPL search, indexes, saved searches, alerts (30 tools)"
-if command -v uvx &> /dev/null; then
-    log_info "uvx available for Splunk MCP (runs via uvx splunk-mcp)"
-else
-    log_warn "uvx not available — install uv for Splunk MCP: pip install uv"
+if ! type -P splunk-mcp >/dev/null 2>&1; then
+    log_error "Provision a reviewed splunk-mcp executable on the runtime PATH. See docs/MCP-RUNTIME-PINS.md."
+    return 1
 fi
+log_info "Local Splunk launcher found. Verify discovery before using it."
 log_info "Configure SPLUNK_HOST and SPLUNK_TOKEN in .env"
 }
 
@@ -2241,19 +2086,16 @@ log_info "Configure CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in .env"
 
 # ── Step 45.13: Blender MCP Server (3D Visualization) ───────────
 component_install_blender() {
-log_step "Configuring Blender MCP Server..."
-echo "  Source: https://github.com/ahujasid/blender-mcp"
-echo "  3D network topology visualization via Blender"
-echo "  Draw CDP/LLDP topologies, color by device type, export PNG/video"
-log_info "Blender MCP runs via uvx blender-mcp — no local clone required"
-log_info "Prerequisites:"
-log_info "  1. Install Blender on Windows: winget install BlenderFoundation.Blender"
-log_info "  2. Install addon: Download addon.py from GitHub, install via Edit > Preferences > Add-ons"
-log_info "  3. Connect addon: Press 'N' in Blender, find BlenderMCP tab, click 'Connect to Claude'"
-log_info "  4. Get Windows IP from WSL: cat /etc/resolv.conf | grep nameserver"
-log_info "  5. Set BLENDER_HOST and BLENDER_PORT in .env"
-
-echo ""
+    log_step "Checking bundled NetClaw Blender integration..."
+    if [ ! -f "$NETCLAW_DIR/blender_addon.py" ] || [ ! -f "$NETCLAW_DIR/scripts/blender-mcp.py" ]; then
+        log_error "Bundled Blender files missing. Restore the NetClaw distribution."
+        return 1
+    fi
+    python3 -I -S "$NETCLAW_DIR/scripts/blender-mcp.py" </dev/null || return 1
+    log_info "Disable the legacy Blender MCP add-on. Restart Blender 4.2+ on the same macOS/Linux account."
+    log_info "Preferences > Add-ons > Install from Disk: $NETCLAW_DIR/blender_addon.py"
+    log_info "Enable NetClaw Topology, then open the 3D View sidebar > NetClaw > Start session."
+    log_info "Local Unix socket only. No Windows-to-WSL bridge. Reinstall the add-on after upgrades."
 }
 
 # ── Step 45.14: Aruba CX MCP Server (HPE Aruba Networking) ──────
@@ -2285,7 +2127,7 @@ echo "  Red Hat Ansible Automation Platform, Event-Driven Ansible, ansible-lint,
 echo "  4 MCP servers: ansible.py (45 tools), eda.py (12 tools), ansible-lint.py (9 tools), redhat_docs.py"
 
 AAP_MCP_DIR="$MCP_DIR/AAP-Enterprise-MCP-Server"
-clone_or_pull "$AAP_MCP_DIR" "https://github.com/sibilleb/AAP-Enterprise-MCP-Server.git"
+clone_or_pull "$AAP_MCP_DIR" "https://github.com/sibilleb/AAP-Enterprise-MCP-Server.git" || return 1
 
 if [ -d "$AAP_MCP_DIR" ]; then
     log_info "Installing AAP MCP dependencies..."
@@ -2309,7 +2151,7 @@ echo "  Multi-vendor firewall rule overlap, shadowing, conflict, and duplication
 echo "  9 vendors: PAN-OS, ASA, FTD, IOS/IOS-XE, IOS-XR, Check Point, SRX, Junos, Nokia SR OS (3 tools)"
 
 FWRULE_MCP_DIR="$MCP_DIR/fwrule-mcp"
-clone_or_pull "$FWRULE_MCP_DIR" "https://github.com/AutomateIP/fwrule-mcp.git"
+clone_or_pull "$FWRULE_MCP_DIR" "https://github.com/AutomateIP/fwrule-mcp.git" || return 1
 
 if [ -d "$FWRULE_MCP_DIR" ]; then
     log_info "Installing fwrule MCP dependencies..."
@@ -2373,17 +2215,12 @@ else
     log_warn "Batfish MCP requirements.txt not found at $BATFISH_MCP_DIR"
 fi
 
-# Check if Batfish Docker image is available
-if command -v docker &> /dev/null; then
-    if docker image inspect batfish/batfish &> /dev/null 2>&1; then
-        log_info "Batfish Docker image already available"
-    else
-        log_info "Pulling Batfish Docker image (batfish/batfish)..."
-        docker pull batfish/batfish 2>/dev/null || \
-            log_warn "Could not pull batfish/batfish — pull manually: docker pull batfish/batfish"
-    fi
+local image="batfish/batfish@sha256:7909378197c5a3974f2e8180af58cef0ca17b74d1cd9ba39f2d1fddb64737e55"
+if command -v docker >/dev/null; then
+    docker image inspect "$image" >/dev/null 2>&1 || docker pull "$image" || return 1
+    log_info "Use the pinned Batfish image: $image"
 else
-    log_warn "Docker not found — Batfish requires Docker. Install Docker and run: docker pull batfish/batfish"
+    log_warn "No local Docker. For a local Batfish service install Docker and pull $image."
 fi
 
 echo ""
@@ -2473,7 +2310,7 @@ echo "  Source: https://github.com/milla-jovovich/mempalace"
 echo "  AI memory system — 19 MCP tools, fully local, no API keys (Python 3.9+)"
 
 MEMPALACE_MCP_DIR="$MCP_DIR/mempalace"
-clone_or_pull "$MEMPALACE_MCP_DIR" "https://github.com/milla-jovovich/mempalace.git"
+clone_or_pull "$MEMPALACE_MCP_DIR" "https://github.com/milla-jovovich/mempalace.git" || return 1
 
 log_info "Installing MemPalace dependencies..."
 netclaw_pip_install -e "$MEMPALACE_MCP_DIR" || return 1
@@ -2494,7 +2331,7 @@ echo "  Source: https://github.com/prime001/humanrail-mcp-server"
 echo "  Human-in-the-loop escalation — route agent decisions to human engineers (7 tools, streamable HTTP)"
 
 HUMANRAIL_MCP_DIR="$MCP_DIR/humanrail-mcp-server"
-clone_or_pull "$HUMANRAIL_MCP_DIR" "https://github.com/prime001/humanrail-mcp-server.git"
+clone_or_pull "$HUMANRAIL_MCP_DIR" "https://github.com/prime001/humanrail-mcp-server.git" || return 1
 
 log_info "Installing HumanRail MCP dependencies..."
 netclaw_pip_install "fastmcp==4.1.2" "mcp==2.3.0" httpx || \
@@ -2523,13 +2360,11 @@ echo "  Enterprise security platform — policy, threat intel, gateway, SASE (15
 enable_checkpoint=y  # selection handled by installer menu
 if [[ "$enable_checkpoint" =~ ^[Yy]$ ]]; then
     CHECKPOINT_MCP_DIR="$MCP_DIR/checkpoint-mcp-servers"
-    clone_or_pull "$CHECKPOINT_MCP_DIR" "https://github.com/CheckPointSW/mcp-servers.git"
+    clone_or_pull "$CHECKPOINT_MCP_DIR" "https://github.com/CheckPointSW/mcp-servers.git" || return 1
 
     log_info "Building Check Point MCP servers..."
-    cd "$CHECKPOINT_MCP_DIR"
-    npm install 2>/dev/null || log_warn "npm install failed for Check Point MCPs"
-    echo "n" | npm run build 2>/dev/null || log_warn "npm run build failed for Check Point MCPs"
-    cd "$NETCLAW_DIR"
+    (cd "$CHECKPOINT_MCP_DIR" && netclaw_build npm ci --ignore-scripts --no-audit --no-fund &&
+        echo "n" | netclaw_build npm run build) || return 1
 
     echo ""
     echo "  Check Point MCP servers installed to: $CHECKPOINT_MCP_DIR"
@@ -2961,7 +2796,7 @@ if ! command -v node &> /dev/null || ! command -v npm &> /dev/null; then
     return 1
 fi
 TWILIO_CORE_DIR="$NETCLAW_DIR/mcp-servers/twilio-env-mcp"
-if [ ! -f "$TWILIO_CORE_DIR/package-lock.json" ] || ! npm ci --prefix "$TWILIO_CORE_DIR" --ignore-scripts --no-audit --no-fund; then
+if [ ! -f "$TWILIO_CORE_DIR/package-lock.json" ] || ! netclaw_build npm ci --prefix "$TWILIO_CORE_DIR" --ignore-scripts --no-audit --no-fund; then
     log_warn "Pinned Twilio core MCP dependency installation failed"
     return 1
 fi
@@ -3393,22 +3228,20 @@ log_info "threejs-network-viz works with zero setup beyond NetClaw itself."
 read -r -p "Enable optional real-3D-model stencil mode (Sketchfab, CC0-licensed only)? [y/N] " enable_sketchfab
 if [[ "$enable_sketchfab" =~ ^[Yy]$ ]]; then
     SKETCHFAB_MCP_DIR="$MCP_DIR/sketchfab-mcp-server"
-    clone_or_pull "$SKETCHFAB_MCP_DIR" "https://github.com/gregkop/sketchfab-mcp-server.git"
+    clone_or_pull "$SKETCHFAB_MCP_DIR" "https://github.com/gregkop/sketchfab-mcp-server.git" || return 1
 
     SKETCHFAB_PATCH="$NETCLAW_DIR/scripts/patches/sketchfab-mcp-license-fix.patch"
     if ! git -C "$SKETCHFAB_MCP_DIR" apply --reverse --check "$SKETCHFAB_PATCH" 2>/dev/null; then
         log_info "Applying license-field fix to Sketchfab MCP server..."
         git -C "$SKETCHFAB_MCP_DIR" apply "$SKETCHFAB_PATCH" || \
-            log_warn "Could not apply Sketchfab license-field patch — real-stencil mode's CC0 verification will not work until this is applied manually"
+            return 1
     else
         log_info "Sketchfab MCP license-field fix already applied"
     fi
 
     log_info "Building Sketchfab MCP server..."
-    cd "$SKETCHFAB_MCP_DIR"
-    npm install 2>/dev/null || log_warn "npm install failed for Sketchfab MCP"
-    npm run build 2>/dev/null || log_warn "npm run build failed for Sketchfab MCP"
-    cd "$NETCLAW_DIR"
+    (cd "$SKETCHFAB_MCP_DIR" && netclaw_build npm ci --ignore-scripts --no-audit --no-fund &&
+        netclaw_build npm run build) || return 1
 
     echo ""
     echo "  Configure credentials in $RUNTIME_ENV:"
@@ -3436,13 +3269,11 @@ echo "  johns-risk/viz federation member (see specs/121-federated-topology-viz/q
 read -r -p "Enable ComfyUI Topology Visualization? [y/N] " enable_comfyui_viz
 if [[ "$enable_comfyui_viz" =~ ^[Yy]$ ]]; then
     COMFYUI_MCP_DIR="$MCP_DIR/comfyui-mcp"
-    clone_or_pull "$COMFYUI_MCP_DIR" "https://github.com/shawnrushefsky/comfyui-mcp.git"
+    clone_or_pull "$COMFYUI_MCP_DIR" "https://github.com/shawnrushefsky/comfyui-mcp.git" || return 1
 
     log_info "Building ComfyUI MCP server..."
-    cd "$COMFYUI_MCP_DIR"
-    npm install 2>/dev/null || log_warn "npm install failed for ComfyUI MCP"
-    npm run build 2>/dev/null || log_warn "npm run build failed for ComfyUI MCP"
-    cd "$NETCLAW_DIR"
+    (cd "$COMFYUI_MCP_DIR" && netclaw_build npm ci --ignore-scripts --no-audit --no-fund &&
+        netclaw_build npm run build) || return 1
 
     log_info "Installing topology-diagram-mcp and image-style-mcp dependencies (spec 121)..."
     netclaw_pip_install -r "$MCP_DIR/topology-diagram-mcp/requirements.txt" 2>/dev/null \
@@ -3521,12 +3352,15 @@ echo ""
 # ── Chrome DevTools MCP: headless + Watch Mode (spec 048) ───────
 component_install_chrome_devtools() {
 log_step "Configuring Chrome DevTools MCP (headless + Watch Mode)..."
+if ! node -e 'const [a,b]=process.versions.node.split(".").map(Number);process.exit((a===20&&b>=19)||(a===22&&b>=12)||a>=23?0:1)'; then
+    log_error "Chrome DevTools requires Node.js ^20.19, ^22.12 or >=23."
+    return 1
+fi
 echo "  Source: https://github.com/ChromeDevTools/chrome-devtools-mcp"
 echo "  Browser automation/inspection — visualization QA, controller GUI gap-fill,"
 echo "  API discovery, and Watch Mode (a real, visible browser you can watch work)."
 echo "  Auth: none — one-time manual sign-in into a persistent Chrome profile."
 
-CHROME_DEVTOOLS_CACHE_DIR="$HOME/.cache/chrome-devtools-mcp/browsers"
 CHROME_DEVTOOLS_EXECUTABLE=""
 
 for candidate in google-chrome google-chrome-stable chromium chromium-browser; do
@@ -3542,28 +3376,12 @@ if [ -z "$CHROME_DEVTOOLS_EXECUTABLE" ] && [ -x "/Applications/Google Chrome.app
     log_info "Found system browser: $CHROME_DEVTOOLS_EXECUTABLE"
 fi
 
-if [ -z "$CHROME_DEVTOOLS_EXECUTABLE" ] && command -v npx &> /dev/null; then
-    log_warn "No system Chrome/Chromium found. Provisioning a pinned build via @puppeteer/browsers (no sudo, cross-platform)..."
-    mkdir -p "$CHROME_DEVTOOLS_CACHE_DIR"
-    install_output="$(npx -y @puppeteer/browsers install chrome@stable --path "$CHROME_DEVTOOLS_CACHE_DIR" 2>&1 | tail -1)"
-    CHROME_DEVTOOLS_EXECUTABLE="$(echo "$install_output" | awk '{print $2}')"
-    if [ -n "$CHROME_DEVTOOLS_EXECUTABLE" ] && [ -x "$CHROME_DEVTOOLS_EXECUTABLE" ]; then
-        log_info "Provisioned: $CHROME_DEVTOOLS_EXECUTABLE"
-    else
-        log_warn "Automatic provisioning did not return a usable path — chrome-devtools-mcp may still auto-download its own copy on first use"
-        CHROME_DEVTOOLS_EXECUTABLE=""
-    fi
-elif [ -z "$CHROME_DEVTOOLS_EXECUTABLE" ]; then
-    log_warn "npx not found — cannot provision a browser automatically. Install Node.js 18+ first."
+if [ -z "$CHROME_DEVTOOLS_EXECUTABLE" ]; then
+    log_error "Install Chrome or Chromium with your system package manager before retrying."
+    return 1
 fi
-
-if [ -n "$CHROME_DEVTOOLS_EXECUTABLE" ]; then
-    HEADLESS_ARGS="[\"-y\",\"chrome-devtools-mcp@latest\",\"--headless=true\",\"--executablePath=$CHROME_DEVTOOLS_EXECUTABLE\"]"
-    VISIBLE_ARGS="[\"-y\",\"chrome-devtools-mcp@latest\",\"--headless=false\",\"--executablePath=$CHROME_DEVTOOLS_EXECUTABLE\"]"
-else
-    HEADLESS_ARGS="[\"-y\",\"chrome-devtools-mcp@latest\",\"--headless=true\"]"
-    VISIBLE_ARGS="[\"-y\",\"chrome-devtools-mcp@latest\",\"--headless=false\"]"
-fi
+HEADLESS_ARGS="$(python3 -I -S -c 'import json,sys; print(json.dumps(["-y","chrome-devtools-mcp@1.17.0","--headless=true","--executablePath="+sys.argv[1]]))' "$CHROME_DEVTOOLS_EXECUTABLE")" || return 1
+VISIBLE_ARGS="${HEADLESS_ARGS/--headless=true/--headless=false}"
 
 if [ "$RUNTIME" = "hermes" ]; then
     if command -v hermes &> /dev/null; then
@@ -3571,7 +3389,7 @@ if [ "$RUNTIME" = "hermes" ]; then
             && log_info "Added chrome-devtools-mcp to Hermes (edit args in $RUNTIME_CONFIG)" \
             || log_warn "Could not add chrome-devtools-mcp — add it manually: hermes mcp add chrome-devtools-mcp --command npx"
         log_info "Set its args in $RUNTIME_CONFIG under mcp_servers.chrome-devtools-mcp:"
-        log_info "  args: [\"-y\", \"chrome-devtools-mcp@latest\", \"--headless=true\"]"
+        log_info "  args: [\"-y\", \"chrome-devtools-mcp@1.17.0\", \"--headless=true\"]"
     else
         log_info "hermes CLI not found — add chrome-devtools-mcp later: hermes mcp add chrome-devtools-mcp --command npx"
     fi
@@ -3587,7 +3405,7 @@ else
     log_info "openclaw CLI not found — add both registrations from config/openclaw.json once OpenClaw is installed."
 fi
 
-log_info "Sign in once per target site: npx chrome-devtools-mcp@latest --headless=false${CHROME_DEVTOOLS_EXECUTABLE:+ --executablePath=\"$CHROME_DEVTOOLS_EXECUTABLE\"}"
+log_info "Sign in once per target site: npx chrome-devtools-mcp@1.17.0 --headless=false${CHROME_DEVTOOLS_EXECUTABLE:+ --executablePath=\"$CHROME_DEVTOOLS_EXECUTABLE\"}"
 log_info "Or ask NetClaw to \"watch\" a task — see workspace/skills/browser-gui-inspect/SKILL.md (Watch Mode)"
 log_info "Standalone setup/repair tool also available: ./scripts/chrome-devtools-enable.sh"
 
@@ -3596,127 +3414,26 @@ echo ""
 
 # ── Computer Use: full-desktop automation via OpenClaw ClawHub skill (spec 050) ─
 component_install_computer_use() {
-log_step "Configuring Computer Use (full-desktop automation)..."
-echo "  Source: OpenClaw ClawHub skill \"computer-use\""
-echo "  Full desktop automation for API-less/browser-less targets — Xvfb + XFCE"
-echo "  virtual desktop, xdotool input automation, 17 actions, VNC/noVNC Watch Mode."
-echo "  Auth: none — no credentials, no environment variables required."
-
-COMPUTER_USE_PACKAGES="xvfb xfce4 xfce4-terminal xdotool scrot imagemagick dbus-x11 x11vnc novnc websockify"
-
-_detect_pkg_mgr
-case "$PKG_MGR" in
-    apt)
-        log_info "Installing virtual desktop packages via apt (this may take a few minutes)..."
-        sudo apt-get update -qq 2>/dev/null
-        sudo apt-get install -y $COMPUTER_USE_PACKAGES 2>/dev/null || \
-            log_warn "Some packages failed to install via apt-get — check output above"
-        ;;
-    dnf|yum)
-        log_info "Installing virtual desktop packages via $PKG_MGR..."
-        sudo "$PKG_MGR" install -y $COMPUTER_USE_PACKAGES 2>/dev/null || \
-            log_warn "Some packages failed to install via $PKG_MGR — check output above"
-        ;;
-    pacman)
-        log_info "Installing virtual desktop packages via pacman..."
-        sudo pacman -S --noconfirm $COMPUTER_USE_PACKAGES 2>/dev/null || \
-            log_warn "Some packages failed to install via pacman — check output above"
-        ;;
-    *)
-        log_warn "Computer Use targets headless Linux servers (apt/dnf/pacman) — no supported package manager found for the virtual desktop packages on this host."
-        log_warn "This component provisions a virtual X11 desktop (Xvfb/XFCE); it has no macOS equivalent (Homebrew) since macOS already has a native desktop."
-        log_warn "Skipping system package installation. The ClawHub skill install below may still be attempted, but will not function without the virtual desktop packages."
-        ;;
-esac
-
-COMPUTER_USE_SKILL_DIR=""
-if [ "$RUNTIME" = "hermes" ]; then
-    log_info "Installing the computer-use skill for Hermes..."
-    if command -v hermes &> /dev/null && hermes skills install computer-use 2>&1 | tail -5; then
-        log_info "computer-use skill installed"
-        [ -d "$RUNTIME_SKILLS/computer-use" ] && COMPUTER_USE_SKILL_DIR="$RUNTIME_SKILLS/computer-use"
-        if [ -n "$COMPUTER_USE_SKILL_DIR" ] && [ -d "$COMPUTER_USE_SKILL_DIR/scripts" ]; then
-            chmod +x "$COMPUTER_USE_SKILL_DIR"/scripts/*.sh 2>/dev/null || true
-        fi
-    else
-        log_warn "Could not install computer-use via Hermes — try manually: hermes skills install computer-use"
+    # No trusted upstream bundle is pinned. Do not install mutable skill code,
+    # run its service setup, or change system-wide permissions.
+    local actions="$RUNTIME_HOME/skills/computer-use/scripts" listeners
+    if [ ! -f "$actions/screenshot.sh" ] || [ ! -x "$actions/screenshot.sh" ] ||
+       [ ! -f "$actions/click.sh" ] || [ ! -x "$actions/click.sh" ]; then
+        log_error "Provision reviewed computer-use actions and a local virtual desktop before selecting this component."
+        return 1
     fi
-elif command -v openclaw &> /dev/null; then
-    log_info "Installing the computer-use skill from ClawHub..."
-    if openclaw skills install --global computer-use 2>&1 | tail -5; then
-        log_info "computer-use skill installed"
-        for candidate in "$HOME/.openclaw/skills/computer-use" "$NETCLAW_DIR/.openclaw/skills/computer-use"; do
-            [ -d "$candidate" ] && COMPUTER_USE_SKILL_DIR="$candidate" && break
-        done
-        # openclaw skills install writes the action scripts as non-executable
-        # (0644) -- confirmed live: every action script fails with "Permission
-        # denied" until fixed, since desktop-gui-inspect invokes them directly.
-        if [ -n "$COMPUTER_USE_SKILL_DIR" ] && [ -d "$COMPUTER_USE_SKILL_DIR/scripts" ]; then
-            chmod +x "$COMPUTER_USE_SKILL_DIR"/scripts/*.sh
-            log_info "Made computer-use action scripts executable"
-        fi
-    else
-        log_warn "Could not install the computer-use skill automatically — try manually: openclaw skills install --global computer-use"
+    listeners="$(ss -H -ltn)" || { log_error "Unable to verify local VNC listeners."; return 1; }
+    if ! printf '%s\n' "$listeners" | awk '
+        $4 ~ /:(5900|6080)$/ {
+            if ($4 !~ /^(127[.]0[.]0[.]1|\[::1\]):/) exit 1
+            if ($4 ~ /:5900$/) vnc=1
+            if ($4 ~ /:6080$/) web=1
+        }
+        END { if (!vnc || !web) exit 1 }'; then
+        log_error "Require both VNC and noVNC on loopback only (5900 and 6080). Check the host configuration."
+        return 1
     fi
-else
-    log_warn "openclaw CLI not found — install the skill manually once OpenClaw is set up: openclaw skills install --global computer-use"
-fi
-
-# The skill only ships its action scripts (click.sh, screenshot.sh, ...) --
-# the virtual desktop itself (Xvfb/XFCE/x11vnc/noVNC, as systemd services)
-# is provisioned by the skill's own setup-vnc.sh, which does NOT run
-# automatically as part of "skills install". Run it now so this component
-# is actually usable, not just downloaded.
-if [ -n "$COMPUTER_USE_SKILL_DIR" ] && [ -f "$COMPUTER_USE_SKILL_DIR/scripts/setup-vnc.sh" ]; then
-    log_info "Running the skill's own setup-vnc.sh to provision the virtual desktop (systemd services)..."
-    bash "$COMPUTER_USE_SKILL_DIR/scripts/setup-vnc.sh" || \
-        log_warn "setup-vnc.sh reported an issue — check output above. The virtual desktop may not be fully running."
-
-    # setup-vnc.sh's own generated x11vnc/novnc systemd units listen on all
-    # interfaces by default (verified live: x11vnc has no -localhost flag,
-    # and the novnc unit's --listen has no bind address) -- a real exposure
-    # of full desktop control to the network, not a hypothetical one. Patch
-    # the generated units (not the skill's own source) to enforce loopback,
-    # matching the skill's own documented "SSH tunnel then connect" access
-    # pattern, which this doesn't change -- it just makes it mandatory.
-    log_step "Hardening the live-viewing service to loopback-only (FR-004)..."
-    if [ -f /etc/systemd/system/x11vnc.service ] && ! grep -q -- "-localhost" /etc/systemd/system/x11vnc.service; then
-        sudo sed -i 's/-noclipboard$/-noclipboard -localhost/' /etc/systemd/system/x11vnc.service
-        log_info "Patched x11vnc.service: added -localhost"
-    fi
-    if [ -f /etc/systemd/system/novnc.service ]; then
-        # Debian/Ubuntu's novnc package ships launch.sh, not the novnc_proxy
-        # wrapper the skill's script assumes -- confirmed missing live on
-        # this host. Repoint ExecStart at the real binary and bind loopback.
-        sudo sed -i \
-            -e 's|ExecStart=.*novnc_proxy.*|ExecStart=/usr/share/novnc/utils/launch.sh --vnc localhost:5900 --listen 127.0.0.1:6080 --web /usr/share/novnc|' \
-            -e 's/--listen 6080\b/--listen 127.0.0.1:6080/' \
-            /etc/systemd/system/novnc.service
-        log_info "Patched novnc.service: loopback-only listen address (and corrected the proxy script path if it was missing)"
-    fi
-    sudo systemctl daemon-reload
-    sudo systemctl restart x11vnc.service novnc.service 2>/dev/null || true
-    sleep 2
-fi
-
-log_step "Verifying the live-viewing service is not exposed to the network..."
-if command -v ss &> /dev/null; then
-    EXPOSED_PORTS="$( { sudo ss -tlnp 2>/dev/null || ss -tlnp 2>/dev/null; } | awk '$4 !~ /^(127\.0\.0\.1|\[::1\]|localhost)/ && ($4 ~ /:5900$/ || $4 ~ /:6080$/) {print $4}')"
-    if [ -n "$EXPOSED_PORTS" ]; then
-        log_error "Live-viewing service is reachable on a non-loopback address: $EXPOSED_PORTS"
-        log_error "This exposes full desktop control to your network. Do not proceed without fixing this — see workspace/skills/desktop-gui-inspect/SKILL.md."
-    else
-        log_info "Confirmed loopback-only: no non-loopback VNC/noVNC listener detected (checked ports 5900, 6080)."
-    fi
-else
-    log_warn "\`ss\` not found — could not verify the live-viewing service's bind address automatically. Check manually before relying on this component (see FR-004 in specs/050-computer-use-desktop/)."
-fi
-
-log_info "Watch or take over live: connect a VNC client, or open noVNC in a browser (typically http://localhost:6080)"
-log_info "Remote viewing: tunnel first — ssh -L 6080:localhost:6080 <this-host> — never expose the port directly"
-log_info "Skill: desktop-gui-inspect (see its SKILL.md for the full workflow reference)"
-
-echo ""
+    log_info "Found computer-use actions and loopback VNC listeners. No host services were changed."
 }
 
 
@@ -3961,9 +3678,9 @@ CATC_MCP_CMD_DETECTED="python3 $CATC_MCP_DIR/server.py"
 
 component_install_k8s() {
     log_step "Installing pinned Kubernetes read-only MCP..."
-    # Reuse the reviewed platform/hash manifest; never fetch @latest or touch a
+    # Reuse the reviewed platform/hash manifest; never fetch a floating release or touch a
     # cluster. Runtime discovery still requires an explicitly selected kubeconfig.
-    python3 "$NETCLAW_DIR/scripts/install-pinned-artifact.py" k8s \
+    env -i PATH="$PATH" python3 -I -S "$NETCLAW_DIR/scripts/install-pinned-artifact.py" k8s \
         --destination "$NETCLAW_DIR/mcp-servers/k8s-mcp/kubernetes-mcp-server" || return 1
     log_info "Pinned Kubernetes MCP installed. Configure K8S_KUBECONFIG separately."
 }
@@ -4139,7 +3856,7 @@ echo "  Actively co-developed by Lantronix, not a frozen third-party target — 
 echo "  specs/104-percepxion-oob-integration/spec.md for why this is external, not vendored."
 
 PERCEPXION_MCP_DIR="$MCP_DIR/percepxion-mcp-server"
-clone_or_pull "$PERCEPXION_MCP_DIR" "https://github.com/Lantronix/percepxion-mcp-server.git"
+clone_or_pull "$PERCEPXION_MCP_DIR" "https://github.com/Lantronix/percepxion-mcp-server.git" || return 1
 
 if [ -d "$PERCEPXION_MCP_DIR" ]; then
     # Spec 141: install the reviewed project metadata under exact modern pins.
@@ -4174,7 +3891,7 @@ echo "  Actively co-developed by Lantronix, not a frozen third-party target — 
 echo "  specs/104-percepxion-oob-integration/spec.md for why this is external, not vendored."
 
 SLC_MCP_DIR="$MCP_DIR/slc-mcp-server"
-clone_or_pull "$SLC_MCP_DIR" "https://github.com/Lantronix/slc-mcp-server.git"
+clone_or_pull "$SLC_MCP_DIR" "https://github.com/Lantronix/slc-mcp-server.git" || return 1
 
 if [ -d "$SLC_MCP_DIR" ]; then
     # Spec 141: install the reviewed project metadata under exact modern pins.
@@ -4236,7 +3953,7 @@ component_install_genie_worlds() {
     node "$genie_source/check-runtime.mjs" || return 1
     netclaw_component_venv "$genie_runtime_root/genie-worlds-component" || return 1
     NETCLAW_VENV="$NETCLAW_COMPONENT_VENV" netclaw_pip_install -r "$NETCLAW_DIR/config/python-components/genie-worlds.txt" || return 1
-    npm ci --prefix "$genie_source" --omit=dev --ignore-scripts --no-audit --no-fund || return 1
+    netclaw_build npm ci --prefix "$genie_source" --omit=dev --ignore-scripts --no-audit --no-fund || return 1
     _set_env_default NETCLAW_GENIE_STATE_DIR "$RUNTIME_HOME/genie-worlds" || return 1
     _set_env_default NETCLAW_GENIE_CONTROL_FILE "$RUNTIME_HOME/genie-worlds/mcp-control.json" || return 1
     log_info "Six Genie controls installed. Start the local backend separately; setup creates no Google session."
@@ -4296,7 +4013,7 @@ component_install_hermes_hud() {
     node "$NETCLAW_DIR/scripts/hud-node-version.mjs" || { log_error "HUD requires Node 24.19+"; return 1; }
     netclaw_pip_install -r "$NETCLAW_DIR/mcp-servers/hermes-hud-mcp/requirements.txt" || return 1
     python3 "$NETCLAW_DIR/scripts/install-hermes-hud-agent.py" --home "$RUNTIME_HOME" || return 1
-    (cd "$NETCLAW_DIR/ui/netclaw-visual" && npm ci) || return 1
+    (cd "$NETCLAW_DIR/ui/netclaw-visual" && netclaw_build npm ci) || return 1
     node "$NETCLAW_DIR/scripts/hud-launch.mjs" select hermes "$RUNTIME_HOME" || return 1
     log_info "Hermes HUD installed. Start it with: netclaw hud"
 }

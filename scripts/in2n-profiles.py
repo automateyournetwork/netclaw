@@ -129,7 +129,7 @@ PROFILE_MATCHERS = {
     # ── clouds (each dedicated) ──
     "equinix": {"prefixes": ["equinix-"], "requires_env": ["EQUINIX_ENABLED"],
                 "desc": "Equinix Fabric + Network Edge; OAuth and gated operations"},
-    "aws":      {"prefixes": ["aws-"], "requires_env": ["AWS_ACCESS_KEY_ID"],
+    "aws":      {"prefixes": ["aws-"], "requires_env": ["AWS_PROFILE"],
                  "desc": "AWS network/security/cost/architecture"},
     "azure":    {"prefixes": ["azure-"], "requires_env": ["AZURE_CLIENT_ID"],
                  "desc": "Azure network + security"},
@@ -182,7 +182,7 @@ ENV_PREFIXES = {
     "fortimanager": ["FORTINET_", "FORTIMANAGER_", "FORTIGATE_", "FORTIANALYZER_"],
     "zscaler": ["ZSCALER_", "ZIA_", "ZPA_", "ZDX_"], "claroty": ["CLAROTY_"],
     "nmap": ["NMAP_"], "nvd": ["NVD_"], "fwrule": ["FWRULE_"],
-    "aws": ["AWS_"], "azure": ["AZURE_"], "gcp": ["GOOGLE_", "GCP_"],
+    "aws": ["AWS_PROFILE", "AWS_REGION"], "azure": ["AZURE_"], "gcp": ["GOOGLE_", "GCP_"],
     "netbox": ["NETBOX_"], "nautobot": ["NAUTOBOT_"], "infrahub": ["INFRAHUB_"],
     "infoblox": ["INFOBLOX_"], "github": ["GITHUB_"],
     "viz": ["BLENDER_", "UE5_", "SKETCHFAB_", "MARKMAP_", "DRAWIO_"],
@@ -274,7 +274,8 @@ def _slice(prefixes, kept, env_keys):
             continue
         names = server_env_refs(entry) | component_env_keys(entry)
         refs |= {name for name in names if derived_ref_allowed(name)}
-    return sorted(k for k in env_keys if k.startswith(prefixes) or k in refs)
+    return sorted(k for k in env_keys if (k.startswith(prefixes) or k in refs)
+                  and (not k.startswith("AWS_") or k in {"AWS_PROFILE", "AWS_REGION"}))
 
 
 def launched_component(entry):

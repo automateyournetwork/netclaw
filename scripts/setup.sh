@@ -578,17 +578,18 @@ echo ""
 # --- AWS Cloud ---
 if want "aws" "Do you have an AWS account? (VPC, Transit GW, CloudWatch, IAM, costs)"; then
     echo ""
-    echo -e "  AWS MCP servers connect via standard AWS credentials."
-    echo -e "  Create an access key at: ${BOLD}https://console.aws.amazon.com/iam/home#/security_credentials${NC}"
-    echo -e "  Required: IAM user or role with read access to EC2, VPC, CloudWatch, IAM, CloudTrail, Cost Explorer"
-    echo ""
-    prompt AWS_KEY "AWS Access Key ID (AKIA...)" ""
-    prompt_secret AWS_SECRET "AWS Secret Access Key"
-    prompt AWS_REGION_VAL "AWS Region (e.g., us-east-1)" "us-east-1"
-    [ -n "$AWS_KEY" ] && set_env "AWS_ACCESS_KEY_ID" "$AWS_KEY"
-    [ -n "$AWS_SECRET" ] && set_env "AWS_SECRET_ACCESS_KEY" "$AWS_SECRET"
-    [ -n "$AWS_REGION_VAL" ] && set_env "AWS_REGION" "$AWS_REGION_VAL"
-    ok "AWS configured"
+    echo "  Use a named AWS CLI profile with read-only permissions (SSO, role or temporary session)."
+    echo "  Configure the profile in the runtime home. Remove obsolete keys from .env after migration."
+    prompt AWS_PROFILE_VAL "AWS profile" ""
+    prompt AWS_REGION_VAL "AWS region" "us-east-1"
+    if [[ "$AWS_PROFILE_VAL" =~ ^[A-Za-z0-9_][A-Za-z0-9_.@+-]{0,127}$ && "$AWS_REGION_VAL" =~ ^[a-z]{2}(-[a-z0-9]+)+-[0-9]+$ ]]; then
+        set_env "AWS_PROFILE" "$AWS_PROFILE_VAL"
+        set_env "AWS_REGION" "$AWS_REGION_VAL"
+        ok "AWS profile selected"
+    else
+        echo "Invalid AWS profile or region. No AWS settings saved." >&2
+        exit 1
+    fi
 else
     skip "AWS"
 fi
@@ -954,7 +955,7 @@ grep -q "^AZURE_TENANT_ID=" "$OPENCLAW_ENV" 2>/dev/null && ok "Microsoft Graph (
 grep -q "^GITHUB_PERSONAL_ACCESS_TOKEN=" "$OPENCLAW_ENV" 2>/dev/null && ok "GitHub" || skip "GitHub"
 grep -q "^CML_URL=" "$OPENCLAW_ENV" 2>/dev/null && ok "Cisco CML" || skip "Cisco CML"
 grep -q "^NSO_ADDRESS=" "$OPENCLAW_ENV" 2>/dev/null && ok "Cisco NSO" || skip "Cisco NSO"
-grep -q "^AWS_ACCESS_KEY_ID=" "$OPENCLAW_ENV" 2>/dev/null && ok "AWS Cloud" || skip "AWS Cloud"
+grep -q "^AWS_PROFILE=." "$OPENCLAW_ENV" 2>/dev/null && ok "AWS Cloud" || skip "AWS Cloud"
 grep -q "^GCP_PROJECT_ID=" "$OPENCLAW_ENV" 2>/dev/null && ok "Google Cloud" || skip "Google Cloud"
 grep -q "^MERAKI_DASHBOARD_API_KEY=" "$OPENCLAW_ENV" 2>/dev/null && ok "Cisco Meraki" || skip "Cisco Meraki"
 grep -q "^FMC_BASE_URL=" "$OPENCLAW_ENV" 2>/dev/null && ok "Cisco FMC" || skip "Cisco FMC"

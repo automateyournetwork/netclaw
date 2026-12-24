@@ -2,6 +2,7 @@ import importlib.util
 import os
 from pathlib import Path
 import subprocess
+import shlex
 import sys
 
 ROOT=Path(__file__).resolve().parents[2]
@@ -19,9 +20,9 @@ def test_effective_constraints_require_enforcement(tmp_path,monkeypatch):
 
 def test_pip_constraints_target_shared_only(tmp_path):
     fake=tmp_path/'python';log=tmp_path/'args'
-    fake.write_text('#!/bin/sh\ncase "$*" in *--version*) exit 0;; esac\nprintf "%s\\n" "$@" > "$INSTALL_ARGS"\n')
+    fake.write_text(f'#!/bin/sh\ncase "$*" in *--version*) exit 0;; esac\nprintf "%s\\n" "$@" > {shlex.quote(str(log))}\n')
     fake.chmod(0o755)
-    env=dict(os.environ,NETCLAW_PY=str(fake),INSTALL_ARGS=str(log));env.pop('NETCLAW_VENV',None)
+    env=dict(os.environ,NETCLAW_PY=str(fake));env.pop('NETCLAW_VENV',None)
     command=['bash','-c','source "$1/scripts/lib/pip-helper.sh"; netclaw_pip_install example','probe',str(ROOT)]
     subprocess.run(command,env=env,check=True,capture_output=True)
     args=log.read_text();assert '-c\n' in args and 'python-shared-constraints.txt' in args
@@ -41,10 +42,10 @@ def test_uml_constraints_apply_only_in_its_isolated_runtime(tmp_path):
     (runtime / '.netclaw-managed').write_text('uml\n')
     python = runtime / 'bin/python'
     log = tmp_path / 'args'
-    python.write_text('#!/bin/sh\ncase "$*" in *--version*) exit 0;; esac\nprintf "%s\\n" "$@" > "$INSTALL_ARGS"\n')
+    python.write_text(f'#!/bin/sh\ncase "$*" in *--version*) exit 0;; esac\nprintf "%s\\n" "$@" > {shlex.quote(str(log))}\n')
     python.chmod(0o700)
     env = dict(os.environ, NETCLAW_INSTALL_COMPONENT='uml',
-        NETCLAW_RUNTIME_ROOT=str(runtime.parent), INSTALL_ARGS=str(log))
+        NETCLAW_RUNTIME_ROOT=str(runtime.parent))
     env.pop('NETCLAW_VENV', None)
     subprocess.run(['bash', '-c', 'source scripts/lib/pip-helper.sh; netclaw_pip_install uml-mcp'],
         cwd=ROOT, env=env, check=True, capture_output=True)

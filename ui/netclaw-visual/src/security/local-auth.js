@@ -3,7 +3,7 @@
  *
  * Loopback and Origin checks (local-access.js) only stop other sites; they never
  * established who is calling. Every /api route now needs either the owner's
- * binding cookie, marked `localAuth: 2` when it was issued from the private key,
+ * binding cookie, authenticated under the current private key and sign-in mode,
  * or the key itself in X-NetClaw-Local-Key (non-browser clients). Browsers get
  * the cookie from a single-use, 120-second open link minted with the key
  * (`netclaw hud open`). See contracts/local-hud-auth.md.
@@ -32,21 +32,22 @@ export class LocalAuthError extends Error {}
 
 export function localAccessFile(home) { return path.join(home, 'netclaw-hud', 'local-access.json'); }
 
-function privateDirectory(directory) {
-  fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
+function privateDirectory(directory, create = true) {
+  if (create) fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
   const info = fs.lstatSync(directory);
-  if (!info.isDirectory() || info.isSymbolicLink() || (process.platform !== 'win32' && (info.mode & 0o077 || info.uid !== process.getuid()))) throw new LocalAuthError('local_access_unsafe');
+  if (!info.isDirectory() || info.isSymbolicLink() || (process.platform !== 'win32' && ((info.mode & 0o777) !== 0o700 || info.uid !== process.getuid()))) throw new LocalAuthError('local_access_unsafe');
 }
 
 export function readLocalAccess(home, installationId) {
   const file = localAccessFile(home);
-  const fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
+  privateDirectory(path.dirname(file), false);
+  const fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0));
   try {
     const info = fs.fstatSync(fd);
-    if (!info.isFile() || info.size > 4096 || (process.platform !== 'win32' && (info.mode & 0o077 || info.uid !== process.getuid() || info.nlink !== 1))) throw new LocalAuthError('local_access_unsafe');
+    if (!info.isFile() || info.size > 4096 || (process.platform !== 'win32' && ((info.mode & 0o777) !== 0o600 || info.uid !== process.getuid() || info.nlink !== 1))) throw new LocalAuthError('local_access_unsafe');
     let value;
     try { value = JSON.parse(fs.readFileSync(fd, 'utf8')); } catch { throw new LocalAuthError('local_access_unsafe'); }
-    if (!value || value.schemaVersion !== 1 || value.installationId !== installationId || !KEY.test(value.key || '') || Object.keys(value).length !== 3) throw new LocalAuthError('local_access_unsafe');
+    if (!value || value.schemaVersion !== 1 || value.installationId !== installationId || typeof value.key !== 'string' || !KEY.test(value.key) || Object.keys(value).length !== 3) throw new LocalAuthError('local_access_unsafe');
     return value.key;
   } finally { fs.closeSync(fd); }
 }
@@ -84,12 +85,14 @@ function equal(a, b) {
 }
 
 function cookieValue(req, names) {
-  for (const part of (req.headers.cookie || '').split(';')) {
-    const item = part.trim();
-    for (const name of names) if (item.startsWith(name + '=')) {
-      const value = item.slice(name.length + 1);
-      if (/^[a-f0-9]{48}$/.test(value)) return value;
-    }
+  // Match the downstream binding reader: installation cookie first, then
+  // legacy. Never authorize a different value from the one the route sees.
+  const parts = (req.headers.cookie || '').split(';').map(part => part.trim());
+  for (const name of names) {
+    const selected = parts.filter(part => part.startsWith(name + '='));
+    if (!selected.length) continue;
+    const value = selected[0].slice(name.length + 1);
+    return selected.length === 1 && /^[a-f0-9]{48}$/.test(value) ? value : null;
   }
   return null;
 }
@@ -112,8 +115,35 @@ export function createLocalAuth({ key, installation, bindings, now = Date.now,
   const requiredMessage = itential ? 'Sign in with Itential: open NetClaw HUD on your Itential Platform.' : 'This HUD needs a fresh sign-in link. Run `netclaw hud open`.';
   const refusedMessage = itential ? 'This sign-in link is invalid, expired or already used. Open NetClaw HUD on your Itential Platform again.' : 'This sign-in link is invalid, expired or already used. Run `netclaw hud open`.';
   const required = () => ({ code: 'local_auth_required', error: requiredMessage, ...(itential ? { signIn: 'itential', signInUrl } : {}) });
-  if (!KEY.test(key || '')) throw new LocalAuthError('local_access_unsafe');
-  const used = new Map();
+  if (typeof key !== 'string' || !KEY.test(key)) throw new LocalAuthError('local_access_unsafe');
+  // Bind a cookie to its issuer, installation and authentication mode. Mutable
+  // conversation data is deliberately independent of the session credential.
+  const sessionTag = (cookie, state) => crypto.createHmac('sha256', Buffer.from(key, 'hex'))
+    .update(JSON.stringify(['netclaw-hud-session-v1', installation.installationId, installation.kind,
+      mode, cookie, state.expires, state.identity ?? null])).digest('hex');
+  const saveSession = (cookie, state) => {
+    state.localAuth = 2;
+    state.sessionTag = sessionTag(cookie, state);
+    bindings().save(cookie, state);
+  };
+  // Only valid, unexpired codes reach this point. Exclusive creation makes
+  // redemption single-use across concurrent servers and ordinary restarts.
+  const redeem = (nonce, exp, seconds) => {
+    try {
+      const store = bindings();
+      store.ensure();
+      const directory = path.join(store.directory, 'redeemed');
+      privateDirectory(directory);
+      for (const name of fs.readdirSync(directory)) {
+        const match = /^(\d{1,12})-[a-f0-9]{32}$/.exec(name);
+        if (match && Number(match[1]) < seconds) {
+          try { fs.unlinkSync(path.join(directory, name)); } catch { /* Another process may have pruned it. */ }
+        }
+      }
+      fs.writeFileSync(path.join(directory, `${exp}-${nonce}`), '', { flag: 'wx', mode: 0o600 });
+      return true;
+    } catch { return false; } // Includes a previously claimed code or unsafe storage.
+  };
   const handoffs = new Map();
   const cookieNames = () => {
     const name = bindings().cookieName || 'nc_hud';
@@ -124,30 +154,46 @@ export function createLocalAuth({ key, installation, bindings, now = Date.now,
     const supplied = req.headers[LOCAL_KEY_HEADER];
     return typeof supplied === 'string' && equal(supplied, key);
   };
-  const authenticatedCookie = req => {
-    const cookie = cookieValue(req, cookieNames());
+  const authenticatedState = cookie => {
     if (!cookie) return null;
     try {
       const state = bindings().read(cookie);
-      if (state.localAuth !== 2) return null;
+      if (state.localAuth !== 2 || !Number.isSafeInteger(state.expires) ||
+          typeof state.sessionTag !== 'string' || !equal(state.sessionTag, sessionTag(cookie, state))) return null;
       if (itential && !(state.identity && state.identity.exp > Math.floor(now() / 1000))) return null;
-      return cookie;
+      return state;
     } catch { return null; }
+  };
+  const authenticatedCookie = req => {
+    const cookie = cookieValue(req, cookieNames());
+    return authenticatedState(cookie) ? cookie : null;
   };
   const authenticatedRequest = req => keyOk(req) || Boolean(authenticatedCookie(req));
 
-  /** Mark (or create) the binding as authenticated by the key; preserves an existing legacy binding. */
+  // A fresh sign-in must never promote an untrusted cookie into a credential.
+  // Preserve the owner's conversations on migration, under a new random handle.
   const issue = (req, res, identity = null) => {
     const store = bindings();
-    let cookie = identity ? null : cookieValue(req, cookieNames()), state = null;
-    try { state = cookie ? store.read(cookie) : null; } catch { state = null; }
-    if (!state) { cookie = store.create(); state = store.read(cookie); }
-    if (identity) {
-      const at = Math.floor(now() / 1000);
-      state.localAuth = 2;
-      state.identity = { username: identity.u, groups: identity.g, role: identity.r, platform: identity.p, source: 'itential', job: identity.j, at, exp: at + ITENTIAL_SESSION_SECONDS };
-      store.save(cookie, state);
-    } else if (state.localAuth !== 2) { state.localAuth = 2; store.save(cookie, state); }
+    let cookie = identity ? null : authenticatedCookie(req);
+    if (!cookie) {
+      const prior = identity ? null : cookieValue(req, cookieNames());
+      let previous = null;
+      if (prior) {
+        try { previous = store.read(prior); } catch { /* expired or missing */ }
+      }
+      const migrate = previous && !previous.identity && !previous.sessionTag && previous.localAuth !== 0;
+      cookie = store.create();
+      const state = store.read(cookie);
+      if (identity) {
+        const at = Math.floor(now() / 1000);
+        state.identity = { username: identity.u, groups: identity.g, role: identity.r, platform: identity.p, source: 'itential', job: identity.j, at, exp: at + ITENTIAL_SESSION_SECONDS };
+      } else if (migrate) {
+        state.tasks = previous.tasks;
+        if (previous.acknowledged) state.acknowledged = previous.acknowledged;
+      }
+      saveSession(cookie, state);
+      if (migrate) store.revoke(prior);
+    }
     res.set('Set-Cookie', `${store.cookieName || 'nc_hud'}=${cookie}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000`);
     return cookie;
   };
@@ -156,14 +202,13 @@ export function createLocalAuth({ key, installation, bindings, now = Date.now,
     const match = /^([a-f0-9]{32})\.([0-9]{1,12})\.([A-Za-z0-9_-]{1,4000})\.([a-f0-9]{64})$/.exec(typeof code === 'string' ? code : '');
     if (!match) return null;
     const [, nonce, expText, payload, supplied] = match, exp = Number(expText), seconds = Math.floor(now() / 1000);
-    for (const [seen, until] of used) if (until < seconds) used.delete(seen);
-    if (exp < seconds || exp > seconds + OPEN_TTL_SECONDS || used.has(nonce)) return null;
+    if (exp < seconds || exp > seconds + OPEN_TTL_SECONDS) return null;
     const expected = crypto.createHmac('sha256', Buffer.from(key, 'hex')).update(`${ITENTIAL_LABEL}|${installation.installationId}|${nonce}|${exp}|${payload}`).digest('hex');
     if (!equal(supplied, expected)) return null;
     let identity;
     try { identity = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')); } catch { return null; }
     if (!identity || typeof identity.u !== 'string' || !identity.u || !Array.isArray(identity.g)) return null;
-    used.set(nonce, exp);
+    if (!redeem(nonce, exp, seconds)) return null;
     return { u: identity.u.slice(0, 200), g: identity.g.filter(g => typeof g === 'string').slice(0, 20), r: identity.r === 'admin' ? 'admin' : 'operator', p: String(identity.p || '').slice(0, 200), j: String(identity.j || '').slice(0, 64) };
   };
 
@@ -172,11 +217,9 @@ export function createLocalAuth({ key, installation, bindings, now = Date.now,
     const match = /^([a-f0-9]{32})\.([0-9]{1,12})\.([a-f0-9]{64})$/.exec(typeof code === 'string' ? code : '');
     if (!match) return false;
     const [, nonce, expText, supplied] = match, exp = Number(expText), seconds = Math.floor(now() / 1000);
-    for (const [seen, until] of used) if (until < seconds) used.delete(seen);
-    if (exp < seconds || exp > seconds + OPEN_TTL_SECONDS || used.has(nonce)) return false;
+    if (exp < seconds || exp > seconds + OPEN_TTL_SECONDS) return false;
     if (!equal(supplied, mac(key, installation.installationId, nonce, exp))) return false;
-    used.set(nonce, exp);
-    return true;
+    return redeem(nonce, exp, seconds);
   };
 
   const middleware = (req, res, next) => {
@@ -227,8 +270,16 @@ export function createLocalAuth({ key, installation, bindings, now = Date.now,
     });
     app.post('/api/hud/signout', (req, res) => {
       res.set('Cache-Control', 'no-store');
-      const store = bindings(), cookie = cookieValue(req, cookieNames());
-      if (cookie) { try { const state = store.read(cookie); state.localAuth = 0; delete state.identity; store.save(cookie, state); } catch { /* already gone */ } }
+      const store = bindings(), cookie = authenticatedCookie(req);
+      if (cookie) {
+        try {
+          const state = store.read(cookie);
+          state.localAuth = 0;
+          delete state.sessionTag;
+          delete state.identity;
+          store.save(cookie, state);
+        } catch { return res.status(503).json({ error: 'Private session storage unavailable' }); }
+      }
       res.set('Set-Cookie', `${store.cookieName || 'nc_hud'}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0`);
       return res.json({ signedOut: true, signInUrl: itential ? signInUrl : undefined });
     });
@@ -249,9 +300,9 @@ export function createLocalAuth({ key, installation, bindings, now = Date.now,
         if (!identity) return res.status(401).json(required());
         const seconds = Math.floor(now() / 1000);
         sweep(seconds);
-        if (handoffs.size > 100) return res.status(429).json({ error: 'Too many pending VS Code sign-ins. Try again in two minutes.' });
+        if (handoffs.size >= 100) return res.status(429).json({ error: 'Too many pending VS Code sign-ins. Try again in two minutes.' });
         const code = crypto.randomBytes(32).toString('hex');
-        handoffs.set(code, { identity: { ...identity }, until: seconds + HANDOFF_TTL_SECONDS });
+        handoffs.set(code, { cookie, until: seconds + HANDOFF_TTL_SECONDS });
         const hud = `http://127.0.0.1:${process.env.NETCLAW_HUD_PUBLISHED_PORT || '3000'}`;
         const uri = `vscode://netclaw.netclaw/itential?hud=${encodeURIComponent(hud)}&code=${code}`;
         return res.json({ uri, hud, expiresIn: HANDOFF_TTL_SECONDS });
@@ -266,19 +317,22 @@ export function createLocalAuth({ key, installation, bindings, now = Date.now,
         sweep(seconds);
         const entry = typeof supplied === 'string' && /^[a-f0-9]{64}$/.test(supplied) ? handoffs.get(supplied) : undefined;
         if (entry) handoffs.delete(supplied);
-        if (!entry || entry.until < seconds || !(entry.identity.exp > seconds))
+        // Authorize at redemption too. Signing out or revoking the browser
+        // must cancel its outstanding VS Code handoffs.
+        const source = entry && authenticatedState(entry.cookie);
+        if (!source || entry.until < seconds)
           return res.status(401).json({ code: 'handoff_refused', error: 'This VS Code sign-in code is invalid, expired or already used. Use Connect VS Code in the HUD again.', signIn: 'itential', signInUrl });
         const store = bindings();
-        let cookie;
+        let cookie, identity;
         try {
           cookie = store.create();
           const state = store.read(cookie);
-          state.localAuth = 2;
-          state.identity = { ...entry.identity, client: 'vscode', at: seconds, exp: Math.min(entry.identity.exp, seconds + ITENTIAL_SESSION_SECONDS) };
-          store.save(cookie, state);
+          identity = { ...source.identity, client: 'vscode', at: seconds, exp: Math.min(source.identity.exp, seconds + ITENTIAL_SESSION_SECONDS) };
+          state.identity = identity;
+          saveSession(cookie, state);
         } catch { return res.status(503).json({ error: 'Private session storage unavailable' }); }
         res.set('Set-Cookie', `${store.cookieName || 'nc_hud'}=${cookie}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000`);
-        return res.json({ authenticated: true, username: entry.identity.username, groups: entry.identity.groups, expiresAt: Math.min(entry.identity.exp, seconds + ITENTIAL_SESSION_SECONDS) });
+        return res.json({ authenticated: true, username: identity.username, groups: identity.groups, expiresAt: identity.exp });
       });
     };
   }

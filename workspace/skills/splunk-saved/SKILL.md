@@ -37,7 +37,7 @@ Show saved searches in the network app
 
 ## Server
 
-This skill uses the `splunk-mcp` server via npx.
+This skill uses an operator-provisioned `splunk-mcp` executable on the runtime PATH.
 
 ## Failure Behavior
 

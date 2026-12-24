@@ -11,6 +11,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import http from 'node:http';
 import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
+import { Bindings } from '../hud-server/bindings.js';
 import { ensureLocalAccess, mintOpenCode } from './local-auth.js';
 
 const ui = fileURLToPath(new URL('../..', import.meta.url));
@@ -39,7 +40,7 @@ async function start(t) {
   t.after(async () => { if (child.exitCode === null) { child.kill('SIGTERM'); await once(child, 'exit'); } });
   const url = `http://127.0.0.1:${port}`;
   for (let n = 0; n < 200; n++) { try { if ((await fetch(url + '/api/runtime')).ok) break; } catch { /* starting */ } await new Promise(r => setTimeout(r, 50)); }
-  return { url, key };
+  return { url, key, home };
 }
 
 function borderLink(key, origin, identity = { u: 'pat@example.com', g: ['admins'], r: 'admin', p: 'platform.example', j: 'a'.repeat(24) }) {
@@ -127,4 +128,33 @@ test('itential mode: Connect VS Code hands the signed-in identity to VS Code onc
   assert.equal(again.status, 401);
   for (const bad of ['', 'zz', 'a'.repeat(64)])
     assert.equal((await fetch(url + '/api/hud/itential/exchange', { method: 'POST', headers: { 'x-netclaw-handoff': bad } })).status, 401);
+});
+
+test('Itential signout cancels outstanding VS Code handoffs', async t => {
+  const { url, key } = await start(t);
+  const { cookie } = await navigate(borderLink(key, url));
+  const session = { method: 'POST', headers: { cookie } };
+  const minted = await fetch(url + '/api/hud/itential/vscode', session);
+  const code = new URL((await minted.json()).uri).searchParams.get('code');
+  assert.equal((await fetch(url + '/api/hud/signout', session)).status, 200);
+  const response = await fetch(url + '/api/hud/itential/exchange', { method: 'POST', headers: { 'x-netclaw-handoff': code } });
+  assert.equal(response.status, 401);
+});
+
+test('changing a stored Itential identity invalidates its session and pending handoff', async t => {
+  const { url, key, home } = await start(t);
+  const { cookie } = await navigate(borderLink(key, url));
+  const session = { method: 'POST', headers: { cookie } };
+  const minted = await fetch(url + '/api/hud/itential/vscode', session);
+  assert.equal(minted.status, 200);
+  const code = new URL((await minted.json()).uri).searchParams.get('code');
+  const store = new Bindings(path.join(home, 'hud-bindings'), Date.now, { installationId: ID, kind: 'openclaw' });
+  const value = cookie.split('=')[1];
+  const state = store.read(value);
+  state.identity.username = 'different@example.com';
+  store.save(value, state);
+  assert.equal((await fetch(url + '/api/hud/whoami', { headers: { cookie } })).status, 401);
+  assert.equal((await fetch(url + '/api/hud/itential/vscode', session)).status, 401);
+  const exchange = await fetch(url + '/api/hud/itential/exchange', { method: 'POST', headers: { 'x-netclaw-handoff': code } });
+  assert.equal(exchange.status, 401);
 });

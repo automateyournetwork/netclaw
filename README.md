@@ -310,7 +310,7 @@ NETCLAW_RUNTIME=hermes ./scripts/install.sh --all
 
 | | OpenClaw (default) | Hermes |
 |---|---|---|
-| Install | `npm install -g openclaw@2026.7.1-2` | `curl -fsSL https://hermes-agent.nousresearch.com/install.sh \| bash` |
+| Install | `npm install -g openclaw@2026.7.1-2` | [Pinned Hermes installation](docs/INSTALLER-TRUST.md) |
 | Binary | `openclaw` | `hermes` (`~/.local/bin`) |
 | State dir | `~/.openclaw/` | `~/.hermes/` (override with `$HERMES_HOME`) |
 | Config | `openclaw.json` | `config.yaml` (`mcp_servers:`) |
@@ -635,7 +635,7 @@ NetClaw is an autonomous network engineering agent powered by Claude that can:
 - **Monitor** AWS CloudWatch — query metrics (VPN tunnel state, NAT GW drops, TGW traffic), check alarms, run Logs Insights queries, analyze VPC flow logs
 - **Audit** AWS security — IAM users/roles/policies (read-only), CloudTrail API event history, credential rotation compliance, MFA enforcement
 - **Analyze** AWS costs — service breakdowns, network cost drivers (NAT GW, TGW, VPN, data transfer), monthly trends, forecasts, anomaly investigation
-- **Diagram** AWS architecture — auto-discover and render VPCs, subnets, TGWs, load balancers as visual topology diagrams (requires graphviz)
+- **Diagram** AWS architecture — render approved resource labels and connections as local SVG
 - **Stream** gNMI telemetry from Cisco IOS-XE, IOS-XR, Juniper, Arista, and Nokia SR OS devices — structured YANG model queries, SAMPLE/ON_CHANGE subscriptions, ITSM-gated configuration changes, YANG capability browsing, and gNMI-vs-CLI state comparison
 - **Audit** every action in an immutable Git-based trail (GAIT) — there is always an answer to "what did the AI do and why"
 - **Track** token consumption and cost in real-time — every interaction displays input/output tokens, USD cost, and GCF savings. Session-level tracking with per-tool breakdown. Powered by Anthropic's `count_tokens()` API with local estimation fallback
@@ -788,7 +788,7 @@ Human (Slack / WebEx / WebChat / Mobile / Zoom) --> NetClaw (CCIE Agent on OpenC
                                 |     MCP: AWS IAM            --> Users, roles, policies (read-only)
                                 |     MCP: AWS CloudTrail     --> API event audit trail
                                 |     MCP: AWS Cost Explorer  --> Spending analysis, forecasts
-                                |     MCP: AWS Diagram        --> Architecture visualization (graphviz)
+                                |     MCP: AWS Diagram        --> Local SVG rendering
                                 |
                                 |-- GCP CLOUD (remote HTTP):
                                 |     MCP: Compute Engine     --> VMs, disks, templates (28 tools)
@@ -875,12 +875,12 @@ Optional [Convergence](docs/CONVERGENCE.md) connects a separately operated obser
 | 18 | ThousandEyes (community) | [CiscoDevNet/thousandeyes-mcp-community](https://github.com/CiscoDevNet/thousandeyes-mcp-community) | stdio (Python) | Tests, agents, path visualization, dashboards, users, account groups (9 read-only tools) |
 | 19 | ThousandEyes (official) | [CiscoDevNet/ThousandEyes-MCP-Server-official](https://github.com/CiscoDevNet/ThousandEyes-MCP-Server-official) | Remote HTTP | Alerts, outages, BGP routes, instant tests, endpoint agents, anomalies, AI views (~20 tools) |
 | 20 | Cisco RADKit | [CiscoDevNet/radkit-mcp-server-community](https://github.com/CiscoDevNet/radkit-mcp-server-community) | stdio (Python) | Cloud-relayed remote device access — CLI exec, SNMP GET, device inventory, attribute inspection (5 tools) |
-| 21 | AWS Network | [awslabs/aws-network-mcp-server](https://github.com/awslabs/mcp) | uvx (Python) | VPC, TGW, Cloud WAN, VPN, Network Firewall, flow logs (27 tools) |
-| 22 | AWS CloudWatch | [awslabs/cloudwatch-mcp-server](https://github.com/awslabs/mcp) | uvx (Python) | CloudWatch metrics, alarms, Logs Insights queries |
-| 23 | AWS IAM | [awslabs/iam-mcp-server](https://github.com/awslabs/mcp) | uvx (Python) | IAM users, roles, policies (read-only mode) |
-| 24 | AWS CloudTrail | [awslabs/cloudtrail-mcp-server](https://github.com/awslabs/mcp) | uvx (Python) | API event audit trail, security investigation |
-| 25 | AWS Cost Explorer | [awslabs/cost-explorer-mcp-server](https://github.com/awslabs/mcp) | uvx (Python) | Spending analysis, forecasts, anomaly detection |
-| 26 | AWS Diagram | [awslabs/aws-diagram-mcp-server](https://github.com/awslabs/mcp) | uvx (Python) | Architecture diagrams from live infrastructure (graphviz) |
+| 21 | AWS Network | [awslabs/aws-network-mcp-server](https://github.com/awslabs/mcp) | Locked Python 3.12 | VPC, TGW, Cloud WAN, VPN, Network Firewall, flow logs (27 tools) |
+| 22 | AWS CloudWatch | [awslabs/cloudwatch-mcp-server](https://github.com/awslabs/mcp) | Locked Python 3.12 | CloudWatch metrics, alarms, Logs Insights queries |
+| 23 | AWS IAM | [awslabs/iam-mcp-server](https://github.com/awslabs/mcp) | Locked Python 3.12 | IAM users, roles, policies (read-only mode) |
+| 24 | AWS CloudTrail | [awslabs/cloudtrail-mcp-server](https://github.com/awslabs/mcp) | Locked Python 3.12 | API event audit trail, security investigation |
+| 25 | AWS Cost Explorer | [awslabs/billing-cost-management-mcp-server](https://github.com/awslabs/mcp) | Locked Python 3.12 | Spending analysis, forecasts, anomaly detection |
+| 26 | AWS Diagram | [Local renderer](scripts/aws-mcp.py) | Locked Python 3.12 | SVG from structured resource data |
 | 27 | GCP Compute Engine | [Google Cloud](https://docs.cloud.google.com/compute/docs/reference/mcp) | Remote HTTP | VMs, disks, templates, instance groups, snapshots (28 tools) |
 | 28 | GCP Cloud Monitoring | [Google Cloud](https://docs.cloud.google.com/monitoring/api/ref_v3/mcp) | Remote HTTP | Time series metrics, alert policies, active alerts (6 tools) |
 | 29 | GCP Cloud Logging | [Google Cloud](https://docs.cloud.google.com/logging/docs/reference/v2/mcp) | Remote HTTP | Log search, VPC flow logs, firewall logs, audit logs (6 tools) |
@@ -914,12 +914,12 @@ Optional [Convergence](docs/CONVERGENCE.md) connects a separately operated obser
 | 57 | Prisma SD-WAN | [iamdheerajdubey/prisma-sdwan-mcp](https://github.com/iamdheerajdubey/prisma-sdwan-mcp) | stdio (Python) | Palo Alto Networks Prisma SD-WAN read-only visibility — sites, elements, topology, status, alarms, events, interfaces, BGP, routes, policies, security zones, applications (15+ tools) |
 | 58 | Datadog | [Datadog MCP](https://mcp://datadog.com/mcp) | Remote HTTP | Full observability stack — logs, metrics, incidents, APM, dashboards with optional toolsets: error_tracking, feature_flags, dbm, security, llm_observability (16+ tools) |
 | 59 | PagerDuty | [pagerduty-mcp](https://pypi.org/project/pagerduty-mcp/) | uvx (Python) | Incident management — incidents, on-call schedules, services, escalation policies, event orchestration with read/write capabilities (70 tools) |
-| 60 | Splunk | [splunk-mcp](https://pypi.org/project/splunk-mcp/) | uvx (Python) | Log analytics and SIEM — SPL search, indexes, saved searches, alerts, dashboards for security and operations (30 tools) |
+| 60 | Splunk | [Operator-provisioned splunk-mcp](docs/MCP-RUNTIME-PINS.md) | Local stdio | Log analytics and SIEM — SPL search, indexes, saved searches, alerts, dashboards for security and operations (30 tools) |
 | 61 | Terraform Cloud | [Terraform MCP](https://mcp://terraform.io/mcp) | Remote HTTP | Infrastructure as Code — workspaces, runs, state management, variables, and policy compliance (40+ tools) |
 | 62 | HashiCorp Vault | [Vault MCP](https://mcp://vault.hashicorp.com/mcp) | Remote HTTP | Secrets management — KV secrets, PKI certificates, transit encryption, authentication methods, audit logging (35+ tools) |
 | 63 | Zscaler | [Zscaler MCP](https://mcp://zscaler.com/mcp) | Remote HTTP | Zero Trust security — ZIA (SWG), ZPA (ZTNA), ZDX (DEM), identity management, and security insights (300+ tools) |
 | 64-68 | Cloudflare | [Cloudflare MCP](https://mcp://cloudflare.com/*) | Remote HTTP | Edge platform (5 servers) — DNS analytics, WAF/DDoS security, Zero Trust access, traffic analytics, Workers compute (50+ tools) |
-| 69 | Blender | [blender-mcp](https://github.com/ahujasid/blender-mcp) | uvx (Python) | 3D network topology visualization — draw CDP/LLDP topologies in Blender, color by device type, export PNG/video, add labels (5 tools) |
+| 69 | Blender | [Bundled NetClaw Blender MCP](workspace/skills/blender-3d-viz/quickstart.md) | Local Python stdio | Same-user Blender 4.2+ on macOS/Linux. Create a labeled topology, update status and export PNG (5 tools). |
 | 70 | Unreal Engine 5 | Built-in UE5.8 MCP | Remote HTTP | 3D network digital twin — enterprise-grade rendering with Lumen lighting; interface-level actors, universal labeling, a live color legend, traffic/health/SNMP-trap-driven state, ping/traceroute animation, on-demand config/metrics panels, PagerDuty incident correlation, historical playback, and NetBox/Infrahub-sourced hierarchical zoom, all conversational (tool search mode) |
 | 71 | Aruba CX | [slientnight/aruba-cx-mcp-server](https://github.com/slientnight/aruba-cx-mcp-server) | stdio (Python) | HPE Aruba CX switch management — system info, interfaces, VLANs, configs, routing, LLDP, MAC table, DOM diagnostics, ISSU, VSF topology. 11 read-only + 5 ITSM-gated write tools (16 tools) |
 | 72 | DevNet Content Search | [CiscoDevNet/devnet-content-search-mcp](https://github.com/CiscoDevNet/devnet-content-search-mcp) | Remote HTTP | Cisco DevNet documentation search — Meraki API doc search, Catalyst Center API doc search, Meraki operation ID lookup. No auth required (3 tools) |
@@ -947,7 +947,7 @@ Optional [Convergence](docs/CONVERGENCE.md) connects a separately operated obser
 | 94-108 | Check Point Security Suite | Check Point MCP suite (`chkp-*`, 15 servers) | stdio/HTTP (Node) | Quantum, Harmony SASE, gateway management, threat intelligence, and policy insights — 15 individually-registered servers (policy, threat intel, gateway, SASE, malware; see [Check Point Security Integration](#check-point-security-integration)) (60+ tools) |
 | 109 | Chrome DevTools | [ChromeDevTools/chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp) | stdio (Node, npx) | Controlled browser automation/inspection — visualization render QA (screenshot + console check), controller GUI gap-filling, undocumented vendor API discovery via network-request capture, general web-GUI automation. No credentials; auth via one-time manual sign-in into a persistent Chrome profile (~20 tools used across 2 skills) |
 | 110 | Chrome DevTools (Watch Mode) | [ChromeDevTools/chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp) | stdio (Node, npx) | Same server, headed (`--headless=false`) instead of headless — a real Chrome window opens wherever NetClaw runs, so an operator can watch it navigate/click/read live (e.g. via Slack: "watch it log into the NetBox demo and create a site"). Works on any host with a display (Mac, Linux desktop, WSL2 with WSLg); no OS-specific code |
-| 111 | Computer Use | OpenClaw ClawHub skill (`computer-use`, installed via `openclaw skills install`, not `config/openclaw.json`) | Script-based (bash + xdotool, `DISPLAY=:99`) | Full-desktop automation for legacy tools with no browser or API path — virtual Xvfb+XFCE desktop, 17 mouse/keyboard/screenshot actions, VNC/noVNC live-viewing (loopback-only) for Watch Mode. No credentials (used by 1 skill) |
+| 111 | Computer Use | OpenClaw ClawHub skill (`computer-use`, operator-provisioned and checked by the installer) | Script-based (bash + xdotool, `DISPLAY=:99`) | Full-desktop automation for legacy tools with no browser or API path — virtual Xvfb+XFCE desktop, 17 mouse/keyboard/screenshot actions, VNC/noVNC live-viewing (loopback-only) for Watch Mode. No credentials (used by 1 skill) |
 | 112 | N2N Federation | Built-in (`n2n-mcp`) | stdio (Python) | NetClaw-to-NetClaw federation over the BGP mesh via the new **NCFED** protocol (JSON-RPC 2.0, MCP + A2A semantics) — mutual-consent capability exchange, default-deny remote tool/skill invocation with approvals/budgets/audit, claw-to-claw chat, plus **async task delegation, channel auto-reconnect, endpoint auto-re-announce, and version negotiation** for self-healing reliability. Plus **iN2N — "a risk of NetClaws"**: one operator's group of focused member claws behind a single Border Claw (routing, least-privilege per-member secrets, cold/on-demand members, any provider/model incl. local Ollama), plus **feature 057 production enforcement** (host-level member confinement + DefenseClaw guard + GAIT git audit, durable systemd services, honest `n2n_posture`/`n2n_faults`). Federated knowledge (feature 064): peers advertise RAG collections as content-free capability-card entries; `n2n_knowledge_query`/`n2n_knowledge_route` get a cited answer from the authoritative peer with no document content leaving its owner. Chroma-to-chroma vector replication (feature 065): with a separate, explicit `knowledge_replica` grant, `n2n_replicate`/`n2n_replicate_resync`/`n2n_replicate_delete` copy a consenting peer's already-embedded collection directly into your own local Chroma store (async job, no re-embedding, refused up front on an embedding-model mismatch or an oversized collection). NetClaw Mobile edge nodes (feature 066): a Border can enroll a phone (Flutter, iOS+Android) via QR-coded single-use token over a new WebSocket-over-TLS transport, reusing the same domain-verified/self-signed credential and pinned-key trust model as every other member — the phone carries no agent runtime, satisfying the base health-monitoring floor via built-in heartbeat/self-status instead of a delivered skill. `n2n_notify_phone` explicitly pushes a text/voice/image message to a connected device (never a blanket mirror of channel traffic); a disconnected device falls back to a platform push notification (FCM/APNs). NetClaw Mobile command channel (feature 067): the reverse direction — a phone's typed, spoken, or QR/deep-link-triggered request is bridged into a real agent turn (the same mechanism claw-to-claw chat already uses) with the operator's own local trust, no new MCP tool, and answered/delegated/routed exactly as a Slack or CLI request would be, with clear attribution of whichever claw actually answered. NetClaw Mobile biometrics and capture (feature 068): also no new MCP tool — approval requests you already trigger now also push to a connected phone for device-biometric approve/deny (`resolve_approval` with `via="biometric"`, same grant/audit semantics), and a phone can both attach a camera/mic capture to its own request and be selected as the target of a Border-initiated `n2n_delegate` when it's the only member advertising that capture capability, via the same capability-routing every other member uses (39 tools). See [N2N-PEERING-NETCLAWS.md](N2N-PEERING-NETCLAWS.md) (external) and [docs/N2N-RISK.md](docs/N2N-RISK.md) (internal/risk) |
 | 113 | RAG Knowledge Base | Built-in (`rag-mcp`) | stdio (Python) | Offline agentic document knowledge base — user-uploaded vendor guides/standards/customer docs, hybrid dense+BM25 retrieval with reciprocal rank fusion and local cross-encoder reranking, mandatory citations, structure-aware chunking, opt-in secret-scrubbed snapshots with always-visible staleness. Strictly separate from Memory MCP (10 tools) |
 | 114 | Auvik | Built-in | stdio (Python) | Read-only Auvik network monitoring — device and network inventory, alerts, lifecycle/warranty tracking, and performance statistics across MSP tenants, plus alert triage and configuration-change roll-ups (22 tools) |
@@ -1015,7 +1015,7 @@ All MCP servers communicate via stdio (JSON-RPC 2.0) through `scripts/mcp-call.p
 - **Protocol** — stdio (10 tools for live BGP/OSPF/GRE control-plane participation using scapy-based protocol speakers)
 - **ContainerLab** — stdio (6 tools for containerized network lab lifecycle management via ContainerLab API)
 - **SD-WAN** — stdio (12 read-only tools for Cisco SD-WAN vManage fabric monitoring)
-- **Grafana** — `uvx mcp-grafana` (75+ tools for dashboards, Prometheus, Loki, alerting, incidents, OnCall)
+- **Grafana** — `GRAFANA_USAGE_STATS=disabled uvx mcp-grafana==2.10.0` (75+ tools for dashboards, Prometheus, Loki, alerting, incidents, OnCall)
 - **Prometheus** — pip-installed (`prometheus-mcp-server`), stdio (6 tools for direct PromQL queries, metric discovery, and scrape target health)
 - **Kubeshark** — remote HTTP endpoint running inside a Kubernetes cluster (6 tools for L4/L7 traffic capture, pcap export, flow analysis, and TLS decryption via eBPF; access via `kubectl port-forward svc/kubeshark-hub 8898:8898`)
 - **nmap** — FastMCP stdio (14 tools for host discovery, port scanning, service/OS detection, NSE scripts, and vulnerability scanning with CIDR scope enforcement and audit logging)
@@ -1319,7 +1319,7 @@ Questions are authored dynamically; none of these skills executes a network chan
 
 | Skill | What It Does |
 |-------|-------------|
-| **grafana-observability** | Grafana observability platform (75+ tools): dashboard search/summary/property extraction/modification, Prometheus PromQL queries (instant/range, metric discovery, histogram percentiles), Loki LogQL queries (log search, label discovery, patterns, stats), alerting rules (list/create/update/delete, contact points), incident management (list/create/update, activity timeline), OnCall schedules (rotations, current on-call, alert groups), annotations, panel image rendering, deep link generation, and Sift investigation (error patterns, slow requests). Runs via `uvx mcp-grafana` (Go). Supports both self-hosted Grafana and Grafana Cloud. Read-only mode available (`--disable-write`). Dashboard and alert modifications gated by ServiceNow CR. GAIT audit trail. |
+| **grafana-observability** | Grafana observability platform (75+ tools): dashboard search/summary/property extraction/modification, Prometheus PromQL queries (instant/range, metric discovery, histogram percentiles), Loki LogQL queries (log search, label discovery, patterns, stats), alerting rules (list/create/update/delete, contact points), incident management (list/create/update, activity timeline), OnCall schedules (rotations, current on-call, alert groups), annotations, panel image rendering, deep link generation, and Sift investigation (error patterns, slow requests). Runs via `GRAFANA_USAGE_STATS=disabled uvx mcp-grafana==2.10.0` (Go). Supports both self-hosted Grafana and Grafana Cloud. Read-only mode available (`--disable-write`). Dashboard and alert modifications gated by ServiceNow CR. GAIT audit trail. |
 
 ### Prometheus Monitoring Skills (1)
 
@@ -1381,7 +1381,7 @@ Questions are authored dynamically; none of these skills executes a network chan
 | **aws-cloud-monitoring** | CloudWatch monitoring: query metrics for any AWS service (VPN TunnelState, NAT GW ActiveConnectionCount/PacketsDropCount, TGW BytesIn/Out, ELB HealthyHostCount/TargetResponseTime, EC2 NetworkIn/Out), check alarms in ALARM state, run Logs Insights queries across log groups, analyze VPC and TGW flow logs for traffic patterns and rejected connections. |
 | **aws-security-audit** | AWS security posture via IAM MCP (read-only) + CloudTrail MCP: IAM users/access keys/MFA status, roles/trust policies, overly permissive policies (`ec2:*`, `*:*`), CloudTrail API event search by user/service/resource/time, incident investigation timeline, compliance checks (root access, key rotation, unused credentials). |
 | **aws-cost-ops** | AWS spending analysis via Cost Explorer MCP: cost breakdown by service/account/region/tag, daily/monthly trends, forecasts, anomaly detection. Network cost focus: NAT GW data processing ($0.045/GB), TGW data processing ($0.02/GB), VPN hourly + data, ELB LCU, cross-AZ/cross-region/internet transfer. Optimization recommendations. |
-| **aws-architecture-diagram** | Generate visual AWS architecture diagrams from live infrastructure: auto-discover VPCs, subnets, TGWs, load balancers, render as PNG/SVG/PDF. Network topology, VPC detail, and multi-account hub-spoke diagram workflows. Requires graphviz. |
+| **aws-architecture-diagram** | Render supplied resource labels and links as local SVG without cloud credentials |
 
 ### GCP Cloud Skills (3)
 
@@ -1469,7 +1469,7 @@ Questions are authored dynamically; none of these skills executes a network chan
 | **drawio-diagram** | [@drawio/mcp](https://github.com/jgraph/drawio-mcp) (npx + [official skill-cli](https://github.com/jgraph/drawio-mcp/tree/main/skill-cli)) | Network topology diagrams — native `.drawio` files with CLI export (PNG/SVG/PDF with embedded XML), plus browser-based Mermaid/XML/CSV via MCP server. Color-coded by reconciliation status. |
 | **rfc-lookup** | [@mjpitz/mcp-rfc](https://github.com/mjpitz/mcp-rfc) (npx) | IETF RFC search, retrieval, and section extraction — BGP (4271), OSPF (2328), NTP (5905) |
 | **uml-diagram** | [UML MCP](https://github.com/antoinebou12/uml-mcp) (stdio) | 27+ UML/diagram types via Kroki — class, sequence, nwdiag, rackdiag, packetdiag, C4, Mermaid, D2, Graphviz, ERD, BPMN |
-| **blender-3d-viz** | [blender-mcp](https://github.com/ahujasid/blender-mcp) (uvx) | 3D network topology visualization — draw CDP/LLDP topologies in Blender, color by device type (router=blue, switch=green, firewall=red), add labels, export PNG/video |
+| **blender-3d-viz** | [Bundled NetClaw Blender MCP](workspace/skills/blender-3d-viz/quickstart.md) | Same-user Blender 4.2+ on macOS/Linux. Create a labeled topology, update status and export PNG (5 tools). |
 | **threejs-network-viz** | Vendored Three.js r147 + [gregkop/sketchfab-mcp-server](https://github.com/gregkop/sketchfab-mcp-server) (optional) | Browser-based 3D network topology visualization — the recommended alternative to `blender-3d-viz`/`ue5-network-viz` when you don't want a desktop engine: single self-contained HTML file, no build/server/GPU required. True interface-as-child-of-device scene graph, interface-to-interface link cables, role/state color legend, composes any of 8 topology-source integrations or a freeform description, optional CC0-verified real-3D-model stencils |
 | **comfyui-topology-viz** | [shawnrushefsky/comfyui-mcp](https://github.com/shawnrushefsky/comfyui-mcp) (Node), `topology-diagram-mcp`, `image-style-mcp` | AI-generated stylized still images of a network topology — same request phrasing, now internally routed (spec 121) to a federated two-stage pipeline (deterministic structural diagram + diffusion restyle, on the `johns-risk/viz` member) with spec 120's original Flux+ControlNet pipeline as the automatic fallback for freeform requests or member unreachability. Response indicates which path (`federated`/`federated_partial`/`fallback`) produced the image. Checks installed checkpoints before generating and reports distinctly when none are usable; no NetClaw-imposed generation timeout; one job in flight at a time. Stills only in v1 — video/animation is a likely follow-on |
 | **worldlabs-topology-viz** | `worldlabs-marble-mcp`, `topology-diagram-mcp` (reused unmodified) | AI-augmented, explorable 3D "world" visualization of a real network topology via World Labs Marble (spec 122) — free, instant, no-cost themed prompt preview (repeatable with a different theme) plus, only after explicit two-layer confirmation (conversational and code-level), a real credit-spending world generation. Explicitly decorative: every result carries a fixed statement that it is an artistic interpretation, never an accurate diagram, alongside the real structural diagram it was derived from. Confirmed generation attempts are GAIT-audited |
@@ -1577,7 +1577,7 @@ Both `browser-gui-inspect` and `desktop-gui-inspect` support Watch Mode — just
 - **Chrome DevTools Watch Mode** opens a real, visible Chrome window wherever NetClaw's host has a display (macOS, Linux desktop, WSL2 with WSLg) — no viewer needed, the window just appears.
 - **Computer Use Watch Mode** drives a *virtual* desktop, so you connect to it explicitly:
   - **Same machine as NetClaw**: open `http://localhost:6080/vnc.html` in a browser (leave the password field blank unless you set one), or point any VNC client at `localhost:5900`.
-  - **Different machine**: tunnel first, then connect locally — `ssh -L 6080:localhost:6080 <netclaw-host>`, then open `http://localhost:6080/vnc.html`. Never expose port 5900 or 6080 directly; the installer enforces loopback-only binding for exactly this reason (see `specs/050-computer-use-desktop/research.md` R5).
+  - **Different machine**: tunnel first, then connect locally — `ssh -L 6080:localhost:6080 <netclaw-host>`, then open `http://localhost:6080/vnc.html`. Never expose port 5900 or 6080 directly; the installer checks for loopback-only binding (see `specs/050-computer-use-desktop/research.md` R5).
   - You can watch passively or click/type directly into the noVNC window to take over — e.g. to complete a one-time interactive login NetClaw can't do itself.
 
 ### Flow & Event Telemetry Skills (5)
@@ -2003,21 +2003,15 @@ NetClaw extends into public cloud infrastructure. Each cloud provider gets its o
 
 #### Credentials
 
-You need an IAM user with programmatic access. Three values:
+Set `AWS_PROFILE` to a named, least-privilege AWS CLI profile in the runtime user's home.
+Use SSO, an assumed role or temporary session credentials. Set `AWS_REGION` if needed
+(default `us-east-1`). See the [AWS migration and trust guide](docs/AWS-MCP.md)
+before upgrading. The local diagram tool needs no AWS identity.
 
-| Variable | Example | Description |
-|----------|---------|-------------|
-| `AWS_ACCESS_KEY_ID` | `AKIAIOSFODNN7EXAMPLE` | IAM access key ID |
-| `AWS_SECRET_ACCESS_KEY` | `wJalrXUtnFEMI/K7MDENG/...` | IAM secret access key |
-| `AWS_REGION` | `us-east-1` | Default region for API calls |
+#### Example IAM permissions
 
-Or use a named AWS CLI profile instead: `AWS_PROFILE=my-profile`
-
-Run `./scripts/setup.sh` — the wizard prompts for all three values.
-
-#### IAM Policy (Minimum Permissions)
-
-Create an IAM policy with these permissions and attach it to your NetClaw IAM user:
+Review each action for your selected workflows and restrict the role accordingly.
+The example is a starting point and may omit permissions for optional operations.
 
 ```json
 {
@@ -2080,19 +2074,6 @@ Create an IAM policy with these permissions and attach it to your NetClaw IAM us
         "ce:GetDimensionValues"
       ],
       "Resource": "*"
-    },
-    {
-      "Sid": "NetClawDiagram",
-      "Effect": "Allow",
-      "Action": [
-        "ec2:Describe*",
-        "elasticloadbalancing:Describe*",
-        "rds:Describe*",
-        "lambda:List*",
-        "ecs:Describe*",
-        "ecs:List*"
-      ],
-      "Resource": "*"
     }
   ]
 }
@@ -2106,13 +2087,12 @@ Create an IAM policy with these permissions and attach it to your NetClaw IAM us
 | `aws-cloud-monitoring` | CloudWatch metrics (VPN tunnel state, NAT GW drops, TGW traffic, ELB health), alarms, Logs Insights queries, VPC/TGW flow log analysis |
 | `aws-security-audit` | IAM users/roles/policies (read-only), MFA compliance, access key rotation, CloudTrail API event history, incident investigation |
 | `aws-cost-ops` | Spending by service/region/tag, monthly trends, forecasts, anomaly detection, network cost drivers (NAT GW $0.045/GB, TGW $0.02/GB) |
-| `aws-architecture-diagram` | Auto-discover infrastructure, render VPC/subnet/TGW topology as PNG/SVG/PDF (requires `graphviz`) |
+| `aws-architecture-diagram` | Render supplied resource labels and links as local SVG without cloud credentials |
 
 #### Prerequisites
 
-- AWS account with IAM user (programmatic access)
-- `graphviz` for architecture diagrams: `apt install graphviz` or `brew install graphviz`
-- `uv` and `uvx` on PATH before installation for running AWS MCP servers
+- Installed Python 3.12 and uv for setup. No package manager is needed at launch.
+- A named AWS profile for the five cloud integrations.
 
 #### Cost Notes
 
@@ -2936,7 +2916,7 @@ netclaw/
 │       ├── aws-cloud-monitoring/      # AWS CloudWatch metrics, alarms, flow logs
 │       ├── aws-security-audit/        # AWS IAM + CloudTrail security posture
 │       ├── aws-cost-ops/              # AWS Cost Explorer spending analysis
-│       ├── aws-architecture-diagram/  # AWS architecture visualization (graphviz)
+│       ├── aws-architecture-diagram/  # AWS architecture visualization (local SVG)
 │       ├── gcp-compute-ops/           # GCP VMs, disks, templates, instance groups
 │       ├── gcp-cloud-monitoring/      # GCP metrics, alerts, time series
 │       ├── gcp-cloud-logging/         # GCP log search, VPC flow logs, audit logs
@@ -3097,8 +3077,7 @@ Optional (for full feature set):
 - Cisco RADKit service instance with onboarded devices and certificate-based identity, Python 3.10+ (for cloud-relayed remote device CLI/SNMP access)
 - Juniper devices with NETCONF enabled and Python 3.10+ with PyEZ (for JunOS device automation — CLI, config, templates, facts, batch ops)
 - Arista CloudVision Portal with service account token, Python 3.12+ and `uv` (for CVP device inventory, events, connectivity monitoring, tag management)
-- AWS account with IAM credentials (`AWS_ACCESS_KEY_ID` + `AWS_SECRET_ACCESS_KEY`) for AWS cloud skills
-- graphviz (`apt install graphviz` or `brew install graphviz`) for AWS architecture diagrams
+- Named AWS profile with read-only cloud permissions
 - OpsMill Infrahub instance + API token (optional — schema-driven source of truth alternative; Python 3.13+ for the MCP server)
 - Itential Automation Platform instance + credentials (optional — network orchestration, compliance, golden config)
 - Google Cloud project with service account or `gcloud` CLI (for GCP Compute, Monitoring, Logging skills)
@@ -3305,7 +3284,7 @@ Ask NetClaw anything you'd ask a senior network engineer:
 --> aws-security-audit: users without MFA, stale access keys, overly permissive policies, CloudTrail suspicious events
 
 "Draw our AWS network architecture"
---> aws-architecture-diagram: auto-discover VPCs/TGWs/subnets, generate PNG topology diagram
+--> aws-architecture-diagram: render supplied VPC/TGW/subnet connections as SVG
 
 "List all our GCP VMs"
 --> gcp-compute-ops: search_projects, list_instances per project, formatted inventory with status and IPs
@@ -3414,6 +3393,7 @@ See `examples/` for detailed workflow walkthroughs.
 | [038-docs-hud-refresh](specs/038-docs-hud-refresh/) | Superseded | First attempt at reconciling drifted skill/MCP counts (targeted 179 skills / 43 MCP servers as of 2026-06-23). Never re-run after 8 later feature branches merged, so counts drifted again — superseded by 047 below. |
 | [047-docs-inventory-reconciliation](specs/047-docs-inventory-reconciliation/) | Complete | Reconciled all skill/MCP counts to ground truth (186 skills, 108 MCP integrations) across README/SOUL/SOUL-SKILLS/mcp-servers docs; added `scripts/verify-inventory-counts.py` so this doesn't drift silently again; confirmed Azure, Batfish, GitLab, and NetFlow/IPFIX were already shipped but undocumented in the MCP Servers table. |
 | [048-chrome-devtools-browser-inspection](specs/048-chrome-devtools-browser-inspection/) | Complete | Integrated the official `chrome-devtools-mcp` server (Chrome DevTools team) with two new skills — `browser-viz-verify` (screenshot/console QA on NetClaw's own generated visualizations) and `browser-gui-inspect` (controller-agnostic GUI gap-filling, undocumented vendor API discovery via network-request capture, general web-GUI automation, Watch Mode). Registered twice — `chrome-devtools-mcp` (headless, default) and `chrome-devtools-mcp-visible` (headed, per FR-015 — a real Chrome window an operator can watch live, platform-agnostic). Auth via one-time manual sign-in into a persistent Chrome profile — NetClaw never touches credentials. Counts now 188 skills, 110 MCP integrations (verified via `scripts/verify-inventory-counts.py`). |
+| [306-community-security-hardening](specs/306-community-security-hardening/) | Complete | Integrates Bobby G Roberts' ([@BobbyGR](https://github.com/BobbyGR)) eight reviewed security, runtime and installer hardening PRs: verified installer sources, locked AWS MCP runtimes, isolated MCP environments, multivendor command authorization, HUD session binding, reduced container privileges and a locked-down Blender MCP (sub-specs 307–312). Applied with `cherry-pick -x`, so Bobby is the Git author of every change. Thank you, Bobby. |
 | [049-merge-modular-installer](specs/049-merge-modular-installer/) | Complete | Merged a community-contributed modular TUI installer (PR #96 by @calcuttin) — `scripts/lib/catalog.sh` (component catalog) + `scripts/lib/tui.sh` + `scripts/lib/install-steps.sh`, replacing the monolithic `install.sh` with a thin dispatcher. Retrofitted spec 048's Chrome DevTools component into the new catalog, backfilled 9 previously undocumented catalog gaps, added `scripts/verify-catalog-coverage.py`, and amended the constitution to 1.2.0 (Principle XI now references the modular installer files). Pushed directly to the contributor's fork branch to preserve attribution. |
 | [050-computer-use-desktop](specs/050-computer-use-desktop/) | Complete | Integrated OpenClaw's own ClawHub `computer-use` skill (Xvfb+XFCE virtual desktop, 17 xdotool-driven actions) as a full-desktop automation capability for legacy tools with no browser or API path — new `desktop-gui-inspect` skill (read/confirm only, VNC/noVNC Watch Mode) plus a `computer-use` installer catalog entry. Live testing caught and fixed two real upstream/environment bugs: generated VNC/noVNC systemd units were not loopback-only by default (now patched and verified via `ss -tlnp` on every install, per FR-004) and the installed skill's action scripts were non-executable (`chmod +x` now applied automatically). Counts now 189 skills, 111 MCP integrations (verified via `scripts/verify-inventory-counts.py`). |
 | [062-rag-mcp](specs/062-rag-mcp/) | Complete | Added the Agentic RAG Knowledge Base: a fully offline `rag-mcp` FastMCP server (10 tools) where users teach NetClaw by uploading documents via Slack attachment, the new HUD Knowledge panel, or URL (confirmed depth-1 crawl). Structure-aware chunking with breadcrumbs, hybrid dense (bge-small) + BM25 retrieval fused by RRF and reranked by a local cross-encoder, mandatory citations on every retrieved claim, honest-miss behavior with a 3-rounds-per-sub-query budget, HIIL-gated delete/re-index, and opt-in secret-scrubbed snapshots with always-visible staleness. SOUL.md/TOOLS.md/memory-skill updates encode the four-source knowledge hierarchy (parametric / Memory / RAG / live MCP) — the RAG store at `~/.openclaw/rag/` is strictly separate from Memory MCP. 65 offline tests; golden-set evaluation harness ships with the format only (operator supplies real documents). Counts now 191 skills, 113 MCP integrations. |

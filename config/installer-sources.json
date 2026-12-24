@@ -1,0 +1,156 @@
+{
+  "archives": {
+    "uv": {
+      "linux-arm64": {
+        "url": "https://github.com/astral-sh/uv/releases/download/0.13.13/uv-aarch64-unknown-linux-gnu.tar.gz",
+        "sha256": "0fde2c32458c8679c6abfd391a99a3c313527d777859ac2331aa9882bff0aa9e"
+      },
+      "linux-x86_64": {
+        "url": "https://github.com/astral-sh/uv/releases/download/0.13.13/uv-x86_64-unknown-linux-gnu.tar.gz",
+        "sha256": "f5721ccf97321af0b405ca7d615a830a332848e3dfb293bcd93e95c829ab37a9"
+      },
+      "darwin-arm64": {
+        "url": "https://github.com/astral-sh/uv/releases/download/0.13.13/uv-aarch64-apple-darwin.tar.gz",
+        "sha256": "9e859ab62a9ad9a37ad8f33bb6982fd1529f1d6cd166355b77eb30fec703a5e5"
+      },
+      "darwin-x86_64": {
+        "url": "https://github.com/astral-sh/uv/releases/download/0.13.13/uv-x86_64-apple-darwin.tar.gz",
+        "sha256": "3d03adbdd9f943190a6cc21042396d084f5389a2f2fdeea947616ed8f39d90f5"
+      }
+    },
+    "gtrace": {
+      "linux-arm64": {
+        "url": "https://github.com/hervehildenbrand/gtrace/releases/download/v0.15.1/gtrace_0.15.1_linux_arm64.tar.gz",
+        "sha256": "0bd5463c2bac1dca468d1c05cf641e2911e70869d9595011565d1f83c161c8a6"
+      },
+      "linux-x86_64": {
+        "url": "https://github.com/hervehildenbrand/gtrace/releases/download/v0.15.1/gtrace_0.15.1_linux_amd64.tar.gz",
+        "sha256": "bb11341a2be94afde303fb6a5d545e0bd23dfae85798b161037206c8dc448f39"
+      },
+      "darwin-arm64": {
+        "url": "https://github.com/hervehildenbrand/gtrace/releases/download/v0.15.1/gtrace_0.15.1_darwin_arm64.tar.gz",
+        "sha256": "ec0999d4ffdd5cc5cabbbafd970b80bc267044436dc5be0d84fda14bb3ae56d4"
+      },
+      "darwin-x86_64": {
+        "url": "https://github.com/hervehildenbrand/gtrace/releases/download/v0.15.1/gtrace_0.15.1_darwin_amd64.tar.gz",
+        "sha256": "1bd5403758b301ad0af02f5fdf74cf48c4e57b3cbc11414d5add3302129b4039"
+      }
+    }
+  },
+  "sources": {
+    "https://github.com/NousResearch/hermes-agent.git": {
+      "hermesCompatibility": true
+    },
+    "https://github.com/AutomateIP/fwrule-mcp.git": {
+      "compatibility": "fwrule"
+    },
+    "https://github.com/CheckPointSW/mcp-servers.git": {
+      "commit": "29e3595d49a474c512a307f216870b0a9cf622db"
+    },
+    "https://github.com/CiscoDevNet/CiscoFMC-MCP-server-community.git": {
+      "compatibility": "fmc"
+    },
+    "https://github.com/CiscoDevNet/radkit-mcp-server-community.git": {
+      "compatibility": "radkit"
+    },
+    "https://github.com/CiscoDevNet/thousandeyes-mcp-community.git": {
+      "compatibility": "te-community"
+    },
+    "https://github.com/GTalksTech/sonicwall-mcp.git": {
+      "compatibility": "sonicwall"
+    },
+    "https://github.com/Juniper/junos-mcp-server.git": {
+      "commit": "2fb721a3eef98d3ad79b3038319de8e6abb53648"
+    },
+    "https://github.com/Lantronix/percepxion-mcp-server.git": {
+      "compatibility": "percepxion"
+    },
+    "https://github.com/Lantronix/slc-mcp-server.git": {
+      "compatibility": "slc"
+    },
+    "https://github.com/antoinebou12/uml-mcp.git": {
+      "compatibility": "uml"
+    },
+    "https://github.com/automateyournetwork/ACI_MCP.git": {
+      "compatibility": "aci"
+    },
+    "https://github.com/automateyournetwork/GeminiCLI_SubnetCalculator_Extension.git": {
+      "compatibility": "subnet-calc"
+    },
+    "https://github.com/automateyournetwork/ISE_MCP.git": {
+      "compatibility": "ise"
+    },
+    "https://github.com/automateyournetwork/Wikipedia_MCP.git": {
+      "compatibility": "wikipedia"
+    },
+    "https://github.com/automateyournetwork/gait_mcp.git": {
+      "compatibility": "gait"
+    },
+    "https://github.com/automateyournetwork/markmap_mcp.git": {
+      "commit": "16284fcd65ddba3c0d8b90f1adf0540e8d911d4f"
+    },
+    "https://github.com/czirakim/F5.MCP.server.git": {
+      "compatibility": "f5"
+    },
+    "https://github.com/echelon-ai-labs/servicenow-mcp.git": {
+      "commit": "06250607bdfc814f9bb56551bba16c3a7fb5a8c9"
+    },
+    "https://github.com/gregkop/sketchfab-mcp-server.git": {
+      "commit": "e5969ef8588d0a47a8c5a0341903f3efacb74b3b",
+      "patches": [
+        {
+          "path": "index.ts",
+          "after_sha256": "a380a18e890a85a4900fad44c26a902721ccd36d8ef10245eaf39308405bc03e"
+        }
+      ]
+    },
+    "https://github.com/iamdheerajdubey/prisma-sdwan-mcp.git": {
+      "compatibility": "prisma-sdwan"
+    },
+    "https://github.com/itential/itential-mcp.git": {
+      "compatibility": "itential"
+    },
+    "https://github.com/marcoeg/mcp-nvd.git": {
+      "compatibility": "nvd-cve"
+    },
+    "https://github.com/milla-jovovich/mempalace.git": {
+      "commit": "cf4cbcad042e71bc20333d6afe71ee164ae92ef6"
+    },
+    "https://github.com/netboxlabs/netbox-mcp-server.git": {
+      "compatibility": "netbox"
+    },
+    "https://github.com/noredistribution/mcp-cvp-fun.git": {
+      "compatibility": "arista-cvp"
+    },
+    "https://github.com/opsmill/infrahub-mcp.git": {
+      "compatibility": "infrahub"
+    },
+    "https://github.com/pab1it0/prometheus-mcp-server.git": {
+      "compatibility": "prometheus"
+    },
+    "https://github.com/prime001/humanrail-mcp-server.git": {
+      "compatibility": "humanrail"
+    },
+    "https://github.com/sbmilburn/nmap-mcp.git": {
+      "compatibility": "nmap"
+    },
+    "https://github.com/seanerama/clab-mcp-server.git": {
+      "compatibility": "containerlab"
+    },
+    "https://github.com/shawnrushefsky/comfyui-mcp.git": {
+      "commit": "e01fc0586f88e20913a703e6a151f70d73311238"
+    },
+    "https://github.com/sibilleb/AAP-Enterprise-MCP-Server.git": {
+      "compatibility": "aap"
+    },
+    "https://github.com/siddhartha2303/cisco-sdwan-mcp.git": {
+      "compatibility": "sdwan"
+    },
+    "https://github.com/slientnight/aruba-cx-mcp-server.git": {
+      "compatibility": "aruba-cx"
+    },
+    "https://github.com/xorrkaz/cml-mcp.git": {
+      "compatibility": "cml"
+    }
+  }
+}

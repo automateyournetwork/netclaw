@@ -27,10 +27,7 @@ NOT_KEPT = {
                    'chkp-gw-connection-analysis', 'chkp-harmony-sase', 'chkp-https-inspection',
                    'chkp-quantum-gw-cli', 'chkp-reputation-service', 'chkp-spark-management',
                    'chkp-threat-emulation'},  # unresolved: existing subset kept
-    # The catalog binds per component: drawio-diagram inherits rfc-mcp (drawio-rfc) and
-    # aws-architecture-diagram every AWS server; those skills call only drawio/aws-diagram.
-    'viz': {'rfc-mcp', 'aws-network-mcp', 'aws-iam-mcp', 'aws-cloudtrail-mcp',
-            'aws-cloudwatch-mcp', 'aws-cost-explorer-mcp'},
+    'viz': {'rfc-mcp'},  # drawio-diagram inherits rfc-mcp from drawio-rfc.
 }
 
 
@@ -174,7 +171,7 @@ def install_config(border, env_text=''):
     (border / '.env').chmod(0o600)
     records = border / 'python-runtimes/records'
     records.mkdir(parents=True, exist_ok=True)
-    for component in ('netbox', 'nmap', 'nvd-cve', 'packet-buddy', 'subnet-calc'):
+    for component in ('aws', 'netbox', 'nmap', 'nvd-cve', 'packet-buddy', 'subnet-calc'):
         (records / component).write_text(sys.executable + '\n')
     components = ' '.join(c['id'] for c in json.loads(
         (ROOT / 'config/components/catalog.json').read_text())['components'])
@@ -236,7 +233,7 @@ def test_slice_holds_only_prefixes_and_kept_server_refs(profiles, template):
     ('terraform', {'TFC_TOKEN', 'TFC_ORG'}),
     ('claroty', {'NETCLAW_LAB_MODE'}),
     ('nautobot', {'ITSM_ENABLED', 'ITSM_LAB_MODE'}),
-    ('viz', {'KROKI_SERVER', 'PLANTUML_SERVER', 'AWS_REGION'}),
+    ('viz', {'KROKI_SERVER', 'PLANTUML_SERVER'}),
     ('sdwan', {'PAN_CLIENT_ID', 'PAN_CLIENT_SECRET'}),
     ('gns3', {'GNS3_URL', 'GNS3_PASSWORD'}),
     ('splunk', {'SPLUNK_HOST', 'SPLUNK_TOKEN'}),

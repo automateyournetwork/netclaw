@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.19.0] - 2026-12-24
+
+Security, runtime and installer hardening from community reviewer Bobby G Roberts (@BobbyGR): verified installer sources, locked AWS MCP runtimes, isolated MCP environments, multivendor command authorization, HUD session binding, reduced container privileges and pinned MCP packages. Thank you, Bobby.
+[Spec 306](specs/306-community-security-hardening/spec.md) · [Release notes](docs/releases/2.19.0.md)
+
 ## [2.14.1] - 2026-12-23
 
 Proxmox `migrate-system` no longer imports the agent-writable token store, so a planted approver token cannot reach two-person mode.

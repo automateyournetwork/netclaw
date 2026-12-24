@@ -25,7 +25,7 @@ Evaluation order:
 
     1. reject if the command contains a chaining/redirection construct
     2. reject if the command's first token (or command prefix) is denylisted
-    3. in read-only mode, reject unless the first token is allowlisted
+    3. validate the full syntax on shell targets and the read verb on native CLIs
     4. permit
 """
 
@@ -35,7 +35,7 @@ import re
 from dataclasses import dataclass
 from enum import Enum
 
-from .platform_deny import READ_ONLY_PREFIXES, deny_tokens_for, is_modelled
+from .platform_deny import READ_ONLY_PREFIXES, canonical, deny_tokens_for, is_modelled
 
 
 class Mode(str, Enum):
@@ -71,9 +71,7 @@ class Verdict:
 # shell. Each is a bypass of every rule that follows it, which is why this check
 # runs first and rejects rather than sanitises.
 #
-# `|` is deliberately NOT here. On network devices a single pipe is a display
-# filter (`show running-config | include bgp`) and blocking it would break
-# ordinary read-only use. `||` IS blocked, as shell-style OR.
+# Single pipes are validated independently against the native display grammar.
 CHAINING_PATTERNS: tuple[tuple[str, str], ...] = (
     (";", "command separator"),
     ("&&", "shell AND"),
@@ -89,23 +87,27 @@ CHAINING_PATTERNS: tuple[tuple[str, str], ...] = (
 
 MAX_COMMAND_LEN = 512
 
-# CLI wrappers: a host-shell command that hands a *network* command to a router
-# CLI. FRR is the motivating case — `vtysh -c "show ip route"` is the ONLY way to
-# read FRR over SSH, and netmiko drives it with the `linux` driver.
-#
-# These must be UNWRAPPED and their inner command evaluated, not allowlisted.
-# Adding "vtysh" to READ_ONLY_PREFIXES would have been the obvious fix and is
-# badly wrong: it permits `vtysh -c "configure terminal"`, turning the wrapper
-# into a config escape. Found by testing against a real FRR container rather than
-# by reading the code.
-CLI_WRAPPERS: tuple[str, ...] = (
-    "vtysh -c",      # FRR
-    "vtysh -c ",
-    "cli -c",        # assorted Linux-based NOSes
-    "birdc",         # BIRD
+# LinuxSSH subclasses reach a host shell. A first-token check is insufficient
+# there. Only accept a literal read, with exactly one argument for -c.
+SHELL_PLATFORMS = frozenset({"linux", "cumulus_linux", "edgecore_sonic"})
+_SHOW = re.compile(r"show(?: +[A-Za-z0-9_:][A-Za-z0-9_./:-]*)+")
+_WRAPPER = re.compile(
+    rf"""(?:(?:vtysh|cli) +-c +|birdc +)(["']){_SHOW.pattern}\1"""
+    rf"""|birdc +{_SHOW.pattern}"""
+)
+_DISPLAY_PLATFORMS = frozenset({
+    "cisco_ios", "cisco_xe", "cisco_nxos", "cisco_xr", "juniper_junos",
+    "arista_eos", "nokia_srlinux", "nokia_sros", "dell_os10", "dell_sonic",
+    "huawei_vrp", "extreme_exos", "ubiquiti_edge",
+})
+_DISPLAY_FILTER = re.compile(
+    r"(?:include|exclude|begin|section|match|except|find) +[a-z0-9_./:^*+ -]+"
+    r"|count|no-more|json"
 )
 
-MAX_UNWRAP_DEPTH = 2
+
+def shell_backed(platform: str | None) -> bool:
+    return canonical(platform) in SHELL_PLATFORMS
 
 
 def _normalise(command: str) -> str:
@@ -122,26 +124,8 @@ def _first_token(normalised: str) -> str:
     return normalised.split(" ", 1)[0] if normalised else ""
 
 
-def _unwrap(command: str) -> tuple[str, str | None]:
-    """Strip a recognised CLI wrapper, returning (inner_command, wrapper_used).
-
-    Returns the command unchanged with wrapper=None when nothing matched.
-    """
-    normalised = _normalise(command)
-    for wrapper in CLI_WRAPPERS:
-        w = wrapper.strip()
-        if normalised.startswith(w + " "):
-            inner = command.strip()[len(w):].strip()
-            # strip one layer of surrounding quotes
-            if len(inner) >= 2 and inner[0] == inner[-1] and inner[0] in "\"'":
-                inner = inner[1:-1]
-            return inner.strip(), w
-    return command, None
-
-
 def evaluate(command: str, platform: str | None = None,
-             mode: Mode = Mode.READ_ONLY,
-             _depth: int = 0) -> Verdict:
+             mode: Mode = Mode.READ_ONLY) -> Verdict:
     """Evaluate one command against policy. Returns a Verdict, never raises.
 
     `mode` defaults to READ_ONLY so a caller that forgets to pass it gets the
@@ -149,7 +133,7 @@ def evaluate(command: str, platform: str | None = None,
     """
     modelled = is_modelled(platform)
 
-    if not command or not command.strip():
+    if not isinstance(command, str) or not command.strip():
         return Verdict(False, DenyRule.EMPTY, "empty command", modelled)
 
     if len(command) > MAX_COMMAND_LEN:
@@ -165,25 +149,19 @@ def evaluate(command: str, platform: str | None = None,
                 modelled,
             )
 
-    # ---- Step 1b: unwrap a CLI wrapper and judge what it actually runs ----
-    # Runs AFTER the chaining check so `vtysh -c "show x"; reload` is already
-    # rejected, and BEFORE the denylist so the inner command is what gets judged.
-    inner, wrapper = _unwrap(command)
-    if wrapper is not None:
-        if _depth >= MAX_UNWRAP_DEPTH:
-            return Verdict(False, DenyRule.CHAINING,
-                           f"nested CLI wrappers beyond depth {MAX_UNWRAP_DEPTH}", modelled)
-        if not inner:
-            return Verdict(False, DenyRule.EMPTY,
-                           f"{wrapper!r} with no command to run", modelled)
-        verdict = evaluate(inner, platform, mode, _depth + 1)
-        if verdict.allowed:
-            return verdict
-        return Verdict(verdict.allowed, verdict.rule,
-                       f"via {wrapper!r}: {verdict.detail}", modelled)
+    if not command.isprintable():
+        return Verdict(False, DenyRule.CHAINING, "non-printing character", modelled)
 
     normalised = _normalise(command)
     first = _first_token(normalised)
+    native = canonical(platform)
+    if "|" in command:
+        read, _, display = normalised.partition("|")
+        if (mode is not Mode.READ_ONLY or native not in _DISPLAY_PLATFORMS
+                or _first_token(read.strip()) not in {"show", "display", "get"}
+                or not _DISPLAY_FILTER.fullmatch(display.strip())):
+            return Verdict(False, DenyRule.CHAINING, "unsupported display filter", modelled)
+        first = _first_token(read.strip())
 
     # ---- Step 2: denylist, on the first token or a multi-word prefix ----
     for denied in deny_tokens_for(platform):
@@ -197,7 +175,21 @@ def evaluate(command: str, platform: str | None = None,
             return Verdict(False, DenyRule.DENYLIST,
                            f"{denied!r} is a destructive verb", modelled)
 
-    # ---- Step 3: read-only allowlist ----
+    # ---- Step 3: platform-specific read grammar, then native read verbs ----
+    if mode is not Mode.READ_ONLY and mode is not Mode.WRITE_ENABLED:
+        return Verdict(False, DenyRule.NOT_READ_ONLY, "invalid authorization mode", modelled)
+    if shell_backed(platform):
+        literal = command.strip(" ")
+        if mode is Mode.READ_ONLY and (
+                literal in {"uptime", "who"} or _WRAPPER.fullmatch(literal)
+                or (native == "edgecore_sonic" and _SHOW.fullmatch(literal))):
+            return Verdict(True, platform_modelled=modelled)
+        return Verdict(False, DenyRule.NOT_READ_ONLY,
+                       "shell driver requires a supported literal read", modelled)
+    if first in {"vtysh", "cli", "birdc"}:
+        return Verdict(False, DenyRule.CHAINING, "unsupported CLI wrapper", modelled)
+    if native == "vyos" and mode is Mode.READ_ONLY and not _SHOW.fullmatch(command.strip(" ")):
+        return Verdict(False, DenyRule.NOT_READ_ONLY, "VyOS requires a literal show command", modelled)
     if mode is Mode.READ_ONLY and first not in READ_ONLY_PREFIXES:
         return Verdict(
             False, DenyRule.NOT_READ_ONLY,

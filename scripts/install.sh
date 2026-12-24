@@ -616,11 +616,22 @@ verify_component() {
         nvd-cve)         verify_file "$name" "$NVD_MCP_DIR/mcp_nvd/main.py" ;;
         nmap)            verify_file "$name" "$NMAP_MCP_DIR/server.py" ;;
         fwrule)          verify_dir  "$name" "$FWRULE_MCP_DIR" ;;
-        aws)             verify_runner "$name" uvx "6 servers run via uvx" ;;
+        aws)
+            if [ -x "${runtime_python:-}" ] && "$runtime_python" -I -S -B "$NETCLAW_DIR/scripts/aws-mcp.py" verify; then
+                log_info "$name: locked files verified (cloud access untested)"
+                SERVERS_OK=$((SERVERS_OK + 1))
+            else
+                log_error "$name: missing or changed AWS runtime"
+                SERVERS_FAIL=$((SERVERS_FAIL + 1))
+            fi ;;
         azure)           verify_dir  "$name" "$AZURE_NET_MCP_DIR" ;;
         gcp|cloudflare|terraform|vault|zscaler|datadog|jenkins|kubeshark|ue5|forward)
                          verify_remote "$name" ;;
-        grafana)         verify_runner "$name" uvx "runs via uvx mcp-grafana" ;;
+        grafana)         verify_runner "$name" uvx "mcp-grafana==2.10.0" ;;
+        splunk)          verify_runner "$name" splunk-mcp "operator-provisioned executable" ;;
+        pagerduty)       verify_runner "$name" uvx "pagerduty-mcp==1.1.0" ;;
+        atlassian)       verify_runner "$name" uvx "mcp-atlassian==0.24.10" ;;
+        gitlab)          verify_runner "$name" npx "@zereight/mcp-gitlab@3.4.2" ;;
         prometheus)      verify_runner "$name" prometheus-mcp-server "pip CLI entry point" ;;
         te-community)    verify_file "$name" "$TE_COMMUNITY_MCP_DIR/src/server.py" ;;
         te-official)     verify_runner "$name" npx "remote HTTP via npx mcp-remote" ;;
@@ -632,7 +643,7 @@ verify_component() {
         protocol)        verify_file "$name" "$PROTOCOL_MCP_DIR/server.py" ;;
         servicenow)      verify_file "$name" "$SERVICENOW_MCP_DIR/src/servicenow_mcp/cli.py" ;;
         github)          verify_runner "$name" docker "runs the GitHub MCP Docker image" ;;
-        gitlab|msgraph|drawio-rfc)
+        msgraph|drawio-rfc)
                          verify_runner "$name" npx "runs via npx" ;;
         packet-buddy)    verify_file "$name" "$PACKET_BUDDY_MCP_DIR/server.py" ;;
         markmap)         verify_file "$name" "$MARKMAP_INNER/dist/index.js" ;;

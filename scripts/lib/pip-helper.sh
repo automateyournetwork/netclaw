@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+source "$(dirname "${BASH_SOURCE[0]}")/installer-env.sh"
 # Single installation path for every NetClaw Python dependency.
 #
 # Spec 077 (roadmap R0a) FR-003, FR-003a, FR-003b.
@@ -96,7 +97,7 @@ _netclaw_modern_component_pip() {
         return 1
     fi
     echo "Upgrading obsolete pip inside component runtime: $py" >&2
-    "$py" -m pip install --upgrade 'pip>=23' || return 1
+    netclaw_build "$py" -m pip install --upgrade --only-binary=:all: --no-deps --require-hashes -r "$(dirname "$NETCLAW_PREFLIGHT_POLICY")/installer-pip.txt" || return 1
 }
 
 _netclaw_resolve_py() {
@@ -193,7 +194,7 @@ _netclaw_pip_install() {
         fi
     fi
     local out rc
-    out="$("$py" -m pip install "$@" 2>&1)"; rc=$?
+    out="$(netclaw_build "$py" -m pip install "$@" 2>&1)"; rc=$?
     if [ "$rc" -eq 0 ]; then
         printf '%s\n' "$out"
         if [ -n "${NETCLAW_INSTALL_COMPONENT:-}" ]; then

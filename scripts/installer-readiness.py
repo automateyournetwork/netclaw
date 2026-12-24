@@ -201,6 +201,15 @@ def check_server(name, entry, component, rule, env, config, runtime, do_probe, t
         if not do_probe:
             return row
         expected = rule.get('expected_tools', [])
+        keys = {'OPENCLAW_STATE_DIR', 'OPENCLAW_HOME'} if runtime == 'openclaw' else {'HERMES_HOME'}
+        keys.update(entry.get('env', {}))
+        keys.update(re.findall(r'\$\{([A-Za-z_][A-Za-z0-9_]*)', json.dumps(entry)))
+        if component in launcher.CONTRACT:
+            _, allowed = launcher.environment(component, rule, child_env)
+            keys.update({'NETCLAW_RUNTIME_ROOT', 'NETCLAW_RUNTIME_ENV', 'NETCLAW_RUNTIME'})
+            keys.update(allowed)
+            keys.update(k for k in (rule.get('command_env'), rule.get('script_env')) if k)
+        child_env = launcher.child_environment(child_env, keys)
         if runtime == 'openclaw':
             row['discovery'] = native_probe(name, expected, child_env, config, timeout)
         elif command:
@@ -282,9 +291,13 @@ def main():
     except (ValueError, OSError):
         print('Readiness refused: protected HA homes require private cluster status and qualification evidence.', file=sys.stderr)
         return 1
-    env = launcher.environment({**os.environ,'NETCLAW_RUNTIME_ROOT':str(args.runtime_root),
-        'NETCLAW_RUNTIME_ENV':str(args.runtime_root.parent/'.env')})
     try:
+        # Inspection needs all selected settings for readiness calculations.
+        # Only project the relevant names when actually spawning each probe.
+        path = args.runtime_root.parent / '.env'
+        env = writer.values(path.read_text()) if path.is_file() else {}
+        env.update(os.environ)
+        env.update(NETCLAW_RUNTIME_ROOT=str(args.runtime_root), NETCLAW_RUNTIME_ENV=str(path))
         templates = json.loads((ROOT/'config/openclaw.json').read_text())['mcpServers']
         if args.runtime == 'openclaw':
             config = json.loads(args.config.read_text())

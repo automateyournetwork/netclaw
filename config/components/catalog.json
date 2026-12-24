@@ -10163,7 +10163,7 @@
       "platformReason": "Target platform per installer-preflight policy; native dependencies and actual discovery are checked separately.",
       "dependencies": [],
       "prerequisites": [
-        "Python 3.10 or newer for the selected isolated component runtime."
+        "Python 3.12 and uv for installation. A named AWS profile for cloud tools."
       ],
       "installer": {
         "function": "component_install_aws",
@@ -10190,36 +10190,12 @@
       ],
       "settings": [
         {
-          "key": "AWS_ACCESS_KEY_ID",
-          "label": "Aws Access Key Id",
-          "help": "AWS Cloud (IAM credentials for 6 AWS MCP servers)",
-          "classification": "secret",
-          "valueType": "string",
-          "required": "always",
-          "condition": null,
-          "example": "",
-          "sharedWith": [],
-          "input": "user",
-          "provenance": [
-            {
-              "source": "config/openclaw.json#aws-network-mcp,aws-cloudwatch-mcp,aws-iam-mcp,aws-cloudtrail-mcp,aws-cost-explorer-mcp,aws-diagram-mcp",
-              "checkedAt": "2026-10-17",
-              "note": "Exact selected registration substitutions."
-            },
-            {
-              "source": "ui/netclaw-visual/env-map.js",
-              "checkedAt": "2026-10-17",
-              "note": "Existing card field inventory; requirement and classification reconciled into this catalog."
-            }
-          ]
-        },
-        {
           "key": "AWS_PROFILE",
-          "label": "Aws Profile",
-          "help": "Or use a named profile instead:",
+          "label": "AWS profile",
+          "help": "Named read-only SSO, role or temporary session profile in the runtime home.",
           "classification": "private",
           "valueType": "string",
-          "required": "optional",
+          "required": "always",
           "condition": null,
           "example": "my-profile",
           "sharedWith": [],
@@ -10239,37 +10215,13 @@
         },
         {
           "key": "AWS_REGION",
-          "label": "Aws Region",
-          "help": "IAM credentials or named AWS CLI profile.",
+          "label": "AWS region",
+          "help": "Region for AWS service calls.",
           "classification": "public",
           "valueType": "string",
           "required": "optional",
           "condition": null,
           "example": "us-east-1",
-          "sharedWith": [],
-          "input": "user",
-          "provenance": [
-            {
-              "source": "config/openclaw.json#aws-network-mcp,aws-cloudwatch-mcp,aws-iam-mcp,aws-cloudtrail-mcp,aws-cost-explorer-mcp,aws-diagram-mcp",
-              "checkedAt": "2026-10-17",
-              "note": "Exact selected registration substitutions."
-            },
-            {
-              "source": "ui/netclaw-visual/env-map.js",
-              "checkedAt": "2026-10-17",
-              "note": "Existing card field inventory; requirement and classification reconciled into this catalog."
-            }
-          ]
-        },
-        {
-          "key": "AWS_SECRET_ACCESS_KEY",
-          "label": "Aws Secret Access Key",
-          "help": "IAM credentials or named AWS CLI profile.",
-          "classification": "secret",
-          "valueType": "string",
-          "required": "always",
-          "condition": null,
-          "example": "",
           "sharedWith": [],
           "input": "user",
           "provenance": [
@@ -12054,7 +12006,7 @@
       "platformReason": "Target platform per installer-preflight policy; native dependencies and actual discovery are checked separately.",
       "dependencies": [],
       "prerequisites": [
-        "Python 3.10 or newer for the selected isolated component runtime."
+        "Provision a reviewed splunk-mcp executable on the runtime PATH."
       ],
       "installer": {
         "function": "component_install_splunk",
@@ -12100,7 +12052,7 @@
         {
           "key": "SPLUNK_TOKEN",
           "label": "Splunk Token",
-          "help": "Splunk MCP Server via uvx. Host is the Splunk management port URL (e.g., https://splunk:8089). Token is a Splunk auth token.",
+          "help": "Operator-provisioned splunk-mcp on the runtime PATH. Host is the Splunk management port URL (e.g., https://splunk:8089). Token is a Splunk auth token.",
           "classification": "secret",
           "valueType": "string",
           "required": "always",
@@ -12124,7 +12076,7 @@
         {
           "key": "SPLUNK_VERIFY_SSL",
           "label": "Splunk Verify Ssl",
-          "help": "Splunk MCP Server via uvx. Host is the Splunk management port URL (e.g., https://splunk:8089). Token is a Splunk auth token.",
+          "help": "Operator-provisioned splunk-mcp on the runtime PATH. Host is the Splunk management port URL (e.g., https://splunk:8089). Token is a Splunk auth token.",
           "classification": "public",
           "valueType": "boolean",
           "required": "optional",
@@ -12149,18 +12101,18 @@
       "links": [
         {
           "role": "upstream",
-          "target": "https://pypi.org/project/splunk-mcp/",
-          "unavailableReason": ""
+          "target": "",
+          "unavailableReason": "The operator selects and verifies the local Splunk integration."
         },
         {
           "role": "netclaw",
-          "target": "README.md#mcp-servers-176",
+          "target": "docs/MCP-RUNTIME-PINS.md",
           "unavailableReason": ""
         },
         {
           "role": "vendor",
-          "target": "https://pypi.org/project/splunk-mcp/",
-          "unavailableReason": ""
+          "target": "",
+          "unavailableReason": "The operator selects and verifies the local Splunk integration."
         }
       ],
       "verification": {
@@ -12212,7 +12164,7 @@
       "platformReason": "Target platform per installer-preflight policy; native dependencies and actual discovery are checked separately.",
       "dependencies": [],
       "prerequisites": [
-        "Python 3.10 or newer for the selected isolated component runtime."
+        "uvx with Python 3.12.x. Write tools are enabled."
       ],
       "installer": {
         "function": "component_install_pagerduty",
@@ -18717,7 +18669,7 @@
       "category": "Analysis & Diagrams",
       "title": "Blender 3D",
       "description": "3D network topology rendering (requires Blender)",
-      "whenToChoose": "3D network topology visualization — draw CDP/LLDP topologies in Blender, color by device type, export PNG/video, add labels (5 tools)",
+      "whenToChoose": "Bundled local Blender topology viewer with device and link status updates and private PNG export (5 tools).",
       "order": 90,
       "platforms": [
         "macos",
@@ -18726,7 +18678,7 @@
       "platformReason": "Target platform per installer-preflight policy; native dependencies and actual discovery are checked separately.",
       "dependencies": [],
       "prerequisites": [
-        "Python 3.10 or newer for the selected isolated component runtime."
+        "Blender 4.2+ and NetClaw on the same macOS or Linux account. WSL requires Blender inside Linux."
       ],
       "installer": {
         "function": "component_install_blender",
@@ -18742,46 +18694,21 @@
       "skills": [
         "blender-3d-viz"
       ],
-      "settings": [
-        {
-          "key": "BLENDER_HOST",
-          "label": "Blender Host",
-          "help": "Blender MCP Server (3D Network Topology Visualization) Community server: blender-mcp via uvx (requires Blender on Windows with addon) Addon: https://github.com/ahujasid/blender-mcp",
-          "classification": "private",
-          "valueType": "string",
-          "required": "optional",
-          "condition": null,
-          "example": "",
-          "sharedWith": [],
-          "input": "user",
-          "provenance": [
-            {
-              "source": "config/openclaw.json#blender-mcp",
-              "checkedAt": "2026-10-17",
-              "note": "Exact selected registration substitutions."
-            },
-            {
-              "source": "ui/netclaw-visual/env-map.js",
-              "checkedAt": "2026-10-17",
-              "note": "Existing card field inventory; requirement and classification reconciled into this catalog."
-            }
-          ]
-        }
-      ],
+      "settings": [],
       "links": [
         {
           "role": "upstream",
-          "target": "https://github.com/ahujasid/blender-mcp",
+          "target": "blender_addon.py",
           "unavailableReason": ""
         },
         {
           "role": "netclaw",
-          "target": "README.md#mcp-servers-176",
+          "target": "workspace/skills/blender-3d-viz/quickstart.md",
           "unavailableReason": ""
         },
         {
           "role": "vendor",
-          "target": "https://github.com/ahujasid/blender-mcp",
+          "target": "https://www.blender.org/",
           "unavailableReason": ""
         }
       ],
@@ -19343,7 +19270,8 @@
       "platformReason": "Target platform per installer-preflight policy; native dependencies and actual discovery are checked separately.",
       "dependencies": [],
       "prerequisites": [
-        "Python 3.10 or newer for the selected isolated component runtime."
+        "Python 3.10 or newer for the selected isolated component runtime.",
+        "An installed Chrome or Chromium browser and Node.js ^20.19, ^22.12 or >=23."
       ],
       "installer": {
         "function": "component_install_chrome_devtools",
@@ -19431,7 +19359,8 @@
       "dependencies": [],
       "prerequisites": [
         "Python 3.10 or newer for the selected isolated component runtime.",
-        "the Xvfb/XFCE virtual desktop requires Linux"
+        "the Xvfb/XFCE virtual desktop requires Linux",
+        "Reviewed computer-use actions, ss and loopback VNC/noVNC services already provisioned."
       ],
       "installer": {
         "function": "component_install_computer_use",
@@ -26485,19 +26414,14 @@
     {
       "id": "aws-architecture-diagram",
       "title": "aws-architecture-diagram",
-      "description": "AWS architecture diagrams — generate visual network topology diagrams from live AWS infrastructure. Use when drawing AWS network diagrams, visualizing VPCs, mapping Transit Gateway topology, or generating architecture documentation.",
+      "description": "AWS architecture diagrams — generate visual network topology diagrams from supplied AWS resource data. Use when drawing AWS network diagrams, visualizing VPCs, mapping Transit Gateway topology, or generating architecture documentation.",
       "path": "workspace/skills/aws-architecture-diagram/SKILL.md",
-      "sha256": "1651a3c0fbdc825fa9ec00f3228f9a1faaf2da3d6738613621477d4e72e15678",
+      "sha256": "64b20497fa6ab8aa9b787db18ac12ed9ea26fb5c2741c43323bffc0671f0bdfb",
       "components": [
         "aws"
       ],
       "servers": [
-        "aws-cloudtrail-mcp",
-        "aws-cloudwatch-mcp",
-        "aws-cost-explorer-mcp",
-        "aws-diagram-mcp",
-        "aws-iam-mcp",
-        "aws-network-mcp"
+        "aws-diagram-mcp"
       ],
       "availability": "supported",
       "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
@@ -26520,17 +26444,12 @@
       "title": "aws-cloud-monitoring",
       "description": "AWS CloudWatch monitoring — metrics, alarms, log queries, VPC flow log analysis, network performance. Use when checking AWS alarms, analyzing VPC flow logs, investigating network latency, or monitoring VPN and NAT Gateway metrics.",
       "path": "workspace/skills/aws-cloud-monitoring/SKILL.md",
-      "sha256": "c1f27def2ad323552ae6a1e8d7c4406a2219bb26d9b7775e88b9d1cb4968cf1c",
+      "sha256": "dfaa92824c2fd81a57cb1977eb73c9ad285511726624b1d18cbd4cd11b166625",
       "components": [
         "aws"
       ],
       "servers": [
-        "aws-cloudtrail-mcp",
-        "aws-cloudwatch-mcp",
-        "aws-cost-explorer-mcp",
-        "aws-diagram-mcp",
-        "aws-iam-mcp",
-        "aws-network-mcp"
+        "aws-cloudwatch-mcp"
       ],
       "availability": "supported",
       "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
@@ -26553,17 +26472,12 @@
       "title": "aws-cost-ops",
       "description": "AWS Cost Explorer — spending analysis, service breakdowns, forecasts, cost anomalies. Use when analyzing AWS spending, investigating cost spikes, reviewing network cost drivers like NAT Gateway, or forecasting next month's bill.",
       "path": "workspace/skills/aws-cost-ops/SKILL.md",
-      "sha256": "2920dbbd6834ec837713fe20562b0935aba292170ed79f0df59cd5624502c219",
+      "sha256": "81e6bbe85254bcd661674ed68d888cc826536557569510a4f8c0c01a8657dd53",
       "components": [
         "aws"
       ],
       "servers": [
-        "aws-cloudtrail-mcp",
-        "aws-cloudwatch-mcp",
-        "aws-cost-explorer-mcp",
-        "aws-diagram-mcp",
-        "aws-iam-mcp",
-        "aws-network-mcp"
+        "aws-cost-explorer-mcp"
       ],
       "availability": "supported",
       "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
@@ -26586,16 +26500,11 @@
       "title": "aws-network-ops",
       "description": "AWS cloud networking — VPC, Transit Gateway, Cloud WAN, VPN, Network Firewall, ENI, flow logs. Use when auditing AWS VPCs, troubleshooting connectivity between EC2 instances, checking Transit Gateway routes, or investigating VPN tunnel status.",
       "path": "workspace/skills/aws-network-ops/SKILL.md",
-      "sha256": "407e420e236eb292f58c40749c361063473d66731e32bed19bcaaa99c9aaf7af",
+      "sha256": "b95edc4fe0b9fa655d042ecd8dad0c4dd62203850273f03982b0d0bb132f2762",
       "components": [
         "aws"
       ],
       "servers": [
-        "aws-cloudtrail-mcp",
-        "aws-cloudwatch-mcp",
-        "aws-cost-explorer-mcp",
-        "aws-diagram-mcp",
-        "aws-iam-mcp",
         "aws-network-mcp"
       ],
       "availability": "supported",
@@ -26619,17 +26528,13 @@
       "title": "aws-security-audit",
       "description": "AWS security auditing — IAM users/roles/policies, CloudTrail API events, security posture analysis. Use when auditing IAM permissions, investigating security incidents, checking MFA compliance, or tracing API activity in CloudTrail.",
       "path": "workspace/skills/aws-security-audit/SKILL.md",
-      "sha256": "9ce1a56f9a12328e283cbdfd0c2913d78e5d43a6193b711c9271b3ae2928f8b3",
+      "sha256": "e48cb1272c80009eb487917b69438550cfc890e551e4a1fd645aba27cee154a8",
       "components": [
         "aws"
       ],
       "servers": [
         "aws-cloudtrail-mcp",
-        "aws-cloudwatch-mcp",
-        "aws-cost-explorer-mcp",
-        "aws-diagram-mcp",
-        "aws-iam-mcp",
-        "aws-network-mcp"
+        "aws-iam-mcp"
       ],
       "availability": "supported",
       "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
@@ -26764,7 +26669,7 @@
       "title": "blender-3d-viz",
       "description": "Create 3D network topology visualizations in Blender from CDP/LLDP neighbor data",
       "path": "workspace/skills/blender-3d-viz/SKILL.md",
-      "sha256": "9b8b6f8b775701c6260a3188abe1a6324eb36307b4fc16f22bc77b4204721942",
+      "sha256": "c979a7645331f418f90c5386202b65b69a1254377841cd324eed882a458f848a",
       "components": [
         "blender"
       ],
@@ -27638,7 +27543,7 @@
       "title": "desktop-gui-inspect",
       "description": "Full-desktop automation for targets that have no browser and no API at all — a legacy Java-based NMS client, a vendor's Windows-only configuration utility, a terminal emulator with no scriptable interface. Drives OpenClaw's ClawHub computer-use skill (Xvfb+XFCE virtual desktop, xdotool input automation) to read, confirm, or search state in a desktop-only application. Includes a VNC/noVNC Watch Mode so an operator can watch or take over live, the direct desktop analogue of the Chrome DevTools Watch Mode. Never used to submit, apply, or commit a configuration change — that remains the job of the relevant API-based skill.",
       "path": "workspace/skills/desktop-gui-inspect/SKILL.md",
-      "sha256": "0bb8eac8e413823ebdf29490cc868217d1f35481ef29c31d1b708ac4b39e1a26",
+      "sha256": "c40d0264c13027d4f02cfd925df497528e6a5d5d3cbea84f4e270b85f0454178",
       "components": [
         "computer-use"
       ],
@@ -28700,7 +28605,7 @@
       "title": "grafana-observability",
       "description": "Grafana observability platform — dashboards, Prometheus PromQL, Loki LogQL, alerting, incidents, OnCall schedules, annotations, datasource queries, panel rendering (75+ tools). Use when querying Grafana dashboards, searching Loki logs for syslog events, investigating firing alerts, or checking who is on call. For a direct PromQL query with no Grafana dashboard/panel/Loki/OnCall context needed, or when Grafana isn't configured, use `prometheus-monitoring` instead.",
       "path": "workspace/skills/grafana-observability/SKILL.md",
-      "sha256": "7ac85d2297cbd5eedcc987dbd34384dd07e13d9febeff065afd17340aae0c352",
+      "sha256": "d728d7194b0e3e5294ea80a639f32d7695f8af7d58581144ecf2b8e7b1a1e1f1",
       "components": [
         "grafana"
       ],
@@ -29800,7 +29705,7 @@
       "title": "multivendor-device-query",
       "description": "Query normalized device facts across mixed vendors or platforms without a dedicated NetClaw server. Use pyATS or Junos skills for their platform-specific workflows.",
       "path": "workspace/skills/multivendor-device-query/SKILL.md",
-      "sha256": "9ac305009a60e20f6c22f2ea9e19e9123fac64c2dc347dec61c4f35d2aded421",
+      "sha256": "a9dc8a1762298cc1f968324d1e9424d71aecc6f6cf8f587928b1a943c5f7854f",
       "components": [
         "multivendor-cli"
       ],
@@ -29828,7 +29733,7 @@
       "title": "multivendor-fleet-ops",
       "description": "Run read-only queries across multivendor device groups with explicit per-device outcomes. Use when the same operational question covers a fleet.",
       "path": "workspace/skills/multivendor-fleet-ops/SKILL.md",
-      "sha256": "89e973395b3a4cf259005dfcd575f670d9b3359e136f0ec32fa7059916845e8b",
+      "sha256": "eefdceb6df27eeb0a4b90db2018b44b331908588345f50a411a7a481745e4fb0",
       "components": [
         "multivendor-cli"
       ],
@@ -29856,7 +29761,7 @@
       "title": "multivendor-raw-cli",
       "description": "Check reachability and run operational CLI on platforms owned by multivendor-cli-mcp. Use after confirming device ownership; Cisco and Juniper use their dedicated servers.",
       "path": "workspace/skills/multivendor-raw-cli/SKILL.md",
-      "sha256": "a2173ebb4e0a46f6b0166c6698b19f8ece23389c4f7af09b717c449c98f4aaf7",
+      "sha256": "a9dc081d34e4ebe45ffbcf1af61e6f9ab8c7be78b7715d9de270abb8f7d8a721",
       "components": [
         "multivendor-cli"
       ],
@@ -31763,7 +31668,7 @@
       "title": "splunk-indexes",
       "description": "Discover and inspect Splunk indexes and configuration.",
       "path": "workspace/skills/splunk-indexes/SKILL.md",
-      "sha256": "8a75bec57377c7685af1263d348186675dc4bd4fcfbc6e99c44741171573f6f7",
+      "sha256": "37ab706bb5374615b0e883884f6bc39d8bb9c8804a35f3c9033da393e2b78826",
       "components": [
         "splunk"
       ],
@@ -31791,7 +31696,7 @@
       "title": "splunk-saved",
       "description": "Manage and run saved searches in Splunk.",
       "path": "workspace/skills/splunk-saved/SKILL.md",
-      "sha256": "267f13cc7a99b92948a78d58489e3d491e3898ad3db28a26f1cc26b8c3b06776",
+      "sha256": "59da6412086a31a23a4cfcdd411fbe8100e7cc004baaeb37add16a1c0e79b7cf",
       "components": [
         "splunk"
       ],
@@ -31819,7 +31724,7 @@
       "title": "splunk-search",
       "description": "Execute and validate SPL (Search Processing Language) queries.",
       "path": "workspace/skills/splunk-search/SKILL.md",
-      "sha256": "86a7a4d8b0442f76c05a7a0169fd3b22c9e25985bc1ec150f59beaad78da5433",
+      "sha256": "8a1db90994835126e003296855f437a19b5ce1b6c7a0ec6e7fcbeb2423c80cc4",
       "components": [
         "splunk"
       ],
@@ -34983,7 +34888,7 @@
         "computer-use"
       ],
       "role": "install",
-      "reason": "No credentials, no env vars — installed via `openclaw skills install --global computer-use`, not config/openclaw.json. Live-viewing service (VNC 5900, noVNC 6080) is enforced loopback-only by the installer (see specs/050-computer-use-desktop/research.md R5).",
+      "reason": "Requires operator-provisioned computer-use actions and local-only VNC/noVNC listeners on ports 5900 and 6080. Installer checks only.",
       "fieldKeys": [],
       "files": []
     },
@@ -35474,10 +35379,8 @@
         "aws"
       ],
       "role": "install",
-      "reason": "IAM credentials or named AWS CLI profile.",
+      "reason": "Named AWS profile and optional region. Keep credentials outside NetClaw.",
       "fieldKeys": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
         "AWS_REGION",
         "AWS_PROFILE"
       ],
@@ -35905,7 +35808,7 @@
         "splunk"
       ],
       "role": "install",
-      "reason": "Splunk MCP Server via uvx. Host is the Splunk management port URL (e.g., https://splunk:8089). Token is a Splunk auth token.",
+      "reason": "Operator-provisioned splunk-mcp on the runtime PATH. Host is the Splunk management port URL (e.g., https://splunk:8089). Token is a Splunk auth token.",
       "fieldKeys": [
         "SPLUNK_HOST",
         "SPLUNK_TOKEN",

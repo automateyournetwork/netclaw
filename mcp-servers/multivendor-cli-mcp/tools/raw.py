@@ -59,8 +59,7 @@ NETMIKO_DRIVER: dict[str, str] = {
     "cumulus_linux": "cumulus_linux",
     # FRR and other Linux-hosted NOSes: netmiko's `linux` driver reaches a shell,
     # and the router CLI is entered per-command via a wrapper such as
-    # `vtysh -c "show ip route"`. The filter unwraps that wrapper and judges the
-    # inner command, so the wrapper cannot be used as a config escape.
+    # `vtysh -c "show ip route"`. Validate the full wrapper and its literal query.
     "linux": "linux",
     "frr": "linux",
 }
@@ -207,14 +206,17 @@ def check_reachability(device: str) -> dict:
 
     # A reachability probe is a read-only diagnostic, so it uses the safest
     # possible command the platform supports rather than anything operator-supplied.
-    probe = 'vtysh -c "show version"' if driver == "linux" else "show version"
+    probe = {
+        "linux": 'vtysh -c "show version"',
+        "cumulus_linux": "uptime",
+    }.get(driver, "show version")
     result = run_command(device, probe)
     status_map = {"ok": "ok", "auth_failed": "auth_failed",
                   "unreachable": "unreachable", "timeout": "unreachable",
                   "platform_mismatch": "platform_mismatch", "denied": "denied"}
     return {
         **base,
-        "tcp": result["status"] not in ("unreachable",),
+        "tcp": result["status"] in ("ok", "auth_failed", "timeout"),
         "auth": result["status"] == "ok",
         "status": status_map.get(result["status"], result["status"]),
         "probe": probe,

@@ -73,13 +73,9 @@ log_step "2/5 Cloning Check Point MCP servers..."
 
 CHECKPOINT_MCP_DIR="$MCP_DIR/checkpoint-mcp-servers"
 
-if [ -d "$CHECKPOINT_MCP_DIR" ]; then
-    log_info "Check Point MCPs already cloned. Pulling latest..."
-    git -C "$CHECKPOINT_MCP_DIR" pull || log_warn "git pull failed, using existing version"
-else
-    log_info "Cloning from https://github.com/CheckPointSW/mcp-servers.git..."
-    git clone "https://github.com/CheckPointSW/mcp-servers.git" "$CHECKPOINT_MCP_DIR"
-fi
+source "$NETCLAW_DIR/scripts/lib/common.sh"
+source "$NETCLAW_DIR/scripts/lib/installer-env.sh"
+clone_or_pull "$CHECKPOINT_MCP_DIR" "https://github.com/CheckPointSW/mcp-servers.git" || exit 1
 
 echo ""
 
@@ -90,11 +86,11 @@ echo ""
 log_step "3/5 Building Check Point MCP servers..."
 
 cd "$CHECKPOINT_MCP_DIR"
-log_info "Running npm install..."
-npm install || { log_error "Dependency installation failed"; exit 1; }
+log_info "Running npm ci..."
+netclaw_build npm ci --ignore-scripts --no-audit --no-fund || { log_error "Dependency installation failed"; exit 1; }
 
 log_info "Running npm build..."
-echo "n" | npm run build || { log_error "MCP build failed"; exit 1; }
+echo "n" | netclaw_build npm run build || { log_error "MCP build failed"; exit 1; }
 cd "$NETCLAW_DIR"
 
 log_info "Check Point MCP servers built successfully."

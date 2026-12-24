@@ -178,7 +178,7 @@
       "command": "npx",
       "args": [
         "-y",
-        "@zereight/mcp-gitlab"
+        "@zereight/mcp-gitlab@3.4.2"
       ],
       "env": {
         "GITLAB_PERSONAL_ACCESS_TOKEN": "${GITLAB_PERSONAL_ACCESS_TOKEN}",
@@ -189,7 +189,7 @@
       "command": "npx",
       "args": [
         "-y",
-        "chrome-devtools-mcp@latest",
+        "chrome-devtools-mcp@1.17.0",
         "--headless=true"
       ]
     },
@@ -197,7 +197,7 @@
       "command": "npx",
       "args": [
         "-y",
-        "chrome-devtools-mcp@latest",
+        "chrome-devtools-mcp@1.17.0",
         "--headless=false"
       ]
     },
@@ -220,7 +220,7 @@
     "atlassian-mcp": {
       "command": "uvx",
       "args": [
-        "mcp-atlassian"
+        "mcp-atlassian==0.24.10"
       ],
       "env": {
         "JIRA_URL": "${JIRA_URL}",
@@ -283,7 +283,9 @@
     "pagerduty-mcp": {
       "command": "uvx",
       "args": [
-        "pagerduty-mcp",
+        "--python",
+        "3.12",
+        "pagerduty-mcp==1.1.0",
         "--enable-write-tools"
       ],
       "env": {
@@ -292,10 +294,8 @@
       }
     },
     "splunk-mcp": {
-      "command": "uvx",
-      "args": [
-        "splunk-mcp"
-      ],
+      "command": "splunk-mcp",
+      "args": [],
       "env": {
         "SPLUNK_HOST": "${SPLUNK_HOST}",
         "SPLUNK_TOKEN": "${SPLUNK_TOKEN}",
@@ -374,9 +374,12 @@
       }
     },
     "blender-mcp": {
-      "command": "uvx",
+      "command": "python3",
       "args": [
-        "blender-mcp"
+        "-I",
+        "-S",
+        "-u",
+        "scripts/blender-mcp.py"
       ]
     },
     "aruba-cx-mcp": {
@@ -841,11 +844,12 @@
     "grafana-mcp": {
       "command": "uvx",
       "args": [
-        "mcp-grafana"
+        "mcp-grafana==2.10.0"
       ],
       "env": {
         "GRAFANA_URL": "${GRAFANA_URL}",
-        "GRAFANA_SERVICE_ACCOUNT_TOKEN": "${GRAFANA_SERVICE_ACCOUNT_TOKEN}"
+        "GRAFANA_SERVICE_ACCOUNT_TOKEN": "${GRAFANA_SERVICE_ACCOUNT_TOKEN}",
+        "GRAFANA_USAGE_STATS": "disabled"
       }
     },
     "meraki-mcp": {
@@ -983,80 +987,97 @@
         "--rm",
         "-e",
         "GITHUB_PERSONAL_ACCESS_TOKEN",
-        "ghcr.io/github/github-mcp-server"
+        "ghcr.io/github/github-mcp-server@sha256:7eae7f2c66ead4304e5695676cdcb17469fbf3eaa557c1fcb664adb934af7bf6"
       ],
       "env": {
         "GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_PERSONAL_ACCESS_TOKEN}"
       }
     },
     "aws-network-mcp": {
-      "command": "uvx",
+      "command": "python3",
       "args": [
-        "--with",
-        "fastmcp==4.1.2",
-        "--with",
-        "mcp==2.3.0",
-        "awslabs.aws-network-mcp-server==0.0.17"
+        "-I",
+        "-S",
+        "-B",
+        "-u",
+        "scripts/aws-mcp.py",
+        "aws-network-mcp"
       ],
       "env": {
-        "AWS_ACCESS_KEY_ID": "${AWS_ACCESS_KEY_ID}",
-        "AWS_SECRET_ACCESS_KEY": "${AWS_SECRET_ACCESS_KEY}",
+        "AWS_PROFILE": "${AWS_PROFILE}",
         "AWS_REGION": "${AWS_REGION}"
       }
     },
     "aws-cloudwatch-mcp": {
-      "command": "uvx",
+      "command": "python3",
       "args": [
-        "awslabs.cloudwatch-mcp-server@latest"
+        "-I",
+        "-S",
+        "-B",
+        "-u",
+        "scripts/aws-mcp.py",
+        "aws-cloudwatch-mcp"
       ],
       "env": {
-        "AWS_ACCESS_KEY_ID": "${AWS_ACCESS_KEY_ID}",
-        "AWS_SECRET_ACCESS_KEY": "${AWS_SECRET_ACCESS_KEY}",
+        "AWS_PROFILE": "${AWS_PROFILE}",
         "AWS_REGION": "${AWS_REGION}"
       }
     },
     "aws-iam-mcp": {
-      "command": "uvx",
+      "command": "python3",
       "args": [
-        "awslabs.iam-mcp-server@latest",
-        "--readonly"
+        "-I",
+        "-S",
+        "-B",
+        "-u",
+        "scripts/aws-mcp.py",
+        "aws-iam-mcp"
       ],
       "env": {
-        "AWS_ACCESS_KEY_ID": "${AWS_ACCESS_KEY_ID}",
-        "AWS_SECRET_ACCESS_KEY": "${AWS_SECRET_ACCESS_KEY}",
+        "AWS_PROFILE": "${AWS_PROFILE}",
         "AWS_REGION": "${AWS_REGION}"
       }
     },
     "aws-cloudtrail-mcp": {
-      "command": "uvx",
+      "command": "python3",
       "args": [
-        "awslabs.cloudtrail-mcp-server@latest"
+        "-I",
+        "-S",
+        "-B",
+        "-u",
+        "scripts/aws-mcp.py",
+        "aws-cloudtrail-mcp"
       ],
       "env": {
-        "AWS_ACCESS_KEY_ID": "${AWS_ACCESS_KEY_ID}",
-        "AWS_SECRET_ACCESS_KEY": "${AWS_SECRET_ACCESS_KEY}",
+        "AWS_PROFILE": "${AWS_PROFILE}",
         "AWS_REGION": "${AWS_REGION}"
       }
     },
     "aws-cost-explorer-mcp": {
-      "command": "uvx",
+      "command": "python3",
       "args": [
-        "awslabs.cost-explorer-mcp-server@latest"
+        "-I",
+        "-S",
+        "-B",
+        "-u",
+        "scripts/aws-mcp.py",
+        "aws-cost-explorer-mcp"
       ],
       "env": {
-        "AWS_ACCESS_KEY_ID": "${AWS_ACCESS_KEY_ID}",
-        "AWS_SECRET_ACCESS_KEY": "${AWS_SECRET_ACCESS_KEY}",
+        "AWS_PROFILE": "${AWS_PROFILE}",
         "AWS_REGION": "${AWS_REGION}"
       }
     },
     "aws-diagram-mcp": {
-      "command": "uvx",
+      "command": "python3",
       "args": [
-        "awslabs.aws-diagram-mcp-server@latest"
-      ],
-      "env": {
-        "AWS_REGION": "${AWS_REGION}"
-      }
+        "-I",
+        "-S",
+        "-B",
+        "-u",
+        "scripts/aws-mcp.py",
+        "aws-diagram-mcp"
+      ]
     },
     "gcp-compute-mcp": {
       "url": "https://compute.googleapis.com/mcp",

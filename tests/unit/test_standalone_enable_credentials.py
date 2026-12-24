@@ -30,7 +30,8 @@ def fixture_checkout(tmp_path, filename):
     repo=tmp_path/'repo';(repo/'scripts/lib').mkdir(parents=True)
     for name in (filename,'write-env.py','setup-profile.py'):
         shutil.copy2(ROOT/'scripts'/name,repo/'scripts'/name)
-    shutil.copy2(ROOT/'scripts/lib/pip-helper.sh',repo/'scripts/lib/pip-helper.sh')
+    for lib in ('pip-helper.sh','installer-env.sh'):
+        shutil.copy2(ROOT/'scripts/lib'/lib,repo/'scripts/lib'/lib)
     (repo/'config').mkdir();shutil.copy2(ROOT/'config/twilio-voice.json.example',repo/'config/twilio-voice.json.example')
     (repo/'config/python-shared-constraints.txt').write_text('')
     for component in ('twitter-mcp','twilio-voice-mcp'):

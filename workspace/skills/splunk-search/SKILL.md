@@ -48,7 +48,7 @@ Export BGP peer events from the network index
 
 ## Server
 
-This skill uses the `splunk-mcp` server via npx.
+This skill uses an operator-provisioned `splunk-mcp` executable on the runtime PATH.
 
 ## Failure Behavior
 

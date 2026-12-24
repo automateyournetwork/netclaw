@@ -38,11 +38,11 @@ This skill orchestrates OpenClaw's ClawHub `computer-use` skill directly — it 
 
 All actions run against `DISPLAY=:99` (the virtual desktop's display, per the `computer-use` skill's own default). Most action scripts automatically chain a confirmation screenshot onto their own output (e.g. `click.sh`'s last line execs `screenshot.sh`) — a single call to `click.sh`/`type_text.sh`/`key.sh`/etc. returns both a status line and a base64 PNG, so Step 4 of Workflow 1 below is often already satisfied by the action call itself. This skill never installs or modifies the underlying `computer-use` skill's own scripts — it only calls them, per the "no forked upstream code" pattern already used for `chrome-devtools-mcp`.
 
-**Known install quirk**: `openclaw skills install` writes these scripts as non-executable (confirmed live, spec 050 research.md R2) — NetClaw's installer runs `chmod +x` on them automatically. If a manual/out-of-band skill install ever produces "Permission denied" errors, run `chmod +x ~/.openclaw/skills/computer-use/scripts/*.sh` once.
+Have the administrator review the action scripts and provision executable permissions before selection. The installer never grants permissions to downloaded scripts.
 
 ## Configuration
 
-No environment variables — the `computer-use` skill needs no credentials (research.md R6). The virtual desktop and its live-viewing service (VNC on port 5900, noVNC on port 6080) are provisioned once, at install time, via `./scripts/install.sh --components computer-use` (or the equivalent at the time you're reading this) — see `mcp-servers/` is not applicable here; there is no vendored server, only the installer catalog entry in `scripts/lib/catalog.sh` / `scripts/lib/install-steps.sh`.
+Provision the virtual desktop separately with VNC and noVNC bound only to loopback. The installer checks for existing actions and listeners on ports 5900 and 6080. It does not start or reconfigure system services.
 
 ---
 
@@ -127,7 +127,7 @@ VNC:   localhost:5900
 noVNC: http://localhost:6080
 ```
 
-Both are confirmed loopback-only by the installer (`scripts/lib/install-steps.sh`'s `component_install_computer_use()` verifies this with `ss -tlnp` after every install — see FR-004, research.md R5). If either is reachable from a non-loopback address, treat that as a real, unresolved security exposure — stop and fix it (re-run the installer's computer-use step, or manually reapply the `-localhost` / `--listen 127.0.0.1:6080` patches documented in research.md R5) before continuing, rather than proceeding anyway.
+The installer checks both listeners with `ss -H -ltn`. If either service is exposed beyond loopback, stop and have an administrator correct the binding before continuing. Re-run the installer check after the service configuration changes.
 
 ### Remote viewing (operator is on a different machine than NetClaw)
 
@@ -149,5 +149,5 @@ Continue running Workflow 1's actions normally — screenshot, click, type, etc.
 |--------|---------|----------------------------|
 | `ok` | Requested information/interaction succeeded | Return the result and the screenshot |
 | `manual_setup_required` | The target application needs interactive first-time setup | Ask the operator to complete it via Watch Mode (Workflow 2), then retry |
-| `virtual_desktop_unavailable` | The `computer-use` component isn't installed, or its virtual desktop failed to start | Point at `./scripts/install.sh --components computer-use` (or the equivalent at the time) |
+| `virtual_desktop_unavailable` | The `computer-use` component isn't installed, or its virtual desktop failed to start | Check the administrator-provisioned desktop, then re-run the component check |
 | `conflict` | Another task is already using the single shared virtual desktop | Retry once the other task completes — only one virtual display exists (data-model.md) |
