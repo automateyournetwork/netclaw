@@ -18,7 +18,7 @@
       "repo": "mechubsec/rustunifimcp",
       "version": "0.9.1",
       "assetTemplate": "rustunifimcp_{version}_amd64.tar.gz",
-      "sha256": "",
+      "sha256": "e11f24ade0464a1520a728281f1520b8d2bd09268ee9e398a97e6911ea4834dd",
       "binaryMember": "rustunifimcp_{version}_amd64/rustunifimcp",
       "signature": {
         "issuer": "https://token.actions.githubusercontent.com",
