@@ -34,4 +34,4 @@ the following direct releases. Both OpenClaw and the Hermes converter use them.
 
 To upgrade a pin, review release metadata, runtime compatibility and required
 permissions. Update the registration, installer messages and regression
-expectations together and repeat the [verification checks](../specs/291-mcp-runtime-pins/verification.md).
+expectations together and repeat the [verification checks](../specs/313-mcp-runtime-pins/verification.md).

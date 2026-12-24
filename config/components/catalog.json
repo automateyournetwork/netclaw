@@ -29705,7 +29705,7 @@
       "title": "multivendor-device-query",
       "description": "Query normalized device facts across mixed vendors or platforms without a dedicated NetClaw server. Use pyATS or Junos skills for their platform-specific workflows.",
       "path": "workspace/skills/multivendor-device-query/SKILL.md",
-      "sha256": "9ac305009a60e20f6c22f2ea9e19e9123fac64c2dc347dec61c4f35d2aded421",
+      "sha256": "a9dc8a1762298cc1f968324d1e9424d71aecc6f6cf8f587928b1a943c5f7854f",
       "components": [
         "multivendor-cli"
       ],
@@ -29733,7 +29733,7 @@
       "title": "multivendor-fleet-ops",
       "description": "Run read-only queries across multivendor device groups with explicit per-device outcomes. Use when the same operational question covers a fleet.",
       "path": "workspace/skills/multivendor-fleet-ops/SKILL.md",
-      "sha256": "89e973395b3a4cf259005dfcd575f670d9b3359e136f0ec32fa7059916845e8b",
+      "sha256": "eefdceb6df27eeb0a4b90db2018b44b331908588345f50a411a7a481745e4fb0",
       "components": [
         "multivendor-cli"
       ],
@@ -29761,7 +29761,7 @@
       "title": "multivendor-raw-cli",
       "description": "Check reachability and run operational CLI on platforms owned by multivendor-cli-mcp. Use after confirming device ownership; Cisco and Juniper use their dedicated servers.",
       "path": "workspace/skills/multivendor-raw-cli/SKILL.md",
-      "sha256": "a2173ebb4e0a46f6b0166c6698b19f8ece23389c4f7af09b717c449c98f4aaf7",
+      "sha256": "a9dc081d34e4ebe45ffbcf1af61e6f9ab8c7be78b7715d9de270abb8f7d8a721",
       "components": [
         "multivendor-cli"
       ],
