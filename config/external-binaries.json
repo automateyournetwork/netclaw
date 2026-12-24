@@ -13,6 +13,19 @@
       },
       "platform": {"os": "linux", "arch": "x86_64"},
       "minWriteVersion": "1.1.0"
+    },
+    "unifi": {
+      "repo": "mechubsec/rustunifimcp",
+      "version": "0.9.1",
+      "assetTemplate": "rustunifimcp_{version}_amd64.tar.gz",
+      "sha256": "",
+      "binaryMember": "rustunifimcp_{version}_amd64/rustunifimcp",
+      "signature": {
+        "issuer": "https://token.actions.githubusercontent.com",
+        "identityRegexp": "^https://github\\.com/mechubsec/mecmcp/\\.github/workflows/reusable-sign-release-tarball\\.yml@[0-9a-f]{40}$"
+      },
+      "platform": {"os": "linux", "arch": "x86_64"},
+      "minWriteVersion": "0.9.1"
     }
   },
   "tools": {
