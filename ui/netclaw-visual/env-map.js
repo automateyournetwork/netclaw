@@ -16347,5 +16347,83 @@ export const COMPONENT_SETTINGS = {
         }
       ]
     }
+  ],
+  "unifi": [
+    {
+      "key": "UNIFI_ENDPOINT",
+      "label": "UniFi Endpoint",
+      "help": "UniFi Network controller URL, https://host; there is no skip-verify option.",
+      "classification": "public",
+      "valueType": "url",
+      "required": "optional",
+      "condition": null,
+      "example": "https://unifi.example.org",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "specs/305-unifi-mcp/data-model.md",
+          "checkedAt": "2026-12-24",
+          "note": "Integration configuration table."
+        }
+      ]
+    },
+    {
+      "key": "UNIFI_API_KEY",
+      "label": "UniFi Api Key",
+      "help": "Local API key of the controller; rendered to a 0600 file by scripts/unifi-enable.sh.",
+      "classification": "secret",
+      "valueType": "string",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "specs/305-unifi-mcp/data-model.md",
+          "checkedAt": "2026-12-24",
+          "note": "Integration configuration table."
+        }
+      ]
+    },
+    {
+      "key": "UNIFI_MCP_PORT",
+      "label": "UniFi Mcp Port",
+      "help": "Loopback port of the local rustunifimcp server.",
+      "classification": "public",
+      "valueType": "integer",
+      "required": "optional",
+      "condition": null,
+      "example": "30033",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "specs/305-unifi-mcp/data-model.md",
+          "checkedAt": "2026-12-24",
+          "note": "Integration configuration table."
+        }
+      ]
+    },
+    {
+      "key": "UNIFI_MCP_TOKEN",
+      "label": "UniFi Mcp Token",
+      "help": "Bearer token of the NetClaw agent on the local rustunifimcp server; written by scripts/unifi-enable.sh configure.",
+      "classification": "secret",
+      "valueType": "string",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "specs/305-unifi-mcp/data-model.md",
+          "checkedAt": "2026-12-24",
+          "note": "Integration configuration table."
+        }
+      ]
+    }
   ]
 };

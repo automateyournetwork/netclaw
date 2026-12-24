@@ -779,6 +779,12 @@
       "Labs & Simulation",
       "Proxmox VE",
       "Proxmox VE clusters through the pinned rust-proxmoxmcp server: read-only by default, governed lab changes (installed separately from the server binary)"
+    ],
+    [
+      "unifi",
+      "Fabric & Orchestration",
+      "UniFi Network",
+      "UniFi Network controllers through the pinned rustunifimcp server: read-only by default, governed lab changes (installed separately from the server binary)"
     ]
   ],
   "profiles": {
@@ -1061,7 +1067,8 @@
       "holddown",
       "reachability",
       "baseline",
-      "proxmox"
+      "proxmox",
+      "unifi"
     ]
   },
   "skillIds": [
