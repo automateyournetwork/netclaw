@@ -1061,6 +1061,16 @@ export const ENV_MAP = {
     ],
     "files": [],
     "notes": "Proxmox VE API token (never root@pam) for the pinned rust-proxmoxmcp server. Local HTTP service on loopback; read-only by default. See docs/PROXMOX.md."
+  },
+  "unifi": {
+    "env": [
+      "UNIFI_ENDPOINT",
+      "UNIFI_API_KEY",
+      "UNIFI_MCP_PORT",
+      "UNIFI_MCP_TOKEN"
+    ],
+    "files": [],
+    "notes": "UniFi Network controller API key for the pinned rustunifimcp server. Local HTTP service on loopback; read-only by default. See docs/UNIFI.md."
   }
 };
 export const COMPONENT_ALIASES = {
@@ -1348,6 +1358,9 @@ export const COMPONENT_ALIASES = {
   ],
   "proxmox": [
     "proxmox"
+  ],
+  "unifi": [
+    "unifi"
   ]
 };
 export const COMPONENT_SETTINGS = {
