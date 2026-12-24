@@ -65,3 +65,12 @@ def test_the_script_never_prints_the_p12_password():
     src = Path(rb.__file__).read_text()
     # the password only ever appears inside the switch command string and is never passed to say()/print()
     assert "say(f\"{pw}" not in src and "print(pw" not in src
+
+
+def test_pki_leaves_a_working_https_server_alone(monkeypatch):
+    touched = []
+    monkeypatch.setattr(rb, "restconf_ok", lambda env: True)
+    monkeypatch.setattr(rb, "fresh_ssh", lambda env, **k: "ok")
+    monkeypatch.setattr(rb.ce, "Cli", lambda env: touched.append("cli") or (_ for _ in ()).throw(AssertionError("must not open a config session")))
+    rb.p_pki({}, None)
+    assert touched == []

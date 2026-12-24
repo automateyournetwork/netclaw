@@ -5,7 +5,7 @@ import os as _os, sys as _sys
 _ov = _os.path.join(_os.environ.get('NETCLAW_EDGE_DATA', '/var/lib/netclaw'), 'overlay')
 if _os.path.isdir(_ov) and _ov not in _sys.path:
     _sys.path.insert(0, _ov)
-import asyncio, html, os
+import asyncio, html, json, os, re
 from pathlib import Path
 from starlette.applications import Starlette
 from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
@@ -14,6 +14,9 @@ from auth import AuthError
 from policy import PolicyError
 from device import DeviceError
 from runtime import Runtime
+import member_delegate
+import chat_app
+from capabilities import hud_enabled
 
 COOKIE = "nc_edge"
 PAGE = """<!doctype html><meta charset=utf-8><title>NetClaw Edge</title>
@@ -86,7 +89,8 @@ def build_app(rt: Runtime | None = None):
                             f"(privilege {s['privilege']}, {s['role']}) · mode {rt.mode} · <a href=/auth/logout>sign out</a></p>"
                             f"<h3>Feeds</h3><table><tr><th>feed</th><th>status</th><th>gaps</th></tr>{rows}</table>"
                             f"<h3>Recent events</h3><table><tr><th>sev</th><th>component</th><th>message</th></tr>{ev}</table>"
-                            f"<p><a href=/hud/>Open the NetClaw HUD</a></p>")
+                            "<p><a href=/chat>Open the NetClaw chat</a> &middot; <a href=/chat/canvas>Open the NetClaw Canvas chat</a>"
+                            + ("" if not hud_enabled(rt.env) else " &middot; <a href=/hud/>Open the NetClaw HUD</a>") + "</p>")
 
     async def edge_page(request):
         try:
@@ -94,7 +98,31 @@ def build_app(rt: Runtime | None = None):
         except PermissionError:
             return RedirectResponse("/", status_code=303)
         from hud_page import PAGE as HUD
-        return HTMLResponse(HUD)
+        page = HUD.replace("<title>NetClaw Edge HUD</title>", "<title>NetClaw Edge</title>")
+        if not hud_enabled(rt.env):    # the full HUD is not installed here: do not even send its button (it was only hidden by script)
+            page = re.sub(r'<a class="gohud gohud2"[^>]*>.*?</a>', "", page, flags=re.S)
+        return HTMLResponse(page, headers={"Cache-Control": "no-store"})
+
+    async def _routing(prot):
+        """Both routing views + comparison per running protocol (read-only). A failure yields {} (cards hide), never a fake healthy."""
+        import routing
+        try:
+            if getattr(rt, "_rw", None) is None:
+                rt._rw = routing.RoutingWatch(rt._pw.run, source=getattr(rt, "_nv", None), env=rt.env)
+            return await asyncio.to_thread(rt._rw.snapshot, prot)
+        except Exception as exc:
+            print(f"routing watch failed: {type(exc).__name__}", flush=True)
+            return {}
+
+    async def api_routing(request):
+        try:
+            need(request)
+        except PermissionError as e:
+            return err(e)
+        import routing
+        r = getattr(rt, "_rw", None)
+        val = r._val if r is not None else {}
+        return JSONResponse({"routing": val, "line": routing.healthy_line(val) if val and all(v["verdict"] == "healthy" for v in val.values()) else ""})
 
     async def api_state(request):
         try:
@@ -112,32 +140,140 @@ def build_app(rt: Runtime | None = None):
         if getattr(rt, "_pw", None) is None:
             rt._pw = protocols.ProtocolWatch(lambda c: rt.device().t.run(c))
         prot = await asyncio.to_thread(rt._pw.snapshot)
-        cv = getattr(rt, "_cve_last", None)
-        pm = rt.env.get("NETCLAW_PYATS_URL")
-        if pm:
-            members.append({"name": "pyATS member", "ok": True, "note": "on-box, read-only"})
+        routing_state = await _routing(prot)
         changes = [rt.engine._view(p) for p in getattr(rt.engine, "_p", {}).values()]
-        return JSONResponse({"user": s["user"], "privilege": s["privilege"], "role": s["role"], "mode": rt.mode,
+        import capabilities
+        caps = capabilities.cached(rt, dict(prot, **({"evpn": {"configured": True}} if "evpn" in routing_state else {})))
+        return JSONResponse({"capabilities": caps, "routing": routing_state,
+                             "user": s["user"], "privilege": s["privilege"], "role": s["role"], "mode": rt.mode,
                              "egress": rt.health().get("egress", "off"), "feeds": rt.feeds.status(), "restconf": rc,
                              "changes": changes, "members": members, "cve": getattr(rt, "_cve_last", None),
-                             "protocols": prot, "security": __import__("security_checks").state_for(rt), "tests": __import__("pyats_engine").catalog(rt.env, protocols.TEST_CATALOG), "hostname": (rt.env.get("NETCLAW_EDGE_HOSTNAME", "cat9300").split(".")[0])})
+                             "protocols": prot, "security": __import__("security_checks").state_for(rt), "tests": [dict(t, last=load_tests().get(t["id"])) for t in member_delegate.TEST_CATALOG], "hostname": (rt.env.get("NETCLAW_EDGE_HOSTNAME", "cat9300").split(".")[0])})
+
+    tests_file = Path(rt.env.get("NETCLAW_EDGE_DATA", "/var/lib/netclaw")) / "tests-last.json"
+
+    def load_tests():
+        try:
+            d = json.loads(tests_file.read_text())
+            return d if isinstance(d, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def remember_tests(res):
+        """The last result of every test (status, detail, when), kept across restarts, 0600. Only what the member returned."""
+        known = {t["id"] for t in member_delegate.TEST_CATALOG}
+        cur = load_tests()
+        for k, v in (res.get("results") or {}).items():
+            if k in known and isinstance(v, dict):
+                cur[k] = {"status": str(v.get("status", "unknown"))[:16], "detail": str(v.get("detail", ""))[:300],
+                          "at": float(res.get("ran_at") or 0) or __import__("time").time()}
+        try:
+            tmp = tests_file.with_suffix(".tmp")
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w") as f:
+                json.dump(cur, f)
+            os.replace(tmp, tests_file)
+        except OSError:
+            pass     # remembering is a convenience; a failed write never fails the test run
+
+    def delegator():
+        """The ONE way the Edge app asks for member work: delegate through the Border (warmer -> RiskRouter -> member)."""
+        d = getattr(rt, "_delegator", None)
+        if d is None:
+            d = rt._delegator = member_delegate.Delegator(rt.env)
+        return d
+
+    def delegation_ctx():
+        """Evidence the Border itself holds (its own switch's version and interface telemetry), handed to the member in the request."""
+        def release():
+            return member_delegate.parse_version(str(rt.device().t.run("show version")))["release"]
+
+        def live_interfaces():
+            return (getattr(getattr(rt, "restconf", None), "latest", {}) or {}).get("interfaces", {})
+        return {"release": release, "live_interfaces": live_interfaces}
+
+    def delegated(res):
+        """Answer a delegation. Pending is 202 (the member is waking or working); everything else is 200 with ok true/false."""
+        return JSONResponse(res, status_code=202 if res.get("pending") else 200)
+
+    # ---- ONE on-demand run at a time (owner rule): a button-started run of a member, the tests or the security checks holds
+    # this slot until it has an answer, so a second tab, a script or a double click cannot pile agent turns on the 1792 MB box. ----
+    class _Slot:
+        TTL = 300.0
+        def __init__(self):
+            self._l, self.holder = __import__("threading").Lock(), None
+        def acquire(self, label):
+            now = __import__("time").time()
+            with self._l:
+                h = self.holder
+                if h and now - h["since"] < self.TTL and h["label"] != label:
+                    return dict(h)
+                self.holder = {"label": label, "since": h["since"] if h and h["label"] == label and now - h["since"] < self.TTL else now}
+                return None
+        def release(self, label):
+            with self._l:
+                if self.holder and self.holder["label"] == label:
+                    self.holder = None
+    ondemand = _Slot()
+    rt._ondemand = ondemand
+
+    def busy_other(h):
+        secs = int(__import__("time").time() - h["since"])
+        return JSONResponse({"ok": False, "code": "busy_other", "running": h["label"],
+                             "message": f"Another on-demand run is in progress ({h['label']}, {secs}s). One at a time protects the box from running out of memory; try again when it finishes."},
+                            status_code=409)
 
     async def api_tests(request):
         try:
             s = need(request)
         except PermissionError as e:
             return err(e)
-        import protocols
         try:
             body = await request.json()
         except Exception:
             body = {}
         which = body.get("tests") or None
         rt.audit.record("tests.run", "ok", actor=s["user"], session=s["id"], target=",".join(which or ["all"]))
-        import pyats_engine   # AEtest when the lean pyATS venv is on the box, built-in checks otherwise; the label says which
-        engine, res, note = await asyncio.to_thread(pyats_engine.run, rt, which, protocols.run_tests)
-        return JSONResponse({"ok": True, "engine": engine, "ran_at": __import__("time").time(), "results": res,
-                             **({"note": note} if note else {})})
+        # pyATS AEtest runs in the pyATS MEMBER (which ssh's to the switch); this app only asks and relays.
+        force = bool(body.get("force"))
+        if force:
+            h = ondemand.acquire("pyats/tests")
+            if h:
+                return busy_other(h)
+        try:
+            res = await asyncio.to_thread(delegator().run, "pyats", "tests", {"tests": which or []}, delegation_ctx(), force)
+        except BaseException:
+            ondemand.release("pyats/tests"); raise
+        if not res.get("pending"):
+            ondemand.release("pyats/tests")
+        if res.get("ok") and "results" in res:
+            res = {**res, "ran_at": res.get("ran_at") or __import__("time").time()}
+            remember_tests(res)
+        return delegated(res)
+
+    async def api_security_run(request):
+        """Run the security posture checks now (the same read-only `show` commands the watch runs on its timer). One at a time:
+        a second press while one is running answers 409 and the page keeps showing the running one."""
+        try:
+            s = need(request)
+        except PermissionError as e:
+            return err(e)
+        sw = getattr(rt, "_sec", None)
+        if sw is None:
+            return JSONResponse({"ok": False, "code": "not_running", "message": "The security watch is not running on this box."}, status_code=404)
+        if sw._lock.locked():
+            return JSONResponse({"ok": False, "code": "already_running", "message": "A security check is already running."}, status_code=409)
+        h = ondemand.acquire("security")
+        if h:
+            return busy_other(h)
+        rt.audit.record("security.run", "ok", actor=s["user"], session=s["id"])
+        try:
+            await asyncio.to_thread(sw.run_once)
+        except Exception as exc:   # a failed run is a readable answer, never a 500 and never a pass
+            return JSONResponse({"ok": False, "code": "run_failed", "message": f"The check did not complete ({type(exc).__name__})."}, status_code=200)
+        finally:
+            ondemand.release("security")
+        return JSONResponse({"ok": True, "security": __import__("security_checks").state_for(rt)})
 
     async def api_member(request):
         try:
@@ -148,7 +284,6 @@ def build_app(rt: Runtime | None = None):
                                  "where": traceback.format_exc().splitlines()[-3:-1]}, status_code=200)
 
     async def _api_member(request):
-        import asyncio, members
         name, action = request.path_params["name"], request.path_params["action"]
         try:
             s = need(request)
@@ -168,35 +303,31 @@ def build_app(rt: Runtime | None = None):
                                  "message": f"{type(exc).__name__}: {str(exc)[:200]}"}, status_code=200)
 
     async def _member_run(name, action, body):
-        import asyncio, members
-        env = rt.env
-        if name == "cve" and action == "check":
-            rel = body.get("release")
-            if not rel:
-                v = await asyncio.to_thread(rt.device().t.run, "show version")
-                rel = members.parse_version(str(v))["release"]
-            r = await asyncio.to_thread(members.cve_report, env, rel)
-            rt._cve_last = r
-            return JSONResponse(r)
-        if name == "psirt" and action == "check":
-            import psirt
-            rel = body.get("release")
-            if not rel:
-                v = await asyncio.to_thread(rt.device().t.run, "show version")
-                rel = members.parse_version(str(v))["release"]
-            r = await asyncio.to_thread(psirt.psirt_report, env, rel)
-            rt._psirt_last = r
-            return JSONResponse(r)
-        if name == "netbox" and action == "device":
-            return JSONResponse(await asyncio.to_thread(members.netbox_device, env, body.get("name", "cat9300")))
-        if name == "netbox" and action == "drift":
-            live = (getattr(getattr(rt, "restconf", None), "latest", {}) or {}).get("interfaces", {})
-            return JSONResponse(await asyncio.to_thread(members.netbox_drift, env, body.get("name", "cat9300"), live))
-        if name == "pyats" and action == "parse":
-            return JSONResponse(await asyncio.to_thread(members.pyats_call, env, str(body.get("command", ""))))
-        if name == "pyats" and action == "health":
-            return JSONResponse(await asyncio.to_thread(members.pyats_health, env))
-        return JSONResponse({"ok": False, "code": "unknown_member_action"}, status_code=404)
+        """cve/psirt/netbox/pyats actions: delegated to the real member through the Border; the member's answer is relayed."""
+        if name == "pyats" and action == "tests":      # one door for tests: /edge/api/tests
+            return JSONResponse({"ok": False, "code": "unknown_member_action"}, status_code=404)
+        if name == "netbox" and action == "apply":     # NetBox writes only through the guarded, audited /edge/api/netbox/* routes
+            return JSONResponse({"ok": False, "code": "unknown_member_action"}, status_code=404)
+        label, force = f"{name}/{action}", bool(body.get("force"))
+        if force:
+            h = ondemand.acquire(label)
+            if h:
+                return busy_other(h)
+        try:
+            res = await asyncio.to_thread(delegator().run, name, action, body, delegation_ctx(), force)
+        except BaseException:
+            ondemand.release(label); raise
+        if not res.get("pending"):
+            ondemand.release(label)
+        if res.get("code") == "unknown_member_action":
+            return JSONResponse(res, status_code=404)
+        if res.get("ok") and name == "cve" and action == "check":
+            rt._cve_last = res        # the security watch consumes the newest member result (it never calls out itself)
+        if res.get("ok") and name == "psirt" and action == "check":
+            rt._psirt_last = res
+        if res.get("ok") and name == "netbox" and action == "snapshot":
+            await asyncio.to_thread(netbox_sync_obj().remember, res)    # the structured NetBox view the sync card plans from
+        return delegated(res)
 
     def err(exc):
         if isinstance(exc, PermissionError):
@@ -248,6 +379,8 @@ def build_app(rt: Runtime | None = None):
             need(request)
         except PermissionError:
             return RedirectResponse("/", status_code=303)
+        if not hud_enabled(rt.env):     # the full HUD is optional on the Edge (NETCLAW_EDGE_HUD=1); off by default
+            return JSONResponse({"ok": False, "code": "hud_disabled", "message": "The full NetClaw HUD is not enabled on this Edge. Use /chat."}, status_code=404)
         import httpx
         upstream = rt.env.get("NETCLAW_HUD_UPSTREAM", "http://127.0.0.1:3000")
         # /hud/x and the HUD's own root-relative URLs (/assets/x, /api/x, /logos/x) all map to the upstream path
@@ -279,8 +412,8 @@ def build_app(rt: Runtime | None = None):
         await rt.start_listeners()
         yield
 
-    routes = [Route("/healthz", health), Route("/", login_page), Route("/auth/login", login, methods=["POST"]),
-              Route("/auth/logout", logout), Route("/edge", edge_page), Route("/edge/classic", edge_classic), Route("/edge/api/state", api_state), Route("/edge/api/tests", api_tests, methods=["POST"]), Route("/edge/api/member/{name}/{action}", api_member, methods=["GET", "POST"]),
+    routes = chat_app.build_routes(rt, sess) + [Route("/healthz", health), Route("/", login_page), Route("/auth/login", login, methods=["POST"]),
+              Route("/auth/logout", logout), Route("/edge", edge_page), Route("/edge/classic", edge_classic), Route("/edge/api/state", api_state), Route("/edge/api/routing", api_routing), Route("/edge/api/tests", api_tests, methods=["POST"]), Route("/edge/api/security/run", api_security_run, methods=["POST"]), Route("/edge/api/member/{name}/{action}", api_member, methods=["GET", "POST"]),
               Route("/edge/api/events", api_events), Route("/edge/api/feeds", api_feeds),
               Route("/edge/api/change/{action}", api_change, methods=["POST"]),
               Route("/hud/{rest:path}", hud_proxy, methods=["GET", "POST", "PUT", "DELETE"]),
@@ -293,10 +426,178 @@ def build_app(rt: Runtime | None = None):
             return
         await hub.serve_ws(websocket)
 
+    # ---- Model card configuration (spec 9000): destructive, approver-only, audited; logic lives in model_config.py ----
+    def model_change():
+        m = getattr(rt, "_model_change", None)
+        if m is None:
+            import model_config
+            m = rt._model_change = model_config.ModelChange(
+                rt.env, rt.audit, mode=rt.mode, cr_hook=rt.cr_hook,
+                restarter=model_config.make_restarter(rt.env, lambda: getattr(rt, "_risk", None), rt.start_risk),
+                tunnel_state=lambda: rt.health().get("egress"),
+                risk_alive=lambda: (None if getattr(rt, "_risk", None) is None else rt._risk.poll() is None))
+        return m
+
+    def model_csrf(request):
+        """Cookie is SameSite=Strict already; also require a JSON body, the custom header (forces a CORS preflight) and a same-origin Origin."""
+        origin = request.headers.get("origin")
+        if request.headers.get("x-edge-action") != "model" or (origin and origin.split("://", 1)[-1] != request.headers.get("host", "")):
+            raise PolicyError("csrf", "Request refused: it did not come from the Edge page.")
+        if request.method == "POST" and "application/json" not in request.headers.get("content-type", ""):
+            raise PolicyError("csrf", "Request refused: JSON required.")
+
+    async def api_model(request):
+        try:
+            s = need(request)
+            model_csrf(request)
+            return JSONResponse({"ok": True, **model_change().view_config(s)})
+        except (PermissionError, PolicyError) as e:
+            return err(e)
+
+    async def api_model_action(request):
+        action = request.path_params["action"]
+        try:
+            s = need(request)
+            model_csrf(request)
+            try:
+                b = await request.json()
+            except Exception:
+                b = {}
+            b = b if isinstance(b, dict) else {}
+            mc = model_change()
+            if action == "propose":
+                out = {"change": mc.propose(s, b)}
+            elif action == "approve":
+                out = {"change": mc.approve(str(b.get("id", "")), s, elevated=bool(b.get("elevated")))}
+            elif action == "apply":
+                out = {"change": await asyncio.to_thread(mc.apply, str(b.get("id", "")), s, b.get("confirm", ""))}
+            elif action == "rollback":
+                out = {"change": await asyncio.to_thread(mc.rollback, str(b.get("id", "")), s)}
+            elif action == "test":
+                out = {"test": await asyncio.to_thread(mc.test, s, b)}
+            else:
+                return JSONResponse({"ok": False, "code": "unknown"}, status_code=404)
+            if action in ("apply", "rollback"):
+                rt._caps_cache = None
+            return JSONResponse({"ok": True, **out})
+        except (PermissionError, PolicyError) as e:
+            return err(e)
+
+    routes.extend([Route("/edge/api/model", api_model), Route("/edge/api/model/{action}", api_model_action, methods=["POST"])])
+    # ---- end Model card block ----
+
+    # ---- NetBox sync card (spec 9000): the SWITCH wins; planner only, the NetBox MEMBER does every NetBox read and write; logic in netbox_sync.py ----
+    def netbox_sync_obj():
+        n = getattr(rt, "_netbox_sync", None)
+        if n is None:
+            import netbox_sync
+            n = rt._netbox_sync = netbox_sync.NetBoxSync(
+                rt.audit, lambda action, body, force: delegator().run("netbox", action, body, delegation_ctx(), force),
+                lambda: str(rt.device().t.run("show running-config | section ^interface")), lambda: rt.engine,
+                mode=rt.mode, cr_hook=rt.cr_hook, device_name=rt.env.get("NETCLAW_EDGE_HOSTNAME", "cat9300").split(".")[0])
+        return n
+
+    def netbox_csrf(request):
+        origin = request.headers.get("origin")
+        if request.headers.get("x-edge-action") != "netbox" or (origin and origin.split("://", 1)[-1] != request.headers.get("host", "")):
+            raise PolicyError("csrf", "Request refused: it did not come from the Edge page.")
+        if request.method == "POST" and "application/json" not in request.headers.get("content-type", ""):
+            raise PolicyError("csrf", "Request refused: JSON required.")
+
+    async def api_netbox(request):
+        try:
+            s = need(request)
+            netbox_csrf(request)
+            return JSONResponse({"ok": True, **netbox_sync_obj().view(s)})
+        except (PermissionError, PolicyError) as e:
+            return err(e)
+
+    async def api_netbox_action(request):
+        action = request.path_params["action"]
+        try:
+            s = need(request)
+            netbox_csrf(request)
+            try:
+                b = await request.json()
+            except Exception:
+                b = {}
+            b = b if isinstance(b, dict) else {}
+            nb = netbox_sync_obj()
+            if action == "propose":
+                out = {"proposal": await asyncio.to_thread(nb.propose, s, b)}
+            elif action == "approve":
+                out = {"proposal": nb.approve(str(b.get("id", "")), s)}
+            elif action == "apply":
+                out = {"proposal": await asyncio.to_thread(nb.apply, str(b.get("id", "")), s, b.get("confirm", ""))}
+            elif action == "rollback":
+                out = {"proposal": await asyncio.to_thread(nb.rollback, str(b.get("id", "")), s, b.get("confirm", ""))}
+            else:
+                return JSONResponse({"ok": False, "code": "unknown"}, status_code=404)
+            return JSONResponse({"ok": True, **out})
+        except (PermissionError, PolicyError, DeviceError) as e:
+            return err(e)
+
+    routes.extend([Route("/edge/api/netbox", api_netbox), Route("/edge/api/netbox/{action}", api_netbox_action, methods=["POST"])])
+    # ---- end NetBox sync block ----
+
+    # ---- Live telemetry tab /edge/viz (spec 9000): read-only, same session as /edge; logic in viz_app.py / metrics.py ----
+    try:   # optional: the tab ships after federation; a box without viz_app.py must still start (it crashed once without this guard)
+        import viz_app
+    except ModuleNotFoundError as exc:
+        if exc.name not in ("viz_app", "metrics"):
+            raise
+    else:
+        routes.extend(viz_app.build_routes(rt, sess))
+    # ---- end live telemetry block ----
+
     routes.append(WebSocketRoute("/tunnel", tunnel_ws))
     app = Starlette(routes=routes, lifespan=lifespan)
     app.state.runtime = rt
+    app.add_middleware(NameRedirect, env=rt.env)
     return app
+
+
+_IPV4 = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}$")
+
+
+def public_name(env, tls_dir=None):
+    """The DNS name browsers should use: NETCLAW_EDGE_PUBLIC_NAME, else the first DNS name in the served certificate."""
+    name = (env.get("NETCLAW_EDGE_PUBLIC_NAME") or "").strip().lower()
+    if name:
+        return name
+    try:
+        from cryptography import x509
+        d = Path(tls_dir or env.get("NETCLAW_TLS_DIR") or Path(env.get("NETCLAW_EDGE_DATA", "/var/lib/netclaw")) / "tls")
+        cert = x509.load_pem_x509_certificate((d / "fullchain.pem").read_bytes())
+        names = cert.extensions.get_extension_for_class(x509.SubjectAlternativeName).value.get_values_for_type(x509.DNSName)
+        return names[0].lower() if names else ""
+    except Exception:  # noqa: BLE001 - no usable certificate name: never redirect
+        return ""
+
+
+class NameRedirect:
+    """A certificate can never match an IP address, so a browser that opens https://<ip>:8443 shows 'Not secure'. Send browser
+    page loads (GET, Accept: text/html) that arrive by IP to the certificate's name. Scripts, the tunnel and the APIs are untouched."""
+
+    def __init__(self, app, env=None, name_fn=None):
+        self.app, self.env, self.name_fn, self._name = app, env or {}, name_fn, None
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope.get("method") == "GET":
+            h = {k.decode().lower(): v.decode("latin-1") for k, v in scope.get("headers", [])}
+            host = h.get("host", "")
+            bare = host.rsplit(":", 1)[0] if not host.startswith("[") else ""
+            path = scope.get("path", "/")
+            if (_IPV4.match(bare) and "text/html" in h.get("accept", "")
+                    and not path.startswith(("/tunnel", "/edge/api", "/api", "/chat/api"))):
+                if self._name is None:
+                    self._name = (self.name_fn or (lambda: public_name(self.env)))() or ""
+                if self._name:
+                    port = host.rsplit(":", 1)[1] if ":" in host else ""
+                    target = f"https://{self._name}{':' + port if port else ''}{path}" + (f"?{scope['query_string'].decode()}" if scope.get("query_string") else "")
+                    await RedirectResponse(target, status_code=307)(scope, receive, send)
+                    return
+        await self.app(scope, receive, send)
 
 
 app = None  # created by uvicorn factory: `uvicorn edge_app:build_app --factory`

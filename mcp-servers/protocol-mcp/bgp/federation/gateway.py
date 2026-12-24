@@ -232,6 +232,51 @@ def _member_agent_args() -> list:
     return ["--agent", "main"] if len(ids) > 1 and "main" in ids else []
 
 
+class _AgentTurnSlot:
+    """Cross-process cap on concurrent `openclaw agent --local` turns (only when NETCLAW_AGENT_TURN_LOCK names a lock-file prefix).
+
+    One agent turn peaks near 480 MB. On a memory-limited box (the Catalyst Edge container is 1792 MB) several members answering at
+    once are killed by the kernel's cgroup OOM killer, which showed up as 'Agent process exited 1' and replies with no verdict.
+    Each slot is an exclusive flock on <prefix>.<n>; NETCLAW_AGENT_TURN_SLOTS (default 1) sets how many turns may run at once.
+    Unset: no limit, exactly the previous behaviour. Waiting counts against the caller's own timeout, never beyond it."""
+
+    def __init__(self, timeout_s: float):
+        self.prefix = os.environ.get("NETCLAW_AGENT_TURN_LOCK", "")
+        try:
+            self.slots = max(1, int(os.environ.get("NETCLAW_AGENT_TURN_SLOTS", "1")))
+        except ValueError:
+            self.slots = 1
+        self.timeout_s, self._fd = float(timeout_s), None
+
+    async def __aenter__(self):
+        if not self.prefix:
+            return self
+        import fcntl
+        os.makedirs(os.path.dirname(self.prefix) or ".", mode=0o700, exist_ok=True)
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + self.timeout_s
+        while True:
+            for n in range(self.slots):
+                fd = os.open(f"{self.prefix}.{n}", os.O_CREAT | os.O_RDWR, 0o600)
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    self._fd = fd
+                    return self
+                except OSError:
+                    os.close(fd)
+            if loop.time() >= deadline:
+                raise asyncio.TimeoutError(f"no agent-turn slot free after {self.timeout_s:.0f}s (the box runs {self.slots} at a time)")
+            await asyncio.sleep(0.5)
+
+    async def __aexit__(self, *exc):
+        if self._fd is not None:
+            try:
+                os.close(self._fd)     # closing the descriptor releases the flock, including when this process dies
+            finally:
+                self._fd = None
+        return False
+
+
 def _cli_error_detail(output_file) -> str:
     """The CLI's own `{"ok": false, "error": {"message": ...}}` reason, if any.
 
@@ -458,32 +503,33 @@ async def run_agent_turn(prompt: str, session_key: str = "n2n", timeout_s: int =
         # to a pipe can also be truncated by an explicit process exit; regular
         # files are synchronous on POSIX. Anonymous private files retain neither
         # prompts nor credentials after the turn and avoid pipe backpressure.
-        with tempfile.TemporaryFile() as output_file, tempfile.TemporaryFile() as error_file:
-            proc = await asyncio.create_subprocess_exec(
-                *cmd, stdout=output_file, stderr=error_file, env=_agent_env())
-            try:
-                await asyncio.wait_for(proc.wait(), timeout=float(timeout_s))
-            except BaseException as e:
-                if proc.returncode is None:
-                    try:
-                        proc.kill()
-                    except ProcessLookupError:
-                        pass
-                await proc.wait()
-                if isinstance(e, asyncio.TimeoutError):
-                    # wait_for's own TimeoutError has no message, which would
-                    # leave the task's recorded error empty.
-                    raise asyncio.TimeoutError(
-                        f"agent turn for session '{session_key}' timed out after {timeout_s}s") from e
-                raise
-            if proc.returncode != 0:
-                raise RuntimeError(f"Agent process exited {proc.returncode}; task result unavailable"
-                                   + _cli_error_detail(output_file))
-            output_file.seek(0)
-            out = output_file.read(16 * 1024 * 1024 + 1)
-            if len(out) > 16 * 1024 * 1024:
-                raise RuntimeError("Agent result exceeded 16 MiB; task result unavailable")
-            stdout = out.decode(errors="replace")
+        async with _AgentTurnSlot(float(timeout_s)):
+          with tempfile.TemporaryFile() as output_file, tempfile.TemporaryFile() as error_file:
+              proc = await asyncio.create_subprocess_exec(
+                  *cmd, stdout=output_file, stderr=error_file, env=_agent_env())
+              try:
+                  await asyncio.wait_for(proc.wait(), timeout=float(timeout_s))
+              except BaseException as e:
+                  if proc.returncode is None:
+                      try:
+                          proc.kill()
+                      except ProcessLookupError:
+                          pass
+                  await proc.wait()
+                  if isinstance(e, asyncio.TimeoutError):
+                      # wait_for's own TimeoutError has no message, which would
+                      # leave the task's recorded error empty.
+                      raise asyncio.TimeoutError(
+                          f"agent turn for session '{session_key}' timed out after {timeout_s}s") from e
+                  raise
+              if proc.returncode != 0:
+                  raise RuntimeError(f"Agent process exited {proc.returncode}; task result unavailable"
+                                     + _cli_error_detail(output_file))
+              output_file.seek(0)
+              out = output_file.read(16 * 1024 * 1024 + 1)
+              if len(out) > 16 * 1024 * 1024:
+                  raise RuntimeError("Agent result exceeded 16 MiB; task result unavailable")
+              stdout = out.decode(errors="replace")
         return _extract_reply(stdout)
 
     # Gateway (default) path: persistent WS RPC, no per-turn subprocess, no

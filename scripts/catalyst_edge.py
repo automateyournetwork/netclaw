@@ -308,9 +308,16 @@ def main(argv=None):
                             sc.put(str(src / n), "flash:ov-tmp.py")
                     finally:
                         c.close()
-                cli.run(f"app-hosting data appid {APPID} delete overlay/{n}", 4)   # copy refuses to overwrite
-                out = cli.run(f"app-hosting data appid {APPID} copy flash:ov-tmp.py overlay/{n}", 6)
-                ok = "Successfully copied" in out
+                # copy refuses to overwrite, so the old file is deleted first: a failed copy would leave NO file and the app
+                # would fall back to the older image copy (it crashed that way). Retry, flushing the console between tries.
+                ok, out = False, ""
+                for _attempt in range(3):
+                    cli.run("", 1)
+                    cli.run(f"app-hosting data appid {APPID} delete overlay/{n}", 4)
+                    out = cli.run(f"app-hosting data appid {APPID} copy flash:ov-tmp.py overlay/{n}", 8)
+                    ok = "Successfully copied" in out
+                    if ok:
+                        break
                 bad += 0 if ok else 1
                 print(f"overlay/{n}", "ok" if ok else "FAILED: " + " ".join(out.split())[-80:])
                 o = cli.run("delete flash:ov-tmp.py", 2)
@@ -344,10 +351,11 @@ def main(argv=None):
             ok = True
             for src, dst in ((f"{name}.crt", "tls/fullchain.pem"), (f"{name}.key", "tls/privkey.pem")):
                 cli.write_private_file("flash:edge-tmp.pem", (d / src).read_text())
-                out = cli.run(f"app-hosting data appid {APPID} copy flash:edge-tmp.pem {dst}", 6)
+                cli.run(f"app-hosting data appid {APPID} delete {dst}", 4)   # copy refuses to overwrite the placeholder
+                out = cli.run(f"app-hosting data appid {APPID} copy flash:edge-tmp.pem {dst}", 8)
                 good = "Successfully copied" in out
                 ok = ok and good
-                print(dst, "delivered" if good else "FAILED: " + out.strip().splitlines()[-2][:100])
+                print(dst, "delivered" if good else "FAILED: " + " ".join(out.split())[-120:])
                 o = cli.run("delete flash:edge-tmp.pem", 2)
                 for _ in range(3):
                     if "confirm" in o.lower() or "filename" in o.lower():

@@ -1,0 +1,1 @@
+function r(n=globalThis.crypto){if(typeof(n==null?void 0:n.randomUUID)=="function")return n.randomUUID();const e=n.getRandomValues(new Uint8Array(16));e[6]=e[6]&15|64,e[8]=e[8]&63|128;const i=Array.from(e,a=>a.toString(16).padStart(2,"0")).join("");return[i.slice(0,8),i.slice(8,12),i.slice(12,16),i.slice(16,20),i.slice(20)].join("-")}export{r};

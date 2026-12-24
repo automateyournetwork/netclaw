@@ -282,6 +282,10 @@ class SecurityWatch:
             return _v(cid, UNKNOWN, (d.get("verdict") or d.get("message") or "member result unavailable")[:200])
         if age > STALE_MEMBER_S:
             return _v(cid, UNKNOWN, f"last result is {int(age // 3600)}h old (stale); {d.get('verdict', '')}"[:200])
+        if d.get("raw_verdict") == "fail":   # the member itself judged it a failure (its text carries the evidence)
+            return _v(cid, FAIL, (d.get("verdict") or "member reported a failing result")[:240])
+        if str(d.get("source", "")).startswith("member"):   # free-text member answer: its headline is the evidence
+            return _v(cid, PASS if st == "healthy" else WARN, (d.get("verdict") or "")[:240])
         if cid == "psirt":
             sev = d.get("by_severity") or {}
             hi = sev.get("Critical", 0) + sev.get("High", 0)
@@ -384,26 +388,29 @@ class SecurityWatch:
 
 # ---- wiring into the Runtime -----------------------------------------------------------------------------------------
 def attach(rt, start=True):
-    """Create (once) the watch for this Runtime; reuses the members' cached results via rt._psirt_last / rt._cve_last."""
+    """Create (once) the watch for this Runtime. The PSIRT and CVE checks only CONSUME what the members produced: the scheduled
+    results the warmer writes (<data>/heartbeat/{psirt,cve}.json) and results a dashboard delegation cached on the Runtime
+    (rt._psirt_last / rt._cve_last). The Border never calls NVD or Cisco itself (owner rule)."""
     sw = getattr(rt, "_sec", None)
     if sw is not None:
         return sw
 
-    def members():
-        return getattr(rt, "_psirt_last", None), getattr(rt, "_cve_last", None)
+    def newest(cached, check_id):
+        import member_delegate
+        beat = member_delegate.heartbeat_result(rt.env, check_id, check_id, "check", 10 * 24 * 3600)
+        if beat and beat.get("raw_verdict"):
+            beat = {**beat, "member_status": beat["raw_verdict"]}
+        else:
+            beat = None
+        cands = [c for c in (cached, beat) if c]
+        return max(cands, key=lambda c: c.get("checked_at") or 0) if cands else None
 
-    def refresh(run):
-        import members as m, psirt   # both keep their own 6h caches; this is additionally throttled by the watch
-        rel = m.parse_version(str(run("show version")))["release"]
-        if not rel:
-            return False
-        rt._psirt_last = psirt.psirt_report(rt.env, rel)
-        rt._cve_last = m.cve_report(rt.env, rel)
-        return all(x.get("status") in ("healthy", "attention") for x in (rt._psirt_last, rt._cve_last))
+    def members():
+        return newest(getattr(rt, "_psirt_last", None), "psirt"), newest(getattr(rt, "_cve_last", None), "cve")
 
     data = Path(rt.env.get("NETCLAW_EDGE_DATA", "/var/lib/netclaw"))
     rt._sec = SecurityWatch(lambda c: rt.device().t.run(c), data, audit=rt.audit, events=rt.events, members=members,
-                            refresh_members=refresh, interval_s=int(rt.env.get("NETCLAW_EDGE_SECURITY_S", "300")))
+                            refresh_members=None, interval_s=int(rt.env.get("NETCLAW_EDGE_SECURITY_S", "300")))
     if start:
         rt._sec.start()
     return rt._sec

@@ -168,12 +168,40 @@
 
 ---
 
+## Phase 8b: Client surfaces - Chat, Mobile, VS Code, Slack (added 2026-12-23, before federation)
+
+**Goal**: Operators reach the on-box Border from a chat tab, the NetClaw Mobile app, VS Code and Slack, all talking only to the Border agent (which delegates to the Risk members). Order is fixed: chat tab, mobile, VS Code, Slack. Each ends in an owner checkpoint.
+**Independent Test**: from each surface, ask for CVE, PSIRT, NetBox and pyATS answers and a change proposal; every answer names the member that produced it, and no change is applied without approval.
+
+- [ ] T085 [US8] Serve the real NetClaw Canvas bundle (Adam Mason, `ui/netclaw-visual/src/canvas-chat`) at `/chat` with the Border-backed routes it needs and the full HUD optional (`NETCLAW_EDGE_HUD`), in `mcp-servers/catalyst-edge-mcp/chat_app.py`
+- [ ] T086 [US8] **(OWNER CHECKPOINT)** Owner tries `/chat` on `https://netclawoncatalyst.automateyournetwork.com:8443/chat` and signs off
+- [ ] T087 [US8] Mobile: enroll the NetClaw Mobile app as an NCFED edge node of this Border over the real certificate; chat, approvals with biometrics and push work against the Border; document the enrollment token flow in `docs/NETCLAW-ON-CATALYST.md`
+- [ ] T088 [US8] Test that an enrolled edge node reaches only the fixed `EDGE_METHODS` and never a member directly in `tests/catalyst_edge/test_edge_clients.py`
+- [ ] T089 [US8] VS Code: read how `extensions/netclaw-vscode` connects, point it at the Border over the real certificate and the Edge sign-in, and verify chat and change proposals; document in `docs/NETCLAW-ON-CATALYST.md`
+- [ ] T090 [US8] Slack: add a Slack channel to the Border gateway with its tokens delivered through the private secrets path (never in argv, logs or the switch config); **(OWNER APPROVAL)** egress allow-list gains only Slack's hosts; replies come from the Border agent; changes need approval from the Edge approval flow, not a Slack reaction
+- [ ] T091 [US8] Test that Slack input is treated as untrusted (prompt injection, mention spoofing, channel allow-list, per-user rate limit) in `tests/catalyst_edge/test_slack_channel.py`
+- [ ] T092 [US8] **(DEVICE, OWNER CHECKPOINT)** Verify all three clients against the live switch; record in `verification.md`
+
+---
+
 ## Phase 9: User Story 7 - Federation (P4, later)
 
 **Goal**: Keep the design compatible with later enrollment under NCFED; no federation behaviour in this release.
 
 - [ ] T063 [US7] Review the Border identity, listener and keys layout against NCFED requirements and document the follow-up in `docs/NETCLAW-ON-CATALYST.md` (no code)
 - [ ] T064 [US7] Add a test proving every story works with federation disabled in `tests/catalyst_edge/test_federation_off.py`
+
+---
+
+## Phase 9b: Live telemetry visualization tab (LAST: owner said "do this AFTER all things", after federation; built offline early, deployed last)
+
+**Goal**: A separate `/edge/viz` tab with real-time three.js visualizations (interface I/O rates and counters, CPU/memory/temperature history, syslog event rate, box and member memory) from the switch's real counters, behind the same sign-in. Never simulated data: no data shows "no data".
+**Independent Test**: with the switch's counters flowing, every port tower height matches its measured bit rate within the sampling interval, counter resets and wraps never show negative or spike rates, and the tab costs the switch no more than one RESTCONF request per sample.
+
+- [ ] T093 [US9] Metrics sampler and bounded in-memory ring buffer (RESTCONF interface and platform stats, gNMI when the telemetry feed is up, events and member memory) in `mcp-servers/catalyst-edge-mcp/metrics.py`
+- [ ] T094 [US9] Rate maths tests (counter wrap, reset, missed samples, 64-bit and 32-bit) in `tests/catalyst_edge/test_metrics.py`
+- [ ] T095 [US9] Streaming and history API plus the `/edge/viz` page with the three.js scenes in `mcp-servers/catalyst-edge-mcp/viz_app.py`
+- [ ] T096 [US9] **(OWNER CHECKPOINT)** Owner views `/edge/viz` against the live switch and signs off
 
 ---
 
@@ -232,4 +260,4 @@ Order notes: T075 and T076 must finish before T050; T038 must finish before T036
 
 ## Summary
 
-84 tasks: Setup 5, Foundational 7, US1 13, US2 10, US3 10, US4 9, US5 3, US6 5, US7 2, Polish 10, Remediation 10.
+96 tasks: Setup 5, Foundational 7, US1 13, US2 10, US3 10, US4 9, US5 3, US6 5, US7 2, US8 8, US9 4, Polish 10, Remediation 10.

@@ -1,8 +1,9 @@
-"""pyATS AEtest engine for the dashboard's on-demand tests (spec 9000).
+"""pyATS AEtest engine: MEMBER-SIDE ONLY (spec 9000).
 
-When the lean pyATS venv exists on the box (installed by `risk_bootstrap.py --with-pyats`), the on-demand tests run as an
-AEtest job in that venv, straight at the switch through unicon over SSH. Otherwise, or if that run cannot complete, the caller
-falls back to the built-in checks in protocols.py and says so. Read-only throughout.
+This runs inside the pyATS MEMBER (deploy/catalyst-edge/pyats_tests/run.py, the `pyats-edge-aetest` skill), which ssh's to the
+switch through unicon. The Border / Edge app never imports it: the dashboard's tests are delegated to the pyATS member through
+the Border (member_delegate.py), and tests/catalyst_edge/test_member_delegation.py fails if edge_app imports this module.
+Read-only throughout.
 
 Credentials: the testbed file is generated per run in a private temp directory and holds only %ENV{} references. The device
 account reaches the child process through its environment (from the app's edge.env), never through a file.
@@ -16,7 +17,6 @@ import tempfile
 from pathlib import Path
 
 ENGINE_PYATS = "pyATS AEtest"
-ENGINE_BUILTIN = "built-in read-only checks"
 TIMEOUT_S = 240
 
 # Extra checks only the AEtest engine has (ids/titles mirror deploy/catalyst-edge/pyats_tests/checks.py).
@@ -50,11 +50,6 @@ def tests_dir(env) -> Path | None:
 
 def available(env) -> bool:
     return venv_python(env) is not None and tests_dir(env) is not None
-
-
-def catalog(env, base: list) -> list:
-    """The card's test list: the built-in set, plus the AEtest-only extras when that engine is installed."""
-    return list(base) + (EXTRA_CATALOG if available(env) else [])
 
 
 def testbed_for(host: str) -> dict:
@@ -96,13 +91,3 @@ def run_aetest(rt, which=None, runner=subprocess.run) -> dict:
             tail = (r.stderr or r.stdout or "").strip().splitlines()[-1:] or ["no output"]
             raise EngineUnavailable(f"AEtest produced no results ({tail[0][:120]})")
         return json.loads(out.read_text())
-
-
-def run(rt, which, builtin) -> tuple[str, dict, str | None]:
-    """(engine label, results, note). AEtest when installed and working; otherwise `builtin(rt, which)` with the reason."""
-    if not available(rt.env):
-        return ENGINE_BUILTIN, builtin(rt, which), None
-    try:
-        return ENGINE_PYATS, run_aetest(rt, which), None
-    except EngineUnavailable as exc:
-        return ENGINE_BUILTIN, builtin(rt, which), f"pyATS AEtest was installed but could not run ({exc}); used the built-in checks"

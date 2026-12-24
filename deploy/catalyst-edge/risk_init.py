@@ -4,8 +4,14 @@
 Adapted from the spec 222 gateway provisioner. Runs INSIDE the container, as the app user:
 
   provision   idempotent; Border and member homes, role env, OpenClaw configs, enrollment (loopback)
-  run         start and supervise the Border daemon, the Border agent gateway and the members; restart on exit
-  status      one line per process
+  run         start and supervise the Border daemon, the Border agent and the HUD, plus the warmer that owns the
+              members' lifecycle (hot / warm / cold, see risk_warm.py); members are NOT all started at boot
+  wake M      start member M (if cold) and block until it is connected to the Border (default 60 s); what the Border's
+              router runs, as the member's launch_cmd, before delegating
+  status      the warmer's view: state, mode and why, RSS, memory budget, last wake/result (plus process counts)
+  stop M      stop member M unless a delegated task is running
+  check ID    run one scheduled check now (a check id or a member name)
+  migrate-secrets  copy each member's credentials from edge.env to <data>/secrets/<member>.env (0600); edge.env is not edited
 
 Everything lives under /var/lib/netclaw (the persistent volume). Secrets come from the app's own edge.env and
 are written only into owner-private files; none is printed or put on a command line.
@@ -18,6 +24,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -40,6 +47,31 @@ MEMBER_SECRET_KEYS = {"netbox": ("NETBOX_URL", "NETBOX_TOKEN"), "pyats": (), "cv
 COMPONENT_VENV = {"n2n": "n2n", "netbox": "netbox", "pyats": "n2n", "nvd-cve": "n2n", "cisco-psirt": "n2n"}
 EDGE_ENV = DATA / "edge.env"
 SECRETS = DATA / "run" / "secrets"
+# Member credentials live ONLY in <data>/secrets/<member>.env (0600, dir 0700) and the member's own .env. The Border's and
+# the Edge app's environment never need them: every CVE / PSIRT / NetBox / pyATS call is made by the member.
+MEMBER_SECRET_DIR = DATA / "secrets"
+# member -> installer component (config/installer-access.json): its `script_env`/`script` is the path variable the member's
+# skills require (NVD_MCP_SCRIPT, NETBOX_MCP_SCRIPT, ...). Derived from the same contract component-launch.py uses.
+MEMBER_COMPONENT = {"netbox": "netbox", "pyats": "pyats", "cve": "nvd-cve", "psirt": "cisco-psirt"}
+FALLBACK_SCRIPTS = {   # used only when config/installer-access.json is not in the delivered source
+    "netbox": {"NETBOX_MCP_SCRIPT": "mcp-servers/netbox-mcp-server/src/netbox_mcp_server/server.py"},
+    "pyats": {"PYATS_MCP_SCRIPT": "scripts/pyats-stdio.py"},
+    "cve": {"NVD_MCP_SCRIPT": "mcp-servers/mcp-nvd/mcp_nvd/main.py"},
+    "psirt": {"CISCO_PSIRT_MCP_SCRIPT": "mcp-servers/cisco-psirt-mcp/server.py"},
+}
+# Edge-specific adaptation of a skill copied into a member workspace. netbox-reconcile gates on PYATS_TESTBED_PATH because
+# upstream it also drives pyATS for live state. On the Edge the NetBox member reads NetBox ONLY; live switch state comes from
+# the Border's telemetry (in the request) or the pyATS member, so the gate is dropped and the skill says so.
+EDGE_SKILL_ADAPT = {
+    "netbox-reconcile": {
+        "drop_env": ("PYATS_TESTBED_PATH",),
+        "note": ("## Edge RISK member note\n\nYou are the NetBox member of an Edge RISK. Use ONLY the NetBox MCP tools, read-only. "
+                 "You have no switch credentials and no pyATS here: the live interface state you compare against is given in the "
+                 "request (the Border's own telemetry). Never run pyATS, never write to NetBox. If the request carries no live state, "
+                 "report what NetBox holds for the device and say the comparison was not possible.\n\n"),
+    },
+}
+WARMER_SOCK = DATA / "run" / "warmer.sock"
 
 
 def edge_values() -> dict:
@@ -54,9 +86,49 @@ def settings() -> dict:
     for m in members:
         if m not in MEMBER_SERVERS:
             raise SystemExit(f"unsupported member: {m} (supported: {sorted(MEMBER_SERVERS)})")
+    ov = model_overrides()
     model = e.get("NETCLAW_EDGE_MODEL", "claude-sonnet-5-5")
     model = model if "/" in model else f"anthropic/{model}"
-    return {"cluster": host, "risk": risk, "members": members, "model": model, "member_model": e.get("NETCLAW_MEMBER_MODEL", model)}
+    model = ov["border"] or model
+    member_model = ov["member_default"] or e.get("NETCLAW_MEMBER_MODEL", model)
+    member_model = member_model if "/" in member_model else f"anthropic/{member_model}"
+    return {"cluster": host, "risk": risk, "members": members, "model": model, "member_model": member_model,
+            "member_models": {m: v for m, v in ov["members"].items() if m in members}}
+
+
+# The dashboard's Model card (mcp-servers/catalyst-edge-mcp/model_config.py) writes <data>/model-settings.json (0600). Same validation
+# as model_config.parse_model: provider/model-id only, nothing else, so a hand-edited bad value is dropped and never reaches a command.
+MODEL_SETTINGS = DATA / "model-settings.json"
+_MODEL_ID = r"[A-Za-z0-9][A-Za-z0-9._:\-]{0,63}"
+_MODEL_RE = re.compile(rf"[a-z]+/{_MODEL_ID}(?:/{_MODEL_ID})?")
+_MEMBER_RE = re.compile(r"[a-z][a-z0-9_\-]{0,31}")
+
+
+def model_overrides() -> dict:
+    out = {"border": None, "member_default": None, "members": {}}
+    try:
+        raw = json.loads(MODEL_SETTINGS.read_text())
+    except (OSError, ValueError):
+        return out
+    if not isinstance(raw, dict):
+        return out
+    good = lambda v: v if isinstance(v, str) and _MODEL_RE.fullmatch(v) else None   # noqa: E731
+    out["border"], out["member_default"] = good(raw.get("border")), good(raw.get("member_default"))
+    if isinstance(raw.get("members"), dict):
+        out["members"] = {k: v for k, v in raw["members"].items() if _MEMBER_RE.fullmatch(str(k)) and good(v)}
+    return out
+
+
+def model_secret_values() -> dict:
+    """Provider keys and the proxy settings the Border and members need. edge.env first, then the dashboard's write-only
+    <data>/secrets/model.env (0600) on top. Only these names are ever copied."""
+    wanted = ("ANTHROPIC_API_KEY", "OPENROUTER_API_KEY", "HTTPS_PROXY", "NO_PROXY")
+    values = {k: v for k, v in edge_values().items() if k in wanted}
+    try:
+        values.update({k: v for k, v in read_env(DATA / "secrets/model.env").items() if k in wanted and v})
+    except OSError:
+        pass
+    return values
 
 
 def private_dir(path: Path) -> Path:
@@ -145,7 +217,8 @@ def record_runtimes(home: Path, components) -> None:
 
 
 def specialty(profile: str) -> list:
-    out = subprocess.run([str(VENVS / "n2n/bin/python"), str(SOURCE / "scripts/in2n-profiles.py"), "scope", profile],
+    python = os.environ.get("NETCLAW_PROFILES_PYTHON") or str(VENVS / "n2n/bin/python")
+    out = subprocess.run([python, str(SOURCE / "scripts/in2n-profiles.py"), "scope", profile],
                          capture_output=True, text=True, check=True, cwd=str(SOURCE)).stdout
     return [e["name"] for e in json.loads(out) if e.get("tier") == "specialty"]
 
@@ -171,6 +244,80 @@ def border_env(cfg: dict, model_secrets: dict, tokens: dict) -> dict:
     return values
 
 
+def component_scripts(member: str) -> dict:
+    """{script_env: absolute script path} for `member`, from config/installer-access.json (fallback: FALLBACK_SCRIPTS)."""
+    comp = MEMBER_COMPONENT.get(member)
+    try:
+        rule = json.loads((SOURCE / "config/installer-access.json").read_text())["components"][comp]
+        if rule.get("script_env") and rule.get("script"):
+            return {rule["script_env"]: str(SOURCE / rule["script"])}
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return {k: str(SOURCE / v) for k, v in FALLBACK_SCRIPTS.get(member, {}).items()}
+
+
+def member_secret_values(member: str) -> dict:
+    """The member's credentials: <data>/secrets/<member>.env first, else (legacy) edge.env. Only MEMBER_SECRET_KEYS[member]."""
+    wanted = MEMBER_SECRET_KEYS.get(member, ())
+    own = read_env(MEMBER_SECRET_DIR / f"{member}.env")
+    legacy = edge_values()
+    if member == "netbox" and "NETBOX_URL" not in legacy and legacy.get("NETCLAW_NETBOX_URL"):
+        legacy = dict(legacy, NETBOX_URL=legacy["NETCLAW_NETBOX_URL"])
+    return {k: (own.get(k) or legacy.get(k)) for k in wanted if own.get(k) or legacy.get(k)}
+
+
+def migrate_member_secrets() -> dict:
+    """Copy each member's credentials from edge.env into <data>/secrets/<member>.env (0600). edge.env is NOT edited: the names
+    that can now be deleted from it are returned so the operator removes them (the Border and the Edge app do not need them)."""
+    legacy, moved = edge_values(), {}
+    for member, keys in MEMBER_SECRET_KEYS.items():
+        found = {k: legacy[k] for k in keys if legacy.get(k)}
+        if found:
+            write_private(MEMBER_SECRET_DIR / f"{member}.env", dotenv({**read_env(MEMBER_SECRET_DIR / f"{member}.env"), **found}))
+            moved[member] = sorted(found)
+    return moved
+
+
+_REQ_ENV = re.compile(r'"requires"\s*:\s*\{[^{}]*?"env"\s*:\s*\[([^\]]*)\]')
+
+
+def skill_requires_env(skill_md: Path) -> list:
+    """The `requires.env` names of a skill (all must be present for OpenClaw to load it). [] when none."""
+    try:
+        text = skill_md.read_text()
+    except OSError:
+        return []
+    m = _REQ_ENV.search(text.split("\n---", 2)[0] if text.startswith("---") else text)
+    return re.findall(r'"([A-Za-z0-9_]+)"', m.group(1)) if m else []
+
+
+def adapt_member_skill(dst: Path, name: str) -> None:
+    """Apply EDGE_SKILL_ADAPT to the copy of skill `name` in a member workspace (never to the repository's skill)."""
+    rule, md = EDGE_SKILL_ADAPT.get(name), dst / "SKILL.md"
+    if not rule or not md.is_file():
+        return
+    text = md.read_text()
+    m = _REQ_ENV.search(text)
+    if m and rule.get("drop_env"):
+        kept = [k for k in re.findall(r'"([A-Za-z0-9_]+)"', m.group(1)) if k not in rule["drop_env"]]
+        text = text[:m.start(1)] + ", ".join(f'"{k}"' for k in kept) + text[m.end(1):]
+    if rule.get("note") and rule["note"] not in text:
+        end = text.find("\n---", 3)
+        end = text.find("\n", end + 1) + 1 if end != -1 else 0
+        text = text[:end] + "\n" + rule["note"] + text[end:]
+    md.write_text(text)
+
+
+def requirement_gaps(member: str, scope: list, values: dict, skills_dir: Path) -> dict:
+    """{skill: [env names its (adapted) SKILL.md requires that the member env does not provide]}. {} when fully provisioned."""
+    gaps = {}
+    for skill in scope:
+        missing = [k for k in skill_requires_env(skills_dir / skill / "SKILL.md") if not values.get(k)]
+        if missing:
+            gaps[skill] = missing
+    return gaps
+
+
 def member_env(cfg: dict, member: str, model_secrets: dict, scope: list) -> dict:
     home = DATA / "members" / member
     values = {
@@ -178,36 +325,47 @@ def member_env(cfg: dict, member: str, model_secrets: dict, scope: list) -> dict
         "N2N_ENABLED_STACKS": "in2n", "N2N_BASE_DIR": str(home / "n2n"), "N2N_MEMBER_BASE": str(home / "n2n"),
         "N2N_DISPLAY_NAME": f"{cfg['risk']}-{member}", "N2N_MEMBER_ID": f"{cfg['risk']}/{member}",
         "N2N_MEMBER_ENV_FILE": str(home / ".env"), "N2N_BORDER_ENDPOINT": f"127.0.0.1:{PORTS['in2n']}",
-        "N2N_MEMBER_SCOPE": json.dumps(scope), "N2N_IDLE_EXIT_S": "0", "N2N_MEMBER_MODEL": cfg["member_model"],
+        "N2N_MEMBER_SCOPE": json.dumps(scope), "N2N_IDLE_EXIT_S": "0", "N2N_MEMBER_MODEL": cfg.get("member_models", {}).get(member, cfg["member_model"]),
         "N2N_IN2N_BIND": "127.0.0.1", "BGP_LISTEN_HOST": "127.0.0.1", "NETCLAW_MESH_OPEN": "false",
         "NETCLAW_RUNTIME": "openclaw", "OPENCLAW_STATE_DIR": str(home), "OPENCLAW_HOME": str(home),
         "OPENCLAW_CONFIG_PATH": str(home / "openclaw.json"), "NETCLAW_RUNTIME_ENV": str(home / ".env"),
         "NETCLAW_RUNTIME_ROOT": str(home / "python-runtimes"),
+        # ONE agent turn at a time across every member: a turn peaks near 480 MB and the container has 1792 MB, so concurrent turns
+        # were OOM-killed by the kernel (seen live: 'Agent process exited 1', replies with no verdict, pyATS never starting).
+        "NETCLAW_AGENT_TURN_LOCK": str(DATA / "run" / "agent-turn"), "NETCLAW_AGENT_TURN_SLOTS": "1",
     }
     values.update(model_secrets)
-    for key in MEMBER_SECRET_KEYS.get(member, ()):
-        if key in edge_values():
-            values[key] = edge_values()[key]
+    values.update(member_secret_values(member))
     if member == "pyats":   # the switch itself, read-only, from the app's own credentials
         for k_in, k_out in (("C9K_USERNAME", "NETCLAW_USERNAME"), ("C9K_PASSWORD", "NETCLAW_PASSWORD"), ("C9K_HOST", "C9K_HOST")):
             if k_in in edge_values():
                 values[k_out] = edge_values()[k_in]
     values["MCP_CALL"] = str(SOURCE / "scripts/mcp-call.py")  # skills call their MCP through NetClaw's launcher
+    if member == "netbox":   # the guarded full-CRUD NetBox MCP lives ONLY in this member (never the Border)
+        values["NETBOX_CRUD_MCP_SCRIPT"] = str(SOURCE / "mcp-servers/netbox-crud-mcp-server/guarded_server.py")
+        crud_py = VENVS / "netbox-crud/bin/python"
+        if crud_py.exists():
+            values["NETBOX_CRUD_PYTHON"] = str(crud_py)
     testbed = switch_testbed(member) if member == "pyats" else None
     if member == "netbox":
         # TLS verification stays on unless the operator opts out in netbox.env (a lab NetBox with a
         # self-signed or expired certificate); the netbox MCP server reads VERIFY_SSL.
         values["VERIFY_SSL"] = "false" if values.pop("NETBOX_VERIFY_SSL", "").lower() in ("0", "false", "no") else "true"
-        values["NETBOX_MCP_SCRIPT"] = str(SOURCE / "mcp-servers/netbox-mcp-server/src/netbox_mcp_server/server.py")
     if member == "psirt":
-        # The vendored server reads CISCO_CLIENT_ID/SECRET; the edge.env names are the PSIRT-specific ones.
-        values["CISCO_CLIENT_ID"] = values.pop("CISCO_PSIRT_OPENVULN_API_KEY", "")
-        values["CISCO_CLIENT_SECRET"] = values.pop("CISCO_PSIRT_OPENVULN_CLIENT_SECRET", "")
-        values["CISCO_PSIRT_MCP_SCRIPT"] = str(SOURCE / "mcp-servers/cisco-psirt-mcp/server.py")
+        # The vendored server reads CISCO_CLIENT_ID/SECRET; the secret files use the PSIRT-specific names. Set only when present:
+        # an empty value would look provisioned and hide the gap.
+        for out_key, in_key in (("CISCO_CLIENT_ID", "CISCO_PSIRT_OPENVULN_API_KEY"), ("CISCO_CLIENT_SECRET", "CISCO_PSIRT_OPENVULN_CLIENT_SECRET")):
+            v = values.pop(in_key, "")
+            if v:
+                values[out_key] = v
         values["CISCO_PSIRT_CACHE_DIR"] = str(home / "psirt-cache")
+    # The script path every skill of this member requires, derived from the installer contract (cannot drift from it).
+    values.update(component_scripts(member))
     if member == "pyats":
         values["PYATS_VENV"] = str(VENVS / "pyats")
-        values["PYATS_MCP_SCRIPT"] = str(SOURCE / "scripts/pyats-stdio.py")
+        values["NETCLAW_PYATS_VENV"] = str(VENVS / "pyats")                      # pyats_engine.run_aetest (pyats-edge-aetest)
+        values["NETCLAW_PYATS_TESTS"] = str(SOURCE / "deploy/catalyst-edge")
+        values["NETCLAW_DATA"] = str(DATA)
         # The bridge defaults its private artifacts beside the venv (read-only image); keep them in the member home.
         values["PYATS_MCP_ARTIFACTS_DIR"] = str(DATA / "members" / member / "pyats-artifacts")
         if testbed:
@@ -223,11 +381,37 @@ def member_command(member: str) -> str:
     return f"{VENVS / 'n2n/bin/python'} {SOURCE / 'scripts/in2n-member.py'}"
 
 
+def wake_command(member: str) -> str:
+    """The member's registered launch_cmd (with on_demand=1): the Border's router runs it to cold-start the member, and
+    the warmer, not the router, then owns the process. No secrets on the command line; only the member name."""
+    prefix = f"NETCLAW_DATA={DATA} " if "NETCLAW_DATA" in os.environ else ""
+    return f"{prefix}{VENVS / 'n2n/bin/python'} {Path(__file__).resolve()} wake {member}"
+
+
+def apply_launch_specs(members) -> None:
+    """Idempotent: (re)register every member as on-demand with the wake command. Also migrates volumes provisioned
+    with always-on members. Called before the Border daemon starts, so its database is not in use."""
+    sys.path.insert(0, str(SOURCE / "mcp-servers/protocol-mcp"))
+    from bgp.federation.manager import FederationManager
+    from bgp.federation.risk import RiskManager
+    manager = FederationManager(base_dir=str(DATA / "border/n2n"))
+    try:
+        rm = RiskManager(manager)
+        risk = rm.get_risk().get("risk_name")
+        for member in members:
+            rm.set_launch(f"{risk}/{member}", wake_command(member), on_demand=True)
+    finally:
+        manager.close()
+
+
 def stage_member(cfg: dict, member: str, model_secrets: dict):
     """Member runtime files (env, skills, OpenClaw config). Rebuilt on every start; enrollment is not."""
     home = private_dir(DATA / "members" / member)
     scope = specialty(PROFILE_OF[member])
-    write_private(home / ".env", dotenv(member_env(cfg, member, model_secrets, scope)))
+    if member == "netbox" and "netbox-sync" not in scope:
+        scope = scope + ["netbox-sync"]   # Edge-only; not added to the shared in2n profile
+    values = member_env(cfg, member, model_secrets, scope)
+    write_private(home / ".env", dotenv(values))
     record_runtimes(home, ["n2n"] + [s.removesuffix("-mcp") for s in MEMBER_SERVERS[member]])
     mws = private_dir(home / "workspace")
     private_dir(mws / "skills")
@@ -244,12 +428,19 @@ def stage_member(cfg: dict, member: str, model_secrets: dict):
         elif dst.is_dir():
             shutil.rmtree(dst)
         shutil.copytree(src, dst, symlinks=False)
+        adapt_member_skill(dst, skill)
     # A skill dropped from the scope (for example a write skill) must not linger from an older start.
     for stale in (mws / "skills").iterdir():
         if stale.name not in scope:
             shutil.rmtree(stale) if stale.is_dir() and not stale.is_symlink() else stale.unlink()
+    for skill, missing in requirement_gaps(member, scope, values, mws / "skills").items():
+        # The Border refuses to route to a member whose scoped skill will not load; say why here, at provisioning time.
+        creds = [k for k in missing if not k.endswith(("_SCRIPT", "_PATH", "_VENV"))]
+        hint = f" (put the credential in {MEMBER_SECRET_DIR / (member + '.env')})" if creds else ""
+        log(f"WARNING member {member}: skill {skill} requires env {', '.join(missing)} which is not provisioned; "
+            f"the Border will not route it there{hint}")
     mservers = member_servers(member)
-    mconfig = openclaw_config(home, mws, cfg["member_model"], border=False, servers=mservers)
+    mconfig = openclaw_config(home, mws, cfg.get("member_models", {}).get(member, cfg["member_model"]), border=False, servers=mservers)
     # Limit the member's agent to its own skills (OpenClaw per-agent allowlist).
     mconfig["agents"]["defaults"]["skills"] = list(scope)
     write_private(home / "openclaw.json", json.dumps(mconfig, indent=2))
@@ -325,9 +516,11 @@ def openclaw_config(home: Path, workspace: Path, model: str, *, border: bool, se
 def provision() -> dict:
     cfg = settings()
     private_dir(DATA)
-    model_secrets = {k: v for k, v in edge_values().items() if k in ("ANTHROPIC_API_KEY", "HTTPS_PROXY", "NO_PROXY")}
-    if "ANTHROPIC_API_KEY" not in model_secrets:
-        raise SystemExit("edge.env must provide ANTHROPIC_API_KEY")
+    model_secrets = model_secret_values()
+    in_use = {cfg["model"].split("/")[0], cfg["member_model"].split("/")[0], *(v.split("/")[0] for v in cfg.get("member_models", {}).values())}
+    for provider, key in (("anthropic", "ANTHROPIC_API_KEY"), ("openrouter", "OPENROUTER_API_KEY")):
+        if provider in in_use and key not in model_secrets:
+            raise SystemExit(f"{key} is required for the {provider} model in use (edge.env, or set it from the dashboard's Model card)")
     tokens_file = DATA / "tokens.env"
     tokens = read_env(tokens_file)
     tokens = {"openclaw": tokens.get("openclaw") or secrets.token_hex(24),
@@ -341,6 +534,7 @@ def provision() -> dict:
         stage_border_config(cfg)
         for member in record["members"]:
             stage_member(cfg, member, model_secrets)
+        apply_launch_specs(record["members"])
         log(f"already provisioned: Border {record['border_id']} with members {record['members']}")
         return record
 
@@ -348,7 +542,7 @@ def provision() -> dict:
     write_private(border / ".env", dotenv(border_env(cfg, model_secrets, tokens)))
     record_runtimes(border, ["n2n"])
     subprocess.run([str(VENVS / "n2n/bin/python"), str(SOURCE / "scripts/in2n-border-workspace.py"),
-                    "--risk", cfg["risk"], "--members", ",".join(PROFILE_OF[m] for m in cfg["members"]),
+                    "--risk", cfg["risk"], "--on-demand", ",".join(PROFILE_OF[m] for m in cfg["members"]),
                     "--live-workspace", str(SOURCE / "workspace"), "--out", str(border / "workspace")],
                    check=True, cwd=str(SOURCE), stdout=subprocess.DEVNULL)
     stage_border_config(cfg)
@@ -376,7 +570,7 @@ def provision() -> dict:
                              border_endpoint=f"127.0.0.1:{PORTS['in2n']}", self_member_id=member_id)
                 own.ensure_self_identity(member_id)
                 provisioned = hub.add_member(member, profile=PROFILE_OF[member], specialty=scope, ttl_seconds=300,
-                                             launch_cmd=member_command(member), on_demand=False)
+                                             launch_cmd=wake_command(member), on_demand=True)
                 token = provisioned.pop("enrollment_token")
                 provisioned.clear()
                 own.store_risk_anchor(hub.risk_ca_pem())
@@ -407,13 +601,41 @@ def programs(record: dict) -> dict:
     py = str(VENVS / "n2n/bin/python")
     out = {"border-mesh": ([py, str(SOURCE / "scripts/federation-control.py"), "run"], border),
            "border-agent": (["openclaw", "gateway", "run"], border)}
-    if (SOURCE / "ui/netclaw-visual/node_modules/express").is_dir():
+    # The full HUD is optional on the box (about 300 MB): the Edge app serves /chat instead unless NETCLAW_EDGE_HUD=1.
+    if os.environ.get("NETCLAW_EDGE_HUD", "0") == "1" and (SOURCE / "ui/netclaw-visual/node_modules/express").is_dir():
         out["border-hud"] = (["node", str(SOURCE / "scripts/hud-launch.mjs"), "start", "--runtime", "openclaw",
                               "--home", str(DATA / "border")], border)
+    return out
+
+
+def member_specs(record: dict) -> dict:
+    """What the warmer may start, in priority order (the NETCLAW_MEMBERS order). Only the member's own env file: a member
+    never receives the Border's environment."""
+    out = {}
     for member in record["members"]:
         home = DATA / "members" / member
-        out[f"member-{member}"] = (member_command(member).split(), {"N2N_MEMBER_ENV_FILE": str(home / ".env"), "HOME": str(home)})
+        out[member] = {"cmd": member_command(member).split(), "env": {"N2N_MEMBER_ENV_FILE": str(home / ".env"), "HOME": str(home)}}
     return out
+
+
+def build_warmer(record: dict, path: str):
+    import risk_warm
+    api = f"http://127.0.0.1:{PORTS['bgp_api']}"
+    risk = record["risk_name"]
+    specs = member_specs(record)
+
+    def spawn(name, spec):
+        env = {"PATH": path, "LANG": "C.UTF-8", **spec["env"]}
+        (DATA / "members" / name / "logs").mkdir(parents=True, exist_ok=True)
+        log(f"warmer: starting member {name}")
+        return risk_warm.GroupPopen(spec["cmd"], env, str(SOURCE), str(DATA / "members" / name / "logs" / "member.log"))
+    w = risk_warm.Warmer(specs, data_dir=DATA, spawn=spawn,
+                         busy_fn=risk_warm.member_busy(DATA),
+                         connected_fn=risk_warm.daemon_connected(api, lambda n: f"{risk}/{n}"),
+                         runner=risk_warm.daemon_runner(api),
+                         diagnose_fn=risk_warm.daemon_diagnose(api, lambda n: f"{risk}/{n}"),
+                         delegator=risk_warm.daemon_delegator(api))
+    return w
 
 
 def run() -> int:
@@ -423,7 +645,8 @@ def run() -> int:
     signal.signal(signal.SIGTERM, lambda *a: stopping.append(1))
     signal.signal(signal.SIGINT, lambda *a: stopping.append(1))
     spec = programs(record)
-    order = ["border-mesh", "border-agent"] + (["border-hud"] if "border-hud" in spec else []) + [k for k in spec if k.startswith("member-")]
+    order = ["border-mesh", "border-agent"] + (["border-hud"] if "border-hud" in spec else [])
+    warmer, wthread = None, None
     while not stopping:
         for name in order:
             p = procs.get(name)
@@ -438,16 +661,64 @@ def run() -> int:
             log(f"started {name} (pid {procs[name].pid})")
             if name == "border-mesh":
                 time.sleep(4)   # members dial the Border; give it a head start
+        if warmer is None:   # members are the warmer's: hot ones start at once, warm/cold ones on first use
+            warmer = build_warmer(record, path)
+            wthread = threading.Thread(target=warmer.serve, args=(WARMER_SOCK,), name="warmer", daemon=True)
+            wthread.start()
+            log(f"warmer up (socket {WARMER_SOCK}); members {record['members']} start on demand")
+        elif not wthread.is_alive():
+            log("warmer thread died; restarting it")
+            warmer = None
         time.sleep(3)
+    if warmer is not None:
+        warmer.stop_event.set()
+        wthread.join(timeout=30)
     for p in procs.values():
         p.terminate()
     return 0
 
 
+def wake(member: str, timeout=None) -> int:
+    import risk_warm
+    out = risk_warm.client_call(WARMER_SOCK, {"op": "wake", "member": member, "timeout": timeout},
+                                timeout=(timeout or float(os.environ.get("NETCLAW_MEMBER_WAKE_TIMEOUT_S", "60"))) + 15)
+    print(json.dumps(out))
+    return 0 if out.get("ok") else 1
+
+
+def count_processes(pattern: str, proc=Path("/proc")) -> int:
+    """Processes whose command line contains `pattern` (pgrep -fc). Falls back to scanning /proc when procps is absent."""
+    try:
+        r = subprocess.run(["pgrep", "-fc", pattern], capture_output=True, text=True)
+        return int(r.stdout.strip() or 0)
+    except (FileNotFoundError, ValueError):
+        pass
+    me, n = str(os.getpid()), 0
+    for d in proc.iterdir():
+        if not d.name.isdigit() or d.name == me:
+            continue
+        try:
+            cmd = (d / "cmdline").read_bytes().replace(b"\0", b" ").decode("utf-8", "replace")
+        except OSError:
+            continue
+        if pattern in cmd:
+            n += 1
+    return n
+
+
 def status() -> int:
+    import risk_warm
+    st = risk_warm.client_call(WARMER_SOCK, {"op": "status"}, timeout=10)
+    if st.get("members"):
+        print(risk_warm.format_status(st))
+    else:
+        print(f"warmer: not reachable ({st.get('error')}); last saved view follows if any")
+        try:
+            print(risk_warm.format_status(json.loads((DATA / "warmer/status.json").read_text())))
+        except (OSError, ValueError):
+            pass
     for name in ("federation-control.py", "openclaw", "in2n-member.py"):
-        r = subprocess.run(["pgrep", "-fc", name], capture_output=True, text=True)
-        print(f"{name}: {r.stdout.strip() or 0} process(es)")
+        print(f"{name}: {count_processes(name)} process(es)")
     return 0
 
 
@@ -461,6 +732,21 @@ def main(argv) -> int:
         return run()
     if command == "status":
         return status()
+    if command == "migrate-secrets":
+        moved = migrate_member_secrets()
+        for member, keys in moved.items():
+            print(f"{member}: wrote {', '.join(keys)} to {MEMBER_SECRET_DIR / (member + '.env')} (0600)")
+        if moved:
+            print("These names may now be deleted from edge.env (nothing but the member needs them): "
+                  + ", ".join(sorted({k for ks in moved.values() for k in ks})))
+        return 0
+    if command in ("wake", "stop", "check") and len(argv) > 2:
+        import risk_warm
+        if command == "wake":
+            return wake(argv[2])
+        out = risk_warm.client_call(WARMER_SOCK, {"op": "stop" if command == "stop" else "run", "member": argv[2]}, timeout=900)
+        print(json.dumps(out))
+        return 0 if out.get("ok") else 1
     print(__doc__); return 2
 
 

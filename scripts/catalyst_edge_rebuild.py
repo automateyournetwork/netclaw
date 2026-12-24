@@ -21,7 +21,16 @@ sys.path.insert(0, str(HERE))
 import catalyst_edge as ce  # noqa: E402
 
 STATE = Path(os.environ.get("NETCLAW_REBUILD_STATE", str(Path.home() / ".local/share/netclaw/rebuild-state.json")))
-PHASES = ["preflight", "pki", "base", "image", "install", "settings", "arp", "tunnel", "health", "gnmi", "risk", "verify"]
+PHASES = ["preflight", "pki", "base", "image", "install", "settings", "arp", "tunnel", "health", "gnmi", "risk", "narrow", "verify"]
+BASE_HOSTS = ["api.anthropic.com", "services.nvd.nist.gov", "www.cisa.gov", "apix.cisco.com", "id.cisco.com"]
+BOOT_HOSTS = ["pypi.org", "files.pythonhosted.org", "registry.npmjs.org", "nodejs.org", "deb.debian.org", "security.debian.org"]
+KIT = Path(os.environ.get("NETCLAW_KIT", str(Path.home() / ".local/share/netclaw/edge-backup-20261224")))
+
+
+def allowed_hosts():
+    """Package hosts are allowed only while bootstrapping (until the `narrow` phase)."""
+    narrowed = (Path.home() / ".local/share/netclaw/rebuild-narrowed").exists()
+    return BASE_HOSTS if narrowed else BASE_HOSTS + BOOT_HOSTS
 LE_DIR = Path(os.environ.get("C9K_CERT_DIR", str(Path.home() / ".local/share/netclaw/edge-cert/.lego/certificates")))
 
 
@@ -96,12 +105,27 @@ def p_preflight(env, a):
     fs = cli.run("show file systems", 4)
     ssd = sorted(((int(m.group(2)), m.group(3)) for m in re.finditer(r"(\d+)\s+(\d+)\s+disk\s+rw\s+(usbflash\d)", fs)), reverse=True)
     gate(bool(ssd), f"SSD found: {ssd[0][1] if ssd else '?'}")
+    # Sandboxes differ (spec 9000 lesson): one enforced app signature verification and rejected our unsigned image
+    # only after a 9-minute upload.  Report it up front.  It does not show in the running-config.
+    infra = cli.run("show app-hosting infra", 4)
+    if re.search(r"signature verification:\s*enabled", infra, re.I):
+        if os.environ.get("NETCLAW_ALLOW_UNSIGNED") == "1":
+            say("app signature verification is ENABLED; the base phase will disable it (NETCLAW_ALLOW_UNSIGNED=1)")
+        else:
+            gate(False, "app signature verification is ENABLED and unsigned apps are refused; Cisco allows disabling it for "
+                        "apps on USB/SSD. Re-run with NETCLAW_ALLOW_UNSIGNED=1 to let the base phase turn it off (reversible)")
+    m = re.search(r"Internal working directory:\s*(\S+)", infra)
+    gate(bool(m) and "usb" in m.group(1), f"IOx works from the SSD ({m.group(1) if m else 'unknown'})")
     cli.close()
     fresh_ssh(env)
 
 
 def p_pki(env, a):
-    """HTTPS gets its OWN self-signed trustpoint and is set once; never touched again."""
+    """Only if RESTCONF is broken: give HTTPS its OWN self-signed trustpoint, set once. A working HTTPS server is never touched."""
+    if restconf_ok(env):
+        fresh_ssh(env)
+        say("RESTCONF already works over HTTPS; leaving the HTTPS trustpoint alone")
+        return
     cli = ce.Cli(env)
     ensure_trustpoint_selfsigned(cli, "NETCLAW-HTTPS")
     cli.config(["ip http secure-trustpoint NETCLAW-HTTPS", "no ip http secure-server"]); time.sleep(3)
@@ -114,6 +138,10 @@ def p_pki(env, a):
 def p_base(env, a):
     cli = ce.Cli(env)
     cli.config(["iox", "ip scp server enable", "vtp mode transparent"])
+    if os.environ.get("NETCLAW_ALLOW_UNSIGNED") == "1" and re.search(
+            r"signature verification:\s*enabled", cli.run("show app-hosting infra", 4), re.I):
+        cli.config(["no app-hosting signed-verification"])   # reverse with: app-hosting signed-verification
+        say("app signature verification disabled (apps run from the SSD); reverse: 'app-hosting signed-verification'")
     cli.close(); fresh_ssh(env)
 
 
@@ -142,13 +170,21 @@ def p_image(env, a):
 def p_install(env, a):
     r = sp.run([sys.executable, str(HERE / "catalyst_edge.py"), "install"], capture_output=True, text=True, timeout=900)
     gate(r.returncode == 0, "installer reached DEPLOYED")
+    # A fresh install is only DEPLOYED: it must be activated (applies the custom resource profile) before it can start.
+    cli = ce.Cli(env)
+    lst = cli.run("show app-hosting list", 4)
+    if re.search(r"netclaw_edge\s+DEPLOYED", lst):
+        cli.run("app-hosting activate appid netclaw_edge", 25)
+        gate(ce.wait_state(cli, "ACTIVATED", 200), "app ACTIVATED")
+    cli.close()
     r = sp.run([sys.executable, str(HERE / "catalyst_edge.py"), "restart"], capture_output=True, text=True, timeout=400)
     gate("RUNNING: True" in r.stdout, "app RUNNING")
 
 
 def p_settings(env, a):
-    r = sp.run([sys.executable, str(HERE / "catalyst_edge.py"), "settings"], capture_output=True, text=True, timeout=300)
-    gate("settings delivered: True" in r.stdout, "private edge.env delivered")
+    envx = dict(os.environ, C9K_EGRESS_ALLOW=",".join(allowed_hosts()))
+    r = sp.run([sys.executable, str(HERE / "catalyst_edge.py"), "settings"], capture_output=True, text=True, timeout=300, env=envx)
+    gate("settings delivered: True" in r.stdout, "private edge.env delivered (egress allow-list: %d hosts)" % len(allowed_hosts()))
 
 
 def p_arp(env, a):
@@ -159,12 +195,15 @@ def p_arp(env, a):
 
 
 def p_tunnel(env, a):
+    sp.run(["pkill", "-f", "edge_egress_proxy.py"], check=False)
+    time.sleep(2)
     log = Path("/private/tmp") / "edge-tunnel.log"
-    sp.Popen([sys.executable, str(HERE / "edge_egress_proxy.py"), "--allow-host", "api.anthropic.com", "--allow-host", "services.nvd.nist.gov",
-              "--allow-host", "www.cisa.gov", "--allow-host", "apix.cisco.com", "--allow-host", "id.cisco.com",
-              "--route", "netbox.local=127.0.0.1:8000"], stdout=open(log, "a"), stderr=sp.STDOUT, start_new_session=True)
+    cmd = [sys.executable, str(HERE / "edge_egress_proxy.py"), "--route", "netbox.local=127.0.0.1:8000"]
+    for h in allowed_hosts():
+        cmd += ["--allow-host", h]
+    sp.Popen(cmd, stdout=open(log, "a"), stderr=sp.STDOUT, start_new_session=True)
     time.sleep(25)
-    gate("connected" in log.read_text()[-400:], "workstation tunnel connected")
+    gate("connected" in log.read_text()[-600:], "workstation tunnel connected (%d allowed hosts)" % len(allowed_hosts()))
 
 
 def p_health(env, a):
@@ -218,11 +257,71 @@ def p_gnmi(env, a):
         p12.unlink(missing_ok=True); spare.close()
 
 
+def _ctr(env, cmd, wait=8):
+    """Run a command inside the app container (via the switch's app-hosting connect). Returns the output lines."""
+    cli = ce.Cli(env)
+    cli.sh.send("app-hosting connect appid netclaw_edge session /bin/sh\n"); time.sleep(3); cli._read(1)
+    cli.sh.send("{ " + cmd + "; } 2>&1 | sed 's/^/RESULT /'\n"); time.sleep(wait)
+    out = [l.strip()[7:] for l in cli._read(1).splitlines() if l.strip().startswith("RESULT") and "sed" not in l]
+    cli.sh.send("exit\n"); time.sleep(1); cli._read(1); cli.close()
+    return out
+
+
+def _put(src, dest):
+    r = sp.run([sys.executable, str(HERE / "catalyst_edge.py"), "put", "--src", str(src), "--dest", dest],
+               capture_output=True, text=True, timeout=900)
+    gate(r.returncode == 0, f"delivered {dest}")
+
+
 def p_risk(env, a):
-    say("Risk bootstrap is the long step (about 25 min): deliver the bundles, run risk_bootstrap.py, then risk_init.py provision.")
-    say("See REDEPLOY.md in the backup kit; this phase prints the commands and stops so you can see them run.")
+    """Install the Risk runtimes on the persistent disk (about 25 min), provision Border + members, enable and restart."""
     for f in ("risk-src.tgz", "hud-src.tgz", "risk_bootstrap.py", "risk_init.py", "ps-shim"):
-        say(f"  put {f}")
+        gate((KIT / f).exists(), f"kit file present: {f}")
+    for f in ("risk-src.tgz", "hud-src.tgz", "risk_bootstrap.py", "risk_init.py", "ps-shim"):
+        _put(KIT / f, f)
+    _ctr(env, "mkdir -p /var/lib/netclaw/shim && cp /var/lib/netclaw/ps-shim /var/lib/netclaw/shim/ps && chmod 755 /var/lib/netclaw/shim/ps", 5)
+    # The console session can drop a backgrounded command (seen live): detach with setsid and CONFIRM the log appears.
+    started = False
+    for _ in range(3):
+        out = _ctr(env, "cd /var/lib/netclaw && (HTTPS_PROXY=http://127.0.0.1:3128 HTTP_PROXY=http://127.0.0.1:3128 "
+                        "NO_PROXY=127.0.0.1,localhost setsid nohup python3 risk_bootstrap.py --with-pyats "
+                        "> risk-bootstrap.out 2>&1 < /dev/null &); sleep 8; ls risk-bootstrap.log 2>&1", 14)
+        if any(l.strip() == "risk-bootstrap.log" for l in out):
+            started = True; break
+    gate(started, "bootstrap process started (its log file exists)")
+    say("bootstrap started inside the container; polling (about 25 minutes)")
+    deadline = time.time() + 55 * 60; last = ""
+    while time.time() < deadline:
+        time.sleep(60)
+        try:
+            tail = _ctr(env, "tail -n 3 /var/lib/netclaw/risk-bootstrap.log 2>/dev/null; tail -n 2 /var/lib/netclaw/risk-bootstrap.out 2>/dev/null", 6)
+        except Exception as e:  # noqa: BLE001
+            say(f"poll error {type(e).__name__}"); continue
+        cur = " | ".join(tail)[-160:]
+        if cur != last:
+            say(cur); last = cur
+        if any("BOOTSTRAP COMPLETE" in t for t in tail):
+            break
+        if any("step failed" in t for t in tail):
+            raise Gate("bootstrap step failed: " + cur)
+    else:
+        raise Gate("bootstrap did not finish in time")
+    gate(True, "Risk runtimes installed")
+    out = _ctr(env, "su -s /bin/sh netclaw -c 'cd /var/lib/netclaw && /var/lib/netclaw/venvs/n2n/bin/python src/deploy/catalyst-edge/risk_init.py provision' | tail -n 6", 90)
+    say(" | ".join(out)[-300:])
+    gate(any("rovision" in t or "enrolled" in t for t in out), "Border and members provisioned")
+    _ctr(env, "touch /var/lib/netclaw/risk-enabled", 3)
+    r = sp.run([sys.executable, str(HERE / "catalyst_edge.py"), "restart"], capture_output=True, text=True, timeout=400)
+    gate("RUNNING: True" in r.stdout, "app restarted with the Risk enabled")
+
+
+def p_narrow(env, a):
+    """Drop the package hosts from the egress allow-list at both ends now that the runtimes are installed."""
+    (Path.home() / ".local/share/netclaw/rebuild-narrowed").write_text(time.strftime("%F %T"))
+    p_settings(env, a)
+    p_arp(env, a)
+    p_tunnel(env, a)
+    say("egress narrowed to: " + ", ".join(allowed_hosts()))
 
 
 def _signed_in_opener(env, ip):
@@ -248,22 +347,29 @@ def p_verify(env, a):
     st = json.load(op.open(f"https://{ip}:8443/edge/api/state", timeout=60))
     gate("protocols" in st and "tests" in st, "dashboard state served (cards: protocols, tests, security)")
     failures = []
-    for name, action in (("cve", "check"), ("psirt", "check"), ("netbox", "drift")):
+    for name, action in (("cve", "check"), ("psirt", "check"), ("netbox", "drift"), ("pyats", "health")):
         try:
             rq = urllib.request.Request(f"https://{ip}:8443/edge/api/member/{name}/{action}", data=b"{}", method="POST",
                                         headers={"content-type": "application/json"})
             r = json.load(op.open(rq, timeout=90))
+            for _ in range(16):   # members take turns (one agent turn at a time, queued for memory): allow ~4 min each; a cold member is woken by the Border; the API answers 202 `pending` until it has the member's result
+                if not r.get("pending"):
+                    break
+                time.sleep(15)
+                r = json.load(op.open(urllib.request.Request(rq.full_url, data=b"{}", method="POST", headers=dict(rq.header_items())), timeout=90))
             say(f"member {name}/{action}: {'ok' if r.get('ok') else r.get('code') or r.get('message')}")
             if not r.get("ok"):
                 failures.append(name)
         except Exception as e:  # noqa: BLE001
             failures.append(name); say(f"member {name}: {type(e).__name__}")
-    gate(not failures, "Risk members answer routed requests (cve, psirt, netbox)" + (f"; failing: {failures}" if failures else ""))
+    gate(not failures, "Risk members answer routed requests (cve, psirt, netbox, pyats)" + (f"; failing: {failures}" if failures else ""))
+    hud_on = os.environ.get("NETCLAW_EDGE_HUD", "0") == "1"      # the full HUD is optional on the box; /chat is the default
+    page = "/hud/" if hud_on else "/chat"
     try:
-        hud = op.open(f"https://{ip}:8443/hud/", timeout=60).status
+        code = op.open(f"https://{ip}:8443{page}", timeout=60).status
     except Exception as e:  # noqa: BLE001
-        hud = getattr(e, "code", type(e).__name__)
-    gate(hud == 200, f"real HUD loads at /hud/ (got {hud})")
+        code = getattr(e, "code", type(e).__name__)
+    gate(code == 200, f"{'real HUD' if hud_on else 'real Canvas chat'} loads at {page} (got {code})")
     say("smoke test passed; the dashboard is at https://<name>:8443/edge")
 
 

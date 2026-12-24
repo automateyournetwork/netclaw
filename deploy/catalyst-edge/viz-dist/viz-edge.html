@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0d1117">
+<title>NetClaw Edge · Live telemetry</title>
+  <script type="module" crossorigin src="/edge/viz/assets/viz-edge-Bc1VG0gu.js"></script>
+  <link rel="stylesheet" crossorigin href="/edge/viz/assets/viz-edge-62FZkimO.css">
+</head>
+<body>
+<header class="top">
+  <h1>NetClaw Edge &middot; Live telemetry</h1>
+  <span id="srcchip" class="chip" role="status">connecting&hellip;</span>
+  <span id="statchip" class="chip"></span>
+  <span class="sp"></span>
+  <a href="/edge" class="navlink">&larr; Edge Border</a>
+  <a href="/chat" class="navlink">Chat</a>
+  <a href="/auth/logout" class="navlink">Sign out</a>
+</header>
+<noscript><p class="notice">This page draws live charts with JavaScript. The same numbers are available as JSON at <code>/edge/viz/api/snapshot</code> after you sign in, and the plain Edge page is at <a href="/edge">/edge</a>.</p></noscript>
+<section class="toolbar" aria-label="View controls">
+  <fieldset class="seg"><legend>Time window</legend>
+    <label><input type="radio" name="win" value="300" checked> 5 min</label>
+    <label><input type="radio" name="win" value="3600"> 1 h</label></fieldset>
+  <button id="pause" type="button" aria-pressed="false">Pause</button>
+  <label>Units <select id="units"><option value="bps">bit/s</option><option value="Bps">byte/s</option></select></label>
+  <label><input type="checkbox" id="reduced"> Reduce motion</label>
+  <label><input type="checkbox" id="onlyup"> Only links that are up</label>
+  <span id="meta" class="mut"></span>
+</section>
+<div id="notice" class="notice" role="status" hidden></div>
+<main class="grid">
+  <section class="card w12" aria-labelledby="h-face">
+    <h2 id="h-face">Switch faceplate <span class="mut">tower height = measured rate (log scale, shared by all ports) &middot; colour = utilisation &middot; red ring = errors/discards/CRC &middot; grey stub = link down</span></h2>
+    <div class="face-wrap">
+      <div class="stage tall" id="face"><div class="nogl" id="face-fallback" hidden>3D view unavailable on this device. The table below has every number.</div></div>
+      <aside class="detail" id="detail" aria-live="polite"><h3>Port details</h3><p class="mut">Hover a tower for its counters; click to pin it here (or click a table row).</p></aside>
+    </div>
+    <div class="legend"><span>low</span><i class="grad"></i><span>100 % of link speed</span><span class="mut">&middot; left bar = in, right bar = out &middot; drag to rotate, scroll to zoom</span></div>
+    <div id="tip" class="tip" role="tooltip" hidden></div>
+  </section>
+  <section class="card w12" aria-labelledby="h-tab">
+    <h2 id="h-tab">Ports <span class="mut" id="tabn"></span></h2>
+    <div class="scrollwrap"><div class="scroll" id="tabscroll" tabindex="0" aria-label="Ports sorted by traffic">
+      <table id="ptab"><thead><tr><th>Port</th><th>State</th><th>Speed</th><th class="r">In</th><th class="r">Out</th><th class="r">Util</th><th>History</th><th class="r">Err/s</th><th class="r">Discard/s</th><th class="r">CRC/s</th><th class="r">Bcast pkt/s</th><th class="r">Mcast pkt/s</th><th>Note</th></tr></thead><tbody></tbody></table>
+    </div><div class="morehint" id="tabmore" hidden>&darr; more below &mdash; scroll</div></div>
+  </section>
+  <section class="card w6" aria-labelledby="h-rib">
+    <h2 id="h-rib">CPU &middot; memory &middot; temperature <span class="mut" id="ribsrc"></span></h2>
+    <div class="chips" id="ribchips"></div>
+    <div class="stage" id="rib"><div class="nogl" id="rib-fallback" hidden>3D view unavailable. Current values are in the chips above.</div></div>
+  </section>
+  <section class="card w6" aria-labelledby="h-flow">
+    <h2 id="h-flow">Busiest ports &middot; traffic lanes <span class="mut">blue = in &rarr;, orange = &larr; out &middot; density and speed follow the log rate</span></h2>
+    <div class="flowwrap"><div class="flowlabels" id="flowlabels"></div><div class="stage flowstage" id="flow"></div></div>
+  </section>
+  <section class="card w6" aria-labelledby="h-ev">
+    <h2 id="h-ev">Syslog &amp; trap event rate <span class="mut">each ring = one sample with events; bigger = higher rate</span></h2>
+    <div class="flowwrap"><div class="flowlabels evl" id="evlabels"></div><div class="stage evstage" id="ev"></div></div>
+  </section>
+  <section class="card w6" aria-labelledby="h-mem">
+    <h2 id="h-mem">Box memory <span class="mut" id="memsrc"></span></h2>
+    <div class="stage tanks" id="tanks"></div>
+    <div class="tanklabels" id="tanklabels"></div>
+  </section>
+  <section class="card w12" aria-labelledby="h-src">
+    <h2 id="h-src">Where this data comes from</h2>
+    <div id="srcinfo" class="srcinfo"></div>
+  </section>
+</main>
+</body>
+</html>

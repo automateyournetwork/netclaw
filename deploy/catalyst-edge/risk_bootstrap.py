@@ -39,6 +39,42 @@ def run(cmd, **kw):
     return r.stdout
 
 
+def apt_env():
+    """apt through the operator's tunnel proxy (same file step_frr writes)."""
+    prox = os.environ.get("HTTPS_PROXY", "")
+    if prox:
+        Path("/etc/apt/apt.conf.d/99proxy").write_text(f'Acquire::http::Proxy "{prox}";\nAcquire::https::Proxy "{prox}";\n')
+        # The tunnel proxy only speaks CONNECT: plain-HTTP apt gets "405 Method Not Allowed" (seen live).  Use the HTTPS mirrors.
+        for f in (Path("/etc/apt/sources.list.d/debian.sources"), Path("/etc/apt/sources.list")):
+            try:
+                if f.is_file():
+                    txt = f.read_text()
+                    new = txt.replace("http://deb.debian.org", "https://deb.debian.org").replace("http://security.debian.org", "https://security.debian.org")
+                    if new != txt:
+                        f.write_text(new)
+            except OSError:
+                pass
+    return dict(os.environ, DEBIAN_FRONTEND="noninteractive")
+
+
+def step_system_packages():
+    """OpenSSH client (pyATS/unicon spawns `ssh` to the switch) and procps (`pgrep`, used by `risk_init.py status`).
+    The Dockerfile now installs both; this fixes an already-built image without a rebuild. Skipped when both exist;
+    never fatal (the other steps do not depend on it), but it says plainly what is still missing."""
+    missing = {"ssh": "openssh-client", "pgrep": "procps"}
+    need = [pkg for tool, pkg in missing.items() if not shutil.which(tool)]
+    if not need:
+        return say("system packages: ssh and pgrep present")
+    try:
+        env = apt_env()
+        run(["apt-get", "update", "-q"], env=env)
+        run(["apt-get", "install", "-y", "-q", "--no-install-recommends", *need], env=env)
+    except (SystemExit, OSError) as exc:
+        return say(f"system packages: could not install {' '.join(need)} ({exc}); pyATS needs ssh. "
+                   "Run as root with the proxy set, or rebuild the image (the Dockerfile includes them)")
+    say(f"system packages: installed {' '.join(need)}")
+
+
 def step_source():
     tgz = DATA / "risk-src.tgz"
     if (SRC / "scripts/in2n-member.py").is_file():
@@ -129,9 +165,11 @@ def step_openclaw():
 
 
 def step_hud():
-    """The real NetClaw HUD (production dependencies only; the built client is in dist/)."""
+    """The real NetClaw HUD.  Production dependencies, plus the two dev packages the launcher needs at run time:
+    scripts/hud-launch.mjs serves the UI through vite and refuses to start without node_modules/vite (spec 9000 lesson)."""
     hud = SRC / "ui/netclaw-visual"
-    if (hud / "node_modules/express").is_dir():
+    vite_js = hud / "node_modules/vite/bin/vite.js"
+    if (hud / "node_modules/express").is_dir() and vite_js.is_file():
         return say("hud: installed")
     tgz = DATA / "hud-src.tgz"
     if not (hud / "server.js").is_file():
@@ -140,12 +178,22 @@ def step_hud():
         with tarfile.open(tgz) as t:
             t.extractall(SRC, filter="data")
     env = dict(os.environ, PATH=f"{DATA / 'node/bin'}:{os.environ.get('PATH', '')}", npm_config_cache=str(DATA / "npm-cache"))
-    say("hud: npm ci --omit=dev")
-    r = subprocess.run([str(DATA / "node/bin/npm"), "ci", "--omit=dev", "--no-fund", "--no-audit", "-q"], cwd=str(hud), env=env,
-                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    if r.returncode:
-        say(r.stdout[-1500:])
-        raise SystemExit("hud install failed")
+    npm = str(DATA / "node/bin/npm")
+
+    def run_npm(args, what):
+        r = subprocess.run([npm, *args, "--no-fund", "--no-audit", "-q"], cwd=str(hud), env=env,
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        if r.returncode:
+            say(r.stdout[-1500:])
+            raise SystemExit(f"hud install failed ({what})")
+
+    if not (hud / "node_modules/express").is_dir():
+        say("hud: npm ci --omit=dev")
+        run_npm(["ci", "--omit=dev"], "npm ci")
+    if not vite_js.is_file():
+        # vite and the React plugin are devDependencies: `--omit=dev` skips them even when named (seen live: "up to date").
+        say("hud: adding the UI runtime packages (vite, @vitejs/plugin-react) from the lockfile")
+        run_npm(["install", "--include=dev", "--no-save", "--no-package-lock", "--ignore-scripts"], "vite")
     shutil.rmtree(DATA / "npm-cache", ignore_errors=True)
     say("hud: installed")
 
@@ -154,17 +202,14 @@ def step_frr():
     """FRR as an isolated outside-looking neighbour (own netns + MAC on the private /29). apt through the tunnel."""
     if shutil.which("vtysh"):
         return say("frr: installed")
-    env = dict(os.environ, DEBIAN_FRONTEND="noninteractive")
-    prox = os.environ.get("HTTPS_PROXY", "")
-    if prox:
-        Path("/etc/apt/apt.conf.d/99proxy").write_text(f'Acquire::http::Proxy "{prox}";\nAcquire::https::Proxy "{prox}";\n')
+    env = apt_env()
     run(["apt-get", "update", "-q"], env=env)
     run(["apt-get", "install", "-y", "-q", "--no-install-recommends", "frr", "iproute2"], env=env)
     say("frr: installed")
 
 
 def main():
-    steps = [step_source, step_node, step_python, step_openclaw, step_hud] + ([step_frr] if '--with-frr' in sys.argv else []) + ([step_pyats] if '--with-pyats' in sys.argv else [])
+    steps = [step_system_packages, step_source, step_node, step_python, step_openclaw, step_hud] + ([step_frr] if '--with-frr' in sys.argv else []) + ([step_pyats] if '--with-pyats' in sys.argv else [])
     for s in steps:
         say(f"== {s.__name__}")
         s()

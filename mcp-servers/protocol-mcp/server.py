@@ -16,6 +16,7 @@ Source protocol modules: WontYouBeMyNeighbour (github.com/automateyournetwork/Wo
 """
 
 import asyncio
+from contextlib import asynccontextmanager
 import json
 import logging
 import os
@@ -162,7 +163,37 @@ async def _ensure_init():
 # ---------------------------------------------------------------------------
 # FastMCP server
 # ---------------------------------------------------------------------------
-mcp = FastMCP("protocol-mcp")
+
+
+async def _neighbour_speakers():
+    """The running (ospfv2, isis, eigrp_connector) for the optional neighbour-view exporter (None where not configured)."""
+    from eigrp import service as _eigrp_service
+    await _ensure_init()
+    isis = await _get_isis() if os.environ.get("NETCLAW_ISIS", "").strip() else None
+    return _ospfv2, isis, await _eigrp_service.get_connector()
+
+
+@asynccontextmanager
+async def _lifespan(_server):
+    """Optional, failure-isolated neighbour-view export (NETCLAW_NEIGHBOUR_EXPORT=1); stops with the server."""
+    exporter = None
+    try:
+        import neighbour_export
+        exporter = neighbour_export.maybe_build(_neighbour_speakers)
+        if exporter:
+            exporter.start()
+            logger.info("neighbour-view export on: %s every %ss", exporter.directory, exporter.interval)
+    except Exception as exc:
+        logger.warning("neighbour-view export not started: %s", exc)
+        exporter = None
+    try:
+        yield
+    finally:
+        if exporter:
+            await exporter.stop()
+
+
+mcp = FastMCP("protocol-mcp", lifespan=_lifespan)
 mcp.add_extension(TasksExtension(name="netclaw-protocol-mcp", concurrency=1))
 
 

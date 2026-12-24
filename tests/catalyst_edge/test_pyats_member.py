@@ -114,19 +114,6 @@ def venv_env(tmp_path, with_creds=True):
     return env
 
 
-def builtin(rt, which):
-    return {"cpu": {"status": "pass", "detail": "built-in"}}
-
-
-def test_without_the_venv_the_builtin_engine_runs_and_is_labelled(tmp_path):
-    rt = Rt({"NETCLAW_EDGE_DATA": str(tmp_path)})
-    assert not pyats_engine.available(rt.env)
-    engine, res, note = pyats_engine.run(rt, None, builtin)
-    assert engine == "built-in read-only checks" and note is None and res["cpu"]["detail"] == "built-in"
-    base = [{"id": "cpu", "title": "x"}]
-    assert pyats_engine.catalog(rt.env, base) == base
-
-
 def test_with_the_venv_aetest_runs_and_credentials_never_touch_disk(tmp_path):
     env = venv_env(tmp_path)
     captured = {}
@@ -150,22 +137,6 @@ def test_with_the_venv_aetest_runs_and_credentials_never_touch_disk(tmp_path):
     assert captured["env"]["C9K_PASSWORD"] == "s3cret-pw" and captured["env"]["EDGE_TESTS"] == "ntp"
     assert "s3cret-pw" not in captured["ctx"] and "192.0.2.10" in captured["ctx"]
     assert not Path(captured["cmd"][captured["cmd"].index("--testbed-file") + 1]).exists()   # temp dir removed
-    assert len(pyats_engine.catalog(env, [{"id": "cpu", "title": "x"}])) == 1 + len(pyats_engine.EXTRA_CATALOG)
-
-
-def test_aetest_failure_falls_back_with_an_honest_label(tmp_path, monkeypatch):
-    env = venv_env(tmp_path)
-    def broken(rt, which, runner=None):
-        raise pyats_engine.EngineUnavailable("boom")
-    monkeypatch.setattr(pyats_engine, "run_aetest", broken)
-    engine, res, note = pyats_engine.run(Rt(env), None, builtin)
-    assert engine == "built-in read-only checks" and "boom" in note and "pyATS AEtest" in note
-
-
-def test_aetest_success_is_labelled_pyats(tmp_path, monkeypatch):
-    env = venv_env(tmp_path)
-    monkeypatch.setattr(pyats_engine, "run_aetest", lambda rt, which, runner=None: {"cpu": {"status": "pass", "detail": "d"}})
-    assert pyats_engine.run(Rt(env), None, builtin)[0] == "pyATS AEtest"
 
 
 def test_missing_credentials_and_timeouts_are_engine_errors(tmp_path):
@@ -179,12 +150,11 @@ def test_missing_credentials_and_timeouts_are_engine_errors(tmp_path):
         pyats_engine.run_aetest(Rt(venv_env(tmp_path / "c")), None, runner=silent)
 
 
-def test_the_dashboard_endpoint_reports_the_engine(tmp_path):
-    from test_edge_app import make, login
-    c, rt = make(tmp_path, {"op": 15})
-    login(c, "op")
-    r = c.post("/edge/api/tests", json={"tests": ["feeds"]}).json()
-    assert r["engine"] == "built-in read-only checks" and "note" not in r
+def test_the_engine_is_member_side_only():
+    """pyats_engine keeps the AEtest runner for the member; the Border-side wrappers (built-in fallback, catalog) are gone."""
+    assert not hasattr(pyats_engine, "run") and not hasattr(pyats_engine, "catalog")
+    import member_delegate, protocols
+    assert member_delegate.TEST_CATALOG == protocols.TEST_CATALOG + pyats_engine.EXTRA_CATALOG
 
 
 # ---- packaging and binding ------------------------------------------------

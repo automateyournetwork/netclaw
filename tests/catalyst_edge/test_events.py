@@ -128,25 +128,3 @@ def test_restconf_poller_reads_state_and_emits_events_on_change():
     assert any("Gi1/0/1 oper-status if-oper-state-ready -> if-oper-state-no-pass" in m for m in msgs)
     assert any("Temperature sensor Inlet" in m for m in msgs)
     assert reg.status()["restconf"]["status"] == "ok"
-
-
-def test_cve_verdict_is_clear(monkeypatch):
-    import members, httpx
-
-    def fake(kev, nvd_items):
-        class R:
-            def __init__(s, code, js): s.status_code, s._j = code, js
-            def json(s): return s._j
-        class C:
-            def __enter__(s): return s
-            def __exit__(s, *a): return False
-            def get(s, url, params=None):
-                return R(200, {"vulnerabilities": nvd_items}) if "nvd" in url else R(200, {"vulnerabilities": kev})
-        return lambda env, timeout=40: C()
-    kev = [{"cveID": "CVE-X", "vendorProject": "Cisco", "product": "IOS XE", "vulnerabilityName": "n", "dateAdded": "2024-01-01"}]
-    monkeypatch.setattr(members, "_client", fake(kev, []))
-    r = members.cve_check({}, "26.02.01")
-    assert r["status"] == "healthy" and "26.02.01" in r["verdict"] and r["release"].endswith("(NVD: 26.2.1)")
-    item = {"cve": {"id": "CVE-X", "descriptions": [{"lang": "en", "value": "d"}], "metrics": {}}}
-    monkeypatch.setattr(members, "_client", fake(kev, [item]))
-    assert members.cve_check({}, "26.02.01")["status"] == "attention"
