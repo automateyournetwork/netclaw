@@ -3,6 +3,7 @@
 Wraps spec 286's fakes (cosign, curl, uname, stand-in MCP server) from tests/proxmox/common.py;
 only the UniFi tarball layout, pin entry and tool names live here.
 """
+import hashlib
 import importlib.util
 import io
 import json
@@ -68,9 +69,12 @@ def start_unifi_server(token="agent-secret", mode="read-only", change_sets=None)
     return server
 
 
-def build_tarball(path, binary_text=FAKE_BINARY, extra=()):
-    """Write the release tarball: `rustunifimcp`, `BUILD-INFO` and `packaging/` under one top directory."""
-    members = [("rustunifimcp", binary_text.encode(), 0o755), ("BUILD-INFO", b"binary_sha256=0\n", 0o644)]
+def build_tarball(path, binary_text=FAKE_BINARY, extra=(), build_info=None):
+    """Write the release tarball: `rustunifimcp`, `BUILD-INFO` (naming the binary's real hash unless
+    `build_info` overrides it) and `packaging/` under one top directory."""
+    if build_info is None:
+        build_info = f"binary_sha256={hashlib.sha256(binary_text.encode()).hexdigest()}\n"
+    members = [("rustunifimcp", binary_text.encode(), 0o755), ("BUILD-INFO", build_info.encode(), 0o644)]
     members += [(f"packaging/{name}", text.encode(), 0o644) for name, text in PACKAGING.items()]
     with tarfile.open(path, "w:gz") as tar:
         for name, data, mode in members:
