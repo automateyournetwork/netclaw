@@ -57,7 +57,7 @@ the lock from the repository root and review every dependency and hash change.
 uv --no-config pip compile --python-version 3.12 --universal --only-binary :all: --generate-hashes --no-header --no-annotate config/aws-mcp/core.in -o config/aws-mcp/core.txt
 ```
 
-Repeat the [verification checks](../specs/289-aws-mcp-runtime/verification.md).
+Repeat the [verification checks](../specs/308-aws-mcp-runtime/verification.md).
 The installed file inventory detects local drift. It does not protect against
 an account that can rewrite the launcher, inventory or interpreter. Environment
 filtering does not sandbox the filesystem or protect credentials left in another

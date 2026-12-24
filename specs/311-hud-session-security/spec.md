@@ -1,4 +1,4 @@
-# 293 – HUD session security
+# 311 – HUD session security
 
 A local HUD key rotation must invalidate browser, WebSocket and VS Code cookie
 authentication. Session bindings must match the active installation and mode.

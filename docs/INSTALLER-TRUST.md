@@ -50,7 +50,7 @@ v0.15.1 GitHub release asset metadata. For upgrades, verify the publisher and
 release, compare every platform digest with freshly downloaded bytes, review
 the change, and update the manifest and tests together. For Git updates review
 the source diff, lockfiles and compatibility patches before advancing a pin.
-Run the installer tests and catalog checks in the [verification record](../specs/288-installer-supply-chain/verification.md).
+Run the installer tests and catalog checks in the [verification record](../specs/307-installer-supply-chain/verification.md).
 
 Verification logs identify successful source commits or artifact digests.
 Failures deliberately omit child command output for Git and binary downloads.

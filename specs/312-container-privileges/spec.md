@@ -1,4 +1,4 @@
-# 294 – Container privilege defaults
+# 312 – Container privilege defaults
 
 An operator running the gNMI server or experimental Itential Gateway through
 the supplied Compose files should not grant Linux capabilities or allow a
