@@ -33556,7 +33556,7 @@
       "title": "unifi-ops",
       "description": "Read this for any question about UniFi Network: controllers, sites, devices (access points, switches, gateways), clients, networks, WLANs, firewall policy, statistics, site health, topology and traffic flows. Routes to the unifi-mcp server, covers addressing by controller, the several-controller rule, what to do when it is not installed, when the API key is refused or a controller is unreachable or too old, which calls need the private API, and what never to print. This skill covers the read-only tools; write modes are documented as they land.",
       "path": "workspace/skills/unifi-ops/SKILL.md",
-      "sha256": "af62bb8596f0a15e53c61dcbf2208c21e66a30c3218d0b4f938617974c7baed5",
+      "sha256": "c86372dbc2d40c9ae0aa1f831a5482cf13973d1e302d4e2f980a55c64ceb9db2",
       "components": [
         "unifi"
       ],

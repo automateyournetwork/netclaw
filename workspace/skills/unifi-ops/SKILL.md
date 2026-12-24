@@ -64,7 +64,9 @@ supported Integration API, and these are unavailable:
 - `unifi_device_action` `locate` and `unifi_backup_action` (`trigger`, `list`).
 
 When a call is refused for this reason, say which capability is unavailable and that the operator can set
-`UNIFI_ALLOW_PRIVATE_API=true` (a read-only setting that writes nothing), then re-run `configure`. Do not work around it.
+`UNIFI_ALLOW_PRIVATE_API=true` (a read-only setting that writes nothing), then re-run `configure`. With
+`UNIFI_CONTROLLERS_FILE` that variable has no effect: the operator sets `"allow_private_api": true` on that controller's
+entry in their file, then re-runs `configure`. Do not work around it.
 Empty or `omitted` is not "all clear": say what was not read.
 
 ### Operational tools in read-only

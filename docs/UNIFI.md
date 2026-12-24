@@ -101,6 +101,9 @@ To get the rest without enabling writes, set it explicitly and re-run `configure
 UNIFI_ALLOW_PRIVATE_API=true
 ```
 
+With `UNIFI_CONTROLLERS_FILE`, `configure` uses your file as it is and this variable has no effect: set
+`"allow_private_api": true` on each controller entry that needs it, then re-run `configure`.
+
 The private routes are not a documented, supported UniFi API and can change with a controller release. An explicit
 `false` is honoured. `status` shows the effective value.
 
