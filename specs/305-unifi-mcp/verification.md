@@ -50,7 +50,10 @@ tokens with 354 tools registered). The agent read the `unifi-ops` skill, found t
 `unifimcp_status` then `unifi_list_sites`, and answered correctly: controller `lab-test`, Network 10.6.109,
 reachable, one site `Default` with its id. 446 s, 6 model calls; the first three (cold prompt cache) took 73 to 181 s
 each, the last three 4 to 7 s. Both tool calls took under 0.1 s. A first attempt at "UniFi status" was cut off by a
-600 s timeout during its fourth model call, after `unifimcp_status` had already returned.
+600 s timeout during its fourth model call, after `unifimcp_status` had already returned. Rerun without a timeout
+("UniFi status: which controllers are configured, are they reachable, and what versions?"): 536 s, tools
+`unifimcp_status` and `unifi_list_controllers`, answered correctly (one controller, reachable, 10.6.109, above the
+10.5.67 minimum) and noted unprompted that the private API is off, so some reports come back omitted.
 
 SC-001: install 15 s, configure to `diagnose ok` 8 s, first correct live answer 446 s; about 7.8 minutes of
 machine time, under the 10-minute target. Not counted: creating the controller API key in the UniFi UI, and the
