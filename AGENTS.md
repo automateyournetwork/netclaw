@@ -324,6 +324,8 @@ When unsure about severity or approach: escalate. Say "I'd recommend verifying t
 - In-memory generations and leases, optional owner-only SQLite budget ledger (289-pyats-performance)
 - Python 3.10+ for the engine, existing isolated Python 3.12 MCP/federation and supported Node/React HUD + Existing standard library, MCP SDK, FastMCP, signed federation, R17 grants and browser stack (290-authorized-evidence)
 - Private operator profiles, scoped evidence, operation receipts and existing audit mechanisms (290-authorized-evidence)
+- Bash (installer, enable script), Python 3.10+ stdlib (enable and approve helpers, tests); the server is an external Rust binary, not built here + `rustunifimcp` 0.9.1 (MIT, pinned) through the spec 286 shared helper (`scripts/lib/external-binary.sh`, no change), `cosign` >= 3, `curl`, `tar`, `sha256sum`, `systemd --user` (system unit and sudo for two-person) (305-unifi-mcp)
+- files under `<runtime-home>/unifi/` (0600/0700); `.env` for settings; no database (305-unifi-mcp)
 
 - Spec 148 implementation: JavaScript ESM/Express/React HUD; HUD Node >=24.19 <25 or >=26.1; isolated bridge/tool Python 3.12 and companion Python 3.14; official MCP Node client 2.3.1 and isolated FastMCP 4.0.11/MCP Python SDK 2.3.0. General OpenClaw installer Node policy remains >=24.16 <25 or >=26.1.
 - Qualified Hermes baseline: v0.21.6, source 818c13be1dc4fd28987e1e881a9408224afd4535. Private MCP bridge/protected companion, schema-2 owned HUD bindings, SQLite admission/evidence records and installation-scoped browser storage. Mac and Ubuntu 26.04 WSL live/browser qualification is recorded in specs/148-hermes-hud-integration/closure.md; broader tool and platform qualification is not implied.
