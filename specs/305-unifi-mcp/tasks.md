@@ -56,7 +56,7 @@ COMMIT 6 (skill, docs, HUD)
 
 COMMIT 7 (top-level docs and coverage)
 
-- [ ] T020 [US1] LIVE: on the disposable test VM install the pinned release, configure the lab controller read-only, run `diagnose --live`, ask status, sites, devices, clients, health report and topology; break the key and confirm NetClaw halts; time it for SC-001; record in `verification.md`
+- [x] T020 [US1] LIVE: on the disposable test VM install the pinned release, configure the lab controller read-only, run `diagnose --live`, ask status, sites, devices, clients, health report and topology; break the key and confirm NetClaw halts; time it for SC-001; record in `verification.md`
 
 ## Phase 4: User Story 2 - Governed lab changes (P2)
 
