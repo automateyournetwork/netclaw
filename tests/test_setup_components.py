@@ -83,6 +83,20 @@ class ComponentTests(unittest.TestCase):
                 (current.parent/'1.1.0').mkdir();(current.parent/'1.1.0/rust-proxmoxmcp').write_text('')
                 self.assertTrue(dependency_ready('proxmox',deploy,harness))
 
+    def test_unifi_is_not_ready_without_its_installed_binary(self):
+        with tempfile.TemporaryDirectory() as temp:
+            home=Path(temp).resolve();source=home/'source';(source/'config').mkdir(parents=True)
+            (source/'config/openclaw.json').write_text(json.dumps({'mcpServers':{'unifi-mcp':{'url':'http://127.0.0.1:30033/mcp'}}}))
+            deploy=types.SimpleNamespace(root=home,source=source,claw={'settings':{}},validator=types.SimpleNamespace(components={'unifi':{'servers':['unifi-mcp']}}))
+            harness=types.SimpleNamespace(environment=lambda:{'PATH':os.defpath})
+            binder=helper(ROOT,'install-mcp-config.py')
+            current=home/'unifi/bin/current';current.parent.mkdir(parents=True)
+            with patch('setup_components.helper',return_value=binder):
+                self.assertFalse(dependency_ready('unifi',deploy,harness))
+                current.symlink_to('0.9.1/rustunifimcp');self.assertFalse(dependency_ready('unifi',deploy,harness))
+                (current.parent/'0.9.1').mkdir();(current.parent/'0.9.1/rustunifimcp').write_text('')
+                self.assertTrue(dependency_ready('unifi',deploy,harness))
+
     def test_optional_stencil_mode_never_downloads_without_explicit_selection(self):
         from setup_special import install_special
         from setup_components import selected_servers

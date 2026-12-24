@@ -207,6 +207,12 @@
         "Authorization": "Bearer ${PROXMOX_MCP_TOKEN}"
       }
     },
+    "unifi-mcp": {
+      "url": "http://127.0.0.1:${UNIFI_MCP_PORT}/mcp",
+      "headers": {
+        "Authorization": "Bearer ${UNIFI_MCP_TOKEN}"
+      }
+    },
     "jenkins-mcp": {
       "url": "${JENKINS_URL}/mcp-server/mcp",
       "headers": {
