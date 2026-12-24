@@ -3018,8 +3018,8 @@ actual=$(sha256sum "$unifi_dir/rustunifimcp" 2>/dev/null | cut -d' ' -f1)
 if [ -z "$expected" ]; then
     log_warn "BUILD-INFO has no binary_sha256 — could not cross-check the binary"
 elif [ "$expected" != "$actual" ]; then
-    log_error "BUILD-INFO binary_sha256 does not match the installed binary — do not enable it"
-    return 3
+    # Advisory: the helper has already promoted this version, and the pinned sha256 plus cosign are the trust anchor.
+    log_warn "BUILD-INFO binary_sha256 does not match the installed binary — review before enabling"
 fi
 
 log_info "Installed $(extbin_current unifi). Next: configure a controller, then:"

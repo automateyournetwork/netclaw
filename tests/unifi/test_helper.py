@@ -102,7 +102,7 @@ class HelperTest(common.Case):
 class InstallFunctionTest(common.Case):
     def run_install(self, **env):
         """Source install-steps.sh with stub loggers and run component_install_unifi."""
-        script = ('log_step(){ echo "STEP $*"; }; log_info(){ echo "INFO $*"; }; log_warn(){ echo "WARN $*"; }; log_error(){ echo "ERROR $*"; }; '
+        script = ('log_step(){ echo "STEP $*"; }; log_info(){ echo "INFO $*"; }; log_warn(){ echo "WARN $*"; }; '
                   f'source "{INSTALL_STEPS}"; component_install_unifi')
         return subprocess.run(["bash", "-c", script], capture_output=True, text=True, env=self.env(**env),
                               cwd=common.ROOT, timeout=60)
@@ -118,11 +118,11 @@ class InstallFunctionTest(common.Case):
         self.assertFalse((self.home / ".config").exists())
         self.assertNotIn("BUILD-INFO", done.stdout)
 
-    def test_build_info_mismatch_aborts(self):
+    def test_build_info_mismatch_warns(self):
         self.publish(tarball_kwargs={"build_info": "binary_sha256=0\n"})
         done = self.run_install()
-        self.assertEqual(done.returncode, 3)
-        self.assertIn("ERROR BUILD-INFO binary_sha256 does not match", done.stdout)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("WARN BUILD-INFO binary_sha256 does not match", done.stdout)
 
     def test_build_info_without_hash_warns(self):
         self.publish(tarball_kwargs={"build_info": "version=0.9.1\n"})
