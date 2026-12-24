@@ -102,7 +102,8 @@ class ReadOnlyModeTest(ScriptCase):
     def test_controllers_file_entries_get_the_single_controller_checks(self):
         base = {"endpoint": "https://far.example.org", "site": "default", "api_key_file": str(self.tmp / "far.key")}
         for entry, text in (({"endpoint": "http://far.example.org"}, "https://"), ({"api_key": "inline"}, "inline"),
-                            ({"api_key_file": ""}, "api_key_file")):
+                            ({"api_key_file": ""}, "api_key_file"), ({"api_key_env": "FAR_KEY"}, "api_key_env"),
+                            ({"api_key_file": "far.key"}, "absolute")):
             bad = self.tmp / "multi.json"
             bad.write_text(json.dumps({"version": 1, "devices": {"good": base, "bad": {**base, **entry}}}))
             self.write_env(UNIFI_CONTROLLERS_FILE=str(bad))
@@ -246,6 +247,20 @@ class ReadOnlyModeTest(ScriptCase):
         for wanted in ("mode: read-only", "listen: 127.0.0.1:30033", "approval window: 900", "private API: off", "version: rustunifimcp 0.9.1"):
             self.assertIn(wanted, out)
 
+    def test_relative_controllers_file_or_binary_refused(self):
+        for key in ("UNIFI_CONTROLLERS_FILE", "UNIFI_MCP_BIN"):
+            self.write_env(**{key: "relative/path"})
+            self.assertIn("absolute", self.run_script("configure", code=2))
+            self.assertEqual(self.units(), [])
+
+    def test_remove_refuses_when_the_service_will_not_stop(self):
+        self.write_env()
+        self.run_script("configure")
+        common.px.executable(self.bin / "systemctl", '#!/bin/sh\ncase "$*" in *stop*) exit 1;; *is-active*) echo active;; esac\n')
+        self.assertIn("nothing was removed", self.run_script("remove", "--purge", code=5))
+        self.assertNotEqual(self.units(), [])
+        self.assertTrue((self.unifi_root() / "secrets" / "unifi.key").exists())
+
     def test_remove_keeps_credentials_unless_purged(self):
         self.write_env()
         self.run_script("configure")
@@ -296,7 +311,7 @@ class LiveDiagnoseTest(ScriptCase):
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
         if status:
-            server.change_sets[None]["controllers"]["unifi"].update(status)
+            server.change_sets[None]["controllers"][0].update(status)
         (self.runtime / ".env").write_text((self.runtime / ".env").read_text() + f"UNIFI_MCP_PORT={server.server_address[1]}\n")
         return server
 

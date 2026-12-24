@@ -108,8 +108,12 @@ def check_controllers_file(path: str) -> list:
         if not NAME_RE.match(name):
             raise Refused(f"controller {name}: names may use letters, digits, '.', '_' and '-' only")
         check_endpoint(str(entry.get("endpoint", "")), f"controller {name}: endpoint")
-        if "api_key" in entry or not (entry.get("api_key_file") or entry.get("api_key_env")):
-            raise Refused(f"controller {name}: the API key must come from api_key_file or api_key_env, never inline")
+        # The user unit carries no controller environment, so api_key_env could never resolve.
+        if "api_key" in entry or "api_key_env" in entry or not entry.get("api_key_file"):
+            raise Refused(f"controller {name}: the API key must come from api_key_file, never inline or api_key_env")
+        for field in ("api_key_file", "ca_pem_path"):
+            if entry.get(field) and not Path(entry[field]).is_absolute():
+                raise Refused(f"controller {name}: {field} must be an absolute path")
         if entry.get("ca_pem_path") and not Path(entry["ca_pem_path"]).is_file():
             raise Refused(f"controller {name}: ca_pem_path {entry['ca_pem_path']} does not exist")
     return list(devices)
@@ -139,6 +143,8 @@ def settings(paths: Paths) -> dict:
     for path in (str(paths.root), controllers_file, env.get("UNIFI_MCP_BIN") or ""):
         if UNSAFE_PATH.search(path):
             raise Refused(f"{path!r}: paths must not contain whitespace, quotes, backslashes, '%' or '$'")
+        if path and not Path(path).is_absolute():  # the unit runs from another working directory
+            raise Refused(f"{path!r}: UNIFI_CONTROLLERS_FILE and UNIFI_MCP_BIN must be absolute paths")
     found = {"env": env, "mode": mode, "port": port, "timeout": timeout, "private": private == "true", "controllers_file": controllers_file}
     if controllers_file:
         if not Path(controllers_file).is_file():
@@ -375,8 +381,7 @@ def live(env: dict, controllers: list, problems: list) -> None:
         return problems.append("HALT: unifimcp_status did not answer")
     if report.get("lab_mode"):
         problems.append("unifimcp_status reports lab_mode=true but UNIFI_WRITE_MODE=read-only; re-run configure and restart")
-    reported = report.get("controllers") or {}
-    reported = {c.get("name"): c for c in reported} if isinstance(reported, list) else reported
+    reported = {c.get("name"): c for c in report.get("controllers") or [] if isinstance(c, dict)}
     for name in controllers:
         info = reported.get(name) or {}
         found = VERSION_RE.search(str(info.get("controller_version", "")))
@@ -441,8 +446,11 @@ def diagnose(paths: Paths, with_live: bool) -> None:
 
 def remove(paths: Paths, purge: bool) -> None:
     if shutil.which("systemctl"):
-        for verb in ("stop", "disable"):
-            systemctl(verb, UNIT, check=False)
+        stopped = systemctl("stop", UNIT, check=False).returncode == 0
+        # Deleting credentials under a still-running server would report a removal that did not happen.
+        if not stopped and systemctl("is-active", UNIT, check=False).stdout.strip() not in ("inactive", "failed"):
+            raise Refused(f"could not stop {UNIT}; nothing was removed. Stop it, then run remove again", 5)
+        systemctl("disable", UNIT, check=False)
     paths.unit.unlink(missing_ok=True)
     if shutil.which("systemctl"):
         systemctl("daemon-reload", check=False)

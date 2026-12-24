@@ -139,9 +139,9 @@ TOOLS_BY_MODE = {"read-only": READ_TOOLS + OPS_TOOLS, "lab": READ_TOOLS + OPS_TO
 
 
 def status_reply(lab_mode=False):
-    """The `unifimcp_status` reply a diagnose check reads."""
-    return {"server_version": VERSION, "lab_mode": lab_mode, "controllers": {"unifi": {"reachable": True,
-            "controller_version": "10.5.67"}}}
+    """The `unifimcp_status` reply a diagnose check reads, in the list shape v0.9.1 returns."""
+    return {"server_version": VERSION, "lab_mode": lab_mode, "controllers": [{"name": "unifi", "reachable": True,
+            "controller_version": "10.5.67"}], "controller_count": 1}
 
 
 def change_set_reply(change_set_id="cs-1", state="Staged", plan_digest="d" * 64, expires_at_unix=2000000000):
