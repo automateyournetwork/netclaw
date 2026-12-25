@@ -185,6 +185,24 @@ class TwoPersonTest(ScriptCase):
         self.assertRegex(env, rf"(?m)^UNIFI_MCP_TOKEN={AGENT_TOKEN}$")
         self.assertNotIn("old-user-unit-bearer", env)
 
+    def test_remigrating_onto_a_retained_store_rotates_the_agent_bearer(self):
+        self.sys_path("/var/lib/unifimcp").mkdir(parents=True)
+        self.fake_system_store()  # kept by `remove` without --purge; it does not know the user unit's bearer
+        self.migrate(UNIFI_MCP_TOKEN="old-user-unit-bearer")
+        self.assertEqual(len(self.token_calls("rotate")), 1)
+        self.assertEqual(self.token_calls("add"), [])
+        self.assertNotIn("old-user-unit-bearer", (self.runtime / ".env").read_text())
+
+    def test_remigrating_keeps_retained_system_audit_and_files_the_incoming_log_beside_it(self):
+        lib = self.sys_path("/var/lib/unifimcp")
+        lib.mkdir(parents=True)
+        (lib / "audit.jsonl").write_text('{"event":"system-history"}\n')
+        self.migrate()
+        self.assertIn("system-history", self.read_system("/var/lib/unifimcp/audit.jsonl"))
+        carried = [p for p in lib.iterdir() if p.name.startswith("audit.user-") and p.name.endswith(".jsonl")]
+        self.assertEqual(len(carried), 1)
+        self.assertIn("marker", self.read_system(f"/var/lib/unifimcp/{carried[0].name}"))
+
     def test_the_system_unit_is_the_tarballs_own_unit_with_only_execstart_replaced(self):
         self.migrate()
         unit = self.sys_path(f"/etc/systemd/system/{UNIT}").read_text()

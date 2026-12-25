@@ -22,6 +22,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -314,11 +315,13 @@ def main_pid() -> int:
     return int(shown.partition("=")[2]) if shown.partition("=")[2].isdigit() else 0
 
 
-def mint_agent_token(paths: Paths, cfg: dict, server: str, tokens: str = "", exists: bool | None = None, cli=None) -> None:
+def mint_agent_token(paths: Paths, cfg: dict, server: str, tokens: str = "", exists: bool | None = None, cli=None,
+                     rotate: bool = False) -> None:
     """Create the agent token (read tools only), then scope it to the configured controllers, mode and sites.
 
     The secret is the one line the server prints; it goes to .env, never to argv or output.
-    The system form passes its own `tokens` path, `exists` and a `cli` that runs the server as the service user."""
+    The system form passes its own `tokens` path, `exists` and a `cli` that runs the server as the service user;
+    `rotate` issues a new secret even when `.env` already holds one (a retained store does not know that bearer)."""
     base = ["--tokens-file", tokens or str(paths.tokens), "--name", AGENT]
     devices = ",".join(cfg["controllers"])
     exists = has_agent_token(paths.tokens) if exists is None else exists
@@ -326,7 +329,7 @@ def mint_agent_token(paths: Paths, cfg: dict, server: str, tokens: str = "", exi
     done = None
     if not exists:
         done = run("add", *base, "--devices", devices, "--tools", "*", "--actor-type", "agent")
-    elif not cfg["env"].get("UNIFI_MCP_TOKEN"):
+    elif rotate or not cfg["env"].get("UNIFI_MCP_TOKEN"):
         done = run("rotate", *base)
     if done is not None:
         lines = done.stdout.split()
@@ -653,9 +656,11 @@ def migrate_system(paths: Paths) -> None:
         sudo("rm", "-f", f"{SYS_LIB}/changesets.json")  # the server starts an absent state file empty
     if sudo("test", "-f", f"{SYS_LIB}/audit-hmac.key", check=False).returncode != 0:
         put(f"{SYS_LIB}/audit-hmac.key", secrets.token_hex(32) + "\n")  # fresh; the user unit's key is not carried (research D3, T041)
-    if paths.audit.is_file():
-        sudo("install", "-m", "0600", "-o", SERVICE_USER, "-g", SERVICE_USER, str(paths.audit), f"{SYS_LIB}/audit.jsonl")
-    mint_agent_token(paths, cfg, SYS_BIN, f"{SYS_LIB}/tokens.json", not first, service_cli)
+    if paths.audit.is_file():  # history a `remove` kept is never overwritten: the incoming log is filed beside it
+        kept = sudo("test", "-f", f"{SYS_LIB}/audit.jsonl", check=False).returncode == 0
+        target = f"{SYS_LIB}/audit.user-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}.jsonl" if kept else f"{SYS_LIB}/audit.jsonl"
+        sudo("install", "-m", "0600", "-o", SERVICE_USER, "-g", SERVICE_USER, str(paths.audit), target)
+    mint_agent_token(paths, cfg, SYS_BIN, f"{SYS_LIB}/tokens.json", not first, service_cli, rotate=not first)
     if not cfg["env"].get("UNIFI_MCP_PORT"):
         WRITE_ENV.update(paths.env, "UNIFI_MCP_PORT", cfg["port"])
     put(SYS_UNIT, unit, "0644", "root")
