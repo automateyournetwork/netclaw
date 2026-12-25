@@ -182,7 +182,8 @@ class ReadOnlyModeTest(ScriptCase):
         shipped = set(UNIT_V091.splitlines())
         extra = [line for line in service_lines(text) if line not in shipped]
         self.assertEqual(extra, [], "a directive the tarball's unit does not carry")
-        for directive in ("UMask=0077", "NoNewPrivileges=yes", "SystemCallErrorNumber=EPERM"):
+        for directive in ("UMask=0077", "NoNewPrivileges=yes", "SystemCallErrorNumber=EPERM", "SystemCallArchitectures=native",
+                          "SystemCallFilter=~@privileged @obsolete @mount @swap @reboot @module"):  # enforced under a user manager (T042)
             self.assertIn(directive, text.splitlines())
         for system_only in ("User=unifimcp", "ProtectHome=yes", "ProtectSystem=strict", "ReadWritePaths=", "IPAddressAllow", "EnvironmentFile"):
             self.assertNotIn(system_only, text)
