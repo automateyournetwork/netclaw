@@ -62,3 +62,58 @@ model's cold prompt; the integration's own steps take under 30 s.
 
 Not covered by this run: real devices and clients (the controller has none adopted), and the bad-key halt through a
 full agent turn (checked with `diagnose` and a direct tool call).
+
+## Live lab mode (T026)
+
+Same VM and controller as T020, branch at e856fe63. `UNIFI_WRITE_MODE=lab`, `configure`: the unit gained
+`--lab-mode`; `diagnose --live` ok with 20 tools and `unifimcp_status.lab_mode` true; `status` shows private API on
+and a 900 s window. The agent token in the store holds 20 tools, no `unifi_approve_change_set`, no
+`unifi_add_controller`, no self-approval and no site grant.
+
+Lifecycle, called as the agent token over loopback, on a harmless object (a firewall address group `netclaw-t026`
+holding a documentation-range address, RFC 5737):
+
+| Step | Result |
+|---|---|
+| `unifi_create_change_set` | `draft`, held in memory until staged |
+| `unifi_stage_change` (one create) | `approved`, `approval_waiver: "lab-mode"`, `expires_at_unix` 900 s out; no approve call |
+| `unifi_diff_change_set` | `before: null`, `after` the group |
+| `unifi_validate_change_set` | `valid: true`, "client-side only" |
+| `unifi_get_change_set` | `approver: null`, `approval_waiver: "lab_mode"`, `plan_digest`, `expected_preimage_fingerprint`; stored `preview` carries `atomic_apply: false`, `guaranteed_rollback: false` |
+| `unifi_apply_change_set` | `applied`, 1 succeeded, 0 failed |
+| fresh `unifi_list_resources` kind `firewall_group` | the group with the staged member |
+
+Stale plan: a second set staged an update, then the same group was changed directly through the controller's
+Integration API (HTTP 200). Apply returned `refused_stale`, `never_attempted: 1`; a fresh read showed the out-of-band
+value, untouched.
+
+Expiry: with `UNIFI_APPROVAL_TIMEOUT_SECS=60` (unit and running process both showed `--approval-timeout-secs 60`), a
+set staged and applied 75 s later was refused: "apply refused: the approval window closed at …; nothing was
+written". The set's state became `failed`, not `expired`. The window was put back to 900 and `diagnose` passed.
+
+Combined token: `rustunifimcp token add --tools unifi_stage_change,unifi_approve_change_set` without
+`--allow-self-approval` exits 1 ("refusing to grant a token both …") and writes nothing. NetClaw lists
+`--allow-self-approval` only among the forbidden flags and never passes it.
+
+Upstream observations: `unifi_stage_change` spells the waiver `lab-mode` and `unifi_get_change_set` spells it
+`lab_mode`; an expired apply leaves the set `failed`. The skill now matches what the server returns (e856fe63).
+
+Agent-driven change (SC-004), stopped by the operator after 45 minutes: `hermes chat -q` asked NetClaw to set the
+group's only member, following `unifi-ops` with a GAIT record and pre-approving the apply. With the VM's local model
+each step took 3 to 4 minutes, so the run was stopped before apply. What it did, from the server audit and the
+session store:
+
+- GAIT `gait_branch`, `gait_checkout`, then a baseline `gait_record_turn` (commit recorded). `gait_pin` failed twice
+  with `GaitRepo.pin_commit() got an unexpected keyword argument 'last'`: a mismatch between the GAIT MCP server and
+  the installed `gait` library, not part of this spec.
+- Observe: `unifi_list_controllers`, `unifimcp_status`, `unifi_list_sites`, `unifi_list_resources`,
+  `unifi_get_resource`.
+- `unifi_create_change_set`, then `unifi_stage_change` refused because the body carried `_id` ("not writable for
+  kind 'firewall_group'; allowed fields are: name, group_type, group_members"); the agent dropped it and the second
+  stage was `approved` with the lab waiver.
+- Stopped before diff and apply. The staged set was then cancelled (`cancelled`), and a fresh read showed the group
+  unchanged.
+
+SC-004 is therefore met for the lifecycle by the direct run above, and for the agent only up to staging: the agent
+followed observe, baseline, create and stage as the skill says, but no agent apply was observed. With this model the
+stage-to-apply part (about five more model calls) would also run close to the 900 s window.
