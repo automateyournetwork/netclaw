@@ -1,6 +1,8 @@
 """Catalog entry and installer function for the `unifi` component (spec 305, FR-001/FR-002, FR-018)."""
+import hashlib
 import json
 import os
+import re
 import subprocess
 import unittest
 
@@ -35,6 +37,12 @@ class CatalogEntryTest(unittest.TestCase):
         self.assertEqual(next(c for c in effects if c["id"] == "unifi")["adapter"], "isolated-shell")
         self.assertIn("unifi) function_name=component_install_unifi", (ROOT / "scripts/lib/plan-steps.sh").read_text())
         self.assertIn('unifi)           verify_file "$name" "$RUNTIME_HOME/unifi/bin/current"', (ROOT / "scripts/install.sh").read_text())
+
+    def test_effects_hash_matches_the_install_function(self):
+        # the same match setup_deploy.EffectAudit uses; a stale hash refuses Genie deployment (component_effects_changed)
+        entry = next(c for c in json.loads((ROOT / "config" / "components" / "effects.json").read_text())["components"] if c["id"] == "unifi")
+        body = re.search(r"^" + re.escape(entry["function"]) + r"\(\) \{.*?^}", INSTALL_STEPS.read_text(), re.M | re.S)[0]
+        self.assertEqual(hashlib.sha256(body.encode()).hexdigest(), entry["sha256"])
 
 
 class InstallFunctionTest(Case):

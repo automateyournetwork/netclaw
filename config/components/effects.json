@@ -1161,7 +1161,7 @@
     {
       "id": "unifi",
       "function": "component_install_unifi",
-      "sha256": "9851bf12eb612d81b06378d30758ceba88c2facbb13c7a0062d28f4d02274373",
+      "sha256": "5927cdfe3f6681451733df942fb1a94a77b8cbdb384e5d449e63bf3e13adc0e8",
       "adapter": "isolated-shell",
       "reason": "Downloads one pinned release into the isolated runtime home after sha256 and cosign checks; no credentials, units or services during setup. scripts/unifi-enable.sh does those.",
       "postcondition": "selected-registration-artifacts-and-discovery",
