@@ -211,3 +211,20 @@ allow unprivileged user namespaces; the rest are left out. `docs/UNIFI.md` secti
 `tools/list` as the agent token on the pinned 0.9.1: **13** in read-only (T020), **20** in lab (T026) and **20** in
 two-person (T033). The catalog `estimate` is 13 (`measured`, the read-only default) and the HUD `toolEstimate` is 13,
 as spec 286 did for Proxmox. Lab with direct-commit (expected 21) is measured with T039.
+
+## Principle XI checklist (T045)
+
+| Artifact | Status |
+|---|---|
+| `README.md` | Done: integrations-table row 156 "UniFi Network", the `unifi-ops` skills-table row, counts 269 skills / 199 MCP integrations (142 registered + 57 external). Not in the architecture diagram, as with Proxmox (spec 286) |
+| `scripts/lib/catalog.sh` | Done: generated `unifi` entry (Fabric & Orchestration). Not in a curated profile: it needs a controller and a key, like Proxmox |
+| `scripts/lib/install-steps.sh` | Done: `component_install_unifi()` |
+| `scripts/verify-catalog-coverage.py` | Passes (exit 0) |
+| `ui/netclaw-visual/` | Done: HUD node `unifi` (Network Platforms, `toolEstimate` 13) |
+| `SOUL.md`, `SOUL-SKILLS.md` | Done: MCP and skill counts, `unifi-ops` entry |
+| `workspace/skills/unifi-ops/SKILL.md` | Done: read-only, lab and two-person flows |
+| `.env.example` | Done: every `UNIFI_*` variable, no values |
+| `TOOLS.md` | Done |
+| `config/openclaw.json` | Done: `mcpServers.unifi-mcp`; `UNIFI_MCP_PORT` in `config/mcp-env-defaults.json` |
+| Other configuration | `config/external-binaries.json` pin, `config/components/catalog.json`, `tests/contract-suites.json` suite `unifi`, `docs/UNIFI.md` |
+| `mcp-servers/<name>/README.md` | Not applicable: the server is external (`mechubsec/rustunifimcp`, installed as a pinned signed binary); nothing is vendored into `mcp-servers/`. Stated in the PR |

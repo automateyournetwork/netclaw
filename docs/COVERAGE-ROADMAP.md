@@ -213,7 +213,7 @@ minutes; discovering it after the spec is written costs a day, which is exactly 
 
 | ID | Title | Spec # | Status |
 |----|-------|--------|--------|
-| **R24** | Open-territory triage — pick flag-planting targets | [097](../specs/097-open-territory-triage/spec.md) | `DONE` — all 22 candidates dispositioned ([TRIAGE.md](../specs/097-open-territory-triage/TRIAGE.md)): **4 `COVERED`** (all absorbed by R1, unnoticed until now — only SR Linux verified live), **1 `SELECTED`** (Arista ANTA → R25), **12 `DEFERRED`**, **5 `DROPPED`**. Two premises were stale: **Megaport is no longer unclaimed** (an official read-only MCP exists in open beta), and MikroTik's "adopt a dedicated MCP" entry predates R1, which now reaches it |
+| **R24** | Open-territory triage — pick flag-planting targets | [097](../specs/097-open-territory-triage/spec.md) | `DONE` — all 22 candidates dispositioned ([TRIAGE.md](../specs/097-open-territory-triage/TRIAGE.md)): **5 `COVERED`** (four absorbed by R1, unnoticed until the triage — only SR Linux verified live; the UniFi controller since delivered by [spec 305](../specs/305-unifi-mcp/)), **1 `SELECTED`** (Arista ANTA → R25), **11 `DEFERRED`**, **5 `DROPPED`**. Two premises were stale: **Megaport is no longer unclaimed** (an official read-only MCP exists in open beta), and MikroTik's "adopt a dedicated MCP" entry predates R1, which now reaches it |
 | **R25** | Arista ANTA — structured network-state validation | [098](../specs/098-arista-anta-validation/spec.md) | `DONE` — **built**, read-only, **4 tools reaching a 208-test catalogue for 1,272/5,000 tokens** (one tool per test would be ~58,000, 11.6× over). Verified live against `clab-mandible-veos1` (vEOS-lab 4.36.1F) over eAPI. Runs in **its own venv, and not by preference**: ANTA moves `cryptography` 46.0.5 → 50.0.0 and four installed distributions depend on it unbounded, including the federation TLS stack — caught by a dry-run *before* installing, per spec 076. **Silent wrong answer reproduced and blocked**: ANTA reports a test for an *unconfigured* feature as a **failure** — `VerifyBGPPeerCount` returns "BGP inactive" as a failure on a switch with no BGP — so the server reclassifies to `not_applicable` with a deliberately narrow rule that never hides a real failure. No health percentage is emitted: `passed/total` is meaningless with `not_applicable` in the denominator |
 
 ---
@@ -1044,9 +1044,9 @@ unblocking conditions live in `TRIAGE.md`, deliberately not duplicated here.
 
 | Disposition | Count | Which |
 |---|---|---|
-| `COVERED` | **4** | Nokia SR Linux/SR OS, SONiC, VyOS, MikroTik RouterOS — **all absorbed by R1** |
+| `COVERED` | **5** | Nokia SR Linux/SR OS, SONiC, VyOS, MikroTik RouterOS — **all absorbed by R1**; UniFi controller — delivered by [spec 305](../specs/305-unifi-mcp/) |
 | `SELECTED` | **1** | **Arista ANTA** — see below |
-| `DEFERRED` | **12** | gNOI, Ciena, Infinera, Nokia NSP, Netskope, Cato, Versa, Aviatrix, Alkira, Megaport, Hamina, UniFi |
+| `DEFERRED` | **11** | gNOI, Ciena, Infinera, Nokia NSP, Netskope, Cato, Versa, Aviatrix, Alkira, Megaport, Hamina |
 | `DROPPED` | **5** | netlab, Oxidized/Netpicker, Open5GS, free5GC, Ekahau |
 
 > **R1 absorbed four of the 22 and nobody noticed.** R24 was written 2026-07-30; R1 merged after it
@@ -1080,9 +1080,13 @@ pattern), and the manifest must be **counted, not estimated** (the R5 lesson).
 
 ### Cheapest deferrals to revisit first
 
-**Megaport** (needs only a staging account — the server already exists) and **UniFi** (needs a
-self-hostable controller with one adopted device). Both are credential/setup problems, not build
-problems.
+**Megaport** (needs only a staging account — the server already exists). A credential/setup problem,
+not a build problem.
+
+**UniFi**, listed here until spec 305, is closed: the UniFi Network controller (not EdgeOS/EdgeRouter
+devices) is covered by [spec 305](../specs/305-unifi-mcp/), and
+[verified live](../specs/305-unifi-mcp/verification.md) read-only on 2026-12-24 (T020) against a
+controller with no adopted devices.
 
 > The untriaged candidate list that stood here has been replaced by the summary above. It is
 > preserved in full, with a disposition and reason for every entry, in
