@@ -26088,10 +26088,10 @@
         "reason": "Verify this component through its selected-harness registration; artifact presence alone is insufficient."
       },
       "estimate": {
-        "schemas": null,
-        "method": "unknown",
-        "source": "specs/305-unifi-mcp/plan.md",
-        "reason": "Placeholder until measured from the 0.9.1 tools/list (spec 305 T040)."
+        "schemas": 13,
+        "method": "measured",
+        "source": "specs/305-unifi-mcp/verification.md",
+        "reason": "Live tools/list of rustunifimcp 0.9.1 in the read-only default; lab and two-person list 20."
       },
       "provenance": [
         {

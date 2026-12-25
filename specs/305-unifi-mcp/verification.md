@@ -205,3 +205,9 @@ transient user unit running the real binary, then the passing ones together with
 The user unit now adds `SystemCallFilter=~@privileged @obsolete @mount @swap @reboot @module` and
 `SystemCallArchitectures=native` to its seccomp set; `PrivateTmp=yes` stays for parity with spec 286 and for hosts that
 allow unprivileged user namespaces; the rest are left out. `docs/UNIFI.md` section 2 says so.
+
+## Tool counts (T040)
+
+`tools/list` as the agent token on the pinned 0.9.1: **13** in read-only (T020), **20** in lab (T026) and **20** in
+two-person (T033). The catalog `estimate` is 13 (`measured`, the read-only default) and the HUD `toolEstimate` is 13,
+as spec 286 did for Proxmox. Lab with direct-commit (expected 21) is measured with T039.
