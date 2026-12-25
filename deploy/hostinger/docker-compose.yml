@@ -3,7 +3,7 @@
 name: netclaw
 services:
   netclaw:
-    image: ${NETCLAW_IMAGE:-ghcr.io/seefor/netclaw-hostinger:latest}
+    image: ${NETCLAW_IMAGE:-ghcr.io/automateyournetwork/netclaw-hostinger:latest}
     restart: unless-stopped
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]

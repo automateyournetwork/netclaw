@@ -4,12 +4,12 @@ This template runs one single-user NetClaw from a single Compose file, with no
 installer to answer. It works on any amd64 VPS with Docker. For a team, use the
 [Admin guide](ADMIN-GUIDE.md) instead.
 
-[![Deploy on Hostinger](https://assets.hostinger.com/vps/deploy.svg)](https://www.hostinger.com/docker-hosting?compose_url=https://raw.githubusercontent.com/seefor/netclaw/main/deploy/hostinger/docker-compose.yml)
+[![Deploy on Hostinger](https://assets.hostinger.com/vps/deploy.svg)](https://www.hostinger.com/docker-hosting?compose_url=https://raw.githubusercontent.com/automateyournetwork/netclaw/main/deploy/hostinger/docker-compose.yml)
 
 You can also open **Docker Manager → Compose → Compose from URL** and paste:
 
 ```text
-https://raw.githubusercontent.com/seefor/netclaw/main/deploy/hostinger/docker-compose.yml
+https://raw.githubusercontent.com/automateyournetwork/netclaw/main/deploy/hostinger/docker-compose.yml
 ```
 
 It includes OpenClaw, the HUD and the `minimal` profile: pyATS, GAIT audit trail,
