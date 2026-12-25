@@ -708,7 +708,10 @@ def migrate_user(paths: Paths) -> None:
     for verb in ("stop", "disable"):
         sudo("systemctl", verb, SYSUNIT, check=False)
     paths.root.mkdir(parents=True, exist_ok=True, mode=0o700)
-    for name in ("tokens.json", "changesets.json", "audit.jsonl", "audit-hmac.key"):
+    # audit logs filed by a re-migration (audit.user-*.jsonl) are history too; the agent cannot list SYS_LIB itself
+    found = sudo("find", SYS_LIB, "-maxdepth", "1", "-type", "f", "-name", "audit.user-*.jsonl", "-printf", "%f\n", check=False).stdout
+    archives = [name for name in found.split() if re.fullmatch(r"audit\.user-\d{8}T\d{6}Z\.jsonl", name)]
+    for name in ("tokens.json", "changesets.json", "audit.jsonl", "audit-hmac.key", *archives):
         if sudo("test", "-f", f"{SYS_LIB}/{name}", check=False).returncode == 0:
             sudo("install", "-m", "0600", "-o", str(os.getuid()), "-g", str(os.getgid()), f"{SYS_LIB}/{name}", str(paths.root / name))
     drop_human_tokens(paths.tokens)

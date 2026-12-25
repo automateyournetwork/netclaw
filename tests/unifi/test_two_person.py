@@ -320,6 +320,20 @@ class TwoPersonTest(ScriptCase):
         self.migrate()
         self.assertIn("read-only or lab", self.run_script("migrate-user", code=2))
 
+    def test_migrate_user_brings_back_audit_logs_filed_by_a_re_migration(self):
+        lib = self.sys_path("/var/lib/unifimcp")
+        lib.mkdir(parents=True)
+        (lib / "audit.jsonl").write_text('{"event":"system-history"}\n')
+        self.migrate()
+        self.fake_system_store()
+        self.write_env(UNIFI_WRITE_MODE="lab")
+        self.run_script("migrate-user")
+        root = self.unifi_root()
+        carried = [p for p in root.iterdir() if p.name.startswith("audit.user-")]
+        self.assertEqual(len(carried), 1)
+        self.assertIn("marker", carried[0].read_text())
+        self.assertIn("system-history", (root / "audit.jsonl").read_text())
+
     def test_migrate_user_moves_state_back_and_removes_the_system_form(self):
         self.migrate()
         self.fake_system_store()
