@@ -26,7 +26,11 @@ jobs:
         with:
           node-version: '24'
       - run: node --test tests/hostinger/settings.test.mjs
-      - run: docker build -f deploy/hostinger/Dockerfile --build-arg NETCLAW_REVISION="$GITHUB_SHA" -t netclaw-hostinger:ci .
+      - name: Build the image
+        run: |
+          docker build -f deploy/hostinger/Dockerfile -t netclaw-hostinger:ci \
+            --build-arg NETCLAW_REVISION="$GITHUB_SHA" \
+            --build-arg NETCLAW_SOURCE="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" .
       - run: tests/hostinger/smoke.sh netclaw-hostinger:ci
       - name: Publish the tested image
         if: github.event_name != 'pull_request'

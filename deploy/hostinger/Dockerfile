@@ -66,8 +66,11 @@ RUN ln -s /opt/netclaw/deploy/hostinger/login.mjs /usr/local/bin/netclaw-login \
 USER netclaw
 
 ARG NETCLAW_REVISION=dev
+# GHCR links the package to this repository and refuses a publisher without
+# access to it, so the workflow passes the repository it runs in.
+ARG NETCLAW_SOURCE=https://github.com/automateyournetwork/netclaw
 ENV NETCLAW_IMAGE_REVISION=${NETCLAW_REVISION}
-LABEL org.opencontainers.image.source="https://github.com/automateyournetwork/netclaw" \
+LABEL org.opencontainers.image.source="${NETCLAW_SOURCE}" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.revision="${NETCLAW_REVISION}"
 VOLUME ["/home/netclaw/.openclaw"]
