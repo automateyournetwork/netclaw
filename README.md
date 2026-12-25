@@ -208,6 +208,8 @@ cd netclaw
 
 > **Run it as your normal user — not with `sudo`.** Under sudo, OpenClaw's config, your API keys, and all skills land in `/root/.openclaw` where your own `openclaw` can't see them. The installer refuses to run under sudo and instead asks before each specific command that needs root.
 
+**On a VPS with Docker:** the [Hostinger template](docs/HOSTINGER.md) runs a single-user NetClaw from one Compose file, without the installer.
+
 The installer opens an interactive TUI (pure bash — no dialog/whiptail needed): pick an install profile, then optionally fine-tune the exact MCP server list in an arrow-key checklist (Space to toggle, `a` all, `n` none). Only what you select gets installed.
 
 **Install profiles:**

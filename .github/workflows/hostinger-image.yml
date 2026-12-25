@@ -1,0 +1,42 @@
+name: Hostinger image
+
+on:
+  pull_request:
+    paths:
+      - 'deploy/hostinger/**'
+      - 'tests/hostinger/**'
+      - '.github/workflows/hostinger-image.yml'
+  push:
+    tags: ['v[0-9]*.*.*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test tests/hostinger/settings.test.mjs
+      - run: docker build -f deploy/hostinger/Dockerfile --build-arg NETCLAW_REVISION="$GITHUB_SHA" -t netclaw-hostinger:ci .
+      - run: tests/hostinger/smoke.sh netclaw-hostinger:ci
+      - name: Publish the tested image
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          image="ghcr.io/${OWNER,,}/netclaw-hostinger"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for tag in "$(cat VERSION)" latest; do
+            docker tag netclaw-hostinger:ci "$image:$tag"
+            docker push "$image:$tag"
+          done
