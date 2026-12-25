@@ -132,7 +132,7 @@ COMMIT 14 (direct-commit code and docs)
 - [x] T048 Record the GAIT session log for the implementation work and reference it in `verification.md`
 - [x] T049 Prepare the minor release with `scripts/prepare-release.py` (VERSION, changelog, release notes per `docs/RELEASING.md`); coordinate the number against current main
 - [x] T050 Draft the milestone blog post for review (Principle XVII); if the WordPress server is unavailable, note it in the session log
-- [ ] T051 Open the PR with the spec number in the title, linking `specs/305-unifi-mcp/` and `verification.md`; state the platform label, the lab single-account limit, the non-applicable `mcp-servers/` README, and which live tests ran only on the test VM
+- [x] T051 Open the PR with the spec number in the title, linking `specs/305-unifi-mcp/` and `verification.md`; state the platform label, the lab single-account limit, the non-applicable `mcp-servers/` README, and which live tests ran only on the test VM
 
 COMMIT 15 (T044 test, T040 estimates, T041 to T043 results); COMMIT 16 (T046 deferral docs); COMMIT 17 (verification.md, release files)
 
