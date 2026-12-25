@@ -85,15 +85,16 @@ Writes need server 0.9.1 and controller 10.5.67+. Kinds on the private API (netw
 
 1. Observe the target with fresh reads. Start a GAIT baseline (`gait-session-tracking`): controller, site, kind, id,
    current object (credentials `[redacted]`), mode.
-2. `unifi_create_change_set`, `unifi_stage_change` (lab records a waiver, `approval_waiver` `lab-mode`, no approver and
-   no approve call), `unifi_diff_change_set`, `unifi_validate_change_set` (client-side only).
-3. Show the diff and the stored preview verbatim, including its statement that apply is **not atomic**. Get the
+2. `unifi_create_change_set`, then one `unifi_stage_change` with every `mutations` entry (a staged set cannot be
+   restaged: cancel and recreate). Lab records a waiver (`approval_waiver`, no approver, no approve call).
+   `unifi_diff_change_set`, `unifi_validate_change_set` (client-side only).
+3. Show the diff and the stored `preview` from `unifi_get_change_set` verbatim, including its statement that apply is **not atomic**. Get the
    operator's go-ahead, then `unifi_apply_change_set`.
 4. Verify by a fresh read of the object: expected vs observed. GAIT turns: baseline, plan (id, preview, digest, expiry),
    waiver, outcome with counts, verification, rollback id on failure.
 
 The window (`UNIFI_APPROVAL_TIMEOUT_SECS`, 900 s) runs from staging; the waiver does not restart it. An expired set
-cannot be applied: create a new one. `unifi_cancel_change_set` abandons a set.
+cannot be applied (apply says "the approval window closed", nothing written, set `failed`): create a new one. `unifi_cancel_change_set` abandons a set.
 
 Outcomes: `applied` then verify. `partial`, `partial_rollback_failed`, `applied_unverified`, `refused_stale` (object
 changed since staging): stop, report from a fresh read, never retry blindly. Undo only through a new rollback change
