@@ -1,0 +1,29 @@
+# NetClaw on a Hostinger VPS, or any Docker VPS (spec 314). Guide: docs/HOSTINGER.md
+# This file is complete on its own: it needs no other file from the repository.
+name: netclaw
+services:
+  netclaw:
+    image: ${NETCLAW_IMAGE:-ghcr.io/automateyournetwork/netclaw-hostinger:latest}
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      # One provider key is needed for chat.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      # Optional, as provider/model. Empty uses a default for the key above.
+      NETCLAW_MODEL: ${NETCLAW_MODEL:-}
+      # Optional public HTTPS address. Its DNS record must point to this VPS.
+      # Empty keeps the HUD private to the VPS (use an SSH tunnel).
+      NETCLAW_DOMAIN: ${NETCLAW_DOMAIN:-}
+      # Required with NETCLAW_DOMAIN: at least 12 characters.
+      NETCLAW_HUD_USER: ${NETCLAW_HUD_USER:-netclaw}
+      NETCLAW_HUD_PASSWORD: ${NETCLAW_HUD_PASSWORD:-}
+    ports:
+      - "127.0.0.1:3000:3000"
+      - "${NETCLAW_HTTP_PORT:-80}:8080"
+      - "${NETCLAW_HTTPS_PORT:-443}:8443"
+    volumes:
+      - netclaw-data:/home/netclaw/.openclaw
+volumes:
+  netclaw-data:
