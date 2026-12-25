@@ -272,3 +272,10 @@ shareable turns: offline build, live read-only (T020), lab mode (T021 to T026), 
 upgrade, verification and closure (T034 to T046). The agent-driven lab run wrote its own branch,
 `config-deploy-unifi-fwgroup-t026-2026-12-25` (baseline turn; its `gait_pin` calls failed on a GAIT library mismatch
 outside this spec).
+
+## Release and blog draft (T049, T050)
+
+`scripts/prepare-release.py --bump minor --spec 305 --apply` against upstream main 1ddb174e (2.19.0, unchanged since the
+branch point) gave 2.20.0; `--check` passes. The blog post is drafted in [blog-draft.md](blog-draft.md). The WordPress
+MCP server was not available in the implementation session, so it is not posted; the owner is asked to review and
+publish.
