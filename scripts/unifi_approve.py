@@ -99,7 +99,9 @@ def call(rpc, url: str, token: str, session: str, request_id: int, name: str, ar
         raise ValueError("malformed reply")
     if "error" in reply:
         error = reply["error"]
-        raise Exit(5, f"server error: {neutralise(str(error.get('message', error) if isinstance(error, dict) else error))}")
+        if not isinstance(error, dict) or not error.get("message"):
+            raise ValueError("malformed error")  # no evidence of a refusal: after the approve call the outcome is unknown
+        raise Exit(5, f"server error: {neutralise(str(error['message']))}")
     result = reply.get("result")
     content = result.get("content") if isinstance(result, dict) else None
     if not isinstance(result, dict) or not isinstance(content or [], list) or not all(isinstance(part, dict) for part in content or []):

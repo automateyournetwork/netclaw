@@ -54,6 +54,8 @@ class _BrokenApprove(BaseHTTPRequestHandler):
         self.server.approvals += 1
         if self.server.mode == "null":
             return self._send({"jsonrpc": "2.0", "id": msg["id"], "result": None})
+        if self.server.mode == "null-error":
+            return self._send({"jsonrpc": "2.0", "id": msg["id"], "error": None})
         self._send({"jsonrpc": "2.0", "id": msg["id"], "result": {"content": []}}, length=4096)  # promise more than is sent, then close
         self.close_connection = True
 
@@ -192,7 +194,7 @@ class ApproveTest(Case):
                 self.assertEqual(len(self.approvals()), 1)
 
     def test_malformed_or_truncated_approve_reply_is_outcome_unknown(self):
-        for mode in ("null", "truncated"):
+        for mode in ("null", "null-error", "truncated"):
             with self.subTest(mode=mode):
                 broken = ThreadingHTTPServer(("127.0.0.1", 0), _BrokenApprove)
                 broken.mode, broken.approvals = mode, 0
