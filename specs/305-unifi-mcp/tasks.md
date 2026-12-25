@@ -9,17 +9,17 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 Create `tests/unifi/common.py`: import the fake `cosign`, synthetic-tarball builder and stand-in streamable-HTTP MCP server from `tests/proxmox/common.py`; add a UniFi tarball layout (`rustunifimcp_<ver>_amd64/{rustunifimcp,BUILD-INFO,packaging/...}`) and stand-in `unifimcp_status`, `tools/list` per token, and `unifi_get_change_set` / `unifi_approve_change_set` replies that carry `plan_digest`, `state` and `expires_at_unix`
-- [ ] T002 [P] Create `tests/unifi/run-tests.sh` (offline default, `NEEDS_LIVE_SERVER` note) and declare suite `unifi` with an opt-in `live` block in `tests/contract-suites.json`
-- [ ] T003 [P] Add the `unifi` entry to `config/external-binaries.json` per data-model.md with `sha256: ""`
-- [ ] T004 Add the v0.9.1 pin with the sha256 from research.md D1, record the release URL, re-verify the tarball by hand with the mecmcp reusable-workflow identity, and note the result in `verification.md`
+- [x] T001 Create `tests/unifi/common.py`: import the fake `cosign`, synthetic-tarball builder and stand-in streamable-HTTP MCP server from `tests/proxmox/common.py`; add a UniFi tarball layout (`rustunifimcp_<ver>_amd64/{rustunifimcp,BUILD-INFO,packaging/...}`) and stand-in `unifimcp_status`, `tools/list` per token, and `unifi_get_change_set` / `unifi_approve_change_set` replies that carry `plan_digest`, `state` and `expires_at_unix`
+- [x] T002 [P] Create `tests/unifi/run-tests.sh` (offline default, `NEEDS_LIVE_SERVER` note) and declare suite `unifi` with an opt-in `live` block in `tests/contract-suites.json`
+- [x] T003 [P] Add the `unifi` entry to `config/external-binaries.json` per data-model.md with `sha256: ""`
+- [x] T004 Add the v0.9.1 pin with the sha256 from research.md D1, record the release URL, re-verify the tarball by hand with the mecmcp reusable-workflow identity, and note the result in `verification.md`
 
 COMMIT 1 (test harness, pin entry; T004 is a later one-line data commit)
 
 ## Phase 2: Reuse the shared helper (blocks every story)
 
-- [ ] T005 [P] Write `tests/unifi/test_helper.py`: with the `unifi` pin the helper installs, refuses an empty pin, a platform other than Linux x86_64, a tarball or published-hash mismatch, a cosign failure and unsafe tar members, leaving no binary, symlink or `installed.json`; the tests run against the unchanged `scripts/lib/external-binary.sh`
-- [ ] T006 Add `component_install_unifi()` to `scripts/lib/install-steps.sh` (platform check, `extbin_install unifi`, advisory `BUILD-INFO` `binary_sha256` comparison, print next steps; no unit, no start)
+- [x] T005 [P] Write `tests/unifi/test_helper.py`: with the `unifi` pin the helper installs, refuses an empty pin, a platform other than Linux x86_64, a tarball or published-hash mismatch, a cosign failure and unsafe tar members, leaving no binary, symlink or `installed.json`; the tests run against the unchanged `scripts/lib/external-binary.sh`
+- [x] T006 Add `component_install_unifi()` to `scripts/lib/install-steps.sh` (platform check, `extbin_install unifi`, advisory `BUILD-INFO` `binary_sha256` comparison, print next steps; no unit, no start)
 
 COMMIT 2 (install function and helper-reuse tests)
 
@@ -28,31 +28,31 @@ COMMIT 2 (install function and helper-reuse tests)
 **Goal**: install, configure one controller read-only, get live answers; no configuration write possible (FR-001, FR-003, FR-011, FR-014, FR-015 for reads).
 **Independent test**: clean host, one controller; status, sites, devices, clients, a health report and topology come from the server; a write is refused; a bad key or unreachable controller halts.
 
-- [ ] T007 [P] [US1] Write `tests/unifi/test_modes.py` (read-only part): `.env` to `controllers.json`, key file and unit rendering, 0600/0700 modes, non-`https` endpoint and `UNIFI_APPROVER_*` refused, `UNIFI_CONTROLLERS_FILE` overrides the single-controller variables, agent token `tools '*'` plus `unifi_device_action` and `unifi_backup_action` (13 tools, never `unifi_client_action`), `--devices` the configured controllers, `--approval-timeout-secs 900` always present and overridden by `UNIFI_APPROVAL_TIMEOUT_SECS`, `allow_private_api` false in `controllers.json` when `UNIFI_ALLOW_PRIVATE_API` is unset and true when explicitly set, loopback host with no TLS, allowed-host or insecure-bind flags, rendered unit has no `@PLACEHOLDER@` and every non-`ExecStart` line equals the tarball's
-- [ ] T008 [P] [US1] Write `tests/unifi/test_registration.py`: `unifi-mcp` entry shape in `config/openclaw.json`, default port in `config/mcp-env-defaults.json`, and the Hermes translation (`enabled: false` without `UNIFI_MCP_TOKEN`), and the catalog entry's category `Fabric & Orchestration` and unique `order` 130
+- [x] T007 [P] [US1] Write `tests/unifi/test_modes.py` (read-only part): `.env` to `controllers.json`, key file and unit rendering, 0600/0700 modes, non-`https` endpoint and `UNIFI_APPROVER_*` refused, `UNIFI_CONTROLLERS_FILE` overrides the single-controller variables, agent token `tools '*'` plus `unifi_device_action` and `unifi_backup_action` (13 tools, never `unifi_client_action`), `--devices` the configured controllers, `--approval-timeout-secs 900` always present and overridden by `UNIFI_APPROVAL_TIMEOUT_SECS`, `allow_private_api` false in `controllers.json` when `UNIFI_ALLOW_PRIVATE_API` is unset and true when explicitly set, loopback host with no TLS, allowed-host or insecure-bind flags, rendered unit has no `@PLACEHOLDER@` and every non-`ExecStart` line equals the tarball's
+- [x] T008 [P] [US1] Write `tests/unifi/test_registration.py`: `unifi-mcp` entry shape in `config/openclaw.json`, default port in `config/mcp-env-defaults.json`, and the Hermes translation (`enabled: false` without `UNIFI_MCP_TOKEN`), and the catalog entry's category `Fabric & Orchestration` and unique `order` 130
 
 COMMIT 3 (US1 tests)
 
-- [ ] T009 [US1] Add the `unifi` component to `config/components/catalog.json` (category `Fabric & Orchestration`, `order` 130 per FR-018; platforms `["wsl2"]` plus reason, scoped, effects runtime-home and download, server `unifi-mcp`, skill `unifi-ops`, settings from data-model.md, no profile) and regenerate `scripts/lib/catalog.sh` with `scripts/build-catalog.py`
-- [ ] T010 [US1] Add the `plan-steps.sh` case and `install.sh` verify case; update `config/components/effects.json` (adapter `isolated-shell`), `config/installer-access.json`, `tests/fixtures/setup/catalog-baseline.json`, `tests/unit/test_installer_followups.py`, `tests/unit/test_mcp_env_defaults.py`
+- [x] T009 [US1] Add the `unifi` component to `config/components/catalog.json` (category `Fabric & Orchestration`, `order` 130 per FR-018; platforms `["wsl2"]` plus reason, scoped, effects runtime-home and download, server `unifi-mcp`, skill `unifi-ops`, settings from data-model.md, no profile) and regenerate `scripts/lib/catalog.sh` with `scripts/build-catalog.py`
+- [x] T010 [US1] Add the `plan-steps.sh` case and `install.sh` verify case; update `config/components/effects.json` (adapter `isolated-shell`), `config/installer-access.json`, `tests/fixtures/setup/catalog-baseline.json`, `tests/unit/test_installer_followups.py`, `tests/unit/test_mcp_env_defaults.py`
 
 COMMIT 4 (catalog and installer surfaces)
 
-- [ ] T011 [P] [US1] Add `unifi-mcp` to `config/openclaw.json` and `{"UNIFI_MCP_PORT": "30033"}` to `config/mcp-env-defaults.json`
-- [ ] T012 [P] [US1] Add the UniFi section (names and descriptions only) to `.env.example`
-- [ ] T013 [US1] Create `scripts/unifi-enable.sh` and `scripts/unifi_enable.py`, user form, read-only path, shaped on `proxmox_enable.py`: `configure` (render, mint `netclaw-agent` to `.env` via `scripts/write-env.py`, render the unit, `daemon-reload`), `enable`, `disable`, `start|stop|restart`, `status`, offline `diagnose`, `remove [--purge]`; exit 4 with the fix text when `systemctl --user` or lingering is missing
-- [ ] T014 [US1] Add `diagnose --live`: `initialize`, `tools/list`, `unifimcp_status` (`controller_version` >= 10.5.67, controllers reachable), 401 and unreachable reported as halts
+- [x] T011 [P] [US1] Add `unifi-mcp` to `config/openclaw.json` and `{"UNIFI_MCP_PORT": "30033"}` to `config/mcp-env-defaults.json`
+- [x] T012 [P] [US1] Add the UniFi section (names and descriptions only) to `.env.example`
+- [x] T013 [US1] Create `scripts/unifi-enable.sh` and `scripts/unifi_enable.py`, user form, read-only path, shaped on `proxmox_enable.py`: `configure` (render, mint `netclaw-agent` to `.env` via `scripts/write-env.py`, render the unit, `daemon-reload`), `enable`, `disable`, `start|stop|restart`, `status`, offline `diagnose`, `remove [--purge]`; exit 4 with the fix text when `systemctl --user` or lingering is missing
+- [x] T014 [US1] Add `diagnose --live`: `initialize`, `tools/list`, `unifimcp_status` (`controller_version` >= 10.5.67, controllers reachable), 401 and unreachable reported as halts
 
 COMMIT 5 (registration, env, enable script read-only)
 
-- [ ] T015 [P] [US1] Create `workspace/skills/unifi-ops/SKILL.md` (read part): tools by tier, `controller` addressing and the several-controller rule, not-installed message naming component `unifi`, halt on 401, unreachable or old controller, which calls need `UNIFI_ALLOW_PRIVATE_API` (resource kinds other than device and client, all statistics, workflow sections, `locate`, backups; read-only has it off unless set, and NetClaw names it when a call is unavailable), that `locate` and backups need no direct-commit flag, redaction, never echo tokens
-- [ ] T016 [P] [US1] Create `docs/UNIFI.md` (install, controller-side API key, TLS and private CA, WSL2 systemd, tools by tier, variables, transport, what read-only loses without the private API and how to turn it on explicitly, uninstall)
-- [ ] T017 [P] [US1] Add the HUD node and annotation to `ui/netclaw-visual/server.js`, regenerate `env-map.js`, add a case to `ui/netclaw-visual/test/mcp-configuration.mjs`
+- [x] T015 [P] [US1] Create `workspace/skills/unifi-ops/SKILL.md` (read part): tools by tier, `controller` addressing and the several-controller rule, not-installed message naming component `unifi`, halt on 401, unreachable or old controller, which calls need `UNIFI_ALLOW_PRIVATE_API` (resource kinds other than device and client, all statistics, workflow sections, `locate`, backups; read-only has it off unless set, and NetClaw names it when a call is unavailable), that `locate` and backups need no direct-commit flag, redaction, never echo tokens
+- [x] T016 [P] [US1] Create `docs/UNIFI.md` (install, controller-side API key, TLS and private CA, WSL2 systemd, tools by tier, variables, transport, what read-only loses without the private API and how to turn it on explicitly, uninstall)
+- [x] T017 [P] [US1] Add the HUD node and annotation to `ui/netclaw-visual/server.js`, regenerate `env-map.js`, add a case to `ui/netclaw-visual/test/mcp-configuration.mjs`
 
 COMMIT 6 (skill, docs, HUD)
 
-- [ ] T018 [US1] Update `README.md`, `SOUL.md`, `SOUL-SKILLS.md`, `TOOLS.md` (capability text, routing, counts from the repo)
-- [ ] T019 [US1] Run `python3 scripts/verify-catalog-coverage.py` and `python3 scripts/reconcile-mcp.py`; fix any finding
+- [x] T018 [US1] Update `README.md`, `SOUL.md`, `SOUL-SKILLS.md`, `TOOLS.md` (capability text, routing, counts from the repo)
+- [x] T019 [US1] Run `python3 scripts/verify-catalog-coverage.py` and `python3 scripts/reconcile-mcp.py`; fix any finding
 
 COMMIT 7 (top-level docs and coverage)
 
