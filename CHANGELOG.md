@@ -2,6 +2,12 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.19.1] - 2026-12-24
+
+Reachability now preserves spaced port ranges and asks for clarification on invalid port numbers and JSON booleans.
+
+Spec [248-reachability-core](specs/248-reachability-core/spec.md). See [release notes](docs/releases/2.19.1.md).
+
 ## [2.19.0] - 2026-12-24
 
 Security, runtime and installer hardening from community reviewer Bobby G Roberts (@BobbyGR): verified installer sources, locked AWS MCP runtimes, isolated MCP environments, multivendor command authorization, HUD session binding, reduced container privileges and pinned MCP packages. Thank you, Bobby.
