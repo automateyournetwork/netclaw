@@ -25,6 +25,8 @@ if argv[:3] == ["-k", "-n", "-l"]:
     sys.exit(0 if grant else 1)
 if argv[:2] == ["-k", "-n"]:
     sys.exit(0 if os.environ.get("FAKE_NOPASSWD") else 1)
+if argv[:2] == ["-n", "true"]:
+    sys.exit(0 if os.environ.get("FAKE_NOPASSWD") else 1)
 if argv[:1] == ["-u"]:
     argv = argv[2:]
 argv = [root + a if a.startswith(("/etc/", "/var/", "/usr/local/")) else a for a in argv]
@@ -153,9 +155,17 @@ class TwoPersonTest(ScriptCase):
                    f"{SYS_BIN} token set-scope", "systemctl daemon-reload", f"systemctl enable {UNIT}", f"systemctl restart {UNIT}"]
         positions = [next(i for i, line in enumerate(log) if needle in line) for needle in needles]
         self.assertEqual(positions, sorted(positions), log)
-        self.assertTrue(all(line.split()[0] in ("-v", "-k", "-u", "systemd-sysusers", "systemd-tmpfiles", "install", "tee", "systemctl", "test", "rm")
+        self.assertTrue(all(line.split()[0] in ("-n", "-v", "-k", "-u", "systemd-sysusers", "systemd-tmpfiles", "install", "tee", "systemctl", "test", "rm")
                             for line in log), log)
         self.assertIn("--user stop netclaw-unifi-mcp.service", self.systemctl_log())
+
+    def test_passwordless_sudo_skips_the_password_check_sudo_rs_would_refuse(self):
+        self.write_env(UNIFI_WRITE_MODE="two-person")
+        # it migrates, then its own diagnose rightly fails the agent's account for having passwordless sudo
+        self.assertIn("passwordless sudo", self.run_script("migrate-system", code=5, FAKE_NOPASSWD="1"))
+        log = self.sudo_log().splitlines()
+        self.assertEqual(log[0], "-n true")
+        self.assertNotIn("-v", log)
 
     def test_migrate_system_carries_only_the_audit_log_and_leaves_no_secret_in_the_runtime_home(self):
         out = self.migrate(UNIFI_MCP_TOKEN="old-user-unit-bearer")

@@ -605,7 +605,8 @@ def begin_sudo() -> None:
     if not shutil.which(first) or not shutil.which("systemctl"):
         raise Refused("the system form needs sudo and systemd", 4)
     print("sudo is needed once for the system form; you may be asked for your password")
-    sudo("-v")
+    if sudo("-n", "true", check=False).returncode:  # sudo-rs `-v` asks for a password even under NOPASSWD, so try that first
+        sudo("-v")
 
 
 def packaging_file(paths: Paths, env: dict, kind: str) -> Path:
