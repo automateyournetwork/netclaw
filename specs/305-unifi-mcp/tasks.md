@@ -112,16 +112,16 @@ COMMIT 13 (upgrade and remove tests, docs)
 
 **Goal**: one flag sets `--allow-direct-commit` and adds exactly `unifi_client_action`; it gates only the seven actions upstream gates, and `locate` and backups are outside it (FR-008, SC-003).
 
-- [ ] T037 [P] [US5] Extend `tests/unifi/test_modes.py`: flag off leaves `unifi_client_action` out of the token and `--allow-direct-commit` out of the unit while `unifi_device_action` and `unifi_backup_action` stay in; on adds `--allow-direct-commit` and exactly `unifi_client_action`; ignored in `read-only`; the flag never changes `locate` or backup availability
-- [ ] T038 [US5] Implement `UNIFI_ALLOW_DIRECT_COMMIT` in `scripts/unifi_enable.py`; add the flag, the refusal message naming it, the seven gated actions, the statement that `locate` and backups are not gated and the CR rule to the skill and `docs/UNIFI.md`
+- [x] T037 [P] [US5] Extend `tests/unifi/test_modes.py`: flag off leaves `unifi_client_action` out of the token and `--allow-direct-commit` out of the unit while `unifi_device_action` and `unifi_backup_action` stay in; on adds `--allow-direct-commit` and exactly `unifi_client_action`; ignored in `read-only`; the flag never changes `locate` or backup availability
+- [x] T038 [US5] Implement `UNIFI_ALLOW_DIRECT_COMMIT` in `scripts/unifi_enable.py`; add the flag, the refusal message naming it, the seven gated actions, the statement that `locate` and backups are not gated and the CR rule to the skill and `docs/UNIFI.md`
 
 COMMIT 14 (direct-commit code and docs)
 
-- [ ] T039 [US5] LIVE: with the flag off confirm the seven actions are refused and `locate` and a backup listing work; set it, `reconnect` a disposable client, verify and record in GAIT; record in `verification.md`
+- [x] T039 [US5] LIVE: with the flag off confirm the seven actions are refused and `locate` and a backup listing work; set it, `reconnect` a disposable client, verify and record in GAIT; record in `verification.md`
 
 ## Phase 8: Polish and verification
 
-- [ ] T040 VERIFY (test VM): measure `tools/list` of the pinned release for read-only, lab and lab with direct-commit (expected 13, 20, 21); set the catalog `estimate` and HUD `toolEstimate` from it
+- [x] T040 VERIFY (test VM): measure `tools/list` of the pinned release for read-only, lab and lab with direct-commit (expected 13, 20, 21); set the catalog `estimate` and HUD `toolEstimate` from it
 - [x] T041 VERIFY (test VM, LIVE): confirm a carried `audit.jsonl` appends under a freshly generated `audit-hmac.key` (research D3); if verification chains the HMAC, archive the old log under its own name, start a fresh one, and change `migrate-system` and its test (T028) accordingly; record the result in `docs/UNIFI.md` and `verification.md`
 - [x] T042 VERIFY (test VM, LIVE): determine which user-unit sandbox directives start cleanly under `systemd --user` on the pinned release (start from 286's T049 result), render only those in the user unit, and record the set in `docs/UNIFI.md` and `verification.md`
 - [x] T043 VERIFY (test VM, LIVE): confirm the real binary binds loopback HTTP on `127.0.0.1` with no `--allow-insecure-bind`, no TLS and no allowed-origin flag (the offline tests only pin that NetClaw does not pass them); record in `verification.md`

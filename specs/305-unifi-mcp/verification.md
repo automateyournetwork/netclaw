@@ -209,8 +209,27 @@ allow unprivileged user namespaces; the rest are left out. `docs/UNIFI.md` secti
 ## Tool counts (T040)
 
 `tools/list` as the agent token on the pinned 0.9.1: **13** in read-only (T020), **20** in lab (T026) and **20** in
-two-person (T033). The catalog `estimate` is 13 (`measured`, the read-only default) and the HUD `toolEstimate` is 13,
-as spec 286 did for Proxmox. Lab with direct-commit (expected 21) is measured with T039.
+two-person (T033) and **21** with direct-commit on (T039, measured in two-person; lab adds the same one tool). The
+catalog `estimate` is 13 (`measured`, the read-only default) and the HUD `toolEstimate` is 13, as spec 286 did for
+Proxmox.
+
+## Live direct-commit (T039)
+
+On the test VM in two-person (system unit), with the agent token over loopback:
+
+| Step | Result |
+|---|---|
+| Flag off: `unifi_device_action` `restart`, `adopt`, `upgrade`, `port_action` | all refused by the server gate: "direct-commit tools are disabled on this server; pass --allow-direct-commit to enable them, or route this operation through a change set for independent approval" (`adopt` and `upgrade` first need `expected_model` and `firmware_version`) |
+| Flag off: `unifi_client_action` `block`, `unblock`, `reconnect` | HTTP 403 `insufficient_scope`: the tool is not in the 20-tool token |
+| Flag off: `locate`, backup `list` | not gated: `locate` reached the controller (`api.err.UnknownDevice`, no adopted device), `list` answered `"backups": []` |
+| Flag on: `UNIFI_ALLOW_DIRECT_COMMIT=true`, `configure` | `direct-commit: on`; the system unit's ExecStart carries `--allow-direct-commit`, no `--lab-mode`; `diagnose --live` 21 tools, controller reachable (its only failure was the temporary NOPASSWD rule needed to run `configure`, as designed) |
+| Flag on: `restart` and `reconnect` on documentation MACs | passed the gate to the controller (`api.err.UnknownDevice`, `api.err.UnknownStation`); both audited with `result: error` and `metadata: direct_commit_allowed=true`. `block` and `unblock` were not sent: blocking an unknown MAC can leave a user entry |
+| Revert | flag removed, `configure`, sudo rule deleted (`sudo -n` fails again); `diagnose --live` ok at 20 tools; flag-off refusals re-checked |
+
+**Untestable here:** reconnecting a real disposable client and verifying it. The lab controller has no adopted device
+and no client, and none was adopted for this spec (operator's decision, 2026-12-25). What is proven live is the gate
+in both directions, the token scope, the unit flag and the audit field. GAIT: turn `16e224ea` on
+`spec305-implementation-2026-12-25`.
 
 ## Principle XI checklist (T045)
 
