@@ -123,7 +123,7 @@ actions (`restart`, `adopt`, `upgrade`, `port_action`) are refused by the server
 | `UNIFI_CONTROLLER_NAME` | `unifi` | the name used as `controller` in every tool call |
 | `UNIFI_SITE` | `default` | default site of the controller |
 | `UNIFI_CA_PATH` | empty | PEM trust anchor for a private CA; there is no skip-verify option |
-| `UNIFI_ALLOW_PRIVATE_API` | empty | `true` or `false`; empty is off in read-only and on in lab (sections 4 and 8) |
+| `UNIFI_ALLOW_PRIVATE_API` | empty | `true` or `false`; empty is off in read-only and on in lab and two-person (sections 4, 8 and 9) |
 | `UNIFI_CONTROLLERS_FILE` | empty | absolute path of a multi-controller file (section 2) |
 | `UNIFI_WRITE_MODE` | `read-only` | `read-only`, `lab` (section 8) or `two-person` (section 9) |
 | `UNIFI_AGENT_SITES` | empty | comma-separated sites for the operational tools (token `--sites`: device and backup actions, which must then name `site`); does **not** limit change sets, which are scoped by controller; empty means no site restriction |
@@ -166,7 +166,7 @@ Use it on **lab controllers only**.
   calls must then name `site`. It does **not** restrict change sets: staging and applying are scoped by controller
   only, so a lab token can change any site on its controllers. Empty means no site restriction.
 - **Private API:** change sets on private-surface kinds (networks, WLANs, firewall and so on) need it. Unset
-  `UNIFI_ALLOW_PRIVATE_API` derives to `true` in lab (`false` in read-only); an explicit `false` wins and `configure`
+  `UNIFI_ALLOW_PRIVATE_API` derives to `true` in lab and two-person (`false` in read-only); an explicit `false` wins and `configure`
   warns that those change sets will be refused (the server says "surface PrivateV1 requires allow_private_api").
   With `UNIFI_CONTROLLERS_FILE` your file is used as it is: set `"allow_private_api": true` on the entry.
 - **Window:** `UNIFI_APPROVAL_TIMEOUT_SECS` (default 900) runs from the moment something is staged. In lab it is the

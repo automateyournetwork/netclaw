@@ -2127,7 +2127,9 @@ tools (36, read-only: cluster, nodes, guests, storage, tasks, snapshots, firewal
 External `rustunifimcp` (pinned signed release, Linux x86_64), a local streamable-HTTP service on
 `127.0.0.1:${UNIFI_MCP_PORT}` (default 30033) with `Authorization: Bearer ${UNIFI_MCP_TOKEN}`. Install with
 `./scripts/install.sh --add "unifi"`, then `./scripts/unifi-enable.sh enable`; `diagnose --live` lists the agent's
-tools (13, read-only: status, controllers, sites, resources, statistics, four workflow reports, two operational tools).
-Every call takes `controller`. Mode today: read-only. The private API is off unless `UNIFI_ALLOW_PRIVATE_API=true`; without
+tools (13 in read-only: status, controllers, sites, resources, statistics, four workflow reports, two operational tools;
+20 in lab and two-person, adding the seven change-set tools; never approve or add-controller).
+Every call takes `controller`. Modes (`UNIFI_WRITE_MODE`): read-only (default), lab, two-person (`migrate-system`). The private
+API is off in read-only unless `UNIFI_ALLOW_PRIVATE_API=true`, on in lab and two-person unless set `false`; without
 it most resource kinds, all statistics, `locate` and backups are unavailable. The controller API key is rendered to a 0600
 file; a private CA is set with `UNIFI_CA_PATH`. See `docs/UNIFI.md` and the `unifi-ops` skill.
