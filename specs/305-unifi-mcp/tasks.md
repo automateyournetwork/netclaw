@@ -130,7 +130,7 @@ COMMIT 14 (direct-commit code and docs)
 - [x] T046 Close the deferral (FR-016): update the UniFi row and "unblocks when" text in `specs/097-open-territory-triage/TRIAGE.md` and the deferred counts and "cheapest deferrals" paragraph in `docs/COVERAGE-ROADMAP.md`, citing this spec and the live result from T020; keep the triage's EdgeOS-versus-controller distinction
 - [x] T047 Run CONTRIBUTING verification and record actual commands and results in `specs/305-unifi-mcp/verification.md`: `python3 scripts/verify-spec-artifacts.py`; `python3 scripts/reconcile-mcp.py`; `python3 scripts/verify-catalog-coverage.py`; `python3 scripts/run-contract-tests.py --suite unifi`; the `proxmox` suite again
 - [x] T048 Record the GAIT session log for the implementation work and reference it in `verification.md`
-- [ ] T049 Prepare the minor release with `scripts/prepare-release.py` (VERSION, changelog, release notes per `docs/RELEASING.md`); coordinate the number against current main
+- [x] T049 Prepare the minor release with `scripts/prepare-release.py` (VERSION, changelog, release notes per `docs/RELEASING.md`); coordinate the number against current main
 - [ ] T050 Draft the milestone blog post for review (Principle XVII); if the WordPress server is unavailable, note it in the session log
 - [ ] T051 Open the PR with the spec number in the title, linking `specs/305-unifi-mcp/` and `verification.md`; state the platform label, the lab single-account limit, the non-applicable `mcp-servers/` README, and which live tests ran only on the test VM
 
