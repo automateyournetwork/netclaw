@@ -52,3 +52,35 @@ Spec artifacts, six declaration reconciliation checks, catalog coverage, contrac
 and release metadata passed. The Spec 248 patch proposal includes the [2.4.1 release notes](../../docs/releases/2.4.1.md).
 The parser is part of the [reviewed engine fingerprint](../../docs/AUTHORIZED-EVIDENCE.md#named-hud-operation).
 Deployments using a pinned engine require review of the updated digest before rollout.
+
+## Port validation follow-up (2026-12-24)
+
+On `1ddb174e`, the first request below analyzed port 12345 and the second analyzed only 443.
+With the correction, the CLI exits 3 with `clarification.field` set to `port` for the first
+and reports `request.destination_ports` as `443-445` for the second.
+
+```sh
+python3 mcp-servers/reachability-mcp/analyze.py --output json \
+  --snapshot tests/reachability/fixtures/workshop_snapshot.json \
+  'from 192.0.2.12 to 203.0.113.51 tcp 123456'
+python3 mcp-servers/reachability-mcp/analyze.py --output json \
+  --snapshot tests/reachability/fixtures/workshop_snapshot.json \
+  'from 192.0.2.12 to 203.0.113.51 tcp 443 - 445'
+```
+
+- The core and MCP tests passed all 236 cases. The CLI and MCP handler agreed on 100
+  offline snapshot cases. Both asked for clarification on `tcp "‘65’ 536"` and
+  `port "443/tcp" -`, preserved `port 443/"tcp"` and kept the tenant in `tcp "443"[tenant "ACME"]`.
+  All 65,536 integer ports normalized identically to their decimal strings in the request model.
+- During review, the base and updated parsers produced the same request keys for 3,420
+  valid inputs. Another 2,880 range examples retained both bounds and 11,520 malformed
+  numeric examples prompted for the port. These comparisons used synthetic inputs.
+- The final comparison combined nested quotes, scope labels, backticks and protocol suffixes.
+  It preserved the request for 8,085 valid examples and prompted for clarification on
+  4,344 malformed ones. All 450 ICMP requests with explicit ports also prompted for clarification.
+- `python3 scripts/run-contract-tests.py --suite reachability --json` passed 814 tests with
+  13 opt-in skips. TLS fixtures used loopback. No live devices, DNS or browser were exercised.
+- Catalog coverage, six reconciliation checks, the contract list and matrix, and release
+  metadata passed. `python3 scripts/verify-spec-artifacts.py` passed for Spec 248 in isolation.
+  The full check reported two existing omissions on `1ddb174e` in Spec 306, which lacks
+  `plan.md` and `research.md`.

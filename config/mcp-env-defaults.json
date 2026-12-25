@@ -13,6 +13,9 @@
     "proxmox-mcp": {
       "PROXMOX_MCP_PORT": "30031"
     },
+    "unifi-mcp": {
+      "UNIFI_MCP_PORT": "30033"
+    },
     "batfish-mcp": {
       "BATFISH_HOST": "localhost",
       "BATFISH_PORT": "9997",

@@ -3001,6 +3001,34 @@ echo "  Guide: docs/PROXMOX.md"
 echo ""
 }
 
+# ── UniFi Network: pinned rustunifimcp binary (spec 305) ─
+component_install_unifi() {
+log_step "Preparing UniFi Network (rustunifimcp)..."
+echo "  Source: mechubsec/rustunifimcp release, sha256-pinned and cosign-verified (Linux x86_64 only)"
+
+# Binary only: units, tokens and controller credentials belong to scripts/unifi-enable.sh, which the operator runs.
+extbin_check_platform unifi || return $?
+extbin_upgrade unifi || return $?  # first install and later pin bumps alike; prunes the old version after success
+
+# Advisory fourth check: the release's own BUILD-INFO should name the binary we extracted.
+local unifi_dir expected actual
+unifi_dir="$(_extbin_home)/unifi/bin/$(extbin_current unifi)"
+expected=$(sed -n 's/^binary_sha256=//p' "$unifi_dir/BUILD-INFO" 2>/dev/null | head -n1)
+actual=$(sha256sum "$unifi_dir/rustunifimcp" 2>/dev/null | cut -d' ' -f1)
+if [ -z "$expected" ]; then
+    log_warn "BUILD-INFO has no binary_sha256 — could not cross-check the binary"
+elif [ "$expected" != "$actual" ]; then
+    # Advisory: the helper has already promoted this version, and the pinned sha256 plus cosign are the trust anchor.
+    log_warn "BUILD-INFO binary_sha256 does not match the installed binary — review before enabling"
+fi
+
+log_info "Installed $(extbin_current unifi). Next: configure a controller, then:"
+echo "    ./scripts/unifi-enable.sh enable"
+echo "  Guide: docs/UNIFI.md"
+
+echo ""
+}
+
 # ── Elastic Agent Builder MCP (spec 212, issue #358) ─
 component_install_elastic_agent_builder() {
 log_step "Preparing Elastic Agent Builder (official remote MCP in Kibana)..."

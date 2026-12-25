@@ -581,6 +581,7 @@ verify_component() {
         pyats)           verify_file "$name" "$PYATS_MCP_DIR/pyats_mcp_server.py" ;;
         junos)           verify_dir  "$name" "$JUNOS_MCP_DIR" ;;
         proxmox)         verify_file "$name" "$RUNTIME_HOME/proxmox/bin/current" ;;
+        unifi)           verify_file "$name" "$RUNTIME_HOME/unifi/bin/current" ;;
         arista-cvp)      verify_dir  "$name" "$CVP_MCP_DIR" ;;
         f5)              verify_file "$name" "$F5_MCP_DIR/F5MCPserver.py" ;;
         catalyst-center) verify_file "$name" "$CATC_MCP_DIR/catalyst-center-mcp.py" ;;

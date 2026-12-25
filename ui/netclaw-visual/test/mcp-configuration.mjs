@@ -103,6 +103,22 @@ test("Proxmox exposes its settings with the token secrets hidden", () => {
   }
   assert.doesNotMatch(JSON.stringify(snapshot), /fixture-pve-secret|fixture-bearer/);
 });
+test("UniFi exposes its settings with the key and bearer hidden", () => {
+  const snapshot = createMcpConfiguration({
+    getFile: () => "/missing/fixture.env",
+    getValues: () => ({ UNIFI_API_KEY: "fixture-unifi-key", UNIFI_MCP_TOKEN: "fixture-bearer" }),
+    mapping: ENV_MAP,
+    installationId: "x",
+  }).snapshot();
+  const unifi = snapshot.integrations.find(d => d.id === "unifi");
+  assert.deepEqual(unifi?.components, ["unifi"]);
+  for (const key of ["UNIFI_API_KEY", "UNIFI_MCP_TOKEN"]) {
+    const field = unifi.fields.find(f => f.key === key);
+    assert.equal(field.kind, "secret");
+    assert.equal(field.isSet, true);
+  }
+  assert.doesNotMatch(JSON.stringify(snapshot), /fixture-unifi-key|fixture-bearer/);
+});
 test("scoped save preserves unrelated values, verifies replacement, rejects stale and cross-card changes", (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nc151-env-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

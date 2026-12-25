@@ -1061,6 +1061,16 @@ export const ENV_MAP = {
     ],
     "files": [],
     "notes": "Proxmox VE API token (never root@pam) for the pinned rust-proxmoxmcp server. Local HTTP service on loopback; read-only by default. See docs/PROXMOX.md."
+  },
+  "unifi": {
+    "env": [
+      "UNIFI_ENDPOINT",
+      "UNIFI_API_KEY",
+      "UNIFI_MCP_PORT",
+      "UNIFI_MCP_TOKEN"
+    ],
+    "files": [],
+    "notes": "UniFi Network controller API key for the pinned rustunifimcp server. Local HTTP service on loopback; read-only by default. See docs/UNIFI.md."
   }
 };
 export const COMPONENT_ALIASES = {
@@ -1348,6 +1358,9 @@ export const COMPONENT_ALIASES = {
   ],
   "proxmox": [
     "proxmox"
+  ],
+  "unifi": [
+    "unifi"
   ]
 };
 export const COMPONENT_SETTINGS = {
@@ -16343,6 +16356,84 @@ export const COMPONENT_SETTINGS = {
         {
           "source": "specs/286-proxmox-mcp/data-model.md",
           "checkedAt": "2026-12-21",
+          "note": "Integration configuration table."
+        }
+      ]
+    }
+  ],
+  "unifi": [
+    {
+      "key": "UNIFI_ENDPOINT",
+      "label": "UniFi Endpoint",
+      "help": "UniFi Network controller URL, https://host; there is no skip-verify option.",
+      "classification": "public",
+      "valueType": "url",
+      "required": "optional",
+      "condition": null,
+      "example": "https://unifi.example.org",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "specs/305-unifi-mcp/data-model.md",
+          "checkedAt": "2026-12-24",
+          "note": "Integration configuration table."
+        }
+      ]
+    },
+    {
+      "key": "UNIFI_API_KEY",
+      "label": "UniFi Api Key",
+      "help": "Local API key of the controller; rendered to a 0600 file by scripts/unifi-enable.sh.",
+      "classification": "secret",
+      "valueType": "string",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "specs/305-unifi-mcp/data-model.md",
+          "checkedAt": "2026-12-24",
+          "note": "Integration configuration table."
+        }
+      ]
+    },
+    {
+      "key": "UNIFI_MCP_PORT",
+      "label": "UniFi Mcp Port",
+      "help": "Loopback port of the local rustunifimcp server.",
+      "classification": "public",
+      "valueType": "integer",
+      "required": "optional",
+      "condition": null,
+      "example": "30033",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "specs/305-unifi-mcp/data-model.md",
+          "checkedAt": "2026-12-24",
+          "note": "Integration configuration table."
+        }
+      ]
+    },
+    {
+      "key": "UNIFI_MCP_TOKEN",
+      "label": "UniFi Mcp Token",
+      "help": "Bearer token of the NetClaw agent on the local rustunifimcp server; written by scripts/unifi-enable.sh configure.",
+      "classification": "secret",
+      "valueType": "string",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "specs/305-unifi-mcp/data-model.md",
+          "checkedAt": "2026-12-24",
           "note": "Integration configuration table."
         }
       ]

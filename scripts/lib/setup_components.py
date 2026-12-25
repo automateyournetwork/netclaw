@@ -86,6 +86,7 @@ def dependency_ready(component,deploy,harness,*,effect=None):
     if component=='twilio' and not twilio_ready(deploy,harness,effect=effect):return False
     # The Proxmox server is a url registration with no launcher to locate, so its installed binary is the artifact.
     if component=='proxmox' and not (deploy.root/'proxmox/bin/current').is_file():return False
+    if component=='unifi' and not (deploy.root/'unifi/bin/current').is_file():return False
     descriptor=deploy.validator.components[component]
     template=load_mcp_template(guarded_read(deploy.source/'config/openclaw.json',8*1024*1024))
     binder=helper(deploy.source,'install-mcp-config.py')

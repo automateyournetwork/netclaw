@@ -2121,3 +2121,16 @@ External `rust-proxmoxmcp` (pinned signed release, Linux x86_64), a local stream
 tools (36, read-only: cluster, nodes, guests, storage, tasks, snapshots, firewall reads). Guest tools take
 `(cluster, vmid)`. Mode today: read-only; the agent token holds no write tool. Never `root@pam`; a private CA is set with
 `PROXMOX_CA_PATH`. See `docs/PROXMOX.md` and the `proxmox-ops` skill.
+
+## UniFi Network (`unifi-mcp`, spec 305)
+
+External `rustunifimcp` (pinned signed release, Linux x86_64), a local streamable-HTTP service on
+`127.0.0.1:${UNIFI_MCP_PORT}` (default 30033) with `Authorization: Bearer ${UNIFI_MCP_TOKEN}`. Install with
+`./scripts/install.sh --add "unifi"`, then `./scripts/unifi-enable.sh enable`; `diagnose --live` lists the agent's
+tools (13 in read-only: status, controllers, sites, resources, statistics, four workflow reports, two operational tools;
+20 in lab and two-person, adding the seven change-set tools; 21 with `UNIFI_ALLOW_DIRECT_COMMIT=true`, adding
+`unifi_client_action`; never approve or add-controller).
+Every call takes `controller`. Modes (`UNIFI_WRITE_MODE`): read-only (default), lab, two-person (`migrate-system`). The private
+API is off in read-only unless `UNIFI_ALLOW_PRIVATE_API=true`, on in lab and two-person unless set `false`; without
+it most resource kinds, all statistics, `locate` and backups are unavailable. The controller API key is rendered to a 0600
+file; a private CA is set with `UNIFI_CA_PATH`. See `docs/UNIFI.md` and the `unifi-ops` skill.
