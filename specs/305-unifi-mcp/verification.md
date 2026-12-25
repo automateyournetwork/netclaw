@@ -117,3 +117,91 @@ session store:
 SC-004 is therefore met for the lifecycle by the direct run above, and for the agent only up to staging: the agent
 followed observe, baseline, create and stage as the skill says, but no agent apply was observed. With this model the
 stage-to-apply part (about five more model calls) would also run close to the 900 s window.
+
+## Live two-person (T033)
+
+Same VM, branch at 3ea666b8, from lab mode with `UNIFI_WRITE_MODE=two-person`.
+
+- `migrate-system` first stopped before any privileged step: Ubuntu 26.04 ships sudo-rs, whose `sudo -v` asks for a
+  password even under NOPASSWD. Fixed in 3ea666b8 (`sudo -n true` first). It then migrated: `rustunifimcp.service`
+  active as `unifimcp`, the user unit gone, `UNIFI_API_KEY` empty in `.env`, messages to restart the gateway and
+  re-plan printed. Its closing `diagnose` failed on one finding, "this user has passwordless sudo": the VM's
+  cloud-init sudoers file granted NOPASSWD despite its own comment, so that grant was removed. `diagnose --live` then
+  passed: `diagnose ok (system unit, two-person)`, 20 tools, controller reachable.
+- As the agent's account, without sudo: `/var/lib/unifimcp/tokens.json`, `changesets.json`, `audit-hmac.key` and the
+  controller key under `/etc/unifimcp/secrets/` are unreadable; `/var/lib/unifimcp` is `0700 unifimcp`;
+  `/usr/local/bin/rustunifimcp` is `root:root 0755` and not writable.
+- The operator minted `approver-mharman` (`--actor-type human`, tools `unifi_get_change_set,unifi_approve_change_set`)
+  in their own terminal; the token never passed through NetClaw or this session.
+- The agent staged an update: `planned`, `approval_waiver: null`. The agent calling `unifi_approve_change_set` got
+  HTTP 403 (not in its token). Apply before approval: "change set is Planned, not Approved; it cannot be claimed for
+  apply".
+- The operator ran `scripts/unifi-approve.sh lab-test <id>`: preview shown, typed confirmation, receipt
+  `state=approved`. `unifi_get_change_set` then showed `approver: approver-mharman`. The agent applied: `applied`,
+  1 succeeded, 0 failed; a fresh read showed the new member.
+- Gateway restart: the Hermes CLI reads `.env` on each run and this VM runs no gateway process, so the "restart the
+  gateway" step had nothing to restart here; with a long-running gateway it is needed for the new `UNIFI_MCP_TOKEN`.
+
+## Live install, upgrade and remove (T036)
+
+On the test VM in throwaway runtime homes (the installed system form was not touched), with the spec 286 helper
+unchanged and real downloads from the GitHub releases:
+
+| Case | Pin change | Result |
+|---|---|---|
+| tarball not what was pinned | `sha256` set to zeros | exit 3, "tarball sha256 does not match the pin", nothing under `unifi/bin` |
+| bundle from another signer | `identityRegexp` set to another repository | exit 3, cosign "no matching CertificateIdentity found", "cosign signature verification failed", nothing installed |
+| unmodified pin | none | `Verified OK`, `installed unifi 0.9.1` |
+
+Modified tarball bytes and a modified bundle are covered offline (`tests/unifi/test_helper.py`: tarball and published
+sha mismatches, cosign failure, unsafe members); live, the same two abort paths were driven through the pin, since the
+download URL is built from the pinned repository.
+
+Upgrade between two real signed releases: a temporary pin for 0.9.0 (sha256 from its published `.sha256`) installed
+`rustunifimcp 0.9.0`; `extbin_upgrade unifi` with the shipped pin printed `upgraded unifi 0.9.0 -> 0.9.1`, `current`
+then ran 0.9.1, the 0.9.0 directory was pruned, and a `changesets.json` in the runtime home was left as it was.
+`extbin_remove unifi` printed `removed unifi`, deleted the binary and kept `changesets.json`.
+
+## Carried audit log under a fresh HMAC key (T041)
+
+The 0.9.1 help describes `--audit-hmac-key-file` only as the key for `=hmac` redaction of audit fields; nothing chains
+or signs the log with it, so a fresh key at `migrate-system` cannot invalidate a carried log (at most, HMAC
+pseudonyms differ before and after). Live, read as root on the test VM: `/var/lib/unifimcp/audit.jsonl` held 100
+rows in time order from the first user-unit start (T020) to the last two-person call; after the system service
+started under the fresh key it appended to the carried file, including `netclaw-agent` `unifi_approve_change_set`
+`denied` and `approver-mharman` `unifi_approve_change_set` `ok`. No archive step is needed, so `migrate-system`
+keeps carrying the log as it is.
+
+## Loopback HTTP bind (T043)
+
+On the test VM under the two-person system unit: `ss -ltn` shows the server listening only on `127.0.0.1:30033`; the
+running process's arguments carry `--transport`, `--host` and `--port` and none of `--allow-insecure-bind`,
+`--tls-cert`, `--tls-key`, `--allowed-host` or `--allowed-origin`, and neither does the rendered unit. A POST to the
+loopback endpoint without a bearer is answered 401; the VM's LAN address refuses the connection. The pinned release
+therefore serves plain HTTP on loopback without `--allow-insecure-bind`.
+- Lapse: a set staged as the agent and left unapproved past the 900 s window reported `state: expired`; apply was
+  refused ("change set is Expired, not Approved; it cannot be claimed for apply") and a fresh read showed the group
+  unchanged. (In lab, where staging already approved the set, an apply after the window is refused with "the approval
+  window closed" and the set becomes `failed`.) The idle MCP session itself had also expired by then (HTTP 404); a new
+  session was needed, which the runtime's client does on its own.
+
+## User-unit sandbox (T042)
+
+On the test VM (Ubuntu 26.04, `systemd --user`), each hardening directive of the 0.9.1 unit was tried alone in a
+transient user unit running the real binary, then the passing ones together with the full server command line.
+
+- Refuse to start (exit 218): `PrivateDevices=yes`, `CapabilityBoundingSet=`, `ProtectKernelModules=yes`,
+  `ProtectKernelLogs=yes`, `ProtectClock=yes`.
+- Start but are not enforced, because they need a mount namespace the user manager cannot create here:
+  `ProtectSystem=strict` (a write outside `ReadWritePaths` succeeded), `PrivateTmp=yes` (the host's `/tmp` was
+  visible), `ProtectProc=invisible` and `ProcSubset=pid` (every PID and `/proc/sys` visible), and `IPAddress*`
+  (286 T049). `ProtectHostname` and `ProtectKernelTunables` only refuse what an ordinary user cannot do anyway.
+- Enforced: the seccomp-based set. Under `NoNewPrivileges=yes`, `SystemCallFilter=~@privileged …` blocked `chroot`
+  (EPERM), `RestrictAddressFamilies` refused a netlink socket (EAFNOSUPPORT) and `MemoryDenyWriteExecute` refused a
+  writable and executable mapping (EACCES).
+- With the enforced set plus the candidates, the real server started, answered `unifimcp_status` and wrote its token
+  store, state and audit log.
+
+The user unit now adds `SystemCallFilter=~@privileged @obsolete @mount @swap @reboot @module` and
+`SystemCallArchitectures=native` to its seccomp set; `PrivateTmp=yes` stays for parity with spec 286 and for hosts that
+allow unprivileged user namespaces; the rest are left out. `docs/UNIFI.md` section 2 says so.

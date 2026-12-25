@@ -81,30 +81,30 @@ COMMIT 9 (lab implementation, skill, docs)
 **Goal**: system unit under `unifimcp`, agent plans and applies but cannot approve, human approves with the helper (FR-006, FR-007, FR-010, FR-013, SC-005).
 **Independent test**: two-person with a test approver; self-approval refused; helper shows the preview then approves with the digest; apply succeeds; the agent cannot read `tokens.json`.
 
-- [ ] T027 [P] [US3] Write `tests/unifi/test_approve.py` against the stand-in server: correct tool pair and arguments, `expected_digest` equals the printed digest, preview printed verbatim with escapes neutralised, typed confirmation on a tty, refusal and non-planned or expired states exit 3 or 5, token absent from argv, stdout, stderr and files, non-loopback URL refused
-- [ ] T028 [P] [US3] Write `tests/unifi/test_two_person.py`: exit 6 without the system form; `diagnose` two-person checks; `migrate-system` against a fake `sudo` and `systemctl` carries only `audit.jsonl`, creates a fresh token store and empty `changesets.json`, mints a new agent token into `.env`, blanks `UNIFI_API_KEY`, prints the restart-the-gateway and re-plan messages, and does not copy any user-unit `tokens.json` or `changesets.json` (T056 regression); `migrate-user` reverse
+- [x] T027 [P] [US3] Write `tests/unifi/test_approve.py` against the stand-in server: correct tool pair and arguments, `expected_digest` equals the printed digest, preview printed verbatim with escapes neutralised, typed confirmation on a tty, refusal and non-planned or expired states exit 3 or 5, token absent from argv, stdout, stderr and files, non-loopback URL refused
+- [x] T028 [P] [US3] Write `tests/unifi/test_two_person.py`: exit 6 without the system form; `diagnose` two-person checks; `migrate-system` against a fake `sudo` and `systemctl` carries only `audit.jsonl`, creates a fresh token store and empty `changesets.json`, mints a new agent token into `.env`, blanks `UNIFI_API_KEY`, prints the restart-the-gateway and re-plan messages, and does not copy any user-unit `tokens.json` or `changesets.json` (T056 regression); `migrate-user` reverse
 
 COMMIT 10 (US3 tests)
 
-- [ ] T029 [US3] Create `scripts/unifi_approve.py` and `scripts/unifi-approve.sh` per [approve-helper.md](contracts/approve-helper.md)
+- [x] T029 [US3] Create `scripts/unifi_approve.py` and `scripts/unifi-approve.sh` per [approve-helper.md](contracts/approve-helper.md)
 
 COMMIT 11 (approve helper)
 
-- [ ] T030 [US3] Implement `migrate-system`, `migrate-user`, the two-person `diagnose` checks and exit 6 in `scripts/unifi_enable.py`; render the whole system unit from the tarball's unit (hardening verbatim, no placeholder); make `status`, `start|stop|restart` and `remove` act on either form
-- [ ] T031 [P] [US3] Extend the skill: two-person flow (stage only after an approved CR in production, tell the operator the set id, controller, expiry and approve command, never approve, helper is operator-only, token changes need sudo the agent lacks, forbid `token` subcommands), CR rejected mid-run means halt
-- [ ] T032 [P] [US3] Extend `docs/UNIFI.md`: system-unit posture, migration steps and what is not carried over, minting the approver token, the approval window (what it covers in two-person: review plus apply, from staging), `IPAddressAllow` limits, what the OS separation does and does not cover
+- [x] T030 [US3] Implement `migrate-system`, `migrate-user`, the two-person `diagnose` checks and exit 6 in `scripts/unifi_enable.py`; render the whole system unit from the tarball's unit (hardening verbatim, no placeholder); make `status`, `start|stop|restart` and `remove` act on either form
+- [x] T031 [P] [US3] Extend the skill: two-person flow (stage only after an approved CR in production, tell the operator the set id, controller, expiry and approve command, never approve, helper is operator-only, token changes need sudo the agent lacks, forbid `token` subcommands), CR rejected mid-run means halt
+- [x] T032 [P] [US3] Extend `docs/UNIFI.md`: system-unit posture, migration steps and what is not carried over, minting the approver token, the approval window (what it covers in two-person: review plus apply, from staging), `IPAddressAllow` limits, what the OS separation does and does not cover
 
 COMMIT 12 (migration, skill, docs)
 
-- [ ] T033 [US3] LIVE: `migrate-system` and `diagnose`; as the agent's user confirm `tokens.json`, `changesets.json` and the binary are unreadable or unwritable and `.env` holds no controller key; stage as the agent; attempt approval (expect refusal); approve with the helper and apply; let one lapse past the window; confirm the gateway needed a restart after migration; record in `verification.md`
+- [x] T033 [US3] LIVE: `migrate-system` and `diagnose`; as the agent's user confirm `tokens.json`, `changesets.json` and the binary are unreadable or unwritable and `.env` holds no controller key; stage as the agent; attempt approval (expect refusal); approve with the helper and apply; let one lapse past the window; confirm the gateway needed a restart after migration; record in `verification.md`
 
 ## Phase 6: User Story 4 - Reuse the install pattern (P4)
 
 **Goal**: install, upgrade and remove through the helper only; tampering aborts cleanly (SC-002, SC-006, FR-017).
 
-- [ ] T034 [P] [US4] Extend `tests/unifi/test_helper.py`: upgrade keeps the old version until the new one passes `--version`; a failed upgrade leaves the previous install working; `extbin_remove` keeps config, credentials, state and audit and `--purge` deletes them; the `proxmox` and `unifi` entries coexist in one pin file
-- [ ] T035 [US4] Wire `unifi-enable.sh remove` and the documented upgrade path (copy `changesets.json` first) to the helper; add a note to `docs/ADDING-AN-MCP.md` that UniFi is the second user and needed no helper change
-- [ ] T036 [US4] LIVE: tamper with a downloaded tarball and then its bundle (expect abort, nothing installed); upgrade between two real pinned versions when a second release exists; remove; record in `verification.md`
+- [x] T034 [P] [US4] Extend `tests/unifi/test_helper.py`: upgrade keeps the old version until the new one passes `--version`; a failed upgrade leaves the previous install working; `extbin_remove` keeps config, credentials, state and audit and `--purge` deletes them; the `proxmox` and `unifi` entries coexist in one pin file
+- [x] T035 [US4] Wire `unifi-enable.sh remove` and the documented upgrade path (copy `changesets.json` first) to the helper; add a note to `docs/ADDING-AN-MCP.md` that UniFi is the second user and needed no helper change
+- [x] T036 [US4] LIVE: tamper with a downloaded tarball and then its bundle (expect abort, nothing installed); upgrade between two real pinned versions when a second release exists; remove; record in `verification.md`
 
 COMMIT 13 (upgrade and remove tests, docs)
 
@@ -122,9 +122,9 @@ COMMIT 14 (direct-commit code and docs)
 ## Phase 8: Polish and verification
 
 - [ ] T040 VERIFY (test VM): measure `tools/list` of the pinned release for read-only, lab and lab with direct-commit (expected 13, 20, 21); set the catalog `estimate` and HUD `toolEstimate` from it
-- [ ] T041 VERIFY (test VM, LIVE): confirm a carried `audit.jsonl` appends under a freshly generated `audit-hmac.key` (research D3); if verification chains the HMAC, archive the old log under its own name, start a fresh one, and change `migrate-system` and its test (T028) accordingly; record the result in `docs/UNIFI.md` and `verification.md`
-- [ ] T042 VERIFY (test VM, LIVE): determine which user-unit sandbox directives start cleanly under `systemd --user` on the pinned release (start from 286's T049 result), render only those in the user unit, and record the set in `docs/UNIFI.md` and `verification.md`
-- [ ] T043 VERIFY (test VM, LIVE): confirm the real binary binds loopback HTTP on `127.0.0.1` with no `--allow-insecure-bind`, no TLS and no allowed-origin flag (the offline tests only pin that NetClaw does not pass them); record in `verification.md`
+- [x] T041 VERIFY (test VM, LIVE): confirm a carried `audit.jsonl` appends under a freshly generated `audit-hmac.key` (research D3); if verification chains the HMAC, archive the old log under its own name, start a fresh one, and change `migrate-system` and its test (T028) accordingly; record the result in `docs/UNIFI.md` and `verification.md`
+- [x] T042 VERIFY (test VM, LIVE): determine which user-unit sandbox directives start cleanly under `systemd --user` on the pinned release (start from 286's T049 result), render only those in the user unit, and record the set in `docs/UNIFI.md` and `verification.md`
+- [x] T043 VERIFY (test VM, LIVE): confirm the real binary binds loopback HTTP on `127.0.0.1` with no `--allow-insecure-bind`, no TLS and no allowed-origin flag (the offline tests only pin that NetClaw does not pass them); record in `verification.md`
 - [ ] T044 [P] Add `tests/unifi/test_docs.py`: Principle XI presence (README, SOUL.md, TOOLS.md, skill, `.env.example`, `docs/UNIFI.md`, registration, catalog, HUD) and the posture sentences (lab waives approval only, two-person needs the system unit, apply is not atomic)
 - [ ] T045 Run the Principle XI checklist from `.specify/memory/constitution.md` and mark each item (including the non-applicable `mcp-servers/` README, explained in the PR)
 - [ ] T046 Close the deferral (FR-016): update the UniFi row and "unblocks when" text in `specs/097-open-territory-triage/TRIAGE.md` and the deferred counts and "cheapest deferrals" paragraph in `docs/COVERAGE-ROADMAP.md`, citing this spec and the live result from T020; keep the triage's EdgeOS-versus-controller distinction

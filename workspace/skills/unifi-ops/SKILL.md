@@ -94,7 +94,7 @@ Writes need server 0.9.1 and controller 10.5.67+. Kinds on the private API (netw
    waiver, outcome with counts, verification, rollback id on failure.
 
 The window (`UNIFI_APPROVAL_TIMEOUT_SECS`, 900 s) runs from staging; the waiver does not restart it. An expired set
-cannot be applied (apply says "the approval window closed", nothing written, set `failed`): create a new one. `unifi_cancel_change_set` abandons a set.
+cannot be applied (lab: "the approval window closed", set `failed`; unapproved: state `expired`); nothing is written: create a new one. `unifi_cancel_change_set` abandons a set.
 
 Outcomes: `applied` then verify. `partial`, `partial_rollback_failed`, `applied_unverified`, `refused_stale` (object
 changed since staging): stop, report from a fresh read, never retry blindly. Undo only through a new rollback change
