@@ -132,8 +132,8 @@ class PostureTest(unittest.TestCase):
 
 class NoPrivateAddressTest(unittest.TestCase):
     def test_the_scan_flags_hosts_and_allows_ranges_and_versions(self):
-        sample = "10.1.2.3 192.168.1.5/24 172.16.0.9. 10.0.0.0/8 172.16.0.0/12 10.6.109 127.0.0.1"
-        self.assertEqual(private_hosts(sample), ["10.1.2.3", "192.168.1.5/24", "172.16.0.9"])
+        sample = "10.1.2.3 192.168.77.20/24 172.16.0.9. 10.0.0.0/8 172.16.0.0/12 10.6.109 127.0.0.1"
+        self.assertEqual(private_hosts(sample), ["10.1.2.3", "192.168.77.20/24", "172.16.0.9"])
 
     def test_docs_hold_no_private_host_address(self):
         for path in ("docs/UNIFI.md", "workspace/skills/unifi-ops/SKILL.md", "specs/305-unifi-mcp/verification.md"):
