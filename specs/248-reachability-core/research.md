@@ -19,3 +19,10 @@ The address pattern tried IP characters first, so it could truncate a destinatio
 beginning with hexadecimal characters. For example, `from db01.example.com to app.example.com tcp 443`
 preserved the source but returned `a` as the destination. The existing `resolve_endpoint`
 already distinguishes addresses, networks and names once it has the full input.
+
+## Port validation
+
+On the workshop snapshot, `tcp 123456` selected `12345` and `tcp 443 - 445` selected only `443`.
+Both plain-language patterns stopped after five digits and recognized only compact ranges.
+JSON integers bypassed the validation used for strings, so `70000` produced a collection error
+and Python treated `true` as an integer. The string `"70000"` already prompted for a port.
