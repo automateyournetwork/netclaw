@@ -60,10 +60,14 @@ keys and `api_key_env` are refused. Every tool call then names its controller.
 **WSL2:** `systemd --user` is needed. Add `[boot]` and `systemd=true` to `/etc/wsl.conf`, run `wsl --shutdown`, reopen
 the shell and run `loginctl enable-linger $USER`. Without it the script exits 4 and prints this fix.
 
-**User-unit sandbox:** the user unit carries the seccomp and no-new-privileges directives that a user manager enforces
-(`NoNewPrivileges`, `SystemCallFilter=@system-service`, `RestrictAddressFamilies`, `MemoryDenyWriteExecute`,
-`LockPersonality`, `RestrictNamespaces`, `RestrictRealtime`, `RestrictSUIDSGID`, `UMask=0077`). Directives that need a
-mount namespace or the system manager are left out.
+**User-unit sandbox:** the user unit carries, verbatim from the release's unit, the seccomp and no-new-privileges
+directives a user manager enforces: `NoNewPrivileges`, `SystemCallFilter=@system-service` and
+`~@privileged @obsolete @mount @swap @reboot @module`, `SystemCallArchitectures=native`, `RestrictAddressFamilies`,
+`MemoryDenyWriteExecute`, `LockPersonality`, `RestrictNamespaces`, `RestrictRealtime`, `RestrictSUIDSGID`, `UMask=0077`.
+`PrivateTmp=yes` is kept but needs a mount namespace: on Ubuntu with `kernel.apparmor_restrict_unprivileged_userns=1`
+it is accepted and does nothing, as are `ProtectSystem`, `ProtectProc` and `IPAddress*`, which are left out.
+`PrivateDevices`, `CapabilityBoundingSet=`, `ProtectKernelModules`, `ProtectKernelLogs` and `ProtectClock` refuse to
+start under a user manager. Two-person's system unit has the release's full sandbox.
 
 ## 3. Tools by tier
 
@@ -243,12 +247,55 @@ an unprivileged LXC.
 binary, and holds no controller key. **What it does not:** a human with `sudo` (the agent's account must not have
 passwordless sudo, or `sudo cat` undoes the separation), or a compromised controller.
 
+## Upgrade
+
+The version is pinned in `config/external-binaries.json`; a new release reaches you as a repository update that changes
+the pin. Never edit the pin by hand.
+
+**1. Copy `changesets.json` first** (if it exists). Open change sets matter across a restart: finish or cancel what you
+can, and keep the copy so you can see what was open. `<runtime-home>` is as in section 2.
+
+```bash
+cp -p <runtime-home>/unifi/changesets.json <runtime-home>/unifi/changesets.json.bak                 # user unit
+sudo cp -p /var/lib/unifimcp/changesets.json /var/lib/unifimcp/changesets.json.bak                  # system unit
+```
+
+**2. Update the repository, then install the pinned release:**
+
+```bash
+./scripts/install.sh --add unifi
+```
+
+The old version stays current until the new one is verified and passes `--version`; a failure leaves it as it was. After
+success the old version is deleted. A `BUILD-INFO` warning is printed after that, so the new version is already in place.
+
+**3. Restart on the new binary.** The running server keeps the old one until then.
+
+```bash
+./scripts/unifi-enable.sh configure
+./scripts/unifi-enable.sh restart
+./scripts/unifi-enable.sh diagnose --live
+```
+
+**System unit only:** it runs a root-owned copy that `install.sh`, `configure` and `restart` do not replace. Before the
+commands above, copy the newly installed binary over it:
+
+```bash
+sha256sum <runtime-home>/unifi/bin/current   # must equal binary_sha256 in the release's BUILD-INFO on GitHub
+sudo install -m 0755 -o root -g root <runtime-home>/unifi/bin/current /usr/local/bin/rustunifimcp
+```
+
+Check the hash every time: the runtime home is writable by the agent's account, so the file you copy is only as good as
+that comparison. Run the install and the copy in one sitting.
+
 ## Uninstall
 
 ```bash
-./scripts/unifi-enable.sh remove            # unit and binary; keeps config and credentials
-./scripts/unifi-enable.sh remove --purge    # also deletes them
+./scripts/unifi-enable.sh remove            # unit and binary
+./scripts/unifi-enable.sh remove --purge    # also deletes config, credentials, state and audit
 ```
 
-`UNIFI_*` values in `.env` are never edited by `remove`. A tampered tarball or a checksum or signature mismatch aborts
-the install and leaves no binary or registration behind.
+Without `--purge`, config, credentials, state (`changesets.json`, `tokens.json`) and the audit log are kept: in
+`<runtime-home>/unifi/`, and for the system unit in `/etc/unifimcp` and `/var/lib/unifimcp`. `UNIFI_*` values in `.env`
+are never edited by `remove`. A tampered tarball or a checksum or signature mismatch aborts the install and leaves no
+binary or registration behind.

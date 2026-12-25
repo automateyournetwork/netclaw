@@ -1,13 +1,15 @@
-"""spec 305 T005/T006: the unchanged spec 286 helper installs, and refuses, the `unifi` pin."""
+"""spec 305 T005/T006/T034: the unchanged spec 286 helper installs, refuses, upgrades and removes the `unifi` pin."""
 import json
 import os
 import subprocess
 import unittest
+from unittest import mock
 
 import common
 from common import ASSET, TOP, VERSION, px
 
 INSTALL_STEPS = common.ROOT / "scripts" / "lib" / "install-steps.sh"
+NEW = "0.9.2"
 
 
 class HelperTest(common.Case):
@@ -97,6 +99,106 @@ class HelperTest(common.Case):
         pins = json.loads(self.pins.read_text())
         pins["servers"]["unifi"]["sha256"] = real
         self.pins.write_text(json.dumps(pins))
+
+
+def snapshot(root):
+    """Every path under `root` with its link target or bytes."""
+    return {str(p): (os.readlink(p) if p.is_symlink() else p.read_bytes() if p.is_file() else None)
+            for p in root.rglob("*")}
+
+
+class UpgradeTest(common.Case):
+    def setUp(self):
+        super().setUp()
+        self.assertEqual(self.call("extbin_install unifi").returncode, 0)
+        self.bin_root = self.unifi_root() / "bin"
+
+    def pin_version(self, version, binary_text=None):
+        """Publish a synthetic release at `version` and re-pin unifi to it; return the asset name."""
+        asset = f"rustunifimcp_{version}_amd64.tar.gz"
+        with mock.patch.object(common, "TOP", f"rustunifimcp_{version}_amd64"):
+            common.build_tarball(self.release / asset, binary_text=binary_text or common.FAKE_BINARY.replace(VERSION, version))
+        real = px.sha256(self.release / asset)
+        (self.release / f"{asset}.sha256").write_text(f"{real}  {asset}\n")
+        (self.release / f"{asset}.cosign.bundle").write_text("{}")
+        pins = json.loads(self.pins.read_text())
+        pins["servers"]["unifi"].update(version=version, sha256=real)
+        self.pins.write_text(json.dumps(pins))
+        return asset
+
+    def assert_old_version_runs(self):
+        self.assertEqual(self.call("extbin_current unifi").stdout.strip(), VERSION)
+        self.assertEqual(self.call(f"'{self.bin_root}/current' --version").stdout.strip(), f"rustunifimcp {VERSION}")
+
+    def test_old_version_stays_current_until_the_new_one_passes_version(self):
+        # The new binary records, while its --version check runs, what `current` points at and whether the old one is there.
+        seen = self.logs / "seen"
+        probe = (f"#!/bin/sh\n[ -x '{self.bin_root}/{VERSION}/rustunifimcp' ] && "
+                 f"readlink '{self.bin_root}/current' > '{seen}'\necho 'rustunifimcp {NEW}'\n")
+        self.pin_version(NEW, probe)
+        done = self.call("extbin_upgrade unifi")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(seen.read_text().strip(), f"{VERSION}/rustunifimcp")
+        self.assertEqual(os.readlink(self.bin_root / "current"), f"{NEW}/rustunifimcp")
+        self.assertEqual(self.call("extbin_current unifi").stdout.strip(), NEW)
+        self.assertFalse((self.bin_root / VERSION).exists())
+
+    def test_failed_upgrade_leaves_the_previous_install_working(self):
+        faults = {
+            "bad checksum": (None, 3),
+            "--version exits non-zero": ("#!/bin/sh\nexit 1\n", 5),
+            "--version reports another version": (common.FAKE_BINARY, 5),
+        }
+        for label, (binary_text, code) in faults.items():
+            with self.subTest(label):
+                asset = self.pin_version(NEW, binary_text)
+                if binary_text is None:
+                    (self.release / f"{asset}.sha256").write_text(f"{'3' * 64}  {asset}\n")
+                before = snapshot(self.runtime)
+                done = self.call("extbin_upgrade unifi")
+                self.assertEqual(done.returncode, code, done.stdout + done.stderr)
+                self.assertEqual(snapshot(self.runtime), before)
+                self.assert_old_version_runs()
+
+    def test_proxmox_and_unifi_entries_share_one_pin_file_without_disturbing_each_other(self):
+        px.build_tarball(self.release / px.ASSET)
+        real = px.sha256(self.release / px.ASSET)
+        (self.release / f"{px.ASSET}.sha256").write_text(f"{real}  {px.ASSET}\n")
+        (self.release / f"{px.ASSET}.cosign.bundle").write_text("{}")
+        pins = json.loads(self.pins.read_text())
+        pins["servers"]["proxmox"].update(version=px.VERSION, sha256=real)
+        self.pins.write_text(json.dumps(pins))
+        unifi, proxmox = self.unifi_root(), self.runtime / "proxmox"
+
+        before = snapshot(unifi)
+        self.assertEqual(self.call("extbin_install proxmox").returncode, 0)
+        self.assertEqual(snapshot(unifi), before)
+
+        before = snapshot(proxmox)
+        self.pin_version(NEW)
+        self.assertEqual(self.call("extbin_upgrade unifi").returncode, 0)
+        self.assertEqual(snapshot(proxmox), before)
+        self.assertEqual(self.call("extbin_current proxmox").stdout.strip(), px.VERSION)
+        self.assertEqual(self.call("extbin_remove unifi --purge").returncode, 0)
+        self.assertEqual(snapshot(proxmox), before)
+
+
+class RemoveTest(common.ScriptCase):
+    def test_remove_keeps_config_credentials_state_and_audit_unless_purged(self):
+        sysroot = str(self.tmp / "sysroot")  # never look at this host's own system unit
+        self.write_env()
+        self.run_script("configure", UNIFI_SYSTEM_ROOT=sysroot)
+        root = self.unifi_root()
+        for name in ("tokens.json", "changesets.json", "audit.jsonl", "audit-hmac.key"):
+            (root / name).write_text(name)
+        kept = {path: data for path, data in snapshot(root).items() if not path.startswith(str(root / "bin"))}
+        env_text = (self.runtime / ".env").read_text()
+        self.run_script("remove", UNIFI_SYSTEM_ROOT=sysroot)
+        self.assertFalse((root / "bin").exists())
+        self.assertEqual(snapshot(root), kept)
+        self.run_script("remove", "--purge", UNIFI_SYSTEM_ROOT=sysroot)
+        self.assertFalse(root.exists())
+        self.assertEqual((self.runtime / ".env").read_text(), env_text)
 
 
 class InstallFunctionTest(common.Case):

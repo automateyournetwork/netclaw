@@ -214,6 +214,7 @@ For a pinned, signed release binary (spec 286, `scripts/lib/external-binary.sh`)
 
 The helper does the HTTPS-only fetch, the three verifications, safe extraction and the `--version` check, and installs
 under `<runtime-home>/<id>/bin/`. A test in `tests/proxmox/test_helper.py` installs a second pin entry with no new code.
+UniFi (spec 305) is the second user of the helper and needed no change to it.
 
 ---
 
