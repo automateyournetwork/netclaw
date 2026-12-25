@@ -281,12 +281,16 @@ success the old version is deleted. A `BUILD-INFO` warning is printed after that
 commands above, copy the newly installed binary over it:
 
 ```bash
-sha256sum <runtime-home>/unifi/bin/current   # must equal binary_sha256 in the release's BUILD-INFO on GitHub
-sudo install -m 0755 -o root -g root <runtime-home>/unifi/bin/current /usr/local/bin/rustunifimcp
+sudo install -d -m 0700 -o root -g root /root/unifimcp-stage
+sudo install -m 0700 -o root -g root <runtime-home>/unifi/bin/current /root/unifimcp-stage/rustunifimcp
+sudo sha256sum /root/unifimcp-stage/rustunifimcp   # must equal binary_sha256 in the release's BUILD-INFO on GitHub
+sudo install -m 0755 -o root -g root /root/unifimcp-stage/rustunifimcp /usr/local/bin/rustunifimcp
+sudo rm -rf /root/unifimcp-stage
 ```
 
-Check the hash every time: the runtime home is writable by the agent's account, so the file you copy is only as good as
-that comparison. Run the install and the copy in one sitting.
+Verify the staged copy, never the file in the runtime home: the agent's account can write there and could swap the
+file between a check and the copy. The staged copy is root's alone, so what you hash is what you install. Take the
+expected hash from the release page, not from the `BUILD-INFO` beside the installed binary.
 
 ## Uninstall
 
