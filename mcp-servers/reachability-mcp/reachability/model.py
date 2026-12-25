@@ -57,8 +57,6 @@ class PortRange:
 def parse_ports(value):
     if value is None or value == '':
         return None
-    if isinstance(value, int):
-        return PortRange(value, value)
     text = str(value).strip()
     m = re.fullmatch(r'(\d{1,5})(?:\s*-\s*(\d{1,5}))?', text)
     if not m:
@@ -179,12 +177,63 @@ def normalize(structured, *, resolver=None, known_vrfs=None, known_tenants=None)
 
 _NATURAL_PROTOCOL = r'tcp|udp|icmp|sctp'
 _SERVICE_NAME = '|'.join(map(re.escape, SERVICES))
+_SCOPE = re.compile(r'(?:[.,;:!?(\[]\s*(?:(?:in|for)\s+)?)?'
+                    r'\b(vrf|tenant|customer)\s+(?P<value>[A-Za-z0-9_.:-]+)', re.I)
+_DELIMITERS = re.compile(r"""(`+|["'“”‘’])""")
+_CLOSING = {'“': '”', '‘': '’'}
+_PORT_INTRO = re.compile(rf'(?:{_NATURAL_PROTOCOL}|{_SERVICE_NAME}|port)\b', re.I)
+# Keep each bound intact, including any suffix. Only parse_ports decides validity.
+_NATURAL_PORT = re.compile(rf'\b(?:(?:{_NATURAL_PROTOCOL})\s+(?:port\s*)?|port\s+)'
+                           r'(?P<value>[+-]?\d[^\s-]*(?:\s*-\s*[^\s-]*)*)', re.I)
+_PORT_PUNCTUATION = '.,;:!?)]'
 # Match a whole hostname before trying an IP literal. Only a destination can have
 # an adjacent suffix such as :tcp or :https. Check the boundary after the suffix.
 _ADDR = r'(?<![\w.:/-])([\w.-]+|[0-9a-f:.]+(?:/\d{1,3})?)'
 _END = r'[.:]?(?![\w.:/-])'
 _SOURCE = _ADDR + _END
 _DESTINATION = _ADDR + rf'(?::(?:{_NATURAL_PROTOCOL}|{_SERVICE_NAME}))?' + _END
+
+
+def _unquote(text):
+    """Unwrap formatted requests and keep each quoted field's complete span."""
+    parts = _DELIMITERS.split(text)
+    chars = list(parts[0])
+    openings = []
+    quoted = {}
+    for mark, tail in zip(parts[1::2], parts[2::2]):
+        before = chars[-1] if chars else ''
+        starts_number = before.isspace() and re.match(r'\s*[+-]?\d', tail)
+        # Adjacent closing backticks can end both a field and its enclosing request.
+        while openings and mark.startswith(openings[-1][0]) and not tail[:1].isalnum() and not starts_number:
+            closing, start = openings.pop()
+            mark = mark[len(closing):]
+            if len(chars) > start and chars[-1].isspace():
+                chars.pop()
+            quoted[start] = len(chars)
+        attached = before.isalpha() and _PORT_INTRO.match(tail)
+        if mark and mark not in _CLOSING.values() and (not before.isalnum() or attached):
+            if before.isalpha():
+                chars.append(' ')
+            openings.append((_CLOSING.get(mark, mark), len(chars)))
+            tail = tail.lstrip()
+        else:
+            chars.extend(mark)
+        chars.extend(tail)
+    return ''.join(chars), quoted, openings[0][0] if openings else ''
+
+
+def _extract_scopes(flow, quoted, out):
+    """Keep quoted labels intact and hide them from protocol and port matching."""
+    chars = list(flow)
+    end = 0
+    while selector := _SCOPE.search(flow, end):
+        start = selector.start('value')
+        end = quoted.get(start, selector.end())
+        key = 'vrf' if selector[1].lower() == 'vrf' else 'tenant'
+        out.setdefault(key, flow[start:end])
+        # Preserve the offsets of the remaining quoted fields.
+        chars[selector.start():end] = ' ' * (end - selector.start())
+    return ''.join(chars)
 
 
 def parse_natural(text):
@@ -195,23 +244,24 @@ def parse_natural(text):
         re.search(_SOURCE + r'\s+(?:reach|connect to|talk to|access|get to)\s+' + _DESTINATION, t, re.I)
     if m:
         out['source'], out['destination'] = m.group(1).rstrip('.?'), m.group(2).rstrip('.?')
-    m = re.search(r'\b(' + _NATURAL_PROTOCOL + r')\b(?:\s*(?:port\s*)?(\d{1,5}(?:-\d{1,5})?))?', t, re.I)
-    if m:
-        out['protocol'] = m.group(1).lower()
-        if m.group(2):
-            out['destination_port'] = m.group(2)
-    m = re.search(r'\bport\s+(\d{1,5}(?:-\d{1,5})?)', t, re.I)
-    if m and 'destination_port' not in out:
-        out['destination_port'] = m.group(1)
+    flow, quoted, unmatched = _unquote(t)
+    flow = _extract_scopes(flow, quoted, out)
+    protocol = re.search(rf'\b(?:{_NATURAL_PROTOCOL})\b', flow, re.I)
+    if protocol:
+        out['protocol'] = protocol[0].lower()
+    port = _NATURAL_PORT.search(flow)
+    if port:
+        # Include a whole quoted bound, without consuming an enclosing sentence.
+        start, end = port.span('value')
+        for pos in range(start, end):
+            end = max(end, quoted.get(pos, end))
+        value = flow[start:end].rstrip(_PORT_PUNCTUATION)
+        if protocol and value.lower().endswith('/' + out['protocol']):
+            value = value.rsplit('/', 1)[0]
+        out['destination_port'] = unmatched + value
     for name in SERVICES:
-        if re.search(r'\b' + name + r'\b', t, re.I) and 'application' not in out:
+        if re.search(r'\b' + name + r'\b', flow, re.I) and 'application' not in out:
             out['application'] = name
-    m = re.search(r'\bvrf\s+([A-Za-z0-9_.:-]+)', t, re.I)
-    if m:
-        out['vrf'] = m.group(1)
-    m = re.search(r'\b(?:tenant|customer)\s+([A-Za-z0-9_.:-]+)', t, re.I)
-    if m:
-        out['tenant'] = m.group(1)
     return out
 
 

@@ -43,6 +43,166 @@ def test_structured_and_natural_language_requests_normalize_the_same():
     assert a.key() == b.key()
 
 
+@pytest.mark.parametrize('phrase,protocol,port', [
+    ('tcp 443-445', 'tcp', '443-445'),
+    ('tcp 443 - 445?', 'tcp', '443-445'),
+    ('“tcp 443” - 445', 'tcp', '443-445'),
+    ('“tcp 443”-445', 'tcp', '443-445'),
+    ('"udp port 53"-55[tenant ACME]', 'udp', '53-55'),
+    ('UDP port 53- 55.', 'udp', '53-55'),
+    ('sctp on port 0 -65535', 'sctp', '0-65535'),
+    ('https port 8443 - 8445, in vrf BLUE', 'tcp', '8443-8445'),
+])
+def test_plain_language_preserves_the_entire_port_range(phrase, protocol, port):
+    request = normalize(parse_natural(f'from 192.0.2.1 to 192.0.2.2 {phrase}'))
+    assert (request.protocol, str(request.destination_ports)) == (protocol, port)
+
+
+@pytest.mark.parametrize('phrase,port,vrf,tenant', [
+    ('tcp 443,vrf BLUE', '443', 'BLUE', None),
+    ('tcp 443-445;tenant ACME', '443-445', None, 'ACME'),
+    ('https port 8443,Customer ACME', '8443', None, 'ACME'),
+    ('udp 53.vrf BLUE', '53', 'BLUE', None),
+    ('tcp 443(vrf BLUE)', '443', 'BLUE', None),
+    ('udp port 53[tenant ACME]', '53', None, 'ACME'),
+    ('tcp 443( vrf BLUE )', '443', 'BLUE', None),
+    ('udp 53[ tenant ACME ]', '53', None, 'ACME'),
+    ('tcp 443("vrf BLUE")', '443', 'BLUE', None),
+    ('“tcp 443”[“tenant ACME”]', '443', None, 'ACME'),
+    ('udp 53[`customer ACME`]', '53', None, 'ACME'),
+    ('tcp "443"[tenant "ACME"]', '443', None, 'ACME'),
+    ('udp "53"(vrf "BLUE")', '53', 'BLUE', None),
+    ('tcp 443(in vrf BLUE)', '443', 'BLUE', None),
+    ('tcp 443[for tenant ACME]', '443', None, 'ACME'),
+    ('tcp 443(in vrf “BLUE-1”)[for customer "ACME West"]', '443', 'BLUE-1', 'ACME West'),
+    ('tcp 443[tenant "ACME VRF 3"]', '443', None, 'ACME VRF 3'),
+    ('udp 53 in vrf "BLUE".', '53', 'BLUE', None),
+    ('tcp 443 - 445[ customer ACME ]', '443-445', None, 'ACME'),
+    ('“tcp 443 - 445”[customer ACME]', '443-445', None, 'ACME'),
+    ('"tcp 443 - 445",VRF BLUE;tenant ACME', '443-445', 'BLUE', 'ACME'),
+])
+def test_port_before_a_scope_selector(phrase, port, vrf, tenant):
+    request = normalize(parse_natural(f'from 192.0.2.1 to 192.0.2.2 {phrase}'))
+    assert (str(request.destination_ports), request.vrf, request.tenant) == (port, vrf, tenant)
+
+
+@pytest.mark.parametrize('question', [
+    '"from 192.0.2.1 to 192.0.2.2 tcp 443" (vrf BLUE)',
+    'Check “from 192.0.2.1 to 192.0.2.2 ‘tcp 443’”[vrf BLUE]',
+])
+def test_scope_after_quoted_request(question):
+    assert normalize(parse_natural(question)).key() == req(source='192.0.2.1', destination='192.0.2.2', vrf='BLUE').key()
+
+
+@pytest.mark.parametrize('phrase,protocol,port', [
+    ('on port 443/tcp?', 'tcp', '443'),
+    ('on port 53/UDP', 'udp', '53'),
+    ('on port 443 - 445/sctp', 'sctp', '443-445'),
+    ('on port "53"/UDP', 'udp', '53'),
+    ('port 443/"tcp"', 'tcp', '443'),
+    ('port 53 - 55/“UDP”', 'udp', '53-55'),
+    ('tcp "‘443’ - 445"', 'tcp', '443-445'),
+    ('tcp port "443 - 445"', 'tcp', '443-445'),
+    ('"tcp " 443 ""', 'tcp', '443'),
+    ('tcp "443"-"445"', 'tcp', '443-445'),
+    ('on "tcp 443"?', 'tcp', '443'),
+    ("on 'UDP port 53'?", 'udp', '53'),
+    ('on `tcp 443 - 445`?', 'tcp', '443-445'),
+    ('on`tcp 8443`?', 'tcp', '8443'),
+    ('tcp on "port 8443"?', 'tcp', '8443'),
+    ('"tcp on port 443"', 'tcp', '443'),
+    ('"https port 8443"', 'tcp', '8443'),
+    ('on "tcp 443?"', 'tcp', '443'),
+    ('on “tcp 443”', 'tcp', '443'),
+    ('on ‘udp port 53’?', 'udp', '53'),
+    ('on "port 8443" over TCP?', 'tcp', '8443'),
+    ('on `port 53 - 55` over UDP?', 'udp', '53-55'),
+    ('"https" on "port 8443"', 'tcp', '8443'),
+    ('"https" on port "8443"', 'tcp', '8443'),
+    ('“tcp on ‘port 443’”', 'tcp', '443'),
+    ('"port 8443" over "tcp"', 'tcp', '8443'),
+])
+def test_formatted_port_expression(phrase, protocol, port):
+    request = normalize(parse_natural(f'Can 192.0.2.1 reach 192.0.2.2 {phrase}'))
+    assert (request.protocol, str(request.destination_ports)) == (protocol, port)
+
+
+@pytest.mark.parametrize('question', [
+    '"Can 192.0.2.1 reach 192.0.2.2 on tcp 443?"',
+    '“Can 192.0.2.1 reach 192.0.2.2 on tcp 443?”',
+    '“Can 192.0.2.1 reach 192.0.2.2 on ‘tcp 443’?”',
+    '"Can 192.0.2.1 reach 192.0.2.2 on `tcp 443`?"',
+    '`from 192.0.2.1 to 192.0.2.2 tcp 443`',
+    '```\nfrom 192.0.2.1 to 192.0.2.2 tcp 443\n```',
+    '``Can 192.0.2.1 reach 192.0.2.2 on `tcp 443`?``',
+    '`from 192.0.2.1 to 192.0.2.2 `tcp 443``',
+    '“Check” from 192.0.2.1 to 192.0.2.2 tcp 443',
+])
+def test_quoted_request_preserves_port(question):
+    assert normalize(parse_natural(question)).key() == req(source='192.0.2.1', destination='192.0.2.2').key()
+
+
+@pytest.mark.parametrize('question', [
+    '“Can 192.0.2.1 reach 192.0.2.2 on ‘tcp 443’?',
+    '“Can 192.0.2.1 reach 192.0.2.2 on ‘tcp 443?”',
+    '“Can 192.0.2.1 reach 192.0.2.2 on ‘tcp 443abc’?”',
+])
+def test_nested_quotes_do_not_hide_invalid_ports(question):
+    with pytest.raises(Clarification) as exc:
+        normalize(parse_natural(question))
+    assert exc.value.field == 'port'
+
+
+@pytest.mark.parametrize('phrase', [
+    'tcp 123456', 'tcp port 443-445000', 'udp on port 123456', 'https port 123456',
+    'https port -1', 'tcp 445 - 443', 'tcp 443 - 65536', 'tcp 443-', 'tcp 443abc', 'tcp 443.5',
+    'tcp 443,445', 'tcp 443,vrfX BLUE', 'tcp 443abc,vrf BLUE', 'https port 123456;tenant ACME',
+    '"tcp 443.5"?', '`tcp 443 - 65536`,vrf BLUE', 'tcp 443"', '"tcp 443`', '"tcp 443"abc',
+    'tcp 443(vrfX BLUE)', 'tcp 443[445]', 'tcp 443abc(vrf BLUE)', 'tcp 443-65536[tenant ACME]',
+    '“tcp 123456”', '“tcp 443”abc', 'tcp 443”', '“tcp 443"', '“tcp 443', '"tcp" on port 443"',
+    '"icmp 443', '“icmp port 53"', 'tcp 443( unknown BLUE )', 'udp 53[ tenantX ACME ]',
+    '“port 8443abc” over TCP', '“tcp 443”over TCP',
+    '“tcp 443”-65536', '“tcp 443”-445abc', '“tcp 443”-', '“tcp 4”43',
+    '"https" on "port 8443', '“tcp on ‘port 443abc’”', '"https" on port "8443', 'icmp port “443',
+    'tcp port "65 536"', 'tcp "44""3"', 'udp “5”“3”', 'https port `8443 extra`',
+    '"tcp " 44 3 ""', 'tcp " 44 "" 3 "', 'tcp "443"-"44 5"', 'on port "65 536"/tcp',
+    'tcp "443 - 44 5"', 'tcp 443("vrfX BLUE")', 'tcp 443abc[“tenant ACME”]',
+    'port 443abc/tcp', 'port 443/tcp.foo', 'port 443/tcp/udp', 'port 65536/tcp', 'tcp 443/udp',
+    'tcp "‘65’ 536"', 'tcp "‘443’ abc"', 'tcp 443 - "‘44’ 5"',
+    'port "443/tcp" - "65536/tcp"', 'port "443/tcp" -', 'port 443/tcp - 445',
+    'tcp 443/"udp"', 'port 443/"tcp".foo', 'port 443/"tcp 5"', 'tcp 443(in other BLUE)', '```tcp 443``',
+    'tcp ``443` - 445`',
+])
+def test_plain_language_never_uses_a_partial_port(phrase):
+    with pytest.raises(Clarification) as exc:
+        normalize(parse_natural(f'from 192.0.2.1 to 192.0.2.2 {phrase}'))
+    assert exc.value.field == 'port'
+
+
+def test_quoted_icmp_without_a_port_still_works():
+    request = normalize(parse_natural('from 192.0.2.1 to 192.0.2.2 "icmp"'))
+    assert request.protocol == 'icmp' and request.destination_ports is None
+
+
+def test_protocol_in_a_hostname_does_not_supply_a_signed_port():
+    raw = parse_natural('from 192.0.2.1 to tcp-01.example.com on port 443')
+    assert raw['destination'] == 'tcp-01.example.com'
+    assert raw['destination_port'] == '443'
+
+
+@pytest.mark.parametrize('field', ['port', 'destination_port', 'source_port'])
+@pytest.mark.parametrize('value', [-1, 65536, 70000, True, False])
+def test_invalid_structured_ports_ask_for_clarification(field, value):
+    with pytest.raises(Clarification) as exc:
+        req(source='192.0.2.1', destination='192.0.2.2', **{field: value})
+    assert exc.value.field == 'port'
+
+
+def test_structured_port_limits_are_inclusive():
+    request = req(source='192.0.2.1', destination='192.0.2.2', source_port=0, port=65535)
+    assert (str(request.source_ports), str(request.destination_ports)) == ('0', '65535')
+
+
 @pytest.mark.parametrize('question', [
     'from db01.example.com to app.example.com tcp 443',
     'Can db01.example.com reach app.example.com?',

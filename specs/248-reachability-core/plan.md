@@ -24,3 +24,12 @@ Cover both plain-language request forms in the core tests. Extract each endpoint
 resolver fixture and check IP literals and CIDR prefixes alongside the hostname cases.
 Test punctuation after a complete endpoint, IPv6 compression and malformed suffixes together.
 Match adjacent protocol and service names using the same vocabulary as request parsing.
+
+## Port validation
+
+In `model.py`, extract the whole port expression after a protocol or an explicit `port` keyword.
+Use the same `parse_ports` validation for both forms and for JSON. Keep `PortRange` as the
+authority for bounds and ordering. Read ports and scope labels from the same text, retaining
+the bounds of quoted values. Extract the full range before checking a protocol suffix.
+Check named services, source ports and the existing 0 and 65535 limits offline.
+The MCP schema and collection behavior stay unchanged.
