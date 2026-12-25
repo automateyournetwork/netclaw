@@ -122,7 +122,7 @@ actions (`restart`, `adopt`, `upgrade`, `port_action`) are refused by the server
 | `UNIFI_ALLOW_PRIVATE_API` | empty | `true` or `false`; empty is off in read-only and on in lab (sections 4 and 8) |
 | `UNIFI_CONTROLLERS_FILE` | empty | absolute path of a multi-controller file (section 2) |
 | `UNIFI_WRITE_MODE` | `read-only` | `read-only` or `lab` in this build (section 8) |
-| `UNIFI_AGENT_SITES` | empty | comma-separated site identifiers the agent token may write to (token `--sites` scope); empty means the token is not restricted by site |
+| `UNIFI_AGENT_SITES` | empty | comma-separated sites for the operational tools (token `--sites`: device and backup actions, which must then name `site`); does **not** limit change sets, which are scoped by controller; empty means no site restriction |
 | `UNIFI_APPROVAL_TIMEOUT_SECS` | 900 | always passed to the server (upstream default is 300); in lab, the stage-to-apply deadline (section 8) |
 | `UNIFI_MCP_PORT` | 30033 | loopback port |
 | `UNIFI_MCP_TOKEN` | generated | agent bearer, written to `.env` by `configure` |
@@ -158,8 +158,9 @@ Use it on **lab controllers only**.
   `unifi_cancel_change_set`.
 - **Versions:** writes need server 0.9.1 (an older server is refused for writes; reads still work) and controller
   UniFi Network 10.5.67 or later.
-- **`UNIFI_AGENT_SITES`:** comma-separated site identifiers the agent may write to. Empty means the token is not
-  restricted by site.
+- **`UNIFI_AGENT_SITES`:** comma-separated sites the operational tools (device and backup actions) may act on; those
+  calls must then name `site`. It does **not** restrict change sets: staging and applying are scoped by controller
+  only, so a lab token can change any site on its controllers. Empty means no site restriction.
 - **Private API:** change sets on private-surface kinds (networks, WLANs, firewall and so on) need it. Unset
   `UNIFI_ALLOW_PRIVATE_API` derives to `true` in lab (`false` in read-only); an explicit `false` wins and `configure`
   warns that those change sets will be refused (the server says "surface PrivateV1 requires allow_private_api").
