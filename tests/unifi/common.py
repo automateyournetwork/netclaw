@@ -150,12 +150,12 @@ def change_set_reply(change_set_id="cs-1", state="Staged", plan_digest="d" * 64,
             "expires_at_unix": expires_at_unix, "creator": "netclaw-agent", "preview": "example preview"}
 
 
-def start_unifi_server(token="agent-secret", mode="read-only", change_sets=None):
+def start_unifi_server(token="agent-secret", mode="read-only", change_sets=None, server_version=VERSION):
     """Stand-in on 127.0.0.1 with the tool list for `mode`; the stand-in answers every tool by change_set_id,
     so `unifimcp_status` (no id) is served from the None key."""
     sets = {None: status_reply(mode == "lab")}
     sets.update({record["change_set_id"]: record for record in (change_sets or [])})
-    server = px.start_mcp_server(token=token, server_version=VERSION, tools=TOOLS_BY_MODE[mode], change_sets=sets,
+    server = px.start_mcp_server(token=token, server_version=server_version, tools=TOOLS_BY_MODE[mode], change_sets=sets,
                                  change_set_tools={"unifi_get_change_set", "unifi_approve_change_set"})
     return server
 

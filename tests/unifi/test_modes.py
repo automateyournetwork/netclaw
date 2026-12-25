@@ -300,6 +300,99 @@ class ReadOnlyModeTest(ScriptCase):
         self.assertIn("UNIFI_MCP_TOKEN", self.run_script("diagnose", code=5))
 
 
+class LabModeTest(ScriptCase):
+    """T021: UNIFI_WRITE_MODE=lab waives the second approver only; the token, unit and inventory follow."""
+
+    def configure_lab(self, **values):
+        self.write_env(UNIFI_WRITE_MODE="lab", **values)
+        return self.run_script("configure")
+
+    def unit_text(self):
+        (unit,) = self.units()
+        return unit.read_text()
+
+    def test_lab_renders_lab_mode_and_never_self_approval_or_direct_commit(self):
+        self.configure_lab()
+        text = self.unit_text()
+        self.assertIn("--lab-mode", text)
+        self.assertIn("--approval-timeout-secs 900", text)
+        for forbidden in ("--allow-self-approval", "--allow-direct-commit"):
+            self.assertNotIn(forbidden, text)
+            self.assertNotIn(forbidden, self.server_log())
+        self.assertIn("mode: lab", self.run_script("status"))
+        self.fake_tokens_file()
+        self.assertIn("diagnose ok", self.run_script("diagnose"))
+
+    def test_read_only_never_renders_lab_mode_and_diagnose_flags_a_stray_one(self):
+        self.write_env()
+        self.run_script("configure")
+        self.assertNotIn("--lab-mode", self.unit_text())
+        self.fake_tokens_file()
+        unit = self.units()[0]
+        unit.write_text(unit.read_text().replace("--host 127.0.0.1", "--host 127.0.0.1 --lab-mode"))
+        self.assertIn("unit contains --lab-mode", self.run_script("diagnose", code=5))
+
+    def test_diagnose_flags_a_lab_unit_that_lost_its_flag(self):
+        self.configure_lab()
+        self.fake_tokens_file()
+        unit = self.units()[0]
+        unit.write_text(unit.read_text().replace(" --lab-mode", ""))
+        self.assertIn("no --lab-mode", self.run_script("diagnose", code=5))
+
+    def test_lab_agent_token_adds_the_seven_change_set_tools_and_never_approve_or_add_controller(self):
+        self.configure_lab()
+        tools = self.token_calls("set-scope")[-1]["--tools"].split(",")
+        self.assertEqual(sorted(tools), sorted(READ_TOOLS + OPS_TOOLS + CHANGE_SET_TOOLS))
+        self.assertEqual(len(tools), 20)
+        for withheld in ("unifi_approve_change_set", "unifi_add_controller", "unifi_client_action"):
+            self.assertNotIn(withheld, tools)
+        self.assertEqual(self.token_calls("add")[0]["--tools"], "*")  # minted read-only, widened by set-scope
+
+    def test_private_api_is_derived_on_in_lab_and_an_explicit_false_wins_with_a_warning(self):
+        for value, wanted in ((None, True), ("", True), ("true", True)):
+            out = self.configure_lab(UNIFI_ALLOW_PRIVATE_API=value)
+            self.assertIs(json.loads((self.unifi_root() / "controllers.json").read_text())["devices"]["unifi"]["allow_private_api"], wanted, value)
+            self.assertNotIn("warning", out.lower(), value)
+        self.assertIn("private API: on", self.run_script("status"))
+        out = self.configure_lab(UNIFI_ALLOW_PRIVATE_API="false")
+        self.assertIs(json.loads((self.unifi_root() / "controllers.json").read_text())["devices"]["unifi"]["allow_private_api"], False)
+        self.assertIn("warning", out.lower())
+        self.assertIn("private", out)
+
+    def test_a_controllers_file_is_used_as_is_in_lab(self):
+        other = self.tmp / "controllers.json"
+        other.write_text(json.dumps({"version": 1, "devices": {"far": {"endpoint": "https://far.example.org", "site": "default",
+                         "api_key_file": str(self.tmp / "far.key"), "allow_private_api": False}}}))
+        self.configure_lab(UNIFI_CONTROLLERS_FILE=str(other), UNIFI_ENDPOINT=None, UNIFI_API_KEY=None)
+        self.assertIn(f"--controllers-file {other}", self.unit_text())
+        self.assertFalse((self.unifi_root() / "controllers.json").exists())
+        self.assertEqual(self.token_calls("set-scope")[-1]["--devices"], "far")
+
+    def test_agent_sites_become_the_token_sites_and_empty_leaves_it_unrestricted(self):
+        self.configure_lab()
+        self.assertNotIn("--sites", self.token_calls("set-scope")[-1])
+        self.configure_lab(UNIFI_AGENT_SITES="default, branch")
+        self.assertEqual(self.token_calls("set-scope")[-1]["--sites"], "default,branch")
+        self.configure_lab(UNIFI_AGENT_SITES="*")
+        self.assertEqual(self.token_calls("set-scope")[-1]["--sites"], "*")
+        self.write_env(UNIFI_WRITE_MODE="lab", UNIFI_AGENT_SITES="bad site")
+        self.assertIn("UNIFI_AGENT_SITES", self.run_script("configure", code=2))
+
+    def test_a_mode_switch_is_applied_by_set_scope_yes_and_sighup_and_read_only_narrows_the_token(self):
+        common.px.executable(self.bin / "systemctl", '#!/bin/sh\necho "$@" >> "$FAKE_LOG_DIR/systemctl.log"\n'
+                             '[ "$2" = is-active ] && echo active\n[ "$2" = show ] && echo MainPID=4242\nexit 0\n')
+        self.configure_lab()
+        lab_scope = self.token_calls("set-scope")[-1]
+        self.assertEqual(len(lab_scope["--tools"].split(",")), 20)
+        self.write_env()
+        self.run_script("configure")
+        back = self.token_calls("set-scope")[-1]
+        self.assertEqual(sorted(back["--tools"].split(",")), sorted(READ_TOOLS + OPS_TOOLS))
+        self.assertIn("--yes", self.server_log())
+        self.assertIn("kill -s HUP", (self.logs / "systemctl.log").read_text())
+        self.assertNotIn("--lab-mode", self.unit_text())
+
+
 class LiveDiagnoseTest(ScriptCase):
     """T014: `diagnose --live` against the stand-in server."""
 
@@ -350,6 +443,20 @@ class LiveDiagnoseTest(ScriptCase):
         self.assertIn("unifi_add_controller", out)
         server.tools = READ_TOOLS
         self.assertIn("unifi_device_action", self.run_script("diagnose", "--live", code=5))
+
+    def test_live_flags_lab_mode_disagreeing_with_the_configured_mode_both_ways(self):
+        self.write_env(UNIFI_WRITE_MODE="lab")
+        self.run_script("configure")
+        self.fake_tokens_file()
+        server = common.start_unifi_server(token=AGENT_TOKEN, mode="lab")
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        (self.runtime / ".env").write_text((self.runtime / ".env").read_text() + f"UNIFI_MCP_PORT={server.server_address[1]}\n")
+        out = self.run_script("diagnose", "--live")
+        self.assertIn("20 tools", out)
+        self.assertIn("diagnose ok", out)
+        server.change_sets[None]["lab_mode"] = False
+        self.assertIn("lab_mode=false", self.run_script("diagnose", "--live", code=5))
 
     def test_live_flags_lab_mode_reported_by_the_server_in_read_only(self):
         server = self.configured()

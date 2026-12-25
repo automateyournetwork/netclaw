@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Configure and run the pinned rustunifimcp as a `systemd --user` service (spec 305, read-only mode).
+"""Configure and run the pinned rustunifimcp as a `systemd --user` service (spec 305, read-only and lab modes).
 
     enable | disable | configure | start | stop | restart | status | diagnose [--live] | remove [--purge]
 
 Reads `<runtime-home>/.env`; never installs software. Exit codes: 0 ok, 2 usage/configuration error,
-4 service manager unavailable, 5 diagnose failure, 6 two-person requested without the system form.
-Only UNIFI_WRITE_MODE=read-only is supported in this build. The controller API key is rendered to a 0600 file
+3 version gate refused, 4 service manager unavailable, 5 diagnose failure, 6 two-person requested without the system form.
+UNIFI_WRITE_MODE is read-only or lab (`--lab-mode` waives the second approver only and needs a server >= minWriteVersion);
+two-person is not supported in this build. The controller API key is rendered to a 0600 file
 and the agent token goes straight into `.env`; neither is ever printed, logged or put on a command line. Stdlib only.
 """
 from __future__ import annotations
@@ -28,6 +29,7 @@ AGENT = "netclaw-agent"
 DEFAULT_PORT = "30033"
 DEFAULT_TIMEOUT = "900"
 MIN_CONTROLLER = (10, 5, 67)
+LAB_FLAG = "--lab-mode"
 WSL_FIX = ("systemd --user is not available. On WSL2 add `[boot]` and `systemd=true` to /etc/wsl.conf, run "
            "`wsl --shutdown`, reopen the shell, then `loginctl enable-linger $USER` so the service survives logout.")
 # Read-only agent token: server `*` means the 11 read tools and cannot be mixed with names, so the two operational tools
@@ -36,12 +38,25 @@ READ_TOOLS = ("unifi_list_controllers unifi_list_sites unifi_list_resources unif
               "unifi_site_health_report unifi_topology_report unifi_traffic_flow_report unifi_client_troubleshoot unifimcp_status").split()
 OPS_TOOLS = ["unifi_device_action", "unifi_backup_action"]
 AGENT_TOOLS = READ_TOOLS + OPS_TOOLS
-# Nothing but loopback plain HTTP, no lab mode, no self-approval: any of these in the unit or on the running process is a finding.
-FORBIDDEN_FLAGS = ("--lab-mode", "--allow-direct-commit", "--allow-self-approval", "--allowed-host", "--allowed-origin",
+# Lab adds the change-set lifecycle but never approve (no approve call exists in lab) or add_controller.
+CHANGE_SET_TOOLS = ("unifi_create_change_set unifi_stage_change unifi_diff_change_set unifi_validate_change_set "
+                    "unifi_apply_change_set unifi_get_change_set unifi_cancel_change_set").split()
+# Nothing but loopback plain HTTP and no self-approval or direct commit; --lab-mode is allowed only in lab (see forbidden()).
+FORBIDDEN_FLAGS = ("--allow-direct-commit", "--allow-self-approval", "--allowed-host", "--allowed-origin",
                    "--allow-insecure-bind", "--allow-no-auth", "--tls-cert", "--tls-key")
 VERSION_RE = re.compile(r"\b(\d+)\.(\d+)\.(\d+)\b")
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
 UNSAFE_PATH = re.compile(r"[\s%$\"'\\]")  # systemd would split or expand these inside ExecStart
+
+
+def agent_tools(mode: str) -> list:
+    """The tools the agent token may see in `mode`."""
+    return AGENT_TOOLS + (CHANGE_SET_TOOLS if mode == "lab" else [])
+
+
+def forbidden(mode: str) -> tuple:
+    """Flags that are findings in the unit or on the running process for `mode`."""
+    return FORBIDDEN_FLAGS if mode == "lab" else FORBIDDEN_FLAGS + (LAB_FLAG,)
 
 
 class Refused(Exception):
@@ -119,6 +134,35 @@ def check_controllers_file(path: str) -> list:
     return list(devices)
 
 
+def private_api(mode: str, private: str) -> bool:
+    """Lab turns the private API on unless explicitly false (most change-set kinds need it); read-only only when explicitly true."""
+    return private == "true" or (mode == "lab" and private != "false")
+
+
+def min_write_version() -> tuple:
+    """The lowest server version allowed to write, from the pin file (`servers.unifi.minWriteVersion`)."""
+    pins = Path(os.environ.get("NETCLAW_EXTBIN_PINS") or Path(__file__).resolve().parent.parent / "config" / "external-binaries.json")
+    try:
+        found = VERSION_RE.search(json.loads(pins.read_text())["servers"]["unifi"]["minWriteVersion"])
+    except (OSError, ValueError, KeyError):
+        found = None
+    return tuple(int(n) for n in found.groups()) if found else (0, 9, 1)
+
+
+def check_write_version(server: str) -> None:
+    """Refuse (exit 3) unless the server binary reports at least the minimum write version; unparseable fails closed."""
+    needed = ".".join(map(str, min_write_version()))
+    try:
+        done = subprocess.run([server, "--version"], capture_output=True, text=True)
+    except OSError as err:
+        raise Refused(f"cannot run {server or 'the configured server'} ({err.strerror}); "
+                      "reinstall with `install.sh --add unifi` and run `unifi-enable.sh configure`", 3) from None
+    found = VERSION_RE.search(done.stdout)
+    if done.returncode or not found or tuple(int(n) for n in found.groups()) < min_write_version():
+        raise Refused(f"lab mode needs rustunifimcp >= {needed}; {server} reports {done.stdout.strip() or 'no version'}. "
+                      f"Reads still work; upgrade the pin or set UNIFI_WRITE_MODE=read-only", 3)
+
+
 def settings(paths: Paths) -> dict:
     """Validate `.env` and return the effective settings; refuses before anything is written."""
     env = read_env(paths)
@@ -128,11 +172,15 @@ def settings(paths: Paths) -> dict:
     mode = env.get("UNIFI_WRITE_MODE") or "read-only"
     if mode == "two-person":
         raise Refused("two-person mode needs the system unit under the unifimcp user, which this build does not provide yet", 6)
-    if mode != "read-only":
-        raise Refused(f"UNIFI_WRITE_MODE={mode} is not supported in this build; use read-only")
+    if mode not in ("read-only", "lab"):
+        raise Refused(f"UNIFI_WRITE_MODE={mode} is not supported in this build; use read-only or lab")
     private = (env.get("UNIFI_ALLOW_PRIVATE_API") or "").lower()
     if private not in ("", "true", "false"):
         raise Refused("UNIFI_ALLOW_PRIVATE_API must be true, false or empty")
+    # shortcut: empty UNIFI_AGENT_SITES omits --sites (no site restriction), so clearing it later keeps the stored grant; pass "*" to reset.
+    sites = [site.strip() for site in (env.get("UNIFI_AGENT_SITES") or "").split(",") if site.strip()]
+    if not all(site == "*" or NAME_RE.match(site) for site in sites):
+        raise Refused("UNIFI_AGENT_SITES must be a comma-separated list of site names (letters, digits, '.', '_' and '-') or '*'")
     port = env.get("UNIFI_MCP_PORT") or DEFAULT_PORT
     if not (port.isdigit() and 1024 <= int(port) <= 65535):
         raise Refused(f"UNIFI_MCP_PORT={port!r} must be 1024-65535")
@@ -145,7 +193,7 @@ def settings(paths: Paths) -> dict:
             raise Refused(f"{path!r}: paths must not contain whitespace, quotes, backslashes, '%' or '$'")
         if path and not Path(path).is_absolute():  # the unit runs from another working directory
             raise Refused(f"{path!r}: UNIFI_CONTROLLERS_FILE and UNIFI_MCP_BIN must be absolute paths")
-    found = {"env": env, "mode": mode, "port": port, "timeout": timeout, "private": private == "true", "controllers_file": controllers_file}
+    found = {"env": env, "mode": mode, "port": port, "timeout": timeout, "private": private_api(mode, private), "sites": ",".join(sites), "controllers_file": controllers_file}
     if controllers_file:
         if not Path(controllers_file).is_file():
             raise Refused(f"UNIFI_CONTROLLERS_FILE {controllers_file} does not exist")
@@ -203,7 +251,8 @@ def render_unit(paths: Paths, cfg: dict, server: str) -> str:
     inventory = cfg["controllers_file"] or str(paths.controllers)
     flags = (f"--controllers-file {inventory} --tokens-file {paths.tokens} --state-file {paths.state} "
              f"--audit-hmac-key-file {paths.hmac} --transport streamable-http --host 127.0.0.1 --port {cfg['port']} "
-             f"--audit-format json --audit-log-file {paths.audit} --approval-timeout-secs {cfg['timeout']}")
+             f"--audit-format json --audit-log-file {paths.audit} --approval-timeout-secs {cfg['timeout']}"
+             + (f" {LAB_FLAG}" if cfg["mode"] == "lab" else ""))
     return f"""[Unit]
 Description=NetClaw UniFi Network MCP (rustunifimcp, {cfg["mode"]})
 After=network-online.target
@@ -240,8 +289,14 @@ def has_agent_token(tokens: Path) -> bool:
         return False
 
 
+def main_pid() -> int:
+    """MainPID of the running service, 0 when it is not running."""
+    shown = systemctl("show", "-p", "MainPID", UNIT, check=False).stdout.strip() if shutil.which("systemctl") else ""
+    return int(shown.partition("=")[2]) if shown.partition("=")[2].isdigit() else 0
+
+
 def mint_agent_token(paths: Paths, cfg: dict, server: str) -> None:
-    """Create the agent token (read tools only), then scope it to the configured controllers and tool list.
+    """Create the agent token (read tools only), then scope it to the configured controllers, mode and sites.
 
     The secret is the one line the server prints; it goes to .env, never to argv or output."""
     base = ["--tokens-file", str(paths.tokens), "--name", AGENT]
@@ -256,7 +311,8 @@ def mint_agent_token(paths: Paths, cfg: dict, server: str) -> None:
         if done.returncode or not lines:
             raise Refused(f"minting the agent token failed: {done.stderr.strip()[:300]}", 5)
         WRITE_ENV.update(paths.env, "UNIFI_MCP_TOKEN", lines[-1])
-    scoped = server_cli(server, "set-scope", *base, "--devices", devices, "--tools", ",".join(AGENT_TOOLS), "--yes")
+    scoped = server_cli(server, "set-scope", *base, "--devices", devices, "--tools", ",".join(agent_tools(cfg["mode"])), "--yes",
+                        *(["--sites", cfg["sites"]] if cfg["sites"] else []))
     if scoped.returncode:
         raise Refused(f"scoping the agent token failed: {scoped.stderr.strip()[:300]}", 5)
 
@@ -264,6 +320,10 @@ def mint_agent_token(paths: Paths, cfg: dict, server: str) -> None:
 def configure(paths: Paths) -> None:
     cfg = settings(paths)
     server = binary(paths, cfg["env"])
+    if cfg["mode"] == "lab":
+        check_write_version(server)
+        if (cfg["env"].get("UNIFI_ALLOW_PRIVATE_API") or "").lower() == "false":
+            print("warning: UNIFI_ALLOW_PRIVATE_API=false in lab mode; change-set kinds that need the private API will fail", file=sys.stderr)
     require_manager()
     paths.root.mkdir(parents=True, exist_ok=True, mode=0o700)
     paths.root.chmod(0o700)
@@ -299,13 +359,25 @@ def need_unit(paths: Paths) -> None:
         raise Refused(f"{paths.unit} is missing; run `unifi-enable.sh configure` first")
 
 
+def unit_server(unit: str) -> str:
+    """The executable the rendered unit's ExecStart runs (what systemd will really start), or empty."""
+    found = re.search(r"^ExecStart=(\S+)", unit, re.M)
+    return found[1] if found else ""
+
+
+def gate_start(paths: Paths) -> None:
+    """Before start/restart: a lab-mode unit needs a write-capable server, judged on the unit's own ExecStart path."""
+    unit = paths.unit.read_text()
+    if LAB_FLAG in unit:
+        check_write_version(unit_server(unit))
+
+
 def live_command_line() -> list:
     """Arguments of the running service's main process (from /proc), empty when it is not running."""
-    shown = systemctl("show", "-p", "MainPID", UNIT, check=False).stdout.strip() if shutil.which("systemctl") else ""
     try:
-        pid = int(shown.partition("=")[2])
+        pid = main_pid()
         return Path(f"/proc/{pid}/cmdline").read_bytes().decode(errors="replace").split("\0") if pid > 0 else []
-    except (ValueError, OSError):
+    except OSError:
         return []
 
 
@@ -316,7 +388,7 @@ def status(paths: Paths) -> None:
         version = subprocess.run([binary(paths, env), "--version"], capture_output=True, text=True).stdout.strip()
     except Refused as why:
         version = str(why)
-    private = "on" if (env.get("UNIFI_ALLOW_PRIVATE_API") or "").lower() == "true" else "off"
+    private = "on" if private_api(env.get("UNIFI_WRITE_MODE") or "read-only", (env.get("UNIFI_ALLOW_PRIVATE_API") or "").lower()) else "off"
     print(f"unit: {active or 'unknown'}\nversion: {version}\nmode: {env.get('UNIFI_WRITE_MODE') or 'read-only'}\n"
           f"private API: {private}\napproval window: {env.get('UNIFI_APPROVAL_TIMEOUT_SECS') or DEFAULT_TIMEOUT}s\n"
           f"listen: 127.0.0.1:{env.get('UNIFI_MCP_PORT') or DEFAULT_PORT}")
@@ -354,7 +426,7 @@ def tool_result(reply: dict) -> dict | None:
         return None
 
 
-def live(env: dict, controllers: list, problems: list) -> None:
+def live(env: dict, controllers: list, problems: list, mode: str = "read-only") -> None:
     """Ask the running server as the agent: tool list, then `unifimcp_status` (mode and per-controller reachability and version)."""
     token, url = env.get("UNIFI_MCP_TOKEN", ""), f"http://127.0.0.1:{env.get('UNIFI_MCP_PORT') or DEFAULT_PORT}/mcp"
     if not token:
@@ -371,16 +443,21 @@ def live(env: dict, controllers: list, problems: list) -> None:
     except (OSError, ValueError) as err:
         return problems.append(f"HALT: cannot reach {url}: {err}")
     names = [t.get("name", "") for t in tools.get("result", {}).get("tools", [])]
-    print(f"live: {init.get('result', {}).get('serverInfo', {}).get('version', '?')} answered, {len(names)} tools")
-    if set(names) - set(AGENT_TOOLS):
-        problems.append("the agent token can see tools it should not: " + ", ".join(sorted(set(names) - set(AGENT_TOOLS))))
-    if set(AGENT_TOOLS) - set(names):
-        problems.append("the agent token cannot see: " + ", ".join(sorted(set(AGENT_TOOLS) - set(names))))
+    version = init.get("result", {}).get("serverInfo", {}).get("version", "?")
+    print(f"live: {version} answered, {len(names)} tools")
+    found = VERSION_RE.search(str(version))
+    if mode == "lab" and (not found or tuple(int(n) for n in found.groups()) < min_write_version()):
+        raise Refused(f"HALT: the running server reports version {version}; lab mode needs >= {'.'.join(map(str, min_write_version()))}", 3)
+    wanted = agent_tools(mode)
+    if set(names) - set(wanted):
+        problems.append("the agent token can see tools it should not: " + ", ".join(sorted(set(names) - set(wanted))))
+    if set(wanted) - set(names):
+        problems.append("the agent token cannot see: " + ", ".join(sorted(set(wanted) - set(names))))
     report = tool_result(reply)
     if report is None:
         return problems.append("HALT: unifimcp_status did not answer")
-    if report.get("lab_mode"):
-        problems.append("unifimcp_status reports lab_mode=true but UNIFI_WRITE_MODE=read-only; re-run configure and restart")
+    if bool(report.get("lab_mode")) != (mode == "lab"):
+        problems.append(f"unifimcp_status reports lab_mode={str(bool(report.get('lab_mode'))).lower()} but UNIFI_WRITE_MODE={mode}; re-run configure and restart")
     reported = {c.get("name"): c for c in report.get("controllers") or [] if isinstance(c, dict)}
     for name in controllers:
         info = reported.get(name) or {}
@@ -417,9 +494,14 @@ def diagnose(paths: Paths, with_live: bool) -> None:
         problems.append(f"{paths.unit} is missing")
     if re.search(r"@[A-Z_]+@", unit):
         problems.append("the unit still has a template placeholder; re-run configure")
-    problems += [f"unit contains {flag}" for flag in FORBIDDEN_FLAGS if flag in unit]
+    lab = cfg["mode"] == "lab"
+    if lab:
+        check_write_version(unit_server(unit) or binary(paths, cfg["env"]))
+        if unit and LAB_FLAG not in unit:
+            problems.append("lab mode is set but the unit has no --lab-mode; re-run configure")
+    problems += [f"unit contains {flag}" for flag in forbidden(cfg["mode"]) if flag in unit]
     running = live_command_line()
-    problems += [f"the running server has {flag} on its command line" for flag in FORBIDDEN_FLAGS if flag in running]
+    problems += [f"the running server has {flag} on its command line" for flag in forbidden(cfg["mode"]) if flag in running]
     if unit and "--host 127.0.0.1" not in unit:
         problems.append("unit is not bound to 127.0.0.1")
     try:
@@ -438,7 +520,7 @@ def diagnose(paths: Paths, with_live: bool) -> None:
     if not cfg["env"].get("UNIFI_MCP_TOKEN"):
         problems.append("UNIFI_MCP_TOKEN is empty in .env")
     if with_live:
-        live(cfg["env"], cfg["controllers"], problems)
+        live(cfg["env"], cfg["controllers"], problems, cfg["mode"])
     if problems:
         raise Refused("diagnose failed:\n  " + "\n  ".join(problems), 5)
     print("diagnose ok")
@@ -481,6 +563,8 @@ def main(argv: list[str] | None = None) -> int:
             systemctl("enable", UNIT)
         if args.cmd in ("enable", "start", "stop", "restart", "disable"):
             need_unit(paths)
+            if args.cmd in ("enable", "start", "restart"):
+                gate_start(paths)
             # a running service must be restarted so it reads the new unit, inventory and tokens
             verb = "restart" if args.cmd == "enable" and is_active() else {"enable": "start", "disable": "stop"}.get(args.cmd, args.cmd)
             systemctl(verb, UNIT)
