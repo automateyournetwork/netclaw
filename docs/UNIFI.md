@@ -4,8 +4,8 @@ NetClaw can read a UniFi Network controller through [rustunifimcp](https://githu
 external MIT-licensed server. Questions about sites, devices, clients, networks, firewall policy, statistics, site
 health, topology and traffic flows then get live answers instead of guesses. It is optional and off by default.
 
-This page covers the **read-only** setup, which is the only mode this build supports. `UNIFI_WRITE_MODE=lab` exits 2 and
-`two-person` exits 6; write modes come in a later release of this integration.
+This build supports **read-only** (default) and **lab** write mode (section 8). `UNIFI_WRITE_MODE=two-person` exits 6
+and direct-commit is not available yet; both come in a later release of this integration.
 
 ```
 NetClaw --(Bearer, http://127.0.0.1:30033/mcp)--> rustunifimcp --(API key, HTTPS)--> UniFi Network controller
@@ -18,7 +18,7 @@ NetClaw --(Bearer, http://127.0.0.1:30033/mcp)--> rustunifimcp --(API key, HTTPS
 | Server | rustunifimcp 0.9.1, pinned in `config/external-binaries.json` |
 | Skill | `unifi-ops` |
 | Transport | streamable HTTP on loopback, `UNIFI_MCP_PORT` (default 30033), bearer `UNIFI_MCP_TOKEN` |
-| Tools | 13 in the read-only agent view (see section 3) |
+| Tools | 13 in the read-only agent view, 20 in lab (see sections 3 and 8) |
 
 ## 1. On the controller: an API key
 
@@ -119,10 +119,11 @@ actions (`restart`, `adopt`, `upgrade`, `port_action`) are refused by the server
 | `UNIFI_CONTROLLER_NAME` | `unifi` | the name used as `controller` in every tool call |
 | `UNIFI_SITE` | `default` | default site of the controller |
 | `UNIFI_CA_PATH` | empty | PEM trust anchor for a private CA; there is no skip-verify option |
-| `UNIFI_ALLOW_PRIVATE_API` | empty | `true` or `false`; empty is off in read-only (section 4) |
+| `UNIFI_ALLOW_PRIVATE_API` | empty | `true` or `false`; empty is off in read-only and on in lab (sections 4 and 8) |
 | `UNIFI_CONTROLLERS_FILE` | empty | absolute path of a multi-controller file (section 2) |
-| `UNIFI_WRITE_MODE` | `read-only` | only `read-only` is supported in this build |
-| `UNIFI_APPROVAL_TIMEOUT_SECS` | 900 | always passed to the server (upstream default is 300); applies once write modes exist |
+| `UNIFI_WRITE_MODE` | `read-only` | `read-only` or `lab` in this build (section 8) |
+| `UNIFI_AGENT_SITES` | empty | comma-separated site identifiers the agent token may write to (token `--sites` scope); empty means the token is not restricted by site |
+| `UNIFI_APPROVAL_TIMEOUT_SECS` | 900 | always passed to the server (upstream default is 300); in lab, the stage-to-apply deadline (section 8) |
 | `UNIFI_MCP_PORT` | 30033 | loopback port |
 | `UNIFI_MCP_TOKEN` | generated | agent bearer, written to `.env` by `configure` |
 | `UNIFI_MCP_BIN` | empty | absolute path of an operator-supplied server binary |
@@ -142,6 +143,38 @@ connects as the agent and checks the tool list, `lab_mode` and each controller's
 key (401), an unreachable controller or an old controller halts the work and is reported as it came back. Exit codes:
 0 ok, 2 usage or configuration, 4 service manager unavailable, 5 diagnose failure, 6 two-person requested (not
 available in this build).
+
+## 8. Lab write mode
+
+`UNIFI_WRITE_MODE=lab` starts the server with `--lab-mode`: "run without two-person approval; lifts no other guard".
+Use it on **lab controllers only**.
+
+- **What it waives:** only the second approver. Staging approves the change set as a recorded waiver (approver null,
+  `approval_waiver` `lab-mode`); there is no approve call, and the agent token never holds `unifi_approve_change_set` or
+  `unifi_add_controller`. UniFi has no protected-object feature, so there is nothing else to waive and nothing that
+  protects a production-critical object: point lab mode at a lab controller.
+- **Agent tools (20):** the 13 read-only tools plus `unifi_create_change_set`, `unifi_stage_change`,
+  `unifi_diff_change_set`, `unifi_validate_change_set`, `unifi_apply_change_set`, `unifi_get_change_set` and
+  `unifi_cancel_change_set`.
+- **Versions:** writes need server 0.9.1 (an older server is refused for writes; reads still work) and controller
+  UniFi Network 10.5.67 or later.
+- **`UNIFI_AGENT_SITES`:** comma-separated site identifiers the agent may write to. Empty means the token is not
+  restricted by site.
+- **Private API:** change sets on private-surface kinds (networks, WLANs, firewall and so on) need it. Unset
+  `UNIFI_ALLOW_PRIVATE_API` derives to `true` in lab (`false` in read-only); an explicit `false` wins and `configure`
+  warns that those change sets will be refused (the server says "surface PrivateV1 requires allow_private_api").
+  With `UNIFI_CONTROLLERS_FILE` your file is used as it is: set `"allow_private_api": true` on the entry.
+- **Window:** `UNIFI_APPROVAL_TIMEOUT_SECS` (default 900) runs from the moment something is staged. In lab it is the
+  stage-to-apply deadline and the maximum age of the pre-image the plan was built against; the waiver does not restart
+  it. An expired change set cannot be applied: create a new one.
+- **Apply is not atomic.** UniFi has no candidate, commit or dry run; apply is a sequence of live writes, and the
+  server's stored preview says so. NetClaw shows the diff and the stored preview, including that statement, before it
+  applies. `validate` is client-side only.
+- **Outcomes:** `applied`, `partial`, `partial_rollback_failed`, `applied_unverified`, `refused_stale` (the object
+  changed after staging) and expiry. NetClaw verifies with a fresh read, reports from it, never retries blindly, and
+  undoes only through a planned rollback change set through the same steps.
+- **Record:** every write is GAIT-logged (baseline, plan, waiver, outcome, verification, rollback). Lab needs no
+  ServiceNow change request; two-person production changes will (`servicenow-change-workflow`).
 
 ## Uninstall
 
