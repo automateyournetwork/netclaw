@@ -228,3 +228,28 @@ as spec 286 did for Proxmox. Lab with direct-commit (expected 21) is measured wi
 | `config/openclaw.json` | Done: `mcpServers.unifi-mcp`; `UNIFI_MCP_PORT` in `config/mcp-env-defaults.json` |
 | Other configuration | `config/external-binaries.json` pin, `config/components/catalog.json`, `tests/contract-suites.json` suite `unifi`, `docs/UNIFI.md` |
 | `mcp-servers/<name>/README.md` | Not applicable: the server is external (`mechubsec/rustunifimcp`, installed as a pinned signed binary); nothing is vendored into `mcp-servers/`. Stated in the PR |
+
+## CONTRIBUTING verification (T047)
+
+Run on 2026-12-25 at 2f24faf5 on the development workstation:
+
+| Command | Exit | Result |
+|---|---|---|
+| `python3 scripts/verify-spec-artifacts.py` | 1 | Only `306-community-security-hardening: missing plan.md` and `missing research.md`, upstream's spec 306; identical on upstream main |
+| `python3 scripts/reconcile-mcp.py` | 1 | Every surface passes except `startup`: 29 servers with a missing Python module on this workstation (`fastmcp`, `dotenv`, …), none of them `unifi-mcp`; upstream main reports the same 29. Each surface run alone (`catalog`, `dependencies`, `docs`, `meraki-ids`, `packages`, `portability`, `skill-limits`) exits 0 |
+| `python3 scripts/verify-catalog-coverage.py` | 0 | PASS |
+| `python3 scripts/run-contract-tests.py --suite unifi` | 0 | offline contracts passed; live block `NEEDS_LIVE_CREDENTIALS` (`UNIFI_MCP_LIVE`), run by hand on the test VM above |
+| `python3 scripts/run-contract-tests.py --suite proxmox` | 0 | offline contracts passed (spec 286's suite, shared stand-in) |
+
+Also: `verify-inventory-counts.py` (269 skills, 199 MCP integrations: 142 registered + 57 external), `build-catalog.py
+--check`, `check-catalog-metadata.py`, the `token-budget` and `skill-limits` suites (after `--prepare`), the HUD unit
+tests and `mcp-configuration.mjs`, and bandit (no medium or high findings in `scripts/unifi_enable.py` and
+`scripts/unifi_approve.py`): all pass.
+
+## GAIT session log (T048)
+
+The implementation session is recorded on the test VM as GAIT branch `spec305-implementation-2026-12-25` with five
+shareable turns: offline build, live read-only (T020), lab mode (T021 to T026), two-person (T027 to T033), and
+upgrade, verification and closure (T034 to T046). The agent-driven lab run wrote its own branch,
+`config-deploy-unifi-fwgroup-t026-2026-12-25` (baseline turn; its `gait_pin` calls failed on a GAIT library mismatch
+outside this spec).
