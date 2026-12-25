@@ -4,8 +4,8 @@ NetClaw can read a UniFi Network controller through [rustunifimcp](https://githu
 external MIT-licensed server. Questions about sites, devices, clients, networks, firewall policy, statistics, site
 health, topology and traffic flows then get live answers instead of guesses. It is optional and off by default.
 
-This build supports **read-only** (default) and **lab** write mode (section 8). `UNIFI_WRITE_MODE=two-person` exits 6
-and direct-commit is not available yet; both come in a later release of this integration.
+This build supports **read-only** (default), **lab** write mode (section 8) and **two-person** (section 9, needs the
+system unit). Without the system form `UNIFI_WRITE_MODE=two-person` exits 6. Direct-commit is not available yet.
 
 ```
 NetClaw --(Bearer, http://127.0.0.1:30033/mcp)--> rustunifimcp --(API key, HTTPS)--> UniFi Network controller
@@ -121,9 +121,9 @@ actions (`restart`, `adopt`, `upgrade`, `port_action`) are refused by the server
 | `UNIFI_CA_PATH` | empty | PEM trust anchor for a private CA; there is no skip-verify option |
 | `UNIFI_ALLOW_PRIVATE_API` | empty | `true` or `false`; empty is off in read-only and on in lab (sections 4 and 8) |
 | `UNIFI_CONTROLLERS_FILE` | empty | absolute path of a multi-controller file (section 2) |
-| `UNIFI_WRITE_MODE` | `read-only` | `read-only` or `lab` in this build (section 8) |
+| `UNIFI_WRITE_MODE` | `read-only` | `read-only`, `lab` (section 8) or `two-person` (section 9) |
 | `UNIFI_AGENT_SITES` | empty | comma-separated sites for the operational tools (token `--sites`: device and backup actions, which must then name `site`); does **not** limit change sets, which are scoped by controller; empty means no site restriction |
-| `UNIFI_APPROVAL_TIMEOUT_SECS` | 900 | always passed to the server (upstream default is 300); in lab, the stage-to-apply deadline (section 8) |
+| `UNIFI_APPROVAL_TIMEOUT_SECS` | 900 | always passed to the server (upstream default is 300); in lab and two-person, the stage-to-apply deadline (sections 8, 9) |
 | `UNIFI_MCP_PORT` | 30033 | loopback port |
 | `UNIFI_MCP_TOKEN` | generated | agent bearer, written to `.env` by `configure` |
 | `UNIFI_MCP_BIN` | empty | absolute path of an operator-supplied server binary |
@@ -141,8 +141,8 @@ in the unit or on the running server's command line. Credential and state files 
 `diagnose` checks file modes, the unit, the forbidden flags and the pinned install offline; `diagnose --live` also
 connects as the agent and checks the tool list, `lab_mode` and each controller's reachability and version. A refused
 key (401), an unreachable controller or an old controller halts the work and is reported as it came back. Exit codes:
-0 ok, 2 usage or configuration, 4 service manager unavailable, 5 diagnose failure, 6 two-person requested (not
-available in this build).
+0 ok, 2 usage or configuration, 4 service manager unavailable, 5 diagnose failure, 6 two-person requested without the
+system unit (run `migrate-system`).
 
 ## 8. Lab write mode
 
@@ -175,7 +175,73 @@ Use it on **lab controllers only**.
   changed after staging) and expiry. NetClaw verifies with a fresh read, reports from it, never retries blindly, and
   undoes only through a planned rollback change set through the same steps.
 - **Record:** every write is GAIT-logged (baseline, plan, waiver, outcome, verification, rollback). Lab needs no
-  ServiceNow change request; two-person production changes will (`servicenow-change-workflow`).
+  ServiceNow change request; two-person production changes do (`servicenow-change-workflow`).
+
+## 9. Two-person mode (production)
+
+Lab waives the second approver. Two-person keeps it: the agent plans, **a human approves with their own token**, the
+agent applies and verifies. That only means something if the agent's OS account cannot read or edit the token store,
+replace the binary or signal the service, so two-person **needs the system form**: `rustunifimcp.service` runs under the
+dedicated `unifimcp` user, not as a `systemd --user` unit. Without it, `configure`, `enable`, `start` and `restart` exit
+6 and name `migrate-system`.
+
+```
+UNIFI_WRITE_MODE=two-person
+```
+
+```bash
+./scripts/unifi-enable.sh migrate-system    # one sudo session; runs diagnose at the end
+./scripts/unifi-enable.sh migrate-user      # reverses it
+```
+
+`migrate-system` stops the user unit, creates the `unifimcp` user and directories (`/etc/unifimcp`, `/var/lib/unifimcp`,
+owned by it), installs the binary root-owned at `/usr/local/bin/rustunifimcp`, and renders `rustunifimcp.service` whole
+from the release's own unit (upstream's full sandbox), with NetClaw's flags added. **Only `audit.jsonl` is carried
+over.** You get a fresh `tokens.json` with a new agent token (written to `.env` as `UNIFI_MCP_TOKEN`) and an empty
+`changesets.json`: open change sets are not carried, because the agent's account could have written them, so re-plan
+them. `UNIFI_API_KEY` is blanked in `.env` (the key now lives only under `/etc/unifimcp`). **Restart the gateway**: it
+still holds the old bearer. A failed run can be repeated.
+
+**Agent token:** the 13 read tools plus seven change-set tools (create, stage, diff, validate, apply, get, cancel). It
+can never approve. The owner of a set cannot approve it in any mode, and approval requires an `actor_type` of `human`.
+
+**Mint an approver token** (a person, never the agent; the secret is printed once, so copy it to your password manager
+from your own terminal and never into a NetClaw directory, `.env` or a command argument NetClaw runs):
+
+```bash
+sudo -u unifimcp /usr/local/bin/rustunifimcp token add --tokens-file /var/lib/unifimcp/tokens.json \
+  --name approver-<you> --devices <controller> --actor-type human \
+  --tools unifi_get_change_set,unifi_approve_change_set
+sudo systemctl kill -s HUP rustunifimcp.service
+```
+
+Never use `--allow-self-approval`. Later token changes need the same `sudo` plus the signal.
+
+**Approve a change set.** NetClaw plans (after an approved ServiceNow CR) and gives you the set id, controller and
+expiry; you run the helper at your own terminal:
+
+```bash
+./scripts/unifi-approve.sh [--url URL] [--token-stdin] <controller> <change_set_id>
+```
+
+It asks for the approver token on a hidden prompt (or one line on stdin with `--token-stdin`), prints the stored preview
+verbatim (including that apply is **not atomic**), then asks you to type `approve <change_set_id>` on the controlling
+terminal, and approves with the plan digest it showed, so a set that has moved on is refused. Exit codes: 0 approved,
+1 cancelled, 2 usage or connection error, 3 refused before approving (state, expiry, no preview, no terminal),
+4 outcome unknown (read the set and decide; never retried), 5 server refused. The helper is operator-only; the agent
+never runs it. Tell NetClaw when it is done and it applies, verifies and records the outcome in GAIT.
+
+**Window:** `UNIFI_APPROVAL_TIMEOUT_SECS` (default 900) runs from staging and covers your review **and** the apply.
+Approving does not restart it. If it expires first, apply is refused ("the approval window closed ... nothing was
+written") and the set must be re-planned, so approve promptly.
+
+**`IPAddressAllow`:** the shipped unit allows loopback, link-local and RFC 1918 only. A controller outside those ranges
+is unreachable under the system unit (`diagnose --live` reports it). `IPAddress*` is not enforced in a user manager or
+an unprivileged LXC.
+
+**What the separation covers:** the agent's user cannot read `tokens.json` or `changesets.json`, cannot replace the
+binary, and holds no controller key. **What it does not:** a human with `sudo` (the agent's account must not have
+passwordless sudo, or `sudo cat` undoes the separation), or a compromised controller.
 
 ## Uninstall
 
