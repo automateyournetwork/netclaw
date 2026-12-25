@@ -5,9 +5,12 @@ import pty
 import signal
 import subprocess
 import sys
+import json
 import termios
+import threading
 import time
 import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from common import ROOT, Case, change_set_reply, px, start_unifi_server
 
@@ -22,6 +25,37 @@ FUTURE = int(time.time()) + 3600
 def record(**over):
     return {**change_set_reply(CSID, state="planned", plan_digest=DIGEST, expires_at_unix=FUTURE),
             "controller": "lab", "preview": '{"atomicity": {"atomic_apply": false}}', **over}
+
+
+class _BrokenApprove(BaseHTTPRequestHandler):
+    """Answers the handshake and the preview normally, then breaks the approve reply the way `server.mode` says."""
+
+    def log_message(self, *args):
+        pass
+
+    def _send(self, body, length=None):
+        raw = ("event: message\ndata: " + json.dumps(body) + "\n\n").encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("mcp-session-id", "sess-1")
+        self.send_header("Content-Length", str(length or len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def do_POST(self):
+        msg = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+        name = (msg.get("params") or {}).get("name", "")
+        if msg.get("method") == "initialize":
+            return self._send({"jsonrpc": "2.0", "id": msg["id"], "result": {"serverInfo": {"version": "0.9.1"}}})
+        if "id" not in msg:
+            return self._send({})
+        if name == "unifi_get_change_set":
+            return self._send({"jsonrpc": "2.0", "id": msg["id"], "result": {"content": [{"type": "text", "text": json.dumps(record())}]}})
+        self.server.approvals += 1
+        if self.server.mode == "null":
+            return self._send({"jsonrpc": "2.0", "id": msg["id"], "result": None})
+        self._send({"jsonrpc": "2.0", "id": msg["id"], "result": {"content": []}}, length=4096)  # promise more than is sent, then close
+        self.close_connection = True
 
 
 @unittest.skipUnless(APPROVE.exists(), "scripts/unifi_approve.py not created yet")
@@ -156,6 +190,19 @@ class ApproveTest(Case):
                 self.assertEqual(done.returncode, 4, done.stdout + done.stderr)
                 self.assertIn("OUTCOME UNKNOWN", done.stderr)
                 self.assertEqual(len(self.approvals()), 1)
+
+    def test_malformed_or_truncated_approve_reply_is_outcome_unknown(self):
+        for mode in ("null", "truncated"):
+            with self.subTest(mode=mode):
+                broken = ThreadingHTTPServer(("127.0.0.1", 0), _BrokenApprove)
+                broken.mode, broken.approvals = mode, 0
+                threading.Thread(target=broken.serve_forever, daemon=True).start()
+                self.addCleanup(broken.shutdown)
+                done = self.run_helper(url=f"http://127.0.0.1:{broken.server_port}/mcp")
+                self.assertEqual(done.returncode, 4, done.stdout + done.stderr)
+                self.assertIn("OUTCOME UNKNOWN", done.stderr)
+                self.assertNotIn("Traceback", done.stderr)
+                self.assertEqual(broken.approvals, 1)
 
     def test_interrupt_after_the_approve_was_sent_is_outcome_unknown(self):
         self.server.change_sets[CSID] = record(approve_delay=5)

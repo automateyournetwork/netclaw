@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import getpass
+import http.client
 import importlib.util
 import ipaddress
 import json
@@ -94,12 +95,18 @@ def call(rpc, url: str, token: str, session: str, request_id: int, name: str, ar
     """One tools/call; returns (is_error, text). Transport and JSON-RPC errors raise Exit."""
     reply, _ = rpc(url, token, {"jsonrpc": "2.0", "id": request_id, "method": "tools/call",
                                 "params": {"name": name, "arguments": arguments}}, session)
+    if not isinstance(reply, dict):
+        raise ValueError("malformed reply")
     if "error" in reply:
-        raise Exit(5, f"server error: {neutralise(str(reply['error'].get('message', reply['error'])))}")
-    result = reply.get("result", {})
+        error = reply["error"]
+        raise Exit(5, f"server error: {neutralise(str(error.get('message', error) if isinstance(error, dict) else error))}")
+    result = reply.get("result")
+    content = result.get("content") if isinstance(result, dict) else None
+    if not isinstance(result, dict) or not isinstance(content or [], list) or not all(isinstance(part, dict) for part in content or []):
+        raise ValueError("malformed reply")  # after the approve call this is an unknown outcome, not a crash
     structured = result.get("structuredContent")
     text = json.dumps(structured) if isinstance(structured, dict) and not result.get("isError") else \
-        "".join(part.get("text", "") for part in result.get("content", []))
+        "".join(str(part.get("text", "")) for part in content or [])
     return bool(result.get("isError")), text
 
 
@@ -161,7 +168,7 @@ def run(opts: argparse.Namespace) -> None:
         refused = err.code in (401, 403)  # definitely not approved
         raise Exit(5 if refused else UNKNOWN if opts.sent else 2,
                    f"server answered HTTP {err.code}" if refused or not opts.sent else unknown_message(opts, f"HTTP {err.code}"))
-    except (urllib.error.URLError, OSError, ValueError) as err:
+    except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException) as err:  # IncompleteRead is not an OSError
         raise Exit(UNKNOWN if opts.sent else 2,
                    unknown_message(opts, "the reply was lost") if opts.sent else f"cannot talk to {opts.url}: {neutralise(str(err))}")
     # The approve response does not name the approver; the server's audit trail and the change set carry it.
