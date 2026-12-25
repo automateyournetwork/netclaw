@@ -135,7 +135,8 @@ OPS_TOOLS = ["unifi_device_action", "unifi_backup_action"]
 CHANGE_SET_TOOLS = ["unifi_create_change_set", "unifi_stage_change", "unifi_diff_change_set",
                     "unifi_validate_change_set", "unifi_apply_change_set", "unifi_get_change_set",
                     "unifi_cancel_change_set"]
-TOOLS_BY_MODE = {"read-only": READ_TOOLS + OPS_TOOLS, "lab": READ_TOOLS + OPS_TOOLS + CHANGE_SET_TOOLS}
+TOOLS_BY_MODE = {"read-only": READ_TOOLS + OPS_TOOLS, "lab": READ_TOOLS + OPS_TOOLS + CHANGE_SET_TOOLS,
+                 "lab-direct": READ_TOOLS + OPS_TOOLS + CHANGE_SET_TOOLS + ["unifi_client_action"]}
 
 
 def status_reply(lab_mode=False):
@@ -153,7 +154,7 @@ def change_set_reply(change_set_id="cs-1", state="Staged", plan_digest="d" * 64,
 def start_unifi_server(token="agent-secret", mode="read-only", change_sets=None, server_version=VERSION):
     """Stand-in on 127.0.0.1 with the tool list for `mode`; the stand-in answers every tool by change_set_id,
     so `unifimcp_status` (no id) is served from the None key."""
-    sets = {None: status_reply(mode == "lab")}
+    sets = {None: status_reply(mode.startswith("lab"))}
     sets.update({record["change_set_id"]: record for record in (change_sets or [])})
     server = px.start_mcp_server(token=token, server_version=server_version, tools=TOOLS_BY_MODE[mode], change_sets=sets,
                                  change_set_tools={"unifi_get_change_set", "unifi_approve_change_set"})

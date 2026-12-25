@@ -227,6 +227,20 @@ class TwoPersonTest(ScriptCase):
         strip = lambda text: re.sub(r"^ExecStart=(?:.*\\\n)*.*\n", "", text, flags=re.M)
         self.assertEqual(strip(unit), strip(UNIT_V091))  # every hardening line, comment and section verbatim
 
+    def test_direct_commit_adds_its_flag_and_client_action_to_the_system_form(self):
+        show = self.logs / "show.txt"
+        show.write_text(SHOW.replace("--host 127.0.0.1", "--host 127.0.0.1 --allow-direct-commit"))
+        self.migrate(UNIFI_ALLOW_DIRECT_COMMIT="true")
+        execstart = re.search(r"^ExecStart=.*$", self.sys_path(f"/etc/systemd/system/{UNIT}").read_text(), re.M)[0]
+        self.assertIn("--allow-direct-commit", execstart)
+        self.assertNotIn("--lab-mode", execstart)
+        scopes = [line for line in self.server_log().splitlines() if "set-scope" in line][-1]
+        tools = scopes.split("--tools ")[1].split()[0].split(",")
+        self.assertEqual(len(tools), 21)
+        self.assertIn("unifi_client_action", tools)
+        show.write_text(SHOW)  # a service started before the flag was set
+        self.assertIn("no --allow-direct-commit", self.run_script("diagnose", code=5))
+
     def test_the_port_and_window_follow_the_environment(self):
         self.migrate(UNIFI_MCP_PORT="30099", UNIFI_APPROVAL_TIMEOUT_SECS="120")
         unit = self.sys_path(f"/etc/systemd/system/{UNIT}").read_text()

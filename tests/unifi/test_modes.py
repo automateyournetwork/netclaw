@@ -465,5 +465,76 @@ class LiveDiagnoseTest(ScriptCase):
         self.assertIn("lab_mode", self.run_script("diagnose", "--live", code=5))
 
 
+class DirectCommitTest(ScriptCase):
+    """T037: UNIFI_ALLOW_DIRECT_COMMIT adds --allow-direct-commit and exactly unifi_client_action; never locate or backups."""
+
+    def scoped_tools(self):
+        return self.token_calls("set-scope")[-1]["--tools"].split(",")
+
+    def unit_text(self):
+        (unit,) = self.units()
+        return unit.read_text()
+
+    def test_off_keeps_the_flag_and_client_action_out_and_device_and_backup_in(self):
+        self.write_env(UNIFI_WRITE_MODE="lab")
+        self.run_script("configure")
+        self.assertNotIn("--allow-direct-commit", self.unit_text())
+        tools = self.scoped_tools()
+        self.assertNotIn("unifi_client_action", tools)
+        self.assertTrue({"unifi_device_action", "unifi_backup_action"} <= set(tools))
+        self.assertIn("direct-commit: off", self.run_script("status"))
+
+    def test_on_adds_the_flag_and_exactly_client_action(self):
+        self.write_env(UNIFI_WRITE_MODE="lab")
+        self.run_script("configure")
+        before = self.scoped_tools()
+        self.write_env(UNIFI_WRITE_MODE="lab", UNIFI_ALLOW_DIRECT_COMMIT="true")
+        self.run_script("configure")
+        self.assertIn("--lab-mode --allow-direct-commit", self.unit_text())
+        self.assertEqual(sorted(set(self.scoped_tools()) - set(before)), ["unifi_client_action"])
+        self.assertEqual(set(before) - set(self.scoped_tools()), set())  # locate and backups never depend on the flag
+        self.assertEqual(len(self.scoped_tools()), 21)
+        self.assertIn("direct-commit: on", self.run_script("status"))
+        self.fake_tokens_file()
+        self.assertIn("diagnose ok", self.run_script("diagnose"))
+
+    def test_ignored_in_read_only(self):
+        self.write_env(UNIFI_ALLOW_DIRECT_COMMIT="true")
+        self.assertIn("ignored in read-only", self.run_script("configure"))
+        self.assertNotIn("--allow-direct-commit", self.unit_text())
+        self.assertNotIn("unifi_client_action", self.scoped_tools())
+        self.assertIn("direct-commit: off", self.run_script("status"))
+
+    def test_refuses_a_value_that_is_not_true_or_false(self):
+        self.write_env(UNIFI_WRITE_MODE="lab", UNIFI_ALLOW_DIRECT_COMMIT="yes")
+        self.assertIn("UNIFI_ALLOW_DIRECT_COMMIT", self.run_script("configure", code=2))
+
+    def test_diagnose_flags_the_unit_disagreeing_with_the_flag_both_ways(self):
+        self.write_env(UNIFI_WRITE_MODE="lab")
+        self.run_script("configure")
+        self.fake_tokens_file()
+        unit = self.units()[0]
+        unit.write_text(unit.read_text().replace(" --lab-mode", " --lab-mode --allow-direct-commit"))
+        self.assertIn("unit contains --allow-direct-commit", self.run_script("diagnose", code=5))
+        self.write_env(UNIFI_WRITE_MODE="lab", UNIFI_ALLOW_DIRECT_COMMIT="true")
+        self.run_script("configure")
+        self.fake_tokens_file()
+        unit.write_text(unit.read_text().replace(" --allow-direct-commit", ""))
+        self.assertIn("no --allow-direct-commit", self.run_script("diagnose", code=5))
+
+    def test_live_counts_21_tools_with_the_flag_and_flags_a_missing_client_action(self):
+        self.write_env(UNIFI_WRITE_MODE="lab", UNIFI_ALLOW_DIRECT_COMMIT="true")
+        self.run_script("configure")
+        self.fake_tokens_file()
+        for mode, code, wanted in (("lab-direct", 0, "21 tools"), ("lab", 5, "cannot see: unifi_client_action")):
+            server = common.start_unifi_server(token=AGENT_TOKEN, mode=mode)
+            self.addCleanup(server.server_close)
+            self.addCleanup(server.shutdown)
+            env = self.runtime / ".env"
+            env.write_text("".join(line for line in env.read_text().splitlines(True) if not line.startswith("UNIFI_MCP_PORT="))
+                           + f"UNIFI_MCP_PORT={server.server_address[1]}\n")
+            self.assertIn(wanted, self.run_script("diagnose", "--live", code=code))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -39,6 +39,7 @@ SYS_BIN, SYS_ETC, SYS_LIB = "/usr/local/bin/rustunifimcp", "/etc/unifimcp", "/va
 SYS_UNIT = f"/etc/systemd/system/{SYSUNIT}"
 SYSROOT = os.environ.get("UNIFI_SYSTEM_ROOT", "")  # test seam: re-roots the reads of system paths
 LAB_FLAG = "--lab-mode"
+DIRECT_FLAG = "--allow-direct-commit"
 WSL_FIX = ("systemd --user is not available. On WSL2 add `[boot]` and `systemd=true` to /etc/wsl.conf, run "
            "`wsl --shutdown`, reopen the shell, then `loginctl enable-linger $USER` so the service survives logout.")
 # Read-only agent token: server `*` means the 11 read tools and cannot be mixed with names, so the two operational tools
@@ -50,7 +51,10 @@ AGENT_TOOLS = READ_TOOLS + OPS_TOOLS
 # Lab adds the change-set lifecycle but never approve (no approve call exists in lab) or add_controller.
 CHANGE_SET_TOOLS = ("unifi_create_change_set unifi_stage_change unifi_diff_change_set unifi_validate_change_set "
                     "unifi_apply_change_set unifi_get_change_set unifi_cancel_change_set").split()
-# Nothing but loopback plain HTTP and no self-approval or direct commit; --lab-mode is allowed only in lab (see forbidden()).
+# UNIFI_ALLOW_DIRECT_COMMIT: client_action has only gated actions (block, unblock, reconnect), so it joins the token only with the
+# flag; device_action keeps locate ungated and backups have no gate, so both stay in every mode and the server refuses the rest.
+DIRECT_TOOLS = ["unifi_client_action"]
+# Nothing but loopback plain HTTP and no self-approval; --lab-mode only in lab, --allow-direct-commit only with the flag (forbidden()).
 FORBIDDEN_FLAGS = ("--allow-direct-commit", "--allow-self-approval", "--allowed-host", "--allowed-origin",
                    "--allow-insecure-bind", "--allow-no-auth", "--tls-cert", "--tls-key")
 VERSION_RE = re.compile(r"\b(\d+)\.(\d+)\.(\d+)\b")
@@ -58,14 +62,20 @@ NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
 UNSAFE_PATH = re.compile(r"[\s%$\"'\\]")  # systemd would split or expand these inside ExecStart
 
 
-def agent_tools(mode: str) -> list:
-    """The tools the agent token may see in `mode`."""
-    return AGENT_TOOLS + (CHANGE_SET_TOOLS if mode in ("lab", "two-person") else [])
+def agent_tools(mode: str, direct: bool = False) -> list:
+    """The tools the agent token may see in `mode` (`direct`: UNIFI_ALLOW_DIRECT_COMMIT, already off in read-only)."""
+    return AGENT_TOOLS + (CHANGE_SET_TOOLS if mode in ("lab", "two-person") else []) + (DIRECT_TOOLS if direct else [])
 
 
-def forbidden(mode: str) -> tuple:
+def forbidden(mode: str, direct: bool = False) -> tuple:
     """Flags that are findings in the unit or on the running process for `mode`."""
-    return FORBIDDEN_FLAGS if mode == "lab" else FORBIDDEN_FLAGS + (LAB_FLAG,)
+    flags = FORBIDDEN_FLAGS if mode == "lab" else FORBIDDEN_FLAGS + (LAB_FLAG,)
+    return tuple(flag for flag in flags if not (direct and flag == DIRECT_FLAG))
+
+
+def direct_commit(env: dict) -> bool:
+    """UNIFI_ALLOW_DIRECT_COMMIT as it takes effect: true and a mode that can write."""
+    return (env.get("UNIFI_ALLOW_DIRECT_COMMIT") or "").lower() == "true" and (env.get("UNIFI_WRITE_MODE") or "read-only") != "read-only"
 
 
 class Refused(Exception):
@@ -198,6 +208,10 @@ def settings(paths: Paths, system: bool = False, migrating: bool = False) -> dic
     sites = [site.strip() for site in (env.get("UNIFI_AGENT_SITES") or "").split(",") if site.strip()]
     if not all(site == "*" or NAME_RE.match(site) for site in sites):
         raise Refused("UNIFI_AGENT_SITES must be a comma-separated list of site names (letters, digits, '.', '_' and '-') or '*'")
+    if (env.get("UNIFI_ALLOW_DIRECT_COMMIT") or "").lower() not in ("", "true", "false"):
+        raise Refused("UNIFI_ALLOW_DIRECT_COMMIT must be true, false or empty")
+    if mode == "read-only" and (env.get("UNIFI_ALLOW_DIRECT_COMMIT") or "").lower() == "true":
+        print("note: UNIFI_ALLOW_DIRECT_COMMIT is ignored in read-only mode", file=sys.stderr)
     port = env.get("UNIFI_MCP_PORT") or DEFAULT_PORT
     if not (port.isdigit() and 1024 <= int(port) <= 65535):
         raise Refused(f"UNIFI_MCP_PORT={port!r} must be 1024-65535")
@@ -210,7 +224,7 @@ def settings(paths: Paths, system: bool = False, migrating: bool = False) -> dic
             raise Refused(f"{path!r}: paths must not contain whitespace, quotes, backslashes, '%' or '$'")
         if path and not Path(path).is_absolute():  # the unit runs from another working directory
             raise Refused(f"{path!r}: UNIFI_CONTROLLERS_FILE and UNIFI_MCP_BIN must be absolute paths")
-    found = {"env": env, "mode": mode, "port": port, "timeout": timeout, "private": private_api(mode, private), "sites": ",".join(sites), "controllers_file": controllers_file}
+    found = {"env": env, "mode": mode, "port": port, "timeout": timeout, "private": private_api(mode, private), "direct": direct_commit(env), "sites": ",".join(sites), "controllers_file": controllers_file}
     if controllers_file:
         if sysform:
             raise Refused("UNIFI_CONTROLLERS_FILE is not supported with two-person in this build; keep the controllers in /etc/unifimcp/controllers.json yourself")
@@ -272,7 +286,7 @@ def render_unit(paths: Paths, cfg: dict, server: str) -> str:
     flags = (f"--controllers-file {inventory} --tokens-file {paths.tokens} --state-file {paths.state} "
              f"--audit-hmac-key-file {paths.hmac} --transport streamable-http --host 127.0.0.1 --port {cfg['port']} "
              f"--audit-format json --audit-log-file {paths.audit} --approval-timeout-secs {cfg['timeout']}"
-             + (f" {LAB_FLAG}" if cfg["mode"] == "lab" else ""))
+             + (f" {LAB_FLAG}" if cfg["mode"] == "lab" else "") + (f" {DIRECT_FLAG}" if cfg["direct"] else ""))
     return f"""[Unit]
 Description=NetClaw UniFi Network MCP (rustunifimcp, {cfg["mode"]})
 After=network-online.target
@@ -338,7 +352,7 @@ def mint_agent_token(paths: Paths, cfg: dict, server: str, tokens: str = "", exi
         if done.returncode or not lines:
             raise Refused(f"minting the agent token failed: {done.stderr.strip()[:300]}", 5)
         WRITE_ENV.update(paths.env, "UNIFI_MCP_TOKEN", lines[-1])
-    scoped = run("set-scope", *base, "--devices", devices, "--tools", ",".join(agent_tools(cfg["mode"])), "--yes",
+    scoped = run("set-scope", *base, "--devices", devices, "--tools", ",".join(agent_tools(cfg["mode"], cfg["direct"])), "--yes",
                         *(["--sites", cfg["sites"]] if cfg["sites"] else []))
     if scoped.returncode:
         raise Refused(f"scoping the agent token failed: {scoped.stderr.strip()[:300]}", 5)
@@ -417,7 +431,7 @@ def status(paths: Paths) -> None:
         version = str(why)
     private = "on" if private_api(env.get("UNIFI_WRITE_MODE") or "read-only", (env.get("UNIFI_ALLOW_PRIVATE_API") or "").lower()) else "off"
     print(f"unit: {active or 'unknown'}\nversion: {version}\nmode: {env.get('UNIFI_WRITE_MODE') or 'read-only'}\n"
-          f"private API: {private}\napproval window: {env.get('UNIFI_APPROVAL_TIMEOUT_SECS') or DEFAULT_TIMEOUT}s\n"
+          f"private API: {private}\ndirect-commit: {'on' if direct_commit(env) else 'off'}\napproval window: {env.get('UNIFI_APPROVAL_TIMEOUT_SECS') or DEFAULT_TIMEOUT}s\n"
           f"listen: 127.0.0.1:{env.get('UNIFI_MCP_PORT') or DEFAULT_PORT}")
 
 
@@ -453,7 +467,7 @@ def tool_result(reply: dict) -> dict | None:
         return None
 
 
-def live(env: dict, controllers: list, problems: list, mode: str = "read-only") -> None:
+def live(env: dict, controllers: list, problems: list, mode: str = "read-only", direct: bool = False) -> None:
     """Ask the running server as the agent: tool list, then `unifimcp_status` (mode and per-controller reachability and version)."""
     token, url = env.get("UNIFI_MCP_TOKEN", ""), f"http://127.0.0.1:{env.get('UNIFI_MCP_PORT') or DEFAULT_PORT}/mcp"
     if not token:
@@ -475,7 +489,7 @@ def live(env: dict, controllers: list, problems: list, mode: str = "read-only") 
     found = VERSION_RE.search(str(version))
     if mode != "read-only" and (not found or tuple(int(n) for n in found.groups()) < min_write_version()):
         raise Refused(f"HALT: the running server reports version {version}; writes need >= {'.'.join(map(str, min_write_version()))}", 3)
-    wanted = agent_tools(mode)
+    wanted = agent_tools(mode, direct)
     if set(names) - set(wanted):
         problems.append("the agent token can see tools it should not: " + ", ".join(sorted(set(names) - set(wanted))))
     if set(wanted) - set(names):
@@ -526,9 +540,11 @@ def diagnose(paths: Paths, with_live: bool) -> None:
         check_write_version(unit_server(unit) or binary(paths, cfg["env"]))
         if unit and LAB_FLAG not in unit:
             problems.append("lab mode is set but the unit has no --lab-mode; re-run configure")
-    problems += [f"unit contains {flag}" for flag in forbidden(cfg["mode"]) if flag in unit]
+    if cfg["direct"] and unit and DIRECT_FLAG not in unit:
+        problems.append(f"UNIFI_ALLOW_DIRECT_COMMIT=true but the unit has no {DIRECT_FLAG}; re-run configure")
+    problems += [f"unit contains {flag}" for flag in forbidden(cfg["mode"], cfg["direct"]) if flag in unit]
     running = live_command_line()
-    problems += [f"the running server has {flag} on its command line" for flag in forbidden(cfg["mode"]) if flag in running]
+    problems += [f"the running server has {flag} on its command line" for flag in forbidden(cfg["mode"], cfg["direct"]) if flag in running]
     if unit and "--host 127.0.0.1" not in unit:
         problems.append("unit is not bound to 127.0.0.1")
     try:
@@ -547,7 +563,7 @@ def diagnose(paths: Paths, with_live: bool) -> None:
     if not cfg["env"].get("UNIFI_MCP_TOKEN"):
         problems.append("UNIFI_MCP_TOKEN is empty in .env")
     if with_live:
-        live(cfg["env"], cfg["controllers"], problems, cfg["mode"])
+        live(cfg["env"], cfg["controllers"], problems, cfg["mode"], cfg["direct"])
     if problems:
         raise Refused("diagnose failed:\n  " + "\n  ".join(problems), 5)
     print("diagnose ok")
@@ -621,10 +637,10 @@ def packaging_file(paths: Paths, env: dict, kind: str) -> Path:
 
 def render_system_unit(template: str, cfg: dict) -> str:
     """The tarball's own unit, hardening verbatim, with only ExecStart replaced: loopback plain HTTP, no remote allowed-host,
-    allowed-origin or TLS flags, no --lab-mode, no --allow-self-approval, no --allow-direct-commit (so no placeholder is left)."""
+    allowed-origin or TLS flags, no --lab-mode, no --allow-self-approval, --allow-direct-commit only with the flag (so no placeholder is left)."""
     flags = (f"--controllers-file {SYS_ETC}/controllers.json --tokens-file {SYS_LIB}/tokens.json --state-file {SYS_LIB}/changesets.json "
              f"--approval-timeout-secs {cfg['timeout']} --audit-hmac-key-file {SYS_LIB}/audit-hmac.key --transport streamable-http "
-             f"--host 127.0.0.1 --port {cfg['port']} --audit-format json --audit-log-file {SYS_LIB}/audit.jsonl")
+             f"--host 127.0.0.1 --port {cfg['port']} --audit-format json --audit-log-file {SYS_LIB}/audit.jsonl" + (f" {DIRECT_FLAG}" if cfg["direct"] else ""))
     unit, count = re.subn(r"^ExecStart=(?:.*\\\n)*.*\n", lambda _: f"ExecStart={SYS_BIN} {flags}\n", template, count=1, flags=re.M)
     if count != 1 or re.search(r"@[A-Z_]+@", unit):
         raise Refused("the tarball's unit has no ExecStart or a placeholder this build does not know; reinstall or report it", 5)
@@ -750,8 +766,10 @@ def diagnose_system(paths: Paths, with_live: bool) -> None:
         problems.append(f"{SYSUNIT} is {info.get('ActiveState') or 'not running'}")
     started = info.get("ExecStart", "")
     running = live_command_line(info.get("MainPID", "0"))
-    problems += [f"the running service has {flag} on its command line" for flag in forbidden("two-person") if flag in running]
-    problems += [f"the service command line has {flag}" for flag in forbidden("two-person") if flag in started]
+    problems += [f"the running service has {flag} on its command line" for flag in forbidden("two-person", cfg["direct"]) if flag in running]
+    problems += [f"the service command line has {flag}" for flag in forbidden("two-person", cfg["direct"]) if flag in started]
+    if cfg["direct"] and started and DIRECT_FLAG not in started:
+        problems.append(f"UNIFI_ALLOW_DIRECT_COMMIT=true but the service has no {DIRECT_FLAG}; re-run configure")
     if started and "--host 127.0.0.1" not in started:
         problems.append("the service is not bound to 127.0.0.1")
     unit_file = sys_path(SYS_UNIT)
@@ -780,7 +798,7 @@ def diagnose_system(paths: Paths, with_live: bool) -> None:
     if not cfg["env"].get("UNIFI_MCP_TOKEN"):
         problems.append("UNIFI_MCP_TOKEN is empty in .env")
     if with_live:
-        live(cfg["env"], cfg["controllers"], problems, "two-person")
+        live(cfg["env"], cfg["controllers"], problems, "two-person", cfg["direct"])
     if problems:
         raise Refused("diagnose failed:\n  " + "\n  ".join(problems), 5)
     print("diagnose ok (system unit, two-person)")
@@ -796,6 +814,7 @@ def system_command(paths: Paths, cmd: str, with_live: bool) -> None:
         version = subprocess.run([str(sys_path(SYS_BIN)), "--version"], capture_output=True, text=True).stdout.strip()
         return print(f"unit: {active} (system, {SERVICE_USER})\nversion: {version}\nmode: {env.get('UNIFI_WRITE_MODE') or 'read-only'}\n"
                      f"private API: {'on' if private_api('two-person', (env.get('UNIFI_ALLOW_PRIVATE_API') or '').lower()) else 'off'}\n"
+                     f"direct-commit: {'on' if direct_commit(env) else 'off'}\n"
                      f"approval window: {env.get('UNIFI_APPROVAL_TIMEOUT_SECS') or DEFAULT_TIMEOUT}s\n"
                      f"listen: 127.0.0.1:{env.get('UNIFI_MCP_PORT') or DEFAULT_PORT}")
     begin_sudo()
