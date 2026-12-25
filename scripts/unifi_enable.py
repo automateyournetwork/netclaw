@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Configure and run the pinned rustunifimcp as a `systemd --user` service (spec 305, read-only and lab modes).
+"""Configure and run the pinned rustunifimcp as a `systemd --user` service, or as a system unit for two-person (spec 305).
 
-    enable | disable | configure | start | stop | restart | status | diagnose [--live] | remove [--purge]
+    enable | disable | configure | start | stop | restart | status | diagnose [--live] | migrate-system | migrate-user | remove [--purge]
 
 Reads `<runtime-home>/.env`; never installs software. Exit codes: 0 ok, 2 usage/configuration error,
 3 version gate refused, 4 service manager unavailable, 5 diagnose failure, 6 two-person requested without the system form.
-UNIFI_WRITE_MODE is read-only or lab (`--lab-mode` waives the second approver only and needs a server >= minWriteVersion);
-two-person is not supported in this build. The controller API key is rendered to a 0600 file
+UNIFI_WRITE_MODE is read-only or lab (`--lab-mode` waives the second approver only and needs a server >= minWriteVersion),
+or two-person, which runs only as the system unit under the `unifimcp` user (`migrate-system`, needs sudo).
+The controller API key is rendered to a 0600 file
 and the agent token goes straight into `.env`; neither is ever printed, logged or put on a command line. Stdlib only.
 """
 from __future__ import annotations
@@ -16,6 +17,8 @@ import importlib.util
 import json
 import os
 import re
+import secrets
+import shlex
 import shutil
 import subprocess
 import sys
@@ -29,6 +32,11 @@ AGENT = "netclaw-agent"
 DEFAULT_PORT = "30033"
 DEFAULT_TIMEOUT = "900"
 MIN_CONTROLLER = (10, 5, 67)
+SYSUNIT = "rustunifimcp.service"
+SERVICE_USER = "unifimcp"
+SYS_BIN, SYS_ETC, SYS_LIB = "/usr/local/bin/rustunifimcp", "/etc/unifimcp", "/var/lib/unifimcp"
+SYS_UNIT = f"/etc/systemd/system/{SYSUNIT}"
+SYSROOT = os.environ.get("UNIFI_SYSTEM_ROOT", "")  # test seam: re-roots the reads of system paths
 LAB_FLAG = "--lab-mode"
 WSL_FIX = ("systemd --user is not available. On WSL2 add `[boot]` and `systemd=true` to /etc/wsl.conf, run "
            "`wsl --shutdown`, reopen the shell, then `loginctl enable-linger $USER` so the service survives logout.")
@@ -51,7 +59,7 @@ UNSAFE_PATH = re.compile(r"[\s%$\"'\\]")  # systemd would split or expand these 
 
 def agent_tools(mode: str) -> list:
     """The tools the agent token may see in `mode`."""
-    return AGENT_TOOLS + (CHANGE_SET_TOOLS if mode == "lab" else [])
+    return AGENT_TOOLS + (CHANGE_SET_TOOLS if mode in ("lab", "two-person") else [])
 
 
 def forbidden(mode: str) -> tuple:
@@ -135,8 +143,8 @@ def check_controllers_file(path: str) -> list:
 
 
 def private_api(mode: str, private: str) -> bool:
-    """Lab turns the private API on unless explicitly false (most change-set kinds need it); read-only only when explicitly true."""
-    return private == "true" or (mode == "lab" and private != "false")
+    """Lab and two-person turn the private API on unless explicitly false (most change-set kinds need it); read-only only when explicitly true."""
+    return private == "true" or (mode != "read-only" and private != "false")
 
 
 def min_write_version() -> tuple:
@@ -163,17 +171,25 @@ def check_write_version(server: str) -> None:
                       f"Reads still work; upgrade the pin or set UNIFI_WRITE_MODE=read-only", 3)
 
 
-def settings(paths: Paths) -> dict:
-    """Validate `.env` and return the effective settings; refuses before anything is written."""
+def settings(paths: Paths, system: bool = False, migrating: bool = False) -> dict:
+    """Validate `.env` and return the effective settings; refuses before anything is written.
+
+    `system`: the system form is installed (two-person only); `migrating`: migrate-system reads the key one last time."""
     env = read_env(paths)
     approvers = sorted(key for key in env if key.startswith("UNIFI_APPROVER"))
     if approvers:
         raise Refused(f"{', '.join(approvers)} in .env: approver credentials never belong in the agent's environment; remove them")
     mode = env.get("UNIFI_WRITE_MODE") or "read-only"
-    if mode == "two-person":
-        raise Refused("two-person mode needs the system unit under the unifimcp user, which this build does not provide yet", 6)
-    if mode not in ("read-only", "lab"):
-        raise Refused(f"UNIFI_WRITE_MODE={mode} is not supported in this build; use read-only or lab")
+    if mode == "two-person" and not (system or migrating):
+        raise Refused("two-person mode needs the system unit under the unifimcp user; run `unifi-enable.sh migrate-system` (needs sudo)", 6)
+    if mode not in ("read-only", "lab", "two-person"):
+        raise Refused(f"UNIFI_WRITE_MODE={mode} is not supported in this build; use read-only, lab or two-person")
+    if system and mode != "two-person":
+        raise Refused(f"the system form is installed but UNIFI_WRITE_MODE={mode}; run `unifi-enable.sh migrate-user` (needs sudo)")
+    sysform = system or migrating
+    if system and not migrating and env.get("UNIFI_API_KEY"):
+        raise Refused("UNIFI_API_KEY is set in .env: the agent could call the controller directly and bypass two-person approval; "
+                      f"blank it (the key lives in {SYS_ETC}/secrets)")
     private = (env.get("UNIFI_ALLOW_PRIVATE_API") or "").lower()
     if private not in ("", "true", "false"):
         raise Refused("UNIFI_ALLOW_PRIVATE_API must be true, false or empty")
@@ -195,12 +211,14 @@ def settings(paths: Paths) -> dict:
             raise Refused(f"{path!r}: UNIFI_CONTROLLERS_FILE and UNIFI_MCP_BIN must be absolute paths")
     found = {"env": env, "mode": mode, "port": port, "timeout": timeout, "private": private_api(mode, private), "sites": ",".join(sites), "controllers_file": controllers_file}
     if controllers_file:
+        if sysform:
+            raise Refused("UNIFI_CONTROLLERS_FILE is not supported with two-person in this build; keep the controllers in /etc/unifimcp/controllers.json yourself")
         if not Path(controllers_file).is_file():
             raise Refused(f"UNIFI_CONTROLLERS_FILE {controllers_file} does not exist")
         return {**found, "controllers": check_controllers_file(controllers_file)}
     name = env.get("UNIFI_CONTROLLER_NAME") or "unifi"
     endpoint, key, site = env.get("UNIFI_ENDPOINT", ""), env.get("UNIFI_API_KEY", ""), env.get("UNIFI_SITE") or "default"
-    missing = [k for k, v in (("UNIFI_ENDPOINT", endpoint), ("UNIFI_API_KEY", key)) if not v]
+    missing = [k for k, v in (("UNIFI_ENDPOINT", endpoint), ("UNIFI_API_KEY", key)) if not v and not (system and k == "UNIFI_API_KEY")]
     if missing:
         raise Refused(f"set {', '.join(missing)} in {paths.env} (or UNIFI_CONTROLLERS_FILE)")
     if not NAME_RE.match(name):
@@ -213,9 +231,10 @@ def settings(paths: Paths) -> dict:
     ca = env.get("UNIFI_CA_PATH", "")
     if ca and not Path(ca).is_file():
         raise Refused(f"UNIFI_CA_PATH {ca} does not exist")
-    entry = {"endpoint": endpoint, "site": site, "api_key_file": str(paths.secrets / f"{name}.key"), "allow_private_api": found["private"]}
+    entry = {"endpoint": endpoint, "site": site, "allow_private_api": found["private"],
+             "api_key_file": f"{SYS_ETC}/secrets/{name}.key" if sysform else str(paths.secrets / f"{name}.key")}
     if ca:
-        entry["ca_pem_path"] = str(paths.ca)
+        entry["ca_pem_path"] = f"{SYS_ETC}/ca.pem" if sysform else str(paths.ca)
     return {**found, "controllers": [name], "name": name, "key": key, "ca": ca, "entry": entry}
 
 
@@ -295,23 +314,26 @@ def main_pid() -> int:
     return int(shown.partition("=")[2]) if shown.partition("=")[2].isdigit() else 0
 
 
-def mint_agent_token(paths: Paths, cfg: dict, server: str) -> None:
+def mint_agent_token(paths: Paths, cfg: dict, server: str, tokens: str = "", exists: bool | None = None, cli=None) -> None:
     """Create the agent token (read tools only), then scope it to the configured controllers, mode and sites.
 
-    The secret is the one line the server prints; it goes to .env, never to argv or output."""
-    base = ["--tokens-file", str(paths.tokens), "--name", AGENT]
+    The secret is the one line the server prints; it goes to .env, never to argv or output.
+    The system form passes its own `tokens` path, `exists` and a `cli` that runs the server as the service user."""
+    base = ["--tokens-file", tokens or str(paths.tokens), "--name", AGENT]
     devices = ",".join(cfg["controllers"])
+    exists = has_agent_token(paths.tokens) if exists is None else exists
+    run = cli or (lambda *args: server_cli(server, *args))
     done = None
-    if not has_agent_token(paths.tokens):
-        done = server_cli(server, "add", *base, "--devices", devices, "--tools", "*", "--actor-type", "agent")
+    if not exists:
+        done = run("add", *base, "--devices", devices, "--tools", "*", "--actor-type", "agent")
     elif not cfg["env"].get("UNIFI_MCP_TOKEN"):
-        done = server_cli(server, "rotate", *base)
+        done = run("rotate", *base)
     if done is not None:
         lines = done.stdout.split()
         if done.returncode or not lines:
             raise Refused(f"minting the agent token failed: {done.stderr.strip()[:300]}", 5)
         WRITE_ENV.update(paths.env, "UNIFI_MCP_TOKEN", lines[-1])
-    scoped = server_cli(server, "set-scope", *base, "--devices", devices, "--tools", ",".join(agent_tools(cfg["mode"])), "--yes",
+    scoped = run("set-scope", *base, "--devices", devices, "--tools", ",".join(agent_tools(cfg["mode"])), "--yes",
                         *(["--sites", cfg["sites"]] if cfg["sites"] else []))
     if scoped.returncode:
         raise Refused(f"scoping the agent token failed: {scoped.stderr.strip()[:300]}", 5)
@@ -372,10 +394,10 @@ def gate_start(paths: Paths) -> None:
         check_write_version(unit_server(unit))
 
 
-def live_command_line() -> list:
-    """Arguments of the running service's main process (from /proc), empty when it is not running."""
+def live_command_line(pid: str | None = None) -> list:
+    """Arguments of the running service's main process (from /proc; `pid` for a system unit), empty when it is not running."""
     try:
-        pid = main_pid()
+        pid = int(pid) if pid is not None else main_pid()
         return Path(f"/proc/{pid}/cmdline").read_bytes().decode(errors="replace").split("\0") if pid > 0 else []
     except OSError:
         return []
@@ -446,8 +468,8 @@ def live(env: dict, controllers: list, problems: list, mode: str = "read-only") 
     version = init.get("result", {}).get("serverInfo", {}).get("version", "?")
     print(f"live: {version} answered, {len(names)} tools")
     found = VERSION_RE.search(str(version))
-    if mode == "lab" and (not found or tuple(int(n) for n in found.groups()) < min_write_version()):
-        raise Refused(f"HALT: the running server reports version {version}; lab mode needs >= {'.'.join(map(str, min_write_version()))}", 3)
+    if mode != "read-only" and (not found or tuple(int(n) for n in found.groups()) < min_write_version()):
+        raise Refused(f"HALT: the running server reports version {version}; writes need >= {'.'.join(map(str, min_write_version()))}", 3)
     wanted = agent_tools(mode)
     if set(names) - set(wanted):
         problems.append("the agent token can see tools it should not: " + ", ".join(sorted(set(names) - set(wanted))))
@@ -548,15 +570,282 @@ def remove(paths: Paths, purge: bool) -> None:
         print(f"removed the unit and binary; config and credentials kept in {paths.root} (--purge deletes them)")
 
 
+def sys_path(path: str) -> Path:
+    return Path(SYSROOT + path)
+
+
+def system_installed() -> bool:
+    return sys_path(SYS_UNIT).is_file()
+
+
+def sudo(*argv: str, user: str = "", stdin: str | None = None, check: bool = True) -> subprocess.CompletedProcess:
+    """One privileged command (UNIFI_SUDO overrides `sudo`); a secret only ever travels on stdin, never argv."""
+    prefix = shlex.split(os.environ.get("UNIFI_SUDO") or "sudo")
+    done = subprocess.run([*prefix, *(["-u", user] if user else []), *argv], input=stdin, capture_output=True, text=True)
+    if check and done.returncode:
+        raise Refused(f"sudo {' '.join(argv[:2])} failed: {(done.stderr or done.stdout).strip()[:300]}", 5)
+    return done
+
+
+def put(dest: str, text: str, mode: str = "0600", owner: str = SERVICE_USER) -> None:
+    """Create `dest` with its final owner and mode, then fill it; the content goes through tee's stdin."""
+    sudo("install", "-m", mode, "-o", owner, "-g", owner, "/dev/null", dest)
+    sudo("tee", dest, stdin=text)
+
+
+def service_cli(*args: str) -> subprocess.CompletedProcess:
+    return sudo(SYS_BIN, "token", *args, user=SERVICE_USER, check=False)
+
+
+def begin_sudo() -> None:
+    first = shlex.split(os.environ.get("UNIFI_SUDO") or "sudo")[0]
+    if not shutil.which(first) or not shutil.which("systemctl"):
+        raise Refused("the system form needs sudo and systemd", 4)
+    print("sudo is needed once for the system form; you may be asked for your password")
+    sudo("-v")
+
+
+def packaging_file(paths: Paths, env: dict, kind: str) -> Path:
+    """A file of the verified tarball's packaging/systemd kept beside the installed binary."""
+    found = Path(binary(paths, env)).resolve().parent / "packaging" / "systemd" / f"rustunifimcp.{kind}"
+    if not found.is_file():
+        raise Refused(f"the verified tarball's packaging file {found} is missing; reinstall with `install.sh --add unifi`", 5)
+    return found
+
+
+def render_system_unit(template: str, cfg: dict) -> str:
+    """The tarball's own unit, hardening verbatim, with only ExecStart replaced: loopback plain HTTP, no remote allowed-host,
+    allowed-origin or TLS flags, no --lab-mode, no --allow-self-approval, no --allow-direct-commit (so no placeholder is left)."""
+    flags = (f"--controllers-file {SYS_ETC}/controllers.json --tokens-file {SYS_LIB}/tokens.json --state-file {SYS_LIB}/changesets.json "
+             f"--approval-timeout-secs {cfg['timeout']} --audit-hmac-key-file {SYS_LIB}/audit-hmac.key --transport streamable-http "
+             f"--host 127.0.0.1 --port {cfg['port']} --audit-format json --audit-log-file {SYS_LIB}/audit.jsonl")
+    unit, count = re.subn(r"^ExecStart=(?:.*\\\n)*.*\n", lambda _: f"ExecStart={SYS_BIN} {flags}\n", template, count=1, flags=re.M)
+    if count != 1 or re.search(r"@[A-Z_]+@", unit):
+        raise Refused("the tarball's unit has no ExecStart or a placeholder this build does not know; reinstall or report it", 5)
+    return unit
+
+
+def migrate_system(paths: Paths) -> None:
+    """Move the service to a system unit under `unifimcp` (research D2, D3); safe to re-run until it succeeds."""
+    cfg = settings(paths, migrating=True)
+    if cfg["mode"] != "two-person":
+        raise Refused("set UNIFI_WRITE_MODE=two-person in .env before migrate-system")
+    server = str(Path(binary(paths, cfg["env"])).resolve())
+    check_write_version(server)
+    unit = render_system_unit(packaging_file(paths, cfg["env"], "service").read_text(), cfg)
+    sysusers, tmpfiles = packaging_file(paths, cfg["env"], "sysusers"), packaging_file(paths, cfg["env"], "tmpfiles")
+    begin_sudo()
+    if shutil.which("systemctl"):  # the user unit holds the same port
+        systemctl("stop", UNIT, check=False)
+    sudo("systemd-sysusers", str(sysusers))
+    sudo("systemd-tmpfiles", "--create", str(tmpfiles))
+    sudo("install", "-m", "0755", "-o", "root", "-g", "root", "-D", server, SYS_BIN)
+    ca = cfg["entry"].get("ca_pem_path")
+    if ca:  # a public CA certificate: root-owned and world-readable, in a place ProtectHome=yes does not hide
+        sudo("install", "-m", "0644", "-o", "root", "-g", "root", cfg["ca"], ca)
+    sudo("install", "-d", "-m", "0700", "-o", SERVICE_USER, "-g", SERVICE_USER, f"{SYS_ETC}/secrets")
+    put(f"{SYS_ETC}/controllers.json", json.dumps({"version": 1, "devices": {cfg["name"]: cfg["entry"]}}, indent=2) + "\n")
+    put(cfg["entry"]["api_key_file"], cfg["key"] + "\n")
+    # the user-unit token store and change-set state were writable by the agent's account (a planted human token would
+    # approve its plans, a forged change set is an approval record), so the system form starts both fresh; only the audit log comes across
+    first = sudo("test", "-f", f"{SYS_LIB}/tokens.json", check=False).returncode != 0
+    if first:
+        sudo("rm", "-f", f"{SYS_LIB}/changesets.json")  # the server starts an absent state file empty
+    if sudo("test", "-f", f"{SYS_LIB}/audit-hmac.key", check=False).returncode != 0:
+        put(f"{SYS_LIB}/audit-hmac.key", secrets.token_hex(32) + "\n")  # fresh; the user unit's key is not carried (research D3, T041)
+    if paths.audit.is_file():
+        sudo("install", "-m", "0600", "-o", SERVICE_USER, "-g", SERVICE_USER, str(paths.audit), f"{SYS_LIB}/audit.jsonl")
+    mint_agent_token(paths, cfg, SYS_BIN, f"{SYS_LIB}/tokens.json", not first, service_cli)
+    if not cfg["env"].get("UNIFI_MCP_PORT"):
+        WRITE_ENV.update(paths.env, "UNIFI_MCP_PORT", cfg["port"])
+    put(SYS_UNIT, unit, "0644", "root")
+    for verb in (("daemon-reload",), ("enable", SYSUNIT), ("restart", SYSUNIT)):
+        sudo("systemctl", *verb)
+    # only now that the system copy runs: drop everything the agent's account could read or edit
+    if shutil.which("systemctl"):
+        systemctl("disable", UNIT, check=False)
+    paths.unit.unlink(missing_ok=True)
+    for gone in (paths.tokens, paths.state, paths.audit, paths.hmac, paths.controllers, paths.ca):
+        gone.unlink(missing_ok=True)
+    shutil.rmtree(paths.secrets, ignore_errors=True)
+    WRITE_ENV.update(paths.env, "UNIFI_API_KEY", "")
+    print(f"migrated to {SYSUNIT} running as {SERVICE_USER}; UNIFI_API_KEY is blank in {paths.env}")
+    print("tokens and open change sets from the user unit were not carried over: restart the gateway for the new UNIFI_MCP_TOKEN, "
+          "re-plan open changes, then mint approver tokens")
+    diagnose_system(paths, False)
+
+
+def drop_human_tokens(store: Path) -> None:
+    """An approver's token must not follow the store into the agent's runtime home: it would stay valid on the lab service."""
+    if not store.is_file():
+        return
+    data = json.loads(store.read_text())
+    humans = [entry.get("name", "?") for entry in data.get("tokens", []) if entry.get("actor_type") == "human"]
+    if not humans:
+        return
+    data["tokens"] = [entry for entry in data["tokens"] if entry.get("actor_type") != "human"]
+    store.write_text(json.dumps(data, indent=2) + "\n")
+    print(f"revoked human token(s) {', '.join(humans)}: approvers do not carry over to the user unit")
+
+
+def migrate_user(paths: Paths) -> None:
+    """Reverse of migrate-system: back to the `systemd --user` unit for read-only or lab."""
+    if not system_installed():
+        raise Refused("the system form is not installed; nothing to migrate", 2)
+    if (read_env(paths).get("UNIFI_WRITE_MODE") or "read-only") not in ("read-only", "lab"):
+        raise Refused("set UNIFI_WRITE_MODE to read-only or lab, and UNIFI_API_KEY, in .env before migrate-user")
+    cfg = settings(paths)
+    server = binary(paths, cfg["env"])
+    if cfg["mode"] == "lab":
+        check_write_version(server)
+    require_manager()
+    begin_sudo()
+    for verb in ("stop", "disable"):
+        sudo("systemctl", verb, SYSUNIT, check=False)
+    paths.root.mkdir(parents=True, exist_ok=True, mode=0o700)
+    for name in ("tokens.json", "changesets.json", "audit.jsonl", "audit-hmac.key"):
+        if sudo("test", "-f", f"{SYS_LIB}/{name}", check=False).returncode == 0:
+            sudo("install", "-m", "0600", "-o", str(os.getuid()), "-g", str(os.getgid()), f"{SYS_LIB}/{name}", str(paths.root / name))
+    drop_human_tokens(paths.tokens)
+    configure(paths)
+    sudo("rm", "-rf", SYS_UNIT, SYS_BIN, SYS_ETC, SYS_LIB)
+    sudo("systemctl", "daemon-reload")
+    systemctl("enable", UNIT)
+    systemctl("restart", UNIT)
+    print(f"migrated back to the user unit ({cfg['mode']}); the {SERVICE_USER} account is left in place")
+
+
+def system_show(*props: str) -> dict:
+    out = subprocess.run(["systemctl", "show", SYSUNIT, *[f"-p{prop}" for prop in props]], capture_output=True, text=True).stdout
+    return dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
+
+
+def diagnose_system(paths: Paths, with_live: bool) -> None:
+    """Two-person separation checks (research D2): system scope, service user, nothing of the service writable by this user."""
+    try:
+        cfg = settings(paths, system=True)
+    except Refused as why:
+        raise Refused(str(why), 5) from None
+    problems: list[str] = []
+    info = system_show("LoadState", "ActiveState", "User", "MainPID", "FragmentPath", "ExecStart")
+    fragment = info.get("FragmentPath", "")
+    if info.get("LoadState") != "loaded":
+        problems.append(f"{SYSUNIT} is not loaded by the system manager")
+    elif not fragment.startswith(("/etc/systemd/system/", "/usr/lib/systemd/system/", "/lib/systemd/system/")):
+        problems.append(f"{SYSUNIT} is not a system-scope unit ({fragment})")
+    if info.get("User") != SERVICE_USER:
+        problems.append(f"the service runs as user {info.get('User') or 'root'}, not {SERVICE_USER}")
+    if info.get("ActiveState") != "active":
+        problems.append(f"{SYSUNIT} is {info.get('ActiveState') or 'not running'}")
+    started = info.get("ExecStart", "")
+    running = live_command_line(info.get("MainPID", "0"))
+    problems += [f"the running service has {flag} on its command line" for flag in forbidden("two-person") if flag in running]
+    problems += [f"the service command line has {flag}" for flag in forbidden("two-person") if flag in started]
+    if started and "--host 127.0.0.1" not in started:
+        problems.append("the service is not bound to 127.0.0.1")
+    unit_file = sys_path(SYS_UNIT)
+    if unit_file.is_file() and re.search(r"@[A-Z_]+@", unit_file.read_text()):
+        problems.append(f"{SYS_UNIT} still has a template placeholder; re-run migrate-system")
+    if paths.unit.is_file():
+        problems.append(f"the user unit {paths.unit} still exists; it must be gone")
+    for path, what, rights in ((f"{SYS_LIB}/tokens.json", "token store", (os.R_OK, os.W_OK)), (f"{SYS_LIB}/audit-hmac.key", "audit HMAC key", (os.R_OK, os.W_OK)),
+                               (f"{SYS_ETC}/secrets/{cfg['name']}.key", "controller API key", (os.R_OK, os.W_OK)),
+                               (f"{SYS_LIB}/changesets.json", "change-set state", (os.W_OK,)), (f"{SYS_ETC}/controllers.json", "controllers file", (os.W_OK,)),
+                               (SYS_BIN, "server binary", (os.W_OK,))):
+        if any(os.access(sys_path(path), right) for right in rights):  # each right on its own: readable-only is still a leak
+            problems.append(f"the {what} {path} is readable or writable by this user; two-person separation is not in place")
+    # -k ignores a cached timestamp, so only NOPASSWD (or root) passes: either lets the agent read the secrets above.
+    # Any NOPASSWD grant fails, even a narrow one: `NOPASSWD: /usr/bin/cat` reads them too and `true` would not show it.
+    if os.geteuid() == 0:
+        problems.append("diagnose runs as root; run it as the agent's account, which must not be root")
+    elif shutil.which(shlex.split(os.environ.get("UNIFI_SUDO") or "sudo")[0]) and (
+            sudo("-k", "-n", "true", check=False).returncode == 0 or "NOPASSWD" in sudo("-k", "-n", "-l", check=False).stdout):
+        problems.append("this user has passwordless sudo, so the agent could read the approver's token; "
+                        "two-person needs an agent account with no NOPASSWD sudo grant")
+    if not sys_path(SYS_BIN).is_file():
+        problems.append(f"the server binary {SYS_BIN} is missing")
+    else:
+        check_write_version(str(sys_path(SYS_BIN)))
+    if not cfg["env"].get("UNIFI_MCP_TOKEN"):
+        problems.append("UNIFI_MCP_TOKEN is empty in .env")
+    if with_live:
+        live(cfg["env"], cfg["controllers"], problems, "two-person")
+    if problems:
+        raise Refused("diagnose failed:\n  " + "\n  ".join(problems), 5)
+    print("diagnose ok (system unit, two-person)")
+
+
+def system_command(paths: Paths, cmd: str, with_live: bool) -> None:
+    """Every command except remove and migrate, acting on the installed system unit."""
+    if cmd == "diagnose":
+        return diagnose_system(paths, with_live)
+    if cmd == "status":
+        env = read_env(paths)
+        active = system_show("ActiveState").get("ActiveState", "unknown")
+        version = subprocess.run([str(sys_path(SYS_BIN)), "--version"], capture_output=True, text=True).stdout.strip()
+        return print(f"unit: {active} (system, {SERVICE_USER})\nversion: {version}\nmode: {env.get('UNIFI_WRITE_MODE') or 'read-only'}\n"
+                     f"private API: {'on' if private_api('two-person', (env.get('UNIFI_ALLOW_PRIVATE_API') or '').lower()) else 'off'}\n"
+                     f"approval window: {env.get('UNIFI_APPROVAL_TIMEOUT_SECS') or DEFAULT_TIMEOUT}s\n"
+                     f"listen: 127.0.0.1:{env.get('UNIFI_MCP_PORT') or DEFAULT_PORT}")
+    begin_sudo()
+    if cmd in ("stop", "disable"):
+        sudo("systemctl", "stop", SYSUNIT)
+        if cmd == "disable":
+            sudo("systemctl", "disable", SYSUNIT)
+        return
+    cfg = settings(paths, system=True)
+    check_write_version(str(sys_path(SYS_BIN)))
+    if cmd in ("configure", "enable"):  # controllers and secrets are the operator's in /etc/unifimcp; NetClaw only re-scopes its token
+        mint_agent_token(paths, cfg, SYS_BIN, f"{SYS_LIB}/tokens.json", True, service_cli)
+        print(f"re-scoped the agent token for two-person ({SYSUNIT})")
+    changed = False
+    if cmd in ("configure", "enable"):  # the unit carries NetClaw's flags (port, window); keep it current
+        if not cfg["env"].get("UNIFI_MCP_PORT"):
+            WRITE_ENV.update(paths.env, "UNIFI_MCP_PORT", cfg["port"])
+        wanted = render_system_unit(packaging_file(paths, cfg["env"], "service").read_text(), cfg)
+        changed = not sys_path(SYS_UNIT).is_file() or sys_path(SYS_UNIT).read_text() != wanted
+        if changed:
+            put(SYS_UNIT, wanted, "0644", "root")
+            sudo("systemctl", "daemon-reload")
+    if cmd == "configure":
+        if changed:
+            sudo("systemctl", "try-restart", SYSUNIT)  # applies the new unit without starting a stopped one
+        elif system_show("ActiveState").get("ActiveState") == "active":  # the server keeps its token store until signalled
+            sudo("systemctl", "kill", "-s", "HUP", SYSUNIT)
+        return
+    if cmd == "enable":
+        sudo("systemctl", "enable", SYSUNIT)
+    sudo("systemctl", "restart" if cmd in ("enable", "restart") else "start", SYSUNIT)
+
+
+def remove_system(purge: bool) -> None:
+    """Remove the system unit and binary; /etc/unifimcp and /var/lib/unifimcp stay unless --purge."""
+    if not any(sys_path(path).exists() for path in (SYS_UNIT, SYS_BIN, SYS_ETC, SYS_LIB)):
+        return
+    begin_sudo()
+    for verb in ("stop", "disable"):
+        sudo("systemctl", verb, SYSUNIT, check=False)
+    sudo("rm", "-rf", SYS_UNIT, SYS_BIN, *([SYS_ETC, SYS_LIB] if purge else []))
+    sudo("systemctl", "daemon-reload")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="unifi-enable.sh", description=__doc__.splitlines()[0])
-    parser.add_argument("cmd", choices=["enable", "disable", "configure", "start", "stop", "restart", "status", "diagnose", "remove"])
+    parser.add_argument("cmd", choices=["enable", "disable", "configure", "start", "stop", "restart", "status", "diagnose", "remove", "migrate-system", "migrate-user"])
     parser.add_argument("--live", action="store_true", help="diagnose: also ask the running server")
     parser.add_argument("--purge", action="store_true", help="remove: delete config and credentials too")
     args = parser.parse_args(argv)
     os.umask(0o077)
     try:
         paths = Paths()
+        if args.cmd in ("migrate-system", "migrate-user"):
+            return (migrate_system if args.cmd == "migrate-system" else migrate_user)(paths) or 0
+        if args.cmd == "remove":
+            remove_system(args.purge)
+        elif system_installed():
+            return system_command(paths, args.cmd, args.live) or 0
+        elif args.cmd in ("enable", "start", "restart") and read_env(paths).get("UNIFI_WRITE_MODE") == "two-person":
+            settings(paths)  # exit 6 naming migrate-system
         if args.cmd in ("enable", "configure"):
             configure(paths)
         if args.cmd == "enable":
