@@ -1429,6 +1429,33 @@
       },
       "timeout_seconds": 120
     },
+    "unifi": {
+      "kind": "shell",
+      "command": [
+        "bash",
+        "tests/unifi/run-tests.sh"
+      ],
+      "environment": {
+        "path": null,
+        "requirements": [],
+        "packages": [],
+        "required_imports": [],
+        "prepend_path": false
+      },
+      "live": {
+        "mode": "all",
+        "env": [
+          "UNIFI_MCP_LIVE"
+        ],
+        "command": [
+          "bash",
+          "-c",
+          "scripts/unifi-enable.sh diagnose --live"
+        ],
+        "description": "opt-in, lab controller only: start the installed rustunifimcp and check tools/list against the registered entry"
+      },
+      "timeout_seconds": 120
+    },
     "enterprise-compat": {
       "kind": "pytest",
       "paths": [

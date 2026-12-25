@@ -1086,6 +1086,15 @@ Proxmox VE reads through `proxmox-mcp` (optional external `rust-proxmoxmcp`, `do
 4. A 401, refused token or unreachable cluster halts the work: report it and point at `./scripts/proxmox-enable.sh diagnose --live`.
 5. Redact credential-shaped values in configs; never print `PROXMOX_TOKEN_SECRET` or `PROXMOX_MCP_TOKEN`. Report refusals verbatim, no retry.
 
+### unifi-ops
+UniFi Network through `unifi-mcp` (optional external `rustunifimcp`, `docs/UNIFI.md`); read-only by default, change sets in lab and two-person.
+1. Tools absent: say the `unifi` component is not installed; do not try SSH or the controller's web UI.
+2. `unifimcp_status` first (controllers, reachability, `controller_version` >= 10.5.67); then `unifi_list_sites`, then the resource or workflow report.
+3. Every call takes `controller`; with several controllers, ask which. Never infer it from a site or device name.
+4. A 401, unreachable or too-old controller halts the work: report it and point at `./scripts/unifi-enable.sh diagnose --live`.
+5. Other resource kinds, statistics, `locate` and backups need the private API (on in lab and two-person, or `UNIFI_ALLOW_PRIVATE_API=true`): name what is unavailable, never report `omitted` as healthy. Redact credential-shaped values; never print `UNIFI_API_KEY` or `UNIFI_MCP_TOKEN`. Report refusals verbatim, no retry.
+6. Writes follow the skill's change-set workflow; the seven direct-commit actions need `UNIFI_ALLOW_DIRECT_COMMIT` (name it on a refusal). Never approve, never run `unifi-approve.sh` or `rustunifimcp token`.
+
 ### citrix-netscaler-adc-ops
 Read-only NetScaler (Citrix ADC) troubleshooting via `netscaler-mcp` (NetClaw proxy, spec 218) in front of the official NetScaler MCP server (Tech Preview, pinned digest, mock-tested).
 1. `netscaler_status` first. On an HA secondary, stop and name the primary.

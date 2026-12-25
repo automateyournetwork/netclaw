@@ -2,7 +2,7 @@
 
 **Feature Branch**: `305-unifi-mcp`
 **Created**: 2026-12-23
-**Status**: Draft
+**Status**: Implemented. **Release**: 2.20.0 (prepared; tag after the owner merges).
 **Input**: Issue #520, item 2 (the contribution plan: Proxmox first, then UniFi). Add the external, MIT-licensed `rustunifimcp` server as an optional integration that is off by default. It reuses the external-binary install pattern that spec 286 established for `rustproxmoxmcp`, and it closes the "UniFi controller" deferral in `specs/097-open-territory-triage/TRIAGE.md` ("unblocks when a UniFi controller with at least one adopted device is reachable") and in `docs/COVERAGE-ROADMAP.md` ("cheapest deferrals").
 
 This spec is modelled on [spec 286](../286-proxmox-mcp/spec.md). Where a decision is carried over unchanged, this spec says so and does not re-argue it. Where the UniFi server's facts force a different answer, [research.md](research.md) records the change and the reason.

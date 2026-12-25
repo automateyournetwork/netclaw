@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "sourceSha256": "fda558f0ae977dc208f0cab128ca0405f13eee6c0a2c8cbc714135038f8989f5",
+  "sourceSha256": "5aed4a3c070359153be8935d529bd227dce4bf9ae61ebb7654e1352c72aa0d58",
   "components": [
     {
       "id": "hermes-hud",
@@ -1157,6 +1157,15 @@
       "reason": "Downloads one pinned release into the isolated runtime home after sha256 and cosign checks; no credentials, units or services during setup. scripts/proxmox-enable.sh does those.",
       "postcondition": "selected-registration-artifacts-and-discovery",
       "source": "scripts/lib/install-steps.sh#component_install_proxmox"
+    },
+    {
+      "id": "unifi",
+      "function": "component_install_unifi",
+      "sha256": "5927cdfe3f6681451733df942fb1a94a77b8cbdb384e5d449e63bf3e13adc0e8",
+      "adapter": "isolated-shell",
+      "reason": "Downloads one pinned release into the isolated runtime home after sha256 and cosign checks; no credentials, units or services during setup. scripts/unifi-enable.sh does those.",
+      "postcondition": "selected-registration-artifacts-and-discovery",
+      "source": "scripts/lib/install-steps.sh#component_install_unifi"
     },
     {
       "id": "tines",
