@@ -5,7 +5,8 @@ external MIT-licensed server. Questions about sites, devices, clients, networks,
 health, topology and traffic flows then get live answers instead of guesses. It is optional and off by default.
 
 This build supports **read-only** (default), **lab** write mode (section 8) and **two-person** (section 9, needs the
-system unit). Without the system form `UNIFI_WRITE_MODE=two-person` exits 6. Direct-commit is not available yet.
+system unit). Without the system form `UNIFI_WRITE_MODE=two-person` exits 6. Direct-commit (section 10) is a separate
+opt-in on top of lab or two-person.
 
 ```
 NetClaw --(Bearer, http://127.0.0.1:30033/mcp)--> rustunifimcp --(API key, HTTPS)--> UniFi Network controller
@@ -18,7 +19,7 @@ NetClaw --(Bearer, http://127.0.0.1:30033/mcp)--> rustunifimcp --(API key, HTTPS
 | Server | rustunifimcp 0.9.1, pinned in `config/external-binaries.json` |
 | Skill | `unifi-ops` |
 | Transport | streamable HTTP on loopback, `UNIFI_MCP_PORT` (default 30033), bearer `UNIFI_MCP_TOKEN` |
-| Tools | 13 in the read-only agent view, 20 in lab (see sections 3 and 8) |
+| Tools | 13 in the read-only agent view, 20 in lab and two-person, 21 with direct-commit (sections 3, 8 and 10) |
 
 ## 1. On the controller: an API key
 
@@ -112,7 +113,8 @@ The private routes are not a documented, supported UniFi API and can change with
 `false` is honoured. `status` shows the effective value.
 
 `locate` and backups change no configuration and need no direct-commit flag, only the private API. The other device
-actions (`restart`, `adopt`, `upgrade`, `port_action`) are refused by the server in this build.
+actions (`restart`, `adopt`, `upgrade`, `port_action`) are refused by the server unless `UNIFI_ALLOW_DIRECT_COMMIT=true`
+(section 10).
 
 ## 5. Variables
 
@@ -126,6 +128,7 @@ actions (`restart`, `adopt`, `upgrade`, `port_action`) are refused by the server
 | `UNIFI_ALLOW_PRIVATE_API` | empty | `true` or `false`; empty is off in read-only and on in lab and two-person (sections 4, 8 and 9) |
 | `UNIFI_CONTROLLERS_FILE` | empty | absolute path of a multi-controller file (section 2) |
 | `UNIFI_WRITE_MODE` | `read-only` | `read-only`, `lab` (section 8) or `two-person` (section 9) |
+| `UNIFI_ALLOW_DIRECT_COMMIT` | `false` | `true` adds `--allow-direct-commit` and `unifi_client_action` to the agent token (lab and two-person; ignored in read-only); section 10 |
 | `UNIFI_AGENT_SITES` | empty | comma-separated sites for the operational tools (token `--sites`: device and backup actions, which must then name `site`); does **not** limit change sets, which are scoped by controller; empty means no site restriction |
 | `UNIFI_APPROVAL_TIMEOUT_SECS` | 900 | always passed to the server (upstream default is 300); in lab and two-person, the stage-to-apply deadline (sections 8, 9) |
 | `UNIFI_MCP_PORT` | 30033 | loopback port |
@@ -246,6 +249,27 @@ an unprivileged LXC.
 **What the separation covers:** the agent's user cannot read `tokens.json` or `changesets.json`, cannot replace the
 binary, and holds no controller key. **What it does not:** a human with `sudo` (the agent's account must not have
 passwordless sudo, or `sudo cat` undoes the separation), or a compromised controller.
+
+## 10. Direct-commit (opt-in)
+
+`UNIFI_ALLOW_DIRECT_COMMIT=true`, then `configure` (either form). It does two things together:
+the unit gets `--allow-direct-commit` and the agent token gains `unifi_client_action` (21 tools). It is ignored in
+read-only, where `configure` prints a note and the actions stay refused.
+
+The server gates exactly seven actions and runs them at once, with no change set, preview or approval:
+
+- `unifi_device_action`: `restart`, `adopt`, `upgrade`, `port_action` (PoE power-cycle);
+- `unifi_client_action`: `block`, `unblock`, `reconnect`.
+
+Not behind the flag: `unifi_device_action` `locate` (self-reverting) and `unifi_backup_action` `trigger` and `list`.
+They change no configuration and are in the agent token in every mode.
+
+With the flag off the server refuses a gated device action, `unifi_client_action` is not in the token at all, and
+NetClaw names `UNIFI_ALLOW_DIRECT_COMMIT` in its answer. With it on, NetClaw names the controller, site and target
+before the call, the server audits it with `direct_commit_allowed=true`, and NetClaw verifies the result with a fresh
+read and records it in GAIT. A production action still needs an approved ServiceNow change request first
+(`servicenow-change-workflow`); there is no undo, so a mistaken `block` is reversed by a second action, not a rollback.
+`status` shows `direct-commit: on|off`; `diagnose` fails when the unit or the running server disagrees with the flag.
 
 ## Upgrade
 

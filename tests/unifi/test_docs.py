@@ -95,8 +95,13 @@ class PostureTest(unittest.TestCase):
     def test_apply_is_not_atomic(self):
         self.assertStated(r"apply is not atomic", DOCS, SKILL)
 
-    def test_direct_commit_is_not_available(self):
-        self.assertStated(r"direct-commit is (off by default|not (available|in this build))", DOCS, SKILL)
+    def test_direct_commit_is_one_opt_in_flag_that_never_gates_locate_or_backups(self):
+        self.assertStated(r"UNIFI_ALLOW_DIRECT_COMMIT", DOCS, SKILL, ENV)
+        for text in (DOCS, SKILL):
+            for action in ("restart", "adopt", "upgrade", "port_action", "block", "unblock", "reconnect"):
+                self.assertRegex(text, rf"\b{action}\b")
+        self.assertStated(r"Not behind the flag: unifi_device_action locate.{0,80}unifi_backup_action", DOCS)
+        self.assertStated(r"Production needs an approved CR first", SKILL)
 
     def test_agent_sites_does_not_restrict_change_sets(self):
         self.assertStated(r"UNIFI_AGENT_SITES.{0,300}does not (restrict|limit) change sets", DOCS)

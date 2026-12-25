@@ -15,8 +15,8 @@ metadata:
 
 - `unifi-mcp` is the external `rustunifimcp` server (pinned release, MIT) on loopback. It is optional and off by
   default: `./scripts/install.sh --add "unifi"`, then `./scripts/unifi-enable.sh enable` (`docs/UNIFI.md`).
-- Modes: `read-only` (default), `lab` (lab controllers only) and `two-person` (system unit). Direct-commit is not in
-  this build: decline it and say so. Name the mode and controller to the operator before any
+- Modes: `read-only` (default), `lab` (lab controllers only) and `two-person` (system unit), plus the separate
+  `UNIFI_ALLOW_DIRECT_COMMIT` flag (see Direct-commit). Name the mode and controller to the operator before any
   write. In read-only, decline every write request and say the mode is read-only.
 - **Not installed** (no `unifi-mcp` tools in the list): say the UniFi component is not installed and name the installer
   component `unifi`. Do not try SSH, the controller's web UI or another tool instead.
@@ -69,12 +69,16 @@ When a call is refused for this reason, say which capability is unavailable and 
 entry in their file, then re-runs `configure`. Do not work around it.
 Empty or `omitted` is not "all clear": say what was not read.
 
-### Operational tools in read-only
+### Operational tools
 
 - `unifi_device_action` `locate` (self-reverting) and `unifi_backup_action` `trigger` and `list`
   change no configuration and need no direct-commit flag, only the private API. Use them only when the user asked.
-- The other device actions (`restart`, `adopt`, `upgrade`, `port_action`) are refused by the server in this build.
-  Report the refusal verbatim; do not retry.
+- Seven actions are direct-commit: `unifi_device_action` `restart`, `adopt`, `upgrade`, `port_action` and
+  `unifi_client_action` `block`, `unblock`, `reconnect`. They run at once, with no change set or approval.
+- Flag off (`unifi_client_action` absent, or the server refuses a device action): report the refusal verbatim, say the
+  operator enables it with `UNIFI_ALLOW_DIRECT_COMMIT=true` (lab or two-person), and do not retry or use a change set.
+- Flag on: only when the user asked. Production needs an approved CR first (`servicenow-change-workflow`). Name the
+  controller, site and target, call once, verify with a fresh read and GAIT-log it. There is no rollback.
 
 ## Lab write workflow
 

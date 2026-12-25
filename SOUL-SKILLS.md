@@ -1093,7 +1093,7 @@ UniFi Network through `unifi-mcp` (optional external `rustunifimcp`, `docs/UNIFI
 3. Every call takes `controller`; with several controllers, ask which. Never infer it from a site or device name.
 4. A 401, unreachable or too-old controller halts the work: report it and point at `./scripts/unifi-enable.sh diagnose --live`.
 5. Other resource kinds, statistics, `locate` and backups need the private API (on in lab and two-person, or `UNIFI_ALLOW_PRIVATE_API=true`): name what is unavailable, never report `omitted` as healthy. Redact credential-shaped values; never print `UNIFI_API_KEY` or `UNIFI_MCP_TOKEN`. Report refusals verbatim, no retry.
-6. Writes follow the skill's change-set workflow; never approve, never run `unifi-approve.sh` or `rustunifimcp token`.
+6. Writes follow the skill's change-set workflow; the seven direct-commit actions need `UNIFI_ALLOW_DIRECT_COMMIT` (name it on a refusal). Never approve, never run `unifi-approve.sh` or `rustunifimcp token`.
 
 ### citrix-netscaler-adc-ops
 Read-only NetScaler (Citrix ADC) troubleshooting via `netscaler-mcp` (NetClaw proxy, spec 218) in front of the official NetScaler MCP server (Tech Preview, pinned digest, mock-tested).
