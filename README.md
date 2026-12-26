@@ -597,7 +597,9 @@ NetClaw is an autonomous network engineering agent powered by Claude that can:
 - **Investigate** endpoints via ISE — auth history, posture, profiling, human-authorized quarantine
 - **Audit** Cisco Secure Firewall policies via FMC — search access rules by IP/FQDN, resolve FTD device policies, cross-FMC consistency checks, and SGT-based policy review
 - **Operate** Infoblox DDI — inspect DNS zones and records, DHCP scopes and leases, and IPAM utilization before address-related changes
+- **Inspect** Proxmox VE clusters via [rustproxmoxmcp](https://github.com/mechubsec/rustproxmoxmcp) — cluster health, nodes, VMs and LXC guests, storage, snapshots, tasks and firewall rules, addressed by cluster and VMID; read-only agent token, protected guests refused ([docs/PROXMOX.md](docs/PROXMOX.md))
 - **Inspect** Cisco Meraki infrastructure via Cisco's official remote MCP — 494 **read-only** Dashboard capabilities behind 2 tools: org inventory, networks, devices, wireless SSIDs, RF profiles, Air Marshal, switch ports and ACLs, MX L3/L7 firewall rules, site-to-site VPN, content filtering, security events, loss/latency history, and the configuration change audit. Writes are structurally absent upstream — changes are made in the dashboard
+- **Inspect** UniFi Network controllers via [rustunifimcp](https://github.com/mechubsec/rustunifimcp) — sites, devices, clients, networks, firewall policy, statistics, and site health, topology and traffic-flow reports, addressed by controller name; read-only by default, with opt-in lab and two-person change sets the agent cannot approve ([docs/UNIFI.md](docs/UNIFI.md))
 - **Audit** Palo Alto Panorama and FortiManager estates — policy search, device-group/ADOM/package review, NAT validation, push-sync state, and rule audit-comment compliance
 - **Monitor** network paths via Cisco ThousandEyes — synthetic test results, agent health, hop-by-hop path visualization (latency, loss, MPLS labels per hop), BGP route analysis (AS path, reachability, origin validation), outage investigation, anomaly detection, instant on-demand tests, endpoint VPN diagnostics, and AI-powered views explanations — via both community (9 tools, local stdio) and official (~20 tools, remote HTTP) MCP servers
 - **Access** remote devices via Cisco RADKit cloud relay — discover device inventory, inspect device attributes and capabilities, execute CLI commands with timeout/truncation controls, and perform SNMP GET operations on air-gapped or cloud-unreachable devices without direct SSH/SNMP connectivity
@@ -737,6 +739,7 @@ Human (Slack / WebEx / WebChat / Mobile / Zoom) --> NetClaw (CCIE Agent on OpenC
                                 |     MCP: Nautobot        --> IPAM source of truth (5 tools, alternative to NetBox)
                                 |     MCP: Infrahub        --> Schema-driven SoT, GraphQL, branches (10 tools)
                                 |     MCP: ServiceNow      --> Incidents, Changes, CMDB
+                                |     MCP: Proxmox VE      --> Clusters, guests, storage, snapshots (read-only, 36 tools)
                                 |
                                 |-- MICROSOFT 365:
                                 |     MCP: Microsoft Graph  --> OneDrive, SharePoint, Visio, Teams
@@ -760,6 +763,7 @@ Human (Slack / WebEx / WebChat / Mobile / Zoom) --> NetClaw (CCIE Agent on OpenC
                                 |
                                 |-- CLOUD-MANAGED NETWORKING:
                                 |     MCP: Cisco Meraki       --> official remote MCP, 494 read-only capabilities via 2 tools
+                                |     MCP: UniFi Network      --> Controllers, sites, devices, clients, health (13 read-only tools)
                                 |
                                 |-- NETWORK INTELLIGENCE:
                                 |     MCP: ThousandEyes (community) --> Tests, agents, path vis, dashboards (9 tools, stdio)
