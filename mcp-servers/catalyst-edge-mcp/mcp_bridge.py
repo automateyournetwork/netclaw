@@ -178,7 +178,10 @@ def _read_guest_facts(rt) -> dict:
     attempt("vlans", lambda: (lambda d: None if d is None else {"count": len(d)})(devparse.parse_vlan_names(run("show vlan brief"))))
     attempt("evpn_vxlan_configured", lambda: bool(re.search(r"^(l2vpn evpn|interface nve)", run("show running-config | include ^l2vpn evpn|^interface nve"), re.M | re.I)))
     def neighbors():
-        snap = rt._pw.snapshot() if getattr(rt, "_pw", None) else {}
+        if not getattr(rt, "_pw", None):
+            import protocols
+            rt._pw = protocols.ProtocolWatch(lambda c: rt.device().t.run(c))
+        snap = rt._pw.snapshot()
         return {k: {"up": v.get("up"), "total": v.get("total")} for k, v in snap.items() if isinstance(v, dict) and "total" in v}
     attempt("routing_neighbors", neighbors)
     def resources():

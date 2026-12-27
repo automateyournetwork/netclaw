@@ -273,3 +273,93 @@ def test_a_question_stays_pending_until_its_last_post_is_out(tmp_path):
     r.post = post
     run(r.handle(q()))
     assert seen[-1] == ("all good", True) and json.loads(r.pending_file.read_text()) == []
+
+
+def test_neighbors_work_even_when_the_dashboard_never_created_the_protocol_watcher():
+    class RT:
+        device = lambda self: _D()   # noqa: E731
+    mcp_bridge._FACTS_CACHE.update({"at": 0.0, "val": None})
+    f = mcp_bridge.guest_facts(RT())
+    assert f["routing_neighbors"] == {}
+
+
+def test_a_lost_tool_means_no_answer_one_retry_and_no_green_check(tmp_path):
+    log = tmp_path / "gw.log"
+    log.write_text("start\n")
+    r, fs, calls = relay(None, NETCLAW_EDGE_GATEWAY_LOG=str(log), NETCLAW_EDGE_SLACK_RETRY_WAIT_S="0.01")
+    r.audit = Audit()
+    n = {"i": 0}
+
+    async def ask(text, key):
+        n["i"] += 1
+        if n["i"] == 1:
+            with open(log, "a") as fh:
+                fh.write('[tools] catalyst-edge__edge_facts failed: bundle-mcp server "catalyst-edge" is disconnected: mcp transport closed\n')
+            return "I can't give you the VLAN count right now. The tool is disconnected."
+        return "10 VLANs"
+    r.ask = ask
+    run(r.handle(q()))
+    texts = [p["text"] for p in fs.posts]
+    assert n["i"] == 2 and any(t in sl.RETRYING_TOOL for t in texts) and texts[-1] == "10 VLANs"
+    assert not any("disconnected" in t for t in texts)                       # the bad answer was never posted
+    assert [o for o, _ in r.audit.rows] == ["asked", "retry", "answered"]
+    assert ("add", "white_check_mark") in fs.log
+
+
+def test_a_tool_lost_twice_is_a_failed_question_in_plain_words(tmp_path):
+    log = tmp_path / "gw.log"
+    log.write_text("")
+    r, fs, calls = relay(None, NETCLAW_EDGE_GATEWAY_LOG=str(log), NETCLAW_EDGE_SLACK_RETRY_WAIT_S="0.01")
+    r.audit = Audit()
+
+    async def ask(text, key):
+        with open(log, "a") as fh:
+            fh.write('bundle-mcp server "catalyst-edge" is disconnected\n')
+        return "nothing useful"
+    r.ask = ask
+    run(r.handle(q()))
+    assert fs.posts[-1]["text"] in sl.COULD_NOT_AFTER_RETRY and ("add", "white_check_mark") not in fs.log
+    assert [kw.get("reason") for o, kw in r.audit.rows if o == "failed"] == ["tool_lost"]
+
+
+def test_runs_are_spaced_so_the_gateways_tool_teardown_cannot_hit_the_next_question():
+    r, fs, calls = relay(None, NETCLAW_EDGE_SLACK_RUN_GAP_S="0.3")
+    import time
+    stamps = []
+
+    async def ask(text, key):
+        stamps.append(time.time())
+        return "ok"
+    r.ask = ask
+
+    async def go():
+        await asyncio.gather(r.handle(q(ts="1.0")), r.handle(q(ts="2.0")))
+    run(go())
+    assert stamps[1] - stamps[0] >= 0.25
+
+
+def test_a_waiting_question_gets_its_eyes_at_once():
+    r, fs, calls = relay(None)
+    gate = asyncio.Event() if False else None
+    r._running = True                                  # another question is running
+    async def go():
+        t = asyncio.ensure_future(r.handle(q(ts="9.0")))
+        await asyncio.sleep(0.05)
+        assert ("add", "eyes") in fs.log               # before it is its turn
+        r._running = False
+        await t
+    run(go())
+
+
+def test_the_slack_turn_asks_the_keeper_for_a_longer_stay():
+    import pathlib
+    import sys
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "deploy" / "catalyst-edge"))
+    import risk_warm as rw
+    k = rw.GatewayKeeper(lambda: None, lambda: None, lambda: True, clock=lambda: 1000.0)
+    k.inflight = 1
+    k.end(hold=300)
+    assert k.hold_until >= 1300
+    k.inflight = 1
+    k.end(hold=99999)
+    assert 1300 <= k.hold_until <= 1000 + 600

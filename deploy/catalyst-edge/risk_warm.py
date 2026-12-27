@@ -1588,11 +1588,16 @@ class GatewayKeeper:
             self.inflight += 1
             self.last = self.clock()
 
-    def end(self):
+    def end(self, hold=None):
+        """The turn is over. The gateway stays for `hold` seconds (the caller may ask for longer, at most 10 minutes) before a member may take its memory."""
         with self.lock:
             self.inflight = max(0, self.inflight - 1)
             self.last = self.clock()
-            self.hold_until = max(self.hold_until, self.clock() + self.turn_hold_s)   # a queued second question finds the gateway still here
+            try:
+                keep = self.turn_hold_s if hold is None else min(600.0, max(0.0, float(hold)))
+            except (TypeError, ValueError):
+                keep = self.turn_hold_s
+            self.hold_until = max(self.hold_until, self.clock() + keep)   # a queued second question finds the gateway still here
 
     def touch(self):
         with self.lock:
@@ -1691,7 +1696,7 @@ class _Handler(socketserver.StreamRequestHandler):
                     out = {"ok": False, "error": "no_gateway_keeper"}
                 else:
                     out = {"gw_status": gw.status, "gw_touch": lambda: (gw.touch(), {"ok": True})[1], "gw_begin": lambda: (gw.begin(), {"ok": True})[1],
-                           "gw_end": lambda: (gw.end(), {"ok": True})[1], "gw_sleep": gw.sleep_now,
+                           "gw_end": lambda: (gw.end(req.get("hold")), {"ok": True})[1], "gw_sleep": gw.sleep_now,
                            "gw_wake": lambda: gw.wake(req.get("timeout"), reset=bool(req.get("reset")), hold=bool(req.get("hold") or req.get("reset")), begin=bool(req.get("begin")))}.get(op, lambda: {"ok": False, "error": "unknown_op"})()
             elif op == "delegate":
                 out = w.delegate(name, req.get("capability"), req.get("input", ""), req.get("timeout"))

@@ -50,7 +50,7 @@ def relay(tmp, users="U1", answer="all good", egress="up", fail=None, **env):
         if fail:
             raise fail
         return answer
-    r = sr.SlackRelay({"SLACK_APP_TOKEN": "xapp-1-abc", "SLACK_BOT_TOKEN": "xoxb-abc", "NETCLAW_EDGE_SLACK_USERS": users, "NETCLAW_EDGE_SLACK_CHANNELS": "C1", **env}, ask,
+    r = sr.SlackRelay({"SLACK_APP_TOKEN": "xapp-1-abc", "SLACK_BOT_TOKEN": "xoxb-abc", "NETCLAW_EDGE_SLACK_USERS": users, "NETCLAW_EDGE_SLACK_CHANNELS": "C1", "NETCLAW_EDGE_SLACK_RUN_GAP_S": "0", "NETCLAW_EDGE_GATEWAY_LOG": "/nonexistent/none.log", **env}, ask,
                       egress=lambda: egress, api=fs.api)
     r.bot_id = "UBOT"
     return r, fs, calls

@@ -1,6 +1,6 @@
 """What CatClaw says in Slack while it works: shuffled decks of short lines, chosen in code (no model call, so it is instant even when the gateway is asleep).
 
-Each group matches one REAL state, so no line says something untrue: AWAKE, ASLEEP (waking takes up to a minute), WAITING (with the true place in line),
+Each group matches one REAL state, so no line says something untrue: AWAKE, ASLEEP (waking takes a minute or two), WAITING (with the true place in line),
 STILL WORKING, RETRYING, COULD NOT ANSWER, INTERRUPTED. A group is a deck of cards: every line is used once, in random order, before any repeats.
 Nothing here ever contains an error code; codes go to the audit log only."""
 import random
@@ -26,18 +26,18 @@ AWAKE = (
     "Good one. Pouncing on the data.",
 )
 ASLEEP = (
-    "You caught me napping. Waking up, this can take a minute.",
+    "You caught me napping. Waking up, this can take a minute or two.",
     "Stretching first. I was asleep to save memory.",
-    "Yawn. One minute, small box, big stretch.",
+    "Yawn. A minute or two, small box, big stretch.",
     "I sleep when it's quiet. Waking up for you now.",
-    "Curled up in a sunny spot on the switch. Give me a minute to wake up.",
-    "Rubbing my eyes. Back with you in about a minute.",
-    "I was asleep to save memory. Waking up now, up to a minute.",
-    "Hold on, I'm getting up. Waking takes a little while.",
-    "Zzz... oh, hello. Waking up for you, this can take a minute.",
+    "Curled up in a sunny spot on the switch. Give me a minute or two to wake up.",
+    "Rubbing my eyes. Back with you in a minute or two.",
+    "I was asleep to save memory. Waking up now, a minute or two.",
+    "Hold on, I'm getting up. Waking takes a minute or two.",
+    "Zzz... oh, hello. Waking up for you, this can take a minute or two.",
     "I was resting to save memory. Warming up now.",
     "One big stretch and a yawn, then I'll look into it.",
-    "Waking up from my nap. Please give me up to a minute.",
+    "Waking up from my nap. Please give me a minute or two.",
 )
 WAITING = (
     "I'm helping somebody else first. You're number {n}.",
@@ -45,7 +45,7 @@ WAITING = (
     "Somebody is ahead of you, and I'll get to you next. You're number {n}.",
     "I'm busy with another question. You're number {n} in line.",
     "Small box, one thing at a time. You're number {n}.",
-    "Please wait your turn with me: you're number {n} in line.",
+    "I've got your question. You're number {n} in line.",
     "I've noted your question. You're number {n}, and I'll be right with you.",
     "Another question is first. You're number {n}.",
 )
@@ -62,6 +62,11 @@ STILL = (
     "Thanks for waiting. I'm still reading.",
     "Almost there, I hope. Still working on it.",
     "Still digging. I'll answer as soon as I have it.",
+)
+RETRYING_TOOL = (
+    "One of my tools dropped out. Trying once more.",
+    "I lost a tool on the way. Giving it one more try.",
+    "A tool of mine hiccuped. Trying again, once.",
 )
 RETRYING = (
     "Waking up was slow. I'm trying once more.",
@@ -81,7 +86,7 @@ COULD_NOT = (
 )
 COULD_NOT_AFTER_RETRY = (
     "I tried twice and still couldn't answer. Please ask me again in a few minutes.",
-    "I woke up slowly and tried again, but it still didn't work. Please try again in a few minutes.",
+    "I tried a second time and it still didn't work. Please try again in a few minutes.",
 )
 INTERRUPTED = (
     "I was restarted while I was working on your question, so it was lost. Please ask it again.",
@@ -89,7 +94,7 @@ INTERRUPTED = (
 )
 
 GROUPS = {"awake": AWAKE, "asleep": ASLEEP, "waiting": WAITING, "waiting_same_thread": WAITING_SAME_THREAD, "still": STILL,
-          "retrying": RETRYING, "could_not": COULD_NOT, "could_not_after_retry": COULD_NOT_AFTER_RETRY, "interrupted": INTERRUPTED}
+          "retrying": RETRYING, "retrying_tool": RETRYING_TOOL, "could_not": COULD_NOT, "could_not_after_retry": COULD_NOT_AFTER_RETRY, "interrupted": INTERRUPTED}
 
 
 class Lines:
