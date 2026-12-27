@@ -62,7 +62,7 @@ check_tools() {
   BASEPY="$(pick_python)"
   if [ -n "$BASEPY" ]; then ok "Python: $($BASEPY --version 2>&1)"; else bad "Python 3.10 or newer is needed (3.12 is best): https://www.python.org/downloads/"; fail=1; fi
   if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then ok "Docker is running (needed once, to build the image)"
-  else bad "Docker is not running. Install/start Docker Desktop (or docker engine): it builds the 130 MB image"; fail=1; fi
+  else bad "Docker is not running. Install/start Docker Desktop (or docker engine): it builds the 170 MB image"; fail=1; fi
   if command -v docker >/dev/null 2>&1 && docker buildx version >/dev/null 2>&1; then ok "docker buildx present (the build scripts create their own builder if it is missing)"
   else bad "docker buildx is missing: the image build cannot run (Docker Desktop includes it; on Linux install docker-buildx-plugin)"; fail=1; fi
   if command -v rsync >/dev/null 2>&1; then ok "rsync present"; else bad "rsync is missing (the image build stages files with it): install it with your package manager"; fail=1; fi
