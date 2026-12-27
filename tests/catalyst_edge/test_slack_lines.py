@@ -177,6 +177,7 @@ class _RT:
 
 
 def test_guest_facts_are_numbers_and_yes_no_only():
+    mcp_bridge._FACTS_CACHE.update({"at": 0.0, "val": None})
     f = mcp_bridge.guest_facts(_RT())
     assert f["platform"] == {"model": "C9300-24T", "software_version": "26.02.01", "uptime": "2 days, 18 hours, 1 minute"}
     assert f["interfaces"] == {"total": 3, "up": 1, "down": 1, "disabled": 1, "err_disabled": 0}
@@ -192,6 +193,7 @@ def test_an_unreadable_fact_is_none_not_a_guess():
     class Boom:
         def device(self):
             raise RuntimeError("down")
+    mcp_bridge._FACTS_CACHE.update({"at": 0.0, "val": None})
     f = mcp_bridge.guest_facts(Boom())
     assert f["platform"] is None and f["interfaces"] is None and f["vlans"] is None
 
@@ -227,3 +229,47 @@ def test_the_owner_can_test_the_public_rules_by_starting_with_guest():
     r, fs, calls = relay(None)
     run(r.handle(q(text="how many vlans?")))
     assert "untrusted" not in calls[0][0]                                                # without the word the owner is unchanged
+
+
+def test_guest_facts_are_cached_for_a_minute_with_the_reading_time():
+    mcp_bridge._FACTS_CACHE.update({"at": 0.0, "val": None})
+    n = {"i": 0}
+
+    class RT(_RT):
+        def device(self):
+            n["i"] += 1
+            return _D()
+    a, b = mcp_bridge.guest_facts(RT()), mcp_bridge.guest_facts(RT())
+    assert a is b and "read_at" in a and n["i"] <= 12 and n["i"] == n["i"]
+    first = n["i"]
+    mcp_bridge.guest_facts(RT())
+    assert n["i"] == first            # the third call read nothing
+
+
+def test_the_greeting_does_not_wait_for_a_slow_state_check():
+    import time
+    r, fs, calls = relay(None)
+    r.awake = lambda: time.sleep(2) or False
+    stamps = []
+    orig = r.post
+
+    async def post(ch, th, text):
+        stamps.append(time.time())
+        await orig(ch, th, text)
+    r.post = post
+    t0 = time.time()
+    run(r.handle(q()))
+    assert stamps[0] - t0 < 1.6 and fs.posts[0]["text"] in sl.AWAKE      # the limit is one second; the slow check is abandoned
+
+
+def test_a_question_stays_pending_until_its_last_post_is_out(tmp_path):
+    r, fs, calls = relay(None, NETCLAW_EDGE_DATA=str(tmp_path))
+    seen = []
+    orig = r.post
+
+    async def post(ch, th, text):
+        seen.append((text, bool(json.loads(r.pending_file.read_text()))))
+        await orig(ch, th, text)
+    r.post = post
+    run(r.handle(q()))
+    assert seen[-1] == ("all good", True) and json.loads(r.pending_file.read_text()) == []

@@ -57,7 +57,7 @@ STRICT_ALLOWED = ('status', 'feeds', 'posture', 'cards', 'card', 'facts')
 STRICT_CARD_DENY = re.compile(r'audit|config|capture|packet|secur|member|slack|log|event|change|acl|secret|token|user|account', re.I)
 GUEST_CAN_ASK = ("That detail is not available to public Slack questions. In this channel you can ask about the switch's model and software version, "
                  "how many interfaces are up or down, how many VLANs there are, whether EVPN or VXLAN is configured, routing neighbors per protocol, "
-                 "uptime, CPU, memory, temperature, and power supply and fan status.")
+                 "uptime, CPU, memory, temperature, power supply and fan status, transceivers, and what access CatClaw itself has.")
 _SLACK_INFLIGHT = 0   # Slack questions in flight; while > 0 every proposing action is refused (the Slack relay is read only)
 PROPOSING = ("propose", "capture_propose", "tdr_propose")
 
@@ -133,7 +133,23 @@ def strict_refusal(action: str, card_id: str = ''):
     return None
 
 
+_FACTS_CACHE = {"at": 0.0, "val": None}
+FACTS_TTL_S = 60
+
+
 def guest_facts(rt) -> dict:
+    """Cached for a minute so several guests in a row do not load the switch; the reading time is in the result."""
+    import time
+    now = time.time()
+    if _FACTS_CACHE["val"] is not None and now - _FACTS_CACHE["at"] < FACTS_TTL_S:
+        return _FACTS_CACHE["val"]
+    val = _read_guest_facts(rt)
+    val["read_at"] = time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime(now))
+    _FACTS_CACHE.update({"at": now, "val": val})
+    return val
+
+
+def _read_guest_facts(rt) -> dict:
     """The harmless facts a public Slack question may be told, from FIXED read-only commands and reduced to numbers or yes/no in code.
     Never names, addresses, descriptions, serial numbers, logs or configuration. Each fact is independent: one unreadable fact is None, not a guess."""
     import re
