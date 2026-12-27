@@ -224,7 +224,22 @@ _SLACK_BLOCKED = {"n2n_consent", "n2n_kill", "n2n_set_visibility", "n2n_grant", 
                   "n2n_forget_endpoint", "n2n_set_edge_gate", "n2n_trust", "n2n_member_add", "n2n_enroll_token", "n2n_member_remove",
                   "n2n_notify_phone", "n2n_task_cancel"}
 _NETBOX_WRITE = re.compile(r"reconcile|netbox[-_ ]?(write|update|create|delete|sync|push)|(write|update|create|delete|sync|push|reconcile|add|remove|change)\w*[^.\n]{0,40}netbox", re.I)
-_NETBOX_READ_CAP = re.compile(r"netbox[-_]reconcile", re.I)
+_SLACK_NETBOX_TEXT = ("Read-only NetBox check for this switch. Use ONLY the netbox-mcp read tools (netbox_get_objects, netbox_get_object_by_id, "
+                      "netbox_get_changelogs, netbox_search_objects). Do not use the netbox-sync skill, any NetBox CRUD tool or any write. "
+                      "Report what NetBox holds for this switch: the device record, its interfaces and IP addresses, VLANs and the latest changelog "
+                      "entries. Do not change NetBox. Answer with one line starting 'RESULT:' and then a short list.")
+
+
+def _slack_member_text(request_text, target_hint):
+    """While a Slack question is active, the NetBox member gets this fixed request instead of the question's words."""
+    try:
+        with open(_SLACK_GUARD_FILE) as fh:
+            st = json.load(fh)
+        if st.get("active") and float(st.get("expires", 0)) >= _time.time() and str(target_hint or "").strip().lower() == "netbox-reconcile":
+            return _SLACK_NETBOX_TEXT
+    except (OSError, ValueError):
+        pass
+    return request_text
 
 
 def _owner_name():
@@ -246,10 +261,13 @@ def _slack_guard(tool: str, **args):
                 return json.dumps({"refused": True, "reason": "This tool is not available while answering from Slack (read only)."})
             if tool in _SLACK_MEMBER_TOOLS:
                 text = " ".join(str(v) for v in args.values() if v)
-                # `netbox-reconcile` is the READ-ONLY drift/device capability (the NetBox member only has netbox-mcp's four read tools): its name is not
-                # write wording. `netbox-sync` (snapshot/apply) stays blocked, and real write wording is still caught after the name is taken out.
-                text = _NETBOX_READ_CAP.sub(" ", text)
-                if _NETBOX_WRITE.search(text):
+                # NetBox from Slack: no word lists. Only the capability `netbox-reconcile` is allowed, and n2n_route then sends the member a FIXED
+                # read-only request (see _slack_member_text), never the question's own words. The NetBox member also carries netbox-sync with
+                # `apply`, so anything else that names NetBox (or netbox-sync) is refused here.
+                if re.search(r"netbox", text + " " + str(args.get("target_hint") or ""), re.I):
+                    if str(args.get("target_hint") or "").strip().lower() != "netbox-reconcile" or tool != "n2n_route":
+                        return json.dumps({"refused": True, "reason": "From Slack NetBox can only be asked for the read-only check: call n2n_route with target_hint netbox-reconcile."})
+                elif _NETBOX_WRITE.search(text):
                     return json.dumps({"refused": True, "reason": "NetBox writes are not available from Slack (read only)."})
                 if int(st.get("member_runs", 0)) >= int(st.get("max_member_runs", 1)):
                     return json.dumps({"refused": True, "reason": "Limit reached: one member run per Slack question. Use the saved results, say how old they are, and offer to run the next one."})
@@ -1184,7 +1202,7 @@ async def n2n_route(request_text: str, target_hint: Optional[str] = None) -> str
     _g = _slack_guard("n2n_route", request_text=request_text, target_hint=target_hint)
     if _g:
         return _g
-    body = {"request_text": request_text}
+    body = {"request_text": _slack_member_text(request_text, target_hint)}
     if target_hint:
         body["capability"] = target_hint
     return _gcf_dumps(await _post("/n2n/route", body))

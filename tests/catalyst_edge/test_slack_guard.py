@@ -59,7 +59,7 @@ def test_admin_tools_and_netbox_writes_are_refused_even_for_the_first_call(tmp_p
     for text in ("reconcile netbox with the switch", "update the netbox device record", "please create a site in NetBox", "netbox sync"):
         r = json.loads(m._slack_guard("n2n_route", request_text=text))
         assert r["refused"] and "NetBox" in r["reason"], text
-    assert m._slack_guard("n2n_route", request_text="how stale is the netbox drift result?") is None   # a read about NetBox is fine
+    assert m._slack_guard("n2n_route", request_text="how stale is the netbox drift result?", target_hint="netbox-reconcile") is None   # the read capability
     st = json.load(open(tmp_path / "g.json"))
     assert st["member_runs"] == 1                                                         # refused calls do not use up the budget
 
@@ -106,26 +106,30 @@ def _fresh(tmp_path, m, strict=False):
     (tmp_path / "g.json").write_text(json.dumps({"active": 1, "expires": 9e12, "member_runs": 0, "max_member_runs": 1, "strict": strict}))
 
 
-def test_owner_netbox_checks_with_the_real_read_capability_names_are_allowed_and_writes_still_refused(tmp_path, monkeypatch):
+READ_QUESTIONS = ("Does NetBox match the switch? Please run a fresh NetBox drift check.", "Do the IP addresses match NetBox?",
+                  "Has anything changed compared with NetBox?", "Is the switch in sync with NetBox?",
+                  "Compare the switch with NetBox. Read only, do not change NetBox.", "Any additional interfaces missing in NetBox?")
+WRITE_WORDING = ("fix NetBox so it matches", "set the NetBox description to X", "In NetBox, delete the device", "make NetBox match the switch",
+                 "update NetBox with the switch's interfaces", "reconcile NetBox to match the switch", "please push these changes to NetBox",
+                 "apply the approved netbox plan")
+
+
+def test_netbox_from_slack_only_through_the_read_capability_and_with_a_fixed_request(tmp_path, monkeypatch):
     m = load_n2n(tmp_path, monkeypatch)
-    allowed = (
-        ("Does NetBox match the switch? Please run a fresh NetBox drift check.", "netbox-reconcile"),
-        ("Compare the NetBox record for this switch with the live interfaces.", "netbox-reconcile"),
-    )
-    for text, cap in allowed:
+    for text in READ_QUESTIONS + WRITE_WORDING:       # whatever the wording: with the read capability the member never sees the words
         _fresh(tmp_path, m)
-        assert m._slack_guard("n2n_route", request_text=text, target_hint=cap) is None, (text, cap)
-    refused = (
-        ("Look at the netbox snapshot", "netbox-sync"),
-        ("apply the approved netbox plan", "netbox-sync"),
-        ("update NetBox with the switch's interfaces", "netbox-reconcile"),
-        ("reconcile NetBox to match the switch", "netbox-reconcile"),
-        ("please push these changes to NetBox", "netbox-reconcile"),
-    )
-    for text, cap in refused:
-        _fresh(tmp_path, m)
-        r = json.loads(m._slack_guard("n2n_route", request_text=text, target_hint=cap))
-        assert r["refused"], (text, cap)
+        assert m._slack_guard("n2n_route", request_text=text, target_hint="netbox-reconcile") is None, text
+        sent = m._slack_member_text(text, "netbox-reconcile")
+        assert sent == m._SLACK_NETBOX_TEXT and text not in sent
+    for text in READ_QUESTIONS + WRITE_WORDING:       # anything else that names NetBox is refused
+        for hint in (None, "netbox-sync", "netbox-snapshot", ""):
+            _fresh(tmp_path, m)
+            assert json.loads(m._slack_guard("n2n_route", request_text=text, target_hint=hint))["refused"], (text, hint)
+    _fresh(tmp_path, m)
+    assert json.loads(m._slack_guard("n2n_delegate", peer="p", target_name="netbox-reconcile", input_text="drift"))["refused"]
+    assert "netbox-sync" in m._SLACK_NETBOX_TEXT and "Do not use the netbox-sync" in m._SLACK_NETBOX_TEXT
+    (tmp_path / "g.json").write_text(json.dumps({"active": 0, "expires": 9e12}))          # no Slack question: nothing is rewritten
+    assert m._slack_member_text("check", "netbox-reconcile") == "check"
 
 
 def test_the_other_members_can_each_be_reached_by_an_owner_question_one_after_the_other(tmp_path, monkeypatch):
