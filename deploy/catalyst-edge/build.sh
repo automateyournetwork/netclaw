@@ -11,7 +11,9 @@ rsync -a "$ROOT/deploy/catalyst-edge" "$STAGE/deploy/"
 if grep -R -I -n -E '(C9K_PASSWORD|ANTHROPIC_API_KEY|GODADDY_PAT)=[^[:space:]]+' "$STAGE" >/dev/null 2>&1; then
   echo "hygiene: a secret-like assignment is in the build context; refusing to build" >&2; exit 1
 fi
-docker buildx build --builder "${NETCLAW_EDGE_BUILDER:-netclaw-edge}" --platform linux/amd64 -f "$STAGE/deploy/catalyst-edge/Dockerfile" \
+B="${NETCLAW_EDGE_BUILDER:-netclaw-edge}"
+docker buildx inspect "$B" >/dev/null 2>&1 || { echo "creating the Docker builder $B"; docker buildx create --name "$B" --driver docker-container >/dev/null; }
+docker buildx build --builder "$B" --platform linux/amd64 -f "$STAGE/deploy/catalyst-edge/Dockerfile" \
   --output "type=docker,dest=$OUT/netclaw-edge.tar,name=$TAG" "$STAGE"
 SIZE=$(stat -f%z "$OUT/netclaw-edge.tar" 2>/dev/null || stat -c%s "$OUT/netclaw-edge.tar")
 echo "built $OUT/netclaw-edge.tar ($((SIZE/1024/1024)) MB)"

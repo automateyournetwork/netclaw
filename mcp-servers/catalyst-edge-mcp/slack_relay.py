@@ -336,7 +336,8 @@ class SlackRelay:
                 await self.post(q["channel"], q["thread_ts"], "Got it, hang on. I'm working on it. If I need one of my member claws, this can take a few minutes.")
                 still = asyncio.ensure_future(self._still_working(q))
                 import mcp_bridge
-                if self.read_only:
+                guarded = self.read_only or not q.get("owner")   # guests are ALWAYS read-only and strict, whatever the owner setting says
+                if guarded:
                     mcp_bridge.slack_enter(strict=not q.get("owner"))   # while a Slack question is in flight the bridge refuses every proposing tool
                 try:
                     answer = await self.ask(prefix_for(q.get("owner"), self._owner()) + q["text"][:MAX_QUESTION], session_key)
@@ -352,7 +353,7 @@ class SlackRelay:
                     await self.post(q["channel"], q["thread_ts"], "I could not answer: " + msg + " Nothing was resent; ask again when you like.")
                     return
                 finally:
-                    if self.read_only:
+                    if guarded:
                         mcp_bridge.slack_leave(strict=not q.get("owner"))
                 still.cancel()
                 answer, n = clean_answer(str(answer), self.redact_names)

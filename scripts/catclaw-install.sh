@@ -63,7 +63,15 @@ check_tools() {
   if [ -n "$BASEPY" ]; then ok "Python: $($BASEPY --version 2>&1)"; else bad "Python 3.10 or newer is needed (3.12 is best): https://www.python.org/downloads/"; fail=1; fi
   if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then ok "Docker is running (needed once, to build the image)"
   else bad "Docker is not running. Install/start Docker Desktop (or docker engine): it builds the 130 MB image"; fail=1; fi
-  if command -v docker >/dev/null 2>&1 && docker buildx version >/dev/null 2>&1; then ok "docker buildx present"; else warn "docker buildx not found; the build needs it (Docker Desktop includes it)"; fi
+  if command -v docker >/dev/null 2>&1 && docker buildx version >/dev/null 2>&1; then ok "docker buildx present (the build scripts create their own builder if it is missing)"
+  else bad "docker buildx is missing: the image build cannot run (Docker Desktop includes it; on Linux install docker-buildx-plugin)"; fail=1; fi
+  if command -v rsync >/dev/null 2>&1; then ok "rsync present"; else bad "rsync is missing (the image build stages files with it): install it with your package manager"; fail=1; fi
+  if command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1; then
+    nmaj="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)"
+    if [ "${nmaj:-0}" -ge 22 ]; then ok "Node.js $(node --version) and npm present (the kit builds the HUD with them)"
+    else bad "Node.js 22 or newer is needed to build the HUD (found $(node --version)); or build the kit with --no-hud and have no HUD page"; fail=1; fi
+  else bad "Node.js 22+ and npm are missing (the kit builds the HUD with npm ci); install Node, or run scripts/catclaw_kit.py --no-hud"; fail=1; fi
+  if command -v git >/dev/null 2>&1; then ok "git present"; else bad "git is missing (the kit fetches four pinned upstream servers with it)"; fail=1; fi
   if command -v ssh >/dev/null 2>&1; then ok "ssh present"; else warn "ssh not found"; fi
   if [ -f "$ENVF" ]; then
     local perm; perm="$(stat -f '%Lp' "$ENVF" 2>/dev/null || stat -c '%a' "$ENVF" 2>/dev/null)"

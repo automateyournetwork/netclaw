@@ -443,3 +443,17 @@ def test_a_second_question_in_the_same_thread_joins_the_line_instead_of_being_dr
     assert not any("still working on the previous question in this thread" in t for t in texts)
     assert any("previous question in this thread; this one is number 1" in t for t in texts)
     assert len(order) == 2 and order[0].endswith("first") and order[1].endswith("second")
+
+
+def test_guests_stay_strict_even_when_the_owner_turned_read_only_off():
+    import mcp_bridge
+    r, fs, calls = open_relay(NETCLAW_EDGE_SLACK_READONLY="0", NETCLAW_EDGE_SLACK_OPEN_PER_10MIN="9")
+    seen = []
+
+    async def ask(text, key):
+        seen.append(mcp_bridge.slack_strict_active())
+        return "ok"
+    r.ask = ask
+    run(r.handle(q(user="U2", ts="9.0")))
+    run(r.handle(q(user="U1", ts="9.5")))
+    assert seen == [True, False]

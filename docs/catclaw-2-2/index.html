@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CatClaw: an AI agent that lives inside a network switch | NetClaw 2.2</title>
+<meta name="description" content="The long read for NetClaw 2.2. What CatClaw is, how it works, what it measured, what went wrong, and how to run one yourself on a borrowed Catalyst 9300.">
+<link rel="canonical" href="https://automateyournetwork.github.io/netclaw/catclaw-2-2/">
+<meta name="theme-color" content="#04060e">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="NetClaw">
+<meta property="og:title" content="There is a cat in the switch. NetClaw 2.2: CatClaw">
+<meta property="og:description" content="An AI agent that lives inside a network switch. The story, the numbers and their limits, and how to run one yourself.">
+<meta property="og:url" content="https://automateyournetwork.github.io/netclaw/catclaw-2-2/">
+<meta property="og:image" content="https://automateyournetwork.github.io/netclaw/catclaw-2-2/img/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A neon cat with amber eyes and a wide grin. NetClaw 2.2: It lives in the switch.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="There is a cat in the switch. NetClaw 2.2: CatClaw">
+<meta name="twitter:description" content="An AI agent that lives inside a network switch. The story, the numbers and their limits, and how to run one yourself.">
+<meta name="twitter:image" content="https://automateyournetwork.github.io/netclaw/catclaw-2-2/img/share.jpg">
+<link rel="icon" type="image/png" href="img/icon-180.png">
+<link rel="apple-touch-icon" href="img/icon-180.png">
+<link rel="preload" href="fonts/red-hat-display.woff2" as="font" type="font/woff2" crossorigin>
+<script>document.documentElement.classList.add("js")</script>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<a class="skip" href="#why">Skip to the story</a>
+
+<div class="bar away">
+  <a class="home" href="#top">CatClaw <span>NetClaw 2.2</span></a>
+  <svg class="mini" viewBox="200 600 624 200" aria-hidden="true"><defs><clipPath id="grinm"><path d="M215 612Q512 772 809 612C790 730 650 796 512 796C374 796 234 730 215 612Z"/></clipPath></defs><g clip-path="url(#grinm)"><rect class="slot" x="209" y="590" width="35" height="220" style="--i:5"/><rect class="slot" x="252" y="590" width="48" height="220" style="--i:4"/><rect class="slot" x="308" y="590" width="45" height="220" style="--i:3"/><rect class="slot" x="361" y="590" width="44" height="220" style="--i:2"/><rect class="slot" x="413" y="590" width="44" height="220" style="--i:1"/><rect class="slot" x="465" y="590" width="43" height="220" style="--i:0"/><rect class="slot" x="516" y="590" width="43" height="220" style="--i:0"/><rect class="slot" x="567" y="590" width="44" height="220" style="--i:1"/><rect class="slot" x="619" y="590" width="44" height="220" style="--i:2"/><rect class="slot" x="671" y="590" width="45" height="220" style="--i:3"/><rect class="slot" x="724" y="590" width="48" height="220" style="--i:4"/><rect class="slot" x="780" y="590" width="35" height="220" style="--i:5"/><rect class="lit" x="209" y="590" width="35" height="220" style="--i:5"/><rect class="lit" x="252" y="590" width="48" height="220" style="--i:4"/><rect class="lit" x="308" y="590" width="45" height="220" style="--i:3"/><rect class="lit" x="361" y="590" width="44" height="220" style="--i:2"/><rect class="lit" x="413" y="590" width="44" height="220" style="--i:1"/><rect class="lit" x="465" y="590" width="43" height="220" style="--i:0"/><rect class="lit" x="516" y="590" width="43" height="220" style="--i:0"/><rect class="lit" x="567" y="590" width="44" height="220" style="--i:1"/><rect class="lit" x="619" y="590" width="44" height="220" style="--i:2"/><rect class="lit" x="671" y="590" width="45" height="220" style="--i:3"/><rect class="lit" x="724" y="590" width="48" height="220" style="--i:4"/><rect class="lit" x="780" y="590" width="35" height="220" style="--i:5"/></g></svg>
+  <button type="button" popovertarget="toc-pop">Contents</button>
+</div>
+<nav id="toc-pop" class="toc" popover aria-label="Contents"><ol><li><a href="#why">The box in the closet</a></li><li><a href="#idea">The idea that waited</a></li><li><a href="#what">What it is, and is not</a></li><li><a href="#how">How it works</a></li><li><a href="#does">What it can do</a></li><li><a href="#hands">A person decides</a></li><li><a href="#slack">Slack, both ways</a></li><li><a href="#hard">What was hard</a></li><li><a href="#try">Do it yourself</a></li><li><a href="#limits">Honest limits</a></li><li><a href="#films">The films</a></li><li><a href="#more">Read on, join in</a></li></ol></nav>
+<nav class="rail toc away" aria-label="Contents"><ol><li><a href="#why">The box in the closet</a></li><li><a href="#idea">The idea that waited</a></li><li><a href="#what">What it is, and is not</a></li><li><a href="#how">How it works</a></li><li><a href="#does">What it can do</a></li><li><a href="#hands">A person decides</a></li><li><a href="#slack">Slack, both ways</a></li><li><a href="#hard">What was hard</a></li><li><a href="#try">Do it yourself</a></li><li><a href="#limits">Honest limits</a></li><li><a href="#films">The films</a></li><li><a href="#more">Read on, join in</a></li></ol></nav>
+
+<header class="hero" id="top">
+  <div class="stage">
+    <div>
+      <h1>There is a cat in the switch.</h1>
+      <p class="lede">CatClaw is an AI agent that lives as an app inside a network switch. It watches the switch, explains what it sees in plain words, and asks a person before it changes anything. This is its story, and how to run one yourself.</p>
+      <div class="acts">
+        <a class="go" id="play-trailer" href="https://youtu.be/TygSQwdnze8"><svg viewBox="0 0 10 12" aria-hidden="true"><path d="M0 0l10 6-10 6z"/></svg>Play the trailer (8:17)</a>
+        <a class="quiet" href="#try">Go straight to the how-to</a>
+      </div>
+      <p class="status">NetClaw 2.2. Open source. Under development: tested on one switch model, in a lab.</p>
+    </div>
+    <svg class="cat" viewBox="0 40 1024 930" aria-hidden="true"><defs><linearGradient id="edgea" x1="0" x2="1"><stop offset=".08" stop-color="#5fe3ff"/><stop offset=".5" stop-color="#b48cff"/><stop offset=".92" stop-color="#ff62c8"/></linearGradient>
+      <radialGradient id="eyea"><stop offset="0" stop-color="#fff3b0"/><stop offset=".55" stop-color="#ffcb3d"/><stop offset="1" stop-color="#ff9c1f"/></radialGradient>
+      <clipPath id="grina"><path d="M215 612Q512 772 809 612C790 730 650 796 512 796C374 796 234 730 215 612Z"/></clipPath></defs>
+      <g class="face"><path d="M160 88C250 130 320 180 385 250Q512 225 639 250C704 180 774 130 864 88C885 230 870 360 836 480C890 640 850 938 512 938C174 938 134 640 188 480C154 360 139 230 160 88Z" fill="#0b0c22"/>
+        <path d="M160 88C250 130 320 180 385 250Q512 225 639 250C704 180 774 130 864 88C885 230 870 360 836 480C890 640 850 938 512 938C174 938 134 640 188 480C154 360 139 230 160 88Z" fill="none" stroke="url(#edgea)" stroke-width="46" opacity=".13" stroke-linejoin="round"/><path d="M160 88C250 130 320 180 385 250Q512 225 639 250C704 180 774 130 864 88C885 230 870 360 836 480C890 640 850 938 512 938C174 938 134 640 188 480C154 360 139 230 160 88Z" fill="none" stroke="url(#edgea)" stroke-width="28" opacity=".2" stroke-linejoin="round"/>
+        <path d="M160 88C250 130 320 180 385 250Q512 225 639 250C704 180 774 130 864 88C885 230 870 360 836 480C890 640 850 938 512 938C174 938 134 640 188 480C154 360 139 230 160 88Z" fill="none" stroke="url(#edgea)" stroke-width="13" stroke-linejoin="round"/>
+        <path d="M206 158L336 280 212 357Z" fill="#2f9fd0"/><path d="M818 158L688 280 812 357Z" fill="#d23c9c"/>
+        <path d="M412 262Q420 295 440 318M461 252Q464 310 476 345M512 248V370M563 252Q560 310 548 345M612 262Q604 295 584 318" fill="none" stroke="#a884ff" stroke-width="20" stroke-linecap="round"/>
+        <path d="M196 500Q245 498 278 514M182 598Q230 594 264 606M212 780L240 790" fill="none" stroke="#5fb8ff" stroke-width="22" stroke-linecap="round"/><path d="M828 500Q779 498 746 514M842 598Q794 594 760 606M812 780L784 790" fill="none" stroke="#f062cf" stroke-width="22" stroke-linecap="round"/>
+        <path d="M12 550Q140 590 262 607M12 636H240M12 713Q120 690 240 676M1012 550Q884 590 762 607M1012 636H784M1012 713Q904 690 784 676" fill="none" stroke="#f3f0ff" stroke-width="6" stroke-linecap="round"/><path d="M478 575Q512 560 546 575Q535 605 512 612Q489 605 478 575Z" fill="#ff8fc6"/></g>
+      <g class="eyes"><path d="M238 448C290 390 330 382 350 382C400 384 430 405 462 434C430 470 400 488 350 487C300 487 262 466 238 448Z" fill="url(#eyea)" stroke="#ff9c1f" stroke-opacity=".25" stroke-width="16"/><path d="M786 448C734 390 694 382 674 382C624 384 594 405 562 434C594 470 624 488 674 487C724 487 762 466 786 448Z" fill="url(#eyea)" stroke="#ff9c1f" stroke-opacity=".25" stroke-width="16"/>
+        <path d="M328 383Q328 440 342 486H372Q374 430 356 383ZM696 383Q696 440 682 486H652Q650 430 668 383Z" fill="#140a1e"/><circle cx="312" cy="414" r="13" fill="#fffbe6"/><circle cx="645" cy="404" r="13" fill="#fffbe6"/></g>
+      <path class="halo" d="M215 612Q512 772 809 612C790 730 650 796 512 796C374 796 234 730 215 612Z" fill="none" stroke="url(#edgea)" stroke-width="18" stroke-linejoin="round"/>
+      <g clip-path="url(#grina)" fill="#fffaf0"><rect class="tooth" x="209" y="590" width="35" height="220" style="--i:5"/><rect class="tooth" x="252" y="590" width="48" height="220" style="--i:4"/><rect class="tooth" x="308" y="590" width="45" height="220" style="--i:3"/><rect class="tooth" x="361" y="590" width="44" height="220" style="--i:2"/><rect class="tooth" x="413" y="590" width="44" height="220" style="--i:1"/><rect class="tooth" x="465" y="590" width="43" height="220" style="--i:0"/><rect class="tooth" x="516" y="590" width="43" height="220" style="--i:0"/><rect class="tooth" x="567" y="590" width="44" height="220" style="--i:1"/><rect class="tooth" x="619" y="590" width="44" height="220" style="--i:2"/><rect class="tooth" x="671" y="590" width="45" height="220" style="--i:3"/><rect class="tooth" x="724" y="590" width="48" height="220" style="--i:4"/><rect class="tooth" x="780" y="590" width="35" height="220" style="--i:5"/><path d="M215 612Q512 868 809 612" fill="none" stroke="#04060e" stroke-width="7"/></g></svg>
+  </div>
+</header>
+
+<main>
+
+<div class="after">
+  <div class="col minute">
+    <h2>If you have one minute</h2>
+    <p>In 2024 John Capobianco put a small AI model inside a Cisco Catalyst 9300 switch. It worked, and it took 69 seconds to answer. Two years later the idea came back the other way round. The <strong>agent</strong> lives in the switch, and it calls a model outside when it needs one.</p>
+    <p>That agent is CatClaw, a part of the open source project NetClaw. It fits in 1,888 MB of memory. It listens to its switch, checks it against security lists and against the records, answers questions in a browser or in Slack, and can propose changes that a signed-in person has to approve.</p>
+    <p>It is a lab project. It has run on one model of switch, it is not yet qualified for production, and this page tells you where the edges are.</p>
+  </div>
+  <figure class="wide trailer" id="trailer">
+    <div class="player">
+      <img src="img/trailer.webp" width="1280" height="720" alt="Title picture of the trailer: a neon cat with amber eyes and a wide grin, and the words It lives in the switch.">
+      <button type="button" aria-label="Play the trailer, 8 minutes 17 seconds"><span class="tri"></span></button>
+    </div>
+    <figcaption>The official trailer. CatClaw tells its own story in these films. Its voice is AI generated, and John's voice is John's. Nothing loads from YouTube until you press play. <a href="https://youtu.be/TygSQwdnze8">Watch on YouTube instead</a>.</figcaption>
+  </figure>
+</div>
+
+<section id="why" aria-labelledby="h-why">
+  <div class="col">
+    <h2 id="h-why">The box in the closet</h2>
+    <p class="big">Somewhere in your office there is a closet, and in it a flat metal box with a lot of cables. That box is a network switch. It joins up the office.</p>
+    <p>Computers, phones, printers and wireless points all meet there. When the box is well, nobody thinks about it. When it isn't, nothing else works either, and somebody has to find out why.</p>
+    <p>That somebody is a network engineer. Usually they sign in to the box and type commands, or they look at tools that run somewhere else: on a laptop, on a server, in the cloud. The box itself knows a great deal. It knows which cable just came loose, who its neighbours are, how warm it is, and which conversations fill the line. It just isn't much of a talker.</p>
+    <p>CatClaw is an attempt to change that. An engineer's most trusted source about a switch is the switch. So what if the thing that watches it, explains it and, with your approval, repairs it, sat <em>on</em> the box? It would see what the box sees, close to the moment the box sees it. It would answer to the box's own login. And you could ask it a question in ordinary words.</p>
+    <p>That is all this is about: a box in a closet that nobody talks to, and what happens when it answers.</p>
+  </div>
+</section>
+
+<section id="idea" aria-labelledby="h-idea">
+  <div class="col">
+    <h2 id="h-idea">The idea that waited two years</h2>
+    <p>In July 2024, on a live stream with Cisco DevNet, John tucked a small language model called TinyLlama into the Guest Shell of a Catalyst 9300. Guest Shell is a little Linux corner that the switch lends to its owner. When something happened on the switch, a script woke the model, and the model wrote a summary into the switch's own log.</p>
+    <p>It worked. It also took one minute and nine seconds to answer, and now and then the little llama made things up.</p>
+    <p>The trouble was the shape of the idea. A switch is built to move traffic, and the room it lends to guests is small. A model that fits in that room has to be a small one.</p>
+    <p>So the idea waited. In the meantime, AI agents grew up: programs that take a goal, choose a tool, look at the result, and go round again. In 2026 John turned the old question round.</p>
+  </div>
+  <figure class="wide">
+    <img src="img/model-then-agent.webp" width="1280" height="534" loading="lazy" alt="Two neon drawings side by side. On the left a wire ball labelled 2024, the model. On the right the grinning cat labelled 2026, the agent.">
+    <figcaption>From episode 2. Do not squeeze the mind into the box. Put the agent there, and let it call a mind when it needs one.</figcaption>
+  </figure>
+  <div class="col">
+    <p>What lives in the switch now is everything <em>except</em> the big model: the eyes and ears, the rules, the tools, the memory, the record of what was done. The model stays outside and is asked when there is something to think about.</p>
+    <p>This is not a story about speed. A full answer in Slack took 94 seconds on the day we filmed it. What changed is what stands behind an answer: live readings, the commands that produced them, and a cat that says so when it doesn't know.</p>
+  </div>
+</section>
+
+<section id="what" aria-labelledby="h-what">
+  <div class="col">
+    <h2 id="h-what">What a CatClaw is, and what it is not</h2>
+    <p class="big">A chatbot talks. A script obeys. An agent is given a goal, picks a tool, reads the result, and goes round again until it has an answer.</p>
+    <p>NetClaw is a family of such agents, made for network engineering. Each one is called a claw. <strong>Cat</strong> is for Catalyst, the family of switches. Hence the cat, and hence the grin.</p>
+    <div class="facing">
+      <div>
+        <h3>It is</h3>
+        <ul>
+          <li>an app in a container, stored on the switch's own drive</li>
+          <li>a listener: logs, traffic records and live readings come to it from the switch</li>
+          <li>a small team: one front desk, four specialists</li>
+          <li>open source, under the Apache 2.0 licence</li>
+        </ul>
+      </div>
+      <div>
+        <h3>It is not</h3>
+        <ul>
+          <li>the switch's own software. It is a guest there</li>
+          <li>in the path of your traffic. If it vanishes, the network carries on</li>
+          <li>an AI model in a box. The app contains no language model</li>
+          <li>a Cisco product, or a finished one</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <figure class="wide">
+    <img src="img/inside-the-box.webp" width="1280" height="534" loading="lazy" alt="Illustration: the cat inside a glowing glass box, labelled a container, on the switch's own drive.">
+    <figcaption>From episode 1. The container is a room with its own walls. The switch decides how big it is.</figcaption>
+  </figure>
+</section>
+
+<section id="how" aria-labelledby="h-how">
+  <div class="col">
+    <h2 id="h-how">How it works</h2>
+    <p>Think of a very small hotel. There is one front desk, and every question comes to it. Behind it are four rooms with four residents, each with one job and a few tools. The room is so small that they take turns.</p>
+  </div>
+  <figure class="wide">
+    <img src="img/four-members.webp" width="1280" height="534" loading="lazy" alt="Four neon doors with a cat in each: the Hunter for known vulnerabilities, the Detective for Cisco's advisories, the Archivist for records, the Examiner for tests.">
+    <figcaption>The residents, from episode 5. In the documentation they are called members, and the front desk is called the Border.</figcaption>
+  </figure>
+  <div class="wide">
+    <div class="map">
+<svg class="broad" viewBox="0 0 1000 640" role="img" aria-label="Drawing. Inside the switch runs the app, with the front desk, a sleeping gateway and four residents: Hunter, Detective, Archivist and Examiner. You and another claw connect to the front desk. A guarded tunnel leads from the app to the AI model, security lists, NetBox and Slack outside. Your traffic passes through the ports and not through the app.">
+<rect class="box sw" x="236" y="14" width="504" height="612" rx="16"/>
+<text class="t" x="258" y="46">The switch</text>
+<text class="s" x="718" y="46" text-anchor="end">a Cisco Catalyst 9300</text>
+<rect class="box app" x="262" y="66" width="452" height="430" rx="14"/>
+<text class="t" x="282" y="96">The app</text>
+<text class="s" x="694" y="96" text-anchor="end">1,888 MB of memory</text>
+<path class="wire" d="M488 190V218" data-s="2 6"/>
+<path class="wire" d="M488 190V318" data-s="3 6"/>
+<path class="wire" d="M634 416V552" data-s="4"/>
+<path class="wire" d="M686 441H752" data-s="5"/>
+<path class="wire" d="M190 152H290" data-s="1 6"/>
+<path class="wire" d="M190 356H232Q262 356 262 300V190Q262 176 290 176"/>
+<path class="wire" d="M400 552V508Q400 500 392 500H284Q274 500 274 490V196Q274 184 290 184"/>
+<g data-s="1 3 6"><rect class="box desk" x="290" y="116" width="396" height="74" rx="10"/><text class="t" x="488.0" y="148.0" text-anchor="middle">The front desk ("Border")</text><text class="s" x="488.0" y="168.0" text-anchor="middle">rules, dashboard, ledger</text></g>
+<g data-s="2"><rect class="box " x="290" y="218" width="396" height="66" rx="10"/><text class="t" x="488.0" y="246.0" text-anchor="middle">The gateway, for conversation</text><text class="s" x="488.0" y="266.0" text-anchor="middle">asleep until somebody talks</text></g>
+<text class="s" x="290" y="316">Four residents, one at a time</text>
+<g><rect class="box m1" x="290" y="328" width="190" height="66" rx="10"/><text class="t" x="385.0" y="356.0" text-anchor="middle">Hunter</text><text class="s" x="385.0" y="376.0" text-anchor="middle">known weaknesses</text></g>
+<g><rect class="box m2" x="496" y="328" width="190" height="66" rx="10"/><text class="t" x="591.0" y="356.0" text-anchor="middle">Detective</text><text class="s" x="591.0" y="376.0" text-anchor="middle">Cisco's advisories</text></g>
+<g><rect class="box m3" x="290" y="408" width="190" height="66" rx="10"/><text class="t" x="385.0" y="436.0" text-anchor="middle">Archivist</text><text class="s" x="385.0" y="456.0" text-anchor="middle">the records</text></g>
+<g data-s="3 4 5"><rect class="box m4" x="496" y="408" width="190" height="66" rx="10"/><text class="t" x="591.0" y="436.0" text-anchor="middle">Examiner</text><text class="s" x="591.0" y="456.0" text-anchor="middle">tests</text></g>
+<g data-s="4"><rect class="box" x="262" y="530" width="452" height="78" rx="10"/><rect class="port" x="286.0" y="556" width="9" height="7" rx="1.5"/><rect class="port" x="286.0" y="569" width="9" height="7" rx="1.5"/><rect class="port" x="295.6" y="556" width="9" height="7" rx="1.5"/><rect class="port" x="295.6" y="569" width="9" height="7" rx="1.5"/><rect class="port" x="305.2" y="556" width="9" height="7" rx="1.5"/><rect class="port" x="305.2" y="569" width="9" height="7" rx="1.5"/><rect class="port" x="314.8" y="556" width="9" height="7" rx="1.5"/><rect class="port" x="314.8" y="569" width="9" height="7" rx="1.5"/><rect class="port" x="324.4" y="556" width="9" height="7" rx="1.5"/><rect class="port" x="324.4" y="569" width="9" height="7" rx="1.5"/><rect class="port" x="334.0" y="556" width="9" height="7" rx="1.5"/><rect class="port" x="334.0" y="569" width="9" height="7" rx="1.5"/><rect class="port" x="343.6" y="556" width="9" height="7" rx="1.5"/><rect class="port" x="343.6" y="569" width="9" height="7" rx="1.5"/><rect class="port" x="353.2" y="556" width="9" height="7" rx="1.5"/><rect class="port" x="353.2" y="569" width="9" height="7" rx="1.5"/><rect class="port" x="362.8" y="556" width="9" height="7" rx="1.5"/><rect class="port" x="362.8" y="569" width="9" height="7" rx="1.5"/><rect class="port" x="372.4" y="556" width="9" height="7" rx="1.5"/><rect class="port" x="372.4" y="569" width="9" height="7" rx="1.5"/><rect class="port" x="382.0" y="556" width="9" height="7" rx="1.5"/><rect class="port" x="382.0" y="569" width="9" height="7" rx="1.5"/><rect class="port" x="391.6" y="556" width="9" height="7" rx="1.5"/><rect class="port" x="391.6" y="569" width="9" height="7" rx="1.5"/><rect class="port" x="401.2" y="556" width="9" height="7" rx="1.5"/><rect class="port" x="401.2" y="569" width="9" height="7" rx="1.5"/><rect class="port" x="410.8" y="556" width="9" height="7" rx="1.5"/><rect class="port" x="410.8" y="569" width="9" height="7" rx="1.5"/><rect class="port" x="420.4" y="556" width="9" height="7" rx="1.5"/><rect class="port" x="420.4" y="569" width="9" height="7" rx="1.5"/><rect class="port" x="430.0" y="556" width="9" height="7" rx="1.5"/><rect class="port" x="430.0" y="569" width="9" height="7" rx="1.5"/><rect class="port" x="439.6" y="556" width="9" height="7" rx="1.5"/><rect class="port" x="439.6" y="569" width="9" height="7" rx="1.5"/><rect class="port" x="449.2" y="556" width="9" height="7" rx="1.5"/><rect class="port" x="449.2" y="569" width="9" height="7" rx="1.5"/><rect class="port" x="458.79999999999995" y="556" width="9" height="7" rx="1.5"/><rect class="port" x="458.79999999999995" y="569" width="9" height="7" rx="1.5"/><rect class="port" x="468.4" y="556" width="9" height="7" rx="1.5"/><rect class="port" x="468.4" y="569" width="9" height="7" rx="1.5"/><rect class="port" x="478.0" y="556" width="9" height="7" rx="1.5"/><rect class="port" x="478.0" y="569" width="9" height="7" rx="1.5"/><rect class="port" x="487.6" y="556" width="9" height="7" rx="1.5"/><rect class="port" x="487.6" y="569" width="9" height="7" rx="1.5"/><text class="t" x="520" y="563">Ports</text>
+<text class="s" x="520" y="585">your traffic stays down here</text></g>
+<g data-s="1 6"><rect class="box " x="14" y="112" width="176" height="80" rx="10"/><text class="t" x="102.0" y="147.0" text-anchor="middle">You</text><text class="s" x="102.0" y="167.0" text-anchor="middle">browser or VS Code</text></g>
+<g><rect class="box " x="14" y="316" width="176" height="80" rx="10"/><text class="t" x="102.0" y="351.0" text-anchor="middle">Another claw</text><text class="s" x="102.0" y="371.0" text-anchor="middle">both sides must agree</text></g>
+<rect class="tun" x="752" y="56" width="50" height="520" rx="25"/>
+<g transform="translate(777 316) rotate(-90)"><text class="s" x="0" y="5" text-anchor="middle">the tunnel, with a short guest list</text></g>
+<path class="wire" d="M802 114H826" data-s="5"/>
+<path class="wire" d="M802 250H826"/>
+<path class="wire" d="M802 386H826"/>
+<path class="wire" d="M802 516H826"/>
+<path class="wire" d="M686 441H752" data-s="5"/>
+<g data-s="5"><rect class="box " x="826" y="74" width="162" height="80" rx="10"/><text class="t" x="907.0" y="109.0" text-anchor="middle">AI model</text><text class="s" x="907.0" y="129.0" text-anchor="middle">the thinking</text></g>
+<g><rect class="box " x="826" y="210" width="162" height="80" rx="10"/><text class="t" x="907.0" y="245.0" text-anchor="middle">Security lists</text><text class="s" x="907.0" y="265.0" text-anchor="middle">NVD, CISA, Cisco</text></g>
+<g><rect class="box " x="826" y="346" width="162" height="80" rx="10"/><text class="t" x="907.0" y="381.0" text-anchor="middle">NetBox</text><text class="s" x="907.0" y="401.0" text-anchor="middle">the record book</text></g>
+<g><rect class="box " x="826" y="476" width="162" height="80" rx="10"/><text class="t" x="907.0" y="511.0" text-anchor="middle">Slack</text><text class="s" x="907.0" y="531.0" text-anchor="middle">if you want it</text></g>
+</svg>
+<svg class="tall" viewBox="0 0 360 900" role="img" aria-label="Drawing. Inside the switch runs the app, with the front desk, a sleeping gateway and four residents: Hunter, Detective, Archivist and Examiner. You and another claw connect to the front desk. A guarded tunnel leads from the app to the AI model, security lists, NetBox and Slack outside. Your traffic passes through the ports and not through the app.">
+<path class="wire" d="M90 74V166" data-s="1 6"/>
+<path class="wire" d="M270 74V166"/>
+<g data-s="1 6"><rect class="box " x="8" y="8" width="164" height="66" rx="10"/><text class="t" x="90.0" y="36.0" text-anchor="middle">You</text><text class="s" x="90.0" y="56.0" text-anchor="middle">browser, VS Code</text></g>
+<g><rect class="box " x="188" y="8" width="164" height="66" rx="10"/><text class="t" x="270.0" y="36.0" text-anchor="middle">Another claw</text><text class="s" x="270.0" y="56.0" text-anchor="middle">both must agree</text></g>
+<rect class="box sw" x="4" y="98" width="352" height="554" rx="14"/>
+<text class="t" x="180" y="121" text-anchor="middle">The switch</text>
+<rect class="box app" x="16" y="134" width="328" height="412" rx="12"/>
+<path class="wire" d="M90 98V166" data-s="1 6"/>
+<path class="wire" d="M270 98V166"/>
+<text class="s" x="180" y="155" text-anchor="middle">the app: 1,888 MB</text>
+<path class="wire" d="M180 226V244" data-s="2 6"/>
+<path class="wire" d="M36 226V360" data-s="3"/>
+<path class="wire" d="M260 516V566" data-s="4"/>
+<g data-s="1 3 6"><rect class="box desk" x="28" y="166" width="304" height="60" rx="10"/><text class="t" x="180.0" y="191.0" text-anchor="middle">The front desk ("Border")</text><text class="s" x="180.0" y="211.0" text-anchor="middle">rules, dashboard, ledger</text></g>
+<g data-s="2"><rect class="box " x="56" y="244" width="276" height="60" rx="10"/><text class="t" x="194.0" y="269.0" text-anchor="middle">The gateway</text><text class="s" x="194.0" y="289.0" text-anchor="middle">asleep until somebody talks</text></g>
+<text class="s" x="180" y="336" text-anchor="middle">Four residents, one at a time</text>
+<g><rect class="box m1" x="28" y="350" width="148" height="74" rx="10"/><text class="t" x="102.0" y="372.0" text-anchor="middle">Hunter</text><text class="s" x="102.0" y="392.0" text-anchor="middle">known</text><text class="s" x="102.0" y="412.0" text-anchor="middle">weaknesses</text></g>
+<g><rect class="box m2" x="184" y="350" width="148" height="74" rx="10"/><text class="t" x="258.0" y="372.0" text-anchor="middle">Detective</text><text class="s" x="258.0" y="392.0" text-anchor="middle">Cisco's</text><text class="s" x="258.0" y="412.0" text-anchor="middle">advisories</text></g>
+<g><rect class="box m3" x="28" y="436" width="148" height="74" rx="10"/><text class="t" x="102.0" y="468.0" text-anchor="middle">Archivist</text><text class="s" x="102.0" y="488.0" text-anchor="middle">the records</text></g>
+<g data-s="3 4 5"><rect class="box m4" x="184" y="436" width="148" height="74" rx="10"/><text class="t" x="258.0" y="468.0" text-anchor="middle">Examiner</text><text class="s" x="258.0" y="488.0" text-anchor="middle">tests</text></g>
+<g data-s="4"><rect class="box" x="16" y="566" width="328" height="74" rx="10"/><rect class="port" x="34" y="592" width="9" height="7" rx="1.5"/><rect class="port" x="34" y="605" width="9" height="7" rx="1.5"/><rect class="port" x="45" y="592" width="9" height="7" rx="1.5"/><rect class="port" x="45" y="605" width="9" height="7" rx="1.5"/><rect class="port" x="56" y="592" width="9" height="7" rx="1.5"/><rect class="port" x="56" y="605" width="9" height="7" rx="1.5"/><rect class="port" x="67" y="592" width="9" height="7" rx="1.5"/><rect class="port" x="67" y="605" width="9" height="7" rx="1.5"/><rect class="port" x="78" y="592" width="9" height="7" rx="1.5"/><rect class="port" x="78" y="605" width="9" height="7" rx="1.5"/><rect class="port" x="89" y="592" width="9" height="7" rx="1.5"/><rect class="port" x="89" y="605" width="9" height="7" rx="1.5"/><rect class="port" x="100" y="592" width="9" height="7" rx="1.5"/><rect class="port" x="100" y="605" width="9" height="7" rx="1.5"/><rect class="port" x="111" y="592" width="9" height="7" rx="1.5"/><rect class="port" x="111" y="605" width="9" height="7" rx="1.5"/><rect class="port" x="122" y="592" width="9" height="7" rx="1.5"/><rect class="port" x="122" y="605" width="9" height="7" rx="1.5"/><rect class="port" x="133" y="592" width="9" height="7" rx="1.5"/><rect class="port" x="133" y="605" width="9" height="7" rx="1.5"/><text class="t" x="158" y="598">Ports</text>
+<text class="s" x="158" y="620">your traffic stays here</text></g>
+<path class="wire" d="M332 473H350V676" data-s="5"/>
+<rect class="tun" x="4" y="676" width="352" height="40" rx="20"/>
+<text class="s" x="180" y="701" text-anchor="middle">the tunnel, with a short guest list</text>
+<path class="wire" d="M90 716V738" data-s="5"/>
+<path class="wire" d="M270 716V738"/>
+<path class="wire" d="M90 804V822"/>
+<path class="wire" d="M270 804V822"/>
+<g data-s="5"><rect class="box " x="8" y="738" width="164" height="66" rx="10"/><text class="t" x="90.0" y="766.0" text-anchor="middle">AI model</text><text class="s" x="90.0" y="786.0" text-anchor="middle">the thinking</text></g>
+<g><rect class="box " x="188" y="738" width="164" height="66" rx="10"/><text class="t" x="270.0" y="766.0" text-anchor="middle">Security lists</text><text class="s" x="270.0" y="786.0" text-anchor="middle">NVD, CISA, Cisco</text></g>
+<g><rect class="box " x="8" y="822" width="164" height="66" rx="10"/><text class="t" x="90.0" y="850.0" text-anchor="middle">NetBox</text><text class="s" x="90.0" y="870.0" text-anchor="middle">the record book</text></g>
+<g><rect class="box " x="188" y="822" width="164" height="66" rx="10"/><text class="t" x="270.0" y="850.0" text-anchor="middle">Slack</text><text class="s" x="270.0" y="870.0" text-anchor="middle">if you want it</text></g>
+</svg>
+      <ol class="walk-steps" aria-label="Follow one question: is this switch healthy? Press a step to light it up in the drawing.">
+        <li><button type="button" aria-pressed="false">You ask the front desk: "Is this switch healthy?"</button></li>
+        <li><button type="button" aria-pressed="false">If the gateway is asleep, it wakes. That takes a while.</button></li>
+        <li><button type="button" aria-pressed="false">The desk chooses one resident, here the Examiner, if there is memory free.</button></li>
+        <li><button type="button" aria-pressed="false">The Examiner reads the live switch. It can look, and it can't touch.</button></li>
+        <li><button type="button" aria-pressed="false">For the thinking, it asks the AI model, through the tunnel.</button></li>
+        <li><button type="button" aria-pressed="false">The answer comes back to you with its evidence. The job goes in the ledger.</button></li>
+      </ol>
+    </div>
+  </div>
+  <div class="col deep">
+    <h3>Go deeper</h3>
+    <details><summary>The four windows: where you meet it</summary><div>
+      <p>CatClaw serves four pages from inside the switch. You sign in with the switch's own account.</p>
+      <ul>
+        <li><code>/edge</code> is the dashboard, with 45 cards on the day we filmed it. Each card has a <strong>Why?</strong> button that shows what was read, by which command, how old the reading is, and what would change the verdict.</li>
+        <li><code>/chat</code> is plain conversation.</li>
+        <li><code>/chat/canvas</code> is a conversation that branches. Highlight a phrase, and a new thread grows from it. It is Adam Mason's contribution to NetClaw.</li>
+        <li><code>/edge/viz</code> is live telemetry, drawn in 3D.</li>
+      </ul>
+      <p>The extension for VS Code shows the same findings and cards inside the editor. Its CatClaw part is a pre-release.</p>
+    </div></details>
+    <details><summary>The five senses: what it listens to</summary><div>
+      <p>Syslog (the switch's log messages), SNMP traps (alarms), NetFlow (notes on who talked to whom), gNMI (streamed readings) and RESTCONF (readings that CatClaw goes and fetches). Some news is pushed, some is streamed, and some it has to get up for.</p>
+      <p>Most of it travels over a private link inside the switch. In our lab, syslog and traps take the management network. The shared sandbox refuses the old SNMP version 2c, so there, link events arrive by log message and by polling.</p>
+    </div></details>
+    <details><summary>The tunnel: how a switch with no internet reaches a model</summary><div>
+      <p>The lab switch has no road to the internet. So CatClaw doesn't dial out. A workstation dials <em>in</em> over the VPN, both sides prove that they know a shared secret, and that one connection carries requests to a short list of allowed hosts: the AI model, the public vulnerability lists, Cisco's advisories, and Slack if you want it.</p>
+      <p>The list is checked at both ends. The encryption runs from the switch to the provider, so the workstation passes sealed letters. On a switch that already has a proxy or internet access, you don't need the tunnel.</p>
+    </div></details>
+    <details><summary>What leaves the switch, and what stays</summary><div>
+      <p><strong>Stays:</strong> the collectors, the rule book, the dashboard, the routing speakers, the ledger, the saved messages.</p>
+      <p><strong>Leaves:</strong> what the model needs in order to answer you. If you ask about the configuration, the text of the configuration goes to the model, with anything written in it. Chat messages are sent as typed, so don't put passwords in the chat. Routine checks by the residents use the model too, and they cost money on your own account.</p>
+      <p>The default provider is Anthropic, and the owner can choose another. What a provider does with what it receives is a matter between you and that provider.</p>
+    </div></details>
+    <details><summary>Federation: how two claws work together</summary><div>
+      <p>A claw can be connected to another claw on another machine. Each side pins the other's key, and nothing crosses until both sides agree. Even then everything is refused by default, and the owner opens it tool by tool. The protocol is called NCFED.</p>
+      <p>On 24 December 2026 this was tested live between CatClaw and a second NetClaw on an Itential Gateway. Each verified the other's key, and a read-only question was answered correctly. Both claws belong to John.</p>
+      <p>This is also how a helper can live elsewhere and use none of the switch's memory. One of them, Jev, gives advice on changes. It can't approve or apply them.</p>
+    </div></details>
+    <details><summary>Routing: watching the neighbours, and being one</summary><div>
+      <p>CatClaw reads the switch's own list of neighbours. It also joins in, and speaks BGP, OSPF and IS-IS as a neighbour of the switch. When both views agree, the card says healthy. When it can read just one of them, it says it doesn't know.</p>
+      <p>Its EIGRP speaker has been tested on a bench against FRRouting, and has not run on the switch.</p>
+    </div></details>
+    <details><summary>What it remembers</summary><div>
+      <p>Messages and alerts are written to the switch's drive about every two seconds. When the dashboard program starts, it reads back up to 24 hours of them, 20,000 at most. After a restart of that program on our switch, 20,000 came back. Your sign-in and the "busiest machines" figures live in working memory and are gone after a restart.</p>
+    </div></details>
+  </div>
+</section>
+
+<section id="does" aria-labelledby="h-does">
+  <div class="col">
+    <h2 id="h-does">What it can do, with the small print</h2>
+    <p>Each of these was measured or filmed on one lab switch in December 2026. Each has a limit, and we put the limit next to the number.</p>
+  </div>
+  <div class="wide ledger">
+    <article class="row">
+      <h3 class="q">Something just changed. Did you notice?</h3>
+      <div>
+        <p class="n">60 of 60 <small>changes heard</small></p>
+        <p>A test interface was switched off and on, sixty times, with one stopwatch. CatClaw heard every one. The middle result was 2.2 seconds from sending the command.</p>
+        <div class="scale" style="max-width:25rem"><svg viewBox="0 0 360 84" role="img" aria-label="Scale from 0 to 3.5 seconds. Middle 2.16 seconds, nineteen out of twenty within 2.72 seconds, slowest 3.02 seconds.">
+          <path d="M4 42H354" stroke="#3a4568" stroke-width="3"/><path d="M4 42H276" stroke="#6fdcff" stroke-width="3"/>
+          <path d="M4 34v16M104 37v10M204 37v10" stroke="#3a4568" stroke-width="2"/>
+          <circle cx="220.4" cy="42" r="6" fill="#ffc44d"/><circle cx="276" cy="42" r="5" fill="#6fdcff"/><circle cx="305.5" cy="42" r="5" fill="#ff7cc4"/>
+          <text x="4" y="68">0 s</text><text x="104" y="68" text-anchor="middle">1 s</text><text x="204" y="68" text-anchor="middle">2 s</text>
+          <text class="v" x="222" y="24" text-anchor="end">middle 2.16</text><text class="v" x="276" y="68" text-anchor="middle">19 of 20: 2.72</text><text class="v" x="296" y="24">slowest 3.02</text></svg></div>
+        <p class="lim"><b>The limit</b><br>One switch, one empty interface, one kind of event. Another run that morning was slower, with 2.7 seconds in the middle. Most of the wait seems to be the switch writing its message. Noticing is not fixing.</p>
+      </div>
+    </article>
+    <article class="row">
+      <h3 class="q">Am I vulnerable?</h3>
+      <div>
+        <p class="n">585 <small>entries followed</small></p>
+        <p>The Hunter looked up this switch's exact software release in the public vulnerability catalogue. No entry names that release. One entry from 2019 says "16.1.1 and later" with no end, so the card says <em>Attention</em> and gives its reasons. The Detective then asks the manufacturer, through Cisco's own advisory service.</p>
+        <p class="lim"><b>The limit</b><br>This doesn't say that a switch is safe. "None published" is not proof. For these releases Cisco's advisories are the authority, and you need your own Cisco credentials to ask for them.</p>
+      </div>
+    </article>
+    <article class="row">
+      <h3 class="q">Do the records match the machine?</h3>
+      <div>
+        <p class="n">71 or 66? <small>interfaces</small></p>
+        <p>The switch had 71 interfaces. NetBox, the record book, knew 66. The Archivist found eleven differences, showed each change before writing it, and asked John to type the number of changes to approve. All eleven landed. Then we caused trouble on both sides, and the half-hourly check caught both.</p>
+        <p class="lim"><b>The limit</b><br>It handles interfaces and IP addresses of this one switch. It never deletes anything from NetBox. Writing the eleven changes took 3 minutes 53 seconds.</p>
+      </div>
+    </article>
+    <article class="row">
+      <h3 class="q">"It should be fine." Is it?</h3>
+      <div>
+        <p class="n">11 pass, 2 warn, 0 fail</p>
+        <p>The Examiner asks the switch thirteen questions with pyATS, Cisco's test framework, and shows what it saw for each. It can look, and it can't touch.</p>
+        <p class="lim"><b>The limit</b><br>That score is the baseline run from when the app started. It is a photograph, not a promise about today.</p>
+      </div>
+    </article>
+    <article class="row">
+      <h3 class="q">Who ate all my bandwidth?</h3>
+      <div>
+        <p class="n">89.3% <small>one kind of traffic</small></p>
+        <p>The trail led straight back to CatClaw. Most of the counted traffic was the cat itself, signing in to ask the switch questions. How big was the meal? 89 kilobits a second with a dashboard open, and 30 with nobody watching. A gigabit port can carry a million.</p>
+        <p class="lim"><b>The limit</b><br>A quiet lab with very little other traffic. It counts what enters the switch on the watched ports, in one direction.</p>
+      </div>
+    </article>
+    <article class="row">
+      <h3 class="q">And if it loses its AI model?</h3>
+      <div>
+        <p class="n">6 min 2 s <small>unplugged</small></p>
+        <p>We pulled the plug. Log messages kept arriving, readings kept streaming, and a small change was approved, applied, checked and rolled back. Conversation stopped, and CatClaw said so in plain words. With the plug back in, the same question got its answer.</p>
+        <p class="lim"><b>The limit</b><br>One switch, one test. New checks by the residents need the model too, so they wait. The link to the other claw was not cut.</p>
+      </div>
+    </article>
+  </div>
+  <figure class="wide">
+    <img src="img/neighbours.webp" width="1280" height="534" loading="lazy" alt="A real screen from the live view: the switch in the middle, with green lines to its routing neighbours, labelled BGP, OSPF, IS-IS, LLDP and CDP. Names are blurred.">
+    <figcaption>The neighbours, as the live view draws them. A green line is a neighbour that is answering. Real screen from episode 18, cropped, with names blurred.</figcaption>
+  </figure>
+  <div class="col">
+    <details><summary>What it does at night, by itself</summary><div>
+      <p>By default it makes its rounds: a health look every 15 minutes, the records every 30 minutes, vulnerabilities and advisories every 6 hours. One helper at a time. The results feed one lamp: green, yellow or red.</p>
+      <p>"Scheduled" doesn't mean "always runs". A round waits while someone is chatting. A check that gives no answer is recorded as unknown, never as healthy.</p>
+    </div></details>
+    <details><summary>What it costs to run</summary><div>
+      <p>Over ten quiet minutes the app used 755 MB of its 1,888 MB in the middle, and 1,371 MB at the highest. It used 0.56 of one processor core on average. The chat agent was asleep at the time.</p>
+      <p>We name no amount of money. The page's own prices are estimates, and where it has no price it says "unknown" and not zero. About two thirds of the counted tokens went to the Examiner's tests.</p>
+    </div></details>
+    <details><summary>How the packet detective works</summary><div>
+      <p>CatClaw can ask for a packet capture: at most 60 seconds and 10,000 packets on one port, with a filter. It needs the same approval as a change. In the filmed case it caught nine packets in 21 seconds. They were routers saying hello.</p>
+      <p>It keeps a text summary and the decoded lines. The capture file is not kept.</p>
+    </div></details>
+  </div>
+</section>
+
+<section id="hands" aria-labelledby="h-hands">
+  <div class="col">
+    <h2 id="h-hands">The deciding stays with a person</h2>
+    <p class="big">You let an AI change your network? No. You let it ask.</p>
+    <p>CatClaw's agent has a tool to propose a change. It has no tool to approve one, apply one or roll one back. Those are buttons on a page, behind the switch's own login, for an account with the highest rights.</p>
+    <ol class="path">
+      <li><h3>Propose</h3><p>The agent or a person writes down one exact change. Nothing happens on the switch.</p></li>
+      <li class="person"><h3>Approve</h3><p><em>A person.</em> Signed in, at privilege level 15.</p></li>
+      <li class="person"><h3>Apply</h3><p><em>A person</em> presses the button. A snapshot of the whole configuration is taken before anything moves, and the change goes in on trial, with a two minute timer.</p></li>
+      <li><h3>Check</h3><p>The configuration is read again. Is the promised line there? If not, the design is to put the old state back.</p></li>
+      <li class="person"><h3>Keep it, or roll it back</h3><p>In our test, applying and checking took 27 seconds and rolling back took 4.4. The interface list went from 73 to 74, and back to 73.</p></li>
+      <li><h3>Write it down</h3><p>Each step goes in a ledger where every line carries a fingerprint of the line before it.</p></li>
+    </ol>
+  </div>
+  <figure class="wide">
+    <img src="img/approval-gate.webp" width="1280" height="534" loading="lazy" alt="Illustration: a locked gate, a key with a person on it, and a second padlock below. The caption reads: production mode, an outside system must agree.">
+    <figcaption>From episode 19. In production mode a second lock is added: an outside change system has to approve that exact change. That mode has been tested against stand-ins, not against a real one.</figcaption>
+  </figure>
+  <div class="col">
+    <p>Some things are refused whoever asks. NetClaw's agent and its change engine never reload, erase or format a switch.</p>
+    <details><summary>Where this protection ends</summary><div>
+      <ul>
+        <li>In lab mode the same person may propose and approve.</li>
+        <li>The page checks the account and its rights. It can't tell who is holding the mouse.</li>
+        <li>The ledger is tamper-evident, not tamper-proof. An edited line shows up when the chain is checked. Somebody with full control of the box could rewrite all of it.</li>
+        <li>A rollback restores the saved configuration, so it can also undo later changes. The page warns about that.</li>
+        <li>A failed check and an expired timer are part of the design. In the film they are illustrations, not recordings.</li>
+      </ul>
+    </div></details>
+  </div>
+</section>
+
+<section id="slack" aria-labelledby="h-slack">
+  <div class="col">
+    <h2 id="h-slack">Slack, both ways</h2>
+    <p>Nobody wants another dashboard at eleven at night. So CatClaw also answers where people already talk.</p>
+    <p><strong>Straight.</strong> John writes to CatClaw. CatClaw reads its own switch and answers in the thread.</p>
+    <p><strong>By way of a friend.</strong> John asks a different claw, NetClaw on an Itential Gateway. NetClaw asks CatClaw over federation, CatClaw looks, and the answer comes back the same way. Nobody signs in to the switch.</p>
+  </div>
+  <figure class="wide">
+    <img src="img/slack-reading.webp" width="1280" height="534" loading="lazy" alt="A real Slack answer, cropped: air in 28 degrees, comfortable. Air out 34, normal warming. Hotspot 55, well below the 125 degree limit. Fans 3 of 3 OK. Power 1 of 2 OK, no backup power.">
+    <figcaption>A live reading in Slack, from episode 33. The switch has two power supplies, and one has no power. CatClaw noticed that about itself.</figcaption>
+  </figure>
+  <div class="col">
+    <div class="talk">
+      <div><p class="who">CatClaw, in Slack, word for word</p><p>"I've got nine lives but only one working power supply, so please mind the cable."</p></div>
+    </div>
+    <p>On the day of filming, the straight answer took about 94 seconds and the one by way of NetClaw about 71. A short "hang on" came within ten seconds or so. It takes longer when the cat has been asleep.</p>
+
+    <!-- ============ SLACK LIVE BLOCK: START (change or remove as a whole) ============ -->
+    <div class="live" id="slack-live">
+      <h3>Who may ask</h3>
+      <p>It starts closed. The owner lists the people who may ask, and the channels where CatClaw listens. The owner can also open a channel to everybody in it. Those guests mention CatClaw to ask, wait their turn, and get a limited number of questions. They hear how the switch is doing in general, and not what is in its logs or its configuration.</p>
+      <p>From Slack nobody can approve or make a change. Unless the owner allows it, CatClaw can't even propose one there. Before an answer is posted, addresses, serial numbers and pieces of configuration are replaced.</p>
+    </div>
+    <!-- ============ SLACK LIVE BLOCK: END ============ -->
+
+    <details><summary>How the Slack connection is made</summary><div>
+      <p>A small relay inside the app opens one outbound connection to Slack, through the same tunnel and the same list of allowed hosts. Slack never opens a connection to the switch. If the model can't be reached, CatClaw says so within seconds, and nothing is queued. Every question is logged: who, where, and how long it was.</p>
+      <p>To set up your own, follow the <a href="https://github.com/automateyournetwork/netclaw/blob/main/docs/EDGE-SLACK.md">Slack guide</a>.</p>
+    </div></details>
+  </div>
+</section>
+
+<section id="hard" aria-labelledby="h-hard">
+  <div class="col">
+    <h2 id="h-hard">What was hard</h2>
+    <p>The films are short and the cat is charming. The weeks behind them had other qualities. Here is what we would tell ourselves at the start.</p>
+
+    <article class="lesson">
+      <h3>The room is 1,888 megabytes, and that is not a lot</h3>
+      <p>The switch lends about 2 GB to all its guest apps together. CatClaw gets 1,888 MB of it. Drawn to scale, this is what wants to live in there:</p>
+      <div class="room" role="img" aria-label="Bar drawn to scale. Always on: up to 500 megabytes. Gateway awake: up to 870. One resident at work: up to 700. Together 2,070, which is more than the room of 1,888.">
+        <div class="track"><div class="blocks" aria-hidden="true"><div class="a">Always on<span>500</span></div><div class="b">Gateway, awake<span>870</span></div><div class="c">One resident<span>700</span></div></div><span class="cap" aria-hidden="true"></span></div>
+        <p class="note" style="margin-top:1.4rem">Highest measured values, in MB. The outline is the room. At their hungriest, the three don't fit.</p>
+      </div>
+      <p>So there is a doorman. A resident is let in if there is enough memory free, one at a time. The others wait. They are not refused.</p>
+      <p class="learn">When the room is small, a queue is a feature.</p>
+    </article>
+
+    <article class="lesson">
+      <h3>The cat has to sleep</h3>
+      <p>The hungriest program is the gateway, the part that holds a conversation. When nobody has talked to it for five minutes, it goes to sleep, and that frees about 1 GB for the residents. The price is the wait when you say hello. We measured between 16 and 50 seconds to wake it, and about 55 seconds from hello to a full answer.</p>
+      <p>People forgive a wait. They don't forgive silence. So the page says <em>asleep</em>, <em>waking up</em> or <em>ready</em>, and has a button to wake it early.</p>
+      <p class="learn">If something is slow for a good reason, say so on the screen.</p>
+    </article>
+
+    <article class="lesson">
+      <h3>Christmas Eve, and a flat line</h3>
+      <p>On 24 December 2026 the part of the switch that runs guest apps kept going down. It is called IOxman. When it is down, nobody can start CatClaw, stop it or connect to it. The obvious suspect was a second guest app, a small router that we had added that day. Standing near the body is not a diagnosis, though. So we changed one thing at a time.</p>
+    </article>
+  </div>
+  <figure class="wide">
+    <img src="img/ioxman.webp" width="1280" height="534" loading="lazy" alt="Illustration: IOxman, a wire ball in a bowler hat, asleep. The connection to CatClaw is cut, and the buttons start, stop and connect are crossed out.">
+    <figcaption>IOxman, having a bad evening. Illustration from episode 27.</figcaption>
+  </figure>
+  <div class="col">
+    <dl class="three">
+      <div><dt>Seen</dt><dd>It went down when the guest router had extra connections onto extra networks. With one connection on one shared network, it was steady.</dd></div>
+      <div><dt>Not settled</dt><dd>Whether the extra connection mattered or the extra network. Our notes say both, at different times.</dd></div>
+      <div><dt>Not known</dt><dd>Why it stopped. We don't claim a bug in Cisco's software, in FRRouting, or in anything else.</dd></div>
+    </dl>
+    <p>This is one lab's experience, not advice. If app hosting fails on your switch, ask Cisco support before you try things from a web page.</p>
+    <p class="lesson learn" style="border:0;margin:0;padding:0 0 1rem;font-family:var(--display);font-weight:700;color:var(--amber)">Write down what you saw, what is not settled, and what you don't know. Keep the three apart.</p>
+
+    <article class="lesson">
+      <h3>It heard the news before it happened</h3>
+      <p>Our old records said that CatClaw once heard about an event 1.9 seconds <em>before</em> the event. That is a remarkable cat, or two clocks that disagree. The timing test was then done again from the beginning, with both ends on one clock.</p>
+      <p class="learn">Never time a race with two clocks.</p>
+    </article>
+
+    <article class="lesson">
+      <h3>The key that locked us out</h3>
+      <p>Once, bringing a real certificate onto a lab switch left it unable to accept new secure connections at all, and there was no other way in. Now the installer makes a fresh connection after every such step before it goes on. If you do this by hand, keep a spare session open.</p>
+      <p class="learn">Test the door while you are still holding it open.</p>
+    </article>
+  </div>
+</section>
+
+<section id="try" aria-labelledby="h-try">
+  <div class="col">
+    <h2 id="h-try">Do it yourself</h2>
+    <p class="big">You don't need to own a switch. Cisco DevNet lends out real Catalyst 9300s, for free, for eight hours or up to five days.</p>
+    <p>You do need some patience, and to be comfortable in a terminal. The first installation takes about 40 minutes, and the VPN has to stay connected all the way through. The sandbox is free. The AI model is not: your provider bills you for what CatClaw asks it.</p>
+    <h3>What to have ready</h3>
+    <ul>
+      <li>a Cisco DevNet account, and Cisco's VPN client</li>
+      <li>a computer with Git, Docker, Python 3.10 or newer, and Node.js 22 or newer. We have worked from a Mac</li>
+      <li>an API key for the AI model. These steps use Anthropic, the default</li>
+    </ul>
+    <div class="warn"><p><strong>House rules.</strong> Use a lab that you may use, never production. Don't reload a borrowed switch. Leave other people's apps on it alone. Keep its address and your passwords to yourself.</p></div>
+
+    <ol class="steps">
+      <li>
+        <h3>Borrow a switch</h3>
+        <p>Open the <a href="https://devnetsandbox.cisco.com/">Cisco DevNet Sandbox</a>, find the <strong>Catalyst 9300</strong>, and reserve it. DevNet then shows you the VPN details, the address of the switch, and a username and password. Write them down privately, and connect the VPN.</p>
+        <p class="note">Sometimes a sandbox hands out a Catalyst 9200. That one can't host apps, so CatClaw can't live there. The installer checks this for you.</p>
+      </li>
+      <li>
+        <h3>Get the code</h3>
+        <div class="cmd" data-label="In a terminal"><pre tabindex="0"><code>git clone https://github.com/automateyournetwork/netclaw.git
+cd netclaw
+git checkout v2.21.1</code></pre></div>
+      </li>
+      <li>
+        <h3>Look before you touch</h3>
+        <p>This looks at your computer and your settings, and changes nothing on the switch.</p>
+        <div class="cmd" data-label="In a terminal, changes nothing"><pre tabindex="0"><code>scripts/catclaw-install.sh --check</code></pre></div>
+        <p>On the first visit it says that your settings are missing. That's fine: the next step asks for them.</p>
+      </li>
+      <li>
+        <h3>Move in</h3>
+        <p class="time">About 40 minutes the first time. Copying the app takes 9 to 15 of them.</p>
+        <div class="cmd" data-label="In a terminal"><pre tabindex="0"><code>scripts/catclaw-install.sh</code></pre></div>
+        <p>Choose the DevNet sandbox or your own Catalyst 9300. The installer asks for the address of the switch, your sign-in and your model key, and it doesn't show the secrets while you type. It keeps them in a private file on your computer. Then it checks the switch and asks you once more before it installs anything.</p>
+        <p>Each phase ends with a check. If one fails, the run stops there and tells you why. Fix the cause, and carry on from that phase with the command it shows you.</p>
+        <!-- ============ KIT NOTE: START ============ -->
+        <div class="warn" id="kit-note"><p><strong>Know this before you start.</strong> Our own CatClaw grew step by step, over weeks. The installer that puts it all together for you is new. We tested its parts, and it hasn't yet done one complete installation on a fresh switch. If you get stuck, please <a href="https://github.com/automateyournetwork/netclaw/issues">tell us where</a>.</p></div>
+        <!-- ============ KIT NOTE: END ============ -->
+        <details><summary>Prefer to do it by hand?</summary><div>
+        <p><strong>1. Python.</strong> Make a private place for the packages.</p>
+        <div class="cmd" data-label="In a terminal"><pre tabindex="0"><code>python3 -m venv .venv
+source .venv/bin/activate
+pip install paramiko scp websockets pygnmi httpx cryptography</code></pre></div>
+        <p><strong>2. The settings.</strong> Make a file called <code>.env</code> in the <code>netclaw</code> folder. Replace everything in angle brackets.</p>
+        <div class="cmd" data-label="File: .env"><pre tabindex="0"><code>C9K_HOST=&lt;switch-address&gt;
+C9K_USERNAME=&lt;switch-username&gt;
+C9K_PASSWORD=&lt;switch-password&gt;
+C9K_TUNNEL_SECRET=&lt;32-or-more-random-characters&gt;
+ANTHROPIC_API_KEY=&lt;your-model-key&gt;</code></pre></div>
+        <p>Then lock it, so that no other user of your computer can read it. The installer refuses to start otherwise.</p>
+        <div class="cmd" data-label="In a terminal"><pre tabindex="0"><code>chmod 600 .env</code></pre></div>
+        <p><strong>3. The app.</strong> This packs CatClaw into one file of about 130 MB.</p>
+        <div class="cmd" data-label="In a terminal"><pre tabindex="0"><code>deploy/catalyst-edge/build.sh</code></pre></div>
+        <p><strong>4. Look first.</strong> Three commands that change nothing. The first asks whether this switch is suitable. The second prints every line that would be configured, and how to remove it again. The third lists the thirteen phases.</p>
+        <div class="cmd" data-label="In a terminal, changes nothing"><pre tabindex="0"><code>python3 scripts/catalyst_edge.py preflight
+python3 scripts/catalyst_edge.py manifest
+python3 scripts/catalyst_edge_rebuild.py --dry-run</code></pre></div>
+        <p><strong>5. Install.</strong> The specialists' files are put together on the way, from this repository and four public projects at fixed versions.</p>
+        <div class="cmd" data-label="In a terminal"><pre tabindex="0"><code>python3 scripts/catalyst_edge_rebuild.py</code></pre></div>
+        <p>After a failed check, carry on from that phase, for example:</p>
+        <div class="cmd" data-label="Carry on from a phase"><pre tabindex="0"><code>python3 scripts/catalyst_edge_rebuild.py --from tunnel</code></pre></div>
+        </div></details>
+        <details><summary>Optional settings, for more residents</summary><div>
+          <p>The Hunter works without a key, slowly. The Detective needs <code>CISCO_PSIRT_OPENVULN_API_KEY</code> and <code>CISCO_PSIRT_OPENVULN_CLIENT_SECRET</code>. The Archivist needs <code>NETBOX_URL</code> and <code>NETBOX_TOKEN</code>. A resident without its key shows a calm "Needs a member", not a failure.</p>
+        </div></details>
+        <details><summary>The thirteen phases</summary><div>
+          <p><code>preflight</code> is it the right switch? <code>pki</code> a certificate, if HTTPS is broken. <code>base</code> switches app hosting on. <code>image</code> copies the app. <code>install</code> starts it. <code>settings</code> delivers the private settings. <code>arp</code> helps the network find the new app. <code>tunnel</code> opens the road out. <code>health</code> asks if it is alive. <code>gnmi</code> turns on streamed readings. <code>risk</code> installs the residents. <code>narrow</code> shortens the list of allowed hosts. <code>verify</code> asks every resident a question.</p>
+        </div></details>
+        <details><summary>It says that app signature verification is enabled</summary><div>
+          <p>Some switches refuse apps that are not signed, and this app isn't. On a lab switch you may allow it for this run. The setting can be reversed on the switch with <code>app-hosting signed-verification</code>. Think twice about this one on equipment that matters.</p>
+          <div class="cmd" data-label="Lab switches only"><pre tabindex="0"><code>NETCLAW_ALLOW_UNSIGNED=1 python3 scripts/catalyst_edge_rebuild.py</code></pre></div>
+        </div></details>
+      </li>
+      <li>
+        <h3>Knock on the door</h3>
+        <div class="cmd" data-label="Is it alive?"><pre tabindex="0"><code>curl -k https://&lt;app-address&gt;:8443/healthz</code></pre></div>
+        <p>A healthy CatClaw answers with <code>"ok": true</code>. Now open <code>https://&lt;app-address&gt;:8443/edge</code> in your browser and sign in with the switch's username and password. Your browser will warn you about the certificate, because a new CatClaw signs its own.</p>
+        <p>Give the page a few minutes to get ready. Then find a green card and press <strong>Why?</strong></p>
+      </li>
+      <li>
+        <h3>Ask your first question</h3>
+        <p>Open <code>https://&lt;app-address&gt;:8443/chat</code> and try one of these:</p>
+        <ul>
+          <li>What changed in the last hour?</li>
+          <li>Is anything wrong at layer 2?</li>
+          <li>Where does the switch get its time?</li>
+        </ul>
+        <p>The first answer is slow, because the cat is waking up. Allow a minute. The next ones are quicker.</p>
+      </li>
+      <li>
+        <h3>Leave the place tidy</h3>
+        <p>When you are done, this undoes the changes in reverse order.</p>
+        <div class="cmd" data-label="Moving out"><pre tabindex="0"><code>python3 scripts/catalyst_edge.py remove</code></pre></div>
+        <p class="note">Three things stay, for you to decide on: app hosting itself, a VLAN mode change, and the gNMI service.</p>
+      </li>
+    </ol>
+
+    <h3>When it doesn't go to plan</h3>
+    <div class="tablewrap"><table class="stack">
+      <thead><tr><th scope="col">You see</th><th scope="col">Try this</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">The app runs, but your computer can't reach it</th><td>After a restart the app may have a new hardware address, and the network remembers the old one. Run <code>python3 scripts/catalyst_edge_rebuild.py --only arp</code>, then the same with <code>--only tunnel</code>.</td></tr>
+        <tr><th scope="row">"egress": "down"</th><td>The tunnel is closed. Check the VPN, then run the installer with <code>--only tunnel</code>.</td></tr>
+        <tr><th scope="row">insufficient_memory</th><td>The room is full. It tries again every five minutes. Let the gateway fall asleep.</td></tr>
+        <tr><th scope="row">You changed a setting, and nothing happened</th><td>Deliver it with <code>python3 scripts/catalyst_edge.py settings</code>, then stop and start the whole app with <code>python3 scripts/catalyst_edge.py restart</code>. You will have to sign in again.</td></tr>
+        <tr><th scope="row">A card says "none" or "learning"</th><td>That is an answer, not a fault. No cable modules means none. Trends need about a day.</td></tr>
+        <tr><th scope="row">The switch forgot everything</th><td>Sandboxes get reset. Run the installer again. The files on the drive usually survive, and that makes it faster.</td></tr>
+      </tbody>
+    </table></div>
+    <p>Using your own lab? The one-command installer follows the sandbox's address plan. For other networks, read the <a href="https://github.com/automateyournetwork/netclaw/blob/main/docs/NETCLAW-ON-CATALYST.md">replication guide</a> and use the individual commands.</p>
+  </div>
+</section>
+
+<section id="limits" aria-labelledby="h-limits">
+  <div class="col">
+    <h2 id="h-limits">Honest limits</h2>
+    <p class="big">CatClaw is under development. It is not yet qualified for production. That describes its state today, not its purpose.</p>
+    <div class="tablewrap"><table class="stack">
+      <tbody>
+        <tr><th scope="row">One model of switch</th><td>A C9300-48T with IOS XE 26.02.01, on Cisco's sandboxes, in lab mode. Nothing else has been tested. A Catalyst 9200 can't host apps at all.</td></tr>
+        <tr><th scope="row">A restart of the whole switch</th><td>Coming back after one is <strong>not proven</strong>. The one time a person restarted the lab switch, it was away for about seven and a half hours. The sandbox had reset its settings, so the app had to be installed again. The files on the drive were still there. That is not a proof either way.</td></tr>
+        <tr><th scope="row">Built, never tried for real</th><td>Sign-in through company servers (TACACS+ and RADIUS), alarms over SNMPv3, and approval by an outside change system. They have been tested against stand-ins.</td></tr>
+        <tr><th scope="row">It needs a model</th><td>Without one, it still listens, counts and warns, but it can't talk or run its residents' checks. A language model can also be wrong. That is why the evidence is one button away.</td></tr>
+        <tr><th scope="row">Nobody guards the guard</th><td>If CatClaw goes down altogether, we found no alarm that it sends. A connected claw marks it as stale, and somebody has to look.</td></tr>
+        <tr><th scope="row">Upgrades</th><td>Upgrading in place has had a problem in our lab, and is still being worked on.</td></tr>
+        <tr><th scope="row">Other boxes</th><td>There is no CatClaw for routers, firewalls or wireless. Episodes 34 and 35 are ideas, not a roadmap.</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+  <figure class="wide">
+    <img src="img/no-model.webp" width="1280" height="534" loading="lazy" alt="Real chat text while the model is unplugged: CatClaw can't reach its AI model at the moment, so it can't answer questions right now. The dashboard, the alerts and everything that reads the switch keep working.">
+    <figcaption>What it says when it can't think. Real chat text from episode 24, with the lines wrapped again to fit.</figcaption>
+  </figure>
+</section>
+
+<section id="films" aria-labelledby="h-films">
+  <div class="wide">
+    <h2 id="h-films">The films</h2>
+    <p style="max-width:42rem">Thirty-five short episodes in two seasons, in story order. Most are three to five minutes long. Each one lists its sources, its measurements and what was staged in the notes under the video. You can also watch the <a href="https://www.youtube.com/playlist?list=PLW5I99YUeQsU">whole playlist on YouTube</a>.</p>
+    <div id="gallery"><p>The film list needs JavaScript. All public episodes are in the <a href="https://www.youtube.com/playlist?list=PLW5I99YUeQsU">playlist on YouTube</a>.</p></div>
+  </div>
+</section>
+
+<section id="more" aria-labelledby="h-more">
+  <div class="col">
+    <h2 id="h-more">Read on, join in</h2>
+    <p>NetClaw is open source, under the Apache 2.0 licence. Questions, fixes and reports from real equipment are welcome as issues. Please mention spec 9000, and leave out addresses, passwords and tokens.</p>
+    <ul>
+      <li><a href="https://github.com/automateyournetwork/netclaw">The NetClaw repository</a></li>
+      <li><a href="https://github.com/automateyournetwork/netclaw/blob/main/docs/catclaw/README.md">The CatClaw guide</a>: every card, every phase, troubleshooting</li>
+      <li><a href="https://github.com/automateyournetwork/netclaw/blob/main/docs/NETCLAW-ON-CATALYST.md">Replication guide</a>: the tunnel protocol and hard-won lessons</li>
+      <li><a href="https://github.com/automateyournetwork/netclaw/blob/main/docs/EDGE-MEMBERS.md">Members and memory</a></li>
+      <li><a href="https://github.com/automateyournetwork/netclaw/blob/main/docs/EDGE-PARENT-SWITCH-CONFIG.md">What the switch needs, and things to try</a></li>
+      <li><a href="https://github.com/automateyournetwork/netclaw/blob/main/docs/EDGE-HARDENING.md">Hardening</a>: what is built for production, and what is not verified</li>
+      <li><a href="https://github.com/automateyournetwork/netclaw/blob/main/docs/EDGE-SLACK.md">Slack</a></li>
+      <li><a href="https://github.com/automateyournetwork/netclaw/blob/main/specs/9000-edge-border-c9300/verification.md">The verification log</a></li>
+    </ul>
+    <h3>Thank you</h3>
+    <p>To Cisco and Cisco DevNet, for lending real hardware to anyone who asks. To Adam Mason, for the NetClaw Canvas. To the <a href="https://frrouting.org">FRRouting</a> project, for the neighbours in the cat's house.</p>
+    <h3>About the films and pictures</h3>
+    <p>CatClaw's voice is AI generated, and the scenes and hologram effects are rendered. John's voice is John's. Screens marked as real were recorded from one Catalyst 9300 in a lab, cropped, with addresses and names covered and some waits shortened. The pictures on this page come from the films.</p>
+    <p>The numbers on this page come from the project's documents and the notes of the films, as of 27 December 2026. They describe one lab. Yours will be different.</p>
+    <p class="note">To keep this page as a white paper, print it and save it as a PDF. It has its own layout for paper.</p>
+  </div>
+</section>
+</main>
+
+<div class="finale">
+  <svg class="cat" viewBox="0 40 1024 930" aria-hidden="true"><defs><linearGradient id="edgeb" x1="0" x2="1"><stop offset=".08" stop-color="#5fe3ff"/><stop offset=".5" stop-color="#b48cff"/><stop offset=".92" stop-color="#ff62c8"/></linearGradient>
+      <radialGradient id="eyeb"><stop offset="0" stop-color="#fff3b0"/><stop offset=".55" stop-color="#ffcb3d"/><stop offset="1" stop-color="#ff9c1f"/></radialGradient>
+      <clipPath id="grinb"><path d="M215 612Q512 772 809 612C790 730 650 796 512 796C374 796 234 730 215 612Z"/></clipPath></defs>
+      <g class="face"><path d="M160 88C250 130 320 180 385 250Q512 225 639 250C704 180 774 130 864 88C885 230 870 360 836 480C890 640 850 938 512 938C174 938 134 640 188 480C154 360 139 230 160 88Z" fill="#0b0c22"/>
+        <path d="M160 88C250 130 320 180 385 250Q512 225 639 250C704 180 774 130 864 88C885 230 870 360 836 480C890 640 850 938 512 938C174 938 134 640 188 480C154 360 139 230 160 88Z" fill="none" stroke="url(#edgeb)" stroke-width="46" opacity=".13" stroke-linejoin="round"/><path d="M160 88C250 130 320 180 385 250Q512 225 639 250C704 180 774 130 864 88C885 230 870 360 836 480C890 640 850 938 512 938C174 938 134 640 188 480C154 360 139 230 160 88Z" fill="none" stroke="url(#edgeb)" stroke-width="28" opacity=".2" stroke-linejoin="round"/>
+        <path d="M160 88C250 130 320 180 385 250Q512 225 639 250C704 180 774 130 864 88C885 230 870 360 836 480C890 640 850 938 512 938C174 938 134 640 188 480C154 360 139 230 160 88Z" fill="none" stroke="url(#edgeb)" stroke-width="13" stroke-linejoin="round"/>
+        <path d="M206 158L336 280 212 357Z" fill="#2f9fd0"/><path d="M818 158L688 280 812 357Z" fill="#d23c9c"/>
+        <path d="M412 262Q420 295 440 318M461 252Q464 310 476 345M512 248V370M563 252Q560 310 548 345M612 262Q604 295 584 318" fill="none" stroke="#a884ff" stroke-width="20" stroke-linecap="round"/>
+        <path d="M196 500Q245 498 278 514M182 598Q230 594 264 606M212 780L240 790" fill="none" stroke="#5fb8ff" stroke-width="22" stroke-linecap="round"/><path d="M828 500Q779 498 746 514M842 598Q794 594 760 606M812 780L784 790" fill="none" stroke="#f062cf" stroke-width="22" stroke-linecap="round"/>
+        <path d="M12 550Q140 590 262 607M12 636H240M12 713Q120 690 240 676M1012 550Q884 590 762 607M1012 636H784M1012 713Q904 690 784 676" fill="none" stroke="#f3f0ff" stroke-width="6" stroke-linecap="round"/><path d="M478 575Q512 560 546 575Q535 605 512 612Q489 605 478 575Z" fill="#ff8fc6"/></g>
+      <g class="eyes"><path d="M238 448C290 390 330 382 350 382C400 384 430 405 462 434C430 470 400 488 350 487C300 487 262 466 238 448Z" fill="url(#eyeb)" stroke="#ff9c1f" stroke-opacity=".25" stroke-width="16"/><path d="M786 448C734 390 694 382 674 382C624 384 594 405 562 434C594 470 624 488 674 487C724 487 762 466 786 448Z" fill="url(#eyeb)" stroke="#ff9c1f" stroke-opacity=".25" stroke-width="16"/>
+        <path d="M328 383Q328 440 342 486H372Q374 430 356 383ZM696 383Q696 440 682 486H652Q650 430 668 383Z" fill="#140a1e"/><circle cx="312" cy="414" r="13" fill="#fffbe6"/><circle cx="645" cy="404" r="13" fill="#fffbe6"/></g>
+      <path class="halo" d="M215 612Q512 772 809 612C790 730 650 796 512 796C374 796 234 730 215 612Z" fill="none" stroke="url(#edgeb)" stroke-width="18" stroke-linejoin="round"/>
+      <g clip-path="url(#grinb)" fill="#fffaf0"><rect class="tooth" x="209" y="590" width="35" height="220" style="--i:5"/><rect class="tooth" x="252" y="590" width="48" height="220" style="--i:4"/><rect class="tooth" x="308" y="590" width="45" height="220" style="--i:3"/><rect class="tooth" x="361" y="590" width="44" height="220" style="--i:2"/><rect class="tooth" x="413" y="590" width="44" height="220" style="--i:1"/><rect class="tooth" x="465" y="590" width="43" height="220" style="--i:0"/><rect class="tooth" x="516" y="590" width="43" height="220" style="--i:0"/><rect class="tooth" x="567" y="590" width="44" height="220" style="--i:1"/><rect class="tooth" x="619" y="590" width="44" height="220" style="--i:2"/><rect class="tooth" x="671" y="590" width="45" height="220" style="--i:3"/><rect class="tooth" x="724" y="590" width="48" height="220" style="--i:4"/><rect class="tooth" x="780" y="590" width="35" height="220" style="--i:5"/><path d="M215 612Q512 868 809 612" fill="none" stroke="#04060e" stroke-width="7"/></g></svg>
+  <blockquote>"Well! I've often seen a cat without a grin," thought Alice; "but a grin without a cat! It's the most curious thing I ever saw in my life!"</blockquote>
+  <p class="note">Lewis Carroll, <cite>Alice's Adventures in Wonderland</cite></p>
+</div>
+
+<footer><div>
+  <p><strong>Independent project. Not affiliated with or endorsed by Cisco, Itential, Slack or NetBox Labs.</strong></p>
+  <p>Cisco and Catalyst are trademarks of Cisco Systems, Inc. Slack, NetBox, Visual Studio Code and other names are trademarks of their owners.</p>
+</div></footer>
+<div class="sr" id="say" role="status"></div>
+
+<script src="js/videos.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
