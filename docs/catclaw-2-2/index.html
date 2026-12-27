@@ -485,7 +485,7 @@
     <h3>What to have ready</h3>
     <ul>
       <li>a Cisco DevNet account, and Cisco's VPN client</li>
-      <li>a computer with Git, Docker, Python 3.10 or newer, and Node.js 22 or newer. We have worked from a Mac</li>
+      <li>a computer with Git, Docker, rsync, Python 3.10 or newer, and Node.js 22 or newer. We have worked from a Mac</li>
       <li>an API key for the AI model. These steps use Anthropic, the default</li>
     </ul>
     <div class="warn"><p><strong>House rules.</strong> Use a lab that you may use, never production. Don't reload a borrowed switch. Leave other people's apps on it alone. Keep its address and your passwords to yourself.</p></div>
@@ -530,7 +530,7 @@ C9K_TUNNEL_SECRET=&lt;32-or-more-random-characters&gt;
 ANTHROPIC_API_KEY=&lt;your-model-key&gt;</code></pre></div>
         <p>Then lock it, so that no other user of your computer can read it. The installer refuses to start otherwise.</p>
         <div class="cmd" data-label="In a terminal"><pre tabindex="0"><code>chmod 600 .env</code></pre></div>
-        <p><strong>3. The app.</strong> This packs CatClaw into one file of about 130 MB.</p>
+        <p><strong>3. The app.</strong> This packs CatClaw into one file of about 170 MB.</p>
         <div class="cmd" data-label="In a terminal"><pre tabindex="0"><code>deploy/catalyst-edge/build.sh</code></pre></div>
         <p><strong>4. Look first.</strong> Three commands that change nothing. The first asks whether this switch is suitable. The second prints every line that would be configured, and how to remove it again. The third lists the thirteen phases.</p>
         <div class="cmd" data-label="In a terminal, changes nothing"><pre tabindex="0"><code>python3 scripts/catalyst_edge.py preflight

@@ -236,7 +236,7 @@ reset you replay the install; the data on the SSD usually survives, so the rebui
 ## 4. Quick start
 
 Prerequisites on your workstation: **Python 3.12** with `paramiko scp websockets pygnmi httpx`, **Docker** (to build the image, linux/amd64, about
-130 MB), `lego` only if you want a real certificate, and the `.env` from [3.4](#34-find-the-address-and-the-credentials).
+170 MB), `lego` only if you want a real certificate, and the `.env` from [3.4](#34-find-the-address-and-the-credentials).
 
 ```bash
 git clone https://github.com/automateyournetwork/netclaw.git
