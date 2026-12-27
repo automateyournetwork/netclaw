@@ -10,8 +10,8 @@ Status: <em>NetClaw 2.2.</em> Lab mode on the Cisco DevNet Catalyst 9300 sandbox
 > **Read this first.** CatClaw (the NetClaw **Edge Border**) ships with **NetClaw 2.2** (source release `v2.21.0`). It has been run on
 > one platform: a **C9300-48T on IOS XE 26.02.01** (the Cisco DevNet always-on sandbox) in **lab mode**. It is **not yet qualified for
 > production**: that is a statement of status, not of purpose. The safety model below (approval-gated changes, privilege checks, a
-> change-request hook, read-only defaults) is built for real networks. *Survives a reload* is **not** claimed. The VS Code extension and
-> the NetClaw Mobile app builds that talk to it are 2.2.0 pre-release builds (see the release notes for what was and was not run on a real device).
+> change-request hook, read-only defaults) is built for real networks. *Survives a reload* is **not** claimed. The clients that talk to it:
+> The VS Code extension 2.1.0 is on the Marketplace as a pre-release. The 2.2.0 versions of the extension and of NetClaw Mobile are in the source and are not published yet.
 
 In 2024 we put a **model** on a Catalyst 9300: a small LLM in the IOS XE Guest Shell, triggered by EEM, writing summaries to syslog. CatClaw is the
 next step: we bring the **agent**. A NetClaw Border runs on the switch itself as an IOx app (`netclaw_edge`). It listens to the switch's own
@@ -68,7 +68,7 @@ Status words: **Verified live** = ran on a real C9300 sandbox. **Built, tested o
 | **Time bridge** | The Border answers SNTP for the switch using time from HTTPS `Date` headers (about 1 s accuracy) | Built; found and fixed a feedback loop live |
 | **Federation (NCFED)** | Peer with other claws; use their members and skills when they grant access | Verified live with an Itential claw (chat round trip, read-only) |
 | **FRR lab router** (optional second app `frr_lab`) | An independent router on the same private link, so the switch has BGP/OSPF/IS-IS/EIGRP neighbours to watch | Adjacencies were formed by direct CLI in lab runs ([evidence](../../specs/9000-edge-border-c9300/PROTOCOL-EVIDENCE-BGP-OSPF.md)); the NetClaw speakers themselves are not proven on the switch |
-| **VS Code** (Edge profile) | Findings, Problems, Timeline, Cards, Members, `@catclaw` chat, status bar, embedded pages | **Unpublished candidate** |
+| **VS Code** (Edge profile) | Findings, Problems, Timeline, Cards, Members, `@catclaw` chat, status bar, embedded pages | 2.1.0 is on the Marketplace as a pre-release; 2.2.0 is in the source, not published |
 | **NetClaw Mobile** (CatClaw area) | QR enrollment gated by the switch login; findings, timeline, cards, members | Built and tested offline; **candidate**, not run on a real phone against a real switch |
 | **Reverse tunnel for egress** | The workstation dials the container and carries only allow-listed hosts (model API, NVD, CISA, Cisco PSIRT) | Verified live |
 
@@ -463,11 +463,11 @@ capability shows *can use* or *cannot use* with the reason. Nothing new is opene
 
 ## 7. VS Code and Mobile
 
-Both clients are **candidates**. The client-build release gate stands: nothing is published without the owner's approval.
+Both clients are **candidates**. The VS Code extension 2.1.0 is on the Marketplace as a pre-release. The 2.2.0 versions of the extension and of NetClaw Mobile are in the source and are not published yet. The client-build release gate stands: nothing is published without the owner's approval.
 
 ### 7.1 CatClaw in VS Code (Edge profile)
 
-Status: **unpublished candidate**. Guide: [EDGE-VSCODE.md](../EDGE-VSCODE.md).
+Status: 2.1.0 is a Marketplace pre-release; 2.2.0 is unpublished. Guide: [EDGE-VSCODE.md](../EDGE-VSCODE.md).
 
 **Connect**
 
