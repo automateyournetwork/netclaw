@@ -224,6 +224,7 @@ _SLACK_BLOCKED = {"n2n_consent", "n2n_kill", "n2n_set_visibility", "n2n_grant", 
                   "n2n_forget_endpoint", "n2n_set_edge_gate", "n2n_trust", "n2n_member_add", "n2n_enroll_token", "n2n_member_remove",
                   "n2n_notify_phone", "n2n_task_cancel"}
 _NETBOX_WRITE = re.compile(r"reconcile|netbox[-_ ]?(write|update|create|delete|sync|push)|(write|update|create|delete|sync|push|reconcile|add|remove|change)\w*[^.\n]{0,40}netbox", re.I)
+_NETBOX_READ_CAP = re.compile(r"netbox[-_]reconcile", re.I)
 
 
 def _owner_name():
@@ -245,6 +246,9 @@ def _slack_guard(tool: str, **args):
                 return json.dumps({"refused": True, "reason": "This tool is not available while answering from Slack (read only)."})
             if tool in _SLACK_MEMBER_TOOLS:
                 text = " ".join(str(v) for v in args.values() if v)
+                # `netbox-reconcile` is the READ-ONLY drift/device capability (the NetBox member only has netbox-mcp's four read tools): its name is not
+                # write wording. `netbox-sync` (snapshot/apply) stays blocked, and real write wording is still caught after the name is taken out.
+                text = _NETBOX_READ_CAP.sub(" ", text)
                 if _NETBOX_WRITE.search(text):
                     return json.dumps({"refused": True, "reason": "NetBox writes are not available from Slack (read only)."})
                 if int(st.get("member_runs", 0)) >= int(st.get("max_member_runs", 1)):

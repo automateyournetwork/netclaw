@@ -100,3 +100,43 @@ def test_strict_guard_blocks_claws_logs_audit_and_memory_writes_for_public_quest
         mem._slack_public_guard()
     g.write_text(json.dumps({"active": 0, "strict": False, "expires": 9e12}))
     mem._slack_public_guard()
+
+
+def _fresh(tmp_path, m, strict=False):
+    (tmp_path / "g.json").write_text(json.dumps({"active": 1, "expires": 9e12, "member_runs": 0, "max_member_runs": 1, "strict": strict}))
+
+
+def test_owner_netbox_checks_with_the_real_read_capability_names_are_allowed_and_writes_still_refused(tmp_path, monkeypatch):
+    m = load_n2n(tmp_path, monkeypatch)
+    allowed = (
+        ("Does NetBox match the switch? Please run a fresh NetBox drift check.", "netbox-reconcile"),
+        ("Compare the NetBox record for this switch with the live interfaces.", "netbox-reconcile"),
+    )
+    for text, cap in allowed:
+        _fresh(tmp_path, m)
+        assert m._slack_guard("n2n_route", request_text=text, target_hint=cap) is None, (text, cap)
+    refused = (
+        ("Look at the netbox snapshot", "netbox-sync"),
+        ("apply the approved netbox plan", "netbox-sync"),
+        ("update NetBox with the switch's interfaces", "netbox-reconcile"),
+        ("reconcile NetBox to match the switch", "netbox-reconcile"),
+        ("please push these changes to NetBox", "netbox-reconcile"),
+    )
+    for text, cap in refused:
+        _fresh(tmp_path, m)
+        r = json.loads(m._slack_guard("n2n_route", request_text=text, target_hint=cap))
+        assert r["refused"], (text, cap)
+
+
+def test_the_other_members_can_each_be_reached_by_an_owner_question_one_after_the_other(tmp_path, monkeypatch):
+    m = load_n2n(tmp_path, monkeypatch)
+    for text, cap in (("run the pyats health checks", "pyats-health-check"), ("known vulnerabilities for this release", "nvd-cve"),
+                      ("Cisco advisories for this release", "cisco-psirt-advisories"), ("does NetBox match", "netbox-reconcile")):
+        _fresh(tmp_path, m)
+        assert m._slack_guard("n2n_route", request_text=text, target_hint=cap) is None, cap
+
+
+def test_guests_stay_strict_for_member_delegation_tools(tmp_path, monkeypatch):
+    m = load_n2n(tmp_path, monkeypatch)
+    _fresh(tmp_path, m, strict=True)
+    assert json.loads(m._slack_guard("n2n_delegate", peer="p", target_name="netbox-reconcile", input_text="drift"))["refused"]
