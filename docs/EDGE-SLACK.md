@@ -140,6 +140,7 @@ Send the settings and restart the app as in step 4. What changes for guests:
 | `NETCLAW_EDGE_SLACK_USERS` | empty = nobody | member ids of the owners |
 | `NETCLAW_EDGE_SLACK_CHANNELS` | empty = no channel | channel ids where CatClaw listens |
 | `NETCLAW_EDGE_SLACK_DMS` | `0` | `1` = owners may send direct messages |
+| `NETCLAW_EDGE_SLACK_OWNER_NAME` | `my owner` | the name guests are told to ask ("ask Ana") in refusals and limit messages |
 | `NETCLAW_EDGE_SLACK_PER_MIN` | `6` | questions a minute for each owner |
 | `NETCLAW_EDGE_SLACK_OPEN_CHANNELS` | empty = no guests | channels where everybody may ask |
 | `NETCLAW_EDGE_SLACK_OPEN_PER_10MIN` | `3` | questions in 10 minutes for each guest |
