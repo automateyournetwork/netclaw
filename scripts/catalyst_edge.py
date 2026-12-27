@@ -16,6 +16,28 @@ APPID = "netclaw_edge"
 FORBIDDEN = re.compile(r"^\s*(reload|write\s+erase|erase\s|format\s|delete\s+/force)", re.I)
 
 
+QUIET_CHECK = ("python3 -c \"import json,socket;"
+               "p=json.load(open('/var/lib/netclaw/run/slack-pending.json')) if __import__('os').path.exists('/var/lib/netclaw/run/slack-pending.json') else [];"
+               "s=socket.socket(socket.AF_UNIX);s.settimeout(5);s.connect('/var/lib/netclaw/run/warmer.sock');s.sendall(b'{\\\"op\\\":\\\"gw_status\\\"}\\n');"
+               "g=json.loads(s.makefile().readline() or '{}');print('QUIET' if not p and not g.get('inflight') else 'BUSY %d %s'%(len(p),g.get('inflight')))\"")
+
+
+def wait_quiet(cli, timeout_s):
+    """True once no Slack question is running or waiting and the gateway has no turn in flight (read inside the app container). False on timeout.
+    A restart signs browsers out and cuts a running question off; this makes sure nobody is in the middle of asking."""
+    end = time.time() + timeout_s
+    while True:
+        cli.sh.send("app-hosting connect appid " + APPID + " session /bin/sh\n"); time.sleep(4); cli._read(2)
+        cli.sh.send(QUIET_CHECK + " | sed 's/^/Q:/'\n"); time.sleep(4)
+        raw = cli._read(3)
+        cli.sh.send("exit\n"); time.sleep(1); cli._read(1)
+        if "Q:QUIET" in raw:
+            return True
+        if time.time() >= end:
+            return False
+        time.sleep(20)
+
+
 def load_env(path=".env"):
     env = dict(os.environ)
     p = Path(path)
@@ -234,6 +256,8 @@ def wait_state(cli, wanted, timeout=300):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--when-quiet", action="store_true", help="restart: wait until no Slack question or chat turn is running or waiting")
+    ap.add_argument("--quiet-timeout", type=int, default=600, help="restart --when-quiet: give up after this many seconds (nothing is stopped)")
     ap.add_argument("command", choices=["preflight", "install", "status", "remove", "manifest", "settings", "restart", "upgrade", "cert", "overlay", "put"])
     ap.add_argument("--env", default=".env")
     ap.add_argument("--src", help="put: local file")
@@ -415,6 +439,8 @@ def main(argv=None):
                         o = cli.run("", 2)
             return 0 if ok else 4
         if a.command == "restart":
+            if a.when_quiet and not wait_quiet(cli, a.quiet_timeout):
+                print("NOT restarted: a Slack question or chat turn is still running or waiting. Nothing was stopped."); return 3
             cli.run(f"app-hosting stop appid {APPID}", 12); time.sleep(3)
             cli.run(f"app-hosting start appid {APPID}", 20)
             print("RUNNING:", wait_state(cli, "RUNNING", 240)); return 0

@@ -800,6 +800,8 @@ def build_app(rt: Runtime | None = None):
                 return JSONResponse({"ok": True, "feeds": rt.feeds.status(), "events": rt.events.stats()})
             if action == "posture":
                 return JSONResponse({"ok": True, "posture": await posture_payload()})
+            if action == "facts":
+                return JSONResponse({"ok": True, "facts": await asyncio.to_thread(mcp_bridge.guest_facts, rt)})
             if action in ("cards", "card"):
                 import card_ext
                 reg = card_ext.registry()

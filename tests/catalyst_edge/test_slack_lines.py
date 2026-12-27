@@ -1,0 +1,212 @@
+"""CatClaw 2.2.1 Slack: greeting decks, plain words, one retry after a failed wake, guest facts, restart recovery. Offline, no model."""
+import asyncio
+import json
+import random
+import re
+
+import mcp_bridge
+import slack_lines as sl
+import slack_relay as sr
+from test_slack_relay import q, relay, run
+
+CODE = re.compile(r"gateway_start_failed|gateway-unreachable|timeout|asleep\b|HTTP|\b[45]\d\d\b|terminal|OpenClaw|_[a-z]+_", re.I)
+
+
+def test_at_least_forty_lines_and_none_contain_an_error_code():
+    allv = [x for g in sl.GROUPS.values() for x in g]
+    assert len(allv) >= 40 and len(set(allv)) == len(allv)
+    for line in allv:
+        assert not CODE.search(line.replace("asleep to save", "")), line
+        assert len(line) < 160
+
+
+def test_a_deck_never_repeats_until_every_line_was_used():
+    for seed in range(20):
+        d = sl.Lines(random.Random(seed))
+        for group in ("awake", "asleep", "still", "could_not"):
+            n = len(sl.GROUPS[group])
+            first = [d.pick(group) for _ in range(n)]
+            assert sorted(first) == sorted(sl.GROUPS[group])          # each card exactly once
+            second = d.pick(group)
+            assert second != first[-1]                               # a new shuffle never starts with the card just played
+
+
+def test_waiting_lines_carry_the_true_number():
+    d = sl.Lines(random.Random(1))
+    assert all("3" in d.pick("waiting", n=3) for _ in range(len(sl.WAITING)))
+    assert "{n}" not in d.pick("waiting_same_thread", n=2)
+
+
+def test_greeting_matches_the_real_state_asleep_or_awake():
+    r, fs, calls = relay(None)
+    r.awake = lambda: False
+    run(r.handle(q()))
+    assert fs.posts[0]["text"] in sl.ASLEEP
+    r, fs, calls = relay(None)
+    r.awake = lambda: True
+    run(r.handle(q()))
+    assert fs.posts[0]["text"] in sl.AWAKE
+    r, fs, calls = relay(None)
+    r.awake = lambda: 1 / 0          # an unreadable state must never break the answer, and never claims sleep
+    run(r.handle(q()))
+    assert fs.posts[0]["text"] in sl.AWAKE and fs.posts[-1]["text"] == "all good"
+
+
+class Audit:
+    def __init__(self):
+        self.rows = []
+
+    def record(self, action, outcome, **kw):
+        self.rows.append((outcome, kw))
+
+
+class Asleep(Exception):
+    code = "asleep"
+    message = "I was asleep and could not wake up (gateway_start_failed)."
+
+
+def test_one_retry_after_a_failed_wake_then_the_answer_comes_with_no_code_shown():
+    r, fs, calls = relay(None, NETCLAW_EDGE_SLACK_RETRY_WAIT_S="0.01")
+    r.audit = Audit()
+    n = {"i": 0}
+
+    async def ask(text, key):
+        n["i"] += 1
+        if n["i"] == 1:
+            raise Asleep()
+        return "worked"
+    r.ask = ask
+    run(r.handle(q()))
+    texts = [p["text"] for p in fs.posts]
+    assert n["i"] == 2 and any(t in sl.RETRYING for t in texts) and texts[-1] == "worked"
+    assert not any(CODE.search(t) for t in texts if t not in ("worked",))
+    outcomes = [o for o, _ in r.audit.rows]
+    assert outcomes == ["asked", "retry", "answered"]
+
+
+def test_retry_happens_only_once_and_the_code_goes_to_the_audit_log_only():
+    r, fs, calls = relay(None, fail=Asleep(), NETCLAW_EDGE_SLACK_RETRY_WAIT_S="0.01")
+    r.audit = Audit()
+    run(r.handle(q()))
+    assert len(calls) == 2
+    last = fs.posts[-1]["text"]
+    assert last in sl.COULD_NOT_AFTER_RETRY and not CODE.search(last)
+    failed = [kw for o, kw in r.audit.rows if o == "failed"]
+    assert failed and failed[0]["reason"] == "asleep" and failed[0]["retried"] is True
+    assert not any("gateway_start_failed" in p["text"] for p in fs.posts)
+
+
+def test_other_failures_are_never_retried_so_nothing_is_replayed():
+    class Mid(Exception):
+        code = "gateway-unreachable"
+        message = "OpenClaw gateway could not complete the chat request. Check the gateway terminal for details."
+    r, fs, calls = relay(None, fail=Mid())
+    run(r.handle(q()))
+    assert len(calls) == 1 and fs.posts[-1]["text"] in sl.COULD_NOT and not CODE.search(fs.posts[-1]["text"])
+
+
+def test_still_working_is_posted_once_with_a_different_line_than_the_greeting():
+    r, fs, calls = relay(None, NETCLAW_EDGE_SLACK_STILL_S="0.05")
+
+    async def slow(text, key):
+        await asyncio.sleep(0.4)
+        return "late"
+    r.ask = slow
+    run(r.handle(q()))
+    texts = [p["text"] for p in fs.posts]
+    assert sum(t in sl.STILL for t in texts) == 1 and texts[0] not in sl.STILL
+
+
+def test_a_guest_question_the_guard_held_back_is_counted_as_answered_limited():
+    r, fs, calls = relay(None, NETCLAW_EDGE_SLACK_OPEN_CHANNELS="C1")
+    r.audit = Audit()
+
+    async def ask(text, key):
+        assert mcp_bridge.strict_refusal("show") == mcp_bridge.GUEST_CAN_ASK     # the guard refuses a free-form show for a guest
+        return "I can't share that"
+    r.ask = ask
+    run(r.handle(q(user="U9")))
+    assert [o for o, _ in r.audit.rows] == ["asked", "answered_limited"]
+    r2, fs2, _ = relay(None, NETCLAW_EDGE_SLACK_OPEN_CHANNELS="C1")
+    r2.audit = Audit()
+    run(r2.handle(q(user="U9")))
+    assert [o for o, _ in r2.audit.rows] == ["asked", "answered"]
+
+
+def test_guest_refusal_text_says_what_a_guest_can_ask_and_facts_is_allowed():
+    mcp_bridge.slack_enter(strict=True)
+    try:
+        assert mcp_bridge.strict_refusal("facts") is None
+        for bad in ("show", "events", "propose", "capture_status"):
+            assert "can ask" in mcp_bridge.strict_refusal(bad) and "ask John" not in mcp_bridge.strict_refusal(bad)
+    finally:
+        mcp_bridge.slack_leave(strict=True)
+
+
+SHOW_VERSION = """Cisco IOS XE Software, Version 26.02.01
+cat9300 uptime is 2 days, 18 hours, 1 minute
+Model Number                       : C9300-24T
+System Serial Number               : FOC1234ABCD
+"""
+IF_STATUS = """Port      Name               Status       Vlan       Duplex  Speed Type
+Gi1/0/1   to-secret-host     connected    10         a-full a-1000 10/100/1000BaseTX
+Gi1/0/2                      notconnect   1          auto   auto   10/100/1000BaseTX
+Gi1/0/3                      disabled     1          auto   auto   10/100/1000BaseTX
+"""
+VLANS = """VLAN Name                             Status    Ports
+---- -------------------------------- --------- -------------------------------
+1    default                          active    Gi1/0/2
+10   secret-users                     active    Gi1/0/1
+"""
+
+
+class _T:
+    def run(self, c):
+        return {"show version": SHOW_VERSION, "show interfaces status": IF_STATUS, "show vlan brief": VLANS,
+                "show running-config | include ^l2vpn evpn|^interface nve": "l2vpn evpn\n",
+                "show environment temperature": "Switch 1: SYSTEM TEMPERATURE is OK\nInlet Temperature Value: 29 Degree Celsius\n"}.get(c, "")
+
+
+class _D:
+    t = _T()
+
+
+class _RT:
+    _pw = type("W", (), {"snapshot": lambda self: {"ospf": {"configured": True, "up": 2, "total": 2, "neighbors": [{"id": "10.0.0.9"}]}}})()
+    device = lambda self: _D()   # noqa: E731
+
+
+def test_guest_facts_are_numbers_and_yes_no_only():
+    f = mcp_bridge.guest_facts(_RT())
+    assert f["platform"] == {"model": "C9300-24T", "software_version": "26.02.01", "uptime": "2 days, 18 hours, 1 minute"}
+    assert f["interfaces"] == {"total": 3, "up": 1, "down": 1, "disabled": 1, "err_disabled": 0}
+    assert f["vlans"] == {"count": 2} and f["evpn_vxlan_configured"] is True and f["temperature_celsius"] == 29.0
+    assert f["routing_neighbors"] == {"ospf": {"up": 2, "total": 2}}
+    blob = json.dumps(f)
+    for secret in ("FOC1234ABCD", "secret-host", "secret-users", "10.0.0.9"):
+        assert secret not in blob
+
+
+def test_an_unreadable_fact_is_none_not_a_guess():
+    class Boom:
+        def device(self):
+            raise RuntimeError("down")
+    f = mcp_bridge.guest_facts(Boom())
+    assert f["platform"] is None and f["interfaces"] is None and f["vlans"] is None
+
+
+def test_a_question_cut_off_by_a_restart_gets_one_honest_line_and_an_audit_entry(tmp_path):
+    r, fs, calls = relay(None, NETCLAW_EDGE_DATA=str(tmp_path))
+    r.audit = Audit()
+    r.pending_file.parent.mkdir(parents=True)
+    r.pending_file.write_text(json.dumps([{"user": "U1", "channel": "C1", "thread_ts": "7.0"}]))
+    assert run(r.recover_interrupted()) == 1
+    assert fs.posts[-1]["text"] in sl.INTERRUPTED and fs.posts[-1]["thread_ts"] == "7.0"
+    assert r.audit.rows[0][0] == "failed" and r.audit.rows[0][1]["reason"] == "interrupted_by_restart"
+    assert run(r.recover_interrupted()) == 0 and not r.pending_file.exists()
+
+
+def test_a_finished_question_leaves_nothing_pending(tmp_path):
+    r, fs, calls = relay(None, NETCLAW_EDGE_DATA=str(tmp_path))
+    run(r.handle(q()))
+    assert json.loads(r.pending_file.read_text()) == []
