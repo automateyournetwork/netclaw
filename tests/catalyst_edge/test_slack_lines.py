@@ -363,3 +363,19 @@ def test_the_slack_turn_asks_the_keeper_for_a_longer_stay():
     k.inflight = 1
     k.end(hold=99999)
     assert 1300 <= k.hold_until <= 1000 + 600
+
+
+def test_a_normal_log_with_teardown_and_other_lines_is_not_a_lost_tool(tmp_path):
+    log = tmp_path / "gw.log"
+    log.write_text("")
+    r, fs, calls = relay(None, NETCLAW_EDGE_GATEWAY_LOG=str(log))
+    r.audit = Audit()
+
+    async def ask(text, key):
+        with open(log, "a") as fh:
+            fh.write('[bundle-mcp] server "catalyst-edge": env "PYTHONPATH" is blocked for stdio startup safety and was ignored.\n'
+                     '[gateway] signal SIGTERM received\n[shutdown] completed cleanly in 594ms\n[tools] edge_facts ok\n')
+        return "fine"
+    r.ask = ask
+    run(r.handle(q()))
+    assert [o for o, _ in r.audit.rows] == ["asked", "answered"] and fs.posts[-1]["text"] == "fine"
