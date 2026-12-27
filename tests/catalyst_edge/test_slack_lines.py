@@ -182,6 +182,7 @@ def test_guest_facts_are_numbers_and_yes_no_only():
     assert f["interfaces"] == {"total": 3, "up": 1, "down": 1, "disabled": 1, "err_disabled": 0}
     assert f["vlans"] == {"count": 2} and f["evpn_vxlan_configured"] is True and f["temperature_celsius"] == 29.0
     assert f["routing_neighbors"] == {"ospf": {"up": 2, "total": 2}}
+    assert f["transceivers"] == {"count": 0, "with_warning": 0} and "read-only" in f["catclaw_access"]
     blob = json.dumps(f)
     for secret in ("FOC1234ABCD", "secret-host", "secret-users", "10.0.0.9"):
         assert secret not in blob
@@ -210,3 +211,19 @@ def test_a_finished_question_leaves_nothing_pending(tmp_path):
     r, fs, calls = relay(None, NETCLAW_EDGE_DATA=str(tmp_path))
     run(r.handle(q()))
     assert json.loads(r.pending_file.read_text()) == []
+
+
+def test_the_prefix_gives_the_same_identity_to_owner_and_guest_and_narrow_tables():
+    for owner in (True, False):
+        p = sr.prefix_for(owner, "my owner")
+        assert "You are CatClaw" in p and "NetClaw agent that lives inside" in p and "three short columns" in p
+
+
+def test_the_owner_can_test_the_public_rules_by_starting_with_guest():
+    r, fs, calls = relay(None)
+    run(r.handle(q(text="guest: how many vlans?")))
+    assert calls[0][0].endswith("how many vlans?") and "untrusted" in calls[0][0]       # public prefix, text stripped of the switch word
+    assert calls[0][1].endswith("-U1")                                                   # a separate session, like a stranger
+    r, fs, calls = relay(None)
+    run(r.handle(q(text="how many vlans?")))
+    assert "untrusted" not in calls[0][0]                                                # without the word the owner is unchanged

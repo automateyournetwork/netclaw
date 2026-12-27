@@ -460,3 +460,11 @@ def test_guests_stay_strict_even_when_the_owner_turned_read_only_off():
     run(r.handle(q(user="U2", ts="9.0")))
     run(r.handle(q(user="U1", ts="9.5")))
     assert seen == [True, False]
+
+
+def test_an_ordinary_word_that_is_also_an_account_name_is_removed_only_as_an_account():
+    ok, n = sr.clean_answer("The model comes from its developer, Cisco. The switch is fine.", ["developer"])
+    assert ok == "The model comes from its developer, Cisco. The switch is fine." and n == 0
+    for bad in ("User developer is signed in.", "Signed in as developer.", "The developer account has full privilege.", "login developer works"):
+        out, n = sr.clean_answer(bad, ["developer"])
+        assert "developer" not in out and n >= 1, bad

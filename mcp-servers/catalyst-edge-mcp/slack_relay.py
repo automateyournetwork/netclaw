@@ -70,9 +70,10 @@ _REDACT_PATTERNS = [
 ]
 
 
-PREFIX = ("[This question comes from Slack. Read only: do not propose or make any change, do not write to NetBox. "
+PREFIX = ("[You are CatClaw, the NetClaw agent that lives inside this Catalyst 9300 switch. In Slack always call yourself CatClaw. "
+          "This question comes from Slack. Read only: do not propose or make any change, do not write to NetBox. "
           "Do not include IP/MAC addresses, serial numbers, AS numbers, user names, configuration or change ids in the answer. "
-          "Use Markdown tables, never code blocks. Keep it short. "
+          "Use at most three short columns and about 50 characters per row in a table, otherwise a list; never code blocks. Keep it short. "
           "Run at most ONE member (n2n_route) for this question; for anything more use the saved results, say how old they are, and offer to run the next one.]\n")
 
 
@@ -87,6 +88,9 @@ def prefix_for(owner, owner_name="my owner"):
     return PREFIX if owner else PREFIX + PREFIX_PUBLIC.replace("{owner}", owner_name)
 
 
+COMMON_WORD_NAMES = {"developer", "admin", "guest", "operator", "cisco", "manager", "user", "root"}   # ordinary words that are also account names
+
+
 def clean_answer(text: str, names=()) -> tuple:
     """-> (cleaned text, number of replacements). Replaces, never withholds: addresses, serial numbers, AS numbers, change ids, e-mail
     addresses, internal host names, user/host names we are told about, and configuration (fenced blocks and config-looking lines)."""
@@ -96,7 +100,12 @@ def clean_answer(text: str, names=()) -> tuple:
         count += n
     for name in names:
         if name and len(name) >= 3:
-            text, n = re.subn(r"(?<![\w-])" + re.escape(name) + r"(?![\w-])", "[name removed]", text, flags=re.I)
+            if name.lower() in COMMON_WORD_NAMES:   # an account that is also an ordinary word: remove it only where it is used AS an account name
+                rx = re.compile(r"(?<![\w-])(?:(?:user|users|username|account|login|logged in as|signed in as|signed-in as|name|named|as)\s+[`'\"]?)" + re.escape(name) + r"(?![\w-])"
+                                r"|(?<![\w-])" + re.escape(name) + r"(?=[`'\"]?\s+(?:account|user|username|login|privilege|is signed in)\b)|(?<![\w-])" + re.escape(name) + r"(?=@)", re.I)
+                text, n = rx.subn(lambda m: re.sub(re.escape(name), "[name removed]", m.group(0), flags=re.I), text)
+            else:
+                text, n = re.subn(r"(?<![\w-])" + re.escape(name) + r"(?![\w-])", "[name removed]", text, flags=re.I)
             count += n
     return text, count
 
@@ -283,6 +292,8 @@ class SlackRelay:
                     self._refused_at[q["user"]] = now
                     await self.post(q["channel"], q["thread_ts"], f"Sorry, only {self._owner()} can ask me things here at the moment.")
                 return
+            if owner and (m := re.match(r"(?is)^\s*(?:as\s+(?:a\s+)?)?guest\s*:\s*(.*)$", q["text"] or "")):
+                q["text"], q["as_guest"], owner = m.group(1).strip(), True, False   # the owner tests the public rules: starts with "guest:"; it can only LOWER rights
             q["owner"] = owner
             if not q["text"]:
                 await self.post(q["channel"], q["thread_ts"], "Ask me a question, for example: how is the switch doing?")
@@ -293,7 +304,7 @@ class SlackRelay:
                     await self.post(q["channel"], q["thread_ts"], f"One moment: at most {self.per_min} questions a minute. Please ask again shortly.")
                     return
             else:
-                msg = self._open_limit(q["user"])
+                msg = None if q.get("as_guest") else self._open_limit(q["user"])
                 if msg:
                     self._audit("refused", q, reason="open_limit")
                     await self.post(q["channel"], q["thread_ts"], msg)

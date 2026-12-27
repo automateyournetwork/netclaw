@@ -174,6 +174,12 @@ def guest_facts(rt) -> dict:
         rows = l2hw.parse_power(run("show environment power all")) or []
         return {"present": sum(1 for r in rows if r.get("present", True)), "ok": sum(1 for r in rows if str(r.get("status", "")).lower() == "ok")}
     attempt("power_supplies", power)
+    def transceivers():
+        import diag
+        ports = (diag.parse_transceiver(run("show interfaces transceiver detail")) or {}).get("ports") or {}
+        return {"count": len(ports), "with_warning": sum(1 for v in ports.values() if any((v.get("flags") or {}).values()))}
+    attempt("transceivers", transceivers)
+    out["catclaw_access"] = "read-only from Slack; changes need a signed-in person on the dashboard"
     def fans():
         rows = l2hw.parse_fans(run("show environment fan")) or []
         return {"total": len(rows), "ok": sum(1 for r in rows if str(r.get("status", "")).lower() in ("ok", "normal", "good"))}
