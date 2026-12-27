@@ -226,6 +226,24 @@ R19 uses an explicitly designated team cohort, a local MiniLM encoder and an ind
 
 39 MCP tools proxying the local `bgp-daemon-v2` HTTP API for claw-to-claw federation over NCFED.
 
+**Itential Gateway field note (Spec 222, 2026-12-21).** The running mesh reads
+`/var/lib/netclaw/border/mesh.systemd.env` after the generated Border environment.
+Use the installed `scripts/write-env.py` for a persistent `N2N_CERT_MODE=enforce`
+setting. Check other external peers for TLS support before restarting only
+`border-mesh`. Verify `n2n_posture.channel_security.mode`, member health and
+the actual inventory build separately. Certificate enforcement and Risk mode
+are independent.
+
+If the inventory guard reports FR-007, identify the matching variable by name
+without logging its value. On the tested Gateway, `NETCLAW_HUD_AUTH=itential`
+matched a member skill name because the guard treats AUTH as sensitive.
+Isolating that non-secret selector in the **mesh-only** override resolved the
+collision. Keep the HUD's Itential sign-in setting in Compose and verify a
+signed-out HUD API request still returns 401 with Itential sign-in required.
+Keep all secret scans enabled. For a pinned outbound dial, compare the
+listener's presented TLS public key and the dialer's `n2n/keys/self.crt`
+public key using SHA-256 over DER SubjectPublicKeyInfo on a direct channel.
+
 Observability / endpoint hygiene tool (feature 100 — see `specs/100-federation-log-observability/`):
 - `n2n_forget_endpoint(peer, actor="operator")` — WHEN a peer's recorded dial endpoint is known-wrong (it moved, its tunnel rotated, or it will not return) and `n2n_health` shows repeated dial failures against it. A permanently-unreachable peer with a stale endpoint was the single largest source of federation log noise (23,366 lines in 7 days before this feature); clearing the endpoint stops it at the source. The peer stays federated and keeps trust material, chat setting and audit history — only the dial address is cleared, and it reconnects automatically the moment it re-registers by contacting this Border. A live channel is left running. Idempotent.
 - Config (dead-peer log dampening, all optional): `N2N_RECONNECT_DAMPEN` (`0` = full bypass, restores per-attempt WARNING logging for diagnosis), `N2N_RECONNECT_DEAD_CEILING_S` (default `900`), `N2N_RECONNECT_DEAD_AFTER` (default `20`), `N2N_RECONNECT_ENDPOINT_STALE_S` (default `86400`), `N2N_RECONNECT_SUMMARY_INTERVAL_S` (default `300`), `N2N_RECONNECT_STABLE_AFTER_S` (default `120`)
@@ -2112,3 +2130,7 @@ tools; Holddown adds `holddown_wait_for_approval`, `holddown_change_set`, `holdd
 `holddown_confirm_change_set`. On production routers: dry run -> a person's `holddown approve <id>` outside the agent ->
 `commit confirmed` -> check -> confirm. No tool can approve; `diagnose --live` checks that, and that Holddown is what
 answers. `disable` puts the direct entry back. See `docs/HOLDDOWN.md`.
+
+## Edge Border tools (spec 9000)
+
+**You HAVE the RFC MCP (`rfc-mcp` / `rfc-lookup`). Whenever you need to check that behaviour, a config or a protocol state conforms to a standard, LOOK THE RFC UP (search/fetch the RFC and quote the section) instead of answering from memory.** The Border's own concise tool reference, loaded in its workspace instead of this file, is `deploy/catalyst-edge/TOOLS.md`: `edge_posture`, the `/edge/api/*` card endpoints, the `n2n_*` tools, the Jev member (`jev_status`, `jev_evaluate`) and packet capture.

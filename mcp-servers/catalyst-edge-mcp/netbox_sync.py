@@ -18,6 +18,7 @@ import re
 import secrets
 import threading
 import time
+from pathlib import Path
 from policy import PolicyError, APPROVER, is_protected, require_write
 
 PLAN_VERSION = 1
@@ -93,6 +94,77 @@ def parse_running_interfaces(text: str) -> dict:
     return out
 
 
+# ---- first-time onboarding: facts from the LIVE switch, names never invented ----------------------------------------------------
+ONBOARD_ORDER = ["dcim.manufacturers", "dcim.device-types", "dcim.sites", "dcim.device-roles", "dcim.devices"]
+ONBOARD_LABEL = {"dcim.manufacturers": "manufacturer", "dcim.device-types": "device type", "dcim.sites": "site", "dcim.device-roles": "device role",
+                 "dcim.devices": "device"}
+_NAME_OK = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._\-/()]{0,63}$")
+_SECRET = re.compile(r"(?i)((?:token|bearer|authorization)[\s:=]+)[A-Za-z0-9._\-]{8,}|\b[0-9a-f]{40}\b|\bnbt_[A-Za-z0-9._]{8,}")
+
+
+def clean(text) -> str:
+    """Strip anything that looks like a NetBox token from text that is about to be shown or logged."""
+    return _SECRET.sub(lambda m: (m.group(1) or "") + "[redacted]", str(text or ""))
+
+
+def slugify(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", str(text).lower()).strip("-")[:50] or "x"
+
+
+def parse_show_version(text: str) -> dict:
+    """`show version` -> {hostname, model, serial, version}. Missing pieces are simply absent (never guessed)."""
+    t, out = str(text or ""), {}
+    for key, rx in (("hostname", r"^(\S+) uptime is"), ("model", r"^Model Number\s*:\s*(\S+)"), ("serial", r"^System Serial Number\s*:\s*(\S+)"),
+                    ("version", r"^Cisco IOS XE Software, Version\s+([^\s,]+)")):
+        m = re.search(rx, t, re.M)
+        if m:
+            out[key] = m.group(1)
+    if "model" not in out:
+        m = re.search(r"^cisco (\S+) \(.*\) processor", t, re.M | re.I)
+        if m:
+            out["model"] = m.group(1)
+    if "serial" not in out:
+        m = re.search(r"Processor board ID\s+(\S+)", t)
+        if m:
+            out["serial"] = m.group(1)
+    return out
+
+
+def diagnose(snap) -> dict:
+    """The one situation the card is in, with a clear message and the next action. Pure."""
+    def c(code, level, title, message, nxt, **kw):
+        return {"code": code, "level": level, "title": title, "message": message, "next": nxt, **kw}
+    if not snap:
+        return c("not_checked", "warn", "Not checked yet", "The switch has not been compared with NetBox yet.", "Press Check now.")
+    sync = snap.get("sync")
+    if not sync:
+        code = snap.get("code")
+        msg = clean(snap.get("error") or "the NetBox member returned no usable snapshot")
+        if code == "netbox_unreachable":
+            return c(code, "bad", "NetBox is unreachable", msg, "Check the NetBox URL, network path and certificate from the NetBox member, then press Check now.")
+        if code == "token_missing":
+            return c(code, "bad", "No NetBox token", msg, "Give the NetBox member an API token (read and write for dcim and ipam), then press Check now.")
+        if code == "token_invalid":
+            return c(code, "bad", "NetBox rejected the token", msg, "Create a new API token in NetBox with write access to dcim and ipam, update the NetBox member, then press Check now.")
+        return c("member_error", "warn", "NetBox could not be read", msg, "Press Check now; if it persists, check the NetBox member in the Members card.")
+    if sync.get("device"):
+        if not sync.get("interfaces"):
+            return c("interfaces_missing", "warn", "Device is in NetBox with no interfaces", f"{sync['device']['name']} exists in NetBox but has no interfaces.",
+                     "Select the interface drift below and push the switch's interfaces and IP addresses to NetBox.")
+        return c("device_found", "ok", "Device found in NetBox", f"{sync['device']['name']} is in NetBox.", "Review the drift below, if any.")
+    case = sync.get("case") or "missing"
+    matches = sync.get("matches") or []
+    if case == "multiple":
+        return c("device_multiple", "bad", "More than one device matches", clean(sync.get("message")),
+                 "Nothing was chosen for you. Remove or rename the duplicates in NetBox, then press Check now.", matches=matches)
+    if case == "different_name":
+        return c("device_renamed", "warn", "Found under a different name", clean(sync.get("message")),
+                 "If one of these is this switch, rename it in NetBox to match the switch's hostname (the switch wins), then press Check now. Nothing was created.", matches=matches)
+    cat = sync.get("catalog") or {}
+    return c("device_missing", "warn", "First time: this switch is not in NetBox", clean(sync.get("message")),
+             "Review the onboarding plan below, choose its site and role, and propose it. A privilege-15 user approves it.", catalog=cat, onboard=True)
+
+
 def plan_hash(plan: dict) -> str:
     """Same canonical hash the member recomputes (the netbox-sync member skill's script; parity is tested)."""
     body = {"version": plan.get("version"), "kind": plan.get("kind"), "device": plan.get("device"), "ops": plan.get("ops")}
@@ -137,12 +209,14 @@ def compute_items(live: dict, nb: dict) -> list:
     devname = (dev or {}).get("name")
     nbi = {canon(i["name"]): i for i in (nb or {}).get("interfaces", [])}
     nbip = {a["address"]: a for a in (nb or {}).get("ips", [])}
-    no_dev = None if dev else "this switch is not in NetBox; create the device in NetBox first (site, role and device type are needed)"
+    no_dev = None if dev else "this switch is not in NetBox yet; use the first-time onboarding plan first (it creates the device, then these interfaces and IPs can be pushed)"
     items = []
 
     def add(kind, key, obj, switch, netbox, push, pull):
         items.append({"id": _iid(kind, key), "kind": kind, "title": KIND_TITLE[kind], "object": obj, "switch": switch, "netbox": netbox,
-                      "push": push, "pull": pull, "recommended": "push" if push.get("available") else None})
+                      "push": push, "pull": pull,
+                      # "Recommended" never covers a push that marks something offline in NetBox (second_confirm): that one is chosen on purpose
+                      "recommended": "push" if push.get("available") and not push.get("second_confirm") else None})
 
     def push(label, ops, preview, second=False, reason=None):
         ok = bool(ops) and not no_dev and not reason
@@ -234,17 +308,54 @@ def public_item(i):
 
 
 class NetBoxSync:
-    def __init__(self, audit, delegate, live_read, engine, mode="lab", cr_hook=None, clock=time.time, device_name="cat9300"):
+    def __init__(self, audit, delegate, live_read, engine, mode="lab", cr_hook=None, clock=time.time, device_name="cat9300", version_read=None,
+                 store=None):
         """delegate(action, body, force) -> member_delegate result; live_read() -> running-config interface text of THIS switch;
         engine() -> the ChangeEngine. Nothing here can reach NetBox or the switch except through those three."""
         self.audit, self.delegate, self.live_read, self._engine = audit, delegate, live_read, engine
-        self.mode, self.cr_hook, self.clock, self.device_name = mode, cr_hook, clock, device_name
+        self.mode, self.cr_hook, self.clock, self._device_name = mode, cr_hook, clock, device_name
+        self.version_read = version_read      # () -> `show version` text of THIS switch (the source of every onboarding name)
         self._p: dict[str, dict] = {}
+        self._file = (Path(store) / "netbox-plans.json") if store else None
+        self._load()
         self._mutex = threading.Lock()
         self.snap = None          # {"sync":..., "live":..., "checked_at":..., "error":...}
         self._hits: dict = {}
 
+    # -- persistence: sync plans and their "Roll back this sync" data survive a restart ---------------------------------------------
+    def _save(self):
+        if not self._file:
+            return
+        try:
+            self._file.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self._file.with_suffix(".tmp")
+            tmp.touch(mode=0o600)
+            tmp.chmod(0o600)
+            tmp.write_text(json.dumps(list(self._p.values())[-50:], default=str))
+            tmp.replace(self._file)          # the planner imports no process or OS module (a test enforces it): pathlib only
+        except Exception:
+            pass
+
+    def _load(self):
+        if not self._file:
+            return
+        try:
+            rows = json.loads(self._file.read_text())
+        except (OSError, ValueError):
+            return
+        for p in rows if isinstance(rows, list) else []:
+            if isinstance(p, dict) and p.get("id"):
+                if p.get("state") == "applying":      # the app stopped in the middle of writing to NetBox: unknown, never "ok"
+                    p["state"], p["results"] = "failed", [{"status": "unknown", "object": "(all)", "direction": "push", "detail": "the app restarted while this plan was being applied; check NetBox"}]
+                self._p[p["id"]] = p
+
     # -- plumbing ----------------------------------------------------------------------------------------------------------
+    @property
+    def device_name(self) -> str:
+        """The switch's NetBox name. May be given as a callable so it follows the live hostname instead of being fixed at start-up."""
+        v = self._device_name() if callable(self._device_name) else self._device_name
+        return str(v or "cat9300")
+
     def _limit(self, sid, kind, n):
         now = self.clock()
         q = [t for t in self._hits.get((sid, kind), []) if now - t < 60]
@@ -272,27 +383,33 @@ class NetBoxSync:
         """Called with a successful member `netbox/snapshot` answer. Also reads the switch's own running interfaces now."""
         sync = (res or {}).get("sync")
         if not isinstance(sync, dict) or not sync.get("ok"):
-            self.snap = {"sync": None, "live": None, "checked_at": self.clock(), "error": (sync or {}).get("message") or (res or {}).get("note") or "the member returned no usable NetBox snapshot"}
+            self.snap = {"sync": None, "live": None, "checked_at": self.clock(), "code": (sync or {}).get("code"),
+                         "error": clean((sync or {}).get("message") or (res or {}).get("note") or "the member returned no usable NetBox snapshot")}
             return self.snap
         try:
             live = parse_running_interfaces(self.live_read())
             err = None if live else "the switch returned no interface configuration"
         except Exception as exc:
             live, err = None, f"could not read the switch ({type(exc).__name__})"
-        self.snap = {"sync": sync, "live": live, "checked_at": self.clock(), "error": err}
+        self.snap = {"sync": sync, "live": live, "checked_at": self.clock(), "error": err, "asked_name": self.device_name}
         return self.snap
 
     def view(self, session):
         s = self.snap
         items = compute_items(s["live"], s["sync"]) if s and s.get("sync") and s.get("live") is not None else []
+        case = diagnose(s)
+        onboard = self._onboard_view(case) if case.get("onboard") else None
         return {"policy": POLICY_TEXT, "tooltip": TOOLTIP, "role": session.get("role"), "mode": self.mode, "device": self.device_name,
+                "case": case, "onboard": onboard,
+                "counts": ({"switch_interfaces": len(s["live"]) if isinstance(s.get("live"), (dict, list)) else None,
+                            "netbox_interfaces": len((s["sync"] or {}).get("interfaces", [])) if s.get("sync") else None} if s else None),
                 "checked_at": s and s["checked_at"], "error": s and s.get("error"), "have_snapshot": bool(s and s.get("sync")),
                 "device_in_netbox": bool(s and s.get("sync") and s["sync"].get("device")), "items": [public_item(i) for i in items],
                 "proposals": [self._pview(p) for p in list(self._p.values())[-5:]]}
 
     @staticmethod
     def _pview(p):
-        return {k: p.get(k) for k in ("id", "state", "operator", "approver", "created", "confirm_expected", "plan_hash", "preview", "skipped",
+        return {k: p.get(k) for k in ("id", "kind", "state", "operator", "approver", "created", "confirm_expected", "plan_hash", "preview", "skipped",
                                       "results", "rollback_available", "applied_at", "rolled_back_at")}
 
     # -- propose (dry run) -------------------------------------------------------------------------------------------------
@@ -368,6 +485,90 @@ class NetBoxSync:
                     push_ops=len(ops), pull_changes=len(pulls))
         return self._pview(p)
 
+    # -- first-time onboarding ---------------------------------------------------------------------------------------------
+    def _facts(self):
+        """(facts, problem). Every name comes from the live switch; if one is not readable the plan is refused, never invented."""
+        try:
+            f = parse_show_version(self.version_read()) if self.version_read else {}
+        except Exception as exc:
+            return {}, f"the switch could not be read ({type(exc).__name__})"
+        miss = [k for k in ("hostname", "model", "serial") if not f.get(k)]
+        return f, (f"the switch did not report its {', '.join(miss)} in `show version`" if miss else None)
+
+    def _onboard_ops(self, facts, site, role, catalog):
+        """The create operations in dependency order, plus a readable preview. `catalog` only labels what NetBox already has (those
+        objects are reused, never modified); the member does a get-or-create either way, so a re-run creates nothing twice."""
+        have = {"dcim.manufacturers": set(catalog.get("manufacturers") or []), "dcim.device-types": set(catalog.get("device_types") or []),
+                "dcim.sites": set(catalog.get("sites") or []), "dcim.device-roles": set(catalog.get("roles") or [])}
+        com = f"Onboarded from the live switch by the NetClaw Edge Border. Platform: Cisco IOS XE {facts.get('version', 'unknown')}."
+        specs = [("dcim.manufacturers", "Cisco", {"name": "Cisco", "slug": "cisco"}),
+                 ("dcim.device-types", facts["model"], {"manufacturer": "Cisco", "model": facts["model"], "slug": slugify(facts["model"])}),
+                 ("dcim.sites", site, {"name": site, "slug": slugify(site), "status": "active"}),
+                 ("dcim.device-roles", role, {"name": role, "slug": slugify(role)}),
+                 ("dcim.devices", facts["hostname"], {"name": facts["hostname"], "serial": facts["serial"], "device_type": facts["model"], "role": role,
+                                                       "site": site, "status": "active", "comments": com})]
+        ops, preview = [], []
+        for n, (otype, label, fields) in enumerate(specs):
+            item = "ob-" + otype.split(".")[1]
+            ops.append({"op": "create", "object_type": otype, "item": item, "seq": n + 1, "lookup": {"name": label}, "fields": fields})
+            reuse = label in have.get(otype, ())
+            after = {"dcim.devices": f"name {label}, serial {facts['serial']}, model {facts['model']}, site {site}, role {role}"}.get(otype, label)
+            preview.append({"side": "netbox", "verb": "reuse" if reuse else "create", "object_type": otype, "id": None, "object": label,
+                            "field": ONBOARD_LABEL[otype], "before": "exists" if reuse else None, "after": after + (" (already in NetBox; reused, not modified)" if reuse else ""),
+                            "item": item, "direction": "push"})
+        return ops, preview
+
+    def _onboard_view(self, case):
+        """What the card shows for the first-time case: the facts it will use and the readable creation list (a preview, nothing sent)."""
+        facts, problem = self._facts()
+        cat = case.get("catalog") or {}
+        out = {"facts": {k: facts.get(k) for k in ("hostname", "model", "serial", "version")}, "problem": problem,
+               "choices": {"sites": cat.get("sites", []), "roles": cat.get("roles", [])}, "preview": []}
+        if not problem:
+            site = (cat.get("sites") or ["<choose a site>"])[0] if len(cat.get("sites") or []) == 1 else "<choose a site>"
+            role = (cat.get("roles") or ["<choose a role>"])[0] if len(cat.get("roles") or []) == 1 else "<choose a role>"
+            out["preview"] = self._onboard_ops(facts, site, role, cat)[1]
+        return out
+
+    def propose_onboard(self, session, body):
+        """Anyone signed in may PROPOSE (a member or a read-only user can ask); only a privilege-15 user can approve and apply."""
+        self._limit(session["id"], "propose", 12)
+        body = body if isinstance(body, dict) else {}
+        s = self.snap
+        if not s or not s.get("sync"):
+            raise PolicyError("no_snapshot", "Run Check now first: there is no NetBox snapshot to plan from.")
+        if self.clock() - s["checked_at"] > SNAPSHOT_MAX_AGE_S:
+            raise PolicyError("stale_snapshot", "The NetBox snapshot is older than 15 minutes; press Check now and propose again.")
+        case = diagnose(s)
+        if case["code"] != "device_missing":
+            raise PolicyError("not_first_time", f"Onboarding is only offered when the switch is not in NetBox at all ({case['title']}). {case['next']}")
+        facts, problem = self._facts()
+        if problem:
+            raise PolicyError("facts_unreadable", f"Nothing was planned: {problem}. Names come from the live switch and are never invented.")
+        asked = str(s.get("asked_name") or "").split(".")[0].lower()
+        real = str(facts.get("hostname") or "").split(".")[0].lower()
+        if asked and real and asked != real:
+            # Never create a device because a lookup used the wrong name: that is how a duplicate of a switch NetBox already holds gets made.
+            raise PolicyError("name_mismatch", f"Nothing was planned: NetBox was searched for '{asked}' but the switch calls itself '{real}'. "
+                                               f"Press Check now again so the search uses the switch's own name.")
+        names = {}
+        for k in ("site", "role"):
+            v = str(body.get(k) or "").strip()
+            if not _NAME_OK.match(v):
+                raise PolicyError("bad_request", f"Choose a {k} (letters, digits, space and . _ - / ( ), up to 64 characters).")
+            names[k] = v
+        ops, preview = self._onboard_ops(facts, names["site"], names["role"], case.get("catalog") or {})
+        plan = {"version": PLAN_VERSION, "kind": "onboard", "device": facts["hostname"], "ops": ops}
+        plan["hash"] = plan_hash(plan)
+        pid = "nbs-" + secrets.token_hex(5)
+        execs = [{"item": o["item"], "object": o["lookup"]["name"], "direction": "push", "kind": "onboard"} for o in ops]
+        p = {"id": pid, "kind": "onboard", "operator": session["user"], "approver": None, "state": "proposed", "created": self.clock(), "plan": plan,
+             "pulls": [], "execs": execs, "skipped": [], "preview": preview, "confirm_expected": str(len(execs)), "plan_hash": plan["hash"],
+             "live_before": {}, "results": None, "rollback_available": False}
+        self._p[pid] = p
+        self._audit("netbox_sync.propose", "ok", session, pid, kind="onboard", items=len(execs), plan_hash_prefix=plan["hash"][:24], push_ops=len(ops))
+        return self._pview(p)
+
     def approve(self, pid, session):
         self._need_approver(session)
         p = self._get(pid)
@@ -413,7 +614,7 @@ class NetBoxSync:
                 res = self._member_apply(p["plan"])
                 sync = res.get("sync") if res.get("ok") else None
                 if not isinstance(sync, dict) or not sync.get("ok") or sync.get("plan_hash") != p["plan"]["hash"]:
-                    why = (sync or {}).get("message") or res.get("message") or res.get("note") or "the member returned no usable result"
+                    why = clean((sync or {}).get("message") or res.get("message") or res.get("note") or "the member returned no usable result")
                     for e in p["execs"]:
                         if e["direction"] == "push":
                             results[e["item"]].update(status="failed", detail=f"the NetBox member did not confirm the plan: {why}")
@@ -421,7 +622,7 @@ class NetBoxSync:
                     by_seq = {o["seq"]: o for o in p["plan"]["ops"]}
                     for r in sync.get("results", []):
                         if r.get("item") in results:
-                            results[r["item"]].update(status=r.get("status", "failed"), detail=r.get("detail", ""),
+                            results[r["item"]].update(status=r.get("status", "failed"), detail=clean(r.get("detail", "")),
                                                       changelog_ids=[o.get("changelog_id") for o in r.get("ops", [])])
                             if r.get("status") == "ok":
                                 for o in r.get("ops", []):
@@ -432,9 +633,13 @@ class NetBoxSync:
                 results[pl["item"]].update(self._pull_one(pl, session, p, rb_changes))
             p["results"] = [results[e["item"]] for e in p["execs"]]
             p["rb_ops"], p["rb_changes"] = [o for o in rb_ops if o], rb_changes
+            if p.get("kind") == "onboard":
+                p["rb_ops"].reverse()          # children first: device, role, site, device type, manufacturer
             p["rollback_available"] = bool(p["rb_ops"] or rb_changes)
             p["state"], p["applied_at"] = "applied", self.clock()
             ok = sum(1 for r in p["results"] if r["status"] == "ok")
+            if p["results"] and ok == 0 and all(r["status"] == "failed" for r in p["results"]):
+                p["outcome"] = "nothing_written"      # the card says so once, plainly, instead of repeating the same error per item
             self._audit("netbox_sync.apply", "ok" if ok == len(p["results"]) else "partial", session, pid, ok=ok, total=len(p["results"]),
                         plan_hash_prefix=p["plan_hash"][:24])
             return self._pview(p)
@@ -447,6 +652,11 @@ class NetBoxSync:
 
     @staticmethod
     def _reverse(op, oid):
+        if op["object_type"] in ONBOARD_ORDER:      # only an object THIS plan created (the member records an id only then) is ever deleted
+            if oid is None:
+                return None
+            f = "model" if op["object_type"] == "dcim.device-types" else "name"
+            return {"op": "delete", "object_type": op["object_type"], "id": oid, "expect": {"field": f, "value": op["fields"][f]}, "item": op["item"]}
         if op["op"] == "update":
             return {"op": "update", "object_type": op["object_type"], "id": op["id"], "field": op["field"], "old": op["new"], "new": op["old"], "item": op["item"]}
         if oid is None:
@@ -486,7 +696,7 @@ class NetBoxSync:
         try:
             out = []
             if p["rb_ops"]:
-                plan = {"version": PLAN_VERSION, "kind": "rollback", "device": self.device_name,
+                plan = {"version": PLAN_VERSION, "kind": "rollback", "device": (p.get("plan") or {}).get("device") or self.device_name,
                         "ops": [{**{k: v for k, v in o.items()}, "seq": n + 1} for n, o in enumerate(p["rb_ops"])]}
                 plan["hash"] = plan_hash(plan)
                 self._audit("netbox_sync.rollback", "started", session, pid, plan_hash_prefix=plan["hash"][:24])
@@ -510,3 +720,19 @@ class NetBoxSync:
             return {**self._pview(p), "rollback_results": out}
         finally:
             self._mutex.release()
+
+
+def _persisting(fn):
+    import functools
+
+    @functools.wraps(fn)
+    def wrapper(self, *a, **k):
+        try:
+            return fn(self, *a, **k)
+        finally:
+            self._save()
+    return wrapper
+
+
+for _n in ("propose", "propose_onboard", "approve", "apply", "rollback"):
+    setattr(NetBoxSync, _n, _persisting(getattr(NetBoxSync, _n)))

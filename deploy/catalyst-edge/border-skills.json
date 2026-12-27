@@ -1,0 +1,222 @@
+{
+  "schema": 1,
+  "doc": "Skills the NetClaw Edge Border (Catalyst 9300) carries in its own workspace. Spec 9000. Members carry their own domain skills (see 'members'); the Border only carries routing, evidence, standards and advisory skills. Copied by risk_init.lay_border_workspace; every name must exist under workspace/skills unless listed in 'pending'.",
+  "always": [
+    "rfc-lookup",
+    "edge-overview"
+  ],
+  "pending": [
+    "edge-qos",
+    "edge-netflow",
+    "edge-packet",
+    "edge-jev",
+    "edge-diag"
+  ],
+  "pending_note": "Created by the feature workers; skipped at provisioning until their directory exists, and reported by the check.",
+  "size_kb_total_estimate": 232,
+  "skills": [
+    {
+      "name": "edge-overview",
+      "size_kb": 8,
+      "pairs_with": "all cards",
+      "when": "FIRST: route any question to the right skill, tool, card or member."
+    },
+    {
+      "name": "rfc-lookup",
+      "size_kb": 4,
+      "pairs_with": "rfc-mcp",
+      "when": "Any conformance question: fetch the RFC and quote the section, never answer from memory."
+    },
+    {
+      "name": "edge-qos",
+      "size_kb": 4,
+      "pairs_with": "QoS card",
+      "when": "Queue drops, policy-maps, DSCP markings on the switch."
+    },
+    {
+      "name": "edge-netflow",
+      "size_kb": 8,
+      "pairs_with": "NetFlow card",
+      "when": "Top talkers, flow records, IPFIX/NetFlow exporter state."
+    },
+    {
+      "name": "edge-packet",
+      "size_kb": 8,
+      "pairs_with": "Packet capture card, packet-buddy-mcp",
+      "when": "Capture on the box and analyse the pcap."
+    },
+    {
+      "name": "edge-diag",
+      "size_kb": 8,
+      "pairs_with": "Diagnostics card",
+      "when": "Ping, traceroute, route/CEF/ARP lookup, optics, port errors and the (approval-gated) TDR cable test."
+    },
+    {
+      "name": "edge-jev",
+      "size_kb": 8,
+      "pairs_with": "Jev member card",
+      "when": "A consequential decision: ask the Science Officer (Jev) before a final answer."
+    },
+    {
+      "name": "hardware-health-check",
+      "size_kb": 8,
+      "pairs_with": "Hardware / vitals card",
+      "when": "Power, fans, temperature, stack and transceiver health."
+    },
+    {
+      "name": "gnmi-telemetry",
+      "size_kb": 8,
+      "pairs_with": "Live telemetry tab /edge/viz, gNMI feed",
+      "when": "Streaming interface or CPU telemetry questions."
+    },
+    {
+      "name": "telemetry-ops",
+      "size_kb": 8,
+      "pairs_with": "Feeds card (feeds_status)",
+      "when": "A feed looks stalled or you must correlate syslog, traps and telemetry."
+    },
+    {
+      "name": "syslog-receiver",
+      "size_kb": 4,
+      "pairs_with": "events_search",
+      "when": "What did the switch log? Search by text and severity."
+    },
+    {
+      "name": "snmptrap-receiver",
+      "size_kb": 4,
+      "pairs_with": "events_search",
+      "when": "Which SNMP traps arrived (linkDown, STP newRoot, BGP backward-transition)."
+    },
+    {
+      "name": "ipfix-receiver",
+      "size_kb": 4,
+      "pairs_with": "NetFlow card",
+      "when": "Raw IPFIX/NetFlow collector questions."
+    },
+    {
+      "name": "packet-analysis",
+      "size_kb": 8,
+      "pairs_with": "Packet capture card",
+      "when": "Interpret a pcap: protocol breakdown, retransmits, anomalies."
+    },
+    {
+      "name": "bgp-registry-intel",
+      "size_kb": 8,
+      "pairs_with": "BGP routing card",
+      "when": "Is this prefix/ASN legitimate (RPKI, IRR, PeeringDB) for a BGP finding."
+    },
+    {
+      "name": "topolograph-bgp-analysis",
+      "size_kb": 8,
+      "pairs_with": "BGP routing card",
+      "when": "BGP topology and path analysis beyond the switch's own tables."
+    },
+    {
+      "name": "topolograph-igp-analysis",
+      "size_kb": 8,
+      "pairs_with": "OSPF / IS-IS routing cards",
+      "when": "IGP topology, LSDB and path questions."
+    },
+    {
+      "name": "evpn-vxlan-fabric",
+      "size_kb": 4,
+      "pairs_with": "EVPN-VXLAN routing card",
+      "when": "VTEP, NVE peer or l2vpn-evpn route questions."
+    },
+    {
+      "name": "protocol-participation",
+      "size_kb": 12,
+      "pairs_with": "Routing cards, Border speakers (BGP/OSPF/IS-IS/EIGRP/LLDP)",
+      "when": "You are a real neighbour of the switch: how the Border's own protocol sessions behave."
+    },
+    {
+      "name": "n2n-federation",
+      "size_kb": 28,
+      "pairs_with": "Federation card, n2n_* tools",
+      "when": "Peers, consent, grants, member routing (n2n_route, n2n_member_list)."
+    },
+    {
+      "name": "token-tracker",
+      "size_kb": 12,
+      "pairs_with": "Model card",
+      "when": "Token and cost questions for this session or the budget."
+    },
+    {
+      "name": "subnet-calculator",
+      "size_kb": 12,
+      "pairs_with": "none (pure utility)",
+      "when": "Subnet, mask, wildcard and range arithmetic."
+    },
+    {
+      "name": "jev-evidence-review",
+      "size_kb": 8,
+      "pairs_with": "jev member (jev_evaluate)",
+      "when": "Review gathered evidence before a conclusion."
+    },
+    {
+      "name": "jev-specialist-advice",
+      "size_kb": 8,
+      "pairs_with": "jev member",
+      "when": "Specialist opinion on a finding."
+    },
+    {
+      "name": "jev-answer-review",
+      "size_kb": 8,
+      "pairs_with": "jev member",
+      "when": "Check your draft answer before sending."
+    },
+    {
+      "name": "jev-diagnostic-advice",
+      "size_kb": 8,
+      "pairs_with": "jev member",
+      "when": "Diagnosing a fault with several candidate causes."
+    },
+    {
+      "name": "jev-change-review",
+      "size_kb": 8,
+      "pairs_with": "Change engine (change_propose)",
+      "when": "Review a proposed change before it goes to the approver."
+    },
+    {
+      "name": "jev-incident-triage",
+      "size_kb": 8,
+      "pairs_with": "Heartbeat findings",
+      "when": "Several simultaneous findings: prioritise."
+    },
+    {
+      "pairs_with": "Border and members (shared memory)",
+      "name": "memory",
+      "when": "Anything that should outlive this chat: record device facts and decisions, and recall what was found or decided before (shared with the members).",
+      "size_kb": 8
+    }
+  ],
+  "members": {
+    "cve": {
+      "skills": [
+        "nvd-cve"
+      ],
+      "when": "Known vulnerabilities (NVD, CISA KEV) for the running IOS XE version."
+    },
+    "psirt": {
+      "skills": [
+        "cisco-psirt-advisories"
+      ],
+      "when": "Cisco PSIRT advisories for the running version."
+    },
+    "netbox": {
+      "skills": [
+        "netbox-reconcile",
+        "netbox-sync"
+      ],
+      "when": "Reconcile NetBox against the switch (the switch wins)."
+    },
+    "pyats": {
+      "skills": [
+        "pyats-edge-aetest",
+        "pyats-health-check"
+      ],
+      "when": "Limited on-box health, security and AEtest checks."
+    }
+  },
+  "excluded_on_purpose": "No cloud (aws/azure/gcp), no other-vendor (junos, f5, palo alto, fortinet), no lab platforms (cml, gns3, eve), no comms skills (slack, webex, twilio): not relevant to a Catalyst 9300 edge box and they cost data-disk space and prompt tokens."
+}

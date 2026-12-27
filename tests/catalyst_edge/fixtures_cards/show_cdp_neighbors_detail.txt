@@ -1,0 +1,40 @@
+show cdp neighbors detail
+-------------------------
+Device ID: usw1-leaf02-1.usw1.production.devnetsandbox.local(FDO00000000)
+Entry address(es): 
+  IP address: 10.17.252.31
+Platform: N9K-C93180YC-EX,  Capabilities: Router Switch IGMP CVTA phone port 
+Interface: GigabitEthernet0/0,  Port ID (outgoing port): Ethernet1/45
+Holdtime : 140 sec
+
+Version :
+Cisco Nexus Operating System (NX-OS) Software, Version 10.3(6)
+
+advertisement version: 2
+Peer Source MAC: 0000.5e00.0004
+Native VLAN: 159
+Duplex: full
+Management address(es): 
+  IP address: 10.17.252.31
+
+-------------------------
+Device ID: usw1-leaf02-2.usw1.production.devnetsandbox.local(FDO00000000)
+Entry address(es): 
+  IP address: 10.17.252.32
+Platform: N9K-C93180YC-EX,  Capabilities: Router Switch IGMP CVTA phone port 
+Interface: GigabitEthernet1/0/1,  Port ID (outgoing port): Ethernet1/45
+Holdtime : 140 sec
+
+Version :
+Cisco Nexus Operating System (NX-OS) Software, Version 10.3(6)
+
+advertisement version: 2
+Peer Source MAC: 0000.5e00.0004
+Native VLAN: 159
+Duplex: full
+Management address(es): 
+  IP address: 10.17.252.32
+
+
+Total cdp entries displayed : 2
+cat9300#

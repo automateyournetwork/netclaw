@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import time
+import threading
 from collections import deque
 from pathlib import Path
 
@@ -63,7 +64,8 @@ class RoutingWatch:
         self.ident = ident_from_env(self.env)
         self.ttl, self.clock, self.window_s = ttl, clock, window_s
         self.hist = {p: deque(maxlen=HISTORY) for p in ORDER}
-        self._at, self._val, self._configured, self._chg = 0.0, {}, set(), {}
+        self._refresh = threading.Lock()
+        self._at, self._val, self._configured, self._chg = None, {}, set(), {}
 
     def _stamp(self, p, side, view, now):
         """`state_since`: when this neighbour was first seen in (or last changed to) its present state, as far as this process knows."""
@@ -75,8 +77,12 @@ class RoutingWatch:
             n["state_since"] = self._chg[key][1]
 
     def snapshot(self, protocols=None, force=False) -> dict:
+        with self._refresh:
+            return self._snapshot(protocols, force)
+
+    def _snapshot(self, protocols=None, force=False) -> dict:
         """`protocols` = ProtocolWatch.snapshot() (which of bgp/ospf/isis/eigrp are configured; may carry `_error`)."""
-        if not force and self.clock() - self._at < self.ttl:
+        if not force and self._at is not None and self.clock() - self._at < self.ttl:
             return self._val
         now = self.clock()
         snap = protocols or {}
@@ -91,15 +97,20 @@ class RoutingWatch:
             internal = self.reader.read_all(want) if want else {}
         except Exception as e:
             internal = {p: {"available": False, "reason": f"{type(e).__name__}: {str(e)[:100]}", "neighbours": [], "errors": []} for p in want}
+        seen = set()
         for p in want:
             nview = self.source.read(p)
             iview = internal.get(p) or {"available": False, "reason": "not read", "neighbours": []}
             res = rc.compare(p, nview, iview, self.ident, list(self.hist[p]), now, self.window_s)
             self.hist[p].append(rc.observe(p, nview, iview, self.ident, now))
+            for side, view in (("n", nview), ("i", iview)):
+                seen.update((p, side, n["id"]) for n in (view or {}).get("neighbours") or [])
             self._stamp(p, 'n', nview, now)
             self._stamp(p, 'i', iview, now)
             out[p] = {"verdict": res["verdict"], "reason": res["reason"], "neighbour_view": _cap(nview), "internal_view": _cap(iview),
                       "findings": res["findings"], "checked_at": now}
+        # Forget disappeared neighbours so a returning peer gets a fresh state timestamp.
+        self._chg = {k: v for k, v in self._chg.items() if k in seen}
         self._at, self._val = now, out
         if want:
             write_heartbeat_result(self.env, out, now)

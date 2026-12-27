@@ -1,5 +1,13 @@
 """Canned read-only `show` output for the pyATS member tests (no device, no pyATS needed)."""
 GOOD = {
+    "show interfaces status err-disabled": "Port      Name               Status       Reason               Err-disabled Vlans\n",
+    "show switch": ("Switch/Stack Mac Address : 0011.2233.4455 - Local Mac Address\n"
+                    "                                           H/W   Current\n"
+                    "Switch#  Role   Mac Address     Priority Version  State\n"
+                    "-------------------------------------------------------\n"
+                    "*1       Active 0011.2233.4455     15     V01     Ready\n"),
+    "show ip ssh": "SSH Enabled - version 2.0\nAuthentication methods:publickey,keyboard-interactive,password\n",
+    "show version | include uptime is": "cat9300 uptime is 3 days, 4 hours, 12 minutes\n",
     "show processes cpu | include CPU utilization": "CPU utilization for five seconds: 4%/0%; one minute: 3%; five minutes: 3%\n",
     "show processes memory | include Processor Pool": "Processor Pool Total: 3920256320 Used:  530000000 Free: 3390256320\n",
     "show environment temperature": ("Switch 1: SYSTEM TEMPERATURE is OK\nInlet Temperature Value: 29 Degree Celsius\n"

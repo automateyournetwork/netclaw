@@ -29,6 +29,8 @@ def change_hash(p) -> str:
     canon = {"operation": p["operation"], "target": p["target"], "netconf": p.get("netconf") or "",
              "cli": list(p.get("cli") or []), "expect_present": list(p.get("expect_present") or []),
              "expect_absent": list(p.get("expect_absent") or [])}
+    if p.get("cli_alt"):                       # the server-built CLI alternative is part of what is approved
+        canon["cli_alt"] = list(p["cli_alt"])
     return hashlib.sha256(json.dumps(canon, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 

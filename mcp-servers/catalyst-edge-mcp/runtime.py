@@ -10,10 +10,14 @@ from events import EventStore, FeedRegistry, normalize_syslog
 from listeners import RestconfPoller, parse_trap, trap_event, start_udp, TelemetryFeed
 from auth_backends import make_checker
 from cr_hook import CrHook
+from subscriptions import gnmi_specs as subscriptions_specs
 
 VERSION = "0.1.0"
 # IOS XE needs the rfc7951 origin for native (Cisco-IOS-XE-*) YANG paths; a bare module prefix is rejected as an unknown origin
-DEFAULT_PATHS = ["rfc7951:/Cisco-IOS-XE-interfaces-oper:interfaces/interface/statistics"]   # native IOS XE model; OpenConfig is not served on this image
+# Native IOS XE models (OpenConfig is not served on this image).  The list-wide ".../interface/statistics" path is accepted
+# but its stream is closed by the switch (gnmib, 26.02.01); the wildcard-keyed form streams one update per interface.
+from subscriptions import default_gnmi_paths   # the path list now lives in the subscription catalog (subscriptions.py)
+DEFAULT_PATHS = default_gnmi_paths()
 
 
 class Runtime:
@@ -26,7 +30,8 @@ class Runtime:
         data = Path(e.get("NETCLAW_EDGE_DATA", "/var/lib/netclaw"))
         self.audit = Audit(data / "audit", border_id=e.get("NETCLAW_EDGE_ID", "edge"))
         self.events = EventStore(retention_s=int(e.get("SYSLOG_RETENTION_HOURS", "24")) * 3600,
-                                 rate_limit=int(e.get("SYSLOG_RATE_LIMIT", "500")))
+                                 rate_limit=int(e.get("SYSLOG_RATE_LIMIT", "500")),
+                                 persist_path=(data / "events" / "events.jsonl") if e.get("NETCLAW_EDGE_EVENTS_PERSIST", "1") != "0" else None)
         self.feeds = FeedRegistry()
         self.feeds.register("syslog", "syslog", 600)
         self.feeds.register("snmp-trap", "snmp-trap", 3600)
@@ -38,8 +43,21 @@ class Runtime:
         self.cr_hook = CrHook.from_env(e, audit_id=e.get("NETCLAW_EDGE_ID", "edge")) if self.mode == "production" else None
         self.engine = ChangeEngine(self.transport_factory, self.audit, data / "changes", mode=self.mode, cr_hook=self.cr_hook,
                                    state_check=self._state_problem)
+        self.engine.events = self.events        # the latency test listens to the event store
         self.telemetry = None
+        self.netconf = None
+        from monitors import MonitorEngine
+        import subscriptions
+        self.monitors = MonitorEngine.from_env(self.events, e)
+        self.sub_catalog = subscriptions.catalog(e)
         self._udp = []
+        # NetFlow v5/v9/IPFIX collector (T107): UDP NETCLAW_EDGE_FLOW_PORT (default 2055, 0 disables); bounded store, see flowstore.py
+        self.flow_port = int(e.get("NETCLAW_EDGE_FLOW_PORT", "2055") or 0)
+        self.flows = None
+        if self.flow_port:
+            from flowstore import FlowStore
+            self.flows = FlowStore()
+            self.feeds.register("netflow", "netflow", 600)
 
     def start_risk(self):
         """Start the on-box RISK (Border daemon, Border agent, real HUD, members) once its runtimes are installed.
@@ -65,8 +83,15 @@ class Runtime:
         return None if st["iox_running"] else "IOx is not running on the switch; refusing to act."
 
     def on_syslog(self, data, addr):
-        self.events.add(normalize_syslog(data, "syslog"))
+        ev = normalize_syslog(data, "syslog")
+        self.events.add(ev)
+        ev["stored_mono"] = time.monotonic()      # t3 for the latency test: when the event was stored (Border monotonic clock)
+        self.monitors.process(ev)
         self.feeds.seen("syslog")
+
+    def on_flow(self, data, addr):
+        if self.flows is not None and self.flows.ingest(data, addr[0]):
+            self.feeds.seen("netflow")
 
     def on_trap(self, data, addr):
         parsed = parse_trap(data)
@@ -113,9 +138,16 @@ class Runtime:
         bind = e.get("NETCLAW_EDGE_BIND", "0.0.0.0")
         self._udp.append(await start_udp(self.on_syslog, bind, int(e.get("SYSLOG_PORT", "514"))))
         await self._start_snmp(bind)
+        if self.flows is not None:
+            try:
+                self._udp.append(await start_udp(self.on_flow, e.get("NETCLAW_EDGE_FLOW_BIND", bind), self.flow_port))
+            except OSError as exc:      # port taken: the feed shows stalled and the card says why; never stop the app
+                self.flows.disabled = f"bind failed: {exc.strerror or exc}"
         if self.host and e.get("C9K_USERNAME"):
             self.telemetry = TelemetryFeed(self.host, e["C9K_USERNAME"], e.get("C9K_PASSWORD", ""), DEFAULT_PATHS, self.feeds)
+            self.telemetry.paths = subscriptions_specs(self.sub_catalog)
             self.telemetry.start()
+            self._start_netconf(e)
             self.restconf = RestconfPoller(f"https://{self.host}/restconf", e["C9K_USERNAME"], e.get("C9K_PASSWORD", ""),
                                            self.feeds, self.events, interval_s=int(e.get("NETCLAW_EDGE_POLL_S", "30")))
             self.restconf.start()
@@ -124,6 +156,14 @@ class Runtime:
                 security_checks.attach(self)   # always-on read-only posture checks
             except Exception as exc:
                 print(f"security watch not started: {type(exc).__name__}", flush=True)
+
+    def _start_netconf(self, e):
+        """NETCONF / YANG-Push subscriptions: only when the owner enabled some (none are on by default)."""
+        from subscriptions import NetconfSubscriber, NcclientAdapter
+        ncs = NetconfSubscriber(self.sub_catalog, lambda: NcclientAdapter(self.host, e["C9K_USERNAME"], e.get("C9K_PASSWORD", ""), int(e.get("NETCLAW_EDGE_NETCONF_PORT", "830"))))
+        if ncs.entries:
+            self.netconf = ncs
+            ncs.start()
 
     def health(self):
         return {"ok": True, "version": VERSION, "mode": self.mode, "uptime_s": int(time.time() - self.started),

@@ -156,11 +156,21 @@ class Circuit:
             else:
                 tw = T.ThreeWay(THREEWAY_DOWN, self.cfg.ext_circuit_id)
             tl += T.enc_3way(tw)
-            pdu = build_p2p_iih(CIRCUIT_L2, self.inst.system_id, hold, self.cfg.local_circuit_id, tl)
+            build = lambda t: build_p2p_iih(CIRCUIT_L2, self.inst.system_id, hold, self.cfg.local_circuit_id, t)
         else:
             tl += T.enc_lan_neighbors([a.mac for a in self.adjs.values()])
-            pdu = build_lan_iih(CIRCUIT_L2, self.inst.system_id, hold, self.cfg.priority,
-                                self.lan_id(), tl)
+            build = lambda t: build_lan_iih(CIRCUIT_L2, self.inst.system_id, hold, self.cfg.priority, self.lan_id(), t)
+        pdu = build(tl)
+        # ISO 10589 s8.4.5: hellos are padded (TLV 8) to the full frame so an MTU mismatch shows up as no adjacency. IOS XE and FRR both
+        # send ~1497-byte PDUs and IOS XE never accepted our 69-byte one (caught on eth1 against a Catalyst 9300, 2026-12-25).
+        if getattr(self.cfg, "hello_padding", True):
+            need = 1497 - len(pdu)
+            pad = b""
+            while need >= 2:
+                n = min(255, need - 2)
+                pad += T.tlv(TLV_PADDING, bytes(n)); need -= n + 2
+            if pad:
+                pdu = build(tl + pad)
         self._emit(self.mcast_dst, pdu, "iih_tx")
         self.next_hello = now + self.cfg.hello_interval
 

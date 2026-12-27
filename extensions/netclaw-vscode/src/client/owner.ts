@@ -1,6 +1,7 @@
 import { borderVersionGate, ClientOutdatedError } from "./version";
 import { createHash, randomUUID } from "node:crypto";
 import type { Runtime, Json } from "./hud";
+import { edgeProfile, edgeRouteAllowed } from "./edge";
 import { ClusterBinding, verifyClusterRuntime, clusterReferencesKey, clusterReviewMatches, clusterCanAdmit, clusterCanDecide, clusterError, verifyFederatedOperation } from "./cluster";
 
 const { deviceLogin, ssoProviders, startedAtNotice } = require("../../../../scripts/lib/sso-device.mjs") as {
@@ -80,22 +81,35 @@ function cloudRuntime(r: Json, expectedId: string) {
 /** First connection pins the identity advertised by this exact trusted HTTPS origin. */
 export async function discoverCloudBorder(origin: string, clusterPin?: Json): Promise<Runtime> {
   const base = ownerOrigin(origin), controller = new AbortController(), timer = setTimeout(() => controller.abort(), 35000);
+  // Which check failed, for the error message only (never a value from the response).
+  let stage = "reach the address", seen: Json | undefined;
   try {
     const response = await fetch(base + "/api/runtime", { method: "GET", headers: { Accept: "application/json" }, redirect: "error", cache: "no-store", signal: controller.signal });
+    stage = "read /api/runtime (HTTP 200, JSON, no cookie)";
     if (!response.ok || !response.headers.get("content-type")?.includes("application/json") || response.headers.getSetCookie().length) throw Error();
     const reader = response.body?.getReader(); if (!reader) throw Error();
     const chunks: Uint8Array[] = []; let bytes = 0;
     while (true) { const { done, value } = await reader.read(); if (done) break; bytes += value.length; if (bytes > 4 * 1024 * 1024) { await reader.cancel(); throw Error(); } chunks.push(value); }
     const r = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    stage = "installation identifier";
     if (!object(r) || !installationIdentifier(r.installationId)) throw Error();
+    seen = r;
+    stage = "NetClaw version";
     borderVersionGate(r);
-    cloudRuntime(r, r.installationId); if (cloudAccessMode(r) !== "named-local") labAccess(r.access);
+    stage = "Border role and execution mode (role \"border\", kind \"openclaw\")";
+    cloudRuntime(r, r.installationId);
+    stage = "access mode (open-lab or named accounts)";
+    if (cloudAccessMode(r) !== "named-local") labAccess(r.access);
+    stage = "cluster identity";
     if (r.cluster) await verifyClusterRuntime(r, { origin: base, ...(clusterPin ? {pin:clusterPin} : {acceptedAnchor:r.cluster.anchor_key_id}) });
     else if (clusterPin) throw Error("Cluster discovery missing");
     return r as Runtime;
   } catch (error) {
     if (error instanceof ClientOutdatedError) throw error;
-    throw new OwnerError("This HTTPS address did not advertise an verified cloud Border. Check the address and server mode.");
+    // Only the name of the failed check and, for an Edge-style document, a likely cause: no value from the response is repeated.
+    const edgeLike = seen && seen.kind === "openclaw" && seen.role === undefined && typeof seen.label === "string" && /edge/i.test(seen.label);
+    throw new OwnerError("This HTTPS address did not advertise an verified cloud Border. Check the address and server mode. Failed check: " + stage + "." +
+      (edgeLike ? " Likely cause: this looks like a NetClaw Edge Border that does not yet serve the VS Code profile (it answered without role \"border\"). Update the Edge, or use its /edge and /chat pages in a browser." : ""));
   }
   finally { clearTimeout(timer); }
 }
@@ -359,7 +373,14 @@ export class OwnerClient {
     if (!ownerIdentifier(id)) throw Error("Operation identity is unavailable.");
     await this.inspectAccess(); return this.request("/api/hud/operations/" + id + "/reconcile", "POST", {});
   }
-  private async request(route: string, method = "GET", body?: Json, bootstrap = false, abort?: AbortSignal): Promise<Json> {
+  /** Edge profile only: the CatClaw read routes and the chat routes of an Edge Border (see client/edge.ts). Refuses every other route. */
+  async edgeRequest(route: string, method = "GET", body?: Json, extra?: Record<string, string>, timeoutMs = 35000): Promise<Json> {
+    if (!edgeProfile(this.runtime)) throw new OwnerError("This is not an Edge Border.");
+    if (!edgeRouteAllowed(method, route)) throw new OwnerError("This Edge route is not part of the VS Code profile.");
+    if (!this.sessionState) await this.inspectAccess();
+    return this.request(route, method, body, false, undefined, extra, timeoutMs);
+  }
+  private async request(route: string, method = "GET", body?: Json, bootstrap = false, abort?: AbortSignal, extra?: Record<string, string>, timeoutMs = 35000): Promise<Json> {
     this.current();
     abort?.throwIfAborted();
     const sso = this.ssoAvailable && ssoRoutes.includes(route);
@@ -370,12 +391,13 @@ export class OwnerClient {
     if (this.cluster && route.includes("/operations/combined")) throw new OwnerError("Combined operations are unavailable for this HA cluster.");
     if (this.cluster && !resource && !workspace && !sso && !route.startsWith("/api/hud/owner/") && method !== "GET" && !route.endsWith("/reconcile") && !clusterCanAdmit(this.cluster.descriptor)) throw new OwnerError("Quorum or execution authority is unavailable. Recover the same operation; nothing was sent.");
     const controller = new AbortController(); this.pending.add(controller);
-    const timer = setTimeout(() => controller.abort(), 35000);
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       const headers: Record<string, string> = { Accept: "application/json", "X-NetClaw-Installation": this.expectedId };
       if (this.cluster) { headers["X-NetClaw-Cluster-ID"] = this.cluster.pin.cluster_id; headers["X-NetClaw-Cluster-Generation"] = this.cluster.pin.generation; }
       if (!this.openLab && this.cookie && (!sso || route === "/api/hud/sso/link" || route === "/api/hud/sso/device" && body?.renew === true) && route !== "/api/runtime") headers.Cookie = this.cookie;
       if (workspace) headers["X-NetClaw-CSRF"] = this.csrf;
+      if (extra) Object.assign(headers, extra);
       if (method !== "GET") {
         headers.Origin = this.base; headers["Content-Type"] = "application/json";
         if (bootstrap) headers["X-NetClaw-Owner-Bootstrap"] = "1";

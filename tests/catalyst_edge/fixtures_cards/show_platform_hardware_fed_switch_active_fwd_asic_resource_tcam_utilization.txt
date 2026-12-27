@@ -1,0 +1,41 @@
+show platform hardware fed switch active fwd-asic resource tcam utilization
+Codes: EM - Exact_Match, I - Input, O - Output, IO - Input & Output, NA - Not Applicable
+
+CAM Utilization for ASIC  [0]
+ Table                  Subtype      Dir      Max     Used    %Used       V4       V6     MPLS    Other
+ ------------------------------------------------------------------------------------------------------
+ Mac Address Table      EM           I       32768       30    0.09%        0        0        0       30
+ Mac Address Table      TCAM         I        1024       22    2.15%        0        0        0       22
+ L3 Multicast           EM           I        8192        0    0.00%        0        0        0        0
+ L3 Multicast           TCAM         I         512        9    1.76%        3        6        0        0
+ L2 Multicast           EM           I        8192        0    0.00%        0        0        0        0
+ L2 Multicast           TCAM         I         512       11    2.15%        3        8        0        0
+ IP Route Table         EM           I       24576       16    0.07%       15        0        1        0
+ IP Route Table         TCAM         I        8192       22    0.27%        9       10        2        1
+ QOS ACL                TCAM         IO       5120      117    2.29%       38       58        0       21
+                        TCAM         I                   61    1.19%       20       30        0       11
+                        TCAM         O                   56    1.09%       18       28        0       10
+ Security ACL           TCAM         IO       5120      131    2.56%       26       60        0       45
+                        TCAM         I                   88    1.72%       12       36        0       40
+                        TCAM         O                   43    0.84%       14       24        0        5
+ Netflow ACL            TCAM         I         256        8    3.12%        4        2        0        2
+ PBR ACL                TCAM         I        1024       36    3.52%       30        6        0        0
+ Netflow ACL            TCAM         O         768        6    0.78%        2        2        0        2
+ Flow SPAN ACL          TCAM         IO       1024       13    1.27%        3        6        0        4
+                        TCAM         I                    5    0.49%        1        2        0        2
+                        TCAM         O                    8    0.78%        2        4        0        2
+ Control Plane          TCAM         I         512      290   56.64%      138      106        0       46
+ Tunnel Termination     TCAM         I         512       20    3.91%        8       12        0        0
+ Lisp Inst Mapping      TCAM         I        2048        1    0.05%        0        0        0        1
+ Security Association   TCAM         I         256        4    1.56%        2        2        0        0
+ CTS Cell Matrix/VPN
+ Label                  EM           O        8192        0    0.00%        0        0        0        0
+ CTS Cell Matrix/VPN
+ Label                  TCAM         O         512        1    0.20%        0        0        0        1
+ Client Table           EM           I        4096        0    0.00%        0        0        0        0
+ Client Table           TCAM         I         256        0    0.00%        0        0        0        0
+ Input Group LE         TCAM         I        1024        0    0.00%        0        0        0        0
+ Output Group LE        TCAM         O        1024        0    0.00%        0        0        0        0
+ Macsec SPD             TCAM         I         256        2    0.78%        0        0        0        2
+
+cat9300#

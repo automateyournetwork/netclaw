@@ -36,14 +36,20 @@ NODE_BIN = DATA / "node/bin"
 RECORD = DATA / "risk-provisioned.json"
 SCHEMA = 1
 # The on-box ports are loopback only; the edge app is the one door.
-PORTS = {"bgp_api": 8179, "bgp": 1179, "in2n": 5001, "openclaw": 18789, "hud_api": 3001, "hud_ui": 3000, "border_mcp": 8766}
+PORTS = {"bgp_api": 8179, "bgp": 1179, "in2n": 5001, "in2n_remote": 5443, "openclaw": 18789, "hud_api": 3001, "hud_ui": 3000, "border_mcp": 8766}
 DEFAULT_MODEL = "anthropic/claude-sonnet-5-5"
 # Member profile -> MCP servers kept in its scoped OpenClaw config. Read-only by construction on this device.
-MEMBER_SERVERS = {"netbox": ["netbox-mcp"], "pyats": ["pyats-mcp"], "cve": ["nvd-cve-mcp"], "psirt": ["cisco-psirt-mcp"]}
+MEMBER_SERVERS = {"netbox": ["netbox-mcp"], "pyats": ["pyats-mcp"], "cve": ["nvd-cve-mcp"], "psirt": ["cisco-psirt-mcp"],
+                  "jev": ["jev-mcp"]}
 # Member -> the skill names to carry (the profile matcher decides the rest).
-PROFILE_OF = {"netbox": "netbox", "pyats": "pyats", "cve": "nvd", "psirt": "psirt"}
+PROFILE_OF = {"netbox": "netbox", "pyats": "pyats", "cve": "nvd", "psirt": "psirt", "jev": "jev"}
+# Jev is decision-only: its scope is FIXED to the six jev-* skills (no profile matcher, no device, no write tools).
+FIXED_SCOPE = {"jev": ["jev-change-review", "jev-incident-triage", "jev-diagnostic-advice", "jev-specialist-advice",
+                       "jev-answer-review", "jev-evidence-review"]}
+JEV_MEMBER_STATE = "member-state.json"   # secret-free: {"enabled": bool, "reason": ...}; read by the dashboard card
 MEMBER_SECRET_KEYS = {"netbox": ("NETBOX_URL", "NETBOX_TOKEN"), "pyats": (), "cve": ("NVD_API_KEY",),
-                      "psirt": ("CISCO_PSIRT_OPENVULN_API_KEY", "CISCO_PSIRT_OPENVULN_CLIENT_SECRET")}
+                      "psirt": ("CISCO_PSIRT_OPENVULN_API_KEY", "CISCO_PSIRT_OPENVULN_CLIENT_SECRET"),
+                      "jev": ("JEV_API_KEY", "JEV_ENABLED")}   # only ever in <data>/secrets/jev.env and the jev member's own .env
 COMPONENT_VENV = {"n2n": "n2n", "netbox": "netbox", "pyats": "n2n", "nvd-cve": "n2n", "cisco-psirt": "n2n"}
 EDGE_ENV = DATA / "edge.env"
 SECRETS = DATA / "run" / "secrets"
@@ -52,12 +58,13 @@ SECRETS = DATA / "run" / "secrets"
 MEMBER_SECRET_DIR = DATA / "secrets"
 # member -> installer component (config/installer-access.json): its `script_env`/`script` is the path variable the member's
 # skills require (NVD_MCP_SCRIPT, NETBOX_MCP_SCRIPT, ...). Derived from the same contract component-launch.py uses.
-MEMBER_COMPONENT = {"netbox": "netbox", "pyats": "pyats", "cve": "nvd-cve", "psirt": "cisco-psirt"}
+MEMBER_COMPONENT = {"netbox": "netbox", "pyats": "pyats", "cve": "nvd-cve", "psirt": "cisco-psirt"}   # jev: not an installer component; launched directly (member_servers)
 FALLBACK_SCRIPTS = {   # used only when config/installer-access.json is not in the delivered source
     "netbox": {"NETBOX_MCP_SCRIPT": "mcp-servers/netbox-mcp-server/src/netbox_mcp_server/server.py"},
     "pyats": {"PYATS_MCP_SCRIPT": "scripts/pyats-stdio.py"},
     "cve": {"NVD_MCP_SCRIPT": "mcp-servers/mcp-nvd/mcp_nvd/main.py"},
     "psirt": {"CISCO_PSIRT_MCP_SCRIPT": "mcp-servers/cisco-psirt-mcp/server.py"},
+    "jev": {"JEV_MCP_SCRIPT": "mcp-servers/jev-mcp/server.py"},
 }
 # Edge-specific adaptation of a skill copied into a member workspace. netbox-reconcile gates on PYATS_TESTBED_PATH because
 # upstream it also drives pyATS for live state. On the Edge the NetBox member reads NetBox ONLY; live switch state comes from
@@ -71,6 +78,11 @@ EDGE_SKILL_ADAPT = {
                  "report what NetBox holds for the device and say the comparison was not possible.\n\n"),
     },
 }
+# The member's workspace has no deploy/ folder, so the skill's relative `python3 deploy/catalyst-edge/pyats_tests/run.py` made the
+# model report "the runner is missing" on scheduled runs. Point the member's COPY of the skill at the absolute path (same container).
+EDGE_SKILL_ADAPT["pyats-edge-aetest"] = {
+    "replace": (("python3 deploy/catalyst-edge/pyats_tests/run.py", f"python3 {DATA}/src/deploy/catalyst-edge/pyats_tests/run.py"),),
+}
 WARMER_SOCK = DATA / "run" / "warmer.sock"
 
 
@@ -82,7 +94,7 @@ def settings() -> dict:
     e = edge_values()
     host = (e.get("NETCLAW_EDGE_HOSTNAME") or "cat9300").split(".")[0]
     risk = e.get("NETCLAW_RISK_NAME") or f"{host}-risk"
-    members = [m.strip() for m in e.get("NETCLAW_MEMBERS", "cve,psirt,netbox,pyats").split(",") if m.strip()]
+    members = [m.strip() for m in e.get("NETCLAW_MEMBERS", "cve,psirt,netbox,pyats,jev").split(",") if m.strip()]
     for m in members:
         if m not in MEMBER_SERVERS:
             raise SystemExit(f"unsupported member: {m} (supported: {sorted(MEMBER_SERVERS)})")
@@ -90,7 +102,7 @@ def settings() -> dict:
     model = e.get("NETCLAW_EDGE_MODEL", "claude-sonnet-5-5")
     model = model if "/" in model else f"anthropic/{model}"
     model = ov["border"] or model
-    member_model = ov["member_default"] or e.get("NETCLAW_MEMBER_MODEL", model)
+    member_model = ov["member_default"] or e.get("NETCLAW_MEMBER_MODEL", DEFAULT_MODEL)
     member_model = member_model if "/" in member_model else f"anthropic/{member_model}"
     return {"cluster": host, "risk": risk, "members": members, "model": model, "member_model": member_model,
             "member_models": {m: v for m, v in ov["members"].items() if m in members}}
@@ -122,7 +134,7 @@ def model_overrides() -> dict:
 def model_secret_values() -> dict:
     """Provider keys and the proxy settings the Border and members need. edge.env first, then the dashboard's write-only
     <data>/secrets/model.env (0600) on top. Only these names are ever copied."""
-    wanted = ("ANTHROPIC_API_KEY", "OPENROUTER_API_KEY", "HTTPS_PROXY", "NO_PROXY")
+    wanted = ("ANTHROPIC_API_KEY", "OPENROUTER_API_KEY", "OPENAI_API_KEY", "HTTPS_PROXY", "NO_PROXY")
     values = {k: v for k, v in edge_values().items() if k in wanted}
     try:
         values.update({k: v for k, v in read_env(DATA / "secrets/model.env").items() if k in wanted and v})
@@ -160,7 +172,12 @@ def read_env(path: Path) -> dict:
         key, value = line.split("=", 1)
         key = key.strip().removeprefix("export ").strip()
         value = value.strip()
-        if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+        if len(value) >= 2 and value[0] == value[-1] == '"':
+            try:   # dotenv() writes anything unusual with json.dumps: undo exactly that (JSON values such as NETCLAW_BGP_PEERS kept their backslashes)
+                value = json.loads(value)
+            except ValueError:
+                value = value[1:-1]
+        elif len(value) >= 2 and value[0] == value[-1] == "'":
             value = value[1:-1]
         if key.replace("_", "").isalnum():
             out[key] = value
@@ -178,17 +195,45 @@ def log(msg: str) -> None:
     print(f"[netclaw-gateway] {msg}", flush=True)
 
 
+def model_entry(model_id: str) -> dict:
+    """A model registration. The qualified OpenClaw (2026.7.1-2) refuses a model it was not told the limits of ("requires a positive maxTokens")."""
+    return {"id": model_id, "name": model_id,
+            "maxTokens": int(os.environ.get("NETCLAW_MODEL_MAX_TOKENS", "16384")),
+            "contextWindow": int(os.environ.get("NETCLAW_MODEL_CONTEXT", "200000"))}
+
+
 def model_provider(model: str) -> tuple[str, dict]:
     """OpenClaw provider block for the chosen model (OpenRouter by default)."""
     provider, _, model_id = model.partition("/")
     if provider == "openrouter":
         return provider, {"api": "openai-completions", "baseUrl": "https://openrouter.ai/api/v1",
                           "apiKey": {"source": "env", "provider": "default", "id": "OPENROUTER_API_KEY"},
-                          "models": [{"id": model_id, "name": model_id}]}
+                          "models": [model_entry(model_id)]}
+    if provider == "openai":
+        # The qualified OpenClaw (2026.7.1-2) needs its codex plugin (npm, blocked on the egress list) for the Responses API, so it uses the
+        # Chat Completions API unless NETCLAW_OPENAI_API=openai-responses (OpenClaw 2026.12.10 and later handle GPT-6.x / Astra on Responses).
+        return provider, {"api": os.environ.get("NETCLAW_OPENAI_API", "openai-completions"), "baseUrl": "https://api.openai.com/v1",
+                          "apiKey": {"source": "env", "provider": "default", "id": "OPENAI_API_KEY"},
+                          "models": [model_entry(model_id)]}
     if provider == "anthropic":
+        # the qualified OpenClaw (2026.7.1-2) does not know a model until it is registered here (it answers "Unknown model" / HTTP 404)
         return provider, {"api": "anthropic-messages",
-                          "apiKey": {"source": "env", "provider": "default", "id": "ANTHROPIC_API_KEY"}}
+                          "apiKey": {"source": "env", "provider": "default", "id": "ANTHROPIC_API_KEY"},
+                          "models": [model_entry(model_id)]}
     raise SystemExit(f"unsupported model provider for the gateway Border: {provider}")
+
+
+def memory_entry() -> dict:
+    """ONE shared memory for the Border and the core members: the NetClaw Memory MCP in its SQLite-only mode (facts, decisions, links;
+    no embeddings, so no torch/chromadb and about 60 MB when a turn starts it). Every agent points at the same data dir; the store runs
+    in WAL mode, so the Border and a member can write at the same time."""
+    try:
+        private_dir(DATA / "memory")
+    except OSError:   # a read-only or foreign data dir (a test, a dry run): the server creates it on first use
+        pass
+    return {"transport": "stdio", "command": str(VENVS / "n2n/bin/python"),
+            "args": ["-u", str(SOURCE / "mcp-servers/memory-mcp/memory_mcp_server.py")],
+            "env": {"MEMORY_DATA_DIR": str(DATA / "memory"), "PYTHONPATH": str(SOURCE / "mcp-servers/memory-mcp")}}
 
 
 def mcp_entry(component: str, server: str, extra_env: dict | None = None) -> dict:
@@ -223,6 +268,50 @@ def specialty(profile: str) -> list:
     return [e["name"] for e in json.loads(out) if e.get("tier") == "specialty"]
 
 
+def remote_member_env(environ=None, tls_dir=None) -> dict:
+    """Remote (off-box) members dial the Border's TLS listener on in2n_remote (5443), using the Edge's own certificate.
+    OFF BY DEFAULT: the preferred way to use a remote capability is NCFED (a peer Border exposes its members and the Edge is granted
+    access), which needs no extra port. Opt in with NETCLAW_REMOTE_MEMBERS=on. Absent when there is no certificate yet."""
+    e = os.environ if environ is None else environ
+    if str(e.get("NETCLAW_REMOTE_MEMBERS", "off")).lower() not in ("1", "on", "true", "yes"):
+        return {}
+    d = Path(tls_dir) if tls_dir else DATA / "tls"
+    cert, key = d / "fullchain.pem", d / "privkey.pem"
+    if not (cert.is_file() and key.is_file()):
+        return {}
+    return {"N2N_IN2N_REMOTE_PORT": str(e.get("NETCLAW_IN2N_REMOTE_PORT", PORTS["in2n_remote"])),
+            "N2N_IN2N_REMOTE_CERT": str(cert), "N2N_IN2N_REMOTE_KEY": str(key)}
+
+
+PEERING_PROTOCOLS = ("bgp", "ospf", "isis", "lldp")   # EIGRP dropped 2026-12-25: FRR eigrpd cannot originate prefixes to IOS XE
+
+
+def peering_env(environ=None) -> dict:
+    """Border-side protocol speakers for the lab link (spec 9000, GOAL 2: peer by default, OPT-OUT).
+
+    Lab plan: switch AS 65020 (172.31.254.1), FRR AS 65100 (172.31.254.3), Border AS 65010 (172.31.254.2, eth1). Every protocol owns its own
+    prefix and nothing is redistributed. Opt out of everything with NETCLAW_EDGE_PEERING=off, or per protocol with
+    NETCLAW_EDGE_PEERING_OFF=ospf,isis. IOS cannot dial the Border's 1179, so BGP is active (the Border dials the switch on 179)."""
+    e = os.environ if environ is None else environ
+    if str(e.get("NETCLAW_EDGE_PEERING", "on")).lower() in ("off", "0", "false", "no"):
+        return {}
+    off = {x.strip().lower() for x in str(e.get("NETCLAW_EDGE_PEERING_OFF", "")).split(",") if x.strip()}
+    me, link = "172.31.254.2", "eth1"
+    out = {}
+    if "bgp" not in off:
+        out["NETCLAW_BGP_PEERS"] = json.dumps([{"ip": "172.31.254.1", "as": 65020, "passive": False}], separators=(",", ":"))
+    if "ospf" not in off:
+        out["NETCLAW_OSPFV2"] = json.dumps({"router_id": "10.255.11.2", "area": "0.0.0.0", "loopbacks": ["10.255.11.2"], "interfaces": [
+            {"name": link, "network_type": "broadcast", "cost": 10, "hello_interval": 10, "dead_interval": 40, "passive": False}]}, separators=(",", ":"))
+    if "isis" not in off:
+        out["NETCLAW_ISIS"] = json.dumps({"interface": link, "system_id": "0000.0000.0002", "area": "49.0001", "network_type": "broadcast",
+                                          "loopback": "10.255.12.2/32", "hostname": "netclaw-border"}, separators=(",", ":"))
+    if "lldp" not in off:
+        out["NETCLAW_LLDP"] = json.dumps({"interface": link, "port_id": link, "sys_name": "netclaw-edge", "mgmt_ipv4": me, "tx_interval": 30},
+                                         separators=(",", ":"))
+    return out
+
+
 def border_env(cfg: dict, model_secrets: dict, tokens: dict) -> dict:
     home = DATA / "border"
     values = {
@@ -231,8 +320,12 @@ def border_env(cfg: dict, model_secrets: dict, tokens: dict) -> dict:
         "N2N_RISK_MODE": "testing", "N2N_ENABLED_STACKS": "both", "N2N_BASE_DIR": str(home / "n2n"),
         "N2N_DISPLAY_NAME": f"{cfg['risk']}-border", "N2N_IN2N_BIND": "127.0.0.1",
         # NCFED identity as<ASN>-<router-id>; each Border on each gateway needs its own.
-        "NETCLAW_LOCAL_AS": os.environ.get("NETCLAW_LOCAL_AS", "65001"),
-        "NETCLAW_ROUTER_ID": os.environ.get("NETCLAW_ROUTER_ID", "4.4.4.4"),
+        # The Itential gateway Border is as65001-4.4.4.4, so the Edge Border must not reuse that identity (two Borders with one
+        # identity cannot peer).  The Edge's own: AS 65010 (higher, so the gateway dials in) and its management address as router-id.
+        # eN2N channels are certificate-secured (feature 060); the Itential gateway Border enforces this, so the Edge must too.
+        "N2N_CERT_MODE": os.environ.get("N2N_CERT_MODE", "enforce"),
+        "NETCLAW_LOCAL_AS": os.environ.get("NETCLAW_LOCAL_AS", "65010"),
+        "NETCLAW_ROUTER_ID": os.environ.get("NETCLAW_ROUTER_ID", "10.10.20.182"),
         "N2N_IN2N_PORT": str(PORTS["in2n"]), "NETCLAW_MESH_OPEN": "false",
         "BGP_LISTEN_HOST": "0.0.0.0", "BGP_LISTEN_PORT": str(PORTS["bgp"]), "BGP_API_PORT": str(PORTS["bgp_api"]),
         "BGP_DAEMON_API": f"http://127.0.0.1:{PORTS['bgp_api']}", "NETCLAW_BGP_API": f"http://127.0.0.1:{PORTS['bgp_api']}",
@@ -240,6 +333,8 @@ def border_env(cfg: dict, model_secrets: dict, tokens: dict) -> dict:
         "OPENCLAW_GATEWAY_TOKEN": tokens["openclaw"], "NETCLAW_BORDER_MCP_TOKEN": tokens["border_mcp"],
         "NETCLAW_BORDER_MCP_PORT": str(PORTS["border_mcp"]),
     }
+    values.update(remote_member_env())
+    values.update(peering_env())
     values.update(model_secrets)
     return values
 
@@ -301,6 +396,8 @@ def adapt_member_skill(dst: Path, name: str) -> None:
     if m and rule.get("drop_env"):
         kept = [k for k in re.findall(r'"([A-Za-z0-9_]+)"', m.group(1)) if k not in rule["drop_env"]]
         text = text[:m.start(1)] + ", ".join(f'"{k}"' for k in kept) + text[m.end(1):]
+    for a, b in rule.get("replace") or ():
+        text = text.replace(a, b)
     if rule.get("note") and rule["note"] not in text:
         end = text.find("\n---", 3)
         end = text.find("\n", end + 1) + 1 if end != -1 else 0
@@ -318,10 +415,28 @@ def requirement_gaps(member: str, scope: list, values: dict, skills_dir: Path) -
     return gaps
 
 
+def member_gateway_port(member: str) -> int:
+    """Each member's own (loopback) gateway port. `openclaw agent --local` on the qualified OpenClaw checks the gateway port and fails
+    ("Port 18789 is already in use", exit 1) while the Border's hot gateway holds the default, so a member never shares it."""
+    known = {"pyats": 18801, "netbox": 18802, "cve": 18803, "psirt": 18804}
+    return known.get(member, 18810 + sum(map(ord, member)) % 90)
+
+
+def member_memory_env() -> dict:
+    # in2n-member clears the inherited environment before invoking the agent.
+    # Generate only our numeric heap option, never copy arbitrary parent NODE_OPTIONS.
+    values = {"MALLOC_ARENA_MAX": "2", "OPENCLAW_NO_RESPAWN": "1",
+              "OPENCLAW_PACKAGED_COMPILE_CACHE_RESPAWNED": "1"}
+    heap = os.environ.get("NETCLAW_MEMBER_NODE_HEAP_MB", "448")
+    if heap.isascii() and heap.isdecimal() and int(heap) > 0:
+        values["NODE_OPTIONS"] = f"--max-old-space-size={int(heap)}"
+    return values
+
+
 def member_env(cfg: dict, member: str, model_secrets: dict, scope: list) -> dict:
     home = DATA / "members" / member
     values = {
-        "N2N_ENABLED": "true", "N2N_ROLE": "member", "N2N_RISK_NAME": cfg["risk"], "N2N_RISK_MODE": "testing",
+        "OPENCLAW_GATEWAY_PORT": str(member_gateway_port(member)), "N2N_ENABLED": "true", "N2N_ROLE": "member", "N2N_RISK_NAME": cfg["risk"], "N2N_RISK_MODE": "testing",
         "N2N_ENABLED_STACKS": "in2n", "N2N_BASE_DIR": str(home / "n2n"), "N2N_MEMBER_BASE": str(home / "n2n"),
         "N2N_DISPLAY_NAME": f"{cfg['risk']}-{member}", "N2N_MEMBER_ID": f"{cfg['risk']}/{member}",
         "N2N_MEMBER_ENV_FILE": str(home / ".env"), "N2N_BORDER_ENDPOINT": f"127.0.0.1:{PORTS['in2n']}",
@@ -336,6 +451,7 @@ def member_env(cfg: dict, member: str, model_secrets: dict, scope: list) -> dict
     }
     values.update(model_secrets)
     values.update(member_secret_values(member))
+    values.update(member_memory_env())
     if member == "pyats":   # the switch itself, read-only, from the app's own credentials
         for k_in, k_out in (("C9K_USERNAME", "NETCLAW_USERNAME"), ("C9K_PASSWORD", "NETCLAW_PASSWORD"), ("C9K_HOST", "C9K_HOST")):
             if k_in in edge_values():
@@ -351,6 +467,12 @@ def member_env(cfg: dict, member: str, model_secrets: dict, scope: list) -> dict
         # TLS verification stays on unless the operator opts out in netbox.env (a lab NetBox with a
         # self-signed or expired certificate); the netbox MCP server reads VERIFY_SSL.
         values["VERIFY_SSL"] = "false" if values.pop("NETBOX_VERIFY_SSL", "").lower() in ("0", "false", "no") else "true"
+    if member == "jev":
+        # Decision-only. Degrades cleanly: with no key the member still starts and answers 'disabled: no key'.
+        has_key = bool(values.get("JEV_API_KEY"))
+        values["JEV_ENABLED"] = "true" if has_key and values.get("JEV_ENABLED", "true").lower() in ("1", "true", "yes") else "false"
+        values["JEV_DATA_DIR"] = str(home / "jev")
+        values["JEV_GAIT_ROOT"] = str(home)
     if member == "psirt":
         # The vendored server reads CISCO_CLIENT_ID/SECRET; the secret files use the PSIRT-specific names. Set only when present:
         # an empty value would look provisioned and hide the gap.
@@ -388,6 +510,41 @@ def wake_command(member: str) -> str:
     return f"{prefix}{VENVS / 'n2n/bin/python'} {Path(__file__).resolve()} wake {member}"
 
 
+def reconcile_scopes(scopes: dict) -> list:
+    """Add specialty skills the installer now grants a member (e.g. netbox-sync) to an ALREADY-ENROLLED member's scope in the Border
+    database. The Border records scope once, at enrolment, and never overwrites it from the member's own advertisement, so a box
+    enrolled before a skill existed kept routing refusals ("No member can perform 'netbox-sync'") although the member had the skill.
+    Additions only: nothing is ever removed or downgraded. Called before the Border daemon starts, so its database is not in use.
+    Returns the member ids that changed."""
+    sys.path.insert(0, str(SOURCE / "mcp-servers/protocol-mcp"))
+    from bgp.federation.manager import FederationManager
+    from bgp.federation.risk import RiskManager
+    changed = []
+    manager = FederationManager(base_dir=str(DATA / "border/n2n"))
+    try:
+        rm = RiskManager(manager)
+        risk = rm.get_risk().get("risk_name")
+        for member, want in scopes.items():
+            row = rm.get_member(f"{risk}/{member}")
+            if not row:
+                continue
+            have = RiskManager._scope_list(row.get("scope"))
+            names = {(e.get("name") if isinstance(e, dict) else str(e)) for e in have}
+            add = [{"name": str(w), "type": "skill", "tier": "specialty"} for w in want
+                   if (w.get("name") if isinstance(w, dict) else str(w)) not in names]
+            add = [e for e in add if e["name"] not in names]
+            if not add:
+                continue
+            manager._conn.execute("UPDATE member SET scope=?, updated_at=? WHERE member_id=?",
+                                  (json.dumps(list(have) + add), time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), f"{risk}/{member}"))
+            manager._conn.commit()
+            changed.append(f"{risk}/{member}")
+            log(f"scope of {risk}/{member} gained: {', '.join(e['name'] for e in add)}")
+    finally:
+        manager.close()
+    return changed
+
+
 def apply_launch_specs(members) -> None:
     """Idempotent: (re)register every member as on-demand with the wake command. Also migrates volumes provisioned
     with always-on members. Called before the Border daemon starts, so its database is not in use."""
@@ -407,11 +564,15 @@ def apply_launch_specs(members) -> None:
 def stage_member(cfg: dict, member: str, model_secrets: dict):
     """Member runtime files (env, skills, OpenClaw config). Rebuilt on every start; enrollment is not."""
     home = private_dir(DATA / "members" / member)
-    scope = specialty(PROFILE_OF[member])
+    scope = list(FIXED_SCOPE[member]) if member in FIXED_SCOPE else specialty(PROFILE_OF[member])
     if member == "netbox" and "netbox-sync" not in scope:
         scope = scope + ["netbox-sync"]   # Edge-only; not added to the shared in2n profile
     values = member_env(cfg, member, model_secrets, scope)
     write_private(home / ".env", dotenv(values))
+    if member == "jev":
+        private_dir(home / "jev")
+        on = values.get("JEV_ENABLED") == "true"
+        write_private(home / JEV_MEMBER_STATE, json.dumps({"enabled": on, "reason": "" if on else "disabled: no key"}))
     record_runtimes(home, ["n2n"] + [s.removesuffix("-mcp") for s in MEMBER_SERVERS[member]])
     mws = private_dir(home / "workspace")
     private_dir(mws / "skills")
@@ -443,16 +604,121 @@ def stage_member(cfg: dict, member: str, model_secrets: dict):
     mconfig = openclaw_config(home, mws, cfg.get("member_models", {}).get(member, cfg["member_model"]), border=False, servers=mservers)
     # Limit the member's agent to its own skills (OpenClaw per-agent allowlist).
     mconfig["agents"]["defaults"]["skills"] = list(scope)
+    mconfig["gateway"] = {"mode": "local", "bind": "loopback", "port": member_gateway_port(member)}
     write_private(home / "openclaw.json", json.dumps(mconfig, indent=2))
     return home, scope
+
+
+HERE = Path(__file__).resolve().parent
+RULES_MARK = "<!-- edge-border-rules -->"
+
+
+def border_manifest() -> dict:
+    """deploy/catalyst-edge/border-skills.json: the skills the Border carries (see the file for the size cost)."""
+    return json.loads((HERE / "border-skills.json").read_text())
+
+
+def border_skill_names(skills_dir: Path | None = None) -> tuple[list, list]:
+    """(present, pending): manifest skills that exist in the source tree, and the manifest's pending ones that do not exist yet.
+    rfc-lookup (always) is never allowed to be missing silently: it is reported with the pending list by the check."""
+    skills_dir = skills_dir or SOURCE / "workspace/skills"
+    manifest = border_manifest()
+    names = list(dict.fromkeys(manifest["always"] + [s["name"] for s in manifest["skills"]]))
+    present = [n for n in names if (skills_dir / n / "SKILL.md").is_file()]
+    return present, [n for n in names if n not in present]
+
+
+def lay_border_workspace(cfg: dict) -> dict:
+    """Fold the curated skills into the Border's workspace and enable exactly those in its openclaw.json. Idempotent; runs on every
+    start. Real directories (OpenClaw does not load a skill symlinked out of the workspace). Skills the broker script symlinked
+    that the Edge does not need (comms, cloud, ...) are removed. SOUL/IDENTITY get the Edge rules (incl. the RFC rule), and the
+    Border's HEARTBEAT.md / TOOLS.md are the Edge copies instead of symlinks to the full NetClaw catalog."""
+    border = DATA / "border"
+    ws = private_dir(border / "workspace")
+    skills = private_dir(ws / "skills")
+    present, pending = border_skill_names()
+    for name in present:
+        dst = skills / name
+        if dst.is_symlink() or dst.is_file():
+            dst.unlink()
+        elif dst.is_dir():
+            shutil.rmtree(dst)
+        shutil.copytree(SOURCE / "workspace/skills" / name, dst, symlinks=False)
+    for stale in skills.iterdir():
+        if stale.name not in present:
+            shutil.rmtree(stale) if stale.is_dir() and not stale.is_symlink() else stale.unlink()
+    rules = (HERE / "border-rules.md").read_text()
+    for fname in ("SOUL.md", "IDENTITY.md"):
+        body = rules
+        path = ws / fname
+        text = path.read_text() if path.is_file() and not path.is_symlink() else ""
+        if RULES_MARK in text:
+            text = text.split(RULES_MARK)[0].rstrip() + "\n\n"
+        if not text:
+            text = f"# {fname[:-3]} — Border Claw of the \"{cfg['risk']}\" Risk\n\n"
+        write_private(path, text.rstrip() + "\n\n" + body)
+    for fname in ("HEARTBEAT.md", "TOOLS.md"):
+        src = HERE / fname
+        if src.is_file():
+            path = ws / fname
+            if path.is_symlink() or path.is_file():
+                path.unlink()
+            write_private(path, src.read_text())
+    return {"present": present, "pending": pending}
+
+
+def border_readiness() -> dict:
+    """Is the Border able to look an RFC up? rfc-mcp registered, rfc-lookup skill present, the rule in the soul and heartbeat."""
+    border = DATA / "border"
+    try:
+        servers = json.loads((border / "openclaw.json").read_text())["mcp"]["servers"]
+    except (OSError, ValueError, KeyError):
+        servers = {}
+    def has(fname: str) -> bool:
+        try:
+            return "RFC MCP" in (border / "workspace" / fname).read_text()
+        except OSError:
+            return False
+    return {"rfc_mcp_registered": "rfc-mcp" in servers,
+            "rfc_lookup_skill": (border / "workspace/skills/rfc-lookup/SKILL.md").is_file(),
+            "soul_rfc_rule": has("SOUL.md"), "heartbeat_rfc_rule": has("HEARTBEAT.md")}
+
+
+def rfc_mcp_entry():
+    """The IETF RFC MCP from its OWN directory (installed when the box was built: <data>/rfc-mcp, pinned in config/installer-access.json),
+    run with node directly. It used to be started through `npx` on every gateway start, which needs the npm registry; from inside the app
+    that failed every time ("failed to start server rfc-mcp: Connection closed") and cost start-up time on each wake. None when absent."""
+    entry = DATA / "rfc-mcp/node_modules/@mjpitz/mcp-rfc/build/index.js"
+    node_bin = DATA / "node/bin"
+    if not entry.is_file() or not (node_bin / "node").exists():
+        return None
+    return {"transport": "stdio", "command": str(node_bin / "node"), "args": [str(entry)],
+            "env": {"PATH": f"{node_bin}:{OPENCLAW_BIN}:/usr/local/bin:/usr/bin:/bin"}}
 
 
 def stage_border_config(cfg: dict) -> None:
     """The Border's OpenClaw config. Rebuilt on every start."""
     border = DATA / "border"
-    servers = {"n2n-mcp": mcp_entry("n2n", "n2n-mcp", {"BGP_DAEMON_API": f"http://127.0.0.1:{PORTS['bgp_api']}"})}
-    write_private(border / "openclaw.json", json.dumps(openclaw_config(border, border / "workspace", cfg["model"],
-                                                                       border=True, servers=servers), indent=2))
+    servers = {"n2n-mcp": mcp_entry("n2n", "n2n-mcp", {"BGP_DAEMON_API": f"http://127.0.0.1:{PORTS['bgp_api']}"}),
+               "memory-mcp": memory_entry(),   # shared with the members (same data dir)
+               # The IETF RFC MCP (npx, pinned in config/installer-access.json): the Border looks standards up instead of recalling them.
+               # Needs node on PATH; first start needs the npm registry on the owner's egress allow-list.
+               # the Edge's own device tools, so the Border can use them and offer them to a federated peer by grant
+               "catalyst-edge": {"transport": "stdio", "command": "/usr/local/bin/python3", "args": ["-u", "/opt/netclaw/catalyst-edge-mcp/server.py"],
+                                 "env": {"NETCLAW_EDGE_MCP_TRANSPORT": "stdio", "NETCLAW_EDGE_DATA": str(DATA),
+                                         "PYTHONPATH": "/opt/netclaw/catalyst-edge-mcp"}}}
+    rfc = rfc_mcp_entry()
+    if rfc:
+        servers["rfc-mcp"] = rfc
+    else:
+        log("rfc-mcp is not installed on this box (it needs npm at build time): not registered, so the gateway does not retry it on every start")
+    config = openclaw_config(border, border / "workspace", cfg["model"], border=True, servers=servers)
+    laid = lay_border_workspace(cfg)
+    config["agents"]["defaults"]["skills"] = laid["present"]   # OpenClaw per-agent allowlist: only the curated set
+    if laid["pending"]:
+        log(f"Border skills not yet in the source tree (skipped): {', '.join(laid['pending'])}")
+    write_private(border / "openclaw.json", json.dumps(config, indent=2))
+    log(f"Border readiness: {border_readiness()}")
 
 
 def exec_border(argv) -> int:
@@ -467,12 +733,31 @@ def exec_border(argv) -> int:
                OPENCLAW_CONFIG_PATH=str(home / "openclaw.json"), HOME=str(home),
                NETCLAW_RUNTIME_ENV=str(home / ".env"), NETCLAW_RUNTIME_ROOT=str(home / "python-runtimes"),
                PATH=f"{OPENCLAW_BIN}:{VENVS / 'n2n/bin'}:{env.get('PATH', '/usr/bin:/bin')}")
+    # The gateway alone held ~1 GB of the app's 1792 MB, so no member (about 900 MB at peak plus the safety margin) could ever wake.
+    # Cap the V8 heap unless the operator already chose one (NETCLAW_BORDER_NODE_HEAP_MB overrides; 0 disables).
+    heap = str(env.get("NETCLAW_BORDER_NODE_HEAP_MB", "320"))
+    if heap.isdigit() and int(heap) > 0 and "max-old-space-size" not in env.get("NODE_OPTIONS", ""):
+        env["NODE_OPTIONS"] = (env.get("NODE_OPTIONS", "") + f" --max-old-space-size={heap}").strip()
+    # The OpenClaw CLI re-launches itself as a child process and keeps the launcher alive (two node processes, ~1.1 GB together, measured
+    # live: 450-640 MB launcher + up to 700 MB gateway). On a 1888 MB app that is what got the gateway killed mid-chat. Run it as ONE process.
+    env.setdefault("OPENCLAW_NO_RESPAWN", "1")
+    env.setdefault("OPENCLAW_PACKAGED_COMPILE_CACHE_RESPAWNED", "1")
     os.chdir(SOURCE)
     os.execvpe(command[0], command, env)
 
 
 def member_servers(member: str) -> dict:
-    return {s: mcp_entry(s.removesuffix("-mcp"), s) for s in MEMBER_SERVERS[member]}
+    if member == "jev":   # launched directly, reading ONLY its own env file (never the Border's, never component-launch's pass-through)
+        home = DATA / "members" / "jev"
+        return {"jev-mcp": {"transport": "stdio", "command": str(VENVS / "n2n/bin/python"),
+                            "args": ["-u", str(SOURCE / "mcp-servers/jev-mcp/server.py"), "--env-file", str(home / ".env")]}}
+    out = {s: mcp_entry(s.removesuffix("-mcp"), s) for s in MEMBER_SERVERS[member]}
+    if member == "pyats":   # the full pyATS MCP needs Genie (hundreds of MB, too much RAM beside an agent turn): use the read-only lite server
+        out["pyats-mcp"] = {"transport": "stdio", "command": "/usr/local/bin/python3",
+                            "args": ["-u", str(SOURCE / "mcp-servers/pyats-lite-mcp/server.py")],
+                            "env": {"OPENCLAW_STATE_DIR": str(DATA / "members" / "pyats"), "NETCLAW_EDGE_APP_DIR": "/opt/netclaw/catalyst-edge-mcp"}}
+    out["memory-mcp"] = memory_entry()   # the same shared memory as the Border
+    return out
 
 
 def switch_testbed(member: str) -> Path:
@@ -505,6 +790,9 @@ def openclaw_config(home: Path, workspace: Path, model: str, *, border: bool, se
             entry.setdefault("env", {})["OPENCLAW_STATE_DIR"] = str(home)
     config = {"agents": {"defaults": {"workspace": str(workspace), "model": {"primary": model}, "models": {model: {}}}},
               "models": {"providers": {name: provider}}, "mcp": {"servers": servers}, "channels": {}}
+    if name == "anthropic":
+        # Claude 5 models reject the old "thinking: off" the qualified OpenClaw sends ("send thinking: {type: between_tools}"): use adaptive
+        config["agents"]["defaults"]["thinkingDefault"] = os.environ.get("NETCLAW_ANTHROPIC_THINKING", "adaptive")
     if border:
         config["gateway"] = {"mode": "local", "bind": "loopback", "port": PORTS["openclaw"],
                              "http": {"endpoints": {"chatCompletions": {"enabled": True}}},
@@ -518,7 +806,7 @@ def provision() -> dict:
     private_dir(DATA)
     model_secrets = model_secret_values()
     in_use = {cfg["model"].split("/")[0], cfg["member_model"].split("/")[0], *(v.split("/")[0] for v in cfg.get("member_models", {}).values())}
-    for provider, key in (("anthropic", "ANTHROPIC_API_KEY"), ("openrouter", "OPENROUTER_API_KEY")):
+    for provider, key in (("anthropic", "ANTHROPIC_API_KEY"), ("openrouter", "OPENROUTER_API_KEY"), ("openai", "OPENAI_API_KEY")):
         if provider in in_use and key not in model_secrets:
             raise SystemExit(f"{key} is required for the {provider} model in use (edge.env, or set it from the dashboard's Model card)")
     tokens_file = DATA / "tokens.env"
@@ -532,9 +820,11 @@ def provision() -> dict:
             raise SystemExit("this volume holds a different RISK; refusing to adopt it")
         write_private(DATA / "border/.env", dotenv(border_env(cfg, model_secrets, tokens)))
         stage_border_config(cfg)
+        staged = {}
         for member in record["members"]:
-            stage_member(cfg, member, model_secrets)
+            staged[member] = stage_member(cfg, member, model_secrets)[1]
         apply_launch_specs(record["members"])
+        reconcile_scopes(staged)
         log(f"already provisioned: Border {record['border_id']} with members {record['members']}")
         return record
 
@@ -598,6 +888,14 @@ def programs(record: dict) -> dict:
               "OPENCLAW_CONFIG_PATH": str(DATA / "border/openclaw.json"), "HOME": str(DATA / "border"),
               "NETCLAW_RUNTIME_ENV": str(border_env_file), "NETCLAW_RUNTIME_ROOT": str(DATA / "border/python-runtimes")}
     border.update(read_env(border_env_file))
+    heap = str(os.environ.get("NETCLAW_BORDER_NODE_HEAP_MB", border.get("NETCLAW_BORDER_NODE_HEAP_MB", "320")))   # see exec_border; 0 disables
+    if heap.isdigit() and int(heap) > 0 and "max-old-space-size" not in border.get("NODE_OPTIONS", ""):
+        border["NODE_OPTIONS"] = (border.get("NODE_OPTIONS", "") + f" --max-old-space-size={heap}").strip()
+    border.setdefault("OPENCLAW_PACKAGED_COMPILE_CACHE_RESPAWNED", "1")   # tells the launcher it IS the respawned child: run in-process
+    border.setdefault("OPENCLAW_NO_RESPAWN", "1")   # one node process, not a launcher plus a child (~1.1 GB together; see exec_border)
+    border.setdefault("MALLOC_ARENA_MAX", "2")   # glibc arenas inflate a multi-threaded Node process well past its V8 heap
+    if str(os.environ.get("NETCLAW_GATEWAY_MODE", "cold")).lower() != "hot":
+        border["NETCLAW_WARMER_SOCK"] = str(WARMER_SOCK)   # the Border daemon wakes the cold gateway before an agent turn
     py = str(VENVS / "n2n/bin/python")
     out = {"border-mesh": ([py, str(SOURCE / "scripts/federation-control.py"), "run"], border),
            "border-agent": (["openclaw", "gateway", "run"], border)}
@@ -612,9 +910,12 @@ def member_specs(record: dict) -> dict:
     """What the warmer may start, in priority order (the NETCLAW_MEMBERS order). Only the member's own env file: a member
     never receives the Border's environment."""
     out = {}
+    if str(os.environ.get("NETCLAW_MEMBERS_LOCAL", "on")).lower() in ("0", "off", "false", "no"):
+        return out    # opt-out: no on-box members at all (the Border then only routes to members that dial in from elsewhere)
     for member in record["members"]:
         home = DATA / "members" / member
-        out[member] = {"cmd": member_command(member).split(), "env": {"N2N_MEMBER_ENV_FILE": str(home / ".env"), "HOME": str(home)}}
+        env = {"N2N_MEMBER_ENV_FILE": str(home / ".env"), "HOME": str(home), **member_memory_env()}
+        out[member] = {"cmd": member_command(member).split(), "env": env}
     return out
 
 
@@ -638,15 +939,65 @@ def build_warmer(record: dict, path: str):
     return w
 
 
+def migrate_state(record=None) -> dict:
+    """Spec 9000: bring each OpenClaw state database (Border + every member home) up to the installed OpenClaw's schema.
+
+    A newer OpenClaw refuses to start while its state database is on an older schema ("schema migration required ... run
+    openclaw doctor --fix"). This runs the supported repair once per home per OpenClaw version, before anything launches.
+    Non-destructive (no --force), bounded by a timeout, and a failure is reported and never blocks startup."""
+    out = {}
+    node_dir = str(NODE_BIN)
+    exe = OPENCLAW_BIN / "openclaw"
+    homes = {"border": DATA / "border"}
+    mdir = DATA / "members"
+    if mdir.is_dir():
+        homes.update({d.name: d for d in sorted(mdir.iterdir()) if d.is_dir()})
+    try:
+        version = (DATA / "openclaw/node_modules/openclaw/package.json")
+        version = json.loads(version.read_text()).get("version", "unknown")
+    except (OSError, ValueError):
+        version = "unknown"
+    for name, home in homes.items():
+        mark = home / f".state-migrated-{version}"
+        if mark.exists() or not home.is_dir():
+            out[name] = "already done" if mark.exists() else "no home"
+            continue
+        env = dict(os.environ, HOME=str(home), OPENCLAW_STATE_DIR=str(home), OPENCLAW_HOME=str(home),
+                   OPENCLAW_CONFIG_PATH=str(home / "openclaw.json"), PATH=f"{OPENCLAW_BIN}:{node_dir}:/usr/local/bin:/usr/bin:/bin")
+        try:
+            r = subprocess.run([str(exe), "doctor", "--repair", "--non-interactive"], env=env, cwd=str(home),
+                               capture_output=True, text=True, timeout=240)
+            ok = r.returncode == 0
+            out[name] = "migrated" if ok else f"doctor exit {r.returncode}"
+            print(f"[risk] state migration {name}: {out[name]}", flush=True)
+            if not ok:
+                print((r.stdout + r.stderr)[-600:], flush=True)
+            else:
+                mark.write_text(version)
+        except Exception as exc:   # noqa: BLE001  never block the Border on a repair problem
+            out[name] = f"failed: {type(exc).__name__}"
+            print(f"[risk] state migration {name}: {out[name]}", flush=True)
+    return out
+
+
 def run() -> int:
     record = provision()
+    migrate_state(record)
     path = f"{DATA / 'shim'}:{OPENCLAW_BIN}:{NODE_BIN}:{VENVS / 'n2n/bin'}:/usr/local/bin:/usr/bin:/bin"
     procs, started, stopping = {}, {}, []
+    import risk_warm
+    left = risk_warm.GatewayProcess(lambda: None, gateway_ready, lock_dirs=gateway_lock_dirs()).reap()
+    if left["stopped"] or left["survivors"]:
+        log(f"gateways left by a previous supervisor: stopped {left['stopped']}, still alive {left['survivors']}")
     signal.signal(signal.SIGTERM, lambda *a: stopping.append(1))
     signal.signal(signal.SIGINT, lambda *a: stopping.append(1))
     spec = programs(record)
-    order = ["border-mesh", "border-agent"] + (["border-hud"] if "border-hud" in spec else [])
-    warmer, wthread = None, None
+    cold_gw = str(os.environ.get("NETCLAW_GATEWAY_MODE", "cold")).lower() != "hot"
+    # Optional cold gateway (hot by default): the OpenClaw gateway (~1 GB with its workers) is asleep until a chat, a Border agent turn or an NCFED
+    # task needs it, and sleeps again after NETCLAW_GATEWAY_IDLE_S (300 s). Members run their own agents and never need it.
+    # The gateway is NOT in this loop in either mode: GatewayKeeper/GatewayProcess own it (one instance, bounded restarts).
+    order = ["border-mesh"] + (["border-hud"] if "border-hud" in spec else [])
+    warmer, wthread, keeper = None, None, None
     while not stopping:
         for name in order:
             p = procs.get(name)
@@ -663,6 +1014,10 @@ def run() -> int:
                 time.sleep(4)   # members dial the Border; give it a head start
         if warmer is None:   # members are the warmer's: hot ones start at once, warm/cold ones on first use
             warmer = build_warmer(record, path)
+            keeper = build_gateway_keeper(warmer, spec, path, procs, cold_gw)
+            warmer.gw = keeper
+            if not cold_gw:
+                keeper.tick()   # hot: bring the gateway up now (and, from the warmer's tick, again after a crash, with backoff)
             wthread = threading.Thread(target=warmer.serve, args=(WARMER_SOCK,), name="warmer", daemon=True)
             wthread.start()
             log(f"warmer up (socket {WARMER_SOCK}); members {record['members']} start on demand")
@@ -675,7 +1030,103 @@ def run() -> int:
         wthread.join(timeout=30)
     for p in procs.values():
         p.terminate()
+    if keeper is not None:
+        keeper.stop_fn()
     return 0
+
+
+def gateway_ready(port=None, host="127.0.0.1") -> bool:
+    import socket as _s
+    try:
+        with _s.create_connection((host, port or PORTS["openclaw"]), timeout=1.0):
+            return True
+    except OSError:
+        return False
+
+
+def gateway_make_room(warmer, wait_s, sleep=time.sleep, clock=time.time) -> list:
+    """A ~700 MB gateway must fit next to the Border. Members that are awake but idle are stopped at once. A member that is WORKING gets
+    `wait_s` seconds to finish; after that it is stopped too, because chat has priority and the alternative is what was seen live: the
+    gateway started beside a working member, the app's memory limit was hit, and the kernel killed the gateway (chat 503), while waiting
+    for the member made the wake outlast the chat's own wake limit. A stopped scheduled check is retried by the scheduler.
+    Returns the members that were stopped while busy."""
+    deadline = clock() + float(wait_s)
+    preempted = []
+    while True:
+        with warmer.lock:
+            busy = [n for n, st in warmer.st.items() if warmer._running(st) and warmer._busy(n)]
+            for n, st in warmer.st.items():
+                if warmer._running(st) and n not in busy:
+                    warmer._stop(n, "making room for the gateway")
+            if busy and clock() >= deadline:
+                for n in busy:
+                    warmer._stop(n, "preempted: the chat gateway has priority over a running check")
+                    preempted.append(n)
+                busy = []
+        if not busy:
+            return preempted
+        sleep(2.0)
+
+
+def gateway_lock_dirs() -> list:
+    """Where OpenClaw writes its gateway.<hash>.lock files (its tmp dir is per uid under the Border home's tmp)."""
+    out = []
+    for base in (Path("/tmp"), DATA / "border" / "tmp"):
+        try:
+            out += [str(d) for d in sorted(base.glob("openclaw-*")) if d.is_dir()]
+        except OSError:
+            pass
+    return out
+
+
+def build_gateway_keeper(warmer, spec, path, procs, cold):
+    """The gateway as a process the warmer can put to sleep. risk_warm.GatewayProcess owns it: one instance, its whole process tree,
+    confirmed exit before a member is admitted, safe lock recovery, and bounded restarts (backoff, then a circuit breaker)."""
+    import risk_warm
+
+    def spawn():
+        cmd, env_extra = spec["border-agent"]
+        env = {"PATH": path, "LANG": "C.UTF-8", **env_extra}
+        p = subprocess.Popen(cmd, env=env, cwd=str(SOURCE), stdout=sys.stdout, stderr=subprocess.STDOUT, start_new_session=True)
+        procs["border-agent"] = p
+        log(f"started border-agent (pid {p.pid})")
+        return p
+
+    gp = risk_warm.GatewayProcess(spawn, gateway_ready, lock_dirs=gateway_lock_dirs(),
+                                  max_failures=int(os.environ.get("NETCLAW_GATEWAY_MAX_FAILURES", "5")),
+                                  cooldown_s=float(os.environ.get("NETCLAW_GATEWAY_CIRCUIT_COOLDOWN_S", "900")))
+
+    def start():
+        try:
+            gp.start()
+        except risk_warm.GatewayStartRefused as exc:
+            log(f"gateway start refused: {exc}")
+            raise
+
+    def stop():
+        res = gp.stop()
+        log("stopped border-agent" + ("" if res["exited"] and res["port_closed"] else f" (NOT clean: {res})"))
+        return res
+
+    def make_room():
+        gateway_make_room(warmer, float(os.environ.get("NETCLAW_GATEWAY_ADMIT_WAIT_S", "20")))
+
+    keeper = risk_warm.GatewayKeeper(
+        start, stop, gateway_ready, idle_s=float(os.environ.get("NETCLAW_GATEWAY_IDLE_S", "300")),
+        warn_s=float(os.environ.get("NETCLAW_GATEWAY_WARN_S", "240")), make_room=make_room, hot=not cold,
+        wake_timeout_s=float(os.environ.get("NETCLAW_GATEWAY_WAKE_TIMEOUT_S", "150")), proc=gp)
+    keeper.adopt()
+    if cold:   # a hot gateway is always up, so waiting for it to idle would stop every scheduled check
+        try:
+            quiet = float(os.environ.get("NETCLAW_GATEWAY_QUIET_S", os.environ.get("NETCLAW_GATEWAY_IDLE_S", "300")))
+            # a scheduled check waits while a chat is active (a turn, a wake, or a message in the last `quiet` seconds); after that the
+            # gateway is put to sleep for it
+            warmer.sched.gateway_busy = lambda: keeper.state == "waking" or keeper.inflight > 0 or (
+                keeper.state == "ready" and keeper.clock() - keeper.last < quiet)
+        except AttributeError:
+            pass
+        warmer.release_gateway = lambda member: keeper.release(f"member {member} admission")
+    return keeper
 
 
 def wake(member: str, timeout=None) -> int:

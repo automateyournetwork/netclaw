@@ -9,6 +9,10 @@ problems**; when nothing changed, one friendly sentence. No numbers unprompted.
 is `false`/absent is not configured: say nothing about it, never call it "unknown". Compare with the previous tick; a capability
 that appears or disappears is itself worth one line.
 
+**0b. Standards conformance (every tick, RFC MCP).** **You HAVE the RFC MCP (`rfc-mcp` / `rfc-lookup`). Whenever you need to check that behaviour, a config or a protocol state conforms to a standard, LOOK THE RFC UP (search/fetch the RFC and quote the section) instead of answering from memory.** For every protocol finding that
+says a state, timer or config looks wrong (neighbour stuck, hold-timer, identity mismatch, flaps, STP/LLDP anomaly, DSCP or flow
+export oddity) Say whether the behaviour conforms and quote the section. Quiet ticks need no lookup. If `rfc-mcp` is unreachable, say "standard not checked", never guess.
+
 **1. Interfaces (every tick).** From `restconf.interfaces` and the events store, versus the last tick:
 admin/oper changes and flaps (ignore ports that were down all session), unexpected up↔down, uplinks down, **deltas** of error and
 discard counters (a rise, not the absolute value), utilisation near line rate, optics/temperature when `vitals.temperature` is

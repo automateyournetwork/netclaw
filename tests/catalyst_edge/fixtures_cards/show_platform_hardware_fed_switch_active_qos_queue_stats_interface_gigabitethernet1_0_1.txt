@@ -1,0 +1,36 @@
+show platform hardware fed switch active qos queue stats interface GigabitEthernet1/0/1
+----------------------------------------------------------------------------------------------
+AQM Global counters
+GlobalHardLimit: 7976   |   GlobalHardBufCount: 0
+GlobalSoftLimit: 11872   |   GlobalSoftBufCount: 0
+
+----------------------------------------------------------------------------------------------
+High Watermark Soft Buffers:  Port Monitor Disabled
+----------------------------------------------------------------------------------------------
+Asic:0 Core:1 DATA Port:0 Hardware Enqueue Counters
+-------------------------------------------------------------------------
+ Q Buffers          Enqueue-TH0          Enqueue-TH1          Enqueue-TH2
+   (Count)              (Bytes)              (Bytes)              (Bytes)
+-- ------- -------------------- -------------------- --------------------
+ 0       0                    0                    0              1580432
+ 1       0                    0                    0                    0
+ 2       0                    0                    0                    0
+ 3       0                    0                    0                    0
+ 4       0                    0                    0                    0
+ 5       0                    0                    0                    0
+ 6       0                    0                    0                    0
+ 7       0                    0                    0                    0
+Asic:0 Core:1 DATA Port:0 Hardware Drop Counters
+-----------------------------------------------------------------------------------------------------------
+ Q             Drop-TH0             Drop-TH1             Drop-TH2             SBufDrop              QebDrop
+                (Bytes)              (Bytes)              (Bytes)              (Bytes)              (Bytes)
+-- -------------------- -------------------- -------------------- -------------------- --------------------
+ 0                    0                    0                    0                    0                    0
+ 1                    0                    0                    0                    0                    0
+ 2                    0                    0                    0                    0                    0
+ 3                    0                    0                    0                    0                    0
+ 4                    0                    0                    0                    0                    0
+ 5                    0                    0                    0                    0                    0
+ 6                    0                    0                    0                    0                    0
+ 7                    0                    0                    0                    0                    0
+cat9300#

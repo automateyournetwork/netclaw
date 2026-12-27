@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.21.0] - 2026-12-27
+
+NetClaw 2.2: CatClaw, the Edge Border on a Catalyst 9300, with Slack, federation grants, the VS Code and Mobile CatClaw areas and a one-command installer (`scripts/catclaw-install.sh`).
+[Spec 9000](specs/9000-edge-border-c9300/spec.md) · [Release notes](docs/releases/2.21.0.md)
+
 ## [2.4.0] - 2026-12-21
 
 Operators can review engineering standards, assess compliance, inspect policy conflicts in reachability advice, prepare validated service proposals and track workflow outcomes. Signed member reads and private assessment windows are opt-in.

@@ -43,6 +43,7 @@ from starlette.responses import FileResponse, JSONResponse, RedirectResponse, Re
 from starlette.routing import Route
 
 import chat_gateway as gw
+import gateway_sleep as gws
 from capabilities import hud_enabled
 from chat_store import SAFE_ID, ThreadStore, redact, secret_values
 
@@ -55,6 +56,9 @@ PAGE_CSP = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inl
             "connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors 'none'")
 SEC = {"Content-Security-Policy": PAGE_CSP, "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY",
        "Referrer-Policy": "no-referrer", "Cross-Origin-Opener-Policy": "same-origin"}
+EXT_TAG = '<script src="/chat/ext.js" defer></script>\n<script src="/chat/wake.js" defer></script>\n<script src="/edge-boot/strip.js" defer></script>\n'      # copy buttons; same-origin file, so the CSP stays script-src 'self'
+EXT_JS = Path(__file__).with_name("chat_ext.js")
+WAKE_JS = Path(__file__).with_name("chat_wake.js")
 MIME = {".js": "text/javascript", ".css": "text/css", ".html": "text/html; charset=utf-8", ".png": "image/png", ".json": "application/json",
         ".map": "application/json", ".svg": "image/svg+xml"}
 
@@ -78,7 +82,12 @@ class SlidingLimit:
         self.limit, self.window, self.clock, self._h = limit, window_s, clock, defaultdict(deque)
 
     def hit(self, key) -> int:
-        now, q = self.clock(), self._h[key]
+        now = self.clock()
+        if key not in self._h:
+            for k, hits in list(self._h.items()):
+                if not hits or now - hits[-1] >= self.window:
+                    del self._h[k]
+        q = self._h[key]
         while q and now - q[0] >= self.window:
             q.popleft()
         if len(q) >= self.limit:
@@ -132,7 +141,23 @@ def text_of(content) -> str:
     return ""
 
 
+MODEL_DOWN_TEXT = ("CatClaw can't reach its AI model at the moment, so it can't answer questions right now. "
+                   "The dashboard, the alerts and everything that reads the switch keep working. "
+                   "Nothing was sent and nothing will be sent later by itself: ask again when the model link is back.")
+
+
+def _egress(rt):
+    """'up' | 'down' | 'off' (no tunnel on this Border) | None (unknown). Never raises."""
+    try:
+        t = getattr(rt, "tunnel", None)
+        return "off" if t is None else ("up" if t.up else "down")
+    except Exception:   # noqa: BLE001
+        return None
+
+
 def build_routes(rt, sess, gateway_client=None):
+    import vscode_profile                       # the VS Code extension's owner cookie is accepted wherever the Edge cookie is
+    sess = vscode_profile.wrap_sess(rt, sess)
     gc = lambda: gateway_client or getattr(rt, "_chat_gateway_client", None)      # tests inject a mock transport; production: None
     env = rt.env
     data = env.get("NETCLAW_EDGE_DATA") or env.get("NETCLAW_DATA") or "/var/lib/netclaw"
@@ -183,10 +208,9 @@ def build_routes(rt, sess, gateway_client=None):
                 return Response("The NetClaw chat bundle is not installed on this box (deploy/catalyst-edge/chat-dist).", status_code=503,
                                 media_type="text/plain", headers=SEC)
             hdr = {**SEC, "Cache-Control": "no-store"}
-            if switch is None:
-                return FileResponse(f, media_type=MIME[".html"], headers=hdr)
-            body = f.read_text()                      # the Canvas page is unchanged but for one fixed link back to the standard chat
-            body = body.replace("</body>", switch + "</body>", 1) if "</body>" in body else body + switch
+            body = f.read_text()                      # the bundle is unchanged but for one same-origin copy-helper tag (+ on Canvas a link back)
+            add = (switch or "") + EXT_TAG
+            body = body.replace("</body>", add + "</body>", 1) if "</body>" in body else body + add
             return Response(body, media_type=MIME[".html"], headers=hdr)
         return view
 
@@ -219,35 +243,72 @@ def build_routes(rt, sess, gateway_client=None):
             return j({"ok": False, "code": "not_found"}, 404)
         return FileResponse(p, media_type=MIME[p.suffix], headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=3600"})
 
-    routes = [Route("/chat", page), Route("/chat/", page), Route("/chat/canvas", canvas_page), Route("/chat/canvas/", canvas_page),
+    async def ext(request):
+        if not sess(request):
+            return j({"ok": False, "code": "auth", "error": "Sign in required"}, 401)
+        return FileResponse(EXT_JS, media_type=MIME[".js"], headers={**SEC, "Cache-Control": "no-store"})
+
+    async def wake_js(request):
+        if not sess(request):
+            return j({"ok": False, "code": "auth", "error": "Sign in required"}, 401)
+        return FileResponse(WAKE_JS, media_type=MIME[".js"], headers={**SEC, "Cache-Control": "no-store"})
+
+    routes = [Route("/chat/ext.js", ext), Route("/chat/wake.js", wake_js), Route("/chat", page), Route("/chat/", page), Route("/chat/canvas", canvas_page), Route("/chat/canvas/", canvas_page),
               Route("/chat/assets/{rest:path}", asset)]
     if hud_enabled(env):
         return routes                              # the real HUD answers /api/* (proxied); only the page + assets are ours
     routes.append(Route("/logos/{name}", logo))
 
     # ---- backend routes the Canvas needs (HUD shapes) -----------------------------------------------------------------------
-    async def runtime(request):
-        # NOT behind the sign-in cookie: the real Canvas reads this with `credentials: 'omit'` before anything else (runtime-client.js
-        # bootstrapRuntime), so requiring the cookie broke the page with 'Runtime selection is unavailable'. It carries no secret: the
-        # runtime kind, this box's identifier and readiness flags, and a cross-site page cannot read it (no CORS headers are sent).
-        # Every route that does anything (chat, status, threads, logos) still needs the session.
-        ready = cfg0.configured
-        return j({"kind": "openclaw", "installationId": store.installation_id(), "label": "NetClaw Edge Border",
-                  "readiness": {"ready": ready, "executionVerified": False},
-                  "capabilities": {"protectedOperations": False, "convergence": False, "attachments": True,
-                                   "modelSelection": False, "effort": False, "federation": False, "hostedAvatar": False, "writes": False}})
-
     async def hud_session(request):
         s, e = guard(request, write=True)
         if e:
             return e
         return j({"authenticated": True})
 
+    def keeper(req, timeout=5):
+        """The cold-gateway keeper in the RISK warmer (None when there is none: the gateway is then always on)."""
+        return gws.call(env, req, timeout)
+
     async def gateway_status(request):
         s, e = guard(request)
         if e:
             return e
-        return j(await gw.status(gw.GatewayConfig(env), gc()))
+        k = await asyncio.to_thread(keeper, {"op": "gw_status"})
+        if k and k.get("state") in ("asleep", "waking"):   # asleep is a healthy state, not a failure
+            return j({"ok": True, "asleep": k["state"] == "asleep", "waking": k["state"] == "waking", "keeper": k})
+        out = await gw.status(gw.GatewayConfig(env), gc())
+        if k and isinstance(out, dict):
+            out = {**out, "keeper": k}
+        return j(out)
+
+    async def gateway_sleep_state(request):
+        """GET: {state: asleep|waking|ready, sleep_in_s, warn, ...} for the chat page's status pill."""
+        s, e = guard(request)
+        if e:
+            return e
+        k = await asyncio.to_thread(keeper, {"op": "gw_status"})
+        return j(k or {"ok": True, "state": "ready", "mode": "hot", "warn": False, "sleep_in_s": None})
+
+    async def gateway_wake(request):
+        """POST: start waking now (returns at once; the pill polls). With ?wait=1 it blocks until ready."""
+        s, e = guard(request, write=True)
+        if e:
+            return e
+        if request.query_params.get("wait") == "1":
+            out = await asyncio.to_thread(keeper, {"op": "gw_wake", "timeout": 120}, 135)
+        else:
+            asyncio.get_running_loop().run_in_executor(None, keeper, {"op": "gw_wake", "timeout": 120}, 135)
+            out = {"ok": True, "state": "waking"}
+        audit(s, "gateway.wake", "ok")
+        return j(out or {"ok": True, "state": "ready"})
+
+    async def gateway_stay_awake(request):
+        s, e = guard(request, write=True)
+        if e:
+            return e
+        await asyncio.to_thread(keeper, {"op": "gw_touch"})
+        return j({"ok": True})
 
     async def chat(request):
         s, e = guard(request, write=True, need_install=True)
@@ -256,12 +317,15 @@ def build_routes(rt, sess, gateway_client=None):
         wait = chat_limit.hit(("chat", s["id"]))
         if wait:
             return j({"error": f"Too many messages. Try again in {wait}s.", "code": "rate_limited"}, 429)
-        raw = await request.body()
-        if len(raw) > MAX_BODY:
-            return j({"error": "That request is too large.", "code": "too_large"}, 413)
+        raw = bytearray()
+        async for chunk in request.stream():
+            if len(raw) + len(chunk) > MAX_BODY:
+                return j({"error": "That request is too large.", "code": "too_large"}, 413)
+            raw.extend(chunk)
         try:
             body = json.loads(raw or b"{}")
-        except ValueError:
+            del raw
+        except (ValueError, RecursionError):
             body = None
         if not isinstance(body, dict):
             return j({"error": "Expected a JSON object."}, 400)
@@ -278,6 +342,11 @@ def build_routes(rt, sess, gateway_client=None):
         ctx = normalize_context(body.get("messages"))
         user_turns = [m for m in (ctx or []) if m["role"] == "user"]
         context = None if not ctx else (ctx if new else user_turns[-1:])
+        if new and context and str(env.get("NETCLAW_EDGE_CHAT_POSTURE", "1")) != "0":
+            hdr = getattr(rt, "_posture_header", None)
+            text_hdr = await hdr() if hdr else None
+            if text_hdr:     # a NEW conversation starts with the current posture (read-only facts); later turns keep it in the session
+                context = [{"role": "user", "content": text_hdr}, {"role": "assistant", "content": "Understood. I will use this snapshot and call edge_posture for anything fresher."}] + list(context)
         latest = next((m for m in reversed(context or []) if m["role"] == "user"), None)
         message = clean(body["message"]).strip() if isinstance(body.get("message"), str) and body["message"].strip() else text_of(latest["content"] if latest else "")
         if not message and not latest:
@@ -289,12 +358,26 @@ def build_routes(rt, sess, gateway_client=None):
         try:
             store.describe(s["user"], task["id"], message or "[attachment]")
             audit(s, "chat.message", conversation=task["id"], chars=len(message))
+            if _egress(rt) == "down":       # known to be down: say so in a few seconds, in plain words; nothing is sent, nothing is queued, nothing is resent
+                audit(s, "chat.message", "failed", conversation=task["id"], reason="model_unreachable")
+                return j({"error": MODEL_DOWN_TEXT, "fromGateway": False, "gatewayIssue": "model_unreachable"}, 503)
+            woke = await asyncio.to_thread(keeper, {"op": "gw_wake", "timeout": 120}, 135)   # no-op when it is awake / always on
+            if woke is not None and not woke.get("ok"):
+                audit(s, "chat.message", "failed", conversation=task["id"], reason="gateway_wake")
+                return j({"error": "I was asleep and could not wake up (" + str(woke.get("error") or "unknown") + "). Press Wake and try again.",
+                          "fromGateway": False, "gatewayIssue": "asleep"}, 503)
+            await asyncio.to_thread(keeper, {"op": "gw_begin"})
             try:
                 text = await gw.complete(cfg, context or [{"role": "user", "content": message}], task["gatewayKey"], gc(),
                                          timeout_s=int(env.get("NETCLAW_EDGE_CHAT_TIMEOUT_S", "900")))
             except gw.GatewayError as ex:
                 audit(s, "chat.message", "failed", conversation=task["id"], reason=ex.code)
-                return j({"error": ex.message, "fromGateway": False, "gatewayIssue": ex.message}, 503)
+                msg = ex.message
+                if _egress(rt) == "up":     # the link is up, so do not blame it: say what is known and nothing more
+                    msg = "The link to the AI model is up, but it did not answer this question. " + msg
+                return j({"error": msg, "fromGateway": False, "gatewayIssue": ex.message}, 503)
+            finally:
+                await asyncio.to_thread(keeper, {"op": "gw_end"})
         finally:
             busy.discard(key)
         return j({"response": text, "activations": {"integrations": [], "skills": [], "devices": []}, "fromGateway": True, "gatewayIssue": None,
@@ -336,7 +419,12 @@ def build_routes(rt, sess, gateway_client=None):
 
     routes += [Route("/api/chat/models", models), Route("/api/chat/usage", usage, methods=["POST"]),
                Route("/api/chat/conversations/{id}/open", conversation_open, methods=["POST"]),
-               Route("/api/runtime", runtime), Route("/api/hud/session", hud_session, methods=["POST"]),
+               Route("/api/hud/session", hud_session, methods=["POST"]),
                Route("/api/gateway/status", gateway_status), Route("/api/chat", chat, methods=["POST"]),
+               Route("/api/chat/gateway", gateway_sleep_state), Route("/api/chat/gateway/wake", gateway_wake, methods=["POST"]),
+               Route("/api/chat/gateway/stay", gateway_stay_awake, methods=["POST"]),
                Route("/api/chat/conversations", conversations, methods=["GET", "POST"])]
+    # The VS Code extension's discovery document, sign-in and CatClaw data routes (vscode_profile.py). After the chat routes so
+    # /api/hud/session (the Canvas) is not shadowed by the 501 fallback for the rest of /api/hud/*.
+    routes += vscode_profile.build_routes(rt, sess, guard, j, store.installation_id, cfg0.configured)
     return routes

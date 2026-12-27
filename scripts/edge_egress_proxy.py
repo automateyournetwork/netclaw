@@ -41,7 +41,9 @@ def main():
     ap.add_argument("--allow-host", action="append", default=None)
     ap.add_argument("--route", action="append", default=[], help="name=host:port, e.g. hud.local=127.0.0.1:3000 (a workstation service the container may reach)")
     a = ap.parse_args()
-    log = lambda m: print(time.strftime("%H:%M:%S"), m, flush=True)
+    # Date and zone on every line: the log file is appended across runs and days, and bare clock times let old and new runs be mixed up.
+    log = lambda m: print(time.strftime("%Y-%m-%d %H:%M:%S %z"), m, flush=True)
+    log(f"tunnel client: starting pid={os.getpid()} url={a.url}")
     routes = {n: (h, int(p)) for n, _, hp in (r.partition("=") for r in a.route) for h, _, p in [hp.rpartition(":")]}
     client = TunnelClient(a.url, load_secret(), a.allow_host or DEFAULT_ALLOW, log=log, routes=routes)
     try:

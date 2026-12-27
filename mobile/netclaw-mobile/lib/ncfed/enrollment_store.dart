@@ -27,6 +27,10 @@ class StoredEnrollment {
   final Map<String, dynamic>? clusterDescriptor;
   final String? enrollmentGeneration;
   final String? clientNonce;
+  // Edge Border (CatClaw) facts remembered from the scanned QR (additive; absent for every older record).
+  final bool catclaw;
+  final String? edgeOrigin;
+  final String? hostName;
   bool get protected => deviceSubject != null || wsPath == '/mobile/ws';
 
   const StoredEnrollment({
@@ -46,6 +50,9 @@ class StoredEnrollment {
     this.clusterDescriptor,
     this.enrollmentGeneration,
     this.clientNonce,
+    this.catclaw = false,
+    this.edgeOrigin,
+    this.hostName,
   });
 
   EnrollmentQrPayload toPayload({String enrollmentToken = ''}) =>
@@ -61,6 +68,9 @@ class StoredEnrollment {
         clusterNodeId: clusterNodeId,
         expectedEnrollmentGeneration: enrollmentGeneration,
         clientNonce: clientNonce,
+        catclaw: catclaw,
+        edgeOrigin: edgeOrigin,
+        hostName: hostName,
       );
 
   Map<String, dynamic> toJson() => {
@@ -81,6 +91,9 @@ class StoredEnrollment {
     if (enrollmentGeneration != null)
       'enrollment_generation': enrollmentGeneration,
     if (clientNonce != null) 'client_nonce': clientNonce,
+    if (catclaw) 'catclaw': true,
+    if (edgeOrigin != null) 'edge_origin': edgeOrigin,
+    if (hostName != null) 'host_name': hostName,
   };
 
   factory StoredEnrollment.fromJson(Map<String, dynamic> json) =>
@@ -103,6 +116,9 @@ class StoredEnrollment {
         clusterDescriptor: json['cluster_descriptor'] as Map<String, dynamic>?,
         enrollmentGeneration: json['enrollment_generation'] as String?,
         clientNonce: json['client_nonce'] as String?,
+        catclaw: json['catclaw'] == true,
+        edgeOrigin: json['edge_origin'] as String?,
+        hostName: json['host_name'] as String?,
       );
 }
 

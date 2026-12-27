@@ -11,7 +11,7 @@ NetBox only through the guarded NetBox CRUD MCP (NETBOX_CRUD_MCP_SCRIPT) via $MC
 and is never read, printed or put on a command line here. Output: one line `NETBOX_SYNC_JSON: {...}`.
 """
 from __future__ import annotations
-import argparse, base64, hashlib, json, os, sys
+import argparse, base64, hashlib, json, os, re, sys, time
 from pathlib import Path
 
 _GP = None
@@ -37,7 +37,20 @@ def _guard():
 MAX_OPS = 60
 PLAN_FIELDS = {("update", "dcim.interfaces"): {"enabled", "description"}, ("update", "ipam.ip-addresses"): {"status"},
                ("create", "dcim.interfaces"): {"name", "type", "enabled", "description"},
-               ("create", "ipam.ip-addresses"): {"address", "status", "assigned_interface"}}
+               ("create", "ipam.ip-addresses"): {"address", "status", "assigned_interface"},
+               # first-time onboarding (kind "onboard" only): exactly these five creates, never an update, never anything else
+               ("create", "dcim.manufacturers"): {"name", "slug"},
+               ("create", "dcim.device-types"): {"manufacturer", "model", "slug"},
+               ("create", "dcim.sites"): {"name", "slug", "status"},
+               ("create", "dcim.device-roles"): {"name", "slug", "color"},
+               ("create", "dcim.devices"): {"name", "serial", "device_type", "role", "site", "status", "comments"}}
+ONBOARD_TYPES = ("dcim.manufacturers", "dcim.device-types", "dcim.sites", "dcim.device-roles", "dcim.devices")   # dependency order
+ONBOARD_ONLY = set(ONBOARD_TYPES)
+# fields that name another onboarding object by its natural key; the member turns them into ids
+REFS = {"dcim.device-types": {"manufacturer": "dcim.manufacturers"},
+        "dcim.devices": {"device_type": "dcim.device-types", "role": "dcim.device-roles", "site": "dcim.sites"}}
+# the natural key of each onboarding type (what a lookup and a rollback `expect` use)
+NATURAL = {"dcim.manufacturers": "name", "dcim.device-types": "model", "dcim.sites": "name", "dcim.device-roles": "name", "dcim.devices": "name"}
 
 
 def plan_hash(plan: dict) -> str:
@@ -47,8 +60,9 @@ def plan_hash(plan: dict) -> str:
 
 def verify_plan(plan) -> str | None:
     """None when the plan is acceptable, else the reason it is refused."""
-    if not isinstance(plan, dict) or plan.get("version") != 1 or plan.get("kind") not in ("push", "rollback"):
-        return "not a version 1 push/rollback plan"
+    if not isinstance(plan, dict) or plan.get("version") != 1 or plan.get("kind") not in ("push", "rollback", "onboard"):
+        return "not a version 1 push/rollback/onboard plan"
+    kind = plan["kind"]
     if not isinstance(plan.get("device"), str) or not plan["device"] or not isinstance(plan.get("ops"), list) or not plan["ops"]:
         return "plan has no device or no operations"
     if len(plan["ops"]) > MAX_OPS:
@@ -57,11 +71,21 @@ def verify_plan(plan) -> str | None:
         return "plan hash does not match the operations (the plan was altered or corrupted in transit)"
     seen = set()
     for op in plan["ops"]:
-        if not isinstance(op, dict) or op.get("op") not in ("update", "create") or not isinstance(op.get("item"), str):
+        if not isinstance(op, dict) or op.get("op") not in ("update", "create", "delete") or not isinstance(op.get("item"), str):
             return "an operation is malformed"
         key = (op["op"], op.get("object_type"))
+        if op["op"] == "delete":              # ONLY a rollback may delete, ONLY an onboarding type, ONLY by recorded id with the expected name
+            exp = op.get("expect")
+            if kind != "rollback" or op.get("object_type") not in ONBOARD_ONLY or op.get("seq") in seen or not isinstance(op.get("id"), int) \
+                    or isinstance(op.get("id"), bool) or not isinstance(exp, dict) or exp.get("field") != NATURAL[op["object_type"]] \
+                    or not isinstance(exp.get("value"), str) or not exp["value"]:
+                return f"operation delete on {op.get('object_type')} is not permitted"
+            seen.add(op.get("seq"))
+            continue
         if key not in PLAN_FIELDS or op.get("seq") in seen:
             return f"operation {op.get('op')} on {op.get('object_type')} is not permitted"
+        if (op.get("object_type") in ONBOARD_ONLY) != (kind == "onboard") or (kind == "onboard" and op["op"] != "create"):
+            return f"{op.get('object_type')} operations are only allowed in an onboarding plan"
         seen.add(op.get("seq"))
         if op["op"] == "update":
             if op.get("field") not in PLAN_FIELDS[key] or not isinstance(op.get("id"), int) or isinstance(op.get("id"), bool) \
@@ -69,7 +93,7 @@ def verify_plan(plan) -> str | None:
                 return "an update operation has a forbidden field, no id, or no old/new value"
         else:
             f = op.get("fields")
-            if not isinstance(f, dict) or not f or set(f) - PLAN_FIELDS[key]:
+            if not isinstance(f, dict) or not f or set(f) - PLAN_FIELDS[key] or any(isinstance(v, (dict, list)) for v in f.values()):
                 return "a create operation carries fields outside the allow-list"
     return None
 
@@ -87,10 +111,34 @@ def find_device(call, name):
     return rows[0] if len(rows) == 1 else None
 
 
+def _summ(d):
+    return {"id": d["id"], "name": d["name"], "serial": _norm(d.get("serial")), "site": (d.get("site") or {}).get("name")}
+
+
+def _names(call, otype, key="name", limit=30):
+    try:
+        return sorted(str(r.get(key)) for r in _results(call("netbox_list_objects", {"object_type": otype, "limit": limit})) if r.get(key))
+    except Exception:
+        return []
+
+
 def snapshot(call, name) -> dict:
-    dev = find_device(call, name)
+    rows = _results(call("netbox_list_objects", {"object_type": "dcim.devices", "filters": {"name": name}, "limit": 5}))
+    if len(rows) > 1:
+        return {"ok": True, "device": None, "case": "multiple", "interfaces": [], "ips": [], "matches": [_summ(d) for d in rows[:5]],
+                "message": f"NetBox has {len(rows)} devices named {name}; none was chosen"}
+    dev = rows[0] if rows else None
     if not dev:
-        return {"ok": True, "device": None, "interfaces": [], "ips": [], "message": f"{name} is not in NetBox"}
+        near = _results(call("netbox_list_objects", {"object_type": "dcim.devices", "filters": {"name__ic": name}, "limit": 6}))
+        if not near:     # a case or domain-suffix difference is the usual cause: try the short name too
+            short = name.split(".")[0]
+            near = _results(call("netbox_list_objects", {"object_type": "dcim.devices", "filters": {"name__ic": short}, "limit": 6})) if short else []
+        if near:
+            return {"ok": True, "device": None, "case": "different_name", "interfaces": [], "ips": [], "matches": [_summ(d) for d in near[:6]],
+                    "message": f"{name} is not in NetBox, but a device with a similar name is"}
+        return {"ok": True, "device": None, "case": "missing", "interfaces": [], "ips": [], "message": f"{name} is not in NetBox",
+                "catalog": {"manufacturers": _names(call, "dcim.manufacturers"), "device_types": _names(call, "dcim.device-types", "model", 60),
+                            "sites": _names(call, "dcim.sites"), "roles": _names(call, "dcim.device-roles")}}
     ifs = call("netbox_list_objects", {"object_type": "dcim.interfaces", "filters": {"device_id": dev["id"]}, "limit": 1000})
     ips = call("netbox_list_objects", {"object_type": "ipam.ip-addresses", "filters": {"device_id": dev["id"]}, "limit": 1000})
     if (ifs.get("count") or 0) > len(_results(ifs)) or (ips.get("count") or 0) > len(_results(ips)):
@@ -118,7 +166,8 @@ def _owned(obj, otype, dev_id):
 
 def _changelog(call, otype, oid):
     try:
-        t = {"dcim.interfaces": "dcim.interface", "ipam.ip-addresses": "ipam.ipaddress"}[otype]
+        t = {"dcim.interfaces": "dcim.interface", "ipam.ip-addresses": "ipam.ipaddress", "dcim.manufacturers": "dcim.manufacturer",
+             "dcim.device-types": "dcim.devicetype", "dcim.sites": "dcim.site", "dcim.device-roles": "dcim.devicerole", "dcim.devices": "dcim.device"}[otype]
         rows = _results(call("netbox_list_objects", {"object_type": "core.object-changes",
                                                       "filters": {"changed_object_type": t, "changed_object_id": oid}, "limit": 3}))
         return max((r["id"] for r in rows), default=None)
@@ -172,23 +221,139 @@ def _run_item(call, dev_id, devname, ops):
     return "ok", f"{len(recs)} operation(s) applied", recs
 
 
+def _lookup(call, otype, value):
+    key = NATURAL[otype]
+    rows = _results(call("netbox_list_objects", {"object_type": otype, "filters": {key: value}, "limit": 3}))
+    return rows
+
+
+def _onboard_item(call, op, refs):
+    """(status, detail, recs). Get-or-create by natural key: an object that already exists is reused and NEVER modified, so applying
+    the same plan twice creates nothing twice. Only objects this call created are recorded (and so only those can be rolled back)."""
+    otype, f = op["object_type"], dict(op["fields"])
+    key = NATURAL[otype]
+    if otype == "dcim.device-types":      # a model name is only unique per manufacturer
+        mid = refs.get(("dcim.manufacturers", f.get("manufacturer")))
+        if mid is None:
+            return "failed", f"manufacturer {f.get('manufacturer')!r} was not created or found earlier in this plan; nothing changed", []
+        rows = [r for r in _lookup(call, otype, f[key]) if (r.get("manufacturer") or {}).get("id") == mid]
+    else:
+        rows = _lookup(call, otype, f[key])
+    if len(rows) > 1 and otype != "dcim.device-types":
+        return "failed", f"NetBox has several {otype} named {f[key]!r}; refusing to pick one", []
+    if rows:
+        if otype == "dcim.devices" and not rows[0].get("id"):
+            return "failed", "NetBox returned a device without an id", []
+        refs[(otype, f[key])] = rows[0]["id"]
+        return "ok", f"{f[key]!r} already exists in NetBox (#{rows[0]['id']}); reused, not modified", []
+    for fld, target in REFS.get(otype, {}).items():
+        rid = refs.get((target, f.get(fld)))
+        if rid is None:
+            return "failed", f"{fld} {f.get(fld)!r} was not created or found earlier in this plan; nothing changed", []
+        f[fld] = rid
+    if otype == "dcim.devices" and f.get("serial"):    # the same physical switch under another name must never become a second device
+        other = _results(call("netbox_list_objects", {"object_type": "dcim.devices", "filters": {"serial": f["serial"]}, "limit": 2}))
+        if other:
+            return "failed", f"serial {f['serial']} already belongs to NetBox device {other[0].get('name')!r}; nothing changed", []
+    try:
+        r = call("netbox_create_object", {"object_type": otype, "data": f})
+        oid = r["id"]
+    except Exception as exc:
+        return "failed", f"NetBox refused the create: {type(exc).__name__}: {_scrub(str(exc))[:160]}", []
+    refs[(otype, op["fields"][key])] = oid
+    return "ok", f"created #{oid}", [{"seq": op["seq"], "object_type": otype, "object_id": oid, "changelog_id": _changelog(call, otype, oid)}]
+
+
+def _delete_item(call, op):
+    """Rollback of an onboarding plan: delete ONE object by the recorded id, and only if it still is the object we created."""
+    otype = op["object_type"]
+    try:
+        obj = call("netbox_get_object", {"object_type": otype, "object_id": op["id"]})
+    except Exception:
+        return "ok", f"{otype} #{op['id']} is already gone; nothing to delete", []
+    if _norm(obj.get(op["expect"]["field"])) != op["expect"]["value"]:
+        return "failed", f"{otype} #{op['id']} is not {op['expect']['value']!r} any more; it was NOT deleted", []
+    if otype == "dcim.devices" and _results(call("netbox_list_objects", {"object_type": "dcim.interfaces", "filters": {"device_id": op["id"]}, "limit": 1})):
+        return "failed", "the device now has interfaces in NetBox (added after onboarding); it was NOT deleted. Remove them in NetBox first.", []
+    try:
+        call("netbox_delete_object", {"object_type": otype, "object_id": op["id"]})
+    except Exception as exc:
+        return "failed", f"NetBox refused the delete (something still uses it): {_scrub(str(exc))[:140]}", []
+    return "ok", f"deleted {otype} #{op['id']}", [{"seq": op["seq"], "object_type": otype, "object_id": op["id"], "changelog_id": None}]
+
+
+def _scrub(text):
+    tok = os.environ.get("NETBOX_TOKEN", "")
+    text = str(text)
+    if tok:
+        text = text.replace(tok, "[redacted]")
+    return re.sub(r"(?i)(token|bearer)\s+[A-Za-z0-9._\-]{8,}", r"\1 [redacted]", text)
+
+
 def apply_plan(call, plan) -> dict:
     why = verify_plan(plan)
     if why:
         return {"ok": False, "code": "plan_refused", "message": why}
-    dev = find_device(call, plan["device"])
-    if not dev:
-        return {"ok": False, "code": "no_device", "message": f"{plan['device']} is not in NetBox; nothing changed"}
     order, by_item = [], {}
     for op in sorted(plan["ops"], key=lambda o: o["seq"]):
         by_item.setdefault(op["item"], []).append(op)
         if op["item"] not in order:
             order.append(op["item"])
     out = []
+    if plan["kind"] == "onboard":
+        refs, failed = {}, False
+        for item in order:
+            op = by_item[item][0]
+            if failed:       # a dependency failed: do not try the rest, so nothing is created without its parents
+                out.append({"item": item, "status": "skipped", "detail": "an earlier step failed; not attempted", "ops": []})
+                continue
+            status, detail, recs = _onboard_item(call, op, refs)
+            failed = status != "ok"
+            out.append({"item": item, "status": status, "detail": detail, "ops": recs})
+        return {"ok": True, "kind": plan["kind"], "plan_hash": plan["hash"], "device": plan["device"], "results": out}
+    deletes_only = all(o["op"] == "delete" for o in plan["ops"])
+    dev = None if deletes_only else find_device(call, plan["device"])
+    if not dev and not deletes_only:
+        return {"ok": False, "code": "no_device", "message": f"{plan['device']} is not in NetBox; nothing changed"}
+    stop = False
     for item in order:
-        status, detail, recs = _run_item(call, dev["id"], dev["name"], by_item[item])
+        if deletes_only:
+            if stop:     # children go first; once one stays, its parents must stay too
+                out.append({"item": item, "status": "skipped", "detail": "an earlier delete did not happen; not attempted", "ops": []})
+                continue
+            status, detail, recs = _delete_item(call, by_item[item][0])
+            stop = status != "ok"
+        else:
+            status, detail, recs = _run_item(call, dev["id"], dev["name"], by_item[item])
         out.append({"item": item, "status": status, "detail": detail, "ops": recs})
     return {"ok": True, "kind": plan["kind"], "plan_hash": plan["hash"], "device": plan["device"], "results": out}
+
+
+def _member_env():
+    """The environment for the NetBox tool server: this process's, with NETBOX_URL / NETBOX_TOKEN filled from the member's own .env when the agent's
+    exec dropped them. Values stay in memory; they are never printed."""
+    env = os.environ.copy()
+    if env.get("NETBOX_URL") and env.get("NETBOX_TOKEN"):
+        return env
+    for d in (env.get("OPENCLAW_STATE_DIR"), "/var/lib/netclaw/members/netbox"):
+        try:
+            for line in open(os.path.join(d, ".env"), encoding="utf-8"):
+                k, _, v = line.strip().partition("=")
+                if k in ("NETBOX_URL", "NETBOX_TOKEN") and v and not env.get(k):
+                    env[k] = v.strip().strip('"').strip("'")
+        except (OSError, TypeError):
+            continue
+        if env.get("NETBOX_URL") and env.get("NETBOX_TOKEN"):
+            break
+    return env
+
+
+def _tool_error_tail(text):
+    """The END of the tool server's stderr (a Python traceback names the real problem on its last lines), scrubbed, never the first 200 characters."""
+    lines = [ln.rstrip() for ln in str(text).strip().splitlines() if ln.strip()]
+    out = " | ".join(lines[-4:])
+    out = re.sub(r"input_value=.*?(?=, input_type=|\])", "input_value=<hidden>", out)     # pydantic echoes the rejected VALUE: never pass that on
+    return _scrub(out)[:400]
 
 
 # ---- real transport: the guarded MCP through $MCP_CALL (token only in the inherited environment) -----------------------------
@@ -202,16 +367,36 @@ def mcp_runner():
     def call(tool, args):
         guard.check_call(tool, args)                       # the guard also runs inside the server; this is the second lock
         server_python = os.environ.get("NETBOX_CRUD_PYTHON") or sys.executable    # the vendored server needs fastmcp<3 (own venv)
-        p = subprocess.run([sys.executable, mcp_call, f"{server_python} -u {script}", tool, json.dumps(args)],
-                           capture_output=True, text=True, timeout=90, env=os.environ.copy())
+        env = _member_env()
+        p = None
+        for attempt in range(3):
+            p = subprocess.run([sys.executable, mcp_call, f"{server_python} -u {script}", tool, json.dumps(args)],
+                               capture_output=True, text=True, timeout=90, env=env, cwd="/")   # fixed folder: no stray .env can be read
+            # "No response to initialize" = the tool server died or stalled BEFORE any request reached it, so nothing was sent to NetBox and a retry
+            # cannot repeat a write. Anything later than that is never retried here.
+            if p.returncode != 0 and "No response to initialize" in (p.stderr or "") and attempt < 2:
+                time.sleep(3)
+                continue
+            break
         if p.returncode != 0:
-            raise RuntimeError((p.stderr or p.stdout or "tool call failed").strip()[:200])
+            raise RuntimeError(_tool_error_tail(p.stderr or p.stdout or "tool call failed"))
         res = json.loads(p.stdout)
         if isinstance(res.get("structuredContent"), dict):
             sc = res["structuredContent"]
             return sc.get("result", sc) if isinstance(sc.get("result", sc), dict) else sc
         return json.loads(res["content"][0]["text"])
     return call
+
+
+def classify_error(exc):
+    """A NetBox failure the operator can act on. Never echoes a token: the text is scrubbed first."""
+    raw = _scrub(f"{type(exc).__name__}: {exc}")
+    low = raw.lower()
+    if any(w in low for w in ("401", "403", "unauthorized", "forbidden", "invalid token", "authentication credentials", "invalid v1 token", "permission denied")):
+        return "token_invalid", "NetBox rejected the API token (invalid, expired or without permission). Create or fix the token in NetBox and update the NetBox member."
+    if any(w in low for w in ("connect", "timed out", "timeout", "name or service", "resolve", "unreachable", "refused", "ssl", "certificate", "502", "503", "504")):
+        return "netbox_unreachable", "NetBox could not be reached from the NetBox member (network, URL or certificate). " + raw[:120]
+    return "member_script_error", raw[:200]
 
 
 def emit(obj):
@@ -225,6 +410,8 @@ def main(argv=None, call=None):
     a = sub.add_parser("apply"); a.add_argument("--plan-b64"); a.add_argument("--plan-file")
     ns = ap.parse_args(argv)
     try:
+        if call is None and not os.environ.get("NETBOX_TOKEN"):
+            emit({"ok": False, "code": "token_missing", "message": "The NetBox member has no NetBox API token configured (NETBOX_TOKEN is not set in its environment)."}); return 3
         call = call or mcp_runner()
         if ns.cmd == "snapshot":
             emit(snapshot(call, ns.device)); return 0
@@ -232,7 +419,8 @@ def main(argv=None, call=None):
         out = apply_plan(call, json.loads(raw))
         emit(out); return 0 if out.get("ok") else 1
     except Exception as exc:
-        emit({"ok": False, "code": "member_script_error", "message": f"{type(exc).__name__}: {str(exc)[:200]}"}); return 2
+        code, msg = classify_error(exc)
+        emit({"ok": False, "code": code, "message": msg}); return 2
 
 
 if __name__ == "__main__":

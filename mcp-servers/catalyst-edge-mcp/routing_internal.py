@@ -45,7 +45,7 @@ def nbr(id_, state, up, **kw):
 def parse_bgp_summary(text: str) -> dict:
     hdr = re.search(r"BGP router identifier (%s), local AS number (\d+)" % IP, text)
     rows = []
-    for m in re.finditer(r"^(%s)\s+4\s+(\d+)\s+\d+\s+\d+\s+\d+\s+\d+\s+\d+\s+(\S+)\s+(\S+)\s*$" % IP, text, re.M):
+    for m in re.finditer(r"^[ \t]*(%s)\s+4\s+(\d+)\s+\d+\s+\d+\s+\d+\s+\d+\s+\d+\s+(\S+)[ \t]+(\S+(?:[ \t]+\([^\r\n)]*\))?)[ \t]*\r?$" % IP, text, re.M):
         st = m[4]
         up = st.isdigit()
         rows.append(nbr(m[1], "Established" if up else st, up, address=m[1], uptime_s=parse_duration(m[3]), **{"as": int(m[2])},
@@ -58,7 +58,7 @@ _OSPF_STATES = {"2WAY": "2-Way", "EXSTART": "ExStart", "EXCHANGE": "Exchange", "
 
 def parse_ospf_neighbors(text: str) -> list:
     out = []
-    for m in re.finditer(r"^(%s)\s+\d+\s+(\S+)\s+(\S+)\s+(%s)\s+(\S+)" % (IP, IP), text, re.M):
+    for m in re.finditer(r"^[ \t]*(%s)\s+\d+\s+(\S+/\s+-|\S+)\s+(\S+)\s+(%s)\s+(\S+)" % (IP, IP), text, re.M):
         raw = m[2].split("/")[0].upper()
         st = _OSPF_STATES.get(raw, raw.title())
         out.append(nbr(m[1], st, raw == "FULL", address=m[4], hold_remaining_s=parse_duration(m[3]), interface=m[5]))
@@ -102,14 +102,19 @@ def parse_nve_peers(text: str) -> list:
 # ---- tables ---------------------------------------------------------------------------------------------------------
 def parse_route_prefixes(text: str) -> list:
     """Prefixes from `show ip route [proto|connected]` (code column then prefix then [AD/metric] or 'is directly connected')."""
-    out = []
+    out = set()
     for m in re.finditer(r"^\s*[A-Za-z][A-Za-z0-9*+%% ]{0,6}?\s+(%s/\d+)\s+(?:\[\d+/\d+\]|is directly connected)" % IP, text, re.M):
-        out.append(m[1])
-    return sorted(set(out))
+        out.add(m[1])
+    return sorted(out)
 
 
-def parse_cef_prefixes(text: str) -> set:
-    return set(re.findall(r"^(%s/\d+)\s" % IP, text, re.M))
+def parse_cef_prefixes(text: str, limit=200000) -> set:
+    prefixes = set()
+    for m in re.finditer(r"^[ \t]*(%s/\d+)\s" % IP, text, re.M):
+        if len(prefixes) >= limit and m[1] not in prefixes:
+            raise ValueError("CEF prefix limit")
+        prefixes.add(m[1])
+    return prefixes
 
 
 def parse_bgp_table_prefixes(text: str) -> list:
@@ -145,12 +150,12 @@ class InternalReader:
 
     def read_all(self, protos) -> dict:
         """{proto: internal view} for the given configured protocols. One CEF read is shared."""
-        cache = {}
-
+        # Each command is consumed once. Retain parsed data only.
         def sh(cmd):
-            if cmd not in cache:
-                cache[cmd] = self.run(cmd)
-            return cache[cmd]
+            text = self.run(cmd)
+            if re.search(r"^\s*%\s*(?:Invalid|Incomplete|Ambiguous|Authorization|Error)", text, re.M | re.I):
+                raise ValueError("CLI refused routing read")
+            return text
         out = {}
         connected, cef = None, None
         errors = []
@@ -160,7 +165,10 @@ class InternalReader:
             except Exception as e:
                 errors.append(f"connected routes unreadable: {type(e).__name__}")
             try:
-                cef = parse_cef_prefixes(sh("show ip cef"))
+                cef = parse_cef_prefixes(sh("show ip cef"), self.cef_limit)
+                if not cef:
+                    cef = None
+                    errors.append("CEF empty or unrecognised")
             except Exception as e:
                 errors.append(f"CEF unreadable: {type(e).__name__}")
         for p in protos:

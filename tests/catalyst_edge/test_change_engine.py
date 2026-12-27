@@ -84,13 +84,22 @@ def test_forbidden_and_production_refused(switch, audit, tmp_path):
     assert ex.value.code == "mode"
 
 
-def test_lock_held_by_other_refuses(switch, audit, tmp_path):
+def test_lock_held_by_other_refuses_a_netconf_change(switch, audit, tmp_path):
     e, s = engine(switch, audit, tmp_path), session()
-    pid = full(e, s, cli=["vlan 9"], expect_present=["vlan 9"])
+    pid = full(e, s, netconf="<vlan>9</vlan>", expect_present=["<vlan>9</vlan>"])
     switch.locked_by_other = True
     with pytest.raises(DeviceError):
         e.apply(pid, s)
-    assert "vlan 9" not in switch.cfg
+    assert "<vlan>9</vlan>" not in switch.cfg
+
+
+def test_cli_change_does_not_need_the_netconf_lock(switch, audit, tmp_path):
+    """A switch without the candidate datastore refuses the NETCONF lock; a CLI-only change must still go through (snapshot, apply, verify)."""
+    e, s = engine(switch, audit, tmp_path), session()
+    pid = full(e, s, cli=["vlan 9"], expect_present=["vlan 9"])
+    switch.locked_by_other = True
+    out = e.apply(pid, s)
+    assert out["state"] == "verified" and "vlan 9" in switch.cfg
 
 
 def test_unexpected_state_refused(switch, audit, tmp_path):

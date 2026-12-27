@@ -81,3 +81,48 @@ def test_remote_cache_and_staleness(manager):
     assert got["inventory"]["version"] == 3
     assert got["stale"] is False
     assert got["received_at"]
+
+
+# ---- CatClaw health card (spec 9000): additive inventory['catclaw'] ----------------------------------------------------
+def _catclaw_file(tmp_path, **over):
+    import time as _t
+    d = {"status": "red", "reason": "The psirt check is failing (advisory).", "checks": [
+        {"id": "hb:psirt", "status": "critical", "headline": "The psirt check is failing", "evidence": "advisory", "ran_ago_s": 5}],
+        "gauges": {"cpu_pct": 4.0, "mem_pct": 41.5, "temp_c": 40.0}, "updated_at": _t.time(),
+        "edge_url": "https://claw.example.com:8443/edge", "name": "lab", "device": {"hostname": "c9300", "release": "26.2"},
+        "extra_secret_field": "must-not-pass"}
+    d.update(over)
+    f = tmp_path / "catclaw-health.json"
+    f.write_text(json.dumps(d))
+    return f
+
+
+def _builder(manager, tmp_path):
+    repo, env = _fixture_repo(tmp_path)
+    return InventoryBuilder(manager, repo_root=str(repo), openclaw_config=str(repo / "config" / "openclaw.json"), env_path=env)
+
+
+# The colour table the Edge applies (catclaw_health.colour): critical -> red; warn / unknown-with-evidence -> yellow; else green.
+@pytest.mark.parametrize("status", ["green", "yellow", "red"])
+def test_catclaw_card_advertised_when_fresh(manager, tmp_path, monkeypatch, status):
+    monkeypatch.setenv("NETCLAW_CATCLAW_HEALTH_FILE", str(_catclaw_file(tmp_path, status=status)))
+    card = _builder(manager, tmp_path).build("as65007-7.7.7.7")["catclaw"]
+    assert card["status"] == status and card["edge_url"] == "https://claw.example.com:8443/edge"
+    assert "extra_secret_field" not in card and card["checks"][0]["id"] == "hb:psirt"
+
+
+def test_catclaw_card_absent_when_missing_stale_or_invalid(manager, tmp_path, monkeypatch):
+    b = _builder(manager, tmp_path)
+    monkeypatch.setenv("NETCLAW_CATCLAW_HEALTH_FILE", str(tmp_path / "nope.json"))
+    assert "catclaw" not in b.build("as65007-7.7.7.7")
+    monkeypatch.setenv("NETCLAW_CATCLAW_HEALTH_FILE", str(_catclaw_file(tmp_path, updated_at=1.0)))
+    assert "catclaw" not in b.build("as65007-7.7.7.7")
+    monkeypatch.setenv("NETCLAW_CATCLAW_HEALTH_FILE", str(_catclaw_file(tmp_path, status="purple")))
+    assert "catclaw" not in b.build("as65007-7.7.7.7")
+
+
+def test_catclaw_card_drops_non_https_edge_url(manager, tmp_path, monkeypatch):
+    b = _builder(manager, tmp_path)
+    for bad in ("http://claw.example.com/edge", "javascript:alert(1)", "https://x.example.com/evil", "https://a b/edge"):
+        monkeypatch.setenv("NETCLAW_CATCLAW_HEALTH_FILE", str(_catclaw_file(tmp_path, edge_url=bad)))
+        assert b.build("as65007-7.7.7.7")["catclaw"]["edge_url"] is None

@@ -85,6 +85,11 @@ def parse_http_status(text: str) -> dict:
             "ciphers": g(r"^HTTP secure server ciphersuite:\s*(.+)$")}
 
 
+_COULD_NOT_RUN = re.compile(r"could not (?:run|be (?:started|reached|read)|reach|start)|couldn.t (?:run|reach)|unable to (?:run|reach|query|complete)|not available|did not start|"
+                            r"cannot produce|can.t produce|tool (?:call )?failed|no response|timed out|task_failed|at_capacity|unreachable|"
+                            r"network error reaching|model provider|agent process exited|task result unavailable", re.I)
+
+
 class SecurityWatch:
     """Runs the baseline on a timer; `snapshot()` is the cheap, cached view served by /edge/api/state."""
 
@@ -272,6 +277,16 @@ class SecurityWatch:
         return _v("user_changes", PASS, f"{len(cur)} account(s), unchanged since the previous run")
 
     def _member_check(self, cid):
+        v = self._member_check_core(cid)
+        res = (self.members() if self.members else (None, None))
+        d = res[0] if cid == "psirt" else res[1]
+        lt = (d or {}).get("latest_try")
+        if lt and lt.get("at"):
+            when = time.strftime("%H:%M", time.localtime(float(lt["at"])))
+            v["evidence"] = (str(v.get("evidence") or "")[:150] + f" | latest try at {when} didn't get an answer: {str(lt.get('reason') or '')[:100]}")[:300]
+        return v
+
+    def _member_check_core(self, cid):
         res = (self.members() if self.members else (None, None))
         d = res[0] if cid == "psirt" else res[1]
         if not d:
@@ -282,6 +297,9 @@ class SecurityWatch:
             return _v(cid, UNKNOWN, (d.get("verdict") or d.get("message") or "member result unavailable")[:200])
         if age > STALE_MEMBER_S:
             return _v(cid, UNKNOWN, f"last result is {int(age // 3600)}h old (stale); {d.get('verdict', '')}"[:200])
+        if d.get("raw_verdict") == "fail" and _COULD_NOT_RUN.search(str(d.get("verdict") or "") + " " + str(d.get("text") or "")[:600]):
+            # "fail" from a lookup that never ran is not a finding about the switch: it is unknown (the lookup tool or the network failed)
+            return _v(cid, UNKNOWN, "the check could not run, so there is no answer: " + str(d.get("verdict") or "")[:160])
         if d.get("raw_verdict") == "fail":   # the member itself judged it a failure (its text carries the evidence)
             return _v(cid, FAIL, (d.get("verdict") or "member reported a failing result")[:240])
         if str(d.get("source", "")).startswith("member"):   # free-text member answer: its headline is the evidence
@@ -403,7 +421,13 @@ def attach(rt, start=True):
         else:
             beat = None
         cands = [c for c in (cached, beat) if c]
-        return max(cands, key=lambda c: c.get("checked_at") or 0) if cands else None
+        if not cands:
+            return None
+        best = max(cands, key=lambda c: c.get("checked_at") or 0)
+        tries = [c["latest_try"] for c in cands if c.get("latest_try") and float(c["latest_try"].get("at") or 0) > float(best.get("checked_at") or 0)]
+        if tries and not best.get("latest_try"):
+            best = {**best, "latest_try": max(tries, key=lambda t: t["at"])}      # a failed try newer than the shown result is shown beside it
+        return best
 
     def members():
         return newest(getattr(rt, "_psirt_last", None), "psirt"), newest(getattr(rt, "_cve_last", None), "cve")

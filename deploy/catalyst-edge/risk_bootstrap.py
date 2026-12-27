@@ -19,7 +19,7 @@ from pathlib import Path
 DATA = Path(os.environ.get("NETCLAW_DATA", "/var/lib/netclaw"))
 SRC, VENVS = DATA / "src", DATA / "venvs"
 NODE_VERSION = "v24.24.0"
-OPENCLAW = "2026.7.1-2"
+OPENCLAW = "2026.7.1-2"   # qualified pin. 2026.12.20 (tried 2026-12-24) runs a two-process ~1.2 GB gateway that does not fit the 1888 MB IOx app limit, and its state DBs (schema 42) cannot be read back by this version
 LOG = DATA / "risk-bootstrap.log"
 
 
@@ -149,9 +149,33 @@ def step_pyats():
     venv("pyats", [req])
 
 
+CLAUDE5_OLD = 'else if (options?.thinkingEnabled === false) params.thinking = { type: "disabled" };'
+CLAUDE5_NEW = ('else if (options?.thinkingEnabled === false) params.thinking = { type: /claude-(?:sonnet|opus|haiku|fable)-5/.test('
+               'String(model.id || "")) ? "between_tools" : "disabled" }; /* netclaw: Claude 5 rejects "disabled" */')
+
+
+def patch_claude5_thinking(root=None):
+    """OpenClaw 2026.7.1-2 sends thinking {type: "disabled"} for a turn without thinking. Claude 5 models answer HTTP 400 ('send
+    thinking: {type: between_tools} instead'), so every member turn on a Claude 5 model failed with no VERDICT. One line in the provider
+    stream, applied idempotently after every install; a pattern that no longer matches is reported, never guessed at. Returns a status."""
+    dist = Path(root or DATA / "openclaw/node_modules/openclaw/dist")
+    status = "pattern-not-found"
+    for f in sorted(dist.glob("provider-stream-*.js")):
+        text = f.read_text()
+        if "netclaw: Claude 5 rejects" in text:
+            return "already-patched"
+        if text.count(CLAUDE5_OLD) == 1:
+            if not f.with_name(f.name + ".orig").exists():
+                shutil.copy2(f, f.with_name(f.name + ".orig"))
+            f.write_text(text.replace(CLAUDE5_OLD, CLAUDE5_NEW))
+            return "patched"
+    return status
+
+
 def step_openclaw():
     if (DATA / "openclaw/node_modules/.bin/openclaw").exists():
-        return say("openclaw: installed")
+        say(f"openclaw: installed; claude-5 thinking patch: {patch_claude5_thinking()}")
+        return
     (DATA / "openclaw").mkdir(exist_ok=True)
     env = dict(os.environ, PATH=f"{DATA / 'node/bin'}:{os.environ.get('PATH', '')}", npm_config_cache=str(DATA / "npm-cache"))
     say(f"openclaw: npm install openclaw@{OPENCLAW}")
@@ -161,6 +185,23 @@ def step_openclaw():
         say(r.stdout[-1500:])
         raise SystemExit("openclaw install failed")
     say(run([str(DATA / "openclaw/node_modules/.bin/openclaw"), "--version"], env=env).strip())
+    say(f"openclaw: claude-5 thinking patch: {patch_claude5_thinking()}")
+    shutil.rmtree(DATA / "npm-cache", ignore_errors=True)
+
+
+RFC_MCP = "@mjpitz/mcp-rfc@0.2504.4"   # pinned in config/installer-access.json (drawio-rfc / rfc-mcp)
+
+
+def step_rfc():
+    """The Border's IETF RFC MCP, installed here so the gateway runs it from disk instead of through npx on every start. Best effort:
+    without the npm registry the Border simply does not register it (and says so in the log)."""
+    if (DATA / "rfc-mcp/node_modules/@mjpitz/mcp-rfc/build/index.js").is_file():
+        return say("rfc-mcp: installed")
+    (DATA / "rfc-mcp").mkdir(exist_ok=True)
+    env = dict(os.environ, PATH=f"{DATA / 'node/bin'}:{os.environ.get('PATH', '')}", npm_config_cache=str(DATA / "npm-cache"))
+    r = subprocess.run([str(DATA / "node/bin/npm"), "install", "--no-fund", "--no-audit", "-q", "--prefix", str(DATA / "rfc-mcp"), RFC_MCP],
+                       env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    say("rfc-mcp: installed" if r.returncode == 0 else f"rfc-mcp: not installed ({r.stdout[-200:].strip()}); the Border will run without it")
     shutil.rmtree(DATA / "npm-cache", ignore_errors=True)
 
 
@@ -209,7 +250,7 @@ def step_frr():
 
 
 def main():
-    steps = [step_system_packages, step_source, step_node, step_python, step_openclaw, step_hud] + ([step_frr] if '--with-frr' in sys.argv else []) + ([step_pyats] if '--with-pyats' in sys.argv else [])
+    steps = [step_system_packages, step_source, step_node, step_python, step_openclaw, step_rfc, step_hud] + ([step_frr] if '--with-frr' in sys.argv else []) + ([step_pyats] if '--with-pyats' in sys.argv else [])
     for s in steps:
         say(f"== {s.__name__}")
         s()

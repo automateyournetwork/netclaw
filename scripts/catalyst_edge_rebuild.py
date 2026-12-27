@@ -22,15 +22,32 @@ import catalyst_edge as ce  # noqa: E402
 
 STATE = Path(os.environ.get("NETCLAW_REBUILD_STATE", str(Path.home() / ".local/share/netclaw/rebuild-state.json")))
 PHASES = ["preflight", "pki", "base", "image", "install", "settings", "arp", "tunnel", "health", "gnmi", "risk", "narrow", "verify"]
-BASE_HOSTS = ["api.anthropic.com", "services.nvd.nist.gov", "www.cisa.gov", "apix.cisco.com", "id.cisco.com"]
+BASE_HOSTS = ["api.anthropic.com", "api.openai.com", "services.nvd.nist.gov", "www.cisa.gov", "apix.cisco.com", "id.cisco.com"]   # api.openai.com: owner-approved 2026-12-24 (Border on gpt-6.3-astra)
 BOOT_HOSTS = ["pypi.org", "files.pythonhosted.org", "registry.npmjs.org", "nodejs.org", "deb.debian.org", "security.debian.org"]
 KIT = Path(os.environ.get("NETCLAW_KIT", str(Path.home() / ".local/share/netclaw/edge-backup-20261224")))
+
+
+JEV_HOST = "api.typesafe.ai"   # Jev Science Officer (owner supplied JEV_API_KEY 2026-12-24); reachable only when a key is configured
+
+
+def optional_hosts(env_path=None):
+    """Hosts that are allowed only because the owner configured the matching key in .env (the key itself is never read out)."""
+    p = Path(env_path) if env_path else Path(__file__).resolve().parent.parent / ".env"
+    try:
+        for line in p.read_text().splitlines():
+            k, _, v = line.partition("=")
+            if k.strip() in ("JEV_API_KEY", "TYPESAFE_API_KEY") and v.strip():
+                return [JEV_HOST]
+    except OSError:
+        pass
+    return []
 
 
 def allowed_hosts():
     """Package hosts are allowed only while bootstrapping (until the `narrow` phase)."""
     narrowed = (Path.home() / ".local/share/netclaw/rebuild-narrowed").exists()
-    return BASE_HOSTS if narrowed else BASE_HOSTS + BOOT_HOSTS
+    base = BASE_HOSTS + optional_hosts()
+    return base if narrowed else base + BOOT_HOSTS
 LE_DIR = Path(os.environ.get("C9K_CERT_DIR", str(Path.home() / ".local/share/netclaw/edge-cert/.lego/certificates")))
 
 
@@ -107,7 +124,7 @@ def p_preflight(env, a):
     gate(bool(ssd), f"SSD found: {ssd[0][1] if ssd else '?'}")
     # Sandboxes differ (spec 9000 lesson): one enforced app signature verification and rejected our unsigned image
     # only after a 9-minute upload.  Report it up front.  It does not show in the running-config.
-    infra = cli.run("show app-hosting infra", 4)
+    infra = cli.run("show app-hosting infra", 15)   # a fresh switch answers slowly; 4 s truncated the output (new sandbox 2026-12-24)
     if re.search(r"signature verification:\s*enabled", infra, re.I):
         if os.environ.get("NETCLAW_ALLOW_UNSIGNED") == "1":
             say("app signature verification is ENABLED; the base phase will disable it (NETCLAW_ALLOW_UNSIGNED=1)")
@@ -225,36 +242,45 @@ def p_health(env, a):
 
 
 def p_gnmi(env, a):
-    """gNMI needs a REAL certificate in its own trustpoint. HTTPS is never re-pointed. Last PKI step, verified immediately."""
-    crt = LE_DIR / "netclawoncatalyst.automateyournetwork.com.crt"
-    if not crt.exists():
-        say("no issued certificate on disk; skipping gNMI (telemetry stays RESTCONF-polled)"); return
-    base = crt.with_suffix("")
-    p12 = Path("/private/tmp") / f"le-{secrets.token_hex(4)}.p12"
-    pw = secrets.token_hex(12)
-    sp.run(["openssl", "pkcs12", "-export", "-inkey", f"{base}.key", "-in", str(crt), "-certfile", f"{base}.issuer.crt",
-            "-out", str(p12), "-passout", f"pass:{pw}"], check=True)
-    os.chmod(p12, 0o600)
+    """gNMI on a self-signed RSA trustpoint that HTTPS also uses (lessons from the live 26.02.01 run, 2026-12-24):
+
+    * importing the real Let's Encrypt PKCS12 (EC p384 key) makes SSH offer only an ECDSA host key it then cannot sign with
+      (every new SSH session dies at key exchange) AND crashes gnmib (rc 139, held down): so the real certificate is NOT imported;
+    * SSH is pinned to the RSA host key first, so no PKI change can take SSH away again;
+    * the switch deletes a self-signed trustpoint nothing is bound to, so gNMI shares NETCLAW-HTTPS, which HTTPS stays bound to;
+    * `gnxi secure-allow-self-signed-trustpoint` does not exist on this release: it is `gnmi-yang secure-allow-self-signed-trustpoint`
+      (shown back as the gnxi form), and it is cleared when gnxi is toggled off, so it is set last.
+    Every step is followed by a fresh SSH login and a RESTCONF call."""
     spare = ce.Cli(env)                      # spare session held open through the PKI work
     try:
-        import paramiko
-        from scp import SCPClient
-        c = paramiko.SSHClient(); c.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-        c.connect(env["C9K_HOST"], username=env["C9K_USERNAME"], password=env["C9K_PASSWORD"], look_for_keys=False, allow_agent=False, timeout=30)
-        with SCPClient(c.get_transport()) as sc:
-            sc.put(str(p12), "flash:le.p12")
-        c.close()
-        out = drive(spare, f"crypto pki import NETCLAW-LE pkcs12 flash:le.p12 password {pw}", 15)
-        drive(spare, "delete flash:le.p12", 3)          # key file removed in the same step, before anything else
-        gate("Imported PKCS12" in out, "real certificate imported into NETCLAW-LE")
+        keys = spare.run("show crypto key mypubkey rsa | include Key name", 4)
+        host = re.search(r"Key name:\s*(\S+\.\S+)", keys)
+        pin = ["ip ssh server algorithm hostkey rsa-sha2-512 rsa-sha2-256 ssh-rsa"]
+        if host:
+            pin.insert(0, f"ip ssh rsa keypair-name {host.group(1)}")
+        spare.config(pin); time.sleep(3)
         fresh_ssh(env)
-        gate(restconf_ok(env), "SSH and RESTCONF still healthy after the import")
-        spare.config(["no gnxi secure-server", "gnxi secure-trustpoint NETCLAW-LE", "gnxi secure-password-auth"]); time.sleep(2)
-        spare.config(["gnxi secure-server"]); time.sleep(10)
+        gate(True, "SSH pinned to the RSA host key (reverse: 'no ip ssh server algorithm hostkey')")
+        ensure_trustpoint_selfsigned(spare, "NETCLAW-HTTPS")
+        if "secure-trustpoint NETCLAW-HTTPS" not in spare.run("show running-config | include ip http secure-trustpoint", 4):
+            spare.config(["ip http secure-trustpoint NETCLAW-HTTPS", "no ip http secure-server"]); time.sleep(3)
+            spare.config(["ip http secure-server"]); time.sleep(15)
+        fresh_ssh(env)
+        gate(restconf_ok(env), "SSH and RESTCONF healthy with HTTPS bound to NETCLAW-HTTPS")
+        spare.config(["no gnxi secure-server"]); time.sleep(4)
+        spare.config(["gnxi", "gnxi secure-trustpoint NETCLAW-HTTPS", "gnxi secure-password-auth"]); time.sleep(3)
+        spare.config(["gnmi-yang secure-allow-self-signed-trustpoint"]); time.sleep(2)
+        spare.config(["gnxi secure-server"]); time.sleep(45)
         fresh_ssh(env)
         gate(restconf_ok(env), "SSH and RESTCONF healthy after enabling gNMI")
+        up = False
+        for _ in range(8):
+            if re.search(r"Enabled\s+Up", spare.run("show gnxi state", 4)):
+                up = True; break
+            time.sleep(15)
+        gate(up, "gNMI server is Up")
     finally:
-        p12.unlink(missing_ok=True); spare.close()
+        spare.close()
 
 
 def _ctr(env, cmd, wait=8):

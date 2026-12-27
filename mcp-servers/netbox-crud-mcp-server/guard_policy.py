@@ -7,15 +7,21 @@ check_call() first. This module is pure (no network, no fastmcp) so it can be te
 from __future__ import annotations
 import re
 
-ALLOWED_TOOLS = ("netbox_get_object", "netbox_list_objects", "netbox_create_object", "netbox_update_object")
-READ_TYPES = ("dcim.devices", "dcim.interfaces", "ipam.ip-addresses")
-WRITE_TYPES = ("dcim.interfaces", "ipam.ip-addresses")
+ALLOWED_TOOLS = ("netbox_get_object", "netbox_list_objects", "netbox_create_object", "netbox_update_object", "netbox_delete_object")
+# First-time onboarding (spec 9000): ONLY these five objects may be created beyond interfaces/IPs, in dependency order. Never updated.
+ONBOARD_TYPES = ("dcim.manufacturers", "dcim.device-types", "dcim.sites", "dcim.device-roles", "dcim.devices")
+READ_TYPES = ("dcim.devices", "dcim.interfaces", "ipam.ip-addresses") + tuple(t for t in ONBOARD_TYPES if t != "dcim.devices")
+WRITE_TYPES = ("dcim.interfaces", "ipam.ip-addresses") + ONBOARD_TYPES
+DELETE_TYPES = ONBOARD_TYPES                               # rollback of an onboarding plan only; the member script allows it in rollback plans by recorded id
 CHANGELOG_TYPE = "core.object-changes"                       # read-only, narrowly filtered, for rollback evidence
 CHANGELOG_FILTERS = {"changed_object_type", "changed_object_id"}
-CHANGELOG_OBJECT_TYPES = ("dcim.interface", "ipam.ipaddress")
+CHANGELOG_OBJECT_TYPES = ("dcim.interface", "ipam.ipaddress", "dcim.manufacturer", "dcim.devicetype", "dcim.site", "dcim.devicerole", "dcim.device")
 UPDATE_FIELDS = {"dcim.interfaces": {"enabled", "description"}, "ipam.ip-addresses": {"status"}}
 CREATE_FIELDS = {"dcim.interfaces": {"device", "name", "type", "enabled", "description"},
-                 "ipam.ip-addresses": {"address", "status", "assigned_object_type", "assigned_object_id"}}
+                 "ipam.ip-addresses": {"address", "status", "assigned_object_type", "assigned_object_id"},
+                 "dcim.manufacturers": {"name", "slug"}, "dcim.device-types": {"manufacturer", "model", "slug"},
+                 "dcim.sites": {"name", "slug", "status"}, "dcim.device-roles": {"name", "slug", "color"},
+                 "dcim.devices": {"name", "serial", "device_type", "role", "site", "status", "comments"}}
 MAX_LIST = 1000
 
 
@@ -35,12 +41,20 @@ def check_call(tool: str, args: dict) -> None:
     if tool not in ALLOWED_TOOLS:
         _refuse("tool_not_allowed", f"{tool} is not permitted (delete, bulk, create_available and discovery tools are never exposed)")
     otype = args.get("object_type")
+    if tool == "netbox_delete_object":
+        if otype not in DELETE_TYPES:
+            _refuse("type_not_allowed", f"deletes are limited to objects an onboarding plan created: {', '.join(DELETE_TYPES)}")
+        if not isinstance(args.get("object_id"), int) or isinstance(args.get("object_id"), bool) or args["object_id"] < 1:
+            _refuse("bad_id", "object_id must be a positive integer")
+        return
     if tool in ("netbox_create_object", "netbox_update_object"):
         if otype not in WRITE_TYPES:
             _refuse("type_not_allowed", f"writes are limited to {', '.join(WRITE_TYPES)}")
         data = args.get("data")
         if not isinstance(data, dict) or not data:
             _refuse("bad_data", "data must be a non-empty object")
+        if tool == "netbox_update_object" and otype not in UPDATE_FIELDS:
+            _refuse("type_not_allowed", f"{otype} may be created but is never updated")
         allowed = (CREATE_FIELDS if tool == "netbox_create_object" else UPDATE_FIELDS)[otype]
         extra = sorted(set(data) - allowed)
         if extra:

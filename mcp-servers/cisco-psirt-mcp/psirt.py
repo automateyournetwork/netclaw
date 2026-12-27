@@ -167,7 +167,12 @@ def _advisory(raw) -> dict:
     cves = raw.get("cves")
     if isinstance(cves, str):
         cves = [cves]
+    fixed = raw.get("firstFixed")
+    if isinstance(fixed, str):
+        fixed = [fixed]
+    fixed = [str(f).strip() for f in (fixed or []) if f and str(f).strip().upper() not in ("NA", "N/A", "NONE")][:20]
     return {
+        "first_fixed": fixed,   # the releases that first contain the fix (Cisco openVuln `firstFixed`); [] when Cisco lists none
         "advisory_id": raw.get("advisoryId"),
         "title": raw.get("advisoryTitle"),
         "severity": raw.get("sir"),

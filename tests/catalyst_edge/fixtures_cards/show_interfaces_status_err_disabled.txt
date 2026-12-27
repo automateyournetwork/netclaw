@@ -1,0 +1,2 @@
+show interfaces status err-disabled
+cat9300#

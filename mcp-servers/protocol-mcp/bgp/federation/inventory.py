@@ -239,6 +239,9 @@ class InventoryBuilder:
             "llm": self._llm_card(),
             'harness':self._harness_card(),
         }
+        catclaw = self._catclaw_card()
+        if catclaw:   # additive: only a CatClaw Edge writes the file; peers ignore unknown keys
+            inv["catclaw"] = catclaw
         self._assert_no_secrets(inv)
         return inv
 
@@ -269,6 +272,47 @@ class InventoryBuilder:
         if access:
             entry["tool_access"] = access
         return entry
+
+    CATCLAW_MAX_AGE_S = 300
+
+    def _catclaw_card(self) -> Optional[dict]:
+        """CatClaw health verdict (spec 9000), advertised only when `<data>/run/catclaw-health.json` exists and is fresh (< 5 min).
+        Re-validated and re-shaped field by field: only short text, numbers, the colour and an https edge_url pass; never secrets."""
+        path = os.environ.get("NETCLAW_CATCLAW_HEALTH_FILE") or os.path.join(
+            os.environ.get("NETCLAW_EDGE_DATA", "/var/lib/netclaw"), "run", "catclaw-health.json")
+        try:
+            st = os.stat(path)
+            raw = json.loads(Path(path).read_text())
+        except (OSError, ValueError):
+            return None
+        if not isinstance(raw, dict) or raw.get("status") not in ("green", "yellow", "red"):
+            return None
+        try:
+            at = float(raw.get("updated_at") or st.st_mtime)
+        except (TypeError, ValueError):
+            at = st.st_mtime
+        if time.time() - at > self.CATCLAW_MAX_AGE_S:
+            return None
+
+        def t(v, n=160):
+            return re.sub(r"\s+", " ", re.sub(r"[\x00-\x1f\x7f]", " ", str(v if v is not None else ""))).strip()[:n]
+
+        def n(v):
+            return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+        checks = []
+        for c in (raw.get("checks") or [])[:40]:
+            if isinstance(c, dict) and c.get("status") in ("ok", "warn", "critical", "unknown"):
+                checks.append({"id": t(c.get("id"), 60), "status": c["status"], "headline": t(c.get("headline"), 120),
+                               "evidence": t(c.get("evidence")), "ran_ago_s": n(c.get("ran_ago_s"))})
+        g = raw.get("gauges") if isinstance(raw.get("gauges"), dict) else {}
+        url = raw.get("edge_url")
+        if not (isinstance(url, str) and re.fullmatch(r"https://[A-Za-z0-9.-]{1,253}(:\d{1,5})?/edge", url)):
+            url = None
+        dev = raw.get("device") if isinstance(raw.get("device"), dict) else {}
+        return {"status": raw["status"], "reason": t(raw.get("reason"), 320), "checks": checks,
+                "gauges": {k: n(g.get(k)) for k in ("cpu_pct", "mem_pct", "temp_c")},
+                "updated_at": at, "edge_url": url, "name": t(raw.get("name"), 60),
+                "device": {"hostname": t(dev.get("hostname"), 60), "release": t(dev.get("release"), 40)}}
 
     def _harness_card(self):
         from .runtime import local_harness

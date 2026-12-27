@@ -1,0 +1,13 @@
+show iox-service
+
+IOx Infrastructure Summary:
+---------------------------
+IOx service (CAF)              : Running
+IOx service (HA)               : Running 
+IOx service (IOxman)           : Running 
+IOx service (Sec storage)      : Running 
+Libvirtd 5.5.0                 : Running
+Dockerd v19.03.13-ce           : Running
+Sync Status                    : Disabled
+
+cat9300#

@@ -97,7 +97,7 @@ export function layoutPorts(names) {
 export const SYSTEM_SERIES = ['cpu_5s', 'cpu_1m', 'cpu_5m', 'mem_pct', 'temp_max', 'box_mem_mb', 'ev_crit', 'ev_err', 'ev_warn', 'ev_notice', 'ev_info'];
 export class History {
   constructor(cap = 760) { this.cap = cap; this.clear(); }
-  clear() { this.t = []; this.rx = new Map(); this.tx = new Map(); this.sys = new Map(); }
+  clear() { this.lastPort = new Map(); this.pushes = 0; this.t = []; this.rx = new Map(); this.tx = new Map(); this.sys = new Map(); }
   load(t, rx, tx, sys) { // rx/tx: {iface: values[]}, sys: {metric: values[]}; all aligned to t
     this.clear();
     this.t = t.slice(-this.cap);
@@ -111,14 +111,21 @@ export class History {
   push(s) {
     if (this.t.length && s.t <= this.t[this.t.length - 1]) return false; // duplicate / replay after a reconnect
     this.t.push(s.t);
+    this.pushes++;
     const names = new Set(s.interfaces.map((i) => i.name));
+    for (const name of names) this.lastPort.set(name, this.pushes);
     for (const i of s.interfaces) {
       for (const [m, key] of [[this.rx, 'rx_bps'], [this.tx, 'tx_bps']]) {
         if (!m.has(i.name)) m.set(i.name, new Array(this.t.length - 1).fill(null));
         m.get(i.name).push(i.rates[key]);
       }
     }
-    for (const m of [this.rx, this.tx]) for (const [k, v] of m) if (!names.has(k)) v.push(null);
+    for (const m of [this.rx, this.tx]) for (const [k, v] of m) if (!names.has(k)) {
+      if (this.pushes - (this.lastPort.get(k) || 0) >= this.cap) {
+        m.delete(k);
+        this.lastPort.delete(k);
+      } else v.push(null);
+    }
     const vit = s.vitals || {}, ev = (s.events && s.events.rate) || null;
     const sysVals = { cpu_5s: (vit.cpu || {})['five-seconds'], cpu_1m: (vit.cpu || {})['one-minute'], cpu_5m: (vit.cpu || {})['five-minutes'],
       mem_pct: (vit.memory || {}).used_pct, temp_max: (vit.temperature || {}).max, box_mem_mb: (s.box || {}).used_mb };
@@ -173,3 +180,5 @@ export function reasonFor(sample, status) {
   if (sample.status && !sample.status.ok) return sample.status.error;
   return null;
 }
+
+export function peerClass(p) { const c = (p.channel_state || '').toLowerCase(); return c === 'up' || c === 'connected' || c === 'open' ? 'up' : c ? 'down' : 'unknown'; }

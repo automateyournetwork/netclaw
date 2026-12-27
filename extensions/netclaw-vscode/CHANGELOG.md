@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.2.0 — NetClaw 2.2 (Marketplace pre-release)
+
+Version aligned with NetClaw 2.2 (source release v2.19.0). Same CatClaw Edge mode as 2.1.0; pre-release channel only.
+
+## 2.1.0 — CatClaw Edge mode (Marketplace pre-release)
+
+Intended for the Marketplace **pre-release channel only** (owner-authorised 2026-12-25). Not the stable channel.
+
+**Verified:** `tsc --noEmit` and build clean; 279 unit tests passed, 3 skipped, 0 failed; the real extension-host test (`npm run test:edge-editor`) passed in VS Code 1.151.1 against a real Edge app served over HTTPS from a test fixture (discovery, switch sign-in, status bar, Findings/Cards/Members/Timeline trees, Problems diagnostics, Simple Browser embed through the loopback proxy).
+**Not verified:** a real Marketplace install on another machine, a remote extension host (SSH/WSL/Codespaces), or Windows/Linux editors; the test used a fixture app, not a live Catalyst 9300 from this build.
+
+### Edge Border profile (details)
+
+- A NetClaw Edge Border (Catalyst 9300) now passes discovery and signs in with the **switch** account. When its runtime carries `capabilities.edgeProfile`, the extension enters Edge mode: a **CatClaw** Activity Bar container (Findings, Timeline, Cards, Members, Routing neighbours), a CatClaw status-bar colour with its reason, Problems-panel diagnostics (source CatClaw), card pages with Why? and Ask NetClaw, the `@catclaw` chat participant, and the parent-switch reference config with a diff against the running-config. Everything outside that profile says "not available on an Edge Border".
+- Discovery failure message now names the failed check (and the likely cause for an Edge without the profile). Ordinary Borders (open-lab, named, protected, cluster) are unchanged. See docs/EDGE-VSCODE.md.
+- **Edge pages inside VS Code.** CatClaw: Open Dashboard / Live Telemetry / Chat / Timeline / Mobile enrollment now show the real Edge pages in VS Code's Simple Browser through a loopback-only proxy that runs in the extension host (127.0.0.1, random port, 256-bit path token, Host check, one Edge origin, sign-in cookie held in the extension host only, frame headers stripped, no WebSocket, size/time limits, nothing logged). Falls back to the system browser (one-use ticket) if the embed cannot start; setting `netclaw.edge.embedPages`.
+- The Cards tree now lists the core dashboard cards too, and the Members tree shows cold / warm / hot (including on-box supervised members such as netbox and pyats).
+- Real-editor test: `npm run test:edge-editor` (scripts/edge-editor.mjs) runs this extension in an installed VS Code against the real Edge app over HTTPS.
+
 ## 2.0.0 — NetClaw 2.0 multi-user (prepared, not published; release gate applies)
 
 - **Security (spec 211):** managed GAIT setup installs and verifies fastmcp 4.1.2 (was 4.0.11) with mcp 2.3.0; an older managed runtime is detected and replaced. The lockfile takes the npm advisory update for `qs` (6.17.2).

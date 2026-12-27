@@ -32,13 +32,46 @@ def proof(secret: str, role: str, a: str, b: str) -> str:
 
 
 def allowed(host: str, port, allow) -> bool:
-    return str(port) == "443" and host.lower() in {h.lower() for h in allow}
+    """Port 443 only; the host must be listed. An entry that starts with "*." allows that domain's subdomains (never the bare domain
+    itself and never a different domain that merely ends the same letters): "*.slack.com" allows wss-primary.slack.com, not slack.com or evilslack.com."""
+    if str(port) != "443":
+        return False
+    h = str(host).lower().rstrip(".")
+    for a in allow:
+        a = str(a).lower().strip()
+        if a == h or (a.startswith("*.") and len(h) > len(a) - 1 and h.endswith(a[1:])):
+            return True
+    return False
+
+
+MAX_STREAMS = 16
+MAX_CHUNK = 65536
+QUEUE_CHUNKS = 16  # 1 MiB per stream plus a reserved EOF slot
 
 
 class _Stream:
     def __init__(self):
-        self.q: asyncio.Queue = asyncio.Queue()
+        self.q: asyncio.Queue = asyncio.Queue(maxsize=QUEUE_CHUNKS + 1)
+        self.closed = False
         self.opened: asyncio.Future = asyncio.get_event_loop().create_future()
+
+
+    def finish(self):
+        if self.closed:
+            return
+        self.closed = True
+        if not self.opened.done():
+            self.opened.set_result(False)
+        self.q.put_nowait(None)
+
+    def offer(self, data):
+        if self.closed:
+            return False
+        if len(data) > MAX_CHUNK or self.q.qsize() >= QUEUE_CHUNKS:
+            self.finish()
+            return False
+        self.q.put_nowait(data)
+        return True
 
 
 class TunnelHub:
@@ -84,6 +117,8 @@ class TunnelHub:
                 pass
             return
         old = self.ws
+        for st in self.streams.values():
+            st.finish()
         self.ws, self.since = websocket, time.time()
         if old is not None:
             try:
@@ -94,8 +129,10 @@ class TunnelHub:
         try:
             while True:
                 kind, sid, payload = unpack(await websocket.receive_bytes())
+                if self.ws is not websocket:
+                    break
                 st = self.streams.get(sid)
-                if st is None:
+                if st is None or st.closed:
                     continue
                 if kind == OK and not st.opened.done():
                     st.opened.set_result(True)
@@ -103,9 +140,11 @@ class TunnelHub:
                     st.opened.set_result(False)
                 elif kind == DATA:
                     self.bytes_down += len(payload)
-                    st.q.put_nowait(payload)
+                    if not st.offer(payload):
+                        self.log("tunnel: closing slow or oversized stream")
+                        await self._send(CLOSE, sid)
                 elif kind == CLOSE:
-                    st.q.put_nowait(None)
+                    st.finish()
         except Exception:
             pass
         finally:
@@ -113,20 +152,20 @@ class TunnelHub:
                 self.ws = None
                 self.log("tunnel: workstation disconnected")
                 for st in self.streams.values():
-                    if not st.opened.done():
-                        st.opened.set_result(False)
-                    st.q.put_nowait(None)
+                    st.finish()
 
     async def open(self, host: str, port: int):
         if not self.up:
             raise ConnectionError("tunnel down")
+        if len(self.streams) >= MAX_STREAMS:
+            raise ConnectionError("tunnel at capacity")
         sid, self._next = self._next, self._next + 1
         st = self.streams[sid] = _Stream()
-        await self._send(OPEN, sid, f"{host}:{port}".encode())
         try:
+            await self._send(OPEN, sid, f"{host}:{port}".encode())
             if not await asyncio.wait_for(st.opened, 20):
                 raise ConnectionError("destination refused or unreachable")
-        except Exception:
+        except (Exception, asyncio.CancelledError):
             self.streams.pop(sid, None)
             raise
         return sid, st
@@ -148,32 +187,12 @@ class TunnelHub:
             except Exception as exc:
                 self.log(f"tunnel: FAIL {host} {type(exc).__name__}")
                 writer.write(b"HTTP/1.1 502 Bad Gateway\r\n\r\n"); await writer.drain(); return
-            writer.write(b"HTTP/1.1 200 Connection Established\r\n\r\n"); await writer.drain()
-
-            async def up():
-                try:
-                    while data := await reader.read(65536):
-                        self.bytes_up += len(data)
-                        await self._send(DATA, sid, data)
-                except Exception:
-                    pass
-                try:
-                    await self._send(CLOSE, sid)
-                except Exception:
-                    pass
-
-            async def down():
-                while (data := await st.q.get()) is not None:
-                    writer.write(data)
-                    await writer.drain()
-
-            t = asyncio.ensure_future(up())
             try:
-                await down()
-            except Exception:
-                pass
-            t.cancel()
-            self.streams.pop(sid, None)
+                writer.write(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+                await writer.drain()
+                await self._relay(reader, writer, sid, st)
+            finally:
+                self.streams.pop(sid, None)
         except Exception:
             pass
         finally:
@@ -190,31 +209,39 @@ class TunnelHub:
                 sid, st = await self.open(host, int(port))
             except Exception:
                 return
-            async def up():
-                try:
-                    while data := await reader.read(65536):
-                        self.bytes_up += len(data)
-                        await self._send(DATA, sid, data)
-                except Exception:
-                    pass
-                try:
-                    await self._send(CLOSE, sid)
-                except Exception:
-                    pass
-            t = asyncio.ensure_future(up())
             try:
-                while (data := await st.q.get()) is not None:
-                    writer.write(data)
-                    await writer.drain()
-            except Exception:
-                pass
-            t.cancel()
-            self.streams.pop(sid, None)
+                await self._relay(reader, writer, sid, st)
+            finally:
+                self.streams.pop(sid, None)
         finally:
             try:
                 writer.close()
             except Exception:
                 pass
+
+    async def _relay(self, reader, writer, sid, st):
+        async def up():
+            try:
+                while data := await reader.read(MAX_CHUNK):
+                    if st.closed:
+                        return
+                    self.bytes_up += len(data)
+                    await self._send(DATA, sid, data)
+            finally:
+                if not st.closed:
+                    st.finish()
+                    await self._send(CLOSE, sid)
+
+        task = asyncio.create_task(up())
+        try:
+            while (data := await st.q.get()) is not None:
+                writer.write(data)
+                await asyncio.wait_for(writer.drain(), 30)
+        except (OSError, asyncio.TimeoutError):
+            pass
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
 
     async def start_forward(self, local_port: int, target: str, bind="127.0.0.1"):
         return await asyncio.start_server(lambda r, w: self._forward_client(r, w, target), bind, local_port)
@@ -257,7 +284,7 @@ class TunnelClient:
             ctx = ssl.create_default_context()
             if self.insecure:   # self-signed edge cert; identity is established by the HMAC exchange below
                 ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
-        async with websockets.connect(self.url, ssl=ctx, max_size=None, ping_interval=20, open_timeout=15) as ws:
+        async with websockets.connect(self.url, ssl=ctx, max_size=4 * MAX_CHUNK + _HDR.size, ping_interval=20, ping_timeout=60, open_timeout=45) as ws:
             ns = await asyncio.wait_for(ws.recv(), 10)
             nc = os.urandom(16).hex()
             await ws.send(json.dumps({"nc": nc, "proof": proof(self.secret, "client", ns, nc)}))
@@ -298,9 +325,12 @@ class TunnelClient:
                     self.log(f"tunnel client: FAIL {host} {type(exc).__name__}")
                     await send(FAIL, sid); return
                 self.writers[sid] = writer
-                await send(OK, sid)
-                await pump(sid, reader)
-                self.writers.pop(sid, None)
+                try:
+                    await send(OK, sid)
+                    await pump(sid, reader)
+                finally:
+                    self.writers.pop(sid, None)
+                    writer.close()
                 self.log(f"tunnel client: closed {host} after {time.time()-t0:.1f}s")
 
             tasks = set()
@@ -308,6 +338,9 @@ class TunnelClient:
                 async for msg in ws:
                     kind, sid, payload = unpack(msg)
                     if kind == OPEN:
+                        if len(tasks) >= MAX_STREAMS:
+                            await send(FAIL, sid)
+                            continue
                         t = asyncio.ensure_future(open_stream(sid, payload.decode()))
                         tasks.add(t); t.add_done_callback(tasks.discard)
                     elif kind == DATA and sid in self.writers:
@@ -319,6 +352,7 @@ class TunnelClient:
             finally:
                 for t in tasks:
                     t.cancel()
+                await asyncio.gather(*tasks, return_exceptions=True)
                 for w in self.writers.values():
                     w.close()
                 self.writers.clear()

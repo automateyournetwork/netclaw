@@ -44,6 +44,8 @@ PROVIDERS = {
                   "suggest": ["claude-sonnet-5-5", "claude-sonnet-5-6", "claude-opus-5-6", "claude-haiku-5-5", "claude-fable-5-2"]},
     "openrouter": {"label": "OpenRouter", "host": "openrouter.ai", "key_env": "OPENROUTER_API_KEY",
                    "suggest": ["anthropic/claude-sonnet-5-5", "anthropic/claude-haiku-5-5"]},
+    "openai": {"label": "OpenAI", "host": "api.openai.com", "key_env": "OPENAI_API_KEY",
+               "suggest": ["gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol"]},
 }
 _ID = r"[A-Za-z0-9][A-Za-z0-9._:\-]{0,63}"
 _MODEL = re.compile(rf"(?P<provider>[a-z]+)/(?P<id>{_ID}(?:/{_ID})?)")
@@ -202,7 +204,7 @@ def resolve(env, ov: dict, members) -> dict:
     elif env.get("NETCLAW_MEMBER_MODEL"):
         mdef = (normalize(env["NETCLAW_MEMBER_MODEL"]), "edge.env NETCLAW_MEMBER_MODEL")
     else:
-        mdef = (border[0], "follows the Border model")
+        mdef = (DEFAULT_MODEL, "built-in default (members never follow the Border model)")
     out = {}
     for m in members:
         out[m] = (ov["members"][m], f"model-settings.json (override for {m})") if m in ov.get("members", {}) else mdef
@@ -310,6 +312,9 @@ def http_ping(env):
             if provider == "anthropic":
                 r = c.post("https://api.anthropic.com/v1/messages", headers={"x-api-key": key, "anthropic-version": "2023-06-01"},
                            json={"model": model_id, "max_tokens": 1, "messages": [{"role": "user", "content": "ping"}]})
+            elif provider == "openai":
+                r = c.post("https://api.openai.com/v1/chat/completions", headers={"authorization": f"Bearer {key}"},
+                           json={"model": model_id, "max_completion_tokens": 16, "messages": [{"role": "user", "content": "ping"}]})
             else:
                 r = c.post("https://openrouter.ai/api/v1/chat/completions", headers={"authorization": f"Bearer {key}"},
                            json={"model": model_id, "max_tokens": 1, "messages": [{"role": "user", "content": "ping"}]})
@@ -386,6 +391,7 @@ class ModelChange:
                 "suggestions": {p: v["suggest"] for p, v in PROVIDERS.items()},
                 "restart_supported": supports_overrides(self.env), "owner_command": OWNER_RESTART,
                 "rollback": ({"change_id": prev.get("change_id"), "applied_at": prev.get("applied_at")} if prev else None),
+                "quick": self.quick_info(session),
                 "proposals": [self._view(p) for p in self._p.values()][-10:]}
 
     @staticmethod
@@ -658,3 +664,143 @@ class ModelChange:
         record_test(self.env, model, ok, detail, self.clock())
         self.audit.record("model.test", "ok" if ok else "failed", actor=session["user"], session=session["id"], target=model, detail=detail)
         return {"ok": ok, "model": model, "provider": prov, "detail": detail}
+
+    # -- ONE-STEP box (lab mode, privilege 15): test -> apply -> revert -----------------------------------------------------------
+    # Border, the shared member default and each member are set SEPARATELY: a change touches exactly one target.
+    TEST_TTL = 900
+
+    def _quick_target(self, target):
+        names = member_names(self.env)
+        if target in ("border", "member_default") or target in names:
+            return target
+        raise PolicyError("bad_member", "Choose the Border, the shared member default, or one of the members.")
+
+    def _quick_model(self, provider, model):
+        if provider not in PROVIDERS:
+            raise PolicyError("bad_provider", "Unknown provider.")
+        m = str(model or "").strip()
+        if m.startswith(provider + "/") and provider != "openrouter":
+            m = m[len(provider) + 1:]
+        full_ = f"{provider}/{m}"
+        parse_model(full_)
+        return full_
+
+    def _quick_gate(self, session, action):
+        """Lab mode and privilege 15 only. Production keeps the gated propose/approve/apply flow."""
+        self._need_approver(session, action)
+        if self.mode != "lab":
+            self.audit.record(action, "refused", actor=session["user"], session=session["id"], target="model:config", reason="mode")
+            raise PolicyError("mode", "The one-step box is for lab mode; in production use the gated change flow.")
+
+    def quick_info(self, session):
+        prev = self._prev() or {}
+        return {"enabled": self.mode == "lab", "revert": prev.get("summary") if prev.get("summary") else None,
+                "revert_id": prev.get("change_id") if prev.get("summary") else None,
+                "providers": {p: {"host": v["host"], "allowed": host_allowed(self.env, p), "key": key_state(self.env, p)}
+                              for p, v in PROVIDERS.items()}}
+
+    @staticmethod
+    def _fp(key):
+        import hashlib
+        return hashlib.sha256(key.encode()).hexdigest()
+
+    def _quick_key(self, prov, cand):
+        if cand:
+            if not isinstance(cand, str) or not _KEY.fullmatch(cand):
+                raise PolicyError("bad_key", "That API key has characters or a length that no provider issues; nothing was stored.")
+            return cand
+        key = _stored_key(self.env, prov)[0]
+        if not key:
+            raise PolicyError("no_key", f"No {PROVIDERS[prov]['label']} API key is stored; enter one (it is write-only).")
+        return key
+
+    def quick_test(self, session, body):
+        """One tiny real call through the agent's egress path. Stores nothing; the key is never echoed or audited."""
+        self._quick_gate(session, "model.quick_test")
+        self.limits.check(session["id"], "test")
+        body = body if isinstance(body, dict) else {}
+        prov = body.get("provider")
+        model = self._quick_model(prov, body.get("model"))
+        target = self._quick_target(body.get("target") or "border")
+        warn = None
+        if not host_allowed(self.env, prov):
+            warn = (f"{PROVIDERS[prov]['host']} is NOT on this Edge's egress allow-list (NETCLAW_EDGE_EGRESS_ALLOW). The owner must allow it on "
+                    "the workstation (edge_egress_proxy.py --allow-host) and in edge.env; this app never widens egress.")
+        key = self._quick_key(prov, body.get("api_key"))
+        t0 = time.monotonic()
+        try:
+            code = int(self.post(prov, model.split("/", 1)[1], key))
+            ok, detail = code == 200, _status_text(code)
+        except Exception as exc:   # noqa: BLE001 - class name only
+            ok, detail = False, f"could not reach {PROVIDERS[prov]['host']} ({type(exc).__name__}); is the tunnel up and the host allowed?"
+        ms = int((time.monotonic() - t0) * 1000)
+        if ok and not warn:
+            self._tested = {k: v for k, v in getattr(self, "_tested", {}).items() if self.clock() - v < self.TEST_TTL}
+            self._tested[(model, self._fp(key))] = self.clock()
+        self.audit.record("model.quick_test", "ok" if ok else "failed", actor=session["user"], role=session["role"], session=session["id"],
+                          target=f"model:{target}", provider=prov, model=model, latency_ms=ms)
+        return {"ok": ok, "model": model, "provider": prov, "target": target, "detail": detail, "latency_ms": ms, "warning": warn}
+
+    def quick_apply(self, session, body):
+        self._quick_gate(session, "model.quick_apply")
+        self.limits.check(session["id"], "change")
+        body = body if isinstance(body, dict) else {}
+        prov = body.get("provider")
+        try:
+            model = self._quick_model(prov, body.get("model"))
+            target = self._quick_target(body.get("target") or "border")
+            self._checked(model)
+            key = self._quick_key(prov, body.get("api_key"))
+            new_key = body.get("api_key") or None
+            tested = self.clock() - getattr(self, "_tested", {}).get((model, self._fp(key)), -1e12) < self.TEST_TTL
+            if not tested and not body.get("without_test"):
+                raise PolicyError("test_first", "Run Test first (it must pass), or tick 'apply without test'.")
+        except PolicyError as exc:
+            self.audit.record("model.quick_apply", "refused", actor=session["user"], role=session["role"], session=session["id"],
+                              target="model:config", reason=exc.code)
+            raise
+        if not self._mutex.acquire(blocking=False):
+            raise PolicyError("busy", "Another model change is in flight; retry shortly.")
+        try:
+            data = _data(self.env)
+            names = member_names(self.env)
+            cur = overrides(self.env)
+            before_all = resolve(self.env, cur, names)
+            before = before_all["border"][0] if target == "border" else before_all["member_default"][0] if target == "member_default" \
+                else before_all["members"][target][0]
+            new = {"border": cur["border"], "member_default": cur["member_default"], "members": dict(cur["members"])}
+            if target in ("border", "member_default"):
+                new[target] = model
+            else:
+                new["members"][target] = model
+            pid = "qm-" + _secrets.token_hex(5)
+            prev_settings = _read_json(data / SETTINGS_FILE)
+            sp = secret_path(self.env)
+            prev = {"change_id": pid, "applied_at": self.clock(), "settings": prev_settings if isinstance(prev_settings, dict) else None,
+                    "secrets_replaced": bool(new_key), "had_secret_file": sp.is_file(),
+                    "summary": {"target": target, "from": before, "to": model, "provider": prov}}
+            if new_key and sp.is_file():
+                shutil.copy2(sp, sp.with_name(sp.name + ".prev"))
+                os.chmod(sp.with_name(sp.name + ".prev"), 0o600)
+            _write_private(data / PREV_FILE, json.dumps(prev))
+            if new_key:
+                ck = _env_keys(sp, {v["key_env"] for v in PROVIDERS.values()})
+                ck[PROVIDERS[prov]["key_env"]] = new_key
+                _write_private(sp, "".join(f"{k}={v}\n" for k, v in sorted(ck.items()) if _ENVKEY.fullmatch(k) and _KEY.fullmatch(v)))
+            _write_private(data / SETTINGS_FILE, json.dumps({"schema": 1, "border": new["border"], "member_default": new["member_default"],
+                                                             "members": new["members"], "changed_by": session["user"],
+                                                             "change_id": pid, "changed_at": self.clock()}, indent=2))
+            restart = self._restart() if before != model or new_key else {"restarted": False, "owner_command": None, "detail": "No restart needed."}
+            self.audit.record("model.quick_apply", "ok", actor=session["user"], role=session["role"], session=session["id"],
+                              target=f"model:{target}", proposal_id=pid, before=before, after=model, provider=prov,
+                              key_replaced=bool(new_key), tested=bool(tested), restarted=restart["restarted"], mode=self.mode)
+            return {"id": pid, "state": "applied", "target": target, "from": before, "to": model, "tested": bool(tested), "restart": restart}
+        finally:
+            self._mutex.release()
+
+    def quick_revert(self, session):
+        self._quick_gate(session, "model.quick_revert")
+        prev = self._prev()
+        if not prev or not prev.get("summary"):
+            raise PolicyError("no_rollback", "There is nothing to revert.")
+        return self.rollback(prev["change_id"], session)

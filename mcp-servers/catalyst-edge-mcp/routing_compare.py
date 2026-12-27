@@ -12,7 +12,7 @@ RANK = {"healthy": 0, "unknown": 1, "warning": 2, "critical": 3}
 FINDING_TYPES = ("view_unavailable", "partial_read", "neighbour_state", "missing_neighbour", "flap", "rib_fib_gap",
                  "prefix_mismatch", "prefix_drop", "hold_timer", "identity_mismatch", "originated_missing",
                  "vtep_lost", "evpn_route_drop")
-DOWNISH = {"idle", "active", "connect", "down", "admin down", "init", "opensent", "openconfirm", "pending"}
+DOWNISH = {"idle (admin)", "idle", "active", "connect", "down", "admin down", "init", "opensent", "openconfirm", "pending"}
 WINDOW_S = 600
 SAMPLE = 8
 
@@ -163,15 +163,17 @@ def compare(proto, nview, iview, ident, history=(), now=0.0, window_s=WINDOW_S):
                 continue
             f.append(F(_sev_state(n["state"]), "neighbour_state", "neighbour", f"{P}: NetClaw's neighbour {n['id']} is {n['state']}", "Not Established/Full/Up at NetClaw."))
     if i_ok and n_ok and applicable and proto != "bgp":     # IGPs share a segment: every router should be in both tables
+        internal_ids = {key for peer in iview["neighbours"] for key in _ids(peer)}
+        neighbour_ids = {key for peer in nview["neighbours"] for key in _ids(peer)}
         for n in nview["neighbours"]:
             if n is sw:
                 continue
-            if find(iview, [n["id"], n.get("address"), n.get("name")]) is None:
+            if internal_ids.isdisjoint(_ids(n)):
                 f.append(F("warning", "missing_neighbour", "neighbour", f"{P}: NetClaw sees {n['id']} but the switch does not", "Known to NetClaw only."))
         for n in iview["neighbours"]:
             if n is nc:
                 continue
-            if find(nview, [n["id"], n.get("address"), n.get("name")]) is None:
+            if neighbour_ids.isdisjoint(_ids(n)):
                 f.append(F("warning", "missing_neighbour", "internal", f"{P}: the switch sees {n['id']} but NetClaw does not", "Known to the switch only."))
 
     # hold timers

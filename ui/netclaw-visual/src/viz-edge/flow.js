@@ -38,6 +38,7 @@ export class Flow {
     this.v.dirty = true;
   }
   tick(dt) {
+    if (this.reduced() && !this.v.dirty) return;
     const w = this.w || 1;
     let moving = false;
     for (const t of this.tracks) {

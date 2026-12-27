@@ -21,8 +21,48 @@ class EnrollmentSuccess extends EnrollmentOutcome {
 class EnrollmentFailure extends EnrollmentOutcome {
   final String message;
   final bool pending;
-  EnrollmentFailure(this.message, {this.pending = false});
+
+  /// The Border refused the switch sign-in (wrong login, locked out, ...) and enrolled nothing; the same QR can be tried again
+  /// with another login. False for every other failure.
+  final bool hostLoginRetry;
+  EnrollmentFailure(
+    this.message, {
+    this.pending = false,
+    this.hostLoginRetry = false,
+  });
 }
+
+/// The scanned code belongs to an Edge Border that admits a phone only after a sign-in with the HOST PARENT DEVICE's
+/// (switch) account. Nothing was dialed yet: ask for the login, then call [attemptEnrollmentFromQr] again with it.
+class EnrollmentNeedsHostLogin extends EnrollmentOutcome {
+  final EnrollmentQrPayload payload;
+  EnrollmentNeedsHostLogin(this.payload);
+}
+
+/// A switch username and password for ONE enrollment request. Held in memory only; never written to disk, never printed
+/// (toString is redacted), and the caller should drop the reference as soon as the request returns.
+class HostLoginCredentials {
+  final String username;
+  final String password;
+  const HostLoginCredentials(this.username, this.password);
+
+  @override
+  String toString() => 'HostLoginCredentials(<redacted>)';
+}
+
+/// Plain-words text for each fixed refusal code the Border sends (host_login.py MESSAGES). Unknown code: generic.
+String hostLoginMessage(String? code) => switch (code) {
+  'host_login_denied' => 'The switch did not accept that username and password.',
+  'host_login_locked' =>
+    'Too many failed sign-ins. Wait a few minutes before trying again.',
+  'host_login_unavailable' =>
+    'The Border could not reach the switch to check the sign-in. Try again shortly.',
+  'host_login_refused' =>
+    'That switch account has no access, so it cannot enroll a phone.',
+  'host_login_required' =>
+    'This Border needs a sign-in with the switch account. Update NetClaw and scan the code again.',
+  _ => 'The Border refused the switch sign-in.',
+};
 
 /// Parses `raw` as an enrollment QR payload and attempts enrollment.
 /// Domain-mismatch (research D7) and single-use-token failures are caught
@@ -62,6 +102,9 @@ Future<EnrollmentOutcome> attemptEnrollmentFromQr(
   /// label is sent instead — the Border must never receive a null again.
   String? displayName,
   EnrollmentStore? store,
+
+  /// The host parent device login, once the user has typed it (see [EnrollmentNeedsHostLogin]).
+  HostLoginCredentials? hostLogin,
   Future<EdgeClient> Function(
     EnrollmentQrPayload, {
     required String memberId,
@@ -69,11 +112,25 @@ Future<EnrollmentOutcome> attemptEnrollmentFromQr(
     String? displayName,
   })?
   enroll,
+
+  /// Test seam for the host-login variant (kept separate so every existing `enroll` stand-in keeps its signature).
+  Future<EdgeClient> Function(
+    EnrollmentQrPayload, {
+    required String memberId,
+    required EdgeIdentity identity,
+    String? displayName,
+    ({String username, String password})? hostLogin,
+  })?
+  enrollWithHostLogin,
 }) async {
   var submitted = false;
   String? preparedFingerprint;
   try {
     final payload = EnrollmentQrPayload.parse(raw);
+    // Nothing is dialed, saved or sent until the person has signed in to the switch.
+    if (payload.hostLogin && hostLogin == null) {
+      return EnrollmentNeedsHostLogin(payload);
+    }
     final label = (displayName == null || displayName.trim().isEmpty)
         ? defaultDeviceLabel(memberId)
         : displayName.trim();
@@ -99,17 +156,32 @@ Future<EnrollmentOutcome> attemptEnrollmentFromQr(
           clusterPin: payload.clusterPin,
           clusterNodeId: payload.clusterNodeId,
           clientNonce: payload.clientNonce,
+          catclaw: payload.catclaw,
+          edgeOrigin: payload.edgeOrigin,
+          hostName: payload.hostName,
           pending: true,
         ),
       );
     }
     submitted = store != null;
-    final client = await (enroll ?? EdgeClient.enroll)(
-      payload,
-      memberId: memberId,
-      identity: identity,
-      displayName: label,
-    );
+    final login = payload.hostLogin ? hostLogin : null; // never sent to a Border that did not ask for it
+    final client = login == null
+        ? await (enroll ?? EdgeClient.enroll)(
+            payload,
+            memberId: memberId,
+            identity: identity,
+            displayName: label,
+          )
+        : await (enrollWithHostLogin ?? EdgeClient.enroll)(
+            payload,
+            memberId: memberId,
+            identity: identity,
+            displayName: label,
+            hostLogin: (
+              username: login.username,
+              password: login.password,
+            ),
+          );
     try {
       if (store != null) {
         if (client.enrollFingerprint != fingerprint) {
@@ -131,6 +203,9 @@ Future<EnrollmentOutcome> attemptEnrollmentFromQr(
             clusterNodeId: client.clusterBinding?.nodeId,
             clusterDescriptor: client.clusterBinding?.descriptor,
             enrollmentGeneration: client.protectedDevice?.enrollmentGeneration,
+            catclaw: payload.catclaw,
+            edgeOrigin: payload.edgeOrigin,
+            hostName: payload.hostName,
           ),
         );
       }
@@ -158,6 +233,23 @@ Future<EnrollmentOutcome> attemptEnrollmentFromQr(
       'This QR points at the wrong Border.\n${e.toString()}',
     );
   } on EdgeClientException catch (e) {
+    final hostLoginCode = e.data?['host_login_code'];
+    if (hostLoginCode is String) {
+      // The Border refused BEFORE enrolling anything (and without spending the code): the pending record is removed so the
+      // same QR can be retried with another login. Proof of "not enrolled" is the Border's own fixed code, not a guess.
+      if (store != null && preparedFingerprint != null) {
+        final retained = await store.load();
+        if (retained?.pending == true &&
+            retained?.memberId == memberId &&
+            retained?.keyFingerprint == preparedFingerprint) {
+          await store.clear();
+        }
+      }
+      return EnrollmentFailure(
+        hostLoginMessage(hostLoginCode),
+        hostLoginRetry: hostLoginCode != 'host_login_required',
+      );
+    }
     if (submitted) {
       final proof = e.data;
       if (store != null &&

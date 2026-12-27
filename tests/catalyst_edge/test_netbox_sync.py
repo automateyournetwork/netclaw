@@ -93,7 +93,9 @@ def test_every_drift_type_is_found_with_switch_wins_defaults():
     assert [i["object"] for i in k["ip_not_in_netbox"]] == ["10.1.1.1/24", "192.0.2.5/24"]
     assert [i["object"] for i in k["ip_missing_on_switch"]] == ["10.9.9.9/24"]
     for i in sum(k.values(), []):
-        assert i["recommended"] == "push" and i["push"]["available"] is True        # NetBox is updated to match the switch
+        assert i["push"]["available"] is True                                         # NetBox is updated to match the switch
+        # ...but "recommended" (what Select all recommended picks) never includes a push that marks something offline in NetBox
+        assert i["recommended"] == (None if i["push"]["second_confirm"] else "push")
     st = k["state_mismatch"][0]["push"]["ops"][0]
     assert (st["field"], st["old"], st["new"]) == ("enabled", True, False)           # NetBox says up, switch says shutdown -> NetBox follows the switch
     assert k["description_mismatch"][0]["push"]["ops"][0]["new"] == "uplink to core"
@@ -496,7 +498,7 @@ def test_snapshot_shape():
 
 
 # ---- the guard in front of the vendored CRUD server -----------------------------------------------------------------------------
-@pytest.mark.parametrize("tool", ["netbox_delete_object", "netbox_bulk_create_objects", "netbox_bulk_update_objects", "netbox_bulk_delete_objects",
+@pytest.mark.parametrize("tool", ["netbox_bulk_create_objects", "netbox_bulk_update_objects", "netbox_bulk_delete_objects",
                                   "netbox_create_available", "netbox_get_available", "netbox_list_object_types"])
 def test_guard_refuses_delete_bulk_and_discovery_tools(tool):
     with pytest.raises(guard.GuardRefused) as e:
@@ -504,7 +506,7 @@ def test_guard_refuses_delete_bulk_and_discovery_tools(tool):
     assert e.value.code == "tool_not_allowed"
 
 
-@pytest.mark.parametrize("otype", ["users.users", "users.tokens", "users.permissions", "extras.webhooks", "dcim.sites", "dcim.devices", "core.object-changes", "ipam.prefixes"])
+@pytest.mark.parametrize("otype", ["users.users", "users.tokens", "users.permissions", "extras.webhooks", "core.object-changes", "ipam.prefixes", "ipam.vlans", "dcim.racks", "dcim.platforms"])
 def test_guard_refuses_writes_to_every_type_except_interfaces_and_ips(otype):
     for tool, extra in (("netbox_create_object", {"data": {"name": "x"}}), ("netbox_update_object", {"object_id": 1, "data": {"description": "x"}})):
         with pytest.raises(guard.GuardRefused) as e:
@@ -512,7 +514,7 @@ def test_guard_refuses_writes_to_every_type_except_interfaces_and_ips(otype):
         assert e.value.code == "type_not_allowed"
 
 
-@pytest.mark.parametrize("otype", ["users.users", "users.tokens", "users.permissions", "extras.webhooks", "dcim.sites", "ipam.prefixes"])
+@pytest.mark.parametrize("otype", ["users.users", "users.tokens", "users.permissions", "extras.webhooks", "ipam.prefixes", "ipam.vlans"])
 def test_guard_refuses_reads_of_user_token_permission_and_other_types(otype):
     for tool, args in (("netbox_get_object", {"object_id": 1}), ("netbox_list_objects", {"limit": 5})):
         with pytest.raises(guard.GuardRefused):
@@ -534,7 +536,7 @@ def test_guard_field_limits_and_patch_only_and_changelog_scope():
         guard.check_call("netbox_list_objects", {"object_type": "core.object-changes", "filters": {"changed_object_type": "dcim.interface", "changed_object_id": 1}, "limit": 50})
 
 
-def test_the_guarded_server_exposes_exactly_four_tools_and_calls_the_guard():
+def test_the_guarded_server_exposes_exactly_the_five_guarded_tools_and_calls_the_guard():
     src = (CRUD / "guarded_server.py").read_text()
     tree = ast.parse(src)
     tools = [n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and any("tool" in ast.dump(d) for d in n.decorator_list)]
@@ -542,17 +544,20 @@ def test_the_guarded_server_exposes_exactly_four_tools_and_calls_the_guard():
     for n in ast.walk(tree):
         if isinstance(n, ast.FunctionDef) and n.name in tools:
             assert "check_call" in ast.get_source_segment(src, n)
-    assert "delete" not in src.replace("delete, bulk", "")
+    assert src.count("delete_object(") == 2      # the guarded tool and the one upstream call inside it
     assert (CRUD / "PIN").read_text().strip() == "6487e2ebd6503c4a262e1bf6e9418a64cdf7e47e" and (CRUD / "LICENSE").exists()
 
 
-def test_the_member_skill_script_never_prints_or_reads_the_token_and_uses_no_delete():
+def test_the_member_skill_script_never_prints_the_token_and_deletes_only_in_a_rollback_by_recorded_id():
     text = SKILL.read_text()
-    assert "NETBOX_TOKEN" not in text.split('"""', 2)[2] and "delete" not in text.lower().replace("never deletes", "").replace("no delete", "")
+    body = text.split('"""', 2)[2]
+    assert "print(" not in body.replace('print("NETBOX_SYNC_JSON: "', "")
+    assert body.count("NETBOX_TOKEN") <= 9                     # presence checks, the env fill and redaction only; the value is never emitted
+    assert "netbox_delete_object" in body and "bulk" not in body.lower()
 
 
 # ---- Border/Edge never imports or calls the writer or any HTTP client ---------------------------------------------------------------
-BORDER = ["netbox_sync.py", "edge_app.py", "member_delegate.py", "hud_page.py"]
+BORDER = ["netbox_sync.py", "edge_app.py", "edge_app_main.py", "member_delegate.py", "hud_page.py"]
 
 
 @pytest.mark.parametrize("name", BORDER)
@@ -655,7 +660,7 @@ def test_card_wiring_buttons_busy_visual_refresh_and_policy_text():
         assert f"id={i}" in PAGE, i
     assert "Switch wins" in PAGE and "Push vs Pull" in PAGE and "title=" in PAGE.split("id=nbtip")[1].split(">")[0]
     assert "Select all recommended" in PAGE and "Preview changes (dry run)" in PAGE
-    for needle in ("busy(b,true,'Planning')", "busy(b,true,'Applying')", "busy(b,true,'Rolling back')", "nbPost('approve'", "nbPost('apply'",
+    for needle in ("busy(b,true,'Planning')", "busy(b,true,'Applying '", "busy(b,true,'Rolling back')", "nbPost('approve'", "nbPost('apply'",
                    "nbPost('rollback'", "memberCall('netbox','snapshot'", "await nbGet()", "x-edge-action", "data-nbsel", "data-nbc2", "Type the number of items",
                    "ST.role!='approver'", "never executed", "Push switch state to NetBox", "Pull NetBox intent to the switch"):
         assert needle in script or needle in PAGE, needle
@@ -666,4 +671,7 @@ def test_card_wiring_buttons_busy_visual_refresh_and_policy_text():
 def test_background_netbox_refresh_makes_no_member_call_unless_forced():
     from hud_page import PAGE
     s = PAGE.split("async function nbSync(force){")[1].split("\n")[0]
-    assert s.startswith("if(force){await memberCall('netbox','snapshot'") and s.endswith("await nbGet()}")
+    # the ONLY way nbSync reaches a member is through nbSnap, and only inside `if(force){...}`; the unforced path just reads the Border's view
+    assert s.startswith("if(force){await nbSnap()}") and s.endswith("await nbGet()}")
+    snap = PAGE.split("async function nbSnap(){")[1].split("async function nbSync")[0]
+    assert "memberCall('netbox','snapshot'" in snap and "true" in snap.split("memberCall('netbox','snapshot'")[1].split(")")[0]   # always force=true

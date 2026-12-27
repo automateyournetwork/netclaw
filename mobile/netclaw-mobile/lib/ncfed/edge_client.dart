@@ -559,6 +559,8 @@ class EdgeClient implements EdgeRpcSource {
     required EdgeIdentity identity,
     String runtimeKind = 'mobile',
     String? displayName,
+    // Edge Border: the host parent device's login. Travels only inside this wss request; never stored or logged here.
+    ({String username, String password})? hostLogin,
   }) async {
     verifyClawDomainBeforeDial(payload);
     final verifiedCluster = await _clusterPreflight(payload);
@@ -608,6 +610,11 @@ class EdgeClient implements EdgeRpcSource {
         'signature': hexEncode(signature),
         'runtime_kind': runtimeKind,
         'display_name': ?displayName,
+        if (hostLogin != null)
+          'host_login': {
+            'username': hostLogin.username,
+            'password': hostLogin.password,
+          },
       });
       await client._rememberBorder(result, payload);
       client.enrollFingerprint = result['enroll_fingerprint'] as String?;

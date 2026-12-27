@@ -161,7 +161,8 @@ def compute(rt, protocols_snapshot=None) -> dict:
         model = None
     return {
         "chat": True, "hud": hud_enabled(env), "model": model,
-        "feeds": True, "interfaces": True, "events": True, "change_workflow": True,
+        "feeds": True, "interfaces": True, "events": True, "change_workflow": True, "members_ui": True, "timeline": True,
+        "standalone_members": str(env.get("NETCLAW_REMOTE_MEMBERS", "off")).lower() in ("on", "1", "true", "yes"),   # the old wild-member enroll path; remote members normally come over NCFED
         "vitals": {"cpu": (rc.get("cpu") or {}).get("five-minutes") is not None,
                    "memory": (rc.get("memory") or {}).get("used_pct") is not None,
                    "temperature": bool(rc.get("temperature"))},

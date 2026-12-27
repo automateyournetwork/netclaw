@@ -2,7 +2,11 @@
 import * as THREE from 'three';
 
 export function webglAvailable() {
-  try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; }
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    return !!gl;
+  } catch { return false; }
 }
 
 export class View {
@@ -10,8 +14,8 @@ export class View {
     this.host = host; this.ortho = ortho; this.visible = true; this.dirty = true; this.lost = false;
     this.canvas = document.createElement('canvas');
     this.canvas.setAttribute('role', 'img');
-    host.appendChild(this.canvas);
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
+    host.appendChild(this.canvas);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
     this.renderer.setClearColor(0x000000, 0);
     this.scene = new THREE.Scene();
@@ -29,7 +33,7 @@ export class View {
   resize() {
     const w = Math.max(1, this.host.clientWidth), h = Math.max(1, this.host.clientHeight);
     this.w = w; this.h = h;
-    this.renderer.setSize(w, h, false);
+    if (this.canvas.width !== Math.floor(w * this.renderer.getPixelRatio()) || this.canvas.height !== Math.floor(h * this.renderer.getPixelRatio())) this.renderer.setSize(w, h, false);
     this.canvas.style.width = '100%'; this.canvas.style.height = '100%';
     if (!this.ortho) { this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
     this.onResize && this.onResize(w, h);
@@ -38,8 +42,8 @@ export class View {
   render() { if (this.visible && !this.lost) this.renderer.render(this.scene, this.camera); }
   dispose() {
     this.ro.disconnect(); this.io.disconnect();
-    this.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m.dispose()); });
+    this.scene.traverse((o) => { if (o.isInstancedMesh) o.dispose(); if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m.dispose()); });
     for (const d of this.disposables) d.dispose && d.dispose();
-    this.renderer.dispose(); this.canvas.remove();
+    this.renderer.dispose(); this.renderer.forceContextLoss(); this.canvas.remove();
   }
 }

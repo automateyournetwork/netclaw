@@ -1,6 +1,6 @@
 ---
 name: netbox-sync
-description: "Apply an EXACT, hash-checked plan of NetBox updates for one Catalyst switch (interface enabled/description, interface and IP create, IP status), or read a structured NetBox snapshot of that switch. Use only when the Border/Edge hands you a plan or asks for a snapshot. Never deletes, never touches another device."
+description: "Apply an EXACT, hash-checked plan of NetBox updates for one Catalyst switch (interface enabled/description, interface and IP create, IP status), a FIRST-TIME onboarding plan (create manufacturer, device type, site, device role and device) and its rollback, or read a structured NetBox snapshot of that switch. Use only when the Border/Edge hands you a plan or asks for a snapshot. Never deletes, never touches another device."
 license: Apache-2.0
 user-invocable: false
 metadata:
@@ -38,4 +38,9 @@ item failed or was skipped, `VERDICT: fail` if `ok` is false.
   immediately before writing (a mismatch aborts that item and changes nothing in it), and works only on the plan's device.
 - Never print, request or place `NETBOX_TOKEN` in a prompt, argument or log. If the script says the plan was refused, report that;
   do not edit the plan to make it pass.
-- Allowed writes: interface `enabled`/`description`, creating an interface or IP, IP `status`. Nothing else, ever.
+- Allowed writes: interface `enabled`/`description`, creating an interface or IP, IP `status`. Onboarding plans (`kind: onboard`) may
+  additionally CREATE exactly: manufacturer, device type, site, device role, device (get-or-create by name: an existing object is reused
+  and never modified, so re-running creates nothing twice). The ONLY delete is a `kind: rollback` plan removing an object by the id
+  this member recorded when it created it, after checking it still has the recorded name. Nothing else, ever.
+- Snapshot failures are classified (`token_missing`, `token_invalid`, `netbox_unreachable`) so the card can say what to fix; never
+  include the token in any message.

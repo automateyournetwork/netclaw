@@ -1,0 +1,4 @@
+show mac address-table notification mac-move
+MAC Move Notification:  enabled
+
+cat9300#

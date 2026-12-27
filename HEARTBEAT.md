@@ -66,3 +66,17 @@ Send heartbeat check-ins to **all configured channels** — Slack, WebEx, and Te
   - TOON savings percentage (tokens saved vs JSON equivalent)
   - Top 5 most token-expensive operations this session
   - Example: "Session so far: 45,231 tokens ($0.42). TOON saved 38% (27,890 tokens). Top consumer: pyats_show_interfaces (12,450 tokens)."
+
+
+## CatalystClaw (Edge Border) heartbeat
+
+When you run as the Edge Border on a Catalyst 9300 your own heartbeat is `deploy/catalyst-edge/HEARTBEAT.md`; the short form is:
+
+- [ ] **Feeds** - syslog, SNMP traps, RESTCONF and **gNMI telemetry** all fresh (a stalled feed is a finding, once).
+- [ ] **Switch** - interface flaps, error and discard deltas, CPU, memory, temperature; routing neighbours for every protocol present.
+- [ ] **RISK** - Border plus the four members (cve, psirt, netbox, pyats): answering, and the container memory budget is not exhausted.
+- [ ] **Federation** - each peer `federated` with the channel up and the key verified; report a down channel with its cause.
+- [ ] **Posture** - the change engine has no stuck proposal; egress is still the allow-list.
+
+Same rules as above: awareness only, never remediate on a heartbeat, one friendly sentence when nothing changed.
+- [ ] **Conformance** - **You HAVE the RFC MCP (`rfc-mcp` / `rfc-lookup`). Whenever you need to check that behaviour, a config or a protocol state conforms to a standard, LOOK THE RFC UP (search/fetch the RFC and quote the section) instead of answering from memory.** Do this for every protocol finding.

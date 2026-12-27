@@ -1,0 +1,9 @@
+{
+  "_status": "ESTIMATE - owner to confirm. These are placeholder list prices, NOT verified billing rates. Cost shown on the dashboard is an estimate; a model not listed here has cost 'unknown' (never zero).",
+  "unit": "USD per 1,000,000 tokens",
+  "models": {
+    "anthropic/claude-sonnet-5-5": {"input": 3.0, "output": 15.0, "cache_read": 0.3, "status": "ESTIMATE - owner to confirm"},
+    "anthropic/claude-opus-4-8":   {"input": 15.0, "output": 75.0, "cache_read": 1.5, "status": "ESTIMATE - owner to confirm"},
+    "openai/gpt-6.3-astra":        {"input": 2.5, "output": 10.0, "cache_read": 0.25, "status": "ESTIMATE - owner to confirm"}
+  }
+}

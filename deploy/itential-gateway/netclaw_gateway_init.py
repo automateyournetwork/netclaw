@@ -46,7 +46,12 @@ PORTS = {"bgp_api": 8179, "bgp": 1179, "in2n": 5001, "openclaw": 18789,
 DEFAULT_MODEL = "openrouter/anthropic/claude-sonnet-5.5"
 # Member profile -> MCP servers kept in its scoped OpenClaw config.
 MEMBER_SERVERS = {"netbox": ["netbox-mcp"], "pyats": ["pyats-mcp"], "cml": ["cml-mcp"], "itential": ["itential-mcp"],
-                  "subnet": ["subnet-calc-mcp"]}
+                  "subnet": ["subnet-calc-mcp"], "jev": ["jev-mcp"]}
+# Jev is decision-only (advisory typed judgments): its scope is FIXED to the six jev-* skills. No profile matcher, no device,
+# no write tools. With no key it still starts and answers "disabled: no key".
+FIXED_SCOPE = {"jev": ["jev-change-review", "jev-incident-triage", "jev-diagnostic-advice", "jev-specialist-advice",
+                       "jev-answer-review", "jev-evidence-review"]}
+JEV_MEMBER_STATE = "member-state.json"   # secret-free: {"enabled": bool, "reason": ...}
 # Itential admin/builder/operator skills, fetched at pinned commits at image build (GPL; not vendored).
 ITENTIAL_SKILLS = Path(os.environ.get("NETCLAW_ITENTIAL_SKILLS", "/opt/netclaw/itential-skills"))
 # Member profile -> keys copied from /run/netclaw-secrets/<profile>.env into that member's private env only.
@@ -57,7 +62,8 @@ MEMBER_SECRET_KEYS = {"netbox": ("NETBOX_URL", "NETBOX_TOKEN", "NETBOX_VERIFY_SS
                       "itential": ("ITENTIAL_MCP_PLATFORM_HOST", "ITENTIAL_MCP_PLATFORM_PORT",
                                    "ITENTIAL_MCP_PLATFORM_CLIENT_ID", "ITENTIAL_MCP_PLATFORM_CLIENT_SECRET",
                                    "ITENTIAL_MCP_PLATFORM_DISABLE_VERIFY"),
-                      "subnet": ()}
+                      "subnet": (),
+                      "jev": ("JEV_API_KEY", "JEV_ENABLED")}   # only ever in <secrets>/jev.env and the jev member's own .env
 # Python runtime per component record (component-launch reads python-runtimes/records/<component>).
 COMPONENT_VENV = {"n2n": "n2n", "netbox": "netbox", "pyats": "n2n", "cml": "cml", "itential": "itential", "subnet-calc": "subnet"}
 
@@ -260,6 +266,10 @@ def slack_channel_config() -> dict:
             "appToken": {"source": "env", "provider": "default", "id": "SLACK_APP_TOKEN"},
             "botToken": {"source": "env", "provider": "default", "id": "SLACK_BOT_TOKEN"},
             "dmPolicy": "pairing", "groupPolicy": "allowlist",
+            # One "hang on" line in the thread while tools or member claws work; no tool names or commands in Slack.
+            "streaming": {"mode": "progress", "progress": {
+                "label": "Got it, hang on. I'm working on it. Questions that involve member claws can take a few minutes.",
+                "toolProgress": False, "commandText": "status"}},
             "channels": {room: {"enabled": True, "requireMention": True} for room in rooms}}
 
 
@@ -308,6 +318,10 @@ def record_runtimes(home: Path, components) -> None:
 
 
 def member_servers(member: str) -> dict:
+    if member == "jev":   # launched directly, reading ONLY its own env file (never the Border's)
+        home = DATA / "members" / "jev"
+        return {"jev-mcp": {"transport": "stdio", "command": str(VENVS / "n2n/bin/python"),
+                            "args": ["-u", str(SOURCE / "mcp-servers/jev-mcp/server.py"), "--env-file", str(home / ".env")]}}
     if member == "cml":
         return {"cml-mcp": {"transport": "stdio", "command": str(VENVS / "cml/bin/python"), "args": ["-m", "cml_mcp"],
                             "env": {k: "${" + k + "}" for k in MEMBER_SECRET_KEYS["cml"]}}}
@@ -372,6 +386,8 @@ def itential_skill_dirs() -> dict:
 
 
 def specialty(profile: str) -> list:
+    if profile in FIXED_SCOPE:
+        return list(FIXED_SCOPE[profile])
     out = subprocess.run([str(VENVS / "n2n/bin/python"), str(SOURCE / "scripts/in2n-profiles.py"), "scope", profile],
                          capture_output=True, text=True, check=True, cwd=str(SOURCE)).stdout
     names = [e["name"] for e in json.loads(out) if e.get("tier") == "specialty"]
@@ -467,6 +483,13 @@ def member_env(cfg: dict, member: str, model_secrets: dict, scope: list) -> dict
             values["PYATS_TESTBED_PATH"] = str(testbed)
     if member == "cml":
         values.setdefault("CML_VERIFY_SSL", "false")
+    if member == "jev":
+        # Decision-only. Degrades cleanly: with no key the member still starts and answers 'disabled: no key'.
+        has_key = bool(values.get("JEV_API_KEY"))
+        values["JEV_ENABLED"] = "true" if has_key and values.get("JEV_ENABLED", "true").lower() in ("1", "true", "yes") else "false"
+        values["JEV_DATA_DIR"] = str(home / "jev")
+        values["JEV_GAIT_ROOT"] = str(home)
+        values["JEV_MCP_SCRIPT"] = str(SOURCE / "mcp-servers/jev-mcp/server.py")
     if member == "subnet":
         values["SUBNET_MCP_SCRIPT"] = str(SOURCE / "mcp-servers/subnet-calculator-mcp/servers/subnetcalculator_mcp.py")
     return values
@@ -480,7 +503,12 @@ def stage_member(cfg: dict, member: str, model_secrets: dict):
     """Member runtime files (env, skills, OpenClaw config). Rebuilt on every start; enrollment is not."""
     home = private_dir(DATA / "members" / member)
     scope = specialty(member)
-    write_private(home / ".env", dotenv(member_env(cfg, member, model_secrets, scope)))
+    values = member_env(cfg, member, model_secrets, scope)
+    write_private(home / ".env", dotenv(values))
+    if member == "jev":
+        private_dir(home / "jev")
+        on = values.get("JEV_ENABLED") == "true"
+        write_private(home / JEV_MEMBER_STATE, json.dumps({"enabled": on, "reason": "" if on else "disabled: no key"}))
     record_runtimes(home, ["n2n"] + [s.removesuffix("-mcp") for s in MEMBER_SERVERS[member] if s not in ("cml-mcp", "itential-mcp")])
     mws = private_dir(home / "workspace")
     private_dir(mws / "skills")
@@ -520,6 +548,7 @@ def stage_border_config(cfg: dict) -> None:
     """The Border's OpenClaw config. Rebuilt on every start."""
     border = DATA / "border"
     servers = {"n2n-mcp": mcp_entry("n2n", "n2n-mcp", {"BGP_DAEMON_API": f"http://127.0.0.1:{PORTS['bgp_api']}"})}
+    servers["n2n-mcp"]["timeout"] = 330   # another claw's chat may take 300 s; the client default of 60 s cut it off
     write_private(border / "openclaw.json", json.dumps(openclaw_config(border, border / "workspace", cfg["model"],
                                                                        border=True, servers=servers), indent=2))
 
@@ -547,6 +576,65 @@ def prune_write_scope(members: list, risk: str) -> None:
         manager.close()
 
 
+def enroll_member(hub, cfg: dict, member: str, model_secrets: dict, allow_existing: bool = False) -> bool:
+    """Stage one member and enroll it with the Border over loopback (single-use token, pinned key). Needs the Border database
+    open by THIS process, so it runs only at provisioning time, before the daemon starts. Returns False when the member already
+    existed and `allow_existing` skipped it (its home is still re-staged)."""
+    from bgp.federation.manager import FederationManager
+    from bgp.federation.risk import RiskManager
+    home, scope = stage_member(cfg, member, model_secrets)
+    installation = runtime_identity(home)
+    member_id = f"{cfg['risk']}/{member}"
+    existing = hub.get_member(member_id)
+    if existing and existing.get("state") not in ("removed", "quarantined", "provisioned"):
+        if allow_existing:
+            log(f"member {member_id} is already enrolled ({existing.get('state')}); keeping it")
+            return False
+        raise SystemExit(f"member {member_id} already exists on a fresh Border; refusing")
+    member_manager = FederationManager(base_dir=str(home / "n2n"))
+    try:
+        own = RiskManager(member_manager)
+        own.set_role("member", risk_name=cfg["risk"], description=f"{member} member", enabled_stacks="in2n",
+                     border_endpoint=f"127.0.0.1:{PORTS['in2n']}", self_member_id=member_id)
+        own.ensure_self_identity(member_id)
+        provisioned = hub.add_member(member, profile=member, specialty=scope, ttl_seconds=300,
+                                     launch_cmd=member_command(member), on_demand=False)
+        token = provisioned.pop("enrollment_token")
+        provisioned.clear()
+        own.store_risk_anchor(hub.risk_ca_pem())
+        enrolled = hub.consume_token(token, member_id, own.self_cert_pem(), runtime_kind="process",
+                                     display_name=f"{member} member", transport_binding="loopback",
+                                     installation_id=installation)
+        token = None
+        own.store_protected_enrollment({k: enrolled[k] for k in ("member_id", "installation_id", "enrollment_generation")})
+    finally:
+        member_manager.close()
+    log(f"member {member_id} enrolled (loopback, {len(scope)} specialty skills)")
+    return True
+
+
+def enroll_missing_members(cfg: dict, record: dict, model_secrets: dict) -> dict:
+    """NETCLAW_MEMBERS can grow after the first provisioning (for example jev). Enroll what the record does not hold yet,
+    then record it, so the supervisor renders a program for it. Members already in the record are never touched."""
+    missing = [m for m in cfg["members"] if m not in record["members"]]
+    if not missing:
+        return record
+    sys.path.insert(0, str(SOURCE / "mcp-servers/protocol-mcp"))
+    from bgp.federation.manager import FederationManager
+    from bgp.federation.risk import RiskManager
+    manager = FederationManager(base_dir=str(DATA / "border" / "n2n"))
+    try:
+        hub = RiskManager(manager)
+        for member in missing:
+            enroll_member(hub, cfg, member, model_secrets, allow_existing=True)
+            record["members"].append(member)
+    finally:
+        manager.close()
+    write_private(RECORD, json.dumps(record, indent=2))
+    log(f"enrolled additional members {missing}; record now {record['members']}")
+    return record
+
+
 def provision() -> dict:
     cfg = settings()
     private_dir(DATA)
@@ -560,6 +648,7 @@ def provision() -> dict:
         tokens = read_env(DATA / "tokens.env")
         write_private(DATA / "border/.env", dotenv(border_env(cfg, model_secrets, tokens)))
         stage_border_config(cfg)
+        record = enroll_missing_members(cfg, record, model_secrets)
         for member in record["members"]:
             stage_member(cfg, member, model_secrets)
         prune_write_scope(record["members"], cfg["risk"])
@@ -605,31 +694,8 @@ def provision() -> dict:
 
         members = []
         for member in cfg["members"]:
-            home, scope = stage_member(cfg, member, model_secrets)
-            installation = runtime_identity(home)
-            member_id = f"{cfg['risk']}/{member}"
-            if hub.get_member(member_id):
-                raise SystemExit(f"member {member_id} already exists on a fresh Border; refusing")
-            member_manager = FederationManager(base_dir=str(home / "n2n"))
-            try:
-                own = RiskManager(member_manager)
-                own.set_role("member", risk_name=cfg["risk"], description=f"{member} member", enabled_stacks="in2n",
-                             border_endpoint=f"127.0.0.1:{PORTS['in2n']}", self_member_id=member_id)
-                own.ensure_self_identity(member_id)
-                provisioned = hub.add_member(member, profile=member, specialty=scope, ttl_seconds=300,
-                                             launch_cmd=member_command(member), on_demand=False)
-                token = provisioned.pop("enrollment_token")
-                provisioned.clear()
-                own.store_risk_anchor(hub.risk_ca_pem())
-                enrolled = hub.consume_token(token, member_id, own.self_cert_pem(), runtime_kind="process",
-                                             display_name=f"{member} member", transport_binding="loopback",
-                                             installation_id=installation)
-                token = None
-                own.store_protected_enrollment({k: enrolled[k] for k in ("member_id", "installation_id", "enrollment_generation")})
-            finally:
-                member_manager.close()
+            enroll_member(hub, cfg, member, model_secrets)
             members.append(member)
-            log(f"member {member_id} enrolled (loopback, {len(scope)} specialty skills)")
     finally:
         hub_manager.close()
 

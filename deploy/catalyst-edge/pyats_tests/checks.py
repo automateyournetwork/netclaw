@@ -72,7 +72,7 @@ def ev_feeds(text, ctx):
     # Event-feed health is Border-side state (syslog, SNMP trap, gNMI, RESTCONF), not switch state; the app passes it in.
     feeds = (ctx or {}).get("feeds") or {}
     if not feeds:
-        return _res("warn", "feed status was not supplied to this run")
+        return _res("unknown", "feed health is Border-side state and was not supplied to this run (see the Feeds card)")
     names = {k: (v.get("status") if isinstance(v, dict) else v) for k, v in feeds.items()}
     return _res("pass" if all(s == "ok" for s in names.values()) else "fail", ", ".join(f"{k} {s}" for k, s in names.items()))
 
@@ -94,7 +94,8 @@ def ev_ntp(text, ctx):
         m = re.search(r"stratum\s+(\d+)", t)
         return _res("pass", "clock synchronized" + (f", stratum {m.group(1)}" if m else ""))
     if re.search(r"Clock is unsynchronized", t, re.I):
-        return _res("fail", "clock is not synchronized to an NTP server")
+        return _res("fail", "clock is not synchronized to an NTP server right now (here the switch's NTP source is the Border's time bridge, which restarts with the "
+                            "app: after a restart the switch needs several 64-second polls to trust it again)")
     if re.search(r"NTP is not enabled", t, re.I):
         return _res("warn", "NTP is not enabled")
     return None
@@ -130,6 +131,46 @@ def ev_aaa(text, ctx):
     if new_model:
         return _res("warn", "aaa new-model is on but no login authentication list is configured")
     return _res("warn", "AAA is not configured (local login only)")
+
+
+def ev_errdisable(text, ctx):
+    t = text or ""
+    if re.search(r"^%|Invalid input", t, re.M):
+        return None
+    rows = [l for l in t.splitlines() if re.search(r"\berr-disabled\b", l, re.I) and re.match(r"^\S+\s", l) and not l.startswith("Port ")]
+    if rows:
+        return _res("fail", f"{len(rows)} err-disabled port(s): " + ", ".join(r.split()[0] for r in rows[:4]))
+    return _res("pass", "no err-disabled ports")
+
+
+def ev_stack(text, ctx):
+    t = text or ""
+    rows = re.findall(r"^\*?\s*(\d+)\s+(Active|Standby|Member)\s+\S+\s+\d+\s+\S+\s+(\S+)", t, re.M | re.I)
+    if not rows:
+        return None
+    bad = [f"switch {n} {st}" for n, _, st in rows if st.lower() != "ready"]
+    return _res("fail" if bad else "pass", ("; ".join(bad[:3])) if bad else f"{len(rows)} stack member(s), all Ready")
+
+
+def ev_sshv2(text, ctx):
+    t = text or ""
+    if re.search(r"SSH Enabled - version 2\.0", t):
+        return _res("pass", "SSH enabled, version 2.0 only")
+    if re.search(r"SSH Enabled - version 1\.99", t):
+        return _res("warn", "SSH accepts version 1 (1.99); set `ip ssh version 2`")
+    if re.search(r"SSH Disabled", t, re.I):
+        return _res("fail", "SSH is disabled")
+    return None
+
+
+def ev_uptime(text, ctx):
+    t = text or ""
+    m = re.search(r"uptime is\s+(.*)", t)
+    if not m:
+        return None
+    u = m.group(1).strip()
+    recent = not re.search(r"hour|day|week|year", u)      # only minutes: a reload moments ago
+    return _res("warn" if recent else "pass", f"up {u}" + (" (reloaded very recently)" if recent else ""))
 
 
 def ev_reachability(text, ctx):
@@ -170,6 +211,10 @@ CHECKS = [
     Check("crashfiles", "No crash or core files", ev_crashfiles, ("dir crashinfo:",), extra=True),
     Check("reachability", "SSH and RESTCONF reachable", ev_reachability, extra=True),
     Check("aaa", "AAA configured", ev_aaa, ("show running-config | include ^aaa (new-model|authentication login)",), extra=True),
+    Check("errdisable", "No err-disabled ports", ev_errdisable, ("show interfaces status err-disabled",), extra=True),
+    Check("stack", "Stack members all Ready", ev_stack, ("show switch",), extra=True),
+    Check("sshv2", "SSH version 2 only", ev_sshv2, ("show ip ssh",), extra=True),
+    Check("uptime", "Not reloaded in the last hour", ev_uptime, ("show version | include uptime is",), extra=True),
 ]
 BY_ID = {c.id: c for c in CHECKS}
 CATALOG = [{"id": c.id, "title": c.title, "engine": "pyats" if c.extra else "both"} for c in CHECKS]

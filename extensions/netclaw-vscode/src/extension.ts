@@ -38,6 +38,8 @@ import { cloudInputOrigin, discoverCloudBorder, cloudAccessMode, cloudExecutionM
 import { deployGcp } from './views/gcp';
 import { fetchNodePosture, formatPosture } from './client/posture';
 import { remoteHudFeatures, remoteDomainFeature, remoteCommandFeature } from "./client/remote-hud";
+import { edgeProfile } from "./client/edge";
+import { registerEdge } from "./views/edge";
 
 export async function activate(context: vscode.ExtensionContext) {
   setClientVersion(String(context.extension?.packageJSON?.version ?? ""));
@@ -611,6 +613,18 @@ export async function activate(context: vscode.ExtensionContext) {
       { label: "Replace cloud endpoint", command: "netclaw.replaceCloudEndpoint", icon: "link" },
       { label: "Disconnect", command: "netclaw.disconnect", icon: "debug-disconnect" },
     ];
+    // An Edge Border: a badge, the native CatClaw views (Activity Bar) and one honest line for everything it does not serve.
+    if (remote && edgeProfile(connection.identity)) {
+      if (group === "estate" || group === "operations") return [
+        { label: "Edge Border", description: "CatClaw views are in the Activity Bar", command: "netclaw.catclaw.whatCanIDo", icon: "verified" },
+        ...(connection.owner?.sessionState ? [
+          { label: "Open the Edge dashboard in the browser", command: "netclaw.catclaw.openDashboard", icon: "link-external" },
+          { label: `Signed in as ${sessionLabel(connection.owner.sessionState)}`, command: "netclaw.ownerSignOut", icon: "account" },
+          { label: "Sign out of Edge Border", command: "netclaw.ownerSignOut", icon: "sign-out" },
+        ] : [{ label: "Sign in with your switch account", command: "netclaw.ownerSignIn", icon: "key" }]),
+      ];
+      return [{ label: "Not available on an Edge Border", description: "open /edge in the browser", command: "netclaw.catclaw.openDashboard", icon: "info" }];
+    }
     if (remote && !features) {
       if (group === "estate") return [{ label: "Cloud Border identity", command: "netclaw.openOverview", icon: "globe" }];
       if (group === "operations") return [
@@ -758,6 +772,7 @@ export async function activate(context: vscode.ExtensionContext) {
       vscode.window.registerTreeDataProvider("netclaw." + group, tree),
     );
   }
+  registerEdge(context, connection);
   refresh();
   return { connection, profiles, assistants, management, workspace, ownerWorkflow };
 }

@@ -1,0 +1,173 @@
+show crypto pki certificates
+Router Self-Signed Certificate
+  Status: Available
+  Certificate Serial Number (hex): 02
+  Certificate Usage: General Purpose
+  Issuer: 
+    unstructuredname=cat9300.lab.devnetsandbox.local
+    cn=netclaw-https
+  Subject:
+    Name: cat9300.lab.devnetsandbox.local
+    unstructuredname=cat9300.lab.devnetsandbox.local
+    cn=netclaw-https
+  Validity Date: 
+    start date: 13:04:29 UTC Dec 25 2026
+    end   date: 13:04:29 UTC Dec 24 2036
+  Associated Trustpoints: NETCLAW-HTTPS 
+
+Certificate
+  Status: Available
+  Certificate Serial Number (hex): 26A47A36000000001CA2
+  Certificate Usage: General Purpose
+  Issuer: 
+    cn=Cisco Manufacturing CA
+    o=Cisco Systems
+  Subject:
+    Name: C9300-48T-000000000000
+    Serial Number: PID:C9300-48T SN:SERIALXXXXX
+    cn=C9300-48T-000000000000
+    serialnumber=PID:C9300-48T SN:SERIALXXXXX
+  CRL Distribution Points: 
+    http://www.cisco.com/security/pki/crl/cmca.crl
+  Validity Date: 
+    start date: 01:26:34 UTC Apr 3 2019
+    end   date: 20:25:42 UTC May 14 2029
+  Associated Trustpoints: CISCO_IDEVID_CMCA_SUDI 
+
+Certificate
+  Status: Available
+  Certificate Serial Number (hex): 359B35A20000000FF51C
+  Certificate Usage: General Purpose
+  Issuer: 
+    cn=Cisco Manufacturing CA SHA2
+    o=Cisco
+  Subject:
+    Name: C9300-48T-000000000000
+    Serial Number: PID:C9300-48T SN:SERIALXXXXX
+    cn=C9300-48T-000000000000
+    serialnumber=PID:C9300-48T SN:SERIALXXXXX
+  CRL Distribution Points: 
+    http://www.cisco.com/security/pki/crl/cmca2.crl
+  Validity Date: 
+    start date: 01:32:59 UTC Apr 3 2019
+    end   date: 13:00:17 UTC Nov 12 2037
+  Associated Trustpoints: CISCO_IDEVID_CMCA2_SUDI 
+
+Certificate
+  Status: Available
+  Certificate Serial Number (hex): 03B02E59
+  Certificate Usage: General Purpose
+  Issuer: 
+    cn=ACT2 SUDI CA
+    o=Cisco
+  Subject:
+    Name: C9300-48T
+    Serial Number: PID:C9300-48T SN:SERIALXXXXX
+    cn=C9300-48T
+    ou=ACT-2 Lite SUDI
+    o=Cisco
+    serialnumber=PID:C9300-48T SN:SERIALXXXXX
+  Validity Date: 
+    start date: 01:41:41 UTC Apr 3 2019
+    end   date: 20:25:41 UTC May 14 2029
+  Associated Trustpoints: CISCO_IDEVID_SUDI 
+
+CA Certificate
+  Status: Available
+  Certificate Serial Number (hex): 61096E7D00000000000C
+  Certificate Usage: Signature
+  Issuer: 
+    cn=Cisco Root CA 2048
+    o=Cisco Systems
+  Subject: 
+    cn=ACT2 SUDI CA
+    o=Cisco
+  CRL Distribution Points: 
+    http://www.cisco.com/security/pki/crl/crca2048.crl
+  Validity Date: 
+    start date: 17:56:57 UTC Jun 30 2011
+    end   date: 20:25:42 UTC May 14 2029
+  Associated Trustpoints: CISCO_IDEVID_SUDI Trustpool 
+
+CA Certificate
+  Status: Available
+  Certificate Serial Number (hex): 01
+  Certificate Usage: Signature
+  Issuer: 
+    cn=Cisco Licensing Root CA
+    o=Cisco
+  Subject: 
+    cn=Cisco Licensing Root CA
+    o=Cisco
+  Validity Date: 
+    start date: 19:48:47 UTC May 30 2013
+    end   date: 19:48:47 UTC May 30 2038
+  Associated Trustpoints: SLA-TrustPoint Trustpool 
+  Storage: nvram:CiscoLicensi#1CA.cer
+
+CA Certificate
+  Status: Available
+  Certificate Serial Number (hex): 02
+  Certificate Usage: Signature
+  Issuer: 
+    cn=Cisco Root CA M2
+    o=Cisco
+  Subject: 
+    cn=Cisco Manufacturing CA SHA2
+    o=Cisco
+  CRL Distribution Points: 
+    http://www.cisco.com/security/pki/crl/crcam2.crl
+  Validity Date: 
+    start date: 13:50:58 UTC Nov 12 2012
+    end   date: 13:00:17 UTC Nov 12 2037
+  Associated Trustpoints: CISCO_IDEVID_CMCA2_SUDI Trustpool 
+
+CA Certificate
+  Status: Available
+  Certificate Serial Number (hex): 01
+  Certificate Usage: Signature
+  Issuer: 
+    cn=Cisco Root CA M2
+    o=Cisco
+  Subject: 
+    cn=Cisco Root CA M2
+    o=Cisco
+  Validity Date: 
+    start date: 13:00:18 UTC Nov 12 2012
+    end   date: 13:00:18 UTC Nov 12 2037
+  Associated Trustpoints: CISCO_IDEVID_CMCA2_SUDI0 Trustpool 
+
+CA Certificate
+  Status: Available
+  Certificate Serial Number (hex): 6A6967B3000000000003
+  Certificate Usage: Signature
+  Issuer: 
+    cn=Cisco Root CA 2048
+    o=Cisco Systems
+  Subject: 
+    cn=Cisco Manufacturing CA
+    o=Cisco Systems
+  CRL Distribution Points: 
+    http://www.cisco.com/security/pki/crl/crca2048.crl
+  Validity Date: 
+    start date: 22:16:01 UTC Jun 10 2005
+    end   date: 20:25:42 UTC May 14 2029
+  Associated Trustpoints: CISCO_IDEVID_CMCA_SUDI Trustpool 
+
+CA Certificate
+  Status: Available
+  Certificate Serial Number (hex): 5FF87B282B54DC8D42A315B568C9ADFF
+  Certificate Usage: Signature
+  Issuer: 
+    cn=Cisco Root CA 2048
+    o=Cisco Systems
+  Subject: 
+    cn=Cisco Root CA 2048
+    o=Cisco Systems
+  Validity Date: 
+    start date: 20:17:12 UTC May 14 2004
+    end   date: 20:25:42 UTC May 14 2029
+  Associated Trustpoints: CISCO_IDEVID_CMCA_SUDI0 CISCO_IDEVID_SUDI0 Trustpool 
+
+
+cat9300#

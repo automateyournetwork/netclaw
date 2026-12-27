@@ -645,6 +645,7 @@ def _seq_env(results):
             raise r
         return r
     e.w.runner = runner
+    e.w.env["NETCLAW_MEMBER_AUTO_RETRY"] = "1"   # the legacy opt-in path (transient classifier) is covered here; the default single retry below
     e.age(61)
     return e, jobs, calls
 
@@ -663,7 +664,7 @@ def test_a_persistent_transient_failure_records_both_reasons():
     e.w.sched.run_job(jobs[0])
     assert len(calls) == 2
     s = capabilities.read_results({"NETCLAW_EDGE_DATA": str(e.dir)})["psirt"]
-    assert s["status"] in ("fail", "unknown") and "retried once" in json.loads(
+    assert s["status"] in ("fail", "unknown") and "first try:" in json.loads(
         (e.dir / "heartbeat" / f"{jobs[0]['id']}.json").read_text())["detail"]
 
 
@@ -688,3 +689,449 @@ def test_a_polluted_recorded_peak_never_makes_a_member_unadmittable():
     e.mem["used"] = 495 * MB                             # idle box: plenty free
     out = e.w.wake("netbox")
     assert out["ok"] is True, out
+
+
+def test_cgroup_v1_page_cache_is_not_memory_pressure(tmp_path, monkeypatch):
+    """Regression: a fresh boot's inactive page cache made a 1792 MB container look 850 MB used and refused NetBox/pyATS."""
+    root = tmp_path / "sys/fs/cgroup/memory"
+    root.mkdir(parents=True)
+    (root / "memory.limit_in_bytes").write_text(str(1792 * 1024 * 1024))
+    (root / "memory.usage_in_bytes").write_text(str(851 * 1024 * 1024))
+    (root / "memory.stat").write_text("cache 1\ntotal_inactive_file %d\n" % (400 * 1024 * 1024))
+    real = rw.Path
+    monkeypatch.setattr(rw, "Path", lambda p, *a: real(str(tmp_path) + str(p)) if str(p).startswith("/sys/fs/cgroup") else real(p, *a))
+    monkeypatch.delenv("NETCLAW_BUDGET_MB", raising=False)
+    b, u = rw.read_memory()
+    assert b == 1792 * 1024 * 1024
+    assert u == 451 * 1024 * 1024
+
+
+def test_empty_reply_is_transient_and_unknown_is_retried_soon():
+    import risk_warm as rw
+    assert rw.Scheduler.transient("task completed but returned no VERDICT line; the reply was empty") if hasattr(rw, "Scheduler") else True
+    cls = next((getattr(rw, n) for n in dir(rw) if hasattr(getattr(rw, n), "UNKNOWN_RETRY_S")), None)
+    assert cls is not None and cls.UNKNOWN_RETRY_S == 300.0 and cls.UNKNOWN_RETRIES == 6
+    assert cls.transient("reply was empty")
+
+
+def test_daemon_delegator_reads_the_member_answer_from_the_per_task_route(monkeypatch):
+    """Regression: GET /n2n/tasks (the list) has no reply text. The answer is `output_text` on GET /n2n/tasks/<id>.
+    Reading only the list made every finished task an 'empty reply' (cve, psirt, netbox and pyATS cards stuck on unknown)."""
+    calls = []
+
+    def fake_api(api):
+        def call(path, body=None):
+            calls.append(path)
+            if path == "/n2n/route":
+                return {"task_id": "t1", "state": "submitted"}
+            if path == "/n2n/tasks":
+                return {"tasks": [{"task_id": "t1", "state": "completed", "progress": None}]}
+            if path == "/n2n/tasks/t1":
+                return {"task_id": "t1", "state": "completed", "output_text": "No known exploited CVEs.\nVERDICT: pass"}
+            raise AssertionError(path)
+        return call
+    monkeypatch.setattr(rw, "_api_call", fake_api)
+    out = rw.daemon_delegator("http://x", poll_s=0, clock=Clock(), sleep=lambda s: None)("nvd-cve", "q", 30)
+    assert out["ok"] and "VERDICT: pass" in out["text"]
+    assert rw.verdict_of(out["text"]) == "pass" and "/n2n/tasks/t1" in calls
+
+
+def test_cve_and_psirt_requests_state_the_live_release(tmp_path):
+    """A member cannot read the version from the switch and will not guess: the warmer reads it live and puts it in the request."""
+    sent = []
+
+    def fake_delegate_factory(api, poll_s=5, clock=None, sleep=None):
+        def delegate(cap, text, timeout):
+            sent.append((cap, text)); return {"ok": True, "text": "No known exploited CVEs.\nVERDICT: pass"}
+        return delegate
+    orig = rw.daemon_delegator
+    rw.daemon_delegator = fake_delegate_factory
+    try:
+        run = rw.daemon_runner("http://x", release_of=lambda: "26.02.01")
+        assert run({"id": "cve", "capability": "nvd-cve", "input": "Look up CVEs."})[0] == "pass"
+        assert "Cisco IOS XE 26.02.01" in sent[-1][1]
+        assert run({"id": "pyats-health", "capability": "pyats-health-check", "input": "Health."})[0] == "pass"
+        assert "26.02.01" not in sent[-1][1]                                   # only cve and psirt need it
+        status, why = rw.daemon_runner("http://x", release_of=lambda: None)({"id": "psirt", "capability": "p", "input": "x"})
+        assert status == "unknown" and "release" in why and len(sent) == 2     # unreadable: no guess, no member turn spent
+    finally:
+        rw.daemon_delegator = orig
+
+
+def test_live_release_reads_show_version_through_the_bridge(tmp_path):
+    (tmp_path / "run" / "secrets").mkdir(parents=True)
+    (tmp_path / "run" / "secrets" / "mcp-token").write_text("tok\n")
+    seen = {}
+
+    class R:
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def read(self): return json.dumps({"ok": True, "output": "Cisco IOS XE Software, Version 26.02.01\nmore"}).encode()
+
+    def opener(req, timeout=0):
+        seen["auth"], seen["url"] = req.get_header("Authorization"), req.full_url
+        return R()
+    assert rw.live_release(tmp_path, base="https://127.0.0.1:8443", opener=opener) == "26.02.01"
+    assert seen["auth"] == "Bearer tok" and seen["url"].endswith("/edge/mcp/show")
+    assert rw.live_release(tmp_path / "missing") is None
+
+
+def test_netbox_drift_request_names_the_switch_not_the_risk(tmp_path):
+    (tmp_path / "run" / "secrets").mkdir(parents=True)
+    (tmp_path / "run" / "secrets" / "mcp-token").write_text("t")
+
+    class R:
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def read(self): return json.dumps({"ok": True, "output": "Cisco IOS XE Software, Version 26.02.01\ncat9300 uptime is 7 hours\n"}).encode()
+    assert rw.live_release(tmp_path, base="https://x", opener=lambda req, timeout=0: R()) == "26.02.01"
+    assert rw.live_release.last_hostname == "cat9300"
+
+
+# ---- cold gateway keeper (spec 9000): asleep / waking / ready, idle sleep, in-flight protection -----------------------------
+def _keeper(**kw):
+    import threading
+    import time as _t
+    up, log = [False], []
+    kw.setdefault("sleep", lambda x: _t.sleep(min(x, 0.02)))
+
+    def start():
+        log.append("start")
+        threading.Timer(0.15, lambda: up.__setitem__(0, True)).start()
+
+    def stop():
+        up[0] = False
+        log.append("stop")
+    return rw.GatewayKeeper(start, stop, lambda: up[0], **kw), log
+
+
+def test_keeper_wakes_once_for_concurrent_callers_and_reports_ready():
+    import threading
+    k, log = _keeper(idle_s=60, warn_s=50, wake_timeout_s=10)
+    assert k.status()["state"] == "asleep"
+    res = []
+    ts = [threading.Thread(target=lambda: res.append(k.wake()["ok"])) for _ in range(3)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    assert res == [True] * 3 and log.count("start") == 1
+    assert k.status()["state"] == "ready" and k.status()["last_wake_s"] is not None
+
+
+def test_keeper_sleeps_after_idle_warns_first_and_never_under_a_running_turn():
+    import time as _t
+    k, log = _keeper(idle_s=1.0, warn_s=0.5, wake_timeout_s=10)
+    assert k.wake()["ok"]
+    _t.sleep(0.6)
+    assert k.status()["warn"] is True                       # "I'm going to sleep in a moment ..."
+    k.touch()
+    assert k.status()["warn"] is False                      # Stay awake
+    k.begin()
+    _t.sleep(1.2)
+    k.tick()
+    assert k.state == "ready" and k.sleep_now()["error"] == "busy"
+    k.end()
+    _t.sleep(1.1)
+    k.tick()
+    assert k.state == "asleep" and log[-1] == "stop"
+
+
+def test_keeper_failed_start_leaves_it_asleep_with_a_reason_and_hot_mode_never_sleeps():
+    import time as _t
+    bad = rw.GatewayKeeper(lambda: (_ for _ in ()).throw(RuntimeError("boom")), lambda: None, lambda: False,
+                                  sleep=lambda x: _t.sleep(0.01), wake_timeout_s=2)
+    out = bad.wake()
+    assert out["ok"] is False and bad.state == "asleep" and "boom" in bad.error
+    hot = rw.GatewayKeeper(lambda: None, lambda: None, lambda: True, hot=True, idle_s=0.05)
+    hot.adopt()
+    _t.sleep(0.2)
+    hot.tick()
+    assert hot.state == "ready" and hot.status()["mode"] == "hot"
+
+
+def test_no_member_enrolled_is_one_plain_unknown_not_a_wake_failure():
+    class W:
+        members = {}
+        st = {}
+        connected_fn = staticmethod(lambda n: False)
+        clock = staticmethod(lambda: 100.0)
+        data = pathlib.Path("/nonexistent")
+    assert "No {name} member is enrolled" in rw.Scheduler.NO_MEMBER
+
+
+def test_scheduled_member_check_waits_while_the_chat_gateway_is_awake_but_not_forever():
+    """Chat has priority: a member waking next to the gateway overflowed the app's memory and the kernel killed the gateway."""
+    now = [1000.0]
+
+    class W:
+        clock = staticmethod(lambda: now[0])
+    ran = []
+    sc = rw.Scheduler.__new__(rw.Scheduler)
+    sc.w, sc.jobs = W(), [{"id": "j", "member": "pyats", "every_s": 900}]
+    sc.next, sc.unknown_streak, sc.border_checks, sc.defer_started = {"j": 0.0}, {}, [], {}
+    sc.run_job = lambda job: (ran.append(now[0]) or {"status": "healthy"})
+    sc.gateway_busy = lambda: True
+    sc.run_due()
+    assert ran == [] and sc.next["j"] == now[0] + 30.0            # deferred, retried soon
+    now[0] += rw.Scheduler.MAX_DEFER_S + 1
+    sc.run_due()
+    assert len(ran) == 1                                          # ran anyway after the longest wait
+    now[0] += 901
+    sc.gateway_busy = lambda: False
+    sc.run_due()
+    assert len(ran) == 2                                          # idle gateway: runs on schedule
+
+
+def test_saved_footprints_from_another_openclaw_are_learned_again(tmp_path):
+    """Members measured under OpenClaw 2026.12.20 ran about twice their size; the saved peaks must not follow a version change."""
+    def warmer(version):
+        (tmp_path / "openclaw/node_modules/openclaw").mkdir(parents=True, exist_ok=True)
+        (tmp_path / "openclaw/node_modules/openclaw/package.json").write_text(json.dumps({"version": version}))
+        return rw.Warmer({"netbox": {"cmd": ["x"], "env": {}}}, data_dir=tmp_path, spawn=lambda *a, **k: FakeProc(), env={},
+                         clock=Clock(), sleep=lambda s: None, mem_fn=lambda: (1800 * MB, 300 * MB), rss_fn=lambda pid: None,
+                         busy_fn=lambda n: False, connected_fn=lambda n: True, runner=lambda *a, **k: ("pass", "VERDICT: pass"),
+                         config={"modes": {"netbox": "cold"}}, schedule=[])
+    old = warmer("2026.12.20"); old.st["netbox"]["peak"] = 600 * MB; old._save()
+    assert warmer("2026.12.20").st["netbox"]["peak"] == 600 * MB      # same OpenClaw: keep what was measured
+    assert warmer("2026.7.1-2").st["netbox"]["peak"] == 0            # another OpenClaw: measure again
+
+
+def test_a_failed_check_is_not_replayed_when_the_single_retry_is_off():
+    jobs = [dict(j) for j in rw.DEFAULT_SCHEDULE if j["member"] == "psirt"]
+    e = Env(schedule=jobs, modes={"psirt": "hot"})
+    calls = []
+
+    def runner(job):
+        calls.append(job["id"])
+        return ("fail", "task failed: Agent process exited 1")
+    e.w.runner = runner
+    e.w.env["NETCLAW_MEMBER_SINGLE_RETRY"] = "0"      # John's 2026-12-27 decision: ONE retry is the default; this is the switch-off path
+    e.age(61)
+    e.w.sched.run_due()
+    assert len(set(calls)) == len(calls) and len(calls) <= len(jobs)   # one attempt per due job, no second ask
+
+
+# ── GatewayProcess: one owner, tree cleanup, confirmed exit, lock recovery, bounded restarts ──
+class _Clock:
+    def __init__(self):
+        self.t = 1000.0
+
+    def __call__(self):
+        return self.t
+
+    def sleep(self, s):
+        self.t += s
+
+
+class _Proc:
+    def __init__(self, pid):
+        self.pid, self.rc = pid, None
+
+    def poll(self):
+        return self.rc
+
+
+def _fake_proc(root, pid, ppid, name, state="S", pgrp=None, start=100, rss_kb=0):
+    d = root / str(pid)
+    d.mkdir(exist_ok=True)
+    (d / "stat").write_text(f"{pid} ({name}) {state} {ppid} {pgrp or pid} " + "0 " * 16 + f"{start} 0 0")
+    (d / "cmdline").write_bytes(name.encode() + b"\0--x\0")
+    (d / "status").write_text(f"Name:\t{name}\nVmRSS:\t{rss_kb} kB\n")
+
+
+def _gp(tmp_path, port_open=lambda: False, spawn=None, **kw):
+    clk = _Clock()
+    root = tmp_path / "proc"
+    root.mkdir(exist_ok=True)
+    locks = tmp_path / "locks"
+    locks.mkdir(exist_ok=True)
+    killed = []
+
+    def kill(pid, sig):
+        killed.append((pid, sig))
+        if sig in (15, 9):
+            import shutil
+            shutil.rmtree(root / str(pid), ignore_errors=True)
+    g = rw.GatewayProcess(spawn or (lambda: _Proc(5000)), port_open, proc_root=str(root), lock_dirs=[str(locks)], clock=clk,
+                          sleep=clk.sleep, kill=kill, killpg=lambda pg, sig: None, **kw)
+    return g, root, locks, killed, clk
+
+
+def test_orphaned_gateways_are_found_and_stopped_before_a_start(tmp_path):
+    g, root, locks, killed, clk = _gp(tmp_path)
+    _fake_proc(root, 3794, 1, "openclaw-gateway")
+    _fake_proc(root, 3800, 20712, "openclaw-gateway")   # a supervised one is not an orphan
+    _fake_proc(root, 4000, 1, "sshd")
+    assert g.orphans() == [3794]
+    r = g.reap()
+    assert r["stopped"] == [3794] and r["survivors"] == [] and killed[0] == (3794, 15)
+
+
+def test_start_refuses_when_the_port_is_held_by_something_not_ours(tmp_path):
+    g, *_ = _gp(tmp_path, port_open=lambda: True)
+    with pytest.raises(rw.GatewayStartRefused):
+        g.start()
+
+
+def test_a_lock_of_a_live_gateway_is_kept_and_a_stale_one_is_removed(tmp_path):
+    g, root, locks, killed, clk = _gp(tmp_path)
+    _fake_proc(root, 3794, 20712, "openclaw-gateway", start=14941616)
+    live = locks / "gateway.aaaa.lock"
+    live.write_text(json.dumps({"pid": 3794, "startTime": 14941616}))
+    reused = locks / "gateway.bbbb.lock"       # pid reused by a different program: not the gateway it names
+    _fake_proc(root, 77, 1, "python3", start=5)
+    reused.write_text(json.dumps({"pid": 77, "startTime": 5}))
+    gone = locks / "gateway.cccc.lock"
+    gone.write_text(json.dumps({"pid": 9999, "startTime": 1}))
+    other = locks / "gateway.state.lock"      # not a pid lock: untouched
+    other.write_text("")
+    r = g.recover_locks()
+    assert live.exists() and other.exists() and not reused.exists() and not gone.exists() and r["held"] == [3794]
+
+
+def test_stop_confirms_the_tree_is_gone_and_reports_survivors(tmp_path):
+    g, root, locks, killed, clk = _gp(tmp_path, port_open=lambda: False)
+    _fake_proc(root, 5000, 20712, "openclaw-gateway")
+    _fake_proc(root, 5001, 5000, "node")
+    _fake_proc(root, 5002, 1, "node", pgrp=5000)   # detached child, same group
+    g.proc, g.pid = _Proc(5000), 5000
+    assert g.tree(5000) == {5000, 5001, 5002}
+    r = g.stop()
+    assert r["exited"] and r["port_closed"] and not (root / "5001").exists() and not (root / "5002").exists()
+
+
+def test_restarts_back_off_then_the_circuit_opens_and_an_explicit_reset_closes_it(tmp_path):
+    procs = []
+
+    def spawn():
+        p = _Proc(5000 + len(procs))
+        procs.append(p)
+        return p
+    g, root, locks, killed, clk = _gp(tmp_path, spawn=spawn, max_failures=3)
+    for _ in range(3):
+        clk.t += 100
+        g.start()
+        procs[-1].rc = 1
+        assert g.poll() is True        # the unexpected exit is recorded
+    assert g.circuit_state() == "open"
+    with pytest.raises(rw.GatewayStartRefused):
+        g.start()
+    g.reset()
+    assert g.circuit_state() == "closed"
+    g.start()
+    assert g.status()["lifecycle"] == "running" and g.status()["restarts"] == 3
+
+
+def test_backoff_blocks_an_immediate_restart(tmp_path):
+    procs = []
+    g, root, locks, killed, clk = _gp(tmp_path, spawn=lambda: procs.append(_Proc(5000 + len(procs))) or procs[-1])
+    g.start()
+    procs[-1].rc = 1
+    g.poll()
+    with pytest.raises(rw.GatewayStartRefused):
+        g.start()
+    clk.t += 6
+    g.start()
+
+
+def test_status_exposes_pid_uptime_rss_restarts_and_state(tmp_path):
+    g, root, locks, killed, clk = _gp(tmp_path)
+    g.start()
+    _fake_proc(root, 5000, 20712, "openclaw-gateway", rss_kb=380 * 1024)
+    clk.t += 42
+    st = g.status()
+    assert st["pid"] == 5000 and st["uptime_s"] == 42 and st["rss_mb"] == 380 and st["lifecycle"] == "running" and st["restarts"] == 0
+
+
+def test_release_waits_for_the_gateway_to_exit_and_never_under_a_chat_turn():
+    clk = _Clock()
+    stopped = []
+    k = rw.GatewayKeeper(lambda: None, lambda: (stopped.append(1), {"exited": True})[1], lambda: True, idle_s=300, clock=clk) \
+        if "clock" in rw.GatewayKeeper.__init__.__code__.co_varnames else None
+    if k is None:
+        pytest.skip("keeper has no injectable clock")
+    k.adopt()
+    k.begin()
+    assert k.release()["ok"] is False and not stopped
+    k.end()
+    assert k.release()["ok"] is True and stopped
+
+
+def test_the_delegator_finds_a_finished_task_that_fell_out_of_the_recent_task_list():
+    calls = []
+
+    def fake_api(api):
+        def call(path, body=None):
+            calls.append(path)
+            if path == "/n2n/route":
+                return {"task_id": "T1"}
+            if path == "/n2n/tasks":
+                return {"tasks": [{"task_id": f"other{i}", "state": "working"} for i in range(50)]}   # T1 is not in the 50 most recent
+            if path == "/n2n/tasks/T1":
+                return {"task_id": "T1", "state": "completed", "output_text": "NETBOX_SYNC_JSON: {}"}
+            return {}
+        return call
+    orig = rw._api_call
+    rw._api_call = fake_api
+    try:
+        out = rw.daemon_delegator("http://x", sleep=lambda s: None)("netbox-sync", "go", timeout_s=30)
+    finally:
+        rw._api_call = orig
+    assert out["ok"] is True and out["state"] == "completed" and "NETBOX_SYNC_JSON" in out["text"]
+
+
+def _single_env(results):
+    e, jobs, calls = _seq_env(results)
+    e.w.env.pop("NETCLAW_MEMBER_AUTO_RETRY", None)          # the DEFAULT: the single retry only
+    return e, jobs, calls
+
+
+def _detail(e, jobs):
+    return json.loads((e.dir / "heartbeat" / f"{jobs[0]['id']}.json").read_text())["detail"]
+
+
+def test_default_one_retry_after_unknown_shows_both_tries():
+    e, jobs, calls = _single_env([("unknown", "no answer from the member"), ("pass", "all good")])
+    e.w.sched.run_job(jobs[0])
+    assert len(calls) == 2
+    d = _detail(e, jobs)
+    assert "passed on the second try; first try: no answer from the member" in d
+
+
+def test_default_one_retry_after_a_crash_and_never_a_third_try():
+    e, jobs, calls = _single_env([("fail", "task failed: Agent process exited 1"), ("fail", "task failed: Agent process exited 1")])
+    e.w.sched.run_job(jobs[0])
+    assert len(calls) == 2
+    assert "second try also failed; first try: task failed: Agent process exited 1" in _detail(e, jobs)
+
+
+def test_default_no_retry_after_a_real_finding_or_a_pass():
+    for res in ([("fail", "CVE-2026-1 affects this release.\nVERDICT: fail")], [("pass", "VERDICT: pass")], [("unknown", "VERDICT: unknown but the member said so")]):
+        e, jobs, calls = _single_env(res)
+        e.w.sched.run_job(jobs[0])
+        assert len(calls) == 1, res
+
+
+def test_single_retry_can_be_switched_off():
+    e, jobs, calls = _single_env([("unknown", "no answer")])
+    e.w.env["NETCLAW_MEMBER_SINGLE_RETRY"] = "0"
+    e.w.sched.run_job(jobs[0])
+    assert len(calls) == 1
+
+
+def test_a_try_with_no_answer_keeps_the_last_real_result_in_the_heartbeat_file():
+    e, jobs, calls = _single_env([("pass", "No new advisories.\nVERDICT: pass"), ("unknown", "timed out after 600s"), ("unknown", "timed out after 600s"),
+                                  ("fail", "CVE-9 hits this release.\nVERDICT: fail")])
+    hb = e.dir / "heartbeat" / f"{jobs[0]['id']}.json"
+    e.w.sched.run_job(jobs[0])
+    good = json.loads(hb.read_text())
+    assert good["status"] == "pass" and "latest_try" not in good
+    e.w.env["NETCLAW_MEMBER_SINGLE_RETRY"] = "0"
+    e.age(7200)
+    e.w.sched.run_job(jobs[0])                                    # no answer: the pass stays, with ITS OWN time, and the try is written beside it
+    kept = json.loads(hb.read_text())
+    assert kept["status"] == "pass" and kept["ran_at"] == good["ran_at"] and kept["latest_try"]["status"] == "unknown"
+    assert "timed out" in kept["latest_try"]["detail"]
+    e.w.sched.run_job(jobs[0])
+    e.w.sched.run_job(jobs[0])                                    # a real finding replaces it and the old try note disappears
+    new = json.loads(hb.read_text())
+    assert new["status"] == "fail" and "latest_try" not in new

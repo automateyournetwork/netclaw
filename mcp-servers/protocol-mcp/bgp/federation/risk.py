@@ -417,6 +417,13 @@ class RiskManager:
         self._conn.commit()
         return {"token": raw, "token_hash": token_hash, "expires_at": expires_at}
 
+    def token_usable(self, raw) -> bool:
+        """Non-consuming: is this enrollment token known, unspent and unexpired? (Used before any host-login check.)"""
+        if not isinstance(raw, str):
+            return False
+        row = self._token_row(raw)
+        return bool(row and not row["spent_at"] and not (row["expires_at"] and _now() > row["expires_at"]))
+
     def _token_row(self, raw: str):
         return self._conn.execute(
             "SELECT * FROM enrollment_token WHERE token_hash=?",
@@ -425,14 +432,14 @@ class RiskManager:
     def consume_token(self, raw_token: str, member_id: str, cert_pem: str,
                       scope: Optional[list] = None, runtime_kind: str = 'process',
                       display_name: Optional[str] = None, transport_binding: str = 'loopback',
-                      node_type: str = 'agent', installation_id: str = None) -> dict:
+                      node_type: str = 'agent', installation_id: str = None, host_login: tuple = None) -> dict:
         # Serialize token consumption and the new authority generation together.
         self._conn.execute('BEGIN IMMEDIATE')
         try:
             return self._consume_token(raw_token, member_id, cert_pem, scope=scope,
                 runtime_kind=runtime_kind, display_name=display_name,
                 transport_binding=transport_binding, node_type=node_type,
-                installation_id=installation_id)
+                installation_id=installation_id, host_login=host_login)
         except BaseException:
             self._conn.rollback()
             raise
@@ -441,7 +448,7 @@ class RiskManager:
                       scope: Optional[list] = None, runtime_kind: str = "process",
                       display_name: Optional[str] = None,
                       transport_binding: str = "loopback",
-                      node_type: str = "agent", installation_id: str = None) -> dict:
+                      node_type: str = "agent", installation_id: str = None, host_login: tuple = None) -> dict:
         """Validate a single-use token + pin the member's self-signed key (TOFU).
         Raises ValueError(code) on invalid/spent/expired token or id/key clash."""
         if not self.is_border():
@@ -499,6 +506,9 @@ class RiskManager:
                 raise ValueError('IN2N_ERR_INVALID_INSTALLATION')
         self._conn.execute("UPDATE member SET enrollment_generation=?, installation_id=? WHERE member_id=?",
                            (generation, installation_id, member_id))
+        if host_login:   # (username, privilege) verified against the host parent device; written in the same transaction
+            self._conn.execute("UPDATE member SET host_login_user=?, host_login_privilege=?, host_login_at=? WHERE member_id=?",
+                               (host_login[0], int(host_login[1]), now, member_id))
         if offer:
             self._conn.execute('UPDATE mobile_enrollment_offer SET consumed_key_fingerprint=?,consumed_generation=? WHERE token_hash=?',
                                (fp, generation, row['token_hash']))

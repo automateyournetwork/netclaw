@@ -234,6 +234,19 @@ class RingStore:
                 vs.append(None if v != v else round(v, 3))
             return ts, vs
 
+    def interface_window(self, metric, since=None):
+        """One ordered index and timestamp vector for every port at the same instant."""
+        with self.lock:
+            indices = [i for i in self._order() if since is None or self.t[i] >= since]
+            times = [round(self.t[i], 2) for i in indices]
+            suffix = ":" + metric
+            series = {}
+            for key in sorted(self.series):
+                if key.startswith("if:") and key.endswith(suffix):
+                    values = self.series[key]
+                    series[key[3:-len(suffix)]] = [None if math.isnan(v := values[i]) else round(v, 3) for i in indices]
+            return times, series
+
     def keys(self):
         with self.lock:
             return sorted(self.series)
@@ -436,7 +449,9 @@ class Sampler:
         ifaces, values = [], {}
         seen = set()
         for r in rows:
-            tr = self.trackers.setdefault(r["name"], IfaceTracker())
+            tr = self.trackers.get(r["name"])
+            if tr is None:
+                tr = self.trackers[r["name"]] = IfaceTracker()
             seen.add(r["name"])
             rates, note = tr.update(r.get("t", t_mono), r["counters"], r["disc"], r["speed_bps"], self.interval)
             rates = rates or {k: None for k in IF_METRICS}
@@ -450,6 +465,7 @@ class Sampler:
         for gone in [n for n in self.trackers if n not in seen]:
             if rows:
                 del self.trackers[gone]
+                self._speeds.pop(gone, None)
         vit = self._vitals(t_wall)
         values.update({"cpu_5s": vit["cpu"].get("five-seconds"), "cpu_1m": vit["cpu"].get("one-minute"), "cpu_5m": vit["cpu"].get("five-minutes"),
                        "mem_pct": vit["memory"].get("used_pct"), "temp_max": vit["temperature"].get("max")})
@@ -511,12 +527,8 @@ class Sampler:
                 "interval_s": self.interval, "t": t, "v": v, "exists": key in self.store.series}
 
     def history_all(self, metric, since=None):
-        keys = [k for k in self.store.keys() if k.startswith("if:") and k.endswith(f":{metric}")]
-        out = {}
-        for k in keys:
-            _, v = self.store.window(k, since)
-            out[k[3:-len(metric) - 1]] = v
-        return {"metric": metric, "unit": UNITS.get(metric), "interval_s": self.interval, "t": self.store.times(since), "series": out}
+        t, series = self.store.interface_window(metric, since)
+        return {"metric": metric, "unit": UNITS.get(metric), "interval_s": self.interval, "t": t, "series": series}
 
     def memory_report(self):
         return {"capacity": self.store.capacity, "series": len(self.store.series), "bytes_used": self.store.bytes_used(),

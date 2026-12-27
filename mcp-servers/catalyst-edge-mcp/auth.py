@@ -45,11 +45,14 @@ class ParamikoChecker:
             c.connect(self.host, port=self.port, username=username, password=password,
                       look_for_keys=False, allow_agent=False, timeout=self.timeout, banner_timeout=self.timeout)
         except paramiko.AuthenticationException:
+            c.close()
             return None
         except Exception as exc:
+            c.close()
             raise AuthError("device_unreachable", "The device is unreachable; sign-in is unavailable.") from exc
         try:
             chan = c.invoke_shell(width=200)
+            chan.settimeout(self.timeout)
             time.sleep(1.5); chan.recv(65535)
             chan.send("show privilege\n"); time.sleep(1.5)
             text = chan.recv(65535).decode(errors="replace")
@@ -69,11 +72,19 @@ class SessionStore:
         sid = secrets.token_urlsafe(24)
         sig = hmac.new(self._secret, sid.encode(), hashlib.sha256).hexdigest()[:20]
         now = self.clock()
+        for key, old in self._sessions.copy().items():
+            if self._expired(old, now):
+                self._sessions.pop(key, None)
         self._sessions[sid] = {"user": username, "privilege": privilege, "role": role, "source": source,
                                "issued": now, "last": now, "id": sid}
         return f"{sid}.{sig}"
 
-    def get(self, token):
+    def _expired(self, session, now):
+        return now - session["last"] > self.idle_s or ("until" in session and now >= session["until"])
+
+    def get(self, token, *, touch=True):
+        if not isinstance(token, str) or not token.isascii() or len(token) != 53:
+            return None
         try:
             sid, sig = token.rsplit(".", 1)
         except (ValueError, AttributeError):
@@ -85,17 +96,17 @@ class SessionStore:
         if not s:
             return None
         now = self.clock()
-        if now - s["last"] > self.idle_s:
+        if self._expired(s, now):
             self._sessions.pop(sid, None)
             return None
-        s["last"] = now
+        if touch:
+            s["last"] = now
         return s
 
     def end(self, token):
-        try:
-            self._sessions.pop(token.rsplit(".", 1)[0], None)
-        except AttributeError:
-            pass
+        session = self.get(token, touch=False)
+        if session:
+            self._sessions.pop(session["id"], None)
 
 
 class DeviceAuthenticator:

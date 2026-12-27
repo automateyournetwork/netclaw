@@ -9,6 +9,7 @@ import { ENV_MAP } from './env-map.js';
 import { mountMcpConfiguration } from './mcp-configuration.js';
 import { federationEndpoint, federationReadiness } from './src/hud-server/runtime/federation.js';
 import { daemonFetcher, daemonKeySource } from './src/hud-server/runtime/daemon-key.js';
+import { mountCatclaws } from './src/hud-server/catclaws.js';
 import { mountHermesIntent } from './src/hud-server/runtime/intent.js';
 import { resolveRuntime } from './src/hud-server/runtime/selection.js';
 import { createHermesRuntime } from './src/hud-server/runtime/hermes.js';
@@ -204,7 +205,7 @@ app.get('/api/hud/management', async (req, res) => {
   try { return res.set('Cache-Control','no-store').json(await managementDiscovery(installation,ROOT,process.env.HUD_AGENT_ID)); }
   catch { return res.status(409).json({error:'Native management discovery is unavailable. Verify this installation’s source checkout and native runtime executable.'}); }
 });
-if (openLabWorkspace) app.use(['/api/n2n', '/api/bgp'], async (_req, res, next) => {
+if (openLabWorkspace) app.use(['/api/n2n', '/api/bgp', '/api/catclaws'], async (_req, res, next) => {
   const state = await federationReadiness(installation, BGP_API, daemonFetch);
   return state.ready ? next() : res.status(503).json({ available: false, ...state, error: 'The current Border federation is unavailable or its installation binding changed.' });
 });
@@ -212,7 +213,7 @@ if (hermesRuntime) {
   mountHermesChat(app, { runtime: hermesRuntime, bindings: hudBindings });
   mountHermesIntent(app, {runtime:hermesRuntime,bindings:hudBindings});
   app.use('/api/pal', (req,res,next) => req.path.startsWith('/local/') ? next() : res.status(409).json({code:'capability_unsupported',error:'Hosted Pal is unavailable for Hermes. Use the local Avatar.'}));
-  app.use(['/api/n2n', '/api/bgp'], async (_req,res,next) => {
+  app.use(['/api/n2n', '/api/bgp', '/api/catclaws'], async (_req,res,next) => {
     const state=await federationReadiness(installation,BGP_API,daemonFetch);
     return state.ready ? next() : res.status(503).json({available:false,...state,error:'Selected Hermes federation is unavailable. Start its installation with netclaw peering up.'});
   });
@@ -998,6 +999,9 @@ async function fetchN2NState() {
 app.get('/api/n2n', async (req, res) => {
   res.json(await fetchN2NState());
 });
+
+// CatClaws page data + short links (/cc, /cc/<name>, /cc/<name>/open): per-peer health verdicts from the federation inventory.
+mountCatclaws(app, { daemonFetch, base: BGP_API });
 
 // Proxy a claw-to-claw chat message from the HUD to the daemon (FR-025)
 app.post('/api/n2n/chat', async (req, res) => {

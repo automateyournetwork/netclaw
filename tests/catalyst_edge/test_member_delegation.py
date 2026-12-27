@@ -16,7 +16,7 @@ from test_edge_app import make, login, FakeRouter, delegating
 from test_risk_warm import Env
 
 APP = pathlib.Path(__file__).resolve().parents[2] / "mcp-servers/catalyst-edge-mcp"
-BORDER_FILES = ["edge_app.py", "member_delegate.py", "capabilities.py", "security_checks.py", "runtime.py", "members.py",
+BORDER_FILES = ["edge_app.py", "edge_app_main.py", "edge_boot.py", "edge_ready.py", "member_delegate.py", "capabilities.py", "security_checks.py", "runtime.py", "members.py",
                 "chat_app.py", "chat_gateway.py", "chat_store.py", "netbox_sync.py"]
 CHEATERS = {"cve_check", "cve_report", "psirt_check", "psirt_report", "netbox_device", "netbox_drift", "pyats_call", "pyats_health",
             "run_aetest", "psirt", "pyats_engine"}
@@ -270,3 +270,33 @@ def test_daemon_delegator_routes_then_polls_the_task(monkeypatch):
     monkeypatch.setattr(rw, "_api_call", lambda api: (lambda p, b=None: {"error": "no_member", "message": "nothing eligible"}))
     refused = rw.daemon_delegator("http://x")("x", "y")
     assert refused["ok"] is False and refused["stage"] == "route" and "nothing eligible" in refused["message"]
+
+
+# ---- a try that gets no answer never replaces the last real result ---------------------------------------------------------------
+def test_a_failed_try_keeps_the_last_real_result_with_its_own_time_and_says_so():
+    class Seq:
+        def __init__(self):
+            self.n = 0
+
+        def __call__(self, req, timeout):
+            self.n += 1
+            if self.n == 1:
+                return {"ok": True, "text": "No exposure found.\nVERDICT: pass", "task_id": "t1"}
+            return {"ok": False, "code": "delegation_error", "message": "model link down: timed out"}
+    clock = [1000.0]
+    d = md.Delegator({}, router=Seq(), wait_s=5, clock=lambda: clock[0])
+    first = d.run("cve", "check", {"release": "1.1.1"}, {}, True)
+    assert first["raw_verdict"] == "pass" and first["checked_at"] == 1000.0
+    clock[0] = 5000.0
+    second = d.run("cve", "check", {"release": "1.1.1"}, {}, True)
+    assert second["ok"] is True and second["raw_verdict"] == "pass" and second["checked_at"] == 1000.0       # the OLD result, with its OWN time
+    assert second["latest_try"]["at"] == 5000.0 and "timed out" in second["latest_try"]["reason"]
+    assert md.Delegator({}, router=Seq(), wait_s=1).run("cve", "check", {"release": "9"}, {}, True)["ok"] is True   # a first-ever success is unaffected
+
+
+def test_a_real_finding_always_replaces_the_older_result():
+    texts = iter(["fine\nVERDICT: pass", "CVE-1 hits this release\nVERDICT: fail"])
+    d = md.Delegator({}, router=lambda req, t: {"ok": True, "text": next(texts), "task_id": "x"}, wait_s=5)
+    assert d.run("cve", "check", {"release": "1"}, {}, True)["raw_verdict"] == "pass"
+    r = d.run("cve", "check", {"release": "1"}, {}, True)
+    assert r["raw_verdict"] == "fail" and "latest_try" not in r

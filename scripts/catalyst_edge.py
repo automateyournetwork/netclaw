@@ -103,8 +103,8 @@ def preflight(cli, budget_mem=1536, budget_cpu=3700):
     return out
 
 
-def manifest(app_ip, gateway, host_ip, mem=1792, cpu=3000, vcpu=2, syslog_port=5514, link_vlan=3999,
-             link_switch="172.31.254.1", link_app="172.31.254.2", snmp_port=162, snmpv3_user="netclaw"):
+def manifest(app_ip, gateway, host_ip, mem=1888, cpu=3000, vcpu=2, syslog_port=5514, link_vlan=3999,
+             link_switch="172.31.254.1", link_app="172.31.254.2", snmp_port=162, snmpv3_user="netclaw", flow_interface="GigabitEthernet1/0/1"):
     """Every change, in order, with its removal (see contracts/ios-xe-install-manifest.md). Reflects what the live switch accepted."""
     return [
         {"id": "iox", "purpose": "Application Hosting", "apply": ["iox"], "remove": [], "note": "left enabled on removal; other apps may need it"},
@@ -152,6 +152,32 @@ def manifest(app_ip, gateway, host_ip, mem=1792, cpu=3000, vcpu=2, syslog_port=5
                     "no snmp-server enable traps snmp linkdown linkup",
                     f"no snmp-server user {snmpv3_user} NETCLAW-V3 v3", "no snmp-server group NETCLAW-V3 v3 priv"],
          "note": "informs are optional: replace the traps host line with apply_informs; the Border answers with a signed Response"},
+        {"id": "ntp", "purpose": "Clock: the Border's time bridge answers SNTP on the private link (time from HTTPS Date headers via the egress proxy), because lab networks often block UDP 123 to public NTP; on a switch with real NTP, replace this with your own servers",
+         "apply": [f"ntp server {link_app}"], "remove": [f"no ntp server {link_app}"], "note": "accuracy about 1 second; see mcp-servers/catalyst-edge-mcp/timebridge.py"},
+        {"id": "cdp", "purpose": "CDP on, so the Border can show the switch's neighbours (the sandbox default is 'no cdp run')", "apply": ["cdp run"],
+         "remove": ["no cdp run"]},
+        {"id": "netflow", "purpose": f"Flexible NetFlow: export IPv4 flows seen on Vlan{link_vlan} and {flow_interface} (input) to the Border collector over the private link, UDP 2055 (the platform refuses the management VRF and Gi0/0 for exporters)",
+         "apply": ["flow exporter NC-EXPORTER", f" destination {link_app}", f" source Vlan{link_vlan}", " transport udp 2055",
+                   " export-protocol netflow-v9", " template data timeout 60", "exit",
+                   "flow record NC-RECORD", " match ipv4 tos", " match ipv4 protocol", " match ipv4 source address", " match ipv4 destination address",
+                   " match transport source-port", " match transport destination-port", " match interface input", " collect interface output",
+                   " collect counter bytes long", " collect counter packets long", " collect timestamp absolute first", " collect timestamp absolute last", "exit",
+                   "flow monitor NC-MONITOR", " exporter NC-EXPORTER", " cache timeout active 60", " cache timeout inactive 15", " record NC-RECORD", "exit",
+                   f"interface Vlan{link_vlan}", " ip flow monitor NC-MONITOR input", "exit",
+                   f"interface {flow_interface}", " ip flow monitor NC-MONITOR input", "exit"],
+         "remove": [f"interface Vlan{link_vlan}", " no ip flow monitor NC-MONITOR input", "exit",
+                    f"interface {flow_interface}", " no ip flow monitor NC-MONITOR input", "exit", "no flow monitor NC-MONITOR", "no flow record NC-RECORD",
+                    "no flow exporter NC-EXPORTER"],
+         "note": f"pick a data port that carries traffic with C9K_FLOW_INTERFACE (default {flow_interface}); the management port cannot export flows"},
+        {"id": "qos", "purpose": f"Observe-only QoS policy on {flow_interface} input and on the app port in and out: counts EF, AF and default traffic and takes no action on packets",
+         "apply": ["class-map match-any NC-EF", " match dscp ef", "exit", "class-map match-any NC-AF", " match dscp af11 af21 af31 af41", "exit",
+                   "policy-map NC-OBSERVE", " class NC-EF", " class NC-AF", " class class-default", "exit",
+                   f"interface {flow_interface}", " service-policy input NC-OBSERVE", "exit",
+                   "interface AppGigabitEthernet1/0/1", " service-policy input NC-OBSERVE", " service-policy output NC-OBSERVE", "exit"],
+         "remove": [f"interface {flow_interface}", " no service-policy input NC-OBSERVE", "exit",
+                    "interface AppGigabitEthernet1/0/1", " no service-policy input NC-OBSERVE", " no service-policy output NC-OBSERVE", "exit",
+                    "no policy-map NC-OBSERVE", "no class-map NC-EF", "no class-map NC-AF"],
+         "note": "the app port is where the Border's own traffic flows, so its counters move; the uplink policy counts what crosses the data port"},
         {"id": "gnmi", "purpose": "NOT USED by the Border (gNMI reports 'not provisioned'); telemetry is RESTCONF polling", "apply": [], "remove": []},
     ]
 
@@ -176,9 +202,15 @@ def deliver_settings(cli, values):
     content = "\n".join(f"{k}={v}" for k, v in values.items())
     cli.write_private_file(f"{STORE}:edge.env", content)
     o = cli.run(f"copy {STORE}:edge.env flash:edge.env", 4)
-    for _ in range(3):
+    for _ in range(6):      # the switch's reply can arrive one read late: keep answering its prompts (empty line = accept) until it is back at the prompt
         if "filename" in o.lower() or "confirm" in o.lower():
             o = cli.run("", 4)
+        elif o.strip().endswith("#") and "bytes copied" in o.lower():
+            break
+        else:
+            o = o + cli.run("", 2)
+            if "bytes copied" in o.lower() and o.strip().endswith("#"):
+                break
     cli.run(f"app-hosting data appid {APPID} delete edge.env", 4)   # copy refuses to overwrite
     out = cli.run(f"app-hosting data appid {APPID} copy flash:edge.env edge.env", 6)
     ok = "Successfully copied" in out
@@ -214,7 +246,7 @@ def main(argv=None):
     ap.add_argument("--manifest-out", default=str(Path.home() / ".local/share/netclaw/catalyst-edge-manifest.json"))
     a = ap.parse_args(argv)
     env = load_env(a.env)
-    man = manifest(a.app_ip, a.gateway, env["C9K_HOST"])
+    man = manifest(a.app_ip, a.gateway, env["C9K_HOST"], flow_interface=env.get("C9K_FLOW_INTERFACE") or "GigabitEthernet1/0/1")
     if a.command == "manifest":
         print(json.dumps(man, indent=2)); return 0
     cli = Cli(env)
@@ -253,7 +285,7 @@ def main(argv=None):
                 vals["HTTPS_PROXY"] = "http://127.0.0.1:3128"
                 vals["NO_PROXY"] = "127.0.0.1,localhost,172.31.254.1"
                 # named workstation services reached through the tunnel (the Mac dials, the container never picks an address)
-                vals["NETCLAW_EDGE_EGRESS_ALLOW"] = env.get("C9K_EGRESS_ALLOW") or "api.anthropic.com,services.nvd.nist.gov,www.cisa.gov,apix.cisco.com,id.cisco.com"
+                vals["NETCLAW_EDGE_EGRESS_ALLOW"] = env.get("C9K_EGRESS_ALLOW") or "api.anthropic.com,api.openai.com,services.nvd.nist.gov,www.cisa.gov,apix.cisco.com,id.cisco.com"
                 vals["NETCLAW_EDGE_FORWARDS"] = "8000=netbox.local:8000"   # the HUD now runs on the box itself
                 vals["NETCLAW_HUD_UPSTREAM"] = "http://127.0.0.1:3000"
                 vals["NETCLAW_NETBOX_URL"] = "http://127.0.0.1:8000"
@@ -261,10 +293,31 @@ def main(argv=None):
                     vals["NETBOX_TOKEN"] = env["LOCAL_NETBOX_TOKEN"]
             if env.get("ANTHROPIC_API_KEY"):
                 vals["ANTHROPIC_API_KEY"] = env["ANTHROPIC_API_KEY"]
+            jev = env.get("JEV_API_KEY") or env.get("TYPESAFE_API_KEY")     # Jev Science Officer member; owner supplied the key 2026-12-24
+            if jev:
+                vals["JEV_API_KEY"] = jev
+                vals["JEV_ENABLED"] = "true"
+                if "NETCLAW_EDGE_EGRESS_ALLOW" in vals and "api.typesafe.ai" not in vals["NETCLAW_EDGE_EGRESS_ALLOW"]:
+                    vals["NETCLAW_EDGE_EGRESS_ALLOW"] += ",api.typesafe.ai"
+            oai = env.get("OPENAI_API_KEY") or env.get("openai_api_key")      # Border on openai/gpt-6.3-astra (owner-approved 2026-12-24)
+            if oai:
+                vals["OPENAI_API_KEY"] = oai
             for k in ("CISCO_PSIRT_OPENVULN_API_KEY", "CISCO_PSIRT_OPENVULN_CLIENT_SECRET"):   # PSIRT member; edge.env only
                 if env.get(k):
                     vals[k] = env[k]
+            for k in ("SLACK_APP_TOKEN", "SLACK_BOT_TOKEN", "NETCLAW_EDGE_SLACK_USERS", "NETCLAW_EDGE_SLACK_CHANNELS", "NETCLAW_EDGE_SLACK_PER_MIN", "NETCLAW_EDGE_SLACK_DMS", "NETCLAW_EDGE_SLACK_READONLY", "NETCLAW_EDGE_SLACK_REDACT_NAMES",
+                      "NETCLAW_EDGE_SLACK_OPEN_CHANNELS", "NETCLAW_EDGE_SLACK_QUEUE_MAX", "NETCLAW_EDGE_SLACK_OPEN_PER_10MIN", "NETCLAW_EDGE_SLACK_DAILY_MAX"):
+                if env.get(k):      # local Slack (docs/EDGE-SLACK.md): tokens and the allowed people go to edge.env only, never to a log
+                    vals[k] = env[k]
+            if env.get("SLACK_APP_TOKEN") and env.get("SLACK_BOT_TOKEN") and "NETCLAW_EDGE_EGRESS_ALLOW" in vals:
+                for host in ("slack.com", "*.slack.com"):
+                    if host not in vals["NETCLAW_EDGE_EGRESS_ALLOW"].split(","):
+                        vals["NETCLAW_EDGE_EGRESS_ALLOW"] += "," + host
             vals["NETCLAW_EDGE_MODEL"] = "claude-sonnet-5-5"
+            vals["NETCLAW_EDGE_SUBS_ENABLE"] = "gnmi_if_state,gnmi_bgp,gnmi_ospf,gnmi_isis,gnmi_stp,gnmi_lldp,gnmi_cdp,gnmi_platform"   # probed live 2026-12-25
+            vals["NETCLAW_MEMBER_MODE_DEFAULT"] = "cold"; vals["NETCLAW_MEMBER_MAX"] = "1"; vals["NETCLAW_MEMBER_MARGIN"] = "0.10"   # one core member at a time in the small IOx pool; see risk_warm
+            vals["NETCLAW_LOCAL_AS"] = "65010"   # Border AS; without it the routing card compares against the 65001 default
+            vals["NETCLAW_DAEMON_API_KEY_FILE"] = "/var/lib/netclaw/border/netclaw-federation/daemon-api.env"   # path only; the Edge app reads the BGP daemon API with it
             print("settings delivered:", deliver_settings(cli, vals), "(keys:", ", ".join(vals), ")"); return 0
         if a.command == "upgrade":
             # 1. push the new image under a temporary name while the current app keeps running (SCP is slow, ~140 KB/s)

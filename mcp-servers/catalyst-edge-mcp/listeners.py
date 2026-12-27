@@ -62,11 +62,23 @@ def trap_event(parsed, source_ip, received_at=None):
     vbs = dict(parsed["varbinds"])
     oid = vbs.get(_TRAP_OID, "")
     name, sev = _LINK_TRAPS.get(oid, (oid or "trap", 5))
+    dec = None
+    try:
+        import mibs   # friendly name + severity from the MIB catalog; an unknown OID stays raw
+        dec = mibs.decode_trap(oid)
+        mibs.remember(oid, dec, source_ip, received_at)
+    except Exception:
+        pass
+    if dec:
+        name, sev = dec["name"], dec["severity"]
     comp = next((f"ifIndex {v}" for o, v in parsed["varbinds"] if o.startswith("1.3.6.1.2.1.2.2.1.1.")), None)
-    return {"received_at": received_at or time.time(), "source_feed": "snmp-trap", "severity": sev,
-            "severity_name": ["emerg", "alert", "crit", "err", "warning", "notice", "info", "debug"][sev],
-            "category": "snmp-trap", "component": comp, "message": f"SNMP trap {name} from {source_ip}",
-            "time_uncertain": True, "dedup_hash": f"trap-{oid}-{comp}"}
+    ev = {"received_at": received_at or time.time(), "source_feed": "snmp-trap", "severity": sev,
+          "severity_name": ["emerg", "alert", "crit", "err", "warning", "notice", "info", "debug"][sev],
+          "category": "snmp-trap", "component": comp, "message": f"SNMP trap {name} from {source_ip}",
+          "time_uncertain": True, "dedup_hash": f"trap-{oid}-{comp}"}
+    if dec:
+        ev.update(mib=dec["mib"], explanation=dec["meaning"], trap_oid=oid)
+    return ev
 
 
 class _Udp(asyncio.DatagramProtocol):
@@ -92,12 +104,12 @@ class TelemetryFeed(threading.Thread):
         super().__init__(daemon=True)
         self.args = (host, port, username, password)
         self.paths, self.registry, self.interval, self.factory = paths, registry, interval_s, client_factory
-        self.latest, self._stop = {}, threading.Event()
+        self.latest, self._stop_event = {}, threading.Event()
         self.last_error = None
         registry.register("telemetry", "telemetry", interval_s)
 
     def stop(self):
-        self._stop.set()
+        self._stop_event.set()
 
     def _client(self):
         if self.factory:
@@ -107,24 +119,68 @@ class TelemetryFeed(threading.Thread):
         # IOS XE refuses any QoS marking in a subscription, even 0 (see spec 302 / PR 553)
         return gNMIclient(target=(host, port), username=user, password=pw, skip_verify=True, no_qos_marking=True)
 
+    def _sub(self, p):
+        """A path is a plain string (sample at the feed interval) or a dict {path, mode: sample|on_change, interval_s} from subscriptions.py."""
+        if isinstance(p, str):
+            return {"path": p, "mode": "sample", "sample_interval": self.interval * 10**9}
+        if p.get("mode") == "on_change":
+            return {"path": p["path"], "mode": "on_change"}
+        return {"path": p["path"], "mode": "sample", "sample_interval": int(p.get("interval_s") or self.interval) * 10**9}
+
+    SILENCE_FACTOR, SILENCE_MIN_S = 6, 45          # a stream with no update for max(45 s, 6 x interval) is treated as dead
+
+    def _close_stream(self, gc):
+        """Break a blocked subscribe2() from another thread by closing its gRPC channel; the blocked read then raises and the loop reconnects."""
+        for obj in (getattr(gc, "channel", None), getattr(gc, "_channel", None), gc):
+            for name in ("close", "__exit__"):
+                fn = getattr(obj, name, None)
+                if callable(fn):
+                    try:
+                        fn() if name == "close" else fn(None, None, None)
+                        return
+                    except Exception:
+                        continue
+
+    def _watchdog(self, gc, started, done):
+        """A management-service restart on the switch leaves the old gNMI stream open but silent: no error, no end, so the reconnect loop never
+        ran. Close a stream that has delivered nothing for too long."""
+        limit = max(self.SILENCE_MIN_S, self.SILENCE_FACTOR * float(self.interval or 10))
+        while not done.wait(min(5.0, limit / 4)):
+            last = max(self._last_sample or 0.0, started)
+            if time.time() - last > limit:
+                self.last_error = f"stream silent for {int(time.time() - last)} s: reconnecting"
+                self._kicked = True
+                self._close_stream(gc)
+                return
+
     def run(self):
         backoff = 2
-        while not self._stop.is_set():
+        self._last_sample, self._kicked = 0.0, False
+        while not self._stop_event.is_set():
+            done = threading.Event()
             try:
                 with self._client() as gc:
-                    sub = {"subscription": [{"path": p, "mode": "sample", "sample_interval": self.interval * 10**9}
-                                            for p in self.paths], "mode": "stream", "encoding": "json_ietf"}
+                    threading.Thread(target=self._watchdog, args=(gc, time.time(), done), daemon=True).start()
+                    sub = {"subscription": [self._sub(p) for p in self.paths], "mode": "stream", "encoding": "json_ietf"}
                     for resp in gc.subscribe2(subscribe=sub):
-                        if self._stop.is_set():
+                        if self._stop_event.is_set():
                             return
                         for u in (resp.get("update", {}) or {}).get("update", []):
                             self.latest[u.get("path")] = {"value": u.get("val"), "at": time.time()}
+                        self._last_sample = time.time()
                         self.registry.seen("telemetry")
+                        self.last_error = None
+                        self._kicked = False
                         backoff = 2
+                    if not self._stop_event.is_set():
+                        raise EOFError("telemetry stream ended")
             except Exception as exc:
-                self.last_error = f"{type(exc).__name__}: {str(exc).replace(chr(10), ' ')[-160:]}"
-                self._stop.wait(backoff)
+                if not self._kicked:
+                    self.last_error = f"{type(exc).__name__}: {str(exc).replace(chr(10), ' ')[-160:]}"
+                self._stop_event.wait(backoff)
                 backoff = min(backoff * 2, 60)
+            finally:
+                done.set()
 
 
 _SEV = ["emerg", "alert", "crit", "err", "warning", "notice", "info", "debug"]
@@ -143,12 +199,12 @@ class RestconfPoller(threading.Thread):
     def __init__(self, base, username, password, registry, events, interval_s=30, client=None):
         super().__init__(daemon=True)
         self.base, self.auth, self.registry, self.events, self.interval = base.rstrip("/"), (username, password), registry, events, interval_s
-        self._client, self._stop = client, threading.Event()
+        self._client, self._stop_event = client, threading.Event()
         self.latest, self._if_prev, self.last_error = {}, {}, None
         registry.register("restconf", "restconf", interval_s)
 
     def stop(self):
-        self._stop.set()
+        self._stop_event.set()
 
     def _http(self):
         if self._client:
@@ -178,9 +234,13 @@ class RestconfPoller(threading.Thread):
         for s in self.latest["temperature"]:
             if s["state"] not in ("Norm", "Normal", None):
                 self._event(3, s["name"], f"Temperature sensor {s['name']} reads {s['reading']}C ({s['state']})", f"temp-{s['name']}-{s['state']}")
-        ifs = {i["name"]: (i.get("oper-status", ""), i.get("admin-status", ""))
-               for i in get("ifaces").get("Cisco-IOS-XE-interfaces-oper:interface", [])}
-        self.latest["interfaces"] = {n: {"oper": o, "admin": a} for n, (o, a) in ifs.items()}
+        _rows = get("ifaces").get("Cisco-IOS-XE-interfaces-oper:interface", [])
+        ifs = {i["name"]: (i.get("oper-status", ""), i.get("admin-status", "")) for i in _rows}
+        extra = {i["name"]: {"description": str(i.get("description") or "")[:60], "in_octets": (i.get("statistics") or {}).get("in-octets"),
+                             "out_octets": (i.get("statistics") or {}).get("out-octets"),
+                             "if_index": i.get("if-index")}
+                 for i in _rows if isinstance(i, dict) and i.get("name")}
+        self.latest["interfaces"] = {n: {"oper": o, "admin": a, **{k: v for k, v in extra.get(n, {}).items() if v not in (None, "")}} for n, (o, a) in ifs.items()}
         for name, (oper, adm) in ifs.items():
             before = self._if_prev.get(name)
             if before is not None and before != oper:
@@ -191,10 +251,14 @@ class RestconfPoller(threading.Thread):
 
     def run(self):
         http = self._http()
-        while not self._stop.is_set():
-            try:
-                self.poll_once(http)
-                self.last_error = None
-            except Exception as exc:
-                self.last_error = f"{type(exc).__name__}: {str(exc)[:120]}"
-            self._stop.wait(self.interval)
+        try:
+            while not self._stop_event.is_set():
+                try:
+                    self.poll_once(http)
+                    self.last_error = None
+                except Exception as exc:
+                    self.last_error = f"{type(exc).__name__}: {str(exc)[:120]}"
+                self._stop_event.wait(self.interval)
+        finally:
+            if self._client is None:
+                http.close()

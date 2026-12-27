@@ -1,0 +1,25 @@
+show spanning-tree vlan 1 detail
+
+ VLAN0001 is executing the rstp compatible Spanning Tree protocol
+  Bridge Identifier has priority 32768, sysid 1, address 0000.5e00.0001
+  Configured hello time 2, max age 20, forward delay 15, transmit hold-count 6
+  Current root has priority 4255, address 0000.5e00.0002
+  Root port is 1 (GigabitEthernet1/0/1), cost of root path is 20003
+  Topology change flag not set, detected flag not set
+  Number of topology changes 2 last change occurred 22:23:10 ago
+          from GigabitEthernet1/0/1
+  Times:  hold 1, topology change 35, notification 2
+          hello 2, max age 20, forward delay 15 
+  Timers: hello 0, topology change 0, notification 0, aging 300
+
+ Port 1 (GigabitEthernet1/0/1) of VLAN0001 is root forwarding 
+   Port path cost 20000, Port priority 128, Port Identifier 128.1.
+   Designated root has priority 4255, address 0000.5e00.0002
+   Designated bridge has priority 32927, address 0000.5e00.0003
+   Designated port id is 128.177, designated path cost 3
+   Timers: message age 15, forward delay 0, hold 0
+   Number of transitions to forwarding state: 1
+   Link type is point-to-point by default
+   BPDU: sent 5, received 40297
+
+cat9300#

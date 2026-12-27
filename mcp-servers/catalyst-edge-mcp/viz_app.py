@@ -6,6 +6,10 @@
   GET /edge/viz/api/history          ?metric=rx_bps&iface=GigabitEthernet1/0/1[&since=<epoch | seconds ago>]
                                      ?metric=rx_bps&iface=*                 every interface: {t:[], series:{iface:[]}}
                                      ?metric=cpu_5m                          system metrics: cpu_5s cpu_1m cpu_5m mem_pct temp_max box_mem_mb proc_rss_mb ev_<bucket>
+  GET /edge/viz/api/federation       fed_status.federation_snapshot: {available, identity, cert_mode, peers[], error, reason}; always HTTP 200 (available:false + reason when the daemon is absent)
+  GET /edge/viz/api/ext/<id>         read-only card data for the extra panels, id in EXT_IDS (hardware stp cdp protocols vrf monitors tokens netflow qos time qosq trends l2stability controlplane physical identity ioxapp stptree portfacts): the SAME dict as
+                                     GET /edge/api/ext/<id> (card_ext.collect) plus {ok, id, age_s}; always HTTP 200 for a known id (available:false + error when unreadable)
+  GET /edge/viz/api/ext/stptree?vlan=<1..4094>   the STP tree for one VLAN (only `vlan` is read from the query; a bad value is HTTP 400)
   GET /edge/viz/api/stream           Server-Sent Events: one `sample` event per new sample, `: keep-alive` comments, `auth` when the session ends
 
 Security: the SAME sign-in cookie as /edge (nothing public); GET-only, no state change anywhere, so no CSRF surface, and every payload is
@@ -26,6 +30,7 @@ from pathlib import Path
 from starlette.responses import FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from starlette.routing import Route
 
+import fed_status
 import metrics
 from capabilities import read_member_status
 
@@ -38,6 +43,16 @@ MIME = {".js": "text/javascript", ".css": "text/css", ".html": "text/html; chars
 SAFE_METRIC = re.compile(r"^[a-z0-9_:\-]{1,64}$", re.I)
 SAFE_IFACE = re.compile(r"^[A-Za-z0-9/._\-]{1,48}$")
 PAGE_FILE = "viz-edge.html"
+STRIP_TAG = '<script src="/edge-boot/strip.js" defer></script>\n'
+# Card ids the viz page may read, with the seconds a collected answer is reused. One switch read per id per TTL however many viewers/tabs.
+EXT_TTL = {"hardware": 20, "stp": 20, "cdp": 20, "protocols": 15, "vrf": 20, "monitors": 8, "tokens": 30, "netflow": 15, "qos": 20, "time": 20,
+           "qosq": 20, "trends": 30, "l2stability": 30, "controlplane": 30, "physical": 30, "identity": 60, "ioxapp": 30, "stptree": 15, "portfacts": 25}
+EXT_IDS = tuple(EXT_TTL)
+EXT_PARAM = ("stptree",)      # cards that accept ?vlan=
+
+
+def _valid_vlan(raw):
+    return int(raw) if isinstance(raw, str) and raw.isascii() and raw.isdigit() and len(raw) <= 4 and 1 <= int(raw) <= 4094 else None
 
 
 def dist_dir(env) -> Path | None:
@@ -54,7 +69,12 @@ class Limit:
         self.limit, self.window, self.clock, self._h = limit, window_s, clock, defaultdict(deque)
 
     def hit(self, key) -> int:
-        now, q = self.clock(), self._h[key]
+        now = self.clock()
+        if key not in self._h:
+            for k, hits in list(self._h.items()):
+                if not hits or now - hits[-1] >= self.window:
+                    del self._h[k]
+        q = self._h[key]
         while q and now - q[0] >= self.window:
             q.popleft()
         if len(q) >= self.limit:
@@ -154,7 +174,15 @@ def get_sampler(rt):
     except ValueError:
         interval = metrics.DEFAULT_INTERVAL_S
     interval = max(metrics.MIN_INTERVAL_S, min(interval, metrics.MAX_INTERVAL_S))
-    budget = float(env.get("NETCLAW_EDGE_VIZ_BUDGET_MB", "1792"))
+    budgets = []
+    for key in ("NETCLAW_EDGE_VIZ_BUDGET_MB", "NETCLAW_BUDGET_MB"):
+        try:
+            cap = float(env.get(key, 0))
+            if 0 < cap < float("inf"):
+                budgets.append(cap)
+        except (ValueError, TypeError):
+            pass
+    budget = min(budgets, default=1792)
     rc = getattr(rt, "restconf", None)
     if rc is not None:
         bulk = metrics.RestconfBulk(rc.base, rc.auth)
@@ -226,12 +254,7 @@ async def sse_events(sampler, alive, keepalive_s=15.0, max_s=3600.0, clock=time.
 # ------------------------------------------------------------------------------------------------ routes
 def session_alive(rt, token) -> bool:
     """Is the session still valid? Does NOT refresh its idle timer (sessions.get would), so an open stream never keeps a session alive."""
-    try:
-        sid, _ = token.rsplit(".", 1)
-        rec = rt.sessions._sessions.get(sid)
-        return bool(rec) and rt.sessions.clock() - rec["last"] <= rt.sessions.idle_s
-    except Exception:
-        return False
+    return rt.sessions.get(token, touch=False) is not None
 
 
 def build_routes(rt, sess):
@@ -272,7 +295,9 @@ def build_routes(rt, sess):
         except Exception:
             pass
         get_sampler(rt).touch()
-        return FileResponse(f, media_type=MIME[".html"], headers={**SEC, "Cache-Control": "no-store"})
+        body = f.read_text()      # the built bundle is untouched but for one same-origin tag: the start-up "Settling" strip (edge_boot.STRIP_JS)
+        body = body.replace("</body>", STRIP_TAG + "</body>", 1) if "</body>" in body else body + STRIP_TAG
+        return Response(body, media_type=MIME[".html"], headers={**SEC, "Cache-Control": "no-store"})
 
     def static_file(rel):
         if dist is None or not rel or ".." in rel.split("/") or rel.startswith("/") or "\\" in rel or "\x00" in rel:
@@ -339,6 +364,62 @@ def build_routes(rt, sess):
             return j({"ok": False, "code": "bad_request", "error": "unknown interface metric"}, 400)
         return j({"ok": True, **sampler.history(metric, iface, since)})
 
+    fed_cache = {"at": 0.0, "v": None}
+
+    async def federation(request):
+        s, e = guard(request)
+        if e:
+            return e
+        if fed_cache["v"] is None or time.monotonic() - fed_cache["at"] > 4:     # one daemon read per 4 s however many viewers
+            try:
+                v = await asyncio.to_thread(fed_status.federation_snapshot, rt.env)
+            except Exception as exc:      # noqa: BLE001  (never leak detail; the type is enough)
+                v = {"available": False, "identity": None, "cert_mode": None, "peers": [], "error": f"federation status failed ({type(exc).__name__})"}
+            v = dict(v)
+            v["reason"] = v.get("error") if not v.get("available") else None
+            fed_cache.update(at=time.monotonic(), v=v)
+        return j({"ok": True, **fed_cache["v"]})
+
+    ext_cache: dict = {}                       # id -> (monotonic time, dict)
+    ext_locks: dict = {}                       # id -> asyncio.Lock (a slow collector is never run twice at once)
+
+    async def ext(request):
+        s, e = guard(request)
+        if e:
+            return e
+        cid = request.path_params["cid"]
+        if cid not in EXT_TTL:
+            return j({"ok": False, "code": "not_found", "error": "unknown card"}, 404)
+        params, ckey = None, cid
+        if cid in EXT_PARAM:                 # the only query value any card ever sees: an integer VLAN 1..4094 (validated here, never passed on as text)
+            raw = request.query_params.get("vlan")
+            if raw not in (None, ""):
+                n = _valid_vlan(raw)
+                if n is None:
+                    return j({"ok": False, "code": "bad_request", "error": "vlan must be a whole number from 1 to 4094"}, 400)
+                params, ckey = {"vlan": n}, f"{cid}:{n}"
+        lock = ext_locks.setdefault(cid, asyncio.Lock())
+        async with lock:
+            hit = ext_cache.get(ckey)
+            if len(ext_cache) > 64 and hit is None:
+                ext_cache.clear()
+            if hit is None or time.monotonic() - hit[0] > EXT_TTL[cid]:
+                try:
+                    import card_ext
+                    v = await asyncio.to_thread(*((card_ext.collect, rt, cid, params) if params else (card_ext.collect, rt, cid)))
+                    if v is None:
+                        v = {"available": False, "error": "this card is not installed on this box"}
+                except Exception as exc:      # noqa: BLE001  (the type is enough; never leak detail)
+                    v = {"available": False, "error": f"read failed ({type(exc).__name__})"}
+                hit = (time.monotonic(), dict(v))
+                ext_cache[ckey] = hit
+        out = dict(hit[1])
+        out.update(ok=True, id=cid, age_s=round(time.monotonic() - hit[0], 1))
+        if out.get("available") is not True:
+            out["available"] = False
+            out.setdefault("error", "unavailable")
+        return j(out)
+
     async def stream(request):
         s, e = guard(request, stream_limit)
         if e:
@@ -363,4 +444,4 @@ def build_routes(rt, sess):
     if env.get("NETCLAW_EDGE_VIZ", "1") == "0":
         return []
     return [Route("/edge/viz", page), Route("/edge/viz/", page), Route("/edge/viz/assets/{rest:path}", asset),
-            Route("/edge/viz/api/snapshot", snapshot), Route("/edge/viz/api/history", history), Route("/edge/viz/api/stream", stream)]
+            Route("/edge/viz/api/snapshot", snapshot), Route("/edge/viz/api/history", history), Route("/edge/viz/api/federation", federation), Route("/edge/viz/api/ext/{cid}", ext), Route("/edge/viz/api/stream", stream)]

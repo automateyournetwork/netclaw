@@ -22,7 +22,7 @@ supervisord program environment); do not put secrets in this block.
 ```bash
 # --- shared identity ---------------------------------------------------------
 NETCLAW_ROUTER_ID=10.255.254.2          # BGP identifier; also used as OSPFv2/EIGRP router id below
-NETCLAW_LOCAL_AS=65001                  # NetClaw's BGP AS (set to your Border AS)
+NETCLAW_LOCAL_AS=65010                  # NetClaw Border AS; also its federation identity as65010-<router-id> (the switch is AS 65020)
 NETCLAW_LAB_MODE=false                  # keep false: no route injection
 
 # --- BGP (existing speaker; passive collector) -------------------------------

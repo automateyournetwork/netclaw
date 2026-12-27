@@ -29,6 +29,18 @@ class Audit:
         self._lock = threading.Lock()
         self._counts: dict[str, dict[str, int]] = {}
         self._prev = self._last_hash()
+        self._torn = self._ends_unclean()
+
+    def _ends_unclean(self):
+        try:
+            with self.path.open("rb") as f:
+                f.seek(0, 2)
+                if f.tell() == 0:
+                    return False
+                f.seek(-1, 2)
+                return f.read(1) != b"\n"
+        except OSError:
+            return False
 
     def _last_hash(self):
         if not self.path.exists():
@@ -36,8 +48,10 @@ class Audit:
         last = ""
         with self.path.open() as f:
             for line in f:
-                last = line
-        return json.loads(last)["hash"] if last else "0" * 64
+                if _parse(line):          # a damaged line must not stop the app from starting
+                    last = line
+        row = _parse(last) if last else None
+        return row["hash"] if row else "0" * 64
 
     def record(self, action, outcome, actor="system", approver=None, target=None, session=None, proposal_id=None, **extra):
         body = {"ts": self.clock(), "border": self.border_id, "actor": actor, "approver": approver,
@@ -46,8 +60,22 @@ class Audit:
         with self._lock:
             body["prev"] = self._prev
             body["hash"] = hashlib.sha256((self._prev + json.dumps(body, sort_keys=True, default=str)).encode()).hexdigest()
-            with self.path.open("a") as f:
-                f.write(json.dumps(body, sort_keys=True, default=str) + "\n")
+            # ONE O_APPEND write of the whole line. If a write ever fails part-way, the next record starts on a fresh line, so a torn
+            # record can never be glued to a good one (that is what damaged line 1473 of the 2026-12-26 log looked like).
+            data = (json.dumps(body, sort_keys=True, default=str) + "\n").encode()
+            if self._torn:
+                data = b"\n" + data
+            fd = os.open(self.path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+            try:
+                self._torn = True
+                view = memoryview(data)
+                while view:
+                    n = os.write(fd, view)
+                    view = view[n:]
+                os.fsync(fd)
+                self._torn = False
+            finally:
+                os.close(fd)
             self._prev = body["hash"]
             if session:
                 c = self._counts.setdefault(session, {})
@@ -68,7 +96,9 @@ class Audit:
         prev = "0" * 64
         with self.path.open() as f:
             for line in f:
-                row = json.loads(line)
+                row = _parse(line)
+                if row is None:           # nothing recoverable on this line (a record is only counted if it parses whole)
+                    continue
                 h = row.pop("hash")
                 if row["prev"] != prev:
                     return False
@@ -87,3 +117,19 @@ class Audit:
             subprocess.run(["git", "commit", "-q", "-m", message], cwd=self.dir, check=False, timeout=20)
         except (OSError, subprocess.SubprocessError):
             pass  # audit file itself is the record; the commit is best effort
+
+
+def _parse(line):
+    """A row, or None. A line that holds a torn fragment glued in front of one complete record still yields that record."""
+    line = line.strip()
+    try:
+        row = json.loads(line)
+    except ValueError:
+        i = line.rfind('{"action"')
+        if i <= 0:
+            return None
+        try:
+            row = json.loads(line[i:])
+        except ValueError:
+            return None
+    return row if isinstance(row, dict) and "hash" in row and "prev" in row else None

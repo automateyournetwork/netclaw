@@ -1,0 +1,263 @@
+show policy-map control-plane
+ Control Plane 
+
+  Service-policy input: system-cpp-policy
+
+    Class-map: system-cpp-police-ios-routing (match-any)  
+      0 packets, 0 bytes
+      5 minute offered rate 0000 bps, drop rate 0000 bps
+      Match: none 
+      police:
+          rate 13000 pps, burst 3173 packets
+        conformed 41832039 bytes; actions:
+          transmit 
+        exceeded 0 bytes; actions:
+          drop 
+
+    Class-map: system-cpp-police-ios-feature (match-any)  
+      0 packets, 0 bytes
+      5 minute offered rate 0000 bps, drop rate 0000 bps
+      Match: none 
+      police:
+          rate 6000 pps, burst 1464 packets
+        conformed 97346799 bytes; actions:
+          transmit 
+        exceeded 0 bytes; actions:
+          drop 
+
+    Class-map: system-cpp-police-data (match-any)  
+      0 packets, 0 bytes
+      5 minute offered rate 0000 bps, drop rate 0000 bps
+      Match: none 
+      police:
+          rate 600 pps, burst 146 packets
+        conformed 0 bytes; actions:
+          transmit 
+        exceeded 0 bytes; actions:
+          drop 
+
+    Class-map: system-cpp-police-sys-data (match-any)  
+      0 packets, 0 bytes
+      5 minute offered rate 0000 bps, drop rate 0000 bps
+      Match: none 
+      police:
+          rate 200 pps, burst 48 packets
+        conformed 0 bytes; actions:
+          transmit 
+        exceeded 0 bytes; actions:
+          drop 
+
+    Class-map: system-cpp-police-sw-forward (match-any)  
+      0 packets, 0 bytes
+      5 minute offered rate 0000 bps, drop rate 0000 bps
+      Match: none 
+      police:
+          rate 1000 pps, burst 244 packets
+        conformed 27698 bytes; actions:
+          transmit 
+        exceeded 0 bytes; actions:
+          drop 
+
+    Class-map: system-cpp-police-multicast (match-any)  
+      0 packets, 0 bytes
+      5 minute offered rate 0000 bps, drop rate 0000 bps
+      Match: none 
+      police:
+          rate 400 pps, burst 97 packets
+        conformed 0 bytes; actions:
+          transmit 
+        exceeded 0 bytes; actions:
+          drop 
+
+    Class-map: system-cpp-police-multicast-end-station (match-any)  
+      0 packets, 0 bytes
+      5 minute offered rate 0000 bps, drop rate 0000 bps
+      Match: none 
+      police:
+          rate 2000 pps, burst 488 packets
+        conformed 16678 bytes; actions:
+          transmit 
+        exceeded 0 bytes; actions:
+          drop 
+
+    Class-map: system-cpp-police-punt-webauth (match-any)  
+      0 packets, 0 bytes
+      5 minute offered rate 0000 bps, drop rate 0000 bps
+      Match: none 
+      police:
+          rate 1000 pps, burst 244 packets
+        conformed 0 bytes; actions:
+          transmit 
+        exceeded 0 bytes; actions:
+          drop 
+
+    Class-map: system-cpp-police-l2-control (match-any)  
+      0 packets, 0 bytes
+      5 minute offered rate 0000 bps, drop rate 0000 bps
+      Match: none 
+      police:
+          rate 2000 pps, burst 488 packets
+        conformed 574000 bytes; actions:
+          transmit 
+        exceeded 0 bytes; actions:
+          drop 
+
+    Class-map: system-cpp-police-stackwise-virt-control (match-any)  
+      0 packets, 0 bytes
+      5 minute offered rate 0000 bps, drop rate 0000 bps
+      Match: none 
+      police:
+          rate 8000 pps, burst 1953 packets
+        conformed 0 bytes; actions:
+          transmit 
+        exceeded 0 bytes; actions:
+          drop 
+
+    Class-map: system-cpp-police-routing-control (match-any)  
+      0 packets, 0 bytes
+      5 minute offered rate 0000 bps, drop rate 0000 bps
+      Match: none 
+      police:
+          rate 5400 pps, burst 1318 packets
+        conformed 38889143 bytes; actions:
+          transmit 
+        exceeded 0 bytes; actions:
+          drop 
+
+    Class-map: system-cpp-police-system-critical (match-any)  
+      0 packets, 0 bytes
+      5 minute offered rate 0000 bps, drop rate 0000 bps
+      Match: none 
+      police:
+          rate 1000 pps, burst 244 packets
+        conformed 0 bytes; actions:
+          transmit 
+        exceeded 0 bytes; actions:
+          drop 
+
+    Class-map: system-cpp-police-l2lvx-control (match-any)  
+      0 packets, 0 bytes
+      5 minute offered rate 0000 bps, drop rate 0000 bps
+      Match: none 
+      police:
+          rate 1000 pps, burst 244 packets
+        conformed 0 bytes; actions:
+          transmit 
+        exceeded 0 bytes; actions:
+          drop 
+
+    Class-map: system-cpp-police-topology-control (match-any)  
+      0 packets, 0 bytes
+      5 minute offered rate 0000 bps, drop rate 0000 bps
+      Match: none 
+      police:
+          rate 13000 pps, burst 3173 packets
+        conformed 2368896 bytes; actions:
+          transmit 
+        exceeded 0 bytes; actions:
+          drop 
+
+    Class-map: system-cpp-police-dot1x-auth (match-any)  
+      0 packets, 0 bytes
+      5 minute offered rate 0000 bps, drop rate 0000 bps
+      Match: none 
+      police:
+          rate 1000 pps, burst 244 packets
+        conformed 0 bytes; actions:
+          transmit 
+        exceeded 0 bytes; actions:
+          drop 
+
+    Class-map: system-cpp-police-protocol-snooping (match-any)  
+      0 packets, 0 bytes
+      5 minute offered rate 0000 bps, drop rate 0000 bps
+      Match: none 
+      police:
+          rate 2000 pps, burst 488 packets
+        conformed 0 bytes; actions:
+          transmit 
+        exceeded 0 bytes; actions:
+          drop 
+
+    Class-map: system-cpp-police-dhcp-snooping (match-any)  
+      0 packets, 0 bytes
+      5 minute offered rate 0000 bps, drop rate 0000 bps
+      Match: none 
+      police:
+          rate 400 pps, burst 97 packets
+        conformed 0 bytes; actions:
+          transmit 
+        exceeded 0 bytes; actions:
+          drop 
+
+    Class-map: system-cpp-police-forus (match-any)  
+      0 packets, 0 bytes
+      5 minute offered rate 0000 bps, drop rate 0000 bps
+      Match: none 
+      police:
+          rate 1000 pps, burst 244 packets
+        conformed 97131735 bytes; actions:
+          transmit 
+        exceeded 0 bytes; actions:
+          drop 
+
+    Class-map: system-cpp-default (match-any)  
+      0 packets, 0 bytes
+      5 minute offered rate 0000 bps, drop rate 0000 bps
+      Match: none 
+      police:
+          rate 2000 pps, burst 488 packets
+        conformed 0 bytes; actions:
+          transmit 
+        exceeded 0 bytes; actions:
+          drop 
+
+    Class-map: system-cpp-police-high-rate-app (match-any)  
+      0 packets, 0 bytes
+      5 minute offered rate 0000 bps, drop rate 0000 bps
+      Match: none 
+      police:
+          rate 13000 pps, burst 3173 packets
+        conformed 0 bytes; actions:
+          transmit 
+        exceeded 0 bytes; actions:
+          drop 
+
+    Class-map: system-cpp-police-ewlc-control (match-any)  
+      0 packets, 0 bytes
+      5 minute offered rate 0000 bps, drop rate 0000 bps
+      Match: none 
+      police:
+          rate 13000 pps, burst 3173 packets
+        conformed 0 bytes; actions:
+          transmit 
+        exceeded 0 bytes; actions:
+          drop 
+
+    Class-map: system-cpp-police-meraki-next-tunnel (match-any)  
+      0 packets, 0 bytes
+      5 minute offered rate 0000 bps, drop rate 0000 bps
+      Match: none 
+      police:
+          rate 600 pps, burst 146 packets
+        conformed 0 bytes; actions:
+          transmit 
+        exceeded 0 bytes; actions:
+          drop 
+
+    Class-map: system-cpp-police-forus-addr-resolution (match-any)  
+      0 packets, 0 bytes
+      5 minute offered rate 0000 bps, drop rate 0000 bps
+      Match: none 
+      police:
+          rate 3000 pps, burst 732 packets
+        conformed 170688 bytes; actions:
+          transmit 
+        exceeded 0 bytes; actions:
+          drop 
+
+    Class-map: class-default (match-any)  
+      0 packets, 0 bytes
+      5 minute offered rate 0000 bps, drop rate 0000 bps
+      Match: any 
+cat9300#

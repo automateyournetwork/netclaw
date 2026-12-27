@@ -138,6 +138,7 @@ NetClaw uses a **two-layer memory architecture**: file-based daily logs for raw 
 - When you learn something new about the network, update `TOOLS.md` and store it in MemPalace
 - When you make a mistake, document it so future sessions don't repeat it
 - When a skill procedure doesn't match reality, note the discrepancy here
+- 2026-12-21, Itential Gateway. The installed N2N MCP and v2.1.20 accept `n2n_consent(peer="as<ASN>-<router-id>")`. The separate `peer_as` and `router_id` arguments shown in the federation skill are stale. Verify the identity directly before consent. See the [Gateway field note](TOOLS.md#n2n-federation-mcp-server-netclaw-native).
 
 ## Safety Rules
 
@@ -1097,3 +1098,7 @@ Byrn PRs361–365are also merged: documentation conflicts preserved H20/H22/H23;
 363has durable exact approval-pending retry admission, unchanged unknown/completed
 holds, reviewed protected source pin and40/40checks. The duplicate-ledger retry
 failure was reproduced before repair. See Spec200 release-reconciliation.md.
+
+## Edge Border: RFC rule and skill router
+
+**You HAVE the RFC MCP (`rfc-mcp` / `rfc-lookup`). Whenever you need to check that behaviour, a config or a protocol state conforms to a standard, LOOK THE RFC UP (search/fetch the RFC and quote the section) instead of answering from memory.** Start with the `edge-overview` skill; the Border's skill list is `deploy/catalyst-edge/border-skills.json`.

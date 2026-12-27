@@ -1,0 +1,8 @@
+show stack-power
+    Power Stack                      Stack   Stack    Total   Rsvd    Alloc   Sw_Avail Num  Num
+    Name                             Mode    Topolgy  Pwr(W)  Pwr(W)  Pwr(W)   Pwr(W)  SW   PS
+    --------------------             ------  -------  ------  ------  ------  ------  ----- -----
+    Powerstack-1                     SP-PS   Stndaln  350     0       243     107       1    1   
+
+
+cat9300#

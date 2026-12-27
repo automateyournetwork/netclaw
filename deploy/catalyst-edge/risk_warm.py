@@ -40,15 +40,32 @@ VERDICT_ASK = " Finish with one line exactly like 'VERDICT: pass', 'VERDICT: war
 STATUSES = ("pass", "warn", "fail", "unknown")
 DEFAULT_SCHEDULE = [
     {"id": "pyats-security", "member": "pyats", "capability": "pyats-security", "every_s": 900,
-     "input": "Run the read-only security posture checks on the Catalyst switch and report pass, warn or fail per check." + VERDICT_ASK},
+     "input": ("Run the read-only security posture checks on the Catalyst switch and report pass, warn or fail per check. Judge only what the switch "
+               "configuration shows (access, AAA, services, logging, SSH, management). Do NOT judge the software release itself: whether a version is "
+               "a real, current or vulnerable release is the CVE and PSIRT members' job, and a release you do not recognise is not a finding. "
+               "A check you cannot run (a tool is missing or the data cannot be read) is reported as unknown, never as fail." + VERDICT_ASK)},
     {"id": "pyats-health", "member": "pyats", "capability": "pyats-health-check", "every_s": 900,
      "input": "Run the read-only health check (CPU, memory, logs, crashinfo) on the Catalyst switch and report the verdict." + VERDICT_ASK},
     {"id": "pyats-aetest", "member": "pyats", "capability": "pyats-edge-aetest", "every_s": 900,
-     "input": "Run the read-only Edge AEtest suite against the Catalyst switch and summarise passed, failed and blocked tests." + VERDICT_ASK},
+     "input": ("Run the read-only Edge AEtest suite against the Catalyst switch and summarise passed, failed and blocked tests. The 'feeds' check "
+               "(All four event feeds healthy) is Border-side state this run is not given: if it reports unknown or not supplied, leave it out of the "
+               "verdict and never count it as a warning." + VERDICT_ASK)},
     {"id": "cve", "member": "cve", "capability": "nvd-cve", "every_s": 21600,
-     "input": "Look up known CVEs (and known-exploited status) for the running IOS XE release of the Catalyst switch." + VERDICT_ASK},
+     "input": ("Look up known CVEs (and known-exploited status) for the running IOS XE release of the Catalyst switch. Use the nvd-cve skill's "
+                "`cves_for_release` tool with the switch's release (it asks NVD to apply every version range, including open-ended ones, to this exact "
+                "release; do not use keyword search to decide applicability). Report its two lists: APPLICABLE (this release is in range) and "
+                "REVIEW NEEDED (a near spelling such as 26.2.1ea is listed and cannot be decided), name every CVE id in both, give the counts, and note "
+                "which are known-exploited (CISA KEV). Your FIRST line must be the answer, in this shape and nothing before it: "
+                "'RESULT: <n> CVE(s) have an NVD range that includes this release (<id> CVSS <score> <severity>, known-exploited: yes/no); <m> more to review.' "
+                "Say 'an NVD range includes this release', never 'vulnerable' or 'affected': NVD ranges are not proof, and Cisco PSIRT is authoritative. "
+                "If the tool cannot reach NVD, the verdict is unknown, never pass. "
+                "Verdict rule: pass = zero APPLICABLE and zero REVIEW NEEDED; warn = any REVIEW NEEDED, or APPLICABLE CVEs none known-exploited or critical; "
+                "fail = any APPLICABLE CVE that is known-exploited (CISA KEV) or critical. A clean pass must not hide unresolved entries." + VERDICT_ASK)},
     {"id": "psirt", "member": "psirt", "capability": "cisco-psirt-advisories", "every_s": 21600,
-     "input": "List Cisco PSIRT advisories that affect the running IOS XE release of the Catalyst switch, with first-fixed releases." + VERDICT_ASK},
+     "input": ("List Cisco PSIRT advisories that affect the running IOS XE release of the Catalyst switch, with first-fixed releases. "
+                "Verdict rule: pass = outcome none_published (Cisco published nothing for this release; mention once, in a sentence, that this is not proof "
+                "of safety, but do NOT use warn for that caveat); warn = advisories apply, none Critical or High; fail = any Critical or High advisory applies. "
+                "An error or an unreachable service is not a verdict: say so and use unknown wording, not pass." + VERDICT_ASK)},
     {"id": "netbox-drift", "member": "netbox", "capability": "netbox-reconcile", "every_s": 1800,
      "input": ("Read-only, in NetBox: check that the Catalyst switch exists with status, site, role, device type and primary IP, and that "
                 "its interfaces are modelled (count, enabled state). You have no switch access; live-state drift is checked from the dashboard, "
@@ -98,6 +115,12 @@ def read_memory() -> tuple:
             lim = int(Path("/sys/fs/cgroup/memory/memory.limit_in_bytes").read_text())
             if lim < 1 << 60:
                 budget, used = lim, int(Path("/sys/fs/cgroup/memory/memory.usage_in_bytes").read_text())
+                try:   # cgroup v1: reclaimable page cache is not pressure either (working set = usage - inactive file)
+                    for line in Path("/sys/fs/cgroup/memory/memory.stat").read_text().splitlines():
+                        if line.startswith("total_inactive_file "):
+                            used -= int(line.split()[1])
+                except OSError:
+                    pass
         except (OSError, ValueError):
             pass
     if budget is None:
@@ -106,6 +129,8 @@ def read_memory() -> tuple:
             budget, used = info["MemTotal"], info["MemTotal"] - info["MemAvailable"]
         except (OSError, ValueError, KeyError, IndexError):
             return None, None
+    if used is None or budget <= 0:
+        return None, None
     cap = os.environ.get("NETCLAW_BUDGET_MB")
     if cap:
         try:
@@ -139,6 +164,61 @@ def tree_rss(pid: int):
         total += rss.get(p, 0)
         stack.extend(children.get(p, []))
     return total
+
+
+_SECRET = re.compile(r"(?i)((?:api[_-]?key|token|secret|passw(?:or)?d|authorization|bearer|cookie|private[_-]?key)[\"'\s:=]+(?:bearer\s+|basic\s+)?)([^\s\"',;]{4,})|(sk-[A-Za-z0-9_\-]{12,})|(eyJ[A-Za-z0-9_\-]{20,}\.[A-Za-z0-9_\-]{10,})")
+
+
+def mask_secrets(text):
+    """Hide anything that looks like a key, token, password or JWT before a line is kept in a report."""
+    return _SECRET.sub(lambda m: (m.group(1) + "***") if m.group(1) else "***", str(text))
+
+
+def crash_report(data_dir, member, detail, pid=None, clock=time.time):
+    """When a member check ends with 'Agent process exited', keep what explains it: the exit code or signal when the text carries one, the last 20 lines
+    the member wrote (stdout and stderr share one log) with secrets masked, and the memory picture at that moment, including the kernel's
+    OOM-kill counter of this app's cgroup. Appended to <data>/members/<member>/logs/exit-report.jsonl (private). Never raises: a report is a help, not a risk."""
+    try:
+        data = Path(data_dir)
+        log = data / "members" / member / "logs" / "member.log"
+        tail = []
+        if log.is_file():
+            with open(log, "rb") as fh:
+                fh.seek(0, 2)
+                fh.seek(max(0, fh.tell() - 16384))
+                tail = [mask_secrets(l)[:300] for l in fh.read().decode("utf-8", "replace").splitlines()[-20:]]
+        mem = {}
+        for key, f in (("cgroup_current", "/sys/fs/cgroup/memory.current"), ("cgroup_max", "/sys/fs/cgroup/memory.max")):
+            try:
+                mem[key] = Path(f).read_text().strip()
+            except OSError:
+                pass
+        try:
+            for line in Path("/sys/fs/cgroup/memory.events").read_text().splitlines():
+                if line.split()[0] in ("oom", "oom_kill"):
+                    mem["cgroup_" + line.split()[0]] = int(line.split()[1])
+        except (OSError, ValueError, IndexError):
+            pass
+        try:
+            info = {l.split(":")[0]: int(l.split()[1]) // 1024 for l in Path("/proc/meminfo").read_text().splitlines() if ":" in l}
+            mem["mem_available_mb"], mem["mem_total_mb"] = info.get("MemAvailable"), info.get("MemTotal")
+        except (OSError, ValueError, IndexError):
+            pass
+        rss = tree_rss(pid) if pid else None
+        if rss is not None:
+            mem["member_tree_rss_mb"] = rss // MB
+        m = re.search(r"(?:exited|exit code|code)[ =:]*(-?\d+)", str(detail), re.I)
+        sig = re.search(r"\b(SIG[A-Z]+|signal \d+)\b", str(detail))
+        rec = {"at": clock(), "member": member, "detail": mask_secrets(detail)[:300], "exit_code": int(m.group(1)) if m else None,
+               "signal": sig.group(1) if sig else None, "memory": mem, "last_lines": tail}
+        out = log.parent / "exit-report.jsonl"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(out, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+        with os.fdopen(fd, "a") as fh:
+            fh.write(json.dumps(rec) + "\n")
+        return rec
+    except Exception:   # noqa: BLE001
+        return None
 
 
 class GroupPopen:
@@ -267,12 +347,16 @@ class Warmer:
                        "last_used": -1e18, "last_result": None, "rss": None, "peak": 0, "failures": 0, "last_error": None,
                        "retry_at": 0.0, "held_until": 0.0, "started": 0.0, "changed": -1e18, "stopping": False}
                    for n in members}
-        for n, v in (self._load_state().get("peak") or {}).items():
+        saved = self._load_state()
+        # A footprint measured under another OpenClaw is not this one's (2026.12.20 members ran about twice the size): learn it again.
+        keep = saved.get("openclaw") == self._openclaw_version()
+        for n, v in ((saved.get("peak") or {}) if keep else {}).items():
             if n in self.st:
                 self.st[n]["peak"] = min(v, int(_env_float(e, "NETCLAW_MEMBER_NEED_CAP_MB", self.cfg.get("need_cap_mb", 600.0)) * MB))
         self._last_plan = -1e18
         self._replan()
         self.sched = Scheduler(self, schedule if schedule is not None else self._load_schedule())
+        self.release_gateway = None   # (member) -> {"ok": bool}: set by the supervisor in cold mode; puts the gateway to sleep first
         self.stop_event = threading.Event()
 
     # ── config / persistence ──
@@ -281,6 +365,12 @@ class Warmer:
             return json.loads((self.data / "warmer" / "config.json").read_text())
         except (OSError, ValueError):
             return {}
+
+    def _openclaw_version(self):
+        try:
+            return json.loads((self.data / "openclaw" / "node_modules" / "openclaw" / "package.json").read_text()).get("version", "unknown")
+        except (OSError, ValueError):
+            return "unknown"
 
     def _load_state(self):
         try:
@@ -298,7 +388,7 @@ class Warmer:
         return [j for j in jobs.values() if j.get("enabled", True) and j.get("member") in self.members and j.get("every_s")]
 
     def cfg_mode(self, name):
-        m = (self.env.get(f"NETCLAW_MEMBER_MODE_{name.upper()}") or (self.cfg.get("modes") or {}).get(name) or "auto").lower()
+        m = (self.env.get(f"NETCLAW_MEMBER_MODE_{name.upper()}") or (self.cfg.get("modes") or {}).get(name) or self.env.get("NETCLAW_MEMBER_MODE_DEFAULT") or "auto").lower()
         return m if m in CFG_MODES else "auto"
 
     # ── process control ──
@@ -346,29 +436,35 @@ class Warmer:
 
     def _free_bytes(self):
         budget, used = self.mem_fn()
-        return (None, None) if budget is None else (budget, budget - used)
+        return (None, None) if not budget or used is None else (budget, budget - used)
 
     def _make_room(self, name, evict_hot=True):
         """Before starting `name`: honour the concurrency cap and the memory margin. Returns an error string or None."""
+        budget, free = self._free_bytes()
+        if budget is None:
+            return "memory_unknown: cannot verify available memory"
         if name not in self._count_cap() and self.st[name]["mode"] != "hot":
             while len(self._count_cap()) >= self.max_n:
                 v = self._victims(("warm", "cold"), exclude=(name,))
                 if not v:
                     return f"at_capacity: {self.max_n} member(s) running and none can be evicted (busy or just used)"
                 self._stop(v[0], "evicted: concurrency cap (LRU)")
-        budget, free = self._free_bytes()
-        if budget is not None:
-            # A recorded peak is a monotonic max: one polluted reading (concurrent turns, shared pages summed by the tree walk)
-            # would make a member unadmittable forever. Cap what a member is assumed to need.
-            need = min(self.st[name]["peak"] or self.est_mb.get(name, 250) * MB, self.need_cap_mb * MB)
-            while free - need < budget * self.margin:
-                v = self._victims(("warm", "cold"), exclude=(name,)) or (self._over_budget_hot(exclude=(name,)) if evict_hot else [])
-                if not v:
-                    return (f"insufficient_memory: {free // MB} MB free of {budget // MB} MB, {need // MB} MB needed, "
-                            f"{int(self.margin * 100)}% margin")
-                self._stop(v[0], "evicted: memory margin (LRU)")
-                self.sleep(0.5)
                 budget, free = self._free_bytes()
+                if budget is None:
+                    return "memory_unknown: memory probe failed after eviction"
+        # A recorded peak is a monotonic max: one polluted reading (concurrent turns, shared pages summed by the tree walk)
+        # would make a member unadmittable forever. Cap what a member is assumed to need.
+        need = min(self.st[name]["peak"] or self.est_mb.get(name, 250) * MB, self.need_cap_mb * MB)
+        while free - need < budget * self.margin:
+            v = self._victims(("warm", "cold"), exclude=(name,)) or (self._over_budget_hot(exclude=(name,)) if evict_hot else [])
+            if not v:
+                return (f"insufficient_memory: {free // MB} MB free of {budget // MB} MB, {need // MB} MB needed, "
+                        f"{int(self.margin * 100)}% margin")
+            self._stop(v[0], "evicted: memory margin (LRU)")
+            self.sleep(0.5)
+            budget, free = self._free_bytes()
+            if budget is None:
+                return "memory_unknown: memory probe failed after eviction"
         return None
 
     def _over_budget_hot(self, exclude=()):
@@ -394,6 +490,20 @@ class Warmer:
         # they can finish), up to admit_wait_s. Only then is it a refusal, with the same error as before.
         t_admit = self.clock()
         while True:
+            if self.release_gateway is not None:
+                with self.lock:
+                    need_room = not self._running(self.st[name])
+                if need_room:
+                    # Heavy runtimes take turns: the cold gateway must have EXITED (memory returned) before a member is admitted.
+                    # A chat turn in flight keeps the gateway; the member queues behind it, up to admit_wait_s, then is refused.
+                    rel = self.release_gateway(name)
+                    if not rel.get("ok"):
+                        if self.clock() - t_admit < self.admit_wait_s:
+                            self.sleep(2.0)
+                            continue
+                        return {"ok": False, "error": "gateway_busy", "member": name,
+                                "detail": f"gateway_busy: a chat turn is using the gateway ({rel.get('error') or 'busy'}); try again when it ends",
+                                "queued_s": round(self.clock() - t_admit, 1)}
             with self.lock:
                 s = self.st[name]
                 s["last_used"] = self.clock()
@@ -593,7 +703,7 @@ class Warmer:
     def _save(self):
         try:
             write_private(self.data / "warmer" / "status.json", json.dumps(self.status(), indent=1))
-            write_private(self.data / "warmer" / "state.json", json.dumps({"peak": {n: s["peak"] for n, s in self.st.items()}}))
+            write_private(self.data / "warmer" / "state.json", json.dumps({"peak": {n: s["peak"] for n, s in self.st.items()}, "openclaw": self._openclaw_version()}))
         except OSError:
             pass
 
@@ -658,6 +768,8 @@ class Warmer:
         try:
             while not self.stop_event.is_set():
                 try:
+                    if getattr(self, "gw", None) is not None:
+                        self.gw.tick()
                     self.tick()
                 except Exception as exc:   # the lifecycle loop must survive its own bug
                     print(f"[warmer] tick error: {type(exc).__name__}: {exc}", flush=True)
@@ -675,12 +787,19 @@ class Warmer:
 
 class Scheduler:
     """Wakes members on a cron-like interval schedule, runs a read-only check through them, records the result."""
+    MAX_DEFER_S = 1800.0   # longest a scheduled member check waits for the chat gateway to go idle
 
     def __init__(self, warmer, jobs):
         self.w, self.jobs = warmer, jobs
-        self.next = {j["id"]: warmer.clock() + min(60.0, float(j["every_s"])) for j in jobs}   # first run shortly after boot
+        # First run ASAP after boot, in a fixed order, one model turn at a time: the two security cards (CVE, PSIRT) first, then the rest.
+        prio = {"cve": 0, "psirt": 1}
+        order = sorted(range(len(jobs)), key=lambda i: (prio.get(jobs[i]["id"], 2), i))
+        self.next = {jobs[i]["id"]: warmer.clock() + min(5.0 + 20.0 * n, float(jobs[i]["every_s"])) for n, i in enumerate(order)}
         self._io = threading.Lock()
+        self.unknown_streak = {}   # job id -> consecutive unknown results; an unknown is retried soon, not after the whole interval
         self.border_checks = []   # [(id, every_s, fn() -> (status, detail))] Border-side checks, run on every due tick
+        self.gateway_busy = None   # () -> bool, set by the supervisor: chat has priority over scheduled member checks (see run_due)
+        self.defer_started = {}    # job id -> when it first had to wait for the gateway
 
     def describe(self):
         return [{"id": j["id"], "member": j["member"], "every_s": j["every_s"], "next_in_s": round(self.next[j["id"]] - self.w.clock())}
@@ -705,11 +824,23 @@ class Scheduler:
         mode = mode or w.st.get(member, {}).get("mode")
         entry = {"check": job["id"], "member": member, "ran_at": w.clock(), "status": status, "detail": str(detail)[:600],
                  "duration_s": round(w.clock() - started, 1), "mode_at_run": mode}
+        kept = None
         with self._io:
             try:
-                write_private(self.hb_dir() / f"{job['id']}.json", json.dumps(entry, indent=1))
+                # A try that got NO ANSWER (unknown, or the member's process crashed, e.g. while the tunnel is down) must not replace the last
+                # real result: that stays on file with its OWN time, and the try is written beside it as `latest_try`. A real finding
+                # (pass, warn, or the member's own fail) always replaces the older one.
+                if self.no_answer(status, detail):
+                    try:
+                        prev = json.loads((self.hb_dir() / f"{job['id']}.json").read_text())
+                    except (OSError, ValueError):
+                        prev = None
+                    if prev and prev.get("status") in ("pass", "warn", "fail") and not self.no_answer(prev.get("status"), prev.get("detail")):
+                        kept = {**prev, "latest_try": {"at": entry["ran_at"], "status": status, "detail": str(detail)[:300]}}
+                write_private(self.hb_dir() / f"{job['id']}.json", json.dumps(kept or entry, indent=1))
                 idx = self.index()
-                idx[job["id"]] = {"member": member, "ran_at": entry["ran_at"], "status": status,
+                base = kept or entry
+                idx[job["id"]] = {"member": member, "ran_at": base["ran_at"], "status": base["status"], "try_at": entry["ran_at"],
                                   "next_due": entry["ran_at"] + float(job["every_s"]), "every_s": job["every_s"]}
                 write_private(self.hb_dir() / "index.json", json.dumps(idx, indent=1))
             except OSError as exc:
@@ -722,6 +853,14 @@ class Scheduler:
         return entry
 
     RANK = {"fail": 3, "warn": 2, "unknown": 1, "pass": 0}
+
+    @classmethod
+    def no_answer(cls, status, detail):
+        """True when the try produced no real answer (unknown, or a crash/timeout/connection failure with no VERDICT line of the member's own)."""
+        d = str(detail or "")
+        if re.search(r"VERDICT\s*:", d, re.I):
+            return False
+        return status == "unknown" or (status == "fail" and bool(cls.CRASH.search(d[:200]) or cls.TRANSIENT.search(d[:200])))
 
     def _member_result(self, member):
         """<data>/member-results/<member>.json {ran_at, status, summary, interval_s} (0600): one file per member for the
@@ -738,8 +877,12 @@ class Scheduler:
             return
         j, worst = max(latest, key=lambda x: self.RANK.get(x[1]["status"], 1))
         extra = f" (+{len(latest) - 1} more check(s))" if len(latest) > 1 else ""
+        tries = [d["latest_try"] for _, d in latest if d.get("latest_try")]
         out = {"ran_at": min(d["ran_at"] for _, d in latest), "status": worst["status"],
                "summary": f"{j['id']}: {worst['detail']}"[:130] + extra, "interval_s": min(int(x["every_s"]) for x, _ in latest)}
+        if tries:     # the newest try that got no answer; the result above is older and keeps its own time
+            t = max(tries, key=lambda x: x["at"])
+            out["latest_try"] = {"at": t["at"], "detail": str(t["detail"])[:200]}
         try:
             write_private(self.w.data / "member-results" / f"{member}.json", json.dumps(out, indent=1))
         except OSError as exc:
@@ -749,14 +892,20 @@ class Scheduler:
         """One check. Always records a result: ok | fail | unknown (never swallowed)."""
         w, t0 = self.w, self.w.clock()
         name = job["member"]
-        was_running = self._was_running(name)
-        mode_at_run = w.st[name]["mode"]
+        local = name in w.members            # launched by this warmer; otherwise it can only be a REMOTE member that dialled in
+        if not local and not w.connected_fn(name):
+            # Border-only (the default on the switch): nothing to wake and nothing connected. Say so plainly, once, instead of a
+            # 'could not be woken' failure that is retried every 5 minutes.
+            return self.record(job, "unknown", self.NO_MEMBER.format(name=name), t0, mode="none")
+        was_running = self._was_running(name) if local else True
+        mode_at_run = w.st[name]["mode"] if local else "remote"
         try:
-            woke = w.wake(name)
-            if not woke["ok"]:
-                return self.record(job, "unknown", f"member could not be woken: {woke.get('detail') or woke.get('error')}", t0, mode=mode_at_run)
+            if local:
+                woke = w.wake(name)
+                if not woke["ok"]:
+                    return self.record(job, "unknown", f"member could not be woken: {woke.get('detail') or woke.get('error')}", t0, mode=mode_at_run)
             status, detail = self._attempt(job)
-            if status != "pass" and self.transient(detail):
+            if local and status != "pass" and self.retryable(status, detail):
                 # One transient failure (the member's agent process exited, a timeout, a lost connection) must not stand for
                 # the whole interval - PSIRT runs every 6 h. Wait a moment, wake it again and ask once more; both are recorded.
                 first = str(detail)[:120]
@@ -764,21 +913,49 @@ class Scheduler:
                 woke = w.wake(name)
                 if woke["ok"]:
                     status, detail = self._attempt(job)
-                    if status != "pass":
-                        detail = f"{detail} (retried once after: {first})"
+                    if status == "pass":
+                        detail = f"{detail} (passed on the second try; first try: {first})"
+                    else:
+                        detail = f"{detail} (second try also failed; first try: {first})"
             return self.record(job, status, detail, t0, mode=mode_at_run)
         except Exception as exc:
             return self.record(job, "unknown", f"scheduler error: {type(exc).__name__}: {exc}", t0)
         finally:
-            with w.lock:
-                s = w.st[name]
-                s["last_used"] = w.clock()
-                if not was_running and s["mode"] == "cold" and w._running(s) and not w._busy(name):
-                    w._stop(name, "scheduled check finished (cold)")   # leave warm/hot members to their own rules
+            if local:
+                with w.lock:
+                    s = w.st[name]
+                    s["last_used"] = w.clock()
+                    if not was_running and s["mode"] == "cold" and w._running(s) and not w._busy(name):
+                        w._stop(name, "scheduled check finished (cold)")   # leave warm/hot members to their own rules
+
+    NO_MEMBER = ("No {name} member is enrolled. This Border runs without members by default (the switch has no memory for them); "
+                 "enroll one from your laptop - docs/EDGE-MEMBERS.md")
+    def auto_retry(self):
+        """A failed or unknown check is recorded as it happened and NOT asked again on its own (an unknown outcome must stay unknown).
+        NETCLAW_MEMBER_AUTO_RETRY=1 brings back the old behaviour: one retry after a transient failure, unknowns re-asked every 5 minutes."""
+        return str(self.w.env.get("NETCLAW_MEMBER_AUTO_RETRY", "0")).lower() in ("1", "true", "yes")
+
+    CRASH = re.compile(r"Agent process exited|member_exited|^task (?:failed|cancelled)", re.I)
+
+    def single_retry(self):
+        """Exactly ONE more try of a read-only health check whose outcome is unknown or whose process crashed. On by default;
+        NETCLAW_MEMBER_SINGLE_RETRY=0 turns it off. Never after a real finding, and never a third try."""
+        return str(self.w.env.get("NETCLAW_MEMBER_SINGLE_RETRY", "1")).lower() not in ("0", "false", "no", "off")
+
+    def retryable(self, status, detail):
+        d = str(detail or "")
+        if self.auto_retry() and self.transient(d):          # the old opt-in behaviour stays as it was
+            return True
+        if not self.single_retry() or re.search(r"VERDICT\s*:", d, re.I):    # a member's own verdict (pass or fail) is a finding: never asked again
+            return False
+        return status == "unknown" or bool(self.CRASH.search(d[:200]))
 
     RETRY_DELAY_S = 20.0
+    UNKNOWN_RETRY_S = 300.0     # an unknown (no verdict) is asked again in 5 minutes ...
+    UNKNOWN_RETRIES = 6         # ... up to 6 times, then it waits for its normal interval
     TRANSIENT = re.compile(r"Agent process exited|timed out|timeout|not connected|could not be woken|start_timeout|"
-                           r"connection (?:lost|reset|closed)|^task (?:failed|cancelled)|member_exited|interrupted", re.I)
+                           r"connection (?:lost|reset|closed)|^task (?:failed|cancelled)|member_exited|interrupted|"
+                           r"no VERDICT line|reply was empty", re.I)   # empty reply = the model API was not reachable yet
 
     @classmethod
     def transient(cls, detail):
@@ -788,6 +965,12 @@ class Scheduler:
     def _attempt(self, job):
         try:
             status, detail = self.w.runner(job)
+            if re.search(r"Agent process exited", str(detail or ""), re.I):
+                try:
+                    pr = (self.w.st.get(job["member"]) or {}).get("proc")
+                    crash_report(self.w.data, job["member"], detail, pid=getattr(pr, "pid", None), clock=self.w.clock)
+                except Exception:   # noqa: BLE001
+                    pass
             if status == "unknown" and str(detail).startswith("route refused"):
                 why = self.w.why_unusable(job["member"])   # say what the Border says about this member, not just that it refused
                 detail = f"{detail}; {why}" if why else detail
@@ -804,9 +987,30 @@ class Scheduler:
         now = self.w.clock()
         for job in self.jobs:
             if now >= self.next[job["id"]]:
+                # The app's memory holds the chat gateway (~700 MB) plus ONE member (~700 MB) plus the Border; waking a member while the
+                # gateway is up overflowed the cgroup and the kernel killed the gateway mid-chat (seen live: chat 503 and failed asks).
+                # So a scheduled member check waits (re-tried every 30 s) while someone is using the gateway, but never longer than
+                # MAX_DEFER_S: a check that cannot run for that long is worse than the risk.
+                if self.gateway_busy is not None:
+                    t0 = self.defer_started.setdefault(job["id"], now)
+                    try:
+                        busy = bool(self.gateway_busy())
+                    except Exception:   # noqa: BLE001  an unreadable gateway state must never stop the checks
+                        busy = False
+                    if busy and now - t0 < self.MAX_DEFER_S:
+                        self.next[job["id"]] = now + 30.0
+                        continue
+                    self.defer_started.pop(job["id"], None)
                 self.next[job["id"]] = now + float(job["every_s"])
-                ran.append(self.run_job(job))
+                entry = self.run_job(job)
+                ran.append(entry)
                 now = self.w.clock()
+                if entry.get("status") == "unknown" and entry.get("mode_at_run") != "none":   # 'no member enrolled' waits its normal interval
+                    n = self.unknown_streak[job["id"]] = self.unknown_streak.get(job["id"], 0) + 1
+                    if n <= self.UNKNOWN_RETRIES and self.auto_retry():
+                        self.next[job["id"]] = min(self.next[job["id"]], now + self.UNKNOWN_RETRY_S)
+                else:
+                    self.unknown_streak[job["id"]] = 0
         for cid, every_s, fn in self.border_checks:   # Border-side checks (interfaces, protocols): no member, no wake
             if now >= self.next.setdefault(cid, now):
                 self.next[cid] = now + float(every_s)
@@ -935,9 +1139,29 @@ def daemon_delegator(api, poll_s=2, clock=time.time, sleep=time.sleep):
             return {"ok": False, "stage": "route", "code": "no_task", "message": "route returned no task id"}
         deadline = clock() + timeout_s
         while clock() < deadline:
-            for t in call("/n2n/tasks").get("tasks", []):
+            # Ask for THIS task first. The list below is only the 50 most recently updated tasks: a finished task that falls out of
+            # it is never seen again (seen live: a NetBox task completed in 39 s and the waiter reported a 300 s timeout).
+            try:
+                own = call(f"/n2n/tasks/{task_id}")
+            except Exception:   # noqa: BLE001  the list below still answers
+                own = {}
+            rows = []
+            if isinstance(own, dict) and own.get("state") in TERMINAL:
+                rows.append({"task_id": task_id, "state": own["state"], "progress": own.get("progress"),
+                             "result_ref": own.get("result_ref"), "_detail": own})
+            rows += call("/n2n/tasks").get("tasks", []) if not rows else []
+            for t in rows:
                 if t.get("task_id") == task_id and t.get("state") in TERMINAL:
-                    body = f"{t.get('progress') or ''} {t.get('result_ref') or ''}".strip()
+                    # The task LIST carries no reply text (only `progress`); the member's answer is `output_text` on the per-task
+                    # route. Reading only the list made every finished task look like an empty reply ("no VERDICT line").
+                    body = ""
+                    try:
+                        detail = t.get("_detail") or call(f"/n2n/tasks/{task_id}")
+                        body = str(detail.get("output_text") or detail.get("error") or "").strip()
+                    except Exception:   # noqa: BLE001  fall back to what the list has
+                        detail = {}
+                    if not body:
+                        body = f"{t.get('progress') or ''} {t.get('result_ref') or ''}".strip()
                     if t["state"] != "completed":
                         return {"ok": False, "stage": "task", "code": f"task_{t['state']}", "task_id": task_id, "state": t["state"],
                                 "message": f"task {t['state']}: {body or t['state']}", "text": body}
@@ -953,12 +1177,51 @@ def verdict_of(text):
     return v[-1].lower() if v else None
 
 
-def daemon_runner(api, timeout_s=600, poll_s=5, clock=time.time, sleep=time.sleep):
+def live_release(data_dir=None, base=None, opener=None):
+    """The switch's running IOS XE release, read LIVE (`show version`) through the Edge app's token-guarded loopback bridge.
+    A member cannot read it from the switch and (rightly) will not guess, so the Border states it in the request. None if unreadable."""
+    import ssl
+    d = Path(data_dir or os.environ.get("NETCLAW_EDGE_DATA") or os.environ.get("NETCLAW_DATA") or "/var/lib/netclaw")
+    try:
+        token = (d / "run" / "secrets" / "mcp-token").read_text().strip()
+        ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE
+        req = urllib.request.Request((base or os.environ.get("NETCLAW_EDGE_APP_URL", "https://127.0.0.1:8443")) + "/edge/mcp/show",
+                                     data=json.dumps({"command": "show version"}).encode(), method="POST",
+                                     headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
+        with (opener or urllib.request.urlopen)(req, timeout=30, **({} if opener else {"context": ctx})) as r:
+            out = json.load(r).get("output", "")
+        m = re.search(r"Cisco IOS XE Software, Version\s+(\S+)", out or "")
+        h = re.search(r"^(\S+)\s+uptime is\b", out or "", re.M)
+        live_release.last_hostname = h.group(1) if h else None      # the switch's own name, for the NetBox device lookup
+        return m.group(1) if m else None
+    except Exception:   # noqa: BLE001  unreadable -> the job reports unknown with the reason, it does not ask a member to guess
+        return None
+
+
+live_release.last_hostname = None
+
+
+NEEDS_RELEASE = ("cve", "psirt")
+
+
+def daemon_runner(api, timeout_s=600, poll_s=5, clock=time.time, sleep=time.sleep, release_of=None):
     """runner: route the check to the member via the Border (POST /n2n/route), then poll its task to a terminal state."""
     delegate = daemon_delegator(api, poll_s=poll_s, clock=clock, sleep=sleep)
 
     def run(job):
-        out = delegate(job["capability"], job.get("input", ""), timeout_s)
+        text = job.get("input", "")
+        if job.get("id") in NEEDS_RELEASE:
+            rel = (release_of or live_release)()
+            if not rel:
+                return "unknown", "the switch's running release could not be read just now (show version); will retry"
+            text += f" The running release is Cisco IOS XE {rel}; do not ask for it."
+        if job.get("id") == "netbox-drift":
+            if not (release_of or live_release)():
+                return "unknown", "the switch could not be read just now (show version); will retry"
+            host = live_release.last_hostname if release_of is None else None
+            if host:
+                text += f" The device is named {host} in NetBox: look it up by exactly that name, not by the Risk name."
+        out = delegate(job["capability"], text, timeout_s)
         if not out["ok"]:
             return ("fail" if out.get("state") in ("failed", "cancelled") else "unknown"), out["message"]
         v = verdict_of(out["text"])
@@ -967,6 +1230,432 @@ def daemon_runner(api, timeout_s=600, poll_s=5, clock=time.time, sleep=time.slee
             return "unknown", "task completed but returned no VERDICT line" + (f"; the reply ended: {excerpt}" if excerpt else "; the reply was empty")
         return v, out["text"][:500]
     return run
+
+
+# ── the gateway process: one owner, whole process tree, confirmed exit, safe lock recovery, bounded restarts ──
+class GatewayStartRefused(RuntimeError):
+    """The gateway may not be started right now (circuit open, backing off, lock or port held by something we do not own)."""
+
+
+class GatewayProcess:
+    """Owns the OpenClaw gateway: exactly one instance per runtime.
+
+    - ownership: before a start, gateways left behind by a previous supervisor (parent 1) are stopped; a port or lock held by a live
+      process we do not own refuses the start instead of spawning a duplicate that dies on the lock (seen live: ~380 MB for 13 s, forever).
+    - tree: the group, every descendant and detached children are found through /proc, signalled, and waited for.
+    - stop: SIGTERM, wait up to grace_s, SIGKILL, then CONFIRM that every process is gone and the port is closed before returning.
+    - locks: a gateway lock file ({pid, startTime, configPath, port}) is removed only when its holder is gone or is not the process it
+      names (pid + start time + command); a lock held by a live gateway is never touched.
+    - restarts: an unexpected exit is counted; the next start waits 5, 10, 20 ... 300 s; max_failures inside window_s opens a circuit
+      (no automatic starts) until cooldown_s passes (one trial start) or reset() is called by an explicit owner action.
+    """
+    BACKOFF_S = (5.0, 10.0, 20.0, 40.0, 80.0, 160.0, 300.0)
+    TITLE = "openclaw-gateway"   # OpenClaw renames its process to this
+
+    def __init__(self, spawn, port_open, proc_root="/proc", lock_dirs=(), clock=time.time, sleep=time.sleep, kill=os.kill,
+                 killpg=os.killpg, max_failures=5, window_s=600.0, cooldown_s=900.0, grace_s=15.0, healthy_s=120.0):
+        self.spawn, self.port_open, self.root = spawn, port_open, proc_root
+        self.lock_dirs, self.clock, self.sleep, self.kill, self.killpg = list(lock_dirs), clock, sleep, kill, killpg
+        self.max_failures, self.window_s, self.cooldown_s = int(max_failures), float(window_s), float(cooldown_s)
+        self.grace_s, self.healthy_s = float(grace_s), float(healthy_s)
+        self.proc, self.pid, self.started_at, self.starts = None, None, None, 0
+        self.failures, self.opened_at, self.next_try, self.last_exit, self.stopping = [], None, 0.0, None, False
+
+    # ── /proc helpers (all take a pid; a vanished process reads as None) ──
+    def _stat(self, pid):
+        try:
+            with open(f"{self.root}/{pid}/stat") as fh:
+                rest = fh.read().rsplit(")", 1)[1].split()
+            return {"state": rest[0], "ppid": int(rest[1]), "pgrp": int(rest[2]), "start": int(rest[19])}
+        except (OSError, ValueError, IndexError):
+            return None
+
+    def _argv0(self, pid):
+        try:
+            with open(f"{self.root}/{pid}/cmdline", "rb") as fh:
+                return os.path.basename(fh.read().split(b"\0")[0].decode("utf-8", "replace"))
+        except OSError:
+            return None
+
+    def alive(self, pid):
+        st = self._stat(pid)
+        return st is not None and st["state"] != "Z"
+
+    def _all(self):
+        try:
+            names = [int(d) for d in os.listdir(self.root) if d.isdigit()]
+        except OSError:
+            return {}
+        out = {}
+        for pid in names:
+            st = self._stat(pid)
+            if st is not None:
+                out[pid] = st
+        return out
+
+    def tree(self, pid):
+        """pid, its process group and every descendant (detached children keep their parent link or are reparented to 1 but stay in the
+        group), as the set of live pids."""
+        if not pid:
+            return set()
+        procs = self._all()
+        kids = {}
+        for q, st in procs.items():
+            kids.setdefault(st["ppid"], []).append(q)
+        out, todo = set(), [pid]
+        while todo:
+            q = todo.pop()
+            if q in out or q not in procs:
+                continue
+            out.add(q)
+            todo.extend(kids.get(q, []))
+        out |= {q for q, st in procs.items() if st["pgrp"] == pid}
+        return {q for q in out if procs.get(q, {}).get("state") != "Z"}
+
+    def rss_mb(self, pids):
+        total = 0
+        for q in pids:
+            try:
+                with open(f"{self.root}/{q}/status") as fh:
+                    for line in fh:
+                        if line.startswith("VmRSS:"):
+                            total += int(line.split()[1]) // 1024
+                            break
+            except (OSError, ValueError, IndexError):
+                pass
+        return total
+
+    def orphans(self):
+        """Live gateways whose supervisor is gone (parent 1) and that are not our own."""
+        own = self.tree(self.pid) if self.pid else set()
+        return sorted(q for q, st in self._all().items()
+                      if q not in own and st["ppid"] == 1 and st["state"] != "Z" and self._argv0(q) == self.TITLE)
+
+    # ── signals with confirmation ──
+    def _terminate(self, pids, grace_s):
+        """SIGTERM, wait up to grace_s, SIGKILL, wait: returns the pids still alive (empty = confirmed gone)."""
+        pids = {q for q in pids if self.alive(q)}
+        for q in pids:
+            try:
+                self.kill(q, signal.SIGTERM)
+            except OSError:
+                pass
+        end = self.clock() + grace_s
+        while pids and self.clock() < end:
+            self._reap_child()
+            pids = {q for q in pids if self.alive(q)}
+            if pids:
+                self.sleep(0.25)
+        for q in pids:
+            try:
+                self.kill(q, signal.SIGKILL)
+            except OSError:
+                pass
+        end = self.clock() + 5.0
+        while pids and self.clock() < end:
+            self._reap_child()
+            pids = {q for q in pids if self.alive(q)}
+            if pids:
+                self.sleep(0.1)
+        return sorted(pids)
+
+    def _reap_child(self):
+        if self.proc is not None:
+            try:
+                self.proc.poll()
+            except Exception:   # noqa: BLE001
+                pass
+
+    def reap(self):
+        """Stop gateways left behind by a previous supervisor. Returns {'stopped': [...], 'survivors': [...]}."""
+        orphans = self.orphans()
+        survivors = self._terminate(orphans, self.grace_s) if orphans else []
+        return {"stopped": [q for q in orphans if q not in survivors], "survivors": survivors}
+
+    # ── locks ──
+    def _locks(self):
+        out = []
+        for d in self.lock_dirs:
+            try:
+                out += [os.path.join(d, n) for n in sorted(os.listdir(d)) if n.startswith("gateway.") and n.endswith(".lock")]
+            except OSError:
+                pass
+        return out
+
+    def recover_locks(self):
+        """Remove a lock only when the process it names is gone or is not that process. Returns {'removed': [...], 'held': [pids]}."""
+        removed, held = [], []
+        for path in self._locks():
+            try:
+                with open(path) as fh:
+                    info = json.loads(fh.read())
+                pid = int(info["pid"])
+            except (OSError, ValueError, KeyError, TypeError):
+                continue   # not a lock we understand (for example the state lock): leave it alone
+            st = self._stat(pid)
+            same = (st is not None and st["state"] != "Z" and self._argv0(pid) == self.TITLE
+                    and (info.get("startTime") is None or int(info["startTime"]) == st["start"]))
+            if same:
+                held.append(pid)
+                continue
+            try:
+                os.unlink(path)
+                removed.append(path)
+            except OSError:
+                pass
+        return {"removed": removed, "held": held}
+
+    # ── restart protection ──
+    def circuit_state(self):
+        now = self.clock()
+        if self.opened_at is not None:
+            return "open" if now - self.opened_at < self.cooldown_s else "half-open"
+        return "closed"
+
+    def allow(self):
+        now = self.clock()
+        if self.circuit_state() == "open":
+            return False, f"circuit open after {len(self.failures)} failed starts; next trial in {self.cooldown_s - (now - self.opened_at):.0f}s"
+        if self.circuit_state() == "closed" and now < self.next_try:
+            return False, f"backing off after a failed start; next try in {self.next_try - now:.0f}s"
+        return True, ""
+
+    def note_failure(self):
+        now = self.clock()
+        self.failures = [t for t in self.failures if now - t < self.window_s] + [now]
+        self.next_try = now + self.BACKOFF_S[min(len(self.failures) - 1, len(self.BACKOFF_S) - 1)]
+        if len(self.failures) >= self.max_failures:
+            self.opened_at = now
+
+    def reset(self):
+        self.failures, self.opened_at, self.next_try = [], None, 0.0
+
+    # ── lifecycle ──
+    def start(self):
+        ok, why = self.allow()
+        if not ok:
+            raise GatewayStartRefused(why)
+        if self.proc is not None and self.proc.poll() is None:
+            return self.proc   # exactly one instance
+        r = self.reap()
+        if r["survivors"]:
+            raise GatewayStartRefused(f"an old gateway (pid {r['survivors']}) would not exit")
+        lk = self.recover_locks()
+        if lk["held"]:
+            raise GatewayStartRefused(f"the gateway lock is held by a live gateway (pid {lk['held']}) that is not ours")
+        if self.port_open():
+            raise GatewayStartRefused("the gateway port is open but no gateway of ours owns it")
+        self.proc = self.spawn()
+        self.pid, self.started_at, self.starts = self.proc.pid, self.clock(), self.starts + 1
+        return self.proc
+
+    def poll(self):
+        """Call regularly. Records an UNEXPECTED exit (backoff, circuit); also forgets old failures once the gateway has stayed up."""
+        now = self.clock()
+        if self.proc is not None and not self.stopping:
+            rc = self.proc.poll()
+            if rc is not None:
+                self.last_exit = {"code": rc, "at": now, "uptime_s": round(now - (self.started_at or now), 1)}
+                self.note_failure()
+                self.proc, self.pid = None, None
+                self.reap()   # whatever it left behind
+                return True
+            if self.failures and now - (self.started_at or now) >= self.healthy_s:
+                self.reset()
+        return False
+
+    def stop(self):
+        """Stop the whole tree and return only when it is confirmed gone, the port is closed and stale locks are cleared."""
+        self.stopping = True
+        try:
+            pid = self.pid
+            doomed = self.tree(pid) | set(self.orphans())
+            if pid and doomed:
+                try:
+                    self.killpg(pid, signal.SIGTERM)   # the group first: the gateway's workers stop with it
+                except (OSError, ProcessLookupError):
+                    pass
+            survivors = self._terminate(doomed, self.grace_s) if doomed else []
+            end = self.clock() + self.grace_s
+            while self.port_open() and self.clock() < end:
+                self.sleep(0.25)
+            lk = self.recover_locks()
+            self.proc = None if not survivors else self.proc
+            if not survivors:
+                self.pid = None
+            return {"exited": not survivors, "remaining": survivors, "port_closed": not self.port_open(), "locks_removed": len(lk["removed"])}
+        finally:
+            self.stopping = False
+
+    def status(self):
+        now = self.clock()
+        up = self.proc is not None and self.proc.poll() is None
+        tree = self.tree(self.pid) if up else set()
+        cs = self.circuit_state()
+        life = "circuit-open" if cs == "open" else "running" if up else "backoff" if now < self.next_try else "stopped"
+        return {"pid": self.pid if up else None, "uptime_s": round(now - self.started_at) if up and self.started_at else None,
+                "rss_mb": self.rss_mb(tree) if up else 0, "processes": len(tree), "starts": self.starts,
+                "restarts": max(0, self.starts - 1), "lifecycle": life, "recent_failures": len(self.failures),
+                "circuit": cs, "retry_in_s": max(0, round(self.next_try - now)) if life == "backoff" else (
+                    max(0, round(self.cooldown_s - (now - self.opened_at))) if cs == "open" else 0),
+                "last_exit": self.last_exit, "orphans": len(self.orphans())}
+
+
+
+class GatewayKeeper:
+    """The OpenClaw gateway as a COLD process: asleep until a chat message, a Border agent turn or an NCFED task needs it, then
+    awake until it has been idle for idle_s (default 300 s), with a warning at warn_s so the chat can say it is going to sleep.
+    It holds about 1 GB, which is the room a member needs. start()/stop() are supplied by the supervisor (risk_init); ready()
+    says the gateway answers. A turn in flight (begin/end) or a recent touch keeps it awake; it never sleeps under a running turn."""
+    STATES = ("asleep", "waking", "ready")
+
+    def __init__(self, start, stop, ready, idle_s=300.0, warn_s=240.0, clock=time.time, sleep=time.sleep, wake_timeout_s=120.0,
+                 make_room=None, hot=False, proc=None):
+        self.start, self.stop_fn, self.ready, self.make_room = start, stop, ready, make_room
+        self.proc, self._hot_busy = proc, False   # proc: the GatewayProcess that owns the gateway (lifecycle, backoff, status)
+        self.idle_s, self.warn_s, self.clock, self.sleep_fn = float(idle_s), min(float(warn_s), float(idle_s)), clock, sleep
+        self.wake_timeout_s, self.hot = float(wake_timeout_s), hot
+        self.lock, self.state = threading.RLock(), "asleep"
+        self.last, self.inflight, self.since, self.error = clock(), 0, clock(), ""
+        self.woke_at, self.wake_s = None, None
+
+    def adopt(self):
+        """The supervisor may already have a running gateway (hot mode or a restart): start in `ready`, not asleep."""
+        with self.lock:
+            if self.ready():
+                self.state, self.last, self.since = "ready", self.clock(), self.clock()
+
+    def wake(self, timeout=None, reset=False):
+        """Blocking: returns once the gateway answers (or {'ok': False} on timeout / failure). Safe to call from many threads.
+        reset=True is an explicit owner action (the Wake button): it closes the restart circuit and clears the backoff first."""
+        timeout = self.wake_timeout_s if timeout is None else float(timeout)
+        t0 = self.clock()
+        if reset and self.proc is not None:
+            self.proc.reset()
+        with self.lock:
+            self.last = self.clock()
+            if self.state == "ready":
+                return {"ok": True, "state": "ready", "waited_s": 0.0}
+            if self.state == "asleep":
+                self.state, self.since, self.error = "waking", self.clock(), ""
+                threading.Thread(target=self._bring_up, name="gateway-wake", daemon=True).start()
+        while self.clock() - t0 < timeout:
+            with self.lock:
+                if self.state == "ready":
+                    return {"ok": True, "state": "ready", "waited_s": round(self.clock() - t0, 1)}
+                if self.state == "asleep":   # the bring-up failed
+                    return {"ok": False, "state": "asleep", "error": self.error or "gateway_start_failed"}
+            self.sleep_fn(0.5)
+        return {"ok": False, "state": self.state, "error": "gateway_wake_timeout", "waited_s": round(self.clock() - t0, 1)}
+
+    def _bring_up(self):
+        try:
+            if self.make_room:
+                self.make_room()   # stop idle members so a ~1 GB gateway fits; a busy member is waited for, never killed
+            self.start()
+            t0 = self.clock()
+            while self.clock() - t0 < self.wake_timeout_s:
+                if self.ready():
+                    with self.lock:
+                        self.state, self.last = "ready", self.clock()
+                        self.woke_at, self.wake_s = self.clock(), round(self.clock() - t0, 1)
+                    print(f"[gateway] awake in {self.wake_s}s", flush=True)
+                    return
+                self.sleep_fn(1.0)
+            raise TimeoutError(f"the gateway did not answer within {self.wake_timeout_s:.0f}s")
+        except Exception as exc:   # noqa: BLE001
+            with self.lock:
+                self.state, self.error = "asleep", f"{type(exc).__name__}: {exc}"[:200]
+            if self.proc is not None and not isinstance(exc, GatewayStartRefused):
+                self.proc.note_failure()   # a start that never became ready counts toward the backoff and the circuit
+            try:
+                self.stop_fn()
+            except Exception:   # noqa: BLE001
+                pass
+            print(f"[gateway] wake failed: {self.error}", flush=True)
+
+    def begin(self):
+        with self.lock:
+            self.inflight += 1
+            self.last = self.clock()
+
+    def end(self):
+        with self.lock:
+            self.inflight = max(0, self.inflight - 1)
+            self.last = self.clock()
+
+    def touch(self):
+        with self.lock:
+            self.last = self.clock()
+
+    def sleep_now(self, reason="requested"):
+        with self.lock:
+            if self.inflight:
+                return {"ok": False, "error": "busy", "inflight": self.inflight}
+            if self.state == "asleep":
+                return {"ok": True, "state": "asleep"}
+            self.state, self.since = "asleep", self.clock()
+        res = None
+        try:
+            res = self.stop_fn()
+        finally:
+            print(f"[gateway] asleep ({reason})", flush=True)
+        if isinstance(res, dict) and res.get("exited") is False:   # never admit a member beside a surviving gateway process
+            return {"ok": False, "error": "gateway_not_exited", "remaining": res.get("remaining"), "state": "asleep"}
+        return {"ok": True, "state": "asleep"}
+
+    def release(self, reason="member admission"):
+        """Cold mode: put the gateway to sleep so a member can run. {'ok': False, 'error': 'busy'} while a chat turn is in flight or
+        the gateway is still waking (it is never killed under a turn). Returns only after stop_fn has seen the gateway exit."""
+        with self.lock:
+            if self.state == "asleep":
+                return {"ok": True, "state": "asleep"}
+            if self.inflight or self.state == "waking":
+                return {"ok": False, "error": "busy", "inflight": self.inflight, "state": self.state}
+        return self.sleep_now(reason)
+
+    def tick(self):
+        if self.proc is not None:
+            if self.proc.poll():   # the gateway died on its own: it is no longer ready, and the exit was counted
+                with self.lock:
+                    if self.state in ("ready", "waking"):
+                        self.state, self.since = "asleep", self.clock()
+                        self.error = "the gateway exited unexpectedly; restarts are bounded (backoff, then a circuit breaker)"
+                print("[gateway] exited unexpectedly", flush=True)
+        if self.hot:
+            self._ensure_hot()
+            return
+        with self.lock:
+            due = self.state == "ready" and not self.inflight and self.clock() - self.last >= self.idle_s
+        if due:
+            self.sleep_now(f"idle {self.idle_s:.0f}s")
+
+    def _ensure_hot(self):
+        """Hot mode: keep a gateway up, but only when the lifecycle allows a start (backoff and circuit breaker), one try at a time."""
+        with self.lock:
+            need = self.state == "asleep" and not self._hot_busy
+        if not need or (self.proc is not None and not self.proc.allow()[0]):
+            return
+        self._hot_busy = True
+
+        def go():
+            try:
+                self.wake()
+            finally:
+                self._hot_busy = False
+        threading.Thread(target=go, name="gateway-hot", daemon=True).start()
+
+    def status(self):
+        with self.lock:
+            idle = self.clock() - self.last
+            ready = self.state == "ready"
+            return {"ok": True, "state": self.state, "mode": "hot" if self.hot else "cold", "inflight": self.inflight,
+                    "idle_s": round(idle, 1), "idle_limit_s": self.idle_s,
+                    "sleep_in_s": None if (self.hot or not ready or self.inflight) else max(0, round(self.idle_s - idle)),
+                    "warn": bool(ready and not self.hot and not self.inflight and idle >= self.warn_s),
+                    "waking_for_s": round(self.clock() - self.since, 1) if self.state == "waking" else None,
+                    "last_wake_s": self.wake_s, "error": self.error,
+                    "process": self.proc.status() if self.proc is not None else None}
 
 
 # ── wake socket: owner-private unix socket (loopback-only by construction) ──
@@ -984,6 +1673,14 @@ class _Handler(socketserver.StreamRequestHandler):
                 out = w.stop(name)
             elif op == "status":
                 out = w.status()
+            elif op and op.startswith("gw_"):
+                gw = getattr(w, "gw", None)
+                if gw is None:
+                    out = {"ok": False, "error": "no_gateway_keeper"}
+                else:
+                    out = {"gw_status": gw.status, "gw_touch": lambda: (gw.touch(), {"ok": True})[1], "gw_begin": lambda: (gw.begin(), {"ok": True})[1],
+                           "gw_end": lambda: (gw.end(), {"ok": True})[1], "gw_sleep": gw.sleep_now,
+                           "gw_wake": lambda: gw.wake(req.get("timeout"), reset=bool(req.get("reset")))}.get(op, lambda: {"ok": False, "error": "unknown_op"})()
             elif op == "delegate":
                 out = w.delegate(name, req.get("capability"), req.get("input", ""), req.get("timeout"))
             elif op == "run":

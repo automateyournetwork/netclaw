@@ -16,6 +16,19 @@ class EnrollmentQrPayload {
   final String? clientNonce;
   final String? expectedEnrollmentGeneration;
 
+  /// Edge Border (CatClaw): the Border will only admit this phone after a sign-in with the HOST PARENT DEVICE's
+  /// (switch) account, so the app must ask for it after the scan. Absent on older Borders: enrollment is unchanged.
+  final bool hostLogin;
+
+  /// Display name of the switch the sign-in is for (shown on the sign-in screen). Untrusted text: only ever shown.
+  final String? hostName;
+
+  /// The Border is an Edge Border (CatClaw): the app exposes the CatClaw area.
+  final bool catclaw;
+
+  /// https origin of the Edge pages (/edge, /edge/viz, /chat); validated to be on the Border's own domain.
+  final String? edgeOrigin;
+
   Uri get websocketUri =>
       Uri(scheme: 'wss', host: clawDomain, port: borderPort, path: wsPath);
 
@@ -31,6 +44,10 @@ class EnrollmentQrPayload {
     this.clusterNodeId,
     this.clientNonce,
     this.expectedEnrollmentGeneration,
+    this.hostLogin = false,
+    this.hostName,
+    this.catclaw = false,
+    this.edgeOrigin,
   });
 
   factory EnrollmentQrPayload.fromJson(Map<String, dynamic> json) {
@@ -54,7 +71,20 @@ class EnrollmentQrPayload {
       clusterPin: pin,
       clusterNodeId: nodeId,
       clientNonce: json['client_nonce'] as String?,
+      hostLogin: json['host_login'] == true,
+      hostName: _cleanHostName(json['host_name']),
+      catclaw: json['catclaw'] == true,
+      edgeOrigin: json['edge_origin'] is String
+          ? json['edge_origin'] as String
+          : null,
     );
+  }
+
+  /// A display name is text from a QR: keep it short and printable, never trust it for anything else.
+  static String? _cleanHostName(Object? v) {
+    if (v is! String) return null;
+    final t = v.replaceAll(RegExp(r'[^A-Za-z0-9._ -]'), '').trim();
+    return t.isEmpty ? null : (t.length > 64 ? t.substring(0, 64) : t);
   }
 
   static EnrollmentQrPayload parse(String raw) {
@@ -63,6 +93,7 @@ class EnrollmentQrPayload {
       clusterDecode(raw) as Map<String, dynamic>,
     );
     verifyClawDomainBeforeDial(payload);
+    verifyEdgeOrigin(payload);
     if (payload.enrollmentToken.isEmpty ||
         payload.enrollmentToken.length > 2048) {
       throw const FormatException('Invalid enrollment code');
@@ -116,5 +147,22 @@ void verifyClawDomainBeforeDial(EnrollmentQrPayload payload) {
   }
   if (payload.borderHost != payload.clawDomain) {
     throw ClawDomainMismatchException(payload.clawDomain, payload.borderHost);
+  }
+}
+
+/// The Edge pages may only live on the Border's own domain over https: the app opens them in a WebView with a session
+/// for THIS Border, so a QR must never point it anywhere else.
+void verifyEdgeOrigin(EnrollmentQrPayload payload) {
+  final origin = payload.edgeOrigin;
+  if (origin == null) return;
+  final uri = Uri.tryParse(origin);
+  if (uri == null ||
+      uri.scheme != 'https' ||
+      uri.host != payload.clawDomain ||
+      uri.userInfo.isNotEmpty ||
+      (uri.path.isNotEmpty && uri.path != '/') ||
+      uri.hasQuery ||
+      uri.hasFragment) {
+    throw const FormatException('Invalid Edge origin');
   }
 }

@@ -145,7 +145,7 @@ def test_injection_is_refused_at_propose_and_nothing_is_written(tmp_path):
 def test_a_blocked_provider_cannot_be_proposed_applied_or_tested(tmp_path):
     e, fake, audit = engine(tmp_path)                                           # only api.anthropic.com is allowed
     f = e.facts(with_keys=True)
-    assert {p["id"]: p["allowed"] for p in f["providers"]} == {"anthropic": True, "openrouter": False}
+    assert {p["id"]: p["allowed"] for p in f["providers"]} == {"anthropic": True, "openrouter": False, "openai": False}
     with pytest.raises(PolicyError) as x:
         e.propose(ADMIN, {"border": "openrouter/anthropic/claude-sonnet-5-5", "api_keys": {"openrouter": OTHER}})
     assert x.value.code == "egress_blocked" and "OWNER" in x.value.message and "never widens" in x.value.message

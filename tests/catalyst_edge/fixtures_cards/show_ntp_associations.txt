@@ -1,0 +1,8 @@
+show ntp associations
+
+  address         ref clock       st   when   poll reach  delay  offset   disp
+ ~216.239.35.0    .INIT.          16      -     64     0  0.000   0.000 15937.
+ ~216.239.35.4    .INIT.          16      -     64     0  0.000   0.000 15937.
+ ~129.6.15.28     .INIT.          16      -     64     0  0.000   0.000 15937.
+ * sys.peer, # selected, + candidate, - outlyer, x falseticker, ~ configured
+cat9300#

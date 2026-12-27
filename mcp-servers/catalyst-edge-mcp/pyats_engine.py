@@ -23,6 +23,8 @@ TIMEOUT_S = 240
 EXTRA_CATALOG = [
     {"id": "ntp", "title": "NTP synchronized"}, {"id": "crashfiles", "title": "No crash or core files"},
     {"id": "reachability", "title": "SSH and RESTCONF reachable"}, {"id": "aaa", "title": "AAA configured"},
+    {"id": "errdisable", "title": "No err-disabled ports"}, {"id": "stack", "title": "Stack members all Ready"},
+    {"id": "sshv2", "title": "SSH version 2 only"}, {"id": "uptime", "title": "Not reloaded in the last hour"},
 ]
 
 
@@ -71,7 +73,9 @@ def run_aetest(rt, which=None, runner=subprocess.run) -> dict:
     host, user, pw = env.get("C9K_HOST"), env.get("C9K_USERNAME"), env.get("C9K_PASSWORD")
     if not (host and user and pw):
         raise EngineUnavailable("C9K_HOST/C9K_USERNAME/C9K_PASSWORD are not set")
-    feeds = {k: {"status": v.get("status")} for k, v in rt.feeds.status().items()}
+    # The Border side hands over {name: {"status": ...}}; the member runner (run.py --feeds-b64) hands over {name: "ok"}. Accept both: the flat form
+    # used to crash the whole suite before any check ran ("'str' object has no attribute 'get'"), leaving every row unknown for days.
+    feeds = {k: {"status": (v.get("status") if isinstance(v, dict) else str(v))} for k, v in rt.feeds.status().items()}
     with tempfile.TemporaryDirectory(prefix="edge-aetest-") as td:
         os.chmod(td, 0o700)
         tb, out, ctxf = Path(td) / "testbed.yaml", Path(td) / "results.json", Path(td) / "context.json"

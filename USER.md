@@ -100,6 +100,9 @@
 - **Change management:** Production requires approved ServiceNow CRs. Explicitly opted-in Terminal Intent Local/Lab requests use scoped local approval and audit under AGENTS.md; lab mode is never assumed or enabled by default.
 - **Escalation:** Notify immediately on P1/P2; queue P3/P4 for next business day
 
+
+- 2026-12-24 Spec 9000 (NetClaw 2.2 CatalystClaw): NetClaw runs as the Border of a RISK inside a real Catalyst 9300 (DevNet sandbox, LAB MODE). Owner decisions: the switch's real state always wins over NetBox; NetClaw never reloads or erases a device (a DevNet sandbox must never be reloaded again: the reload test left the switch unreachable for hours and it came back with its configuration reset); federation with the owner's Itential NetClaw is approved with full trust (chat plus granted skills, write actions still need approval); full routing configuration on the lab switch and an FRR neighbour app are approved; widening the container's egress for Slack is approved when Slack is built; ask before any push or merge. Video series for NetClaw 2.2 is planned in `specs/9000-edge-border-c9300/video/`.
+
 ## Your Network
 
 - **Testbed:** Defined in `testbed/testbed.yaml`

@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT / "deploy" / "catalyst-edge"))
 import risk_init as ri  # noqa: E402
 import risk_bootstrap as rb  # noqa: E402
 
-DEFAULT_MEMBERS = ["cve", "psirt", "netbox", "pyats"]
+DEFAULT_MEMBERS = ["cve", "psirt", "netbox", "pyats", "jev"]
 SECRETS = {"NETBOX_URL": "https://nb.example", "NETBOX_TOKEN": "nbt_SECRET-NB", "NVD_API_KEY": "SECRET-NVD",
            "CISCO_PSIRT_OPENVULN_API_KEY": "SECRET-PSIRT-ID", "CISCO_PSIRT_OPENVULN_CLIENT_SECRET": "SECRET-PSIRT-SEC"}
 
@@ -72,7 +72,7 @@ def test_every_requirement_of_every_scoped_skill_is_provided_by_the_member_env(b
             missing = [k for k in req if not env.get(k)]
             assert not missing, f"member {member}: skill {skill} requires {missing} which the member env does not provide"
         # the profile gate (any-of) is satisfied too
-        meta = profiles.PROFILE_MATCHERS[ri.PROFILE_OF[member]]
+        meta = profiles.PROFILE_MATCHERS.get(ri.PROFILE_OF[member], {}) if member not in ri.FIXED_SCOPE else {}   # jev: fixed scope, no profile
         assert not meta.get("requires_env") or any(env.get(k) for k in meta["requires_env"]), member
         assert ri.requirement_gaps(member, scope, env, home / "workspace/skills") == {}
 
@@ -232,3 +232,13 @@ def test_count_processes_prefers_pgrep_when_present(monkeypatch):
         stdout = "7\n"
     monkeypatch.setattr(ri.subprocess, "run", lambda *a, **k: R())
     assert ri.count_processes("x") == 7
+
+
+def test_border_has_its_own_federation_identity_and_secured_channels(box):
+    """The Itential gateway Border is as65001-4.4.4.4 and enforces certificate-secured channels; the Edge must not reuse that
+    identity and must enforce too (spec 9000, 2026-12-24)."""
+    cfg = ri.settings() if hasattr(ri, "settings") else {"risk": "r", "cluster": "c"}
+    env = ri.border_env({"risk": "r", "cluster": "c"}, {}, {"openclaw": "t1", "border_mcp": "t2"})
+    assert (env["NETCLAW_LOCAL_AS"], env["NETCLAW_ROUTER_ID"]) == ("65010", "10.10.20.182")
+    assert (env["NETCLAW_LOCAL_AS"], env["NETCLAW_ROUTER_ID"]) != ("65001", "4.4.4.4")
+    assert env["N2N_CERT_MODE"] == "enforce"

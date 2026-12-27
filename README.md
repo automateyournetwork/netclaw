@@ -8,9 +8,14 @@ A CCIE-level AI network engineering coworker that runs on [OpenClaw](https://git
 
 Work from chat, the visual HUD, your phone, or a Zoom meeting. Start with one NetClaw, or build [a risk of specialist NetClaws](#a-risk-of-netclaws-in2n) behind a single Border.
 
+**NEW in NetClaw 2.2 — CatClaw, an AI agent that lives inside your Catalyst 9300.** CatClaw (the NetClaw **Edge Border**) runs as an IOx app on the switch, reads what the switch sees,
+explains it in plain words and proposes changes that a human approves. Talk to it from the dashboard, VS Code, your phone, or [Slack](docs/EDGE-SLACK.md).
+**Start here: [the CatClaw guide](docs/catclaw/README.md)** · [Watch the 36-episode series](docs/catclaw/VIDEOS.md) · One-command install: `scripts/catclaw-install.sh` (Cisco DevNet sandbox or your own C9300; the FRR lab router is optional).
+Lab-mode release, one platform tested; not yet qualified for production.
+
 **Start here:** [Choose a runtime](#hermes-or-openclaw) · [Install](#quick-install) · [Capabilities](#what-it-does) · [RAG](#rag--answers-grounded-in-your-documents) · [GCF](#gcf--compact-network-evidence) · [Mobile](#netclaw-mobile--your-network-in-your-pocket) · [Zoom](#zoom--network-investigations-in-the-meeting) · [VS Code](#vs-code-extension) · [HUD](#visual-hud) · [Jev](#optional-jev-science-officer)
 
-**Project:** [Source version 2.3.0](VERSION) · [Release notes](docs/releases/2.3.0.md) · [Contributing — numbered specs + Spec Kit](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
+**Project:** [Source version 2.21.0 = NetClaw 2.2](VERSION) · [Release notes](docs/releases/2.21.0.md) · [Contributing — numbered specs + Spec Kit](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
 
 **Authorized reachability evidence.** [Replay a flow offline or connect approved MCP reads](docs/AUTHORIZED-EVIDENCE.md). Follow the forward and return decisions, compare a verified working connection and see which facts are missing. Named operators can use reviewed profiles in the HUD.
 
@@ -441,6 +446,21 @@ Reconfigure anytime:
 - `./scripts/install.sh` — add or remove MCP servers (re-run keeps your current selection preselected)
 
 ---
+
+## NetClaw on a Catalyst 9300 (Edge Border, under development)
+
+A NetClaw Border can run **on the switch itself** as an IOx app: it speaks BGP, OSPF and IS-IS, takes syslog, SNMP traps, NetFlow and gNMI, and a small set of read-only members
+(CVE, PSIRT, NetBox, pyATS) do the checks, one at a time, in the switch's 2 GB app pool. The gateway sleeps when idle and wakes on the first message.
+It federates (NCFED) with your other claws, so capabilities such as Jev can live on a claw elsewhere and be used from the switch.
+
+- **[CatClaw: the full guide to NetClaw on a Catalyst 9300](docs/catclaw/README.md)** (what it is, a step-by-step DevNet sandbox walkthrough, quick start, dashboard tour, safety model, troubleshooting)
+- Hand-off and replication guide (sandbox or your own switch): [docs/NETCLAW-ON-CATALYST.md](docs/NETCLAW-ON-CATALYST.md)
+- **Setting up your host: DNS, proxy and the path to the Internet** (including Cisco's `name-server0`, `--dns` and `-e http_proxy` app-hosting settings): [docs/EDGE-HOST-NETWORKING.md](docs/EDGE-HOST-NETWORKING.md)
+- Members: core, remote over NCFED, standalone, the cold gateway and shared memory: [docs/EDGE-MEMBERS.md](docs/EDGE-MEMBERS.md)
+- The parent switch: the full reference configuration (paste-ready, with undo blocks) and things to try: [docs/EDGE-PARENT-SWITCH-CONFIG.md](docs/EDGE-PARENT-SWITCH-CONFIG.md) and [deploy/catalyst-edge/parent-switch-reference.cfg](deploy/catalyst-edge/parent-switch-reference.cfg)
+- Local routing peers: [docs/EDGE-LOCAL-PEERING.md](docs/EDGE-LOCAL-PEERING.md)
+- NetClaw Mobile on the Edge Border (QR enrollment with the switch login, CatClaw area): [docs/EDGE-MOBILE.md](docs/EDGE-MOBILE.md)
+- CatClaw in VS Code (Edge profile: connect with the switch login, native findings/timeline/cards/members views, Problems, status bar, `@catclaw` chat; unpublished candidate): [docs/EDGE-VSCODE.md](docs/EDGE-VSCODE.md)
 
 ## NetClaw in GCP
 

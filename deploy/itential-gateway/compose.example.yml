@@ -2,7 +2,7 @@
 # Copy beside your certificates/ and secrets/ directories (never commit either).
 #   certificates/: gateway endpoint cert + key (CA:FALSE) registered in Gateway Manager,
 #                  secrets.key (gateway secret encryption key)
-#   secrets/:      border.env (OPENROUTER_API_KEY or ANTHROPIC_API_KEY), netbox.env,
+#   secrets/:      border.env (OPENROUTER_API_KEY or ANTHROPIC_API_KEY), jev.env (JEV_API_KEY, optional), netbox.env,
 #                  pyats.env + testbed.yaml, cml.env, lab.env, itential.env,
 #                  optional slack.env (SLACK_APP_TOKEN, SLACK_BOT_TOKEN)  (all 0600)
 #                  optional network-ops.json and dedicated network-ops.env for Slack reports
@@ -23,7 +23,9 @@ services:
       GATEWAY_SECRETS_ENCRYPT_KEY_FILE: /etc/ssl/gateway5/secrets.key
       GATEWAY_SERVER_USE_TLS: "false"
       GATEWAY_LOG_LEVEL: INFO
-      NETCLAW_MEMBERS: ${NETCLAW_MEMBERS:-netbox,pyats,cml,itential}
+      # jev is the decision-only advisory member (six jev-* skills). It needs secrets/jev.env (JEV_API_KEY); without it the member
+      # still starts and answers 'disabled: no key'. An existing volume gains it on the next start (enrolled if missing).
+      NETCLAW_MEMBERS: ${NETCLAW_MEMBERS:-netbox,pyats,cml,itential,jev}
       NETCLAW_BORDER_MODEL: ${NETCLAW_BORDER_MODEL:-openrouter/anthropic/claude-sonnet-5.5}
       # HUD sign-in through the Itential Platform only (local sign-in links are off).
       NETCLAW_HUD_AUTH: itential

@@ -69,7 +69,7 @@ def test_reachability_and_feeds():
     assert checks.run_check(checks.BY_ID["reachability"], None, {"host": "h", "tcp": up})["status"] == "pass"
     r = checks.run_check(checks.BY_ID["reachability"], None, {"host": "h", "tcp": lambda h, p: p == 22})
     assert r["status"] == "fail" and "443 closed" in r["detail"]
-    assert checks.run_check(checks.BY_ID["feeds"], None, {})["status"] == "warn"
+    assert checks.run_check(checks.BY_ID["feeds"], None, {})["status"] == "unknown"
     bad = {"syslog": {"status": "stale"}}
     assert checks.run_check(checks.BY_ID["feeds"], None, {"feeds": bad})["status"] == "fail"
 
@@ -187,3 +187,10 @@ def test_aetest_collects_and_runs_against_a_fake_device(tmp_path):
     assert r.returncode == 0, r.stdout[-1500:] + r.stderr[-1500:]
     res = json.loads(out.read_text())
     assert set(res) == {c.id for c in checks.CHECKS} and all(v["status"] == "pass" for v in res.values())
+
+
+def test_new_checks_flag_problems():
+    assert run("errdisable", {"show interfaces status err-disabled": "Gi1/0/5  loop  err-disabled  bpduguard  1\n"})["status"] == "fail"
+    assert run("stack", {"show switch": "*1  Active 0011.2233.4455  15  V01  Ready\n 2  Member 0011.2233.4466  1  V01  Progressing\n"})["status"] == "fail"
+    assert run("sshv2", {"show ip ssh": "SSH Enabled - version 1.99\n"})["status"] == "warn"
+    assert run("uptime", {"show version | include uptime is": "cat9300 uptime is 7 minutes\n"})["status"] == "warn"

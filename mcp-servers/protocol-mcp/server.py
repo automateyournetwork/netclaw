@@ -8,6 +8,7 @@ Exposes 10 tools via FastMCP/stdio for live control-plane participation:
   OSPFv2 (read-only neighbour speaker, RFC 2328): ospfv2_get_neighbors, ospfv2_get_interfaces,
         ospfv2_get_lsdb, ospfv2_get_routes
   IS-IS (read-only L2 neighbour speaker, ISO 10589): isis_get_adjacencies, isis_get_lsdb, isis_get_routes
+  LLDP (IEEE 802.1AB neighbour speaker, advertises the Border, read-only): lldp_get_neighbors, lldp_get_status
   EIGRP (read-only neighbour speaker, RFC 7868): eigrp_get_neighbors, eigrp_get_topology, eigrp_get_routes
   GRE:  gre_tunnel_status
   Meta: protocol_summary
@@ -186,6 +187,11 @@ async def _lifespan(_server):
     except Exception as exc:
         logger.warning("neighbour-view export not started: %s", exc)
         exporter = None
+    if os.environ.get("NETCLAW_LLDP", "").strip():
+        try:   # LLDP has no exporter hook: start its speaker with the server so the switch sees the Border without a tool call
+            await _get_lldp()
+        except Exception as exc:
+            logger.warning("LLDP not started: %s", exc)
     try:
         yield
     finally:
@@ -590,6 +596,27 @@ async def _get_isis():
 
 
 _isis_tools.register(mcp, _get_isis, lambda data, **kw: _gcf_dumps(data))
+
+# ── LLDP tools (IEEE 802.1AB neighbour speaker; read-only; configured by NETCLAW_LLDP) ──
+from lldp import tools as _lldp_tools  # noqa: E402
+
+_lldp_speaker = None
+_lldp_error: Optional[str] = None
+
+
+async def _get_lldp():
+    """Start the LLDP speaker lazily on first use; init errors are reported, not raised."""
+    global _lldp_speaker, _lldp_error
+    if _lldp_speaker is None and not _lldp_error:
+        try:
+            _lldp_speaker = await _lldp_tools.start_from_env()
+        except Exception as exc:  # no CAP_NET_RAW / bad config
+            _lldp_error = f"{type(exc).__name__}: {exc}"
+            logger.warning("LLDP init skipped: %s", _lldp_error)
+    return _lldp_speaker
+
+
+_lldp_tools.register(mcp, _get_lldp, lambda data, **kw: _gcf_dumps(data))
 
 
 # ---------------------------------------------------------------------------

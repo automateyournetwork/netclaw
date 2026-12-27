@@ -1,0 +1,2 @@
+show logging | include ERR_DISABLE
+cat9300#

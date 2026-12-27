@@ -1,0 +1,19 @@
+show mac address-table count
+Mac Entries for Vlan 1:
+---------------------------
+Dynamic Address Count  : 3
+Static  Address Count  : 1
+Total Mac Addresses    : 4
+
+Mac Entries for Vlan 3999:
+---------------------------
+Dynamic Address Count  : 3
+Static  Address Count  : 5
+Total Mac Addresses    : 8
+
+Total Dynamic Address Count  : 6
+Total Static  Address Count  : 6
+Total Mac Address In Use     : 12
+Total Mac Address Space Available: 32756
+
+cat9300#

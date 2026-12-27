@@ -53,7 +53,7 @@ def setup(tmp_path, env=None, gw=None, privs=None):
     from runtime import Runtime
     from auth import AuthError
     e = {"NETCLAW_EDGE_DATA": str(tmp_path), "NETCLAW_EDGE_TLS": "0", "C9K_HOST": "", "SYSLOG_PORT": "0", "SNMPTRAP_PORT": "0",
-         "NETCLAW_EDGE_CHAT_DIST": str(DIST), **(env or {})}
+         "NETCLAW_EDGE_CHAT_DIST": str(DIST), "NETCLAW_EDGE_CHAT_POSTURE": "0", **(env or {})}
     rt = Runtime(e)
     privs = privs or {"admin": 15, "viewer": 3, "other": 15}
     rt.auth.check = lambda u, p: privs.get(u) if p == "pw" else None
@@ -76,7 +76,7 @@ def test_page_needs_sign_in_and_serves_the_built_canvas_with_a_csp(tmp_path):
     assert c.get("/chat").status_code == 303 and c.get("/chat/").headers["location"] == "/" and c.get("/chat/canvas").status_code == 303
     login(c, "admin")
     r = c.get("/chat/canvas")
-    assert r.status_code == 200 and r.text.replace(chat_app.CANVAS_SWITCH, "") == (DIST / "canvas.html").read_text()
+    assert r.status_code == 200 and r.text.replace(chat_app.CANVAS_SWITCH, "").replace(chat_app.EXT_TAG, "") == (DIST / "canvas.html").read_text()
     assert re.search(r'src="/chat/assets/canvas-[\w-]+\.js"', r.text) and "NetClaw Canvas Chat" in r.text
     csp = r.headers["content-security-policy"]
     assert "script-src 'self'" in csp and "default-src 'none'" in csp and "frame-ancestors 'none'" in csp and "connect-src 'self'" in csp
@@ -335,8 +335,11 @@ def test_retention_and_bounds(tmp_path):
 def test_hud_is_off_by_default_and_chat_replaces_it(tmp_path):
     c, rt, gw, h = signed(tmp_path)
     assert c.get("/hud/").status_code == 404 and c.get("/hud/").json()["code"] == "hud_disabled"
-    assert c.get("/assets/x.js").status_code == 404 and c.get("/api/hud/whoami").status_code == 404
-    assert c.get("/api/terminal/devices").status_code == 404 and c.get("/api/topology/status").status_code == 404
+    assert c.get("/assets/x.js").status_code == 404
+    # the HUD's API is answered by the Edge profile (vscode_profile): a clean 501 JSON, never a 404/500 (owner decision)
+    for path in ("/api/hud/whoami", "/api/terminal/devices", "/api/topology/status"):
+        r = c.get(path)
+        assert r.status_code == 501 and r.json()["error"] == "not_available_on_edge", path
     caps = c.get("/edge/api/state").json()["capabilities"]
     assert caps["chat"] is True and caps["hud"] is False
     page = c.get("/edge").text
@@ -362,7 +365,8 @@ def test_edge_page_wires_chat_and_hud_by_capability():
 # ---- Border-only --------------------------------------------------------------------------------------------------------------------
 def test_chat_modules_only_talk_to_the_gateway():
     allowed = {"__future__", "asyncio", "json", "os", "re", "time", "uuid", "collections", "pathlib", "starlette", "chat_gateway", "chat_store",
-               "capabilities", "hashlib", "secrets", "threading", "httpx"}
+               "capabilities", "hashlib", "secrets", "threading", "httpx", "usage",
+               "gateway_sleep", "vscode_profile"}   # vscode_profile = the VS Code extension's discovery + read routes (no network); gateway_sleep = wake/status of the cold gateway (a unix socket to the warmer), not another service
     for name in ("chat_app.py", "chat_gateway.py", "chat_store.py"):
         tree = ast.parse((APP / name).read_text())
         mods = set()
@@ -401,7 +405,7 @@ def test_two_distinct_pages_standard_default_and_canvas_with_a_visible_switch(tm
     c, rt, gw, h = signed(tmp_path)
     std, can = c.get("/chat"), c.get("/chat/canvas")
     assert std.status_code == can.status_code == 200 and std.text != can.text
-    assert std.content == (DIST / "chat-standard.html").read_bytes()                      # the HUD's StandardChat entry, unchanged
+    assert std.content.replace(chat_app.EXT_TAG.encode(), b"") == (DIST / "chat-standard.html").read_bytes()                      # the HUD's StandardChat entry, unchanged
     assert "NetClaw Chat" in std.text and "NetClaw Canvas Chat" in can.text
     assert re.search(r'src="/chat/assets/chat-standard-[\w-]+\.js"', std.text) and "canvas-" not in std.text.split("<body>")[0]
     assert 'id="edge-mode-switch" ' in can.text and 'href="/chat"' in can.text           # Canvas -> Standard link (server-injected)
@@ -489,3 +493,106 @@ def test_hud_mode_serves_both_pages_but_leaves_the_api_to_the_hud(tmp_path):
     c, rt, gw, h = signed(tmp_path, env={"NETCLAW_EDGE_HUD": "1", "NETCLAW_HUD_UPSTREAM": "http://127.0.0.1:9"})
     assert c.get("/chat").status_code == 200 and c.get("/chat/canvas").status_code == 200
     assert c.get("/api/chat/models").status_code == 502                                           # proxied to the HUD, not answered here
+
+
+def test_a_new_conversation_starts_with_the_posture_header_and_later_turns_do_not_repeat_it(tmp_path):
+    c, rt, gw, H = signed(tmp_path, env={"NETCLAW_EDGE_CHAT_POSTURE": "1"})
+    async def fake_header():
+        return "[Edge posture snapshot] Switch cat9300. Top issues: 1) NTP is not enabled"
+    rt._posture_header = fake_header
+    ctx = [{"role": "user", "content": "top 3 issues?"}]
+    r = c.post("/api/chat", json={"messages": ctx, "hudThread": "t-1"}, headers=H)
+    assert r.status_code == 200
+    sent = gw.calls[-1]["body"]["messages"]
+    assert sent[0]["role"] == "user" and "Edge posture snapshot" in sent[0]["content"] and sent[1]["role"] == "assistant"
+    assert sent[-1] == ctx[0]
+    r = c.post("/api/chat", json={"messages": ctx + [{"role": "assistant", "content": "x"}, {"role": "user", "content": "more"}], "hudThread": "t-1"}, headers=H)
+    assert "posture" not in json.dumps(gw.calls[-1]["body"]["messages"]).lower()      # a follow-up sends only the new turn
+
+
+def test_a_slow_or_broken_posture_never_blocks_chat(tmp_path):
+    c, rt, gw, H = signed(tmp_path, env={"NETCLAW_EDGE_CHAT_POSTURE": "1"})
+    async def broken():
+        return None
+    rt._posture_header = broken
+    r = c.post("/api/chat", json={"messages": [{"role": "user", "content": "hi"}], "hudThread": "t-2"}, headers=H)
+    assert r.status_code == 200 and gw.calls[-1]["body"]["messages"] == [{"role": "user", "content": "hi"}]
+
+
+def test_the_posture_endpoint_is_session_guarded_and_returns_a_ranked_picture(tmp_path):
+    c, rt, gw, H = signed(tmp_path)
+    (tmp_path / "other").mkdir()
+    assert setup(tmp_path / "other")[0].get("/edge/api/posture").status_code in (401, 303)       # no session, no posture
+    r = c.get("/edge/api/posture", headers=H)
+    assert r.status_code == 200
+    p = r.json()["posture"]
+    assert set(p) >= {"issues", "summary", "sections", "header", "device"} and "edge_posture" in p["header"]
+    assert all(i["rank"] == n for n, i in enumerate(p["issues"], 1))
+
+
+# ---- copy buttons (chat_ext.js) ---------------------------------------------------------------------------------------------
+def test_copy_script_route_is_session_guarded_and_tag_injected_once(tmp_path):
+    c, rt, gw = setup(tmp_path)
+    assert c.get("/chat/ext.js").status_code == 401
+    login(c, "admin")
+    r = c.get("/chat/ext.js")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/javascript")
+    assert r.content == chat_app.EXT_JS.read_bytes() and r.headers["x-content-type-options"] == "nosniff"
+    for path in ("/chat", "/chat/canvas"):
+        page = c.get(path)
+        assert page.text.count('src="/chat/ext.js"') == 1 and page.text.count(chat_app.EXT_TAG) == 1, path
+        csp = page.headers["content-security-policy"]
+        assert "script-src 'self';" in csp and "unsafe-inline" not in csp.split("style-src")[0]
+        assert "unsafe-eval" not in csp and "script-src 'self' " not in csp and "default-src 'none'" in csp
+        assert not re.search(r"<script(?![^>]*\bsrc=)[^>]*>", page.text)                  # no inline script
+
+
+def test_copy_script_has_no_eval_or_untrusted_html_sinks():
+    js = chat_app.EXT_JS.read_text()
+    assert chat_app.PAGE_CSP.count("script-src 'self'") == 1
+    for bad in (r"\beval\s*\(", r"new\s+Function", r"\.innerHTML", r"\.outerHTML", r"insertAdjacentHTML", r"document\.write",
+                r"\bfetch\s*\(", r"XMLHttpRequest", r"sendBeacon", r"https?://", r"setTimeout\s*\(\s*[\"']"):
+        assert not re.search(bad, js), bad
+    assert "navigator.clipboard" in js and "execCommand" in js and "MutationObserver" in js and "aria-label" in js
+
+
+def test_wake_script_is_same_origin_only_and_has_no_eval_or_html_sinks():
+    js = chat_app.WAKE_JS.read_text()
+    for bad in (r"\beval\s*\(", r"new\s+Function", r"\.innerHTML", r"\.outerHTML", r"insertAdjacentHTML", r"document\.write",
+                r"XMLHttpRequest", r"sendBeacon", r"https?://", r"setTimeout\s*\(\s*[\"']"):
+        assert not re.search(bad, js), bad
+    assert set(re.findall(r'fetch\("([^"]+)"|var url = |url = "([^"]+)"', js)) >= set()   # paths are literals below
+    for path in ("/api/chat/gateway", "/api/chat/gateway/wake", "/api/chat/gateway/stay"):
+        assert f'"{path}"' in js
+    assert "I'm waking up" in js and "going to sleep" in js and "Stay awake" in js and "Wake up" in js
+    assert '<script src="/chat/wake.js" defer></script>' in chat_app.EXT_TAG
+
+
+def test_gateway_sleep_returns_none_without_a_keeper(tmp_path):
+    import gateway_sleep
+    assert gateway_sleep.call({"NETCLAW_EDGE_DATA": str(tmp_path)}, {"op": "gw_status"}) is None   # no warmer socket: gateway is just there
+
+
+# ---- the model link is down: a plain answer within seconds, nothing sent, nothing queued --------------------------------------------
+class _Tunnel:
+    def __init__(self, up):
+        self.up = up
+
+
+def test_chat_says_plainly_when_the_model_link_is_known_to_be_down(tmp_path):
+    c, rt, gw, h = signed(tmp_path)
+    rt.tunnel = _Tunnel(False)
+    r = c.post("/api/chat", json={"message": "hello", "hudThread": "t-down"}, headers=h)
+    j = r.json()
+    assert r.status_code == 503 and j["gatewayIssue"] == "model_unreachable" and j["fromGateway"] is False
+    assert "can't reach its AI model" in j["error"] and "dashboard" in j["error"] and "ask again" in j["error"].lower()
+    assert not [x for x in gw.calls if x["url"].endswith("/chat/completions")]          # nothing was sent anywhere, nothing is queued for later
+
+
+def test_chat_with_the_link_up_but_no_answer_does_not_blame_the_link(tmp_path):
+    c, rt, gw, h = signed(tmp_path)
+    rt.tunnel = _Tunnel(True)
+    gw.boom = True
+    r = c.post("/api/chat", json={"message": "hello", "hudThread": "t-up"}, headers=h)
+    j = r.json()
+    assert r.status_code == 503 and "link to the AI model is up, but it did not answer" in j["error"] and "can't reach its AI model" not in j["error"]

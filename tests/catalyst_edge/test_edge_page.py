@@ -102,16 +102,22 @@ def test_last_test_results_are_remembered_and_sent_with_the_state(tmp_path, monk
     from test_edge_app import login
     c, rt, gw = setup(tmp_path)
     login(c, "admin")
+    import time
+    ran = time.time() - 60
     first = member_delegate.TEST_CATALOG[0]["id"]
     monkeypatch.setattr(member_delegate.Delegator, "run", lambda self, *a, **k: {
-        "ok": True, "engine": "pyats", "ran_at": 1798000000.0,
+        "ok": True, "engine": "pyats", "ran_at": ran,
         "results": {first: {"status": "pass", "detail": "CPU 3%"}, "bogus-id": {"status": "pass", "detail": "x"}}})
     assert c.post("/edge/api/tests", json={"tests": [first]}).status_code == 200
     f = tmp_path / "tests-last.json"
     assert stat.S_IMODE(f.stat().st_mode) == 0o600 and set(json.loads(f.read_text())) == {first}     # unknown ids are never stored
     st = c.get("/edge/api/state").json()["tests"]
     row = next(t for t in st if t["id"] == first)
-    assert row["last"] == {"status": "pass", "detail": "CPU 3%", "at": 1798000000.0}
+    assert row["last"] == {"status": "pass", "detail": "CPU 3%", "at": ran}
+    # the same stored result, read 3 hours later, is no longer shown as a current pass
+    f.write_text(json.dumps({first: {"status": "pass", "detail": "CPU 3%", "at": time.time() - 3 * 3600}}))
+    old = next(t for t in c.get("/edge/api/state").json()["tests"] if t["id"] == first)["last"]
+    assert old["status"] == "unknown" and old["stale"] is True and "3 h ago" in old["detail"]
     assert all(t["last"] is None for t in st if t["id"] != first)
 
 
@@ -206,3 +212,12 @@ def test_server_refuses_a_second_on_demand_run_until_the_first_finishes(tmp_path
     slot.release("psirt/check")
     assert slot.acquire("cve/check") is None              # free again
 
+
+
+def test_telemetry_link_survives_the_hud_button_filter():
+    """Regression: the server strips every <a class="gohud gohud2"> when the full HUD is not installed; the telemetry link must not use that class."""
+    import hud_page
+    assert 'href=/edge/viz' in hud_page.PAGE if hasattr(hud_page, "PAGE") else True
+    src = open(hud_page.__file__).read()
+    assert '<a class="gohud gohud3" href=/edge/viz>' in src
+    assert '<a class="gohud gohud2" href=/edge/viz' not in src

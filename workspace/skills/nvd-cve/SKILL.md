@@ -13,6 +13,18 @@ Installer note: native registration and the documented MCP_CALL invocation share
 
 ## Available Tools
 
+### 0. `cves_for_release` — Which CVEs cover THIS software release (use this first for "does CVE X affect release Y")
+
+```bash
+python3 $MCP_CALL "python3 -u $NVD_MCP_SCRIPT" cves_for_release '{"release":"26.02.01"}'
+```
+
+NVD itself evaluates each CVE's `versionStart…/versionEnd…` ranges for the exact release (leading zeros are dropped: 26.02.01 is 26.2.1), so an open-ended
+range counts as covering later releases. Returns an **APPLICABLE** list (this release is in range, with CVSS, KEV flag and a short description) and a
+**REVIEW NEEDED** list (CVEs that name a near spelling such as `26.2.1ea`; NVD data cannot decide those). It says so if NVD cannot be reached; that is "unknown", never "no CVEs".
+Parameters: `release` (required), `product` (default `ios_xe`), `vendor` (default `cisco`), `results` (default 100, max 200).
+Keyword search (`search_cve`) cannot answer applicability: it neither returns version ranges nor filters by release.
+
 ### 1. `get_cve` — Look Up a Specific CVE by ID
 
 ```bash

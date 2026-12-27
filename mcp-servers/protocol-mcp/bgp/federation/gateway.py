@@ -293,6 +293,37 @@ def _cli_error_detail(output_file) -> str:
     return ": " + " ".join(message.split())[:300]
 
 
+_STDERR_CLASSES = (
+    (re.compile(r"No response to initialize|failed to start server|MCP error -32000", re.I), "a tool server did not start in time"),
+    (re.compile(r"fetch failed|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ConnectTimeout|UND_ERR_|network connection error", re.I), "network error reaching the model provider"),
+    (re.compile(r"\b(?:401|403)\b|authentication|invalid x-api-key|unauthorized", re.I), "the model provider refused the credentials"),
+    (re.compile(r"\b429\b|rate.?limit|overloaded", re.I), "the model provider is rate limiting or overloaded"),
+    (re.compile(r"thinking.{0,40}(between_tools|disabled)", re.I), "the model rejected the thinking setting"),
+    (re.compile(r"Unknown model|maxTokens|contextWindow", re.I), "the model is not configured correctly"),
+    (re.compile(r"gateway already running|Port \d+ is already in use|lock timeout", re.I), "another OpenClaw gateway holds the port or lock"),
+    (re.compile(r"heap out of memory|JavaScript heap|Cannot allocate memory|ENOMEM", re.I), "the agent ran out of memory"),
+)
+
+
+def _exit_reason(returncode, error_file) -> str:
+    """WHY an agent process exited, as one fixed phrase. Never raw stderr (it can echo configuration): the text is only matched against
+    known signatures, and a negative return code (killed by a signal) is reported as such."""
+    if returncode is not None and returncode < 0:
+        sig = -returncode
+        return f" (killed by signal {sig}" + (", usually the memory limit)" if sig == 9 else ")")
+    try:
+        error_file.seek(0, 2)
+        size = error_file.tell()
+        error_file.seek(max(0, size - 32 * 1024))
+        tail = error_file.read(32 * 1024).decode(errors="replace")
+    except (OSError, ValueError, AttributeError):
+        return ""
+    for rx, why in _STDERR_CLASSES:
+        if rx.search(tail):
+            return f" ({why})"
+    return ""
+
+
 def _extract_reply(stdout: str):
     """Parse the `openclaw agent --json` envelope (which is preceded by banner
     noise) and return (reply_text, tokens_used). Still used by the `local=True`
@@ -411,7 +442,7 @@ async def run_agent_turn(prompt: str, session_key: str = "n2n", timeout_s: int =
                          local: bool = False, model: str = None,
                          untrusted: bool = False, on_stall=None,
                          stall_after_s: int = 120, message_file: str = None,
-                         origin: str | None = None, execution=None):
+                         origin: str | None = None, execution=None, on_wake=None):
     """Run one agent turn. Returns (reply_text, tokens_used).
 
     Two modes:
@@ -524,7 +555,7 @@ async def run_agent_turn(prompt: str, session_key: str = "n2n", timeout_s: int =
                   raise
               if proc.returncode != 0:
                   raise RuntimeError(f"Agent process exited {proc.returncode}; task result unavailable"
-                                     + _cli_error_detail(output_file))
+                                     + _cli_error_detail(output_file) + _exit_reason(proc.returncode, error_file))
               output_file.seek(0)
               out = output_file.read(16 * 1024 * 1024 + 1)
               if len(out) > 16 * 1024 * 1024:
@@ -546,6 +577,17 @@ async def run_agent_turn(prompt: str, session_key: str = "n2n", timeout_s: int =
         # an opaque suffix; supplied key syntax cannot select another agent.
         import hashlib
         session_key = f'agent:{agent_id}:n2n-{hashlib.sha256(session_key.encode()).hexdigest()}'
+    # Cold gateway (Edge Border): wake it first (a no-op when it is always on) and mark the turn in flight so it cannot sleep under it.
+    from . import gateway_keeper_client as _gwk
+    await _gwk.ensure_awake(on_wake=on_wake)
+    await _gwk.begin()
+    try:
+        return await _run_gateway_turn(effective_prompt, session_key, timeout_s, origin, agent_id, on_stall, stall_after_s)
+    finally:
+        await _gwk.end()
+
+
+async def _run_gateway_turn(effective_prompt, session_key, timeout_s, origin, agent_id, on_stall, stall_after_s):
     client = await gateway_ws.get_gateway_ws_client()
     params = _build_agent_rpc_params(effective_prompt, session_key, timeout_s, origin=origin, agent_id=agent_id)
     normalized_origin = _normalize_origin(origin)

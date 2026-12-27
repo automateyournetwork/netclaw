@@ -13,6 +13,7 @@ PSIRT / NetBox / pyATS members.
 from __future__ import annotations
 import json
 import re
+import time
 from pathlib import Path
 
 DEFAULT_PORT = 18789
@@ -108,19 +109,28 @@ async def complete(cfg: GatewayConfig, messages: list, session_key: str, client=
                "x-openclaw-session-key": session_key}
     own = client is None
     client = client or httpx.AsyncClient()
+    t0 = time.monotonic()
     try:
         r = await client.post(f"{cfg.url}/v1/chat/completions", headers=headers, timeout=httpx.Timeout(timeout_s, connect=5),
                               content=json.dumps({"model": "openclaw", "messages": messages, "stream": False}))
     except httpx.TimeoutException:
+        _usage(cfg, t0, None, "", False)
         raise GatewayError("timeout", f"The gateway did not finish within {timeout_s // 60} minutes. The HTTP request was cancelled; "
                            "check the gateway for any tool actions before retrying.")
     except httpx.HTTPError:
+        _usage(cfg, t0, None, "", False)
         raise GatewayError("gateway-unreachable", "OpenClaw gateway could not complete the chat request. Check the gateway terminal for details.")
     finally:
         if own:
             await client.aclose()
     if not r.is_success:
+        _usage(cfg, t0, None, "", False)
         raise GatewayError("rejected", f"OpenClaw rejected the chat request (HTTP {r.status_code}). Check the gateway terminal for details.")
+    try:
+        _body = r.json()
+        _usage(cfg, t0, _body.get("usage"), _body.get("model") or "", True)
+    except (ValueError, AttributeError):
+        pass
     try:
         ch = (r.json().get("choices") or [{}])[0]
         text = (ch.get("message") or {}).get("content") or ch.get("text") or ""
@@ -129,3 +139,12 @@ async def complete(cfg: GatewayConfig, messages: list, session_key: str, client=
     if not isinstance(text, str) or not text.strip():
         raise GatewayError("empty", "OpenClaw returned an empty chat response. Check the gateway before retrying.")
     return text.strip()
+
+
+def _usage(cfg, t0, usage_field, model, ok):
+    """Token accounting hook (T097): never raises, never stores prompt text."""
+    try:
+        import usage
+        usage.record("chat", model, "", usage_field, int((time.monotonic() - t0) * 1000), ok, "gateway", env={"NETCLAW_EDGE_DATA": str(cfg.data)})
+    except Exception:   # noqa: BLE001
+        pass
