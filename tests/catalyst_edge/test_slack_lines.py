@@ -84,11 +84,11 @@ def test_one_retry_after_a_failed_wake_then_the_answer_comes_with_no_code_shown(
     assert outcomes == ["asked", "retry", "answered"]
 
 
-def test_retry_happens_only_once_and_the_code_goes_to_the_audit_log_only():
+def test_wake_retries_are_limited_to_two_and_the_code_goes_to_the_audit_log_only():
     r, fs, calls = relay(None, fail=Asleep(), NETCLAW_EDGE_SLACK_RETRY_WAIT_S="0.01")
     r.audit = Audit()
     run(r.handle(q()))
-    assert len(calls) == 2
+    assert len(calls) == 3
     last = fs.posts[-1]["text"]
     assert last in sl.COULD_NOT_AFTER_RETRY and not CODE.search(last)
     failed = [kw for o, kw in r.audit.rows if o == "failed"]
@@ -379,3 +379,19 @@ def test_a_normal_log_with_teardown_and_other_lines_is_not_a_lost_tool(tmp_path)
     r.ask = ask
     run(r.handle(q()))
     assert [o for o, _ in r.audit.rows] == ["asked", "answered"] and fs.posts[-1]["text"] == "fine"
+
+
+def test_a_surviving_gateway_is_adopted_instead_of_refusing_every_wake():
+    import pathlib
+    import sys
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "deploy" / "catalyst-edge"))
+    import risk_warm as rw
+    started = []
+
+    def start():
+        started.append(1)
+        raise rw.GatewayStartRefused("the gateway lock is held by a live gateway that is not ours")
+    k = rw.GatewayKeeper(start, lambda: {"exited": False}, lambda: True)      # it still answers although the keeper believes it is asleep
+    k.state = "asleep"
+    out = k.wake(timeout=5, begin=True)
+    assert out["ok"] and out["state"] == "ready" and not started and k.inflight == 1

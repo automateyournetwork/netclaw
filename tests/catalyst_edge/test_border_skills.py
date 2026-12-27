@@ -56,24 +56,18 @@ def test_overview_routes_every_area():
         assert word.lower() in text.lower(), word
 
 
-@pytest.mark.parametrize("path", ["SOUL.md", "HEARTBEAT.md", "IDENTITY.md", "AGENTS.md", "TOOLS.md",
-                                  "deploy/catalyst-edge/HEARTBEAT.md", "deploy/catalyst-edge/TOOLS.md",
-                                  "deploy/catalyst-edge/border-rules.md"])
+@pytest.mark.parametrize("path", ["SOUL.md", "HEARTBEAT.md", "IDENTITY.md", "AGENTS.md", "TOOLS.md"])
 def test_rfc_rule_in_soul_heartbeat_and_rule_files(path):
     text = (ROOT / path).read_text()
     assert RULE in text and "LOOK THE RFC UP" in text
     assert "instead of answering from memory" in text
 
 
-def test_edge_heartbeat_has_conformance_step():
-    text = (ROOT / "deploy/catalyst-edge/HEARTBEAT.md").read_text()
+def test_catclaw_files_carry_the_rfc_rule():
+    d = ROOT / "deploy/catalyst-edge/catclaw-files"
+    assert "You HAVE the RFC MCP" in (d / "SOUL.md").read_text() and "RFC MCP" in (d / "HEARTBEAT.md").read_text()
+    text = (d / "ROUTING.md").read_text()
     assert "Standards conformance" in text and "rfc-lookup" in text
-
-
-def test_tools_md_records_new_tools():
-    text = (ROOT / "deploy/catalyst-edge/TOOLS.md").read_text()
-    for word in ("edge_posture", "/edge/api/state", "/edge/api/ext", "jev_evaluate", "Packet capture", "rfc-mcp"):
-        assert word in text, word
 
 
 @pytest.fixture
@@ -107,13 +101,16 @@ def test_provisioning_folds_skills_and_registers_rfc_mcp(box):
     assert "rfc-mcp" in conf["mcp"]["servers"]
     assert conf["agents"]["defaults"]["skills"] == present
     soul = (box / "border/workspace/SOUL.md").read_text()
-    assert RULE in soul and soul.count(ri.RULES_MARK) == 1
-    assert RULE in (box / "border/workspace/HEARTBEAT.md").read_text()
+    assert RULE in soul and "You are CatClaw" in soul
+    assert "RFC MCP" in (box / "border/workspace/HEARTBEAT.md").read_text()
     assert not (box / "border/workspace/TOOLS.md").is_symlink()
     ready = ri.border_readiness()
     assert all(ready.values()), ready
-    ri.stage_border_config(cfg)                # idempotent: the rules are not appended twice
-    assert (box / "border/workspace/SOUL.md").read_text().count(ri.RULES_MARK) == 1
+    first = {f.name: f.read_text() for f in (box / "border/workspace").glob("*.md")}
+    ri.stage_border_config(cfg)                # idempotent: every start writes the same complete files
+    assert first == {f.name: f.read_text() for f in (box / "border/workspace").glob("*.md")}
+    for name, text in first.items():
+        assert "{{" not in text and "<!-- IF" not in text and "<!-- END" not in text, name
 
 
 def test_edge_diag_skill_exists_is_registered_and_warns_about_tdr():

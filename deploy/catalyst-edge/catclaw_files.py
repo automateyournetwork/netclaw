@@ -11,7 +11,7 @@ import json
 import re
 from pathlib import Path
 
-FILES = ("SOUL.md", "IDENTITY.md", "AGENTS.md", "USER.md", "HEARTBEAT.md")
+FILES = ("SOUL.md", "IDENTITY.md", "AGENTS.md", "USER.md", "HEARTBEAT.md", "ROUTING.md")   # ROUTING.md is read on demand, not part of the bootstrap
 LIMIT_TOOLS = 12000          # characters; the whole set stays far below OpenClaw's per-file and total bootstrap limits
 
 # ---- the placeholders -----------------------------------------------------------------------------------------------------
@@ -82,12 +82,30 @@ MEMBER_INFO = {   # one example question each, how people would say it
 SLACK_NEVER = {"change_propose", "capture_propose", "tdr_propose"}
 
 
+def federated_peers(db_path: Path) -> list:
+    """Display names of peers that are really federated right now (read from the Border's federation.db, read-only); [] when none or unreadable."""
+    import sqlite3
+    try:
+        con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=2)
+        try:
+            rows = con.execute("SELECT COALESCE(NULLIF(display_name, ''), identity) FROM federation_peer WHERE state = 'federated' ORDER BY 1").fetchall()
+        finally:
+            con.close()
+    except sqlite3.Error:
+        return []
+    return [str(r[0])[:60] for r in rows]
+
+
+def has_jev_peer(peers) -> bool:
+    return any(re.search(r"jev|itential", p, re.I) for p in peers)
+
+
 def _names(items) -> str:
     return ", ".join(f"`{x}`" for x in items)
 
 
 def build_tools_md(*, edge_server: Path, n2n_server: Path, memory_server: Path, rfc_registered: bool, members: list, specs_file: Path,
-                   skills: list, member_servers: dict) -> str:
+                   skills: list, member_servers: dict, peers: list | None = None) -> str:
     edge, n2n, mem = tool_docs(edge_server), tool_docs(n2n_server), tool_docs(memory_server)
     L = ["# TOOLS: what this CatClaw really has", "",
          "Generated at start from what is registered on this box. If something is not listed here, it does not exist here: don't offer it.",
@@ -119,7 +137,7 @@ def build_tools_md(*, edge_server: Path, n2n_server: Path, memory_server: Path, 
           "- Not installed on this box: say \"standard not checked\", never quote an RFC from memory.", ""]
     L += ["## Members: your specialists (separate claws on this box)", ""]
     specs = member_specs(specs_file)
-    local = [m for m in members if m in MEMBER_INFO and m != "jev"]
+    local = [m for m in members if m in MEMBER_INFO]
     if not local:
         L.append("None are set up here.")
     for m in local:
@@ -128,19 +146,24 @@ def build_tools_md(*, edge_server: Path, n2n_server: Path, memory_server: Path, 
         srv = ", ".join(member_servers.get(m, [])) or "its own tools"
         L.append(f"- **{m}**: {what}. Actions: {acts or 'see its skills'}. Tools: {srv}. Example: \"{ask}\"")
     L += ["", "Reach a member with `n2n_route(request_text, target_hint=<capability>)`, then `n2n_task_status` and `n2n_task_result`. One at a time.", ""]
-    L += ["## Remote, over federation (not on this box)", "",
-          "- **Itential** and **Jev** (Science Officer: advice only, read-only) live on a federated claw. Reach them with `n2n_route` and a `jev-*` or Itential capability, "
-          "only if a peer offers them. Do **not** call `jev_status` or `jev_evaluate`: they exist only where a Jev member is installed.", ""]
+    peers = peers or []
+    if peers:
+        L += ["## Remote, over federation (not on this box)", ""]
+        for name in peers:
+            L.append(f"- **{name}**: a federated claw. Reach it with `n2n_route`; `n2n_peer_capabilities` shows what it offers. Only what your owner granted.")
+        if has_jev_peer(peers):
+            L.append("- Jev (Science Officer, advice only, read-only) is reached over federation with a `jev-*` capability. Do **not** call `jev_status` or `jev_evaluate`: they exist only where a Jev member is installed.")
+        L.append("")
     L += ["## Skills this Border carries", "", ", ".join(f"`{s}`" for s in skills) + ". Start with `edge-overview`.", ""]
     text = "\n".join(L)
     return text
 
 
-def lay_files(ws: Path, *, source_dir: Path, owner_name: str, slack_updates: bool, tools_md: str, write) -> dict:
+def lay_files(ws: Path, *, source_dir: Path, owner_name: str, slack_updates: bool, jev_peer: bool = False, tools_md: str, write) -> dict:
     """Write the six files completely (a file or a symlink in the way is replaced; a symlink is only unlinked, its target is never touched).
     Also unlinks symlinks to the general NetClaw files that are not part of CatClaw. Returns {"written": [...], "unlinked": [...]}."""
     values = {"owner_name": owner_name or "my owner", "update_hours": "2", "update_from": "08:00", "update_to": "22:00"}
-    flags = {"slack_updates": slack_updates}
+    flags = {"slack_updates": slack_updates, "jev_peer": jev_peer}
     written, unlinked = [], []
     for fname in FILES:
         text = render((Path(source_dir) / fname).read_text(), values, flags)

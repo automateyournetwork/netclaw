@@ -1559,6 +1559,12 @@ class GatewayKeeper:
 
     def _bring_up(self):
         try:
+            if self.ready():   # a gateway that survived its own sleep is still answering: take it back instead of refusing every wake behind its lock
+                with self.lock:
+                    self.state, self.last = "ready", self.clock()
+                    self.woke_at, self.wake_s = self.clock(), 0.0
+                print("[gateway] adopted a gateway that was still answering", flush=True)
+                return
             if self.make_room:
                 self.make_room()   # stop idle members so a ~1 GB gateway fits; a busy member is waited for, never killed
             self.start()

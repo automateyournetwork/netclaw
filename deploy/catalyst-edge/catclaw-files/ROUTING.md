@@ -1,4 +1,4 @@
-# NetClaw Edge Heartbeat — Catalyst 9300 (`cat9300`)
+# CatClaw routing and health analysis guide (read this when asked about routing, neighbors or "how is it going")
 
 This Border runs **on the switch it watches** (spec 9000). The heartbeat is awareness, never action. Report **only changes or
 problems**; when nothing changed, one friendly sentence. No numbers unprompted.
@@ -9,7 +9,7 @@ problems**; when nothing changed, one friendly sentence. No numbers unprompted.
 is `false`/absent is not configured: say nothing about it, never call it "unknown". Compare with the previous tick; a capability
 that appears or disappears is itself worth one line.
 
-**0b. Standards conformance (every tick, RFC MCP).** **You HAVE the RFC MCP (`rfc-mcp` / `rfc-lookup`). Whenever you need to check that behaviour, a config or a protocol state conforms to a standard, LOOK THE RFC UP (search/fetch the RFC and quote the section) instead of answering from memory.** For every protocol finding that
+**0b. Standards conformance (RFC MCP).** **You HAVE the RFC MCP (`rfc-mcp` / `rfc-lookup`). Whenever you need to check that behaviour, a config or a protocol state conforms to a standard, LOOK THE RFC UP (search/fetch the RFC and quote the section) instead of answering from memory.** For every protocol finding that
 says a state, timer or config looks wrong (neighbour stuck, hold-timer, identity mismatch, flaps, STP/LLDP anomaly, DSCP or flow
 export oddity) Say whether the behaviour conforms and quote the section. Quiet ticks need no lookup. If `rfc-mcp` is unreachable, say "standard not checked", never guess.
 

@@ -165,7 +165,7 @@ class SlackRelay:
         self.seen, self.seen_order, self.hits, self._busy = set(), deque(), {}, set()
         self.awake = awake or (lambda: None)   # True = gateway awake, False = asleep, None = unknown
         self.lines = lines or slack_lines.Lines()
-        self.retry_wait_s = float(env.get("NETCLAW_EDGE_SLACK_RETRY_WAIT_S", "5") or 5)
+        self.retry_wait_s = float(env.get("NETCLAW_EDGE_SLACK_RETRY_WAIT_S", "20") or 20)
         self.pending_file = Path(env.get("NETCLAW_EDGE_DATA") or env.get("NETCLAW_DATA") or "/var/lib/netclaw") / "run" / "slack-pending.json"
         self._pending = {}
         self.log_path = Path(env.get("NETCLAW_EDGE_GATEWAY_LOG") or (Path(env.get("NETCLAW_EDGE_DATA") or env.get("NETCLAW_DATA") or "/var/lib/netclaw") / "risk.log"))
@@ -433,6 +433,7 @@ class SlackRelay:
                 refused_before = mcp_bridge.strict_refusals()
                 question = prefix_for(q.get("owner"), self._owner()) + q["text"][:MAX_QUESTION]
                 retried = tool_retried = False
+                wake_tries = 0
                 gap = self.run_gap_s - (self.clock() - self._last_end)
                 if gap > 0:
                     await self.sleep(gap)
@@ -443,7 +444,8 @@ class SlackRelay:
                             answer = await self.ask(question, session_key)
                         except Exception as exc:   # noqa: BLE001
                             code = str(getattr(exc, "code", type(exc).__name__))[:40]
-                            if code == "asleep" and not retried:   # the wake failed before anything was sent, so trying once more replays nothing
+                            if code == "asleep" and wake_tries < 2:   # the wake failed before anything was sent, so trying again replays nothing (a member check may be finishing)
+                                wake_tries += 1
                                 retried = True
                                 self._audit("retry", q, reason=code)
                                 await self.post(q["channel"], q["thread_ts"], self.lines.pick("retrying"))
@@ -630,6 +632,7 @@ def build(rt):
             if time.time() > warm["until"]:        # cold: prove the switch tools and the member connection answer before the real question
                 ok = await tools_ready(cfg)
                 rt._slack_last_warmup = ok
+                await asyncio.sleep(float(env.get("NETCLAW_EDGE_SLACK_WARM_GAP_S", "8") or 8))   # the readiness turn's tool servers must be gone before the real question starts
                 if not ok and getattr(rt, "audit", None):
                     try:
                         rt.audit.record("slack.message", "warmup_failed", actor="slack", target="gateway")
