@@ -1331,6 +1331,19 @@ class GatewayProcess:
         return sorted(q for q, st in self._all().items()
                       if q not in own and st["ppid"] == 1 and st["state"] != "Z" and self._argv0(q) == self.TITLE)
 
+    def live_gateways(self):
+        """Every live process that is the gateway, whoever started it: this container runs exactly one."""
+        return sorted(q for q, st in self._all().items() if st["state"] != "Z" and self._argv0(q) == self.TITLE)
+
+    def reclaim(self):
+        """Stop every live gateway that is not our own tracked process (SIGTERM, then SIGKILL, each pid verified by command name), clear stale locks.
+        Returns the pids still alive."""
+        own = self.tree(self.pid) if self.pid and self.proc is not None and self.proc.poll() is None else set()
+        doomed = [q for q in self.live_gateways() if q not in own]
+        left = self._terminate(set(doomed), self.grace_s) if doomed else []
+        self.recover_locks()
+        return sorted(left)
+
     # ── signals with confirmation ──
     def _terminate(self, pids, grace_s):
         """SIGTERM, wait up to grace_s, SIGKILL, wait: returns the pids still alive (empty = confirmed gone)."""
@@ -1469,7 +1482,7 @@ class GatewayProcess:
         self.stopping = True
         try:
             pid = self.pid
-            doomed = self.tree(pid) | set(self.orphans())
+            doomed = self.tree(pid) | set(self.orphans()) | set(self.live_gateways())
             if pid and doomed:
                 try:
                     self.killpg(pid, signal.SIGTERM)   # the group first: the gateway's workers stop with it
@@ -1520,6 +1533,11 @@ class GatewayKeeper:
         self.woke_at, self.wake_s = None, None
         self.hold_until = 0.0   # an explicit owner Wake keeps the gateway for this long: no member admission may put it to sleep
         self.turn_hold_s = float(os.environ.get('NETCLAW_GATEWAY_TURN_HOLD_S', '20'))
+        self.pending, self.pending_seen, self.last_allowed = 0, 0.0, clock()   # Slack questions running or waiting (the relay reports them)
+        self.pending_ttl_s = float(os.environ.get('NETCLAW_GATEWAY_PENDING_TTL_S', '150'))     # a relay that died cannot hold the gateway forever
+        self.starve_s = float(os.environ.get('NETCLAW_GATEWAY_STARVE_S', '1800'))              # people keep a member check waiting at most this long
+        self.reclaim_fn = None   # () -> pids still alive: stops any live gateway that is not in our books (set by the supervisor)
+        self.on_error = None     # (message) -> None: an audit entry when the gateway will not exit
         self.wake_hold_s = float(os.environ.get('NETCLAW_GATEWAY_WAKE_HOLD_S', '300'))
 
     def adopt(self):
@@ -1546,6 +1564,9 @@ class GatewayKeeper:
             if self.state == "asleep":
                 self.state, self.since, self.error = "waking", self.clock(), ""
                 threading.Thread(target=self._bring_up, name="gateway-wake", daemon=True).start()
+            elif self.state == "stopping" and self.reclaim_fn is not None:   # it never exited: stop what is left, then bring it up
+                self.state, self.since, self.error = "waking", self.clock(), ""
+                threading.Thread(target=self._bring_up, name="gateway-wake", daemon=True).start()
         while self.clock() - t0 < timeout:
             with self.lock:
                 if self.state == "ready":
@@ -1559,15 +1580,17 @@ class GatewayKeeper:
 
     def _bring_up(self):
         try:
-            if self.ready():   # a gateway that survived its own sleep is still answering: take it back instead of refusing every wake behind its lock
-                with self.lock:
-                    self.state, self.last = "ready", self.clock()
-                    self.woke_at, self.wake_s = self.clock(), 0.0
-                print("[gateway] adopted a gateway that was still answering", flush=True)
-                return
             if self.make_room:
                 self.make_room()   # stop idle members so a ~1 GB gateway fits; a busy member is waited for, never killed
-            self.start()
+            try:
+                self.start()
+            except GatewayStartRefused as exc:
+                if "held by a live gateway" not in str(exc) or not self.reclaim_fn:
+                    raise
+                left = self.reclaim_fn()   # a gateway that is not in our books holds the lock: stop it cleanly (verified pids), then start our own
+                if left:
+                    raise GatewayStartRefused(f"an old gateway (pid {left}) would not exit")
+                self.start()
             t0 = self.clock()
             while self.clock() - t0 < self.wake_timeout_s:
                 if self.ready():
@@ -1605,24 +1628,58 @@ class GatewayKeeper:
                 keep = self.turn_hold_s
             self.hold_until = max(self.hold_until, self.clock() + keep)   # a queued second question finds the gateway still here
 
+    def pending_set(self, n):
+        """The Slack relay tells the ABSOLUTE number of questions running + waiting (also 0, and every minute while > 0), so a lost message cannot drift it."""
+        with self.lock:
+            now = self.clock()
+            self.pending, self.pending_seen = max(0, int(n)), now
+            if self.pending and self.state == "ready":
+                self.last = now
+            return {"ok": True, "pending": self.pending}
+
+    def starved(self):
+        """A scheduled check has been kept out for starve_s by people: it may slip in between two questions (never under a turn in flight).
+        Measured from the last time the gateway was given up for a check, so one question every few minutes cannot postpone checks forever."""
+        return not self.inflight and self.clock() - self.last_allowed > self.starve_s
+
+    def _pending_blocks(self):
+        """True while Slack questions are pending (and the relay still reports), unless starved."""
+        if self.pending and self.clock() - self.pending_seen > self.pending_ttl_s:
+            self.pending = 0      # stale: the relay stopped reporting
+        return bool(self.pending) and not self.starved()
+
     def touch(self):
         with self.lock:
             self.last = self.clock()
 
     def sleep_now(self, reason="requested"):
+        """Asleep ONLY once the gateway process has really exited. If it will not, the state stays "stopping", an error is reported, and a wake adopts nothing."""
         with self.lock:
             if self.inflight:
                 return {"ok": False, "error": "busy", "inflight": self.inflight}
             if self.state == "asleep":
                 return {"ok": True, "state": "asleep"}
-            self.state, self.since = "asleep", self.clock()
+            self.state, self.since = "stopping", self.clock()
         res = None
         try:
             res = self.stop_fn()
+            if isinstance(res, dict) and res.get("exited") is False and self.reclaim_fn:   # SIGTERM then SIGKILL of OUR verified processes was not enough: one more try
+                left = self.reclaim_fn()
+                res = dict(res, exited=not left, remaining=left)
         finally:
             print(f"[gateway] asleep ({reason})", flush=True)
-        if isinstance(res, dict) and res.get("exited") is False:   # never admit a member beside a surviving gateway process
-            return {"ok": False, "error": "gateway_not_exited", "remaining": res.get("remaining"), "state": "asleep"}
+        if isinstance(res, dict) and res.get("exited") is False:
+            with self.lock:
+                self.error = f"gateway_not_exited: {res.get('remaining')}"
+            if self.on_error:
+                try:
+                    self.on_error(self.error)
+                except Exception:   # noqa: BLE001
+                    pass
+            return {"ok": False, "error": "gateway_not_exited", "remaining": res.get("remaining"), "state": "stopping"}
+        with self.lock:
+            self.state = "asleep"
+            self.last_allowed = self.clock()
         return {"ok": True, "state": "asleep"}
 
     def release(self, reason="member admission"):
@@ -1631,11 +1688,14 @@ class GatewayKeeper:
         with self.lock:
             if self.state == "asleep":
                 return {"ok": True, "state": "asleep"}
-            if self.inflight or self.state == "waking":
-                return {"ok": False, "error": "busy", "inflight": self.inflight, "state": self.state}
-            if self.clock() < self.hold_until:   # the owner pressed Wake: members queue behind it (they retry), the gateway is not taken away
+            if self.inflight or self.state == "waking" or self._pending_blocks():
+                return {"ok": False, "error": "busy", "inflight": self.inflight, "pending": self.pending, "state": self.state}
+            if self.clock() < self.hold_until and not self.starved():   # the owner pressed Wake: members queue behind it (they retry), the gateway is not taken away
                 return {"ok": False, "error": "busy", "held_s": round(self.hold_until - self.clock()), "state": self.state}
-        return self.sleep_now(reason)
+        res = self.sleep_now(reason)
+        if res.get("ok"):
+            self.last_allowed = self.clock()
+        return res
 
     def tick(self):
         if self.proc is not None:
@@ -1702,7 +1762,8 @@ class _Handler(socketserver.StreamRequestHandler):
                     out = {"ok": False, "error": "no_gateway_keeper"}
                 else:
                     out = {"gw_status": gw.status, "gw_touch": lambda: (gw.touch(), {"ok": True})[1], "gw_begin": lambda: (gw.begin(), {"ok": True})[1],
-                           "gw_end": lambda: (gw.end(req.get("hold")), {"ok": True})[1], "gw_sleep": gw.sleep_now,
+                           "gw_end": lambda: (gw.end(req.get("hold")), {"ok": True})[1],
+                           "gw_pending": lambda: gw.pending_set(req.get("n", 0)), "gw_sleep": gw.sleep_now,
                            "gw_wake": lambda: gw.wake(req.get("timeout"), reset=bool(req.get("reset")), hold=bool(req.get("hold") or req.get("reset")), begin=bool(req.get("begin")))}.get(op, lambda: {"ok": False, "error": "unknown_op"})()
             elif op == "delegate":
                 out = w.delegate(name, req.get("capability"), req.get("input", ""), req.get("timeout"))

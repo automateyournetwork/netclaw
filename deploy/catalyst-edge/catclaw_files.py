@@ -39,7 +39,9 @@ def tool_docs(path: Path) -> dict:
                 ast.unparse(d).startswith("mcp.tool") or ast.unparse(d) == "_task_tool" for d in n.decorator_list):
             doc = " ".join((ast.get_docstring(n) or "").split())
             first = re.split(r"(?<=[.!?])\s", doc, maxsplit=1)[0] if doc else ""
-            out[n.name] = first[:95]
+            if len(first) > 170:   # cut at a word boundary, never mid-word
+                first = first[:170].rsplit(" ", 1)[0].rstrip(",;:") + " ..."
+            out[n.name] = first
     return out
 
 
@@ -51,13 +53,16 @@ def member_specs(path: Path) -> dict:
         return {}
     for n in tree.body:
         if isinstance(n, ast.Assign) and any(getattr(t, "id", "") == "SPECS" for t in n.targets):
-            try:
-                raw = ast.literal_eval(n.value)
-            except ValueError:
+            if not isinstance(n.value, ast.Dict):
                 return {}
             out: dict = {}
-            for (member, action), spec in raw.items():
-                out.setdefault(member, {})[action] = spec[0]
+            for k, v in zip(n.value.keys, n.value.values):   # node by node: the values hold expressions such as 6 * 3600
+                try:
+                    member, action = ast.literal_eval(k)
+                    skill = ast.literal_eval(v.elts[0])
+                except (ValueError, AttributeError, IndexError, TypeError):
+                    continue
+                out.setdefault(member, {})[action] = skill
             return out
     return {}
 
@@ -142,7 +147,8 @@ def build_tools_md(*, edge_server: Path, n2n_server: Path, memory_server: Path, 
         L.append("None are set up here.")
     for m in local:
         what, ask = MEMBER_INFO[m]
-        acts = ", ".join(f"`{a}`" for a in specs.get(m, {}))
+        acts = ", ".join(f"`{a}`" + (" (only an exact plan a person approved, never from Slack)" if (m, a) == ("netbox", "apply") else "")
+                         for a in specs.get(m, {}))
         srv = ", ".join(member_servers.get(m, [])) or "its own tools"
         L.append(f"- **{m}**: {what}. Actions: {acts or 'see its skills'}. Tools: {srv}. Example: \"{ask}\"")
     L += ["", "Reach a member with `n2n_route(request_text, target_hint=<capability>)`, then `n2n_task_status` and `n2n_task_result`. One at a time.", ""]

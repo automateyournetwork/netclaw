@@ -171,6 +171,7 @@ class SlackRelay:
         self.log_path = Path(env.get("NETCLAW_EDGE_GATEWAY_LOG") or (Path(env.get("NETCLAW_EDGE_DATA") or env.get("NETCLAW_DATA") or "/var/lib/netclaw") / "risk.log"))
         self.run_gap_s = float(env.get("NETCLAW_EDGE_SLACK_RUN_GAP_S", "12") or 12)   # the gateway starts its tool servers per run: let the last run's teardown finish
         self._last_end = -1e9
+        self.pending_cb = None   # (delta) -> told to the gateway keeper: a Slack question is waiting (+1) or done (-1); no member may take the gateway meanwhile
 
     # ---- configuration ----------------------------------------------------------------------------------------------------
 
@@ -241,6 +242,26 @@ class SlackRelay:
             raise
         except Exception:   # noqa: BLE001
             pass
+
+    def _outstanding(self):
+        return len(self._pending)
+
+    async def _pend(self, _delta=None):
+        """Tell the keeper the ABSOLUTE number of questions running + waiting (never a +1/-1 that a lost call could leave drifting)."""
+        if self.pending_cb is None:
+            return
+        try:
+            await asyncio.wait_for(asyncio.to_thread(self.pending_cb, self._outstanding()), 3.0)
+        except Exception:   # noqa: BLE001  the keeper being unreachable must never stop a question
+            pass
+
+    async def pending_beat(self, every=60.0):
+        """Once at start (0) and every minute while anything is pending, so the keeper never holds on to a stale number."""
+        await self._pend()
+        while True:
+            await asyncio.sleep(every)
+            if self._outstanding():
+                await self._pend()
 
     # ---- a tool that dropped out during a turn is not an answer ------------------------------------------------------------
 
@@ -359,6 +380,8 @@ class SlackRelay:
             q["_pid"] = self._pid
             self._pending[self._pid] = {"user": q["user"], "channel": q["channel"], "thread_ts": q["thread_ts"]}
             self._pending_save()
+            q["_pended"] = True
+            await self._pend(+1)
             if self._running or place > 1:
                 asyncio.ensure_future(self._react(q, "eyes"))   # a waiting question is seen at once
                 await self.post(q["channel"], q["thread_ts"],
@@ -400,6 +423,8 @@ class SlackRelay:
                 self._running = False
                 if self._pending.pop(q.get("_pid"), None) is not None:
                     self._pending_save()
+                if q.pop("_pended", False):
+                    await self._pend(-1)
                 if not fut.done():
                     fut.set_result(None)
 
@@ -525,6 +550,7 @@ class SlackRelay:
             await self.recover_interrupted()   # a question the last restart cut off gets one honest line
         except Exception:   # noqa: BLE001
             pass
+        self._beat = asyncio.get_running_loop().create_task(self.pending_beat())
         delay = 1.0
         while True:
             self.state = "connecting"
@@ -653,5 +679,6 @@ def build(rt):
     relay = SlackRelay(env, ask, audit=getattr(rt, "audit", None), egress=lambda: chat_app._egress(rt),
                        awake=awake_now,
                        api=http_api, connect=socket_connect_factory(env))
+    relay.pending_cb = lambda n: gateway_sleep.call(env, {"op": "gw_pending", "n": n}, 3)
     rt._slack = relay
     return relay

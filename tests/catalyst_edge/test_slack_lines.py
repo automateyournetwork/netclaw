@@ -381,17 +381,158 @@ def test_a_normal_log_with_teardown_and_other_lines_is_not_a_lost_tool(tmp_path)
     assert [o for o, _ in r.audit.rows] == ["asked", "answered"] and fs.posts[-1]["text"] == "fine"
 
 
-def test_a_surviving_gateway_is_adopted_instead_of_refusing_every_wake():
+def _rw():
     import pathlib
     import sys
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "deploy" / "catalyst-edge"))
     import risk_warm as rw
-    started = []
+    return rw
+
+
+class _Clock:
+    def __init__(self):
+        self.t = 1000.0
+
+    def __call__(self):
+        return self.t
+
+    def sleep(self, s):
+        self.t += s
+
+
+def test_a_gateway_holding_the_lock_that_is_not_ours_is_stopped_and_replaced():
+    rw = _rw()
+    calls = []
 
     def start():
-        started.append(1)
-        raise rw.GatewayStartRefused("the gateway lock is held by a live gateway that is not ours")
-    k = rw.GatewayKeeper(start, lambda: {"exited": False}, lambda: True)      # it still answers although the keeper believes it is asleep
+        calls.append("start")
+        if len(calls) == 1:
+            raise rw.GatewayStartRefused("the gateway lock is held by a live gateway (pid [4445]) that is not ours")
+    k = rw.GatewayKeeper(start, lambda: {"exited": True}, lambda: len(calls) >= 3, wake_timeout_s=10, sleep=lambda s: None)
+    k.reclaim_fn = lambda: (calls.append("reclaim") or [])
     k.state = "asleep"
-    out = k.wake(timeout=5, begin=True)
-    assert out["ok"] and out["state"] == "ready" and not started and k.inflight == 1
+    out = k.wake(timeout=8, begin=True)
+    assert out["ok"] and calls == ["start", "reclaim", "start"]
+
+
+def test_a_gateway_that_ignores_sigterm_keeps_the_state_stopping_and_reports_it():
+    rw = _rw()
+    errors = []
+    k = rw.GatewayKeeper(lambda: None, lambda: {"exited": False, "remaining": [4445]}, lambda: True)
+    k.state = "ready"
+    k.reclaim_fn = lambda: [4445]
+    k.on_error = errors.append
+    out = k.sleep_now("test")
+    assert not out["ok"] and out["state"] == "stopping" and k.state == "stopping" and errors and "4445" in errors[0]
+    k.reclaim_fn = lambda: []                                         # the forced second try works this time
+    assert k.sleep_now("again") == {"ok": True, "state": "asleep"} and k.state == "asleep"
+
+
+def test_a_member_never_takes_the_gateway_while_slack_questions_are_running_waiting_or_in_a_retry_pause():
+    rw = _rw()
+    clock = _Clock()
+    k = rw.GatewayKeeper(lambda: None, lambda: {"exited": True}, lambda: True, clock=clock, sleep=clock.sleep)
+    k.state = "ready"
+    k.pending_set(1)                                    # a question is waiting in the line
+    clock.t += 100                                      # well past any hold: only the state decides
+    assert k.release()["error"] == "busy" and k.state == "ready"
+    k.inflight = 1                                      # a turn in flight, a check is due in the middle of it
+    assert k.release()["error"] == "busy"
+    k.inflight = 0
+    k.pending_set(0)
+    k.hold_until = 0
+    assert k.release()["ok"]                            # the line is empty and the hold is over: the member gets the memory
+
+
+def test_a_long_busy_slack_line_cannot_starve_the_scheduled_checks_forever():
+    rw = _rw()
+    clock = _Clock()
+    k = rw.GatewayKeeper(lambda: None, lambda: {"exited": True}, lambda: True, clock=clock, sleep=clock.sleep)
+    k.state = "ready"
+    for _ in range(6):                                   # a question every 4 minutes: pending drops to 0 between them, the hold is renewed each time
+        k.pending_set(1)
+        clock.t += 20
+        k.pending_set(0)
+        k.hold_until = clock.t + 300                     # the 5 minute stay-awake after each answer
+        clock.t += 220
+        assert k.release()["error"] == "busy"            # 220 s into the hold: not yet
+        k.state = "ready"
+    clock.t += 600                                       # more than 30 minutes since a check was last allowed
+    k.pending_set(1)
+    k.inflight = 1
+    assert k.release()["error"] == "busy"                # never under a turn in flight
+    k.inflight = 0
+    assert k.starved() and k.release()["ok"]             # between two questions it may slip in, over the hold and the pending count
+    assert k.last_allowed == clock.t
+
+
+def test_a_relay_that_died_cannot_hold_the_gateway_forever():
+    rw = _rw()
+    clock = _Clock()
+    k = rw.GatewayKeeper(lambda: None, lambda: {"exited": True}, lambda: True, clock=clock, sleep=clock.sleep)
+    k.state = "ready"
+    k.hold_until = 0
+    k.pending_set(2)
+    clock.t += 200                                      # nobody reported for longer than the ttl
+    assert k.release()["ok"]
+
+
+def test_a_member_request_during_a_turn_is_treated_as_before_the_change():
+    """Pre-existing design: heavy runtimes take turns, so a member waits while a turn is in flight (and is admitted the moment it ends).
+    The new pending count adds nothing to that: with a turn in flight the answer is the same busy as before, and once the line is empty it is admitted."""
+    rw = _rw()
+    k = rw.GatewayKeeper(lambda: None, lambda: {"exited": True}, lambda: True)
+    k.state = "ready"
+    k.hold_until = 0
+    k.inflight = 1
+    first = k.release()
+    k.pending_set(3)
+    second = k.release()
+    assert first["error"] == second["error"] == "busy"
+    k.inflight = 0
+    k.pending_set(0)
+    assert k.release()["ok"]
+
+
+def test_the_relay_reports_the_absolute_count_and_a_heartbeat():
+    r, fs, calls = relay(None)
+    seen = []
+    r.pending_cb = seen.append
+    r._pending = {1: {}, 2: {}}
+    run(r._pend())
+    r._pending = {}
+    run(r._pend())
+    assert seen == [2, 0]
+
+
+def test_a_member_holding_the_memory_for_90_seconds_does_not_fail_six_questions_in_a_row():
+    """Six questions through the relay; the wake is refused for the first 90 s (a member holds the memory), then works. Nothing is lost."""
+    clock = {"t": 0.0}
+    r, fs, calls = relay(None, NETCLAW_EDGE_SLACK_RETRY_WAIT_S="0.01", NETCLAW_EDGE_SLACK_QUEUE_MAX="9")
+    pend = []
+    r.pending_cb = pend.append
+
+    async def ask(text, key):
+        calls.append(key)
+        if len(calls) <= 2:                              # the first two attempts meet the busy member
+            raise Asleep()
+        return "ok " + key
+    r.ask = ask
+    # the owner asks six times; each is its own thread
+    async def go():
+        await asyncio.gather(*[r.handle(q(ts=f"{i}.0")) for i in range(1, 7)])
+    run(go())
+    finals = [p["text"] for p in fs.posts if p["text"].startswith("ok ")]
+    assert len(finals) == 6 and pend and pend[-1] == 0 and max(pend) >= 1   # all answered, and the last report says nothing is pending
+
+
+def test_member_specs_reads_the_real_member_delegate_file():
+    import pathlib
+    import sys
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "deploy" / "catalyst-edge"))
+    import catclaw_files as cf
+    root = pathlib.Path(__file__).resolve().parents[2]
+    got = cf.member_specs(root / "mcp-servers" / "catalyst-edge-mcp" / "member_delegate.py")
+    assert set(got["cve"]) == {"check"} and set(got["psirt"]) == {"check"}
+    assert set(got["netbox"]) == {"device", "drift", "snapshot", "apply"}
+    assert set(got["pyats"]) == {"parse", "health", "tests"}

@@ -966,6 +966,24 @@ def test_orphaned_gateways_are_found_and_stopped_before_a_start(tmp_path):
     assert r["stopped"] == [3794] and r["survivors"] == [] and killed[0] == (3794, 15)
 
 
+def test_a_live_gateway_that_is_not_in_our_books_is_found_stopped_and_its_lock_cleared(tmp_path):
+    """The 27 Dec stuck state: the keeper believed the gateway slept, a live gateway (parent is NOT pid 1) still held the lock."""
+    g, root, locks, killed, clk = _gp(tmp_path)
+    _fake_proc(root, 4445, 21504, "openclaw-gateway", start=777)
+    _fake_proc(root, 21504, 1, "python3")
+    (locks / "gateway.zzzz.lock").write_text(json.dumps({"pid": 4445, "startTime": 777}))
+    assert g.orphans() == [] and g.live_gateways() == [4445]
+    assert g.reclaim() == [] and (4445, 15) in killed and not (root / "4445").exists()
+    assert not list(locks.iterdir())                                  # the lock of the dead gateway is gone: the next start works
+    assert (root / "21504").exists()                                  # nothing else was touched
+
+
+def test_stop_also_takes_a_live_gateway_that_is_not_in_our_books(tmp_path):
+    g, root, locks, killed, clk = _gp(tmp_path)
+    _fake_proc(root, 4445, 21504, "openclaw-gateway")
+    assert g.stop()["exited"] and not (root / "4445").exists()
+
+
 def test_start_refuses_when_the_port_is_held_by_something_not_ours(tmp_path):
     g, *_ = _gp(tmp_path, port_open=lambda: True)
     with pytest.raises(rw.GatewayStartRefused):

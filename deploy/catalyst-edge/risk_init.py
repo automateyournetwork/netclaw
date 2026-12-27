@@ -1114,14 +1114,16 @@ def build_gateway_keeper(warmer, spec, path, procs, cold):
         start, stop, gateway_ready, idle_s=float(os.environ.get("NETCLAW_GATEWAY_IDLE_S", "300")),
         warn_s=float(os.environ.get("NETCLAW_GATEWAY_WARN_S", "240")), make_room=make_room, hot=not cold,
         wake_timeout_s=float(os.environ.get("NETCLAW_GATEWAY_WAKE_TIMEOUT_S", "150")), proc=gp)
+    keeper.reclaim_fn = gp.reclaim
+    keeper.on_error = lambda msg: log(f"gateway will not exit: {msg}")
     keeper.adopt()
     if cold:   # a hot gateway is always up, so waiting for it to idle would stop every scheduled check
         try:
             quiet = float(os.environ.get("NETCLAW_GATEWAY_QUIET_S", os.environ.get("NETCLAW_GATEWAY_IDLE_S", "300")))
             # a scheduled check waits while a chat is active (a turn, a wake, or a message in the last `quiet` seconds); after that the
             # gateway is put to sleep for it
-            warmer.sched.gateway_busy = lambda: keeper.state == "waking" or keeper.inflight > 0 or (
-                keeper.state == "ready" and keeper.clock() - keeper.last < quiet)
+            warmer.sched.gateway_busy = lambda: keeper.state in ("waking", "stopping") or keeper.inflight > 0 or keeper._pending_blocks() or (
+                keeper.state == "ready" and keeper.clock() - keeper.last < quiet and not keeper.starved())
         except AttributeError:
             pass
         warmer.release_gateway = lambda member: keeper.release(f"member {member} admission")
