@@ -415,3 +415,31 @@ def test_owner_name_is_a_setting_with_a_neutral_default():
     assert sr.prefix_for(False, "Ana").endswith("ask Ana.]\n") and "John" not in sr.prefix_for(False)
     r = sr.SlackRelay({"NETCLAW_EDGE_SLACK_OWNER_NAME": "Ana"}, None)
     assert r._owner() == "Ana" and sr.SlackRelay({}, None)._owner() == "my owner"
+
+
+def test_a_second_question_in_the_same_thread_joins_the_line_instead_of_being_dropped():
+    r, fs, calls = open_relay(NETCLAW_EDGE_SLACK_OPEN_PER_10MIN="9")
+    order = []
+
+    async def go():
+        gate = asyncio.Event()
+
+        async def ask(text, key):
+            order.append(text)
+            if len(order) == 1:
+                await gate.wait()
+            return "ok " + str(len(order))
+        r.ask = ask
+        first = q(user="U2", ts="1.0", text="first")
+        second = dict(first, text="second", ts="1.5")            # same channel and thread_ts: a reply inside the thread
+        t1 = asyncio.ensure_future(r.handle(first))
+        await asyncio.sleep(0.02)
+        t2 = asyncio.ensure_future(r.handle(second))
+        await asyncio.sleep(0.02)
+        gate.set()
+        await asyncio.gather(t1, t2)
+    run(go())
+    texts = [p["text"] for p in fs.posts]
+    assert not any("still working on the previous question in this thread" in t for t in texts)
+    assert any("previous question in this thread; this one is number 1" in t for t in texts)
+    assert len(order) == 2 and order[0].endswith("first") and order[1].endswith("second")

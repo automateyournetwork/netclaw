@@ -10,7 +10,7 @@ Work from chat, the visual HUD, your phone, or a Zoom meeting. Start with one Ne
 
 **NEW in NetClaw 2.2 — CatClaw, an AI agent that lives inside your Catalyst 9300.** CatClaw (the NetClaw **Edge Border**) runs as an IOx app on the switch, reads what the switch sees,
 explains it in plain words and proposes changes that a human approves. Talk to it from the dashboard, VS Code, your phone, or [Slack](docs/EDGE-SLACK.md).
-**Start here: [the CatClaw guide](docs/catclaw/README.md)** · [Watch the 36-episode series](docs/catclaw/VIDEOS.md) · One-command install: `scripts/catclaw-install.sh` (Cisco DevNet sandbox or your own C9300; the FRR lab router is optional).
+**Start here: [the CatClaw guide](docs/catclaw/README.md)** · [The trailer and 35 short episodes](docs/catclaw/VIDEOS.md) · [The story and the numbers](https://automateyournetwork.github.io/netclaw/catclaw-2-2/) · One-command install: `scripts/catclaw-install.sh` (Cisco DevNet sandbox or your own C9300; the FRR lab router is optional).
 Lab-mode release, one platform tested; not yet qualified for production.
 
 **Start here:** [Choose a runtime](#hermes-or-openclaw) · [Install](#quick-install) · [Capabilities](#what-it-does) · [RAG](#rag--answers-grounded-in-your-documents) · [GCF](#gcf--compact-network-evidence) · [Mobile](#netclaw-mobile--your-network-in-your-pocket) · [Zoom](#zoom--network-investigations-in-the-meeting) · [VS Code](#vs-code-extension) · [HUD](#visual-hud) · [Jev](#optional-jev-science-officer)
@@ -33,7 +33,7 @@ appear with their eligible owners and separate prerequisites. See the
 [setup guide](docs/COMMS-SETUP.md) and [current installer evidence](specs/155-border-channel-setup/verification.md).
 Discovery, saved configuration, authentication, connection and delivery are separate results.
 
-**Reference:** [Architecture](#architecture) · [MCP servers](#mcp-servers-197) · [Skills](#skills-268) · [Workflows](#standard-workflows) · [Safety](#safety)
+**Reference:** [Architecture](#architecture) · [MCP servers](#mcp-servers-199) · [Skills](#skills-276) · [Workflows](#standard-workflows) · [Safety](#safety)
 
 ## NetClaw 2.0 — one NetClaw for the whole team
 

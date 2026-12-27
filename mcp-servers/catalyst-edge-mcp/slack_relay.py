@@ -258,9 +258,7 @@ class SlackRelay:
                     await self.post(q["channel"], q["thread_ts"], msg)
                     return
             key = (q["channel"], q["thread_ts"])
-            if key in self._busy or any((x[0]["channel"], x[0]["thread_ts"]) == key for x in self._queue):
-                await self.post(q["channel"], q["thread_ts"], "I am still working on the previous question in this thread.")
-                return
+            same_thread = key in self._busy or any((x[0]["channel"], x[0]["thread_ts"]) == key for x in self._queue)   # joins the line like any question
             if not owner and len(self._queue) >= self.queue_max:
                 self._audit("refused", q, reason="queue_full")
                 await self.post(q["channel"], q["thread_ts"], "I have a few questions ahead of yours right now, so please ask again in a few minutes.")
@@ -277,7 +275,9 @@ class SlackRelay:
             place = self._queue.index(item) + 1
             self.queued_now = len(self._queue)
             if self._running or place > 1:
-                await self.post(q["channel"], q["thread_ts"], f"Got it. I'm answering somebody else first, you are number {place}.")
+                await self.post(q["channel"], q["thread_ts"],
+                                (f"Got it. I'm still working on your previous question in this thread; this one is number {place}." if same_thread
+                                 else f"Got it. I'm answering somebody else first, you are number {place}."))
             if self._worker is None or self._worker.done():
                 self._worker = asyncio.ensure_future(self._drain())
             await fut
