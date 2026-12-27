@@ -30,8 +30,8 @@ netshell:
 
 ## MCP Server
 
-- **Command**: `uvx awslabs.aws-network-mcp-server@latest` (stdio transport)
-- **Requires**: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION` (or `AWS_PROFILE`)
+- **Command**: `aws-network-mcp` (stdio transport)
+- **Requires**: a named read-only `AWS_PROFILE` and optional `AWS_REGION`
 - **Read-only**: All operations are Describe/Get/List — no create/modify/delete
 
 ## Available Tools (27)
@@ -146,10 +146,8 @@ When checking hybrid connectivity:
 
 ## Environment Variables
 
-- `AWS_ACCESS_KEY_ID` — AWS access key
-- `AWS_SECRET_ACCESS_KEY` — AWS secret key
 - `AWS_REGION` — AWS region (e.g., us-east-1)
-- Or `AWS_PROFILE` — Named AWS CLI profile
+- `AWS_PROFILE` — named read-only AWS CLI profile
 
 ## Failure Behavior
 

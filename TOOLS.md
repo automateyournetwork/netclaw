@@ -1246,7 +1246,7 @@ Spec152 production authorization (2026-10-16) supersedes its prior holds. WSL co
 ## Dynamic pyATS testbeds (Spec160)
 
 The managed pyATS server uses the revision pinned in `scripts/setup-pyats-runtime.py`.
-It exposes the 34 upstream tools plus `netclaw_testbed_compose`. Select static
+It exposes the 44 upstream tools plus `netclaw_testbed_compose`. Select static
 or dynamic per installation in either installer. Compose scoped read-only source MCP
 output/export, review provenance/endpoints, validate with real pyATS and environment
 credential references, then explicitly activate. No console-to-SSH inference, raw
@@ -2134,3 +2134,25 @@ answers. `disable` puts the direct entry back. See `docs/HOLDDOWN.md`.
 ## Edge Border tools (spec 9000)
 
 **You HAVE the RFC MCP (`rfc-mcp` / `rfc-lookup`). Whenever you need to check that behaviour, a config or a protocol state conforms to a standard, LOOK THE RFC UP (search/fetch the RFC and quote the section) instead of answering from memory.** The Border's own concise tool reference, loaded in its workspace instead of this file, is `deploy/catalyst-edge/TOOLS.md`: `edge_posture`, the `/edge/api/*` card endpoints, the `n2n_*` tools, the Jev member (`jev_status`, `jev_evaluate`) and packet capture.
+
+## Proxmox VE (`proxmox-mcp`, spec 286)
+
+External `rust-proxmoxmcp` (pinned signed release, Linux x86_64), a local streamable-HTTP service on
+`127.0.0.1:${PROXMOX_MCP_PORT}` (default 30031) with `Authorization: Bearer ${PROXMOX_MCP_TOKEN}`. Install with
+`./scripts/install.sh --add "proxmox"`, then `./scripts/proxmox-enable.sh enable`; `diagnose --live` lists the agent's
+tools (36, read-only: cluster, nodes, guests, storage, tasks, snapshots, firewall reads). Guest tools take
+`(cluster, vmid)`. Mode today: read-only; the agent token holds no write tool. Never `root@pam`; a private CA is set with
+`PROXMOX_CA_PATH`. See `docs/PROXMOX.md` and the `proxmox-ops` skill.
+
+## UniFi Network (`unifi-mcp`, spec 305)
+
+External `rustunifimcp` (pinned signed release, Linux x86_64), a local streamable-HTTP service on
+`127.0.0.1:${UNIFI_MCP_PORT}` (default 30033) with `Authorization: Bearer ${UNIFI_MCP_TOKEN}`. Install with
+`./scripts/install.sh --add "unifi"`, then `./scripts/unifi-enable.sh enable`; `diagnose --live` lists the agent's
+tools (13 in read-only: status, controllers, sites, resources, statistics, four workflow reports, two operational tools;
+20 in lab and two-person, adding the seven change-set tools; 21 with `UNIFI_ALLOW_DIRECT_COMMIT=true`, adding
+`unifi_client_action`; never approve or add-controller).
+Every call takes `controller`. Modes (`UNIFI_WRITE_MODE`): read-only (default), lab, two-person (`migrate-system`). The private
+API is off in read-only unless `UNIFI_ALLOW_PRIVATE_API=true`, on in lab and two-person unless set `false`; without
+it most resource kinds, all statistics, `locate` and backups are unavailable. The controller API key is rendered to a 0600
+file; a private CA is set with `UNIFI_CA_PATH`. See `docs/UNIFI.md` and the `unifi-ops` skill.

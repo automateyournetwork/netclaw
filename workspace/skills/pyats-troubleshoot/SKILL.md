@@ -105,6 +105,9 @@ PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "${PYATS_PYTHON:-python
 
 ---
 
+If routing, ARP and interfaces all look right on a Catalyst 9000 but traffic still fails, check the hardware
+with `pyats-hardware-forwarding`.
+
 ## Symptom: "Routing Protocol Adjacency Down"
 
 ### OSPF Neighbor Down
@@ -217,6 +220,16 @@ PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "${PYATS_PYTHON:-python
 
 PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "${PYATS_PYTHON:-python3} -u $PYATS_MCP_SCRIPT" pyats_run_show_command '{"device_name":"R1","command":"show interfaces"}'
 ```
+
+For a copper port on an IOS or IOS XE switch, check the cable. This reads the last stored result:
+
+```bash
+PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "${PYATS_PYTHON:-python3} -u $PYATS_MCP_SCRIPT" pyats_cable_diagnostics '{"device_name":"SW1","interface":"Gi1/0/37"}'
+```
+
+`fault` names the bad pairs and their approximate distance in metres. `open_at_port` usually means no
+cable is plugged in. Check `last_run` for age. A new test (`"run_test":true`) can drop the link, so get
+approval for that port first. Follow `pyats-cable-diagnostics` for the whole procedure.
 
 **Common causes of interface flapping:**
 - Bad cable or SFP (CRC errors, input errors)

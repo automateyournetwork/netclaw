@@ -10,6 +10,12 @@
       "ZOOM_PANEL_FEED_PORT": "8900",
       "N2N_ZOOM_CHANNEL_HOST": "127.0.0.1"
     },
+    "proxmox-mcp": {
+      "PROXMOX_MCP_PORT": "30031"
+    },
+    "unifi-mcp": {
+      "UNIFI_MCP_PORT": "30033"
+    },
     "batfish-mcp": {
       "BATFISH_HOST": "localhost",
       "BATFISH_PORT": "9997",
@@ -188,9 +194,6 @@
       "AWS_REGION": "us-east-1"
     },
     "aws-cost-explorer-mcp": {
-      "AWS_REGION": "us-east-1"
-    },
-    "aws-diagram-mcp": {
       "AWS_REGION": "us-east-1"
     },
     "kubeshark-mcp": {

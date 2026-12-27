@@ -1,0 +1,14 @@
+#!/usr/bin/env python3
+"""Minimal ps for this container: only `ps -p PID -o lstart=` and `-o command=` (what the launcher uses)."""
+import os, sys, time
+a = sys.argv[1:]
+pid = a[a.index("-p") + 1] if "-p" in a else None
+field = a[a.index("-o") + 1].rstrip("=") if "-o" in a else "command"
+if not pid or not os.path.isdir(f"/proc/{pid}"):
+    sys.exit(1)
+if field == "command":
+    print(open(f"/proc/{pid}/cmdline").read().replace("\0", " ").strip())
+else:
+    ticks = int(open(f"/proc/{pid}/stat").read().rsplit(")", 1)[1].split()[19])
+    boot = [int(l.split()[1]) for l in open("/proc/stat") if l.startswith("btime")][0]
+    print(time.strftime("%a %b %e %H:%M:%S %Y", time.localtime(boot + ticks / os.sysconf("SC_CLK_TCK"))))

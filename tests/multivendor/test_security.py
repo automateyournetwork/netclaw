@@ -64,7 +64,7 @@ class SecurityTests(unittest.TestCase):
             self.assertEqual(victim.read_text(), 'preserve')
 
     def test_failed_write_disconnects_and_passes_strict_options(self):
-        device = Device('fixture', '127.0.0.1', 'frr')
+        device = Device('fixture', '127.0.0.1', 'arista_eos')
         cred = SimpleNamespace(username='fixture', password='fixture', enable='', key_file=None)
         with patch.dict(os.environ, {}, clear=True), \
              patch.object(change, 'resolve_credential', return_value=cred), \

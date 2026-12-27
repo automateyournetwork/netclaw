@@ -306,7 +306,7 @@ def main(argv=None):
                 if env.get(k):
                     vals[k] = env[k]
             for k in ("SLACK_APP_TOKEN", "SLACK_BOT_TOKEN", "NETCLAW_EDGE_SLACK_USERS", "NETCLAW_EDGE_SLACK_CHANNELS", "NETCLAW_EDGE_SLACK_PER_MIN", "NETCLAW_EDGE_SLACK_DMS", "NETCLAW_EDGE_SLACK_READONLY", "NETCLAW_EDGE_SLACK_REDACT_NAMES",
-                      "NETCLAW_EDGE_SLACK_OPEN_CHANNELS", "NETCLAW_EDGE_SLACK_QUEUE_MAX", "NETCLAW_EDGE_SLACK_OPEN_PER_10MIN", "NETCLAW_EDGE_SLACK_DAILY_MAX"):
+                      "NETCLAW_EDGE_SLACK_OPEN_CHANNELS", "NETCLAW_EDGE_SLACK_OWNER_NAME", "NETCLAW_EDGE_SLACK_QUEUE_MAX", "NETCLAW_EDGE_SLACK_OPEN_PER_10MIN", "NETCLAW_EDGE_SLACK_DAILY_MAX"):
                 if env.get(k):      # local Slack (docs/EDGE-SLACK.md): tokens and the allowed people go to edge.env only, never to a log
                     vals[k] = env[k]
             if env.get("SLACK_APP_TOKEN") and env.get("SLACK_BOT_TOKEN") and "NETCLAW_EDGE_EGRESS_ALLOW" in vals:

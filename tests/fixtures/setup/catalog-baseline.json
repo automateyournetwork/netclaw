@@ -773,6 +773,18 @@
       "Analysis & Diagrams",
       "Configuration Baselines",
       "Review standards, assess compliance and prepare service proposals from a private offline export (7 tools)"
+    ],
+    [
+      "proxmox",
+      "Labs & Simulation",
+      "Proxmox VE",
+      "Proxmox VE clusters through the pinned rust-proxmoxmcp server: read-only by default, governed lab changes (installed separately from the server binary)"
+    ],
+    [
+      "unifi",
+      "Fabric & Orchestration",
+      "UniFi Network",
+      "UniFi Network controllers through the pinned rustunifimcp server: read-only by default, governed lab changes (installed separately from the server binary)"
     ]
   ],
   "profiles": {
@@ -1054,7 +1066,9 @@
       "tines",
       "holddown",
       "reachability",
-      "baseline"
+      "baseline",
+      "proxmox",
+      "unifi"
     ]
   },
   "skillIds": [
@@ -1232,24 +1246,37 @@
     "prisma-sdwan-topology",
     "prometheus-monitoring",
     "protocol-participation",
+    "proxmox-ops",
     "pyats-asa-firewall",
+    "pyats-cable-diagnostics",
     "pyats-config-mgmt",
     "pyats-dynamic-test",
+    "pyats-eem",
     "pyats-f5-ltm",
     "pyats-f5-platform",
+    "pyats-guest-shell",
+    "pyats-hardware-forwarding",
     "pyats-health-check",
     "pyats-junos-interfaces",
     "pyats-junos-routing",
     "pyats-junos-system",
+    "pyats-license-status",
     "pyats-linux-network",
     "pyats-linux-system",
     "pyats-linux-vmware",
+    "pyats-netconf",
     "pyats-network",
+    "pyats-packet-capture",
     "pyats-parallel-ops",
+    "pyats-platform-health",
+    "pyats-restconf",
     "pyats-routing",
     "pyats-security",
+    "pyats-stack-health",
+    "pyats-state-compare",
     "pyats-topology",
     "pyats-troubleshoot",
+    "pyats-upgrade-readiness",
     "qualys-network-assessment",
     "radkit-remote-access",
     "rag",
@@ -1294,6 +1321,7 @@
     "twitter-share",
     "ue5-network-viz",
     "uml-diagram",
+    "unifi-ops",
     "vault-mounts",
     "vault-pki",
     "vault-secrets",

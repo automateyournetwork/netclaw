@@ -21,15 +21,15 @@ Wraps `scripts/proxmox_approve.py` (stdlib only). `guest` covers destroy, restor
 
 ## Flow
 
-1. `initialize`, keep `mcp-session-id`, send `notifications/initialized`.
-2. Call the kind's preview tool. Print change set id, owner, target, state, plan digest, then the stored preview **verbatim** between delimiters (control characters and ANSI escapes shown as `\xNN`). Exit 3 if the state is not awaiting approval or there is no preview.
-3. Prompt `Type "approve <change_set_id>" to approve, anything else cancels:`. Exact match required; no unattended mode.
-4. Call the kind's approve tool with the same arguments. Print the resulting state and the approver the server recorded.
-5. Print a one-line receipt (id, state, approver, time). NetClaw reads the change set itself and records the approval in GAIT.
+1. Refuse all HTTP redirects (the shared client raises on any 3xx, so the bearer is never re-sent). `initialize`, keep `mcp-session-id`, send `notifications/initialized`.
+2. Call the kind's preview tool. Print change set id, target, state, plan digest (the response has no owner field), then the stored preview **verbatim** between delimiters (control characters and ANSI escapes shown as `\xNN`). Exit 3 if the state is not awaiting approval or there is no preview.
+3. Prompt `Type "approve <change_set_id>" to approve, anything else cancels:` on the **controlling terminal** (`/dev/tty`), and read the answer from it, even with `--token-stdin`. No controlling terminal: refuse with exit 3 ("approval needs a person at a terminal") before connecting. Exact match required; no unattended mode.
+4. Call the kind's approve tool with the same arguments, once. Success requires a well-formed reply whose `state` is `Approved`; anything else is exit 4.
+5. Print a one-line receipt (id, state, time). The server's response (rustproxmoxmcp 1.1.0 `ChangeSetResponse`) has no owner or approver field, so the helper cannot print them; the server's audit trail records the approver. NetClaw reads the change set itself and records the approval in GAIT.
 
 ## Exit codes
 
-`0` approved, `1` operator cancelled, `2` usage or connection error, `3` refused before approving (state, missing preview), `5` server refused the approval (token not `human`, lacking scope, or the planner).
+`0` approved, `1` operator cancelled, `2` usage or connection error, `3` refused before approving (state, missing preview, no terminal), `4` **outcome unknown**: the approve request was sent but Ctrl-C, a lost reply or a reply that does not show `Approved` followed (never retried; read the change set with the `get_*` tool and decide), `5` server refused the approval (token not `human`, lacking scope, or the planner; HTTP 401/403).
 
 ## Never
 

@@ -54,8 +54,18 @@ from that app, even with a user token, and the Hermes Slack adapter ignores such
 turned on `SLACK_ALLOW_BOTS=all` on the approval profile for the run only and set it back afterwards. A person
 answering in the Slack app needs none of this.
 
+## Follow-up on 2026-12-21: navigator-mcp 0.4.1
+
+On NetClaw `main` at 2c29cd7b (VERSION 2.4.0).
+
+- navigator-mcp 0.4.1 from PyPI in a throwaway home: `enable` (backup written), `diagnose --live` (16 tools including
+  `change`, `device` and `inventory`; none can approve) and `disable` (other entries kept) all passed.
+- The navigator suite, spec artifacts, counts, catalog coverage, metadata, links, build parity and effects hashes pass.
+- `tests/test_setup_*.py` and `tests/unit/test_plan_steps_routing.py`: 264 pass, 33 skipped, the same as clean `main`.
+- Not run: a device change, and the chat-user commands in the guide (they come from NAVIGATOR's documentation).
+
 ## Not verified
 
-- NetClaw claws that use their own isolated `HERMES_HOME` (spec 153): `connect hermes` does not reach them yet (see spec, NEEDS CLARIFICATION).
+- NetClaw claws that use their own isolated `HERMES_HOME` (spec 153): not registered automatically, by design (see spec clarifications).
 - The NetClaw gateway itself was not run; the registration was exercised with a stdio MCP client the way the gateway calls it.
 - A per-change approval wait (`wait_min`, navigator-mcp 0.3.4 or later) was not exercised through NetClaw; the skill uses it only if the server advertises it.

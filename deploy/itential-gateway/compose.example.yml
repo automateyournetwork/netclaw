@@ -13,6 +13,8 @@ services:
     container_name: netclaw-gateway
     image: ${NETCLAW_IMAGE:-netclaw-itential-gateway:dev}
     platform: linux/amd64
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     env_file: [gateway.env]            # GATEWAY_CONNECT_HOSTS=<platform host>:443
     environment:
       GATEWAY_APPLICATION_CLUSTER_ID: ${NETCLAW_CLUSTER:-NetClaw}

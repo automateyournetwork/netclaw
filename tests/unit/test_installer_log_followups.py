@@ -79,40 +79,18 @@ component_install_claw_certs
         assert 'certificate-python-used' in result.stdout
 
 
-def test_gtrace_macos_parsing_and_denied_install_do_not_claim_success(tmp_path):
-    result = run(tmp_path, r'''
-uname() { if [ "${1:-}" = -m ]; then echo arm64; else echo Darwin; fi; }
-go() { if [ "$1" = version ]; then echo 'go version go1.23.2 darwin/arm64'; else return 1; fi; }
-curl() {
-    case "$*" in
-        *releases/latest*) printf '{"tag_name":"v1.2.3"}' ;;
-        *) while [ $# -gt 0 ]; do
-             if [ "$1" = -o ]; then touch "$2"; break; fi
-             shift
-           done ;;
-    esac
-}
-tar() { touch "$4/gtrace"; }
-sudo() { echo fixture-sudo-denied >&2; return 1; }
-component_install_gtrace
-''')
-    assert result.returncode != 0, result.stdout + result.stderr
-    assert 'fixture-sudo-denied' in result.stderr
-    assert 'invalid option' not in result.stderr
-    assert 'installed from GitHub release' not in result.stdout
-    assert 'Could not install gtrace' in result.stdout
-
-
-def test_gtrace_bad_release_metadata_aborts_without_sudo(tmp_path):
-    result = run(tmp_path, '''
-go() { return 1; }
-curl() { echo invalid-json; }
+@pytest.mark.parametrize("status", [0, 1])
+def test_gtrace_verified_install_only(tmp_path, status):
+    result = run(tmp_path, r"""
+_install_verified_tools() { echo "verified-tool:$1"; return "$FIXTURE_STATUS"; }
 sudo() { echo unexpected-sudo; return 42; }
+curl() { echo unexpected-curl; return 42; }
 component_install_gtrace
-''')
-    assert result.returncode != 0
-    assert 'Could not read the gtrace release tag' in result.stdout
-    assert 'unexpected-sudo' not in result.stdout
+""", FIXTURE_STATUS=str(status))
+    assert result.returncode == status
+    assert 'verified-tool:gtrace' in result.stdout
+    assert 'unexpected-' not in result.stdout
+    assert ('Installed verified gtrace' in result.stdout) == (status == 0)
 
 
 @pytest.mark.parametrize('component', ['anta', 'multivendor_cli'])

@@ -45,7 +45,9 @@ def launcher_runtime(component,deploy,raw,server):
     # The fixed stdlib launcher may dispatch Node/Go/uvx. It needs the owned
     # bootstrap Python, not an unrelated component venv or engine interpreter.
     wrapper=raw.get('args')==['-u','scripts/component-launch.py',component,'--server',server]
-    if not record.exists() and wrapper:record=deploy.root/'.setup/python312'
+    bundled_blender = (component == 'blender' and server == 'blender-mcp'
+                       and raw.get('args') == ['-I', '-S', '-u', 'scripts/blender-mcp.py'])
+    if not record.exists() and (wrapper or bundled_blender):record=deploy.root/'.setup/python312'
     if not record.exists():return None
     runtime=guarded_read(record,8192,private=True).decode().strip();candidate=Path(runtime)
     if not candidate.is_absolute() or not candidate.is_relative_to(deploy.root) or not candidate.resolve().is_relative_to(deploy.root) or not os.access(candidate,os.X_OK):
@@ -82,6 +84,9 @@ def dependency_ready(component,deploy,harness,*,effect=None):
         from setup_comms_tools import observe
         if effect is None or not observe(component,effect,deploy,harness):return False
     if component=='twilio' and not twilio_ready(deploy,harness,effect=effect):return False
+    # The Proxmox server is a url registration with no launcher to locate, so its installed binary is the artifact.
+    if component=='proxmox' and not (deploy.root/'proxmox/bin/current').is_file():return False
+    if component=='unifi' and not (deploy.root/'unifi/bin/current').is_file():return False
     descriptor=deploy.validator.components[component]
     template=load_mcp_template(guarded_read(deploy.source/'config/openclaw.json',8*1024*1024))
     binder=helper(deploy.source,'install-mcp-config.py')
@@ -93,6 +98,13 @@ def dependency_ready(component,deploy,harness,*,effect=None):
         runtime=launcher_runtime(component,deploy,raw,name)
         # A missing Python environment must not fall back to the engine's
         # interpreter just because it happens to have one package installed.
+        if component == 'aws' and name == 'aws-network-mcp':
+            if not runtime:
+                return False
+            try:
+                helper(deploy.source, 'aws-mcp.py').verify(Path(runtime).parents[2])
+            except (ValueError, KeyError, OSError, TypeError):
+                return False
         if raw['command'] in ('python','python3') and not runtime:return False
         if raw.get('args')==['-u','scripts/component-launch.py',component,'--server',name] and not wrapper_ready(component,name,deploy,harness,runtime):return False
         entry=binder.bind_entry(raw,deploy.source,runtime)

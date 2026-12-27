@@ -66,6 +66,8 @@ small specialists:
   reachable endpoint — loopback when co-located, or a private-network / overlay-
   VPN / tunnel address when distributed across hosts/clouds/datacenters. No
   inbound ports on members, no ngrok, **no iBGP/mesh** — the Border is the hub.
+  With an OpenZiti overlay the Border needs no inbound port either
+  ([N2N-OVER-OPENZITI.md](N2N-OVER-OPENZITI.md)).
 - **Trust = pinned key, not consent.** A member enrolls once with a single-use
   token and its own runtime-generated self-signed key, which the Border pins
   (trust-on-first-use). No CA. eN2N's mutual-consent model applies only *between*

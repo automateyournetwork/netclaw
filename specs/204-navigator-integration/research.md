@@ -30,11 +30,10 @@ and a pre-seeded entry would fail discovery on every host without it.
 
 NAVIGATOR's `navigator-setup connect hermes --profile P --approvals A` edits `~/.hermes/profiles/P` (server,
 plugins, SOUL kept), and makes the approval profile. Spec153 Hermes claws use an isolated `HERMES_HOME`
-with `config.yaml` at its root, which that command does not address. Left as NEEDS CLARIFICATION: either
-NAVIGATOR adds a `--home` option, or NetClaw's setup engine registers external stdio servers for Hermes
-claws. Neither is assumed here.
+with `config.yaml` at its root, which that command does not address. Resolved (0.4.1 follow-up): not
+registered automatically, and documented as a limit. Nothing is written to such a claw.
 
 ## R5 Version pin
 
 The installer function and the guide pin one NAVIGATOR version (`install.sh --version X.Y.Z`); a test keeps
-the two equal. 0.3.4 is the current public release.
+the two equal. 0.4.1 is the current public release (0.3.4 when the spec was first merged).

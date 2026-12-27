@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "sourceSha256": "0dc7369193744148f6e3fe2ae4fdd8754ee3704a2f5c98e683fd9ea69036d3f8",
+  "sourceSha256": "5aed4a3c070359153be8935d529bd227dce4bf9ae61ebb7654e1352c72aa0d58",
   "components": [
     {
       "id": "hermes-hud",
@@ -68,7 +68,7 @@
     {
       "id": "gnmi",
       "function": "component_install_gnmi",
-      "sha256": "7c698daea1da1170ea11ce2ea8765d8d03bcb14a25553f7d7b02018689d228b5",
+      "sha256": "0d695bd6482fa6a6ea090b19433c000401d39ac9e9ed961649d86170a34dc2ca",
       "adapter": "isolated-shell",
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -1098,7 +1098,7 @@
     {
       "id": "navigator",
       "function": "component_install_navigator",
-      "sha256": "489f82826a00d864dfef9a5026d8adfb11de7dfa6bce44fe9033c85629cb3dc6",
+      "sha256": "a0455355498defe9542f9a51b1144cd9ef4e32ade8a7c2d8d5a89561e16eb3c3",
       "adapter": "isolated-shell",
       "reason": "Prints administrator instructions only; no install, download or credential access during setup. Registration is written by scripts/navigator-enable.sh.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -1148,6 +1148,24 @@
       "reason": "Prints administrator instructions only; no install, download or credential access during setup. The junos-mcp entry is changed by scripts/holddown-enable.sh.",
       "postcondition": "selected-registration-artifacts-and-discovery",
       "source": "scripts/lib/install-steps.sh#component_install_holddown"
+    },
+    {
+      "id": "proxmox",
+      "function": "component_install_proxmox",
+      "sha256": "259d984a3a8de98c650b323b3c64012761e25c1752ff1ad9a714ea945a4571fc",
+      "adapter": "isolated-shell",
+      "reason": "Downloads one pinned release into the isolated runtime home after sha256 and cosign checks; no credentials, units or services during setup. scripts/proxmox-enable.sh does those.",
+      "postcondition": "selected-registration-artifacts-and-discovery",
+      "source": "scripts/lib/install-steps.sh#component_install_proxmox"
+    },
+    {
+      "id": "unifi",
+      "function": "component_install_unifi",
+      "sha256": "5927cdfe3f6681451733df942fb1a94a77b8cbdb384e5d449e63bf3e13adc0e8",
+      "adapter": "isolated-shell",
+      "reason": "Downloads one pinned release into the isolated runtime home after sha256 and cosign checks; no credentials, units or services during setup. scripts/unifi-enable.sh does those.",
+      "postcondition": "selected-registration-artifacts-and-discovery",
+      "source": "scripts/lib/install-steps.sh#component_install_unifi"
     },
     {
       "id": "tines",

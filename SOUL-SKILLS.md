@@ -75,6 +75,90 @@ OSI-layer diagnosis methodology:
 
 Use pCall for multi-hop parallel collection. Cross-reference NetBox for expected state.
 
+### pyats-cable-diagnostics
+"Is this cable bad?" for one copper IOS or IOS XE port:
+1. **Find** the port: copper, what is connected, uplink or management path
+2. **Read** the `interface` bundle and the stored TDR result
+3. **Ask** before a new test on that exact port; it can drop the link
+4. **Test once** and explain the bad pairs, distance, tolerance and next step
+5. **Confirm** link and spanning-tree recovery, then record in GAIT
+
+### pyats-platform-health
+Physical health of Catalyst switches, read-only:
+1. **Collect** the `platform_health` bundle; failed or unread commands are gaps, not good news
+2. **Compare** power across three sources, because one can omit a supply with no input
+3. **Judge** fans, temperatures against their ranges, CPU, memory and reset history
+4. **Report** healthy, needs attention or incomplete, then record in GAIT
+
+### pyats-stack-health
+Stack health on Catalyst switches, read-only:
+1. **Collect** the `stack` bundle; take port state from `show switch detail`
+2. **Decide** whether it is standalone, a physical stack or StackWise Virtual
+3. **Judge** members, roles, ports, ring, redundancy and StackPower
+4. **Report** what the next failure would do, then record in GAIT
+
+### pyats-license-status
+Smart Licensing status on Catalyst switches, read-only:
+1. **Collect** the `licensing` bundle
+2. **Check the clock** before judging any deadline
+3. **Judge** use, enforcement, reporting and transport separately; `IN USE` is not proof of compliance
+4. **Report** overdue or current with the next step, then record in GAIT
+
+### pyats-eem
+Embedded Event Manager on IOS XE:
+1. **Read** policies, run history and stuck jobs with the `eem` bundle
+2. **Draft** a bounded, evidence-only applet
+3. **Add** it after approval, and report it as not proven until it fires
+4. **Remove** it by name, then record in GAIT
+
+### pyats-restconf
+RESTCONF and YANG on IOS XE:
+1. **Connect** with a trusted certificate
+2. **Find** the model in the device's own list
+3. **Read** selected fields; a 404 is not proof of health
+4. **Change** one approved leaf, read it back, then record in GAIT
+
+### pyats-hardware-forwarding
+Hardware forwarding on Catalyst 9000, read-only:
+1. **Collect** the `forwarding` bundle twice, about a minute apart
+2. **Judge** routes in hardware, stuck objects, full tables and rising drops
+3. **Report** for the active switch only, then record in GAIT
+
+### pyats-upgrade-readiness
+Upgrade readiness for Catalyst switches, read-only:
+1. **Get the target** and its requirements from Cisco's release notes
+2. **Collect** the `upgrade` bundle
+3. **Judge** blockers and risks, including whether an outage is expected
+4. **Ask** a person to confirm what the tools cannot see, then record in GAIT
+
+### pyats-netconf
+NETCONF changes on IOS XE that undo themselves:
+1. **Preview** the change on the device
+2. **Apply** it after approval, with a time limit
+3. **Check** the network, then keep or undo; otherwise the device undoes it
+4. **Record** the outcome in GAIT
+
+### pyats-state-compare
+Before and after checks, read-only:
+1. **Save** the features that the change can affect, and those that must not change
+2. **Compare** after the change
+3. **Judge** each difference as expected or unexpected, and treat `unknown` as a gap
+4. **Report** and record in GAIT
+
+### pyats-packet-capture
+Packet capture on IOS XE devices:
+1. **Get approval** for the port, reason and audience
+2. **Capture** with a filter and small limits
+3. **Judge** the packet summary; an empty capture is not proof
+4. **Hand over** the pcap to packet-analysis if needed, then record in GAIT without packet contents
+
+### pyats-guest-shell
+Scripts in Guest Shell on IOS XE:
+1. **Check** that Guest Shell runs, and which other apps use the device
+2. **Show** the exact script and get approval
+3. **Run** it with a time limit, and check its exit status
+4. **Report** anything left behind, then record in GAIT
+
 ### pyats-dynamic-test
 Generate and execute deterministic pyATS aetest scripts from natural language requirements. Define testcases, setup/cleanup, pass/fail criteria. Execute and report results.
 
@@ -994,6 +1078,23 @@ Persistent Mermaid diagram library in the operator's own NerdGram1337 (`nerdgram
 4. Links: `click Atlanta "Sites/Atlanta.mmd"` (path relative to the current diagram). Layers: `layers: true` under `nerdgram:` front matter, then `%% nerdgram:tag <ref> l1 l2 l3 vlan:10 vrf:RED site:atl`.
 5. Verify (`nerdgram_lint`, `nerdgram_get`, `nerdgram_history`) and log every write with `gait-session-tracking`. Ask before `nerdgram_trash`.
 
+### proxmox-ops
+Proxmox VE reads through `proxmox-mcp` (optional external `rust-proxmoxmcp`, `docs/PROXMOX.md`); read-only today.
+1. Tools absent: say the `proxmox` component is not installed; do not try SSH, `pvesh` or another server.
+2. Cluster health first: `get_cluster_status`; then `get_vms` and `get_containers` for the table (vmid, name, node, status, tags).
+3. Guest-addressed calls take `(cluster, vmid)`; with several clusters, ask which. Never infer the cluster from a VMID.
+4. A 401, refused token or unreachable cluster halts the work: report it and point at `./scripts/proxmox-enable.sh diagnose --live`.
+5. Redact credential-shaped values in configs; never print `PROXMOX_TOKEN_SECRET` or `PROXMOX_MCP_TOKEN`. Report refusals verbatim, no retry.
+
+### unifi-ops
+UniFi Network through `unifi-mcp` (optional external `rustunifimcp`, `docs/UNIFI.md`); read-only by default, change sets in lab and two-person.
+1. Tools absent: say the `unifi` component is not installed; do not try SSH or the controller's web UI.
+2. `unifimcp_status` first (controllers, reachability, `controller_version` >= 10.5.67); then `unifi_list_sites`, then the resource or workflow report.
+3. Every call takes `controller`; with several controllers, ask which. Never infer it from a site or device name.
+4. A 401, unreachable or too-old controller halts the work: report it and point at `./scripts/unifi-enable.sh diagnose --live`.
+5. Other resource kinds, statistics, `locate` and backups need the private API (on in lab and two-person, or `UNIFI_ALLOW_PRIVATE_API=true`): name what is unavailable, never report `omitted` as healthy. Redact credential-shaped values; never print `UNIFI_API_KEY` or `UNIFI_MCP_TOKEN`. Report refusals verbatim, no retry.
+6. Writes follow the skill's change-set workflow; the seven direct-commit actions need `UNIFI_ALLOW_DIRECT_COMMIT` (name it on a refusal). Never approve, never run `unifi-approve.sh` or `rustunifimcp token`.
+
 ### citrix-netscaler-adc-ops
 Read-only NetScaler (Citrix ADC) troubleshooting via `netscaler-mcp` (NetClaw proxy, spec 218) in front of the official NetScaler MCP server (Tech Preview, pinned digest, mock-tested).
 1. `netscaler_status` first. On an HA secondary, stop and name the primary.
@@ -1661,23 +1762,35 @@ The skills above are documented with full step-by-step operational procedures. T
 | `prometheus-monitoring` | Prometheus monitoring — PromQL instant/range queries, metric discovery, metadata, scrape target health, system health checks (6 tools). Use when querying Pro... | `workspace/skills/prometheus-monitoring/SKILL.md` |
 | `protocol-participation` | Live BGP and OSPF control-plane participation — peer with real routers, inject/withdraw routes, query RIB/LSDB, adjust metrics, GRE tunnel status. Use when i... | `workspace/skills/protocol-participation/SKILL.md` |
 | `pyats-asa-firewall` | Cisco ASA firewall operations via pyATS — VPN sessions, failover state, interfaces, routing, service policies, resource usage, AnyConnect monitoring. Use whe... | `workspace/skills/pyats-asa-firewall/SKILL.md` |
+| `pyats-cable-diagnostics` | Copper cable diagnosis on Cisco IOS and IOS XE switch ports with TDR - finds the port, reads evidence and the stored result first, asks before a disruptive t... | `workspace/skills/pyats-cable-diagnostics/SKILL.md` |
 | `pyats-config-mgmt` | Network change management - pre-change baselines, configuration deployment, post-change verification, rollback procedures, and compliance validation. Use whe... | `workspace/skills/pyats-config-mgmt/SKILL.md` |
 | `pyats-dynamic-test` | Generate and execute deterministic pyATS aetest validation scripts - interface state, OSPF neighbors, BGP paths, ping matrices, and custom compliance tests. ... | `workspace/skills/pyats-dynamic-test/SKILL.md` |
+| `pyats-eem` | Embedded Event Manager (EEM) on Cisco IOS XE - list event policies, check whether they ran or failed, and add an approved applet that captures evidence when ... | `workspace/skills/pyats-eem/SKILL.md` |
 | `pyats-f5-ltm` | F5 BIG-IP LTM/GTM operations via pyATS iControl REST — virtual servers, pools, nodes, monitors, profiles, iRules, persistence, GTM wide IPs, DNS, data groups... | `workspace/skills/pyats-f5-ltm/SKILL.md` |
 | `pyats-f5-platform` | F5 BIG-IP platform operations via pyATS iControl REST — system, networking, HA/CM, auth, analytics, security, APM, live-update, ADC certs, file management. U... | `workspace/skills/pyats-f5-platform/SKILL.md` |
+| `pyats-guest-shell` | Run a short, reviewed Python script on a Cisco IOS XE device itself, in Guest Shell - check whether Guest Shell can be used, which apps hold the CPU and memo... | `workspace/skills/pyats-guest-shell/SKILL.md` |
+| `pyats-hardware-forwarding` | Hardware forwarding on Cisco Catalyst 9000 switches - whether routes reached the ASIC, stuck or failed programming, full TCAM and hash tables, ASIC drops and... | `workspace/skills/pyats-hardware-forwarding/SKILL.md` |
 | `pyats-health-check` | Comprehensive network device health monitoring - CPU, memory, interfaces, hardware, NTP, logging, environment, and uptime analysis. Use when running a device... | `workspace/skills/pyats-health-check/SKILL.md` |
 | `pyats-junos-interfaces` | JunOS interface operations via pyATS — physical/logical interfaces, LACP, CoS, LLDP, ARP, BFD, IPv6 neighbors, traffic monitoring, optics diagnostics. Use wh... | `workspace/skills/pyats-junos-interfaces/SKILL.md` |
 | `pyats-junos-routing` | JunOS routing operations via pyATS — OSPF/OSPFv3, BGP, route table, MPLS/LDP/RSVP, TED, PFE, ping, traceroute across Juniper devices. Use when checking Junip... | `workspace/skills/pyats-junos-routing/SKILL.md` |
 | `pyats-junos-system` | JunOS system operations via pyATS — chassis health, hardware inventory, system info, NTP, SNMP, files/logs, firewall counters, DDoS protection, services acco... | `workspace/skills/pyats-junos-system/SKILL.md` |
+| `pyats-license-status` | Smart Licensing status on Cisco Catalyst IOS XE switches - licenses in use, perpetual or subscription, enforcement, transport, and usage reporting deadlines.... | `workspace/skills/pyats-license-status/SKILL.md` |
 | `pyats-linux-network` | Linux host network operations via pyATS — interface configuration, routing tables, network connections, and multi-table route inspection across fleet hosts. ... | `workspace/skills/pyats-linux-network/SKILL.md` |
 | `pyats-linux-system` | Linux host system operations via pyATS — process monitoring, filesystem inspection, Docker container stats, package/tool verification across fleet hosts. Use... | `workspace/skills/pyats-linux-system/SKILL.md` |
 | `pyats-linux-vmware` | VMware ESXi host operations via pyATS — VM inventory, snapshot management, hypervisor inspection across ESXi hosts in the testbed. Use when listing VMs on ES... | `workspace/skills/pyats-linux-vmware/SKILL.md` |
+| `pyats-netconf` | Safe NETCONF changes on Cisco IOS XE - preview what a change would do, apply it so the device undoes it by itself unless it is kept, then keep or undo it. Us... | `workspace/skills/pyats-netconf/SKILL.md` |
 | `pyats-network` | Network device automation via pyATS - run show commands, ping, apply config, learn config/logging, list devices, run Linux commands, execute dynamic tests on... | `workspace/skills/pyats-network/SKILL.md` |
+| `pyats-packet-capture` | Small packet capture on a Cisco IOS XE switch or router - see whether packets arrive on a port, leave it, or reach the CPU, and save them as a pcap. The capt... | `workspace/skills/pyats-packet-capture/SKILL.md` |
 | `pyats-parallel-ops` | Fleet-wide parallel device operations - concurrent health checks, config audits, routing snapshots, severity-sorted reporting, and failure-isolated multi-dev... | `workspace/skills/pyats-parallel-ops/SKILL.md` |
+| `pyats-platform-health` | Physical health of Cisco Catalyst IOS XE switches - power supplies, fans, temperature sensors, CPU and memory, plus reset and temperature history from the on... | `workspace/skills/pyats-platform-health/SKILL.md` |
+| `pyats-restconf` | RESTCONF and YANG on Cisco IOS XE - find the right model on the device, read selected structured state, and make one small approved change. Use when no Genie... | `workspace/skills/pyats-restconf/SKILL.md` |
 | `pyats-routing` | CCIE-level routing protocol analysis - OSPF, BGP, EIGRP, IS-IS, static routes, RIB/FIB verification, redistribution audit, and convergence validation. Use wh... | `workspace/skills/pyats-routing/SKILL.md` |
 | `pyats-security` | Network security audit - ACLs, AAA, control plane policing, management plane hardening, encryption, port security, and CIS benchmark checks. Use when auditin... | `workspace/skills/pyats-security/SKILL.md` |
+| `pyats-stack-health` | Stack health on Cisco Catalyst IOS XE switches - members and roles, stack ports, ring redundancy, standby state, StackPower budget and StackWise Virtual. Tel... | `workspace/skills/pyats-stack-health/SKILL.md` |
+| `pyats-state-compare` | Before and after checks for network devices - save learned state (interfaces, VLANs, spanning tree, routing, BGP, OSPF, ARP and more) before a change or main... | `workspace/skills/pyats-state-compare/SKILL.md` |
 | `pyats-topology` | Network topology discovery via CDP/LLDP neighbors, ARP tables, routing peers, and interface mapping to build complete network maps. Use when mapping the netw... | `workspace/skills/pyats-topology/SKILL.md` |
 | `pyats-troubleshoot` | Systematic network troubleshooting - connectivity, routing, interface, protocol, and performance issues using structured OSI-layer and divide-and-conquer met... | `workspace/skills/pyats-troubleshoot/SKILL.md` |
+| `pyats-upgrade-readiness` | Upgrade readiness for Cisco Catalyst IOS XE switches - boot mode and settings, uncommitted install state, free space on every member, redundancy, ISSU suppor... | `workspace/skills/pyats-upgrade-readiness/SKILL.md` |
 | `radkit-remote-access` | Cisco RADKit — cloud-relayed remote device access, CLI execution, SNMP polling, device inventory discovery, attribute inspection. Use when accessing remote n... | `workspace/skills/radkit-remote-access/SKILL.md` |
 | `rfc-lookup` | Search and retrieve IETF RFC documents - lookup by number, search by keyword, extract sections. Use when looking up an RFC, checking protocol specifications,... | `workspace/skills/rfc-lookup/SKILL.md` |
 | `sdwan-ops` | Cisco SD-WAN vManage read-only operations — fabric devices, WAN Edge inventory, templates, policies, alarms, events, interface stats, BFD sessions, OMP route... | `workspace/skills/sdwan-ops/SKILL.md` |

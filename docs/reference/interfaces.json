@@ -871,9 +871,22 @@
     {
       "path": "blender_addon.py",
       "kind": "Python",
-      "flags": [],
-      "declarations": [],
-      "sha256": "a3f14eb7f2c6b1d2aeb5705140c0b8f2cbec1c901151d93caec517d2525fae9c",
+      "flags": [
+        "--background",
+        "--disable-autoexec",
+        "--factory-startup",
+        "--netclaw-render",
+        "--python",
+        "--python-exit-code",
+        "--threads"
+      ],
+      "declarations": [
+        {
+          "line": 398,
+          "declaration": "if __name__ == \"__main__\" and sys.argv[-2:] == [\"--\", \"--netclaw-render\"]:"
+        }
+      ],
+      "sha256": "6599651093fea3a8d997b0cea895f47649f44e04592d1a933b355851837ad203",
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
@@ -6168,6 +6181,14 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
+      "path": "scripts/blender-mcp.py",
+      "kind": "Python",
+      "flags": [],
+      "declarations": [],
+      "sha256": "ce7b28e4ab8202ff39159c2d77ff7dd58813da6abe3f4abdd4708c94f30a2f6f",
+      "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
+    },
+    {
       "path": "scripts/border-harden.py",
       "kind": "Python",
       "flags": [
@@ -10839,43 +10860,43 @@
       ],
       "declarations": [
         {
-          "line": 156,
+          "line": 161,
           "declaration": "argparse.ArgumentParser(description=__doc__)"
         },
         {
-          "line": 157,
+          "line": 162,
           "declaration": "parser.add_argument('--repo', type=Path, required=True)"
         },
         {
-          "line": 158,
+          "line": 163,
           "declaration": "parser.add_argument('--runtime-root', type=Path, required=True)"
         },
         {
-          "line": 159,
+          "line": 164,
           "declaration": "parser.add_argument('--components', required=True)"
         },
         {
-          "line": 160,
+          "line": 165,
           "declaration": "parser.add_argument('--output', type=Path)"
         },
         {
-          "line": 161,
+          "line": 166,
           "declaration": "parser.add_argument('--describe', action='store_true')"
         },
         {
-          "line": 162,
+          "line": 167,
           "declaration": "parser.add_argument('--expected-revision')"
         },
         {
-          "line": 163,
+          "line": 168,
           "declaration": "parser.add_argument('--expected-managed-revision')"
         },
         {
-          "line": 164,
+          "line": 169,
           "declaration": "parser.add_argument('--config', type=Path)"
         }
       ],
-      "sha256": "248678ad341e434e9c1b1e0c871174bb37b4df3477a7dbfe4aa27c3975b168dd",
+      "sha256": "cb3dfb9065113b09c2e2faa3315908ec3019c39a3fad948235a650f153f826c0",
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
@@ -11919,51 +11940,51 @@
       "flags": [],
       "declarations": [
         {
-          "line": 161,
+          "line": 170,
           "declaration": "case \"$1\" in"
         },
         {
-          "line": 162,
+          "line": 171,
           "declaration": "minimal) echo \"$PROFILE_MINIMAL\" ;;"
         },
         {
-          "line": 163,
+          "line": 172,
           "declaration": "recommended) echo \"$PROFILE_RECOMMENDED\" ;;"
         },
         {
-          "line": 164,
+          "line": 173,
           "declaration": "cisco) echo \"$PROFILE_CISCO\" ;;"
         },
         {
-          "line": 165,
+          "line": 174,
           "declaration": "multivendor) echo \"$PROFILE_MULTIVENDOR\" ;;"
         },
         {
-          "line": 166,
+          "line": 175,
           "declaration": "cloud) echo \"$PROFILE_CLOUD\" ;;"
         },
         {
-          "line": 167,
+          "line": 176,
           "declaration": "security) echo \"$PROFILE_SECURITY\" ;;"
         },
         {
-          "line": 168,
+          "line": 177,
           "declaration": "labs) echo \"$PROFILE_LABS\" ;;"
         },
         {
-          "line": 169,
+          "line": 178,
           "declaration": "observability) echo \"$PROFILE_OBSERVABILITY\" ;;"
         },
         {
-          "line": 170,
+          "line": 179,
           "declaration": "full) catalog_ids | tr '\\n' ' ' ;;"
         },
         {
-          "line": 171,
+          "line": 180,
           "declaration": "*) return 1 ;;"
         }
       ],
-      "sha256": "cc27268671e25ca35959fb97e8082d551ae2fe27588574248538f9a35974d115",
+      "sha256": "47ea7df5931871dbae0a28ff27090292d4b1a2e08ae55427218b692fb7f2ae1f",
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
@@ -12403,6 +12424,7 @@
       "path": "scripts/lib/install-steps.sh",
       "kind": "Shell",
       "flags": [
+        "--account",
         "--add",
         "--apply",
         "--args",
@@ -12426,9 +12448,11 @@
         "--headless",
         "--help",
         "--home",
+        "--host",
         "--ignore-scripts",
         "--install-daemon",
         "--key-stdin",
+        "--kibana-url",
         "--listen",
         "--live",
         "--name",
@@ -12442,6 +12466,7 @@
         "--output",
         "--path",
         "--prefix",
+        "--profile",
         "--quiet",
         "--region",
         "--repo",
@@ -12455,9 +12480,10 @@
         "--show-mode",
         "--sidecar",
         "--source",
+        "--space",
         "--state-base",
         "--target",
-        "--upgrade",
+        "--token-stdin",
         "--upstream",
         "--user",
         "--venv",
@@ -12799,263 +12825,287 @@
           "declaration": "log_warn \"service enable failed (systemctl --user may be unavailable on this host)\""
         },
         {
-          "line": 2080,
-          "declaration": "if netclaw_pip_install -q --upgrade iflow-mcp-cdot65-palo-alto-mcp 2>/dev/null; then"
+          "line": 2089,
+          "declaration": "log_info \"Store the API key with: python3 $PANORAMA_MCP_DIR/keygen.py <username> --host https://<panorama>\""
         },
         {
-          "line": 2415,
+          "line": 2436,
           "declaration": "# \u2500\u2500 Step 50c: Install Token Optimization Library (netclaw_tokens)"
         },
         {
-          "line": 2644,
+          "line": 2665,
           "declaration": "--repo \"$NETCLAW_DIR\" --runtime-root \"$NETCLAW_RUNTIME_ROOT\" \\"
         },
         {
-          "line": 2645,
+          "line": 2666,
           "declaration": "--components \"${SUCCESSFUL_COMPONENTS:-}\" --output \"$generated_config\" || return 1"
         },
         {
-          "line": 2653,
+          "line": 2674,
           "declaration": "--source \"$generated_config\" \\"
         },
         {
-          "line": 2654,
+          "line": 2675,
           "declaration": "--repo   \"$NETCLAW_DIR\" \\"
         },
         {
-          "line": 2655,
+          "line": 2676,
           "declaration": "--env    \"$RUNTIME_ENV\" \\"
         },
         {
-          "line": 2656,
+          "line": 2677,
           "declaration": "--config \"$RUNTIME_CONFIG\" \\"
         },
         {
-          "line": 2657,
+          "line": 2678,
           "declaration": "--sidecar \"$RUNTIME_HOME/netclaw-mcp-servers.yaml\"; then"
         },
         {
-          "line": 2668,
+          "line": 2689,
           "declaration": "--repo \"$NETCLAW_DIR\" --runtime-root \"$NETCLAW_RUNTIME_ROOT\" \\"
         },
         {
-          "line": 2669,
+          "line": 2690,
           "declaration": "--components \"${SUCCESSFUL_COMPONENTS:-}\" --output \"$generated_config\" \\"
         },
         {
-          "line": 2670,
+          "line": 2691,
           "declaration": "--config \"$RUNTIME_CONFIG\" || return 1"
         },
         {
-          "line": 2679,
+          "line": 2700,
           "declaration": "--source \"$NETCLAW_DIR/workspace/skills\" \\"
         },
         {
-          "line": 2680,
+          "line": 2701,
           "declaration": "--destination \"$RUNTIME_SKILLS\" \\"
         },
         {
-          "line": 2681,
+          "line": 2702,
           "declaration": "--backups \"$RUNTIME_HOME/skill-deployment-backups\" \\"
         },
         {
-          "line": 2682,
+          "line": 2703,
           "declaration": "--state-base \"$(basename \"$RUNTIME_HOME\")\" || return 1"
         },
         {
-          "line": 2696,
+          "line": 2717,
           "declaration": "case \"$link_target\" in"
         },
         {
-          "line": 2741,
+          "line": 2762,
           "declaration": "testbed_mode=\"$(python3 \"$NETCLAW_DIR/scripts/configure-testbed.py\" --env \"$RUNTIME_ENV\" --show-mode)\" || return 1"
         },
         {
-          "line": 2931,
+          "line": 2951,
           "declaration": "if [ ! -f \"$TWILIO_CORE_DIR/package-lock.json\" ] || ! npm ci --prefix \"$TWILIO_CORE_DIR\" --ignore-scripts --no-audit --no-fund; then"
         },
         {
-          "line": 3077,
-          "declaration": "echo \"    printf '%s' \\\"\\$CISCO_IQ_KEY\\\" | scripts/cisco-iq-enable.sh enable --region <emea|us|apjc> --key-stdin\""
+          "line": 3098,
+          "declaration": "echo \"    printf '%s' \\\"\\$CISCO_IQ_KEY\\\" | scripts/cisco-iq-enable.sh enable --region <emea|us|apjc> --account <account-id> --key-stdin\""
         },
         {
-          "line": 3094,
+          "line": 3115,
           "declaration": "echo \"    bash navigator-install.sh --version 0.3.4\""
         },
         {
-          "line": 3096,
+          "line": 3117,
           "declaration": "echo \"    scripts/navigator-enable.sh diagnose --live\""
         },
         {
-          "line": 3160,
+          "line": 3134,
+          "declaration": "echo \"    scripts/holddown-enable.sh diagnose --live\""
+        },
+        {
+          "line": 3149,
+          "declaration": "echo \"    printf '%s' \\\"\\$ELASTIC_KEY\\\" | scripts/elastic-enable.sh enable --kibana-url https://<kibana> [--space <id>] --key-stdin\""
+        },
+        {
+          "line": 3150,
+          "declaration": "echo \"    scripts/elastic-enable.sh diagnose --live    # also: policy-check, rotate, update, disable\""
+        },
+        {
+          "line": 3214,
           "declaration": "log_info \"  hermes mcp add memory-mcp --command uvx --args '--from,netclaw-memory-mcp,memory-mcp-server' --env MEMORY_DATA_DIR=$MEMORY_DATA_DIR\""
         },
         {
-          "line": 3162,
+          "line": 3216,
           "declaration": "log_info \"  openclaw mcp set memory-mcp '{\\\"command\\\":\\\"uvx\\\",\\\"args\\\":[\\\"--from\\\",\\\"netclaw-memory-mcp\\\",\\\"memory-mcp-server\\\"],\\\"env\\\":{\\\"MEMORY_DATA_DIR\\\":\\\"$MEMORY_DATA_DIR\\\"}}'\""
         },
         {
-          "line": 3222,
+          "line": 3276,
           "declaration": "log_info \"Ollama found: $(ollama --version 2>/dev/null || echo 'version unknown')\""
         },
         {
-          "line": 3316,
+          "line": 3370,
           "declaration": "if ! git -C \"$SKETCHFAB_MCP_DIR\" apply --reverse --check \"$SKETCHFAB_PATCH\" 2>/dev/null; then"
         },
         {
-          "line": 3383,
+          "line": 3437,
           "declaration": "echo \"  for the WSL2 mirrored-networking check and the --listen fallback.\""
         },
         {
-          "line": 3465,
+          "line": 3519,
           "declaration": "install_output=\"$(npx -y @puppeteer/browsers install chrome@stable --path \"$CHROME_DEVTOOLS_CACHE_DIR\" 2>&1 | tail -1)\""
         },
         {
-          "line": 3478,
+          "line": 3532,
           "declaration": "HEADLESS_ARGS=\"[\\\"-y\\\",\\\"chrome-devtools-mcp@latest\\\",\\\"--headless=true\\\",\\\"--executablePath=$CHROME_DEVTOOLS_EXECUTABLE\\\"]\""
         },
         {
-          "line": 3479,
+          "line": 3533,
           "declaration": "VISIBLE_ARGS=\"[\\\"-y\\\",\\\"chrome-devtools-mcp@latest\\\",\\\"--headless=false\\\",\\\"--executablePath=$CHROME_DEVTOOLS_EXECUTABLE\\\"]\""
         },
         {
-          "line": 3481,
+          "line": 3535,
           "declaration": "HEADLESS_ARGS=\"[\\\"-y\\\",\\\"chrome-devtools-mcp@latest\\\",\\\"--headless=true\\\"]\""
         },
         {
-          "line": 3482,
+          "line": 3536,
           "declaration": "VISIBLE_ARGS=\"[\\\"-y\\\",\\\"chrome-devtools-mcp@latest\\\",\\\"--headless=false\\\"]\""
         },
         {
-          "line": 3487,
+          "line": 3541,
           "declaration": "hermes mcp add chrome-devtools-mcp --command npx >/dev/null 2>&1 \\"
         },
         {
-          "line": 3489,
+          "line": 3543,
           "declaration": "|| log_warn \"Could not add chrome-devtools-mcp \u2014 add it manually: hermes mcp add chrome-devtools-mcp --command npx\""
         },
         {
-          "line": 3491,
+          "line": 3545,
           "declaration": "log_info \"  args: [\\\"-y\\\", \\\"chrome-devtools-mcp@latest\\\", \\\"--headless=true\\\"]\""
         },
         {
-          "line": 3493,
+          "line": 3547,
           "declaration": "log_info \"hermes CLI not found \u2014 add chrome-devtools-mcp later: hermes mcp add chrome-devtools-mcp --command npx\""
         },
         {
-          "line": 3507,
+          "line": 3561,
           "declaration": "log_info \"Sign in once per target site: npx chrome-devtools-mcp@latest --headless=false${CHROME_DEVTOOLS_EXECUTABLE:+ --executablePath=\\\"$CHROME_DEVTOOLS_EXECUTABLE\\\"}\""
         },
         {
-          "line": 3525,
+          "line": 3579,
           "declaration": "case \"$PKG_MGR\" in"
         },
         {
-          "line": 3526,
+          "line": 3580,
           "declaration": "apt)"
         },
         {
-          "line": 3532,
+          "line": 3586,
           "declaration": "dnf|yum)"
         },
         {
-          "line": 3537,
+          "line": 3591,
           "declaration": "pacman)"
         },
         {
-          "line": 3539,
+          "line": 3593,
           "declaration": "sudo pacman -S --noconfirm $COMPUTER_USE_PACKAGES 2>/dev/null || \\"
         },
         {
-          "line": 3542,
+          "line": 3596,
           "declaration": "*)"
         },
         {
-          "line": 3563,
+          "line": 3617,
           "declaration": "if openclaw skills install --global computer-use 2>&1 | tail -5; then"
         },
         {
-          "line": 3569,
+          "line": 3623,
           "declaration": "# (0644) -- confirmed live: every action script fails with \"Permission"
         },
         {
-          "line": 3576,
+          "line": 3630,
           "declaration": "log_warn \"Could not install the computer-use skill automatically \u2014 try manually: openclaw skills install --global computer-use\""
         },
         {
-          "line": 3579,
+          "line": 3633,
           "declaration": "log_warn \"openclaw CLI not found \u2014 install the skill manually once OpenClaw is set up: openclaw skills install --global computer-use\""
         },
         {
-          "line": 3582,
+          "line": 3636,
           "declaration": "# The skill only ships its action scripts (click.sh, screenshot.sh, ...) --"
         },
         {
-          "line": 3594,
+          "line": 3648,
           "declaration": "# and the novnc unit's --listen has no bind address) -- a real exposure"
         },
         {
-          "line": 3598,
+          "line": 3652,
           "declaration": "# pattern, which this doesn't change -- it just makes it mandatory."
         },
         {
-          "line": 3606,
+          "line": 3660,
           "declaration": "# wrapper the skill's script assumes -- confirmed missing live on"
         },
         {
-          "line": 3609,
+          "line": 3663,
           "declaration": "-e 's|ExecStart=.*novnc_proxy.*|ExecStart=/usr/share/novnc/utils/launch.sh --vnc localhost:5900 --listen 127.0.0.1:6080 --web /usr/share/novnc|' \\"
         },
         {
-          "line": 3610,
+          "line": 3664,
           "declaration": "-e 's/--listen 6080\\b/--listen 127.0.0.1:6080/' \\"
         },
         {
-          "line": 3653,
+          "line": 3707,
           "declaration": "# but install it now so `--domain` works later without a second step)."
         },
         {
-          "line": 3683,
+          "line": 3737,
           "declaration": "log_info \"Domain-verified identity (optional): scripts/patch-claw-certs.sh --domain <name> --dns-provider <id>\""
         },
         {
-          "line": 3742,
+          "line": 3796,
           "declaration": "# isolation from nothing. netclaw_pip_install, never bare pip \u2014 on a split"
         },
         {
-          "line": 3848,
+          "line": 3938,
           "declaration": "--destination \"$NETCLAW_DIR/mcp-servers/k8s-mcp/kubernetes-mcp-server\" || return 1"
         },
         {
-          "line": 3947,
+          "line": 3995,
+          "declaration": "log_info \"  ${QUALYS_VENV:-$QUALYS_MCP_DIR/.venv}/bin/qualys-cli configure --profile default\""
+        },
+        {
+          "line": 3997,
+          "declaration": "log_info \"  scripts/qualys-admin.sh diagnose    # add --live for a read-only qualys-cli doctor\""
+        },
+        {
+          "line": 4071,
           "declaration": "log_info \"  docker exec nerdgram1337 nerdgram token create --name netclaw --scope read\""
         },
         {
-          "line": 3948,
+          "line": 4072,
           "declaration": "log_info \"  (Node.js: Settings > Tokens). Use --scope read-write only if NetClaw should edit diagrams.\""
         },
         {
-          "line": 4066,
+          "line": 4096,
+          "declaration": "log_info \"Optional free token: printf '%s' \\\"\\$TOKEN\\\" | scripts/netapi-enable.sh account --token-stdin\""
+        },
+        {
+          "line": 4210,
           "declaration": "npm ci --prefix \"$genie_source\" --omit=dev --ignore-scripts --no-audit --no-fund || return 1"
         },
         {
-          "line": 4100,
+          "line": 4244,
           "declaration": "python3 \"$NETCLAW_DIR/scripts/jev-settings.py\" --env-file \"$RUNTIME_ENV\" setup || return 1"
         },
         {
-          "line": 4102,
+          "line": 4246,
           "declaration": "log_info \"Enable and configure Jev: python3 scripts/jev-settings.py --env-file '$RUNTIME_ENV' setup\""
         },
         {
-          "line": 4122,
+          "line": 4266,
           "declaration": "[ \"$RUNTIME\" = \"hermes\" ] || { log_error \"hermes-hud requires --runtime hermes\"; return 1; }"
         },
         {
-          "line": 4125,
+          "line": 4269,
           "declaration": "python3 \"$NETCLAW_DIR/scripts/install-hermes-hud-agent.py\" --home \"$RUNTIME_HOME\" || return 1"
         }
       ],
-      "sha256": "de4f168768e127c4cee7018c8541215bde61a72163c0c73aa6a3ce8ed6228de0",
+      "sha256": "5344be234503c32b46c39cbf64b94f98b1e93a6122edf9f6f7dc6ad184480ffa",
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
@@ -14226,7 +14276,7 @@
         "--version"
       ],
       "declarations": [],
-      "sha256": "a1664fcf28b57588802451fa908e59f65df7575e8c5262979db24a0a13be8ef3",
+      "sha256": "1965bbd43d81025a1fe04989802c697518474b3c0180fada158d3125c07efb3e",
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
@@ -14713,7 +14763,7 @@
           "declaration": "args_json = json.loads(sys.argv[3])"
         }
       ],
-      "sha256": "cefe0a95b2b3d2b081a03c3717fb625a1e2b3f4cf58188d071131b05ffc3d12b",
+      "sha256": "993345b0a0ea9d6016dfe7b06e5ffbe0c28c889e3596ac8655db221606b17ef9",
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {

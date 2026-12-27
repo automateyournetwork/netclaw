@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+source "$(dirname "${BASH_SOURCE[0]}")/installer-env.sh"
 # Rootless, per-install npm options. Never rewrite global npm configuration.
 netclaw_install_openclaw() {
     local policy="$NETCLAW_DIR/scripts/runtime-policy.py" npm_options option prefix probe
@@ -15,7 +16,7 @@ netclaw_install_openclaw() {
         log_info "npm's global prefix is not writable; installing OpenClaw with --prefix $prefix"
         npm_args+=(--prefix "$prefix")
     fi
-    if ! npm "${npm_args[@]}"; then
+    if ! netclaw_build npm "${npm_args[@]}"; then
         log_error "OpenClaw npm installation failed. Review npm's error above; no sudo retry was attempted."
         log_info "For EACCES, use a user-owned Node version manager or npm --prefix \"\$HOME/.local\"."
         return 1

@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import subprocess
+import shlex
 
 import pytest
 
@@ -205,25 +206,26 @@ netclaw_component_venv "$FIXTURE_SOURCE/.venv"
 @pytest.mark.parametrize('system, failure, expected', [(False, 0, 0), (False, 23, 1), (True, 0, 1)])
 def test_obsolete_pip_upgrade_is_isolated_and_failure_propagates(tmp_path, system, failure, expected):
     fake = tmp_path / 'base-python'
-    fake.write_text('''#!/bin/sh
+    calls = tmp_path / 'pip-calls'
+    fake.write_text(f'''#!/bin/sh
 if [ "$1" = -c ]; then
     case "$2" in
         *'version("pip")'*) exit 1 ;;
         *'sys.prefix != sys.base_prefix'*) exit "$FIXTURE_SYSTEM" ;;
     esac
 fi
-printf '%s\n' "$@" >> "$FIXTURE_CALLS"
-exit "$FIXTURE_UPGRADE_FAILURE"
+printf '%s\n' "$@" >> {shlex.quote(str(calls))}
+exit {failure}
 ''')
     fake.chmod(0o700)
-    calls = tmp_path / 'pip-calls'
     result = run(tmp_path, '''
 source scripts/lib/pip-helper.sh
 _netclaw_modern_component_pip "$NETCLAW_PY"
-''', FIXTURE_SYSTEM=str(int(system)), FIXTURE_UPGRADE_FAILURE=str(failure), FIXTURE_CALLS=str(calls))
+''', FIXTURE_SYSTEM=str(int(system)))
     assert result.returncode == expected, result.stdout + result.stderr
     if system:
         assert not calls.exists()
         assert 'Refusing to upgrade system pip' in result.stderr
     else:
-        assert 'pip>=23' in calls.read_text()
+        assert '--require-hashes' in calls.read_text()
+        assert 'installer-pip.txt' in calls.read_text()

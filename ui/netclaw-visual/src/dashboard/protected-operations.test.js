@@ -526,7 +526,7 @@ test('editing an owned file preserves its revision and exactly reuses an uncerta
   editor.dispatchEvent(new f.w.Event('input',{bubbles:true}));
   await until(() => f.button('Save changes') && !f.button('Save changes').disabled);
   f.button('Save changes').click();
-  await until(() => f.button('Retry original request'));
+  await until(() => f.button('Retry original request') && !f.button('Retry original request').disabled);
   const saved = Object.values(f.w.sessionStorage).join('');
   assert.ok(saved.includes(writes[0].nonce));
   assert.doesNotMatch(saved,/Incident notes|Revised incident notes/);

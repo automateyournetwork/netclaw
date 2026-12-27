@@ -10,9 +10,9 @@ tags: [aws, iam, cloudtrail, security, audit, compliance]
 
 ## MCP Servers
 
-- **IAM MCP**: `uvx awslabs.iam-mcp-server@latest --readonly` (stdio transport)
-- **CloudTrail MCP**: `uvx awslabs.cloudtrail-mcp-server@latest` (stdio transport)
-- **Requires**: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION` (or `AWS_PROFILE`)
+- **IAM MCP**: `aws-iam-mcp` (stdio transport)
+- **CloudTrail MCP**: `aws-cloudtrail-mcp` (stdio transport)
+- **Requires**: a named read-only `AWS_PROFILE` and optional `AWS_REGION`
 
 ## Key Capabilities
 
@@ -99,7 +99,7 @@ When checking AWS security compliance:
 
 ## Environment Variables
 
-- `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION` (or `AWS_PROFILE`)
+- a named read-only `AWS_PROFILE` and optional `AWS_REGION`
 
 ## Failure Behavior
 

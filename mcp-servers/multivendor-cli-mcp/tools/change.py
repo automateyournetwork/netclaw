@@ -38,7 +38,7 @@ from ssh_security import options as ssh_options
 import routing
 from credentials import CredentialError, require_auth, resolve as resolve_credential
 from inventory import sources as inv
-from policy.filter import Mode, evaluate
+from policy.filter import Mode, evaluate, shell_backed
 
 SERVER_ID = "multivendor-cli"
 
@@ -291,12 +291,16 @@ def apply_config(device: str, config: str, change_request: str | None = None,
         return payload
 
     # --- Gate 2: filter. Destructive config is refused regardless of approval. ---
-    for line in [ln for ln in config.splitlines() if ln.strip()]:
+    if not config.strip():
+        return {**base, "status": Stage.DENIED.value, "denied_reason": "empty configuration"}
+    for number, line in enumerate(config.splitlines(), 1):
+        if not line.strip():
+            continue
         verdict = evaluate(line, dev.platform, Mode.WRITE_ENABLED)
         if not verdict.allowed:
             _audit("change.denied.filter", device=device, line_length=len(line))
             return {**base, "status": Stage.DENIED.value,
-                    "denied_reason": f"config line {line.strip()!r}: {verdict.denied_reason}"}
+                    "denied_reason": f"config line {number}: {verdict.rule.value}"}
 
     # --- Gate 3: lab vs production (FR-025c) ---
     lab = is_lab(dev)
@@ -317,7 +321,7 @@ def apply_config(device: str, config: str, change_request: str | None = None,
                             "(Constitution Principle III)"}
 
     # --- Gate 5: explicit human approval (FR-025, Principle I) ---
-    if not approved_by:
+    if not approved_by or not approved_by.strip():
         _audit("change.awaiting_approval", device=device, cr=change_request)
         return {**base, "status": Stage.AWAITING_APPROVAL.value,
                 "classification": "lab" if lab else "production",
@@ -429,6 +433,9 @@ def _capture(device: str, dev: inv.Device) -> str | None:
 
 def _send_config(dev: inv.Device, config: str, timeout_s: int) -> dict:
     """Push configuration lines via netmiko's config mode."""
+    # Rollback also enters here, independently of apply_config's policy loop.
+    if shell_backed(dev.platform):
+        return {"ok": False, "error": "shell drivers do not support configuration writes"}
     from tools.raw import NETMIKO_DRIVER
     driver = NETMIKO_DRIVER.get((dev.platform or "").lower())
     if driver is None:

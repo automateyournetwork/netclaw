@@ -192,7 +192,8 @@ class ManagedTestbeds:
             if name in ('pyats_run_show_command', 'pyats_run_show_command_multi',
                         'pyats_show_logging', 'pyats_device_health', 'pyats_get_neighbors',
                         'pyats_find_interface_by_ip', 'pyats_ping_from_network_device',
-                        'pyats_show_running_config', 'pyats_disconnect_all'):
+                        'pyats_show_running_config', 'pyats_disconnect_all',
+                        'pyats_search_parsers', 'pyats_diagnostic_bundle'):
                 args = dict(args)
                 mode = args.pop('output_mode', 'inline')
                 if args.pop('change_ref', None):

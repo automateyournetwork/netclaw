@@ -1518,6 +1518,9 @@ class GatewayKeeper:
         self.lock, self.state = threading.RLock(), "asleep"
         self.last, self.inflight, self.since, self.error = clock(), 0, clock(), ""
         self.woke_at, self.wake_s = None, None
+        self.hold_until = 0.0   # an explicit owner Wake keeps the gateway for this long: no member admission may put it to sleep
+        self.turn_hold_s = float(os.environ.get('NETCLAW_GATEWAY_TURN_HOLD_S', '20'))
+        self.wake_hold_s = float(os.environ.get('NETCLAW_GATEWAY_WAKE_HOLD_S', '300'))
 
     def adopt(self):
         """The supervisor may already have a running gateway (hot mode or a restart): start in `ready`, not asleep."""
@@ -1525,7 +1528,7 @@ class GatewayKeeper:
             if self.ready():
                 self.state, self.last, self.since = "ready", self.clock(), self.clock()
 
-    def wake(self, timeout=None, reset=False):
+    def wake(self, timeout=None, reset=False, hold=False, begin=False):
         """Blocking: returns once the gateway answers (or {'ok': False} on timeout / failure). Safe to call from many threads.
         reset=True is an explicit owner action (the Wake button): it closes the restart circuit and clears the backoff first."""
         timeout = self.wake_timeout_s if timeout is None else float(timeout)
@@ -1534,15 +1537,21 @@ class GatewayKeeper:
             self.proc.reset()
         with self.lock:
             self.last = self.clock()
+            if reset or hold:
+                self.hold_until = self.clock() + self.wake_hold_s
             if self.state == "ready":
-                return {"ok": True, "state": "ready", "waited_s": 0.0}
+                if begin:
+                    self.inflight += 1   # taken in the same lock as the ready check: no member admission can slip in between
+                return {"ok": True, "state": "ready", "waited_s": 0.0, "began": bool(begin)}
             if self.state == "asleep":
                 self.state, self.since, self.error = "waking", self.clock(), ""
                 threading.Thread(target=self._bring_up, name="gateway-wake", daemon=True).start()
         while self.clock() - t0 < timeout:
             with self.lock:
                 if self.state == "ready":
-                    return {"ok": True, "state": "ready", "waited_s": round(self.clock() - t0, 1)}
+                    if begin:
+                        self.inflight += 1
+                    return {"ok": True, "state": "ready", "waited_s": round(self.clock() - t0, 1), "began": bool(begin)}
                 if self.state == "asleep":   # the bring-up failed
                     return {"ok": False, "state": "asleep", "error": self.error or "gateway_start_failed"}
             self.sleep_fn(0.5)
@@ -1583,6 +1592,7 @@ class GatewayKeeper:
         with self.lock:
             self.inflight = max(0, self.inflight - 1)
             self.last = self.clock()
+            self.hold_until = max(self.hold_until, self.clock() + self.turn_hold_s)   # a queued second question finds the gateway still here
 
     def touch(self):
         with self.lock:
@@ -1612,6 +1622,8 @@ class GatewayKeeper:
                 return {"ok": True, "state": "asleep"}
             if self.inflight or self.state == "waking":
                 return {"ok": False, "error": "busy", "inflight": self.inflight, "state": self.state}
+            if self.clock() < self.hold_until:   # the owner pressed Wake: members queue behind it (they retry), the gateway is not taken away
+                return {"ok": False, "error": "busy", "held_s": round(self.hold_until - self.clock()), "state": self.state}
         return self.sleep_now(reason)
 
     def tick(self):
@@ -1680,7 +1692,7 @@ class _Handler(socketserver.StreamRequestHandler):
                 else:
                     out = {"gw_status": gw.status, "gw_touch": lambda: (gw.touch(), {"ok": True})[1], "gw_begin": lambda: (gw.begin(), {"ok": True})[1],
                            "gw_end": lambda: (gw.end(), {"ok": True})[1], "gw_sleep": gw.sleep_now,
-                           "gw_wake": lambda: gw.wake(req.get("timeout"), reset=bool(req.get("reset")))}.get(op, lambda: {"ok": False, "error": "unknown_op"})()
+                           "gw_wake": lambda: gw.wake(req.get("timeout"), reset=bool(req.get("reset")), hold=bool(req.get("hold") or req.get("reset")), begin=bool(req.get("begin")))}.get(op, lambda: {"ok": False, "error": "unknown_op"})()
             elif op == "delegate":
                 out = w.delegate(name, req.get("capability"), req.get("input", ""), req.get("timeout"))
             elif op == "run":

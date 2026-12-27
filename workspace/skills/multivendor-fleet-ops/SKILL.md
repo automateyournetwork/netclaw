@@ -21,6 +21,10 @@ run_fleet(target="edge", getters=["get_facts","get_interfaces"])
 run_fleet(target="srl1,srl2", command="show version")
 ```
 
+Raw fleet commands use the same per-device read policy as `run_command`. A command that is valid on
+SR Linux, such as `show version`, is denied on FRR unless it uses a supported wrapper such as
+`vtysh -c "show version"`. Preview the command for each inventory platform before a mixed-fleet run.
+
 ## Reading results — the invariant that matters
 
 **`requested` always equals `returned`.** Every targeted device appears, including failures. A

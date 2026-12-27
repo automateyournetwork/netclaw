@@ -306,14 +306,16 @@ class _TLSStream(asyncio.Protocol):
 
 
 async def open_connection(host, port, *, ca_file, server_hostname, handshake_timeout=10,
-                          cert_file=None, key_file=None):
+                          cert_file=None, key_file=None, sock=None):
     protocol = _TLSStream(_context(ca_file=ca_file, cert_file=cert_file, key_file=key_file,
                                    require_peer=True), server_hostname=server_hostname,
                           handshake_timeout=handshake_timeout,
                           profile='ncfed-cluster-mtls-v1' if cert_file else 'in2n-tls-exporter-v1')
     try:
+        # spec 291: a pre-connected socket (ziti) replaces host/port; TLS is unchanged.
+        target = {'sock': sock} if sock is not None else {'host': host, 'port': port}
         await asyncio.wait_for(asyncio.get_running_loop().create_connection(
-            lambda: protocol, host, port), handshake_timeout)
+            lambda: protocol, **target), handshake_timeout)
         return await protocol.ready
     except BaseException:
         protocol.abort()
@@ -346,7 +348,7 @@ class _OwnedServer:
 
 
 async def start_server(callback, host, port, *, cert_file, key_file, handshake_timeout=10,
-                       peer_ca_file=None, close_clients=False):
+                       peer_ca_file=None, close_clients=False, sock=None):
     context = _context(cert_file=cert_file, key_file=key_file, ca_file=peer_ca_file,
                        require_peer=peer_ca_file is not None)
     streams = set()
@@ -357,5 +359,7 @@ async def start_server(callback, host, port, *, cert_file, key_file, handshake_t
             streams.add(stream)
             stream.closed.add_done_callback(lambda _: streams.discard(stream))
         return stream
-    server = await asyncio.get_running_loop().create_server(protocol, host, port)
+    # spec 291: a bound listening socket (ziti service) replaces host/port.
+    target = {'sock': sock} if sock is not None else {'host': host, 'port': port}
+    server = await asyncio.get_running_loop().create_server(protocol, **target)
     return _OwnedServer(server, streams) if close_clients else server

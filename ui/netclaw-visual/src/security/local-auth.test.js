@@ -133,7 +133,7 @@ test('real local HUD refuses unauthenticated callers and admits the open link on
   assert.equal(await upgrade(server.port, { Cookie: cookie }), 401);
 });
 
-test('legacy cookie is upgraded in place by a valid open link, keeping conversations', { timeout: 30000 }, async t => {
+test('fresh authentication rotates a legacy cookie while keeping conversations', { timeout: 30000 }, async t => {
   const fixture = fixtureHome(t);
   const store = new Bindings(path.join(fixture.home, 'hud-bindings'), Date.now, { installationId: ID, kind: 'openclaw' });
   const legacy = store.create(); const before = store.read(legacy);
@@ -144,8 +144,10 @@ test('legacy cookie is upgraded in place by a valid open link, keeping conversat
   const key = readLocalAccess(fixture.home, ID);
   const opened = await fetch(`${server.url}/api/hud/local/open?c=${mintOpenCode(key, ID)}`, { redirect: 'manual', headers: { 'Sec-Fetch-Site': 'none', Cookie: `${name}=${legacy}` } });
   assert.equal(opened.status, 303);
-  assert.equal(opened.headers.get('set-cookie').split(';')[0], `${name}=${legacy}`);
-  const after = store.read(legacy);
+  const fresh = opened.headers.get('set-cookie').split(';')[0].split('=')[1];
+  assert.notEqual(fresh, legacy);
+  assert.throws(() => store.read(legacy), /Unauthenticated/);
+  const after = store.read(fresh);
   assert.equal(after.localAuth, 2); assert.ok(after.tasks.kept, 'conversations kept');
 });
 
@@ -165,4 +167,87 @@ test('spec 210 FR-015: NETCLAW_HUD_LEGACY_LOCAL stops startup with legacy_local_
     assert.equal(server.exited, true, 'the HUD must not start with the removed switch set');
     assert.equal(server.child.exitCode, 1);
   }
+});
+
+test('owner sessions survive ordinary restart, but never a key or mode change', { timeout: 30000 }, async t => {
+  const fixture = fixtureHome(t);
+  const server = await startServer(t, fixture);
+  const key = readLocalAccess(fixture.home, ID);
+  const response = await fetch(server.url + '/api/hud/session', { method: 'POST', headers: { 'X-NetClaw-Local-Key': key } });
+  const cookie = response.headers.get('set-cookie').split(';')[0];
+  const [name, value] = cookie.split('=');
+  const req = { headers: { cookie } };
+  const installation = { installationId: ID, kind: 'openclaw' };
+  const store = new Bindings(path.join(fixture.home, 'hud-bindings'), Date.now, installation);
+  const auth = (key, mode = 'local') => createLocalAuth({ key, mode, bindings: () => store, installation });
+  assert.ok(auth(key).authenticatedRequest(req));
+  assert.ok(auth(key).wsAllowed(req));
+  assert.equal(auth(key, 'itential').authenticatedRequest(req), false);
+  assert.equal(auth(key).authenticatedRequest({ headers: { cookie: `${cookie}; ${name}=${value}` } }), false);
+  assert.equal(auth(key).authenticatedRequest({ headers: { cookie: `nc_hud=${value}; ${name}=invalid` } }), false);
+  const saved = store.read(value);
+  assert.equal(JSON.stringify(saved).includes(key), false);
+  store.save(value, { ...saved, expires: saved.expires + 86400000 });
+  assert.equal(auth(key).authenticatedRequest(req), false, 'changing the expiry invalidates a binding');
+  store.save(value, saved);
+  fs.unlinkSync(localAccessFile(fixture.home));
+  const replacement = ensureLocalAccess(fixture.home, ID);
+  assert.equal(auth(replacement).authenticatedRequest(req), false);
+  assert.equal(auth(replacement).wsAllowed(req), false);
+  const next = await startServer(t, fixture);
+  assert.equal((await fetch(next.url + '/api/testbed/raw', { headers: { cookie } })).status, 401);
+  assert.equal(await upgrade(next.port, { Cookie: cookie }), 401);
+  assert.equal((await fetch(next.url + '/api/testbed/raw', { headers: { 'X-NetClaw-Local-Key': replacement } })).status, 200);
+});
+
+test('one-time links are consumed across instances and only expired receipts are removed', t => {
+  const { home } = fixtureHome(t);
+  const key = ensureLocalAccess(home, ID);
+  let clock = Date.now();
+  const installation = { installationId: ID, kind: 'openclaw' };
+  const store = new Bindings(path.join(home, 'hud-bindings'), () => clock, installation);
+  const auth = () => createLocalAuth({ key, installation, bindings: () => store, now: () => clock });
+  const code = mintOpenCode(key, ID, { now: clock });
+  assert.ok(auth().verifyOpen(code));
+  assert.equal(auth().verifyOpen(code), false);
+  const dir = path.join(store.directory, 'redeemed');
+  const [first] = fs.readdirSync(dir);
+  assert.equal(fs.statSync(path.join(dir, first)).mode & 0o777, 0o600);
+  fs.writeFileSync(path.join(dir, 'unrelated'), '');
+  clock += 121000;
+  assert.ok(auth().verifyOpen(mintOpenCode(key, ID, { now: clock })));
+  assert.equal(fs.existsSync(path.join(dir, first)), false);
+  assert.ok(fs.existsSync(path.join(dir, 'unrelated')));
+  fs.chmodSync(dir, 0o755);
+  assert.equal(auth().verifyOpen(mintOpenCode(key, ID, { now: clock })), false);
+});
+
+test('key reads revalidate the parent directory and exact owner-only file mode', t => {
+  const { home } = fixtureHome(t);
+  ensureLocalAccess(home, ID);
+  const file = localAccessFile(home);
+  fs.chmodSync(path.dirname(file), 0o755);
+  assert.throws(() => readLocalAccess(home, ID), /local_access_unsafe/);
+  fs.chmodSync(path.dirname(file), 0o700);
+  fs.chmodSync(file, 0o700);
+  assert.throws(() => ensureLocalAccess(home, ID), /local_access_unsafe/);
+});
+
+test('local API routes and authentication use the same case-sensitive spelling', { timeout: 30000 }, async t => {
+  const server = await startServer(t, fixtureHome(t));
+  assert.equal((await fetch(server.url + '/API/testbed/raw')).status, 404);
+  assert.equal((await fetch(server.url + '/api/testbed/raw')).status, 401);
+});
+
+test('concurrent HUD processes redeem the same sign-in link exactly once', { timeout: 30000 }, async t => {
+  const fixture = fixtureHome(t);
+  const first = await startServer(t, fixture);
+  const second = await startServer(t, fixture);
+  const code = mintOpenCode(readLocalAccess(fixture.home, ID), ID);
+  const results = await Promise.all([first, second].map(server =>
+    fetch(server.url + '/api/hud/local/open?c=' + code, {
+      redirect: 'manual', headers: { 'Sec-Fetch-Site': 'none' },
+    })));
+  assert.deepEqual(results.map(r => r.status).sort(), [303, 401]);
+  assert.equal(results.filter(r => r.headers.has('set-cookie')).length, 1);
 });

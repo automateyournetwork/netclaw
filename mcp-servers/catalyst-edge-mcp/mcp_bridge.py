@@ -103,14 +103,19 @@ def slack_strict_active() -> bool:
     return _SLACK_STRICT > 0
 
 
+def _owner_name():
+    import os
+    return (os.environ.get('NETCLAW_EDGE_SLACK_OWNER_NAME') or '').strip()[:40] or 'my owner'
+
+
 def strict_refusal(action: str, card_id: str = ''):
     """None when allowed; else why. While a question from a non-owner is in flight only a few status reads are served."""
     if not slack_strict_active():
         return None
     if action not in STRICT_ALLOWED:
-        return 'Not available to public Slack questions (ask John).'
+        return 'Not available to public Slack questions (ask ' + _owner_name() + ').'
     if action == 'card' and STRICT_CARD_DENY.search(card_id or ''):
-        return 'That card is not available to public Slack questions (ask John).'
+        return 'That card is not available to public Slack questions (ask ' + _owner_name() + ').'
     return None
 
 

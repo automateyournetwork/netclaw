@@ -8,7 +8,7 @@ No database. State is a pin file, a few 0600 files, and `.env` values. Files liv
 |---|---|
 | `schema` | `1` |
 | `servers.<id>.repo` | `owner/name`, GitHub release host only |
-| `version` | exact `MAJOR.MINOR.PATCH`; Proxmox `1.1.0` |
+| `version` | exact `MAJOR.MINOR.PATCH`; Proxmox `1.1.2` |
 | `assetTemplate` | `rust-proxmoxmcp_{version}_amd64.tar.gz`; `.sha256` and `.cosign.bundle` are appended |
 | `sha256` | 64 hex; **empty means "unreleased": install refuses** |
 | `binaryMember` | path of the executable inside the tarball, `rust-proxmoxmcp_{version}_amd64/rust-proxmoxmcp` |
@@ -32,7 +32,7 @@ State: `<runtime-home>/proxmox/bin/<version>/rust-proxmoxmcp`, symlink `bin/curr
 | `PROXMOX_PROTECTED_TAGS` / `PROXMOX_PROTECTED_VMIDS` | `protected` / empty | written to the cluster entry; always includes `protected` |
 | `PROXMOX_CLUSTERS_FILE` | empty | operator-managed multi-cluster file; overrides the single-cluster variables |
 | `PROXMOX_WRITE_MODE` | `read-only` | `read-only`, `lab`, `two-person` (requires the system form) |
-| `PROXMOX_AGENT_GUESTS` | empty | guest selector for the agent token; required for any write mode |
+| `PROXMOX_AGENT_GUESTS` | empty (`*`) | guest selector for the agent token; optional, default every guest; narrowing also narrows guest-level reads (one selector per token) |
 | `PROXMOX_ALLOW_DIRECT_COMMIT` | `false` | maps to `--allow-direct-commit` and to direct tools in the token |
 | `PROXMOX_MCP_PORT` | `30031` | loopback port |
 | `PROXMOX_MCP_TOKEN` | generated | agent bearer, private, written by configure |
@@ -49,11 +49,11 @@ The approver token is **not** a variable. `configure` refuses to continue if `.e
 | `PROXMOX_WRITE_MODE` | direct flag | Unit flags | Agent token tools | Agent token actions |
 |---|---|---|---|---|
 | `read-only` | ignored | none | `*` (reads only; writes unreachable by wildcard) | `read` |
-| `lab` | off | `--lab-mode` | `*` + change-set lifecycle | `read,low,destructive` on `PROXMOX_AGENT_GUESTS` |
+| `lab` | off | `--lab-mode` | `*` + change-set lifecycle | `read,low,destructive` on `PROXMOX_AGENT_GUESTS` (default `*`) |
 | `lab` | on | `--lab-mode --allow-direct-commit` | above + direct tools | same |
 | `two-person` (system unit only) | off/on | none / `--allow-direct-commit` | as `lab` (off/on) | same |
 
-Change-set lifecycle tools in the agent token: `plan_proxmox_destroy`, `get_proxmox_change_set`, `apply_proxmox_change_set`, `plan_restore_new_vmid`, `apply_restore_new_vmid`, `plan_firewall_change`, `get_firewall_change_set`, `apply_firewall_change`, `plan_ha_rule_change`, `get_ha_rule_change_set`, `apply_ha_rule_change`. Direct tools (added only with the flag): `stop_vm, shutdown_vm, reset_vm, stop_container, restart_container, stop_task, update_container_resources, clone_vm, create_vm, create_container, resize_disk, create_backup, start_vm, start_container, create_snapshot, download_iso`. No `approve_*` tool is ever in the agent token. `--protectedtag` appears in no row.
+Change-set lifecycle tools in the agent token: `plan_proxmox_destroy`, `get_proxmox_change_set`, `apply_proxmox_change_set`, `plan_restore_new_vmid`, `apply_restore_new_vmid`, `plan_firewall_change`, `get_firewall_change_set`, `apply_firewall_change`, `plan_ha_rule_change`, `get_ha_rule_change_set`, `apply_ha_rule_change`. Direct tools (added only with the flag): `stop_vm, shutdown_vm, reset_vm, stop_container, restart_container, stop_task, update_container_resources, clone_vm, create_vm, create_container, resize_disk, create_backup, start_vm, start_container, create_snapshot, download_iso`. The first 12 are refused by rust-proxmoxmcp 1.1.0 without `--allow-direct-commit` (`gate_direct_commit`: the interrupting verbs, `stop_task`, `update_container_resources`, `clone_vm`, `create_vm`, `create_container`, `resize_disk`, `create_backup`); `start_vm`, `start_container`, `create_snapshot` and `download_iso` are not gated by the server and NetClaw keeps them behind the same switch (verified against the 1.1.0 source). Protection (the `protected` tag or protected VMIDs) refuses `stop_vm`, `shutdown_vm`, `reset_vm`, `stop_container`, `restart_container`, `stop_task`, `update_container_resources` and `create_backup` in `stop` or `suspend` mode (server `INTERRUPTING_TOOLS` and `backup_interrupts`); it allows `start_vm`, `start_container`, `create_snapshot`, `create_backup` (snapshot mode), `clone_vm`, `resize_disk` (grow only; a shrink is refused outright), `create_vm`, `create_container` and `download_iso`, because the server treats them as non-interrupting Low operations. Guest selectors cannot say "not protected", so `PROXMOX_AGENT_GUESTS` is the operator's lever. No `approve_*` tool is ever in the agent token. `--protectedtag` appears in no row.
 
 ## Token profiles (`tokens.json`, digests only)
 

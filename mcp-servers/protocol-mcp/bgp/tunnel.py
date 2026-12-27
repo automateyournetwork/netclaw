@@ -176,9 +176,12 @@ class TunnelManager:
             self.logger.debug("Tunnel to AS%d already active", peer_as)
             return True
 
-        # Parse host:port (handle hostname:port format)
-        host, _, port_str = endpoint.rpartition(":")
-        port = int(port_str)
+        if endpoint.startswith("ziti://"):  # spec 291: an OpenZiti service has no port
+            host, port = endpoint, 0
+        else:
+            # Parse host:port (handle hostname:port format)
+            host, _, port_str = endpoint.rpartition(":")
+            port = int(port_str)
 
         if not self._reserve(peer_as):
             return False

@@ -66,12 +66,14 @@ call, not an error — read `refused_reason` and use the named server.
 
 Read-only by default; write tools are **absent** from the tool list unless an operator sets
 `MULTIVENDOR_WRITE_ENABLED`. Command filtering is enforced **server-side**, so it cannot be bypassed
-by rephrasing a request. Evaluation order: chaining (`;`, `&&`, `||`, `>`, `<`) is rejected first,
-then per-platform destructive verbs, then the read-only allowlist.
+by rephrasing a request. Preview a raw command with `check_command_policy` and the exact inventory
+platform before sending it.
 
 Chaining is checked first because `show version; write erase` begins with an allowlisted verb.
-
-A single `|` is fine — on network devices that is a display filter, not a shell pipe.
+A single `|` is allowed only as one reviewed display filter on a supported native CLI. Linux, FRR,
+Cumulus Linux, Edgecore SONiC and unknown platforms reject pipes. Shell-backed devices accept only
+literal reads such as `uptime` or `vtysh -c "show ip route"`. See `multivendor-raw-cli` for the
+supported forms.
 
 ## Environment variables
 

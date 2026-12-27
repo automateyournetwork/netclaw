@@ -296,9 +296,9 @@ def build_routes(rt, sess, gateway_client=None):
         if e:
             return e
         if request.query_params.get("wait") == "1":
-            out = await asyncio.to_thread(keeper, {"op": "gw_wake", "timeout": 120}, 135)
+            out = await asyncio.to_thread(keeper, {"op": "gw_wake", "timeout": 120, "hold": True}, 135)
         else:
-            asyncio.get_running_loop().run_in_executor(None, keeper, {"op": "gw_wake", "timeout": 120}, 135)
+            asyncio.get_running_loop().run_in_executor(None, keeper, {"op": "gw_wake", "timeout": 120, "hold": True}, 135)   # the Wake button holds the gateway awake
             out = {"ok": True, "state": "waking"}
         audit(s, "gateway.wake", "ok")
         return j(out or {"ok": True, "state": "ready"})
@@ -361,12 +361,13 @@ def build_routes(rt, sess, gateway_client=None):
             if _egress(rt) == "down":       # known to be down: say so in a few seconds, in plain words; nothing is sent, nothing is queued, nothing is resent
                 audit(s, "chat.message", "failed", conversation=task["id"], reason="model_unreachable")
                 return j({"error": MODEL_DOWN_TEXT, "fromGateway": False, "gatewayIssue": "model_unreachable"}, 503)
-            woke = await asyncio.to_thread(keeper, {"op": "gw_wake", "timeout": 120}, 135)   # no-op when it is awake / always on
+            woke = await asyncio.to_thread(keeper, {"op": "gw_wake", "timeout": 120, "begin": True}, 135)   # no-op when it is awake / always on; marks the turn in flight in the same step
             if woke is not None and not woke.get("ok"):
                 audit(s, "chat.message", "failed", conversation=task["id"], reason="gateway_wake")
                 return j({"error": "I was asleep and could not wake up (" + str(woke.get("error") or "unknown") + "). Press Wake and try again.",
                           "fromGateway": False, "gatewayIssue": "asleep"}, 503)
-            await asyncio.to_thread(keeper, {"op": "gw_begin"})
+            if not (woke and woke.get("began")):
+                await asyncio.to_thread(keeper, {"op": "gw_begin"})
             try:
                 text = await gw.complete(cfg, context or [{"role": "user", "content": message}], task["gatewayKey"], gc(),
                                          timeout_s=int(env.get("NETCLAW_EDGE_CHAT_TIMEOUT_S", "900")))

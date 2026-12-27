@@ -1,0 +1,7 @@
+awslabs.aws-network-mcp-server==0.0.17
+awslabs.cloudwatch-mcp-server==0.3.2
+awslabs.cloudtrail-mcp-server==0.1.2
+awslabs.iam-mcp-server==1.1.5
+fastmcp==4.1.2
+mcp==2.3.0
+awslabs.billing-cost-management-mcp-server==0.0.49

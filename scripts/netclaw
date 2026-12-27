@@ -8,6 +8,8 @@
 #   netclaw peering [status|bgp|n2n|ngrok]    protocol peering status (non-interactive)
 #   netclaw peering up|down                   start/stop daemon + ngrok together
 #   netclaw peering announce                  print an endpoint message to relay to peers
+#   netclaw peering ziti enroll <jwt>|status  enroll this claw's OpenZiti identity (spec 291)
+#   netclaw env set NAME=VALUE [...]           set a setting, replacing any line with that name
 #   netclaw chats [id]       list N2N chat sessions, or tail one
 #   netclaw chats --watch    live-watch for new sessions/lines (Ctrl+C to stop)
 #   netclaw link            (re)create the ~/.local/bin/netclaw symlink
@@ -129,7 +131,30 @@ env_set() {
     fi
 }
 
-ngrok_control() { python3 "$NETCLAW_ROOT/scripts/ngrok-control.py" "$@"; }
+# The installer's n2n interpreter, which holds the optional openziti package (spec 291); else python3.
+n2n_python() {
+    local record="$RUNTIME_HOME/python-runtimes/records/n2n"
+    if [ -f "$record" ]; then head -n 1 "$record"; else command -v python3; fi
+}
+
+# `netclaw env set NAME=VALUE [...]`: appending to .env leaves the old line in place, and some
+# readers refuse a file that names N2N_ROLE twice.
+env_set_cmd() {
+    [ "$#" -gt 0 ] || { echo "usage: netclaw env set NAME=VALUE [NAME=VALUE ...]"; return 1; }
+    local pair
+    for pair in "$@"; do
+        case "$pair" in
+            [A-Za-z_]*=*) ;;
+            *) echo "netclaw env set: expected NAME=VALUE, got '${pair%%=*}'"; return 1 ;;
+        esac
+    done
+    for pair in "$@"; do
+        env_set "${pair%%=*}" "${pair#*=}" || return 1
+        echo "  set ${pair%%=*}"
+    done
+}
+
+ngrok_control() { "$(n2n_python)" "$NETCLAW_ROOT/scripts/ngrok-control.py" "$@"; }
 ngrok_up() {
     ngrok_control status | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if d.get("state")=="running-owned" or d.get("federation_ready") is True else 1)'
 }
@@ -231,7 +256,8 @@ for p in n2n.get("peers", []):
 agent = out[2] if len(out) > 2 else {}
 print("    transport  : %s (process state only; admission is separate)" % (agent.get("state") or ("daemon-ready" if agent.get("federation_ready") else "unavailable")))
 for entry in (n2n.get("endpoint_registry") or {}).get("services", []):
-    print("      %s %s:%s TLS=%s admitted=%s" % (entry["service"], entry["routing_host"], entry["routing_port"], entry.get("tls_verified"), entry.get("authenticated")))
+    where = entry["routing_host"] + (":%s" % entry["routing_port"] if entry.get("routing_port") else "")
+    print("      %s %s TLS=%s admitted=%s" % (entry["service"], where, entry.get("tls_verified"), entry.get("authenticated")))
 '
 }
 
@@ -591,7 +617,8 @@ import json,sys; d=json.load(sys.stdin); print("    removed:", d.get("removed"),
 risk_token() {  # risk_token [label]
     api_post /n2n/enroll/token "{\"label\":\"${1:-}\"}" | python3 -c '
 import json,sys; d=json.load(sys.stdin)
-print("    error:", d["error"]) if "error" in d else print("    token:", d["token"])'
+print("    error:", d["error"]) if "error" in d else print("    token:", d["token"])
+sys.exit(1 if "error" in d else 0)'
 }
 
 risk_role() {  # risk_role <standalone|border|member> [risk-name] [stacks]
@@ -663,6 +690,7 @@ print("    %s" % d.get("note", ""))'
     echo ""
     echo "  Restart the mesh for the change to take effect, then verify:"
     echo "      systemctl --user restart netclaw-mesh.service"
+    echo "      (no netclaw-mesh unit: ./scripts/peering-setup.sh stop; ./scripts/peering-setup.sh start)"
     echo "      $(basename "$0") risk edge-check"
 }
 
@@ -1040,10 +1068,11 @@ case "${1:-}" in
             n2n)      peering_n2n ;;
             ngrok)    if [ "$#" -gt 2 ]; then shift 2; ngrok_control "$@"; else peering_ngrok; fi ;;
             transport) shift 2; ngrok_control "$@" ;;
+            ziti)     shift 2; exec "$(n2n_python)" "$NETCLAW_ROOT/scripts/ziti-peering.py" "$@" ;;
             up)       peering_start_all ;;
             down)     peering_stop_all ;;
             announce) peer_announce ;;
-            *)        echo "Usage: netclaw peering [status|bgp|n2n|ngrok|transport|up|down|announce]"; exit 1 ;;
+            *)        echo "Usage: netclaw peering [status|bgp|n2n|ngrok|transport|ziti|up|down|announce]"; exit 1 ;;
         esac ;;
     risk)
         case "${2:-status}" in
@@ -1079,7 +1108,12 @@ case "${1:-}" in
         fi ;;
     link)      do_link ;;
     daemon-api) shift; daemon_api "$@" ;;
+    env)
+        case "${2:-}" in
+            set) shift 2; env_set_cmd "$@" ;;
+            *)   echo "Usage: netclaw env set NAME=VALUE [NAME=VALUE ...]"; exit 1 ;;
+        esac ;;
     help|-h|--help)
-        sed -n '2,12p' "$SCRIPT_PATH" | sed 's/^# \{0,3\}//' ;;
+        sed -n '2,13p' "$SCRIPT_PATH" | sed 's/^# \{0,3\}//' ;;
     *) echo "Unknown command: $1 (try: netclaw help)"; exit 1 ;;
 esac

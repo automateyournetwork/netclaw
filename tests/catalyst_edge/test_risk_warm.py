@@ -1053,6 +1053,8 @@ def test_release_waits_for_the_gateway_to_exit_and_never_under_a_chat_turn():
     k.begin()
     assert k.release()["ok"] is False and not stopped
     k.end()
+    assert k.release()["ok"] is False and not stopped      # the short post-turn hold
+    clk.t += 25
     assert k.release()["ok"] is True and stopped
 
 
@@ -1135,3 +1137,23 @@ def test_a_try_with_no_answer_keeps_the_last_real_result_in_the_heartbeat_file()
     e.w.sched.run_job(jobs[0])                                    # a real finding replaces it and the old try note disappears
     new = json.loads(hb.read_text())
     assert new["status"] == "fail" and "latest_try" not in new
+
+
+def test_keeper_wake_hold_keeps_the_gateway_from_member_admission():
+    k, log = _keeper(idle_s=60, warn_s=50, wake_timeout_s=10)
+    assert k.wake(hold=True)["ok"]
+    rel = k.release("member x admission")
+    assert rel["ok"] is False and rel["error"] == "busy" and rel["held_s"] > 0 and "stop" not in log
+    k.hold_until = 0.0
+    assert k.release("member x admission")["ok"] is True and "stop" in log
+
+
+def test_keeper_wake_begin_is_atomic_and_a_finished_turn_is_briefly_held():
+    k, log = _keeper(idle_s=60, warn_s=50, wake_timeout_s=10)
+    r = k.wake(begin=True)
+    assert r["ok"] and r["began"] and k.inflight == 1
+    assert k.release("member admission")["ok"] is False          # a turn is in flight from the moment the gateway is ready
+    k.end()
+    assert k.release("member admission")["error"] == "busy"      # the next queued question keeps it for a moment
+    k.hold_until = 0.0
+    assert k.release("member admission")["ok"] is True

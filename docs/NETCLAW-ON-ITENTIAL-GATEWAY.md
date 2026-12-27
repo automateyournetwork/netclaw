@@ -86,6 +86,23 @@ start. To rotate a token (a demo NetBox resets its tokens regularly), update the
 After a restart, the Platform can report *No connection found to Gateway* for about
 30–40 seconds while the gateway re-establishes its connection. It recovers by itself.
 
+### Upgrading an existing Compose deployment
+
+The example drops all Linux capabilities and disables privilege escalation.
+For an existing deployment, add `cap_drop: [ALL]` and
+`security_opt: ["no-new-privileges:true"]` to the gateway service in your
+private Compose file. Preserve the image's `itential` user, the read-only
+secret mounts, loopback port bindings, project name and existing data volumes.
+Review any custom services that rely on setuid programs before upgrading.
+
+Back up the current configuration and persistent state. During a maintenance
+window, run `docker compose config --quiet` and recreate the service with
+`docker compose up -d --force-recreate netclaw-gateway`. Restarting an existing
+container alone does not apply the new security settings. Check gateway
+health as above and confirm Platform reconnection. If a required workflow
+fails, restore the previous private Compose file and recreate the service
+using the same volumes. Do not remove the volumes.
+
 ## The itential member is read-only
 
 Until Work Center approvals reach NetClaw, the itential member cannot change the Platform. That is

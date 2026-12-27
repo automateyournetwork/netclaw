@@ -35,15 +35,17 @@ approval. This complements NetClaw's gate; it changes none of NetClaw's servers.
   profile and keeps the profile's SOUL.md. `navigator-enable.sh hermes` calls it. NetClaw does not copy
   NAVIGATOR's plugins (one versioned source).
 - Q: Spec153 claws with an isolated `HERMES_HOME`? -> A: Not covered by `navigator-setup connect hermes`
-  (it expects `~/.hermes/profiles/<name>`). Out of scope here; NEEDS CLARIFICATION with the maintainers
-  on the preferred hook (see research.md R4).
+  (it expects `~/.hermes/profiles/<name>`). Out of scope. Resolved in
+  the 0.4.1 follow-up with the safe default: NetClaw does not register NAVIGATOR in such a claw and does not touch
+  its configuration; the guide says so.
 - Q: How is "the agent cannot approve" checked? -> A: `diagnose --live` starts the registered server,
   lists its tools and fails on a missing core tool or any tool whose name looks like an approval;
   `diagnose --hermes-profile P --approvals A` fails if the chat profile enables `push-approve`, if the
   approval profile does not, if it has agent tools, or if both are the same profile.
 - Q: Should NetClaw's own skills (pyats-config-mgmt, servicenow-change-workflow) mention NAVIGATOR? -> A:
-  Not in this PR. NEEDS CLARIFICATION: a one-line "when navigator is enabled for these devices, push through
-  it" is proposed for the maintainers to accept or decline.
+  No. Resolved in the 0.4.1
+  follow-up with the safe default: existing skills are not changed. The rule (a NAVIGATOR-managed device only through
+  `navigator`) stays in the navigator skill and the guide.
 
 ## User Scenarios & Testing *(mandatory)*
 

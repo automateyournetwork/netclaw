@@ -1,6 +1,6 @@
 # Quickstart: Proxmox VE integration (spec 286)
 
-Linux x86_64 (WSL2 x86_64 included). Needs rustproxmoxmcp 1.1.0 released and its sha256 filled in `config/external-binaries.json`.
+Linux x86_64 (WSL2 x86_64 included). Needs rustproxmoxmcp 1.1.2 released and its sha256 filled in `config/external-binaries.json`.
 
 ## 1. Proxmox side (once per cluster)
 
@@ -20,7 +20,7 @@ Ask NetClaw: "cluster health", "list guests on <cluster>", "firewall rules for g
 ## 3. Lab writes (single operator)
 
 ```bash
-# in .env: PROXMOX_WRITE_MODE=lab  PROXMOX_AGENT_GUESTS=tag:disposable
+# in .env: PROXMOX_WRITE_MODE=lab   (optional: PROXMOX_AGENT_GUESTS=tag:disposable to narrow the token; also narrows guest reads)
 ./scripts/proxmox-enable.sh enable
 ```
 
@@ -31,7 +31,7 @@ Ask: "snapshot-rollback guest 905" on a disposable guest: baseline, plan, previe
 Two-person needs the service under a separate OS user so the agent cannot read or edit the token store.
 
 ```bash
-# in .env: PROXMOX_WRITE_MODE=two-person  PROXMOX_AGENT_GUESTS=tag:disposable
+# in .env: PROXMOX_WRITE_MODE=two-person  (optional: PROXMOX_AGENT_GUESTS=tag:disposable)
 ./scripts/proxmox-enable.sh migrate-system      # sudo once; blanks PROXMOX_TOKEN_SECRET in .env; runs diagnose
 ```
 

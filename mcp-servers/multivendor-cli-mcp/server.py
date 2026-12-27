@@ -142,18 +142,18 @@ def server_info() -> dict:
 
 @mcp.tool()
 def check_command_policy(command: str, platform: str | None = None) -> dict:
-    """Evaluate a command against policy WITHOUT contacting any device.
+    """Preview raw read policy WITHOUT contacting any device. This cannot authorize writes.
 
     Lets an operator (or the agent) find out whether a command would be permitted
     before anything is attempted, and see which rule would reject it. Enforcement
     itself is server-side and unavoidable (FR-029); this only makes it inspectable.
     """
-    verdict = evaluate(command, platform, current_mode())
+    verdict = evaluate(command, platform, Mode.READ_ONLY)
     return {
         "server": SERVER_NAME,
         "command": command,
         "platform": platform,
-        "mode": current_mode().value,
+        "mode": Mode.READ_ONLY.value,
         "allowed": verdict.allowed,
         "rule": verdict.rule.value if verdict.rule else None,
         "denied_reason": verdict.denied_reason,

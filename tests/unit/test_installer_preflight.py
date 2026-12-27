@@ -51,7 +51,7 @@ def test_policy_and_derived_launcher_coverage():
     assert POLICY['components'].keys() <= CATALOG
     assert 'computer-use' in CATALOG
     commands = module.launch_commands()
-    assert commands['aws'] == {'uvx'}
+    assert 'aws' not in commands and POLICY['components']['aws']['commands'] == ['uv']
     assert commands['github'] == {'docker'}
     assert commands.keys() <= CATALOG
     report = evaluate(' '.join(CATALOG), FixtureHost(commands={'uv', 'uvx', 'docker', 'kubectl', 'tshark', 'nmap', 'ollama', 'go', 'clang'}))
@@ -87,7 +87,7 @@ def test_zoom_native_sdk_architecture(system, host_arch, python_arch, ok):
     assert evaluate('zoom-rtms', host, system, host_arch)['ok'] == ok
 
 
-@pytest.mark.parametrize('component,command', [('pyats','uv'), ('gait','uv'), ('aws','uvx'),
+@pytest.mark.parametrize('component,command', [('pyats','uv'), ('gait','uv'), ('aws','uv'),
     ('github','docker'), ('nsm','docker'), ('batfish','docker'), ('kubeshark','kubectl'),
     ('packet-buddy','tshark'), ('ollama','ollama'), ('nmap','nmap')])
 def test_selected_command_requirements(component, command):
@@ -322,3 +322,9 @@ def test_shell_platform_detection(tmp_path, system, arch, expected):
     assert result.returncode == 0
     assert result.stdout.strip() == system + '/' + expected + '/' + (
         '15.7.9' if system == 'Darwin' else 'fixture-kernel')
+
+
+def test_splunk_requires_operator_executable_even_if_uvx_is_available():
+    blocked = evaluate('splunk', FixtureHost(commands={'uvx'}))
+    assert not blocked['ok'] and 'splunk-mcp' in messages(blocked)
+    assert evaluate('splunk', FixtureHost(commands={'splunk-mcp'}))['ok']

@@ -20,7 +20,8 @@ metadata:
   `change`, `project` and others. Discover the exact tools with `tools/list`; do not assume more.
 - **Only a person approves.** You have no tool that can approve. Approval happens only when a person answers `/pushok CODE` in the approval
   channel, which belongs to a different bot. The code goes to that channel only and never reaches you.
-- Devices marked PRODUCTION are refused unless the host allows them. Lab devices are the normal target.
+- Devices marked PRODUCTION take the same approval path; the request flags them for the approver. Tell the user
+  when a change includes one.
 
 ## Rules
 
@@ -52,6 +53,8 @@ Only commands on the platform's list run; others are refused with a reason. Ever
    as in the running config with children indented; PAN-OS `set` / `delete` lines. One kind of device per
    change. NAVIGATOR checks the lines, locks the devices, saves a baseline, makes a dry-run diff and sends
    the approval request with a one-time code to the approval channel.
+   - Several devices: one change is one ticket and one approval, applied all or nothing. `lines` is one list (the
+     same lines everywhere) or a map with each device's own lines: `lines={"LEAF1": [...], "LEAF2": [...]}`.
    - "Apply at 02:00": add `at` ("02:00", "2026-11-13 02:00 EST"). It runs after a 30 s notice.
    - "Wait 1 hour for approval": add `wait_min=60` (5-1440) only when the user says so and the server
      advertises `wait_min` (navigator-mcp 0.3.4 or newer); otherwise the host's default wait applies

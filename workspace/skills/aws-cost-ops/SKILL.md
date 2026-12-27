@@ -10,9 +10,11 @@ tags: [aws, cost-explorer, billing, finops, cost-optimization]
 
 ## MCP Server
 
-- **Command**: `uvx awslabs.cost-explorer-mcp-server@latest` (stdio transport)
-- **Requires**: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION` (or `AWS_PROFILE`)
+- **Command**: `aws-cost-explorer-mcp` (stdio transport)
+- **Requires**: a named read-only `AWS_PROFILE` and optional `AWS_REGION`
 - **Note**: Cost Explorer API charges $0.01 per request — be mindful of query volume
+
+Use the `cost-explorer` tool from the billing package. Only its query operations are registered.
 
 ## Key Capabilities
 
@@ -91,7 +93,7 @@ For regular FinOps review:
 
 ## Environment Variables
 
-- `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION` (or `AWS_PROFILE`)
+- a named read-only `AWS_PROFILE` and optional `AWS_REGION`
 
 ## Failure Behavior
 

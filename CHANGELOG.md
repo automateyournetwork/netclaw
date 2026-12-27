@@ -7,6 +7,100 @@ NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs incremen
 NetClaw 2.2: CatClaw, the Edge Border on a Catalyst 9300, with Slack, federation grants, the VS Code and Mobile CatClaw areas and a one-command installer (`scripts/catclaw-install.sh`).
 [Spec 9000](specs/9000-edge-border-c9300/spec.md) · [Release notes](docs/releases/2.21.0.md)
 
+## [2.20.0] - 2026-12-25
+
+UniFi Network controllers through the external, signed rustunifimcp 0.9.1 server (spec [305-unifi-mcp](specs/305-unifi-mcp/spec.md)): read-only by default (13 tools), lab and two-person change sets (20), and opt-in direct-commit device and client actions (21). See [release notes](docs/releases/2.20.0.md).
+## [2.19.1] - 2026-12-24
+
+Reachability now preserves spaced port ranges and asks for clarification on invalid port numbers and JSON booleans.
+
+Spec [248-reachability-core](specs/248-reachability-core/spec.md). See [release notes](docs/releases/2.19.1.md).
+
+## [2.19.0] - 2026-12-24
+
+Security, runtime and installer hardening from community reviewer Bobby G Roberts (@BobbyGR): verified installer sources, locked AWS MCP runtimes, isolated MCP environments, multivendor command authorization, HUD session binding, reduced container privileges and pinned MCP packages. Thank you, Bobby.
+[Spec 306](specs/306-community-security-hardening/spec.md) · [Release notes](docs/releases/2.19.0.md)
+
+## [2.14.1] - 2026-12-23
+
+Proxmox `migrate-system` no longer imports the agent-writable token store, so a planted approver token cannot reach two-person mode.
+
+Spec [286-proxmox-mcp](specs/286-proxmox-mcp/spec.md). See [release notes](docs/releases/2.14.1.md).
+## [2.18.0] - 2026-12-23
+
+Operators can run a short, approved Python script on an IOS XE device itself, in Guest Shell.
+[Spec 304](specs/304-guest-shell/spec.md) · [Release notes](docs/releases/2.18.0.md)
+
+## [2.17.0] - 2026-12-23
+
+Operators can take a small, approved packet capture on a real IOS XE port or its control plane.
+[Spec 300](specs/300-packet-capture/spec.md) · [Release notes](docs/releases/2.17.0.md)
+
+## [2.16.0] - 2026-12-23
+
+Operators can save a device's state before a change and see exactly what is different afterwards.
+[Spec 299](specs/299-state-compare/spec.md) · [Release notes](docs/releases/2.16.0.md)
+
+## [2.15.0] - 2026-12-23
+
+Operators can read and stream live values from IOS XE over gNMI. Subscriptions, data filters and large responses now work correctly for every vendor.
+[Spec 302](specs/302-live-telemetry/spec.md) · [Release notes](docs/releases/2.15.0.md)
+
+## [2.14.0] - 2026-12-23
+
+Operators can make NETCONF changes on IOS XE that the device undoes by itself unless they are kept.
+[Spec 298](specs/298-netconf/spec.md) · [Release notes](docs/releases/2.14.0.md)
+
+## [2.13.0] - 2026-12-23
+
+Operators can check whether a Catalyst switch is ready for a software upgrade, with blockers, risks and open questions listed separately.
+[Spec 303](specs/303-upgrade-readiness/spec.md) · [Release notes](docs/releases/2.13.0.md)
+
+## [2.12.0] - 2026-12-23
+
+Operators can check whether a Catalyst 9000 switch's hardware matches its software, and find stuck programming, full tables and rising drops.
+[Spec 301](specs/301-hardware-forwarding/spec.md) · [Release notes](docs/releases/2.12.0.md)
+
+## [2.11.0] - 2026-12-23
+
+Operators can read selected YANG data over RESTCONF and make one approved change with read-back and undo. RESTCONF changes with JSON bodies now work.
+[Spec 297](specs/297-restconf/spec.md) · [Release notes](docs/releases/2.11.0.md)
+
+## [2.10.0] - 2026-12-23
+
+Operators can inspect Embedded Event Manager policies and add approved applets that capture evidence of intermittent faults. Configuration rollback now works on IOS XE and checks its result.
+[Spec 296](specs/296-eem/spec.md) · [Release notes](docs/releases/2.10.0.md)
+
+## [2.9.0] - 2026-12-23
+
+Operators can check a Catalyst switch's licenses, enforcement and reporting deadlines. Overdue reporting is found even when every license reads as in use.
+[Spec 295](specs/295-license-status/spec.md) · [Release notes](docs/releases/2.9.0.md)
+
+## [2.8.0] - 2026-12-23
+
+Operators can check a Catalyst switch stack's members, ports, redundancy and shared power, and learn what the next failure would do. A standalone switch is not mistaken for a broken stack.
+[Spec 294](specs/294-stack-health/spec.md) · [Release notes](docs/releases/2.8.0.md)
+
+## [2.7.0] - 2026-12-23
+
+Operators can check a Catalyst switch's power, fans, temperature and reset history. Power is compared across sources so an unpowered supply is not overlooked.
+[Spec 293](specs/293-platform-health/spec.md) · [Release notes](docs/releases/2.7.0.md)
+
+## [2.6.0] - 2026-12-23
+
+Operators can ask whether a copper cable is bad and run an approved test, search Genie parsers and collect related IOS XE evidence in one call. The managed pyATS runtime moves to 26.9.
+[Spec 292](specs/292-pyats-cable-diagnostics/spec.md) · [Release notes](docs/releases/2.6.0.md)
+
+## [2.5.0] - 2026-12-22
+
+Operators can read Proxmox VE clusters through the pinned, signed rust-proxmoxmcp server and opt in to governed lab changes, two-person approval or one-step direct-commit tools. Guest protection always holds.
+[Spec 286](specs/286-proxmox-mcp/spec.md) · [Release notes](docs/releases/2.5.0.md)
+
+## [2.4.1] - 2026-12-22
+
+Reachability keeps the full destination hostname in plain-language requests, including names such as `app.example.com` that start with hexadecimal characters.
+[Spec 248](specs/248-reachability-core/spec.md) · [Release notes](docs/releases/2.4.1.md)
+
 ## [2.4.0] - 2026-12-21
 
 Operators can review engineering standards, assess compliance, inspect policy conflicts in reachability advice, prepare validated service proposals and track workflow outcomes. Signed member reads and private assessment windows are opt-in.

@@ -175,6 +175,9 @@ The protocol self-heals so you don't babysit it across restarts:
 - **Endpoint auto-re-announce** — when your ngrok endpoint changes on restart,
   your claw announces it to federated peers over the live session and they
   re-dial automatically. No more manual host:port swapping.
+  To avoid the changing endpoint altogether, carry N2N over OpenZiti: the
+  address never changes and the Border opens no inbound port
+  ([docs/N2N-OVER-OPENZITI.md](docs/N2N-OVER-OPENZITI.md)).
 - **Capability/version negotiation** — peers on different OpenClaw builds
   interoperate (agent-flag and reply-shape differences are negotiated); a
   pre-053 peer degrades gracefully to 052 behavior.

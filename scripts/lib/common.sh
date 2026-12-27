@@ -33,33 +33,8 @@ check_command() {
 }
 
 clone_or_pull() {
-    local dir="$1" url="$2"
-    local revision="" manifest="${NETCLAW_DIR:-}/config/fastmcp-external-patches.json"
-    if [ -f "$manifest" ]; then
-        revision="$(python3 - "$manifest" "$(basename "$dir")" <<'PYREV'
-import json, sys
-entries = json.load(open(sys.argv[1]))['components'].values()
-print(next((e['reviewed_commit'] or '' for e in entries if e['directory'] == sys.argv[2]), ''))
-PYREV
-)" || return 1
-    fi
-    if [ -n "$revision" ]; then
-        if [ -d "$dir" ]; then
-            log_info "Keeping reviewed checkout and operator edits; compatibility hashes will be checked."
-        else
-            log_info "Cloning reviewed revision $revision from $url..."
-            git clone --no-checkout "$url" "$dir" || return 1
-            git -C "$dir" checkout --detach "$revision" || return 1
-        fi
-        return 0
-    fi
-    if [ -d "$dir" ]; then
-        log_info "Already cloned. Pulling latest..."
-        git -C "$dir" pull || log_warn "git pull failed, using existing version"
-    else
-        log_info "Cloning from $url..."
-        git clone "$url" "$dir"
-    fi
+    # Retain the legacy function name for component adapters, never pull a branch.
+    env -i PATH="$PATH" python3 -I -S "$NETCLAW_DIR/scripts/install-source.py" "$1" "$2"
 }
 
 # ───────────────────────────────────────────
@@ -173,7 +148,7 @@ define_paths() {
     SUBNET_MCP_DIR="$MCP_DIR/subnet-calculator-mcp"
     F5_MCP_DIR="$MCP_DIR/f5-mcp-server"
     CATC_MCP_DIR="$MCP_DIR/catc-mcp"
-    GITHUB_MCP_IMAGE="ghcr.io/github/github-mcp-server"
+    GITHUB_MCP_IMAGE="ghcr.io/github/github-mcp-server@sha256:7eae7f2c66ead4304e5695676cdcb17469fbf3eaa557c1fcb664adb934af7bf6"
     PACKET_BUDDY_MCP_DIR="$MCP_DIR/packet-buddy-mcp"
     FMC_MCP_DIR="$MCP_DIR/CiscoFMC-MCP-server-community"
     MERAKI_MCP_DIR="$MCP_DIR/meraki-magic-mcp-community"

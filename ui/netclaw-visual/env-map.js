@@ -191,7 +191,7 @@ export const ENV_MAP = {
   "computer-use": {
     "env": [],
     "files": [],
-    "notes": "No credentials, no env vars — installed via `openclaw skills install --global computer-use`, not config/openclaw.json. Live-viewing service (VNC 5900, noVNC 6080) is enforced loopback-only by the installer (see specs/050-computer-use-desktop/research.md R5)."
+    "notes": "Requires operator-provisioned computer-use actions and local-only VNC/noVNC listeners on ports 5900 and 6080. Installer checks only."
   },
   "jenkins": {
     "env": [
@@ -524,13 +524,11 @@ export const ENV_MAP = {
   },
   "aws": {
     "env": [
-      "AWS_ACCESS_KEY_ID",
-      "AWS_SECRET_ACCESS_KEY",
       "AWS_REGION",
       "AWS_PROFILE"
     ],
     "files": [],
-    "notes": "IAM credentials or named AWS CLI profile."
+    "notes": "Named AWS profile and optional region. Keep credentials outside NetClaw."
   },
   "gcp": {
     "env": [
@@ -821,7 +819,7 @@ export const ENV_MAP = {
       "SPLUNK_VERIFY_SSL"
     ],
     "files": [],
-    "notes": "Splunk MCP Server via uvx. Host is the Splunk management port URL (e.g., https://splunk:8089). Token is a Splunk auth token."
+    "notes": "Operator-provisioned splunk-mcp on the runtime PATH. Host is the Splunk management port URL (e.g., https://splunk:8089). Token is a Splunk auth token."
   },
   "terraform": {
     "env": [
@@ -1052,6 +1050,27 @@ export const ENV_MAP = {
       "docs/CONFIGURATION-BASELINES.md"
     ],
     "notes": "Single-tenant configuration standards preview. Named approvals are separate."
+  },
+  "proxmox": {
+    "env": [
+      "PROXMOX_ENDPOINT",
+      "PROXMOX_TOKEN_ID",
+      "PROXMOX_TOKEN_SECRET",
+      "PROXMOX_MCP_PORT",
+      "PROXMOX_MCP_TOKEN"
+    ],
+    "files": [],
+    "notes": "Proxmox VE API token (never root@pam) for the pinned rust-proxmoxmcp server. Local HTTP service on loopback; read-only by default. See docs/PROXMOX.md."
+  },
+  "unifi": {
+    "env": [
+      "UNIFI_ENDPOINT",
+      "UNIFI_API_KEY",
+      "UNIFI_MCP_PORT",
+      "UNIFI_MCP_TOKEN"
+    ],
+    "files": [],
+    "notes": "UniFi Network controller API key for the pinned rustunifimcp server. Local HTTP service on loopback; read-only by default. See docs/UNIFI.md."
   }
 };
 export const COMPONENT_ALIASES = {
@@ -1336,6 +1355,12 @@ export const COMPONENT_ALIASES = {
   ],
   "baseline": [
     "baseline"
+  ],
+  "proxmox": [
+    "proxmox"
+  ],
+  "unifi": [
+    "unifi"
   ]
 };
 export const COMPONENT_SETTINGS = {
@@ -7964,36 +7989,12 @@ export const COMPONENT_SETTINGS = {
   ],
   "aws": [
     {
-      "key": "AWS_ACCESS_KEY_ID",
-      "label": "Aws Access Key Id",
-      "help": "AWS Cloud (IAM credentials for 6 AWS MCP servers)",
-      "classification": "secret",
-      "valueType": "string",
-      "required": "always",
-      "condition": null,
-      "example": "",
-      "sharedWith": [],
-      "input": "user",
-      "provenance": [
-        {
-          "source": "config/openclaw.json#aws-network-mcp,aws-cloudwatch-mcp,aws-iam-mcp,aws-cloudtrail-mcp,aws-cost-explorer-mcp,aws-diagram-mcp",
-          "checkedAt": "2026-10-17",
-          "note": "Exact selected registration substitutions."
-        },
-        {
-          "source": "ui/netclaw-visual/env-map.js",
-          "checkedAt": "2026-10-17",
-          "note": "Existing card field inventory; requirement and classification reconciled into this catalog."
-        }
-      ]
-    },
-    {
       "key": "AWS_PROFILE",
-      "label": "Aws Profile",
-      "help": "Or use a named profile instead:",
+      "label": "AWS profile",
+      "help": "Named read-only SSO, role or temporary session profile in the runtime home.",
       "classification": "private",
       "valueType": "string",
-      "required": "optional",
+      "required": "always",
       "condition": null,
       "example": "my-profile",
       "sharedWith": [],
@@ -8013,37 +8014,13 @@ export const COMPONENT_SETTINGS = {
     },
     {
       "key": "AWS_REGION",
-      "label": "Aws Region",
-      "help": "IAM credentials or named AWS CLI profile.",
+      "label": "AWS region",
+      "help": "Region for AWS service calls.",
       "classification": "public",
       "valueType": "string",
       "required": "optional",
       "condition": null,
       "example": "us-east-1",
-      "sharedWith": [],
-      "input": "user",
-      "provenance": [
-        {
-          "source": "config/openclaw.json#aws-network-mcp,aws-cloudwatch-mcp,aws-iam-mcp,aws-cloudtrail-mcp,aws-cost-explorer-mcp,aws-diagram-mcp",
-          "checkedAt": "2026-10-17",
-          "note": "Exact selected registration substitutions."
-        },
-        {
-          "source": "ui/netclaw-visual/env-map.js",
-          "checkedAt": "2026-10-17",
-          "note": "Existing card field inventory; requirement and classification reconciled into this catalog."
-        }
-      ]
-    },
-    {
-      "key": "AWS_SECRET_ACCESS_KEY",
-      "label": "Aws Secret Access Key",
-      "help": "IAM credentials or named AWS CLI profile.",
-      "classification": "secret",
-      "valueType": "string",
-      "required": "always",
-      "condition": null,
-      "example": "",
       "sharedWith": [],
       "input": "user",
       "provenance": [
@@ -9021,7 +8998,7 @@ export const COMPONENT_SETTINGS = {
     {
       "key": "SPLUNK_TOKEN",
       "label": "Splunk Token",
-      "help": "Splunk MCP Server via uvx. Host is the Splunk management port URL (e.g., https://splunk:8089). Token is a Splunk auth token.",
+      "help": "Operator-provisioned splunk-mcp on the runtime PATH. Host is the Splunk management port URL (e.g., https://splunk:8089). Token is a Splunk auth token.",
       "classification": "secret",
       "valueType": "string",
       "required": "always",
@@ -9045,7 +9022,7 @@ export const COMPONENT_SETTINGS = {
     {
       "key": "SPLUNK_VERIFY_SSL",
       "label": "Splunk Verify Ssl",
-      "help": "Splunk MCP Server via uvx. Host is the Splunk management port URL (e.g., https://splunk:8089). Token is a Splunk auth token.",
+      "help": "Operator-provisioned splunk-mcp on the runtime PATH. Host is the Splunk management port URL (e.g., https://splunk:8089). Token is a Splunk auth token.",
       "classification": "public",
       "valueType": "boolean",
       "required": "optional",
@@ -12375,32 +12352,7 @@ export const COMPONENT_SETTINGS = {
     }
   ],
   "devnet-content-search": [],
-  "blender": [
-    {
-      "key": "BLENDER_HOST",
-      "label": "Blender Host",
-      "help": "Blender MCP Server (3D Network Topology Visualization) Community server: blender-mcp via uvx (requires Blender on Windows with addon) Addon: https://github.com/ahujasid/blender-mcp",
-      "classification": "private",
-      "valueType": "string",
-      "required": "optional",
-      "condition": null,
-      "example": "",
-      "sharedWith": [],
-      "input": "user",
-      "provenance": [
-        {
-          "source": "config/openclaw.json#blender-mcp",
-          "checkedAt": "2026-10-17",
-          "note": "Exact selected registration substitutions."
-        },
-        {
-          "source": "ui/netclaw-visual/env-map.js",
-          "checkedAt": "2026-10-17",
-          "note": "Existing card field inventory; requirement and classification reconciled into this catalog."
-        }
-      ]
-    }
-  ],
+  "blender": [],
   "ue5": [
     {
       "key": "UE5_MCP_URL",
@@ -16308,6 +16260,181 @@ export const COMPONENT_SETTINGS = {
           "source": "mcp-servers/baseline-mcp/server.py",
           "checkedAt": "2026-12-21",
           "note": "Operator-selected offline source (spec 288)."
+        }
+      ]
+    }
+  ],
+  "proxmox": [
+    {
+      "key": "PROXMOX_ENDPOINT",
+      "label": "Proxmox Endpoint",
+      "help": "Proxmox VE API URL, https://host:8006.",
+      "classification": "public",
+      "valueType": "url",
+      "required": "optional",
+      "condition": null,
+      "example": "https://pve.example.org:8006",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "specs/286-proxmox-mcp/data-model.md",
+          "checkedAt": "2026-12-21",
+          "note": "Integration configuration table."
+        }
+      ]
+    },
+    {
+      "key": "PROXMOX_TOKEN_ID",
+      "label": "Proxmox Token Id",
+      "help": "Proxmox API token id in user@realm!tokenid form; root@pam is refused.",
+      "classification": "private",
+      "valueType": "string",
+      "required": "optional",
+      "condition": null,
+      "example": "netclaw@pve!agent",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "specs/286-proxmox-mcp/data-model.md",
+          "checkedAt": "2026-12-21",
+          "note": "Integration configuration table."
+        }
+      ]
+    },
+    {
+      "key": "PROXMOX_TOKEN_SECRET",
+      "label": "Proxmox Token Secret",
+      "help": "Secret of the Proxmox API token; rendered to a 0600 file by scripts/proxmox-enable.sh.",
+      "classification": "secret",
+      "valueType": "string",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "specs/286-proxmox-mcp/data-model.md",
+          "checkedAt": "2026-12-21",
+          "note": "Integration configuration table."
+        }
+      ]
+    },
+    {
+      "key": "PROXMOX_MCP_PORT",
+      "label": "Proxmox Mcp Port",
+      "help": "Loopback port of the local rust-proxmoxmcp server.",
+      "classification": "public",
+      "valueType": "integer",
+      "required": "optional",
+      "condition": null,
+      "example": "30031",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "specs/286-proxmox-mcp/data-model.md",
+          "checkedAt": "2026-12-21",
+          "note": "Integration configuration table."
+        }
+      ]
+    },
+    {
+      "key": "PROXMOX_MCP_TOKEN",
+      "label": "Proxmox Mcp Token",
+      "help": "Agent bearer token, generated by scripts/proxmox-enable.sh.",
+      "classification": "secret",
+      "valueType": "string",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "generated",
+      "provenance": [
+        {
+          "source": "specs/286-proxmox-mcp/data-model.md",
+          "checkedAt": "2026-12-21",
+          "note": "Integration configuration table."
+        }
+      ]
+    }
+  ],
+  "unifi": [
+    {
+      "key": "UNIFI_ENDPOINT",
+      "label": "UniFi Endpoint",
+      "help": "UniFi Network controller URL, https://host; there is no skip-verify option.",
+      "classification": "public",
+      "valueType": "url",
+      "required": "optional",
+      "condition": null,
+      "example": "https://unifi.example.org",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "specs/305-unifi-mcp/data-model.md",
+          "checkedAt": "2026-12-24",
+          "note": "Integration configuration table."
+        }
+      ]
+    },
+    {
+      "key": "UNIFI_API_KEY",
+      "label": "UniFi Api Key",
+      "help": "Local API key of the controller; rendered to a 0600 file by scripts/unifi-enable.sh.",
+      "classification": "secret",
+      "valueType": "string",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "specs/305-unifi-mcp/data-model.md",
+          "checkedAt": "2026-12-24",
+          "note": "Integration configuration table."
+        }
+      ]
+    },
+    {
+      "key": "UNIFI_MCP_PORT",
+      "label": "UniFi Mcp Port",
+      "help": "Loopback port of the local rustunifimcp server.",
+      "classification": "public",
+      "valueType": "integer",
+      "required": "optional",
+      "condition": null,
+      "example": "30033",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "specs/305-unifi-mcp/data-model.md",
+          "checkedAt": "2026-12-24",
+          "note": "Integration configuration table."
+        }
+      ]
+    },
+    {
+      "key": "UNIFI_MCP_TOKEN",
+      "label": "UniFi Mcp Token",
+      "help": "Bearer token of the NetClaw agent on the local rustunifimcp server; written by scripts/unifi-enable.sh configure.",
+      "classification": "secret",
+      "valueType": "string",
+      "required": "optional",
+      "condition": null,
+      "example": "",
+      "sharedWith": [],
+      "input": "user",
+      "provenance": [
+        {
+          "source": "specs/305-unifi-mcp/data-model.md",
+          "checkedAt": "2026-12-24",
+          "note": "Integration configuration table."
         }
       ]
     }

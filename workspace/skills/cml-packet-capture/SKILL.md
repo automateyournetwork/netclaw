@@ -42,6 +42,8 @@ When a user says "capture traffic between R1 and R2 and analyze it":
    - `pcap_filter` — drill into specific traffic
 7. **Report findings**: Summarize the analysis in plain English
 
+For a real IOS XE device outside the lab, use `pyats-packet-capture`.
+
 ## Workflow: Targeted Protocol Capture
 
 When troubleshooting a specific protocol:

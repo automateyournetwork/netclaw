@@ -250,7 +250,7 @@ chmod 600 .env                           # create .env first (section 3.4); the 
 
 > **Two kinds of restart.** A *process* restart (what a code update does) does **not** re-read `edge.env`. After you change a setting in `.env`, run
 > `python3 scripts/catalyst_edge.py settings`, then a **full app stop and start** (`python3 scripts/catalyst_edge.py restart`). After any restart you sign
-> in again, the page answers after about 2 minutes 40 seconds, the tunnel and Slack reconnect within about 5 minutes, and every card settles in about 6 to 8 minutes.
+> in again, measured on 27 December 2026 from the stop command: the page and the tunnel are back after about 3 minutes, Slack after about 3 minutes 15 seconds, and the page reports *ready* after about 4 minutes 30 seconds.
 
 ### 4.1 Build the image
 
@@ -297,6 +297,13 @@ Lessons the script has built in: PKI first, then re-verify SSH from a **fresh** 
 self-signed trustpoint and is never re-pointed; the PKCS12 file is deleted in the same step. They exist because one run of ours left the
 switch unable to complete SSH or HTTPS handshakes after a certificate import. Details: [hard-won lessons](../NETCLAW-ON-CATALYST.md#hard-won-lessons-so-you-do-not-repeat-them).
 
+### The kit (phase 11, `risk`)
+
+Phase 11 delivers five files to the Border: the Risk source (`risk-src.tgz`), the HUD (`hud-src.tgz`), `risk_bootstrap.py`, `risk_init.py` and `ps-shim`. They live in the folder
+named by `NETCLAW_KIT` (default `~/.local/share/netclaw/catclaw-kit`). **If that folder is empty the installer builds it for you** with `python3 scripts/catclaw_kit.py`:
+it packs the tracked files of this checkout (so no `.env`, keys or local state), fetches four upstream MCP servers by full commit id (pyATS_MCP, mcp-nvd, netbox-mcp-server, subnet-calculator-mcp),
+builds the HUD (Node 22+; `--no-hud` skips it) and writes `SHA256SUMS` and `manifest.json` (which repository commit it came from). Run it yourself first if you want to look at the result.
+
 <details>
 <summary><strong>Prefer to do it by hand? The installer's individual commands</strong></summary>
 
@@ -310,12 +317,13 @@ python3 scripts/catalyst_edge.py status
 python3 scripts/catalyst_edge.py restart        # restart the app (then fix ARP and restart the tunnel)
 ```
 
-Start the workstation end of the tunnel yourself (the rebuild's `tunnel` phase does this for you):
+Start the workstation end of the tunnel yourself (the rebuild's `tunnel` phase does this for you; the two `slack.com` lines are only needed if you use [Slack](../EDGE-SLACK.md)):
 
 ```bash
 python3 scripts/edge_egress_proxy.py \
   --allow-host api.anthropic.com --allow-host services.nvd.nist.gov --allow-host www.cisa.gov \
   --allow-host apix.cisco.com --allow-host id.cisco.com \
+  --allow-host slack.com --allow-host '*.slack.com' \
   --route netbox.local=127.0.0.1:8000
 ```
 

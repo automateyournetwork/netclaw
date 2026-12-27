@@ -10,8 +10,8 @@ tags: [aws, cloudwatch, monitoring, metrics, alarms, logs, flow-logs]
 
 ## MCP Server
 
-- **Command**: `uvx awslabs.cloudwatch-mcp-server@latest` (stdio transport)
-- **Requires**: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION` (or `AWS_PROFILE`)
+- **Command**: `aws-cloudwatch-mcp` (stdio transport)
+- **Requires**: a named read-only `AWS_PROFILE` and optional `AWS_REGION`
 
 ## Key Capabilities
 
@@ -87,7 +87,7 @@ fields srcAddr, dstAddr, bytes
 
 ## Environment Variables
 
-- `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION` (or `AWS_PROFILE`)
+- a named read-only `AWS_PROFILE` and optional `AWS_REGION`
 
 ## Failure Behavior
 

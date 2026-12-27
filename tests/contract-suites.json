@@ -677,6 +677,29 @@
       },
       "timeout_seconds": 600
     },
+    "gnmi": {
+      "kind": "pytest",
+      "paths": [
+        "tests/gnmi"
+      ],
+      "environment": {
+        "path": ".contract-test-envs/gnmi",
+        "requirements": [
+          "mcp-servers/gnmi-mcp/requirements.txt"
+        ],
+        "packages": [
+          "pytest>=8,<9"
+        ],
+        "required_imports": [
+          "pytest",
+          "fastmcp",
+          "grpc",
+          "pygnmi"
+        ],
+        "prepend_path": true
+      },
+      "timeout_seconds": 300
+    },
     "token-budget": {
       "kind": "pytest",
       "paths": [
@@ -883,7 +906,8 @@
           "pytest-asyncio>=0.24,<1",
           "requests>=2.31,<3",
           "python-dotenv>=1,<2",
-          "PyYAML>=6,<7"
+          "PyYAML>=6,<7",
+          "lxml>=5,<7"
         ],
         "required_imports": [
           "mcp",
@@ -1375,6 +1399,60 @@
           "scripts/holddown-enable.sh diagnose --live"
         ],
         "description": "opt-in: start the registered junos-mcp entry and check that Holddown answers (tools/list only)"
+      },
+      "timeout_seconds": 120
+    },
+    "proxmox": {
+      "kind": "shell",
+      "command": [
+        "bash",
+        "tests/proxmox/run-tests.sh"
+      ],
+      "environment": {
+        "path": null,
+        "requirements": [],
+        "packages": [],
+        "required_imports": [],
+        "prepend_path": false
+      },
+      "live": {
+        "mode": "all",
+        "env": [
+          "PROXMOX_MCP_LIVE"
+        ],
+        "command": [
+          "bash",
+          "-c",
+          "scripts/proxmox-enable.sh diagnose --live"
+        ],
+        "description": "opt-in, VM 637 only: start the installed rust-proxmoxmcp and check tools/list against the registered entry"
+      },
+      "timeout_seconds": 120
+    },
+    "unifi": {
+      "kind": "shell",
+      "command": [
+        "bash",
+        "tests/unifi/run-tests.sh"
+      ],
+      "environment": {
+        "path": null,
+        "requirements": [],
+        "packages": [],
+        "required_imports": [],
+        "prepend_path": false
+      },
+      "live": {
+        "mode": "all",
+        "env": [
+          "UNIFI_MCP_LIVE"
+        ],
+        "command": [
+          "bash",
+          "-c",
+          "scripts/unifi-enable.sh diagnose --live"
+        ],
+        "description": "opt-in, lab controller only: start the installed rustunifimcp and check tools/list against the registered entry"
       },
       "timeout_seconds": 120
     },

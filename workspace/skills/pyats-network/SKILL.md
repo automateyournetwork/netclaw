@@ -25,7 +25,7 @@ If collection limits are active, stay within the selected inventory and authoriz
 
 ## Managed dynamic tools
 
-The managed server has 35 tools by default: 34 pinned upstream tools and
+The managed server has 38 tools by default: 37 pinned upstream tools and
 `netclaw_testbed_compose`. New upstream names are `pyats_testbed_sources`,
 `pyats_testbed_source_inventories`, `pyats_testbed_build`, `pyats_testbed_validate`,
 `pyats_testbed_activate`, `pyats_testbed_list`, `pyats_testbed_get`, and
@@ -39,6 +39,26 @@ permits activation. Native raw fetch/static merge are disabled in the managed wr
 source discovery explains the equivalent composition route. Console ports, controller
 status and inventory membership never prove SSH access or device health. Restart
 requires rebuilding, validating and activating in the new process.
+
+## Cable tests, parser search and bundles
+
+```bash
+# Find a command that returns structured JSON. Contacts no device.
+PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "${PYATS_PYTHON:-python3} -u $PYATS_MCP_SCRIPT" pyats_search_parsers '{"query":"power inline","os":"iosxe"}'
+# Collect related IOS XE reads: interface, layer2, hardware, platform_health, stack, licensing, eem, forwarding, upgrade, capacity or access_security.
+PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "${PYATS_PYTHON:-python3} -u $PYATS_MCP_SCRIPT" pyats_diagnostic_bundle '{"device_name":"SW1","bundle":"interface","interface":"Gi1/0/37"}'
+# Read the last stored copper cable test (TDR) for one IOS or IOS XE port.
+PYATS_TESTBED_PATH=$PYATS_TESTBED_PATH python3 $MCP_CALL "${PYATS_PYTHON:-python3} -u $PYATS_MCP_SCRIPT" pyats_cable_diagnostics '{"device_name":"SW1","interface":"Gi1/0/37"}'
+```
+
+For a question about a cable, follow `pyats-cable-diagnostics`. Adding `"run_test":true` starts a new cable test, which **can drop the link**. The tool refuses any
+port that is not `notconnect` unless `"allow_link_disruption":true` is sent. Send it only after a
+person approves the interruption on that exact port, under the normal change controls. Never set it
+to get past a refusal. Allow 60 seconds for the call. After `incomplete` or `outcome_unknown`, read
+the stored result before considering another test.
+
+For power, fans, temperature and reset history, follow `pyats-platform-health`. For stacks and StackPower, follow `pyats-stack-health`. For licenses, follow `pyats-license-status`. For event policies, follow `pyats-eem`. For YANG data, follow `pyats-restconf`. For changes that undo themselves, follow `pyats-netconf`. For ASIC tables and drops, follow `pyats-hardware-forwarding`. Before an upgrade, follow `pyats-upgrade-readiness`. To compare state before and after a change, follow `pyats-state-compare`. To capture packets, follow `pyats-packet-capture`. To run a script on the device, follow `pyats-guest-shell`. In a bundle, `no_data` means the read found no entries. `failed` and `not_run` are evidence gaps, not
+healthy results.
 
 ## Server & Testbed
 

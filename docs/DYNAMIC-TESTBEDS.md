@@ -6,8 +6,8 @@ a testbed, probe a port or log in to a device. This is Spec160, source 1.14.0 an
 VS Code extension 1.4.0.
 
 The isolated runtime uses the revision pinned in the [pyATS installer](../scripts/setup-pyats-runtime.py).
-It supplies 34 tools, including eight dynamic-testbed tools. NetClaw adds
-`netclaw_testbed_compose`, for 35 tools in the managed pyATS server. The MCP server
+It supplies 44 tools, including eight dynamic-testbed tools. NetClaw adds
+`netclaw_testbed_compose`, for 45 tools in the managed pyATS server. The MCP server
 and skill counts are unchanged. Existing installations need an explicit reviewed
 component upgrade to acquire this version; an extension upgrade does not upgrade them.
 

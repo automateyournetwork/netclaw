@@ -57,6 +57,11 @@ When investigating a network issue with a pcap:
 5. Apply **pcap_filter** to focus on specific traffic
 6. Use **pcap_packet_detail** for deep inspection of suspect packets
 
+## Capture on a Real Device
+
+To capture on a Cisco IOS XE port or its control plane, use `pyats-packet-capture`. Pass the `pcap` path that it
+returns to the tools above.
+
 ## Common Display Filters
 
 | Filter | Purpose |

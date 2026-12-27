@@ -173,19 +173,39 @@ Read-only is the default and write tools are **not exposed at all** until you op
 MULTIVENDOR_WRITE_ENABLED=true
 ```
 
-Filtering is enforced **server-side**, in this order:
+### Raw command policy and migration
 
-1. Reject any command containing `;` `&&` `||` `>` `<` `` ` `` `$(`
-2. Reject a denylisted first token — per platform, because destructive syntax differs (VyOS `delete`,
-   MikroTik `/system reset-configuration`, SR Linux `tools system configuration`, SONiC `config erase`)
-3. In read-only mode, reject anything not starting with `show` / `display` / `get`
+The server checks every single-device and fleet read before resolving device
+credentials or opening SSH. Inventory lookup may still use a configured source
+of truth. Enabling writes leaves these read checks in place. Use
+`check_command_policy` with the exact inventory platform to preview the read
+filter. It never grants authorization or checks routing or device permissions.
 
-Chaining is rejected **first** and that ordering is deliberate: `show version; write erase` would pass
-an allowlist check on its first token.
+1. Commands must be printable, single-line text of at most 512 characters.
+   Separators, redirection, command substitution and terminal controls are refused.
+2. Supported native CLIs accept one display filter after `show`, `display` or
+   `get`. Use `include`, `exclude`, `begin`, `section`, `match`, `except` or
+   `find` with a simple pattern, or use `count`, `no-more` or `json` alone.
+   For example, `show running-config | include bgp` is valid on Arista EOS.
+   Move additional filtering to the client. Unknown platforms reject pipes.
+3. Linux, FRR, Cumulus Linux and Edgecore SONiC accept only literal host reads
+   (`uptime` or `who`) or one supported wrapper query such as
+   `vtysh -c "show ip route"`, `cli -c 'show version'` or `birdc show protocols`.
+   Edgecore SONiC also permits a direct literal `show` query. VyOS raw reads
+   require a direct literal `show` query. Keep each query on one line and omit
+   pipes, shell expansions, extra flags and multiple wrapper invocations.
+4. The destructive-command denylist still applies. Native configuration changes
+   require the separate change tool, existing production approval checks, a
+   nonblank approver and a baseline. The generic writer and rollback path are
+   disabled for the four shell-backed targets above. Use an independently
+   approved, platform-specific configuration workflow for those targets.
 
-With writes enabled, every change is: capture baseline → require approval → apply → **verify actual
-state against expected via structured diff** → roll back on failure. Verification compares state, not
-whether the command returned successfully.
+After upgrading, restart the server and test saved queries with the preview
+tool before running them against a fleet. Keep device-side authorization and
+least-privilege accounts in place. Command filtering cannot establish operator
+identity or model every vendor-specific effect. To revert, disable writes and
+restore the previous server version as a unit. Review the older command policy
+before resuming access.
 
 ---
 

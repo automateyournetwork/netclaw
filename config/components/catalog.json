@@ -205,24 +205,36 @@
         "evpn-vxlan-fabric",
         "kepner-tregoe-network-troubleshooting",
         "pyats-asa-firewall",
+        "pyats-cable-diagnostics",
         "pyats-config-mgmt",
         "pyats-dynamic-test",
         "pyats-edge-aetest",
+        "pyats-eem",
         "pyats-f5-ltm",
         "pyats-f5-platform",
+        "pyats-guest-shell",
+        "pyats-hardware-forwarding",
         "pyats-health-check",
         "pyats-junos-interfaces",
         "pyats-junos-routing",
         "pyats-junos-system",
+        "pyats-license-status",
         "pyats-linux-network",
         "pyats-linux-system",
         "pyats-linux-vmware",
+        "pyats-netconf",
         "pyats-network",
+        "pyats-packet-capture",
         "pyats-parallel-ops",
+        "pyats-platform-health",
+        "pyats-restconf",
         "pyats-routing",
         "pyats-security",
+        "pyats-stack-health",
+        "pyats-state-compare",
         "pyats-topology",
-        "pyats-troubleshoot"
+        "pyats-troubleshoot",
+        "pyats-upgrade-readiness"
       ],
       "settings": [
         {
@@ -486,10 +498,10 @@
         "reason": "Expected access path is recorded in installer-access.json."
       },
       "estimate": {
-        "schemas": 35,
+        "schemas": 38,
         "method": "documented",
-        "source": "specs/160-dynamic-pyats-testbeds/verification.md",
-        "reason": "34 pinned upstream tools plus NetClaw managed composition; discovery is not live device qualification."
+        "source": "specs/292-pyats-cable-diagnostics/verification.md",
+        "reason": "37 pinned upstream tools plus NetClaw managed composition; discovery is not live device qualification."
       },
       "provenance": [
         {
@@ -10152,7 +10164,7 @@
       "platformReason": "Target platform per installer-preflight policy; native dependencies and actual discovery are checked separately.",
       "dependencies": [],
       "prerequisites": [
-        "Python 3.10 or newer for the selected isolated component runtime."
+        "Python 3.12 and uv for installation. A named AWS profile for cloud tools."
       ],
       "installer": {
         "function": "component_install_aws",
@@ -10179,36 +10191,12 @@
       ],
       "settings": [
         {
-          "key": "AWS_ACCESS_KEY_ID",
-          "label": "Aws Access Key Id",
-          "help": "AWS Cloud (IAM credentials for 6 AWS MCP servers)",
-          "classification": "secret",
-          "valueType": "string",
-          "required": "always",
-          "condition": null,
-          "example": "",
-          "sharedWith": [],
-          "input": "user",
-          "provenance": [
-            {
-              "source": "config/openclaw.json#aws-network-mcp,aws-cloudwatch-mcp,aws-iam-mcp,aws-cloudtrail-mcp,aws-cost-explorer-mcp,aws-diagram-mcp",
-              "checkedAt": "2026-10-17",
-              "note": "Exact selected registration substitutions."
-            },
-            {
-              "source": "ui/netclaw-visual/env-map.js",
-              "checkedAt": "2026-10-17",
-              "note": "Existing card field inventory; requirement and classification reconciled into this catalog."
-            }
-          ]
-        },
-        {
           "key": "AWS_PROFILE",
-          "label": "Aws Profile",
-          "help": "Or use a named profile instead:",
+          "label": "AWS profile",
+          "help": "Named read-only SSO, role or temporary session profile in the runtime home.",
           "classification": "private",
           "valueType": "string",
-          "required": "optional",
+          "required": "always",
           "condition": null,
           "example": "my-profile",
           "sharedWith": [],
@@ -10228,37 +10216,13 @@
         },
         {
           "key": "AWS_REGION",
-          "label": "Aws Region",
-          "help": "IAM credentials or named AWS CLI profile.",
+          "label": "AWS region",
+          "help": "Region for AWS service calls.",
           "classification": "public",
           "valueType": "string",
           "required": "optional",
           "condition": null,
           "example": "us-east-1",
-          "sharedWith": [],
-          "input": "user",
-          "provenance": [
-            {
-              "source": "config/openclaw.json#aws-network-mcp,aws-cloudwatch-mcp,aws-iam-mcp,aws-cloudtrail-mcp,aws-cost-explorer-mcp,aws-diagram-mcp",
-              "checkedAt": "2026-10-17",
-              "note": "Exact selected registration substitutions."
-            },
-            {
-              "source": "ui/netclaw-visual/env-map.js",
-              "checkedAt": "2026-10-17",
-              "note": "Existing card field inventory; requirement and classification reconciled into this catalog."
-            }
-          ]
-        },
-        {
-          "key": "AWS_SECRET_ACCESS_KEY",
-          "label": "Aws Secret Access Key",
-          "help": "IAM credentials or named AWS CLI profile.",
-          "classification": "secret",
-          "valueType": "string",
-          "required": "always",
-          "condition": null,
-          "example": "",
           "sharedWith": [],
           "input": "user",
           "provenance": [
@@ -12043,7 +12007,7 @@
       "platformReason": "Target platform per installer-preflight policy; native dependencies and actual discovery are checked separately.",
       "dependencies": [],
       "prerequisites": [
-        "Python 3.10 or newer for the selected isolated component runtime."
+        "Provision a reviewed splunk-mcp executable on the runtime PATH."
       ],
       "installer": {
         "function": "component_install_splunk",
@@ -12089,7 +12053,7 @@
         {
           "key": "SPLUNK_TOKEN",
           "label": "Splunk Token",
-          "help": "Splunk MCP Server via uvx. Host is the Splunk management port URL (e.g., https://splunk:8089). Token is a Splunk auth token.",
+          "help": "Operator-provisioned splunk-mcp on the runtime PATH. Host is the Splunk management port URL (e.g., https://splunk:8089). Token is a Splunk auth token.",
           "classification": "secret",
           "valueType": "string",
           "required": "always",
@@ -12113,7 +12077,7 @@
         {
           "key": "SPLUNK_VERIFY_SSL",
           "label": "Splunk Verify Ssl",
-          "help": "Splunk MCP Server via uvx. Host is the Splunk management port URL (e.g., https://splunk:8089). Token is a Splunk auth token.",
+          "help": "Operator-provisioned splunk-mcp on the runtime PATH. Host is the Splunk management port URL (e.g., https://splunk:8089). Token is a Splunk auth token.",
           "classification": "public",
           "valueType": "boolean",
           "required": "optional",
@@ -12138,18 +12102,18 @@
       "links": [
         {
           "role": "upstream",
-          "target": "https://pypi.org/project/splunk-mcp/",
-          "unavailableReason": ""
+          "target": "",
+          "unavailableReason": "The operator selects and verifies the local Splunk integration."
         },
         {
           "role": "netclaw",
-          "target": "README.md#mcp-servers-176",
+          "target": "docs/MCP-RUNTIME-PINS.md",
           "unavailableReason": ""
         },
         {
           "role": "vendor",
-          "target": "https://pypi.org/project/splunk-mcp/",
-          "unavailableReason": ""
+          "target": "",
+          "unavailableReason": "The operator selects and verifies the local Splunk integration."
         }
       ],
       "verification": {
@@ -12201,7 +12165,7 @@
       "platformReason": "Target platform per installer-preflight policy; native dependencies and actual discovery are checked separately.",
       "dependencies": [],
       "prerequisites": [
-        "Python 3.10 or newer for the selected isolated component runtime."
+        "uvx with Python 3.12.x. Write tools are enabled."
       ],
       "installer": {
         "function": "component_install_pagerduty",
@@ -18706,7 +18670,7 @@
       "category": "Analysis & Diagrams",
       "title": "Blender 3D",
       "description": "3D network topology rendering (requires Blender)",
-      "whenToChoose": "3D network topology visualization — draw CDP/LLDP topologies in Blender, color by device type, export PNG/video, add labels (5 tools)",
+      "whenToChoose": "Bundled local Blender topology viewer with device and link status updates and private PNG export (5 tools).",
       "order": 90,
       "platforms": [
         "macos",
@@ -18715,7 +18679,7 @@
       "platformReason": "Target platform per installer-preflight policy; native dependencies and actual discovery are checked separately.",
       "dependencies": [],
       "prerequisites": [
-        "Python 3.10 or newer for the selected isolated component runtime."
+        "Blender 4.2+ and NetClaw on the same macOS or Linux account. WSL requires Blender inside Linux."
       ],
       "installer": {
         "function": "component_install_blender",
@@ -18731,46 +18695,21 @@
       "skills": [
         "blender-3d-viz"
       ],
-      "settings": [
-        {
-          "key": "BLENDER_HOST",
-          "label": "Blender Host",
-          "help": "Blender MCP Server (3D Network Topology Visualization) Community server: blender-mcp via uvx (requires Blender on Windows with addon) Addon: https://github.com/ahujasid/blender-mcp",
-          "classification": "private",
-          "valueType": "string",
-          "required": "optional",
-          "condition": null,
-          "example": "",
-          "sharedWith": [],
-          "input": "user",
-          "provenance": [
-            {
-              "source": "config/openclaw.json#blender-mcp",
-              "checkedAt": "2026-10-17",
-              "note": "Exact selected registration substitutions."
-            },
-            {
-              "source": "ui/netclaw-visual/env-map.js",
-              "checkedAt": "2026-10-17",
-              "note": "Existing card field inventory; requirement and classification reconciled into this catalog."
-            }
-          ]
-        }
-      ],
+      "settings": [],
       "links": [
         {
           "role": "upstream",
-          "target": "https://github.com/ahujasid/blender-mcp",
+          "target": "blender_addon.py",
           "unavailableReason": ""
         },
         {
           "role": "netclaw",
-          "target": "README.md#mcp-servers-176",
+          "target": "workspace/skills/blender-3d-viz/quickstart.md",
           "unavailableReason": ""
         },
         {
           "role": "vendor",
-          "target": "https://github.com/ahujasid/blender-mcp",
+          "target": "https://www.blender.org/",
           "unavailableReason": ""
         }
       ],
@@ -19332,7 +19271,8 @@
       "platformReason": "Target platform per installer-preflight policy; native dependencies and actual discovery are checked separately.",
       "dependencies": [],
       "prerequisites": [
-        "Python 3.10 or newer for the selected isolated component runtime."
+        "Python 3.10 or newer for the selected isolated component runtime.",
+        "An installed Chrome or Chromium browser and Node.js ^20.19, ^22.12 or >=23."
       ],
       "installer": {
         "function": "component_install_chrome_devtools",
@@ -19420,7 +19360,8 @@
       "dependencies": [],
       "prerequisites": [
         "Python 3.10 or newer for the selected isolated component runtime.",
-        "the Xvfb/XFCE virtual desktop requires Linux"
+        "the Xvfb/XFCE virtual desktop requires Linux",
+        "Reviewed computer-use actions, ss and loopback VNC/noVNC services already provisioned."
       ],
       "installer": {
         "function": "component_install_computer_use",
@@ -23420,7 +23361,7 @@
         "schemas": 16,
         "method": "documented",
         "source": "specs/204-navigator-integration/verification.md",
-        "reason": "tools/list of navigator-mcp 0.3.4 on a lab host (16 tools)."
+        "reason": "tools/list of navigator-mcp 0.4.1 on a lab host (16 tools)."
       },
       "provenance": [
         {
@@ -25840,6 +25781,337 @@
         "note": "Only reads the operator-selected export. No device access, review, activation or execution tools.",
         "source": "mcp-servers/baseline-mcp/server.py"
       }
+    },
+    {
+      "id": "proxmox",
+      "category": "Labs & Simulation",
+      "title": "Proxmox VE",
+      "description": "Proxmox VE clusters through the pinned rust-proxmoxmcp server: read-only by default, governed lab changes (installed separately from the server binary)",
+      "whenToChoose": "Questions about, or governed changes to, guests, storage, firewall rules and tasks on a Proxmox VE cluster. Read-only unless you turn on lab mode; the server, not the agent, refuses changes to protected guests.",
+      "order": 129,
+      "platforms": [
+        "wsl2"
+      ],
+      "platformReason": "Linux x86_64 only: the upstream release has no macOS build. Run on Linux (WSL2 here).",
+      "dependencies": [],
+      "prerequisites": [
+        "Linux x86_64 with curl, tar and sha256sum.",
+        "A Proxmox VE API token (never root@pam); see docs/PROXMOX.md."
+      ],
+      "installer": {
+        "function": "component_install_proxmox",
+        "mode": "scoped",
+        "effects": [
+          "runtime-home",
+          "download"
+        ],
+        "reason": "Uses the fixed component function with owned runtime paths; downloads one pinned, hash-checked and signature-verified release; execution requires the scoped bridge and postcondition checks."
+      },
+      "servers": [
+        "proxmox-mcp"
+      ],
+      "skills": [
+        "proxmox-ops"
+      ],
+      "settings": [
+        {
+          "key": "PROXMOX_ENDPOINT",
+          "label": "Proxmox Endpoint",
+          "help": "Proxmox VE API URL, https://host:8006.",
+          "classification": "public",
+          "valueType": "url",
+          "required": "optional",
+          "condition": null,
+          "example": "https://pve.example.org:8006",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "specs/286-proxmox-mcp/data-model.md",
+              "checkedAt": "2026-12-21",
+              "note": "Integration configuration table."
+            }
+          ]
+        },
+        {
+          "key": "PROXMOX_TOKEN_ID",
+          "label": "Proxmox Token Id",
+          "help": "Proxmox API token id in user@realm!tokenid form; root@pam is refused.",
+          "classification": "private",
+          "valueType": "string",
+          "required": "optional",
+          "condition": null,
+          "example": "netclaw@pve!agent",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "specs/286-proxmox-mcp/data-model.md",
+              "checkedAt": "2026-12-21",
+              "note": "Integration configuration table."
+            }
+          ]
+        },
+        {
+          "key": "PROXMOX_TOKEN_SECRET",
+          "label": "Proxmox Token Secret",
+          "help": "Secret of the Proxmox API token; rendered to a 0600 file by scripts/proxmox-enable.sh.",
+          "classification": "secret",
+          "valueType": "string",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "specs/286-proxmox-mcp/data-model.md",
+              "checkedAt": "2026-12-21",
+              "note": "Integration configuration table."
+            }
+          ]
+        },
+        {
+          "key": "PROXMOX_MCP_PORT",
+          "label": "Proxmox Mcp Port",
+          "help": "Loopback port of the local rust-proxmoxmcp server.",
+          "classification": "public",
+          "valueType": "integer",
+          "required": "optional",
+          "condition": null,
+          "example": "30031",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "specs/286-proxmox-mcp/data-model.md",
+              "checkedAt": "2026-12-21",
+              "note": "Integration configuration table."
+            }
+          ]
+        },
+        {
+          "key": "PROXMOX_MCP_TOKEN",
+          "label": "Proxmox Mcp Token",
+          "help": "Agent bearer token, generated by scripts/proxmox-enable.sh.",
+          "classification": "secret",
+          "valueType": "string",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "generated",
+          "provenance": [
+            {
+              "source": "specs/286-proxmox-mcp/data-model.md",
+              "checkedAt": "2026-12-21",
+              "note": "Integration configuration table."
+            }
+          ]
+        }
+      ],
+      "links": [
+        {
+          "role": "upstream",
+          "target": "https://github.com/mechubsec/rustproxmoxmcp",
+          "unavailableReason": ""
+        },
+        {
+          "role": "netclaw",
+          "target": "workspace/skills/proxmox-ops/SKILL.md",
+          "unavailableReason": ""
+        },
+        {
+          "role": "vendor",
+          "target": "https://github.com/mechubsec/rustproxmoxmcp",
+          "unavailableReason": ""
+        }
+      ],
+      "verification": {
+        "adapter": "native-discovery",
+        "level": "discovery",
+        "reason": "Verify this component through its selected-harness registration; artifact presence alone is insufficient."
+      },
+      "estimate": {
+        "schemas": 36,
+        "method": "measured",
+        "source": "specs/286-proxmox-mcp/verification.md",
+        "reason": "Live tools/list of rust-proxmoxmcp 1.1.2 in the read-only default; lab mode lists 44 and lab with direct-commit 60."
+      },
+      "provenance": [
+        {
+          "source": "scripts/lib/install-steps.sh#component_install_proxmox",
+          "checkedAt": "2026-12-21",
+          "note": "Installer function."
+        },
+        {
+          "source": "specs/286-proxmox-mcp/spec.md",
+          "checkedAt": "2026-12-21",
+          "note": "Integration contract."
+        }
+      ],
+      "kind": "mcp-integration",
+      "access": {
+        "mode": "unknown",
+        "note": "Read-only by default; lab mode can change guests the agent token is scoped to. Protected guests are refused by the server. Review the Proxmox token's privileges.",
+        "source": "scripts/lib/install-steps.sh#component_install_proxmox"
+      }
+    },
+    {
+      "id": "unifi",
+      "category": "Fabric & Orchestration",
+      "title": "UniFi Network",
+      "description": "UniFi Network controllers through the pinned rustunifimcp server: read-only by default, governed lab changes (installed separately from the server binary)",
+      "whenToChoose": "Questions about, or governed changes to, sites, devices, clients, networks and firewall policy on a UniFi Network controller. Read-only unless you turn on lab mode; configuration writes always go through a reviewed change set.",
+      "order": 130,
+      "platforms": [
+        "wsl2"
+      ],
+      "platformReason": "Linux x86_64 only: the upstream release has no macOS build. Run on Linux (WSL2 here).",
+      "dependencies": [],
+      "prerequisites": [
+        "Linux x86_64 with curl, tar and sha256sum.",
+        "UniFi Network 10.5.67 or UniFi OS Server 5.1.37 or later, and a controller-side API key with the least access you need; see docs/UNIFI.md."
+      ],
+      "installer": {
+        "function": "component_install_unifi",
+        "mode": "scoped",
+        "effects": [
+          "runtime-home",
+          "download"
+        ],
+        "reason": "Uses the fixed component function with owned runtime paths; downloads one pinned, hash-checked and signature-verified release; execution requires the scoped bridge and postcondition checks."
+      },
+      "servers": [
+        "unifi-mcp"
+      ],
+      "skills": [
+        "unifi-ops"
+      ],
+      "settings": [
+        {
+          "key": "UNIFI_ENDPOINT",
+          "label": "UniFi Endpoint",
+          "help": "UniFi Network controller URL, https://host; there is no skip-verify option.",
+          "classification": "public",
+          "valueType": "url",
+          "required": "optional",
+          "condition": null,
+          "example": "https://unifi.example.org",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "specs/305-unifi-mcp/data-model.md",
+              "checkedAt": "2026-12-24",
+              "note": "Integration configuration table."
+            }
+          ]
+        },
+        {
+          "key": "UNIFI_API_KEY",
+          "label": "UniFi Api Key",
+          "help": "Local API key of the controller; rendered to a 0600 file by scripts/unifi-enable.sh.",
+          "classification": "secret",
+          "valueType": "string",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "specs/305-unifi-mcp/data-model.md",
+              "checkedAt": "2026-12-24",
+              "note": "Integration configuration table."
+            }
+          ]
+        },
+        {
+          "key": "UNIFI_MCP_PORT",
+          "label": "UniFi Mcp Port",
+          "help": "Loopback port of the local rustunifimcp server.",
+          "classification": "public",
+          "valueType": "integer",
+          "required": "optional",
+          "condition": null,
+          "example": "30033",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "specs/305-unifi-mcp/data-model.md",
+              "checkedAt": "2026-12-24",
+              "note": "Integration configuration table."
+            }
+          ]
+        },
+        {
+          "key": "UNIFI_MCP_TOKEN",
+          "label": "UniFi Mcp Token",
+          "help": "Bearer token of the NetClaw agent on the local rustunifimcp server; written by scripts/unifi-enable.sh configure.",
+          "classification": "secret",
+          "valueType": "string",
+          "required": "optional",
+          "condition": null,
+          "example": "",
+          "sharedWith": [],
+          "input": "user",
+          "provenance": [
+            {
+              "source": "specs/305-unifi-mcp/data-model.md",
+              "checkedAt": "2026-12-24",
+              "note": "Integration configuration table."
+            }
+          ]
+        }
+      ],
+      "links": [
+        {
+          "role": "upstream",
+          "target": "https://github.com/mechubsec/rustunifimcp",
+          "unavailableReason": ""
+        },
+        {
+          "role": "netclaw",
+          "target": "workspace/skills/unifi-ops/SKILL.md",
+          "unavailableReason": ""
+        },
+        {
+          "role": "vendor",
+          "target": "https://github.com/mechubsec/rustunifimcp",
+          "unavailableReason": ""
+        }
+      ],
+      "verification": {
+        "adapter": "native-discovery",
+        "level": "discovery",
+        "reason": "Verify this component through its selected-harness registration; artifact presence alone is insufficient."
+      },
+      "estimate": {
+        "schemas": 13,
+        "method": "measured",
+        "source": "specs/305-unifi-mcp/verification.md",
+        "reason": "Live tools/list of rustunifimcp 0.9.1 in the read-only default; lab and two-person list 20."
+      },
+      "provenance": [
+        {
+          "source": "scripts/lib/install-steps.sh#component_install_unifi",
+          "checkedAt": "2026-12-24",
+          "note": "Installer function."
+        },
+        {
+          "source": "specs/305-unifi-mcp/spec.md",
+          "checkedAt": "2026-12-24",
+          "note": "Integration contract."
+        }
+      ],
+      "kind": "mcp-integration",
+      "access": {
+        "mode": "unknown",
+        "note": "Read-only by default; lab mode can change objects on the controller through reviewed change sets. Review the privileges of the controller API key.",
+        "source": "scripts/lib/install-steps.sh#component_install_unifi"
+      }
     }
   ],
   "skills": [
@@ -26299,19 +26571,14 @@
     {
       "id": "aws-architecture-diagram",
       "title": "aws-architecture-diagram",
-      "description": "AWS architecture diagrams — generate visual network topology diagrams from live AWS infrastructure. Use when drawing AWS network diagrams, visualizing VPCs, mapping Transit Gateway topology, or generating architecture documentation.",
+      "description": "AWS architecture diagrams — generate visual network topology diagrams from supplied AWS resource data. Use when drawing AWS network diagrams, visualizing VPCs, mapping Transit Gateway topology, or generating architecture documentation.",
       "path": "workspace/skills/aws-architecture-diagram/SKILL.md",
-      "sha256": "1651a3c0fbdc825fa9ec00f3228f9a1faaf2da3d6738613621477d4e72e15678",
+      "sha256": "64b20497fa6ab8aa9b787db18ac12ed9ea26fb5c2741c43323bffc0671f0bdfb",
       "components": [
         "aws"
       ],
       "servers": [
-        "aws-cloudtrail-mcp",
-        "aws-cloudwatch-mcp",
-        "aws-cost-explorer-mcp",
-        "aws-diagram-mcp",
-        "aws-iam-mcp",
-        "aws-network-mcp"
+        "aws-diagram-mcp"
       ],
       "availability": "supported",
       "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
@@ -26334,17 +26601,12 @@
       "title": "aws-cloud-monitoring",
       "description": "AWS CloudWatch monitoring — metrics, alarms, log queries, VPC flow log analysis, network performance. Use when checking AWS alarms, analyzing VPC flow logs, investigating network latency, or monitoring VPN and NAT Gateway metrics.",
       "path": "workspace/skills/aws-cloud-monitoring/SKILL.md",
-      "sha256": "c1f27def2ad323552ae6a1e8d7c4406a2219bb26d9b7775e88b9d1cb4968cf1c",
+      "sha256": "dfaa92824c2fd81a57cb1977eb73c9ad285511726624b1d18cbd4cd11b166625",
       "components": [
         "aws"
       ],
       "servers": [
-        "aws-cloudtrail-mcp",
-        "aws-cloudwatch-mcp",
-        "aws-cost-explorer-mcp",
-        "aws-diagram-mcp",
-        "aws-iam-mcp",
-        "aws-network-mcp"
+        "aws-cloudwatch-mcp"
       ],
       "availability": "supported",
       "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
@@ -26367,17 +26629,12 @@
       "title": "aws-cost-ops",
       "description": "AWS Cost Explorer — spending analysis, service breakdowns, forecasts, cost anomalies. Use when analyzing AWS spending, investigating cost spikes, reviewing network cost drivers like NAT Gateway, or forecasting next month's bill.",
       "path": "workspace/skills/aws-cost-ops/SKILL.md",
-      "sha256": "2920dbbd6834ec837713fe20562b0935aba292170ed79f0df59cd5624502c219",
+      "sha256": "81e6bbe85254bcd661674ed68d888cc826536557569510a4f8c0c01a8657dd53",
       "components": [
         "aws"
       ],
       "servers": [
-        "aws-cloudtrail-mcp",
-        "aws-cloudwatch-mcp",
-        "aws-cost-explorer-mcp",
-        "aws-diagram-mcp",
-        "aws-iam-mcp",
-        "aws-network-mcp"
+        "aws-cost-explorer-mcp"
       ],
       "availability": "supported",
       "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
@@ -26400,16 +26657,11 @@
       "title": "aws-network-ops",
       "description": "AWS cloud networking — VPC, Transit Gateway, Cloud WAN, VPN, Network Firewall, ENI, flow logs. Use when auditing AWS VPCs, troubleshooting connectivity between EC2 instances, checking Transit Gateway routes, or investigating VPN tunnel status.",
       "path": "workspace/skills/aws-network-ops/SKILL.md",
-      "sha256": "407e420e236eb292f58c40749c361063473d66731e32bed19bcaaa99c9aaf7af",
+      "sha256": "b95edc4fe0b9fa655d042ecd8dad0c4dd62203850273f03982b0d0bb132f2762",
       "components": [
         "aws"
       ],
       "servers": [
-        "aws-cloudtrail-mcp",
-        "aws-cloudwatch-mcp",
-        "aws-cost-explorer-mcp",
-        "aws-diagram-mcp",
-        "aws-iam-mcp",
         "aws-network-mcp"
       ],
       "availability": "supported",
@@ -26433,17 +26685,13 @@
       "title": "aws-security-audit",
       "description": "AWS security auditing — IAM users/roles/policies, CloudTrail API events, security posture analysis. Use when auditing IAM permissions, investigating security incidents, checking MFA compliance, or tracing API activity in CloudTrail.",
       "path": "workspace/skills/aws-security-audit/SKILL.md",
-      "sha256": "9ce1a56f9a12328e283cbdfd0c2913d78e5d43a6193b711c9271b3ae2928f8b3",
+      "sha256": "e48cb1272c80009eb487917b69438550cfc890e551e4a1fd645aba27cee154a8",
       "components": [
         "aws"
       ],
       "servers": [
         "aws-cloudtrail-mcp",
-        "aws-cloudwatch-mcp",
-        "aws-cost-explorer-mcp",
-        "aws-diagram-mcp",
-        "aws-iam-mcp",
-        "aws-network-mcp"
+        "aws-iam-mcp"
       ],
       "availability": "supported",
       "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
@@ -26578,7 +26826,7 @@
       "title": "blender-3d-viz",
       "description": "Create 3D network topology visualizations in Blender from CDP/LLDP neighbor data",
       "path": "workspace/skills/blender-3d-viz/SKILL.md",
-      "sha256": "9b8b6f8b775701c6260a3188abe1a6324eb36307b4fc16f22bc77b4204721942",
+      "sha256": "c979a7645331f418f90c5386202b65b69a1254377841cd324eed882a458f848a",
       "components": [
         "blender"
       ],
@@ -27228,7 +27476,7 @@
       "title": "cml-packet-capture",
       "description": "CML packet capture — start, stop, download pcaps from CML lab links, integrate with Packet Buddy for analysis. Use when capturing packets in a CML lab, troubleshooting BGP or OSPF with packet analysis, or downloading pcap files for Wireshark review.",
       "path": "workspace/skills/cml-packet-capture/SKILL.md",
-      "sha256": "90bcefed1879329538341fdc8abac342b1b96c695ce8c76db662e55e9d87aa86",
+      "sha256": "7beeb7cc9d69b557834146503653d4a357c5e3fe31d8a190196ba465fed61357",
       "components": [
         "cml"
       ],
@@ -27452,7 +27700,7 @@
       "title": "desktop-gui-inspect",
       "description": "Full-desktop automation for targets that have no browser and no API at all — a legacy Java-based NMS client, a vendor's Windows-only configuration utility, a terminal emulator with no scriptable interface. Drives OpenClaw's ClawHub computer-use skill (Xvfb+XFCE virtual desktop, xdotool input automation) to read, confirm, or search state in a desktop-only application. Includes a VNC/noVNC Watch Mode so an operator can watch or take over live, the direct desktop analogue of the Chrome DevTools Watch Mode. Never used to submit, apply, or commit a configuration change — that remains the job of the relevant API-based skill.",
       "path": "workspace/skills/desktop-gui-inspect/SKILL.md",
-      "sha256": "0bb8eac8e413823ebdf29490cc868217d1f35481ef29c31d1b708ac4b39e1a26",
+      "sha256": "c40d0264c13027d4f02cfd925df497528e6a5d5d3cbea84f4e270b85f0454178",
       "components": [
         "computer-use"
       ],
@@ -28346,7 +28594,7 @@
       "title": "gnmi-telemetry",
       "description": "gNMI streaming telemetry operations for multi-vendor network devices. Query device state via structured YANG model paths, subscribe to real-time telemetry streams, apply ITSM-gated configuration changes, browse YANG capabilities, and compare gNMI data against CLI output.",
       "path": "workspace/skills/gnmi-telemetry/SKILL.md",
-      "sha256": "9b24f837c9e4797975de3928e53654363d1f5c3087f31866bcc2571ae22c6e21",
+      "sha256": "f1c9d4903c969692c75877f9fdda095cf409ef1a713a587e0ff0556f227df669",
       "components": [
         "gnmi"
       ],
@@ -28430,7 +28678,7 @@
       "title": "gns3-packet-capture",
       "description": "Capture network traffic on GNS3 links - start/stop captures, retrieve PCAP data",
       "path": "workspace/skills/gns3-packet-capture/SKILL.md",
-      "sha256": "e6b8924555107d3e97bde608fd57da9a57f0c67923171c63e0ccb65f889fac2f",
+      "sha256": "c1254d8717204400b36d359f4991355966c8750cc4c1dc2c7adf42d758b61838",
       "components": [
         "gns3"
       ],
@@ -28514,7 +28762,7 @@
       "title": "grafana-observability",
       "description": "Grafana observability platform — dashboards, Prometheus PromQL, Loki LogQL, alerting, incidents, OnCall schedules, annotations, datasource queries, panel rendering (75+ tools). Use when querying Grafana dashboards, searching Loki logs for syslog events, investigating firing alerts, or checking who is on call. For a direct PromQL query with no Grafana dashboard/panel/Loki/OnCall context needed, or when Grafana isn't configured, use `prometheus-monitoring` instead.",
       "path": "workspace/skills/grafana-observability/SKILL.md",
-      "sha256": "7ac85d2297cbd5eedcc987dbd34384dd07e13d9febeff065afd17340aae0c352",
+      "sha256": "d728d7194b0e3e5294ea80a639f32d7695f8af7d58581144ecf2b8e7b1a1e1f1",
       "components": [
         "grafana"
       ],
@@ -29614,7 +29862,7 @@
       "title": "multivendor-device-query",
       "description": "Query normalized device facts across mixed vendors or platforms without a dedicated NetClaw server. Use pyATS or Junos skills for their platform-specific workflows.",
       "path": "workspace/skills/multivendor-device-query/SKILL.md",
-      "sha256": "9ac305009a60e20f6c22f2ea9e19e9123fac64c2dc347dec61c4f35d2aded421",
+      "sha256": "a9dc8a1762298cc1f968324d1e9424d71aecc6f6cf8f587928b1a943c5f7854f",
       "components": [
         "multivendor-cli"
       ],
@@ -29642,7 +29890,7 @@
       "title": "multivendor-fleet-ops",
       "description": "Run read-only queries across multivendor device groups with explicit per-device outcomes. Use when the same operational question covers a fleet.",
       "path": "workspace/skills/multivendor-fleet-ops/SKILL.md",
-      "sha256": "89e973395b3a4cf259005dfcd575f670d9b3359e136f0ec32fa7059916845e8b",
+      "sha256": "eefdceb6df27eeb0a4b90db2018b44b331908588345f50a411a7a481745e4fb0",
       "components": [
         "multivendor-cli"
       ],
@@ -29670,7 +29918,7 @@
       "title": "multivendor-raw-cli",
       "description": "Check reachability and run operational CLI on platforms owned by multivendor-cli-mcp. Use after confirming device ownership; Cisco and Juniper use their dedicated servers.",
       "path": "workspace/skills/multivendor-raw-cli/SKILL.md",
-      "sha256": "a2173ebb4e0a46f6b0166c6698b19f8ece23389c4f7af09b717c449c98f4aaf7",
+      "sha256": "a9dc081d34e4ebe45ffbcf1af61e6f9ab8c7be78b7715d9de270abb8f7d8a721",
       "components": [
         "multivendor-cli"
       ],
@@ -30062,7 +30310,7 @@
       "title": "packet-analysis",
       "description": "Analyze network packet captures (.pcap/.pcapng) using Packet Buddy MCP. Use when opening a pcap file, inspecting packet captures, troubleshooting network traffic, analyzing retransmissions, or filtering packets by protocol.",
       "path": "workspace/skills/packet-analysis/SKILL.md",
-      "sha256": "30a42237c5399fd2e717917e8ffd23b33b6a5cde5353db62a7ef7929aa1ba8ef",
+      "sha256": "9b3ceda99a2d53a329dbc85a3224487f6266abc873845c87aa13c0130c853df7",
       "components": [
         "packet-buddy"
       ],
@@ -30448,11 +30696,39 @@
       }
     },
     {
+      "id": "pyats-cable-diagnostics",
+      "title": "pyats-cable-diagnostics",
+      "description": "Copper cable diagnosis on Cisco IOS and IOS XE switch ports with TDR - finds the port, reads evidence and the stored result first, asks before a disruptive test, explains the bad wire pair and distance, and confirms the link recovered. Use when asked whether a cable is bad, why a copper port is down, flapping, erroring or stuck at a low speed, or how far away a cable fault is. For fibre, routing or wider faults use `pyats-troubleshoot`.",
+      "path": "workspace/skills/pyats-cable-diagnostics/SKILL.md",
+      "sha256": "dcbbc4d3c9c1920f73c3bc161f72527cf29b54d77c636efff1013453797faba1",
+      "components": [
+        "pyats"
+      ],
+      "servers": [
+        "pyats-mcp"
+      ],
+      "availability": "supported",
+      "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/pyats-cable-diagnostics/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/pyats-cable-diagnostics/SKILL.md"
+      }
+    },
+    {
       "id": "pyats-config-mgmt",
       "title": "pyats-config-mgmt",
       "description": "Direct, pyATS-based network change management - pre-change baselines, configuration deployment, post-change verification, rollback procedures, and compliance validation. Use when pushing config to a device, planning a network change, rolling back a configuration, or running compliance checks outside of a governed workflow platform. When the change should go through Itential's golden-config/compliance engine instead, use `itential-automation`.",
       "path": "workspace/skills/pyats-config-mgmt/SKILL.md",
-      "sha256": "5053f0c1ff7c39f7bc05407ebc009beb5c2151d634747d73043c6da4d0d96f84",
+      "sha256": "c5f3655c77f654fb83160b832f7df3a8268df85046871d241e97c5e5a2197e14",
       "components": [
         "pyats"
       ],
@@ -30501,6 +30777,34 @@
         "mode": "unknown",
         "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
         "source": "workspace/skills/pyats-dynamic-test/SKILL.md"
+      }
+    },
+    {
+      "id": "pyats-eem",
+      "title": "pyats-eem",
+      "description": "Embedded Event Manager (EEM) on Cisco IOS XE - list event policies, check whether they ran or failed, and add an approved applet that captures evidence when a fault happens. Use when asked what EEM applets a switch has, why one did not fire, or how to catch an intermittent problem such as a flapping port while nobody is logged in. Applets here only collect evidence; they never fix or change anything.",
+      "path": "workspace/skills/pyats-eem/SKILL.md",
+      "sha256": "92053a13f9a7df46f8099116181f7140e15cb716cef04564a4b27146278a10e1",
+      "components": [
+        "pyats"
+      ],
+      "servers": [
+        "pyats-mcp"
+      ],
+      "availability": "supported",
+      "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/pyats-eem/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/pyats-eem/SKILL.md"
       }
     },
     {
@@ -30560,11 +30864,67 @@
       }
     },
     {
+      "id": "pyats-guest-shell",
+      "title": "pyats-guest-shell",
+      "description": "Run a short, reviewed Python script on a Cisco IOS XE device itself, in Guest Shell - check whether Guest Shell can be used, which apps hold the CPU and memory, run one approved script with a time limit, and return its output, errors and exit status. Use when asked about Guest Shell, on-box Python, or a check that must run faster or closer than a remote session can. For event-driven actions use pyats-eem; for single show commands use pyats-network.",
+      "path": "workspace/skills/pyats-guest-shell/SKILL.md",
+      "sha256": "97872fe00e1eb23d31bbbd26348bdc1f67058d729962f64ccb2525757b8fb141",
+      "components": [
+        "pyats"
+      ],
+      "servers": [
+        "pyats-mcp"
+      ],
+      "availability": "supported",
+      "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/pyats-guest-shell/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/pyats-guest-shell/SKILL.md"
+      }
+    },
+    {
+      "id": "pyats-hardware-forwarding",
+      "title": "pyats-hardware-forwarding",
+      "description": "Hardware forwarding on Cisco Catalyst 9000 switches - whether routes reached the ASIC, stuck or failed programming, full TCAM and hash tables, ASIC drops and CPU queue drops. Use when routing, ARP and interfaces look right but traffic still fails, when some routes or ACL entries do not take effect, or when the control plane is slow under load. Check interfaces, spanning tree and routing first with `pyats-troubleshoot`.",
+      "path": "workspace/skills/pyats-hardware-forwarding/SKILL.md",
+      "sha256": "3129cd8181443e4dedca659730ae3a4d7ea579a0962f78a34efb431137798220",
+      "components": [
+        "pyats"
+      ],
+      "servers": [
+        "pyats-mcp"
+      ],
+      "availability": "supported",
+      "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/pyats-hardware-forwarding/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/pyats-hardware-forwarding/SKILL.md"
+      }
+    },
+    {
       "id": "pyats-health-check",
       "title": "pyats-health-check",
       "description": "Comprehensive cross-platform network device health monitoring - CPU, memory, interfaces, hardware, NTP, logging, environment, and uptime analysis. Use when running a device health check, monitoring CPU or memory usage, checking interface errors, or validating NTP sync. For Juniper-specific deep system operations (firewall counters, DDoS protection, chassis alarms, services accounting), use `pyats-junos-system` instead.",
       "path": "workspace/skills/pyats-health-check/SKILL.md",
-      "sha256": "ddaced4c2615dad89a2ea146468a1197aa4d3f73dcf6c4c52dc327a985e06308",
+      "sha256": "9386b1d59e4773b660b15b22f175514f5af50c3913482fb8ee03b697f91a29de",
       "components": [
         "pyats"
       ],
@@ -30672,6 +31032,34 @@
       }
     },
     {
+      "id": "pyats-license-status",
+      "title": "pyats-license-status",
+      "description": "Smart Licensing status on Cisco Catalyst IOS XE switches - licenses in use, perpetual or subscription, enforcement, transport, and usage reporting deadlines. Finds overdue reporting that an IN USE status hides. Use when asked whether a switch is licensed correctly, which licenses it uses, or whether license reporting is late. Reads the device only; it cannot see contracts or a Smart Account.",
+      "path": "workspace/skills/pyats-license-status/SKILL.md",
+      "sha256": "8b4728fad59e45acabddd66725bffd8885a8082e918e6fe9c06a2b5c0a5ed79c",
+      "components": [
+        "pyats"
+      ],
+      "servers": [
+        "pyats-mcp"
+      ],
+      "availability": "supported",
+      "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/pyats-license-status/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/pyats-license-status/SKILL.md"
+      }
+    },
+    {
       "id": "pyats-linux-network",
       "title": "pyats-linux-network",
       "description": "Linux host network operations via pyATS — interface configuration, routing tables, network connections, and multi-table route inspection across fleet hosts. Use when checking Linux interface status, viewing routing tables, auditing host network config, or comparing routes across hosts.",
@@ -30756,11 +31144,39 @@
       }
     },
     {
+      "id": "pyats-netconf",
+      "title": "pyats-netconf",
+      "description": "Safe NETCONF changes on Cisco IOS XE - preview what a change would do, apply it so the device undoes it by itself unless it is kept, then keep or undo it. Use for risky or remote changes that could cut off access, when someone asks for a commit-confirmed, a self-reverting change or a dry run on the device, or to read YANG data over NETCONF. For one small RESTCONF change use `pyats-restconf`; for Junos use the Junos skills.",
+      "path": "workspace/skills/pyats-netconf/SKILL.md",
+      "sha256": "d4f172acad7f41edec36a47819561ef5016a30a77d1807d1304c994387c1018b",
+      "components": [
+        "pyats"
+      ],
+      "servers": [
+        "pyats-mcp"
+      ],
+      "availability": "supported",
+      "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/pyats-netconf/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/pyats-netconf/SKILL.md"
+      }
+    },
+    {
       "id": "pyats-network",
       "title": "pyats-network",
       "description": "Network device automation via pyATS - run show commands, ping, apply config, learn config/logging, list devices, run Linux commands on Cisco IOS-XE/NX-OS devices. Use when running CLI commands on routers or switches, checking interface status, applying configuration changes, or collecting device data via pyATS. To author or design a new aetest validation script (rather than execute an existing one), use `pyats-dynamic-test` instead.",
       "path": "workspace/skills/pyats-network/SKILL.md",
-      "sha256": "12292fc6838b563bbebbc9998e6ddd554eb26c186bc8b0c78eb4e6bcac1cd21a",
+      "sha256": "2153a93014bbfa7fce0337df87f24eceb2c7680de8cd9a2cd798be354fb876d4",
       "components": [
         "pyats"
       ],
@@ -30781,6 +31197,34 @@
         "mode": "unknown",
         "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
         "source": "workspace/skills/pyats-network/SKILL.md"
+      }
+    },
+    {
+      "id": "pyats-packet-capture",
+      "title": "pyats-packet-capture",
+      "description": "Small packet capture on a Cisco IOS XE switch or router - see whether packets arrive on a port, leave it, or reach the CPU, and save them as a pcap. The capture has a time and packet limit and is removed from the device afterwards. Use when asked to capture traffic on a real Catalyst port or its control plane, or to prove whether traffic reaches the device. For captures inside CML or GNS3 labs use cml-packet-capture or gns3-packet-capture; to analyze an existing pcap use packet-analysis.",
+      "path": "workspace/skills/pyats-packet-capture/SKILL.md",
+      "sha256": "8e123b0fdc4a8a7ba563e9b0c95a2f59cce1d5dac7bf1b9bfd73505ece17f38d",
+      "components": [
+        "pyats"
+      ],
+      "servers": [
+        "pyats-mcp"
+      ],
+      "availability": "supported",
+      "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/pyats-packet-capture/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/pyats-packet-capture/SKILL.md"
       }
     },
     {
@@ -30809,6 +31253,62 @@
         "mode": "unknown",
         "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
         "source": "workspace/skills/pyats-parallel-ops/SKILL.md"
+      }
+    },
+    {
+      "id": "pyats-platform-health",
+      "title": "pyats-platform-health",
+      "description": "Physical health of Cisco Catalyst IOS XE switches - power supplies, fans, temperature sensors, CPU and memory, plus reset and temperature history from the onboard failure log. Separates failed, absent and unread parts. Use when asked whether a switch's hardware, power, fans or temperature are healthy, or whether it keeps restarting. For a full device check including interfaces, NTP and logs use `pyats-health-check`; for server hardware use `hardware-health-check`.",
+      "path": "workspace/skills/pyats-platform-health/SKILL.md",
+      "sha256": "9c0711cf74ef5b61d09ce2940fe5c9f64d9aa4339e1e8f7d82e98468d1b295f8",
+      "components": [
+        "pyats"
+      ],
+      "servers": [
+        "pyats-mcp"
+      ],
+      "availability": "supported",
+      "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/pyats-platform-health/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/pyats-platform-health/SKILL.md"
+      }
+    },
+    {
+      "id": "pyats-restconf",
+      "title": "pyats-restconf",
+      "description": "RESTCONF and YANG on Cisco IOS XE - find the right model on the device, read selected structured state, and make one small approved change. Use when no Genie parser covers a command, when only a few fields are needed, or when someone asks for RESTCONF, YANG, native, IETF or OpenConfig data. For ordinary show commands use `pyats-network`; for Catalyst Center or NSO use their own skills.",
+      "path": "workspace/skills/pyats-restconf/SKILL.md",
+      "sha256": "3eda61fba9f162c7763a859d821570014fca93e8b40cba1f1fffafbc8a4ea42f",
+      "components": [
+        "pyats"
+      ],
+      "servers": [
+        "pyats-mcp"
+      ],
+      "availability": "supported",
+      "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/pyats-restconf/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/pyats-restconf/SKILL.md"
       }
     },
     {
@@ -30868,6 +31368,62 @@
       }
     },
     {
+      "id": "pyats-stack-health",
+      "title": "pyats-stack-health",
+      "description": "Stack health on Cisco Catalyst IOS XE switches - members and roles, stack ports, ring redundancy, standby state, StackPower budget and StackWise Virtual. Tells a standalone switch from a degraded stack. Use when asked whether a switch stack is healthy, a member or stack cable is missing, a stack can survive a failure, or shared stack power is enough. For power supplies, fans and temperature use `pyats-platform-health`.",
+      "path": "workspace/skills/pyats-stack-health/SKILL.md",
+      "sha256": "d7b12b46b0a88cdfaed977c5439fd4a67630b2188ada69fa5ba911ab7d48032f",
+      "components": [
+        "pyats"
+      ],
+      "servers": [
+        "pyats-mcp"
+      ],
+      "availability": "supported",
+      "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/pyats-stack-health/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/pyats-stack-health/SKILL.md"
+      }
+    },
+    {
+      "id": "pyats-state-compare",
+      "title": "pyats-state-compare",
+      "description": "Before and after checks for network devices - save learned state (interfaces, VLANs, spanning tree, routing, BGP, OSPF, ARP and more) before a change or maintenance window, then list exactly what is different afterwards. Ignores normal traffic counters and always reports rising error counters. Use when asked to prove what a change, upgrade or outage did, or to check that nothing else changed. For configuration drift against an approved baseline, use configuration baselines instead.",
+      "path": "workspace/skills/pyats-state-compare/SKILL.md",
+      "sha256": "4b90d5096a889a2a42f17ac9b2732bfaadd887dd26e477e0df820170f6481615",
+      "components": [
+        "pyats"
+      ],
+      "servers": [
+        "pyats-mcp"
+      ],
+      "availability": "supported",
+      "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/pyats-state-compare/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/pyats-state-compare/SKILL.md"
+      }
+    },
+    {
       "id": "pyats-topology",
       "title": "pyats-topology",
       "description": "Network topology discovery via CDP/LLDP neighbors, ARP tables, routing peers, and interface mapping to build complete network maps. Use when mapping the network, building a diagram, discovering what is connected to what, or documenting device neighbors and links.",
@@ -30900,7 +31456,7 @@
       "title": "pyats-troubleshoot",
       "description": "Systematic network troubleshooting - connectivity, routing, interface, protocol, and performance issues using structured OSI-layer and divide-and-conquer methodology, via direct CLI/pyATS access. Use when something is broken, a device is unreachable, a link is flapping, users report slow performance, or an OSPF/BGP adjacency is down. For a device managed by Catalyst Center, start with `catc-troubleshoot`'s controller/assurance view instead. Once a fault is isolated to routing specifically, `pyats-routing` covers RIB/FIB, redistribution, and convergence in more depth.",
       "path": "workspace/skills/pyats-troubleshoot/SKILL.md",
-      "sha256": "e20b3afbb064fd7c7a7589ac1b0c496060fe567fd61ce30e7f45461f43c7a40a",
+      "sha256": "7a504ff803b76a80703928ca31aac6ebd47d5b5f62a643212296b56b4012fa08",
       "components": [
         "pyats"
       ],
@@ -30921,6 +31477,34 @@
         "mode": "unknown",
         "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
         "source": "workspace/skills/pyats-troubleshoot/SKILL.md"
+      }
+    },
+    {
+      "id": "pyats-upgrade-readiness",
+      "title": "pyats-upgrade-readiness",
+      "description": "Upgrade readiness for Cisco Catalyst IOS XE switches - boot mode and settings, uncommitted install state, free space on every member, redundancy, ISSU support and rollback points. Lists blockers, risks and what a person must confirm before a software upgrade. Use when asked whether a switch is ready to upgrade, or to prepare an upgrade plan. It never copies, installs, commits or reloads anything.",
+      "path": "workspace/skills/pyats-upgrade-readiness/SKILL.md",
+      "sha256": "bd23eb50655c8246d08d30aef8db96dd0ecbecc0c9d7afa13efd386712715303",
+      "components": [
+        "pyats"
+      ],
+      "servers": [
+        "pyats-mcp"
+      ],
+      "availability": "supported",
+      "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/pyats-upgrade-readiness/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/pyats-upgrade-readiness/SKILL.md"
       }
     },
     {
@@ -31241,7 +31825,7 @@
       "title": "splunk-indexes",
       "description": "Discover and inspect Splunk indexes and configuration.",
       "path": "workspace/skills/splunk-indexes/SKILL.md",
-      "sha256": "8a75bec57377c7685af1263d348186675dc4bd4fcfbc6e99c44741171573f6f7",
+      "sha256": "37ab706bb5374615b0e883884f6bc39d8bb9c8804a35f3c9033da393e2b78826",
       "components": [
         "splunk"
       ],
@@ -31269,7 +31853,7 @@
       "title": "splunk-saved",
       "description": "Manage and run saved searches in Splunk.",
       "path": "workspace/skills/splunk-saved/SKILL.md",
-      "sha256": "267f13cc7a99b92948a78d58489e3d491e3898ad3db28a26f1cc26b8c3b06776",
+      "sha256": "59da6412086a31a23a4cfcdd411fbe8100e7cc004baaeb37add16a1c0e79b7cf",
       "components": [
         "splunk"
       ],
@@ -31297,7 +31881,7 @@
       "title": "splunk-search",
       "description": "Execute and validate SPL (Search Processing Language) queries.",
       "path": "workspace/skills/splunk-search/SKILL.md",
-      "sha256": "86a7a4d8b0442f76c05a7a0169fd3b22c9e25985bc1ec150f59beaad78da5433",
+      "sha256": "8a1db90994835126e003296855f437a19b5ce1b6c7a0ec6e7fcbeb2423c80cc4",
       "components": [
         "splunk"
       ],
@@ -32671,7 +33255,7 @@
       "title": "navigator",
       "description": "NAVIGATOR change control (external MCP, navigator-mcp) for device reads and configuration changes that a person approves out of band. Use when NAVIGATOR is enabled and the user asks to look at, or change, devices in a NAVIGATOR inventory. Reads go through `device`; every change is `change action=propose`, then a person answers `/pushok CODE` in a separate approval channel, then NAVIGATOR applies exactly that diff with a rollback. The agent never sees, asks for or relays an approval code.",
       "path": "workspace/skills/navigator/SKILL.md",
-      "sha256": "b02ea7dcaee8b650136cb362404969afb7b67991a1a6eb436f015e32a917720d",
+      "sha256": "9cc11fa8428408193f0c11cf4b0b1058fc2ce5b4104fdb29f6684bb1b11d7f75",
       "components": [
         "navigator"
       ],
@@ -32938,6 +33522,62 @@
         "mode": "unknown",
         "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
         "source": "workspace/skills/configuration-baseline/SKILL.md"
+      }
+    },
+    {
+      "id": "proxmox-ops",
+      "title": "proxmox-ops",
+      "description": "Read this for any question about Proxmox VE (PVE): clusters, nodes, guests (VMs and LXC containers), storage, snapshots, backups, tasks and firewall rules, for example when a vSRX, vMX or other lab guest runs on a hypervisor. Routes to the proxmox-mcp server, covers addressing by cluster and VMID, the several-cluster rule, what to do when it is not installed, when the token is refused or the cluster is unreachable, and what never to print. Also covers lab write mode: the governed plan, preview, apply and verify workflow with a GAIT record.",
+      "path": "workspace/skills/proxmox-ops/SKILL.md",
+      "sha256": "fda4082443c2bfb7ec691595880163657a01996e8aa99dc2983d8fd48206ba02",
+      "components": [
+        "proxmox"
+      ],
+      "servers": [
+        "proxmox-mcp"
+      ],
+      "availability": "supported",
+      "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/proxmox-ops/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/proxmox-ops/SKILL.md"
+      }
+    },
+    {
+      "id": "unifi-ops",
+      "title": "unifi-ops",
+      "description": "Read this for any question about UniFi Network: controllers, sites, devices (access points, switches, gateways), clients, networks, WLANs, firewall policy, statistics, site health, topology and traffic flows. Routes to the unifi-mcp server, covers addressing by controller, the several-controller rule, what to do when it is not installed, when the API key is refused or a controller is unreachable or too old, which calls need the private API, and what never to print. Also covers lab write mode: the governed change-set workflow with a GAIT record.",
+      "path": "workspace/skills/unifi-ops/SKILL.md",
+      "sha256": "47498ffa6a50075061545b72bddf66c24eca75b006a4e29a477f2dce2a8f3afb",
+      "components": [
+        "unifi"
+      ],
+      "servers": [
+        "unifi-mcp"
+      ],
+      "availability": "supported",
+      "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/unifi-ops/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/unifi-ops/SKILL.md"
       }
     }
   ],
@@ -33264,7 +33904,9 @@
         "tines",
         "holddown",
         "reachability",
-        "baseline"
+        "baseline",
+        "proxmox",
+        "unifi"
       ]
     }
   ],
@@ -33357,23 +33999,35 @@
         "evpn-vxlan-fabric",
         "kepner-tregoe-network-troubleshooting",
         "pyats-asa-firewall",
+        "pyats-cable-diagnostics",
         "pyats-config-mgmt",
         "pyats-dynamic-test",
+        "pyats-eem",
         "pyats-f5-ltm",
         "pyats-f5-platform",
+        "pyats-guest-shell",
+        "pyats-hardware-forwarding",
         "pyats-health-check",
         "pyats-junos-interfaces",
         "pyats-junos-routing",
         "pyats-junos-system",
+        "pyats-license-status",
         "pyats-linux-network",
         "pyats-linux-system",
         "pyats-linux-vmware",
+        "pyats-netconf",
         "pyats-network",
+        "pyats-packet-capture",
         "pyats-parallel-ops",
+        "pyats-platform-health",
+        "pyats-restconf",
         "pyats-routing",
         "pyats-security",
+        "pyats-stack-health",
+        "pyats-state-compare",
         "pyats-topology",
-        "pyats-troubleshoot"
+        "pyats-troubleshoot",
+        "pyats-upgrade-readiness"
       ],
       "servers": [
         "pyats-mcp"
@@ -33681,23 +34335,35 @@
         "evpn-vxlan-fabric",
         "kepner-tregoe-network-troubleshooting",
         "pyats-asa-firewall",
+        "pyats-cable-diagnostics",
         "pyats-config-mgmt",
         "pyats-dynamic-test",
+        "pyats-eem",
         "pyats-f5-ltm",
         "pyats-f5-platform",
+        "pyats-guest-shell",
+        "pyats-hardware-forwarding",
         "pyats-health-check",
         "pyats-junos-interfaces",
         "pyats-junos-routing",
         "pyats-junos-system",
+        "pyats-license-status",
         "pyats-linux-network",
         "pyats-linux-system",
         "pyats-linux-vmware",
+        "pyats-netconf",
         "pyats-network",
+        "pyats-packet-capture",
         "pyats-parallel-ops",
+        "pyats-platform-health",
+        "pyats-restconf",
         "pyats-routing",
         "pyats-security",
+        "pyats-stack-health",
+        "pyats-state-compare",
         "pyats-topology",
-        "pyats-troubleshoot"
+        "pyats-troubleshoot",
+        "pyats-upgrade-readiness"
       ],
       "servers": [
         "pyats-mcp"
@@ -34408,7 +35074,7 @@
         "computer-use"
       ],
       "role": "install",
-      "reason": "No credentials, no env vars — installed via `openclaw skills install --global computer-use`, not config/openclaw.json. Live-viewing service (VNC 5900, noVNC 6080) is enforced loopback-only by the installer (see specs/050-computer-use-desktop/research.md R5).",
+      "reason": "Requires operator-provisioned computer-use actions and local-only VNC/noVNC listeners on ports 5900 and 6080. Installer checks only.",
       "fieldKeys": [],
       "files": []
     },
@@ -34899,10 +35565,8 @@
         "aws"
       ],
       "role": "install",
-      "reason": "IAM credentials or named AWS CLI profile.",
+      "reason": "Named AWS profile and optional region. Keep credentials outside NetClaw.",
       "fieldKeys": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
         "AWS_REGION",
         "AWS_PROFILE"
       ],
@@ -35330,7 +35994,7 @@
         "splunk"
       ],
       "role": "install",
-      "reason": "Splunk MCP Server via uvx. Host is the Splunk management port URL (e.g., https://splunk:8089). Token is a Splunk auth token.",
+      "reason": "Operator-provisioned splunk-mcp on the runtime PATH. Host is the Splunk management port URL (e.g., https://splunk:8089). Token is a Splunk auth token.",
       "fieldKeys": [
         "SPLUNK_HOST",
         "SPLUNK_TOKEN",
@@ -35652,6 +36316,37 @@
         "mcp-servers/baseline-mcp/README.md",
         "docs/CONFIGURATION-BASELINES.md"
       ]
+    },
+    {
+      "surface": "proxmox",
+      "components": [
+        "proxmox"
+      ],
+      "role": "install",
+      "reason": "Proxmox VE API token (never root@pam) for the pinned rust-proxmoxmcp server. Local HTTP service on loopback; read-only by default. See docs/PROXMOX.md.",
+      "fieldKeys": [
+        "PROXMOX_ENDPOINT",
+        "PROXMOX_TOKEN_ID",
+        "PROXMOX_TOKEN_SECRET",
+        "PROXMOX_MCP_PORT",
+        "PROXMOX_MCP_TOKEN"
+      ],
+      "files": []
+    },
+    {
+      "surface": "unifi",
+      "components": [
+        "unifi"
+      ],
+      "role": "install",
+      "reason": "UniFi Network controller API key for the pinned rustunifimcp server. Local HTTP service on loopback; read-only by default. See docs/UNIFI.md.",
+      "fieldKeys": [
+        "UNIFI_ENDPOINT",
+        "UNIFI_API_KEY",
+        "UNIFI_MCP_PORT",
+        "UNIFI_MCP_TOKEN"
+      ],
+      "files": []
     }
   ],
   "choices": [

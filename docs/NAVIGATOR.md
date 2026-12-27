@@ -32,7 +32,7 @@ On the device host, as your user (no sudo). Read the script first:
 ```bash
 curl -fsSL https://navigator.atomidea.com/install.sh -o navigator-install.sh
 less navigator-install.sh
-bash navigator-install.sh --version 0.3.4
+bash navigator-install.sh --version 0.4.1
 ```
 
 It makes `~/navigator/.venv`, installs `navigator-mcp`, fetches the Hermes plugins of the same version into
@@ -47,14 +47,15 @@ optional extras (HTTPS, ServiceNow, change validation). Then add the devices:
 ```bash
 navigator-setup                                   # the interview; run it again any time
 atlas-interview run inventory_new                 # an inventory (lab or production)
-atlas-interview run record_add                    # a device (or bulk_import, or source_import from NetBox / Nautobot)
+atlas-interview run record_add                    # a device (or bulk_import, or source_import from NetBox / Nautobot / CloudVision / NetBrain)
 atlas-interview run credential_new                # a credential tag
 atlas-interview secret <draft> LOGIN_PASSWORD     # its password, asked without echo
 atlas-interview run consumer_access --consumer <consumer name>   # which agent may use which inventories
 navigator-setup test-approval                     # sends a test code the configured way; approve it there
 ```
 
-Mark production devices `PRODUCTION: true`; changes to them are refused unless the host allows it.
+Mark production devices `PRODUCTION: true`. Changes to them take the same approval path as any other change, and
+the approval request flags them, so the approver sees it.
 Credentials are typed into NAVIGATOR's own prompts and stored encrypted. Never put them in NetClaw's
 `.env`, a chat or a command line.
 
@@ -79,6 +80,21 @@ separate approval profile:
 ```bash
 scripts/navigator-enable.sh hermes --profile <netclaw chat profile> --approvals <approval bot profile>
 ```
+
+Only Hermes profiles under `profiles/<name>` are set up this way. A claw with its own isolated `HERMES_HOME`
+(spec 153) is not registered automatically: NetClaw leaves its configuration alone.
+
+**Optional: who is asking.** In a shared chat, NAVIGATOR can link Slack and Telegram accounts to its own users and
+give each one `NONE`, `RO`, `RW` or `FULL` per inventory. It starts in `log` mode, which records and limits nothing:
+
+```bash
+navigator-setup user add alice --role engineer
+navigator-setup user chat alice --slack <Slack user ID>
+navigator-setup user access alice LAB=RW --default NONE
+navigator-setup connect hermes --profile <netclaw chat profile> --chat-identity enforce
+```
+
+Details: [Chat users](https://github.com/sriatom/navigator-mcp/blob/main/docs/CHAT_USERS.md).
 
 Give the agent **only** `navigator` for the devices NAVIGATOR manages: keep NetClaw's other device servers
 (pyATS, multivendor CLI, gNMI...) for other devices, or the approval can be bypassed.

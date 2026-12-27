@@ -1,41 +1,171 @@
-# Direct Slack to CatClaw (Edge Border)
+# Talk to CatClaw from Slack
 
-Talk to the Border's own agent from Slack, with no other claw in between. A small relay inside the web app (`slack_relay.py`, about 30 MB, no extra process)
-keeps one outbound Slack Socket Mode connection and, for each direct message or @mention from an allowed person, does what the dashboard chat does:
-wakes the Border agent's gateway if it is asleep, asks it, and posts the answer in the thread.
+Ask your switch a question in Slack and get the answer in the same thread. No other claw is needed in between.
 
-**Same limits as the dashboard chat.** The agent can read and propose; approving and applying a change stays a human act on the dashboard.
-**Model link down:** it says so within seconds ("CatClaw can't reach its AI model at the moment...") and sends nothing; nothing is queued or resent.
+```text
+You:      @CatClaw how warm is the switch, and are its routing neighbors up?
+CatClaw:  👀  Got it, hang on. I'm working on it. ...
+CatClaw:  The hotspot sensor reads 55 °C, status normal. All routing neighbors are up. ...
+CatClaw:  ✅
+```
 
-## 1. Create the Slack app (once, about 5 minutes)
-1. https://api.slack.com/apps -> Create New App -> From scratch (a NEW app for CatClaw, not the one the Itential claw uses).
-2. Socket Mode -> turn on -> create an App-Level Token with scope `connections:write` -> this is `SLACK_APP_TOKEN` (`xapp-...`).
-3. OAuth & Permissions -> Bot Token Scopes: `app_mentions:read`, `chat:write` (add `im:history`, `im:read`, `im:write` only if you switch direct messages on) -> Install to Workspace -> `SLACK_BOT_TOKEN` (`xoxb-...`).
-4. Event Subscriptions -> on -> Subscribe to bot events: `app_mention` (and `message.im` only for direct messages). Scope `reactions:write` too, for the instant emoji (an eyes reaction when it picks the question up, a check mark when done, a warning on failure); without it the text line still works.
-6. Your own Slack user id: profile -> three dots -> Copy member ID (`U...`).
+**What you need:** a running CatClaw ([start here](catclaw/README.md)), a Slack workspace where you may install an app, and about 15 minutes.
 
-## 2. Put the names in the Mac `.env` (values never in chat or in a command line)
-`SLACK_APP_TOKEN`, `SLACK_BOT_TOKEN`, `NETCLAW_EDGE_SLACK_USERS` (comma separated Slack user ids; nobody may ask while it is empty),
-optional `NETCLAW_EDGE_SLACK_CHANNELS` (channel ids where @mentions are accepted; direct messages work for listed users anyway),
-optional `NETCLAW_EDGE_SLACK_PER_MIN` (default 6 questions a minute per person).
+**How it works:** a small relay inside CatClaw's own app keeps one *outgoing* connection to Slack (Slack calls this Socket Mode). The switch needs no
+inbound port and no public address. For each question the relay wakes the agent if it is asleep, asks it, removes private details from the answer, and
+posts it in the thread.
 
-## 3. Let the tunnel carry Slack
-Slack is outside the switch's network, so it goes through the same egress tunnel as the model. Two lists must allow it:
-* the container's list: `python3 scripts/catalyst_edge.py settings` adds `slack.com,*.slack.com` to `NETCLAW_EDGE_EGRESS_ALLOW` when both tokens are present;
-* the workstation client: restart it with `--allow-host slack.com --allow-host '*.slack.com'` added (it reconnects by itself).
-`*.slack.com` means any subdomain of slack.com (Socket Mode uses `wss-primary.slack.com` and friends); the bare `slack.com` needs its own entry; port 443 only.
+**What it can't do:** approve or apply a change. That is always a person's decision on the dashboard. By default a question from Slack can't even *propose* one.
 
-## 4. Deliver and restart
-`python3 scripts/catalyst_edge.py settings`, then restart the app (members idle). The Slack card (Members section) shows "Connected to Slack".
-Then message the app in Slack. The first answer after the gateway slept takes up to a minute ("On it..." is posted at once).
+> There is a second way: ask your **main NetClaw** in Slack, and it asks CatClaw over federation (NCFED). You need no extra Slack app for CatClaw then.
+> See [how claws federate](N2N-RISK.md). This page is about the direct way.
 
-## What it does not do
-No file uploads, no slash commands, no channel history reading, no messages the agent starts by itself. Tokens are never logged or audited; every question
-is audited (who, where, length) as `slack.message`. Turn it off by removing `SLACK_APP_TOKEN` from `.env`, re-running `settings`, and restarting the app.
+---
 
-## Limits enforced in code (public-room safe)
-* **Channels:** answers only in the channel ids in `NETCLAW_EDGE_SLACK_CHANNELS`; empty means no channel at all. Other channels are ignored silently.
-* **Direct messages:** off unless `NETCLAW_EDGE_SLACK_DMS=1`.
-* **People:** only `NETCLAW_EDGE_SLACK_USERS`. Anyone else in the allowed channel gets "Sorry, only John can ask me things here at the moment." (once per person per 10 minutes; no ids, no setting names).
-* **Read only:** while a Slack question is in flight the loopback bridge refuses `propose`, `capture_propose` and `tdr_propose` (HTTP 403 `read_only_slack`); `NETCLAW_EDGE_SLACK_READONLY=0` lifts it. There is no approve/apply route from Slack at all.
-* **Clean answers:** `clean_answer()` replaces IPv4/IPv6/MAC addresses, serial numbers, AS numbers, change ids, e-mail addresses, internal host names, names in `NETCLAW_EDGE_SLACK_REDACT_NAMES` (plus `developer`) and configuration (fenced blocks and config-looking lines) before anything is posted. It replaces, never withholds; the audit records only how many replacements.
+## Step 1. Create the Slack app
+
+Use a **new** app for CatClaw. Two claws can't share one app: Slack would hand each question to only one of them.
+
+1. Open <https://api.slack.com/apps>, choose **Create New App**, then **From scratch**. Name it `CatClaw` and choose your workspace.
+2. **Socket Mode**: turn it on. Slack asks you to create an app-level token. Give it the scope `connections:write`.
+   The token starts with `xapp-`. This is your `SLACK_APP_TOKEN`.
+3. **OAuth & Permissions**, section **Bot Token Scopes**. Add:
+
+   | Scope | Why |
+   |---|---|
+   | `app_mentions:read` | sees messages that mention CatClaw |
+   | `chat:write` | posts the answers |
+   | `reactions:write` | the instant 👀, then ✅ or ⚠️ (optional, answers work without it) |
+   | `im:history`, `im:read`, `im:write` | only if you want direct messages |
+
+4. **Event Subscriptions**: turn it on. Under **Subscribe to bot events** add `app_mention`, and `message.im` if you want direct messages. **Save Changes.**
+5. For direct messages only: **App Home**, section **Show Tabs**. Turn on the **Messages Tab** and tick
+   **Allow users to send Slash commands and messages from the messages tab**. Without this, Slack says that sending messages to this app is turned off.
+6. **Install App**: install it to your workspace. The **Bot User OAuth Token** starts with `xoxb-`. This is your `SLACK_BOT_TOKEN`.
+
+> **Changed a scope or an event later?** Slack applies it only after you install the app again (**Install App**, **Reinstall to Workspace**).
+> If the bot token changes, update your `.env` and repeat step 4 below.
+
+## Step 2. Invite CatClaw and collect two ids
+
+1. In the channel, type `/invite @CatClaw`. CatClaw only sees channels it has been invited to.
+2. **Channel id:** click the channel's name and scroll to the bottom of **About**. It starts with `C`.
+3. **Your member id:** your profile, the three dots, **Copy member ID**. It starts with `U`.
+
+## Step 3. Fill in your `.env`
+
+Put these in the `.env` file at the top of the repository. Never paste the tokens into a chat or a command line.
+
+```bash
+SLACK_APP_TOKEN=xapp-...
+SLACK_BOT_TOKEN=xoxb-...
+NETCLAW_EDGE_SLACK_USERS=U0123456789        # you, the owner. Several ids: separate them with commas
+NETCLAW_EDGE_SLACK_CHANNELS=C0123456789     # where CatClaw listens at all
+NETCLAW_EDGE_SLACK_DMS=1                    # optional: the owners may also send direct messages
+```
+
+Then make sure only you can read the file: `chmod 600 .env`
+
+## Step 4. Let the tunnel carry Slack, then restart the app
+
+Slack is on the internet, and the switch may have no internet of its own. CatClaw reaches Slack through the same outgoing tunnel as its AI model,
+and that tunnel carries only the hosts you allow. There is one list at each end:
+
+1. **CatClaw's end:** `python3 scripts/catalyst_edge.py settings` sends the settings and adds `slack.com` and `*.slack.com` for you when both tokens are there.
+2. **Your workstation's end:** add `--allow-host slack.com --allow-host '*.slack.com'` to the tunnel command
+   ([the full command](catclaw/README.md)) and start it again. Only port 443 is allowed.
+3. **Restart CatClaw's app** so it reads the new settings, then bring its network path back:
+
+   ```bash
+   python3 scripts/catalyst_edge.py restart
+   python3 scripts/catalyst_edge_rebuild.py --only arp
+   python3 scripts/catalyst_edge_rebuild.py --only tunnel
+   ```
+
+> ⚠️ This stops and starts **CatClaw's app only**. Never use `reload` on the switch for this. Everyone who was signed in to the dashboard has to sign in again.
+
+## Step 5. Try it
+
+1. On the dashboard, open **Members**. The Slack card says **Connected to Slack**.
+2. In your channel: `@CatClaw how is the switch doing?`
+3. You see 👀 and a "hang on" line quickly. If the agent was asleep it wakes first, so the first answer can take a minute.
+   A question that needs one of the specialists can take a few minutes, and CatClaw says so while it works.
+
+Ask a follow-up in the **same thread** and mention CatClaw again: the thread is one conversation.
+
+---
+
+## Who may ask
+
+| Who | Where | Setting |
+|---|---|---|
+| **Owners** | in the listed channels | `NETCLAW_EDGE_SLACK_USERS`, `NETCLAW_EDGE_SLACK_CHANNELS` |
+| **Owners** | in direct messages | plus `NETCLAW_EDGE_SLACK_DMS=1` |
+| **Everybody in a channel** | in the open channels, with a mention | `NETCLAW_EDGE_SLACK_OPEN_CHANNELS` |
+| Everybody else | nowhere | they get one polite refusal, at most every 10 minutes |
+
+An empty list means *nobody*, never *everybody*. In channels that are not listed CatClaw stays silent.
+
+### Opening a channel to everybody
+
+```bash
+NETCLAW_EDGE_SLACK_OPEN_CHANNELS=C0123456789   # must also be in NETCLAW_EDGE_SLACK_CHANNELS
+```
+
+Send the settings and restart the app as in step 4. What changes for guests:
+
+- **They get less.** Guests get the general state of the switch: health, temperature, interfaces, routing neighbors. Not the events and logs,
+  not the configuration, not the security findings, and not the list of changes. They can't propose anything.
+- **They wait their turn.** CatClaw answers one question at a time, and owners go first. A guest reads
+  "Got it. I'm answering somebody else first, you are number 2."
+- **They have limits**, so one busy afternoon can't use up your AI budget (see the table below).
+- **Each guest has a conversation of their own**, even inside somebody else's thread.
+- People from other companies in a shared (Slack Connect) channel are not included.
+
+**Think about this before you open a channel:**
+
+- Every question costs money at your AI provider. The daily limit counts *questions*, not dollars, and one question can cost more than another.
+- Addresses and names are removed from the answers by a filter. Filters are good, not perfect. Open only a channel whose members may know how this switch is doing.
+- People will try to talk CatClaw into saying silly things, and sometimes they will succeed. They can't make it *change* anything.
+- An answer in a public channel can't be taken back.
+
+**To close it again:** empty the setting, send the settings and restart the app.
+
+## All settings
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `SLACK_APP_TOKEN` | none | app-level token, `xapp-...` |
+| `SLACK_BOT_TOKEN` | none | bot token, `xoxb-...` |
+| `NETCLAW_EDGE_SLACK_USERS` | empty = nobody | member ids of the owners |
+| `NETCLAW_EDGE_SLACK_CHANNELS` | empty = no channel | channel ids where CatClaw listens |
+| `NETCLAW_EDGE_SLACK_DMS` | `0` | `1` = owners may send direct messages |
+| `NETCLAW_EDGE_SLACK_PER_MIN` | `6` | questions a minute for each owner |
+| `NETCLAW_EDGE_SLACK_OPEN_CHANNELS` | empty = no guests | channels where everybody may ask |
+| `NETCLAW_EDGE_SLACK_OPEN_PER_10MIN` | `3` | questions in 10 minutes for each guest |
+| `NETCLAW_EDGE_SLACK_DAILY_MAX` | `100` | questions a day from all guests together (UTC day; starts again at zero after a restart of the app) |
+| `NETCLAW_EDGE_SLACK_QUEUE_MAX` | `5` | how many questions may wait in line |
+| `NETCLAW_EDGE_SLACK_READONLY` | `1` | `0` = owners may *propose* a change from Slack. Approving always happens on the dashboard |
+| `NETCLAW_EDGE_SLACK_REDACT_NAMES` | empty | more names to remove from answers, separated by commas |
+
+## What is private
+
+- **Removed from every answer:** IP and MAC addresses, serial numbers, AS numbers, change ids, e-mail addresses, internal host names, configuration
+  lines, and the names you list.
+- **Audited:** who asked, where, and how long the question was. The tokens are never written to a log.
+- **Not included:** no file uploads, no slash commands, no reading of older channel messages, and CatClaw never starts a conversation by itself.
+
+## When something doesn't work
+
+| What you see | What to do |
+|---|---|
+| "Sending messages to this app has been turned off" | Step 1, point 5 (Messages Tab), then reload Slack |
+| No reaction at all in a channel | Is CatClaw invited? Is the channel id in `NETCLAW_EDGE_SLACK_CHANNELS`? Did you mention it? |
+| No reaction to a direct message | `NETCLAW_EDGE_SLACK_DMS=1`, event `message.im`, the `im:` scopes, and install the app again |
+| Answers, but no 👀 | Add the scope `reactions:write` and install the app again |
+| The Slack card doesn't say "Connected to Slack" | Both ends of the tunnel must allow Slack (step 4). Is the tunnel running? |
+| A new setting has no effect | Send the settings **and** restart the app (step 4) |
+| "CatClaw can't reach its AI model at the moment" | The tunnel or the AI provider is down. Nothing was sent, so ask again later |
+| "I am still working on the previous question in this thread" | Wait for the answer, or start a new thread |
+
+**Turn Slack off:** remove `SLACK_APP_TOKEN` from `.env`, send the settings and restart the app.

@@ -226,6 +226,11 @@ _SLACK_BLOCKED = {"n2n_consent", "n2n_kill", "n2n_set_visibility", "n2n_grant", 
 _NETBOX_WRITE = re.compile(r"reconcile|netbox[-_ ]?(write|update|create|delete|sync|push)|(write|update|create|delete|sync|push|reconcile|add|remove|change)\w*[^.\n]{0,40}netbox", re.I)
 
 
+def _owner_name():
+    import os
+    return (os.environ.get('NETCLAW_EDGE_SLACK_OWNER_NAME') or '').strip()[:40] or 'my owner'
+
+
 def _slack_guard(tool: str, **args):
     """None when allowed; else the plain refusal text. Fails open only when no Slack question is in flight."""
     try:
@@ -235,7 +240,7 @@ def _slack_guard(tool: str, **args):
             if not st.get("active") or float(st.get("expires", 0)) < _time.time():
                 return None
             if st.get("strict") and tool in _SLACK_STRICT_BLOCKED:
-                return json.dumps({"refused": True, "reason": "Not available to public Slack questions (ask John)."})
+                return json.dumps({"refused": True, "reason": "Not available to public Slack questions (ask " + _owner_name() + ")."})
             if tool in _SLACK_BLOCKED:
                 return json.dumps({"refused": True, "reason": "This tool is not available while answering from Slack (read only)."})
             if tool in _SLACK_MEMBER_TOOLS:

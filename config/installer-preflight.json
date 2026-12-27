@@ -68,8 +68,8 @@
       ]
     },
     "aws": {
-      "optional_commands": [
-        "dot"
+      "commands": [
+        "uv"
       ]
     },
     "cml": {
@@ -186,6 +186,11 @@
         3,
         11
       ]
+    },
+    "splunk": {
+      "commands": [
+        "splunk-mcp"
+      ]
     }
   },
   "command_remedies": {
@@ -197,6 +202,6 @@
     "tshark": "install Wireshark CLI tools (macOS: brew install wireshark)",
     "capinfos": "install Wireshark CLI tools; packet summaries otherwise use fallback mode",
     "nmap": "install nmap (macOS: brew install nmap)",
-    "dot": "install Graphviz for AWS diagrams (macOS: brew install graphviz)"
+    "splunk-mcp": "provision a reviewed splunk-mcp executable on the runtime PATH (docs/MCP-RUNTIME-PINS.md)"
   }
 }

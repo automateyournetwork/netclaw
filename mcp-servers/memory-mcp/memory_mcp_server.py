@@ -97,6 +97,11 @@ def _task_tool(fn):
 # ---------------------------------------------------------------------
 # Response helpers
 # ---------------------------------------------------------------------
+def _owner_name():
+    import os
+    return (os.environ.get('NETCLAW_EDGE_SLACK_OWNER_NAME') or '').strip()[:40] or 'my owner'
+
+
 def _slack_public_guard():
     """Memory writes are refused while a question from a non-owner Slack user is in flight (the Edge app writes the guard file)."""
     import json as _j, os as _o, time as _t
@@ -105,7 +110,7 @@ def _slack_public_guard():
     except Exception:   # noqa: BLE001
         return
     if st.get("active") and st.get("strict") and float(st.get("expires", 0)) > _t.time():
-        raise PermissionError("Not available to public Slack questions (ask John).")
+        raise PermissionError("Not available to public Slack questions (ask " + _owner_name() + ").")
 
 
 

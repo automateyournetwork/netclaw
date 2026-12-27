@@ -42,7 +42,7 @@ def install_special(effect,context,deploy,harness):
     if record.exists():context['artifactIntent'](effect['id'],[deploy.artifact(record,guarded_read(record),'runtime-record')])
     # Host tools are observed only. Their absence cannot trigger sudo, package
     # installation, capabilities or changes to a neighbor's service.
-    prerequisites={'nmap':['nmap'],'packet-buddy':['tshark'],'aws':['uvx'],
+    prerequisites={'nmap':['nmap'],'packet-buddy':['tshark'],
                    'nsm':['docker'],'elastic':['docker'],'github':['docker']}.get(component,[])
     if any(not shutil.which(tool,path=env['PATH']) for tool in prerequisites):return {'state':'configuration_required'}
     return {'state':'verified' if dependency_ready(component,deploy,harness,effect=effect) else 'unverified'}

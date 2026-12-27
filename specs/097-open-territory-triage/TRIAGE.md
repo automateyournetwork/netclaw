@@ -10,9 +10,9 @@ assessment came from repository state or from named desk research.
 
 | Disposition | Count | Which |
 |---|---|---|
-| `COVERED` | **4** | Nokia SR Linux/SR OS, SONiC, VyOS, MikroTik RouterOS — **all by R1**. One platform (SR Linux) verified live; the rest claimed |
+| `COVERED` | **5** | Nokia SR Linux/SR OS, SONiC, VyOS, MikroTik RouterOS — **all by R1**; UniFi controller — by [spec 305](../305-unifi-mcp/), after this triage. One verified live (SR Linux); the UniFi controller is verified live against a controller with no adopted devices, so it stays claimed until device and client reads are shown; the rest claimed |
 | `SELECTED` | **1** | Arista ANTA |
-| `DEFERRED` | **12** | gNOI, Ciena, Infinera, Nokia NSP, Netskope, Cato, Versa, Aviatrix, Alkira, Megaport, Hamina, UniFi |
+| `DEFERRED` | **11** | gNOI, Ciena, Infinera, Nokia NSP, Netskope, Cato, Versa, Aviatrix, Alkira, Megaport, Hamina |
 | `DROPPED` | **5** | netlab, Oxidized/Netpicker, Open5GS, free5GC, Ekahau |
 | **Total candidates** | **22** | |
 
@@ -32,13 +32,13 @@ halves be dispositioned separately rather than averaged:
   with different verification status — SR Linux was verified live, SR OS was not. Collapsing them
   would attach SR Linux's evidence to SR OS.
 - **"UniFi"** is one R24 entry that conflates the **EdgeOS device CLI** (which R1 reaches) with the
-  **UniFi controller API** (which nothing reaches). This is the partial-coverage edge case verbatim:
+  **UniFi controller API** (which nothing reached at triage time). This is the partial-coverage edge case verbatim:
   the covered half and the uncovered half get separate dispositions, and the UniFi row is the
   candidate.
 
 The **Ubiquiti EdgeOS** row is included for that contrast and is **not** counted as one of the 22 —
-it is the covered half of R24's "UniFi" entry, whose uncovered half (the controller API) carries the
-candidate's `DEFERRED` disposition.
+it is the half of R24's "UniFi" entry that R1 covered. The other half (the controller API) carries
+the candidate's disposition: `DEFERRED` at triage, since closed by [spec 305](../305-unifi-mcp/).
 
 So: **22 candidates, 24 table rows.** SR Linux and SR OS share the single `COVERED` "Nokia SR Linux
 / SR OS" entry; EdgeOS is context for the UniFi entry. The counts above are of candidates, not rows.
@@ -117,11 +117,14 @@ for. Both conditions, not either — an unused capability is not worth a manifes
 |---|---|---|---|
 | **MikroTik RouterOS** | `COVERED (claimed)` | R1 names MikroTik RouterOS explicitly and reaches it over SSH. R24 listed it as "adopt a dedicated MCP" **before R1 existed**; a dedicated server would now duplicate the generic driver for one vendor | measured |
 | **Ubiquiti EdgeOS** | `COVERED (claimed)` | R1 names EdgeOS explicitly. Listed here because R24's "UniFi" entry conflates two different surfaces — see next row | measured |
-| **UniFi controller** | `DEFERRED` | **Genuinely uncovered.** The UniFi *controller* API (sites, clients, WLANs, adoption state) is a wholly different surface from EdgeOS's device CLI, and R1 does not touch it. Deferred rather than selected because verification needs a running UniFi controller with adopted devices, which this environment does not have | measured + desk research |
+| **UniFi controller** | `COVERED (claimed)` | **Deferral closed by [spec 305](../305-unifi-mcp/).** The UniFi *Network controller* API (sites, clients, WLANs, adoption state) is a wholly different surface from EdgeOS's device CLI: R1 does not touch it, and spec 305 does not cover EdgeOS. Deferred at triage because this environment had no controller to verify against | measured |
 
-**UniFi unblocks when**: a UniFi controller with at least one adopted device is reachable. The
-controller is self-hostable, so this is a **cheap condition** — second only to Megaport among the
-deferred items.
+**UniFi: closed, delivered by [spec 305](../305-unifi-mcp/)** (UniFi Network controller only, not
+EdgeOS/EdgeRouter devices). [Verified live](../305-unifi-mcp/verification.md) 2026-12-24: NetClaw on
+the test VM answered a question about a UniFi Network controller, read-only, through the pinned,
+signed `rustunifimcp` 0.9.1 (T020). Lab and two-person write modes were also verified live (T026,
+T033). That controller had **no adopted devices**, so reads of real devices and clients are not yet
+verified.
 
 ---
 
@@ -170,9 +173,9 @@ FR-005 permits two. Nothing else met both bars: every other candidate is either 
 or blocked on access that does not exist here. **Selecting a second to fill the quota would recreate
 the unassessed backlog this triage exists to remove.**
 
-Of the deferred items, **Megaport** and **UniFi** have the cheapest unblocking conditions — a free
-staging account and a self-hostable controller respectively. Either could become selectable quickly
-if the operator wants them.
+Of the deferred items, **Megaport** has the cheapest unblocking condition — a free staging account.
+It could become selectable quickly if the operator wants it. (UniFi, the other cheap one at triage
+time, has since been delivered by [spec 305](../305-unifi-mcp/).)
 
 ---
 

@@ -8,7 +8,7 @@
 - [x] All mandatory sections completed
 
 ## Requirement Completeness
-- [ ] No [NEEDS CLARIFICATION] markers remain (two left for the maintainers: isolated `HERMES_HOME` claws, and a pointer line in existing change skills)
+- [X] No [NEEDS CLARIFICATION] markers remain (both resolved with the safe default in the 0.4.1 follow-up)
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Edge cases are identified

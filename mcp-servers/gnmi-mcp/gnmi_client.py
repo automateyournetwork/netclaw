@@ -10,11 +10,12 @@ from __future__ import annotations
 import json
 import logging
 import os
+import queue
 import sys
 from datetime import datetime, timezone
 from typing import Any, Optional
 
-from pygnmi.client import gNMIclient, telemetryParser
+from pygnmi.client import gNMIclient
 
 from models import (
     GnmiEncoding,
@@ -25,7 +26,7 @@ from models import (
     PathResult,
     YangCapability,
 )
-from vendor_dialects import get_default_encoding, get_default_port, get_path_origin
+from vendor_dialects import device_path, get_default_encoding, get_default_port, get_path_origin
 from yang_utils import validate_yang_path
 
 logger = logging.getLogger("gnmi-mcp")
@@ -245,6 +246,7 @@ class GnmiClientWrapper:
             "username": target.username,
             "password": target.password,
             "insecure": False,  # TLS is mandatory
+            "no_qos_marking": True,  # IOS XE refuses any QoS marking, even 0
         }
 
         if target.tls_skip_verify:
@@ -315,7 +317,11 @@ class GnmiClientWrapper:
         try:
             client = self._connect(target)
             try:
-                result = client.get(path=paths, encoding=encoding or target.encoding or get_default_encoding(target.vendor))
+                result = client.get(
+                    path=[device_path(target.vendor, p) for p in paths],
+                    encoding=(encoding or target.encoding or get_default_encoding(target.vendor)).lower(),
+                    datatype=data_type.lower(),
+                )
                 return self.format_get_response(result, target_name)
             finally:
                 client.close()
@@ -334,9 +340,9 @@ class GnmiClientWrapper:
         client = self._connect(target)
         try:
             result = client.set(
-                update=updates or [],
-                replace=replaces or [],
-                delete=deletes or [],
+                update=[(device_path(target.vendor, p), v) for p, v in updates or []],
+                replace=[(device_path(target.vendor, p), v) for p, v in replaces or []],
+                delete=[device_path(target.vendor, p) for p in deletes or []],
             )
             return result
         finally:
@@ -387,7 +393,7 @@ class GnmiClientWrapper:
         }
 
         for path in paths:
-            sub_entry: dict[str, Any] = {"path": path}
+            sub_entry: dict[str, Any] = {"path": device_path(target.vendor, path)}
             if mode.upper() == "SAMPLE":
                 sub_entry["mode"] = "sample"
                 sub_entry["sample_interval"] = sample_interval * 1_000_000_000  # nanoseconds
@@ -395,8 +401,8 @@ class GnmiClientWrapper:
                 sub_entry["mode"] = "on_change"
             subscribe_config["subscription"].append(sub_entry)
 
-        telemetry = client.subscribe(subscribe=subscribe_config)
-        return client, telemetry
+        # subscribe2 keeps the request side open. IOS XE sends nothing after it closes.
+        return client, _stream_updates(client.subscribe2(subscribe=subscribe_config))
 
     def check_reachability(self, target_name: str) -> bool:
         """Check whether a target device is reachable via gNMI."""
@@ -444,6 +450,24 @@ class GnmiClientWrapper:
         except Exception:
             # Fall back: return the module root
             return [f"/{module}:/"]
+
+
+def _stream_updates(stream: Any) -> Any:
+    """Yield parsed updates, and raise when the device ends the stream with an error.
+
+    Iterating over the pygnmi object directly would block forever after an error.
+    """
+    try:
+        while True:
+            try:
+                yield stream._get_one_update(timeout=0.5)
+            except queue.Empty:
+                if stream.error:
+                    raise stream.error
+                if not stream._subscribe_thread.is_alive():
+                    return
+    finally:
+        stream.close()
 
 
 def _filter_by_depth(paths: list[str], max_depth: int) -> list[str]:

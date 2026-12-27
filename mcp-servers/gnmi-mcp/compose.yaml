@@ -1,0 +1,17 @@
+# Build the local image before launching this stdio server. See README.md.
+services:
+  gnmi:
+    image: gnmi-mcp:local
+    pull_policy: never
+    user: "10001:10001"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=64m,mode=1777
+      - /home/gnmi:rw,nosuid,nodev,noexec,size=32m,uid=10001,gid=10001,mode=0700
+    stdin_open: true
+    tty: false
+    env_file:
+      - path: ${GNMI_MCP_ENV_FILE:?Set GNMI_MCP_ENV_FILE to a dedicated gNMI environment file}
+        format: raw

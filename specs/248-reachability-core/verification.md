@@ -21,3 +21,66 @@ routes; creating a test virtual server would be a write and was not done.
 
 ## Not verified
 Firewalls, NAT rules, VPN, ACI, ISE, NetScaler, HUD/protected execution, scale (later milestones).
+
+## Hostname follow-up (2026-12-22)
+
+Before the initial fix, four new hostname cases failed and the two IP controls passed. Review then
+identified regressions with periods after prefixes and colons after hostnames. A second review
+found that a colon directly before a protocol or service dropped both endpoints. Compared with
+`375334f9`, the corrected parser preserves both endpoints for `web.example.com:tcp 443` and
+`web.example.com:https` and also keeps the complete hostname in `app.example.com:DNS`.
+
+- `pytest -q tests/reachability/test_reachability_core.py tests/reachability/test_reachability_mcp_262.py`
+  passed all 78 cases. Coverage includes periods after IPv4 and IPv6 prefixes, adjacent protocols
+  and services, compressed IPv6 ending in `::` and rejection of partial matches.
+- `python3 scripts/run-contract-tests.py --suite reachability --json` reported 656 passed and
+  13 opt-in pyATS tests skipped. The isolated environment was prepared with `--prepare`.
+
+Reproduce from the repository root with the workshop snapshot.
+
+```sh
+python3 mcp-servers/reachability-mcp/analyze.py \
+  --snapshot tests/reachability/fixtures/workshop_snapshot.json \
+  'from 192.0.2.12 to app.example.com tcp 443'
+```
+
+The CLI exited 3 and asked for the address of `app.example.com`. The CLI and MCP handler preserved all
+eight names checked. A synthetic resolver returning two addresses prompted a choice. No live DNS,
+device access or opt-in pyATS runtime acceptance was exercised.
+
+Spec artifacts, six declaration reconciliation checks, catalog coverage, contract list and matrix,
+and release metadata passed. The Spec 248 patch proposal includes the [2.4.1 release notes](../../docs/releases/2.4.1.md).
+The parser is part of the [reviewed engine fingerprint](../../docs/AUTHORIZED-EVIDENCE.md#named-hud-operation).
+Deployments using a pinned engine require review of the updated digest before rollout.
+
+## Port validation follow-up (2026-12-24)
+
+On `1ddb174e`, the first request below analyzed port 12345 and the second analyzed only 443.
+With the correction, the CLI exits 3 with `clarification.field` set to `port` for the first
+and reports `request.destination_ports` as `443-445` for the second.
+
+```sh
+python3 mcp-servers/reachability-mcp/analyze.py --output json \
+  --snapshot tests/reachability/fixtures/workshop_snapshot.json \
+  'from 192.0.2.12 to 203.0.113.51 tcp 123456'
+python3 mcp-servers/reachability-mcp/analyze.py --output json \
+  --snapshot tests/reachability/fixtures/workshop_snapshot.json \
+  'from 192.0.2.12 to 203.0.113.51 tcp 443 - 445'
+```
+
+- The core and MCP tests passed all 236 cases. The CLI and MCP handler agreed on 100
+  offline snapshot cases. Both asked for clarification on `tcp "‘65’ 536"` and
+  `port "443/tcp" -`, preserved `port 443/"tcp"` and kept the tenant in `tcp "443"[tenant "ACME"]`.
+  All 65,536 integer ports normalized identically to their decimal strings in the request model.
+- During review, the base and updated parsers produced the same request keys for 3,420
+  valid inputs. Another 2,880 range examples retained both bounds and 11,520 malformed
+  numeric examples prompted for the port. These comparisons used synthetic inputs.
+- The final comparison combined nested quotes, scope labels, backticks and protocol suffixes.
+  It preserved the request for 8,085 valid examples and prompted for clarification on
+  4,344 malformed ones. All 450 ICMP requests with explicit ports also prompted for clarification.
+- `python3 scripts/run-contract-tests.py --suite reachability --json` passed 814 tests with
+  13 opt-in skips. TLS fixtures used loopback. No live devices, DNS or browser were exercised.
+- Catalog coverage, six reconciliation checks, the contract list and matrix, and release
+  metadata passed. `python3 scripts/verify-spec-artifacts.py` passed for Spec 248 in isolation.
+  The full check reported two existing omissions on `1ddb174e` in Spec 306, which lacks
+  `plan.md` and `research.md`.
