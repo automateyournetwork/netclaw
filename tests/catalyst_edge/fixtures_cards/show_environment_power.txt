@@ -1,0 +1,7 @@
+show environment power
+SW  PID                 Serial#     Status           Sys Pwr  PoE Pwr  Watts
+--  ------------------  ----------  ---------------  -------  -------  -----
+1A  PWR-C1-350WAC-P     SERIALXXXXX  OK              Good     n/a      350 
+1B  Unknown             Unknown      No Input Power  Bad      n/a      Unknown    
+
+cat9300#

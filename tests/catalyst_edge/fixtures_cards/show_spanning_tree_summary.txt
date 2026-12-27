@@ -1,0 +1,23 @@
+show spanning-tree summary
+Switch is in rapid-pvst mode
+Root bridge for: VLAN3999
+Extended system ID                      is enabled
+Portfast Default                        is disabled
+Portfast Edge BPDU Guard Default        is disabled
+Portfast Edge BPDU Filter Default       is disabled
+Loopguard Default                       is disabled
+BPDU sender conflict                    is enabled
+PVST Simulation Default                 is enabled but inactive in rapid-pvst mode
+Bridge Assurance                        is disabled
+EtherChannel misconfig guard            is enabled
+UplinkFast                              is disabled
+BackboneFast                            is disabled
+Configured Pathcost method used is long
+
+Name                   Blocking Listening Learning Forwarding STP Active
+---------------------- -------- --------- -------- ---------- ----------
+VLAN0001                     0         0        0          1          1
+VLAN3999                     0         0        0          1          1
+---------------------- -------- --------- -------- ---------- ----------
+2 vlans                      0         0        0          2          2
+cat9300#

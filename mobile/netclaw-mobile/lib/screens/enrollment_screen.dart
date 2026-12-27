@@ -6,6 +6,7 @@ import '../ncfed/edge_identity.dart';
 import '../ncfed/enrollment_flow.dart';
 import '../ncfed/enrollment_qr_payload.dart';
 import '../ncfed/enrollment_store.dart';
+import 'host_login_screen.dart';
 import 'manual_enrollment_screen.dart';
 import 'cloud_owner_screen.dart';
 
@@ -61,7 +62,8 @@ class _EnrollmentScreenState extends State<EnrollmentScreen> {
       _busy = true;
       _errorText = null;
     });
-    final outcome = await attemptEnrollmentFromQr(
+    final outcome = await enrollWithPrompt(
+      context,
       raw,
       memberId: widget.memberId,
       identity: widget.identity,
@@ -77,6 +79,9 @@ class _EnrollmentScreenState extends State<EnrollmentScreen> {
           _busy = false;
           _pending = pending;
         });
+      case EnrollmentNeedsHostLogin():
+        // enrollWithPrompt resolves this itself; kept only to make the switch exhaustive.
+        setState(() => _busy = false);
     }
   }
 

@@ -1,0 +1,11 @@
+show switch
+Switch/Stack Mac Address : 0000.0000.0000 - Local Mac Address
+Mac persistency wait time: Indefinite
+                                             H/W   Current
+Switch#   Role    Mac Address     Priority Version  State 
+-------------------------------------------------------------------------------------
+*1       Active   0000.0000.0000     15     V02     Ready                               
+
+
+
+cat9300#

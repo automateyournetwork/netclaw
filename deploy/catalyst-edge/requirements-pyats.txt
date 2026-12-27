@@ -1,0 +1,11 @@
+# Lean pyATS venv for the on-box member (spec 9000). Installed by risk_bootstrap.py --with-pyats into /var/lib/netclaw/venvs/pyats.
+#
+# `pyats` (core) brings AEtest, the topology loader and the reporter; `unicon` is the SSH/CLI connection library AEtest uses to
+# drive a testbed device. NOT pyats[full] and NOT pyats[library]: no Genie (no `genie`, `genie.libs.*`), so no learn models,
+# no parsers. The checks use raw `show` output with small regexes (see pyats_tests/checks.py). Add `genie.libs.parser` here
+# only if a check genuinely needs parsed CLI output, and justify it in that check's comment.
+#
+# Measured on macOS arm64 / CPython 3.12 (pip, no cache): ~61 packages, ~216 MB, ~40 s with a warm network.
+# (`pyats.aetest` + `unicon` alone is ~170 MB but omits an undeclared dependency, `packaging`; not worth the fragility.)
+pyats>=26.11,<27
+unicon>=26.11,<27

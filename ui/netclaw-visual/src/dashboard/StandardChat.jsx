@@ -84,7 +84,7 @@ export default function StandardChat({ preview = false, active = true, pal = fal
       if (!Array.isArray(data.conversations)) throw Error();
       setConversations(data.conversations);
       setOpenedChat(current => data.conversations.find(chat => chat.thread === thread.current)?.id || current);
-      if (!data.sourceAvailable) setHistoryError('Gateway history is unavailable. Saved chat entries are still listed.');
+      if (!data.sourceAvailable) setHistoryError('Older chats load when the agent wakes up. Saved chat entries are still listed.');
     } catch { setHistoryError('Previous chats could not be refreshed. Your current conversation is unchanged.'); }
     finally { setHistoryBusy(false); }
   };

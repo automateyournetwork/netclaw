@@ -1,0 +1,20 @@
+show spanning-tree vlan 3999
+
+VLAN3999
+  Spanning tree enabled protocol rstp
+  Root ID    Priority    36767
+             Address     0000.5e00.0001
+             This bridge is the root
+             Hello Time   2 sec  Max Age 20 sec  Forward Delay 15 sec
+
+  Bridge ID  Priority    36767  (priority 32768 sys-id-ext 3999)
+             Address     0000.5e00.0001
+             Hello Time   2 sec  Max Age 20 sec  Forward Delay 15 sec
+             Aging Time  300 sec
+
+Interface           Role Sts Cost      Prio.Nbr Type
+------------------- ---- --- --------- -------- --------------------------------
+Ap1/0/1             Desg FWD 20000     128.65   P2p 
+
+
+cat9300#

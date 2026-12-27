@@ -5,6 +5,11 @@ Protocol MCP Server — BGP + OSPF + GRE participation for NetClaw
 Exposes 10 tools via FastMCP/stdio for live control-plane participation:
   BGP:  bgp_get_peers, bgp_get_rib, bgp_inject_route, bgp_withdraw_route, bgp_adjust_local_pref
   OSPF: ospf_get_neighbors, ospf_get_lsdb, ospf_adjust_cost
+  OSPFv2 (read-only neighbour speaker, RFC 2328): ospfv2_get_neighbors, ospfv2_get_interfaces,
+        ospfv2_get_lsdb, ospfv2_get_routes
+  IS-IS (read-only L2 neighbour speaker, ISO 10589): isis_get_adjacencies, isis_get_lsdb, isis_get_routes
+  LLDP (IEEE 802.1AB neighbour speaker, advertises the Border, read-only): lldp_get_neighbors, lldp_get_status
+  EIGRP (read-only neighbour speaker, RFC 7868): eigrp_get_neighbors, eigrp_get_topology, eigrp_get_routes
   GRE:  gre_tunnel_status
   Meta: protocol_summary
 
@@ -12,6 +17,7 @@ Source protocol modules: WontYouBeMyNeighbour (github.com/automateyournetwork/Wo
 """
 
 import asyncio
+from contextlib import asynccontextmanager
 import json
 import logging
 import os
@@ -53,6 +59,7 @@ ROUTER_ID = os.environ.get("NETCLAW_ROUTER_ID", "4.4.4.4")
 LOCAL_AS = int(os.environ.get("NETCLAW_LOCAL_AS", "65001"))
 BGP_PEERS_JSON = os.environ.get("NETCLAW_BGP_PEERS", "[]")
 OSPF_AREAS_JSON = os.environ.get("NETCLAW_OSPF_AREAS", "[]")
+OSPFV2_JSON = os.environ.get("NETCLAW_OSPFV2", "")   # see docs/ospf-speaker.md
 GRE_TUNNELS_JSON = os.environ.get("NETCLAW_GRE_TUNNELS", "[]")
 LAB_MODE = os.environ.get("NETCLAW_LAB_MODE", "false").lower() in ("true", "1", "yes")
 
@@ -69,12 +76,13 @@ _bgp_connector = None
 _ospf_connector = None
 _bgp_speaker = None
 _ospf_speaker = None
+_ospfv2 = None           # ospfv2.speaker.OSPFv2Speaker (read-only neighbour), spec: docs/ospf-speaker.md
 _initialized = False
 
 
 async def _ensure_init():
     """Lazy-initialise protocol speakers from env config."""
-    global _bgp_connector, _ospf_connector, _bgp_speaker, _ospf_speaker, _initialized
+    global _bgp_connector, _ospf_connector, _bgp_speaker, _ospf_speaker, _ospfv2, _initialized
     if _initialized:
         return
     _initialized = True
@@ -133,6 +141,18 @@ async def _ensure_init():
         except Exception as exc:
             logger.warning("OSPFv3 init skipped: %s", exc)
 
+    # --- OSPFv2 neighbour speaker (raw IP proto 89; needs root / CAP_NET_RAW) ---
+    if OSPFV2_JSON.strip():
+        try:
+            from ospfv2.speaker import build_speaker_from_config
+
+            _ospfv2 = build_speaker_from_config(json.loads(OSPFV2_JSON))
+            _ospfv2.start()
+            logger.info("OSPFv2 neighbour speaker started - router-id %s", _ospfv2.router_id)
+        except Exception as exc:
+            _ospfv2 = None
+            logger.warning("OSPFv2 init skipped: %s", exc)
+
     logger.info(
         "Protocol MCP ready  bgp=%s  ospf=%s  lab_mode=%s",
         "yes" if _bgp_connector else "no",
@@ -144,7 +164,42 @@ async def _ensure_init():
 # ---------------------------------------------------------------------------
 # FastMCP server
 # ---------------------------------------------------------------------------
-mcp = FastMCP("protocol-mcp")
+
+
+async def _neighbour_speakers():
+    """The running (ospfv2, isis, eigrp_connector) for the optional neighbour-view exporter (None where not configured)."""
+    from eigrp import service as _eigrp_service
+    await _ensure_init()
+    isis = await _get_isis() if os.environ.get("NETCLAW_ISIS", "").strip() else None
+    return _ospfv2, isis, await _eigrp_service.get_connector()
+
+
+@asynccontextmanager
+async def _lifespan(_server):
+    """Optional, failure-isolated neighbour-view export (NETCLAW_NEIGHBOUR_EXPORT=1); stops with the server."""
+    exporter = None
+    try:
+        import neighbour_export
+        exporter = neighbour_export.maybe_build(_neighbour_speakers)
+        if exporter:
+            exporter.start()
+            logger.info("neighbour-view export on: %s every %ss", exporter.directory, exporter.interval)
+    except Exception as exc:
+        logger.warning("neighbour-view export not started: %s", exc)
+        exporter = None
+    if os.environ.get("NETCLAW_LLDP", "").strip():
+        try:   # LLDP has no exporter hook: start its speaker with the server so the switch sees the Border without a tool call
+            await _get_lldp()
+        except Exception as exc:
+            logger.warning("LLDP not started: %s", exc)
+    try:
+        yield
+    finally:
+        if exporter:
+            await exporter.stop()
+
+
+mcp = FastMCP("protocol-mcp", lifespan=_lifespan)
 mcp.add_extension(TasksExtension(name="netclaw-protocol-mcp", concurrency=1))
 
 
@@ -351,6 +406,59 @@ async def ospf_adjust_cost(interface: str, cost: int) -> str:
     return _gcf_dumps(result)
 
 
+# ── OSPFv2 neighbour-speaker tools (read-only) ─────────────────────────────
+# RFC 2328 speaker in the ``ospfv2`` package.  It is a neighbour only: it forms
+# adjacencies, holds the LSDB and originates just its own Router-LSA.  There is
+# deliberately no tool here that injects, withdraws or changes anything.
+
+_OSPFV2_OFF = {"error": "OSPFv2 speaker not configured. Set NETCLAW_OSPFV2 "
+                        "(see docs/ospf-speaker.md); it needs root/CAP_NET_RAW."}
+
+
+@mcp.tool(task=True)
+async def ospfv2_get_neighbors() -> str:
+    """List OSPFv2 neighbours (RFC 2328 10.1 state: Down/Init/2-Way/ExStart/Exchange/Loading/Full)."""
+    await _ensure_init()
+    if not _ospfv2:
+        return json.dumps(_OSPFV2_OFF)
+    nbrs = _ospfv2.get_neighbors()
+    return _gcf_dumps({"neighbors": nbrs, "count": len(nbrs), "summary": _ospfv2.summary()})
+
+
+@mcp.tool(task=True)
+async def ospfv2_get_interfaces() -> str:
+    """OSPFv2 interface state, DR/BDR, timers and packet counters."""
+    await _ensure_init()
+    if not _ospfv2:
+        return json.dumps(_OSPFV2_OFF)
+    return _gcf_dumps({"interfaces": _ospfv2.get_interfaces()})
+
+
+@mcp.tool(task=True)
+async def ospfv2_get_lsdb(ls_type: Optional[int] = None, advertising_router: Optional[str] = None) -> str:
+    """Decoded OSPFv2 Link State Database.
+
+    Args:
+        ls_type: Optional LS type filter (1 router, 2 network, 3 summary, 4 ASBR-summary, 5 external).
+        advertising_router: Optional advertising router ID filter.
+    """
+    await _ensure_init()
+    if not _ospfv2:
+        return json.dumps(_OSPFV2_OFF)
+    lsas = _ospfv2.get_lsdb(ls_type=ls_type, adv_router=advertising_router)
+    return _gcf_dumps({"lsdb": lsas, "count": len(lsas)})
+
+
+@mcp.tool(task=True)
+async def ospfv2_get_routes() -> str:
+    """Routes computed from the OSPFv2 LSDB (RFC 2328 section 16). Display only - never installed."""
+    await _ensure_init()
+    if not _ospfv2:
+        return json.dumps(_OSPFV2_OFF)
+    routes = _ospfv2.get_routes()
+    return _gcf_dumps({"routes": routes, "count": len(routes), "installed_in_fib": False})
+
+
 # ── GRE tools ──────────────────────────────────────────────────────────────
 
 @mcp.tool(task=True)
@@ -397,6 +505,7 @@ async def protocol_summary() -> str:
         "lab_mode": LAB_MODE,
         "bgp": None,
         "ospf": None,
+        "ospfv2": None,
         "gre": None,
     }
 
@@ -430,6 +539,28 @@ async def protocol_summary() -> str:
     else:
         summary["ospf"] = {"configured": False}
 
+    # OSPFv2 neighbour speaker
+    summary["ospfv2"] = _ospfv2.summary() if _ospfv2 else {"configured": False}
+
+    # IS-IS neighbour speaker (read-only, NETCLAW_ISIS)
+    if os.environ.get("NETCLAW_ISIS", "").strip():
+        try:
+            _isp = await _get_isis()
+            summary["isis"] = ({"configured": True, "adjacency_count": len(_isp.adjacencies())}
+                               if _isp else {"configured": False, "error": _isis_error})
+        except Exception as exc:
+            summary["isis"] = {"configured": True, "error": str(exc)}
+    else:
+        summary["isis"] = {"configured": False}
+
+    # EIGRP neighbour speaker (read-only)
+    from eigrp import service as _eigrp_service
+    _eigrp_conn = await _eigrp_service.get_connector()
+    summary["eigrp"] = (
+        {"configured": True, **_eigrp_conn.summary(),
+         "neighbor_count": len(await _eigrp_conn.get_neighbors())}
+        if _eigrp_conn else {"configured": False, "error": _eigrp_service.status_error()})
+
     # GRE (always available via system commands)
     try:
         gre_raw = await gre_tunnel_status()
@@ -438,6 +569,54 @@ async def protocol_summary() -> str:
         summary["gre"] = {"error": str(exc)}
 
     return _gcf_dumps(summary)
+
+
+# ── EIGRP tools (RFC 7868; read-only) ──────────────────────────────────────
+from eigrp.mcp_tools import register_eigrp_tools  # noqa: E402
+
+register_eigrp_tools(mcp, lambda data: _gcf_dumps(data))
+
+# ── IS-IS tools (ISO 10589 level 2; read-only; configured by NETCLAW_ISIS) ──
+from isis import tools as _isis_tools  # noqa: E402
+
+_isis_speaker = None
+_isis_error: Optional[str] = None
+
+
+async def _get_isis():
+    """Start the IS-IS speaker lazily on first use; init errors are reported, not raised."""
+    global _isis_speaker, _isis_error
+    if _isis_speaker is None and not _isis_error:
+        try:
+            _isis_speaker = await _isis_tools.start_from_env()
+        except Exception as exc:  # no CAP_NET_RAW / bad config
+            _isis_error = f"{type(exc).__name__}: {exc}"
+            logger.warning("IS-IS init skipped: %s", _isis_error)
+    return _isis_speaker
+
+
+_isis_tools.register(mcp, _get_isis, lambda data, **kw: _gcf_dumps(data))
+
+# ── LLDP tools (IEEE 802.1AB neighbour speaker; read-only; configured by NETCLAW_LLDP) ──
+from lldp import tools as _lldp_tools  # noqa: E402
+
+_lldp_speaker = None
+_lldp_error: Optional[str] = None
+
+
+async def _get_lldp():
+    """Start the LLDP speaker lazily on first use; init errors are reported, not raised."""
+    global _lldp_speaker, _lldp_error
+    if _lldp_speaker is None and not _lldp_error:
+        try:
+            _lldp_speaker = await _lldp_tools.start_from_env()
+        except Exception as exc:  # no CAP_NET_RAW / bad config
+            _lldp_error = f"{type(exc).__name__}: {exc}"
+            logger.warning("LLDP init skipped: %s", _lldp_error)
+    return _lldp_speaker
+
+
+_lldp_tools.register(mcp, _get_lldp, lambda data, **kw: _gcf_dumps(data))
 
 
 # ---------------------------------------------------------------------------

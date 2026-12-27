@@ -1,0 +1,5 @@
+show storm-control
+Key: U - Unicast, B - Broadcast, M - Multicast, UU - Unknown Unicast
+Interface       Filter State        Upper        Lower        Current      Action   Type
+---------       -------------       ---------    ---------    ---------   --------  ----
+cat9300#

@@ -1,0 +1,3 @@
+show processes cpu | include CPU utilization
+CPU utilization for five seconds: 4%/0%; one minute: 4%; five minutes: 6%
+cat9300#

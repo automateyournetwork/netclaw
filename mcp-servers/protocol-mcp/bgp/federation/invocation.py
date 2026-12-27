@@ -845,6 +845,7 @@ class Invoker:
                 grant=decision.grant['id'] if decision and decision.grant else None,timeout_s=timeout_s)
         return await run_agent_turn(prompt, session_key=session,
                                     timeout_s=timeout_s,
+                                    on_wake=(lambda: progress("I was asleep - waking up now, I will respond shortly.")) if progress else None,
                                     untrusted=True, on_stall=on_stall,**extra)
 
     # ---- outbound: WE ask a peer to run something ----------------------

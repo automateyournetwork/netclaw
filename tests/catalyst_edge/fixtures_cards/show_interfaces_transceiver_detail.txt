@@ -1,0 +1,4 @@
+show interfaces transceiver detail
+No transceiver present
+
+cat9300#

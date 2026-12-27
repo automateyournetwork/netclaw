@@ -1,0 +1,20 @@
+# UNVERIFIED read-only checks, in order. Stop at the first one that is wrong.
+show license summary
+show version | include Cisco IOS XE|License Level
+show platform hardware fed switch active fwd-asic resource tcam utilization   # TCAM present for VXLAN/EVPN?
+show interfaces nve1
+show nve peers
+show nve vni
+show nve interface nve1 detail
+show l2vpn evpn summary
+show l2vpn evpn evi detail
+show l2vpn evpn mac
+show l2vpn evpn mac ip
+show bgp l2vpn evpn summary
+show bgp l2vpn evpn
+show bgp l2vpn evpn route-type 3
+show bgp l2vpn evpn route-type 2
+show ip route vrf T1
+show ip arp vrf T1
+show mac address-table vlan 10
+show platform software fed switch active vxlan   # exact command varies by release; confirm in the release's command reference

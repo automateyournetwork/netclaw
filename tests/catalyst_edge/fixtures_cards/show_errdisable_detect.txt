@@ -1,0 +1,40 @@
+show errdisable detect
+ErrDisable Reason            Detection        Mode
+-----------------            ---------        ----
+arp-inspection               Enabled          port
+bpduguard                    Enabled          port
+channel-misconfig            Enabled          port
+community-limit              Enabled          port
+dhcp-rate-limit              Enabled          port
+dtp-flap                     Enabled          port
+evpn-mh-core-isolation       Enabled          port
+gbic-invalid                 Enabled          port
+iif-reg-failure              Enabled          port
+inline-power                 Enabled          port
+invalid-policy               Enabled          port
+l2ptguard                    Enabled          port
+link-flap                    Enabled          port
+link-monitor-failure         Enabled          port
+loopback                     Enabled          port
+loopdetect                   Enabled          port
+lsgroup                      Enabled          port
+oam-remote-failure           Enabled          port
+mac-limit                    Enabled          port
+pagp-flap                    Enabled          port
+port-mode-failure            Enabled          port
+pppoe-ia-rate-limit          Enabled          port
+psecure-violation            Enabled          port/vlan
+security-violation           Enabled          port
+sfp-config-mismatch          Enabled          port
+sgacl_limitation:enforcem    Enabled          port
+sgacl_limitation:multiple    Enabled          port
+storm-control                Enabled          port
+udld                         Enabled          port
+psp                          Enabled          port
+dual-active-recovery         Enabled          port
+evc-lite input mapping fa    Enabled          port
+vsl-and-non-vsl-port-pair    Enabled          port
+fasthello-and-non-fasthel    Enabled          port
+mvrp                         Enabled          port
+mrp-miscabling               Enabled          port
+cat9300#

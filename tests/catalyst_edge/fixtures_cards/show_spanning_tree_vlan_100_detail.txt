@@ -1,0 +1,5 @@
+show spanning-tree vlan 100 detail
+
+Spanning tree instance(s) for vlan 100 does not exist.
+
+cat9300#

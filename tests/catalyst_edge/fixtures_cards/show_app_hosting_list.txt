@@ -1,0 +1,8 @@
+show app-hosting list
+App id                                   State
+---------------------------------------------------------
+frr_isis                                 RUNNING
+frr_ospf                                 RUNNING
+netclaw_edge                             RUNNING
+
+cat9300#

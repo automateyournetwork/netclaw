@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'host_login_screen.dart';
 
 import '../ncfed/edge_client.dart';
 import '../ncfed/edge_identity.dart';
@@ -75,11 +76,13 @@ class _ManualEnrollmentScreenState extends State<ManualEnrollmentScreen> {
     final domain = _domainController.text.trim();
     final token = _tokenController.text.trim();
     final port = int.tryParse(_portController.text.trim());
-    if (domain.isEmpty || token.isEmpty) {
+    // The Edge Border's Mobile page offers the whole code as one line of JSON: pasting it in the code field is enough.
+    final pastedWholeCode = token.startsWith('{') && token.endsWith('}');
+    if (!pastedWholeCode && (domain.isEmpty || token.isEmpty)) {
       setState(() => _errorText = 'Border domain and enrollment token are both required.');
       return;
     }
-    if (port == null) {
+    if (!pastedWholeCode && port == null) {
       setState(() => _errorText = 'Port must be a number.');
       return;
     }
@@ -87,8 +90,11 @@ class _ManualEnrollmentScreenState extends State<ManualEnrollmentScreen> {
       _busy = true;
       _errorText = null;
     });
-    final raw = buildManualEnrollmentQr(domain: domain, port: port, token: token);
-    final outcome = await attemptEnrollmentFromQr(
+    final raw = pastedWholeCode
+        ? token
+        : buildManualEnrollmentQr(domain: domain, port: port!, token: token);
+    final outcome = await enrollWithPrompt(
+      context,
       raw,
       memberId: widget.memberId,
       identity: widget.identity,
@@ -104,6 +110,8 @@ class _ManualEnrollmentScreenState extends State<ManualEnrollmentScreen> {
           _errorText = message;
           _busy = false;
         });
+      case EnrollmentNeedsHostLogin():
+        setState(() => _busy = false);
     }
   }
 

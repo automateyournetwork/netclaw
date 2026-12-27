@@ -2,6 +2,11 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.21.0] - 2026-12-27
+
+NetClaw 2.2: CatClaw, the Edge Border on a Catalyst 9300, with Slack, federation grants, the VS Code and Mobile CatClaw areas and a one-command installer (`scripts/catclaw-install.sh`).
+[Spec 9000](specs/9000-edge-border-c9300/spec.md) · [Release notes](docs/releases/2.21.0.md)
+
 ## [2.20.0] - 2026-12-25
 
 UniFi Network controllers through the external, signed rustunifimcp 0.9.1 server (spec [305-unifi-mcp](specs/305-unifi-mcp/spec.md)): read-only by default (13 tools), lab and two-person change sets (20), and opt-in direct-commit device and client actions (21). See [release notes](docs/releases/2.20.0.md).

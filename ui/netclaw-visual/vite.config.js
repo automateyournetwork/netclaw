@@ -53,6 +53,7 @@ export default defineConfig({
           });
         },
       },
+      '^/cc(/|$)': { target: `http://127.0.0.1:${ports.api}`, rewrite: p => '/api' + p },   // CatClaws short links /cc -> /api/cc (spec 9000)
       '/ws': {
         target: `ws://127.0.0.1:${ports.api}`,
         ws: true,

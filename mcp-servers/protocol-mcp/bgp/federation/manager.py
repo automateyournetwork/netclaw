@@ -347,6 +347,11 @@ class FederationManager:
             # spec 190: access-class ceiling on a grant. Legacy rows take
             # 'read_write' (today's behavior); see authorization.py.
             ("invocation_grant", "access_class", "TEXT NOT NULL DEFAULT 'read_write'"),
+            # Edge Border (spec 9000): who enrolled a phone with the host parent device's login, and at what privilege.
+            # NULL = enrolled without a host login (older Border/app); never holds a password.
+            ("member", "host_login_user", "TEXT"),
+            ("member", "host_login_privilege", "INTEGER"),
+            ("member", "host_login_at", "TEXT"),
         ]:
             try:
                 self._conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")

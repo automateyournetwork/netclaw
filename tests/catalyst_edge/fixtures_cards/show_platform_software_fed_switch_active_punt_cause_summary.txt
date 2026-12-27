@@ -1,0 +1,16 @@
+show platform software fed switch active punt cause summary
+Statistics for all causes
+
+Cause  Cause Info                      Rcvd                 Dropped
+------------------------------------------------------------------------------
+3      Layer2 control and legacy       30177                0                   
+7      ARP request or response         2667                 0                   
+11     For-us data                     1118161              0                   
+21     RP<->QFP keepalive              37102                0                   
+24     Glean adjacency                 391                  0                   
+55     For-us control                  16283                0                   
+58     Layer2 bridge domain data packe 173                  0                   
+96     Layer2 control protocols        42001                0                   
+------------------------------------------------------------------------------
+
+cat9300#

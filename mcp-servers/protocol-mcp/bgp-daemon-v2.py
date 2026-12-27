@@ -354,6 +354,15 @@ async def handle_n2n(method, path, body):
                     if fed.protected_enabled:
                         return 403, {'code': 'protected_bridge_required'}
                     return 200, fed.mobile_enrollment.issue(body)
+                if path == '/n2n/mobile/device-proof' and method == 'POST':
+                    # An enrolled phone proves possession of its pinned device key (signed single-use challenge): the Edge page
+                    # server uses this to mint a short-lived web session without asking for the switch password again.
+                    return 200, fed.mobile_enrollment.device_proof(body if isinstance(body, dict) else {})
+                if path == '/n2n/mobile/enrollment/host-login' and method == 'POST':
+                    # Edge Border: one short-lived offer whose QR makes the app ask for the host parent device's login.
+                    if fed.protected_enabled:
+                        return 403, {'code': 'protected_bridge_required'}
+                    return 200, fed.mobile_enrollment.issue_host_login(body if isinstance(body, dict) else {})
                 nonce = path.removeprefix('/n2n/mobile/enrollment/')
                 if method == 'GET' and '/' not in nonce:
                     return 200, fed.mobile_enrollment.status(dict(body, client_nonce=nonce))
@@ -965,6 +974,10 @@ async def handle_n2n(method, path, body):
                  "inventory": stored_inventory(m),
                  "transport_binding": m["transport_binding"],
                  "node_type": m["node_type"],
+                 # Edge Border: who enrolled a phone with the host parent device's login, and at what privilege (no password, ever).
+                 "host_login_user": m.get("host_login_user"),
+                 "host_login_privilege": m.get("host_login_privilege"),
+                 "enrolled_at": m.get("enrolled_at"),
                  "specialty_count": fed.risk.specialty_count(m["scope"]),
                  "skills": _spec_names(m["scope"]),
                  # Liveness comes from ONE shared definition
@@ -1269,6 +1282,22 @@ async def _start_in2n(fed):
             else:
                 server = await asyncio.start_server(on_conn, bind, port, ssl=server_context(bind))
             fed._in2n_server = server  # keep a ref
+            # Remote members (an OpenClaw member on a laptop or VM that dials the Border from anywhere with L3 reach): a SECOND listener,
+            # TLS only, while the loopback listener above stays as it was for on-box members. Enrolment is the same single-use token and
+            # pinned key. TLS is capped at 1.2 because the non-strict iN2N channel binding is tls-unique, which TLS 1.3 does not provide.
+            remote_port = int(os.environ.get("N2N_IN2N_REMOTE_PORT", "0") or 0)
+            r_cert, r_key = os.environ.get("N2N_IN2N_REMOTE_CERT"), os.environ.get("N2N_IN2N_REMOTE_KEY")
+            if remote_port and not registration:
+                if r_cert and r_key and os.path.isfile(r_cert) and os.path.isfile(r_key):
+                    import ssl as _ssl
+                    rctx = _ssl.SSLContext(_ssl.PROTOCOL_TLS_SERVER)
+                    rctx.minimum_version = rctx.maximum_version = _ssl.TLSVersion.TLSv1_2
+                    rctx.load_cert_chain(r_cert, r_key)
+                    r_bind = os.environ.get("N2N_IN2N_REMOTE_BIND", "0.0.0.0")
+                    fed._in2n_remote_server = await asyncio.start_server(on_conn, r_bind, remote_port, ssl=rctx)
+                    logger.info("iN2N Border REMOTE member listener (TLS 1.2) on %s:%d", r_bind, remote_port)
+                else:
+                    logger.warning("iN2N remote listener not started: set N2N_IN2N_REMOTE_CERT and N2N_IN2N_REMOTE_KEY to readable files")
             if registry:
                 external = [e for e in document['entries'] if e['service'] == 'en2n' and e['direction'] == 'listen']
                 if len(external) != 1:

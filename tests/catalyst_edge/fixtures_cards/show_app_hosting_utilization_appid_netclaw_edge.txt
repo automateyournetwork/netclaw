@@ -1,0 +1,1 @@
+show app-hosting utilization appid netclaw_edge

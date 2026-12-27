@@ -1,0 +1,102 @@
+"""The Slack guard: one member run per question, no admin/write tool and no NetBox write while a Slack question is in flight (code, not prompt)."""
+import asyncio
+import importlib.util
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "mcp-servers/catalyst-edge-mcp"))
+
+
+def load_n2n(tmp_path, monkeypatch):
+    monkeypatch.setenv("NETCLAW_SLACK_GUARD_FILE", str(tmp_path / "g.json"))
+    pytest.importorskip("fastmcp")
+    spec = importlib.util.spec_from_file_location("n2n_server_under_test", ROOT / "mcp-servers/n2n-mcp/server.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def test_bridge_writes_the_guard_file_and_counts_questions(tmp_path, monkeypatch):
+    monkeypatch.setenv("NETCLAW_SLACK_GUARD_FILE", str(tmp_path / "g.json"))
+    import importlib as il
+    import mcp_bridge
+    mcp_bridge = il.reload(mcp_bridge)
+    mcp_bridge.slack_enter()
+    st = json.load(open(tmp_path / "g.json"))
+    assert st["active"] == 1 and st["max_member_runs"] == 1 and st["member_runs"] == 0
+    mcp_bridge.slack_enter()
+    assert json.load(open(tmp_path / "g.json"))["active"] == 2
+    mcp_bridge.slack_leave(); mcp_bridge.slack_leave()
+    assert json.load(open(tmp_path / "g.json"))["active"] == 0 and not mcp_bridge.slack_readonly_active()
+
+
+def test_guard_allows_everything_when_no_slack_question_is_in_flight(tmp_path, monkeypatch):
+    m = load_n2n(tmp_path, monkeypatch)
+    assert m._slack_guard("n2n_route", request_text="check cve") is None                 # no file at all
+    (tmp_path / "g.json").write_text(json.dumps({"active": 0, "expires": 9e12, "member_runs": 0, "max_member_runs": 1}))
+    assert m._slack_guard("n2n_grant", peer="x") is None
+
+
+def test_one_member_run_per_question_then_refusal(tmp_path, monkeypatch):
+    m = load_n2n(tmp_path, monkeypatch)
+    (tmp_path / "g.json").write_text(json.dumps({"active": 1, "expires": 9e12, "member_runs": 0, "max_member_runs": 1}))
+    assert m._slack_guard("n2n_route", request_text="run the cve check") is None
+    r = json.loads(m._slack_guard("n2n_route", request_text="and the psirt check"))
+    assert r["refused"] and "one member run per Slack question" in r["reason"]
+    r = json.loads(m._slack_guard("n2n_delegate", peer="p", target_name="x", input_text=""))
+    assert r["refused"]
+
+
+def test_admin_tools_and_netbox_writes_are_refused_even_for_the_first_call(tmp_path, monkeypatch):
+    m = load_n2n(tmp_path, monkeypatch)
+    (tmp_path / "g.json").write_text(json.dumps({"active": 1, "expires": 9e12, "member_runs": 0, "max_member_runs": 1}))
+    for tool in ("n2n_grant", "n2n_revoke_grant", "n2n_kill", "n2n_approve", "n2n_member_add", "n2n_consent"):
+        assert json.loads(m._slack_guard(tool))["refused"], tool
+    for text in ("reconcile netbox with the switch", "update the netbox device record", "please create a site in NetBox", "netbox sync"):
+        r = json.loads(m._slack_guard("n2n_route", request_text=text))
+        assert r["refused"] and "NetBox" in r["reason"], text
+    assert m._slack_guard("n2n_route", request_text="how stale is the netbox drift result?") is None   # a read about NetBox is fine
+    st = json.load(open(tmp_path / "g.json"))
+    assert st["member_runs"] == 1                                                         # refused calls do not use up the budget
+
+
+def test_expired_guard_file_does_not_lock_the_dashboard_chat_out(tmp_path, monkeypatch):
+    m = load_n2n(tmp_path, monkeypatch)
+    (tmp_path / "g.json").write_text(json.dumps({"active": 1, "expires": 1, "member_runs": 5, "max_member_runs": 1}))
+    assert m._slack_guard("n2n_grant", peer="x") is None
+
+
+def test_guarded_tools_keep_their_descriptions_and_call_the_guard(tmp_path, monkeypatch):
+    m = load_n2n(tmp_path, monkeypatch)
+    (tmp_path / "g.json").write_text(json.dumps({"active": 1, "expires": 9e12, "member_runs": 1, "max_member_runs": 1}))
+    out = asyncio.run(m.n2n_route.fn(request_text="check cve")) if hasattr(m.n2n_route, "fn") else asyncio.run(m.n2n_route(request_text="check cve"))
+    assert json.loads(out)["refused"]
+    doc = (m.n2n_route.fn if hasattr(m.n2n_route, "fn") else m.n2n_route).__doc__ or ""
+    assert "route a task-shaped request" in doc
+
+
+def test_strict_guard_blocks_claws_logs_audit_and_memory_writes_for_public_questions(tmp_path, monkeypatch):
+    m = load_n2n(tmp_path, monkeypatch)
+    g = tmp_path / "g.json"
+    g.write_text(json.dumps({"active": 1, "strict": True, "expires": 9e12, "member_runs": 0, "max_member_runs": 1}))
+    for tool in ("n2n_delegate", "n2n_invoke", "n2n_chat", "n2n_audit", "n2n_knowledge_query", "n2n_task_result", "n2n_member_health"):
+        assert json.loads(m._slack_guard(tool))["refused"], tool
+    assert m._slack_guard("n2n_route", request_text="how is the cve check?") is None            # one local member run is allowed
+    assert json.loads(m._slack_guard("n2n_route", request_text="and psirt"))["refused"]
+    g.write_text(json.dumps({"active": 1, "strict": False, "expires": 9e12, "member_runs": 0, "max_member_runs": 1}))
+    assert m._slack_guard("n2n_audit", peer="x", limit=5) is None                                # the owner may read the audit
+    spec = importlib.util.spec_from_file_location("mem_under_test", ROOT / "mcp-servers/memory-mcp/memory_mcp_server.py")
+    try:
+        mem = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mem)
+    except Exception:
+        pytest.skip("memory-mcp dependencies not installed in this environment")
+    g.write_text(json.dumps({"active": 1, "strict": True, "expires": 9e12}))
+    with pytest.raises(PermissionError):
+        mem._slack_public_guard()
+    g.write_text(json.dumps({"active": 0, "strict": False, "expires": 9e12}))
+    mem._slack_public_guard()

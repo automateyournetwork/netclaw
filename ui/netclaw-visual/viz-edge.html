@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0d1117">
+<title>NetClaw Edge · Live telemetry</title>
+</head>
+<body>
+<header class="top">
+  <button type="button" id="navtoggle" aria-controls="sidenav" aria-expanded="true" aria-label="Hide the side menu" title="Show or hide the menu">&#9776;</button>
+  <h1>NetClaw Edge &middot; Live telemetry</h1>
+  <span id="srcchip" class="chip" role="status">connecting&hellip;</span>
+  <span id="statchip" class="chip"></span>
+  <span class="sp"></span>
+  <a href="/edge" class="navlink">&larr; Edge Border</a>
+  <a href="/chat" class="navlink">Chat</a>
+  <a href="/auth/logout" class="navlink">Sign out</a>
+</header>
+<div class="shell">
+<nav id="sidenav" aria-label="Live telemetry navigation">
+  <p class="nsec">Jump to</p>
+  <ul class="njump">
+    <li class="ngrp">Visual</li>
+    <li><a href="#c-hero" data-card="c-hero"><span class="ico" aria-hidden="true">&#9733;</span>Visual overview</a></li>
+    <li><a href="#c-river" data-card="c-river"><span class="ico" aria-hidden="true">&#8780;</span>NetFlow flow river</a></li>
+    <li><a href="#c-nfv" data-card="c-nfv"><span class="ico" aria-hidden="true">&#9684;</span>NetFlow talkers and history</a></li>
+    <li><a href="#c-qosv" data-card="c-qosv"><span class="ico" aria-hidden="true">&#9645;</span>QoS visuals</a></li>
+    <li><a href="#c-topo" data-card="c-topo"><span class="ico" aria-hidden="true">&#9737;</span>Topology map</a></li>
+    <li><a href="#c-trend" data-card="c-trend"><span class="ico" aria-hidden="true">&#8767;</span>Trends</a></li>
+    <li><a href="#c-clock" data-card="c-clock"><span class="ico" aria-hidden="true">&#9719;</span>Clocks</a></li>
+    <li><a href="#c-health" data-card="c-health"><span class="ico" aria-hidden="true">&#9678;</span>Health rings</a></li>
+    <li class="ngrp">Switch</li>
+    <li><a href="#c-face" data-card="c-face"><span class="ico" aria-hidden="true">&#9638;</span>Faceplate</a></li>
+    <li><a href="#c-ports" data-card="c-ports"><span class="ico" aria-hidden="true">&#8801;</span>Ports</a></li>
+    <li><a href="#c-rib" data-card="c-rib"><span class="ico" aria-hidden="true">&#9650;</span>CPU, memory, temperature</a></li>
+    <li><a href="#c-mem" data-card="c-mem"><span class="ico" aria-hidden="true">&#9636;</span>Box memory</a></li>
+    <li><a href="#c-hw" data-card="c-hw"><span class="ico" aria-hidden="true">&#9881;</span>Hardware</a></li>
+    <li class="ngrp">Traffic and events</li>
+    <li><a href="#c-flow" data-card="c-flow"><span class="ico" aria-hidden="true">&#8646;</span>Busiest ports</a></li>
+    <li><a href="#c-ev" data-card="c-ev"><span class="ico" aria-hidden="true">&#9673;</span>Event rate</a></li>
+    <li><a href="#c-nf" data-card="c-nf"><span class="ico" aria-hidden="true">&#8644;</span>NetFlow</a></li>
+    <li><a href="#c-qos" data-card="c-qos"><span class="ico" aria-hidden="true">&#9776;</span>QoS</a></li>
+    <li class="ngrp">Control plane</li>
+    <li><a href="#c-proto" data-card="c-proto"><span class="ico" aria-hidden="true">&#8734;</span>Protocol neighbours</a></li>
+    <li><a href="#c-stp" data-card="c-stp"><span class="ico" aria-hidden="true">&#9783;</span>Spanning-tree tree</a></li>
+    <li><a href="#c-fed" data-card="c-fed"><span class="ico" aria-hidden="true">&#9901;</span>Federation</a></li>
+    <li class="ngrp">Operations</li>
+    <li><a href="#c-mon" data-card="c-mon"><span class="ico" aria-hidden="true">&#9888;</span>Traps and monitors</a></li>
+    <li><a href="#c-tok" data-card="c-tok"><span class="ico" aria-hidden="true">&#9737;</span>Tokenomics</a></li>
+    <li class="ngrp">About</li>
+    <li><a href="#c-src" data-card="c-src"><span class="ico" aria-hidden="true">&#9432;</span>Where this data comes from</a></li>
+  </ul>
+  <div id="navctl" hidden>
+    <p class="nsec">View</p>
+    <fieldset class="nset"><legend>Time window</legend>
+      <label><input type="radio" name="navwin" value="300"> 5 min</label>
+      <label><input type="radio" name="navwin" value="3600"> 1 h</label></fieldset>
+    <fieldset class="nset"><legend>Port overlay</legend>
+      <label><input type="radio" name="navov" value="traffic"> Traffic</label>
+      <label><input type="radio" name="navov" value="stp"> Spanning tree</label>
+      <label><input type="radio" name="navov" value="nbr"> CDP/LLDP neighbours</label></fieldset>
+    <label class="nrow"><input type="checkbox" id="nav-pause"> Pause updates</label>
+    <label class="nrow"><input type="checkbox" id="nav-reduced"> Reduce motion</label>
+    <label class="nrow"><input type="checkbox" id="nav-onlyup"> Only links that are up</label>
+    <details class="npanels" id="navpanels"><summary>Panels shown</summary>
+      <ul id="navshow"></ul>
+      <button type="button" id="nav-showall">Show all panels</button>
+    </details>
+  </div>
+  <p class="nsec">Selected port</p>
+  <div id="navsel" class="navsel" aria-live="polite"><p class="mut">Click a tower or a table row to pin a port here.</p></div>
+  <p class="nsec">Legend</p>
+  <div class="navlegend">
+    <div><span class="mut">low</span> <i class="grad"></i> <span class="mut">100 % of link speed</span></div>
+    <div><span class="sw in"></span> in &nbsp; <span class="sw out"></span> out</div>
+    <div><span class="sw err"></span> errors / discards / CRC</div>
+    <div><span class="sw down"></span> link down</div>
+  </div>
+  <p class="nsec">Open</p>
+  <ul class="njump">
+    <li><a href="/edge"><span class="ico" aria-hidden="true">&#8962;</span>Edge Border</a></li>
+    <li><a href="/chat"><span class="ico" aria-hidden="true">&#9993;</span>Chat</a></li>
+    <li><a href="/chat/canvas"><span class="ico" aria-hidden="true">&#9998;</span>Canvas</a></li>
+    <li><a href="/auth/logout"><span class="ico" aria-hidden="true">&#10162;</span>Sign out</a></li>
+  </ul>
+</nav>
+<div id="navback"></div>
+<div id="content">
+<noscript><p class="notice">This page draws live charts with JavaScript. The same numbers are available as JSON at <code>/edge/viz/api/snapshot</code> after you sign in, and the plain Edge page is at <a href="/edge">/edge</a>.</p></noscript>
+<section class="toolbar" aria-label="View controls">
+  <fieldset class="seg"><legend>Time window</legend>
+    <label><input type="radio" name="win" value="300" checked> 5 min</label>
+    <label><input type="radio" name="win" value="3600"> 1 h</label></fieldset>
+  <button id="pause" type="button" aria-pressed="false">Pause</button>
+  <label>Units <select id="units"><option value="bps">bit/s</option><option value="Bps">byte/s</option></select></label>
+  <label><input type="checkbox" id="reduced"> Reduce motion</label>
+  <label><input type="checkbox" id="onlyup"> Only links that are up</label>
+  <span id="meta" class="mut"></span>
+</section>
+<section class="toolbar layoutbar" aria-label="Panel layout">
+  <label>Layout <select id="layout-mode"><option value="locked">Locked (fixed)</option><option value="manual">Manual (resize, drag to reorder)</option><option value="dynamic">Dynamic (latest update moves first)</option></select></label>
+  <button id="layout-reset" type="button">Reset layout</button>
+  <span id="layout-warn" class="mut" hidden></span>
+  <span id="layout-live" class="sr" role="status" aria-live="polite"></span>
+</section>
+<div id="notice" class="notice" role="status" hidden></div>
+<main class="grid" id="grid">
+  <section id="c-hero" class="card w12" aria-labelledby="h-hero">
+    <h2 id="h-hero">Visual overview <span class="mut">the flow river, the topology and the QoS queue meters on one screen &middot; every number is live switch data</span></h2>
+    <div class="hero">
+      <div class="hbox hr"><h3>Who talks to whom <span class="mut">NetFlow, last 15 min</span></h3><div class="cstage" id="hero-river"></div></div>
+      <div class="hbox ht"><h3>Topology <span class="mut">click a node</span></h3><div class="cstage" id="hero-topo"></div></div>
+      <div class="hbox hq"><h3>QoS meters</h3><div id="hero-up" class="upstrip unknown">uplink policy check: waiting for the first read</div><div class="hqrow"><div id="hero-queues"></div><div id="hero-qbars" class="cbars"></div></div></div>
+    </div>
+  </section>
+  <section id="c-river" class="card w12" aria-labelledby="h-river">
+    <h2 id="h-river">NetFlow flow river <span class="mut">sources &rarr; destinations &middot; width = bytes &middot; particles = packets/s</span></h2>
+    <p id="rivernote" class="mut sm" role="status">waiting for the first NetFlow read</p>
+    <div class="cstage tallc" id="riverstage"></div>
+    <div class="lgrow" id="riverlegend" role="group" aria-label="Colour classes: press to show or hide"></div>
+    <details class="pdet"><summary>All ribbons as a table</summary><div class="scroll"><table id="rivertab"></table></div></details>
+  </section>
+  <section id="c-nfv" class="card w12" aria-labelledby="h-nfv">
+    <h2 id="h-nfv">NetFlow talkers, mix and history</h2>
+    <div class="nfgrid">
+      <div><h3>Top talkers</h3><div id="nf-talk"></div></div>
+      <div><h3>Protocol and port mix</h3><div id="nf-ports"></div></div>
+      <div><h3>DSCP mix</h3><div id="nf-dscp"></div></div>
+      <div class="nfwide"><div id="nf-series"></div></div>
+    </div>
+  </section>
+  <section id="c-qosv" class="card w12" aria-labelledby="h-qosv">
+    <h2 id="h-qosv">QoS visuals <span class="mut">rates are computed here from counter deltas between polls</span></h2>
+    <div id="qv-uplinks" class="upstrip unknown">uplink policy check: waiting for the first read</div>
+    <label class="qsel">Policy <select id="qv-pol" hidden aria-label="Policy to chart"></select></label>
+    <div class="qgrid">
+      <div class="qbox"><h3>Live offered rate per class</h3><div id="qv-bars" class="cbars"></div></div>
+      <div class="qbox"><h3>Class share over time</h3><div id="qv-stack"></div></div>
+      <div class="qbox"><h3>Drop heat</h3><div id="qv-heat"></div></div>
+      <div class="qbox"><h3>DSCP</h3><div id="qv-dscp"></div></div>
+      <div class="qbox qwide"><h3>Hardware queues <label class="qsel">Port <select id="qv-port" hidden aria-label="Port whose queues are shown"></select></label></h3><div id="qv-queues"></div></div>
+    </div>
+  </section>
+  <section id="c-topo" class="card w12" aria-labelledby="h-topo">
+    <h2 id="h-topo">Topology map <span class="mut">solid green = up &middot; dashed red = down &middot; dotted grey = unknown &middot; thickness = port traffic</span></h2>
+    <div class="topowrap"><div class="cstage tallc" id="topostage"></div><aside id="topodetail" class="detail" aria-live="polite"></aside></div>
+    <div class="lgrow" id="topolist" role="group" aria-label="Nodes"></div>
+    <details class="pdet"><summary>All links as a table</summary><div class="scroll"><table id="topotab"></table></div></details>
+  </section>
+  <section id="c-stp" class="card w12" aria-labelledby="h-stp">
+    <h2 id="h-stp">Spanning-tree tree <span class="mut" id="stpsrc"></span></h2>
+    <div class="stpbar">
+      <label>VLAN <select id="stp-vlan" aria-label="VLAN whose spanning tree is shown"><option value="">loading&hellip;</option></select></label>
+      <button type="button" id="stp-prev" aria-label="Previous VLAN with spanning tree" title="Previous VLAN ( [ )" disabled>&lsaquo; Prev</button>
+      <button type="button" id="stp-next" aria-label="Next VLAN with spanning tree" title="Next VLAN ( ] )" disabled>Next &rsaquo;</button>
+      <button type="button" id="stp-reset" title="Reset the camera">Reset view</button>
+      <span id="stp-mode" class="chip"></span><span id="stp-counts" class="mut sm"></span>
+    </div>
+    <p id="stp-why" class="stpwhy" role="status" aria-live="polite">waiting for the first read of the spanning tree</p>
+    <div id="stp-findings" class="stpfind"></div>
+    <div class="stpwrap">
+      <div class="cstage tallc" id="stpstage"><div id="stp-msg" class="stpmsg" role="status">waiting for the first read</div></div>
+      <aside id="stpdetail" class="detail" aria-live="polite"></aside>
+    </div>
+    <div class="legend" id="stplegend"></div>
+    <p id="stp-scope" class="mut sm">This is this switch's view of the tree; other switches' ports are not visible from here.</p>
+    <p id="stp-more" class="mut sm"></p>
+    <details class="pdet" id="stpdet-tab"><summary>All ports as a table (the text version of the picture)</summary><div class="scroll"><table id="stptab"></table></div></details>
+  </section>
+  <section id="c-trend" class="card w12" aria-labelledby="h-trend">
+    <h2 id="h-trend">Trends <span class="mut">last hour &middot; dashed line = what is usual for this time &middot; tinted side = flagged</span></h2>
+    <div id="trendbody"></div>
+  </section>
+  <section id="c-clock" class="card w6" aria-labelledby="h-clock">
+    <h2 id="h-clock">Clocks <span class="mut">switch vs Border vs time bridge</span></h2>
+    <div class="clockwrap"><div id="clockstage"></div><div id="clocktext"></div></div>
+  </section>
+  <section id="c-health" class="card w6" aria-labelledby="h-health">
+    <h2 id="h-health">Health rings <span class="mut">findings by severity</span></h2>
+    <div id="healthbody" class="rings"></div>
+  </section>
+  <section id="c-face" class="card w12" aria-labelledby="h-face">
+    <h2 id="h-face">Switch faceplate <span class="mut">pick a layer, click a port (or use the arrow keys) for its facts</span></h2>
+    <div class="facebar" id="facebar" role="toolbar" aria-label="Faceplate tools">
+      <fieldset class="seg ovsel"><legend>Side</legend>
+        <label><input type="radio" name="faceside" value="front" checked> Front</label>
+        <label><input type="radio" name="faceside" value="rear"> Rear</label></fieldset>
+      <button type="button" id="face-reset" class="fbtn" title="Back to the traffic layer, the default camera, no filters">Reset view</button>
+      <button type="button" id="face-fs" class="fbtn" aria-pressed="false">Fullscreen</button>
+      <button type="button" id="face-png" class="fbtn" title="The 3D picture as a PNG (labels are not included; the SVG has them)">Export PNG</button>
+      <button type="button" id="face-svg" class="fbtn" title="A flat, labelled map of the current layer as SVG">Export SVG</button>
+      <button type="button" id="face-link" class="fbtn" title="A link that opens this layer and the selected port">Copy link</button>
+    </div>
+    <div id="facetools2">
+      <div id="layersw" class="layersw" role="radiogroup" aria-label="Faceplate layer"></div>
+      <div class="facefind"><label class="sr" for="facesearch">Find a port</label><input id="facesearch" type="search" maxlength="40" placeholder="Find: port, VLAN (v10), neighbour…" autocomplete="off">
+        <div id="facefilters" class="ffilters" role="group" aria-label="Show only ports that are…"></div>
+        <button type="button" id="faceclear" class="fbtn" hidden>Show all ports</button><span id="facecount" class="mut" aria-live="polite"></span></div>
+      <div id="laylegend" class="laylegend"></div>
+    </div>
+    <div id="ovnote" class="ovnote" hidden></div>
+    <div id="rearview" class="rearview" hidden></div>
+    <div class="face-wrap">
+      <div class="stage tall" id="face"><div class="nogl" id="face-fallback" hidden>3D view unavailable on this device. The table below has every number.</div></div>
+      <aside class="detail" id="detail" aria-live="polite"><h3>Port details</h3><p class="mut">Hover a tower for its counters; click to pin it here (or click a table row). Keyboard: Tab to the 3D view, arrow keys move between ports, Esc clears.</p></aside>
+    </div>
+    <p id="facekeys" class="sr">Arrow keys move the selection between ports. Escape clears it.</p><div id="facelive" class="sr" role="status" aria-live="polite"></div>
+    <ul id="ovlist" class="ovlist" hidden aria-label="Overlay details by port"></ul>
+    <div id="tip" class="tip" role="tooltip" hidden></div>
+    <div id="xtip" class="tip" role="tooltip" hidden></div>
+  </section>
+  <section id="c-ports" class="card w12" aria-labelledby="h-tab">
+    <h2 id="h-tab">Ports <span class="mut" id="tabn"></span></h2>
+    <div class="scrollwrap"><div class="scroll" id="tabscroll" tabindex="0" aria-label="Ports sorted by traffic">
+      <table id="ptab"><thead><tr><th>Port</th><th>State</th><th>Speed</th><th class="r">In</th><th class="r">Out</th><th class="r">Util</th><th>History</th><th class="r">Err/s</th><th class="r">Discard/s</th><th class="r">CRC/s</th><th class="r">Bcast pkt/s</th><th class="r">Mcast pkt/s</th><th>Note</th></tr></thead><tbody></tbody></table>
+    </div><div class="morehint" id="tabmore" hidden>&darr; more below &mdash; scroll</div></div>
+  </section>
+  <section id="c-rib" class="card w6" aria-labelledby="h-rib">
+    <h2 id="h-rib">CPU &middot; memory &middot; temperature <span class="mut" id="ribsrc"></span></h2>
+    <div class="chips" id="ribchips"></div>
+    <div class="stage" id="rib"><div class="nogl" id="rib-fallback" hidden>3D view unavailable. Current values are in the chips above.</div></div>
+  </section>
+  <section id="c-flow" class="card w6" aria-labelledby="h-flow">
+    <h2 id="h-flow">Busiest ports &middot; traffic lanes <span class="mut">blue = in &rarr;, orange = &larr; out &middot; density and speed follow the log rate</span></h2>
+    <div class="flowwrap"><div class="flowlabels" id="flowlabels"></div><div class="stage flowstage" id="flow"></div></div>
+  </section>
+  <section id="c-ev" class="card w6" aria-labelledby="h-ev">
+    <h2 id="h-ev">Syslog &amp; trap event rate <span class="mut">each ring = one sample with events; bigger = higher rate</span></h2>
+    <div class="flowwrap"><div class="flowlabels evl" id="evlabels"></div><div class="stage evstage" id="ev"></div></div>
+  </section>
+  <section id="c-mem" class="card w6" aria-labelledby="h-mem">
+    <h2 id="h-mem">Box memory <span class="mut" id="memsrc"></span></h2>
+    <div class="stage tanks" id="tanks"></div>
+    <div class="tanklabels" id="tanklabels"></div>
+  </section>
+  <section id="c-fed" class="card w6" aria-labelledby="h-fed">
+    <h2 id="h-fed">Federation <span class="mut" id="fedsrc"></span></h2>
+    <div class="fedhead" id="fedhead"></div>
+    <div class="stage fedstage" id="fed"></div>
+    <div class="scroll fedscroll"><table id="fedtab"><thead><tr><th>Peer</th><th>State</th><th>Channel</th><th>Trust</th><th>Verify</th><th class="r">Granted</th><th class="r">Tasks</th><th>Last cause</th></tr></thead><tbody></tbody></table></div>
+  </section>
+  <section id="c-proto" class="card w12" aria-labelledby="h-proto">
+    <h2 id="h-proto">Protocol neighbours <span class="mut" id="protosrc"></span></h2>
+    <div class="pstatus" id="protostatus" aria-live="polite"></div>
+    <div class="pgwrap" id="protograph"></div>
+    <div class="legend" id="protolegend"></div>
+    <details class="pdet"><summary>All adjacencies as a table</summary>
+      <div class="scroll"><table id="prototab"><thead><tr><th>Neighbour</th><th>Protocol</th><th>State</th><th>Timing</th></tr></thead><tbody></tbody></table></div></details>
+  </section>
+  <section id="c-nf" class="card w6" aria-labelledby="h-nf">
+    <h2 id="h-nf">NetFlow <span class="mut" id="nfsrc"></span></h2>
+    <div id="nfbody" class="hwbody"></div>
+  </section>
+  <section id="c-qos" class="card w6" aria-labelledby="h-qos">
+    <h2 id="h-qos">QoS <span class="mut" id="qossrc"></span></h2>
+    <div id="qosbody" class="hwbody"></div>
+  </section>
+  <section id="c-hw" class="card w6" aria-labelledby="h-hw">
+    <h2 id="h-hw">Hardware <span class="mut" id="hwsrc"></span></h2>
+    <div id="hwbody" class="hwbody"></div>
+  </section>
+  <section id="c-tok" class="card w6" aria-labelledby="h-tok">
+    <h2 id="h-tok">Tokenomics <span class="mut" id="toksrc"></span></h2>
+    <div id="tokbody" class="hwbody"></div>
+  </section>
+  <section id="c-mon" class="card w12" aria-labelledby="h-mon">
+    <h2 id="h-mon">Traps and monitors <span class="mut" id="monsrc"></span></h2>
+    <div id="monbody"></div>
+    <div class="tiles" id="monsubs"></div>
+    <details class="pdet"><summary>Events as a table</summary>
+      <div class="scroll"><table id="montab"><thead><tr><th>When</th><th>Kind</th><th>Severity</th><th>What</th><th>Detail</th></tr></thead><tbody></tbody></table></div></details>
+  </section>
+  <section id="c-src" class="card w12" aria-labelledby="h-src">
+    <h2 id="h-src">Where this data comes from</h2>
+    <div id="srcinfo" class="srcinfo"></div>
+  </section>
+</main>
+</div>
+</div>
+<aside id="tlstrip" aria-label="Timeline of the last hour"><span class="tl-t">Last hour</span><div id="tlrail" class="tl-rail empty" role="list"></div><span id="tlinfo" class="tl-i" role="status"></span><a class="tl-more" href="/edge#timeline">Open timeline</a></aside>
+<div id="vtip" class="tip" role="tooltip" hidden></div>
+<script type="module" src="/src/viz-edge/main.js"></script>
+</body>
+</html>

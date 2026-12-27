@@ -1,0 +1,2 @@
+show power inline
+cat9300#

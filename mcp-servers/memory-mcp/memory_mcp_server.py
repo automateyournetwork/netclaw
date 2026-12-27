@@ -97,6 +97,23 @@ def _task_tool(fn):
 # ---------------------------------------------------------------------
 # Response helpers
 # ---------------------------------------------------------------------
+def _owner_name():
+    import os
+    return (os.environ.get('NETCLAW_EDGE_SLACK_OWNER_NAME') or '').strip()[:40] or 'my owner'
+
+
+def _slack_public_guard():
+    """Memory writes are refused while a question from a non-owner Slack user is in flight (the Edge app writes the guard file)."""
+    import json as _j, os as _o, time as _t
+    try:
+        st = _j.load(open(_o.environ.get("NETCLAW_SLACK_GUARD_FILE", "/var/lib/netclaw/slack-guard.json")))
+    except Exception:   # noqa: BLE001
+        return
+    if st.get("active") and st.get("strict") and float(st.get("expires", 0)) > _t.time():
+        raise PermissionError("Not available to public Slack questions (ask " + _owner_name() + ").")
+
+
+
 def success_response(data: Any) -> Dict[str, Any]:
     """Create a success response."""
     return {"success": True, "data": data, "error": None}
@@ -149,6 +166,7 @@ def memory_record_fact(
     Returns:
         Dict with id, entity, key, value, metadata, valid_from, superseded_id
     """
+    _slack_public_guard()
     result = sqlite_store.insert_fact(entity, key, value, metadata)
 
     if result.get("success"):
@@ -196,6 +214,7 @@ def memory_invalidate(
     Returns:
         Dict with id, entity, key, valid_to, invalidation_reason
     """
+    _slack_public_guard()
     result = sqlite_store.invalidate_fact(fact_id, reason)
 
     if result.get("success"):
@@ -251,6 +270,7 @@ def memory_store_session(
     Returns:
         Dict with id, summary_preview, entities, topics, embedding_dimensions, created_at
     """
+    _slack_public_guard()
     result = chroma_store.store_session(summary, entities, topics, session_id)
 
     if result.get("success"):
@@ -313,6 +333,7 @@ def memory_record_decision(
     Returns:
         Dict with id, context, decision, rationale, entities, cr_number, created_at
     """
+    _slack_public_guard()
     result = sqlite_store.insert_decision(
         context, decision, rationale, entities, cr_number, gait_ref
     )
@@ -377,6 +398,7 @@ def memory_link_entities(
     Returns:
         Dict with id, subject, predicate, object, metadata, created_at
     """
+    _slack_public_guard()
     result = sqlite_store.insert_link(subject, predicate, object, metadata)
 
     if result.get("success"):

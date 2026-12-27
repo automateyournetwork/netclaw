@@ -1,0 +1,77 @@
+show lldp neighbors detail
+------------------------------------------------
+Local Intf: Ap1/0/1
+Local Intf service instance: -
+Chassis id: 0000.5e00.0011
+Port id: eth0
+Port Description: eth0
+System Name: frr-isis
+
+System Description: 
+NetClaw FRR lab router (frr-isis)
+
+Time remaining: 98 seconds
+System Capabilities: S
+Enabled Capabilities: S
+Management Addresses:
+    IP: 172.31.254.5
+Auto Negotiation - not supported
+Physical media capabilities - not advertised
+Media Attachment Unit type - not advertised
+Vlan ID: - not advertised
+Peer Source MAC: 0000.5e00.0011
+Age: 69479 seconds
+Time since last update: 21 seconds
+
+------------------------------------------------
+Local Intf: Ap1/0/1
+Local Intf service instance: -
+Chassis id: 0000.5e00.0012
+Port id: eth0
+Port Description: eth0
+System Name: frr-ospf
+
+System Description: 
+NetClaw FRR lab router (frr-ospf)
+
+Time remaining: 98 seconds
+System Capabilities: S
+Enabled Capabilities: S
+Management Addresses:
+    IP: 172.31.254.3
+Auto Negotiation - not supported
+Physical media capabilities - not advertised
+Media Attachment Unit type - not advertised
+Vlan ID: - not advertised
+Peer Source MAC: 0000.5e00.0012
+Age: 69857 seconds
+Time since last update: 21 seconds
+
+------------------------------------------------
+Local Intf: Ap1/0/1
+Local Intf service instance: -
+Chassis id: 0000.5e00.0011
+Port id: eth1
+Port Description: eth1
+System Name: netclaw-edge
+
+System Description: 
+NetClaw Edge Border
+
+Time remaining: 98 seconds
+System Capabilities: S
+Enabled Capabilities: S
+Management Addresses:
+    IP: 172.31.254.2
+Auto Negotiation - not supported
+Physical media capabilities - not advertised
+Media Attachment Unit type - not advertised
+Vlan ID: - not advertised
+Peer Source MAC: 0000.5e00.0011
+Age: 19882 seconds
+Time since last update: 21 seconds
+
+
+Total entries displayed: 3
+
+cat9300#

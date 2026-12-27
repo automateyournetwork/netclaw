@@ -1,0 +1,417 @@
+
+===== lab: underlay=ebgp profile=lab caps=minimal =====
+
+[spine] $ show bgp l2vpn evpn summary
+BGP router identifier 10.255.0.1, local AS number 65000 VRF default vrf-id 0
+BGP table version 0
+RIB entries 11, using 1408 bytes of memory
+Peers 3, using 50 KiB of memory
+
+Neighbor        V         AS   MsgRcvd   MsgSent   TblVer  InQ OutQ  Up/Down State/PfxRcd   PfxSnt Desc
+leaf1(10.1.1.2) 4      65101        27        27        2    0    0 00:00:31            3        9 FRRouting/10.2.1_git
+leaf2(10.1.2.2) 4      65102        27        27        2    0    0 00:00:31            3        9 FRRouting/10.2.1_git
+leaf3(10.1.3.2) 4      65103        27        27        2    0    0 00:00:31            3        9 FRRouting/10.2.1_git
+
+Total number of neighbors 3
+
+===== control plane: leaf1 view =====
+
+[leaf1] $ show bgp l2vpn evpn route type multicast
+BGP table version is 2, local router ID is 10.255.1.1
+Status codes: s suppressed, d damped, h history, * valid, > best, i - internal
+Origin codes: i - IGP, e - EGP, ? - incomplete
+EVPN type-1 prefix: [1]:[EthTag]:[ESI]:[IPlen]:[VTEP-IP]:[Frag-id]
+EVPN type-2 prefix: [2]:[EthTag]:[MAClen]:[MAC]:[IPlen]:[IP]
+EVPN type-3 prefix: [3]:[EthTag]:[IPlen]:[OrigIP]
+EVPN type-4 prefix: [4]:[ESI]:[IPlen]:[OrigIP]
+EVPN type-5 prefix: [5]:[EthTag]:[IPlen]:[IP]
+
+   Network          Next Hop            Metric LocPrf Weight Path
+                    Extended Community
+Route Distinguisher: 10.255.1.1:2
+ *>  [3]:[0]:[32]:[10.255.1.1]
+                    10.255.1.1(leaf1)
+                                                       32768 i
+                    ET:8 RT:65000:10010
+Route Distinguisher: 10.255.1.2:2
+ *>  [3]:[0]:[32]:[10.255.1.2]
+                    10.255.1.2(spine)
+                                                           0 65000 65102 i
+                    RT:65000:10010 ET:8
+Route Distinguisher: 10.255.1.3:2
+ *>  [3]:[0]:[32]:[10.255.1.3]
+                    10.255.1.3(spine)
+                                                           0 65000 65103 i
+                    RT:65000:10020 ET:8
+
+Displayed 3 prefixes (3 paths) (of requested type)
+
+[leaf1] $ show bgp l2vpn evpn route type macip
+BGP table version is 2, local router ID is 10.255.1.1
+Status codes: s suppressed, d damped, h history, * valid, > best, i - internal
+Origin codes: i - IGP, e - EGP, ? - incomplete
+EVPN type-1 prefix: [1]:[EthTag]:[ESI]:[IPlen]:[VTEP-IP]:[Frag-id]
+EVPN type-2 prefix: [2]:[EthTag]:[MAClen]:[MAC]:[IPlen]:[IP]
+EVPN type-3 prefix: [3]:[EthTag]:[IPlen]:[OrigIP]
+EVPN type-4 prefix: [4]:[ESI]:[IPlen]:[OrigIP]
+EVPN type-5 prefix: [5]:[EthTag]:[IPlen]:[IP]
+
+   Network          Next Hop            Metric LocPrf Weight Path
+                    Extended Community
+Route Distinguisher: 10.255.1.1:2
+ *>  [2]:[0]:[48]:[aa:c1:ab:00:00:11]
+                    10.255.1.1(leaf1)
+                                                       32768 i
+                    ET:8 RT:65000:10010
+Route Distinguisher: 10.255.1.2:2
+ *>  [2]:[0]:[48]:[aa:c1:ab:00:00:12]
+                    10.255.1.2(spine)
+                                                           0 65000 65102 i
+                    RT:65000:10010 ET:8
+Route Distinguisher: 10.255.1.3:2
+ *>  [2]:[0]:[48]:[aa:c1:ab:00:00:13]
+                    10.255.1.3(spine)
+                                                           0 65000 65103 i
+                    RT:65000:10020 ET:8
+
+Displayed 3 prefixes (3 paths) (of requested type)
+
+[leaf1] $ show evpn vni
+VNI        Type VxLAN IF              # MACs   # ARPs   # Remote VTEPs  Tenant VRF                           
+10010      L2   vxlan10010            2        0        1               vrf-t1                               
+50001      L3   vxlan50001            1        1        n/a             vrf-t1
+
+[leaf1] $ show evpn mac vni 10010
+Number of MACs (local and remote) known for this VNI: 2
+Flags: N=sync-neighs, I=local-inactive, P=peer-active, X=peer-proxy
+MAC               Type   Flags Intf/Remote ES/VTEP            VLAN  Seq #'s
+aa:c1:ab:00:00:12 remote       10.255.1.2                           0/0
+aa:c1:ab:00:00:11 local        veth-hostA                           0/0
+
+[leaf1] $ bridge fdb show dev vxlan10010
+aa:c1:ab:00:00:12 vlan 1 extern_learn master br10010 
+aa:c1:ab:00:00:12 extern_learn master br10010 
+1a:a6:cd:8c:5a:dc vlan 1 master br10010 permanent
+1a:a6:cd:8c:5a:dc master br10010 permanent
+00:00:00:00:00:00 dst 10.255.1.2 self permanent
+aa:c1:ab:00:00:12 dst 10.255.1.2 self extern_learn
+
+===== data plane =====
+
+[hostA] $ ping -c3 192.168.10.12 (L2, VNI 10010)
+PING 192.168.10.12 (192.168.10.12): 56 data bytes
+64 bytes from 192.168.10.12: seq=0 ttl=64 time=0.157 ms
+64 bytes from 192.168.10.12: seq=1 ttl=64 time=0.371 ms
+64 bytes from 192.168.10.12: seq=2 ttl=64 time=0.373 ms
+
+--- 192.168.10.12 ping statistics ---
+3 packets transmitted, 3 packets received, 0% packet loss
+round-trip min/avg/max = 0.157/0.300/0.373 ms
+
+[hostA] $ ping -c2 192.168.10.1 (anycast gw)
+PING 192.168.10.1 (192.168.10.1): 56 data bytes
+64 bytes from 192.168.10.1: seq=0 ttl=64 time=0.061 ms
+64 bytes from 192.168.10.1: seq=1 ttl=64 time=0.090 ms
+
+--- 192.168.10.1 ping statistics ---
+2 packets transmitted, 2 packets received, 0% packet loss
+round-trip min/avg/max = 0.061/0.075/0.090 ms
+
+[hostA] $ ping -c3 192.168.20.13 (symmetric IRB, L3VNI 50001)
+PING 192.168.20.13 (192.168.20.13): 56 data bytes
+64 bytes from 192.168.20.13: seq=0 ttl=62 time=0.248 ms
+64 bytes from 192.168.20.13: seq=1 ttl=62 time=0.680 ms
+64 bytes from 192.168.20.13: seq=2 ttl=62 time=0.520 ms
+
+--- 192.168.20.13 ping statistics ---
+3 packets transmitted, 3 packets received, 0% packet loss
+round-trip min/avg/max = 0.248/0.482/0.680 ms
+
+[hostC] $ ping -c3 192.168.10.11 (reverse)
+PING 192.168.10.11 (192.168.10.11): 56 data bytes
+64 bytes from 192.168.10.11: seq=0 ttl=62 time=0.127 ms
+64 bytes from 192.168.10.11: seq=1 ttl=62 time=0.385 ms
+64 bytes from 192.168.10.11: seq=2 ttl=62 time=0.320 ms
+
+--- 192.168.10.11 ping statistics ---
+3 packets transmitted, 3 packets received, 0% packet loss
+round-trip min/avg/max = 0.127/0.277/0.385 ms
+
+===== after traffic: MAC/IP type-2 routes and VXLAN counters =====
+
+[leaf1] $ show bgp l2vpn evpn route type macip
+BGP table version is 3, local router ID is 10.255.1.1
+Status codes: s suppressed, d damped, h history, * valid, > best, i - internal
+Origin codes: i - IGP, e - EGP, ? - incomplete
+EVPN type-1 prefix: [1]:[EthTag]:[ESI]:[IPlen]:[VTEP-IP]:[Frag-id]
+EVPN type-2 prefix: [2]:[EthTag]:[MAClen]:[MAC]:[IPlen]:[IP]
+EVPN type-3 prefix: [3]:[EthTag]:[IPlen]:[OrigIP]
+EVPN type-4 prefix: [4]:[ESI]:[IPlen]:[OrigIP]
+EVPN type-5 prefix: [5]:[EthTag]:[IPlen]:[IP]
+
+   Network          Next Hop            Metric LocPrf Weight Path
+                    Extended Community
+Route Distinguisher: 10.255.1.1:2
+ *>  [2]:[0]:[48]:[aa:c1:ab:00:00:11]
+                    10.255.1.1(leaf1)
+                                                       32768 i
+                    ET:8 RT:65000:10010
+ *>  [2]:[0]:[48]:[aa:c1:ab:00:00:11]:[32]:[192.168.10.11]
+                    10.255.1.1(leaf1)
+                                                       32768 i
+                    ET:8 RT:65000:10010 RT:65000:50001 Rmac:2e:81:45:5b:d4:0e
+Route Distinguisher: 10.255.1.2:2
+ *>  [2]:[0]:[48]:[aa:c1:ab:00:00:12]
+                    10.255.1.2(spine)
+                                                           0 65000 65102 i
+                    RT:65000:10010 ET:8
+Route Distinguisher: 10.255.1.3:2
+ *>  [2]:[0]:[48]:[aa:c1:ab:00:00:13]
+                    10.255.1.3(spine)
+                                                           0 65000 65103 i
+                    RT:65000:10020 ET:8
+ *>  [2]:[0]:[48]:[aa:c1:ab:00:00:13]:[32]:[192.168.20.13]
+                    10.255.1.3(spine)
+                                                           0 65000 65103 i
+                    RT:65000:10020 RT:65000:50001 ET:8 Rmac:f2:2c:b4:34:d9:1d
+
+Displayed 5 prefixes (5 paths) (of requested type)
+
+[leaf1] $ ip -s link show vxlan10010 / vxlan50001 (kernel VXLAN counters)
+5: vxlan10010: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue master br10010 state UNKNOWN mode DEFAULT group default qlen 1000
+    link/ether 1a:a6:cd:8c:5a:dc brd ff:ff:ff:ff:ff:ff
+    RX:  bytes packets errors dropped  missed   mcast           
+           476       8      0       0       0       0 
+    TX:  bytes packets errors dropped carrier collsns           
+           532       9      0      10       0       0 
+8: vxlan50001: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue master br50001 state UNKNOWN mode DEFAULT group default qlen 1000
+    link/ether 2e:81:45:5b:d4:0e brd ff:ff:ff:ff:ff:ff
+    RX:  bytes packets errors dropped  missed   mcast           
+           504       6      0       0       0       0 
+    TX:  bytes packets errors dropped carrier collsns           
+           504       6      0       4       0       0
+
+[leaf1] $ show bgp l2vpn evpn route type prefix
+BGP table version is 1, local router ID is 10.255.1.1
+Status codes: s suppressed, d damped, h history, * valid, > best, i - internal
+Origin codes: i - IGP, e - EGP, ? - incomplete
+EVPN type-1 prefix: [1]:[EthTag]:[ESI]:[IPlen]:[VTEP-IP]:[Frag-id]
+EVPN type-2 prefix: [2]:[EthTag]:[MAClen]:[MAC]:[IPlen]:[IP]
+EVPN type-3 prefix: [3]:[EthTag]:[IPlen]:[OrigIP]
+EVPN type-4 prefix: [4]:[ESI]:[IPlen]:[OrigIP]
+EVPN type-5 prefix: [5]:[EthTag]:[IPlen]:[IP]
+
+   Network          Next Hop            Metric LocPrf Weight Path
+                    Extended Community
+Route Distinguisher: 192.168.10.1:3
+ *>  [5]:[0]:[24]:[192.168.10.0]
+                    10.255.1.2(spine)
+                                                           0 65000 65102 ?
+                    RT:65000:50001 ET:8 Rmac:9a:c0:da:04:8e:05
+Route Distinguisher: 192.168.10.1:4
+ *>  [5]:[0]:[24]:[192.168.10.0]
+                    10.255.1.1(leaf1)
+                                             0         32768 ?
+                    ET:8 RT:65000:50001 Rmac:2e:81:45:5b:d4:0e
+Route Distinguisher: 192.168.20.1:4
+ *>  [5]:[0]:[24]:[192.168.20.0]
+                    10.255.1.3(spine)
+                                                           0 65000 65103 ?
+                    RT:65000:50001 ET:8 Rmac:f2:2c:b4:34:d9:1d
+
+Displayed 3 prefixes (3 paths) (of requested type)
+
+[leaf1] $ show ip route vrf vrf-t1
+Codes: K - kernel route, C - connected, L - local, S - static,
+       R - RIP, O - OSPF, I - IS-IS, B - BGP, E - EIGRP, N - NHRP,
+       T - Table, v - VNC, V - VNC-Direct, A - Babel, F - PBR,
+       f - OpenFabric, t - Table-Direct,
+       > - selected route, * - FIB route, q - queued, r - rejected, b - backup
+       t - trapped, o - offload failure
+
+VRF vrf-t1:
+C>* 192.168.10.0/24 is directly connected, br10010, weight 1, 00:01:44
+L>* 192.168.10.1/32 is directly connected, br10010, weight 1, 00:01:44
+B>* 192.168.20.0/24 [20/0] via 10.255.1.3, br50001 onlink, weight 1, 00:01:39
+B>* 192.168.20.13/32 [20/0] via 10.255.1.3, br50001 onlink, weight 1, 00:00:04
+
+[leaf1] $ show evpn vni 50001
+VNI: 50001
+  Type: L3
+  Tenant VRF: vrf-t1
+  Vlan: 0
+  Bridge: -
+  Local Vtep Ip: 10.255.1.1
+  Vxlan-Intf: vxlan50001
+  SVI-If: br50001
+  State: Up
+  VNI Filter: none
+  System MAC: 2e:81:45:5b:d4:0e
+  Router MAC: 2e:81:45:5b:d4:0e
+  L2 VNIs: 10010
+
+[leaf1] $ show bgp vrf vrf-t1 ipv4 unicast (routes learnt across the L3VNI)
+BGP table version is 3, local router ID is 192.168.10.1, vrf id 3
+Default local pref 100, local AS 65101
+Status codes:  s suppressed, d damped, h history, u unsorted, * valid, > best, = multipath,
+               i internal, r RIB-failure, S Stale, R Removed
+Nexthop codes: @NNN nexthop's vrf id, < announce-nh-self
+Origin codes:  i - IGP, e - EGP, ? - incomplete
+RPKI validation codes: V valid, I invalid, N Not found
+
+     Network          Next Hop            Metric LocPrf Weight Path
+ *>  192.168.10.0/24  0.0.0.0(leaf1)           0         32768 ?
+ *                    10.255.1.2(spine)<
+                                                           0 65000 65102 ?
+ *>  192.168.20.0/24  10.255.1.3(spine)<
+                                                           0 65000 65103 ?
+ *>  192.168.20.13/32 10.255.1.3(spine)<
+                                                           0 65000 65103 i
+
+Displayed 3 routes and 4 total paths
+
+===== failure case: stop leaf2 =====
+
+[spine] $ show bgp l2vpn evpn summary
+BGP router identifier 10.255.0.1, local AS number 65000 VRF default vrf-id 0
+BGP table version 0
+RIB entries 11, using 1408 bytes of memory
+Peers 3, using 50 KiB of memory
+
+Neighbor        V         AS   MsgRcvd   MsgSent   TblVer  InQ OutQ  Up/Down State/PfxRcd   PfxSnt Desc
+leaf1(10.1.1.2) 4      65101        54        54        4    0    0 00:01:41            4        8 FRRouting/10.2.1_git
+leaf2(10.1.2.2) 4      65102        52        52        0    0    0 00:00:01         Idle        0 FRRouting/10.2.1_git
+leaf3(10.1.3.2) 4      65103        54        54        4    0    0 00:01:41            4        8 FRRouting/10.2.1_git
+
+Total number of neighbors 3
+
+[leaf1] $ show bgp l2vpn evpn route type macip
+BGP table version is 3, local router ID is 10.255.1.1
+Status codes: s suppressed, d damped, h history, * valid, > best, i - internal
+Origin codes: i - IGP, e - EGP, ? - incomplete
+EVPN type-1 prefix: [1]:[EthTag]:[ESI]:[IPlen]:[VTEP-IP]:[Frag-id]
+EVPN type-2 prefix: [2]:[EthTag]:[MAClen]:[MAC]:[IPlen]:[IP]
+EVPN type-3 prefix: [3]:[EthTag]:[IPlen]:[OrigIP]
+EVPN type-4 prefix: [4]:[ESI]:[IPlen]:[OrigIP]
+EVPN type-5 prefix: [5]:[EthTag]:[IPlen]:[IP]
+
+   Network          Next Hop            Metric LocPrf Weight Path
+                    Extended Community
+Route Distinguisher: 10.255.1.1:2
+ *>  [2]:[0]:[48]:[aa:c1:ab:00:00:11]
+                    10.255.1.1(leaf1)
+                                                       32768 i
+                    ET:8 RT:65000:10010
+ *>  [2]:[0]:[48]:[aa:c1:ab:00:00:11]:[32]:[192.168.10.11]
+                    10.255.1.1(leaf1)
+                                                       32768 i
+                    ET:8 RT:65000:10010 RT:65000:50001 Rmac:2e:81:45:5b:d4:0e
+Route Distinguisher: 10.255.1.3:2
+ *>  [2]:[0]:[48]:[aa:c1:ab:00:00:13]
+                    10.255.1.3(spine)
+                                                           0 65000 65103 i
+                    RT:65000:10020 ET:8
+ *>  [2]:[0]:[48]:[aa:c1:ab:00:00:13]:[32]:[192.168.20.13]
+                    10.255.1.3(spine)
+                                                           0 65000 65103 i
+                    RT:65000:10020 RT:65000:50001 ET:8 Rmac:f2:2c:b4:34:d9:1d
+
+Displayed 4 prefixes (4 paths) (of requested type)
+
+[leaf1] $ show evpn mac vni 10010
+Number of MACs (local and remote) known for this VNI: 1
+Flags: N=sync-neighs, I=local-inactive, P=peer-active, X=peer-proxy
+MAC               Type   Flags Intf/Remote ES/VTEP            VLAN  Seq #'s
+aa:c1:ab:00:00:11 local        veth-hostA                           0/0
+
+[leaf1] $ bridge fdb show dev vxlan10010
+1a:a6:cd:8c:5a:dc vlan 1 master br10010 permanent
+1a:a6:cd:8c:5a:dc master br10010 permanent
+
+[hostA] $ ping -c2 192.168.10.12 (leaf2 down)
+PING 192.168.10.12 (192.168.10.12): 56 data bytes
+
+--- 192.168.10.12 ping statistics ---
+2 packets transmitted, 0 packets received, 100% packet loss
+
+===== restore: start leaf2 =====
+
+[leaf1] $ show bgp l2vpn evpn route type macip
+BGP table version is 3, local router ID is 10.255.1.1
+Status codes: s suppressed, d damped, h history, * valid, > best, i - internal
+Origin codes: i - IGP, e - EGP, ? - incomplete
+EVPN type-1 prefix: [1]:[EthTag]:[ESI]:[IPlen]:[VTEP-IP]:[Frag-id]
+EVPN type-2 prefix: [2]:[EthTag]:[MAClen]:[MAC]:[IPlen]:[IP]
+EVPN type-3 prefix: [3]:[EthTag]:[IPlen]:[OrigIP]
+EVPN type-4 prefix: [4]:[ESI]:[IPlen]:[OrigIP]
+EVPN type-5 prefix: [5]:[EthTag]:[IPlen]:[IP]
+
+   Network          Next Hop            Metric LocPrf Weight Path
+                    Extended Community
+Route Distinguisher: 10.255.1.1:2
+ *>  [2]:[0]:[48]:[aa:c1:ab:00:00:11]
+                    10.255.1.1(leaf1)
+                                                       32768 i
+                    ET:8 RT:65000:10010
+ *>  [2]:[0]:[48]:[aa:c1:ab:00:00:11]:[32]:[192.168.10.11]
+                    10.255.1.1(leaf1)
+                                                       32768 i
+                    ET:8 RT:65000:10010 RT:65000:50001 Rmac:2e:81:45:5b:d4:0e
+Route Distinguisher: 10.255.1.2:2
+ *>  [2]:[0]:[48]:[aa:c1:ab:00:00:12]
+                    10.255.1.2(spine)
+                                                           0 65000 65102 i
+                    RT:65000:10010 ET:8
+ *>  [2]:[0]:[48]:[aa:c1:ab:00:00:12]:[32]:[192.168.10.12]
+                    10.255.1.2(spine)
+                                                           0 65000 65102 i
+                    RT:65000:10010 RT:65000:50001 ET:8 Rmac:5e:a8:5b:c8:2d:ab
+Route Distinguisher: 10.255.1.3:2
+ *>  [2]:[0]:[48]:[aa:c1:ab:00:00:13]
+                    10.255.1.3(spine)
+                                                           0 65000 65103 i
+                    RT:65000:10020 ET:8
+ *>  [2]:[0]:[48]:[aa:c1:ab:00:00:13]:[32]:[192.168.20.13]
+                    10.255.1.3(spine)
+                                                           0 65000 65103 i
+                    RT:65000:10020 RT:65000:50001 ET:8 Rmac:f2:2c:b4:34:d9:1d
+
+Displayed 6 prefixes (6 paths) (of requested type)
+
+[hostA] $ ping -c3 192.168.10.12 (restored)
+PING 192.168.10.12 (192.168.10.12): 56 data bytes
+64 bytes from 192.168.10.12: seq=0 ttl=64 time=0.096 ms
+64 bytes from 192.168.10.12: seq=1 ttl=64 time=0.143 ms
+64 bytes from 192.168.10.12: seq=2 ttl=64 time=0.463 ms
+
+--- 192.168.10.12 ping statistics ---
+3 packets transmitted, 3 packets received, 0% packet loss
+round-trip min/avg/max = 0.096/0.234/0.463 ms
+
+===== capabilities / memory =====
+
+[leaf1] $ cap check
+Privileged=false CapAdd=[CAP_NET_ADMIN CAP_NET_RAW CAP_SYS_ADMIN]
+
+[leaf1] $ FRR RSS (kB)
+zebra VmRSS: 8420 kB
+bgpd VmRSS: 11836 kB
+watchfrr VmRSS: 4796 kB
+
+[leaf1] $ container memory
+vxevpn-leaf1 22.41MiB / 15.66GiB
+
+===== RESULT =====
+{
+ "evpn_sessions_up": true,
+ "type3_imet": true,
+ "type2_remote_mac_ip": true,
+ "l2_hostA_to_hostB": true,
+ "l3_hostA_to_gw": true,
+ "l3_hostA_to_hostC": true,
+ "type2_with_ip": true,
+ "withdraw_after_leaf2_stop": true,
+ "ping_fails_while_down": true,
+ "sessions_back": true,
+ "ping_restored": true
+}

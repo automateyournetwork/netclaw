@@ -2,7 +2,7 @@
   "name": "netclaw",
   "displayName": "NetClaw",
   "description": "Set up and manage independent NetClaw and Risk installations from Visual Studio Code.",
-  "version": "2.0.0",
+  "version": "2.2.0",
   "publisher": "NetClaw",
   "license": "Apache-2.0",
   "engines": {
@@ -51,6 +51,7 @@
     "build": "node build.mjs",
     "test": "node --test test/*.test.mjs",
     "test:editor": "node scripts/editor.mjs",
+    "test:edge-editor": "node scripts/edge-editor.mjs",
     "vscode:prepublish": "npm run check && npm run build",
     "package": "node scripts/package.mjs",
     "publisher:login": "vsce login NetClaw",
@@ -84,6 +85,11 @@
           "id": "netclaw",
           "title": "NetClaw",
           "icon": "resources/activity.svg"
+        },
+        {
+          "id": "catclaw",
+          "title": "CatClaw (Edge)",
+          "icon": "resources/activity.svg"
         }
       ]
     },
@@ -116,6 +122,33 @@
         {
           "id": "netclaw.help",
           "name": "Help"
+        }
+      ],
+      "catclaw": [
+        {
+          "id": "catclaw.findings",
+          "name": "Findings",
+          "when": "netclaw.edgeMode"
+        },
+        {
+          "id": "catclaw.timeline",
+          "name": "Timeline",
+          "when": "netclaw.edgeMode"
+        },
+        {
+          "id": "catclaw.cards",
+          "name": "Cards",
+          "when": "netclaw.edgeMode"
+        },
+        {
+          "id": "catclaw.members",
+          "name": "Members",
+          "when": "netclaw.edgeMode"
+        },
+        {
+          "id": "catclaw.neighbours",
+          "name": "Routing neighbours",
+          "when": "netclaw.edgeMode"
         }
       ]
     },
@@ -464,6 +497,61 @@
         "title": "Recover Cloud Operation",
         "category": "NetClaw",
         "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "netclaw.catclaw.refresh",
+        "title": "Refresh",
+        "category": "CatClaw"
+      },
+      {
+        "command": "netclaw.catclaw.whatCanIDo",
+        "title": "What can I do here?",
+        "category": "CatClaw"
+      },
+      {
+        "command": "netclaw.catclaw.openDashboard",
+        "title": "Open Dashboard",
+        "category": "CatClaw"
+      },
+      {
+        "command": "netclaw.catclaw.openViz",
+        "title": "Open Live Telemetry",
+        "category": "CatClaw"
+      },
+      {
+        "command": "netclaw.catclaw.openChatPage",
+        "title": "Open Chat page",
+        "category": "CatClaw"
+      },
+      {
+        "command": "netclaw.catclaw.openTimeline",
+        "title": "Open Timeline",
+        "category": "CatClaw"
+      },
+      {
+        "command": "netclaw.catclaw.openMobile",
+        "title": "Open Mobile enrollment",
+        "category": "CatClaw"
+      },
+      {
+        "command": "netclaw.catclaw.whyRed",
+        "title": "Why is this red?",
+        "category": "CatClaw"
+      },
+      {
+        "command": "netclaw.catclaw.openCard",
+        "title": "Open card with Why?",
+        "category": "CatClaw"
+      },
+      {
+        "command": "netclaw.catclaw.openRefConfig",
+        "title": "Open parent-switch reference config",
+        "category": "CatClaw"
+      },
+      {
+        "command": "netclaw.catclaw.diffRefConfig",
+        "title": "Diff reference config against running-config",
+        "category": "CatClaw"
       }
     ],
     "mcpServerDefinitionProviders": [
@@ -501,6 +589,50 @@
         {
           "command": "netclaw.ownerSignOut",
           "when": "!netclaw.cloudOpenLab"
+        },
+        {
+          "command": "netclaw.catclaw.refresh",
+          "when": "netclaw.edgeMode"
+        },
+        {
+          "command": "netclaw.catclaw.whatCanIDo",
+          "when": "true"
+        },
+        {
+          "command": "netclaw.catclaw.openDashboard",
+          "when": "netclaw.edgeMode"
+        },
+        {
+          "command": "netclaw.catclaw.openViz",
+          "when": "netclaw.edgeMode"
+        },
+        {
+          "command": "netclaw.catclaw.openChatPage",
+          "when": "netclaw.edgeMode"
+        },
+        {
+          "command": "netclaw.catclaw.openTimeline",
+          "when": "netclaw.edgeMode"
+        },
+        {
+          "command": "netclaw.catclaw.openMobile",
+          "when": "netclaw.edgeMode"
+        },
+        {
+          "command": "netclaw.catclaw.whyRed",
+          "when": "netclaw.edgeMode"
+        },
+        {
+          "command": "netclaw.catclaw.openCard",
+          "when": "netclaw.edgeMode"
+        },
+        {
+          "command": "netclaw.catclaw.openRefConfig",
+          "when": "netclaw.edgeMode"
+        },
+        {
+          "command": "netclaw.catclaw.diffRefConfig",
+          "when": "netclaw.edgeMode"
         }
       ],
       "editor/context": [
@@ -574,13 +706,103 @@
             ]
           }
         ]
+      },
+      {
+        "id": "netclaw.catclaw",
+        "title": "CatClaw: what can I do here?",
+        "description": "Everything an Edge Border offers in VS Code, and what is still designed only.",
+        "steps": [
+          {
+            "id": "connect",
+            "title": "Connect and sign in",
+            "description": "NetClaw: Add connection > Cloud Border, then your switch username and password. Works today.\n[Sign in](command:netclaw.ownerSignIn)",
+            "media": {
+              "markdown": "README.md"
+            }
+          },
+          {
+            "id": "status",
+            "title": "Status bar and Problems",
+            "description": "CatClaw red/yellow/green with its reason in the status bar; findings appear in the Problems panel (source CatClaw). Works today.\n[Why is this red?](command:netclaw.catclaw.whyRed)",
+            "media": {
+              "markdown": "README.md"
+            }
+          },
+          {
+            "id": "views",
+            "title": "Findings, Timeline, Cards, Members, Neighbours",
+            "description": "Native trees in the CatClaw Activity Bar, including the core dashboard cards and each member's cold / warm / hot state. Works today.\n[Refresh](command:netclaw.catclaw.refresh)",
+            "media": {
+              "markdown": "README.md"
+            }
+          },
+          {
+            "id": "why",
+            "title": "Why? and Ask NetClaw",
+            "description": "Open any card for plain words, evidence and an Ask NetClaw box. Ask needs the explain/ask route on the Edge (the card page says when it is missing).\n[Open a card](command:netclaw.catclaw.openCard)",
+            "media": {
+              "markdown": "README.md"
+            }
+          },
+          {
+            "id": "chat",
+            "title": "Chat: @catclaw",
+            "description": "In Copilot Chat type @catclaw. Wakes a sleeping gateway first. Works today.",
+            "media": {
+              "markdown": "README.md"
+            }
+          },
+          {
+            "id": "ref",
+            "title": "Reference config and diff",
+            "description": "Open the parent-switch reference config and diff it against the running-config sections (secrets withheld).\n[Open](command:netclaw.catclaw.openRefConfig)\n[Diff](command:netclaw.catclaw.diffRefConfig)",
+            "media": {
+              "markdown": "README.md"
+            }
+          },
+          {
+            "id": "pages",
+            "title": "Full dashboard, live telemetry, chat page",
+            "description": "These open inside VS Code (Simple Browser) through a loopback-only proxy that keeps your sign-in in the extension host; if that is unavailable they open in your browser with a one-use link. Never your password.\n[Dashboard](command:netclaw.catclaw.openDashboard)\n[Live Telemetry](command:netclaw.catclaw.openViz)",
+            "media": {
+              "markdown": "README.md"
+            }
+          },
+          {
+            "id": "designed",
+            "title": "Designed, not built yet",
+            "description": "Change proposals and approvals inside VS Code, and an Open in VS Code link from the Edge pages. Use /edge for changes.",
+            "media": {
+              "markdown": "README.md"
+            }
+          }
+        ]
       }
     ],
     "chatSkills": [
       {
         "path": "./dist/skills/netclaw-install/SKILL.md"
       }
-    ]
+    ],
+    "chatParticipants": [
+      {
+        "id": "netclaw.catclaw",
+        "name": "catclaw",
+        "fullName": "CatClaw (NetClaw Edge Border)",
+        "description": "Ask the NetClaw agent on your connected Edge Border (read-only chat).",
+        "isSticky": false
+      }
+    ],
+    "configuration": {
+      "title": "NetClaw Edge (CatClaw)",
+      "properties": {
+        "netclaw.edge.embedPages": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Show the Edge Border pages (dashboard, live telemetry, chat, timeline, mobile enrollment) inside VS Code through a loopback-only proxy that keeps your sign-in in the extension host. Turn off to always open them in your system browser."
+        }
+      }
+    }
   },
   "overrides": {
     "@azure/identity": {

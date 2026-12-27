@@ -208,6 +208,7 @@
         "pyats-cable-diagnostics",
         "pyats-config-mgmt",
         "pyats-dynamic-test",
+        "pyats-edge-aetest",
         "pyats-eem",
         "pyats-f5-ltm",
         "pyats-f5-platform",

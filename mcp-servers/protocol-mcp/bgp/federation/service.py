@@ -1978,7 +1978,14 @@ class FederationService:
         with node_type='edge' (T006/D9) so the resulting member row carries no
         BASE_FLOOR skill names (D5/T010) — the edge node satisfies that
         guarantee via n2n/edge/heartbeat + n2n/edge/self_status instead."""
+        # Edge Border: the host parent device's login travels only in this request; strip it before anything else sees params.
+        params = dict(params)
+        supplied_host_login = params.pop('host_login', None)
         if getattr(self, 'ha_runtime', None):
+            if self._host_login_policy().required:     # never fail open: the HA enrollment path has no host-login step
+                from .edge import RpcError
+                raise RpcError(-32023, "host-login enrollment is not available on an HA cluster Border",
+                               {'admission': 'not_enrolled', 'host_login_code': 'host_login_unavailable'})
             from .ha.edge_service import authenticate
             return await authenticate(self, channel, params, enroll=True)
         from .internal_channel import _ERR_NOT_TRUSTED, _ERR_NOT_A_BORDER
@@ -2012,6 +2019,7 @@ class FederationService:
         from .certs import time_valid
         if not time_valid(cert_pem) or not self.risk.verify_possession(cert_pem, channel.nonce, signature):
             raise RpcError(_ERR_NOT_TRUSTED, "key possession proof failed")
+        host_login = await self._edge_check_host_login(channel, token, supplied_host_login)
         try:
             res = self.risk.consume_token(
                 token, member_id, cert_pem,
@@ -2019,7 +2027,7 @@ class FederationService:
                 runtime_kind=params.get("runtime_kind", "mobile"),
                 display_name=params.get("display_name"),
                 transport_binding="edge-ws",
-                node_type="edge", installation_id=expected_installation)
+                node_type="edge", installation_id=expected_installation, host_login=host_login)
         except ValueError as e:
             from ..constants import IN2N_ERR_ENROLL_TOKEN_INVALID, IN2N_ERR_MEMBER_ID_TAKEN
             msg = str(e)
@@ -2047,6 +2055,40 @@ class FederationService:
         logger.info("Edge node %s enrolled + active — confirm fingerprint out of band: %s",
                    member_id, res.get("enroll_fingerprint"))
         return {**res,'border':self._edge_border_capabilities(channel)}
+
+    def _host_login_policy(self):
+        """Edge Border host-parent-device sign-in policy (host_login.py). Built once from the environment; tests inject their own."""
+        policy = getattr(self, 'host_login_policy', None)
+        if policy is None:
+            from .host_login import HostLogin
+            policy = self.host_login_policy = HostLogin.from_env()
+        return policy
+
+    async def _edge_check_host_login(self, channel, token, supplied):
+        """Return (username, privilege) when the phone's host login verified, None when the policy is off. Raises RpcError with
+        data.host_login_code when required and missing/wrong/locked. The switch is only contacted for a still-usable token (so
+        the Border is no password oracle without a live token) and never for a locked-out source. The password is not logged."""
+        policy = self._host_login_policy()
+        if not policy.required:
+            return None
+        from .edge import RpcError
+        from .internal_channel import _ERR_NOT_TRUSTED
+        from .host_login import HostLoginError
+        if not self.risk.token_usable(token):
+            return None     # consume_token refuses it with the usual token error; the switch is not touched
+        address = getattr(channel.ws, 'remote_address', None)
+        source = str(address[0]) if address else '?'
+        import hashlib
+        token_key = hashlib.sha256(token.encode()).hexdigest()
+        try:
+            user, privilege = await asyncio.to_thread(policy.check, supplied, source=source, token_key=token_key)
+        except HostLoginError as exc:
+            self.audit.record(direction="inbound", peer_identity=source, target_type="enroll_host_login",
+                              target_name="edge", decision=exc.code, outcome="refused", channel_kind="in2n")
+            raise RpcError(_ERR_NOT_TRUSTED, exc.message, {'admission': 'not_enrolled', 'host_login_code': exc.code}) from None
+        self.audit.record(direction="inbound", peer_identity=source, target_type="enroll_host_login",
+                          target_name=user, decision=f"host_login_ok_priv{privilege}", outcome="success", channel_kind="in2n")
+        return user, privilege
 
     def push_signer(self):
         """Spec 211 F-022: this Border's push-signing key (created once under
@@ -2305,6 +2347,11 @@ class FederationService:
         action = params.get("action")
         if approval_id is None or action not in ("approve", "deny"):
             raise RpcError(-32602, "approval_id and action ('approve'|'deny') required")
+        member = self.risk.get_member(channel.member_id)
+        privilege = member.get('host_login_privilege') if member else None
+        if privilege is not None and privilege < 15:
+            # Enrolled with a host-parent-device account below privilege 15: ask-only, may not resolve approvals.
+            raise RpcError(-32023, "this phone was enrolled with a switch account below privilege 15; approvals need privilege 15")
         confirmation_method = params.get("confirmation_method", "biometric")
         # Spec 209 CLI-03: client-asserted and recorded as such; only known methods are accepted.
         if confirmation_method not in ("biometric", "passcode", "watch_passcode"):
@@ -2464,6 +2511,9 @@ class FederationService:
                     prompt, session_key=session_key, untrusted=False,
                     message_file=message_file,
                     timeout_s=timeout_s, on_stall=on_stall,
+                    on_wake=lambda: (self.tasks._set(task_id, progress="I was asleep - waking up now, I will respond shortly."),
+                                     asyncio.create_task(self._edge_notify_progress(
+                                         member_id, task_id, "I was asleep. I'm waking up and will respond shortly."))),
                     origin=origin,**({'execution':execution} if execution else {}))
             finally:
                 if message_file:

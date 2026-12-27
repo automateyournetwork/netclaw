@@ -1,0 +1,10 @@
+show ntp status
+Clock is unsynchronized, stratum 16, no reference clock
+nominal freq is 250.0000 Hz, actual freq is 249.9989 Hz, precision is 2**10
+ntp uptime is 4700 (1/100 of seconds), resolution is 4016
+reference time is 00000000.00000000 (00:00:00.000 UTC Mon Jan 1 1900)
+clock offset is 0.0000 msec, root delay is 0.00 msec
+root dispersion is 0.72 msec, peer dispersion is 0.00 msec
+loopfilter state is 'FSET' (Drift set from file), drift is 0.000004454 s/s
+system poll interval is 8, never updated.
+cat9300#

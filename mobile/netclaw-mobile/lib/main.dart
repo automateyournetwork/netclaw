@@ -19,6 +19,9 @@ import 'ncfed/border_health_headless.dart';
 import 'ncfed/badge_lifecycle.dart';
 import 'ncfed/capability_registration.dart';
 import 'ncfed/capture_client.dart';
+import 'catclaw/catclaw_client.dart';
+import 'catclaw/catclaw_screen.dart';
+import 'ncfed/person_confirmation.dart';
 import 'ncfed/conversation_store.dart';
 import 'ncfed/dashboard_data.dart';
 import 'ncfed/device_deep_link.dart';
@@ -1021,6 +1024,37 @@ class _HomeShellState extends State<HomeShell> {
         if (index == 1) _highlightTaskId = null;
       });
 
+  /// Edge Border (CatClaw) only: a stored enrollment from a QR flagged `catclaw` (or a Border whose /api/runtime says so).
+  bool get _isCatClaw => widget.stored?.catclaw == true && widget.stored?.edgeOrigin != null;
+
+  Future<void> _openCatClaw() async {
+    final stored = widget.stored;
+    if (stored == null || stored.edgeOrigin == null) return;
+    final client = CatClawClient(
+      origin: stored.edgeOrigin!,
+      memberId: stored.memberId,
+      sign: const EdgeIdentity().sign,
+    );
+    final profile = await client.profile(storedFlag: true);
+    if (!mounted) return;
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => CatClawScreen(
+        client: client,
+        profile: profile,
+        borderName: stored.hostName ?? 'CatClaw',
+        // Turning red posts a local notification while the app is running. Delivery while the app is closed needs a
+        // Border-side push on the colour change (designed, not built: see docs/EDGE-MOBILE.md).
+        notify: (title, body) => _localNotifications?.postFeedNotification(
+          identifier: 'catclaw-red-${DateTime.now().millisecondsSinceEpoch}',
+          preview: '$title: $body',
+          badgeCount: _unreadFeed,
+        ),
+        // Anything that changes the switch: the same fresh biometric/passcode confirmation approvals use.
+        confirm: () async => await const PersonConfirmer().confirm('Allow changes to the switch from this phone') != null,
+      ),
+    ));
+  }
+
   Future<void> _scanDevice() async {
     if (_askClient == null || _conversationStore == null) return;
     await Navigator.of(context).push(MaterialPageRoute(
@@ -1095,6 +1129,8 @@ class _HomeShellState extends State<HomeShell> {
                 ),
               ),
             ),
+          if (_isCatClaw)
+            IconButton(tooltip: 'CatClaw', icon: const Icon(Icons.pets), onPressed: _openCatClaw),
           IconButton(icon: const Icon(Icons.qr_code_scanner), onPressed: _scanDevice),
           IconButton(tooltip: 'Cloud Border owner', icon: const Icon(Icons.cloud_outlined),
             onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CloudOwnerScreen()))),

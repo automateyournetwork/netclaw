@@ -1,0 +1,3 @@
+show processes memory | include Processor Pool
+Processor Pool Total: 1326519612 Used:  373656832 Free:  952862780
+cat9300#

@@ -4,13 +4,18 @@
 
 # NetClaw
 
-A CCIE-level AI network engineering coworker that runs on [OpenClaw](https://github.com/openclaw/openclaw) or [Hermes](https://github.com/NousResearch/hermes-agent), with **269 skills and 199 MCP integrations** (142 registered MCP servers plus 57 optional external integrations in its catalog). Investigate live networks, learn from your own documentation, coordinate specialist agents, and carry out approved changes with baselines, verification and an immutable audit trail. Available tools and HUD controls depend on the selected runtime and installed components.
+A CCIE-level AI network engineering coworker that runs on [OpenClaw](https://github.com/openclaw/openclaw) or [Hermes](https://github.com/NousResearch/hermes-agent), with **276 skills and 199 MCP integrations** (142 registered MCP servers plus 57 optional external integrations in its catalog). Investigate live networks, learn from your own documentation, coordinate specialist agents, and carry out approved changes with baselines, verification and an immutable audit trail. Available tools and HUD controls depend on the selected runtime and installed components.
 
 Work from chat, the visual HUD, your phone, or a Zoom meeting. Start with one NetClaw, or build [a risk of specialist NetClaws](#a-risk-of-netclaws-in2n) behind a single Border.
 
+**NEW in NetClaw 2.2 — CatClaw, an AI agent that lives inside your Catalyst 9300.** CatClaw (the NetClaw **Edge Border**) runs as an IOx app on the switch, reads what the switch sees,
+explains it in plain words and proposes changes that a human approves. Talk to it from the dashboard, VS Code, your phone, or [Slack](docs/EDGE-SLACK.md).
+**Start here: [the CatClaw guide](docs/catclaw/README.md)** · [Watch the 36-episode series](docs/catclaw/VIDEOS.md) · One-command install: `scripts/catclaw-install.sh` (Cisco DevNet sandbox or your own C9300; the FRR lab router is optional).
+Lab-mode release, one platform tested; not yet qualified for production.
+
 **Start here:** [Choose a runtime](#hermes-or-openclaw) · [Install](#quick-install) · [Capabilities](#what-it-does) · [RAG](#rag--answers-grounded-in-your-documents) · [GCF](#gcf--compact-network-evidence) · [Mobile](#netclaw-mobile--your-network-in-your-pocket) · [Zoom](#zoom--network-investigations-in-the-meeting) · [VS Code](#vs-code-extension) · [HUD](#visual-hud) · [Jev](#optional-jev-science-officer)
 
-**Project:** [Source version 2.3.0](VERSION) · [Release notes](docs/releases/2.3.0.md) · [Contributing — numbered specs + Spec Kit](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
+**Project:** [Source version 2.21.0 = NetClaw 2.2](VERSION) · [Release notes](docs/releases/2.21.0.md) · [Contributing — numbered specs + Spec Kit](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
 
 **Authorized reachability evidence.** [Replay a flow offline or connect approved MCP reads](docs/AUTHORIZED-EVIDENCE.md). Follow the forward and return decisions, compare a verified working connection and see which facts are missing. Named operators can use reviewed profiles in the HUD.
 
@@ -452,6 +457,21 @@ Reconfigure anytime:
 
 ---
 
+## NetClaw on a Catalyst 9300 (Edge Border, under development)
+
+A NetClaw Border can run **on the switch itself** as an IOx app: it speaks BGP, OSPF and IS-IS, takes syslog, SNMP traps, NetFlow and gNMI, and a small set of read-only members
+(CVE, PSIRT, NetBox, pyATS) do the checks, one at a time, in the switch's 2 GB app pool. The gateway sleeps when idle and wakes on the first message.
+It federates (NCFED) with your other claws, so capabilities such as Jev can live on a claw elsewhere and be used from the switch.
+
+- **[CatClaw: the full guide to NetClaw on a Catalyst 9300](docs/catclaw/README.md)** (what it is, a step-by-step DevNet sandbox walkthrough, quick start, dashboard tour, safety model, troubleshooting)
+- Hand-off and replication guide (sandbox or your own switch): [docs/NETCLAW-ON-CATALYST.md](docs/NETCLAW-ON-CATALYST.md)
+- **Setting up your host: DNS, proxy and the path to the Internet** (including Cisco's `name-server0`, `--dns` and `-e http_proxy` app-hosting settings): [docs/EDGE-HOST-NETWORKING.md](docs/EDGE-HOST-NETWORKING.md)
+- Members: core, remote over NCFED, standalone, the cold gateway and shared memory: [docs/EDGE-MEMBERS.md](docs/EDGE-MEMBERS.md)
+- The parent switch: the full reference configuration (paste-ready, with undo blocks) and things to try: [docs/EDGE-PARENT-SWITCH-CONFIG.md](docs/EDGE-PARENT-SWITCH-CONFIG.md) and [deploy/catalyst-edge/parent-switch-reference.cfg](deploy/catalyst-edge/parent-switch-reference.cfg)
+- Local routing peers: [docs/EDGE-LOCAL-PEERING.md](docs/EDGE-LOCAL-PEERING.md)
+- NetClaw Mobile on the Edge Border (QR enrollment with the switch login, CatClaw area): [docs/EDGE-MOBILE.md](docs/EDGE-MOBILE.md)
+- CatClaw in VS Code (Edge profile: connect with the switch login, native findings/timeline/cards/members views, Problems, status bar, `@catclaw` chat; unpublished candidate): [docs/EDGE-VSCODE.md](docs/EDGE-VSCODE.md)
+
 ## NetClaw in GCP
 
 Run Borders and Members in Google Cloud, on-prem, or a mix, and build an HA or distributed Risk. Start from
@@ -533,7 +553,7 @@ claw
   <img src="ui/netclaw-visual/logos/netclawvisualhud.png" alt="NetClaw Visual HUD — operations workspace" width="800">
 </p>
 
-The capability catalogue covers currently 199 MCP integrations and 269 skills; configured entries are not proof of live connectivity.
+The capability catalogue covers currently 199 MCP integrations and 276 skills; configured entries are not proof of live connectivity.
 
 The function-first HUD opens on standard Chat, with an operations dashboard and a preserved, branching
 **Canvas** workspace. Inspect internal Claws, mobile edges and external neighbours;
@@ -580,7 +600,7 @@ security modes and Canvas storage; it does not pull Git or restart services.
 <details>
 <summary>Full platform capability overview</summary>
 
-A CCIE-level AI network engineering coworker. Built on [OpenClaw](https://github.com/openclaw/openclaw) with Anthropic Claude, 269 skills, and 199 MCP integrations for complete network automation with ITSM gating, source-of-truth reconciliation, immutable audit trails, gNMI streaming telemetry, NetFlow/IPFIX flow telemetry, Canvas/A2UI inline network visualizations, packet capture analysis, GitHub config-as-code, GitLab DevOps (issues, merge requests, pipelines, repositories, wikis), Jenkins CI/CD (job monitoring, build triggering, log analysis, SCM tracking), Chrome DevTools browser automation (visualization render QA, controller GUI gap-filling, undocumented API discovery, headless or watchable-headed), Computer Use full-desktop automation (legacy desktop-only tools with no browser or API path, virtual XFCE desktop with VNC/noVNC Watch Mode), Cisco CML lab simulation, ContainerLab containerized network labs, Cisco NSO orchestration, Cisco SD-WAN vManage monitoring, Grafana observability (dashboards, Prometheus, Loki, alerting, incidents), Prometheus direct PromQL monitoring, Kubeshark Kubernetes traffic analysis, Cisco Meraki Dashboard management, Cisco ThousandEyes network intelligence, AWS and Azure cloud networking, Cisco Secure Firewall policy auditing, Check Point Security (15 MCPs: policy, threat intel, gateway, SASE, malware), Itential network orchestration, Juniper JunOS device automation, Arista CloudVision Portal monitoring, F5 BIG-IP pyATS iControl REST coverage, Infoblox DDI, Palo Alto Panorama, FortiManager, Batfish offline configuration analysis, UML diagram generation, EVPN/VXLAN fabric workflows, live BGP/OSPF control-plane participation, OSPF/IS-IS link-state and BGP topology analysis over stored Topolograph snapshots, nmap network scanning, gtrace path analysis and IP enrichment, Slack-native operations, Cisco WebEx-native operations, Microsoft 365 integration, Twilio voice/SMS, Twitter/X integration, Claroty OT/IoT asset management, Forward Networks digital twin, Ollama local LLM routing, an offline agentic RAG document knowledge base (cited answers from user-uploaded vendor guides and standards), layered Memory MCP, MemPalace persistent AI memory, and Lantronix Percepxion/SLC out-of-band console-server management (fleet-wide and direct single-device), and Tines automation stories (read, build, change and run, gated and confirmed).
+A CCIE-level AI network engineering coworker. Built on [OpenClaw](https://github.com/openclaw/openclaw) with Anthropic Claude, 276 skills, and 199 MCP integrations for complete network automation with ITSM gating, source-of-truth reconciliation, immutable audit trails, gNMI streaming telemetry, NetFlow/IPFIX flow telemetry, Canvas/A2UI inline network visualizations, packet capture analysis, GitHub config-as-code, GitLab DevOps (issues, merge requests, pipelines, repositories, wikis), Jenkins CI/CD (job monitoring, build triggering, log analysis, SCM tracking), Chrome DevTools browser automation (visualization render QA, controller GUI gap-filling, undocumented API discovery, headless or watchable-headed), Computer Use full-desktop automation (legacy desktop-only tools with no browser or API path, virtual XFCE desktop with VNC/noVNC Watch Mode), Cisco CML lab simulation, ContainerLab containerized network labs, Cisco NSO orchestration, Cisco SD-WAN vManage monitoring, Grafana observability (dashboards, Prometheus, Loki, alerting, incidents), Prometheus direct PromQL monitoring, Kubeshark Kubernetes traffic analysis, Cisco Meraki Dashboard management, Cisco ThousandEyes network intelligence, AWS and Azure cloud networking, Cisco Secure Firewall policy auditing, Check Point Security (15 MCPs: policy, threat intel, gateway, SASE, malware), Itential network orchestration, Juniper JunOS device automation, Arista CloudVision Portal monitoring, F5 BIG-IP pyATS iControl REST coverage, Infoblox DDI, Palo Alto Panorama, FortiManager, Batfish offline configuration analysis, UML diagram generation, EVPN/VXLAN fabric workflows, live BGP/OSPF control-plane participation, OSPF/IS-IS link-state and BGP topology analysis over stored Topolograph snapshots, nmap network scanning, gtrace path analysis and IP enrichment, Slack-native operations, Cisco WebEx-native operations, Microsoft 365 integration, Twilio voice/SMS, Twitter/X integration, Claroty OT/IoT asset management, Forward Networks digital twin, Ollama local LLM routing, an offline agentic RAG document knowledge base (cited answers from user-uploaded vendor guides and standards), layered Memory MCP, MemPalace persistent AI memory, and Lantronix Percepxion/SLC out-of-band console-server management (fleet-wide and direct single-device), and Tines automation stories (read, build, change and run, gated and confirmed).
 
 </details>
 
@@ -1054,7 +1074,7 @@ flowchart LR
 
 The six controls prepare, start, inspect, request one fictional event, stop and retrieve evidence. Google credentials, budget reservations and termination stay backend-owned. Recording playback needs no provider API. [Genie setup](docs/GENIE-WORLDS.md).
 
-## Skills (269)
+## Skills (276)
 
 ### Migration conversion and rehearsal (1)
 
@@ -2849,7 +2869,7 @@ netclaw/
 ├── MISSION01.md                          # Completed — core pyATS + 11 skills
 ├── MISSION02.md                          # Completed — full platform, 78 skills, 32 MCP
 ├── workspace/
-│   └── skills/                           # 269 skill definitions (source of truth)
+│   └── skills/                           # 276 skill definitions (source of truth)
 │       ├── pyats-network/                # Core device automation (8 MCP tools)
 │       ├── pyats-health-check/           # Health + NetBox cross-ref + pCall
 │       ├── pyats-routing/                # OSPF, BGP, EIGRP, IS-IS analysis

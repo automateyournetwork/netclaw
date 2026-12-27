@@ -1,0 +1,77 @@
+show app-hosting detail appid netclaw_edge
+App id                 : netclaw_edge
+Owner                  : iox
+State                  : RUNNING
+Application
+  Type                 : docker
+  Name                 : netclaw-edge
+  Version              : 202612250859
+  Description          : 
+  Author               : 
+  Path                 : usbflash1:netclaw-edge-new.tar
+  URL Path             : 
+Activated profile name : custom
+
+Resource reservation
+  Memory               : 1888 MB
+  Disk                 : 2048 MB
+  CPU                  : 3000 units
+  CPU-percent          : 41 %
+  VCPU                 : 2
+
+Platform resource profiles
+  Profile Name                  CPU(unit) CPU(percent)  Memory(MB)  Disk(MB)
+  ---------------------------------------------------------------------------
+
+Attached devices
+  Type              Name               Alias
+  ---------------------------------------------
+  serial/trace     iox_trace           serial3
+  serial/syslog    iox_syslog          serial2
+  serial/aux       iox_console_aux     serial1
+  serial/shell     iox_console_shell   serial0
+
+Network interfaces
+   ---------------------------------------
+eth0:
+   MAC address         : 00:00:00:00:00:00
+   IPv4 address        : 10.10.20.182
+   IPv6 address        : ::
+   Network name        : mgmt-bridge100
+   Multicast           : No
+   Mirroring           : No
+   Rx Bytes            : 28355641
+   Rx Packets          : 96447
+   Rx Errors           : 0
+   Tx Bytes            : 63728878
+   Tx Packets          : 53165
+   Tx Errors           : 0
+eth1:
+   MAC address         : 00:00:00:00:00:00
+   IPv4 address        : 172.31.254.2
+   IPv6 address        : ::
+   Network name        : mgmt-bridge-v3999
+   Multicast           : No
+   Mirroring           : No
+   Rx Bytes            : 544165402
+   Rx Packets          : 684438
+   Rx Errors           : 0
+   Tx Bytes            : 32042438
+   Tx Packets          : 381371
+   Tx Errors           : 0
+
+
+Docker
+------
+Run-time information
+  Command              : 
+  Entry-point          :  /usr/bin/tini -- /usr/local/bin/entrypoint.sh 
+  Run options in use   : -v $(APP_DATA):/var/lib/netclaw
+  Package run options  : 
+Application health information
+  Status               : 0
+  Last probe error     : 
+  Last probe output    : 
+
+
+cat9300#

@@ -54,7 +54,7 @@ devices:
         class: unicon.Unicon
       ssh:
         protocol: ssh
-        ip: 192.168.2.211
+        ip: 192.168.2.203
         port: 22
         ssh_options: "-F /dev/null -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
         arguments:
@@ -70,26 +70,42 @@ devices:
         class: unicon.Unicon
       ssh:
         protocol: ssh
-        ip: 192.168.2.212
+        ip: 192.168.2.204
         port: 22
         ssh_options: "-F /dev/null -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
         arguments:
           init_config_commands: []
 
-  SANDBOX-R1:
-    alias: DevNetR1
-    type: router
+  # DevNet sandbox Catalyst 9300-48T, reachable only over the reservation VPN. The name must match
+  # the real hostname. Login: set C9K_USERNAME, C9K_PASSWORD and C9K_ENABLE in the private environment.
+  cat9300:
+    alias: CAT9300
+    type: switch
     os: iosxe
+    platform: cat9k
     credentials:
       default:
-        username: "%ENV{DEVNET_SANDBOX_USERNAME}"
-        password: "%ENV{DEVNET_SANDBOX_PASSWORD}"
+        username: "%ENV{C9K_USERNAME}"
+        password: "%ENV{C9K_PASSWORD}"
+      enable:
+        password: "%ENV{C9K_ENABLE}"
     connections:
       defaults:
         class: unicon.Unicon
+        via: ssh
       ssh:
         protocol: ssh
-        ip: devnetsandboxiosxec9k.cisco.com
+        ip: 10.10.20.181
         port: 22
-        # Public Internet host: remember its key (trust on first use), never accept any key.
         ssh_options: "-o StrictHostKeyChecking=accept-new"
+        arguments:
+          init_config_commands: []
+      rest:
+        class: rest.connector.Rest
+        protocol: https
+        ip: 10.10.20.181
+        port: 443
+        credentials:
+          rest:
+            username: "%ENV{C9K_USERNAME}"
+            password: "%ENV{C9K_PASSWORD}"
