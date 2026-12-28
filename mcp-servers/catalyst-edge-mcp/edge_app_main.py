@@ -902,6 +902,8 @@ def build_app(rt: Runtime | None = None):
             relay = slack_relay.build(rt)           # None unless SLACK_APP_TOKEN and SLACK_BOT_TOKEN are in the app's private env
             if relay is not None:
                 slack_task = asyncio.create_task(relay.run())
+                import slack_missed
+                relay.missed = slack_missed.Missed(relay)
                 import slack_heartbeat
                 relay.heartbeat = slack_heartbeat.build(rt, relay)
                 if relay.heartbeat is not None:
