@@ -480,7 +480,7 @@ def build_app(rt: Runtime | None = None):
         if (member, action) not in _SLACK_PAIRS:
             return {"res": None, "raw": {"ok": False, "code": "unknown_member_action"}, "state": "failed"}
         rt.audit.record(f"member.{member}.{action}", "ok", actor="slack", session="slack")
-        busy = {"at_capacity", "member_busy", "gateway_busy", "insufficient_memory", "warmer_unreachable", "memory_unknown", "busy"}
+        busy = {"at_capacity", "member_busy", "gateway_busy", "insufficient_memory", "warmer_unreachable", "memory_unknown", "busy", "member_exited"}   # member_exited: a start that raced the Border cold-start; tried again
         out = await asyncio.to_thread(delegator().run_wait, member, action, delegation_ctx(), busy, 300.0, 360.0, on_busy)
         res = out.get("res") or {}
         if out["state"] == "ran" and res.get("ok") and member == "cve":
