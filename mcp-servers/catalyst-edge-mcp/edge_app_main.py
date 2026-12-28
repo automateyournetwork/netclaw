@@ -472,18 +472,29 @@ def build_app(rt: Runtime | None = None):
             await asyncio.to_thread(netbox_sync_obj().remember, res)    # the structured NetBox view the sync card plans from
         return delegated(res)
 
-    async def _slack_member_run(member, action, force):
-        """The Slack relay's door to the SAME member path as the dashboard (fixed request with live switch state, cache, one job per key). Four read-only pairs only."""
-        if (member, action) not in {("cve", "check"), ("psirt", "check"), ("pyats", "health"), ("netbox", "drift")}:
-            return {"ok": False, "code": "unknown_member_action"}
-        if force:       # the start of a real run only, not every poll
-            rt.audit.record(f"member.{member}.{action}", "ok", actor="slack", session="slack")
-        res = await asyncio.to_thread(delegator().run, member, action, {}, delegation_ctx(), bool(force))
-        if res.get("ok") and member == "cve":
+    _SLACK_PAIRS = {("cve", "check"), ("psirt", "check"), ("pyats", "health"), ("netbox", "drift")}
+
+    async def _slack_member_run(member, action, on_busy=None):
+        """The Slack relay's door to the SAME member path as the dashboard (fixed request with live switch state, one job per request, audit start and end).
+        Four read-only pairs only. Returns the delegator's run_wait answer."""
+        if (member, action) not in _SLACK_PAIRS:
+            return {"res": None, "raw": {"ok": False, "code": "unknown_member_action"}, "state": "failed"}
+        rt.audit.record(f"member.{member}.{action}", "ok", actor="slack", session="slack")
+        busy = {"at_capacity", "member_busy", "gateway_busy", "insufficient_memory", "warmer_unreachable", "memory_unknown", "busy"}
+        out = await asyncio.to_thread(delegator().run_wait, member, action, delegation_ctx(), busy, 300.0, 360.0, on_busy)
+        res = out.get("res") or {}
+        if out["state"] == "ran" and res.get("ok") and member == "cve":
             rt._cve_last = res
-        if res.get("ok") and member == "psirt":
+        if out["state"] == "ran" and res.get("ok") and member == "psirt":
             rt._psirt_last = res
-        return res
+        rt.audit.record(f"member.{member}.{action}", out["state"], actor="slack", session="slack")
+        return out
+
+    async def _slack_member_saved(member, action):
+        if (member, action) not in _SLACK_PAIRS:
+            return None
+        return await asyncio.to_thread(delegator().saved, member, action, delegation_ctx())
+    rt.slack_member_saved = _slack_member_saved
     rt.slack_member_run = _slack_member_run
 
     def err(exc):

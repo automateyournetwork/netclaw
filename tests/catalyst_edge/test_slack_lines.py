@@ -539,7 +539,11 @@ def test_member_specs_reads_the_real_member_delegate_file():
 
 
 # ── members really run for owner questions: the turn leaves a request, the relay runs the member after the turn, a second guarded turn answers ──
-def _member_relay(tmp_path, card, **env):
+def _out(res=None, state="ran", raw=None):
+    return {"res": res, "raw": raw or {"ok": bool(res and res.get("ok"))}, "state": state}
+
+
+def _member_relay(tmp_path, outcome, saved=None, **env):
     r, fs, calls = relay(None, NETCLAW_EDGE_SLACK_OPEN_CHANNELS="C1", **env)
     r.audit = Audit()
     r.member_file = tmp_path / "req.json"
@@ -559,48 +563,50 @@ def _member_relay(tmp_path, card, **env):
     r.sleep_gw = lambda: (order.append("gateway_sleep"), {"ok": True, "state": "asleep"})[1]
     runs = []
 
-    async def member_run(member, action, force):
-        order.append(("member", member, action, force))
-        runs.append(force)
-        return card(force) if callable(card) else card
-    r.member_run = member_run
+    async def member_run(member, action, on_busy=None):
+        order.append(("member", member, action))
+        runs.append((member, action))
+        return outcome(on_busy) if callable(outcome) else outcome
+
+    async def member_saved(member, action):
+        return saved
+    r.member_run, r.member_saved = member_run, member_saved
     return r, fs, calls, order, runs
 
 
-def test_the_member_runs_after_the_turn_and_a_second_guarded_turn_answers_in_the_thread(tmp_path):
+def _card(**kw):
     import time as _t
-    old = {"ok": True, "member": "netbox", "checked_at": _t.time() - 7200, "verdict": "RESULT: old", "status": "ok", "text": "old text"}
-    new = {"ok": True, "member": "netbox", "checked_at": _t.time(), "verdict": "RESULT: in sync, 55 interfaces", "status": "ok", "text": "55 interfaces on both sides"}
-    r, fs, calls, order, runs = _member_relay(tmp_path, lambda force: new if force else old)
+    base = {"ok": True, "member": "netbox", "checked_at": _t.time(), "verdict": "RESULT: in sync, 55 interfaces", "status": "ok", "text": "55 interfaces on both sides"}
+    base.update(kw)
+    return base
+
+
+def test_the_member_runs_after_the_turn_and_a_second_guarded_turn_answers_in_the_thread(tmp_path):
+    r, fs, calls, order, runs = _member_relay(tmp_path, _out(_card()), saved=_card(checked_at=1.0, text="old text"))
     run(r.handle(q()))
     assert order[0] == "gateway_sleep"                                          # the gateway is gone before the member starts
-    assert ("member", "netbox", "drift", True) in order
+    assert ("member", "netbox", "drift") in order
     assert order[-1] == ("second_turn_members_allowed", 0)                      # the follow-up turn may not ask any member: no loop
-    assert "DATA" in calls[1][0] and "55 interfaces on both sides" in calls[1][0] and calls[1][1] == calls[0][1]   # same thread session
+    assert "DATA" in calls[1][0] and "55 interfaces on both sides" in calls[1][0] and calls[1][1] == calls[0][1]
     texts = [p["text"] for p in fs.posts]
     assert any("netbox specialist" in t for t in texts) and texts[-1] == "NetBox matches: 55 interfaces"
-    assert "accepted, it takes a few minutes" not in texts                      # the first turn's placeholder answer is never posted
+    assert "accepted, it takes a few minutes" not in texts
     assert ("add", "white_check_mark") in fs.log and not r.member_file.exists()
-    assert [kw for o, kw in r.audit.rows if o == "answered"] and any(o == "member_run" for o, _ in r.audit.rows)
+    assert [kw for o, kw in r.audit.rows if o == "answered"] and any(o == "member_run" for o, _ in r.audit.rows) and any(o == "member_done" for o, _ in r.audit.rows)
 
 
 def test_a_fresh_saved_result_does_not_replace_the_real_run(tmp_path):
-    import time as _t
-    saved = {"ok": True, "member": "netbox", "checked_at": _t.time() - 60, "verdict": "RESULT: ok", "status": "ok", "text": "t"}
-    new = {"ok": True, "member": "netbox", "checked_at": _t.time() + 1, "verdict": "RESULT: new", "status": "ok", "text": "fresh text"}
-    r, fs, calls, order, runs = _member_relay(tmp_path, lambda force: new if force else saved)
+    r, fs, calls, order, runs = _member_relay(tmp_path, _out(_card(text="fresh text")), saved=_card(checked_at=__import__("time").time() - 60))
     run(r.handle(q()))
-    assert True in runs                                                         # the member really runs even though a 1 minute old result exists
-    assert "fresh text" in calls[1][0]
+    assert runs == [("netbox", "drift")] and "fresh text" in calls[1][0]        # a 1 minute old saved result never stands in for the run
 
 
 def test_a_request_left_by_another_question_or_a_failed_attempt_is_never_run(tmp_path):
-    r, fs, calls, order, runs = _member_relay(tmp_path, {"ok": True})
+    r, fs, calls, order, runs = _member_relay(tmp_path, _out(_card()))
     r.member_file.write_text(json.dumps({"member": "cve", "action": "check", "at": __import__("time").time(), "qid": "old-question"}))
     assert r._take_member_request("this-question") is None and not r.member_file.exists()
     r.member_file.write_text(json.dumps({"member": "cve", "action": "check", "at": __import__("time").time(), "qid": "this-question"}))
     assert r._take_member_request("this-question") == {"member": "cve", "action": "check"}
-    # an old file lying there before a question starts is removed before the first turn
     seen = []
 
     async def ask(text, key):
@@ -613,7 +619,7 @@ def test_a_request_left_by_another_question_or_a_failed_attempt_is_never_run(tmp
 
 
 def test_the_member_is_not_started_beside_a_gateway_that_did_not_go_to_sleep(tmp_path):
-    r, fs, calls, order, runs = _member_relay(tmp_path, {"ok": True})
+    r, fs, calls, order, runs = _member_relay(tmp_path, _out(_card()))
     r.sleep_gw = lambda: {"ok": False, "error": "gateway_not_exited", "state": "stopping"}
     r.sleep = lambda s: asyncio.sleep(0)
     run(r.handle(q()))
@@ -622,13 +628,7 @@ def test_the_member_is_not_started_beside_a_gateway_that_did_not_go_to_sleep(tmp
 
 
 def test_a_member_that_times_out_gives_the_saved_result_and_a_warning_not_a_check(tmp_path):
-    import time as _t
-    saved = {"ok": True, "member": "netbox", "checked_at": _t.time() - 7200, "verdict": "RESULT: old", "status": "ok", "text": "old text"}
-
-    def card(force):
-        return {"ok": False, "pending": True} if force else saved
-    r, fs, calls, order, runs = _member_relay(tmp_path, card, NETCLAW_EDGE_SLACK_MEMBER_LIMIT_S="0.05")
-    r.sleep = lambda s: asyncio.sleep(0)
+    r, fs, calls, order, runs = _member_relay(tmp_path, _out(None, state="timeout", raw={"ok": False, "pending": True}), saved=_card(checked_at=1.0, text="old text"))
     run(r.handle(q()))
     assert "last saved result" in calls[1][0] and "old text" in calls[1][0]
     assert ("add", "warning") in fs.log and ("add", "white_check_mark") not in fs.log
@@ -636,23 +636,20 @@ def test_a_member_that_times_out_gives_the_saved_result_and_a_warning_not_a_chec
 
 
 def test_a_failed_member_run_without_any_saved_result_is_said_plainly(tmp_path):
-    r, fs, calls, order, runs = _member_relay(tmp_path, {"ok": False, "code": "member_error"})
+    r, fs, calls, order, runs = _member_relay(tmp_path, _out(None, state="failed", raw={"ok": False, "code": "member_error"}))
     run(r.handle(q()))
     assert "did not answer and there is no saved result" in calls[1][0]
     assert ("add", "warning") in fs.log
 
 
 def test_a_guest_question_never_runs_a_member_and_the_request_is_discarded(tmp_path):
-    r, fs, calls, order, runs = _member_relay(tmp_path, {"ok": True})
-    run(r.handle(q(user="U9")))                    # not an owner, in an open channel
-    assert runs == [] and "gateway_sleep" not in order and not r.member_file.exists()
-    assert len(calls) == 1
+    r, fs, calls, order, runs = _member_relay(tmp_path, _out(_card()))
+    run(r.handle(q(user="U9")))
+    assert runs == [] and "gateway_sleep" not in order and not r.member_file.exists() and len(calls) == 1
 
 
 def test_people_waiting_behind_a_member_run_get_one_honest_line(tmp_path):
-    import time as _t
-    new = {"ok": True, "member": "netbox", "checked_at": _t.time(), "verdict": "v", "status": "ok", "text": "t"}
-    r, fs, calls, order, runs = _member_relay(tmp_path, new)
+    r, fs, calls, order, runs = _member_relay(tmp_path, _out(_card()))
     fut = asyncio.new_event_loop().create_future()
     r._queue.append((q(user="U9", ts="2.0", text="other"), fut))
 
@@ -664,15 +661,31 @@ def test_people_waiting_behind_a_member_run_get_one_honest_line(tmp_path):
 
 
 def test_a_restart_clears_a_member_request_nobody_will_run(tmp_path):
-    r, fs, calls, order, runs = _member_relay(tmp_path, {"ok": True})
+    r, *_ = _member_relay(tmp_path, _out(_card()))
     r.member_file.write_text(json.dumps({"member": "cve", "action": "check", "at": 1}))
     run(r.recover_interrupted())
     assert not r.member_file.exists()
 
 
 def test_a_request_outside_the_four_allow_listed_pairs_is_dropped(tmp_path):
-    r, *_ = _member_relay(tmp_path, {"ok": True})
+    r, *_ = _member_relay(tmp_path, _out(_card()))
     for bad in ({"member": "netbox", "action": "apply"}, {"member": "netbox", "action": "snapshot"}, {"member": "jev", "action": "decide"},
                 {"member": "pyats", "action": "tests"}):
         r.member_file.write_text(json.dumps({**bad, "at": __import__("time").time()}))
         assert r._take_member_request() is None
+
+
+def test_a_person_waiting_for_room_gets_one_honest_line(tmp_path):
+    def outcome(on_busy):
+        on_busy()
+        return _out(_card())
+    r, fs, calls, order, runs = _member_relay(tmp_path, outcome)
+
+    async def go():
+        async def run_it(member, action, on_busy=None):
+            await asyncio.to_thread(outcome, on_busy)
+            return _out(_card())
+        r.member_run = run_it
+        await r.handle(q())
+    run(go())
+    assert any("finishing another check first" in p["text"] for p in fs.posts)

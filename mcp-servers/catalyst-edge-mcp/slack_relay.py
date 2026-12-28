@@ -171,7 +171,8 @@ class SlackRelay:
         self.log_path = Path(env.get("NETCLAW_EDGE_GATEWAY_LOG") or (Path(env.get("NETCLAW_EDGE_DATA") or env.get("NETCLAW_DATA") or "/var/lib/netclaw") / "risk.log"))
         self.run_gap_s = float(env.get("NETCLAW_EDGE_SLACK_RUN_GAP_S", "12") or 12)   # the gateway starts its tool servers per run: let the last run's teardown finish
         self._last_end = -1e9
-        self.member_run = None   # async (member, action, force) -> the dashboard's own member card (dict); set by build()
+        self.member_run = None   # async (member, action, on_busy) -> the delegator's run_wait answer; set by build()
+        self.member_saved = None # async (member, action) -> the newest saved result or None
         self.sleep_gw = None     # () -> puts the gateway to sleep (returns only once it has really exited)
         self.member_limit_s = float(env.get("NETCLAW_EDGE_SLACK_MEMBER_LIMIT_S", "360") or 360)
         self.member_fresh_s = float(env.get("NETCLAW_EDGE_SLACK_MEMBER_FRESH_S", "600") or 600)
@@ -332,29 +333,28 @@ class SlackRelay:
                 except Exception:   # noqa: BLE001
                     pass
 
-    async def _member_card(self, member, action):
-        """(card, how): the REAL member runs (force) through the dashboard's own member path, with a time limit. A saved result is only the fallback
-        when the run fails or times out (read first, so it is on hand)."""
-        t0, deadline = time.time(), self.clock() + self.member_limit_s
+    async def _member_card(self, member, action, q=None):
+        """(card, how): the REAL member runs once (joined or started by the delegator, waited on that job). A saved result is only the fallback
+        when the run fails or times out. A person waiting for room gets one honest line."""
+        loop = asyncio.get_running_loop()
+
+        def told():
+            if q is not None:
+                asyncio.run_coroutine_threadsafe(self.post(q["channel"], q["thread_ts"], "One of my specialists is finishing another check first. Mine starts as soon as there is room."), loop)
+        saved = None
         try:
-            first = await self.member_run(member, action, False)
+            saved = await self.member_saved(member, action) if self.member_saved else None
         except Exception:   # noqa: BLE001
-            first = {"ok": False, "code": "member_error"}
-        saved = first if (first.get("ok") and not first.get("pending") and not first.get("latest_try")) else None
+            saved = None
         try:
-            r = await self.member_run(member, action, True)
-            while r.get("pending") and self.clock() < deadline:
-                await self.sleep(3)
-                r = await self.member_run(member, action, False)       # reuses the running job; never a second run
-                if not r.get("pending") and r.get("ok") and not r.get("latest_try") and float(r.get("checked_at") or 0) < t0 - 1:
-                    r = {"pending": True}     # the saved result of before: the fresh run is still going
+            out = await self.member_run(member, action, told)
         except Exception:   # noqa: BLE001
-            r = {"ok": False, "code": "member_error"}
-        if r.get("pending"):
-            return saved, "timeout"
-        if r.get("ok") and not r.get("latest_try"):
-            return r, "ran"
-        return saved, "failed"
+            out = {"res": None, "raw": {"ok": False}, "state": "failed"}
+        state, res = out.get("state"), out.get("res")
+        if state == "ran" and res and res.get("ok"):
+            return res, "ran"
+        fallback = saved if (saved and saved.get("ok")) else (res if (res and res.get("ok")) else None)
+        return fallback, ("timeout" if state == "timeout" else "failed")
 
     @staticmethod
     def _card_text(card, how, member):
@@ -397,7 +397,7 @@ class SlackRelay:
                     self._audit("failed", q, reason="gateway_not_asleep_for_member")      # the member is NOT started beside a living gateway
                     card, how = None, "failed"
                 else:
-                    card, how = await self._member_card(member, action)
+                    card, how = await self._member_card(member, action, q)
             except Exception:   # noqa: BLE001
                 card, how = None, "failed"
         self._audit("member_done", q, reason=f"{member}/{action}:{how}")
@@ -819,11 +819,16 @@ def build(rt):
     relay = SlackRelay(env, ask, audit=getattr(rt, "audit", None), egress=lambda: chat_app._egress(rt),
                        awake=awake_now,
                        api=http_api, connect=socket_connect_factory(env))
-    async def run_member(member, action, force):
+    async def run_member(member, action, on_busy=None):
         fn = getattr(rt, "slack_member_run", None)
         if fn is None:
-            return {"ok": False, "code": "member_unavailable"}
-        return await fn(member, action, force)
+            return {"res": None, "raw": {"ok": False, "code": "member_unavailable"}, "state": "failed"}
+        return await fn(member, action, on_busy)
+
+    async def saved_member(member, action):
+        fn = getattr(rt, "slack_member_saved", None)
+        return await fn(member, action) if fn else None
+    relay.member_saved = saved_member
     relay.member_run = run_member
     relay.sleep_gw = lambda: gateway_sleep.call(env, {"op": "gw_sleep"}, 70)
     relay.pending_cb = lambda n: gateway_sleep.call(env, {"op": "gw_pending", "n": n}, 3)
