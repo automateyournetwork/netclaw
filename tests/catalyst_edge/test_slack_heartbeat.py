@@ -317,3 +317,14 @@ def test_a_missing_neighbor_replaces_the_all_up_line_and_a_change_is_worded_plai
     text = r.posts[-1]["text"]
     assert "BGP 2 of 3" in text and "all routing neighbors up" not in text and "Since my last update: ports up went from 10 to 12; BGP neighbors up went from 3 to 2." in text
     assert "Needs a look: a BGP neighbor is down (2 of 3 up)." in text and "Purring" not in text
+
+
+def test_the_switch_can_come_from_the_state_file_when_the_environment_has_none(tmp_path):
+    (tmp_path / "run").mkdir()
+    (tmp_path / "run" / "slack-heartbeat.json").write_text(json.dumps({"mode": "dm"}))
+    h = hb.Heartbeat(Relay(), {"NETCLAW_EDGE_DATA": str(tmp_path)}, lambda: facts(), lambda: {})
+    assert h.mode == "dm"
+    h = hb.Heartbeat(Relay(), {"NETCLAW_EDGE_DATA": str(tmp_path), "NETCLAW_EDGE_SLACK_HEARTBEAT": "off"}, lambda: facts(), lambda: {})
+    assert h.mode == "off"           # an explicit setting in the environment wins (it is the kill switch)
+    h = hb.Heartbeat(Relay(), {"NETCLAW_EDGE_DATA": str(tmp_path / "none")}, lambda: facts(), lambda: {})
+    assert h.mode == "off"

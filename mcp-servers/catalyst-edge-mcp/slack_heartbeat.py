@@ -148,9 +148,9 @@ class Heartbeat:
 
     def __init__(self, relay, env, facts_fn, feeds_fn=None, clock=time.time, audit=None):
         self.r, self.env, self.facts_fn, self.feeds_fn, self.clock, self.audit = relay, env, facts_fn, feeds_fn or (lambda: {}), clock, audit
-        self.mode = str(env.get("NETCLAW_EDGE_SLACK_HEARTBEAT", "off")).strip().lower()
-        if self.mode not in ("off", "dm", "channel"):
-            self.mode = "off"
+        self.path = _state_path(env)
+        self.s = self._load()
+        self.mode = _mode(env, self.s)
         self.tz, self.tz_warning = _zone(env.get("NETCLAW_EDGE_SLACK_HEARTBEAT_TZ", "America/Toronto"))
         self.start_h = int(env.get("NETCLAW_EDGE_SLACK_HEARTBEAT_START", "8") or 8)
         self.end_h = int(env.get("NETCLAW_EDGE_SLACK_HEARTBEAT_END", "22") or 22)
@@ -159,9 +159,6 @@ class Heartbeat:
         self.owner = next(iter(sorted(getattr(relay, "users", None) or [])), "")
         self.max_alerts_day = int(env.get("NETCLAW_EDGE_SLACK_ALERTS_PER_DAY", "6") or 6)
         self.max_alerts_hour = int(env.get("NETCLAW_EDGE_SLACK_ALERTS_PER_HOUR", "2") or 2)
-        data = Path(env.get("NETCLAW_EDGE_DATA") or env.get("NETCLAW_DATA") or "/var/lib/netclaw")
-        self.path = Path(env.get("NETCLAW_EDGE_SLACK_HEARTBEAT_FILE") or (data / "run" / "slack-heartbeat.json"))
-        self.s = self._load()
         self._saved = json.dumps(self.s, sort_keys=True)
         self.cache = None             # {"at", "probs", "num", "read", "ok"}
 
@@ -484,9 +481,24 @@ class Heartbeat:
             await asyncio.sleep(60)
 
 
+def _state_path(env):
+    data = Path(env.get("NETCLAW_EDGE_DATA") or env.get("NETCLAW_DATA") or "/var/lib/netclaw")
+    return Path(env.get("NETCLAW_EDGE_SLACK_HEARTBEAT_FILE") or (data / "run" / "slack-heartbeat.json"))
+
+
+def _mode(env, state):
+    """off | dm | channel. The environment wins; without it the private state file's "mode" key counts (so the switch needs no container restart)."""
+    m = str(env.get("NETCLAW_EDGE_SLACK_HEARTBEAT") or (state or {}).get("mode") or "off").strip().lower()
+    return m if m in ("dm", "channel") else "off"
+
+
 def build(rt, relay):
     import mcp_bridge
     env = rt.env
-    if str(env.get("NETCLAW_EDGE_SLACK_HEARTBEAT", "off")).strip().lower() in ("", "off", "0"):
+    try:
+        st = json.loads(_state_path(env).read_text())
+    except (OSError, ValueError):
+        st = {}
+    if _mode(env, st) == "off":
         return None
     return Heartbeat(relay, env, lambda: mcp_bridge.guest_facts(rt), lambda: rt.feeds.status(), audit=getattr(rt, "audit", None))
