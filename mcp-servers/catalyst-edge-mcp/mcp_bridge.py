@@ -207,7 +207,7 @@ def _read_guest_facts(rt) -> dict:
     attempt("transceivers", transceivers)
     out["catclaw_access"] = "read-only from Slack; changes need a signed-in person on the dashboard"
     def fans():
-        rows = l2hw.parse_fans(run("show environment fan")) or []
+        rows = [r for r in (l2hw.parse_fans(run("show environment fan")) or []) if str(r.get("status", "")).lower() != "not present"]   # an empty power-supply fan bay is not a fan
         return {"total": len(rows), "ok": sum(1 for r in rows if str(r.get("status", "")).lower() in ("ok", "normal", "good"))}
     attempt("fans", fans)
     return out
