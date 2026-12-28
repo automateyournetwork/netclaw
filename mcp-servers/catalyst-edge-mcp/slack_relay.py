@@ -480,6 +480,16 @@ class SlackRelay:
                 return
             if owner and (m := re.match(r"(?is)^\s*(?:as\s+(?:a\s+)?)?guest\s*:\s*(.*)$", q["text"] or "")):
                 q["text"], q["as_guest"], owner = m.group(1).strip(), True, False   # the owner tests the public rules: starts with "guest:"; it can only LOWER rights
+            if owner and q["kind"] == "dm":     # owner commands in the direct message: the owed-answers preview and send
+                try:
+                    import slack_owed
+                    ow = slack_owed.OwedAnswers(self)
+                    which = ow.wants(q["text"])
+                    if which:
+                        await ow.command(q, which)
+                        return
+                except Exception as exc:   # noqa: BLE001
+                    self.last_error = f"owed: {type(exc).__name__}"
             q["owner"] = owner
             if not q["text"]:
                 await self.post(q["channel"], q["thread_ts"], "Ask me a question, for example: how is the switch doing?")
