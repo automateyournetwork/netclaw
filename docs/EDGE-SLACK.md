@@ -112,6 +112,11 @@ Ask a follow-up in the **same thread** and mention CatClaw again: the thread is 
 - **NetBox from Slack** is only the read-only check. The member receives a fixed read-only request, not your words, so wording cannot turn it into a write.
 - **Greetings and waiting.** CatClaw answers at once with 👀 and a line that says whether it is awake or waking ("a minute or two" from asleep). Questions queue, run one at a time,
   and the gateway stays awake about 5 minutes after the last one (`NETCLAW_EDGE_SLACK_AWAKE_S`). A question cut off by a restart gets one honest line.
+- **Specialists from Slack (owner only).** When you ask for a fresh check ("does NetBox match the switch?", "run the health checks", "any new CVEs for this release?", "Cisco advisories?"),
+  CatClaw leaves a request during its turn. Right after the turn the relay says "I'm sending my specialist", lets the agent go to sleep, runs the real member
+  (the same fixed, read-only request as the dashboard buttons), then asks CatClaw a short second question with the result and answers in the same thread. It takes a few minutes. If the
+  specialist cannot finish in time you get the last saved result with its age and a ⚠️ instead of the ✅. Guests cannot start a specialist. NetBox is only the read-only drift check.
+  A person's request goes before scheduled checks: they pause while it runs, an idle specialist is put to sleep for it, a working one never is.
 - **Audit outcomes** (no question text is stored): `asked`, `answered`, `answered_limited`, `failed`, `retry`, `refused`, `ignored`, with a reason code.
 
 An empty list means *nobody*, never *everybody*. In channels that are not listed CatClaw stays silent.
