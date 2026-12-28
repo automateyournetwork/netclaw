@@ -422,7 +422,7 @@ class Delegator:
             best = {**g, "cached": True}
         return best
 
-    def run_wait(self, member, action, ctx=None, busy_codes=(), busy_wait_s=300.0, run_s=360.0, on_busy=None, sleep=time.sleep):
+    def run_wait(self, member, action, ctx=None, busy_codes=(), busy_wait_s=300.0, run_s=360.0, on_busy=None, sleep=time.sleep, retry_codes=(), retry_max=2):
         """ONE fresh run, joined or started once, waited on THIS job (no polling, no guessing by time). The request text is built once, so live switch
         state changing meanwhile cannot start a second job. A busy answer (memory or the concurrency cap held by a scheduled check) is retried for up to
         busy_wait_s; the run itself gets run_s from when it really starts. Returns {'res': card (may be the saved fallback), 'raw': the member's own
@@ -435,6 +435,7 @@ class Delegator:
         key = (member, action, hashlib.sha256(text.encode()).digest())
         busy_end = self.clock() + busy_wait_s
         told = False
+        retried = 0
         while True:
             with self._lock:
                 job = self._jobs.get(key)
@@ -466,6 +467,10 @@ class Delegator:
                         on_busy()
                     except Exception:   # noqa: BLE001
                         pass
+                sleep(10)
+                continue
+            if str(raw.get("code") or "") in retry_codes and retried < retry_max:      # a start that failed (not "no room"): a couple of tries, then the honest failure
+                retried += 1
                 sleep(10)
                 continue
             return {"res": res if res.get("ok") else self.saved(member, action, ctx), "raw": raw,
