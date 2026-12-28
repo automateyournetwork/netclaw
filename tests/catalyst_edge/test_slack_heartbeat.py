@@ -72,7 +72,7 @@ def test_one_heartbeat_per_slot_also_after_a_restart_and_a_missed_slot_is_not_po
     h, r, a, now, cur = make(tmp_path, t0=t)
     run(h.tick())
     run(h.tick())
-    assert len(r.posts) == 1 and r.posts[0]["channel"] == OWNER and "Status, 12:05" in r.posts[0]["text"]
+    assert len(r.posts) == 1 and r.posts[0]["channel"] == OWNER and "CatClaw here, 12:05" in r.posts[0]["text"]
     h2 = hb.Heartbeat(r, {"NETCLAW_EDGE_SLACK_HEARTBEAT": "dm", "NETCLAW_EDGE_DATA": str(tmp_path)}, lambda: facts(), lambda: {}, clock=lambda: t + 120)   # restart
     run(h2.tick())
     assert len(r.posts) == 1
@@ -104,14 +104,14 @@ def test_a_flap_is_not_an_alert_two_readings_in_a_row_are(tmp_path):
     cur["facts"] = facts()
     step(h, now, 1, 61)                                  # ... gone at the re-check after a minute: a flap
     step(h, now, 6, 301)
-    assert [p for p in r.posts if "Urgent" in p["text"]] == []
+    assert [p for p in r.posts if "This can't wait" in p["text"]] == []
     cur["facts"] = facts(nbr=(2, 3))
     step(h, now, 1, 301)
     step(h, now, 1, 61)                                  # the second reading follows after one minute, not five
-    urgent = [p for p in r.posts if "Urgent" in p["text"]]
-    assert len(urgent) == 1 and "BGP 2 of 3" in urgent[0]["text"] and urgent[0]["channel"] == OWNER
+    urgent = [p for p in r.posts if "This can't wait" in p["text"]]
+    assert len(urgent) == 1 and "2 of 3 up" in urgent[0]["text"] and urgent[0]["channel"] == OWNER
     step(h, now, 5, 301)
-    assert len([p for p in r.posts if "Urgent" in p["text"]]) == 1          # one alert per problem
+    assert len([p for p in r.posts if "This can't wait" in p["text"]]) == 1          # one alert per problem
 
 
 def test_all_clear_comes_in_the_alert_thread_after_two_good_readings(tmp_path):
@@ -119,11 +119,11 @@ def test_all_clear_comes_in_the_alert_thread_after_two_good_readings(tmp_path):
     run(h.tick())
     cur["facts"] = facts(psu=(1, 2))
     step(h, now, 2, 301)
-    assert any("Urgent" in p["text"] for p in r.posts)
+    assert any("This can't wait" in p["text"] for p in r.posts)
     cur["facts"] = facts()
     step(h, now, 3, 301)
     clear = [p for p in r.posts if "All clear" in p["text"]]
-    assert len(clear) == 1 and clear[0]["ts"] == "1.0" and "power supply" in clear[0]["text"]
+    assert len(clear) == 1 and clear[0]["ts"] == "1.0" and "power supplies are back" in clear[0]["text"]
 
 
 def test_unknown_is_not_healthy_no_false_all_clear(tmp_path):
@@ -131,7 +131,7 @@ def test_unknown_is_not_healthy_no_false_all_clear(tmp_path):
     run(h.tick())
     cur["facts"] = facts(nbr=(1, 3))
     step(h, now, 2, 301)
-    assert any("Urgent" in p["text"] for p in r.posts)
+    assert any("This can't wait" in p["text"] for p in r.posts)
     f = facts()
     f.pop("routing_neighbors")                              # that part is not readable now
     cur["facts"] = f
@@ -139,10 +139,10 @@ def test_unknown_is_not_healthy_no_false_all_clear(tmp_path):
     assert not any("All clear" in p["text"] for p in r.posts)
     cur["facts"] = None                                     # nothing readable at all
     step(h, now, 4, 301)
-    assert not any("All clear: routing" in p["text"] for p in r.posts)
+    assert not any("All clear: the routing neighbors" in p["text"] for p in r.posts)
     cur["facts"] = facts()                                  # really read and OK again
     step(h, now, 3, 301)
-    assert any("All clear: routing" in p["text"] for p in r.posts)
+    assert any("All clear: the routing neighbors" in p["text"] for p in r.posts)
 
 
 def test_marking_an_active_alert_normal_closes_it_silently(tmp_path):
@@ -169,7 +169,7 @@ def test_a_worse_state_than_the_marked_one_is_reported_again(tmp_path):
     n = len(r.posts)
     cur["facts"] = facts(psu=(0, 2))
     step(h, now, 3, 301)
-    assert any("Urgent" in p["text"] and "0 of 2" in p["text"] for p in r.posts[n:])
+    assert any("This can't wait" in p["text"] and "no power supply reports OK" in p["text"] for p in r.posts[n:])
 
 
 def test_the_heartbeat_shows_known_normal_here_and_never_counts_it_as_ok(tmp_path):
@@ -178,7 +178,7 @@ def test_the_heartbeat_shows_known_normal_here_and_never_counts_it_as_ok(tmp_pat
     cur["facts"] = facts(psu=(1, 2))
     run(h.tick())
     text = r.posts[0]["text"]
-    assert "Known, normal here" in text and "sandbox, second supply has no power feed" in text and "All as expected" not in text and "Urgent" not in text
+    assert "Known, normal here" in text and "sandbox, second supply has no power feed" in text and "Purring" not in text and "This can't wait" not in text
 
 
 def test_baseline_rises_when_more_ports_stay_up_then_a_drop_is_noticed(tmp_path):
@@ -189,14 +189,14 @@ def test_baseline_rises_when_more_ports_stay_up_then_a_drop_is_noticed(tmp_path)
     assert h.s["baseline_up"] == 11
     cur["facts"] = facts(up=10)
     step(h, now, 2, 301)
-    assert any("Urgent" in p["text"] and "Fewer interfaces" in p["text"] for p in r.posts)
+    assert any("This can't wait" in p["text"] and "a port that was up went down" in p["text"] for p in r.posts)
     assert h.s["baseline_up"] == 11                          # the old baseline stays and the alert stays open
     cur["facts"] = facts(up=9)                               # a second port drops: a new, worse state, reported on its own
     step(h, now, 2, 301)
-    assert len([p for p in r.posts if "Fewer interfaces" in p["text"]]) == 2
+    assert len([p for p in r.posts if "a port that was up went down" in p["text"]]) == 2
     cur["facts"] = facts(up=11)                              # everything is back
     step(h, now, 3, 301)
-    assert any("All clear: the interface count" in p["text"] for p in r.posts)
+    assert any("All clear: the ports are back" in p["text"] for p in r.posts)
 
 
 def test_a_changed_port_count_is_accepted_as_known_after_a_day_without_a_change(tmp_path):
@@ -204,7 +204,7 @@ def test_a_changed_port_count_is_accepted_as_known_after_a_day_without_a_change(
     run(h.tick())
     cur["facts"] = facts(up=9)
     step(h, now, 2, 301)
-    assert any("Fewer interfaces" in p["text"] for p in r.posts)
+    assert any("a port that was up went down" in p["text"] for p in r.posts)
     step(h, now, 300, 301)                                   # about a day
     assert h.s["baseline_up"] == 9 and not h.s["alerted"]
     assert not any("All clear" in p["text"] for p in r.posts)
@@ -215,7 +215,7 @@ def test_the_limit_says_so_once_to_the_owner_and_audits_once(tmp_path):
     run(h.tick())
     cur["facts"] = facts(psu=(1, 2), fans=(3, 4))
     step(h, now, 8, 301)
-    assert len([p for p in r.posts if "Urgent" in p["text"]]) == 1
+    assert len([p for p in r.posts if "This can't wait" in p["text"]]) == 1
     assert len([p for p in r.posts if "alert limit" in p["text"]]) == 1 and p_owner(r, "alert limit")
     assert [x for x in a.rows if x[0] == "alert_suppressed"] == [("alert_suppressed", "fans")] or len([x for x in a.rows if x[0] == "alert_suppressed"]) == 1
 
@@ -278,11 +278,42 @@ def test_pause_and_resume_and_the_tz_warning_is_told_once(tmp_path):
     h, r, a, now, cur = make(tmp_path, t0=t)
     run(h.command({"channel": "D1"}, "pause updates"))
     run(h.tick())
-    assert not any("Status" in p["text"] for p in r.posts)
+    assert not any("CatClaw here" in p["text"] for p in r.posts)
     run(h.command({"channel": "D1"}, "resume updates"))
     step(h, now, 1)
-    assert any("Status" in p["text"] for p in r.posts)
+    assert any("CatClaw here" in p["text"] for p in r.posts)
     h.tz_warning = "x"
     run(h.tick())
     run(h.tick())
     assert len([p for p in r.posts if p["text"] == "x"]) == 1
+
+
+def test_first_post_introduces_itself_later_posts_rotate_the_quiet_line_and_model_only_on_change(tmp_path):
+    h, r, a, now, cur = make(tmp_path, t0=datetime(2026, 7, 4, 14, 5, tzinfo=timezone.utc).timestamp())      # 10:05
+    run(h.tick())
+    first = r.posts[0]["text"]
+    assert "This is my first regular update" in first and "C9300-48T on IOS XE 26.02.01" in first and "Nothing has changed" not in first
+    assert first.startswith(":feet: *CatClaw here, 10:05.* 10 of 57 ports up, all routing neighbors up (BGP 3)")
+    quiet = []
+    for _ in range(5):
+        now[0] += 2 * 3600
+        step(h, now, 1)
+        quiet.append(r.posts[-1]["text"].splitlines()[-1])
+        assert "C9300-48T" not in r.posts[-1]["text"]
+    assert all(quiet[i] != quiet[i + 1] for i in range(4)) and set(quiet) <= set(hb.QUIET)
+    cur["facts"] = facts()
+    cur["facts"]["platform"]["software_version"] = "26.03.01"
+    now[0] += 2 * 3600
+    step(h, now, 1)
+    assert "I'm now on IOS XE 26.03.01 (it was 26.02.01)" in r.posts[-1]["text"]
+
+
+def test_a_missing_neighbor_replaces_the_all_up_line_and_a_change_is_worded_plainly(tmp_path):
+    h, r, a, now, cur = make(tmp_path, t0=datetime(2026, 7, 4, 14, 5, tzinfo=timezone.utc).timestamp())
+    run(h.tick())
+    now[0] += 2 * 3600
+    cur["facts"] = facts(up=12, nbr=(2, 3))
+    step(h, now, 1)
+    text = r.posts[-1]["text"]
+    assert "BGP 2 of 3" in text and "all routing neighbors up" not in text and "Since my last update: ports up went from 10 to 12; BGP neighbors up went from 3 to 2." in text
+    assert "Needs a look: a BGP neighbor is down (2 of 3 up)." in text and "Purring" not in text

@@ -67,7 +67,7 @@ def conditions(facts: dict | None, feeds: dict | None, baseline_up: int | None) 
         if ifs.get("up") is not None:
             read.add("ifaces")
         if baseline_up is not None and ifs.get("up") is not None and ifs["up"] < baseline_up:
-            probs["ifaces"] = {"state": f"up={ifs['up']}", "text": f"Fewer interfaces are up than before ({ifs['up']} of {ifs['total']}, it was {baseline_up}).", "security": False}
+            probs["ifaces"] = {"state": f"up={ifs['up']}", "text": f"a port that was up went down ({ifs['up']} up, {baseline_up} before)", "security": False}
     rn = f.get("routing_neighbors") or {}
     bad = []
     if rn and all(isinstance(v, dict) and v.get("total") is not None for v in rn.values()):
@@ -76,30 +76,32 @@ def conditions(facts: dict | None, feeds: dict | None, baseline_up: int | None) 
         if isinstance(v, dict) and v.get("total") is not None:
             num.setdefault("routing", {})[proto] = (v.get("up"), v.get("total"))
             if (v.get("up") or 0) < v["total"]:
-                bad.append(f"{proto.upper()} {v.get('up')} of {v['total']}")
+                art = "an" if proto[:1].lower() in "aeiou" else "a"
+                bad.append(f"{art} {proto.upper()} neighbor is down ({v.get('up')} of {v['total']} up)")
     if bad:
-        probs["routing"] = {"state": ";".join(bad), "text": "A routing neighbor is down: " + ", ".join(bad) + ".", "security": False}
+        probs["routing"] = {"state": ";".join(bad), "text": "; ".join(bad), "security": False}
     ps = f.get("power_supplies") or {}
     if ps.get("present") is not None:
         num["psu"] = (ps.get("ok"), ps["present"])
         if ps.get("ok") is not None:
             read.add("psu")
         if (ps.get("ok") or 0) < ps["present"]:
-            probs["psu"] = {"state": f"{ps.get('ok')}/{ps['present']}", "text": f"A power supply is not OK ({ps.get('ok')} of {ps['present']} OK).", "security": False}
+            probs["psu"] = {"state": f"{ps.get('ok')}/{ps['present']}", "security": False,
+                            "text": "no power supply reports OK" if not ps.get("ok") else f"a power supply is not OK ({ps.get('ok')} of {ps['present']} OK)"}
     fa = f.get("fans") or {}
     if fa.get("total"):
         num["fans"] = (fa.get("ok"), fa["total"])
         if fa.get("ok") is not None:
             read.add("fans")
         if (fa.get("ok") or 0) < fa["total"]:
-            probs["fans"] = {"state": f"{fa.get('ok')}/{fa['total']}", "text": f"A fan is not OK ({fa.get('ok')} of {fa['total']} OK).", "security": False}
+            probs["fans"] = {"state": f"{fa.get('ok')}/{fa['total']}", "text": f"a fan has stopped reporting OK ({fa.get('ok')} of {fa['total']})", "security": False}
     ts = str(f.get("temperature_state") or "").upper()
     if f.get("temperature_celsius") is not None:
         num["temp"] = f["temperature_celsius"]
     if ts:
         read.add("temp")
     if ts and ts not in ("OK", "GREEN", "NORMAL"):
-        probs["temp"] = {"state": ts, "text": f"The temperature sensor reports {ts.lower()} (above the switch's own threshold).", "security": False}
+        probs["temp"] = {"state": ts, "text": f"the temperature is above the switch's own limit ({ts.lower()})", "security": False}
     load = f.get("load") or {}
     if load.get("cpu_percent") is not None:
         num["cpu"], num["mem"] = load.get("cpu_percent"), load.get("memory_percent")
@@ -114,7 +116,7 @@ def conditions(facts: dict | None, feeds: dict | None, baseline_up: int | None) 
         read.add("feeds")
     stalled = sorted(n for n, v in (feeds or {}).items() if isinstance(v, dict) and v.get("status") not in (None, "ok"))
     if stalled:
-        probs["feeds"] = {"state": ",".join(stalled), "text": "A data feed has gone quiet (" + ", ".join(stalled) + ").", "security": False}
+        probs["feeds"] = {"state": ",".join(stalled), "text": "a data feed has gone quiet (" + ", ".join(stalled) + ")", "security": False}
     if facts is not None:
         read.add("catclaw")
     return probs, num, read
@@ -122,17 +124,20 @@ def conditions(facts: dict | None, feeds: dict | None, baseline_up: int | None) 
 
 def change_lines(old: dict, new: dict) -> list[str]:
     out = []
-    for key, label in (("ifaces", "interfaces up"), ("psu", "power supplies OK"), ("fans", "fans OK"), ("vlans", "VLANs"), ("optics", "transceivers installed")):
+    for key, label in (("ifaces", "ports up"), ("psu", "power supplies OK"), ("fans", "fans OK"), ("vlans", "VLANs"), ("optics", "transceivers installed")):
         a, b = old.get(key), new.get(key)
-        a, b = (list(a) if isinstance(a, tuple) else a), (list(b) if isinstance(b, tuple) else b)
+        a, b = (a[0] if isinstance(a, (list, tuple)) else a), (b[0] if isinstance(b, (list, tuple)) else b)
         if a is not None and b is not None and a != b:
-            fmt = lambda v: (f"{v[0]} of {v[1]}" if isinstance(v, (list, tuple)) and key != "optics" else (str(v[0]) if isinstance(v, (list, tuple)) else str(v)))   # noqa: E731
-            out.append(f"{label}: {fmt(a)} -> {fmt(b)}")
+            out.append(f"{label} went from {a} to {b}")
     ra, rb = old.get("routing") or {}, new.get("routing") or {}
     for p in sorted(set(ra) | set(rb)):
-        if list(ra.get(p) or []) != list(rb.get(p) or []) and ra.get(p) is not None and rb.get(p) is not None:
-            out.append(f"{p.upper()} neighbors: {ra[p][0]} of {ra[p][1]} -> {rb[p][0]} of {rb[p][1]}")
+        if ra.get(p) is not None and rb.get(p) is not None and list(ra[p]) != list(rb[p]):
+            out.append(f"{p.upper()} neighbors up went from {ra[p][0]} to {rb[p][0]}")
     return out
+
+
+QUIET = ("Nothing has changed since my last update. Purring along.", "All quiet since last time. I like it that way.",
+         "Same as before, and that's good news.", "No changes. I'm still listening.")
 
 
 class Heartbeat:
@@ -242,7 +247,7 @@ class Heartbeat:
             self._baseline(num["ifaces"][0])
             probs, num, read = conditions(facts, feeds, self.s.get("baseline_up"))
         if facts is None and self.s["facts_failures"] >= CONFIRM_READINGS:
-            probs["catclaw"] = {"state": "unreadable", "text": "I cannot read the switch (my own checks are failing).", "security": False}
+            probs["catclaw"] = {"state": "unreadable", "text": "I can't read the switch right now, so I can't tell you how it is", "security": False}
         self.cache = {"at": self.clock(), "probs": probs, "num": num, "read": read, "ok": facts is not None}
         return self.cache
 
@@ -282,33 +287,45 @@ class Heartbeat:
         self._save()
 
     # ---- heartbeat text ----
-    def compose(self, num, probs, now=None):
+    def compose(self, num, probs, now=None, first=None, quiet_i=None):
         t = datetime.fromtimestamp(now or self.clock(), self.tz)
-        head = f"*Status, {t:%H:%M}.*"
-        m = num.get("model")
+        first = (not self.s.get("last_num")) if first is None else first
         bits = []
         if num.get("ifaces"):
-            bits.append(f"{num['ifaces'][0]} of {num['ifaces'][1]} interfaces up")
-        for p, (u, tot) in sorted((num.get("routing") or {}).items()):
-            bits.append(f"{p.upper()} {u}/{tot}")
+            bits.append(f"{num['ifaces'][0]} of {num['ifaces'][1]} ports up")
+        rt = num.get("routing") or {}
+        if rt:
+            if all(u == tot for u, tot in rt.values()):
+                bits.append("all routing neighbors up (" + ", ".join(f"{p.upper()} {tot}" for p, (u, tot) in sorted(rt.items())) + ")")
+            else:
+                bits.append(", ".join(f"{p.upper()} {u} of {tot}" if u != tot else f"{p.upper()} {tot} up" for p, (u, tot) in sorted(rt.items())))
         if num.get("cpu") is not None:
-            bits.append(f"CPU {round(num['cpu'])}%, memory {round(num['mem'])}%" if num.get("mem") is not None else f"CPU {round(num['cpu'])}%")
-        body = (f"{m[0]} on IOS XE {m[1]}: " if m and m[1] else "") + ", ".join(bits) + "."
+            bits.append(f"CPU {round(num['cpu'])}%" + (f", memory {round(num['mem'])}%" if num.get("mem") is not None else ""))
+        lines = [f":feet: *CatClaw here, {t:%H:%M}.* " + ", ".join(bits) + "."]
+        m = num.get("model")
+        if m and m[1]:
+            old_v = self.s.get("last_version")
+            if first:
+                lines.append(f"This is my first regular update. I live in a {m[0]} on IOS XE {m[1]}, and I'll check in every {'two' if self.every_h == 2 else self.every_h} hours during the day.")
+            elif old_v and old_v != m[1]:
+                lines.append(f"I'm now on IOS XE {m[1]} (it was {old_v}).")
         live = {k: v for k, v in probs.items() if not self.is_normal(k, v["state"])}
         known = {k: v for k, v in probs.items() if self.is_normal(k, v["state"])}
-        lines = [head + " " + body]
-        ch = change_lines(self.s.get("last_num") or {}, num) if self.s.get("last_num") else []
+        ch = [] if first else change_lines(self.s.get("last_num") or {}, num)
         if live:
-            lines.append("Needs a look: " + " ".join(v["text"] for v in live.values()))
+            lines.append("Needs a look: " + "; ".join(v["text"] for v in live.values()) + ".")
         for k, v in known.items():
             why = next((n.get("reason") for n in self.normals() if n["key"] == k), "")
-            lines.append(f"Known, normal here: {v['text'].rstrip('.')}" + (f" ({why})." if why else "."))
+            lines.append(f"Known, normal here: {v['text']}" + (f" ({why})." if why else "."))
         if ch:
-            lines.append("Since the last update: " + "; ".join(ch) + ".")
-        elif not live and not known:
-            lines.append("Nothing has changed since the last update. All as expected.")
-        elif not live:
-            lines.append("Nothing else has changed since the last update.")
+            lines.append("Since my last update: " + "; ".join(ch) + ".")
+        elif not first and not live:
+            if known:
+                lines.append("Nothing else has changed.")
+            else:
+                i = (self.s.get("quiet_i", -1) + 1) % len(QUIET) if quiet_i is None else quiet_i
+                self.s["quiet_i"] = i
+                lines.append(QUIET[i])
         return "\n".join(lines)
 
     async def post_heartbeat(self, num, probs):
@@ -318,6 +335,8 @@ class Heartbeat:
         self._a("heartbeat" if ok else "heartbeat_failed", "" if ok else str((r or {}).get("error")))
         if ok:
             self.s["last_num"] = {k: (list(v) if isinstance(v, tuple) else v) for k, v in num.items()}
+            if num.get("model"):
+                self.s["last_version"] = num["model"][1]
             self.s["last_post_at"] = self.clock()
         return ok
 
@@ -358,7 +377,7 @@ class Heartbeat:
                 continue
             if sig in supp:
                 continue
-            r = await self.r.post(self.target(v.get("security")), None, f":warning: *Urgent:* {v['text']}")
+            r = await self.r.post(self.target(v.get("security")), None, f":rotating_light: *This can't wait:* {v['text']}. I'll say so here when it's back.")
             if r and r.get("ok"):
                 active[k] = {"state": v["state"], "ts": r.get("ts"), "channel": r.get("channel"), "clear": 0, "since": self.clock()}
                 self.s.setdefault("alert_times", []).append(self.clock())
@@ -384,9 +403,20 @@ class Heartbeat:
             a["clear"] = a.get("clear", 0) + 1
             if a["clear"] >= CONFIRM_READINGS:
                 active.pop(k, None)
-                label = {"psu": "the power supply is", "ifaces": "the interface count is", "fans": "the fans are", "routing": "routing is", "temp": "the temperature is", "feeds": "the data feeds are", "catclaw": "my own checks are"}.get(k, k)
-                await self.r.post(a.get("channel") or self.target(), a.get("ts"), f":white_check_mark: All clear: {label} back to normal.")
+                await self.r.post(a.get("channel") or self.target(), a.get("ts"), ":white_check_mark: All clear: " + self._clear_text(k) + ".")
                 self._a("all_clear", k)
+
+    def _clear_text(self, k):
+        num = (self.cache or {}).get("num") or {}
+        if k == "routing" and num.get("routing"):
+            return "the routing neighbors are back (" + ", ".join(f"{p.upper()} {u} of {t} up" for p, (u, t) in sorted(num["routing"].items())) + ")"
+        if k == "psu" and num.get("psu"):
+            return f"the power supplies are back ({num['psu'][0]} of {num['psu'][1]} OK)"
+        if k == "fans" and num.get("fans"):
+            return f"the fans are back ({num['fans'][0]} of {num['fans'][1]} OK)"
+        if k == "ifaces" and num.get("ifaces"):
+            return f"the ports are back ({num['ifaces'][0]} up)"
+        return {"temp": "the temperature is back to normal", "feeds": "the data feed is back", "catclaw": "I can read the switch again"}.get(k, f"{k} is back to normal")
 
     # ---- owner commands (direct message only) ----
     async def _current(self):
