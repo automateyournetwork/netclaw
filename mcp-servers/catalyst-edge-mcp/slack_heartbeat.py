@@ -124,12 +124,13 @@ def change_lines(old: dict, new: dict) -> list[str]:
     out = []
     for key, label in (("ifaces", "interfaces up"), ("psu", "power supplies OK"), ("fans", "fans OK"), ("vlans", "VLANs"), ("optics", "transceivers installed")):
         a, b = old.get(key), new.get(key)
+        a, b = (list(a) if isinstance(a, tuple) else a), (list(b) if isinstance(b, tuple) else b)
         if a is not None and b is not None and a != b:
             fmt = lambda v: (f"{v[0]} of {v[1]}" if isinstance(v, (list, tuple)) and key != "optics" else (str(v[0]) if isinstance(v, (list, tuple)) else str(v)))   # noqa: E731
             out.append(f"{label}: {fmt(a)} -> {fmt(b)}")
     ra, rb = old.get("routing") or {}, new.get("routing") or {}
     for p in sorted(set(ra) | set(rb)):
-        if ra.get(p) != rb.get(p) and ra.get(p) is not None and rb.get(p) is not None:
+        if list(ra.get(p) or []) != list(rb.get(p) or []) and ra.get(p) is not None and rb.get(p) is not None:
             out.append(f"{p.upper()} neighbors: {ra[p][0]} of {ra[p][1]} -> {rb[p][0]} of {rb[p][1]}")
     return out
 
@@ -383,8 +384,8 @@ class Heartbeat:
             a["clear"] = a.get("clear", 0) + 1
             if a["clear"] >= CONFIRM_READINGS:
                 active.pop(k, None)
-                label = {"psu": "the power supply", "ifaces": "the interfaces", "fans": "the fans", "routing": "routing", "temp": "the temperature", "feeds": "the data feeds", "catclaw": "my own checks"}.get(k, k)
-                await self.r.post(a.get("channel") or self.target(), a.get("ts"), f":white_check_mark: All clear: {label} is back to normal.")
+                label = {"psu": "the power supply is", "ifaces": "the interface count is", "fans": "the fans are", "routing": "routing is", "temp": "the temperature is", "feeds": "the data feeds are", "catclaw": "my own checks are"}.get(k, k)
+                await self.r.post(a.get("channel") or self.target(), a.get("ts"), f":white_check_mark: All clear: {label} back to normal.")
                 self._a("all_clear", k)
 
     # ---- owner commands (direct message only) ----

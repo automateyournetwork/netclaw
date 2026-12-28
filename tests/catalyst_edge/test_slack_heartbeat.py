@@ -196,7 +196,7 @@ def test_baseline_rises_when_more_ports_stay_up_then_a_drop_is_noticed(tmp_path)
     assert len([p for p in r.posts if "Fewer interfaces" in p["text"]]) == 2
     cur["facts"] = facts(up=11)                              # everything is back
     step(h, now, 3, 301)
-    assert any("All clear: the interfaces" in p["text"] for p in r.posts)
+    assert any("All clear: the interface count" in p["text"] for p in r.posts)
 
 
 def test_a_changed_port_count_is_accepted_as_known_after_a_day_without_a_change(tmp_path):
