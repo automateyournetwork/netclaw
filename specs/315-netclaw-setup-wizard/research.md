@@ -46,7 +46,7 @@ openclaw gateway run --port 18909          # foreground, ~20 s, then terminated
 - Before/after hashes of `~/.openclaw/openclaw.json` and `~/.openclaw/bin/openclaw`, the `~/Library/LaunchAgents` listing and `launchctl list | grep openclaw` were **identical**.
 - **Pitfall:** with only `OPENCLAW_PROFILE` set (no `STATE_DIR`), the pinned CLI still used `~/.openclaw`. Under the overridden `HOME` that was the scratch home; with the real `HOME` it would have written into **the app's** home. The env-only profile changes just the label (`gateway status` looked for `ai.openclaw.netclaw-proof`). `scripts/in2n-migrate.py:231` records the same behavior.
 - **Pitfall:** the default file log is `/tmp/openclaw/openclaw-<date>.log`, shared between installs. The proof created it and it was removed afterward.
-- **Pitfall:** the gateway advertises over Bonjour, and the second one became `Mac Studio (OpenClaw) (2)`. Companion apps on the LAN would see both.
+- **Pitfall:** the gateway advertises over Bonjour, and the second one became `<host> (OpenClaw) (2)`. Companion apps on the LAN would see both.
 
 **Decision.**
 
