@@ -110,7 +110,14 @@ class Missed:
     # ---- catching up ----
     def snapshot(self, connected_at):
         """Where each channel was read up to, frozen at the moment of connecting (before any live event moves it)."""
-        return {"seen": dict(self.load()["seen"]), "until": float(connected_at)}
+        d = self.load()
+        snap = {"seen": dict(d["seen"]), "until": float(connected_at)}
+        fresh = [c for c in sorted(getattr(self.r, "channels", None) or []) if c not in d["seen"]]
+        if fresh:                                      # a channel never seen before starts its history from now (nothing older is guessed at)
+            for c in fresh:
+                d["seen"][c] = f"{connected_at:.6f}"
+            self.save(d)
+        return snap
 
     async def catch_up(self, snap=None):
         """Read what arrived while we were not connected (up to the connect time; later messages come live). Returns (answered_now, kept_for_later). Never raises."""

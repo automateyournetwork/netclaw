@@ -219,3 +219,9 @@ def test_a_question_cut_off_by_a_restart_lands_in_the_list_with_its_text(tmp_pat
     run(r2.recover_interrupted())
     e = m2.load()["entries"]
     assert len(e) == 1 and e[0]["text"] == "what is the uptime?" and e[0]["reason"] == "interrupted_by_restart"
+
+
+def test_a_channel_never_seen_before_gets_a_starting_point_at_connect(tmp_path):
+    r, fs, m = setup(tmp_path)
+    snap = m.snapshot(100.0)
+    assert snap["seen"] == {} and m.load()["seen"]["C1"] == "100.000000"
