@@ -131,6 +131,9 @@ Ask a follow-up in the **same thread** and mention CatClaw again: the thread is 
   - *Unanswered questions*: a question that failed is kept for 7 days in a private file. `answer unanswered` shows the list (nothing is posted), `send unanswered` answers each once in its own
     thread with an @mention. After a restart or a lost connection the app reads the missed messages (needs the `channels:history` and `im:history` rights): messages up to one hour old are
     answered once, older ones go to the list.
+  - Catch-up limits: it reads the channel and DM history, not replies inside threads (an @mention inside a thread that came in during an outage is not caught up). At most 8 messages are
+    answered by themselves; the rest goes to the list. Commands from the outage (pause updates, send, normal here ...) are never run later. A question that fails again goes back to
+    the list; after 3 tries it stays listed with a note.
   - Not included in 2.2.2: security findings to the DM, and the permanent tool server.
 - **Audit outcomes** (no question text is stored): `asked`, `answered`, `answered_limited`, `failed`, `retry`, `refused`, `ignored`, with a reason code.
 

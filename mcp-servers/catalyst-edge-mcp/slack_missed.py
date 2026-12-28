@@ -25,6 +25,10 @@ class Missed:
         base = Path(relay.pending_file).parent
         self.path = Path(path or os.environ.get("NETCLAW_EDGE_SLACK_MISSED_FILE") or (base / "slack-missed.json"))
         self.scope_told = set()
+        try:
+            self.recover_requeued()
+        except Exception:   # noqa: BLE001
+            pass
 
     # ---- storage ----
     def load(self) -> dict:
@@ -49,16 +53,28 @@ class Missed:
         os.replace(tmp, self.path)
 
     # ---- remembering ----
+    MAX_TRIES = 3
+    AUTO_MAX = 8                 # a long outage never floods the channel: at most this many are answered by themselves, the rest is listed
+    PAGES_MAX = 10
+    COMMAND = re.compile(r"^(send( unanswered)?|owed preview|answer (all )?unanswered( questions)?|unanswered list|pause updates|resume updates|heartbeat now|normal here\b.*)$", re.I)
+
     def add(self, q, reason):
+        """Keep a question that did not get an answer. A late/retried question that fails again goes back to the list with one more try counted."""
         ts = (q or {}).get("ts") or (q or {}).get("thread_ts")
-        if not q or not ts or q.get("late"):
+        if not q or not ts:
             return
         d = self.load()
-        if any(e["channel"] == q["channel"] and e["ts"] == ts for e in d["entries"]):
-            return
+        for e in d["entries"]:
+            if e["channel"] == q["channel"] and e["ts"] == ts:
+                if q.get("late"):
+                    e["state"] = "queued"
+                    e["attempts"] = int(e.get("attempts", 0)) + 1
+                    e["reason"] = str(reason or e.get("reason"))[:60]
+                    self.save(d)
+                return
         d["entries"].append({"id": hashlib.sha1(f"{q['channel']}{ts}".encode()).hexdigest()[:8], "user": q.get("user"), "channel": q["channel"], "ts": ts,
                              "thread_ts": q.get("thread_ts") or ts, "kind": q.get("kind", "mention"), "text": q.get("text") or "", "reason": str(reason or "")[:60],
-                             "at": self.clock(), "state": "queued"})
+                             "at": self.clock(), "state": "queued", "attempts": 1 if q.get("late") else 0})
         self.save(d)
 
     def answered(self, q):
@@ -81,19 +97,51 @@ class Missed:
         except (TypeError, ValueError):
             pass
 
-    # ---- catching up ----
-    async def catch_up(self):
-        """Read what arrived while we were not connected. Returns (answered_now, kept_for_later). Never raises."""
-        done = kept = 0
+    def recover_requeued(self):
+        """At start: a question that was being answered again when the app stopped is back in the list with one more try counted."""
         d = self.load()
+        ch = False
+        for e in d["entries"]:
+            if e["state"] == "requeued":
+                e["state"], e["attempts"], ch = "queued", int(e.get("attempts", 0)) + 1, True
+        if ch:
+            self.save(d)
+
+    # ---- catching up ----
+    def snapshot(self, connected_at):
+        """Where each channel was read up to, frozen at the moment of connecting (before any live event moves it)."""
+        return {"seen": dict(self.load()["seen"]), "until": float(connected_at)}
+
+    async def catch_up(self, snap=None):
+        """Read what arrived while we were not connected (up to the connect time; later messages come live). Returns (answered_now, kept_for_later). Never raises."""
+        import asyncio
+        import slack_relay
+        snap = snap or self.snapshot(self.clock())
         _, bot = self.r.tokens()
-        for ch, last in sorted(d["seen"].items()):
-            r = await self.r.api("conversations.history", bot, {"channel": ch, "oldest": last, "limit": 100})
-            if not r.get("ok"):
-                await self._scope_note(ch, str(r.get("error") or "unknown"))
+        found, kept = [], 0
+        for ch, last in sorted(snap["seen"].items()):
+            msgs, cursor, pages, truncated, bad = [], None, 0, False, False
+            while True:
+                body = {"channel": ch, "oldest": last, "latest": f"{snap['until']:.6f}", "limit": 100}
+                if cursor:
+                    body["cursor"] = cursor
+                r = await self.r.api("conversations.history", bot, body)
+                if not r.get("ok"):
+                    await self._scope_note(ch, str(r.get("error") or "unknown"))
+                    bad = True
+                    break
+                msgs += r.get("messages") or []
+                pages += 1
+                cursor = ((r.get("response_metadata") or {}).get("next_cursor")) or ""
+                if not cursor or not r.get("has_more", True):
+                    break
+                if pages >= self.PAGES_MAX:
+                    truncated = True
+                    break
+            if bad:
                 continue
             newest = float(last)
-            for m in sorted(r.get("messages") or [], key=lambda x: float(x.get("ts") or 0)):
+            for m in sorted(msgs, key=lambda x: float(x.get("ts") or 0)):
                 ts = float(m.get("ts") or 0)
                 if ts <= float(last):
                     continue
@@ -103,19 +151,27 @@ class Missed:
                     ev.update(type="message", channel_type="im")
                 else:
                     ev.update(type="app_mention" if self.r.bot_id and f"<@{self.r.bot_id}>" in str(m.get("text") or "") else "message", channel_type="channel")
-                import slack_relay
                 q = slack_relay.parse_event("events_api", {"event_id": m.get("client_msg_id"), "event": ev}, self.r.bot_id)
                 if not q or not self.r._fresh(q["key"]):
                     continue
-                if self.clock() - ts <= CATCHUP_MAX_AGE_S:
-                    done += 1
-                    q["late"] = True
-                    import asyncio
-                    asyncio.ensure_future(self.r.handle(q))
-                else:
-                    kept += 1
-                    self.add(q, "missed_while_offline")
+                if q["user"] in self.r.users and self.COMMAND.match(" ".join(q["text"].split())):
+                    continue                                          # a command from the outage is never run later
+                found.append((ts, q))
             self.seen(ch, f"{newest:.6f}")
+            if truncated:
+                self.r._audit_plain("catch_up_truncated", ch)
+                owner = next(iter(sorted(self.r.users)), "")
+                if owner:
+                    await self.r.post(owner, None, "More than 1000 messages came in while I was away; I read the newest ones only.")
+        done = 0
+        for ts, q in sorted(found, key=lambda x: x[0]):
+            if self.clock() - ts <= CATCHUP_MAX_AGE_S and done < self.AUTO_MAX:
+                done += 1
+                q["late"] = True
+                asyncio.ensure_future(self.r.handle(q))
+            else:
+                kept += 1
+                self.add(q, "missed_while_offline" if self.clock() - ts > CATCHUP_MAX_AGE_S else "catch_up_limit")
         if done or kept:
             self.r._audit_plain("catch_up", f"answered={done} kept={kept}")
         return done, kept
@@ -145,7 +201,10 @@ class Missed:
             lines = [f"{len(items)} unanswered question(s):"]
             for n, e in enumerate(items, 1):
                 age = int((self.clock() - e["at"]) // 3600)
-                lines.append(f"{n}. @{e['user']} in <#{e['channel']}>, {age} h ago, reason: {e['reason']}" + ("" if e["text"] else " (no text kept, cannot be answered)"))
+                note = "" if e["text"] else " (no text kept, cannot be answered)"
+                if int(e.get("attempts", 0)) >= self.MAX_TRIES:
+                    note += f" (I gave up after {self.MAX_TRIES} tries)"
+                lines.append(f"{n}. @{e['user']} in <#{e['channel']}>, {age} h ago, reason: {e['reason']}{note}")
             if which == "preview":
                 d["preview"] = _digest(items)
                 self.save(d)
@@ -158,7 +217,7 @@ class Missed:
         d.pop("preview", None)
         n = 0
         for e in items:
-            if not e["text"]:
+            if not e["text"] or int(e.get("attempts", 0)) >= self.MAX_TRIES:
                 continue
             e["state"] = "requeued"                                  # marked BEFORE it is asked again: never answered twice
             self.save(d)

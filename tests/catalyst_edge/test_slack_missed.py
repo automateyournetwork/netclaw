@@ -111,3 +111,111 @@ def test_seen_only_moves_forward(tmp_path):
     m.seen("C1", "10.5")
     m.seen("C1", "9.0")
     assert m.load()["seen"]["C1"] == "10.5"
+
+
+def _hist(msgs):
+    def fn(b):
+        lat = float(b.get("latest") or 1e18)
+        sel = sorted([x for x in msgs if float(b["oldest"]) < float(x["ts"]) <= lat], key=lambda x: -float(x["ts"]))     # Slack: newest first
+        cur = int(b.get("cursor") or 0)
+        page = sel[cur:cur + 100]
+        more = cur + 100 < len(sel)
+        return {"ok": True, "messages": page, "has_more": more, "response_metadata": {"next_cursor": str(cur + 100) if more else ""}}
+    return fn
+
+
+def test_a_live_message_during_the_wait_does_not_hide_the_missed_ones(tmp_path):
+    now = time.time()
+    msgs = [{"user": "U1", "text": "<@UBOT> missed one", "ts": f"{now - 500:.6f}", "client_msg_id": "a"}]
+    r, fs, m = setup(tmp_path, history=_hist(msgs))
+    m.seen("C1", f"{now - 9000:.6f}")
+    snap = m.snapshot(now)                                    # taken when the connection came up
+    m.seen("C1", f"{now + 2:.6f}")                            # a live message arrives during the 3 second wait and moves `seen`
+
+    async def go():
+        out = await m.catch_up(snap)
+        await asyncio.sleep(0.3)
+        return out
+    assert run(go()) == (1, 0)
+
+
+def test_more_than_one_page_is_followed_and_nothing_older_is_lost(tmp_path):
+    now = time.time()
+    msgs = [{"user": "U1", "text": f"<@UBOT> q{i}", "ts": f"{now - 3000 + i:.6f}", "client_msg_id": f"m{i}"} for i in range(130)]
+    r, fs, m = setup(tmp_path, history=_hist(msgs))
+    m.AUTO_MAX = 1000
+    m.seen("C1", f"{now - 9000:.6f}")
+    seen_texts = []
+    orig = r.handle
+
+    async def h(qq):
+        seen_texts.append(qq["text"])
+    r.handle = h
+
+    async def go():
+        out = await m.catch_up()
+        await asyncio.sleep(0.2)
+        return out
+    assert run(go()) == (130, 0) and "q0" in seen_texts and "q129" in seen_texts
+
+
+def test_a_long_outage_answers_at_most_eight_and_lists_the_rest_and_commands_are_not_replayed(tmp_path):
+    now = time.time()
+    msgs = [{"user": "U2", "text": f"<@UBOT> q{i}", "ts": f"{now - 1000 + i:.6f}", "client_msg_id": f"m{i}"} for i in range(12)]
+    msgs += [{"user": "U1", "text": "<@UBOT> pause updates", "ts": f"{now - 400:.6f}", "client_msg_id": "c1"},
+             {"user": "U1", "text": "<@UBOT> normal here fans: x", "ts": f"{now - 399:.6f}", "client_msg_id": "c2"}]
+    r, fs, m = setup(tmp_path, history=_hist(msgs))
+    m.seen("C1", f"{now - 9000:.6f}")
+    handled = []
+
+    async def h(qq):
+        handled.append(qq["text"])
+    r.handle = h
+
+    async def go():
+        out = await m.catch_up()
+        await asyncio.sleep(0.2)
+        return out
+    assert run(go()) == (8, 4)
+    assert handled == [f"q{i}" for i in range(8)] and not any("pause" in t or "normal here" in t for t in handled)
+    assert [e["reason"] for e in m.load()["entries"]] == ["catch_up_limit"] * 4
+
+
+def test_a_late_question_that_fails_again_goes_back_to_the_list_three_tries_then_a_note(tmp_path):
+    r, fs, m = setup(tmp_path, fail=RuntimeError("boom"), NETCLAW_EDGE_SLACK_OPEN_CHANNELS="C1")
+    m.add(q(user="U9", ts="5.0", text="status?"), "model_unreachable")
+    for n in range(4):
+        d = m.load()
+        d["preview"] = slack_missed._digest([e for e in d["entries"] if e["state"] == "queued"])
+        m.save(d)
+
+        async def go():
+            await r.handle(q(kind="dm", channel="D1", text="send unanswered"))
+            await asyncio.sleep(0.5)
+        run(go())
+    e = m.load()["entries"][0]
+    assert e["state"] == "queued" and e["attempts"] == 3                       # asked 3 times, then no more
+    run(r.handle(q(kind="dm", channel="D1", text="unanswered list")))
+    assert any("gave up after 3 tries" in p["text"] for p in fs.posts)
+
+
+def test_a_restart_during_a_requeued_question_puts_it_back_with_a_try_counted(tmp_path):
+    r, fs, m = setup(tmp_path)
+    m.add(q(ts="5.0", text="status?"), "x")
+    d = m.load()
+    d["entries"][0]["state"] = "requeued"
+    m.save(d)
+    m2 = slack_missed.Missed(r, tmp_path / "missed.json")
+    e = m2.load()["entries"][0]
+    assert e["state"] == "queued" and e["attempts"] == 1
+
+
+def test_a_question_cut_off_by_a_restart_lands_in_the_list_with_its_text(tmp_path):
+    r, fs, m = setup(tmp_path)
+    r._pending = {1: {"user": "U9", "channel": "C1", "thread_ts": "7.0", "text": "what is the uptime?", "ts": "7.0", "kind": "mention"}}
+    r._pending_save()
+    assert oct(r.pending_file.stat().st_mode)[-3:] == "600"
+    r2, fs2, m2 = setup(tmp_path)
+    run(r2.recover_interrupted())
+    e = m2.load()["entries"]
+    assert len(e) == 1 and e[0]["text"] == "what is the uptime?" and e[0]["reason"] == "interrupted_by_restart"

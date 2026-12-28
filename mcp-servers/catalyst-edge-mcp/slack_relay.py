@@ -299,7 +299,9 @@ class SlackRelay:
         try:
             self.pending_file.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.pending_file.with_suffix(".tmp")
-            tmp.write_text(json.dumps(list(self._pending.values())))
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)      # it holds question text while a question runs: private
+            with os.fdopen(fd, "w") as fh:
+                fh.write(json.dumps(list(self._pending.values())))
             os.replace(tmp, self.pending_file)
         except OSError:
             pass
@@ -446,7 +448,7 @@ class SlackRelay:
         n = 0
         for it in old if isinstance(old, list) else []:
             try:
-                q = {"user": it["user"], "channel": it["channel"], "thread_ts": it["thread_ts"], "text": ""}
+                q = {"user": it["user"], "channel": it["channel"], "thread_ts": it["thread_ts"], "text": it.get("text") or "", "ts": it.get("ts"), "kind": it.get("kind") or "mention"}
                 self._audit("failed", q, reason="interrupted_by_restart")
                 await self.post(it["channel"], it["thread_ts"], self.lines.pick("interrupted"))
                 n += 1
@@ -557,7 +559,7 @@ class SlackRelay:
             self.queued_now = len(self._queue)
             self._pid = getattr(self, "_pid", 0) + 1   # waiting questions count as pending too, so a restart check sees the whole line
             q["_pid"] = self._pid
-            self._pending[self._pid] = {"user": q["user"], "channel": q["channel"], "thread_ts": q["thread_ts"]}
+            self._pending[self._pid] = {"user": q["user"], "channel": q["channel"], "thread_ts": q["thread_ts"], "text": q.get("text") or "", "ts": q.get("ts"), "kind": q.get("kind")}
             self._pending_save()
             q["_pended"] = True
             await self._pend(+1)
@@ -723,7 +725,8 @@ class SlackRelay:
         async with self.connect(r["url"]) as ws:
             self.state, self.connected_at, self.last_error = "connected", self.clock(), ""
             if getattr(self, "missed", None) is not None:
-                asyncio.get_running_loop().create_task(self._catch_up_safely())
+                snap = self.missed.snapshot(self.clock())       # taken BEFORE the first live event is read: a live message cannot move it past the missed ones
+                asyncio.get_running_loop().create_task(self._catch_up_safely(snap))
             async for raw in ws:
                 try:
                     msg = json.loads(raw)
@@ -745,10 +748,10 @@ class SlackRelay:
                 if q and self._fresh(q["key"]) and not msg.get("retry_attempt"):
                     asyncio.get_running_loop().create_task(self.handle(q))
 
-    async def _catch_up_safely(self):
+    async def _catch_up_safely(self, snap=None):
         try:
             await self.sleep(3)
-            await self.missed.catch_up()
+            await self.missed.catch_up(snap)
         except Exception as exc:   # noqa: BLE001
             self.last_error = f"catch_up: {type(exc).__name__}"
 
