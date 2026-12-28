@@ -44,8 +44,8 @@ def test_guard_allows_everything_when_no_slack_question_is_in_flight(tmp_path, m
 def test_one_member_run_per_question_then_refusal(tmp_path, monkeypatch):
     m = load_n2n(tmp_path, monkeypatch)
     (tmp_path / "g.json").write_text(json.dumps({"active": 1, "expires": 9e12, "member_runs": 0, "max_member_runs": 1}))
-    assert m._slack_guard("n2n_route", request_text="run the cve check") is None
-    r = json.loads(m._slack_guard("n2n_route", request_text="and the psirt check"))
+    assert m._slack_guard("n2n_route", request_text="run the cve check", target_hint="nvd-cve") is None
+    r = json.loads(m._slack_guard("n2n_route", request_text="and the psirt check", target_hint="cisco-psirt-advisories"))
     assert r["refused"] and "one member run per Slack question" in r["reason"]
     r = json.loads(m._slack_guard("n2n_delegate", peer="p", target_name="x", input_text=""))
     assert r["refused"]
@@ -85,8 +85,8 @@ def test_strict_guard_blocks_claws_logs_audit_and_memory_writes_for_public_quest
     g.write_text(json.dumps({"active": 1, "strict": True, "expires": 9e12, "member_runs": 0, "max_member_runs": 1}))
     for tool in ("n2n_delegate", "n2n_invoke", "n2n_chat", "n2n_audit", "n2n_knowledge_query", "n2n_task_result", "n2n_member_health"):
         assert json.loads(m._slack_guard(tool))["refused"], tool
-    assert m._slack_guard("n2n_route", request_text="how is the cve check?") is None            # one local member run is allowed
-    assert json.loads(m._slack_guard("n2n_route", request_text="and psirt"))["refused"]
+    for hint in ("nvd-cve", "cisco-psirt-advisories"):     # a guest never starts a member (it could not get memory inside a turn anyway)
+        assert json.loads(m._slack_guard("n2n_route", request_text="how is the cve check?", target_hint=hint))["refused"]
     g.write_text(json.dumps({"active": 1, "strict": False, "expires": 9e12, "member_runs": 0, "max_member_runs": 1}))
     assert m._slack_guard("n2n_audit", peer="x", limit=5) is None                                # the owner may read the audit
     spec = importlib.util.spec_from_file_location("mem_under_test", ROOT / "mcp-servers/memory-mcp/memory_mcp_server.py")
@@ -144,3 +144,57 @@ def test_guests_stay_strict_for_member_delegation_tools(tmp_path, monkeypatch):
     m = load_n2n(tmp_path, monkeypatch)
     _fresh(tmp_path, m, strict=True)
     assert json.loads(m._slack_guard("n2n_delegate", peer="p", target_name="netbox-reconcile", input_text="drift"))["refused"]
+
+
+def test_a_wrong_capability_name_lists_the_valid_ones_and_does_not_use_up_the_run(tmp_path, monkeypatch):
+    m = load_n2n(tmp_path, monkeypatch)
+    _fresh(tmp_path, m)
+    for bad in (None, "", "cve", "psirt-check", "pyats"):
+        r = json.loads(m._slack_guard("n2n_route", request_text="run the check", target_hint=bad))
+        assert r["refused"] and r["not_counted"] and "nvd-cve" in r["reason"] and "cisco-psirt-advisories" in r["reason"]
+    assert json.load(open(tmp_path / "g.json"))["member_runs"] == 0
+    assert m._slack_guard("n2n_route", request_text="run the check", target_hint="pyats-health-check") is None
+
+
+def test_slack_capability_names_match_the_real_member_actions():
+    import re as _re
+    src = (ROOT / "mcp-servers/catalyst-edge-mcp/member_delegate.py").read_text()
+    caps = set(_re.findall(r'\("(?:cve|psirt|netbox|pyats)", "(?:check|health|drift)"\): \("([a-z-]+)"', src))
+    n2n = (ROOT / "mcp-servers/n2n-mcp/server.py").read_text()
+    for c in caps:
+        assert f'"{c}"' in n2n, c
+
+
+def test_tools_md_names_the_capability_for_every_member_action():
+    sys.path.insert(0, str(ROOT / "deploy/catalyst-edge"))
+    import catclaw_files as cf
+    md = cf.build_tools_md(edge_server=ROOT / "mcp-servers/catalyst-edge-mcp/server.py", n2n_server=ROOT / "mcp-servers/n2n-mcp/server.py",
+                           memory_server=ROOT / "mcp-servers/memory-mcp/memory_mcp_server.py", rfc_registered=True,
+                           members=["cve", "psirt", "netbox", "pyats"], specs_file=ROOT / "mcp-servers/catalyst-edge-mcp/member_delegate.py",
+                           skills=[], member_servers={})
+    for name in ("nvd-cve", "cisco-psirt-advisories", "pyats-health-check", "netbox-reconcile"):
+        assert f"target_hint=`{name}`" in md, name
+    assert "never from Slack" in md
+
+
+def test_an_owner_member_request_is_left_for_the_relay_and_never_started_in_the_turn(tmp_path, monkeypatch):
+    m = load_n2n(tmp_path, monkeypatch)
+    monkeypatch.setattr(m, "_SLACK_MEMBER_FILE", str(tmp_path / "req.json"))
+    posted = []
+
+    async def fake_post(path, body):
+        posted.append(path)
+        return {}
+    monkeypatch.setattr(m, "_post", fake_post)
+    for cap, want in (("nvd-cve", ("cve", "check")), ("cisco-psirt-advisories", ("psirt", "check")),
+                      ("pyats-health-check", ("pyats", "health")), ("netbox-reconcile", ("netbox", "drift"))):
+        _fresh(tmp_path, m)
+        out = json.loads(asyncio.run(m.n2n_route("anything at all", cap)))
+        got = json.load(open(tmp_path / "req.json"))
+        assert out["accepted"] and (got["member"], got["action"]) == want and not posted
+    (tmp_path / "g.json").write_text(json.dumps({"active": 0, "expires": 9e12}))       # no Slack question: the normal route is used
+    asyncio.run(m.n2n_route("x", "nvd-cve"))
+    assert posted == ["/n2n/route"]
+    _fresh(tmp_path, m)
+    (tmp_path / "g.json").write_text(json.dumps({"active": 1, "expires": 9e12, "member_runs": 1, "max_member_runs": 0}))   # the follow-up turn: no loop
+    assert json.loads(m._slack_guard("n2n_route", request_text="x", target_hint="nvd-cve"))["refused"]

@@ -231,11 +231,14 @@ def build_request(member: str, action: str, body: dict, ctx: dict):
         plan = body.get("plan")
         if not isinstance(plan, dict) or not plan.get("hash") or not isinstance(plan.get("ops"), list):
             raise ValueError("an approved plan with a hash is required")
+        approval = body.get("approval")
+        if not isinstance(approval, str) or not approval or len(approval) > 4000:
+            raise ValueError("the dashboard's signed approval for this plan is required")
         b64 = base64.b64encode(json.dumps(plan, sort_keys=True, separators=(",", ":")).encode()).decode()
         return cap, (f"Use the netbox-sync skill to apply this exact {plan.get('kind', 'push')} plan (hash {plan['hash']}, "
                      f"{len(plan['ops'])} operations, request {body.get('nonce', '')}) for device {plan.get('device')}: run its `apply --plan-b64` command with "
-                     f"the base64 below copied exactly, and return its NETBOX_SYNC_JSON line unchanged. Do not edit the plan and do not use any other "
-                     f"NetBox tool.\nPLAN_B64: {b64}" + VERDICT_ASK)
+                     f"the base64 below copied exactly and `--approval-b64` with the approval below copied exactly, and return its NETBOX_SYNC_JSON line "
+                     f"unchanged. Do not edit the plan or the approval and do not use any other NetBox tool.\nPLAN_B64: {b64}\nAPPROVAL_B64: {approval}" + VERDICT_ASK)
     if member == "pyats" and action == "parse":
         cmd = " ".join(str(body.get("command", "")).split())
         if len(cmd) > 200 or not READ_ONLY_COMMAND.fullmatch(cmd):

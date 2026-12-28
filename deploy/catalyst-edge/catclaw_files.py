@@ -147,11 +147,16 @@ def build_tools_md(*, edge_server: Path, n2n_server: Path, memory_server: Path, 
         L.append("None are set up here.")
     for m in local:
         what, ask = MEMBER_INFO[m]
-        acts = ", ".join(f"`{a}`" + (" (only an exact plan a person approved, never from Slack)" if (m, a) == ("netbox", "apply") else "")
-                         for a in specs.get(m, {}))
+        def one(a, skill):
+            if (m, a) == ("netbox", "apply"):
+                return f"`{a}` (only an exact plan a person approved, never from Slack)"
+            if (m, a) == ("netbox", "snapshot"):
+                return f"`{a}` (target_hint=`{skill}`, owner on the dashboard only, not from Slack)"
+            return f"`{a}` (ask with target_hint=`{skill}`)"
+        acts = ", ".join(one(a, k) for a, k in specs.get(m, {}).items())
         srv = ", ".join(member_servers.get(m, [])) or "its own tools"
         L.append(f"- **{m}**: {what}. Actions: {acts or 'see its skills'}. Tools: {srv}. Example: \"{ask}\"")
-    L += ["", "Reach a member with `n2n_route(request_text, target_hint=<capability>)`, then `n2n_task_status` and `n2n_task_result`. One at a time.", ""]
+    L += ["", "Reach a member with `n2n_route(request_text, target_hint=<the exact name above>)`. A wrong name is refused and costs nothing: use the names listed here. In Slack, a member runs after your turn ends; say so and wait for the follow-up.", ""]
     peers = peers or []
     if peers:
         L += ["## Remote, over federation (not on this box)", ""]

@@ -536,3 +536,143 @@ def test_member_specs_reads_the_real_member_delegate_file():
     assert set(got["cve"]) == {"check"} and set(got["psirt"]) == {"check"}
     assert set(got["netbox"]) == {"device", "drift", "snapshot", "apply"}
     assert set(got["pyats"]) == {"parse", "health", "tests"}
+
+
+# ── members really run for owner questions: the turn leaves a request, the relay runs the member after the turn, a second guarded turn answers ──
+def _member_relay(tmp_path, card, **env):
+    r, fs, calls = relay(None, NETCLAW_EDGE_SLACK_OPEN_CHANNELS="C1", **env)
+    r.audit = Audit()
+    r.member_file = tmp_path / "req.json"
+    order = []
+
+    def want(member="netbox", action="drift"):
+        r.member_file.write_text(json.dumps({"member": member, "action": action, "at": __import__("time").time(), "qid": mcp_bridge._QID}))
+
+    async def ask(text, key):
+        calls.append((text, key))
+        if len(calls) == 1:
+            want()
+            return "accepted, it takes a few minutes"
+        order.append(("second_turn_members_allowed", mcp_bridge._MAX_MEMBER_RUNS))
+        return "NetBox matches: 55 interfaces"
+    r.ask = ask
+    r.sleep_gw = lambda: (order.append("gateway_sleep"), {"ok": True, "state": "asleep"})[1]
+    runs = []
+
+    async def member_run(member, action, force):
+        order.append(("member", member, action, force))
+        runs.append(force)
+        return card(force) if callable(card) else card
+    r.member_run = member_run
+    return r, fs, calls, order, runs
+
+
+def test_the_member_runs_after_the_turn_and_a_second_guarded_turn_answers_in_the_thread(tmp_path):
+    import time as _t
+    old = {"ok": True, "member": "netbox", "checked_at": _t.time() - 7200, "verdict": "RESULT: old", "status": "ok", "text": "old text"}
+    new = {"ok": True, "member": "netbox", "checked_at": _t.time(), "verdict": "RESULT: in sync, 55 interfaces", "status": "ok", "text": "55 interfaces on both sides"}
+    r, fs, calls, order, runs = _member_relay(tmp_path, lambda force: new if force else old)
+    run(r.handle(q()))
+    assert order[0] == "gateway_sleep"                                          # the gateway is gone before the member starts
+    assert ("member", "netbox", "drift", True) in order
+    assert order[-1] == ("second_turn_members_allowed", 0)                      # the follow-up turn may not ask any member: no loop
+    assert "DATA" in calls[1][0] and "55 interfaces on both sides" in calls[1][0] and calls[1][1] == calls[0][1]   # same thread session
+    texts = [p["text"] for p in fs.posts]
+    assert any("netbox specialist" in t for t in texts) and texts[-1] == "NetBox matches: 55 interfaces"
+    assert "accepted, it takes a few minutes" not in texts                      # the first turn's placeholder answer is never posted
+    assert ("add", "white_check_mark") in fs.log and not r.member_file.exists()
+    assert [kw for o, kw in r.audit.rows if o == "answered"] and any(o == "member_run" for o, _ in r.audit.rows)
+
+
+def test_a_fresh_saved_result_does_not_replace_the_real_run(tmp_path):
+    import time as _t
+    saved = {"ok": True, "member": "netbox", "checked_at": _t.time() - 60, "verdict": "RESULT: ok", "status": "ok", "text": "t"}
+    new = {"ok": True, "member": "netbox", "checked_at": _t.time() + 1, "verdict": "RESULT: new", "status": "ok", "text": "fresh text"}
+    r, fs, calls, order, runs = _member_relay(tmp_path, lambda force: new if force else saved)
+    run(r.handle(q()))
+    assert True in runs                                                         # the member really runs even though a 1 minute old result exists
+    assert "fresh text" in calls[1][0]
+
+
+def test_a_request_left_by_another_question_or_a_failed_attempt_is_never_run(tmp_path):
+    r, fs, calls, order, runs = _member_relay(tmp_path, {"ok": True})
+    r.member_file.write_text(json.dumps({"member": "cve", "action": "check", "at": __import__("time").time(), "qid": "old-question"}))
+    assert r._take_member_request("this-question") is None and not r.member_file.exists()
+    r.member_file.write_text(json.dumps({"member": "cve", "action": "check", "at": __import__("time").time(), "qid": "this-question"}))
+    assert r._take_member_request("this-question") == {"member": "cve", "action": "check"}
+    # an old file lying there before a question starts is removed before the first turn
+    seen = []
+
+    async def ask(text, key):
+        seen.append(r.member_file.exists())
+        return "plain answer"
+    r.ask = ask
+    r.member_file.write_text(json.dumps({"member": "cve", "action": "check", "at": __import__("time").time(), "qid": ""}))
+    run(r.handle(q(text="plain question")))
+    assert seen == [False] and runs == [] and "gateway_sleep" not in order
+
+
+def test_the_member_is_not_started_beside_a_gateway_that_did_not_go_to_sleep(tmp_path):
+    r, fs, calls, order, runs = _member_relay(tmp_path, {"ok": True})
+    r.sleep_gw = lambda: {"ok": False, "error": "gateway_not_exited", "state": "stopping"}
+    r.sleep = lambda s: asyncio.sleep(0)
+    run(r.handle(q()))
+    assert runs == [] and ("add", "warning") in fs.log
+    assert any(o == "failed" and kw.get("reason") == "gateway_not_asleep_for_member" for o, kw in r.audit.rows)
+
+
+def test_a_member_that_times_out_gives_the_saved_result_and_a_warning_not_a_check(tmp_path):
+    import time as _t
+    saved = {"ok": True, "member": "netbox", "checked_at": _t.time() - 7200, "verdict": "RESULT: old", "status": "ok", "text": "old text"}
+
+    def card(force):
+        return {"ok": False, "pending": True} if force else saved
+    r, fs, calls, order, runs = _member_relay(tmp_path, card, NETCLAW_EDGE_SLACK_MEMBER_LIMIT_S="0.05")
+    r.sleep = lambda s: asyncio.sleep(0)
+    run(r.handle(q()))
+    assert "last saved result" in calls[1][0] and "old text" in calls[1][0]
+    assert ("add", "warning") in fs.log and ("add", "white_check_mark") not in fs.log
+    assert any(o == "answered_limited" and kw.get("reason") == "member_timeout" for o, kw in r.audit.rows)
+
+
+def test_a_failed_member_run_without_any_saved_result_is_said_plainly(tmp_path):
+    r, fs, calls, order, runs = _member_relay(tmp_path, {"ok": False, "code": "member_error"})
+    run(r.handle(q()))
+    assert "did not answer and there is no saved result" in calls[1][0]
+    assert ("add", "warning") in fs.log
+
+
+def test_a_guest_question_never_runs_a_member_and_the_request_is_discarded(tmp_path):
+    r, fs, calls, order, runs = _member_relay(tmp_path, {"ok": True})
+    run(r.handle(q(user="U9")))                    # not an owner, in an open channel
+    assert runs == [] and "gateway_sleep" not in order and not r.member_file.exists()
+    assert len(calls) == 1
+
+
+def test_people_waiting_behind_a_member_run_get_one_honest_line(tmp_path):
+    import time as _t
+    new = {"ok": True, "member": "netbox", "checked_at": _t.time(), "verdict": "v", "status": "ok", "text": "t"}
+    r, fs, calls, order, runs = _member_relay(tmp_path, new)
+    fut = asyncio.new_event_loop().create_future()
+    r._queue.append((q(user="U9", ts="2.0", text="other"), fut))
+
+    async def go():
+        await r._tell_waiting()
+        await r._tell_waiting()
+    run(go())
+    assert [p["text"] for p in fs.posts].count("One of my specialists is running a check for someone else. It takes a few minutes, and yours is next.") == 1
+
+
+def test_a_restart_clears_a_member_request_nobody_will_run(tmp_path):
+    r, fs, calls, order, runs = _member_relay(tmp_path, {"ok": True})
+    r.member_file.write_text(json.dumps({"member": "cve", "action": "check", "at": 1}))
+    run(r.recover_interrupted())
+    assert not r.member_file.exists()
+
+
+def test_a_request_outside_the_four_allow_listed_pairs_is_dropped(tmp_path):
+    r, *_ = _member_relay(tmp_path, {"ok": True})
+    for bad in ({"member": "netbox", "action": "apply"}, {"member": "netbox", "action": "snapshot"}, {"member": "jev", "action": "decide"},
+                {"member": "pyats", "action": "tests"}):
+        r.member_file.write_text(json.dumps({**bad, "at": __import__("time").time()}))
+        assert r._take_member_request() is None

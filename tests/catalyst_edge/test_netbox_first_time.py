@@ -74,6 +74,7 @@ class Bridge:
 
     def __call__(self, action, body, force):
         self.plans.append(body["plan"])
+        assert body.get("approval"), "the Border must send its signed approval with every apply"
         return {"ok": True, "sync": json.loads(json.dumps(member.apply_plan(self.nb, json.loads(json.dumps(body["plan"])))))}
 
 

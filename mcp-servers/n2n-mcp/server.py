@@ -224,6 +224,48 @@ _SLACK_BLOCKED = {"n2n_consent", "n2n_kill", "n2n_set_visibility", "n2n_grant", 
                   "n2n_forget_endpoint", "n2n_set_edge_gate", "n2n_trust", "n2n_member_add", "n2n_enroll_token", "n2n_member_remove",
                   "n2n_notify_phone", "n2n_task_cancel"}
 _NETBOX_WRITE = re.compile(r"reconcile|netbox[-_ ]?(write|update|create|delete|sync|push)|(write|update|create|delete|sync|push|reconcile|add|remove|change)\w*[^.\n]{0,40}netbox", re.I)
+# The capability names a Slack question may ask a local member for (read-only checks). Kept in step with member_delegate.SPECS by a test.
+_SLACK_CAPABILITIES = {"nvd-cve": "known vulnerabilities (cve)", "cisco-psirt-advisories": "Cisco advisories (psirt)",
+                       "pyats-health-check": "switch health checks (pyats)", "netbox-reconcile": "NetBox check (netbox)"}
+
+
+def _slack_unknown_capability(hint):
+    """None for a valid read-only capability name; else the refusal that lists the valid names (it does not use up the member run)."""
+    if str(hint or "").strip().lower() in _SLACK_CAPABILITIES:
+        return None
+    names = ", ".join(f"target_hint=`{k}` ({v})" for k, v in _SLACK_CAPABILITIES.items())
+    return json.dumps({"refused": True, "not_counted": True,
+                       "reason": f"Unknown capability name {str(hint or '')!r}. Ask with one of: {names}. This did not use up the run."})
+
+
+_SLACK_MEMBER_FILE = os.environ.get("NETCLAW_SLACK_MEMBER_FILE", os.path.join(os.path.dirname(_SLACK_GUARD_FILE), "slack-member-request.json"))
+# capability name -> (member, action) of the dashboard's own member path; the Slack relay runs it AFTER the turn (heavy runtimes take turns)
+_SLACK_MEMBER_ACTION = {"nvd-cve": ("cve", "check"), "cisco-psirt-advisories": ("psirt", "check"),
+                        "pyats-health-check": ("pyats", "health"), "netbox-reconcile": ("netbox", "drift")}
+
+
+def _slack_member_request(target_hint):
+    """While an OWNER's Slack question is active a member is not started from inside the turn (it cannot get memory while the gateway runs).
+    The request is left for the Slack relay, which runs the member after the turn and asks a second short question with the result.
+    Returns the tool answer, or None when no Slack question is active."""
+    try:
+        with open(_SLACK_GUARD_FILE) as fh:
+            st = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    if not st.get("active") or float(st.get("expires", 0)) < _time.time() or st.get("strict"):
+        return None
+    member, action = _SLACK_MEMBER_ACTION[str(target_hint).strip().lower()]
+    tmp = _SLACK_MEMBER_FILE + ".tmp"
+    with open(tmp, "w") as fh:
+        json.dump({"member": member, "action": action, "capability": str(target_hint).strip().lower(), "at": _time.time(), "qid": st.get("qid", "")}, fh)
+    os.chmod(tmp, 0o660)
+    os.replace(tmp, _SLACK_MEMBER_FILE)
+    return json.dumps({"accepted": True, "member": member,
+                       "note": f"Accepted: the {member} specialist runs right after this answer, then you are asked again with its result. "
+                               "Do not wait for it and do not call any other member. Tell the person in one short sentence that it takes a few minutes."})
+
+
 _SLACK_NETBOX_TEXT = ("Read-only NetBox check for this switch. Use ONLY the netbox-mcp read tools (netbox_get_objects, netbox_get_object_by_id, "
                       "netbox_get_changelogs, netbox_search_objects). Do not use the netbox-sync skill, any NetBox CRUD tool or any write. "
                       "Report what NetBox holds for this switch: the device record, its interfaces and IP addresses, VLANs and the latest changelog "
@@ -259,11 +301,16 @@ def _slack_guard(tool: str, **args):
                 return json.dumps({"refused": True, "reason": "Not available to public Slack questions (ask " + _owner_name() + ")."})
             if tool in _SLACK_BLOCKED:
                 return json.dumps({"refused": True, "reason": "This tool is not available while answering from Slack (read only)."})
+            if tool in _SLACK_MEMBER_TOOLS and st.get("strict"):
+                return json.dumps({"refused": True, "reason": "Not available to public Slack questions (ask " + _owner_name() + ")."})
             if tool in _SLACK_MEMBER_TOOLS:
                 text = " ".join(str(v) for v in args.values() if v)
                 # NetBox from Slack: no word lists. Only the capability `netbox-reconcile` is allowed, and n2n_route then sends the member a FIXED
                 # read-only request (see _slack_member_text), never the question's own words. The NetBox member also carries netbox-sync with
                 # `apply`, so anything else that names NetBox (or netbox-sync) is refused here.
+                if tool == "n2n_route" and _slack_unknown_capability(args.get("target_hint")):
+                    if not re.search(r"netbox", text + " " + str(args.get("target_hint") or ""), re.I):
+                        return _slack_unknown_capability(args.get("target_hint"))
                 if re.search(r"netbox", text + " " + str(args.get("target_hint") or ""), re.I):
                     if str(args.get("target_hint") or "").strip().lower() != "netbox-reconcile" or tool != "n2n_route":
                         return json.dumps({"refused": True, "reason": "From Slack NetBox can only be asked for the read-only check: call n2n_route with target_hint netbox-reconcile."})
@@ -1202,6 +1249,9 @@ async def n2n_route(request_text: str, target_hint: Optional[str] = None) -> str
     _g = _slack_guard("n2n_route", request_text=request_text, target_hint=target_hint)
     if _g:
         return _g
+    queued = _slack_member_request(target_hint)
+    if queued:
+        return queued
     body = {"request_text": _slack_member_text(request_text, target_hint)}
     if target_hint:
         body["capability"] = target_hint

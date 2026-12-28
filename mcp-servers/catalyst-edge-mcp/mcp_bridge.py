@@ -65,6 +65,10 @@ PROPOSING = ("propose", "capture_propose", "tdr_propose")
 GUARD_FILE = os.environ.get("NETCLAW_SLACK_GUARD_FILE", "/var/lib/netclaw/slack-guard.json")
 
 
+_MAX_MEMBER_RUNS = 1
+_QID = ""
+
+
 def _write_guard(active: int, reset: bool = False):
     """The n2n MCP reads this file: while active, one member run per question, no admin/write tool, no NetBox write (see n2n-mcp/server.py)."""
     import json
@@ -76,7 +80,7 @@ def _write_guard(active: int, reset: bool = False):
                 st = json.load(open(GUARD_FILE))
             except Exception:   # noqa: BLE001
                 st = {}
-        st.update({"active": active, "max_member_runs": 1, "strict": _SLACK_STRICT > 0, "expires": time.time() + 1800})
+        st.update({"active": active, "max_member_runs": _MAX_MEMBER_RUNS, "qid": _QID, "strict": _SLACK_STRICT > 0, "expires": time.time() + 1800})
         if reset or "member_runs" not in st:
             st["member_runs"] = 0
         tmp = GUARD_FILE + ".tmp"
@@ -88,8 +92,11 @@ def _write_guard(active: int, reset: bool = False):
         pass
 
 
-def slack_enter(strict=False):
-    global _SLACK_INFLIGHT, _SLACK_STRICT
+def slack_enter(strict=False, members=1, qid=""):
+    """`members` = how many member runs this question may ask for (the follow-up turn that answers with a member's result gets 0: no loop)."""
+    global _SLACK_INFLIGHT, _SLACK_STRICT, _MAX_MEMBER_RUNS, _QID
+    _MAX_MEMBER_RUNS = int(members)
+    _QID = str(qid or "")
     _SLACK_INFLIGHT += 1
     _SLACK_STRICT += 1 if strict else 0
     _write_guard(_SLACK_INFLIGHT, reset=_SLACK_INFLIGHT == 1)

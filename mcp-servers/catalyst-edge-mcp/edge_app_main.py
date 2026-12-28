@@ -472,6 +472,20 @@ def build_app(rt: Runtime | None = None):
             await asyncio.to_thread(netbox_sync_obj().remember, res)    # the structured NetBox view the sync card plans from
         return delegated(res)
 
+    async def _slack_member_run(member, action, force):
+        """The Slack relay's door to the SAME member path as the dashboard (fixed request with live switch state, cache, one job per key). Four read-only pairs only."""
+        if (member, action) not in {("cve", "check"), ("psirt", "check"), ("pyats", "health"), ("netbox", "drift")}:
+            return {"ok": False, "code": "unknown_member_action"}
+        if force:       # the start of a real run only, not every poll
+            rt.audit.record(f"member.{member}.{action}", "ok", actor="slack", session="slack")
+        res = await asyncio.to_thread(delegator().run, member, action, {}, delegation_ctx(), bool(force))
+        if res.get("ok") and member == "cve":
+            rt._cve_last = res
+        if res.get("ok") and member == "psirt":
+            rt._psirt_last = res
+        return res
+    rt.slack_member_run = _slack_member_run
+
     def err(exc):
         if isinstance(exc, PermissionError):
             return JSONResponse({"ok": False, "code": "auth", "message": "Sign in required"}, status_code=401)
