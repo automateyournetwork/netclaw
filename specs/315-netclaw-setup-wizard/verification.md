@@ -1,0 +1,46 @@
+# Verification: spec 315
+
+Acceptance evidence for [quickstart.md](quickstart.md). Private hashes, host names and logs stay outside the repository; this file records outcomes only.
+
+## Environment
+
+- Development host: macOS 27.3.1 (Apple silicon), OpenClaw.app 2026.12.21 installed, Hermes in `~/.hermes`, Homebrew Python 3.13 and Node 24.24.0 in `/opt/homebrew/bin`, `/usr/bin/python3` 3.9.6.
+- The checkout lives on an external volume whose root is group-writable (`drwxrwxr-x`). The engine's `guarded_read` refuses that parent (`unsafe_parent`), so the engine suites run from a private worktree on the internal disk, synced from the working tree before each run.
+- The contract runner (`scripts/run-contract-tests.py --suite setup-installer`) currently stops on a manifest mismatch that predates this spec (`tests/catalyst_edge` has no manifest entry). The suite is run directly with `bash tests/setup-installer/run-tests.sh` inside a venv that holds the suite's declared packages (`jsonschema==4.26.0`, `cryptography==46.0.5`, `pytest>=8,<9`).
+
+## Baseline before any spec 315 change (`43264be5`)
+
+`bash tests/setup-installer/run-tests.sh`: 283 tests, 3 failures, 12 errors, 32 skipped. These 15 fail on `main` as well:
+
+| Test | Cause seen |
+|---|---|
+| `test_setup_catalog.CatalogTests.test_generator_and_metadata_checks` | effects/catalog generator drift on `main` |
+| `test_setup_cli.CLITests.test_terminal_and_editor_share_real_manifests_registration_and_honest_readiness` | `component_effects_changed` |
+| `test_setup_deploy.DeployTests.test_shell_audit_covers_every_component_and_rejects_drift` | `component_effects_changed` |
+| `test_setup_border_health.BorderHealthTests.test_local_status_change_is_in_the_protected_hermes_source_allowlist` | `n2n-mcp` source hash missing from the protected allowlist |
+| `test_setup_comms_zoom.ZoomDiscoveryTests.test_binding_is_dedicated_private_recoverable_and_preserves_both_owners` | `component_effects_changed` |
+| `test_setup_recovery.RecoveryTests` (8 cases) | `component_effects_changed` |
+| `test_setup_secrets.SecretTests.test_owned_retry_reprompts_only_missing_secret_and_preserves_generated_keys` | `component_effects_changed` |
+
+Spec 315 changes are judged against this list: no new failure is acceptable, and none of these is claimed fixed unless the cause is shown.
+
+## R2 coexistence proof (planning, 2026-12-27)
+
+The pinned `openclaw@2026.7.1-2` ran beside OpenClaw.app with explicit `OPENCLAW_STATE_DIR`/`OPENCLAW_CONFIG_PATH`: both gateways listened at once (18789 app, 18909 pinned), and the app's config, CLI wrapper, LaunchAgents listing and `launchctl` entries were identical before and after. Details in [research.md R2](research.md).
+
+## Loop record
+
+| Task | Attempt/cap | Start | Change | Checks | Outcome |
+|---|---|---|---|---|---|
+
+## Q1 — clean host
+
+Not yet run.
+
+## Q2 — Mac with the OpenClaw app
+
+Not yet run.
+
+## Q3–Q5
+
+Out of the first release (phases 1–4).

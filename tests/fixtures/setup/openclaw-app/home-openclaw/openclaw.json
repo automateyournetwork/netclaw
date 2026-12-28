@@ -1,0 +1,6 @@
+{
+  "agents": {"defaults": {"workspace": "/fixture/.openclaw/workspace"}},
+  "gateway": {"mode": "local"},
+  "meta": {"lastTouchedVersion": "2026.12.21"},
+  "plugins": {}
+}

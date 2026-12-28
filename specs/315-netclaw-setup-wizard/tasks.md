@@ -9,13 +9,14 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 Create `specs/315-netclaw-setup-wizard/verification.md` with sections for each quickstart run (Q1–Q5), the loop record table and the R2 proof summary (no private hashes or host names)
-- [ ] T002 [P] Create fixture tree `tests/fixtures/setup/openclaw-app/`:
+- [X] T001 Create `specs/315-netclaw-setup-wizard/verification.md` with sections for each quickstart run (Q1–Q5), the loop record table and the R2 proof summary (no private hashes or host names)
+- [X] T002 [P] Create fixture tree `tests/fixtures/setup/openclaw-app/`:
   - a fake `OpenClaw.app/Contents/Info.plist` (bundle `ai.openclaw.mac`, version `2026.12.21`)
   - an app home with `openclaw.json` (mode local, no port), plus a second variant with port 19100, a remote-mode variant, an unparsable variant and an oversized variant
   - the `bin/openclaw` wrapper text
   - decoy `.env`, `mac-control.token` and socket placeholder files that must never be opened
-- [ ] T003 [P] Add suite `netclaw-setup-mcp` (isolated env with `fastmcp==4.1.2`, `mcp==2.3.0`, prepend_path, 600 s) to `tests/contract-suites.json`, and create `tests/netclaw-setup-mcp/run-tests.sh`
+  - Done as static files (bundle plist, wrapper, base config) plus `tests/setup_app_fixture.py`, which builds the variants and decoys in a temp tree.
+- [ ] T003 [P] Add suite `netclaw-setup-mcp` (isolated env with `fastmcp==4.1.2`, `mcp==2.3.0`, prepend_path, 600 s) to `tests/contract-suites.json`, and create `tests/netclaw-setup-mcp/run-tests.sh`. **Deferred to Phase 7, with T049** (2026-12-27): CI builds its matrix from every declared suite, and a suite with no tests yet would fail it.
 
 COMMIT 1 (verification record, fixtures, suite declaration)
 
@@ -23,27 +24,27 @@ COMMIT 1 (verification record, fixtures, suite declaration)
 
 **Purpose**: existing-installation observation, interpreter selection and the isolation fixes that every later phase relies on (research R1–R4, R9).
 
-- [ ] T004 [P] Write `tests/test_setup_existing.py` against T002 fixtures under a temp `HOME`:
+- [X] T004 [P] Write `tests/test_setup_existing.py` against T002 fixtures under a temp `HOME`:
   - Kinds, homes, CLI paths and profile are detected per `data-model.md` `ExistingInstallation.kind`, `.home`, `.cli`, `.appBundle` and `.profile`, including the app when `openclaw` is not on PATH.
   - The gateway fields are read correctly (`data-model.md` `ExistingInstallation.gateway`), and the default port 18789 is used when the port is absent.
   - The bands `[G, G+108]` and `[18799, 18799]` are reserved per `data-model.md` `ExistingInstallation.reservedPorts`.
   - Unparsable and oversized configs fail closed.
   - An audit hook records every opened path and asserts that no decoy secret file is opened (FR-028).
   - `managedBy` follows `data-model.md` `ExistingInstallation.managedBy` for engine markers and legacy manifests.
-- [ ] T005 Implement `scripts/lib/setup_existing.py`:
+- [X] T005 Implement `scripts/lib/setup_existing.py`:
   - `observe(home=Path.home(), env=os.environ, platform=...)` returns `ExistingInstallation` records. Read `Info.plist` with `plistlib` and config fields with bounded, `O_NOFOLLOW` `guarded_read`.
   - Probe LaunchAgent names by file name only, plus `launchctl print gui/<uid>/<label>` for the fixed label set on macOS and `systemctl --user` unit names on Linux. The probes go behind an injectable runner for tests.
   - Provide `reserved_homes()` and `reserved_ports()` helpers.
   - Add a CLI mode `python3 scripts/lib/setup_existing.py --summary|--json`.
   - T004 passes.
-- [ ] T006 [P] Write `tests/test_setup_entrypoints.py::PythonSelect`. Under a stub PATH, `scripts/lib/python-select.sh` picks, in order:
+- [X] T006 [P] Write `tests/test_setup_entrypoints.py::PythonSelect`. Under a stub PATH, `scripts/lib/python-select.sh` picks, in order:
   - `$NETCLAW_PYTHON`
   - `python3.13`…`python3.10`, then `python3` if it is ≥ 3.10
   - `/opt/homebrew/bin`, `/usr/local/bin`
   - `uv python find '>=3.10'`
 
   It rejects a 3.9 `python3`, prints the choice, and exits 2 with an install hint when none is found. It never installs anything.
-- [ ] T007 Implement `scripts/lib/python-select.sh` (Bash 3.2 compatible) and use it in `scripts/lib/plan-cli.sh` instead of bare `python3`. T006 passes.
+- [X] T007 Implement `scripts/lib/python-select.sh` (Bash 3.2 compatible) and use it in `scripts/lib/plan-cli.sh` instead of bare `python3`. T006 passes.
 
 COMMIT 2 (existing-installation observation, Python selection)
 
