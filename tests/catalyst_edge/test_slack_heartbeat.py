@@ -328,3 +328,12 @@ def test_the_switch_can_come_from_the_state_file_when_the_environment_has_none(t
     assert h.mode == "off"           # an explicit setting in the environment wins (it is the kill switch)
     h = hb.Heartbeat(Relay(), {"NETCLAW_EDGE_DATA": str(tmp_path / "none")}, lambda: facts(), lambda: {})
     assert h.mode == "off"
+
+
+def test_a_quiet_trap_listener_is_not_a_stalled_feed_but_a_quiet_syslog_feed_is():
+    quiet = {"snmp-trap": {"kind": "snmp-trap", "status": "stalled"}, "syslog": {"kind": "syslog", "status": "ok"}}
+    probs, _num, read = hb.conditions({"model": ["C9300-48T", "26.02.01"]}, quiet, None)
+    assert "feeds" not in probs and "feeds" in read
+    quiet["syslog"]["status"] = "stalled"
+    probs, _num, _read = hb.conditions({"model": ["C9300-48T", "26.02.01"]}, quiet, None)
+    assert probs["feeds"]["state"] == "syslog"

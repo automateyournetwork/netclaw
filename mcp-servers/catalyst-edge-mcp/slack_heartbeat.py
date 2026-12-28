@@ -114,7 +114,10 @@ def conditions(facts: dict | None, feeds: dict | None, baseline_up: int | None) 
         num["optics"] = (f["transceivers"]["count"], f["transceivers"].get("with_warning"))
     if feeds is not None and isinstance(feeds, dict):
         read.add("feeds")
-    stalled = sorted(n for n, v in (feeds or {}).items() if isinstance(v, dict) and v.get("status") not in (None, "ok"))
+    # SNMP traps arrive only when something happens: a quiet trap listener in a quiet lab is normal, not a stalled feed.
+    # (The dashboard still shows it; only the Slack update and alerts leave it out.) Syslog, telemetry, flows and RESTCONF flow all the time.
+    stalled = sorted(n for n, v in (feeds or {}).items()
+                     if isinstance(v, dict) and v.get("status") not in (None, "ok") and v.get("kind") != "snmp-trap" and n != "snmp-trap")
     if stalled:
         probs["feeds"] = {"state": ",".join(stalled), "text": "a data feed has gone quiet (" + ", ".join(stalled) + ")", "security": False}
     if facts is not None:
