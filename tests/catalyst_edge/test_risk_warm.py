@@ -1182,3 +1182,66 @@ def test_a_saved_report_keeps_its_counts_first_and_is_not_cut_at_600_characters(
     out = rw.Scheduler.counts_first(long) if hasattr(rw, "Scheduler") else None
     assert out is not None and out.startswith("RESULT: 3 differences") and len(out) > 600 and len(out) <= 2000
     assert rw.Scheduler.counts_first("no result line here")[:20] == "no result line here"
+
+
+# ── an owner's member request from Slack has priority over scheduled checks ──
+def test_four_members_one_after_another_need_no_waiting_under_priority_with_a_cap_of_one():
+    e = Env(max=1)
+    e.w.admit_wait_s = 0                                 # no queueing at all: any wait would show as at_capacity
+    e.w.set_priority(True)
+    for name in ("pyats", "netbox", "cve", "psirt"):
+        out = e.w.wake(name)                             # each was "just used" a moment ago by the previous one
+        assert out["ok"], (name, out)
+    assert [n for n, s in e.w.st.items() if e.w._running(s)] == ["psirt"]
+
+
+def test_without_priority_the_grace_window_still_protects_a_just_used_member():
+    e = Env(max=1)
+    e.w.admit_wait_s = 0
+    e.w.wake("pyats")
+    assert e.w.wake("netbox")["error"] == "at_capacity"
+
+
+def test_a_working_or_still_starting_member_is_never_stopped_by_priority():
+    e = Env(max=1)
+    e.w.admit_wait_s = 0
+    e.w.wake("pyats"); e.busy.add("pyats")               # a scheduled check is working
+    e.w.set_priority(True)
+    assert e.w.wake("netbox")["error"] == "at_capacity" and e.w._running(e.w.st["pyats"])
+    e.busy.clear()
+    e.w.st["pyats"]["state"] = "warming"
+    assert e.w.wake("netbox")["error"] == "at_capacity" and e.w._running(e.w.st["pyats"])
+    e.w.st["pyats"]["state"] = "ready"
+    assert e.w.wake("netbox")["ok"]                      # idle now: put to sleep at once, even though it was just used
+
+
+def test_priority_pauses_scheduled_starts_and_they_come_back_when_it_ends_or_expires():
+    e = Env()
+    e.w.set_priority(True, ttl_s=100)
+    assert e.w.priority_active()
+    e.age(101)
+    assert not e.w.priority_active()                     # a relay that died cannot hold the priority forever
+    e.w.set_priority(True)
+    e.w.set_priority(False)
+    assert not e.w.priority_active()
+
+
+def test_the_scheduler_starts_nothing_while_a_person_s_member_request_has_priority():
+    now = [1000.0]
+    on = [True]
+
+    class W:
+        clock = staticmethod(lambda: now[0])
+        priority_active = staticmethod(lambda: on[0])
+    ran = []
+    sc = rw.Scheduler.__new__(rw.Scheduler)
+    sc.w, sc.jobs = W(), [{"id": "j", "member": "pyats", "every_s": 900}]
+    sc.next, sc.unknown_streak, sc.border_checks, sc.defer_started = {"j": 0.0}, {}, [], {}
+    sc.run_job = lambda job: (ran.append(now[0]) or {"status": "healthy"})
+    sc.gateway_busy = None
+    sc.run_due()
+    assert ran == [] and sc.next["j"] == now[0] + 15.0
+    on[0] = False
+    now[0] += 16
+    sc.run_due()
+    assert len(ran) == 1

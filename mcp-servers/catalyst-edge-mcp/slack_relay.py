@@ -173,6 +173,7 @@ class SlackRelay:
         self._last_end = -1e9
         self.member_run = None   # async (member, action, on_busy) -> the delegator's run_wait answer; set by build()
         self.member_saved = None # async (member, action) -> the newest saved result or None
+        self.priority_cb = None  # (on: bool) -> tells the warmer a person's member request is running: scheduled starts pause
         self.sleep_gw = None     # () -> puts the gateway to sleep (returns only once it has really exited)
         self.member_limit_s = float(env.get("NETCLAW_EDGE_SLACK_MEMBER_LIMIT_S", "360") or 360)
         self.member_fresh_s = float(env.get("NETCLAW_EDGE_SLACK_MEMBER_FRESH_S", "600") or 600)
@@ -371,6 +372,14 @@ class SlackRelay:
                 "failed": "The fresh run failed: this is the last saved result."}.get(how, "")
         return f"{note}\n{head}\n{str(card.get('text') or '')[:2500]}"
 
+    async def _priority(self, on):
+        if self.priority_cb is None:
+            return
+        try:
+            await asyncio.wait_for(asyncio.to_thread(self.priority_cb, on), 3.0)
+        except Exception:   # noqa: BLE001  never stops a question
+            pass
+
     async def _gateway_gone(self):
         """True only when the gateway has really exited (never start a member beside a living gateway). Brief retries."""
         for i in range(3):
@@ -397,7 +406,11 @@ class SlackRelay:
                     self._audit("failed", q, reason="gateway_not_asleep_for_member")      # the member is NOT started beside a living gateway
                     card, how = None, "failed"
                 else:
-                    card, how = await self._member_card(member, action, q)
+                    await self._priority(True)
+                    try:
+                        card, how = await self._member_card(member, action, q)
+                    finally:
+                        await self._priority(False)
             except Exception:   # noqa: BLE001
                 card, how = None, "failed"
         self._audit("member_done", q, reason=f"{member}/{action}:{how}")
@@ -829,6 +842,7 @@ def build(rt):
         fn = getattr(rt, "slack_member_saved", None)
         return await fn(member, action) if fn else None
     relay.member_saved = saved_member
+    relay.priority_cb = lambda on: gateway_sleep.call(env, {"op": "priority", "on": bool(on)}, 3)
     relay.member_run = run_member
     relay.sleep_gw = lambda: gateway_sleep.call(env, {"op": "gw_sleep"}, 70)
     relay.pending_cb = lambda n: gateway_sleep.call(env, {"op": "gw_pending", "n": n}, 3)

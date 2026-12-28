@@ -340,6 +340,7 @@ class Warmer:
         self.need_cap_mb = _env_float(e, "NETCLAW_MEMBER_NEED_CAP_MB", self.cfg.get("need_cap_mb", 600.0))
         self.admit_wait_s = _env_float(e, "NETCLAW_MEMBER_ADMIT_WAIT_S", self.cfg.get("admit_wait_s", 120.0))   # queue, not refuse
         self.grace_s = 30.0          # a member woken or used this recently is never evicted (delegation in flight)
+        self.priority_until = 0.0    # an owner's Slack member request: scheduled starts pause, an IDLE member may be put to sleep at once
         self.hold_s = 300.0          # a hot member evicted under pressure is not restarted for this long
         self.recompute_s = 30.0
         self.est_mb = {**DEFAULT_EST_MB, **(self.cfg.get("est_rss_mb") or {})}
@@ -419,8 +420,18 @@ class Warmer:
         s.update(proc=None, state="cold", rss=None)
         s["last_stop"] = {"at": self.clock(), "why": why}
 
+    def set_priority(self, on, ttl_s=720.0):
+        """An owner's member request from Slack (the relay sets and clears it). Bounded by a ttl so a dead relay cannot hold it."""
+        self.priority_until = self.clock() + float(ttl_s) if on else 0.0
+        return {"ok": True, "priority": bool(on)}
+
+    def priority_active(self):
+        return self.clock() < self.priority_until
+
     def _protected(self, name):
         s = self.st[name]
+        if self.priority_active():     # an idle member is not protected by its grace window; a working or still-starting one always is
+            return self._busy(name) or s["state"] == "warming"
         return (self.clock() - s["last_used"] < self.grace_s) or self._busy(name)
 
     def _busy(self, name):
@@ -1004,6 +1015,9 @@ class Scheduler:
                 # gateway is up overflowed the cgroup and the kernel killed the gateway mid-chat (seen live: chat 503 and failed asks).
                 # So a scheduled member check waits (re-tried every 30 s) while someone is using the gateway, but never longer than
                 # MAX_DEFER_S: a check that cannot run for that long is worse than the risk.
+                if getattr(self.w, "priority_active", lambda: False)():      # a person's member request goes first: no scheduled start now (it is retried in 15 s)
+                    self.next[job["id"]] = now + 15.0
+                    continue
                 if self.gateway_busy is not None:
                     t0 = self.defer_started.setdefault(job["id"], now)
                     try:
@@ -1763,6 +1777,8 @@ class _Handler(socketserver.StreamRequestHandler):
             op, name = req.get("op"), req.get("member")
             if op == "wake":
                 out = w.wake(name, req.get("timeout"))
+            elif op == "priority":
+                out = w.set_priority(bool(req.get("on")))
             elif op == "touch":
                 w.touch(name); out = {"ok": True}
             elif op == "stop":

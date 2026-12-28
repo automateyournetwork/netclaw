@@ -689,3 +689,16 @@ def test_a_person_waiting_for_room_gets_one_honest_line(tmp_path):
         await r.handle(q())
     run(go())
     assert any("finishing another check first" in p["text"] for p in fs.posts)
+
+
+def test_priority_is_set_for_the_member_run_and_always_cleared(tmp_path):
+    seen = []
+    r, fs, calls, order, runs = _member_relay(tmp_path, _out(_card()))
+    r.priority_cb = seen.append
+    run(r.handle(q()))
+    assert seen == [True, False]
+    r, fs, calls, order, runs = _member_relay(tmp_path, lambda cb: (_ for _ in ()).throw(RuntimeError("boom")))
+    seen2 = []
+    r.priority_cb = seen2.append
+    run(r.handle(q()))
+    assert seen2 == [True, False]
