@@ -41,6 +41,14 @@ def edge_posture() -> dict:
 
 
 @mcp.tool
+def edge_facts() -> dict:
+    """A short, safe fact sheet about the switch, as numbers and yes/no: model, software version, uptime, interfaces up/down, VLAN count, whether EVPN/VXLAN is
+    configured, routing neighbors up per protocol, CPU, memory, temperature, power supply and fan status. Safe for public Slack questions: use it for
+    questions like "how many interfaces are up?" or "what software version?"."""
+    return _call("facts")
+
+
+@mcp.tool
 def edge_cards() -> dict:
     """List the data cards the Border collects (protocols, VRFs, hardware, spanning tree, CDP, QoS, NetFlow, packet capture, monitors, tokens, Jev, ...)
     with a one-line hint each. Then call edge_card(id) for the full read-only data behind one of them."""

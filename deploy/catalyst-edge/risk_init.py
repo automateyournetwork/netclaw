@@ -610,7 +610,7 @@ def stage_member(cfg: dict, member: str, model_secrets: dict):
 
 
 HERE = Path(__file__).resolve().parent
-RULES_MARK = "<!-- edge-border-rules -->"
+RULES_MARK = "<!-- edge-border-rules -->"   # the old appended rules block; kept so older workspaces are recognised
 
 
 def border_manifest() -> dict:
@@ -647,23 +647,22 @@ def lay_border_workspace(cfg: dict) -> dict:
     for stale in skills.iterdir():
         if stale.name not in present:
             shutil.rmtree(stale) if stale.is_dir() and not stale.is_symlink() else stale.unlink()
-    rules = (HERE / "border-rules.md").read_text()
-    for fname in ("SOUL.md", "IDENTITY.md"):
-        body = rules
-        path = ws / fname
-        text = path.read_text() if path.is_file() and not path.is_symlink() else ""
-        if RULES_MARK in text:
-            text = text.split(RULES_MARK)[0].rstrip() + "\n\n"
-        if not text:
-            text = f"# {fname[:-3]} — Border Claw of the \"{cfg['risk']}\" Risk\n\n"
-        write_private(path, text.rstrip() + "\n\n" + body)
-    for fname in ("HEARTBEAT.md", "TOOLS.md"):
-        src = HERE / fname
-        if src.is_file():
-            path = ws / fname
-            if path.is_symlink() or path.is_file():
-                path.unlink()
-            write_private(path, src.read_text())
+    import catclaw_files as cf
+    members = list(cfg.get("members") or [])
+    try:   # Jev runs on this box only when its member state says so; otherwise it is a federated peer (or nothing)
+        jev_on = bool(json.loads((DATA / "members/jev" / JEV_MEMBER_STATE).read_text()).get("enabled"))
+    except (OSError, ValueError):
+        jev_on = False
+    members = [m for m in members if m != "jev" or jev_on]
+    mdir = Path("/opt/netclaw/catalyst-edge-mcp")
+    peers = cf.federated_peers(border / "n2n/federation.db")
+    tools_md = cf.build_tools_md(
+        edge_server=mdir / "server.py", n2n_server=SOURCE / "mcp-servers/n2n-mcp/server.py",
+        memory_server=SOURCE / "mcp-servers/memory-mcp/memory_mcp_server.py", rfc_registered=rfc_mcp_entry() is not None,
+        members=members, specs_file=mdir / "member_delegate.py", skills=present,
+        member_servers={m: list(MEMBER_SERVERS.get(m, [])) + (["pyats-mcp"] if m == "pyats" else []) for m in members}, peers=peers)
+    cf.lay_files(ws, source_dir=HERE / "catclaw-files", owner_name=(os.environ.get("NETCLAW_EDGE_SLACK_OWNER_NAME") or "").strip()[:40],
+                 slack_updates=False, jev_peer=cf.has_jev_peer(peers), tools_md=tools_md, write=write_private)
     return {"present": present, "pending": pending}
 
 
@@ -1115,14 +1114,16 @@ def build_gateway_keeper(warmer, spec, path, procs, cold):
         start, stop, gateway_ready, idle_s=float(os.environ.get("NETCLAW_GATEWAY_IDLE_S", "300")),
         warn_s=float(os.environ.get("NETCLAW_GATEWAY_WARN_S", "240")), make_room=make_room, hot=not cold,
         wake_timeout_s=float(os.environ.get("NETCLAW_GATEWAY_WAKE_TIMEOUT_S", "150")), proc=gp)
+    keeper.reclaim_fn = gp.reclaim
+    keeper.on_error = lambda msg: log(f"gateway will not exit: {msg}")
     keeper.adopt()
     if cold:   # a hot gateway is always up, so waiting for it to idle would stop every scheduled check
         try:
             quiet = float(os.environ.get("NETCLAW_GATEWAY_QUIET_S", os.environ.get("NETCLAW_GATEWAY_IDLE_S", "300")))
             # a scheduled check waits while a chat is active (a turn, a wake, or a message in the last `quiet` seconds); after that the
             # gateway is put to sleep for it
-            warmer.sched.gateway_busy = lambda: keeper.state == "waking" or keeper.inflight > 0 or (
-                keeper.state == "ready" and keeper.clock() - keeper.last < quiet)
+            warmer.sched.gateway_busy = lambda: keeper.state in ("waking", "stopping") or keeper.inflight > 0 or keeper._pending_blocks() or (
+                keeper.state == "ready" and keeper.clock() - keeper.last < quiet and not keeper.starved())
         except AttributeError:
             pass
         warmer.release_gateway = lambda member: keeper.release(f"member {member} admission")

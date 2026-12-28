@@ -309,18 +309,23 @@ def public_item(i):
 
 class NetBoxSync:
     def __init__(self, audit, delegate, live_read, engine, mode="lab", cr_hook=None, clock=time.time, device_name="cat9300", version_read=None,
-                 store=None):
+                 store=None, approval_dir=None):
         """delegate(action, body, force) -> member_delegate result; live_read() -> running-config interface text of THIS switch;
         engine() -> the ChangeEngine. Nothing here can reach NetBox or the switch except through those three."""
         self.audit, self.delegate, self.live_read, self._engine = audit, delegate, live_read, engine
         self.mode, self.cr_hook, self.clock, self._device_name = mode, cr_hook, clock, device_name
         self.version_read = version_read      # () -> `show version` text of THIS switch (the source of every onboarding name)
+        self.approval_dir = approval_dir
         self._p: dict[str, dict] = {}
         self._file = (Path(store) / "netbox-plans.json") if store else None
         self._load()
         self._mutex = threading.Lock()
         self.snap = None          # {"sync":..., "live":..., "checked_at":..., "error":...}
         self._hits: dict = {}
+
+    def _signer(self):
+        import netbox_approval
+        return netbox_approval.ApprovalSigner(self.approval_dir, clock=self.clock)
 
     # -- persistence: sync plans and their "Roll back this sync" data survive a restart ---------------------------------------------
     def _save(self):
@@ -582,8 +587,11 @@ class NetBoxSync:
         return self._pview(p)
 
     # -- apply -------------------------------------------------------------------------------------------------------------
-    def _member_apply(self, plan):
-        body = {"plan": plan, "nonce": secrets.token_hex(4)}
+    def _member_apply(self, plan, session=None):
+        # The approval is signed HERE, only on the paths where a person already approved and confirmed (apply, rollback). The member verifies it
+        # and refuses without it; it cannot make one.
+        approval = self._signer().issue(plan, (session or {}).get("user") or "unknown")
+        body = {"plan": plan, "nonce": secrets.token_hex(4), "approval": approval}
         t0 = self.clock()
         res = self.delegate("apply", body, True)
         while res.get("pending") and self.clock() - t0 < APPLY_WAIT_S:
@@ -611,7 +619,7 @@ class NetBoxSync:
             results = {e["item"]: {"item": e["item"], "object": e["object"], "direction": e["direction"], "status": "skipped", "detail": "not run"} for e in p["execs"]}
             rb_ops, rb_changes = [], []
             if p["plan"]:
-                res = self._member_apply(p["plan"])
+                res = self._member_apply(p["plan"], session)
                 sync = res.get("sync") if res.get("ok") else None
                 if not isinstance(sync, dict) or not sync.get("ok") or sync.get("plan_hash") != p["plan"]["hash"]:
                     why = clean((sync or {}).get("message") or res.get("message") or res.get("note") or "the member returned no usable result")
@@ -700,7 +708,7 @@ class NetBoxSync:
                         "ops": [{**{k: v for k, v in o.items()}, "seq": n + 1} for n, o in enumerate(p["rb_ops"])]}
                 plan["hash"] = plan_hash(plan)
                 self._audit("netbox_sync.rollback", "started", session, pid, plan_hash_prefix=plan["hash"][:24])
-                res = self._member_apply(plan)
+                res = self._member_apply(plan, session)
                 sync = res.get("sync") if res.get("ok") else None
                 if isinstance(sync, dict) and sync.get("ok") and sync.get("plan_hash") == plan["hash"]:
                     out += [{"item": r["item"], "status": r["status"], "detail": r["detail"]} for r in sync.get("results", [])]

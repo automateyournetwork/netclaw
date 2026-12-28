@@ -53,13 +53,20 @@ def authorised(request, token: str) -> bool:
 
 
 _SLACK_STRICT = 0   # in-flight Slack questions from people other than the owner: the bridge then serves only a short list of status reads
-STRICT_ALLOWED = ('status', 'feeds', 'posture', 'cards', 'card')
+STRICT_ALLOWED = ('status', 'feeds', 'posture', 'cards', 'card', 'facts')
 STRICT_CARD_DENY = re.compile(r'audit|config|capture|packet|secur|member|slack|log|event|change|acl|secret|token|user|account', re.I)
+GUEST_CAN_ASK = ("That detail is not available to public Slack questions. In this channel you can ask about the switch's model and software version, "
+                 "how many interfaces are up or down, how many VLANs there are, whether EVPN or VXLAN is configured, routing neighbors per protocol, "
+                 "uptime, CPU, memory, temperature, power supply and fan status, transceivers, and what access CatClaw itself has.")
 _SLACK_INFLIGHT = 0   # Slack questions in flight; while > 0 every proposing action is refused (the Slack relay is read only)
 PROPOSING = ("propose", "capture_propose", "tdr_propose")
 
 
 GUARD_FILE = os.environ.get("NETCLAW_SLACK_GUARD_FILE", "/var/lib/netclaw/slack-guard.json")
+
+
+_MAX_MEMBER_RUNS = 1
+_QID = ""
 
 
 def _write_guard(active: int, reset: bool = False):
@@ -73,7 +80,7 @@ def _write_guard(active: int, reset: bool = False):
                 st = json.load(open(GUARD_FILE))
             except Exception:   # noqa: BLE001
                 st = {}
-        st.update({"active": active, "max_member_runs": 1, "strict": _SLACK_STRICT > 0, "expires": time.time() + 1800})
+        st.update({"active": active, "max_member_runs": _MAX_MEMBER_RUNS, "qid": _QID, "strict": _SLACK_STRICT > 0, "expires": time.time() + 1800})
         if reset or "member_runs" not in st:
             st["member_runs"] = 0
         tmp = GUARD_FILE + ".tmp"
@@ -85,8 +92,11 @@ def _write_guard(active: int, reset: bool = False):
         pass
 
 
-def slack_enter(strict=False):
-    global _SLACK_INFLIGHT, _SLACK_STRICT
+def slack_enter(strict=False, members=1, qid=""):
+    """`members` = how many member runs this question may ask for (the follow-up turn that answers with a member's result gets 0: no loop)."""
+    global _SLACK_INFLIGHT, _SLACK_STRICT, _MAX_MEMBER_RUNS, _QID
+    _MAX_MEMBER_RUNS = int(members)
+    _QID = str(qid or "")
     _SLACK_INFLIGHT += 1
     _SLACK_STRICT += 1 if strict else 0
     _write_guard(_SLACK_INFLIGHT, reset=_SLACK_INFLIGHT == 1)
@@ -108,15 +118,99 @@ def _owner_name():
     return (os.environ.get('NETCLAW_EDGE_SLACK_OWNER_NAME') or '').strip()[:40] or 'my owner'
 
 
+_STRICT_REFUSED = 0
+
+
+def strict_refusals() -> int:
+    """How many calls the public-Slack guard has refused since the app started (the relay compares before/after one question)."""
+    return _STRICT_REFUSED
+
+
 def strict_refusal(action: str, card_id: str = ''):
     """None when allowed; else why. While a question from a non-owner is in flight only a few status reads are served."""
     if not slack_strict_active():
         return None
+    global _STRICT_REFUSED
     if action not in STRICT_ALLOWED:
-        return 'Not available to public Slack questions (ask ' + _owner_name() + ').'
+        _STRICT_REFUSED += 1
+        return GUEST_CAN_ASK
     if action == 'card' and STRICT_CARD_DENY.search(card_id or ''):
-        return 'That card is not available to public Slack questions (ask ' + _owner_name() + ').'
+        _STRICT_REFUSED += 1
+        return GUEST_CAN_ASK
     return None
+
+
+_FACTS_CACHE = {"at": 0.0, "val": None}
+FACTS_TTL_S = 60
+
+
+def guest_facts(rt) -> dict:
+    """Cached for a minute so several guests in a row do not load the switch; the reading time is in the result."""
+    import time
+    now = time.time()
+    if _FACTS_CACHE["val"] is not None and now - _FACTS_CACHE["at"] < FACTS_TTL_S:
+        return _FACTS_CACHE["val"]
+    val = _read_guest_facts(rt)
+    val["read_at"] = time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime(now))
+    _FACTS_CACHE.update({"at": now, "val": val})
+    return val
+
+
+def _read_guest_facts(rt) -> dict:
+    """The harmless facts a public Slack question may be told, from FIXED read-only commands and reduced to numbers or yes/no in code.
+    Never names, addresses, descriptions, serial numbers, logs or configuration. Each fact is independent: one unreadable fact is None, not a guess."""
+    import re
+    import devparse
+    import l2hw
+    import member_delegate
+    out = {}
+    run = lambda c: str(rt.device().t.run(c))   # noqa: E731  fixed strings only, never text from a person
+    def attempt(key, fn):
+        try:
+            out[key] = fn()
+        except Exception:   # noqa: BLE001
+            out[key] = None
+    def version():
+        t = run("show version")
+        v = member_delegate.parse_version(t)
+        up = re.search(r"uptime is\s+([^\r\n]+)", t)
+        return {"model": v.get("model"), "software_version": v.get("release"), "uptime": (up.group(1).strip()[:60] if up else None)}
+    attempt("platform", version)
+    def interfaces():
+        rows = devparse.parse_if_status(run("show interfaces status")) or []
+        st = [str(r.get("status", "")).lower() for r in rows]
+        return {"total": len(rows), "up": st.count("connected"), "down": st.count("notconnect"),
+                "disabled": st.count("disabled"), "err_disabled": sum(1 for x in st if "err" in x)}
+    attempt("interfaces", interfaces)
+    attempt("vlans", lambda: (lambda d: None if d is None else {"count": len(d)})(devparse.parse_vlan_names(run("show vlan brief"))))
+    attempt("evpn_vxlan_configured", lambda: bool(re.search(r"^(l2vpn evpn|interface nve)", run("show running-config | include ^l2vpn evpn|^interface nve"), re.M | re.I)))
+    def neighbors():
+        if not getattr(rt, "_pw", None):
+            import protocols
+            rt._pw = protocols.ProtocolWatch(lambda c: rt.device().t.run(c))
+        snap = rt._pw.snapshot()
+        return {k: {"up": v.get("up"), "total": v.get("total")} for k, v in snap.items() if isinstance(v, dict) and "total" in v}
+    attempt("routing_neighbors", neighbors)
+    def resources():
+        r = devparse.parse_platform_resources(run("show platform resources")) or {}
+        return {"cpu_percent": r.get("cpu_pct"), "memory_percent": r.get("dram_pct")}
+    attempt("load", resources)
+    attempt("temperature_celsius", lambda: devparse.parse_inlet_temp(run("show environment temperature")))
+    def power():
+        rows = l2hw.parse_power(run("show environment power all")) or []
+        return {"present": sum(1 for r in rows if r.get("present", True)), "ok": sum(1 for r in rows if str(r.get("status", "")).lower() == "ok")}
+    attempt("power_supplies", power)
+    def transceivers():
+        import diag
+        ports = (diag.parse_transceiver(run("show interfaces transceiver detail")) or {}).get("ports") or {}
+        return {"count": len(ports), "with_warning": sum(1 for v in ports.values() if any((v.get("flags") or {}).values()))}
+    attempt("transceivers", transceivers)
+    out["catclaw_access"] = "read-only from Slack; changes need a signed-in person on the dashboard"
+    def fans():
+        rows = l2hw.parse_fans(run("show environment fan")) or []
+        return {"total": len(rows), "ok": sum(1 for r in rows if str(r.get("status", "")).lower() in ("ok", "normal", "good"))}
+    attempt("fans", fans)
+    return out
 
 
 def slack_readonly_active() -> bool:

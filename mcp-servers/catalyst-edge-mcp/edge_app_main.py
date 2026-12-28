@@ -472,6 +472,31 @@ def build_app(rt: Runtime | None = None):
             await asyncio.to_thread(netbox_sync_obj().remember, res)    # the structured NetBox view the sync card plans from
         return delegated(res)
 
+    _SLACK_PAIRS = {("cve", "check"), ("psirt", "check"), ("pyats", "health"), ("netbox", "drift")}
+
+    async def _slack_member_run(member, action, on_busy=None):
+        """The Slack relay's door to the SAME member path as the dashboard (fixed request with live switch state, one job per request, audit start and end).
+        Four read-only pairs only. Returns the delegator's run_wait answer."""
+        if (member, action) not in _SLACK_PAIRS:
+            return {"res": None, "raw": {"ok": False, "code": "unknown_member_action"}, "state": "failed"}
+        rt.audit.record(f"member.{member}.{action}", "ok", actor="slack", session="slack")
+        busy = {"at_capacity", "member_busy", "gateway_busy", "insufficient_memory", "warmer_unreachable", "memory_unknown", "busy"}
+        out = await asyncio.to_thread(delegator().run_wait, member, action, delegation_ctx(), busy, 300.0, 360.0, on_busy)
+        res = out.get("res") or {}
+        if out["state"] == "ran" and res.get("ok") and member == "cve":
+            rt._cve_last = res
+        if out["state"] == "ran" and res.get("ok") and member == "psirt":
+            rt._psirt_last = res
+        rt.audit.record(f"member.{member}.{action}", out["state"], actor="slack", session="slack")
+        return out
+
+    async def _slack_member_saved(member, action):
+        if (member, action) not in _SLACK_PAIRS:
+            return None
+        return await asyncio.to_thread(delegator().saved, member, action, delegation_ctx())
+    rt.slack_member_saved = _slack_member_saved
+    rt.slack_member_run = _slack_member_run
+
     def err(exc):
         if isinstance(exc, PermissionError):
             return JSONResponse({"ok": False, "code": "auth", "message": "Sign in required"}, status_code=401)
@@ -800,6 +825,8 @@ def build_app(rt: Runtime | None = None):
                 return JSONResponse({"ok": True, "feeds": rt.feeds.status(), "events": rt.events.stats()})
             if action == "posture":
                 return JSONResponse({"ok": True, "posture": await posture_payload()})
+            if action == "facts":
+                return JSONResponse({"ok": True, "facts": await asyncio.to_thread(mcp_bridge.guest_facts, rt)})
             if action in ("cards", "card"):
                 import card_ext
                 reg = card_ext.registry()

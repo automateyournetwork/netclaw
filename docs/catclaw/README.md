@@ -5,6 +5,7 @@
 <h1 align="center">CatClaw: NetClaw on a Catalyst 9300</h1>
 
 <p align="center"><strong>An AI agent that lives inside the switch.</strong><br>
+<a href="https://automateyournetwork.com/netclaw/catclaw/">Read the story</a> · 
 Status: <em>NetClaw 2.2.</em> Lab mode on the Cisco DevNet Catalyst 9300 sandbox; install it on your own C9300 too.</p>
 
 > **Read this first.** CatClaw (the NetClaw **Edge Border**) ships with **NetClaw 2.2** (source release `v2.21.0`). It has been run on
@@ -603,7 +604,7 @@ Local peering (BGP, OSPFv2, IS-IS, EIGRP speakers as read-only neighbours on the
 - **The IOx pool is about 2 GB**, so members take turns and the gateway sleeps. The first message after idle is slow.
 - **Accuracy of the time bridge is about one second**: for sane logs and certificates, not sub-second needs. Use real NTP if you can.
 - **gNMI** needs a trustpoint dance on IOS XE and was fragile; the Border's cards use RESTCONF polling, with gNMI where it works.
-- **Not yet seen on a real switch:** the VRF card, the NetClaw OSPFv2/IS-IS/EIGRP speakers as neighbours, TACACS+/RADIUS, the production change-request hook, the SNMPv3 feed, the NetBox push/pull card against a real NetBox.
+- **Not yet seen on a real switch:** the VRF card, the NetClaw EIGRP speaker as a neighbour (BGP, OSPF and IS-IS neighbours were seen up on the real switch on 27 Dec), TACACS+/RADIUS, the production change-request hook, the SNMPv3 feed, the NetBox push/pull card against a real NetBox.
 - **Cisco CX Cloud is not part of the lab Risk** (no CX account on the sandbox); see [CX Cloud in production](../NETCLAW-ON-CATALYST.md#cx-cloud-in-production).
 - **Cluster (HA) and protected-mode Borders are not covered** by Mobile host login (refused rather than skipped).
 - **The deployment is as private as you keep it.** Do not publish the app's address.
@@ -614,7 +615,7 @@ Local peering (BGP, OSPFv2, IS-IS, EIGRP speakers as read-only neighbours on the
 |---|---|
 | **Slack for CatClaw** | Done in 2.2: see [EDGE-SLACK.md](../EDGE-SLACK.md) (direct messages and @mentions, read-only, answers cleaned) |
 | **Opt-out peering model** (per-protocol toggles, default on, audited, shown on `/edge`) | Not started |
-| **Routing protocols on the switch**: BGP, OSPF, EIGRP, IS-IS, LLDP, VRFs | Replayable lab script `scripts/catalyst_edge_routing_lab.py`; lab evidence exists, the Border's own speakers on the switch are open; **VXLAN was dropped** (the IOx kernel has no `vxlan` link type) |
+| **Routing protocols on the switch**: BGP, OSPF, EIGRP, IS-IS, LLDP, VRFs | Replayable lab script `scripts/catalyst_edge_routing_lab.py`; lab evidence exists; the Border's own BGP, OSPF and IS-IS speakers were seen as up neighbours on the real switch (27 Dec), EIGRP is open; **VXLAN was dropped** (the IOx kernel has no `vxlan` link type) |
 | **NetBox first-time / missing-device handling** | Open (the sync skill is limited to interfaces and IPs) |
 | **Tokenomics dashboards and viz** | Open |
 | **Push notification when the colour turns red while the Mobile app is closed** | Designed, not built |

@@ -22,10 +22,10 @@ Return the script's single `NETBOX_SYNC_JSON: {...}` line UNCHANGED, then `VERDI
 
 ## Apply a plan
 
-The request contains a plan as base64. Run exactly:
+The request contains a plan as base64 and the dashboard's signed approval for exactly that plan (APPROVAL_B64). The script refuses without a valid, unexpired, unused approval; you cannot make one, so never try to run `apply` without the request's approval. Run exactly:
 
 ```bash
-python3 workspace/skills/netbox-sync/netbox_sync_member.py apply --plan-b64 '<the base64 from the request, copied exactly>'
+python3 workspace/skills/netbox-sync/netbox_sync_member.py apply --plan-b64 '<the base64 from the request, copied exactly>' --approval-b64 '<the APPROVAL_B64 from the request, copied exactly>'
 ```
 
 Return the script's `NETBOX_SYNC_JSON: {...}` line UNCHANGED, then `VERDICT: pass` if every item is `ok`, `VERDICT: warn` if any

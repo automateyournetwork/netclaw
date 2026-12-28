@@ -50,10 +50,14 @@ def relay(tmp, users="U1", answer="all good", egress="up", fail=None, **env):
         if fail:
             raise fail
         return answer
-    r = sr.SlackRelay({"SLACK_APP_TOKEN": "xapp-1-abc", "SLACK_BOT_TOKEN": "xoxb-abc", "NETCLAW_EDGE_SLACK_USERS": users, "NETCLAW_EDGE_SLACK_CHANNELS": "C1", **env}, ask,
+    r = sr.SlackRelay({"SLACK_APP_TOKEN": "xapp-1-abc", "SLACK_BOT_TOKEN": "xoxb-abc", "NETCLAW_EDGE_SLACK_USERS": users, "NETCLAW_EDGE_SLACK_CHANNELS": "C1", "NETCLAW_EDGE_SLACK_RUN_GAP_S": "0", "NETCLAW_EDGE_GATEWAY_LOG": "/nonexistent/none.log", **env}, ask,
                       egress=lambda: egress, api=fs.api)
     r.bot_id = "UBOT"
     return r, fs, calls
+
+
+import slack_lines as sl
+GREETINGS = set(sl.AWAKE) | set(sl.ASLEEP)
 
 
 def q(user="U1", text="how is the switch?", kind="mention", channel="C1", ts="1.0"):
@@ -82,7 +86,7 @@ def test_an_allowed_user_gets_an_answer_in_the_thread():
     r, fs, calls = relay(None)
     run(r.handle(q()))
     assert calls == [(sr.PREFIX + "how is the switch?", "slack-C1-1.0")]
-    assert fs.posts[0]["text"].startswith("Got it, hang on") and fs.posts[-1]["text"] == "all good" and all(p["thread_ts"] == "1.0" for p in fs.posts)
+    assert fs.posts[0]["text"] in GREETINGS and fs.posts[-1]["text"] == "all good" and all(p["thread_ts"] == "1.0" for p in fs.posts)
 
 
 def test_a_user_who_is_not_listed_is_refused_and_nothing_is_asked():
@@ -165,7 +169,7 @@ def test_link_up_but_no_answer_does_not_blame_the_link_and_nothing_is_resent():
     r, fs, calls = relay(None, fail=E())
     run(r.handle(q()))
     t = fs.posts[-1]["text"]
-    assert "link to the AI model is up, but it did not answer" in t and "Nothing was resent" in t and len(calls) == 1
+    assert t in sl.COULD_NOT and "timeout" not in t and "gateway" not in t.lower() and len(calls) == 1   # plain words, nothing resent
 
 
 def test_rate_limit_per_user():
@@ -245,8 +249,8 @@ def test_eyes_come_first_before_the_wake_then_check_mark_replaces_eyes():
     names = [x for x in fs.log if x[0] != "post"]
     assert names[0] == ("add", "eyes") and fs.log.index(("add", "eyes")) < fs.log.index(("ASK", ""))
     assert ("remove", "eyes") in fs.log and ("add", "white_check_mark") in fs.log
-    assert fs.log[1][0] == "post" and fs.log[1][1].startswith("Got it, hang on")
-    assert fs.log.index(("post", "Got it, hang on. I'm")) < fs.log.index(("ASK", ""))      # the hang-on line comes before ask(), which holds the wake and warm-up
+    assert fs.log[1][0] == "post" and fs.log[1][1] in {x[:20] for x in GREETINGS}
+    assert min(i for i, x in enumerate(fs.log) if x[0] == "post") < fs.log.index(("ASK", ""))      # the hang-on line comes before ask(), which holds the wake and warm-up
 
 
 def test_missing_scope_never_delays_or_stops_the_answer():
@@ -287,14 +291,14 @@ def test_still_working_line_after_a_wait_and_cancelled_when_the_answer_comes():
     r.ask = slow
     run(r.handle(q()))
     texts = [p["text"] for p in fs.posts]
-    assert "Still working on it." in texts and texts[-1] == "late"
+    assert any(t in sl.STILL for t in texts) and texts[-1] == "late"
     r, fs, calls = relay(None, NETCLAW_EDGE_SLACK_STILL_S="0.3")
 
     async def go():
         await r.handle(q())
         await asyncio.sleep(0.4)
     run(go())
-    assert "Still working on it." not in [p["text"] for p in fs.posts]       # the answer came first: the line was cancelled
+    assert not any(p["text"] in sl.STILL for p in fs.posts)       # the answer came first: the line was cancelled
 
 
 def test_direct_messages_only_from_the_owner_group_dms_ignored_and_sessions_stay_separate():
@@ -312,7 +316,7 @@ def test_direct_messages_only_from_the_owner_group_dms_ignored_and_sessions_stay
         await asyncio.sleep(0.05)
     run(go())
     assert [c[1] for c in calls] == ["slack-D1-2.0", "slack-C1-2.0"]                          # never shared between a DM and the room
-    assert ("add", "eyes") in fs.log and any(p["text"].startswith("Got it, hang on") for p in fs.posts)
+    assert ("add", "eyes") in fs.log and any(p["text"] in GREETINGS for p in fs.posts)
     r2, fs2, calls2 = relay(None, users="", NETCLAW_EDGE_SLACK_DMS="1")
     run(r2.handle(q(kind="dm", channel="D1")))
     assert calls2 == []                                                                       # empty list: nobody
@@ -387,7 +391,7 @@ def test_one_at_a_time_queue_tells_the_truth_is_bounded_and_the_owner_goes_first
         await asyncio.gather(t1, t2, t3, t4, t5)
     run(go())
     texts = [p["text"] for p in fs.posts]
-    assert any("you are number 1" in t for t in texts) and any("you are number 2" in t for t in texts)
+    assert any(t in {x.format(n=1) for x in sl.WAITING} for t in texts) and any(t in {x.format(n=2) for x in sl.WAITING} for t in texts)
     assert any("ask again in a few minutes" in t for t in texts)                  # U5 was told the line is full
     assert order[0].endswith("-U2") and order[1] == "slack-C1-5.0"                # after the running one, the owner is next
     assert len(order) == 4                                                       # U5 never reached the agent
@@ -440,8 +444,7 @@ def test_a_second_question_in_the_same_thread_joins_the_line_instead_of_being_dr
         await asyncio.gather(t1, t2)
     run(go())
     texts = [p["text"] for p in fs.posts]
-    assert not any("still working on the previous question in this thread" in t for t in texts)
-    assert any("previous question in this thread; this one is number 1" in t for t in texts)
+    assert any(t in {x.format(n=1) for x in sl.WAITING_SAME_THREAD} for t in texts)
     assert len(order) == 2 and order[0].endswith("first") and order[1].endswith("second")
 
 
@@ -457,3 +460,11 @@ def test_guests_stay_strict_even_when_the_owner_turned_read_only_off():
     run(r.handle(q(user="U2", ts="9.0")))
     run(r.handle(q(user="U1", ts="9.5")))
     assert seen == [True, False]
+
+
+def test_an_ordinary_word_that_is_also_an_account_name_is_removed_only_as_an_account():
+    ok, n = sr.clean_answer("The model comes from its developer, Cisco. The switch is fine.", ["developer"])
+    assert ok == "The model comes from its developer, Cisco. The switch is fine." and n == 0
+    for bad in ("User developer is signed in.", "Signed in as developer.", "The developer account has full privilege.", "login developer works"):
+        out, n = sr.clean_answer(bad, ["developer"])
+        assert "developer" not in out and n >= 1, bad

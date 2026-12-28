@@ -371,7 +371,7 @@ def test_hud_gates_routing_cards_on_capabilities():
 
 
 def test_heartbeat_md_references_every_finding_type_and_rules():
-    md = (pathlib.Path(__file__).resolve().parents[2] / "deploy" / "catalyst-edge" / "HEARTBEAT.md").read_text()
+    md = (pathlib.Path(__file__).resolve().parents[2] / "deploy" / "catalyst-edge" / "catclaw-files" / "ROUTING.md").read_text()
     for t in rc.FINDING_TYPES:
         assert f"`{t}`" in md, t
     for needle in ("routing.<protocol>", "verdict", "BGP, OSPF, IS-IS, EIGRP and EVPN-VXLAN", "never healthy", "which view", "routing healthy:",

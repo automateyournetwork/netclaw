@@ -61,3 +61,12 @@ def audit(tmp_path):
 
 def session(role="approver", user="developer", priv=15):
     return {"id": "s1", "user": user, "role": role, "privilege": priv}
+
+
+import pytest as _pytest
+
+
+@_pytest.fixture(autouse=True)
+def _netbox_approval_dir(tmp_path, monkeypatch):
+    """The Border's approval key lives under /var/lib/netclaw on a real box; tests get a private folder."""
+    monkeypatch.setenv("NETCLAW_NETBOX_APPROVAL_DIR", str(tmp_path / "netbox-approval"))

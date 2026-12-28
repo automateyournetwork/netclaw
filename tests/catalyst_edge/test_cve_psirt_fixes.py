@@ -57,10 +57,15 @@ def test_netbox_device_name_follows_the_live_hostname_and_onboarding_refuses_a_w
 
 
 def test_border_is_told_jev_is_federated_not_local():
-    rules = (ROOT / "deploy/catalyst-edge/border-rules.md").read_text()
-    tools = (ROOT / "deploy/catalyst-edge/TOOLS.md").read_text()
-    assert "Jev does not run on this box" in rules and "Do NOT call `jev_status`" in rules
-    assert "lives on the federated Itential claw" in tools
+    import sys
+    sys.path.insert(0, str(ROOT / "deploy/catalyst-edge"))
+    import catclaw_files as cf
+    kw = dict(edge_server=ROOT / "mcp-servers/catalyst-edge-mcp/server.py", n2n_server=ROOT / "mcp-servers/n2n-mcp/server.py",
+              memory_server=ROOT / "mcp-servers/memory-mcp/memory_mcp_server.py", rfc_registered=True, members=["pyats"],
+              specs_file=ROOT / "mcp-servers/catalyst-edge-mcp/member_delegate.py", skills=["edge-overview"], member_servers={"pyats": ["pyats-mcp"]})
+    with_jev = cf.build_tools_md(peers=["Jev (Itential)"], **kw)
+    assert "Do **not** call `jev_status`" in with_jev and "federated claw" in with_jev
+    assert "Remote, over federation" not in cf.build_tools_md(peers=[], **kw)       # nobody else's CatClaw has this peer
 
 
 def test_old_builtin_check_results_are_shown_as_unknown_with_their_age():

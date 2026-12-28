@@ -966,6 +966,24 @@ def test_orphaned_gateways_are_found_and_stopped_before_a_start(tmp_path):
     assert r["stopped"] == [3794] and r["survivors"] == [] and killed[0] == (3794, 15)
 
 
+def test_a_live_gateway_that_is_not_in_our_books_is_found_stopped_and_its_lock_cleared(tmp_path):
+    """The 27 Dec stuck state: the keeper believed the gateway slept, a live gateway (parent is NOT pid 1) still held the lock."""
+    g, root, locks, killed, clk = _gp(tmp_path)
+    _fake_proc(root, 4445, 21504, "openclaw-gateway", start=777)
+    _fake_proc(root, 21504, 1, "python3")
+    (locks / "gateway.zzzz.lock").write_text(json.dumps({"pid": 4445, "startTime": 777}))
+    assert g.orphans() == [] and g.live_gateways() == [4445]
+    assert g.reclaim() == [] and (4445, 15) in killed and not (root / "4445").exists()
+    assert not list(locks.iterdir())                                  # the lock of the dead gateway is gone: the next start works
+    assert (root / "21504").exists()                                  # nothing else was touched
+
+
+def test_stop_also_takes_a_live_gateway_that_is_not_in_our_books(tmp_path):
+    g, root, locks, killed, clk = _gp(tmp_path)
+    _fake_proc(root, 4445, 21504, "openclaw-gateway")
+    assert g.stop()["exited"] and not (root / "4445").exists()
+
+
 def test_start_refuses_when_the_port_is_held_by_something_not_ours(tmp_path):
     g, *_ = _gp(tmp_path, port_open=lambda: True)
     with pytest.raises(rw.GatewayStartRefused):
@@ -1157,3 +1175,73 @@ def test_keeper_wake_begin_is_atomic_and_a_finished_turn_is_briefly_held():
     assert k.release("member admission")["error"] == "busy"      # the next queued question keeps it for a moment
     k.hold_until = 0.0
     assert k.release("member admission")["ok"] is True
+
+
+def test_a_saved_report_keeps_its_counts_first_and_is_not_cut_at_600_characters():
+    long = "I looked at things.\n" + ("narration " * 100) + "\nRESULT: 3 differences: 2 not in NetBox, 1 admin-state mismatch\n" + ("detail line\n" * 60)
+    out = rw.Scheduler.counts_first(long) if hasattr(rw, "Scheduler") else None
+    assert out is not None and out.startswith("RESULT: 3 differences") and len(out) > 600 and len(out) <= 2000
+    assert rw.Scheduler.counts_first("no result line here")[:20] == "no result line here"
+
+
+# ── an owner's member request from Slack has priority over scheduled checks ──
+def test_four_members_one_after_another_need_no_waiting_under_priority_with_a_cap_of_one():
+    e = Env(max=1)
+    e.w.admit_wait_s = 0                                 # no queueing at all: any wait would show as at_capacity
+    e.w.set_priority(True)
+    for name in ("pyats", "netbox", "cve", "psirt"):
+        out = e.w.wake(name)                             # each was "just used" a moment ago by the previous one
+        assert out["ok"], (name, out)
+    assert [n for n, s in e.w.st.items() if e.w._running(s)] == ["psirt"]
+
+
+def test_without_priority_the_grace_window_still_protects_a_just_used_member():
+    e = Env(max=1)
+    e.w.admit_wait_s = 0
+    e.w.wake("pyats")
+    assert e.w.wake("netbox")["error"] == "at_capacity"
+
+
+def test_a_working_or_still_starting_member_is_never_stopped_by_priority():
+    e = Env(max=1)
+    e.w.admit_wait_s = 0
+    e.w.wake("pyats"); e.busy.add("pyats")               # a scheduled check is working
+    e.w.set_priority(True)
+    assert e.w.wake("netbox")["error"] == "at_capacity" and e.w._running(e.w.st["pyats"])
+    e.busy.clear()
+    e.w.st["pyats"]["state"] = "warming"
+    assert e.w.wake("netbox")["error"] == "at_capacity" and e.w._running(e.w.st["pyats"])
+    e.w.st["pyats"]["state"] = "ready"
+    assert e.w.wake("netbox")["ok"]                      # idle now: put to sleep at once, even though it was just used
+
+
+def test_priority_pauses_scheduled_starts_and_they_come_back_when_it_ends_or_expires():
+    e = Env()
+    e.w.set_priority(True, ttl_s=100)
+    assert e.w.priority_active()
+    e.age(101)
+    assert not e.w.priority_active()                     # a relay that died cannot hold the priority forever
+    e.w.set_priority(True)
+    e.w.set_priority(False)
+    assert not e.w.priority_active()
+
+
+def test_the_scheduler_starts_nothing_while_a_person_s_member_request_has_priority():
+    now = [1000.0]
+    on = [True]
+
+    class W:
+        clock = staticmethod(lambda: now[0])
+        priority_active = staticmethod(lambda: on[0])
+    ran = []
+    sc = rw.Scheduler.__new__(rw.Scheduler)
+    sc.w, sc.jobs = W(), [{"id": "j", "member": "pyats", "every_s": 900}]
+    sc.next, sc.unknown_streak, sc.border_checks, sc.defer_started = {"j": 0.0}, {}, [], {}
+    sc.run_job = lambda job: (ran.append(now[0]) or {"status": "healthy"})
+    sc.gateway_busy = None
+    sc.run_due()
+    assert ran == [] and sc.next["j"] == now[0] + 15.0
+    on[0] = False
+    now[0] += 16
+    sc.run_due()
+    assert len(ran) == 1

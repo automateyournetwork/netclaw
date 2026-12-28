@@ -158,6 +158,7 @@ class Member:
         self.n += 1
         if self.pending_first and self.n == 1:
             return {"ok": False, "pending": True, "code": "member_working", "message": "working"}
+        assert body.get("approval"), "the Border must send its signed approval with every apply"
         plan = body["plan"]
         self.plans.append(plan)
         res, oid = [], 100
@@ -594,8 +595,9 @@ class SyncRouter:
         if "snapshot" in text:
             body = snapshot()
         else:
-            plan = json.loads(base64.b64decode(text.split("PLAN_B64: ")[1].split(" Finish")[0]))
-            body = json.loads(json.dumps(Member()("apply", {"plan": plan}, True)["sync"]))
+            plan = json.loads(base64.b64decode(text.split("PLAN_B64: ")[1].split("\nAPPROVAL_B64: ")[0]))
+            approval = text.split("\nAPPROVAL_B64: ")[1].split(" Finish")[0].strip()
+            body = json.loads(json.dumps(Member()("apply", {"plan": plan, "approval": approval}, True)["sync"]))
         return {"ok": True, "member": "netbox", "task_id": "t1", "text": "NETBOX_SYNC_JSON: " + json.dumps(body) + "\nVERDICT: pass"}
 
 

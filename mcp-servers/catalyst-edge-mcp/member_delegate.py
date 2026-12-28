@@ -231,11 +231,14 @@ def build_request(member: str, action: str, body: dict, ctx: dict):
         plan = body.get("plan")
         if not isinstance(plan, dict) or not plan.get("hash") or not isinstance(plan.get("ops"), list):
             raise ValueError("an approved plan with a hash is required")
+        approval = body.get("approval")
+        if not isinstance(approval, str) or not approval or len(approval) > 4000:
+            raise ValueError("the dashboard's signed approval for this plan is required")
         b64 = base64.b64encode(json.dumps(plan, sort_keys=True, separators=(",", ":")).encode()).decode()
         return cap, (f"Use the netbox-sync skill to apply this exact {plan.get('kind', 'push')} plan (hash {plan['hash']}, "
                      f"{len(plan['ops'])} operations, request {body.get('nonce', '')}) for device {plan.get('device')}: run its `apply --plan-b64` command with "
-                     f"the base64 below copied exactly, and return its NETBOX_SYNC_JSON line unchanged. Do not edit the plan and do not use any other "
-                     f"NetBox tool.\nPLAN_B64: {b64}" + VERDICT_ASK)
+                     f"the base64 below copied exactly and `--approval-b64` with the approval below copied exactly, and return its NETBOX_SYNC_JSON line "
+                     f"unchanged. Do not edit the plan or the approval and do not use any other NetBox tool.\nPLAN_B64: {b64}\nAPPROVAL_B64: {approval}" + VERDICT_ASK)
     if member == "pyats" and action == "parse":
         cmd = " ".join(str(body.get("command", "")).split())
         if len(cmd) > 200 or not READ_ONLY_COMMAND.fullmatch(cmd):
@@ -380,6 +383,7 @@ class Delegator:
         except Exception:
             res = {"member": member, "action": action, "ok": False, "code": "invalid_reply",
                    "message": "Unreadable member reply. Outcome unknown."}
+        raw = res          # the member's own answer, before the "last good result" fallback hides a failure
         with self._lock:
             job["finished"] = self.clock()
             answered = bool(res.get("ok") and res.get("raw_verdict"))
@@ -393,12 +397,79 @@ class Delegator:
                 reason = res.get("message") or res.get("code") or "no answer"
                 res = {**self._last_good[key], "cached": True, "latest_try": {"at": job["finished"], "reason": no_answer_reason(reason)}}
             job["result"] = res
+            job["raw"] = raw
             if res["ok"] and SPECS[(member, action)][1] and (answered or key not in self._last_good):
                 self._cache.pop(key, None)
                 if len(self._cache) >= MAX_CACHE:
                     self._cache.pop(next(iter(self._cache)))
                 self._cache[key] = (job["finished"], res)
         job["done"].set()
+
+    def saved(self, member, action, ctx=None):
+        """The newest saved result (scheduled or last good), or None. Never starts anything."""
+        try:
+            capability, text = build_request(member, action, {}, ctx or {})
+        except Exception:   # noqa: BLE001
+            return None
+        key = (member, action, hashlib.sha256(text.encode()).digest())
+        spec = SPECS.get((member, action))
+        best = None
+        if spec and spec[2]:
+            best = heartbeat_result(self.env, spec[2], member, action, 7 * 86400, self.clock())
+        with self._lock:
+            g = self._last_good.get(key)
+        if g and (best is None or float(g.get("checked_at") or 0) > float(best.get("checked_at") or 0)):
+            best = {**g, "cached": True}
+        return best
+
+    def run_wait(self, member, action, ctx=None, busy_codes=(), busy_wait_s=300.0, run_s=360.0, on_busy=None, sleep=time.sleep):
+        """ONE fresh run, joined or started once, waited on THIS job (no polling, no guessing by time). The request text is built once, so live switch
+        state changing meanwhile cannot start a second job. A busy answer (memory or the concurrency cap held by a scheduled check) is retried for up to
+        busy_wait_s; the run itself gets run_s from when it really starts. Returns {'res': card (may be the saved fallback), 'raw': the member's own
+        answer, 'state': 'ran'|'failed'|'timeout'|'busy'}."""
+        try:
+            capability, text = build_request(member, action, {}, ctx or {})
+        except Exception as exc:   # noqa: BLE001
+            return {"res": {"member": member, "action": action, "ok": False, "code": "bad_request", "message": str(exc)[:160]},
+                    "raw": {"ok": False, "code": "bad_request"}, "state": "failed"}
+        key = (member, action, hashlib.sha256(text.encode()).digest())
+        busy_end = self.clock() + busy_wait_s
+        told = False
+        while True:
+            with self._lock:
+                job = self._jobs.get(key)
+                if job is None or job["finished"] is not None:
+                    if sum(j["finished"] is None for j in self._jobs.values()) >= MAX_RUNNING:
+                        job = None
+                    else:
+                        job = {"done": threading.Event(), "result": None, "raw": None, "started": self.clock(), "finished": None, "served": False}
+                        self._jobs[key] = job
+                        threading.Thread(target=self._work, args=(key, job, member, action, capability, text), daemon=True,
+                                         name=f"delegate-{member}-{action}").start()
+            if job is None:
+                raw = {"ok": False, "code": "member_busy"}
+                res = raw
+            else:
+                if not job["done"].wait(run_s):
+                    return {"res": self.saved(member, action, ctx), "raw": {"ok": False, "pending": True}, "state": "timeout"}
+                res, raw = job["result"], job.get("raw") or job["result"]
+                with self._lock:
+                    job["served"] = True
+                    if self._jobs.get(key) is job:
+                        del self._jobs[key]
+            if raw.get("ok"):
+                return {"res": res, "raw": raw, "state": "ran"}
+            if str(raw.get("code") or "") in busy_codes and self.clock() < busy_end:
+                if on_busy and not told:
+                    told = True
+                    try:
+                        on_busy()
+                    except Exception:   # noqa: BLE001
+                        pass
+                sleep(10)
+                continue
+            return {"res": res if res.get("ok") else self.saved(member, action, ctx), "raw": raw,
+                    "state": "busy" if str(raw.get("code") or "") in busy_codes else "failed"}
 
     def run(self, member, action, body=None, ctx=None, force=False):
         """The card dict, or {'ok': False, 'pending': True, ...} while the member is still waking or working."""
