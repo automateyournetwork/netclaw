@@ -58,7 +58,9 @@ class TestbedSetupTests(unittest.TestCase):
         def control():os.setsid();fcntl.ioctl(slave,termios.TIOCSCTTY,0)
         process=subprocess.Popen(args,stdin=slave,stdout=slave,stderr=slave,cwd=ROOT,preexec_fn=control,
             env={'PATH':str(Path(sys.executable).parent)+os.pathsep+os.defpath,'HOME':str(self.root),
-                 'NETCLAW_RUNTIME':'hermes','HERMES_HOME':str(self.home)})
+                 'NETCLAW_RUNTIME':'hermes','HERMES_HOME':str(self.home),
+                 # Spec 315: keep a host's /Applications/OpenClaw.app out of this fixture HOME.
+                 'NETCLAW_SETUP_APP_ROOTS':str(self.root/'Applications')})
         os.close(slave);output=b'';index=0;deadline=time.monotonic()+30
         try:
             while process.poll() is None:

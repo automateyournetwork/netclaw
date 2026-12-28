@@ -32,6 +32,22 @@ The pinned `openclaw@2026.7.1-2` ran beside OpenClaw.app with explicit `OPENCLAW
 
 | Task | Attempt/cap | Start | Change | Checks | Outcome |
 |---|---|---|---|---|---|
+| T001–T007 | 1/3 | 43264be5 | observation, Python selection | setup-installer suite: 301 tests, baseline 15 unchanged | committed 4ec02d75 |
+| T008–T013 | 1/3 | 4ec02d75 | reserved homes/ports, isolation, port allocation | setup-installer suite: 314 tests, baseline 15 unchanged; pinned `config validate` opt-in test passes | COMMIT 3 |
+
+## Isolation checks with the pinned CLI (T010/T011, 2026-12-28)
+
+`openclaw@2026.7.1-2` was installed into a scratch npm prefix and run with a scratch `HOME`, `TMPDIR`, `OPENCLAW_STATE_DIR`, `OPENCLAW_CONFIG_PATH` and `OPENCLAW_PROFILE`, using the `logging` and `discovery` keys from `base_config`.
+
+- `openclaw config validate` accepts `logging.file` and `discovery.mdns.mode=off` (modes `off`, `minimal`, `full`).
+- A 40-second foreground `gateway run` on 18900 listened beside the app's 18789. It wrote its log to `<home>/logs/openclaw.log`, kept all state, identity and SQLite files under the claw home, and created no `~/.openclaw-<profile>`. `launchctl` still listed only the app.
+- **Limit:** CLI commands that log before reading the config (for example `config validate`) still write to `/tmp/openclaw/` when that directory is usable. Otherwise they write to `$TMPDIR/openclaw-<uid>`. 2026.7.1-2 has no environment override. The engine's child environment sets a private `TMPDIR`, but `/tmp/openclaw` is preferred first. The opt-in test removes `/tmp/openclaw` if it created it.
+- **Limit:** a gateway that an earlier engine run started without `OPENCLAW_PROFILE` keeps its old label until its owned service restarts. All engine callers now build the same profile.
+- **Process note:** the R2 coexistence proof on 2026-12-27 left its gateway (port 18909) running after its prefix was deleted, and it logged heartbeat failures to `/tmp/openclaw` until it was found and stopped on 2026-12-28. The app was never affected. Proofs must check for listening ports and processes before reporting cleanup.
+
+## Neighbouring suites
+
+These tests import the changed modules and fail identically at `4ec02d75`, before the T008–T013 changes: `tests/test_testbed_setup.py` (the PTY draft returns `draft_not_saved` before the first question), `tests/convergence-read/test_members.py`, `tests/netconverter/test_installation.py` and two in `tests/genie-worlds/installation_test.py`. Their PTY, CLI and parity tests now also set `NETCLAW_SETUP_APP_ROOTS`, so a host's `/Applications/OpenClaw.app` no longer shows up in their fixture `HOME`.
 
 ## Q1 — clean host
 

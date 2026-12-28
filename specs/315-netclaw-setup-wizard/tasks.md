@@ -48,23 +48,24 @@ COMMIT 1 (verification record, fixtures, suite declaration)
 
 COMMIT 2 (existing-installation observation, Python selection)
 
-- [ ] T008 [P] Write `tests/test_setup_plan.py::ReservedTests`:
+- [X] T008 [P] Write `tests/test_setup_plan.py::ReservedTests`:
   - A plan whose `runtimeHome` equals, is inside or contains an `ExistingInstallation.home` with `managedBy: none` is refused with `home_belongs_to_existing_installation`. `~/.openclaw` is reserved when an `openclaw-app` exists, even if the home is missing (`data-model.md` Claw Plan changes).
   - Any endpoint inside a reserved band is refused with `endpoint_reserved_by_existing_installation`.
   - Overlap between claws inside one plan is still accepted (XV).
   - `tests/fixtures/setup/plan-valid.json` is unchanged and still valid.
-- [ ] T009 Add the reserved-home and reserved-port rules to `PlanValidator` in `scripts/lib/setup_plan.py`. Observations are injected at validation time via `setup_existing.observe`, and the app is never executed. T008 passes.
-- [ ] T010 [P] Write `tests/test_setup_harness.py::IsolationTests`:
+- [X] T009 Add the reserved-home and reserved-port rules to `PlanValidator` in `scripts/lib/setup_plan.py`. Observations are injected at validation time via `setup_existing.observe`, and the app is never executed. T008 passes.
+- [X] T010 [P] Write `tests/test_setup_harness.py::IsolationTests`:
   - `child_environment` for OpenClaw always carries `OPENCLAW_STATE_DIR`, `OPENCLAW_CONFIG_PATH` and `OPENCLAW_PROFILE=netclaw-<claw id>` (research R1/R2).
   - `base_config` contains `logging.file=<home>/logs/openclaw.log` and `discovery.mdns.mode=off`.
   - An opt-in test, gated on `NETCLAW_TEST_PINNED_OPENCLAW=<prefix>`, runs the pinned `openclaw config validate` on that config.
-- [ ] T011 Set `OPENCLAW_PROFILE` in `scripts/lib/setup_secrets.py` `child_environment`, and add the log and mDNS keys in `scripts/lib/setup_harness.py` `base_config`. If the pinned validate in T010 rejects a key, omit that key and record the limit in `verification.md` (plan Risks). T010 passes.
-- [ ] T012 [P] Write `tests/test_setup_cli.py::PortAllocation`:
+- [X] T011 Set `OPENCLAW_PROFILE` in `scripts/lib/setup_secrets.py` `child_environment`, and add the log and mDNS keys in `scripts/lib/setup_harness.py` `base_config`. If the pinned validate in T010 rejects a key, omit that key and record the limit in `verification.md` (plan Risks). T010 passes.
+  - Done 2026-12-28. The profile is `netclaw-<home basename>-<10 hex of sha256(home)>`, from `openclaw_profile(home)` in `setup_secrets.py`, not `netclaw-<claw id>`. `child_environment` receives only the home, and every caller (harness, `setup-service.py`, `setup-comms-launch.py`) must compute the same name; two plans can also reuse a claw id. Both config keys passed the pinned `config validate`; none was omitted.
+- [X] T012 [P] Write `tests/test_setup_cli.py::PortAllocation`:
   - With no existing installation, the first gateway port is 18900, then steps of 110.
   - With the app on 18789, the allocator also skips 18789–18897 and 18799.
   - With an app on 19100, it skips 19100–19208.
   - Other endpoint offsets are unchanged but still checked against the bands.
-- [ ] T013 Replace the `18789+index*20` allocation in `scripts/lib/setup_cli.py:135` with a band-aware allocator, and extend `existing_notice` to list every `ExistingInstallation` as left unchanged. T012 passes.
+- [X] T013 Replace the `18789+index*20` allocation in `scripts/lib/setup_cli.py:135` with a band-aware allocator, and extend `existing_notice` to list every `ExistingInstallation` as left unchanged. T012 passes.
 
 COMMIT 3 (validator reservations, isolation, port allocation)
 

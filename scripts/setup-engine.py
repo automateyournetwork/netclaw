@@ -12,6 +12,7 @@ from setup_state import Conflict
 from setup_plan import PlanValidator
 from setup_engine import Engine, ReviewRefused
 from setup_transport import emit, EditorSession, TerminalSession
+from setup_existing import observe as observe_existing
 
 ROOT=Path(__file__).resolve().parents[1]
 EXIT={'paused':4,'failed':5,'unknown':6,'configuration_required':8,'unverified':8}
@@ -50,7 +51,7 @@ def main():
         if args.plan is None:raise Invalid('plan_required')
         plan=loads(guarded_read(args.plan))
         emit(advise(plan,hardware(Path.home()),ROOT,loads(args.advisor_answers,4096) if args.advisor_answers else None));return 0
-    validator=PlanValidator(ROOT)
+    validator=PlanValidator(ROOT,existing=observe_existing())
     if args.operation in ('cleanup-preview','cleanup'):
         if not args.run_id:raise Invalid('run_id_required')
         engine=Engine(ROOT);proposed=engine.cleanup_preview(args.run_id)

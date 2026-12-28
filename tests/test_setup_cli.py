@@ -25,8 +25,9 @@ class CLITests(unittest.TestCase):
         self.file.write_text(json.dumps(sample_plan(str(self.root))))
 
     def call(self,*args):
+        # Spec 315: keep a host's /Applications/OpenClaw.app out of this fixture HOME.
         return subprocess.run([sys.executable,str(ROOT/'scripts/setup-engine.py'),*args],cwd=ROOT,
-            env={'HOME':str(self.root),'PATH':os.defpath},capture_output=True,text=True,timeout=10)
+            env={'HOME':str(self.root),'PATH':os.defpath,'NETCLAW_SETUP_APP_ROOTS':str(self.root/'Applications')},capture_output=True,text=True,timeout=10)
 
     def test_validate_explain_no_target_or_state_effects(self):
         for operation in ('validate','explain'):
@@ -53,7 +54,7 @@ class CLITests(unittest.TestCase):
         self.assertFalse((self.root/'claw').exists())
 
     def test_installer_dispatch_precedes_legacy_runtime_resolution(self):
-        env={'HOME':str(self.root),'PATH':str(Path(sys.executable).parent)+':'+os.defpath,
+        env={'HOME':str(self.root),'PATH':str(Path(sys.executable).parent)+':'+os.defpath,'NETCLAW_SETUP_APP_ROOTS':str(self.root/'Applications'),
              'NETCLAW_RUNTIME':'invalid-legacy-selector','OPENCLAW_STATE_DIR':str(self.root/'must-not-exist')}
         for flag in ('--validate-plan','--explain-plan'):
             result=subprocess.run(['/bin/bash',str(ROOT/'scripts/install.sh'),flag,str(self.file)],env=env,
@@ -80,7 +81,7 @@ class CLITests(unittest.TestCase):
                     self.assertEqual(actual,validator.explain(plan) if operation=='explain' else validator.inspect(plan))
                 args=[sys.executable,str(ROOT/'tests/fixtures/setup/frontend-engine.py'),mode,str(file),str(state)]
                 transcript=b'';secret='fixture-parity-key'
-                env={'HOME':str(base),'PATH':os.defpath,'PYTHONNOUSERSITE':'1'}
+                env={'HOME':str(base),'PATH':os.defpath,'PYTHONNOUSERSITE':'1','NETCLAW_SETUP_APP_ROOTS':str(base/'Applications')}
                 output_file=base/'output';error_file=base/'errors'
                 with output_file.open('wb') as output,error_file.open('wb') as error:
                     if mode=='terminal':
@@ -164,6 +165,51 @@ class CLITests(unittest.TestCase):
         self.assertLess(next(i for i,q in enumerate(questions) if q.startswith('Inventory')),next(i for i,q in enumerate(questions) if q.startswith('Posture')))
         self.assertEqual(plan['identity'][0]['sha256'],hashlib.sha256(soul.read_bytes()).hexdigest())
         self.assertNotIn('Fixture persona',json.dumps(plan));self.assertFalse((self.root/'new-claw').exists())
+
+
+class PortAllocation(unittest.TestCase):
+    """Spec 315 FR-023 / research R4."""
+    def bands(self, *pairs):
+        return [{'reservedPorts': [{'start': s, 'end': e, 'reason': 'x'} for s, e in pairs]}]
+
+    def test_clean_host_starts_at_18900_in_steps_of_110(self):
+        from setup_cli import allocate_gateway_ports
+        self.assertEqual(allocate_gateway_ports(3), [18900, 19010, 19120])
+
+    def test_default_app_band_is_already_clear(self):
+        from setup_cli import allocate_gateway_ports
+        self.assertEqual(allocate_gateway_ports(2, self.bands((18789, 18897), (18799, 18799))), [18900, 19010])
+
+    def test_app_on_19100_is_skipped_with_its_derived_ports(self):
+        from setup_cli import allocate_gateway_ports
+        ports = allocate_gateway_ports(3, self.bands((19100, 19208)))
+        self.assertEqual(ports, [18900, 19230, 19340])
+        for port in ports:
+            self.assertFalse(port <= 19208 and port + 108 >= 19100)
+
+    def test_builder_assigns_band_aware_gateway_ports(self):
+        from setup_cli import DraftBuilder
+        from test_setup_plan import sample_plan
+        import tempfile
+        temp = tempfile.TemporaryDirectory(); self.addCleanup(temp.cleanup); root = Path(temp.name).resolve()
+        def ask(prompt):
+            values = {'Harness': 'openclaw', 'Model provider': 'anthropic', 'Exact model': 'fixture-model', 'Provider API': 'anthropic',
+                      'Conversation channel': 'none', 'Installation shape': 'focused', 'Focused display': 'Fixture',
+                      'New, empty': str(root / 'new-claw'), 'Capability profile': 'minimal', 'Component IDs': 'subnet-calc',
+                      'Credential trust': 'fixture', 'ANTHROPIC_API_KEY': 'prompt', 'Inventory for': 'none',
+                      'soul absolute': '', 'user absolute': '', 'identity absolute': '',
+                      'Posture': 'testing', 'One live': 'no', 'Separately reviewed': 'no', 'One read-only': 'no'}
+            for prefix, value in values.items():
+                if prompt.startswith(prefix): return value
+            self.fail('Unexpected interactive question: ' + prompt)
+        existing = self.bands((18900, 19008))
+        existing[0].update(kind='openclaw-cli', home=str(root / 'other'), managedBy='none')
+        builder = DraftBuilder(ROOT, ask, existing)
+        sample = sample_plan(str(root)); source = {k: sample['source'][k] for k in ('commit', 'treeHash', 'dirty')}
+        plan = builder.build(sample['host'], source)
+        self.assertEqual(plan['claws'][0]['endpoints']['gatewayPort'], 19010)
+        report = builder.validator.inspect(plan)
+        self.assertTrue(report['valid'], report)
 
 
 if __name__=='__main__':unittest.main()

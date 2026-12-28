@@ -141,6 +141,12 @@ class HostObservation:
 
     def check(self, plan, run=None):
         self.binding(plan)
+        # Spec 315: re-observe installations this engine did not create, under
+        # the apply/resume lock. A stopped gateway still reserves its ports.
+        from setup_existing import observe as observe_existing, conflicts
+        found = conflicts(plan, observe_existing())
+        if found:
+            raise Conflict(found[0]['code'])
         if run is None:
             ports=[p for c in plan['claws'] for p in c['endpoints'].values()]
             ports.extend(b['port'] for b in plan.get('commsBindings',[]))

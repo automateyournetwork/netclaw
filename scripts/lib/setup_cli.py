@@ -32,9 +32,30 @@ def existing_notice(owner_home):
             else 'New setup creates separate homes and preserves existing claws.')
 
 
+# Spec 315 (research R4): OpenClaw derives ports G+2 and G+9..G+108 from its
+# gateway port G, so each claw gets a whole 110-port band that avoids every band
+# an existing installation reserves, whether or not its gateway is running now.
+GATEWAY_BASE=18900
+GATEWAY_STEP=110
+GATEWAY_SPAN=108
+
+
+def allocate_gateway_ports(count,existing=()):
+    from setup_existing import reserved_bands
+    reserved=reserved_bands(existing)
+    ports=[];port=GATEWAY_BASE
+    while len(ports)<count:
+        if port+GATEWAY_SPAN>65535:raise Invalid('gateway_ports_exhausted')
+        if any(start<=port+GATEWAY_SPAN and port<=end for start,end in reserved):
+            port+=GATEWAY_STEP;continue
+        ports.append(port);port+=GATEWAY_STEP
+    return ports
+
+
 class DraftBuilder:
-    def __init__(self,repository,ask):
-        self.repository=Path(repository);self.validator=PlanValidator(repository);self.ask=ask
+    def __init__(self,repository,ask,existing=None):
+        self.repository=Path(repository);self.validator=PlanValidator(repository,existing=existing);self.ask=ask
+        self.existing=existing or []
 
     def choose(self,title,options):
         while True:
@@ -107,6 +128,7 @@ class DraftBuilder:
             'posture':{'mode':'testing','requiredControls':[]},
             'verification':{'tiers':[1,2,3],'risk':shape=='risk','costConsent':False,'networkReadOnly':True,'channelTests':[]},
             'assumptions':[],'unresolved':[]}
+        gateway_ports=allocate_gateway_ports(count,self.existing)
         for index in range(count):
             role='focused' if shape=='focused' else 'border' if index==0 else 'member'
             name=self.ask(role.title()+' display name: ').strip()
@@ -132,7 +154,7 @@ class DraftBuilder:
             claw={'id':id,'displayName':name,'role':role,'runtimeHome':home,'workspace':home if harness=='hermes' else home.rstrip('/')+'/workspace',
                 **runtime,'capabilities':{'profile':profile,'components':components,'skills':skills,
                 'trustDomain':self.ask('Credential trust domain label: ').strip()},'settings':{},
-                'endpoints':{'gatewayPort':18789+index*20,'hudPort':3001+index*20,'hudUiPort':3000+index*20,
+                'endpoints':{'gatewayPort':gateway_ports[index],'hudPort':3001+index*20,'hudUiPort':3000+index*20,
                     'companionPort':8643+index*20,'bgpApiPort':8179+index*20,'bgpPort':1179+index*20,'federationPort':8000+index*20},
                 'service':{'name':'netclaw-'+id,'mode':self.choose('Member lifecycle',['hot','on-demand']) if role=='member' else 'hot'}}
             for key,field in self.validator.fields(claw).items():
@@ -191,14 +213,16 @@ def main():
     destination=Path(sys.argv[1]).absolute()
     session=TerminalSession()
     try:
-        session.tty.write(existing_notice(Path.home())+'\n'+
+        from setup_existing import observe as observe_existing, summary
+        existing=observe_existing()
+        session.tty.write(existing_notice(Path.home())+'\n'+summary(existing)+'\n'+
             'Host and source are observed first. Choose harness, provider, channel, shape, capabilities, settings, inventory, identity and posture. Saved drafts authorize no effects. Generated port choices and all effects are shown at apply review.\n')
         def ask(prompt):
             session.tty.write(prompt);session.tty.flush()
             value=session.tty.readline(4097)
             if not value or len(value)>4096:raise ReviewRefused('draft_cancelled')
             return value.rstrip('\r\n')
-        builder=DraftBuilder(ROOT,ask);plan=builder.build(host_identity(),source_identity(ROOT))
+        builder=DraftBuilder(ROOT,ask,existing);plan=builder.build(host_identity(),source_identity(ROOT))
         if contains_literal(plan):raise Invalid('literal_credential_refused')
         report=builder.validator.inspect(plan,draft=True)
         guarded_write(destination,canonical(plan)+b'\n',expected=None)
