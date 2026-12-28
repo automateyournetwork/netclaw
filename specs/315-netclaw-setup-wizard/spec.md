@@ -21,8 +21,9 @@ About 15 integrations install their binaries but end with "run `scripts/<x>-enab
 
 - `/Applications/OpenClaw.app`, bundle `ai.openclaw.mac`, version 2026.12.21.
 - The app owns `~/.openclaw` (config with `.bak`, `.bak.1` and `.last-good` copies, a config-journal key, control sockets, a bundled runtime under `runtime/current`).
-- The app's CLI is `~/.openclaw/bin/openclaw`, a wrapper that runs the app's bundled Bun runtime. It is **not on PATH**, and the host has no Node.
-- Gateway: profile `default`, loopback port 18789, LaunchAgent not loaded at the time of the check.
+- The app's CLI is `~/.openclaw/bin/openclaw`, a wrapper that runs the app's bundled Bun runtime. It is **not on PATH**.
+- Node 24.24.0 and Python 3.13 are installed by Homebrew in `/opt/homebrew/bin`, which is not on the PATH of a non-login shell. `/usr/bin/python3` is the stock macOS 3.9.6, below the engine's Python 3.10 minimum.
+- Gateway: profile `default`, loopback port 18789, no `ai.openclaw.*` LaunchAgent plist. The app runs the gateway itself (`launchctl` shows only `application.ai.openclaw.mac`).
 - NetClaw qualifies `openclaw@2026.7.1-2` on Node 24.16+ (`config/installer-runtime.json`). The app ships a newer, unqualified version.
 
 Hazards in the current scripts on such a Mac:
@@ -39,6 +40,11 @@ Hazards in the current scripts on such a Mac:
 - Q: Which OpenClaw agents get the setup tools and the install skill? → A: Any OpenClaw the user chooses, by opting in from the checkout (for example `netclaw setup assistant --openclaw`). An existing plain OpenClaw can then help install NetClaw.
 - Q: What about a Mac where OpenClaw was installed by downloading the app? → A: It must be accounted for (owner request). The decisions this spec makes are recorded under User Story 2 and FR-020 to FR-028.
 - Q: Which OpenClaw runs a NetClaw claw on a Mac with the app? → A: The pinned OpenClaw only (FR-025). Running a claw on the app's bundled, unqualified CLI is a possible later opt-in, not part of this spec.
+
+### Planning corrections 2026-12-27
+
+- The first draft said this Mac has no Node. It has Node 24.24.0 in `/opt/homebrew/bin`, outside the non-login PATH, and `/usr/bin/python3` is 3.9.6. US2 scenario 4 and FR-026 now cover interpreters found off PATH and the Python minimum.
+- The tool inventory (research.md R5) found more host-dependent integrations than the first draft listed. FR-015 now names them, and FR-015a covers tools that support only OpenClaw.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -73,7 +79,7 @@ A Mac user already runs OpenClaw from the downloaded app. They run `netclaw setu
 1. **Given** the OpenClaw app is installed, **When** the wizard starts, **Then** it reports the app as an existing OpenClaw installation that it will not change, even though `openclaw` is not on PATH.
 2. **Given** the app's gateway is configured for port 18789 but stopped, **When** the wizard proposes ports, **Then** it does not propose 18789 or any other port the app's configuration reserves.
 3. **Given** the user chooses `~/.openclaw` (or any path inside the app's home) as the NetClaw home, **When** the plan is validated, **Then** validation fails with a reason that names the app.
-4. **Given** the host has no Node, or a Node outside the supported range, **When** host observation runs, **Then** the wizard reports the missing prerequisite and the supported range. The app's bundled runtime does not count as Node.
+4. **Given** Node or Python 3.10+ is missing, outside the supported range, or installed only outside the current PATH, **When** host observation runs, **Then** the wizard reports each prerequisite with the supported range and any absolute path where it found a candidate. The app's bundled runtime does not count as Node, and `/usr/bin/python3` 3.9 does not count as Python.
 5. **Given** the app is installed, **When** the user runs `./scripts/install.sh` (menu or scripted flags) for the default OpenClaw home, **Then** the installer refuses to npm-install a CLI into, or onboard over, the app's home. It explains how to install alongside with `netclaw setup` instead.
 6. **Given** a completed NetClaw install next to the app, **When** the app updates itself, **Then** the NetClaw claw keeps its own pinned CLI and keeps working.
 7. **Given** a NetClaw run is cleaned up, **When** cleanup finishes, **Then** only artifacts that run created are removed. Nothing owned by the app is touched.
@@ -150,7 +156,7 @@ A user who already has an OpenClaw (the Mac app or a CLI install) runs `netclaw 
 
 **One command (US1)**
 
-- **FR-001**: The `netclaw` command MUST provide `setup` with these operations: start or continue a draft, `validate`, `explain`, `review` (approve and apply), `resume`, `status`, `verify`, `report`, `add`, `remove` and `assistant`.
+- **FR-001**: The `netclaw` command MUST provide `setup` with these operations: start or continue a draft, `validate`, `explain`, `review` (approve and apply), `resume`, `status`, `verify`, `report`, `cleanup`, `existing`, `add`, `remove` and `assistant`.
 - **FR-002**: `netclaw setup` MUST use the existing Claw Plan engine and schema (`config/claw-plan.schema.json`, setup protocol 1). It MUST NOT introduce a second plan format or install logic separate from the engine.
 - **FR-003**: Saving a draft MUST NOT authorize any effect. Applying MUST require terminal review of the exact plan hash, as `TerminalSession` does today.
 - **FR-004**: Secrets MUST be entered only at review with hidden terminal input and stored only through the engine's existing writers. Drafts and plans MUST refuse literal credentials.
@@ -166,7 +172,8 @@ A user who already has an OpenClaw (the Mac app or a CLI install) runs `netclaw 
 - **FR-012**: Secret settings MUST reach lifecycle tools through standard input or a private file the engine owns, never through command-line arguments or the environment of unrelated processes.
 - **FR-013**: These components MUST get lifecycle steps in this spec, replacing their "run later" messages when installed through the wizard: `checkpoint`, `ipfabric`, `forward`, `cisco-iq`, `navigator`, `holddown`, `proxmox`, `unifi`, `elastic-agent-builder`, `chrome-devtools`, `qualys`, `netapi`, `netscaler`, `twitter`. `twilio` MUST use the engine's existing Comms Twilio setup.
 - **FR-014**: The interactive shell enablers for Check Point, IP Fabric, Forward, Twitter and Chrome DevTools MUST gain a non-interactive mode that the lifecycle steps call. Their interactive mode MUST keep working.
-- **FR-015**: Steps that need a browser login or OS-level privilege (Twitter OAuth, Proxmox or UniFi two-person mode) MUST be shown as native steps and MUST end `configuration_required` when not completed. The wizard MUST NOT run sudo.
+- **FR-015**: Steps that need a browser login, OS keyring, OS-level privilege or separately installed host software MUST be shown as native steps and MUST end `configuration_required` when not completed. These include Twitter OAuth 2, Qualys `qualys-cli configure`, the NAVIGATOR and Holddown host installs, the Chrome binary, the NetScaler container, and Proxmox or UniFi two-person mode. The wizard MUST NOT run sudo.
+- **FR-015a**: When a component's tool does not support the claw's harness (most of these tools are OpenClaw only), its lifecycle steps MUST end `configuration_required` with the reason `harness_unsupported` instead of failing the run.
 - **FR-016**: The report MUST show, for each integration, configuration, enable result and diagnose result separately.
 
 **Changing an installation (US4)**
@@ -183,7 +190,7 @@ A user who already has an OpenClaw (the Mac app or a CLI install) runs `netclaw 
 - **FR-023**: Port selection MUST avoid ports the app's configuration reserves, whether or not they are bound now. The terminal builder MUST stop defaulting the first claw to 18789 when that port is reserved.
 - **FR-024**: `install.sh` and `setup.sh` MUST refuse to install a CLI into, onboard over, or write credentials into the app's home. They MUST explain how to install alongside it with `netclaw setup`.
 - **FR-025**: A NetClaw OpenClaw claw on an app Mac MUST use its own pinned OpenClaw CLI, its own OpenClaw profile and a LaunchAgent label distinct from the app's. The app's bundled CLI MUST NOT be offered as the claw's runtime in this spec.
-- **FR-026**: Node MUST be reported as a prerequisite with its supported range. The app's bundled runtime MUST NOT satisfy it, and the wizard MUST NOT install Node itself.
+- **FR-026**: Node and Python 3.10+ MUST be reported as prerequisites with their supported ranges. The app's bundled runtime MUST NOT satisfy Node, and the stock macOS Python 3.9 MUST NOT satisfy Python. A supported interpreter found outside PATH (for example Homebrew's `/opt/homebrew/bin`) MAY be used only after it is shown at review. The wizard MUST NOT install Node or Python itself.
 - **FR-027**: Cleanup and removal MUST NOT touch any file, service, socket or registration the app owns.
 - **FR-028**: App detection MUST read only non-secret configuration fields. It MUST NOT read or copy the app's credentials, tokens or sockets.
 
@@ -228,4 +235,4 @@ A user who already has an OpenClaw (the Mac app or a CLI install) runs `netclaw 
 - Enterprise setup, CatClaw, migrations under `netclaw upgrade`, and moving the cloud/lab campaign scripts are step 5 and later. They are out of scope.
 - `defenseclaw-enable.sh`, `jev-settings.py` and the NetConverter settings tools stay as they are. They are operator-only security or disclosure controls, not integration activation.
 - The OpenClaw app's file layout, wrapper path and configuration fields were observed on version 2026.12.21 and may change. Detection must fail closed (treat an unrecognized app as existing and untouchable) rather than guess.
-- The pinned OpenClaw CLI (`openclaw@2026.7.1-2`) can run as a second installation next to the app under its own profile. This is to be proven in planning on the owner's Mac before tasks are written.
+- The pinned OpenClaw CLI (`openclaw@2026.7.1-2`) runs as a second installation next to the app when its state and config paths are set explicitly. Proven on the owner's Mac on 2026-12-27 (see research.md R2).
