@@ -117,6 +117,24 @@ Ask a follow-up in the **same thread** and mention CatClaw again: the thread is 
   (the same fixed, read-only request as the dashboard buttons), then asks CatClaw a short second question with the result and answers in the same thread. It takes a few minutes. If the
   specialist cannot finish in time you get the last saved result with its age and a ⚠️ instead of the ✅. Guests cannot start a specialist. NetBox is only the read-only drift check.
   A person's request goes before scheduled checks: they pause while it runs, an idle specialist is put to sleep for it, a working one never is.
+- **CatClaw speaks up (2.2.2).** Off by default; `NETCLAW_EDGE_SLACK_HEARTBEAT=dm` sends everything to the owner's direct message (test phase), `channel` posts the status
+  update and urgent alerts in the channel. No model and no member run: fixed sentences built from the same facts guests get.
+  - *Status update* every two hours from 08:00 to 22:00 (`NETCLAW_EDGE_SLACK_HEARTBEAT_TZ`, default America/Toronto; `_START`, `_END`, `_EVERY_H`). One post per slot, also after a
+    restart; a missed slot is skipped, not posted late; it waits while a question is running; it never reports from stale or unreadable data.
+  - *Urgent alerts* at any hour: a routing neighbor down, a port that was up goes down, a power supply or fan not OK, temperature over the switch's own limit, a silent data feed, or
+    CatClaw unable to read the switch. A problem must show in two readings in a row, one alert per problem, one all-clear in the alert's thread when two readings are good again.
+    At most 2 an hour and 6 a day (the owner is told once when the limit holds one back). Messages carry numbers only: no addresses, names or configuration. Security findings are
+    not part of this; they would only ever go to the owner's DM.
+  - *Normal here* (owner, in the direct message): `normal here power supply: <reason>` (also fans, interfaces, routing, temperature, feeds), `normal here list`, `normal here remove <n>`.
+    It is tied to the exact state; if it gets worse or changes it is reported again. It shows as "Known, normal here", never as OK.
+    Other owner commands: `pause updates`, `resume updates`, `heartbeat now`. A guest cannot set any of this.
+  - *Unanswered questions*: a question that failed is kept for 7 days in a private file. `answer unanswered` shows the list (nothing is posted), `send unanswered` answers each once in its own
+    thread with an @mention. After a restart or a lost connection the app reads the missed messages (needs the `channels:history` and `im:history` rights): messages up to one hour old are
+    answered once, older ones go to the list.
+  - Catch-up limits: it reads the channel and DM history, not replies inside threads (an @mention inside a thread that came in during an outage is not caught up). At most 8 messages are
+    answered by themselves; the rest goes to the list. Commands from the outage (pause updates, send, normal here ...) are never run later. A question that fails again goes back to
+    the list; after 3 tries it stays listed with a note.
+  - Not included in 2.2.2: security findings to the DM, and the permanent tool server.
 - **Audit outcomes** (no question text is stored): `asked`, `answered`, `answered_limited`, `failed`, `retry`, `refused`, `ignored`, with a reason code.
 
 An empty list means *nobody*, never *everybody*. In channels that are not listed CatClaw stays silent.

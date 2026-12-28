@@ -88,3 +88,21 @@ def test_it_joins_a_job_the_dashboard_already_started():
     out = d.run_wait("psirt", "check", CTX, set(), 5.0, 5.0)
     t.join()
     assert out["state"] == "ran" and len(calls) == 1                                          # waited for the running job, no second one
+
+
+def test_a_member_that_exits_during_its_start_gets_two_retries_then_an_honest_failure_not_thirty():
+    calls = []
+
+    def router(req, timeout):
+        calls.append(1)
+        return {"ok": False, "code": "member_exited", "message": "gone"}
+    d = deleg(router)
+    out = d.run_wait("psirt", "check", CTX, {"at_capacity"}, 300.0, 5.0, sleep=lambda s: None, retry_codes=("member_exited",), retry_max=2)
+    assert out["state"] == "failed" and out["raw"]["code"] == "member_exited" and len(calls) == 3        # first try + two retries
+
+
+def test_a_retried_start_that_then_works_is_a_normal_run():
+    seq = iter([{"ok": False, "code": "member_exited", "message": "gone"}, GOOD])
+    d = deleg(lambda req, timeout: next(seq))
+    out = d.run_wait("psirt", "check", CTX, set(), 300.0, 5.0, sleep=lambda s: None, retry_codes=("member_exited",), retry_max=2)
+    assert out["state"] == "ran"

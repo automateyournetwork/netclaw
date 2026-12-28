@@ -481,7 +481,7 @@ def build_app(rt: Runtime | None = None):
             return {"res": None, "raw": {"ok": False, "code": "unknown_member_action"}, "state": "failed"}
         rt.audit.record(f"member.{member}.{action}", "ok", actor="slack", session="slack")
         busy = {"at_capacity", "member_busy", "gateway_busy", "insufficient_memory", "warmer_unreachable", "memory_unknown", "busy"}
-        out = await asyncio.to_thread(delegator().run_wait, member, action, delegation_ctx(), busy, 300.0, 360.0, on_busy)
+        out = await asyncio.to_thread(delegator().run_wait, member, action, delegation_ctx(), busy, 300.0, 360.0, on_busy, time.sleep, ("member_exited",), 2)
         res = out.get("res") or {}
         if out["state"] == "ran" and res.get("ok") and member == "cve":
             rt._cve_last = res
@@ -896,12 +896,18 @@ def build_app(rt: Runtime | None = None):
             delay = 90.0
         if delay >= 0 and rt.env.get("NETCLAW_EDGE_BASELINE", "1") != "0":
             task = asyncio.create_task(baseline_after(delay))
-        slack_task = None
+        slack_task = hb_task = None
         try:
             import slack_relay
             relay = slack_relay.build(rt)           # None unless SLACK_APP_TOKEN and SLACK_BOT_TOKEN are in the app's private env
             if relay is not None:
                 slack_task = asyncio.create_task(relay.run())
+                import slack_missed
+                relay.missed = slack_missed.Missed(relay)
+                import slack_heartbeat
+                relay.heartbeat = slack_heartbeat.build(rt, relay)
+                if relay.heartbeat is not None:
+                    hb_task = asyncio.create_task(relay.heartbeat.run())
         except Exception as exc:   # noqa: BLE001  Slack must never stop the dashboard from starting
             print(f"[slack] not started: {type(exc).__name__}", flush=True)
         try:
@@ -911,6 +917,8 @@ def build_app(rt: Runtime | None = None):
                 task.cancel()
             if slack_task is not None:
                 slack_task.cancel()
+            if hb_task is not None:
+                hb_task.cancel()
 
     routes = chat_app.build_routes(rt, sess) + [Route("/healthz", health), Route("/edge/api/ready", api_ready), Route("/edge-boot/{name}", boot_asset), Route("/", login_page), Route("/auth/login", login, methods=["POST"]),
               Route("/auth/logout", logout), Route("/edge", edge_page), Route("/edge/classic", edge_classic), Route("/edge/api/state", api_state), Route("/edge/api/routing", api_routing), Route("/edge/api/posture", api_posture), Route("/edge/api/ext/{cid}", api_ext), Route("/edge/api/tests", api_tests, methods=["POST"]), Route("/edge/api/security/run", api_security_run, methods=["POST"]), Route("/edge/api/member/{name}/{action}", api_member, methods=["GET", "POST"]),

@@ -1,3 +1,6 @@
+import os as _os
+_os.environ.setdefault('NETCLAW_EDGE_SCHED_START_DELAY_S', '5')      # production waits 10 minutes after an app start; the tests do not
+_os.environ.setdefault('NETCLAW_EDGE_SCHED_JOB_GAP_S', '20')
 import sys, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "mcp-servers" / "catalyst-edge-mcp"))
 import pytest

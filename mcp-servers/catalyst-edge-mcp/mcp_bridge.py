@@ -196,6 +196,11 @@ def _read_guest_facts(rt) -> dict:
         return {"cpu_percent": r.get("cpu_pct"), "memory_percent": r.get("dram_pct")}
     attempt("load", resources)
     attempt("temperature_celsius", lambda: devparse.parse_inlet_temp(run("show environment temperature")))
+    def temp_state():
+        rows = l2hw.parse_temps(run("show environment temperature")) or []
+        states = [str(r.get("state") or "").upper() for r in rows if r.get("state")]
+        return (sorted(states, key=lambda x: x in ("OK", "GREEN", "NORMAL"))[0] if states else None)   # the worst state first
+    attempt("temperature_state", temp_state)
     def power():
         rows = l2hw.parse_power(run("show environment power all")) or []
         return {"present": sum(1 for r in rows if r.get("present", True)), "ok": sum(1 for r in rows if str(r.get("status", "")).lower() == "ok")}
@@ -207,7 +212,7 @@ def _read_guest_facts(rt) -> dict:
     attempt("transceivers", transceivers)
     out["catclaw_access"] = "read-only from Slack; changes need a signed-in person on the dashboard"
     def fans():
-        rows = l2hw.parse_fans(run("show environment fan")) or []
+        rows = [r for r in (l2hw.parse_fans(run("show environment fan")) or []) if str(r.get("status", "")).lower() != "not present"]   # an empty power-supply fan bay is not a fan
         return {"total": len(rows), "ok": sum(1 for r in rows if str(r.get("status", "")).lower() in ("ok", "normal", "good"))}
     attempt("fans", fans)
     return out

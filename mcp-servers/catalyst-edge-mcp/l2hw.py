@@ -63,11 +63,14 @@ def parse_power(text):
         status = rest[0] if rest else "unknown"
         if len(rest) > 1 and rest[0].lower() in ("not", "no", "failed") and rest[1].lower() in ("ok", "present", "output"):
             status = " ".join(rest[:2])
+        if len(rest) > 2 and [w.lower() for w in rest[:3]] == ["no", "input", "power"]:
+            status = "No Input Power"
         watts = _int(rest[-1]) if rest and rest[-1].isdigit() else None
         out.append({"slot": m[1], "model": m[2], "status": status, "watts": watts, "present": True})
     return out
 
 
+_FAN_ROW = re.compile(r"^\s*(\d+)\s+(\d+)\s+(\d+|N/A)\s+(OK|FAILED?|NOT PRESENT|[A-Za-z]+)\b(?:\s+(?:Front|Back|Side|N/A).*)?\s*$", re.I)
 _FAN = re.compile(r"^\s*(?:Switch\s+(\d+)\s+)?FAN\s+(\S+)\s+is\s+(.+?)\s*$", re.I)
 
 
@@ -80,6 +83,10 @@ def parse_fans(text):
         if m:
             name = f"Sw{m[1]} fan {m[2]}" if m[1] else f"fan {m[2]}"
             out.append({"name": name, "status": m[3].strip()})
+            continue
+        t = _FAN_ROW.match(line)    # table form (IOS XE 17+/26): `  1   1   5440   OK   Front to Back`
+        if t:
+            out.append({"name": f"Sw{t[1]} fan {t[2]}", "status": t[4].strip()})
     return out
 
 

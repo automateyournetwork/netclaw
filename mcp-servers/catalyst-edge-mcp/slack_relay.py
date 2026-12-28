@@ -199,6 +199,14 @@ class SlackRelay:
                 "last_error": self.last_error[:200]}
 
     # ---- one incoming event -------------------------------------------------------------------------------------------------
+    def _fresh_q(self, q) -> bool:
+        """New only if neither the event key nor channel:ts was seen: a live event and the history read give the same message different ids."""
+        keys = [q["key"], f"{q['channel']}:{q['ts']}"]
+        new = not any(k in self.seen for k in keys)
+        for k in keys:
+            self._fresh(k)
+        return new
+
     def _fresh(self, key) -> bool:
         if key in self.seen:
             return False
@@ -220,7 +228,10 @@ class SlackRelay:
 
     async def post(self, channel, thread_ts, text):
         _, bot = self.tokens()
-        r = await self.api("chat.postMessage", bot, {"channel": channel, "thread_ts": thread_ts, "text": text, "unfurl_links": False, "unfurl_media": False})
+        body = {"channel": channel, "text": text, "unfurl_links": False, "unfurl_media": False}
+        if thread_ts:
+            body["thread_ts"] = thread_ts
+        r = await self.api("chat.postMessage", bot, body)
         if not r.get("ok"):
             self.last_error = f"chat.postMessage: {r.get('error')}"
         return r
@@ -296,7 +307,9 @@ class SlackRelay:
         try:
             self.pending_file.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.pending_file.with_suffix(".tmp")
-            tmp.write_text(json.dumps(list(self._pending.values())))
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)      # it holds question text while a question runs: private
+            with os.fdopen(fd, "w") as fh:
+                fh.write(json.dumps(list(self._pending.values())))
             os.replace(tmp, self.pending_file)
         except OSError:
             pass
@@ -443,7 +456,7 @@ class SlackRelay:
         n = 0
         for it in old if isinstance(old, list) else []:
             try:
-                q = {"user": it["user"], "channel": it["channel"], "thread_ts": it["thread_ts"], "text": ""}
+                q = {"user": it["user"], "channel": it["channel"], "thread_ts": it["thread_ts"], "text": it.get("text") or "", "ts": it.get("ts"), "kind": it.get("kind") or "mention"}
                 self._audit("failed", q, reason="interrupted_by_restart")
                 await self.post(it["channel"], it["thread_ts"], self.lines.pick("interrupted"))
                 n += 1
@@ -451,7 +464,23 @@ class SlackRelay:
                 continue
         return n
 
+    def _audit_plain(self, outcome, reason=""):
+        if self.audit:
+            try:
+                self.audit.record("slack.message", outcome, actor="slack:system", target="-", chars=0, reason=reason)
+            except Exception:   # noqa: BLE001
+                pass
+
     def _audit(self, outcome, q, **extra):
+        mm = getattr(self, "missed", None)
+        if mm is not None:                       # a failed question is remembered; an answered one is forgotten
+            try:
+                if outcome == "failed":
+                    mm.add(q, extra.get("reason"))
+                elif outcome in ("answered", "answered_limited"):
+                    mm.answered(q)
+            except Exception:   # noqa: BLE001
+                pass
         if self.audit:
             try:
                 self.audit.record("slack.message", outcome, actor=f"slack:{q['user']}", target=str(q.get("channel")), chars=len(q.get("text") or ""), **extra)
@@ -480,6 +509,30 @@ class SlackRelay:
                 return
             if owner and (m := re.match(r"(?is)^\s*(?:as\s+(?:a\s+)?)?guest\s*:\s*(.*)$", q["text"] or "")):
                 q["text"], q["as_guest"], owner = m.group(1).strip(), True, False   # the owner tests the public rules: starts with "guest:"; it can only LOWER rights
+            if owner and q["kind"] == "dm" and getattr(self, "missed", None) is not None:      # unanswered list / answer unanswered / send unanswered
+                try:
+                    which = self.missed.wants(q["text"])
+                    if which:
+                        await self.missed.command(q, which)
+                        return
+                except Exception as exc:   # noqa: BLE001
+                    self.last_error = f"missed command: {type(exc).__name__}"
+            if owner and q["kind"] == "dm" and getattr(self, "heartbeat", None) is not None:   # pause/resume updates, heartbeat now, normal here
+                try:
+                    if await self.heartbeat.command(q, q["text"]):
+                        return
+                except Exception as exc:   # noqa: BLE001
+                    self.last_error = f"heartbeat command: {type(exc).__name__}"
+            if owner and q["kind"] == "dm":     # owner commands in the direct message: the owed-answers preview and send
+                try:
+                    import slack_owed
+                    ow = slack_owed.OwedAnswers(self)
+                    which = ow.wants(q["text"])
+                    if which:
+                        await ow.command(q, which)
+                        return
+                except Exception as exc:   # noqa: BLE001
+                    self.last_error = f"owed: {type(exc).__name__}"
             q["owner"] = owner
             if not q["text"]:
                 await self.post(q["channel"], q["thread_ts"], "Ask me a question, for example: how is the switch doing?")
@@ -514,7 +567,7 @@ class SlackRelay:
             self.queued_now = len(self._queue)
             self._pid = getattr(self, "_pid", 0) + 1   # waiting questions count as pending too, so a restart check sees the whole line
             q["_pid"] = self._pid
-            self._pending[self._pid] = {"user": q["user"], "channel": q["channel"], "thread_ts": q["thread_ts"]}
+            self._pending[self._pid] = {"user": q["user"], "channel": q["channel"], "thread_ts": q["thread_ts"], "text": q.get("text") or "", "ts": q.get("ts"), "kind": q.get("kind")}
             self._pending_save()
             q["_pended"] = True
             await self._pend(+1)
@@ -652,7 +705,9 @@ class SlackRelay:
                 still.cancel()
                 answer, n = clean_answer(str(answer), self.redact_names)
                 self.redacted += n
-                for part in split_slack(to_slack(answer)):
+                for i, part in enumerate(split_slack(to_slack(answer))):
+                    if i == 0 and q.get("late"):
+                        part = f"<@{q['user']}> sorry this is late. " + part
                     await self.post(q["channel"], q["thread_ts"], part)
                 limited = (not q.get("owner")) and mcp_bridge.strict_refusals() > refused_before   # a guest question the guard held back, counted on its own
                 not_run = member_sign in ("timeout", "failed")   # an honest sign: the specialist did not give a fresh answer
@@ -677,6 +732,9 @@ class SlackRelay:
             self.bot_id = str(me.get("user_id") or "")
         async with self.connect(r["url"]) as ws:
             self.state, self.connected_at, self.last_error = "connected", self.clock(), ""
+            if getattr(self, "missed", None) is not None:
+                snap = self.missed.snapshot(self.clock())       # taken BEFORE the first live event is read: a live message cannot move it past the missed ones
+                asyncio.get_running_loop().create_task(self._catch_up_safely(snap))
             async for raw in ws:
                 try:
                     msg = json.loads(raw)
@@ -690,9 +748,20 @@ class SlackRelay:
                 if t != "events_api":
                     continue
                 self.last_event = self.clock()
+                if getattr(self, "missed", None) is not None:
+                    ev0 = (msg.get("payload") or {}).get("event") or {}
+                    if ev0.get("channel") and ev0.get("ts") and ev0.get("type") in ("message", "app_mention"):
+                        self.missed.seen(ev0["channel"], ev0["ts"])
                 q = parse_event(t, msg.get("payload") or {}, self.bot_id)
-                if q and self._fresh(q["key"]) and not msg.get("retry_attempt"):
+                if q and self._fresh_q(q) and not msg.get("retry_attempt"):
                     asyncio.get_running_loop().create_task(self.handle(q))
+
+    async def _catch_up_safely(self, snap=None):
+        try:
+            await self.sleep(3)
+            await self.missed.catch_up(snap)
+        except Exception as exc:   # noqa: BLE001
+            self.last_error = f"catch_up: {type(exc).__name__}"
 
     async def run(self):
         """Reconnect forever with a growing pause (1 s to 60 s); a bad token is reported, not hammered."""
@@ -721,11 +790,22 @@ class SlackRelay:
 
 
 # ---- the real transports (not used by the tests) -----------------------------------------------------------------------------------
+_FORM_METHODS = ("conversations.replies", "conversations.history", "conversations.info", "conversations.members", "users.info", "auth.test")
+
+
+def request_format(method):
+    """Slack takes JSON only for write methods (chat.postMessage, reactions.add ...). The read methods want form parameters; JSON gets `invalid_arguments`."""
+    return "form" if method in _FORM_METHODS else "json"
+
+
 async def http_api(method, token, body):
     import httpx
     async with httpx.AsyncClient(timeout=15.0) as c:       # honours HTTPS_PROXY (the egress tunnel's CONNECT proxy)
-        r = await c.post(f"{SLACK_API}/{method}", headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json; charset=utf-8"},
-                         content=json.dumps(body) if body is not None else b"")
+        if request_format(method) == "form":
+            r = await c.post(f"{SLACK_API}/{method}", headers={"Authorization": f"Bearer {token}"}, data={k: str(v) for k, v in (body or {}).items() if v is not None})
+        else:
+            r = await c.post(f"{SLACK_API}/{method}", headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json; charset=utf-8"},
+                             content=json.dumps(body) if body is not None else b"")
         try:
             return r.json()
         except ValueError:

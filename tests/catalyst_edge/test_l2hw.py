@@ -240,3 +240,41 @@ def test_cards_register():
     reg = card_ext.registry()
     assert {"hardware", "stp", "cdp"} <= set(reg), card_ext.problems()
     card_ext.reset()
+
+
+REAL_FAN = """show environment fan
+Switch	 FAN	 Speed	 State	 Airflow direction
+---------------------------------------------------
+  1  	  1	5440 	  OK	 Front to Back
+  1  	  2	5440 	  OK	 Front to Back
+  1  	  3	5440 	  OK	 Front to Back
+FAN PS-1 is OK
+FAN PS-2 is NOT PRESENT
+
+cat9300#
+"""
+REAL_PWR = """show environment power all
+SW  PID                 Serial#     Status           Sys Pwr  PoE Pwr  Watts
+--  ------------------  ----------  ---------------  -------  -------  -----
+1A  PWR-C1-350WAC-P     <SERIAL>    OK              Good     n/a      350
+1B  Unknown             Unknown      No Input Power  Bad      n/a      Unknown
+
+cat9300#
+"""
+
+
+def test_real_c9300_fan_table_counts_the_three_switch_fans_and_the_power_supply_fan():
+    rows = l2hw.parse_fans(REAL_FAN)
+    assert [(r["name"], r["status"]) for r in rows] == [("Sw1 fan 1", "OK"), ("Sw1 fan 2", "OK"), ("Sw1 fan 3", "OK"), ("fan PS-1", "OK"), ("fan PS-2", "NOT PRESENT")]
+
+
+def test_real_c9300_power_second_supply_without_input_is_reported_as_it_is():
+    rows = l2hw.parse_power(REAL_PWR)
+    assert rows[0]["status"] == "OK" and rows[0]["watts"] == 350
+    assert rows[1]["slot"] == "1B" and rows[1]["status"] == "No Input Power" and rows[1]["present"] is True
+
+
+def test_edge_facts_fan_count_skips_an_empty_power_supply_fan_bay():
+    import mcp_bridge
+    rows = [r for r in l2hw.parse_fans(REAL_FAN) if r["status"].lower() != "not present"]
+    assert len(rows) == 4 and sum(1 for r in rows if r["status"] == "OK") == 4

@@ -1,5 +1,9 @@
 import json
-import risk_warm
+import pathlib
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "deploy/catalyst-edge"))
+import risk_warm  # noqa: E402
 
 
 def test_mask_secrets_hides_keys_tokens_and_jwts():

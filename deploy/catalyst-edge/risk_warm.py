@@ -799,18 +799,21 @@ class Warmer:
 class Scheduler:
     """Wakes members on a cron-like interval schedule, runs a read-only check through them, records the result."""
     MAX_DEFER_S = 1800.0   # longest a scheduled member check waits for the chat gateway to go idle
+    START_DELAY_S = float(os.environ.get("NETCLAW_EDGE_SCHED_START_DELAY_S", "600") or 600)   # after an app start nothing overdue runs for this long (saved results show meanwhile)
+    JOB_GAP_S = float(os.environ.get("NETCLAW_EDGE_SCHED_JOB_GAP_S", "60") or 60)             # overdue checks start one at a time with at least this gap
 
     def __init__(self, warmer, jobs):
         self.w, self.jobs = warmer, jobs
         # First run ASAP after boot, in a fixed order, one model turn at a time: the two security cards (CVE, PSIRT) first, then the rest.
         prio = {"cve": 0, "psirt": 1}
         order = sorted(range(len(jobs)), key=lambda i: (prio.get(jobs[i]["id"], 2), i))
-        self.next = {jobs[i]["id"]: warmer.clock() + min(5.0 + 20.0 * n, float(jobs[i]["every_s"])) for n, i in enumerate(order)}
+        self.next = {jobs[i]["id"]: warmer.clock() + min(self.START_DELAY_S + self.JOB_GAP_S * n, float(jobs[i]["every_s"])) for n, i in enumerate(order)}
         self._io = threading.Lock()
         self.unknown_streak = {}   # job id -> consecutive unknown results; an unknown is retried soon, not after the whole interval
         self.border_checks = []   # [(id, every_s, fn() -> (status, detail))] Border-side checks, run on every due tick
         self.gateway_busy = None   # () -> bool, set by the supervisor: chat has priority over scheduled member checks (see run_due)
         self.defer_started = {}    # job id -> when it first had to wait for the gateway
+        self.gap_until = 0.0       # no scheduled start before this (the gap after the last one ended)
 
     def describe(self):
         return [{"id": j["id"], "member": j["member"], "every_s": j["every_s"], "next_in_s": round(self.next[j["id"]] - self.w.clock())}
@@ -1015,6 +1018,8 @@ class Scheduler:
                 # gateway is up overflowed the cgroup and the kernel killed the gateway mid-chat (seen live: chat 503 and failed asks).
                 # So a scheduled member check waits (re-tried every 30 s) while someone is using the gateway, but never longer than
                 # MAX_DEFER_S: a check that cannot run for that long is worse than the risk.
+                if now < getattr(self, "gap_until", 0.0):          # one at a time with a gap: a person's request (which pauses us) gets the room between two checks
+                    continue
                 if getattr(self.w, "priority_active", lambda: False)():      # a person's member request goes first: no scheduled start now (it is retried in 15 s)
                     self.next[job["id"]] = now + 15.0
                     continue
@@ -1032,6 +1037,7 @@ class Scheduler:
                 entry = self.run_job(job)
                 ran.append(entry)
                 now = self.w.clock()
+                self.gap_until = now + self.JOB_GAP_S
                 if entry.get("status") == "unknown" and entry.get("mode_at_run") != "none":   # 'no member enrolled' waits its normal interval
                     n = self.unknown_streak[job["id"]] = self.unknown_streak.get(job["id"], 0) + 1
                     if n <= self.UNKNOWN_RETRIES and self.auto_retry():

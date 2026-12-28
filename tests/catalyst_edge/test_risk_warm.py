@@ -515,7 +515,8 @@ def test_risk_init_wires_the_warmer():
 
 
 # ── dashboard contract: the files round-trip through capabilities.py's own readers ──
-def test_members_status_and_member_results_round_trip_through_capabilities_reader():
+def test_members_status_and_member_results_round_trip_through_capabilities_reader(monkeypatch):
+    monkeypatch.setattr(rw.Scheduler, "JOB_GAP_S", 0.0)      # this test wants every due check in one pass
     import capabilities
     jobs = [dict(j) for j in rw.DEFAULT_SCHEDULE]
     e = Env(schedule=jobs, modes={"pyats": "warm", "netbox": "cold", "cve": "cold", "psirt": "cold"})
@@ -1245,3 +1246,29 @@ def test_the_scheduler_starts_nothing_while_a_person_s_member_request_has_priori
     now[0] += 16
     sc.run_due()
     assert len(ran) == 1
+
+
+def test_after_an_app_start_nothing_overdue_runs_for_ten_minutes_then_one_job_at_a_time_with_a_gap(monkeypatch):
+    monkeypatch.setattr(rw.Scheduler, "START_DELAY_S", 600.0)
+    monkeypatch.setattr(rw.Scheduler, "JOB_GAP_S", 60.0)
+    e = Env(schedule=[])
+    jobs = [{"id": f"j{i}", "member": "pyats", "every_s": 3600} for i in range(3)]
+    sc = rw.Scheduler(e.w, jobs)
+    ran = []
+    sc.run_job = lambda job: (ran.append((job["id"], e.clock.t)) or {"status": "healthy"})
+    t0 = e.clock.t
+    e.age(599)
+    sc.run_due()
+    assert ran == []                                           # 10 minutes of quiet after the start
+    e.age(2)
+    sc.run_due()
+    assert [r[0] for r in ran] == ["j0"]                       # exactly one, though the other two are due soon after
+    e.age(30)
+    sc.run_due()
+    assert [r[0] for r in ran] == ["j0"]                       # the gap holds
+    e.age(40)
+    sc.run_due()
+    assert [r[0] for r in ran] == ["j0", "j1"]
+    e.age(70)
+    sc.run_due()
+    assert [r[0] for r in ran] == ["j0", "j1", "j2"] and all(b[1] - a[1] >= 60 for a, b in zip(ran, ran[1:]))
