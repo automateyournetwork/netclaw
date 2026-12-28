@@ -2,6 +2,10 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.21.3] - 2026-12-28
+
+NetClaw 2.2.2, CatClaw speaks up: a regular update and urgent alerts in Slack (off by default), "normal here" markers, late answers for questions that were missed, a calmer start after a restart, and the fan count fixed. [Release notes](docs/releases/2.21.3.md)
+
 ## [2.21.2] - 2026-12-27
 
 NetClaw 2.2.1, CatClaw Slack fixes: several questions in a row work, the real members run when the owner asks in Slack, CatClaw has its own bootstrap files (half the size), and NetBox changes need a signed, single-use approval. [Release notes](docs/releases/2.21.2.md)
