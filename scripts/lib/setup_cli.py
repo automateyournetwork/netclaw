@@ -208,23 +208,32 @@ class DraftBuilder:
         return plan
 
 
+def build_draft(session):
+    """Ask the draft questions on an open TerminalSession. Returns (plan, report).
+
+    Shared by `install.sh --emit-plan` and `netclaw setup` (spec 315).
+    Nothing outside memory changes here; saving or applying is the caller's step.
+    """
+    from setup_existing import observe as observe_existing, summary
+    existing=observe_existing()
+    session.tty.write(existing_notice(Path.home())+'\n'+summary(existing)+'\n'+
+        'Host and source are observed first. Choose harness, provider, channel, shape, capabilities, settings, inventory, identity and posture. Saved drafts authorize no effects. Generated port choices and all effects are shown at apply review.\n')
+    def ask(prompt):
+        session.tty.write(prompt);session.tty.flush()
+        value=session.tty.readline(4097)
+        if not value or len(value)>4096:raise ReviewRefused('draft_cancelled')
+        return value.rstrip('\r\n')
+    builder=DraftBuilder(ROOT,ask,existing);plan=builder.build(host_identity(),source_identity(ROOT))
+    if contains_literal(plan):raise Invalid('literal_credential_refused')
+    return plan,builder.validator.inspect(plan,draft=True)
+
+
 def main():
     if len(sys.argv)!=2:raise Invalid('destination_required')
     destination=Path(sys.argv[1]).absolute()
     session=TerminalSession()
     try:
-        from setup_existing import observe as observe_existing, summary
-        existing=observe_existing()
-        session.tty.write(existing_notice(Path.home())+'\n'+summary(existing)+'\n'+
-            'Host and source are observed first. Choose harness, provider, channel, shape, capabilities, settings, inventory, identity and posture. Saved drafts authorize no effects. Generated port choices and all effects are shown at apply review.\n')
-        def ask(prompt):
-            session.tty.write(prompt);session.tty.flush()
-            value=session.tty.readline(4097)
-            if not value or len(value)>4096:raise ReviewRefused('draft_cancelled')
-            return value.rstrip('\r\n')
-        builder=DraftBuilder(ROOT,ask,existing);plan=builder.build(host_identity(),source_identity(ROOT))
-        if contains_literal(plan):raise Invalid('literal_credential_refused')
-        report=builder.validator.inspect(plan,draft=True)
+        plan,report=build_draft(session)
         guarded_write(destination,canonical(plan)+b'\n',expected=None)
         emit({'saved':True,**report})
     finally:session.close()

@@ -18,7 +18,7 @@ ROOT=Path(__file__).resolve().parents[1]
 EXIT={'paused':4,'failed':5,'unknown':6,'configuration_required':8,'unverified':8}
 
 
-def main():
+def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('operation',choices=['validate','explain','apply','resume','status','verify','report','export','observe-host','observe-source','discover-models','advise','cleanup-preview','cleanup','connections'])
     parser.add_argument('--plan',type=Path)
@@ -29,7 +29,7 @@ def main():
     parser.add_argument('--endpoint')
     parser.add_argument('--advisor-answers',help='Closed non-secret advisory choices; grants no authority.')
     parser.add_argument('--native',action='store_true',help='Requires an inherited editor socket; not an approval flag.')
-    args=parser.parse_args()
+    args=parser.parse_args(argv)
     os.umask(0o077)
     if args.operation=='discover-models':
         from setup_discovery import discover,hardware,download_advice
@@ -93,29 +93,41 @@ def main():
         emit(validator.explain(plan) if report['valid'] and args.operation=='explain' else report)
         return 0 if report['valid'] else 2
     if not report['applyReady']:emit(report);return 2
+    if args.operation=='resume' and not args.run_id:raise Invalid('run_id_required')
+    return apply_plan(plan,run_id=args.run_id if args.operation=='resume' else None,native=args.native)[1]
+
+
+def apply_plan(plan,*,run_id=None,native=False):
+    """Review then apply (or resume) an already validated, apply-ready plan.
+
+    Returns (result, exit code). Spec 315: `netclaw setup review REF` passes the
+    draft's plan object itself, so what is reviewed is exactly what was loaded.
+    """
     engine=Engine(ROOT,emit=emit)
-    session=EditorSession(engine) if args.native else TerminalSession()
+    session=EditorSession(engine) if native else TerminalSession()
     try:
         from setup_effects import EffectRunner
         directories=sorted({str(Path(p).parent) for p in (shutil.which(tool) for tool in ('node','npm','uv','git','python3')) if p})
         engine.runner=EffectRunner(ROOT,secret_input=session.secret,tool_directories=directories,session=session)
         review=session.review(engine,plan)
-        if args.operation=='resume':
-            if not args.run_id:raise Invalid('run_id_required')
-            result=engine.resume(plan,args.run_id,review)
-        else:result=engine.apply(plan,review)
-        emit(result);return EXIT.get(result['state'],0)
+        result=engine.resume(plan,run_id,review) if run_id else engine.apply(plan,review)
+        emit(result);return result,EXIT.get(result['state'],0)
     finally:session.close()
 
 
-if __name__=='__main__':
-    try:raise SystemExit(main())
+def run(argv=None):
+    """Run one operation and map refusals to the protocol's exit codes."""
+    try:return main(argv)
     except ReviewRefused as error:
-        emit({'protocol':1,'type':'error','code':error.code});raise SystemExit(3)
+        emit({'protocol':1,'type':'error','code':error.code});return 3
     except Conflict as error:
         emit({'protocol':1,'type':'error','code':error.code,
-              **({'blockedControls':error.blocked_controls} if hasattr(error,'blocked_controls') else {})});raise SystemExit(7)
+              **({'blockedControls':error.blocked_controls} if hasattr(error,'blocked_controls') else {})});return 7
     except Invalid as error:
-        emit({'protocol':1,'type':'error','code':error.code});raise SystemExit(2)
+        emit({'protocol':1,'type':'error','code':error.code});return 2
     except (OSError,ValueError,KeyError,TypeError):
-        emit({'protocol':1,'type':'error','code':'setup_operation_failed'});raise SystemExit(5)
+        emit({'protocol':1,'type':'error','code':'setup_operation_failed'});return 5
+
+
+if __name__=='__main__':
+    raise SystemExit(run())

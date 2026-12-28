@@ -76,14 +76,14 @@ COMMIT 3 (validator reservations, isolation, port allocation)
 **Goal**: `netclaw setup` drafts, explains, reviews and applies with no other script (FR-001 to FR-008).
 **Independent test**: quickstart Q1.
 
-- [ ] T014 [P] [US1] Write `tests/test_setup_drafts.py`:
+- [X] T014 [P] [US1] Write `tests/test_setup_drafts.py`:
   - Refs match `data-model.md` `Draft.ref`, and the hash matches `Draft.planHash`.
   - The `origin` and `reviewedRunId` fields are written.
   - The cap and pruning order follow `data-model.md` Draft (128, unreviewed oldest first).
   - Files and directories have 0600/0700 modes.
   - The 1 MiB limit holds, and a literal credential is refused before writing.
   - Loading a modified draft gives `stale_plan`.
-- [ ] T015 [US1] Implement `scripts/lib/setup_drafts.py` (save, load, list, prune, mark_reviewed) under `<state root>/drafts/`, using `guarded_write(expected=None)` and `contains_literal`. T014 passes.
+- [X] T015 [US1] Implement `scripts/lib/setup_drafts.py` (save, load, list, prune, mark_reviewed) under `<state root>/drafts/`, using `guarded_write(expected=None)` and `contains_literal`. T014 passes.
 - [ ] T016 [P] [US1] Write `tests/test_setup_entrypoints.py::NetclawSetupCLI` using a fake TTY and `tests/fixtures/setup/frontend-engine.py`:
   - Each command in `contracts/netclaw-setup-cli.md` maps to the right engine operation, with exit codes from the `EXIT` map.
   - `review REF` refuses a stale draft.

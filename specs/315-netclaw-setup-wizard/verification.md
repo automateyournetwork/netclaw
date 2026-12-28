@@ -33,7 +33,8 @@ The pinned `openclaw@2026.7.1-2` ran beside OpenClaw.app with explicit `OPENCLAW
 | Task | Attempt/cap | Start | Change | Checks | Outcome |
 |---|---|---|---|---|---|
 | T001–T007 | 1/3 | 43264be5 | observation, Python selection | setup-installer suite: 301 tests, baseline 15 unchanged | committed 4ec02d75 |
-| T008–T013 | 1/3 | 4ec02d75 | reserved homes/ports, isolation, port allocation | setup-installer suite: 314 tests, baseline 15 unchanged; pinned `config validate` opt-in test passes | COMMIT 3 |
+| T008–T013 | 1/3 | 4ec02d75 | reserved homes/ports, isolation, port allocation | setup-installer suite: 314 tests, baseline 15 unchanged; pinned `config validate` opt-in test passes | committed a7577648 |
+| T014–T015 | 1/3 | a7577648 | draft store; `setup-engine.py` `run()`/`apply_plan()` and `setup_cli.build_draft()` split out for in-process reuse | setup-installer suite: 321 tests, baseline 15 unchanged | committed |
 
 ## Isolation checks with the pinned CLI (T010/T011, 2026-12-28)
 
@@ -48,6 +49,16 @@ The pinned `openclaw@2026.7.1-2` ran beside OpenClaw.app with explicit `OPENCLAW
 ## Neighbouring suites
 
 These tests import the changed modules and fail identically at `4ec02d75`, before the T008–T013 changes: `tests/test_testbed_setup.py` (the PTY draft returns `draft_not_saved` before the first question), `tests/convergence-read/test_members.py`, `tests/netconverter/test_installation.py` and two in `tests/genie-worlds/installation_test.py`. Their PTY, CLI and parity tests now also set `NETCLAW_SETUP_APP_ROOTS`, so a host's `/Applications/OpenClaw.app` no longer shows up in their fixture `HOME`.
+
+## Blocker for Q1: stale `config/components/effects.json` on `main`
+
+`EffectAudit.verify()` (`scripts/lib/setup_deploy.py`) compares `sourceSha256` with the whole of `scripts/lib/install-steps.sh` and each entry's hash with its install function. On `main`:
+
+- `sourceSha256` matches `install-steps.sh` at `651a4869` (2026-12-24); one echo line changed in `787292f6`.
+- 45 of 46 function hashes no longer match. At `c432ba65` (2.15.0) only one did. The 45 functions changed in the Dec 21 installer hardening (specs 288, 289, 291). Commit `23e0389e` refreshed only the unifi entry and recorded the other 45 as left stale.
+- The catalog generator check also fails on `main` (`build-catalog.py --check`, `check-catalog-metadata.py`: `skill_inventory_mismatch`, `pyats:invalid_join`, `nvd-cve:skill_hash`).
+
+Effect: every engine apply on `main` refuses with `component_effects_changed` before any effect, whatever components the plan selects. This is the cause of the 12 `component_effects_changed` baseline failures, and it blocks Q1 until the entries are re-audited against those diffs and refreshed. That re-audit is a separate change to `main`, not part of spec 315.
 
 ## Q1 — clean host
 
