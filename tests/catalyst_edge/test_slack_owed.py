@@ -167,3 +167,20 @@ def test_a_stop_after_two_of_four_then_send_again_posts_exactly_the_other_two(tm
         assert len([p for p in fs.posts if p["channel"] == "C9"]) == 4
     finally:
         slack_owed.OwedAnswers = real
+
+
+def test_read_methods_use_form_parameters_and_write_methods_json():
+    import slack_relay
+    assert slack_relay.request_format("conversations.replies") == "form" and slack_relay.request_format("conversations.history") == "form"
+    assert slack_relay.request_format("chat.postMessage") == "json" and slack_relay.request_format("reactions.add") == "json"
+
+
+def test_the_dm_line_names_the_slack_error_when_the_thread_cannot_be_read(tmp_path):
+    r, fs, ow, real = setup(tmp_path, replies=lambda b: {"ok": False, "error": "invalid_arguments"})
+    try:
+        run(r.handle(dm("owed preview")))
+        fs.posts.clear()
+        run(r.handle(dm("send")))
+        assert any("could not read the thread (invalid_arguments)" in p["text"] for p in fs.posts if p["channel"] == "D1")
+    finally:
+        slack_owed.OwedAnswers = real

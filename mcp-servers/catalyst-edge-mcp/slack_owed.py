@@ -86,9 +86,11 @@ class OwedAnswers:
                 body["cursor"] = cursor
             try:
                 r = await self.r.api("conversations.replies", bot, body)
-            except Exception:   # noqa: BLE001
+            except Exception as exc:   # noqa: BLE001
+                self.read_error = type(exc).__name__
                 return None
             if not r.get("ok"):
+                self.read_error = str(r.get("error") or "unknown")      # the error NAME only, never content
                 return None
             for k, m in enumerate(r.get("messages") or []):
                 if k == 0 and not cursor_used:     # the thread's own first message is the question, not an answer
@@ -107,10 +109,13 @@ class OwedAnswers:
             await self.r.post(q["channel"], q["thread_ts"], "The list changed since the preview. Say `owed preview` again first.")
             return
         sent = failed = skipped = 0
+        self.read_error = None
+        errors = []
         for e in items:
             done = await self._already_answered(e)
             if done is None:
                 failed += 1
+                errors.append(f"could not read the thread ({self.read_error or 'unknown'})")
                 continue
             if done:
                 e["state"] = "already_answered"
@@ -123,10 +128,11 @@ class OwedAnswers:
                 self.save(d)                                   # after EACH post: a stop in the middle never makes a later `send` repeat one
             else:
                 failed += 1                                     # stays queued, nothing else is posted in the channel
+                errors.append(f"could not post ({r.get('error') or 'unknown'})")
         d["preview_posted"] = False
         self.save(d)
         self.r._audit("owed_sent", q, reason=f"sent={sent} skipped={skipped} failed={failed}")
-        await self.r.post(q["channel"], q["thread_ts"], f"Done: {sent} posted, {skipped} skipped because I had already answered, {failed} could not be posted and stay queued.")
+        await self.r.post(q["channel"], q["thread_ts"], f"Done: {sent} posted, {skipped} skipped because I had already answered, {failed} could not be posted and stay queued." + (" Reasons: " + "; ".join(sorted(set(errors))) + "." if errors else ""))
 
 
 def _norm(text) -> str:

@@ -220,7 +220,10 @@ class SlackRelay:
 
     async def post(self, channel, thread_ts, text):
         _, bot = self.tokens()
-        r = await self.api("chat.postMessage", bot, {"channel": channel, "thread_ts": thread_ts, "text": text, "unfurl_links": False, "unfurl_media": False})
+        body = {"channel": channel, "text": text, "unfurl_links": False, "unfurl_media": False}
+        if thread_ts:
+            body["thread_ts"] = thread_ts
+        r = await self.api("chat.postMessage", bot, body)
         if not r.get("ok"):
             self.last_error = f"chat.postMessage: {r.get('error')}"
         return r
@@ -480,6 +483,12 @@ class SlackRelay:
                 return
             if owner and (m := re.match(r"(?is)^\s*(?:as\s+(?:a\s+)?)?guest\s*:\s*(.*)$", q["text"] or "")):
                 q["text"], q["as_guest"], owner = m.group(1).strip(), True, False   # the owner tests the public rules: starts with "guest:"; it can only LOWER rights
+            if owner and q["kind"] == "dm" and getattr(self, "heartbeat", None) is not None:   # pause/resume updates, heartbeat now, normal here
+                try:
+                    if await self.heartbeat.command(q, q["text"]):
+                        return
+                except Exception as exc:   # noqa: BLE001
+                    self.last_error = f"heartbeat command: {type(exc).__name__}"
             if owner and q["kind"] == "dm":     # owner commands in the direct message: the owed-answers preview and send
                 try:
                     import slack_owed
@@ -731,11 +740,22 @@ class SlackRelay:
 
 
 # ---- the real transports (not used by the tests) -----------------------------------------------------------------------------------
+_FORM_METHODS = ("conversations.replies", "conversations.history", "conversations.info", "conversations.members", "users.info", "auth.test")
+
+
+def request_format(method):
+    """Slack takes JSON only for write methods (chat.postMessage, reactions.add ...). The read methods want form parameters; JSON gets `invalid_arguments`."""
+    return "form" if method in _FORM_METHODS else "json"
+
+
 async def http_api(method, token, body):
     import httpx
     async with httpx.AsyncClient(timeout=15.0) as c:       # honours HTTPS_PROXY (the egress tunnel's CONNECT proxy)
-        r = await c.post(f"{SLACK_API}/{method}", headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json; charset=utf-8"},
-                         content=json.dumps(body) if body is not None else b"")
+        if request_format(method) == "form":
+            r = await c.post(f"{SLACK_API}/{method}", headers={"Authorization": f"Bearer {token}"}, data={k: str(v) for k, v in (body or {}).items() if v is not None})
+        else:
+            r = await c.post(f"{SLACK_API}/{method}", headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json; charset=utf-8"},
+                             content=json.dumps(body) if body is not None else b"")
         try:
             return r.json()
         except ValueError:
