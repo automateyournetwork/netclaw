@@ -7,7 +7,7 @@
 import 'dart:io' show Platform;
 
 /// Keep equal to the `version:` name in pubspec.yaml (a test enforces it).
-const String kNetClawClientVersion = '2.0.0';
+const String kNetClawClientVersion = '2.2.0';
 
 /// Fixed store listings. Never taken from a Border, so a Border cannot
 /// redirect the update button.
