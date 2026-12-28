@@ -1175,3 +1175,10 @@ def test_keeper_wake_begin_is_atomic_and_a_finished_turn_is_briefly_held():
     assert k.release("member admission")["error"] == "busy"      # the next queued question keeps it for a moment
     k.hold_until = 0.0
     assert k.release("member admission")["ok"] is True
+
+
+def test_a_saved_report_keeps_its_counts_first_and_is_not_cut_at_600_characters():
+    long = "I looked at things.\n" + ("narration " * 100) + "\nRESULT: 3 differences: 2 not in NetBox, 1 admin-state mismatch\n" + ("detail line\n" * 60)
+    out = rw.Scheduler.counts_first(long) if hasattr(rw, "Scheduler") else None
+    assert out is not None and out.startswith("RESULT: 3 differences") and len(out) > 600 and len(out) <= 2000
+    assert rw.Scheduler.counts_first("no result line here")[:20] == "no result line here"

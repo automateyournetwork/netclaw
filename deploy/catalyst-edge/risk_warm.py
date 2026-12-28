@@ -816,13 +816,26 @@ class Scheduler:
         except (OSError, ValueError):
             return {}
 
+    @staticmethod
+    def counts_first(detail, limit=2000):
+        """The saved report with its summary (the RESULT line with the counts) FIRST and the whole report kept up to `limit`, so a reader that
+        only sees the start of it (CatClaw's saved-report view was cut at 600 characters) still has the counts."""
+        d = str(detail or "")
+        lines = d.splitlines()
+        for i, l in enumerate(lines):
+            if l.strip().upper().startswith("RESULT:"):
+                lines.insert(0, lines.pop(i))
+                break
+        out = "\n".join(lines)
+        return out[:limit]
+
     def record(self, job, status, detail, started, member=None, mode=None):
         w = self.w
         status = {"ok": "pass"}.get(status, status)
         status = status if status in STATUSES else "unknown"
         member = member or job["member"]
         mode = mode or w.st.get(member, {}).get("mode")
-        entry = {"check": job["id"], "member": member, "ran_at": w.clock(), "status": status, "detail": str(detail)[:600],
+        entry = {"check": job["id"], "member": member, "ran_at": w.clock(), "status": status, "detail": self.counts_first(detail),
                  "duration_s": round(w.clock() - started, 1), "mode_at_run": mode}
         kept = None
         with self._io:
@@ -879,7 +892,7 @@ class Scheduler:
         extra = f" (+{len(latest) - 1} more check(s))" if len(latest) > 1 else ""
         tries = [d["latest_try"] for _, d in latest if d.get("latest_try")]
         out = {"ran_at": min(d["ran_at"] for _, d in latest), "status": worst["status"],
-               "summary": f"{j['id']}: {worst['detail']}"[:130] + extra, "interval_s": min(int(x["every_s"]) for x, _ in latest)}
+               "summary": f"{j['id']}: {worst['detail'].splitlines()[0] if worst['detail'] else ''}"[:200] + extra, "interval_s": min(int(x["every_s"]) for x, _ in latest)}
         if tries:     # the newest try that got no answer; the result above is older and keeps its own time
             t = max(tries, key=lambda x: x["at"])
             out["latest_try"] = {"at": t["at"], "detail": str(t["detail"])[:200]}
