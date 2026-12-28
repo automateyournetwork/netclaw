@@ -4,7 +4,7 @@ NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs incremen
 
 ## [2.21.2] - 2026-12-27
 
-NetClaw 2.2.1, CatClaw Slack fixes: no lost tool under bursts, a gateway keeper that never gives the gateway away while Slack questions wait, CatClaw's own bootstrap files (half the size), NetBox from Slack only as a fixed read-only check. [Release notes](docs/releases/2.21.2.md)
+NetClaw 2.2.1, CatClaw Slack fixes: several questions in a row work, the real members run when the owner asks in Slack, CatClaw has its own bootstrap files (half the size), and NetBox changes need a signed, single-use approval. [Release notes](docs/releases/2.21.2.md)
 
 ## [2.21.1] - 2026-12-27
 
