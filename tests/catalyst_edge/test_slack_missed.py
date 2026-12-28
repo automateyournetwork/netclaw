@@ -225,3 +225,19 @@ def test_a_channel_never_seen_before_gets_a_starting_point_at_connect(tmp_path):
     r, fs, m = setup(tmp_path)
     snap = m.snapshot(100.0)
     assert snap["seen"] == {} and m.load()["seen"]["C1"] == "100.000000"
+
+
+def test_the_same_message_from_the_live_event_and_the_history_read_is_one_question(tmp_path):
+    now = time.time()
+    ts = f"{now - 5:.6f}"
+    r, fs, m = setup(tmp_path, history=_hist([{"user": "U1", "text": "<@UBOT> hello", "ts": ts, "client_msg_id": "CMID"}]))
+    live = sr.parse_event("events_api", {"event_id": "EV1", "event": {"type": "app_mention", "user": "U1", "text": "<@UBOT> hello", "channel": "C1", "ts": ts}}, "UBOT")
+    assert r._fresh_q(live)                                   # the live event is first
+    m.seen("C1", f"{now - 9000:.6f}")
+    handled = []
+
+    async def h(qq):
+        handled.append(qq)
+    r.handle = h
+    skewed = slack_missed.Missed(r, tmp_path / "missed.json", clock=lambda: now + 30)       # the box clock is ahead of Slack's
+    assert run(skewed.catch_up(skewed.snapshot(now + 30))) == (0, 0) and handled == []

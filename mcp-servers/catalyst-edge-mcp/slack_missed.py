@@ -159,7 +159,7 @@ class Missed:
                 else:
                     ev.update(type="app_mention" if self.r.bot_id and f"<@{self.r.bot_id}>" in str(m.get("text") or "") else "message", channel_type="channel")
                 q = slack_relay.parse_event("events_api", {"event_id": m.get("client_msg_id"), "event": ev}, self.r.bot_id)
-                if not q or not self.r._fresh(q["key"]):
+                if not q or not self.r._fresh_q(q):
                     continue
                 if q["user"] in self.r.users and self.COMMAND.match(" ".join(q["text"].split())):
                     continue                                          # a command from the outage is never run later

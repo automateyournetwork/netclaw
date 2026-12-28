@@ -199,6 +199,14 @@ class SlackRelay:
                 "last_error": self.last_error[:200]}
 
     # ---- one incoming event -------------------------------------------------------------------------------------------------
+    def _fresh_q(self, q) -> bool:
+        """New only if neither the event key nor channel:ts was seen: a live event and the history read give the same message different ids."""
+        keys = [q["key"], f"{q['channel']}:{q['ts']}"]
+        new = not any(k in self.seen for k in keys)
+        for k in keys:
+            self._fresh(k)
+        return new
+
     def _fresh(self, key) -> bool:
         if key in self.seen:
             return False
@@ -745,7 +753,7 @@ class SlackRelay:
                     if ev0.get("channel") and ev0.get("ts") and ev0.get("type") in ("message", "app_mention"):
                         self.missed.seen(ev0["channel"], ev0["ts"])
                 q = parse_event(t, msg.get("payload") or {}, self.bot_id)
-                if q and self._fresh(q["key"]) and not msg.get("retry_attempt"):
+                if q and self._fresh_q(q) and not msg.get("retry_attempt"):
                     asyncio.get_running_loop().create_task(self.handle(q))
 
     async def _catch_up_safely(self, snap=None):
