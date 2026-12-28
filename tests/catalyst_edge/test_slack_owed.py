@@ -3,6 +3,8 @@ import json
 import os
 
 import slack_owed
+
+_REAL = slack_owed.OwedAnswers
 from test_slack_relay import q, relay, run
 
 
@@ -77,7 +79,7 @@ def test_a_failed_post_stays_queued_and_a_thread_already_answered_is_skipped(tmp
         assert [e["state"] for e in ow.load()["entries"]] == ["queued", "queued"]
     finally:
         slack_owed.OwedAnswers = real
-    r, fs, ow, real = setup(tmp_path, replies=lambda b: {"ok": True, "messages": [{"user": "U111"}, {"user": "UBOT"}]} if b["ts"] == "10.1" else {"ok": True, "messages": [{"user": "U2"}]})
+    r, fs, ow, real = setup(tmp_path, replies=lambda b: {"ok": True, "messages": [{"user": "U111"}, {"user": "UBOT", "text": _REAL._text(entries()["entries"][0])}]} if b["ts"] == "10.1" else {"ok": True, "messages": [{"user": "U2"}]})
     try:
         run(r.handle(dm("owed preview")))
         fs.posts.clear()
@@ -104,5 +106,64 @@ def test_a_guest_or_a_channel_message_cannot_trigger_it(tmp_path):
         run(r.handle(q(user="U9", kind="mention", text="owed preview")))
         run(r.handle(q(kind="mention", text="owed preview")))          # the owner in a channel: only direct messages count
         assert not any("Late answers" in p["text"] for p in fs.posts)
+    finally:
+        slack_owed.OwedAnswers = real
+
+
+def test_old_greetings_by_the_bot_do_not_count_and_later_pages_are_read(tmp_path):
+    pages = {None: {"ok": True, "messages": [{"user": "U111"}] + [{"user": "UBOT", "text": "hello, one moment"}] * 5, "response_metadata": {"next_cursor": "c2"}},
+             "c2": {"ok": True, "messages": [{"user": "UBOT", "text": "could not answer"}], "response_metadata": {"next_cursor": ""}}}
+    r, fs, ow, real = setup(tmp_path, replies=lambda b: pages[b.get("cursor")])
+    try:
+        run(r.handle(dm("owed preview")))
+        run(r.handle(dm("send")))
+        assert [e["state"] for e in ow.load()["entries"]] == ["sent", "sent"]
+    finally:
+        slack_owed.OwedAnswers = real
+
+
+def test_the_same_answer_on_a_later_page_is_found_and_skipped(tmp_path):
+    same = _REAL._text(entries()["entries"][0])
+    pages = {None: {"ok": True, "messages": [{"user": "U111"}], "response_metadata": {"next_cursor": "c2"}},
+             "c2": {"ok": True, "messages": [{"user": "UBOT", "text": same.replace("&", "&amp;")}], "response_metadata": {"next_cursor": ""}}}
+    r, fs, ow, real = setup(tmp_path, replies=lambda b: pages[b.get("cursor")] if b["ts"] == "10.1" else {"ok": True, "messages": [{"user": "U2"}]})
+    try:
+        run(r.handle(dm("owed preview")))
+        run(r.handle(dm("send")))
+        assert [e["state"] for e in ow.load()["entries"]] == ["already_answered", "sent"]
+    finally:
+        slack_owed.OwedAnswers = real
+
+
+def test_a_stop_after_two_of_four_then_send_again_posts_exactly_the_other_two(tmp_path):
+    r, fs, ow, real = setup(tmp_path)
+    try:
+        d = ow.load()
+        d["entries"] += [dict(d["entries"][0], id=3, thread_ts="12.1", draft="third"), dict(d["entries"][0], id=4, thread_ts="13.1", draft="fourth")]
+        ow.save(d)
+        run(r.handle(dm("owed preview")))
+        sent_threads = []
+        base = r.api
+
+        async def api(method, token, body):
+            if method == "chat.postMessage" and body["channel"] == "C9":
+                if len(sent_threads) == 2:
+                    raise KeyboardInterrupt            # the app stops after the second message
+                sent_threads.append(body["thread_ts"])
+            if method == "conversations.replies":      # Slack shows exactly what was posted so far
+                texts = [{"user": "UBOT", "text": t["text"]} for t in fs.posts if t.get("channel") == "C9" and t.get("thread_ts") == body["ts"]]
+                return {"ok": True, "messages": [{"user": "U1"}] + texts}
+            return await base(method, token, body)
+        r.api = api
+        try:
+            run(r.handle(dm("send")))
+        except BaseException:
+            pass
+        assert [e["state"] for e in ow.load()["entries"]] == ["sent", "sent", "queued", "queued"]
+        r.api = base
+        run(r.handle(dm("owed preview")))
+        run(r.handle(dm("send")))
+        assert [e["state"] for e in ow.load()["entries"]] == ["sent"] * 4
+        assert len([p for p in fs.posts if p["channel"] == "C9"]) == 4
     finally:
         slack_owed.OwedAnswers = real

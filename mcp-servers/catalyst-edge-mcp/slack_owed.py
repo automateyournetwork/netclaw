@@ -7,6 +7,7 @@ A failed send stays queued and posts nothing in the channel. A thread the bot al
 from __future__ import annotations
 import json
 import os
+import re
 from pathlib import Path
 
 
@@ -58,7 +59,7 @@ class OwedAnswers:
         for n, e in enumerate(items, 1):
             who = e.get("name") or "someone"
             ping = "with an @mention" if e.get("user") else "without an @mention (person not confirmed)"
-            lines += [f"*{n}. {who}* in <#{e['channel']}>, {ping}", f"> {str(e.get('question') or '')[:200]}", str(e["draft"])[:1500], ""]
+            lines += [f"*{n}. {who}* in <#{e['channel']}>, {ping}", f"> {str(e.get('question') or '')[:200]}", re.sub(r"<@(\w+)>", r"@\1", self._text(e))[:3000], ""]   # shown as plain text: the preview never pings anyone
         for part in _chunks("\n".join(lines)):
             await self.r.post(q["channel"], q["thread_ts"], part)
         d["preview_posted"] = True
@@ -66,19 +67,38 @@ class OwedAnswers:
         self.save(d)
         self.r._audit("owed_preview", q, reason=f"{len(items)}")
 
+    @staticmethod
+    def _text(e) -> str:
+        """The exact text that is posted: the entry's own opening line (it holds the @mention) when it has one, else a plain late-answer line."""
+        head = e.get("head") or ((f"<@{e['user']}> " if e.get("user") else (f"{e['name']}, " if e.get("name") else "")) + "sorry this answer came late. Here is what you asked:")
+        return head + "\n" + str(e["draft"])
+
     async def _already_answered(self, e) -> bool | None:
-        """True when the bot already posted in that thread, False when not, None when it could not be read (then nothing is sent)."""
+        """True only when EXACTLY this late answer is already in the thread (older greetings or partial answers by the bot do not count).
+        All pages are read. None when a page could not be read (then nothing is sent for this entry)."""
         _, bot = self.r.tokens()
-        try:
-            r = await self.r.api("conversations.replies", bot, {"channel": e["channel"], "ts": e["thread_ts"], "limit": 100})
-        except Exception:   # noqa: BLE001
-            return None
-        if not r.get("ok"):
-            return None
-        for m in (r.get("messages") or [])[1:]:
-            if m.get("user") == self.r.bot_id or m.get("bot_id"):
-                return True
-        return False
+        want = _norm(self._text(e))
+        cursor = None
+        for _page in range(30):
+            body = {"channel": e["channel"], "ts": e["thread_ts"], "limit": 200}
+            cursor_used = bool(cursor)
+            if cursor:
+                body["cursor"] = cursor
+            try:
+                r = await self.r.api("conversations.replies", bot, body)
+            except Exception:   # noqa: BLE001
+                return None
+            if not r.get("ok"):
+                return None
+            for k, m in enumerate(r.get("messages") or []):
+                if k == 0 and not cursor_used:     # the thread's own first message is the question, not an answer
+                    continue
+                if (m.get("user") == self.r.bot_id or m.get("bot_id")) and _norm(m.get("text")) == want:
+                    return True
+            cursor = ((r.get("response_metadata") or {}).get("next_cursor")) or ""
+            if not cursor:
+                return False
+        return None
 
     async def _send(self, q):
         d = self.load()
@@ -96,12 +116,11 @@ class OwedAnswers:
                 e["state"] = "already_answered"
                 skipped += 1
                 continue
-            head = (f"<@{e['user']}> " if e.get("user") else (f"{e['name']}, " if e.get("name") else "")) + \
-                "sorry this answer came late. Here is what you asked:"
-            r = await self.r.post(e["channel"], e["thread_ts"], head + "\n" + str(e["draft"])[:3000])
+            r = await self.r.post(e["channel"], e["thread_ts"], self._text(e)[:3500])
             if r.get("ok"):
                 e["state"] = "sent"
                 sent += 1
+                self.save(d)                                   # after EACH post: a stop in the middle never makes a later `send` repeat one
             else:
                 failed += 1                                     # stays queued, nothing else is posted in the channel
         d["preview_posted"] = False
@@ -110,9 +129,14 @@ class OwedAnswers:
         await self.r.post(q["channel"], q["thread_ts"], f"Done: {sent} posted, {skipped} skipped because I had already answered, {failed} could not be posted and stay queued.")
 
 
+def _norm(text) -> str:
+    import html
+    return " ".join(html.unescape(str(text or "")).split())
+
+
 def _digest(items) -> str:
     import hashlib
-    return hashlib.sha256(json.dumps([(e.get("channel"), e.get("thread_ts"), e.get("draft")) for e in items]).encode()).hexdigest()
+    return hashlib.sha256(json.dumps([(e.get("channel"), e.get("thread_ts"), e.get("head"), e.get("draft")) for e in items]).encode()).hexdigest()
 
 
 def _chunks(text, n=3500):
