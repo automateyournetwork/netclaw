@@ -2,6 +2,10 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.21.2] - 2026-12-27
+
+NetClaw 2.2.1, CatClaw Slack fixes: no lost tool under bursts, a gateway keeper that never gives the gateway away while Slack questions wait, CatClaw's own bootstrap files (half the size), NetBox from Slack only as a fixed read-only check. [Release notes](docs/releases/2.21.2.md)
+
 ## [2.21.1] - 2026-12-27
 
 CatClaw patch: a second Slack question in the same thread joins the queue; the owner's name is a setting; website and README fixes. [Release notes](docs/releases/2.21.1.md)
