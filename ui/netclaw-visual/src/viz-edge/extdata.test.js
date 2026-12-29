@@ -107,3 +107,23 @@ test('qos: unreadable, none attached, and live with drop levels; missing drop_pc
   assert.equal(v.state, 'live'); assert.equal(v.policies[0].classes[0].level, 'critical'); assert.equal(v.policies[0].classes[1].level, 'unknown');
   assert.equal(dropLevel(0.2), 'ok'); assert.equal(fmtBytes(1500), '1.5 kB'); assert.equal(fmtBytes(undefined), 'no data');
 });
+
+test('fhrp: one leader is up; two leaders and no leader are down; a side missing is unknown, never healthy', () => {
+  const sw = (state) => ({ protocol: 'hsrp', group: 1, interface: 'Vl3999', state, priority: 110 }), bd = (state) => ({ protocol: 'hsrp', group: 1, state, priority: 50 });
+  const run = (s, b) => buildGraph({ fhrp: { available: true, switch: s, border: b } });
+  assert.equal(run([sw('active')], [bd('standby')]).status[0].state, 'up');
+  const split = run([sw('active')], [bd('active')]);
+  assert.equal(split.status[0].state, 'down'); assert.match(split.status[0].text, /TWO LEADERS/);
+  assert.match(run([sw('standby')], [bd('listen')]).status[0].text, /NO LEADER/);
+  assert.equal(run([sw('active')], []).status[0].state, 'unknown');
+  const vr = buildGraph({ fhrp: { available: true, switch: [{ protocol: 'vrrp', group: 2, state: 'master', priority: 100, interface: 'Vl3999' }], border: [{ protocol: 'vrrp', vrid: 2, state: 'backup', priority: 50 }] } });
+  assert.equal(vr.status[0].state, 'up'); assert.equal(vr.edges[0].proto, 'vrrp'); assert.equal(vr.edges[0].b, 'border');
+  assert.equal(buildGraph({ fhrp: { available: false } }).present, false);
+});
+
+test('FHRP keeps groups reused on different VLANs apart', () => {
+  const r = {protocol:'hsrp',group:3,state:'active'};
+  const g = buildGraph({fhrp: {switch:[{...r,virtual_ip:'192.0.2.1'},{...r,virtual_ip:'192.0.2.2'}],
+    border:[{...r,virtual_ip:'192.0.2.2',state:'standby'}]}});
+  assert.deepEqual(g.status.map(v=>v.state), ['unknown','up']);
+});

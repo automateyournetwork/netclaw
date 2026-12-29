@@ -89,8 +89,9 @@ class NeighbourExporter:
     """get_speakers: async callable returning the (ospfv2, isis, eigrp_connector) that are RUNNING (None if not)."""
 
     def __init__(self, get_speakers: Callable[[], Awaitable[Speakers]], directory, interval: float = DEFAULT_INTERVAL_S,
-                 clock=time.time):
+                 clock=time.time, get_fhrp: Optional[Callable[[], Awaitable[Tuple[object, object]]]] = None):
         self.get_speakers, self.directory, self.interval, self.clock = get_speakers, Path(directory), interval, clock
+        self.get_fhrp = get_fhrp        # async -> (hsrp_speaker|None, vrrp_speaker|None); writes fhrp.json
         self._task: Optional[asyncio.Task] = None
         self.last_errors: dict = {}
 
@@ -114,6 +115,17 @@ class NeighbourExporter:
             except Exception as exc:
                 self.last_errors[proto] = f"{type(exc).__name__}: {exc}"
                 logger.warning("neighbour export: %s skipped: %s", proto, exc)
+        if self.get_fhrp is not None:
+            try:
+                hs, vr = await self.get_fhrp()
+                if hs is not None or vr is not None:
+                    raw = {"hsrp": hs.groups_view() if hs else [], "vrrp": vr.groups_view() if vr else []}
+                    await asyncio.to_thread(write_snapshot_file, self.directory, "fhrp", raw, self.clock())
+                    self.last_errors.pop("fhrp", None)
+                    written.append("fhrp")
+            except Exception as exc:
+                self.last_errors["fhrp"] = f"{type(exc).__name__}: {exc}"
+                logger.warning("neighbour export: fhrp skipped: %s", exc)
         return written
 
     async def _loop(self):
@@ -140,7 +152,7 @@ class NeighbourExporter:
                 pass
 
 
-def maybe_build(get_speakers, env=None) -> Optional[NeighbourExporter]:
+def maybe_build(get_speakers, env=None, get_fhrp=None) -> Optional[NeighbourExporter]:
     """The exporter if enabled and a directory is available, else None (the default)."""
     env = os.environ if env is None else env
     if not export_enabled(env):
@@ -149,4 +161,4 @@ def maybe_build(get_speakers, env=None) -> Optional[NeighbourExporter]:
     if d is None:
         logger.warning("NETCLAW_NEIGHBOUR_EXPORT=1 but no export directory (set NETCLAW_NEIGHBOUR_EXPORT_DIR); export disabled")
         return None
-    return NeighbourExporter(get_speakers, d, export_interval(env))
+    return NeighbourExporter(get_speakers, d, export_interval(env), get_fhrp=get_fhrp)

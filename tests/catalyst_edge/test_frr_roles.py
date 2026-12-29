@@ -42,3 +42,38 @@ def test_entry_script_has_no_vrf_and_installs_generator():
     e = (ROOT / "deploy/frr-lab/entry.sh").read_text()
     assert "type vrf" not in e and "gen_config.py" in e and "vlan id" not in e
     assert "gen_config.py" in (ROOT / "deploy/frr-lab/Dockerfile").read_text()
+
+
+def test_vrrp_is_optional_and_enables_vrrpd_with_a_v3_group():
+    assert "vrrpd=no" in gen.daemons("ospf") and "vrrp" not in gen.frr_conf("ospf", "x")
+    v = gen.parse_vrrp("2:172.31.254.4:90:preempt")
+    assert v == {"vrid": 2, "vip": "172.31.254.4", "priority": 90, "preempt": True, "legacy": False}
+    assert "vrrpd=yes" in gen.daemons("ospf", v) and 'vrrpd_options="' in gen.daemons("ospf", v)
+    c = gen.frr_conf("ospf", "172.31.254.3", v)
+    for line in (" vrrp 2 version 3", " vrrp 2 priority 90", " vrrp 2 ip 172.31.254.4", " vrrp 2 preempt"):
+        assert line in c
+    assert " no vrrp 2 preempt" in gen.frr_conf("ospf", "x", gen.parse_vrrp("2:172.31.254.4"))
+
+
+def test_vrrp_bad_values_are_refused_and_install_line_carries_it():
+    import pytest
+    for bad in ("0:1.2.3.4", "2:1.2.3.4:255", "2:nope", "x:1.2.3.4"):
+        with pytest.raises(ValueError):
+            gen.parse_vrrp(bad)
+    frr.APPID = "frr_ospf"
+    assert "-e FRR_VRRP=2:172.31.254.4:90" in "\n".join(frr.config_lines([(0, 3999, "172.31.254.3")], "ospf", "2:172.31.254.4:90"))
+    assert "FRR_VRRP" not in "\n".join(frr.config_lines([(0, 3999, "172.31.254.3")], "ospf"))
+    frr.APPID = "frr_lab"
+
+
+def test_vrrp_legacy_token_turns_off_the_pseudo_header_checksum():
+    assert "checksum-with-ipv4-pseudoheader" not in gen.frr_conf("ospf", "x", gen.parse_vrrp("2:172.31.254.4:90"))
+    c = gen.frr_conf("ospf", "x", gen.parse_vrrp("2:172.31.254.4:90:legacy"))
+    assert " no vrrp 2 checksum-with-ipv4-pseudoheader" in c
+
+
+def test_rejects_malformed_vrrp_before_ios_render():
+    import pytest
+    for bad in ("1", "1:999.0.0.1", "1:10.0.0.1:50:unknown", "1:10.0.0.1:50\n", "1:10.0.0.1:50:preempt:preempt"):
+        with pytest.raises(ValueError):
+            frr.config_lines(role="ospf", vrrp=bad)

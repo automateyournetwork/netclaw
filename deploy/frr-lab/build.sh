@@ -7,5 +7,5 @@ trap 'rm -rf "$ROOT/deploy/frr-lab/lldp-src"' EXIT
 B="${NETCLAW_EDGE_BUILDER:-netclaw-edge}"
 docker buildx inspect "$B" >/dev/null 2>&1 || { echo "creating the Docker builder $B"; docker buildx create --name "$B" --driver docker-container >/dev/null; }
 docker buildx build --builder "$B" --platform linux/amd64 --build-arg FRR_TAG="${FRR_TAG:-10.2.1}" -f "$ROOT/deploy/frr-lab/Dockerfile" \
-  --output "type=docker,dest=$OUT/frr-lab.tar,name=frr-lab:dev" "$ROOT/deploy/frr-lab"
+  --output "type=docker,dest=$OUT/frr-lab.tar,name=${FRR_IMAGE_NAME:-frr-lab:dev}" "$ROOT/deploy/frr-lab"
 echo "built $OUT/frr-lab.tar ($(( $(stat -f%z "$OUT/frr-lab.tar" 2>/dev/null || stat -c%s "$OUT/frr-lab.tar") /1024/1024 )) MB)"
