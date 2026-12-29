@@ -69,11 +69,18 @@ class Output:
         sys.stdout.flush()
 
 
+HINTS = {
+    'source_origin_mismatch': ('\nThis checkout\'s origin remote is not the NetClaw repository. Expected '
+                               'https://github.com/automateyournetwork/netclaw.git or '
+                               'git@github.com:automateyournetwork/netclaw.git.'),
+}
+
+
 def render(value):
     if not isinstance(value, dict):
         return json.dumps(value, indent=2, ensure_ascii=False)
     if value.get('type') == 'error':
-        return 'Refused: ' + str(value.get('code'))
+        return 'Refused: ' + str(value.get('code')) + HINTS.get(value.get('code'), '')
     if 'valid' in value and 'errors' in value:
         if value['valid']:
             text = 'Plan is valid (hash %s).' % str(value.get('hash'))[:12]

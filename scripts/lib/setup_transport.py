@@ -58,14 +58,19 @@ class TerminalSession:
 
     def review(self,engine,plan):
         binding=engine.review_binding(plan)
-        self.tty.write('\nCreate these separate NetClaw installations:\n')
-        self.tty.write(json.dumps(plan,ensure_ascii=False,indent=2)+'\n')
-        self.tty.write(json.dumps(engine.validator.explain(plan),ensure_ascii=False,indent=2)+'\n')
-        self.tty.write('Review includes runtime/dependency downloads, powerful agent execution, and listed owned services.\n')
+        explanation=engine.validator.explain(plan)
+        from setup_review import summary
+        self.tty.write('\n'+'\n'.join(summary(plan,explanation))+'\n')
         if self.tools_text:self.tty.write(self.tools_text+'\n')
         expected='APPLY '+binding['planHash'][:12]
-        self.tty.write('Type '+expected+' to proceed: ');self.tty.flush()
-        if self.tty.readline(128).strip()!=expected:raise ReviewRefused('review_cancelled')
+        self.tty.write("Type 'details' to see the full plan first. Anything else cancels.\n")
+        for _ in range(3):
+            self.tty.write('Type '+expected+' to proceed: ');self.tty.flush()
+            answer=self.tty.readline(128).strip()
+            if answer!='details':break
+            self.tty.write(json.dumps(plan,ensure_ascii=False,indent=2)+'\n')
+            self.tty.write(json.dumps(explanation,ensure_ascii=False,indent=2)+'\n')
+        if answer!=expected:raise ReviewRefused('review_cancelled')
         return self.authority.approve(binding)
 
     def secret(self,owner,key,run_id):
