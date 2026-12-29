@@ -61,7 +61,7 @@ def problems() -> list:
 # Which side-menu section an extension card lives in. A module may set SECTION itself; an unknown card lands in Overview, so a
 # new card is never hidden by the menu.
 SECTIONS = ("overview", "routing", "security", "interfaces", "telemetry", "members", "change", "model")
-DEFAULT_SECTION = {"protocols": "routing", "vrf": "routing", "stp": "interfaces", "cdp": "interfaces", "qos": "interfaces",
+DEFAULT_SECTION = {"protocols": "routing", "fhrp": "routing", "vrf": "routing", "stp": "interfaces", "cdp": "interfaces", "qos": "interfaces",
                    "hardware": "interfaces", "monitors": "telemetry", "netflow": "telemetry", "pcap": "telemetry",
                    "diag": "telemetry", "jev": "members", "tokens": "model"}
 

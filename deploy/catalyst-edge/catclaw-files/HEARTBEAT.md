@@ -4,7 +4,7 @@ Awareness, never action. A heartbeat never proposes, approves, applies or repair
 
 ## What runs by itself (the app, without the AI model, also while you sleep)
 - Listens for syslog, SNMP traps, NetFlow and telemetry, and reads the switch's state over RESTCONF.
-- Watches ports, errors, sensors, load and **every routing protocol that is configured**, from both sides: the switch's own tables and CatClaw's neighbor view.
+- Watches ports, errors, sensors, load and **every routing protocol that is configured**, from both sides: the switch's own tables and CatClaw's neighbor view. First-hop redundancy (HSRP and VRRP groups) is watched the same way: who is Active or Master on the switch, and what CatClaw hears.
 - Lets the member checks run on their own schedule. The interval and the age of each result are in `capabilities.schedules`.
 - Turns all of that into one verdict (green, yellow or red) with the reason, and shows it on the dashboard.
 <!-- IF slack_updates -->

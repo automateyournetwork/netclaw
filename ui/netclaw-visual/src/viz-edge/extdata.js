@@ -6,6 +6,7 @@ export const STATE_LABEL = { up: 'up', down: 'down', unknown: 'unknown' };
 export const PROTO = {
   bgp: { label: 'BGP', short: 'B' }, ospf: { label: 'OSPF', short: 'O' }, eigrp: { label: 'EIGRP', short: 'E' },
   isis: { label: 'IS-IS', short: 'I' }, lldp: { label: 'LLDP', short: 'L' }, cdp: { label: 'CDP', short: 'C' },
+  hsrp: { label: 'HSRP', short: 'H' }, vrrp: { label: 'VRRP', short: 'V' },
 };
 export const KNOWN_NODES = { '172.31.254.3': { key: 'frr', label: 'FRR', kind: 'frr', note: '172.31.254.3' }, '172.31.254.2': { key: 'border', label: 'Border', kind: 'border', note: '172.31.254.2' } };
 
@@ -38,7 +39,7 @@ const blocksOf = (protocols) => {
  *  status: one row per protocol saying whether it could be read at all (so an unreadable protocol is shown, not omitted).
  *  present: false when NO source returned data (the panel then says "no data").
  */
-export function buildGraph({ protocols, vrf, cdp } = {}) {
+export function buildGraph({ protocols, vrf, cdp, fhrp } = {}) {
   const nodes = new Map(), edges = [], status = [];
   const sw = { key: 'switch', label: 'Switch', kind: 'switch', note: 'this Catalyst' };
   nodes.set('switch', sw);
@@ -85,6 +86,26 @@ export function buildGraph({ protocols, vrf, cdp } = {}) {
         const key = addNode(n.ip || n.device, n.device);
         addEdge(key, 'cdp', 'up', `CDP neighbour ${n.device} on ${n.local || '?'}, remote port ${n.remote || '?'}${n.platform ? `, ${n.platform}` : ''}`, neighbourTiming(n), n.local);
       }
+    }
+  }
+  if (fhrp && fhrp.available !== false) {
+    present = true;
+    const sw = fhrp.switch || [], bd = fhrp.border || [], lead = (p) => (p === 'hsrp' ? 'active' : 'master');
+    const gid = (r) => (r.group != null ? r.group : r.vrid);
+    if (fhrp.switch_error) status.push({ proto: 'hsrp', label: 'HSRP/VRRP', state: 'unknown', text: `switch not readable: ${fhrp.switch_error}` });
+    if (fhrp.border_error) status.push({ proto: 'hsrp', label: 'Border', state: 'unknown', text: fhrp.border_error });
+    const vip = r => r.virtual_ip || r.virtual_ips?.[0];
+    const matches = (s, b) => s.protocol === b.protocol && gid(s) === gid(b) && (!vip(s) || !vip(b) || vip(s) === vip(b));
+    const pairs = sw.map(s => [s, bd.find(b => matches(s, b))]);
+    for (const b of bd) if (!sw.some(s => matches(s, b))) pairs.push([null, b]);
+    for (const [s, b] of pairs) {
+      const p = (s || b).protocol, n = gid(s || b);
+      const leaders = [s, b].filter((x) => x && x.state === lead(p)).length;
+      const third = leaders === 0 && (b?.active?.ip || b?.master?.ip);
+      const state = !s || !b || third || fhrp.border_error ? 'unknown' : leaders === 1 ? 'up' : 'down';   // two leaders or none is a fault; one side missing is not knowable
+      const text = `${s ? `switch ${s.state}` : 'switch: not in group'} · ${b ? `Border ${b.state}` : 'Border: not in group'}${leaders > 1 ? ' · TWO LEADERS' : third ? ' · external leader reported' : leaders === 0 && s && b ? ' · NO LEADER' : ''}`;
+      status.push({ proto: p, label: `${PROTO[p].label} ${n}`, state, text });
+      if (s && b) addEdge(addNode(fhrp.border_ip || '172.31.254.2', 'Border'), p, state, `${PROTO[p].label} group ${n} on ${s.interface || '?'}: ${text}`, `priority switch ${s.priority} / Border ${b.priority}`, s.interface);
     }
   }
   if (vrf && vrf.available !== false) {

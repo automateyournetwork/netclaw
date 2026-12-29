@@ -1,6 +1,6 @@
 ---
 name: protocol-participation
-description: "Live BGP and OSPF control-plane participation — NetClaw itself acts as a protocol speaker: peer with real routers, inject/withdraw routes, query its own RIB/LSDB, adjust metrics, GRE tunnel status. Use when injecting or withdrawing BGP routes, checking the state of NetClaw's own BGP peering, querying its own OSPF LSDB, or testing route advertisement in a lab. This does not query an existing device's routing table — for that, use `pyats-routing` (Cisco) or `pyats-junos-routing` (Juniper) instead."
+description: "Live BGP, OSPF, IS-IS, LLDP, HSRP and VRRP control-plane participation — NetClaw itself acts as a protocol speaker: peer with real routers, inject/withdraw routes, query its own RIB/LSDB, adjust metrics, GRE tunnel status. Use when injecting or withdrawing BGP routes, checking the state of NetClaw's own BGP peering, querying its own OSPF LSDB, or testing route advertisement in a lab. This does not query an existing device's routing table — for that, use `pyats-routing` (Cisco) or `pyats-junos-routing` (Juniper) instead."
 license: Apache-2.0
 user-invocable: true
 metadata:
@@ -131,6 +131,23 @@ Check GRE tunnel status via system commands (`ip tunnel show`, `ip addr show`).
 
 **Returns:** `{ tunnels: [...], addresses: [...], count }`
 
+### First-Hop Redundancy Tools (HSRP and VRRP, read-only)
+
+The Border takes part in a gateway-redundancy group as a real member: it hears the switch, holds the RFC state machine and reports who is
+Active (HSRP) or Master (VRRP). It never owns the virtual IP or MAC and never forwards for it, so the default priority is low (50) and
+preempt is off. Nothing here changes a configuration.
+
+| Tool | Returns |
+|------|---------|
+| `hsrp_get_groups` | per group: state (initial/learn/listen/speak/standby/active), active and standby router, virtual IP and MAC, priority, preempt, timers, last transitions |
+| `hsrp_get_status` | interface, version (1 or 2), group count, group states, malformed packets |
+| `vrrp_get_groups` | per VRID: state (backup/master), master address and priority, virtual IPs, MAC, advertisement interval, master-down timer, last transitions |
+| `vrrp_get_status` | interface, group count, group states |
+
+If the speaker is not configured the tool answers `{"error": "... not configured ..."}`: say that, never "no groups".
+HSRP v1 is described by RFC 2281; v2 is Cisco's TLV packet. VRRPv3 is RFC 5798. Look a timer or an election rule up with `rfc-lookup` before quoting it.
+The `/edge` card `fhrp` shows the switch (`show standby brief`, `show vrrp brief`) beside the Border and flags two leaders, no leader, or a leader the Border does not hear.
+
 ### Meta Tools
 
 #### `protocol_summary`
@@ -154,6 +171,9 @@ Consolidated BGP + OSPF + GRE state summary in a single call.
 | `NETCLAW_BGP_PEERS` | `[{"ip":"172.16.0.1","as":65000}]` | JSON array of BGP peers |
 | `NETCLAW_OSPF_AREAS` | `["0.0.0.0"]` | JSON array of OSPF area IDs |
 | `NETCLAW_GRE_TUNNELS` | `[{"name":"gre-netclaw","local":"...","remote":"..."}]` | JSON array of GRE tunnels |
+| `NETCLAW_HSRP` | `{"interface":"eth1","address":"172.31.254.2","version":2,"groups":[{"group":1,"virtual_ip":"172.31.254.6","priority":50}]}` | HSRP speaker (JSON); `version` 1 or 2 |
+| `NETCLAW_VRRP` | `{"interface":"eth1","address":"172.31.254.2","groups":[{"vrid":2,"virtual_ips":["172.31.254.4"],"priority":50}]}` | VRRPv3 speaker (JSON); priority 1-254 |
+| `NETCLAW_EDGE_FHRP` | `on` | Edge Border: build the two variables above for the lab link (off by default) |
 | `NETCLAW_LAB_MODE` | `true` | Relaxes CR requirement for lab testing |
 
 ---

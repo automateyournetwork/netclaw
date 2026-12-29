@@ -46,7 +46,7 @@ PAGE_FILE = "viz-edge.html"
 STRIP_TAG = '<script src="/edge-boot/strip.js" defer></script>\n'
 # Card ids the viz page may read, with the seconds a collected answer is reused. One switch read per id per TTL however many viewers/tabs.
 EXT_TTL = {"hardware": 20, "stp": 20, "cdp": 20, "protocols": 15, "vrf": 20, "monitors": 8, "tokens": 30, "netflow": 15, "qos": 20, "time": 20,
-           "qosq": 20, "trends": 30, "l2stability": 30, "controlplane": 30, "physical": 30, "identity": 60, "ioxapp": 30, "stptree": 15, "portfacts": 25}
+           "qosq": 20, "trends": 30, "l2stability": 30, "controlplane": 30, "physical": 30, "identity": 60, "ioxapp": 30, "stptree": 15, "portfacts": 25, "fhrp": 20}
 EXT_IDS = tuple(EXT_TTL)
 EXT_PARAM = ("stptree",)      # cards that accept ?vlan=
 

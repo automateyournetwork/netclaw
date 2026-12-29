@@ -2,13 +2,14 @@
 """
 Protocol MCP Server — BGP + OSPF + GRE participation for NetClaw
 
-Exposes 10 tools via FastMCP/stdio for live control-plane participation:
+Exposes tools via FastMCP/stdio for live control-plane participation:
   BGP:  bgp_get_peers, bgp_get_rib, bgp_inject_route, bgp_withdraw_route, bgp_adjust_local_pref
   OSPF: ospf_get_neighbors, ospf_get_lsdb, ospf_adjust_cost
   OSPFv2 (read-only neighbour speaker, RFC 2328): ospfv2_get_neighbors, ospfv2_get_interfaces,
         ospfv2_get_lsdb, ospfv2_get_routes
   IS-IS (read-only L2 neighbour speaker, ISO 10589): isis_get_adjacencies, isis_get_lsdb, isis_get_routes
   LLDP (IEEE 802.1AB neighbour speaker, advertises the Border, read-only): lldp_get_neighbors, lldp_get_status
+  HSRP v1/v2 and VRRPv3 (first-hop redundancy participants, read-only): hsrp_get_groups, hsrp_get_status, vrrp_get_groups, vrrp_get_status
   EIGRP (read-only neighbour speaker, RFC 7868): eigrp_get_neighbors, eigrp_get_topology, eigrp_get_routes
   GRE:  gre_tunnel_status
   Meta: protocol_summary
@@ -166,6 +167,13 @@ async def _ensure_init():
 # ---------------------------------------------------------------------------
 
 
+async def _fhrp_speakers():
+    """(hsrp, vrrp) speakers if configured, for the exporter's fhrp.json."""
+    hs = await _get_hsrp() if os.environ.get("NETCLAW_HSRP", "").strip() else None
+    vr = await _get_vrrp() if os.environ.get("NETCLAW_VRRP", "").strip() else None
+    return hs, vr
+
+
 async def _neighbour_speakers():
     """The running (ospfv2, isis, eigrp_connector) for the optional neighbour-view exporter (None where not configured)."""
     from eigrp import service as _eigrp_service
@@ -180,13 +188,14 @@ async def _lifespan(_server):
     exporter = None
     try:
         import neighbour_export
-        exporter = neighbour_export.maybe_build(_neighbour_speakers)
+        exporter = neighbour_export.maybe_build(_neighbour_speakers, get_fhrp=_fhrp_speakers)
         if exporter:
             exporter.start()
             logger.info("neighbour-view export on: %s every %ss", exporter.directory, exporter.interval)
     except Exception as exc:
         logger.warning("neighbour-view export not started: %s", exc)
         exporter = None
+    await _fhrp_speakers()
     if os.environ.get("NETCLAW_LLDP", "").strip():
         try:   # LLDP has no exporter hook: start its speaker with the server so the switch sees the Border without a tool call
             await _get_lldp()
@@ -197,6 +206,13 @@ async def _lifespan(_server):
     finally:
         if exporter:
             await exporter.stop()
+        for kind, speaker in list(_fhrp.items()):
+            if speaker is not None:
+                try:
+                    await speaker.stop()
+                except Exception as exc:
+                    logger.warning("%s shutdown failed: %s", kind, type(exc).__name__)
+        _fhrp.clear()
 
 
 mcp = FastMCP("protocol-mcp", lifespan=_lifespan)
@@ -617,6 +633,37 @@ async def _get_lldp():
 
 
 _lldp_tools.register(mcp, _get_lldp, lambda data, **kw: _gcf_dumps(data))
+
+# ── HSRP / VRRP tools (first-hop redundancy participants; read-only; NETCLAW_HSRP / NETCLAW_VRRP) ──
+from fhrp import tools as _fhrp_tools  # noqa: E402
+
+_fhrp: dict = {}
+
+
+_fhrp_lock = asyncio.Lock()
+
+
+async def _get_fhrp(kind, starter):
+    # An exporter tick and a tool call can request the same speaker at startup.
+    async with _fhrp_lock:
+        if kind not in _fhrp:
+            try:
+                _fhrp[kind] = await starter()
+            except Exception as exc:
+                _fhrp[kind] = None
+                logger.warning("%s init skipped: %s", kind.upper(), type(exc).__name__)
+        return _fhrp[kind]
+
+
+async def _get_hsrp():
+    return await _get_fhrp("hsrp", _fhrp_tools.hsrp_from_env)
+
+
+async def _get_vrrp():
+    return await _get_fhrp("vrrp", _fhrp_tools.vrrp_from_env)
+
+
+_fhrp_tools.register(mcp, _get_hsrp, _get_vrrp, lambda data, **kw: _gcf_dumps(data))
 
 
 # ---------------------------------------------------------------------------

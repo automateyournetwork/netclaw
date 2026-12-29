@@ -19,6 +19,8 @@ finding means. When and how to report is in HEARTBEAT.md. Read-only always; no n
 - The dashboard's one-line summary reads like `routing healthy: BGP 2 peers, OSPF 1 nbrs, IS-IS 1 nbrs, EIGRP 1 nbrs, EVPN 2 VTEPs`.
 - `unknown` is a problem to surface, never healthy: a missing view (`view_unavailable`) or a failed read (`partial_read`) means "couldn't verify".
 
+**First-hop redundancy (HSRP and VRRP).** If the `fhrp` card (`/edge/api/ext/fhrp`) lists groups, compare the switch with what CatClaw hears. Healthy: one Active (HSRP) or Master (VRRP), the other member Standby or Backup, and the Border sees the same leader the switch reports. Say it when: two members both claim the role (split brain), nobody holds it, the Border hears a different leader than the switch reports, or the Border's view is older than 90 s. HSRP is Cisco's protocol (RFC 2281 describes v1); VRRPv3 is RFC 5798, so look the rule up with `rfc-lookup` before you quote a timer. The Border only takes part in the election and never forwards for the virtual IP. If the card says the Border is not in a group, that is information, not a fault.
+
 Finding types (`findings[].type`) and what to say:
 
 | `type` | Meaning | Flag |

@@ -12,6 +12,13 @@ if [ -n "$ROLE" ]; then
 else
   mk eg0 eg1; mk is0 is1; NAME="frr-lab"   # legacy single app: every protocol from the baked frr.conf
 fi
+# VRRP (FRR_VRRP=<vrid>:<vip>[:prio[:preempt]]): vrrpd does not create its virtual-MAC interface; it looks for a macvlan on eth0 whose MAC is
+# 00:00:5e:00:01:<vrid>. Without it the router refuses to start ("No VRRP interface").
+if [ -n "${FRR_VRRP:-}" ]; then
+  VR="${FRR_VRRP%%:*}"; HEX=$(printf '%02x' "$VR")
+  ip link add "vrrp4-$VR" link eth0 addr "00:00:5e:00:01:$HEX" type macvlan mode bridge 2>/dev/null && ip link set "vrrp4-$VR" up \
+    || echo "frr-lab: could not create the VRRP macvlan vrrp4-$VR (FRR will take no part in VRRP)" >&2
+fi
 # LLDP speaker on the VLAN 3999 link: NetClaw's own speaker (lldpd needs CAP_SYS_CHROOT, which IOx does not grant).
 [ -d /opt/lldp ] && (cd /opt && nohup python3 -m lldp --interface eth0 --sys-name "$NAME" --sys-desc "NetClaw FRR lab router ($NAME)" --mgmt-ipv4 "$IP" --tx-interval 30 >/var/log/lldp.log 2>&1 &)
 exec /usr/lib/frr/docker-start
