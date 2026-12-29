@@ -94,4 +94,79 @@ class CleanupTests(unittest.TestCase):
             (home/'file').unlink();guarded_write(home/'file',b'owned');guarded_write(home/'.setup/services.json',b'{}')
             self.assertEqual(preview(run)['items'][0]['reason'],'service_ownership_requires_reconciliation')
 
+
+class ExistingInstallationUntouched(unittest.TestCase):
+    """Spec 315 T026: cleanup beside the OpenClaw app never lists or touches its files (FR-025, FR-027)."""
+
+    def setUp(self):
+        from setup_app_fixture import build
+        self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
+        root=Path(self.temp.name).resolve()
+        self.home,self.apps=build(root/'host')
+        self.app_home=self.home/'.openclaw'
+        agents=self.home/'Library/LaunchAgents';agents.mkdir(parents=True)
+        (agents/'ai.openclaw.gateway.plist').write_text('<plist/>')
+        self.claw=root/'host/home/netclaw-a';self.claw.mkdir(mode=0o700)
+        self.run={'runId':'run-fixture','planHash':'a'*64,'plan':{'claws':[{'id':'one','runtimeHome':str(self.claw)}]},'effects':[]}
+        guarded_write(self.claw/'.netclaw-setup-owner.json',canonical({'schema':1,'runId':'run-fixture','planHash':'a'*64,'installationId':'one'}))
+        guarded_write(self.claw/'owned',b'owned')
+        self.app_paths=[self.app_home/'openclaw.json',self.app_home/'.env',self.app_home/'mac-control.token',
+                        agents/'ai.openclaw.gateway.plist',self.app_home/'bin/openclaw']
+
+    def row(self,path,klass='file'):
+        try:sha=revision(path)
+        except Exception:sha='0'*64
+        return {'path':str(path),'owner':'one','class':klass,'sha256':sha,'existedBefore':False,'before':None,'referencedBy':['one']}
+
+    def snapshot(self):
+        found={}
+        for base in (self.app_home,self.home/'Library/LaunchAgents'):
+            for dirpath,dirs,files in __import__('os').walk(base):
+                for name in dirs+files:
+                    p=Path(dirpath)/name;info=p.lstat();found[str(p)]=(info.st_mode,info.st_size,info.st_mtime_ns)
+        return found
+
+    def test_tampered_records_naming_app_files_are_retained_not_removed(self):
+        from setup_cleanup import preview,apply_cleanup,cleanup_binding
+        from setup_engine import ReviewAuthority
+        self.run['effects']=[{'artifacts':[self.row(self.claw/'owned')]+[self.row(p) for p in self.app_paths]}]
+        before=self.snapshot()
+        plan=preview(self.run)
+        rows={r['path']:r for r in plan['items']}
+        for p in self.app_paths:
+            self.assertEqual((rows[str(p)]['action'],rows[str(p)]['reason']),('retain','outside_owned_home'),p)
+        self.assertEqual(rows[str(self.claw/'owned')]['action'],'remove')
+        self.assertEqual(plan['services'],[])
+        result=apply_cleanup(self.run,ReviewAuthority('fixture').approve(cleanup_binding(self.run,plan),'cleanup'))
+        self.assertEqual(result['removed'],1);self.assertFalse((self.claw/'owned').exists())
+        self.assertEqual(self.snapshot(),before)
+        self.assertEqual((self.app_home/'.env').read_text(),'ANTHROPIC_API_KEY=decoy-must-not-be-read\n')
+
+    def test_a_service_record_naming_the_apps_launch_agent_blocks_all_removal(self):
+        from setup_cleanup import preview
+        agent=self.home/'Library/LaunchAgents/ai.openclaw.gateway.plist'
+        self.run['effects']=[{'artifacts':[self.row(self.claw/'owned'),self.row(agent,'service')]}]
+        before=self.snapshot()
+        rows=preview(self.run)['items']
+        self.assertTrue(all(r['action']=='retain' for r in rows),rows)
+        self.assertEqual(self.snapshot(),before)
+
+    def test_engine_service_labels_cannot_be_openclaw_labels(self):
+        import copy,json
+        from setup_plan import PlanValidator
+        from test_setup_plan import sample_plan
+        schema=json.loads((ROOT/'config/claw-plan.schema.json').read_text())
+        pattern=schema['$defs']['claw']['properties']['service']['properties']['name']['pattern']
+        self.assertEqual(pattern,'^[a-z][a-z0-9-]{0,63}$')  # no '.', so '<name>-<role>' never starts with 'ai.openclaw.'
+        plan=sample_plan(self.temp.name);validator=PlanValidator(ROOT,existing=[])
+        self.assertTrue(validator.inspect(plan)['valid'])
+        for name in ('ai.openclaw.gateway','ai.openclaw.mac','ai','AI-openclaw'):
+            bad=copy.deepcopy(plan);bad['claws'][0]['service']['name']=name
+            with self.subTest(name=name):
+                report=validator.inspect(bad)
+                if name=='ai':
+                    self.assertTrue(report['valid']);continue  # 'ai-<role>' is not an ai.openclaw.* label
+                self.assertFalse(report['valid'],name)
+        self.assertTrue(plan['claws'][0]['service']['name'].startswith('netclaw-'))
+
 if __name__=='__main__':unittest.main()

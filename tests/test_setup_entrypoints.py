@@ -342,5 +342,181 @@ class InstallRouting(unittest.TestCase):
         self.assertIn('netclaw setup', result.stdout)
 
 
+@unittest.skipUnless(sys.platform == 'darwin', 'OpenClaw.app detection is macOS-only')
+class AppHomeRefusal(unittest.TestCase):
+    """T022: legacy install.sh/setup.sh stop before any effect on the app's home (FR-024)."""
+
+    def setUp(self):
+        from setup_app_fixture import build
+        self.temp = tempfile.TemporaryDirectory(dir='/tmp')
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name).resolve()
+        self.home, self.apps = build(self.root / 'host')
+        self.stubs = self.root / 'stubs'
+        self.stubs.mkdir()
+        self.calls = self.root / 'calls.log'
+        for name in ('npm', 'npx', 'openclaw', 'node'):
+            stub = self.stubs / name
+            stub.write_text('#!/bin/sh\necho "%s $*" >> %s\n[ "$1" = --version ] && echo 2026.7.1\nexit 0\n'
+                            % (name, self.calls))
+            stub.chmod(0o755)
+        self.env = {'HOME': str(self.home), 'NETCLAW_SETUP_APP_ROOTS': str(self.apps), 'TERM': 'dumb',
+                    'PATH': ':'.join((str(self.stubs), str(Path(sys.executable).parent), BASE_PATH))}
+
+    def snapshot(self):
+        return tree(self.home / '.openclaw')
+
+    def assert_refused(self, output, before):
+        self.assertIn('belongs to the OpenClaw app', output)
+        self.assertIn('netclaw setup', output)
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual((self.home / '.openclaw/.env').read_text(), 'ANTHROPIC_API_KEY=decoy-must-not-be-read\n')
+        calls = self.calls.read_text().splitlines() if self.calls.exists() else []
+        # Read-only version detection may run; nothing may install, onboard or start a gateway.
+        self.assertEqual([c for c in calls if c not in ('openclaw --version', 'node --version')], [], calls)
+
+    def run_script(self, *argv):
+        return subprocess.run(['/bin/bash', *argv], env=self.env, stdin=subprocess.DEVNULL, capture_output=True,
+                              text=True, timeout=120, cwd=str(ROOT), start_new_session=True)
+
+    def test_scripted_installs_and_setup_sh_refuse(self):
+        for argv in (('scripts/install.sh', '--profile', 'recommended'),
+                     ('scripts/install.sh', '--components', 'pyats netbox'),
+                     ('scripts/install.sh', '--add', 'gait'),
+                     ('scripts/install.sh', '--all'),
+                     ('scripts/setup.sh',)):
+            with self.subTest(argv=argv):
+                before = self.snapshot()
+                result = self.run_script(*argv)
+                self.assertNotEqual(result.returncode, 0, result.stdout[-2000:] + result.stderr[-2000:])
+                self.assert_refused(result.stdout + result.stderr, before)
+
+    def test_menu_path_refuses(self):
+        before = self.snapshot()
+        master, slave = pty.openpty()
+
+        def terminal():
+            os.setsid()
+            fcntl.ioctl(slave, termios.TIOCSCTTY, 0)
+        process = subprocess.Popen(['/bin/bash', 'scripts/install.sh'], stdin=slave, stdout=slave, stderr=slave,
+                                   env=dict(self.env, TERM='xterm'), cwd=str(ROOT), preexec_fn=terminal)
+        os.close(slave)
+        output = b''
+        deadline = time.monotonic() + 90
+        try:
+            while process.poll() is None and time.monotonic() < deadline:
+                if select.select([master], [], [], .5)[0]:
+                    try:
+                        output += os.read(master, 65536)
+                    except OSError:
+                        break
+                    continue
+                os.write(master, b'\r')  # take each menu's default
+            if process.poll() is None:
+                process.kill()
+            process.wait(timeout=10)
+            while select.select([master], [], [], .2)[0]:
+                try:
+                    chunk = os.read(master, 65536)
+                except OSError:
+                    break
+                if not chunk:
+                    break
+                output += chunk
+        finally:
+            os.close(master)
+        text = re.sub(r'\x1b\[[0-9;?]*[A-Za-z]', '', output.decode(errors='replace'))
+        self.assertIn("New installations use 'scripts/netclaw setup'.", text)
+        self.assertNotEqual(process.returncode, 0)
+        self.assert_refused(text, before)
+
+
+def stub_node(path, version):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text('#!/bin/sh\necho v%s\n' % version)
+    path.chmod(0o755)
+    npm = path.parent / 'npm'
+    npm.write_text('#!/bin/sh\nexit 0\n')
+    npm.chmod(0o755)
+    return path
+
+
+class InterpreterDiscovery(unittest.TestCase):
+    """T024: off-PATH Node, the app's bundled runtime and Python 3.9 (FR-026)."""
+
+    def setUp(self):
+        sys.path.insert(0, str(ROOT / 'scripts/lib'))
+        self.temp = tempfile.TemporaryDirectory(dir='/tmp')
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name).resolve()
+        self.home = self.root / 'home'
+        self.home.mkdir()
+
+    def find(self, path, search_dirs, existing=()):
+        from setup_tools import find_tools
+        env = {'PATH': ':'.join(str(p) for p in path), 'HOME': str(self.home)}
+        runner = lambda argv: subprocess.run(argv, capture_output=True, text=True, timeout=10).stdout
+        return find_tools(ROOT, env=env, home=self.home, existing_homes=existing, runner=runner,
+                          search_dirs=[str(d) for d in search_dirs])
+
+    def test_off_path_node_is_found_and_shown_as_not_on_path(self):
+        from setup_tools import describe, directories
+        brew = stub_node(self.root / 'opt/homebrew/bin/node', '24.24.0').parent
+        found, refused = self.find([self.root / 'empty'], [brew])
+        self.assertEqual(found['node'], {'path': str(brew / 'node'), 'onPath': False, 'version': '24.24.0'})
+        self.assertEqual(found['npm']['path'], str(brew / 'npm'))
+        self.assertIn(str(brew), directories(found))
+        self.assertIn('%s 24.24.0  (not on PATH)' % (brew / 'node'), describe(found, refused))
+
+    def test_node_outside_the_pinned_range_is_skipped(self):
+        old = stub_node(self.root / 'old/bin/node', '22.11.0').parent
+        new = stub_node(self.root / 'home/.nvm/versions/node/v24.16.0/bin/node', '24.16.0').parent
+        gap = stub_node(self.root / 'gap/bin/node', '25.2.0').parent
+        found, refused = self.find([old, gap], [new])
+        self.assertEqual(found['node']['path'], str(new / 'node'))
+        self.assertEqual(sorted((r['path'], r['code']) for r in refused),
+                         sorted([(str(old / 'node'), 'node_unsupported'), (str(gap / 'node'), 'node_unsupported')]))
+
+    def test_the_apps_bundled_runtime_is_never_node(self):
+        app_home = self.home / '.openclaw'
+        bundled = stub_node(app_home / 'runtime/2026.12.21-release/bin/node', '24.20.0').parent
+        found, refused = self.find([bundled], [bundled], existing=[app_home])
+        self.assertNotIn('node', found)
+        self.assertEqual({r['code'] for r in refused}, {'inside_existing_installation'})
+
+    def test_python_is_the_selected_interpreter_never_an_old_python3_on_path(self):
+        old = fake(self.root / 'usr/bin/python3', False).parent
+        found, _ = self.find([old], [])
+        self.assertEqual(found['python3']['path'], sys.executable)
+        self.assertNotIn(str(old), __import__('setup_tools').directories(found))
+
+
+class OffPathToolsReachTheRunnerOnlyWhenListed(NetclawSetupCLI):
+    """T024: the terminal review lists every tool directory EffectRunner receives."""
+
+    def test_review_lists_every_directory_the_runner_gets(self):
+        record = self.root / 'tools.json'
+        self.env['NETCLAW_TEST_RECORD_TOOLS'] = str(record)
+        stub_node(self.root / 'home/.nvm/versions/node/v24.20.0/bin/node', '24.20.0')
+        self.env['HOME'] = str(self.root / 'home')
+        meta = self.store().save(self.plan)
+        code, transcript, out, err = self.on_terminal(['review', meta['ref'], '--json'], answer_review=True)
+        text = transcript.decode(errors='replace').replace('\r\n', '\n')
+        listing = text[text.index('Tools this run will use:'):text.index('Type APPLY')]
+        received = json.loads(record.read_text())
+        self.assertTrue(received, out + err)
+        for directory in received:
+            self.assertIn(directory + '/', listing)
+        node_line = next(line for line in listing.splitlines() if line.strip().startswith('node '))
+        self.assertIn('/', node_line)  # some Node was found and named with its path
+
+    # The parent's tests are not repeated here.
+    test_commands_map_to_engine_operations_and_exit_codes = None
+    test_without_a_terminal_only_validates_and_explains = None
+    test_review_refuses_a_stale_draft = None
+    test_declining_the_review_changes_nothing_outside_drafts = None
+    test_approved_review_applies_and_records_the_run_on_the_draft = None
+
+
 if __name__ == '__main__':
     unittest.main()

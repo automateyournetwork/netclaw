@@ -88,7 +88,11 @@ def render(value):
         lines += ['  %-13s %-34s %s' % (e.get('state'), e.get('id'), e.get('phase')) for e in value['effects']]
         return '\n'.join(lines)
     if value.get('protocol') == 1 and 'sequence' in value:
-        bits = [str(value.get('type'))] + [str(value[k]) for k in ('effect', 'state', 'code') if k in value]
+        if value.get('type') == 'phase':
+            return '  %-13s started' % value.get('phase')
+        if value.get('type') == 'outcome':
+            return '  %-13s %s' % (value.get('phase'), value.get('state'))
+        bits = [str(value.get('type'))] + [str(value[k]) for k in ('phase', 'effect', 'state', 'code') if k in value]
         return '  ' + ' '.join(bits)
     return json.dumps(value, indent=2, ensure_ascii=False)
 

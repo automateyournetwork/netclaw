@@ -107,7 +107,16 @@ def apply_plan(plan,*,run_id=None,native=False):
     session=EditorSession(engine) if native else TerminalSession()
     try:
         from setup_effects import EffectRunner
-        directories=sorted({str(Path(p).parent) for p in (shutil.which(tool) for tool in ('node','npm','uv','git','python3')) if p})
+        if native:
+            # The native review cannot list off-PATH tools, so only PATH tools are used.
+            directories=sorted({str(Path(p).parent) for p in (shutil.which(tool) for tool in ('node','npm','uv','git','python3')) if p})
+        else:
+            from setup_tools import find_tools,describe,directories as tool_directories
+            harness='openclaw' if any(c['harness']=='openclaw' for c in plan['claws']) else 'hermes'
+            others=[r['home'] for r in observe_existing() if r.get('managedBy')!='netclaw-engine']
+            found,refused=find_tools(ROOT,harness=harness,existing_homes=others)
+            directories=tool_directories(found)
+            session.tools_text=describe(found,refused)
         engine.runner=EffectRunner(ROOT,secret_input=session.secret,tool_directories=directories,session=session)
         review=session.review(engine,plan)
         result=engine.resume(plan,run_id,review) if run_id else engine.apply(plan,review)

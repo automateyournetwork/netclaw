@@ -34,7 +34,10 @@ The pinned `openclaw@2026.7.1-2` ran beside OpenClaw.app with explicit `OPENCLAW
 |---|---|---|---|---|---|
 | T001–T007 | 1/3 | 43264be5 | observation, Python selection | setup-installer suite: 301 tests, baseline 15 unchanged | committed 4ec02d75 |
 | T008–T013 | 1/3 | 4ec02d75 | reserved homes/ports, isolation, port allocation | setup-installer suite: 314 tests, baseline 15 unchanged; pinned `config validate` opt-in test passes | committed a7577648 |
-| T014–T015 | 1/3 | a7577648 | draft store; `setup-engine.py` `run()`/`apply_plan()` and `setup_cli.build_draft()` split out for in-process reuse | setup-installer suite: 321 tests, baseline 15 unchanged | committed |
+| T014–T015 | 1/3 | a7577648 | draft store; `setup-engine.py` `run()`/`apply_plan()` and `setup_cli.build_draft()` split out for in-process reuse | setup-installer suite: 321 tests, baseline 15 unchanged | committed ab28f442 |
+| effects.json | 1/3 | main 6a52251d | 45 stale component function hashes refreshed after per-function audit; separate PR #574, cherry-picked here as 24471b9b | setup-installer: errors 12 → 0 | PR #574 open |
+| T016–T020 | 1/3 | 24471b9b | `netclaw setup` command, `scripts/netclaw setup`, `install.sh` no-argument routing and plan-flag help, `setup.sh` notice | entry-point tests 16/16; legacy installer suite `tests/installer/run-tests.sh` exit 0 with Python 3.13 | committed fcb74a8f |
+| T022–T026 | 1/3 | 7ddcccde | legacy app-home refusal, off-PATH tool discovery listed at review, cleanup isolation tests | entry points 23/23, cleanup 7/7; setup-installer suite 342 tests, failures=2 (both predate spec 315), errors=0 | committed |
 
 ## Isolation checks with the pinned CLI (T010/T011, 2026-12-28)
 

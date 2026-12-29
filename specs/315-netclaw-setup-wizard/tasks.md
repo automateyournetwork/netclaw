@@ -84,18 +84,18 @@ COMMIT 3 (validator reservations, isolation, port allocation)
   - The 1 MiB limit holds, and a literal credential is refused before writing.
   - Loading a modified draft gives `stale_plan`.
 - [X] T015 [US1] Implement `scripts/lib/setup_drafts.py` (save, load, list, prune, mark_reviewed) under `<state root>/drafts/`, using `guarded_write(expected=None)` and `contains_literal`. T014 passes.
-- [ ] T016 [P] [US1] Write `tests/test_setup_entrypoints.py::NetclawSetupCLI` using a fake TTY and `tests/fixtures/setup/frontend-engine.py`:
+- [X] T016 [P] [US1] Write `tests/test_setup_entrypoints.py::NetclawSetupCLI` using a fake TTY and `tests/fixtures/setup/frontend-engine.py`:
   - Each command in `contracts/netclaw-setup-cli.md` maps to the right engine operation, with exit codes from the `EXIT` map.
   - `review REF` refuses a stale draft.
   - Declining at review changes nothing outside `drafts/`.
   - With no TTY, `netclaw setup` without `--plan` refuses, and with `--plan` it validates and explains only.
-- [ ] T017 [US1] Implement `scripts/netclaw-setup.py`. It drives `setup_cli.DraftBuilder` for the draft questions, then offers save / explain / review-and-apply / quit. It implements `--plan`, `validate`, `explain`, `review`, `resume`, `status`, `verify`, `report`, `cleanup [--preview]` and `existing` by calling the `setup-engine.py` functions in-process, with the same `TerminalSession` review and secret prompts. T016 passes.
-- [ ] T018 [US1] Dispatch `setup` in `scripts/netclaw` before the `federation-control.py env` evaluation (line 50) as `exec "$(python-select)" scripts/netclaw-setup.py "$@"`, and update the header help lines.
-- [ ] T019 [US1] Change `scripts/install.sh`:
+- [X] T017 [US1] Implement `scripts/netclaw-setup.py`. It drives `setup_cli.DraftBuilder` for the draft questions, then offers save / explain / review-and-apply / quit. It implements `--plan`, `validate`, `explain`, `review`, `resume`, `status`, `verify`, `report`, `cleanup [--preview]` and `existing` by calling the `setup-engine.py` functions in-process, with the same `TerminalSession` review and secret prompts. T016 passes.
+- [X] T018 [US1] Dispatch `setup` in `scripts/netclaw` before the `federation-control.py env` evaluation (line 50) as `exec "$(python-select)" scripts/netclaw-setup.py "$@"`, and update the header help lines.
+- [X] T019 [US1] Change `scripts/install.sh`:
   - With no arguments, `exec scripts/netclaw setup` when `setup_existing.py --summary` reports no installation. Otherwise print the one-line notice and run the current menu (FR-005).
   - List the four plan flags in `usage()` as equivalents of `netclaw setup` (FR-008).
   - Add a test case for each branch in `tests/test_setup_entrypoints.py::InstallRouting`.
-- [ ] T020 [P] [US1] Add the notice to `scripts/setup.sh` (FR-007). Confirm `bash tests/installer/run-tests.sh` passes unchanged (FR-006).
+- [X] T020 [P] [US1] Add the notice to `scripts/setup.sh` (FR-007). Confirm `bash tests/installer/run-tests.sh` passes unchanged (FR-006).
 
 COMMIT 4 (draft store, front door, entry-point routing)
 
@@ -106,17 +106,19 @@ COMMIT 4 (draft store, front door, entry-point routing)
 **Goal**: NetClaw installs beside the app and never changes it (FR-020 to FR-028).
 **Independent test**: quickstart Q2 on the owner's Mac.
 
-- [ ] T022 [P] [US2] Write `tests/test_setup_entrypoints.py::AppHomeRefusal`:
+- [X] T022 [P] [US2] Write `tests/test_setup_entrypoints.py::AppHomeRefusal`:
   - With the T002 app fixture, `install.sh --profile recommended`, `--components`, `--add`, the menu path and `setup.sh` all stop before any npm install, `openclaw onboard` or `.env` write when the target home is the app's home, or when the app exists and the target is `~/.openclaw`. Use stubbed `npm`/`openclaw` binaries that record calls; none may be called.
   - The message names `netclaw setup` (FR-024).
-- [ ] T023 [US2] Add the refusal to `scripts/lib/common.sh` (a `require_not_existing_app_home` helper called from `scripts/install.sh` before `netclaw_install_openclaw`/onboarding and from `scripts/setup.sh` before `require_standalone_setup_home` returns), using `setup_existing.py --json`. T022 passes.
-- [ ] T024 [P] [US2] Write `tests/test_setup_entrypoints.py::InterpreterDiscovery`:
+- [X] T023 [US2] Add the refusal to `scripts/lib/common.sh` (a `require_not_existing_app_home` helper called from `scripts/install.sh` before `netclaw_install_openclaw`/onboarding and from `scripts/setup.sh` before `require_standalone_setup_home` returns), using `setup_existing.py --json`. T022 passes.
+  - Done as the first step of `require_standalone_setup_home`, which every legacy path (`--profile`, `--components`, `--add`, `--all`, the menu, `setup.sh`, the n2n component) already calls before npm, onboarding or `.env` writes. It uses `setup_existing.py --guard-home` (exit 3 on the app's home) rather than parsing `--json`, and fails closed if the check cannot run.
+- [X] T024 [P] [US2] Write `tests/test_setup_entrypoints.py::InterpreterDiscovery`:
   - Node 24.16+ found only in `/opt/homebrew/bin` (stub) is reported with its path and offered at review.
   - The app's bundled Bun under `~/.openclaw/runtime` is never accepted as Node.
   - `/usr/bin/python3` 3.9 is never accepted as Python (FR-026).
   - Off-PATH tool directories reach `EffectRunner` only when the review lists them.
-- [ ] T025 [US2] Extend `scripts/lib/setup_observation.py` prerequisite observation, and `scripts/setup-engine.py`/`scripts/netclaw-setup.py` tool-directory collection, with off-PATH Node discovery: Homebrew, `/usr/local/bin`, and the default nvm, fnm, volta and mise locations. The review text shows each chosen interpreter path. T024 passes.
-- [ ] T026 [P] [US2] Write `tests/test_setup_cleanup.py::ExistingInstallationUntouched`:
+- [X] T025 [US2] Extend `scripts/lib/setup_observation.py` prerequisite observation, and `scripts/setup-engine.py`/`scripts/netclaw-setup.py` tool-directory collection, with off-PATH Node discovery: Homebrew, `/usr/local/bin`, and the default nvm, fnm, volta and mise locations. The review text shows each chosen interpreter path. T024 passes.
+  - Done in `scripts/lib/setup_tools.py`. Terminal reviews list each tool and mark off-PATH ones; native (editor) reviews keep PATH-only directories because their review cannot show the list. Python is always the interpreter the launcher selected.
+- [X] T026 [P] [US2] Write `tests/test_setup_cleanup.py::ExistingInstallationUntouched`:
   - With an app fixture beside an engine-owned home, cleanup preview and cleanup never list or touch a path under the app's home, its LaunchAgents or its sockets (FR-027).
   - Engine service labels never equal or prefix `ai.openclaw.` (FR-025).
 

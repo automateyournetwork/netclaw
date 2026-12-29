@@ -37,6 +37,9 @@ setup_engine.HostObservation=Observation
 
 class FixtureRunner(setup_effects.EffectRunner):
     def __call__(self,effect,context):
+        record=os.environ.get('NETCLAW_TEST_RECORD_TOOLS')
+        if record and not os.path.exists(record):
+            Path(record).write_text(json.dumps(list(self.tool_directories)))
         claw=next(c for c in context['plan']['claws'] if c['id']==effect['owner'])
         deploy=Deployment(ROOT,claw,context)
         if effect['phase']=='runtime':

@@ -17,7 +17,23 @@ log_warn()  { echo -e "${YELLOW}[WARN]${NC} $1"; }
 log_error() { echo -e "${RED}[ERROR]${NC} $1"; }
 log_step()  { echo -e "${CYAN}[STEP]${NC} $1"; }
 
+# Spec 315 FR-024: the legacy installer never targets the OpenClaw app's home
+# (`~/.openclaw` on a Mac with OpenClaw.app, opened or not). Read-only check.
+# Fails closed when the check itself cannot run.
+require_not_existing_app_home() {
+    local lib rc=0
+    lib="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+    python3 -B "$lib/setup_existing.py" --guard-home "$RUNTIME_HOME" || rc=$?
+    case "$rc" in
+        0) return 0 ;;
+        3) return 1 ;;
+        *) log_error "Could not check whether $RUNTIME_HOME belongs to the OpenClaw app (exit $rc); stopping. New installations: scripts/netclaw setup"
+           return 1 ;;
+    esac
+}
+
 require_standalone_setup_home() {
+    require_not_existing_app_home || return 1
     local guard="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/ha_setup_guard.py"
     python3 -B "$guard" --home "$RUNTIME_HOME"
 }
