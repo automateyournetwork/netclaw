@@ -11,6 +11,14 @@ from setup_state import Conflict, directory, guarded_read
 from setup_process import run
 
 ORIGIN = 'https://github.com/automateyournetwork/netclaw.git'
+# The same repository over SSH. Developers clone this way; it is not a fork.
+ORIGINS = frozenset(prefix + suffix
+                    for prefix in ('https://github.com/', 'git@github.com:', 'ssh://git@github.com/')
+                    for suffix in ('automateyournetwork/netclaw.git', 'automateyournetwork/netclaw'))
+
+
+def canonical_origin(url):
+    return url in ORIGINS
 
 
 def git(repository, *args):
@@ -34,7 +42,7 @@ def source_identity(repository):
     if git(repository, 'rev-parse', '--show-toplevel').decode().strip() != str(repository):
         raise Conflict('source_root_mismatch')
     origin = git(repository, 'config', '--get', 'remote.origin.url').decode().strip()
-    if origin not in (ORIGIN, ORIGIN[:-4]):
+    if not canonical_origin(origin):
         raise Conflict('source_origin_mismatch')
     commit = git(repository, 'rev-parse', '--verify', 'HEAD').decode().strip()
     if len(commit)!=40 or any(c not in '0123456789abcdef' for c in commit):raise Conflict('source_commit_invalid')
