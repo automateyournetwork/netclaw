@@ -2,6 +2,10 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.2.4] - 2026-12-29
+
+CatClaw keeps the dashboard and reverse tunnel available when optional overlay files are unreadable. The installer now verifies file access as the service user. [Spec 9000](specs/9000-edge-border-c9300/spec.md) · [Release notes](docs/releases/2.2.4.md)
+
 ## [2.21.3] - 2026-12-28
 
 NetClaw 2.2.2, CatClaw speaks up: a regular update and urgent alerts in Slack (off by default), "normal here" markers, late answers for questions that were missed, a calmer start after a restart, and the fan count fixed. [Release notes](docs/releases/2.21.3.md)

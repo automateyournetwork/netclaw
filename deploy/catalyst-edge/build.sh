@@ -14,6 +14,7 @@ fi
 B="${NETCLAW_EDGE_BUILDER:-netclaw-edge}"
 docker buildx inspect "$B" >/dev/null 2>&1 || { echo "creating the Docker builder $B"; docker buildx create --name "$B" --driver docker-container >/dev/null; }
 docker buildx build --builder "$B" --platform linux/amd64 -f "$STAGE/deploy/catalyst-edge/Dockerfile" \
+  --label "org.opencontainers.image.version=$(cat "$ROOT/VERSION")" \
   --output "type=docker,dest=$OUT/netclaw-edge.tar,name=$TAG" "$STAGE"
 SIZE=$(stat -f%z "$OUT/netclaw-edge.tar" 2>/dev/null || stat -c%s "$OUT/netclaw-edge.tar")
 echo "built $OUT/netclaw-edge.tar ($((SIZE/1024/1024)) MB)"
