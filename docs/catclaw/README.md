@@ -302,7 +302,7 @@ switch unable to complete SSH or HTTPS handshakes after a certificate import. De
 
 Phase 11 delivers five files to the Border: the Risk source (`risk-src.tgz`), the HUD (`hud-src.tgz`), `risk_bootstrap.py`, `risk_init.py` and `ps-shim`. They live in the folder
 named by `NETCLAW_KIT` (default `~/.local/share/netclaw/catclaw-kit`). **If that folder is empty the installer builds it for you** with `python3 scripts/catalyst-edge/catclaw_kit.py`:
-it packs the tracked files of this checkout (so no `.env`, keys or local state), fetches four upstream MCP servers by full commit id (pyATS_MCP, mcp-nvd, netbox-mcp-server, subnet-calculator-mcp),
+it packs the tracked files of this checkout (so no `.env`, keys or local state), includes the local `pyats-lite-mcp` server and fetches three upstream MCP servers by full commit id (mcp-nvd, netbox-mcp-server, subnet-calculator-mcp),
 builds the HUD (Node 22+; `--no-hud` skips it) and writes `SHA256SUMS` and `manifest.json` (which repository commit it came from). Run it yourself first if you want to look at the result.
 
 <details>
