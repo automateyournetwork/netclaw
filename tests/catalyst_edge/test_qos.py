@@ -135,7 +135,7 @@ def test_idle_and_unavailable():
 
 def test_stage_format():
     import importlib.util
-    spec = importlib.util.spec_from_file_location("lab_stage_qos", ROOT / "scripts" / "lab_stages" / "qos.py")
+    spec = importlib.util.spec_from_file_location("lab_stage_qos", ROOT / "scripts" / "catalyst-edge" / "lab_stages" / "qos.py")
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
     s = m.STAGE

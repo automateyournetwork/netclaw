@@ -94,8 +94,8 @@ because it opens one more TLS port on the device.
 3. On the other machine (prerequisites: an OpenClaw install and a Python 3.12 venv with `mcp-servers/protocol-mcp/requirements.txt`):
 
 ```bash
-python3 scripts/edge-remote-member.py setup --name jev --border <edge-host>:5443 --token <token>
-python3 scripts/edge-remote-member.py run --name jev
+python3 scripts/catalyst-edge/edge-remote-member.py setup --name jev --border <edge-host>:5443 --token <token>
+python3 scripts/catalyst-edge/edge-remote-member.py run --name jev
 ```
 
 The member enrolls once, pins its key, and re-authenticates itself after that. It uses none of the switch's memory. It reads
@@ -104,5 +104,5 @@ The member enrolls once, pins its key, and re-authenticates itself after that. I
 ## Where things are
 
 `deploy/catalyst-edge/risk_warm.py` (the warmer: admission, modes, the gateway keeper) · `deploy/catalyst-edge/risk_init.py` (provisioning,
-the supervisor) · `mcp-servers/catalyst-edge-mcp/members_api.py` (enroll and the NCFED list) · `scripts/edge-remote-member.py` ·
+the supervisor) · `mcp-servers/catalyst-edge-mcp/members_api.py` (enroll and the NCFED list) · `scripts/catalyst-edge/edge-remote-member.py` ·
 `mcp-servers/memory-mcp/` (shared memory).

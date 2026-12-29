@@ -24,7 +24,7 @@ STATE = Path(os.environ.get("NETCLAW_REBUILD_STATE", str(Path.home() / ".local/s
 PHASES = ["preflight", "pki", "base", "image", "install", "settings", "arp", "tunnel", "health", "gnmi", "risk", "narrow", "verify"]
 BASE_HOSTS = ["api.anthropic.com", "api.openai.com", "services.nvd.nist.gov", "www.cisa.gov", "apix.cisco.com", "id.cisco.com"]   # api.openai.com: owner-approved 2026-12-24 (Border on gpt-6.3-astra)
 BOOT_HOSTS = ["pypi.org", "files.pythonhosted.org", "registry.npmjs.org", "nodejs.org", "deb.debian.org", "security.debian.org"]
-KIT = Path(os.environ.get("NETCLAW_KIT", str(Path.home() / ".local/share/netclaw/catclaw-kit")))   # built by scripts/catclaw_kit.py when missing
+KIT = Path(os.environ.get("NETCLAW_KIT", str(Path.home() / ".local/share/netclaw/catclaw-kit")))   # built by scripts/catalyst-edge/catclaw_kit.py when missing
 
 
 JEV_HOST = "api.typesafe.ai"   # Jev Science Officer (owner supplied JEV_API_KEY 2026-12-24); reachable only when a key is configured
@@ -302,8 +302,8 @@ def _put(src, dest):
 def p_risk(env, a):
     """Install the Risk runtimes on the persistent disk (about 25 min), provision Border + members, enable and restart."""
     if not (KIT / "risk-src.tgz").exists():
-        say(f"no kit in {KIT}: building it from this repository and pinned public sources (scripts/catclaw_kit.py)")
-        r = sp.run([sys.executable, str(HERE / "catclaw_kit.py"), str(KIT)], capture_output=True, text=True, timeout=1800)
+        say(f"no kit in {KIT}: building it from this repository and pinned public sources (scripts/catalyst-edge/catclaw_kit.py)")
+        r = sp.run([sys.executable, str(HERE / "catalyst-edge" / "catclaw_kit.py"), str(KIT)], capture_output=True, text=True, timeout=1800)
         gate(r.returncode == 0, "kit built" + ("" if r.returncode == 0 else ": " + (r.stderr or r.stdout)[-300:]))
     for f in ("risk-src.tgz", "hud-src.tgz", "risk_bootstrap.py", "risk_init.py", "ps-shim"):
         gate((KIT / f).exists(), f"kit file present: {f}")

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the CatClaw "kit": the five files installer phase 11 (`risk`) delivers to the Border (Risk runtimes, members, chat, HUD).
 
-    python3 scripts/catclaw_kit.py [OUTDIR] [--no-hud]        default OUTDIR: ~/.local/share/netclaw/catclaw-kit
+    python3 scripts/catalyst-edge/catclaw_kit.py [OUTDIR] [--no-hud]        default OUTDIR: ~/.local/share/netclaw/catclaw-kit
 
 Everything comes from this repository (tracked files only, so no .env, keys or local state can enter) plus four upstream
 MCP servers fetched at the exact commits pinned in PINS below (each fetch is by full commit id and checked). The HUD (ui/netclaw-visual) is
@@ -11,7 +11,7 @@ manifest.json. Nothing from your machine other than this checkout is included.
 import hashlib, io, json, os, re, shutil, subprocess as sp, sys, tarfile, tempfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 PINS = {   # name: (repository, full commit id): what the installer's own sources pin for these four servers
     "pyATS_MCP": ("https://github.com/automateyournetwork/pyATS_MCP.git", "d4971436328369ef0a581ca5359dc8700fb2939b"),
     "mcp-nvd": ("https://github.com/marcoeg/mcp-nvd.git", "568a603946715b7b3d520556841d826d2f73a222"),

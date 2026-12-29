@@ -3,7 +3,7 @@
 
 Stdlib + the `openssl` binary only.  Reads no .env, touches no device.
 
-    python3 scripts/catalyst_edge_sign.py --in build/catalyst-edge/netclaw-edge.tar --out build/catalyst-edge/netclaw-edge-signed.tar
+    python3 scripts/catalyst-edge/catalyst_edge_sign.py --in build/catalyst-edge/netclaw-edge.tar --out build/catalyst-edge/netclaw-edge-signed.tar
 
 What it produces (see docs/EDGE-APP-SIGNING.md for what is verified from Cisco documentation and what is a guess):
 

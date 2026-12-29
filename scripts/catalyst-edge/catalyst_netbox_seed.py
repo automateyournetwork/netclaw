@@ -5,16 +5,16 @@ Idempotent get-or-create, additive only (never deletes or edits what is there). 
 this intended state with the switch.  Reads LOCAL_NETBOX_URL / LOCAL_NETBOX_TOKEN and the C9K_* switch login from .env
 (never printed).  Interfaces and their admin state come from the live switch (`show ip interface brief`, read only).
 
-    python3 scripts/catalyst_netbox_seed.py            # dry run: prints what it would create
-    python3 scripts/catalyst_netbox_seed.py --apply
-    python3 scripts/catalyst_netbox_seed.py --remove --apply   # delete exactly what this script creates (dry run without --apply)
-    python3 scripts/catalyst_netbox_seed.py --reset --apply    # remove, then create again: a clean state for a fresh smoke test
+    python3 scripts/catalyst-edge/catalyst_netbox_seed.py            # dry run: prints what it would create
+    python3 scripts/catalyst-edge/catalyst_netbox_seed.py --apply
+    python3 scripts/catalyst-edge/catalyst_netbox_seed.py --remove --apply   # delete exactly what this script creates (dry run without --apply)
+    python3 scripts/catalyst-edge/catalyst_netbox_seed.py --reset --apply    # remove, then create again: a clean state for a fresh smoke test
 """
 from __future__ import annotations
 import argparse, re, sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parents[1]   # scripts/, where catalyst_edge.py lives
 sys.path.insert(0, str(HERE))
 import catalyst_edge as ce  # noqa: E402
 import httpx  # noqa: E402

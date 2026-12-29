@@ -11,7 +11,7 @@ Switch-side VLANs/SVIs/trunk come from catalyst_edge_routing_lab.py (`--config-o
 import argparse, re, sys, time
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parents[1]   # scripts/, where catalyst_edge.py lives
 sys.path.insert(0, str(HERE))
 import catalyst_edge as ce  # noqa: E402
 

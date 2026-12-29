@@ -232,7 +232,7 @@ def test_issues():
 
 
 def test_stage_format_and_safety():
-    spec = importlib.util.spec_from_file_location("nfstage", pathlib.Path(__file__).resolve().parents[2] / "scripts/lab_stages/netflow.py")
+    spec = importlib.util.spec_from_file_location("nfstage", pathlib.Path(__file__).resolve().parents[2] / "scripts/catalyst-edge/lab_stages/netflow.py")
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
     st = m.STAGE

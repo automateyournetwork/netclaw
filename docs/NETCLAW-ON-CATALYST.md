@@ -91,7 +91,7 @@ It reconnects on its own. After any app restart, refresh the gateway's ARP entry
 - **Mode:** `NETCLAW_EDGE_MODE=production` fails writes closed until a change-request hook approves them. `lab` mode allows writes, still audited.
 - **Telemetry:** gNMI on IOS XE needs `gnxi secure-password-auth` and a trustpoint, and rejects QoS markings in subscriptions (the Border handles this).
 - **SNMP:** many managed environments reject SNMPv2c. Use SNMPv3 for traps, or rely on the syslog and RESTCONF polling already wired in.
-- **Never** `reload`, `write erase` or `format` from NetClaw (a hard rule). The one exception is the owner-run lab test in `scripts/catalyst_edge_reload.py`: it refuses outside `NETCLAW_EDGE_MODE=lab`, needs `--lab-owner-approved`, and requires the running and startup configs to match. The Border agent and its change engine still refuse `reload` (production needs an approved change request). Review `specs/9000-edge-border-c9300/` before pointing it at production.
+- **Never** `reload`, `write erase` or `format` from NetClaw (a hard rule). The one exception is the owner-run lab test in `scripts/catalyst-edge/catalyst_edge_reload.py`: it refuses outside `NETCLAW_EDGE_MODE=lab`, needs `--lab-owner-approved`, and requires the running and startup configs to match. The Border agent and its change engine still refuse `reload` (production needs an approved change request). Review `specs/9000-edge-border-c9300/` before pointing it at production.
 
 ## Hard-won lessons (so you do not repeat them)
 
@@ -154,7 +154,7 @@ State legend: **Verified live** = ran on a real C9300; **Built, tested offline**
 | Hardening: SNMPv3 traps, TACACS+ / RADIUS sign-in, production change-request hook | Built, tested against fakes only; see `docs/EDGE-HARDENING.md` |
 | One-command gated rebuild (`scripts/catalyst_edge_rebuild.py`) | Built, unit-tested with a fake switch; never run end to end |
 | eN2N federation with an external NetClaw | **Open.** Needs the peer Border's address, certificate-pin comparison and operator go-ahead. Nothing federates without explicit approval. |
-| Persist config (`write memory`) and prove survival across a reload | **Open.** Lab only: `scripts/catalyst_edge_reload.py pre|reload|post`, run on the owner's explicit instruction. The Border itself never reloads. |
+| Persist config (`write memory`) and prove survival across a reload | **Open.** Lab only: `scripts/catalyst-edge/catalyst_edge_reload.py pre|reload|post`, run on the owner's explicit instruction. The Border itself never reloads. |
 
 **Is the Risk part of the smoke test?** Yes: the rebuild's final phase checks that the Border, the CVE / PSIRT / NetBox / pyATS members are enrolled and answer a routed request, that `/hud/` loads, and that every non-telemetry feed is ok.
 

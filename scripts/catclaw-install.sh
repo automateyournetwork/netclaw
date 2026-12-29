@@ -70,7 +70,7 @@ check_tools() {
     nmaj="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)"
     if [ "${nmaj:-0}" -ge 22 ]; then ok "Node.js $(node --version) and npm present (the kit builds the HUD with them)"
     else bad "Node.js 22 or newer is needed to build the HUD (found $(node --version)); or build the kit with --no-hud and have no HUD page"; fail=1; fi
-  else bad "Node.js 22+ and npm are missing (the kit builds the HUD with npm ci); install Node, or run scripts/catclaw_kit.py --no-hud"; fail=1; fi
+  else bad "Node.js 22+ and npm are missing (the kit builds the HUD with npm ci); install Node, or run scripts/catalyst-edge/catclaw_kit.py --no-hud"; fail=1; fi
   if command -v git >/dev/null 2>&1; then ok "git present"; else bad "git is missing (the kit fetches four pinned upstream servers with it)"; fail=1; fi
   if command -v ssh >/dev/null 2>&1; then ok "ssh present"; else warn "ssh not found"; fi
   if [ -f "$ENVF" ]; then

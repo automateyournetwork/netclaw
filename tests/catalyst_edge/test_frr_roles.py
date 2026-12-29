@@ -2,6 +2,7 @@
 import sys, pathlib, importlib.util
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "scripts" / "catalyst-edge"))
 spec = importlib.util.spec_from_file_location("gen_config", ROOT / "deploy/frr-lab/gen_config.py")
 gen = importlib.util.module_from_spec(spec); spec.loader.exec_module(gen)
 import catalyst_edge_frr as frr

@@ -1,4 +1,4 @@
-"""Feature stages for scripts/catalyst_edge_features_lab.py (spec 9000). One module per stage; each defines STAGE (or build(env) -> STAGE).
+"""Feature stages for scripts/catalyst-edge/catalyst_edge_features_lab.py (spec 9000). One module per stage; each defines STAGE (or build(env) -> STAGE).
 
 STAGE = {"name": str, "order": int, "wait": int, "config": [IOS lines], "checks": [(show command, regex that must match, what it proves)],
          "rollback": [IOS lines], "needs": [stage names]}

@@ -9,9 +9,9 @@ that does not change.  This is the one deliberate, separate exception, requested
   * it refuses unless the running config equals the startup config (so the reload proves what was saved);
   * every step is appended to ~/.local/share/netclaw/reload-test/audit.log (0600).
 
-    python3 scripts/catalyst_edge_reload.py pre                              # read-only checks
-    NETCLAW_EDGE_MODE=lab python3 scripts/catalyst_edge_reload.py reload --lab-owner-approved
-    python3 scripts/catalyst_edge_reload.py post                             # waits for the app to come back by itself
+    python3 scripts/catalyst-edge/catalyst_edge_reload.py pre                              # read-only checks
+    NETCLAW_EDGE_MODE=lab python3 scripts/catalyst-edge/catalyst_edge_reload.py reload --lab-owner-approved
+    python3 scripts/catalyst-edge/catalyst_edge_reload.py post                             # waits for the app to come back by itself
 
 Credentials come from .env (never printed).
 """
@@ -19,7 +19,7 @@ from __future__ import annotations
 import argparse, json, os, re, socket, sys, time
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parents[1]   # scripts/, where catalyst_edge.py lives
 sys.path.insert(0, str(HERE))
 import catalyst_edge as ce  # noqa: E402
 

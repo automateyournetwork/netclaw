@@ -21,7 +21,7 @@ It decodes NetFlow v5, v9 and IPFIX and keeps only **bounded aggregates**: 24 h 
 
 ## How to answer
 1. Fetch the card data; if `enabled` is false the collector is off, say so and stop.
-2. If `health.records_total` is 0: no exporter is sending. The switch side is the staged lab change `scripts/lab_stages/netflow.py`
+2. If `health.records_total` is 0: no exporter is sending. The switch side is the staged lab change `scripts/catalyst-edge/lab_stages/netflow.py`
    (Flexible NetFlow, IPFIX to 172.31.254.2:2055, source Vlan3999, input monitors on Vlan3901-3903). Say it is staged, not applied, unless exporters are listed.
 3. Top talkers / conversations are by **bytes in the last 15 minutes**; "(other)" is the remainder beyond the kept top rows, not a host.
 4. DSCP mix: 0 is best-effort; a large non-zero DSCP share means markings survive that path. Compare with the QoS card before claiming a policy works.

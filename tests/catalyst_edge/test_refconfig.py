@@ -4,8 +4,8 @@ CFG = ROOT / "deploy/catalyst-edge/parent-switch-reference.cfg"
 
 
 def test_reference_config_matches_the_installer_manifest():
-    r = subprocess.run([sys.executable, str(ROOT / "scripts/catalyst_edge_refconfig.py"), "--check"])
-    assert r.returncode == 0, "run: python3 scripts/catalyst_edge_refconfig.py"
+    r = subprocess.run([sys.executable, str(ROOT / "scripts/catalyst-edge/catalyst_edge_refconfig.py"), "--check"])
+    assert r.returncode == 0, "run: python3 scripts/catalyst-edge/catalyst_edge_refconfig.py"
 
 
 def _commands():
