@@ -35,10 +35,10 @@ class Harness:
         base=self.home/'python-runtimes/hermes-hud-agent'
         return [str(base/'venv/bin/python'),'-m','hermes_cli.main']
 
-    def call(self,effect,args,*,credentials=None,timeout=60,capture=False,cwd=None):
+    def call(self,effect,args,*,credentials=None,timeout=60,capture=False,cwd=None,log=None):
         return self.execute(args,cwd=cwd or self.home,env=self.environment(credentials),timeout=timeout,
             capture=capture,lock_fds=self.context['lockFds'],
-            started=lambda identity:self.context['writerStarted'](effect['id'],identity))
+            started=lambda identity:self.context['writerStarted'](effect['id'],identity),**({'log':log} if log else {}))
 
     def install(self,effect):
         env=self.environment();uv=shutil.which('uv',path=env['PATH'])
@@ -124,8 +124,12 @@ class Harness:
             [git,'-C',str(source),'checkout','--detach',policy.REVISION],
             [uv,'pip','install','--python',str(base/'bin/python'),'-r',str(source/'requirements.txt'),'mcp==2.3.0',
              '--overrides',str(policy.OVERRIDES)]]
-        for args in commands:
-            if self.call(effect,args,timeout=1200)['returncode']:return False
+        from setup_logs import component_log,record_log
+        log=component_log(self.deploy,'pyats')
+        try:
+            for args in commands:
+                if self.call(effect,args,timeout=1200,log=log)['returncode']:return False
+        finally:record_log(effect,self.context,self.deploy,log)
         if not self.observe_pyats(effect):return False
         self.deploy.write(effect,self.home/'python-runtimes/records/pyats',(str(base/'bin/python')+'\n').encode(),kind='runtime-record')
         return True
@@ -148,9 +152,12 @@ class Harness:
         env=self.environment();python=guarded_read(self.home/'.setup/python312',8192).decode().strip()
         if not Path(python).is_relative_to(self.home):raise Invalid('component_runtime_outside_home')
         env['NETCLAW_PY']=python
+        from setup_logs import component_log,record_log
+        log=component_log(self.deploy,component)
         result=self.execute(['/bin/bash',str(self.deploy.source/'scripts/lib/plan-python.sh'),component,str(self.deploy.source),str(self.home)],
             cwd=self.home,env=env,timeout=1200,lock_fds=self.context['lockFds'],
-            started=lambda identity:self.context['writerStarted'](effect['id'],identity))
+            started=lambda identity:self.context['writerStarted'](effect['id'],identity),log=log)
+        record_log(effect,self.context,self.deploy,log)
         if result['returncode']:return False
         record=self.home/'python-runtimes/records'/component
         try:

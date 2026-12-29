@@ -151,9 +151,12 @@ class EffectRunner:
         if not Path(python).is_relative_to(deploy.root):raise Conflict('component_runtime_outside_home')
         env.update(NETCLAW_PY=python,NETCLAW_RUNTIME_ROOT=str(deploy.root/'python-runtimes'),
                    NETCLAW_INSTALL_COMPONENT=effect['component'],GAIT_VENV=str(deploy.root/'gait-venv'))
+        from setup_logs import component_log,record_log
+        log=component_log(deploy,effect['component'])
         result=run(['/bin/bash',str(deploy.source/'scripts/lib/plan-steps.sh'),effect['component'],
                     str(deploy.source),str(deploy.root)],cwd=deploy.source,env=env,timeout=1200,
-                   lock_fds=context['lockFds'],started=lambda identity:context['writerStarted'](effect['id'],identity))
+                   lock_fds=context['lockFds'],started=lambda identity:context['writerStarted'](effect['id'],identity),log=log)
+        record_log(effect,context,deploy,log)
         deploy.reconcile_source(effect)
         if result['returncode']:return {'state':'failed'}
         if effect['component']=='gait':
