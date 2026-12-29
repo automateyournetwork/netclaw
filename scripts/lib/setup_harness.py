@@ -122,7 +122,8 @@ class Harness:
         commands=[[uv,'venv',str(base),'--python',python],
             [git,'clone','--no-checkout',policy.REPOSITORY,str(source)],
             [git,'-C',str(source),'checkout','--detach',policy.REVISION],
-            [uv,'pip','install','--python',str(base/'bin/python'),'-r',str(source/'requirements.txt'),'mcp==2.3.0']]
+            [uv,'pip','install','--python',str(base/'bin/python'),'-r',str(source/'requirements.txt'),'mcp==2.3.0',
+             '--overrides',str(policy.OVERRIDES)]]
         for args in commands:
             if self.call(effect,args,timeout=1200)['returncode']:return False
         if not self.observe_pyats(effect):return False
