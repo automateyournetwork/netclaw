@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-spec = importlib.util.spec_from_file_location('installer', Path(__file__).with_name('install-pyats-genie.py'))
+spec = importlib.util.spec_from_file_location('installer', Path(__file__).resolve().parents[1] / 'install-pyats-genie.py')
 installer = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(installer)
 READY = {'pyats': '26.8', 'genie': '26.8', 'parser': '26.8.1', 'synthetic_parse': 'passed'}

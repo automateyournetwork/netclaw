@@ -5,7 +5,7 @@ on:
     paths:
       - 'ui/netclaw-visual/**'
       - 'scripts/install-pyats-genie.py'
-      - 'scripts/test-install-pyats-genie.py'
+      - 'scripts/dev/test-install-pyats-genie.py'
       - 'tests/canvas-terminal/**'
       - 'tests/hermes-hud/**'
       - 'mcp-servers/hermes-hud-mcp/**'

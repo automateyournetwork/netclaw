@@ -24,7 +24,7 @@ import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = ROOT / 'tests/isolation/considerations.json'
 CONSIDERATIONS = (
     'endpoint-authz', 'websocket-authz', 'cross-user-retrieval', 'temp-files-terminals',

@@ -57,7 +57,7 @@ argument declarations. Search Documentation → CLI reference for:
   `chats [id-prefix]` / `chats --watch [seconds]`. Chat transcripts are conversations,
   not service logs; they can contain private content.
 - `scripts/edge-heartbeat.py`: bounded gateway-journal heartbeat investigation.
-- `scripts/measure-turn-latency.py`: gateway-log turn latency measurements;
+- `scripts/dev/measure-turn-latency.py`: gateway-log turn latency measurements;
   `MEASURE_LOG_SOURCE=file` selects its documented file mode.
 - `scripts/in2n-services.py`: service status and generated service configuration.
 - `scripts/peering-setup.sh` and `scripts/peering-launch.py`: daemon lifecycle and

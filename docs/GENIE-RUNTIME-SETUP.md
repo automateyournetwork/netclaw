@@ -72,6 +72,6 @@ Sources: [pyATS package/platform requirements](https://pypi.org/project/pyats/),
 [Genie package](https://pypi.org/project/genie/26.8/),
 [Cisco CML virtualization guidance](https://developer.cisco.com/docs/modeling-labs/faq/).
 
-Validation: `python scripts/test-install-pyats-genie.py` tests installer flow with
+Validation: `python scripts/dev/test-install-pyats-genie.py` tests installer flow with
 mock package/Genie calls (no downloads), not a live Linux installation. The real
 offline parser verification runs during installation on the user's target host.

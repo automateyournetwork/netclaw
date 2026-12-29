@@ -208,7 +208,7 @@ Python 3.10+: Follow standard conventions
 ## Adding an MCP Integration
 
 **Follow [docs/ADDING-AN-MCP.md](docs/ADDING-AN-MCP.md)** for every new MCP server or integration,
-then run `python3 scripts/reconcile-mcp.py` before pushing. CI runs the same command and fails the
+then run `python3 scripts/dev/reconcile-mcp.py` before pushing. CI runs the same command and fails the
 merge on a non-zero exit.
 
 Established by spec 075. It exists because three integrations once shipped hardcoded to a foreign

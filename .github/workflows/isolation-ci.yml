@@ -41,7 +41,7 @@ jobs:
           node-version: '24'
 
       - name: Validate the manifest
-        run: python3 scripts/isolation-suite.py --check
+        run: python3 scripts/dev/isolation-suite.py --check
 
       - name: Prepare the federation test environment
         # Same requirements as the n2n entry in tests/contract-suites.json.
@@ -64,7 +64,7 @@ jobs:
           echo "NETCLAW_KC_STATE=$HOME/.local/share/netclaw/r20a-keycloak" >> "$GITHUB_ENV"
 
       - name: Run the isolation gate
-        run: python3 scripts/isolation-suite.py --report isolation-report
+        run: python3 scripts/dev/isolation-suite.py --report isolation-report
 
       - name: Publish the report
         if: always()

@@ -174,7 +174,7 @@ For pyATS, use the dedicated [HTTP migration](PYATS-HTTP-MIGRATION.md).
 
 ## Contract tests do not replace operator runtimes
 
-`python3 scripts/run-contract-tests.py --suite all --prepare` creates named
+`python3 scripts/dev/run-contract-tests.py --suite all --prepare` creates named
 environments under `.contract-test-envs/`, including ANTA, multivendor and Zabbix.
 Existing `mcp-servers/*/.venv` operator runtimes stay in place; no manual move or
 data migration is needed. Older test environments are not automatically removed.

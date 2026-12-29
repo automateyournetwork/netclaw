@@ -5,7 +5,7 @@ Scans MCP server Python files for security issues WITHOUT running the servers.
 Uses pattern matching similar to CodeGuard rules.
 
 Usage:
-    python3 scripts/scan-all-mcp-source.py [--output FILE] [--json]
+    python3 scripts/dev/scan-all-mcp-source.py [--output FILE] [--json]
 """
 
 import argparse
@@ -220,7 +220,7 @@ def main():
 
     # Find netclaw root
     script_dir = Path(__file__).parent
-    netclaw_root = script_dir.parent
+    netclaw_root = script_dir.parent.parent
     mcp_base = netclaw_root / args.mcp_dir
 
     if not mcp_base.exists():

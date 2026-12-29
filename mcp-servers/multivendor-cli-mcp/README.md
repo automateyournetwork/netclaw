@@ -148,7 +148,7 @@ Every result reports which path supplied the credential, so you can audit a depl
 ## Step 4 — Verify
 
 ```bash
-python3 scripts/reconcile-mcp.py          # must exit 0
+python3 scripts/dev/reconcile-mcp.py          # must exit 0
 ```
 
 Then, from NetClaw:

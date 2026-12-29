@@ -10,7 +10,7 @@ prepares Python dependencies only. CI installs both dependency sets for this sui
 
 ## Three separate evidence levels
 
-1. `python3 scripts/run-contract-tests.py --suite hermes-hud --prepare --strict-capabilities`
+1. `python3 scripts/dev/run-contract-tests.py --suite hermes-hud --prepare --strict-capabilities`
    runs isolated ledger, admission, guard, recovery, launch and resolver contracts.
    Its real-agent test is intentionally skipped without the three fixture interpreter/source
    variables. A passing offline suite alone does not qualify Hermes execution.

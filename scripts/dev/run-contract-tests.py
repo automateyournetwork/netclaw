@@ -39,7 +39,7 @@ from urllib import parse as urlparse
 from urllib import request as urlrequest
 
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_MANIFEST = REPO_ROOT / "tests" / "contract-suites.json"
 MARKER_NAME = ".netclaw-contract-env.json"
 MAX_OUTPUT = 16_000

@@ -26,7 +26,7 @@ Two rules that keep this honest rather than merely green:
    by a human who then owns the entry.
 
 Usage:
-    python3 scripts/verify-spec-artifacts.py [--warn-only] [--specs-dir DIR]
+    python3 scripts/dev/verify-spec-artifacts.py [--warn-only] [--specs-dir DIR]
 
 Exit 0 clean, 1 on findings (0 with --warn-only).
 """
@@ -35,7 +35,7 @@ import os
 import re
 import sys
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 # Specs that predate the check and are accepted as-is. Each entry is a decision
 # somebody made and owns -- NOT a date cutoff, which would silently absolve

@@ -57,7 +57,7 @@ echo "=== Clean repository: every surface reconciled ==="
 # cannot pass and would make this assertion a statement about the machine rather than the
 # repository. Its own gate behaviour is asserted separately below, against fixtures.
 assert_exit 0 "reconcile-mcp.py exits 0 on a reconciled tree (declaration surfaces)" \
-    python3 "$REPO_ROOT/scripts/reconcile-mcp.py" \
+    python3 "$REPO_ROOT/scripts/dev/reconcile-mcp.py" \
         --surface catalog --surface dependencies --surface docs \
         --surface meraki-ids --surface portability
 assert_exit 0 "verify-catalog-coverage.py exits 0" \
@@ -65,7 +65,7 @@ assert_exit 0 "verify-catalog-coverage.py exits 0" \
 assert_exit 0 "verify-inventory-counts.py exits 0" \
     python3 "$REPO_ROOT/scripts/verify-inventory-counts.py"
 assert_exit 0 "check-mcp-portability.py exits 0" \
-    python3 "$REPO_ROOT/scripts/check-mcp-portability.py"
+    python3 "$REPO_ROOT/scripts/dev/check-mcp-portability.py"
 
 echo
 echo "=== Portability surface: a machine-specific path must fail ==="
@@ -76,11 +76,11 @@ cat >"$TMP/machine-specific.json" <<'JSON'
 }}
 JSON
 assert_exit 1 "a /home/ path fails the portability check" \
-    python3 "$REPO_ROOT/scripts/check-mcp-portability.py" --config "$TMP/machine-specific.json"
+    python3 "$REPO_ROOT/scripts/dev/check-mcp-portability.py" --config "$TMP/machine-specific.json"
 assert_mentions "broken-mcp" "the failure names the offending entry" \
-    python3 "$REPO_ROOT/scripts/check-mcp-portability.py" --config "$TMP/machine-specific.json"
+    python3 "$REPO_ROOT/scripts/dev/check-mcp-portability.py" --config "$TMP/machine-specific.json"
 assert_mentions "machine-specific" "the failure states what is wrong" \
-    python3 "$REPO_ROOT/scripts/check-mcp-portability.py" --config "$TMP/machine-specific.json"
+    python3 "$REPO_ROOT/scripts/dev/check-mcp-portability.py" --config "$TMP/machine-specific.json"
 
 echo
 echo "=== Portability surface: legitimate system paths must NOT fail (FR-004) ==="
@@ -91,20 +91,20 @@ cat >"$TMP/system-paths.json" <<'JSON'
 }}
 JSON
 assert_exit 0 "/usr/bin/python3 and npx package specs pass" \
-    python3 "$REPO_ROOT/scripts/check-mcp-portability.py" --config "$TMP/system-paths.json"
+    python3 "$REPO_ROOT/scripts/dev/check-mcp-portability.py" --config "$TMP/system-paths.json"
 
 echo
 echo "=== Portability surface: --warn-only suppresses the failure exit ==="
 assert_exit 0 "--warn-only exits 0 despite findings" \
-    python3 "$REPO_ROOT/scripts/check-mcp-portability.py" --config "$TMP/machine-specific.json" --warn-only
+    python3 "$REPO_ROOT/scripts/dev/check-mcp-portability.py" --config "$TMP/machine-specific.json" --warn-only
 
 echo
 echo "=== Cannot-run is distinguishable from inconsistent (exit 2) ==="
 assert_exit 2 "a missing config yields exit 2, not 1" \
-    python3 "$REPO_ROOT/scripts/check-mcp-portability.py" --config "$TMP/does-not-exist.json"
+    python3 "$REPO_ROOT/scripts/dev/check-mcp-portability.py" --config "$TMP/does-not-exist.json"
 printf 'not json at all' >"$TMP/broken.json"
 assert_exit 2 "an unparseable config yields exit 2, not 1" \
-    python3 "$REPO_ROOT/scripts/check-mcp-portability.py" --config "$TMP/broken.json"
+    python3 "$REPO_ROOT/scripts/dev/check-mcp-portability.py" --config "$TMP/broken.json"
 
 echo
 echo "=== Orchestrator aggregates a surface failure (FR-008) ==="
@@ -112,21 +112,21 @@ echo "=== Orchestrator aggregates a surface failure (FR-008) ==="
 # orchestrator at a repo copy whose config is defective. Only the config is
 # swapped; scripts are symlinked so this stays cheap.
 FAKE="$TMP/repo"
-mkdir -p "$FAKE/scripts" "$FAKE/config" "$FAKE/mcp-servers" "$FAKE/workspace/skills"
+mkdir -p "$FAKE/scripts/dev" "$FAKE/config" "$FAKE/mcp-servers" "$FAKE/workspace/skills"
 for f in reconcile-mcp.py check-mcp-portability.py; do
-    cp "$REPO_ROOT/scripts/$f" "$FAKE/scripts/$f"
+    cp "$REPO_ROOT/scripts/dev/$f" "$FAKE/scripts/dev/$f"
 done
 cp "$TMP/machine-specific.json" "$FAKE/config/openclaw.json"
 assert_exit 1 "orchestrator exits 1 when the portability surface fails" \
-    python3 "$FAKE/scripts/reconcile-mcp.py" --surface portability
+    python3 "$FAKE/scripts/dev/reconcile-mcp.py" --surface portability
 assert_exit 0 "orchestrator --warn-only exits 0 despite a failing surface" \
-    python3 "$FAKE/scripts/reconcile-mcp.py" --surface portability --warn-only
+    python3 "$FAKE/scripts/dev/reconcile-mcp.py" --surface portability --warn-only
 
 echo
 echo "=== Orchestrator reports exit 2 when a check script is missing ==="
-rm "$FAKE/scripts/check-mcp-portability.py"
+rm "$FAKE/scripts/dev/check-mcp-portability.py"
 assert_exit 2 "a missing check script yields exit 2" \
-    python3 "$FAKE/scripts/reconcile-mcp.py" --surface portability
+    python3 "$FAKE/scripts/dev/reconcile-mcp.py" --surface portability
 
 echo
 echo "=== Dependency-pin surface (spec 077 / R0a) ==="
@@ -181,8 +181,8 @@ assert_exit 0 "--warn-only exits 0 despite findings" \
 echo
 echo "--- startup surface ---"
 SUP="$TMP/startup"
-mkdir -p "$SUP/scripts" "$SUP/mcp-servers/good-mcp" "$SUP/mcp-servers/broken-mcp"
-cp "$REPO_ROOT/scripts/check-server-startup.py" "$SUP/scripts/"
+mkdir -p "$SUP/scripts/dev" "$SUP/mcp-servers/good-mcp" "$SUP/mcp-servers/broken-mcp"
+cp "$REPO_ROOT/scripts/dev/check-server-startup.py" "$SUP/scripts/dev/"
 
 # A server that imports cleanly and then blocks reading stdio is CORRECT MCP
 # behaviour -- a timeout must never be reported as a failure. Getting this
@@ -197,7 +197,7 @@ EOF
 write_cfg() { printf '%s
 ' "$1" >"$SUP/config.json"; }
 mkdir -p "$SUP/config"
-run_startup() { python3 "$SUP/scripts/check-server-startup.py" --config "$SUP/config/openclaw.json" "$@"; }
+run_startup() { python3 "$SUP/scripts/dev/check-server-startup.py" --config "$SUP/config/openclaw.json" "$@"; }
 
 python3 - "$SUP" <<'EOF'
 import json, sys, os
@@ -252,11 +252,11 @@ assert_exit 0 "--warn-only exits 0 despite startup findings" run_startup --warn-
 # dict now has a real entry (RADKit), and matching `= {}` silently stopped applying --
 # the test passed for the wrong reason until spec 090 populated it.
 sed 's/^STARTUP_EXCEPTIONS: dict\[str, str\] = {$/&\n    "broken-mcp": "test",/' \
-    "$REPO_ROOT/scripts/check-server-startup.py" >"$SUP/scripts/excepted.py"
-grep -q '"broken-mcp": "test"' "$SUP/scripts/excepted.py" || \
+    "$REPO_ROOT/scripts/dev/check-server-startup.py" >"$SUP/scripts/dev/excepted.py"
+grep -q '"broken-mcp": "test"' "$SUP/scripts/dev/excepted.py" || \
     { printf '  FAIL could not inject a STARTUP_EXCEPTIONS entry\n'; FAIL=$((FAIL + 1)); }
 assert_exit 0 "a server in STARTUP_EXCEPTIONS is suppressed" \
-    python3 "$SUP/scripts/excepted.py" --config "$SUP/config/openclaw.json"
+    python3 "$SUP/scripts/dev/excepted.py" --config "$SUP/config/openclaw.json"
 
 # A remote/HTTP server has no local process to launch and must be skipped, not
 # reported as broken.
@@ -276,12 +276,12 @@ assert_exit 0 "a remote server is skipped, not failed" run_startup
 echo
 echo "--- meraki capability-id surface ---"
 MER="$TMP/meraki"
-mkdir -p "$MER/scripts" "$MER/workspace/skills/meraki-probe" \
+mkdir -p "$MER/scripts/dev" "$MER/workspace/skills/meraki-probe" \
          "$MER/specs/089-meraki-official/contracts"
-cp "$REPO_ROOT/scripts/check-meraki-capability-ids.py" "$MER/scripts/"
+cp "$REPO_ROOT/scripts/dev/check-meraki-capability-ids.py" "$MER/scripts/dev/"
 cp "$REPO_ROOT/specs/089-meraki-official/contracts/meraki-capability-ids.json" \
    "$MER/specs/089-meraki-official/contracts/"
-run_meraki() { python3 "$MER/scripts/check-meraki-capability-ids.py" "$@"; }
+run_meraki() { python3 "$MER/scripts/dev/check-meraki-capability-ids.py" "$@"; }
 
 # A real reachable GET must pass.
 printf 'Call `getNetworkWirelessSsids` for the SSID list.\n' \
@@ -318,7 +318,7 @@ assert_exit 0 "--warn-only exits 0 despite meraki-id findings" run_meraki --warn
 
 # The real repository skills must be clean.
 assert_exit 0 "the shipped Meraki skills cite only real capability IDs" \
-    python3 "$REPO_ROOT/scripts/check-meraki-capability-ids.py"
+    python3 "$REPO_ROOT/scripts/dev/check-meraki-capability-ids.py"
 
 # ── pip helper: PEP 668 and legibility (spec 090) ─────────────────────────────
 # netclaw_pip_install had no PEP 668 handling, so on an externally-managed host the
@@ -392,7 +392,7 @@ cfg = {"mcpServers": {"absent-component": {"command": "python3",
 json.dump(cfg, open(os.path.join(root, "config/openclaw.json"), "w"))
 EOF
 assert_exit 0 "a component whose vendored directory was never cloned is skipped" \
-    python3 "$REPO_ROOT/scripts/check-server-startup.py" --config "$NI/config/openclaw.json"
+    python3 "$REPO_ROOT/scripts/dev/check-server-startup.py" --config "$NI/config/openclaw.json"
 
 # But a wrong path INSIDE a directory that DOES exist is still the aruba-cx-mcp bug.
 python3 - "$NI" "$REPO_ROOT" <<'EOF'
@@ -405,15 +405,15 @@ cfg = {"mcpServers": {"bad-path": {"command": "python3",
 json.dump(cfg, open(os.path.join(root, "config/openclaw.json"), "w"))
 EOF
 assert_exit 1 "a wrong path inside an EXISTING vendored directory still fails" \
-    python3 "$REPO_ROOT/scripts/check-server-startup.py" --config "$NI/config/openclaw.json"
+    python3 "$REPO_ROOT/scripts/dev/check-server-startup.py" --config "$NI/config/openclaw.json"
 
 # ── startup surface is a HARD GATE now (spec 090) ─────────────────────────────
 # Spec 088 shipped it warn-only because seven servers were dead. Six are fixed and the
 # seventh is excepted with a reason, so a dead server must now break the build. If this
 # test fails, someone re-added "startup" to ALWAYS_WARN.
-GATE="$TMP/gate"; mkdir -p "$GATE/scripts" "$GATE/config"
+GATE="$TMP/gate"; mkdir -p "$GATE/scripts/dev" "$GATE/config"
 for f in reconcile-mcp.py check-server-startup.py; do
-    cp "$REPO_ROOT/scripts/$f" "$GATE/scripts/$f"
+    cp "$REPO_ROOT/scripts/dev/$f" "$GATE/scripts/dev/$f"
 done
 python3 - "$GATE" <<'EOF'
 import json, os, sys
@@ -423,7 +423,7 @@ cfg = {"mcpServers": {"broken-mcp": {"command": "python3",
 json.dump(cfg, open(os.path.join(root, "config/openclaw.json"), "w"))
 EOF
 assert_exit 1 "a dead server FAILS reconciliation (startup is not warn-only)" \
-    python3 "$GATE/scripts/reconcile-mcp.py" --surface startup
+    python3 "$GATE/scripts/dev/reconcile-mcp.py" --surface startup
 
 # A config/inventory file the server loads is NOT a missing entry point -- spec 088's
 # generic pattern reported junos-mcp's absent devices.json as an entry-point problem.
@@ -441,7 +441,7 @@ json.dump(cfg, open(os.path.join(root, "missingdatacfg.json"), "w"))
 EOF
 assert_mentions "a file the server loads at startup is missing" \
     "a missing runtime data file is distinguished from a missing entry point" \
-    python3 "$REPO_ROOT/scripts/check-server-startup.py" --config "$TMP/missingdatacfg.json"
+    python3 "$REPO_ROOT/scripts/dev/check-server-startup.py" --config "$TMP/missingdatacfg.json"
 
 
 # ── Package-reference surface (spec 093) ──────────────────────────────────────
@@ -451,10 +451,10 @@ assert_mentions "a file the server loads at startup is missing" \
 echo
 echo "--- package-reference surface ---"
 PKG="$TMP/pkg"
-mkdir -p "$PKG/scripts" "$PKG/workspace/skills/probe-skill" \
+mkdir -p "$PKG/scripts/dev" "$PKG/workspace/skills/probe-skill" \
          "$PKG/specs/093-package-reference-check/contracts"
-cp "$REPO_ROOT/scripts/check-package-references.py" "$PKG/scripts/"
-run_pkg() { python3 "$PKG/scripts/check-package-references.py" "$@"; }
+cp "$REPO_ROOT/scripts/dev/check-package-references.py" "$PKG/scripts/dev/"
+run_pkg() { python3 "$PKG/scripts/dev/check-package-references.py" "$@"; }
 MAN="$PKG/specs/093-package-reference-check/contracts/verified-packages.json"
 cat >"$MAN" <<'JSON'
 {"packages": {
@@ -510,7 +510,7 @@ assert_exit 2 "a missing manifest yields exit 2, not a false pass" run_pkg
 
 # The real repository must be clean.
 assert_exit 0 "every package the shipped skills invoke is verified to exist" \
-    python3 "$REPO_ROOT/scripts/check-package-references.py"
+    python3 "$REPO_ROOT/scripts/dev/check-package-references.py"
 
 echo
 echo "=== Summary ==="

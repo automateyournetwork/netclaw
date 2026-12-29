@@ -15,7 +15,7 @@ def load(name, filename):
 
 
 patcher = load('fastmcp_patcher', 'apply-fastmcp-patches.py')
-checker = load('fastmcp_checker', 'check-fastmcp-compat.py')
+checker = load('fastmcp_checker', 'dev/check-fastmcp-compat.py')
 
 
 def test_all_owned_servers_have_current_dependency_contract():

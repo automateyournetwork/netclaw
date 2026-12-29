@@ -381,7 +381,7 @@ use synthetic fixtures, not captured Cisco IQ traffic.
 
 ```bash
 bash tests/cisco-iq/run-tests.sh
-python3 scripts/run-contract-tests.py --suite cisco-iq
+python3 scripts/dev/run-contract-tests.py --suite cisco-iq
 ```
 
 Offline only: a loopback mock stands in for the endpoint. Live connectivity is reported as

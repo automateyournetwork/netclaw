@@ -87,17 +87,17 @@ do not treat their success as proof that live credentials and vendor APIs work.
 ## Reproducing verification
 
 ```sh
-python3 scripts/check-fastmcp-compat.py
+python3 scripts/dev/check-fastmcp-compat.py
 python3 scripts/check-dependency-pins.py
-python3 scripts/verify-spec-artifacts.py
-python3 scripts/run-contract-tests.py --suite fastmcp
+python3 scripts/dev/verify-spec-artifacts.py
+python3 scripts/dev/run-contract-tests.py --suite fastmcp
 ```
 
 Install each owned requirements/pyproject manifest in its own environment under
 the checked-in bounds. The catalog runner accepts a dependency-complete interpreter:
 
 ```sh
-python3 scripts/check-fastmcp-compat.py --python /path/to/venv/bin/python \
+python3 scripts/dev/check-fastmcp-compat.py --python /path/to/venv/bin/python \
   --catalogs /tmp/owned-catalogs.json
 ```
 
@@ -107,7 +107,7 @@ under `/tmp/review/mcp-servers/<directory>`, and apply each component patch:
 ```sh
 python3 scripts/apply-fastmcp-patches.py --root /tmp/review --component cml --check
 python3 scripts/apply-fastmcp-patches.py --root /tmp/review --component cml
-python3 scripts/check-fastmcp-external.py --sources /tmp/review/mcp-servers \
+python3 scripts/dev/check-fastmcp-external.py --sources /tmp/review/mcp-servers \
   --python /path/to/dependency-complete/bin/python --output /tmp/external-catalogs.json
 ```
 

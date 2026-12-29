@@ -19,14 +19,14 @@ Spec IDs identify design work, not releases: spec 130 could ship as 1.1.0; the n
 Use the [contribution workflow](../CONTRIBUTING.md). Complete the spec, tests and verification before release. From the repository root, preview the bump (replace `130` with the actual completed spec):
 
 ```bash
-python3 scripts/prepare-release.py --bump minor --spec 130
+python3 scripts/dev/prepare-release.py --bump minor --spec 130
 # Use --bump patch for fixes, documentation and maintenance.
 ```
 
 After checking the proposal, write the files:
 
 ```bash
-python3 scripts/prepare-release.py --bump minor --spec 130 --apply
+python3 scripts/dev/prepare-release.py --bump minor --spec 130 --apply
 ```
 
 The helper validates the existing version/notes/changelog and the specified spec's artifacts, then updates `VERSION`, prepends the changelog entry and creates release-note scaffolding. Preview is the default; it makes no changes. It refuses ambiguous/missing spec IDs and existing target notes. It does not commit, push, tag, publish, contact providers or change component versions.
@@ -36,10 +36,10 @@ Replace every `RELEASE_TODO` in the notes with shipped changes, upgrade/compatib
 ## 2. Verify and merge
 
 ```bash
-python3 scripts/prepare-release.py --check
-python3 scripts/test-prepare-release.py
-python3 scripts/verify-spec-artifacts.py
-python3 scripts/reconcile-mcp.py --surface catalog --surface dependencies --surface docs --surface meraki-ids --surface packages --surface portability
+python3 scripts/dev/prepare-release.py --check
+python3 scripts/dev/test-prepare-release.py
+python3 scripts/dev/verify-spec-artifacts.py
+python3 scripts/dev/reconcile-mcp.py --surface catalog --surface dependencies --surface docs --surface meraki-ids --surface packages --surface portability
 ```
 
 Run the relevant contract suites and component checks listed in CONTRIBUTING.md. Review limitations in the release notes and inspect the final diff for secrets/private artifacts. Merge through a PR after applicable CI passes. Do not bypass a failing check with an administrator merge.
@@ -54,7 +54,7 @@ Start from a clean checkout of merged `main`, update it by fast-forward, and ins
 git switch main
 git pull --ff-only
 git status --short
-python3 scripts/prepare-release.py --check
+python3 scripts/dev/prepare-release.py --check
 release_version=$(cat VERSION)
 release_commit=$(git rev-parse HEAD)
 gh run list --commit "$release_commit"

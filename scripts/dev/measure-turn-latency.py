@@ -15,7 +15,7 @@ Reports, in one invocation:
      36s-452s baseline.
 
 Usage:
-    python3 scripts/measure-turn-latency.py [--phone-sample-size N]
+    python3 scripts/dev/measure-turn-latency.py [--phone-sample-size N]
 
 Requires: the openclaw-gateway systemd --user service running and readable via
 `journalctl --user -u openclaw-gateway` (or set MEASURE_LOG_SOURCE=file and
@@ -32,7 +32,7 @@ import sys
 import time
 import uuid
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "mcp-servers", "protocol-mcp"))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "mcp-servers", "protocol-mcp"))
 
 TRACE_RE = re.compile(
     r"\[trace:embedded-run\] prep stages: runId=(?P<run_id>[0-9a-f-]+) "

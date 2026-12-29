@@ -6097,7 +6097,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/add-skill-licenses.py",
+      "path": "scripts/dev/add-skill-licenses.py",
       "kind": "Python",
       "flags": [
         "--add-frontmatter",
@@ -6234,7 +6234,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/build-catalog.mjs",
+      "path": "scripts/dev/build-catalog.mjs",
       "kind": "Node launcher",
       "flags": [
         "--check"
@@ -6338,7 +6338,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/check-catalog-links.py",
+      "path": "scripts/dev/check-catalog-links.py",
       "kind": "Python",
       "flags": [
         "--base-ref",
@@ -6372,7 +6372,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/check-catalog-metadata.py",
+      "path": "scripts/dev/check-catalog-metadata.py",
       "kind": "Python",
       "flags": [],
       "declarations": [],
@@ -6380,7 +6380,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/check-comms-catalog.py",
+      "path": "scripts/dev/check-comms-catalog.py",
       "kind": "Python",
       "flags": [],
       "declarations": [],
@@ -6412,7 +6412,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/check-fastmcp-compat.py",
+      "path": "scripts/dev/check-fastmcp-compat.py",
       "kind": "Python",
       "flags": [
         "--catalogs",
@@ -6441,7 +6441,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/check-fastmcp-external.py",
+      "path": "scripts/dev/check-fastmcp-external.py",
       "kind": "Python",
       "flags": [
         "--components",
@@ -6484,7 +6484,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/check-mcp-portability.py",
+      "path": "scripts/dev/check-mcp-portability.py",
       "kind": "Python",
       "flags": [
         "--config",
@@ -6518,7 +6518,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/check-mcp-tasks.py",
+      "path": "scripts/dev/check-mcp-tasks.py",
       "kind": "Python",
       "flags": [
         "--catalogs"
@@ -6537,7 +6537,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/check-meraki-capability-ids.py",
+      "path": "scripts/dev/check-meraki-capability-ids.py",
       "kind": "Python",
       "flags": [
         "--warn-only"
@@ -6556,7 +6556,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/check-mobile-bundle.py",
+      "path": "scripts/dev/check-mobile-bundle.py",
       "kind": "Python",
       "flags": [],
       "declarations": [
@@ -6573,7 +6573,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/check-package-references.py",
+      "path": "scripts/dev/check-package-references.py",
       "kind": "Python",
       "flags": [
         "--refresh",
@@ -6597,7 +6597,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/check-server-startup.py",
+      "path": "scripts/dev/check-server-startup.py",
       "kind": "Python",
       "flags": [
         "--config",
@@ -6632,7 +6632,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/check-skill-limits.py",
+      "path": "scripts/dev/check-skill-limits.py",
       "kind": "Python",
       "flags": [
         "--json",
@@ -11644,7 +11644,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/isolation-suite.py",
+      "path": "scripts/dev/isolation-suite.py",
       "kind": "Python",
       "flags": [
         "--check",
@@ -14775,7 +14775,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/measure-turn-latency.py",
+      "path": "scripts/dev/measure-turn-latency.py",
       "kind": "Python",
       "flags": [
         "--json",
@@ -16786,7 +16786,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/prepare-release.py",
+      "path": "scripts/dev/prepare-release.py",
       "kind": "Python",
       "flags": [
         "--apply",
@@ -16820,7 +16820,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/probe-mist-mcp.py",
+      "path": "scripts/dev/probe-mist-mcp.py",
       "kind": "Python",
       "flags": [
         "--count"
@@ -17529,7 +17529,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/reconcile-mcp.py",
+      "path": "scripts/dev/reconcile-mcp.py",
       "kind": "Python",
       "flags": [
         "--help",
@@ -17600,7 +17600,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/register-mcps-with-defenseclaw.py",
+      "path": "scripts/dev/register-mcps-with-defenseclaw.py",
       "kind": "Python",
       "flags": [
         "--args",
@@ -17683,7 +17683,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/run-contract-tests.py",
+      "path": "scripts/dev/run-contract-tests.py",
       "kind": "Python",
       "flags": [
         "--json",
@@ -17796,7 +17796,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/scan-all-mcp-source.py",
+      "path": "scripts/dev/scan-all-mcp-source.py",
       "kind": "Python",
       "flags": [
         "--json",
@@ -17829,7 +17829,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/scan-all-mcps.sh",
+      "path": "scripts/dev/scan-all-mcps.sh",
       "kind": "Shell",
       "flags": [],
       "declarations": [
@@ -17842,7 +17842,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/scan-mcp-files.sh",
+      "path": "scripts/dev/scan-mcp-files.sh",
       "kind": "Shell",
       "flags": [],
       "declarations": [],
@@ -17850,7 +17850,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/scan-mcp-source.sh",
+      "path": "scripts/dev/scan-mcp-source.sh",
       "kind": "Shell",
       "flags": [
         "--json"
@@ -18551,7 +18551,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/test-install-pyats-genie.py",
+      "path": "scripts/dev/test-install-pyats-genie.py",
       "kind": "Python",
       "flags": [
         "--isolated",
@@ -18563,7 +18563,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/test-prepare-release.py",
+      "path": "scripts/dev/test-prepare-release.py",
       "kind": "Python",
       "flags": [],
       "declarations": [],
@@ -18571,7 +18571,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/trace-skill.py",
+      "path": "scripts/dev/trace-skill.py",
       "kind": "Python",
       "flags": [
         "--json"
@@ -18730,7 +18730,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/verify-spec-artifacts.py",
+      "path": "scripts/dev/verify-spec-artifacts.py",
       "kind": "Python",
       "flags": [
         "--specs-dir",

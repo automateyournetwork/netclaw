@@ -63,7 +63,7 @@ flutter build ios --release --no-codesign
 From the repository root, check the actual built bundles and prepare the archive:
 
 ```sh
-python3 scripts/check-mobile-bundle.py mobile/netclaw-mobile/build/ios/iphoneos/Runner.app
+python3 scripts/dev/check-mobile-bundle.py mobile/netclaw-mobile/build/ios/iphoneos/Runner.app
 bash scripts/mobile-release-archive.sh
 ```
 

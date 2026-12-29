@@ -8,7 +8,7 @@ import re
 import sys
 from urllib.parse import urlsplit
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts/lib'))
 from mcp_environment import load_mcp_template
 from setup_schema import loads, validate

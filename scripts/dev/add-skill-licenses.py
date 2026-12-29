@@ -5,7 +5,7 @@ This script scans all SKILL.md files in the workspace/skills directory
 and adds a 'license: Apache-2.0' field if missing from the YAML frontmatter.
 
 Usage:
-    python3 scripts/add-skill-licenses.py [--dry-run] [--license LICENSE]
+    python3 scripts/dev/add-skill-licenses.py [--dry-run] [--license LICENSE]
 
 Options:
     --dry-run    Show what would be changed without modifying files
@@ -195,7 +195,7 @@ def main():
     else:
         # Try netclaw workspace first, then openclaw
         script_dir = Path(__file__).parent
-        netclaw_skills = script_dir.parent / "workspace" / "skills"
+        netclaw_skills = script_dir.parent.parent / "workspace" / "skills"
         if netclaw_skills.exists():
             skills_dir = netclaw_skills
         else:

@@ -4,7 +4,7 @@ import sys
 
 from conftest import ROOT, make_skills, write_policy
 
-CHECK = ROOT / "scripts" / "check-skill-limits.py"
+CHECK = ROOT / "scripts" / "dev" / "check-skill-limits.py"
 
 
 def run(*args):
@@ -45,7 +45,7 @@ def test_invalid_policy_exits_2(tmp_path):
 
 
 def test_reconcile_surface_runs_and_reports():
-    result = subprocess.run([sys.executable, str(ROOT / "scripts/reconcile-mcp.py"), "--surface", "skill-limits"],
+    result = subprocess.run([sys.executable, str(ROOT / "scripts/dev/reconcile-mcp.py"), "--surface", "skill-limits"],
                             capture_output=True, text=True)
     assert result.returncode == 0, result.stdout + result.stderr
     assert "skill-limits" in result.stdout

@@ -51,7 +51,7 @@ xcodebuild archive \
   -destination "generic/platform=iOS" \
   -allowProvisioningUpdates
 
-python3 "$REPO_ROOT/scripts/check-mobile-bundle.py" "$ARCHIVE_PATH/Products/Applications/Runner.app"
+python3 "$REPO_ROOT/scripts/dev/check-mobile-bundle.py" "$ARCHIVE_PATH/Products/Applications/Runner.app"
 
 echo -e "${GREEN}==>${NC} Exporting for App Store Connect..."
 # -allowProvisioningUpdates: automatic signing's App Store distribution

@@ -2568,7 +2568,7 @@ Flags mentioned: none
 ```text
 ```
 
-## scripts/add-skill-licenses.py
+## scripts/dev/add-skill-licenses.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -2636,7 +2636,7 @@ L288: parser.add_argument("--agent", default="main",
 L28: Usage:
 ```
 
-## scripts/build-catalog.mjs
+## scripts/dev/build-catalog.mjs
 
 Node entry point; argument/source references only. npm wrapper commands are indexed separately.
 
@@ -2691,7 +2691,7 @@ L21: parser.add_argument('--request-file', required=True, type=Path, help='Priva
 L22: parser.add_argument('--output', required=True, type=Path, help='New file in a private directory')
 ```
 
-## scripts/check-catalog-links.py
+## scripts/dev/check-catalog-links.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -2705,7 +2705,7 @@ L58: parser.add_argument('--syntax-only', action='store_true')
 L59: parser.add_argument('--base-ref', help='PR base commit: check newly introduced public URLs only')
 ```
 
-## scripts/check-catalog-metadata.py
+## scripts/dev/check-catalog-metadata.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -2714,7 +2714,7 @@ Flags mentioned: none
 ```text
 ```
 
-## scripts/check-comms-catalog.py
+## scripts/dev/check-comms-catalog.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -2735,7 +2735,7 @@ L354: ap.add_argument("--json", action="store_true", dest="as_json")
 L355: ap.add_argument("--warn-only", action="store_true")
 ```
 
-## scripts/check-fastmcp-compat.py
+## scripts/dev/check-fastmcp-compat.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -2748,7 +2748,7 @@ L152: parser.add_argument('--python', default=sys.executable)
 L153: parser.add_argument('--probe', help=argparse.SUPPRESS)
 ```
 
-## scripts/check-fastmcp-external.py
+## scripts/dev/check-fastmcp-external.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -2764,7 +2764,7 @@ L108: parser.add_argument('--components',nargs='+',choices=ENTRIES)
 L64: sys.argv=[str(base/source) if source else name]
 ```
 
-## scripts/check-mcp-portability.py
+## scripts/dev/check-mcp-portability.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -2782,7 +2782,7 @@ L140: parser.add_argument("--json", action="store_true", dest="as_json",
                         help="emit machine-readable results")
 ```
 
-## scripts/check-mcp-tasks.py
+## scripts/dev/check-mcp-tasks.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -2793,7 +2793,7 @@ L58: argparse.ArgumentParser(description=__doc__)
 L59: parser.add_argument('--catalogs',type=Path,help='fresh check-fastmcp-compat.py JSON evidence')
 ```
 
-## scripts/check-meraki-capability-ids.py
+## scripts/dev/check-meraki-capability-ids.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -2804,7 +2804,7 @@ L108: argparse.ArgumentParser(description=__doc__)
 L109: ap.add_argument("--warn-only", action="store_true", help="report findings but exit 0")
 ```
 
-## scripts/check-mobile-bundle.py
+## scripts/dev/check-mobile-bundle.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -2815,7 +2815,7 @@ L34: argparse.ArgumentParser(description=__doc__)
 L35: parser.add_argument('app', type=Path)
 ```
 
-## scripts/check-package-references.py
+## scripts/dev/check-package-references.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -2828,7 +2828,7 @@ L186: ap.add_argument("--refresh", action="store_true",
                     help="re-query the registries and rewrite the manifest (needs network)")
 ```
 
-## scripts/check-server-startup.py
+## scripts/dev/check-server-startup.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -2844,7 +2844,7 @@ L242: ap.add_argument("--config", default=CONFIG,
 L184: if cmd in ("npx", "uvx", "docker", "node", "npm") and not shutil.which(cmd):
 ```
 
-## scripts/check-skill-limits.py
+## scripts/dev/check-skill-limits.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -4668,7 +4668,7 @@ L224: echo "  Usage:"
 L231: echo "    1. Restart OpenClaw gateway: systemctl --user restart openclaw-gateway.service"
 ```
 
-## scripts/isolation-suite.py
+## scripts/dev/isolation-suite.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -6068,7 +6068,7 @@ Flags mentioned: none
 ```text
 ```
 
-## scripts/measure-turn-latency.py
+## scripts/dev/measure-turn-latency.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -6746,7 +6746,7 @@ L304: # running. Delegates entirely to `netclaw risk enroll-mobile` rather than
 L311: # finished -- only this bonus step should stop, not the whole wizard.
 ```
 
-## scripts/prepare-release.py
+## scripts/dev/prepare-release.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -6760,7 +6760,7 @@ L90: parser.add_argument("--spec", help="Number of the completed spec, e.g. 130"
 L91: parser.add_argument("--apply", action="store_true", help="Write prepared files (default: preview only)")
 ```
 
-## scripts/probe-mist-mcp.py
+## scripts/dev/probe-mist-mcp.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -7047,7 +7047,7 @@ Flags mentioned: `--hours`
 L9: run="$(python3 -I "$here/labs/cloud/r20a/campaign.py" init "$window" ${hours:+--hours "$hours"})"
 ```
 
-## scripts/reconcile-mcp.py
+## scripts/dev/reconcile-mcp.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -7082,7 +7082,7 @@ L75: parser.add_argument("--mcp-dir", default="mcp-servers", help="MCP servers d
 L7: Usage:
 ```
 
-## scripts/register-mcps-with-defenseclaw.py
+## scripts/dev/register-mcps-with-defenseclaw.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -7112,7 +7112,7 @@ L36: parser.add_argument('--audit-directory')
 L34: parser.add_argument(f'--{store}', type=int)
 ```
 
-## scripts/run-contract-tests.py
+## scripts/dev/run-contract-tests.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -7164,7 +7164,7 @@ Flags mentioned: `--field`
 L42: if len(sys.argv) == 3 and sys.argv[1] == '--field': print(value[sys.argv[2]])
 ```
 
-## scripts/scan-all-mcp-source.py
+## scripts/dev/scan-all-mcp-source.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -7178,7 +7178,7 @@ L218: parser.add_argument("--mcp-dir", default="mcp-servers", help="MCP servers 
 L7: Usage:
 ```
 
-## scripts/scan-all-mcps.sh
+## scripts/dev/scan-all-mcps.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -7188,7 +7188,7 @@ Flags mentioned: none
 L42: echo "---" >> "$OUTPUT"
 ```
 
-## scripts/scan-mcp-files.sh
+## scripts/dev/scan-mcp-files.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -7197,7 +7197,7 @@ Flags mentioned: none
 ```text
 ```
 
-## scripts/scan-mcp-source.sh
+## scripts/dev/scan-mcp-source.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -7488,7 +7488,7 @@ L69: sys.exit(serve(Path(sys.argv[2])))
 L73: print(json.dumps(encode(Path(sys.argv[1]), value), allow_nan=False))
 ```
 
-## scripts/test-install-pyats-genie.py
+## scripts/dev/test-install-pyats-genie.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -7497,7 +7497,7 @@ Flags mentioned: `--isolated`, `--prefix`, `--upgrade`
 ```text
 ```
 
-## scripts/test-prepare-release.py
+## scripts/dev/test-prepare-release.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -7506,7 +7506,7 @@ Flags mentioned: none
 ```text
 ```
 
-## scripts/trace-skill.py
+## scripts/dev/trace-skill.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -7591,7 +7591,7 @@ Flags mentioned: none
 ```text
 ```
 
-## scripts/verify-spec-artifacts.py
+## scripts/dev/verify-spec-artifacts.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 

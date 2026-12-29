@@ -17,7 +17,7 @@ NetClaw risk.** Every step exists because omitting it has broken that at least o
 feature additions ('cowboy coding') are not permitted."*
 
 Your spec directory needs `spec.md`, `plan.md`, a task list, and `research.md` **before**
-implementation. `scripts/verify-spec-artifacts.py` enforces it and CI runs it.
+implementation. `scripts/dev/verify-spec-artifacts.py` enforces it and CI runs it.
 
 A combined `plan.md` carrying a `## Tasks` section satisfies the task requirement — spec 084 does
 exactly that, deliberately. Do not create a stub `tasks.md` to satisfy the checker.
@@ -105,7 +105,7 @@ The counts are the part everyone forgets: they were wrong in 9 places across two
 ### 6. Verify
 
 ```bash
-scripts/reconcile-mcp.py
+scripts/dev/reconcile-mcp.py
 ```
 
 Exit `0` means reconciled. Non-zero names exactly what is missing. Run this **before** pushing — CI
@@ -114,17 +114,17 @@ runs the same command and hard-fails on it.
 To check one surface while iterating:
 
 ```bash
-scripts/reconcile-mcp.py --surface catalog
-scripts/reconcile-mcp.py --surface portability
-scripts/reconcile-mcp.py --surface startup      # actually launches your server
-scripts/reconcile-mcp.py --surface packages     # npx/uvx packages your skill invokes
+scripts/dev/reconcile-mcp.py --surface catalog
+scripts/dev/reconcile-mcp.py --surface portability
+scripts/dev/reconcile-mcp.py --surface startup      # actually launches your server
+scripts/dev/reconcile-mcp.py --surface packages     # npx/uvx packages your skill invokes
 ```
 
 The `startup` surface (spec 088) launches every registered stdio server and reports the ones that
 cannot start. Use it on your own server before pushing:
 
 ```bash
-scripts/check-server-startup.py --only <your-server-key>
+scripts/dev/check-server-startup.py --only <your-server-key>
 ```
 
 Add or update an offline contract harness at `tests/<suite>/run-tests.sh`, then declare it in
@@ -132,8 +132,8 @@ Add or update an offline contract harness at `tests/<suite>/run-tests.sh`, then 
 CI generates its matrix from that manifest, so there is no second hand-maintained suite list.
 
 ```bash
-python3 scripts/run-contract-tests.py --list
-python3 scripts/run-contract-tests.py --suite <suite> --prepare
+python3 scripts/dev/run-contract-tests.py --list
+python3 scripts/dev/run-contract-tests.py --suite <suite> --prepare
 python3 tests/runner/test_run_contract_tests.py
 ```
 
@@ -168,7 +168,7 @@ the CI matrix:
 ```
 
 The reason is mandatory — an exclusion without one is a manifest error, because a silent omission is
-exactly what this manifest exists to prevent. `python3 scripts/run-contract-tests.py --list` prints
+exactly what this manifest exists to prevent. `python3 scripts/dev/run-contract-tests.py --list` prints
 every held-out suite with its reason.
 
 Keep the default harness offline. Live API, device, controller, or measurement calls must remain
@@ -183,7 +183,7 @@ see `specs/088-server-startup-check/spec.md` for the exit condition.
 To confirm a skill's chain resolves:
 
 ```bash
-scripts/trace-skill.py <skill-name>
+scripts/dev/trace-skill.py <skill-name>
 ```
 
 ### 7. Confirm installability
@@ -232,14 +232,14 @@ UniFi (spec 305) is the second user of the helper and needed no change to it.
 [ ] SOUL.md updated INCLUDING counts
 [ ] SKILL.md created (if adding a skill)
 [ ] check-server-startup.py --only <key> reports no finding (timeout is success)
-[ ] If a skill invokes a package via npx/uvx: python3 scripts/check-package-references.py --refresh
+[ ] If a skill invokes a package via npx/uvx: python3 scripts/dev/check-package-references.py --refresh
 [ ] .env.example updated (names only)
 [ ] TOOLS.md updated
 [ ] mcp-servers/<name>/README.md created
 [ ] tests/<suite>/run-tests.sh added or updated with an offline default, or a `kind: pytest` entry with its `paths`
 [ ] tests/contract-suites.json declares its isolated dependencies and optional capabilities
-[ ] python3 scripts/run-contract-tests.py --suite <suite> --prepare passes
-[ ] scripts/reconcile-mcp.py exits 0
+[ ] python3 scripts/dev/run-contract-tests.py --suite <suite> --prepare passes
+[ ] scripts/dev/reconcile-mcp.py exits 0
 [ ] GAIT session logged
 
 --- only if an iN2N member should use it (see the section below) ---
@@ -365,7 +365,7 @@ is the single source of truth for the values NetClaw configures (`maxSkillsLoade
 - The installer (`install-mcp-config.py`, OpenClaw only; Hermes has no such limits) writes them to
   `skills.limits` **raise-only**: a higher operator value is kept, a lower or invalid one is raised, no other
   key is touched. Generated member configs carry the same values.
-- `python3 scripts/check-skill-limits.py` (reconcile surface `skill-limits`, run by CI) fails when the
+- `python3 scripts/dev/check-skill-limits.py` (reconcile surface `skill-limits`, run by CI) fails when the
   `workspace/skills` count exceeds a configured limit, or the estimated description size exceeds the
   character budget, and notes at 80% use. When it fails, raise the value in `config/skill-limits.json`,
   then re-run the installer.

@@ -131,7 +131,7 @@ def test_setup_empty_optional_and_remote_url_do_not_create_empty_native_aliases(
 
 
 def test_portability_gate_rejects_fallbacks_in_all_fields(tmp_path):
-    validator = load('defaults_portability', 'scripts/check-mcp-portability.py')
+    validator = load('defaults_portability', 'scripts/dev/check-mcp-portability.py')
     config = tmp_path / 'config.json'
     config.write_text(json.dumps({'mcpServers': {'fixture': {'url': '${URL:-http://localhost}',
         'env': {'PORT': '${PORT:-80}'}, 'headers': {'X-Test': '${HEADER:-x}'}}}}))

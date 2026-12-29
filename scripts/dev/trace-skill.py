@@ -28,7 +28,7 @@ import os
 import re
 import sys
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SKILLS_DIR = os.path.join(REPO_ROOT, "workspace", "skills")
 CONFIG = os.path.join(REPO_ROOT, "config", "openclaw.json")
 COVERAGE = os.path.join(REPO_ROOT, "scripts", "verify-catalog-coverage.py")

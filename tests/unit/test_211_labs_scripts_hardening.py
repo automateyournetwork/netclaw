@@ -231,20 +231,20 @@ def test_f044_r05_window_is_relative_like_its_siblings():
 
 # F-055 / F-056 / F-057 -----------------------------------------------------------------------------
 def test_f055_catalog_written_by_rename():
-    text = (ROOT / 'scripts/build-catalog.mjs').read_text()
+    text = (ROOT / 'scripts/dev/build-catalog.mjs').read_text()
     assert 'renameSync(temp, file)' in text and 'writeFileSync(file' not in text
 
 
 @pytest.fixture
 def licenses():
-    return load('add_skill_licenses_211', 'scripts/add-skill-licenses.py')
+    return load('add_skill_licenses_211', 'scripts/dev/add-skill-licenses.py')
 
 
 @pytest.mark.parametrize('value', ['Apache-2.0\nevil: true', 'MIT"', "a: b", '', 'x' * 65])
 def test_f057_license_must_be_spdx(licenses, value):
     with pytest.raises(Exception):
         licenses.valid_license(value)
-    result = subprocess.run([sys.executable, str(ROOT / 'scripts/add-skill-licenses.py'), '--dry-run', '--license', value,
+    result = subprocess.run([sys.executable, str(ROOT / 'scripts/dev/add-skill-licenses.py'), '--dry-run', '--license', value,
                              '--path', str(ROOT / 'nonexistent-211')], capture_output=True, text=True)
     assert result.returncode != 0
 

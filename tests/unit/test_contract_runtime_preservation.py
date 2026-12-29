@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-spec = importlib.util.spec_from_file_location('prepare_runner', Path(__file__).resolve().parents[2] / 'scripts/run-contract-tests.py')
+spec = importlib.util.spec_from_file_location('prepare_runner', Path(__file__).resolve().parents[2] / 'scripts/dev/run-contract-tests.py')
 runner = importlib.util.module_from_spec(spec); spec.loader.exec_module(runner)
 
 

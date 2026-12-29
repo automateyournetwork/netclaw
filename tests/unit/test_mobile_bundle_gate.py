@@ -2,7 +2,7 @@ import importlib.util
 from pathlib import Path
 import plistlib
 
-spec=importlib.util.spec_from_file_location('bundle_gate',Path(__file__).resolve().parents[2]/'scripts/check-mobile-bundle.py')
+spec=importlib.util.spec_from_file_location('bundle_gate',Path(__file__).resolve().parents[2]/'scripts/dev/check-mobile-bundle.py')
 gate=importlib.util.module_from_spec(spec);spec.loader.exec_module(gate)
 
 def bundle(path, identifier, version='1.2.3', build='7'):
