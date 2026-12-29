@@ -2,7 +2,7 @@ import importlib.util
 from pathlib import Path
 import pytest
 
-spec=importlib.util.spec_from_file_location('change_migration',Path(__file__).resolve().parents[2]/'scripts/migrate-change-gates.py')
+spec=importlib.util.spec_from_file_location('change_migration',Path(__file__).resolve().parents[2]/'scripts/migrations/migrate-change-gates.py')
 m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
 
 def test_preflight_preserves_state_and_missing_settings_block_apply(tmp_path,monkeypatch):

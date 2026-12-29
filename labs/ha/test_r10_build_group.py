@@ -2,7 +2,7 @@ import json, os, subprocess, sys, unittest
 sys.path.insert(0, os.path.dirname(__file__))
 import r10_watchdog as w
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
-SCRIPT = os.path.join(ROOT, 'scripts', 'ha-r10-build-group.sh')
+SCRIPT = os.path.join(ROOT, 'scripts', 'ha-cloud', 'ha-r10-build-group.sh')
 
 
 def build(step, **env):
@@ -99,7 +99,7 @@ class GcpWatchdog(unittest.TestCase):
 
     def test_run_init_refuses_unowned_names_before_any_action(self):
         for extra in (['rg-prod'], ['--gcp-project', 'p', '--gcp-firewall', 'default-allow-ssh']):
-            r = subprocess.run(['bash', os.path.join(ROOT, 'scripts', 'ha-r10-run-init.sh'), 'zz-test', '1'] + extra,
+            r = subprocess.run(['bash', os.path.join(ROOT, 'scripts', 'ha-cloud', 'ha-r10-run-init.sh'), 'zz-test', '1'] + extra,
                                capture_output=True, text=True)
             self.assertEqual(r.returncode, 2, extra)
             self.assertFalse(os.path.exists(os.path.expanduser('~/.local/share/netclaw/r10-run-zz-test')))

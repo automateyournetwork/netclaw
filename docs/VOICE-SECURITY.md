@@ -10,10 +10,10 @@ Run on the NetClaw host from the repository root, using the environment file you
 
 ```bash
 # Preview missing setting names; no writes or secret values printed
-python3 scripts/migrate-voice-auth.py --env-file .env --public-url https://voice.example.com
+python3 scripts/migrations/migrate-voice-auth.py --env-file .env --public-url https://voice.example.com
 
 # Apply; prompts privately for the account Auth Token if not already configured
-python3 scripts/migrate-voice-auth.py --env-file .env --public-url https://voice.example.com --apply
+python3 scripts/migrations/migrate-voice-auth.py --env-file .env --public-url https://voice.example.com --apply
 ```
 
 The script preserves unrelated settings, generates `VOICE_ALERT_TOKEN` if absent, and stores the public origin in `VOICE_WEBHOOK_URL`. Existing files are backed up to `.env.pre-voice-auth`; both files use mode 0600. Repeating the same migration preserves the values and file contents. An existing backup is never overwritten. A failed atomic replacement preserves the original and backup.
@@ -31,8 +31,8 @@ Voice CML requests now verify TLS by default. For a private CA, set `CML_CA_BUND
 ## Recover configuration
 
 ```bash
-python3 scripts/migrate-voice-auth.py --env-file .env --restore
-python3 scripts/migrate-voice-auth.py --env-file .env --restore --apply
+python3 scripts/migrations/migrate-voice-auth.py --env-file .env --restore
+python3 scripts/migrations/migrate-voice-auth.py --env-file .env --restore --apply
 ```
 
 The first command previews; the second restores the saved file with mode 0600. Reload the service environment after recovery. Old configuration without authentication will remain unavailable under the secured server. Do not restore unauthenticated server code to a public endpoint. Keep the backup private and outside Git.

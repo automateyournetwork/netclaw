@@ -38,7 +38,7 @@ with `--add pyats` to install and migrate together. A repeat verifies the existi
 generation; explicit `--rebuild` refuses to overwrite a retained `.previous`
 runtime. Inspect and archive that recovery point before requesting another rebuild.
 For recovery before subsequent environment edits, restore the environment with
-`python3 scripts/migrate-pyats-http.py --restore --apply --upstream
+`python3 scripts/migrations/migrate-pyats-http.py --restore --apply --upstream
 ~/.openclaw/pyats-venv/upstream/pyats_mcp_server.py`, then restore the runtime with
 `python3 scripts/setup-pyats-runtime.py --restore`. Use matching `--env-file`,
 `--venv` and `--target` options for custom paths. Environment recovery refuses
@@ -218,8 +218,8 @@ CATC, GNS3, EVE, Auvik, Halo, SuzieQ and Claroty now verify server identity when
 Preview existing OpenClaw registration adoption, then apply after preserving the installation:
 
 ```bash
-python3 scripts/migrate-tls-registration.py --config ~/.openclaw/openclaw.json
-python3 scripts/migrate-tls-registration.py --config ~/.openclaw/openclaw.json --apply
+python3 scripts/migrations/migrate-tls-registration.py --config ~/.openclaw/openclaw.json
+python3 scripts/migrations/migrate-tls-registration.py --config ~/.openclaw/openclaw.json --apply
 ```
 
 This updates only known old CML/Redfish fallback strings and the known old Zabbix launch arguments, preserving credentials, interpreter paths and unrelated configuration. Custom Zabbix launch arguments are refused for manual review. Repeating a successful apply is unchanged. A private `.pre-tls-registration` original and digest journal are retained beside the config. Use `--restore` to preview recovery and `--restore --apply` to restore only when no later edits conflict. Restart affected MCPs and verify health; the migration makes no provider calls. Other runtimes need the equivalent launcher/default changes in their own config and a preserved original.

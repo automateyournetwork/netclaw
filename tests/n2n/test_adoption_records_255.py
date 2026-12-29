@@ -17,7 +17,7 @@ from bgp.federation import protected_analysis as pa
 from bgp.federation.protected_analysis_service import GrantStore
 
 ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location('adopt255', ROOT / 'scripts/enterprise-adopt.py')
+spec = importlib.util.spec_from_file_location('adopt255', ROOT / 'scripts/enterprise/enterprise-adopt.py')
 ad = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ad)
 

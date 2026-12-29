@@ -14,7 +14,7 @@ def load(name,path):
     spec=importlib.util.spec_from_file_location(name,ROOT/path)
     mod=importlib.util.module_from_spec(spec);spec.loader.exec_module(mod);return mod
 bridge=load('pyats_bridge','scripts/pyats-stdio.py')
-migration=load('pyats_migration','scripts/migrate-pyats-http.py')
+migration=load('pyats_migration','scripts/migrations/migrate-pyats-http.py')
 
 @pytest.fixture
 def rpc_server():

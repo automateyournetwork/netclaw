@@ -21,9 +21,9 @@ Windows. Native Windows is not a full pyATS host.
 
 ```bash
 ./scripts/install.sh --add pyats
-python3 scripts/migrate-pyats-http.py --env-file ~/.openclaw/.env \
+python3 scripts/migrations/migrate-pyats-http.py --env-file ~/.openclaw/.env \
   --upstream ~/.openclaw/pyats-venv/upstream/pyats_mcp_server.py
-python3 scripts/migrate-pyats-http.py --env-file ~/.openclaw/.env \
+python3 scripts/migrations/migrate-pyats-http.py --env-file ~/.openclaw/.env \
   --upstream ~/.openclaw/pyats-venv/upstream/pyats_mcp_server.py --apply
 ```
 
@@ -87,9 +87,9 @@ port on host loopback with `-p 127.0.0.1:8080:8080`.
 ## Recovery
 
 ```bash
-python3 scripts/migrate-pyats-http.py --env-file ~/.openclaw/.env --restore \
+python3 scripts/migrations/migrate-pyats-http.py --env-file ~/.openclaw/.env --restore \
   --upstream ~/.openclaw/pyats-venv/upstream/pyats_mcp_server.py
-python3 scripts/migrate-pyats-http.py --env-file ~/.openclaw/.env --restore --apply \
+python3 scripts/migrations/migrate-pyats-http.py --env-file ~/.openclaw/.env --restore --apply \
   --upstream ~/.openclaw/pyats-venv/upstream/pyats_mcp_server.py
 python3 scripts/setup-pyats-runtime.py --restore
 ```

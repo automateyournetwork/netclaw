@@ -50,7 +50,7 @@ Before:
 
 ```sh
 border-claw$ sudo ufw allow 11790/tcp
-border-claw$ python3 scripts/migrate-in2n-transport.py \
+border-claw$ python3 scripts/migrations/migrate-in2n-transport.py \
           --env-file ~/.openclaw/.env \
           --cert /secure/border.crt \
           --key /secure/border.key \
@@ -65,7 +65,7 @@ After:
 
 ```sh
 border-claw$ netclaw peering ziti enroll border-myrisk.jwt
-border-claw$ python3 scripts/migrate-in2n-transport.py \
+border-claw$ python3 scripts/migrations/migrate-in2n-transport.py \
           --env-file ~/.openclaw/.env \
           --cert /secure/border.crt \
           --key /secure/border.key \
@@ -84,7 +84,7 @@ Before:
 ```sh
 member-claw$ netclaw env set N2N_BORDER_ENDPOINT=border.example.com:11790
 member-claw$ netclaw env set N2N_ENROLLMENT_TOKEN='<token>'
-member-claw$ python3 scripts/migrate-in2n-transport.py \
+member-claw$ python3 scripts/migrations/migrate-in2n-transport.py \
           --env-file ~/.openclaw/.env \
           --ca-file /secure/border-ca.pem \
           --apply
@@ -100,7 +100,7 @@ member-claw$ netclaw env set N2N_BORDER_ENDPOINT=ziti://myrisk-in2n
 member-claw$ netclaw env set N2N_IN2N_TLS_NAME=border.example.com
 member-claw$ netclaw env set N2N_ZITI_IDENTITY=$HOME/.openclaw/n2n/ziti/member1.json
 member-claw$ netclaw env set N2N_ENROLLMENT_TOKEN='<token>'
-member-claw$ python3 scripts/migrate-in2n-transport.py \
+member-claw$ python3 scripts/migrations/migrate-in2n-transport.py \
           --env-file ~/.openclaw/.env \
           --ca-file /secure/border-ca.pem \
           --apply

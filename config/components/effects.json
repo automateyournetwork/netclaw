@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "sourceSha256": "f32884003a265d8e611b305f88ac8ce89f289b3269e43b5d4b6354dbd29c58d7",
+  "sourceSha256": "919423aeefc029931241e41d283e6d0473374b0dea5aa1783f6ef411663836f9",
   "components": [
     {
       "id": "hermes-hud",
@@ -14,7 +14,7 @@
     {
       "id": "pyats",
       "function": "component_install_pyats",
-      "sha256": "546949d05c32a57f1dbd73302cde6cd26e0b1cb207c5d76183ad8538d0ebe6a0",
+      "sha256": "0f5c648dce2bfb93fbfd078ca9dc01eb31221c475b62a963ae05ad4700e3bf6e",
       "adapter": "isolated-python",
       "reason": "Pinned dependency-only pyATS acquisition; generated environment is written only by the classified credentials phase.",
       "postcondition": "selected-registration-artifacts-and-discovery",

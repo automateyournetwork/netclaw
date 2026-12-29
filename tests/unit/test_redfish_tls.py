@@ -45,7 +45,7 @@ def test_redirect_is_not_reported_as_success(monkeypatch):
 
 
 def test_migration_preserves_state_and_restores(tmp_path):
-    migration=load('redfish_migration','scripts/migrate-integration-tls.py')
+    migration=load('redfish_migration','scripts/migrations/migrate-integration-tls.py')
     p=tmp_path/'.env';original=b'REDFISH_PASSWORD=synthetic\nOTHER=retained\n';p.write_bytes(original)
     migration.migrate(p);assert p.read_bytes()==original
     migration.migrate(p,apply=True);changed=p.read_bytes()
@@ -60,7 +60,7 @@ def test_migration_preserves_state_and_restores(tmp_path):
 
 
 def test_invalid_ca_and_symlink_are_rejected_before_writes(tmp_path):
-    migration=load('redfish_bad_migration','scripts/migrate-integration-tls.py')
+    migration=load('redfish_bad_migration','scripts/migrations/migrate-integration-tls.py')
     p=tmp_path/'.env';p.write_text('OTHER=retained\n')
     ca=tmp_path/'bad.pem';ca.write_text('not a certificate')
     with pytest.raises((ssl.SSLError,ValueError)):migration.migrate(p,ca=ca,apply=True)

@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 import pytest
 
-spec = importlib.util.spec_from_file_location('hud_migrate', Path(__file__).parents[2] / 'scripts/migrate-hud-access.py')
+spec = importlib.util.spec_from_file_location('hud_migrate', Path(__file__).parents[2] / 'scripts/migrations/migrate-hud-access.py')
 migrate = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(migrate)
 

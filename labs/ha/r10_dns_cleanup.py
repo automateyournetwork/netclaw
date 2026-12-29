@@ -10,7 +10,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('generation', type=Path)
     a = p.parse_args()
-    spec = importlib.util.spec_from_file_location('dns', Path(__file__).resolve().parents[2] / 'scripts/ha-dns-godaddy.py')
+    spec = importlib.util.spec_from_file_location('dns', Path(__file__).resolve().parents[2] / 'scripts/ha-cloud/ha-dns-godaddy.py')
     dns = importlib.util.module_from_spec(spec); spec.loader.exec_module(dns)
     client = dns.Client(dns.auth_header(dns.load_env()))
     summary = json.loads((a.generation / 'summary.json').read_text())

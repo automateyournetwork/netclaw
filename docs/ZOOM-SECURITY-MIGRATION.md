@@ -13,8 +13,8 @@ clients to choose arbitrary meetings. Upgrade before exposing these endpoints.
 3. Preview and apply the environment migration:
 
    ```bash
-   python3 scripts/migrate-zoom-auth.py --env-file ~/.openclaw/.env
-   python3 scripts/migrate-zoom-auth.py --env-file ~/.openclaw/.env --apply
+   python3 scripts/migrations/migrate-zoom-auth.py --env-file ~/.openclaw/.env
+   python3 scripts/migrations/migrate-zoom-auth.py --env-file ~/.openclaw/.env --apply
    ```
 
    Missing values come from existing environment variables or hidden prompts.

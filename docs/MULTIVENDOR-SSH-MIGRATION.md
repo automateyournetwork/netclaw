@@ -11,8 +11,8 @@ For a nonstandard SSH port, the known_hosts name is `[hostname]:port`.
 Preview, apply and restart the multivendor MCP:
 
 ```sh
-python3 scripts/migrate-ssh-trust.py --env-file ~/.openclaw/.env --known-hosts ~/.ssh/known_hosts
-python3 scripts/migrate-ssh-trust.py --env-file ~/.openclaw/.env --known-hosts ~/.ssh/known_hosts --apply
+python3 scripts/migrations/migrate-ssh-trust.py --env-file ~/.openclaw/.env --known-hosts ~/.ssh/known_hosts
+python3 scripts/migrations/migrate-ssh-trust.py --env-file ~/.openclaw/.env --known-hosts ~/.ssh/known_hosts --apply
 ```
 
 The script preserves unrelated settings, writes mode 0600, keeps a private

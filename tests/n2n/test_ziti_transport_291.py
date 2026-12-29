@@ -795,7 +795,7 @@ def _script(name):
     import importlib.util
     from pathlib import Path
     path = Path(__file__).resolve().parents[2] / 'scripts' / name
-    spec = importlib.util.spec_from_file_location(name.replace('-', '_').removesuffix('.py'), path)
+    spec = importlib.util.spec_from_file_location(Path(name).name.replace('-', '_').removesuffix('.py'), path)
     module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
     return module
 
@@ -860,7 +860,7 @@ def test_enroll_without_the_package_says_how_to_install(tmp_path, monkeypatch, c
 
 
 def test_migrate_ziti_flags_write_the_service_and_identity_and_drop_the_port(tmp_path, material, capsys):
-    migrate = _script('migrate-in2n-transport.py').migrate
+    migrate = _script('migrations/migrate-in2n-transport.py').migrate
     env = tmp_path/'.env'; env.write_text('N2N_IN2N_PORT=11790\nOTHER=kept\n'); env.chmod(0o600)
     identity = tmp_path/'border-myrisk.json'; identity.write_text('{}')
     kwargs = dict(cert=material['cert'], key=material['key'], ziti_service='myrisk-in2n', ziti_identity=str(identity))
@@ -878,7 +878,7 @@ def test_migrate_ziti_flags_write_the_service_and_identity_and_drop_the_port(tmp
 @pytest.mark.parametrize('change', [dict(cert=None, key=None), dict(ziti_service='bad name'),
                                     dict(ziti_identity='/nonexistent/identity.json')])
 def test_migrate_ziti_flags_refuse_bad_input(tmp_path, material, change):
-    migrate = _script('migrate-in2n-transport.py').migrate
+    migrate = _script('migrations/migrate-in2n-transport.py').migrate
     env = tmp_path/'.env'; env.write_text('N2N_IN2N_PORT=11790\n'); env.chmod(0o600)
     identity = tmp_path/'id.json'; identity.write_text('{}')
     kwargs = dict(cert=material['cert'], key=material['key'], ziti_service='myrisk-in2n', ziti_identity=str(identity))

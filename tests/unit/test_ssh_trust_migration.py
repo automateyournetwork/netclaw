@@ -2,7 +2,7 @@ import importlib.util
 from pathlib import Path
 import pytest
 
-spec = importlib.util.spec_from_file_location('ssh_migration', Path(__file__).resolve().parents[2] / 'scripts/migrate-ssh-trust.py')
+spec = importlib.util.spec_from_file_location('ssh_migration', Path(__file__).resolve().parents[2] / 'scripts/migrations/migrate-ssh-trust.py')
 m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
 

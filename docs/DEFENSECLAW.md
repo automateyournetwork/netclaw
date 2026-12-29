@@ -943,5 +943,5 @@ Borders (evidence: `specs/185-openshell-defenseclaw-gcp/verification.md`) and ag
   the DefenseClaw plugin; prompt, tool-call and skill-scan findings are blocked and recorded in the sandbox audit database.
 - **Not inside**: the etcd voter (host network) and the member executor (Docker socket). Posture reports them with a
   disposition and never as "enforced". DefenseClaw reduces risk; it does not prove an agent is safe.
-- **Operating**: `scripts/ha-r09a-node-recreate.sh`, `labs/ha/r09a_guard_up.sh`, `labs/ha/r09a_probe.py`,
+- **Operating**: `scripts/ha-cloud/ha-r09a-node-recreate.sh`, `labs/ha/r09a_guard_up.sh`, `labs/ha/r09a_probe.py`,
   `labs/ha/r09a_negative.py`. The runner's `CTL/run-script` hook is lab-only.

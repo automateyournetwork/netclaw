@@ -3,7 +3,7 @@ from pathlib import Path
 import stat
 import pytest
 
-SPEC = importlib.util.spec_from_file_location('voice_migrate', Path(__file__).resolve().parents[2] / 'scripts/migrate-voice-auth.py')
+SPEC = importlib.util.spec_from_file_location('voice_migrate', Path(__file__).resolve().parents[2] / 'scripts/migrations/migrate-voice-auth.py')
 migration = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(migration)
 

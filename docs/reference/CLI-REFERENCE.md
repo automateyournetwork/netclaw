@@ -2617,7 +2617,7 @@ Flags mentioned: none
 ```text
 ```
 
-## scripts/border-harden.py
+## scripts/enterprise/border-harden.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -2669,7 +2669,7 @@ L49: if re.search(r'(^\s*#.*(?:netclaw|--|Usage)|Usage:|case .* in|^\s*[\w|*-]+\
 L71: 'declarations':[{'line':n,'declaration':line.strip()} for n,line in enumerate(source.splitlines(),1) if re.search(r'process\.argv|Usage:|usage:',line)],
 ```
 
-## scripts/build-pal-avatars.py
+## scripts/pal/build-pal-avatars.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -2678,7 +2678,7 @@ Flags mentioned: `--background`, `--factory-startup`, `--python`
 ```text
 ```
 
-## scripts/capture-named-description.py
+## scripts/enterprise/capture-named-description.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -3581,7 +3581,7 @@ L136: group.add_argument('--next',action='store_true')
 L137: group.add_argument('--run',action='store_true',help='Continue sequentially up to 50 passes, stopping for review/failure/owner stop')
 ```
 
-## scripts/godaddy-ddns.sh
+## scripts/ha-cloud/godaddy-ddns.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -3597,7 +3597,7 @@ L71: 2*) log "updated ${DDNS_NAME}.${DDNS_DOMAIN} -> ${wanted} (ttl ${TTL})" ;;
 L72: *)  log "ERROR GoDaddy PUT returned HTTP ${code}"; exit 1 ;;
 ```
 
-## scripts/ha-cloud-azure.sh
+## scripts/ha-cloud/ha-cloud-azure.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -3630,7 +3630,7 @@ L70: [ "$(az group exists --name "$rg")" = "false" ] || { echo "group $rg still 
 L73: cloud_list() { run az resource list --tag netclaw-spec=198 --query "[${1:+?tags.phase=='$1'}].{name:name,type:type,loc:location,phase:tags.phase}" -o table; }
 ```
 
-## scripts/ha-cloud-gcp.sh
+## scripts/ha-cloud/ha-cloud-gcp.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -3660,7 +3660,7 @@ L45: cloud_list() { run gcloud compute instances list --project="$GCP_PROJECT" -
 L49: run gcloud compute scp "${srcs[@]}" "$dir/" --zone="$(gcp_zone "$code")" --project="$GCP_PROJECT" --tunnel-through-iap --quiet
 ```
 
-## scripts/ha-cloud.sh
+## scripts/ha-cloud/ha-cloud.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -3702,7 +3702,7 @@ L52: p.add_argument('--host-certificate-file')
 L53: p.add_argument('--host-key-id')
 ```
 
-## scripts/ha-cost-estimate.py
+## scripts/ha-cloud/ha-cost-estimate.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -3713,7 +3713,7 @@ L43: argparse.ArgumentParser(description=__doc__)
 L44: ap.add_argument("--fail-above", type=float, default=None)
 ```
 
-## scripts/ha-dns-godaddy.py
+## scripts/ha-cloud/ha-dns-godaddy.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -3730,7 +3730,7 @@ L149: out("plan only (GET); no DNS written." + ("" if args.cmd == "plan" else " 
 L150: return 0 if args.cmd == "plan" else 2
 ```
 
-## scripts/ha-gcp-multiregion.py
+## scripts/ha-cloud/ha-gcp-multiregion.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -3752,7 +3752,7 @@ L236: if args.cmd == "apply":
 L238: if args.cmd == "status":
 ```
 
-## scripts/ha-r09-deploy-gen.sh
+## scripts/ha-cloud/ha-r09-deploy-gen.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -3767,7 +3767,7 @@ L18: retry gcloud compute scp "nc182-border-$c:/tmp/prev-$c.tgz" "nc182-border-$
 L35: retry ssh_ "$c" "sudo /opt/nc182/venv/bin/python -B /tmp/r09_vm_hud.py --hud-tar /tmp/hud-source.tar --cert /tmp/$d.crt --key /tmp/$d.key; sudo shred -u /tmp/$d.key /tmp/$d.crt; sudo bash /tmp/ha-r09-vm-units.sh hud; sleep 6; systemctl is-active nc182-hud" | grep -o 'prepare_exit": [0-9]*\|^active\|inactive\|failed' | tr '\n' ' ' | sed "s/^/$c hud: /"; echo
 ```
 
-## scripts/ha-r09-deploy-workspace.sh
+## scripts/ha-cloud/ha-r09-deploy-workspace.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -3782,7 +3782,7 @@ L20: [ -f "$d/workspace.edge.json" ] || $PY labs/ha/r09_workspace.py render --in
 L26: echo "$c hud: $(retry ssh_ "$c" "sudo systemctl stop nc182-hud; sudo /opt/nc182/venv/bin/python -B /tmp/r09_vm_hud.py --hud-tar /tmp/hud-source.tar --cert /var/lib/nc182/tls/fullchain.pem --key /var/lib/nc182/tls/key.pem | grep -o 'prepare_exit\": [0-9]*'; sudo systemctl start nc182-hud; sleep 6; systemctl is-active nc182-hud nc182-wshud nc182-gateway" | tr '\n' ' ')"
 ```
 
-## scripts/ha-r09-place-provider-key.sh
+## scripts/ha-cloud/ha-r09-place-provider-key.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -3794,7 +3794,7 @@ L16: python3 - "$envfile" <<'PY' | gcloud compute ssh "nc182-border-$code" --zon
 L17: --command='sudo install -d -m 0750 /etc/nc182 && sudo sh -c "umask 077; cat > /etc/nc182/provider.env" && sudo chown root:root /etc/nc182/provider.env && sudo chmod 0600 /etc/nc182/provider.env && sudo test -s /etc/nc182/provider.env && echo placed' -- -o StrictHostKeyChecking=no
 ```
 
-## scripts/ha-r09-push.sh
+## scripts/ha-cloud/ha-r09-push.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -3807,7 +3807,7 @@ L9: ssh() { gcloud compute ssh "$vm" --zone="$z" --project=netclaw-506315 --tunn
 L12: ssh "sudo mv /tmp/$code.tar /tmp/bundle.tar && sudo /opt/nc182/venv/bin/python -B /tmp/r09_vm_finalize.py --source-tar /tmp/source.tar --bundle /tmp/bundle.tar --source-manifest-sha256 $msha --source-manifest-file /tmp/source-manifest.json --refreeze && sudo cp /tmp/etcd-owned.json /tmp/cluster.json /var/lib/nc182/ && sudo chown nc182:nc182 /var/lib/nc182/etcd-owned.json /var/lib/nc182/cluster.json && sudo chmod 600 /var/lib/nc182/etcd-owned.json /var/lib/nc182/cluster.json"
 ```
 
-## scripts/ha-r09-vm-bootstrap.sh
+## scripts/ha-cloud/ha-r09-vm-bootstrap.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -3826,7 +3826,7 @@ L51: docker image inspect gcr.io/etcd-development/etcd:v3.6.16 --format '{{index
 L53: echo "python: $(/opt/nc182/venv/bin/python --version) node: $(/opt/nc182/node/bin/node --version) docker: $(docker --version)"
 ```
 
-## scripts/ha-r09-vm-net-etcd.sh
+## scripts/ha-cloud/ha-r09-vm-net-etcd.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -3849,7 +3849,7 @@ L43: --quota-backend-bytes 134217728 --auto-compaction-mode periodic --auto-comp
 L45: docker ps --filter name=nc182-etcd --format '{{.Names}} {{.Status}}'
 ```
 
-## scripts/ha-r09-vm-units.sh
+## scripts/ha-cloud/ha-r09-vm-units.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -3862,7 +3862,7 @@ L36: border) systemctl enable --now nc182-border.service ;;
 L37: hud) systemctl enable --now nc182-hud.service ;;
 ```
 
-## scripts/ha-r09-vm-workspace.sh
+## scripts/ha-cloud/ha-r09-vm-workspace.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -3886,7 +3886,7 @@ L144: start) start_all ;;
 L145: *) echo "usage: $0 install|configure|start" >&2; exit 2 ;;
 ```
 
-## scripts/ha-r09a-deploy.sh
+## scripts/ha-cloud/ha-r09a-deploy.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -3938,7 +3938,7 @@ L156: teardown) shift; cmd_teardown "$@" ;;
 L157: *) die "usage: $0 plan | apply --confirm-cost --g1-file FILE | status | ssh NAME CMD | teardown --confirm" ;;
 ```
 
-## scripts/ha-r09a-node-recreate.sh
+## scripts/ha-cloud/ha-r09a-node-recreate.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -3950,7 +3950,7 @@ L16: sudo iptables -t nat -C PREROUTING -d "$NODE_IP"/32 -p tcp --dport 443 -j R
 L18: setsid nohup openshell sandbox create --name netclaw-node --from nc183-node:4 --policy /tmp/policy.yaml --provider nc183-anthropic --no-tty -- bash -c 'while [ ! -f /sandbox/nc182/START ]; do sleep 1; done; exec env NETCLAW_R09A_LAB_RUN_SCRIPT=1 /opt/nc182/venv/bin/python -B /sandbox/nc182/bin/r09a_node_run.py' > /tmp/create.log 2>&1 < /dev/null &
 ```
 
-## scripts/ha-r09a-vm-bootstrap.sh
+## scripts/ha-cloud/ha-r09a-vm-bootstrap.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -4014,7 +4014,7 @@ L212: check) stage_check ;;
 L213: *) die "usage: $0 [all|base|openshell|defenseclaw|metadata|etcd|check]" ;;
 ```
 
-## scripts/ha-r10-acme-hook.py
+## scripts/ha-cloud/ha-r10-acme-hook.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -4025,14 +4025,14 @@ L8: action, fqdn = sys.argv[1], sys.argv[2].rstrip('.')
 L9: value = sys.argv[-1]
 ```
 
-## scripts/ha-r10-build-group.sh
+## scripts/ha-cloud/ha-r10-build-group.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
 Flags mentioned: `--accept-tos`, `--access`, `--allow`, `--apply`, `--cacert`, `--cert`, `--code`, `--conversation-home`, `--days`, `--description`, `--destination-port-ranges`, `--direction`, `--dns`, `--domains`, `--dry-run`, `--email`, `--endpoints`, `--file`, `--format`, `--get`, `--guard-config`, `--hud-tar`, `--id6`, `--installation-id`, `--ip`, `--key`, `--label`, `--local-root`, `--network`, `--no-same-owner`, `--node`, `--node-spec`, `--nodes`, `--nsg-name`, `--out`, `--out-dir`, `--output`, `--path`, `--peer-dir`, `--peer-root`, `--peer-summary`, `--policy-dir`, `--priority`, `--project`, `--protocol`, `--provider`, `--query`, `--quiet`, `--region`, `--require-inputs`, `--root`, `--run-date`, `--sandbox`, `--source-address-prefixes`, `--source-manifest`, `--source-ranges`, `--source-tar`, `--state-dir`, `--tags`, `--target-tags`, `--vm-prefix`, `--workspace-config`, `--workspace-tar`, `--zone`
 
 ```text
-L3: #   PROVIDER=azure|gcp GROUP=az|gc R10_RUN_ID=<id> bash scripts/ha-r10-build-group.sh [--dry-run] <step>
+L3: #   PROVIDER=azure|gcp GROUP=az|gc R10_RUN_ID=<id> bash scripts/ha-cloud/ha-r10-build-group.sh [--dry-run] <step>
 L23: #   CODES (default "nne1 ew1 ase1")  R10_ADMISSION_MS (4500)  EV (default ~/.local/share/netclaw/r10-run-$R10_RUN_ID)
 L27: # --dry-run prints every provider/remote/local command and changes nothing (no cloud, DNS or file writes under $EV).
 L32: for a in "$@"; do if [ "$a" = "--dry-run" ]; then DRY=1; else args+=("$a"); fi; done
@@ -4050,7 +4050,7 @@ L94: run az network private-dns link vnet create -g "$rg" -z "$Z" -n "link-$c" -
 L114: # The third --node field is the etcd/peer TLS name (internal host), so the voter certificate carries it.
 L115: run env R10_ADMISSION_MS="$ADM" "$PY" "$here/labs/ha/r10_prepare.py" prepare --root "$G" $(grp prepare-args) --state-dir /sandbox/nc182 --sandbox
 L121: for c in "${CODES[@]}"; do a+=(--id6 "$c=$(id6_of "$c")" --ip "$c=$(field "$c" 2)"); done
-L122: run "$PY" "$here/scripts/ha-dns-godaddy.py" "${a[@]}" apply --apply
+L122: run "$PY" "$here/scripts/ha-cloud/ha-dns-godaddy.py" "${a[@]}" apply --apply
 L134: if [ "$DRY" = 1 ]; then say "+ GODADDY_PAT=<read from ~/.openclaw/.env at run time> R10_DNS_NAMES=$names EXEC_PATH=$G/acme-hook.sh lego --accept-tos --email <R10_ACME_EMAIL> --path $G/lego-$c --dns exec --dns.propagation-wait 90s --domains $d run"; return; fi
 L136: GODADDY_PAT="$("$PY" "$here/scripts/write-env.py" --get "$HOME/.openclaw/.env" GODADDY_PAT)" R10_DNS_NAMES="$names" EXEC_PATH="$G/acme-hook.sh" \
 L137: "${LEGO:-$HOME/.openclaw/n2n/bin/lego}" --accept-tos --email "$R10_ACME_EMAIL" --path "$G/lego-$c" --dns exec --dns.propagation-wait 90s --domains "$d" run > "$EV/lego-$c.log" 2>&1; }
@@ -4078,7 +4078,7 @@ L289: "$PY" "$here/labs/ha/r10_payload.py" --root "$G" --code "$c" --dns "$d" --
 L290: --guard-config "$G/guard/node-guard-config.yaml" --workspace-config "$G/workspace-$c/workspace.backend.json" >/dev/null
 ```
 
-## scripts/ha-r10-deploy-gen.sh
+## scripts/ha-cloud/ha-r10-deploy-gen.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -4089,7 +4089,7 @@ L18: retry ssh_ "$c" "sudo systemctl stop nc182-hud nc182-border 2>/dev/null; su
 L36: retry ssh_ "$c" "sudo /opt/nc182/venv/bin/python -B /tmp/r09_vm_hud.py --hud-tar /tmp/hud-source.tar --cert /tmp/$d.crt --key /tmp/$d.key; sudo shred -u /tmp/$d.key /tmp/$d.crt; sudo bash /tmp/ha-r09-vm-units.sh hud; sleep 6; systemctl is-active nc182-hud" | grep -o 'prepare_exit": [0-9]*\|^active\|inactive\|failed' | tr '\n' ' ' | sed "s/^/$c hud: /"; echo
 ```
 
-## scripts/ha-r10-members.sh
+## scripts/ha-cloud/ha-r10-members.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -4113,25 +4113,25 @@ L33: stop) : "${RUN:?R10_RUN_ID}"; "$PY" "$here/labs/ha/r10_processes.py" --root
 L34: *) echo "unknown verb" >&2; exit 2;;
 ```
 
-## scripts/ha-r10-mesh-up.sh
+## scripts/ha-cloud/ha-r10-mesh-up.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
 Flags mentioned: `--from`, `--gcp-firewall`, `--gcp-project`, `--members`, `--provider`
 
 ```text
-L4: #     bash scripts/ha-r10-mesh-up.sh [--from <step>] [--members "netbox:1 netbox:2 subnet:sn1 ..."]
+L4: #     bash scripts/ha-cloud/ha-r10-mesh-up.sh [--from <step>] [--members "netbox:1 netbox:2 subnet:sn1 ..."]
 L13: while [ $# -gt 0 ]; do case "$1" in --from) FROM="$2"; shift 2;; --members) MEMBERS="$2"; shift 2;; *) echo "unknown arg $1" >&2; exit 2;; esac; done
-L28: bash scripts/ha-r10-run-init.sh "$GC_RUN" "${R10_HOURS:-8}" --gcp-project "${GCP_PROJECT:-netclaw-506315}" \
+L28: bash scripts/ha-cloud/ha-r10-run-init.sh "$GC_RUN" "${R10_HOURS:-8}" --gcp-project "${GCP_PROJECT:-netclaw-506315}" \
 L29: --gcp-firewall "$GC_PREFIX-owner" --gcp-firewall "$GC_PREFIX-mesh" --gcp-firewall "$GC_PREFIX-allow-fed" >/dev/null
-L33: R10_RUN_ID="$GC_RUN" GCP_VM_PREFIX="$GC_PREFIX" R10_GO=p3-ha-gc R10_SIZE="$R10_SIZE_GCP" R10_RATE_USD_PER_H=0.12 bash scripts/ha-r10-phase.sh up p3-ha-gc nne1 ew1 ase1 --provider gcp
+L33: R10_RUN_ID="$GC_RUN" GCP_VM_PREFIX="$GC_PREFIX" R10_GO=p3-ha-gc R10_SIZE="$R10_SIZE_GCP" R10_RATE_USD_PER_H=0.12 bash scripts/ha-cloud/ha-r10-phase.sh up p3-ha-gc nne1 ew1 ase1 --provider gcp
 L45: case "$s" in
 L46: vms) step_vms;;
 L47: members)
 L52: *) run_step "$s";;
 ```
 
-## scripts/ha-r10-node-recreate.sh
+## scripts/ha-cloud/ha-r10-node-recreate.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -4143,7 +4143,7 @@ L13: sudo iptables -t nat -C PREROUTING -d "$NODE_IP"/32 -p tcp --dport 443 -j R
 L15: setsid nohup openshell sandbox create --name netclaw-node --from "$IMAGE" --policy /tmp/policy.yaml --provider nc183-anthropic --no-tty -- bash -c 'while [ ! -f /sandbox/nc182/START ]; do sleep 1; done; exec /opt/nc182/venv/bin/python -B /sandbox/nc182/bin/r10_node_run.py' > /tmp/create.log 2>&1 < /dev/null &
 ```
 
-## scripts/ha-r10-openshell-provider.sh
+## scripts/ha-cloud/ha-r10-openshell-provider.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -4153,7 +4153,7 @@ Flags mentioned: `--credential`, `--name`, `--type`
 L11: "export PATH=\$HOME/.local/bin:\$PATH; IFS= read -r K; ANTHROPIC_API_KEY=\"\${K#ANTHROPIC_API_KEY=}\" openshell provider create --name $name --type ${PTYPE:-anthropic} --credential ANTHROPIC_API_KEY 2>&1 | sed -E 's/(sk-ant-)[A-Za-z0-9_-]+/\\1<redacted>/g' | tail -4; unset K"
 ```
 
-## scripts/ha-r10-phase.sh
+## scripts/ha-cloud/ha-r10-phase.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -4171,7 +4171,7 @@ L28: down)
 L33: *) echo "unknown verb $verb" >&2; exit 2 ;;
 ```
 
-## scripts/ha-r10-place-provider-key.sh
+## scripts/ha-cloud/ha-r10-place-provider-key.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -4180,7 +4180,7 @@ Flags mentioned: none
 ```text
 ```
 
-## scripts/ha-r10-preflight.sh
+## scripts/ha-cloud/ha-r10-preflight.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -4189,7 +4189,7 @@ Flags mentioned: none
 ```text
 ```
 
-## scripts/ha-r10-push.sh
+## scripts/ha-cloud/ha-r10-push.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -4199,7 +4199,7 @@ Flags mentioned: `--bundle`, `--refreeze`, `--source-manifest-file`, `--source-m
 L13: ssh "sudo mv /tmp/$code.tar /tmp/bundle.tar && sudo /opt/nc182/venv/bin/python -B /tmp/r09_vm_finalize.py --source-tar /tmp/source.tar --bundle /tmp/bundle.tar --source-manifest-sha256 $msha --source-manifest-file /tmp/source-manifest.json --refreeze && sudo cp /tmp/etcd-owned.json /tmp/cluster.json /var/lib/nc182/ && sudo chown nc182:nc182 /var/lib/nc182/etcd-owned.json /var/lib/nc182/cluster.json && sudo chmod 600 /var/lib/nc182/etcd-owned.json /var/lib/nc182/cluster.json"
 ```
 
-## scripts/ha-r10-remove-provider-key.sh
+## scripts/ha-cloud/ha-r10-remove-provider-key.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -4208,7 +4208,7 @@ Flags mentioned: none
 ```text
 ```
 
-## scripts/ha-r10-run-fini.sh
+## scripts/ha-cloud/ha-r10-run-fini.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -4220,7 +4220,7 @@ L8: g="$(gcloud compute instances list --project "$R10_GCP_PROJECT" --filter "la
 L9: a="$(gcloud compute addresses list --project "$R10_GCP_PROJECT" --filter "labels.run-id=$run" --format='value(name)' | wc -l | tr -d ' ')"
 ```
 
-## scripts/ha-r10-run-init.sh
+## scripts/ha-cloud/ha-r10-run-init.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -4238,7 +4238,7 @@ L16: [ "${#groups[@]}" -gt 0 ] || [ -n "$gproj" ] || { echo "at least one resour
 L22: sub=""; azbin=""; if [ "${#groups[@]}" -gt 0 ]; then sub="$(az account show --query id -o tsv)"; azbin="$(command -v az)"; fi
 ```
 
-## scripts/ha-r10-teardown-all.sh
+## scripts/ha-cloud/ha-r10-teardown-all.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -4248,7 +4248,7 @@ Flags mentioned: `--apply`, `--export`
 L15: python3 labs/ha/r10_cleanup.py "$root/watchdog-manifest.json" --export "$R10_EXPORT" --apply
 ```
 
-## scripts/ha-rtt-estimate.py
+## scripts/ha-cloud/ha-rtt-estimate.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -4685,7 +4685,7 @@ L261: ap.add_argument('--mutate', choices=CONSIDERATIONS, help='apply the canoni
 L262: ap.add_argument('--check', action='store_true', help='validate the manifest only')
 ```
 
-## scripts/jev-adopt.py
+## scripts/enterprise/jev-adopt.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -4763,7 +4763,7 @@ Flags mentioned: none
 ```text
 ```
 
-## scripts/jev-border-adopt.py
+## scripts/enterprise/jev-border-adopt.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -4811,7 +4811,7 @@ Flags mentioned: `--disk-gb`, `--max-time`, `--regions`, `--size`
 
 ```text
 L29: myip="$(curl -fsS --max-time 5 https://api.ipify.org 2>/dev/null || true)"
-L33: bash "$NETCLAW_DIR/scripts/ha-r10-preflight.sh" --regions canadacentral,eastus2,swedencentral --size Standard_D2as_v7 --disk-gb 40 || {
+L33: bash "$NETCLAW_DIR/scripts/ha-cloud/ha-r10-preflight.sh" --regions canadacentral,eastus2,swedencentral --size Standard_D2as_v7 --disk-gb 40 || {
 ```
 
 ## scripts/lib/catalog.sh
@@ -6106,7 +6106,7 @@ Flags mentioned: none
 L19: os.execv(python, [python, '-m', 'mempalace.mcp_server', *sys.argv[1:]])
 ```
 
-## scripts/migrate-change-gates.py
+## scripts/migrations/migrate-change-gates.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -6119,7 +6119,7 @@ L49: p.add_argument('--apply',action='store_true')
 L49: p.add_argument('--restore',action='store_true')
 ```
 
-## scripts/migrate-hud-access.py
+## scripts/migrations/migrate-hud-access.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -6133,7 +6133,7 @@ L35: p.add_argument('--api-port', type=tcp_port, default=3001, help='same local/
 L36: p.add_argument('--connect', action='store_true', help='open the tunnel; otherwise preview only')
 ```
 
-## scripts/migrate-in2n-transport.py
+## scripts/migrations/migrate-in2n-transport.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -6150,7 +6150,7 @@ L56: p.add_argument('--apply',action='store_true')
 L56: p.add_argument('--restore',action='store_true')
 ```
 
-## scripts/migrate-integration-tls.py
+## scripts/migrations/migrate-integration-tls.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -6166,7 +6166,7 @@ L50: p.add_argument('--apply',action='store_true')
 L50: p.add_argument('--restore',action='store_true')
 ```
 
-## scripts/migrate-local-file-permissions.py
+## scripts/migrations/migrate-local-file-permissions.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -6180,7 +6180,7 @@ L79: parser.add_argument('--apply', action='store_true')
 L80: parser.add_argument('--restore', action='store_true')
 ```
 
-## scripts/migrate-pyats-http.py
+## scripts/migrations/migrate-pyats-http.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -6196,7 +6196,7 @@ L58: ap.add_argument('--apply',action='store_true')
 L58: ap.add_argument('--restore',action='store_true')
 ```
 
-## scripts/migrate-ssh-trust.py
+## scripts/migrations/migrate-ssh-trust.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -6210,7 +6210,7 @@ L58: parser.add_argument('--apply', action='store_true')
 L59: parser.add_argument('--restore', action='store_true')
 ```
 
-## scripts/migrate-tls-registration.py
+## scripts/migrations/migrate-tls-registration.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -6224,7 +6224,7 @@ L66: parser.add_argument('--apply', action='store_true')
 L67: parser.add_argument('--restore', action='store_true')
 ```
 
-## scripts/migrate-voice-auth.py
+## scripts/migrations/migrate-voice-auth.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -6238,7 +6238,7 @@ L151: parser.add_argument('--apply', action='store_true')
 L152: parser.add_argument('--restore', action='store_true')
 ```
 
-## scripts/migrate-zoom-auth.py
+## scripts/migrations/migrate-zoom-auth.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -6282,7 +6282,7 @@ L59: # Sensitive Notifications -- specs 111/114) and the widget extension target
 L70: echo -e "${YELLOW}Next:${NC} upload via Transporter or 'xcrun altool --upload-app', then complete"
 ```
 
-## scripts/named-audit-witness.py
+## scripts/enterprise/named-audit-witness.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -6649,7 +6649,7 @@ L183: ap.add_argument("--sidecar", default="", help="fallback file if config.yam
 L23: Usage:
 ```
 
-## scripts/pal-prepare-agent.py
+## scripts/pal/pal-prepare-agent.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -6662,7 +6662,7 @@ L58: parser.add_argument("--apply",action="store_true")
 L59: parser.add_argument("--enable-http",action="store_true",help="Also enable the authenticated local chat compatibility endpoint")
 ```
 
-## scripts/pal-settings.mjs
+## scripts/pal/pal-settings.mjs
 
 Node entry point; argument/source references only. npm wrapper commands are indexed separately.
 
@@ -6671,7 +6671,7 @@ Flags mentioned: `--face`, `--free-plan-confirmed`
 ```text
 L13: const [command,...args]=process.argv.slice(2);
 L19: if(args.length!==3 || args[0]!=='--face' || args[2]!=='--free-plan-confirmed') throw Error('Usage: provision --face STOCK_ID --free-plan-confirmed. Check account eligibility first; no upgrade is performed.');
-L27: } else console.log('Usage: node scripts/pal-settings.mjs status|faces|provision --face STOCK_ID --free-plan-confirmed|verify');
+L27: } else console.log('Usage: node scripts/pal/pal-settings.mjs status|faces|provision --face STOCK_ID --free-plan-confirmed|verify');
 ```
 
 ## scripts/patch-claw-certs.sh
@@ -6978,7 +6978,7 @@ L55: parser.add_argument('--activate',action='store_true',help='Explicitly activ
 L66: os.execve(str(python),[str(python),str(Path(__file__).resolve()),*sys.argv[1:]],env)
 ```
 
-## scripts/r20a-budget.sh
+## scripts/ha-cloud/r20a-budget.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -6988,7 +6988,7 @@ Flags mentioned: none
 L10: case "$action" in check|create) ;; *) echo "check or create" >&2; exit 2 ;; esac
 ```
 
-## scripts/r20a-cloud-aws.sh
+## scripts/ha-cloud/r20a-cloud-aws.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -6997,7 +6997,7 @@ Flags mentioned: none
 ```text
 ```
 
-## scripts/r20a-cloud-azure.sh
+## scripts/ha-cloud/r20a-cloud-azure.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -7006,7 +7006,7 @@ Flags mentioned: none
 ```text
 ```
 
-## scripts/r20a-cloud-gcp.sh
+## scripts/ha-cloud/r20a-cloud-gcp.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -7016,7 +7016,7 @@ Flags mentioned: `--max-run-duration`
 L3: # VMs: e2-medium, labels roadmap=r20a,run-id,expiry, --max-run-duration with DELETE.
 ```
 
-## scripts/r20a-cloud.sh
+## scripts/ha-cloud/r20a-cloud.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -7026,7 +7026,7 @@ Flags mentioned: none
 L10: case "$cloud" in gcp|azure|aws) ;; *) echo "unknown cloud $cloud" >&2; exit 2 ;; esac
 ```
 
-## scripts/r20a-run-fini.sh
+## scripts/ha-cloud/r20a-run-fini.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -7037,7 +7037,7 @@ L9: python3 -I "$here/labs/cloud/r20a/teardown.py" --inventory --run "$run" --su
 L10: [ "$ok" = 0 ] || { echo "refused: teardown has not verified zero for $run (exit $ok); run teardown.py --apply --run $run" >&2; exit 3; }
 ```
 
-## scripts/r20a-run-init.sh
+## scripts/ha-cloud/r20a-run-init.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 

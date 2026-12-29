@@ -67,7 +67,7 @@ Validation does not reserve capacity: re-run the preflight before every run.
   Historical reserves are retained; the final November24 run additionally held USD3.50 for provider/transfer/cleanup. Reserves are not measured billed spend and must never be reduced to bypass a gate.
 - A subscription budget alert (`nc198-25usd`, 50 percent and 80 percent) must exist before the first billable phase. It warns; it
   does not stop spending. Creating or removing it needs an interactive `az login`.
-- A launchd **watchdog** (`scripts/ha-r10-run-init.sh <run-id> <hours> <resource-group...>`) deletes the run's resource groups
+- A launchd **watchdog** (`scripts/ha-cloud/ha-r10-run-init.sh <run-id> <hours> <resource-group...>`) deletes the run's resource groups
   after the deadline. It runs on your Mac, so the Mac must be awake and online; it is not a provider spending cap.
 - One resource group per phase, tagged `netclaw-spec=198` and `run-id`, so teardown is a group delete plus a tag-based check.
 - Order of magnitude: three D2as_v7 VMs run about USD 0.45 per hour. Check `python3 labs/ha/r10_ledger.py status` any time.
@@ -75,14 +75,14 @@ Validation does not reserve capacity: re-run the preflight before every run.
 ## Run it
 
 ```bash
-bash scripts/ha-r10-preflight.sh --regions canadacentral,eastus2,swedencentral --size Standard_D2as_v7 --disk-gb 40
+bash scripts/ha-cloud/ha-r10-preflight.sh --regions canadacentral,eastus2,swedencentral --size Standard_D2as_v7 --disk-gb 40
 export R10_RUN_ID=r10x-YYYYMMDD R10_GO=p3-ha
-bash scripts/ha-r10-run-init.sh $R10_RUN_ID 8 rg-nc198-p3-ha                  # watchdog first
-bash scripts/ha-r10-phase.sh up p3-ha nne1 ew1 ase1                           # ledger-gated VMs + VNet peering
-PROVIDER=azure GROUP=az bash scripts/ha-r10-build-group.sh plan               # the ordered steps
+bash scripts/ha-cloud/ha-r10-run-init.sh $R10_RUN_ID 8 rg-nc198-p3-ha                  # watchdog first
+bash scripts/ha-cloud/ha-r10-phase.sh up p3-ha nne1 ew1 ase1                           # ledger-gated VMs + VNet peering
+PROVIDER=azure GROUP=az bash scripts/ha-cloud/ha-r10-build-group.sh plan               # the ordered steps
 ```
 
-`scripts/ha-r10-build-group.sh` builds one three-Border group in re-runnable steps (`--dry-run` prints every command and changes
+`scripts/ha-cloud/ha-r10-build-group.sh` builds one three-Border group in re-runnable steps (`--dry-run` prints every command and changes
 nothing): `nodes`, `zone` (Azure private DNS names the sandbox policy accepts), `bootstrap`, `prepare` (identities, manifest, etcd
 PKI; November24 qualification explicitly used `R10_ADMISSION_MS=9000`), `dns` and `cert` (need `R10_GO_DNS=1` and `R10_ACME_EMAIL`; they change public DNS), `policy-payload`
 (needs `R10_GUARD_DIR`), `image`, `provider` (hosted Sonnet via the guard; the key is read at run time, stdin only), `etcd`,
@@ -109,8 +109,8 @@ there is no automatic release and no reconciliation path yet, so enroll several 
 ## Teardown and verification
 
 ```bash
-bash scripts/ha-r10-phase.sh down p3-ha nne1 ew1 ase1          # group delete, ledger stop, tag listing
-bash scripts/ha-r10-run-fini.sh $R10_RUN_ID                     # unload the watchdog (only after zero resources are observed)
+bash scripts/ha-cloud/ha-r10-phase.sh down p3-ha nne1 ew1 ase1          # group delete, ledger stop, tag listing
+bash scripts/ha-cloud/ha-r10-run-fini.sh $R10_RUN_ID                     # unload the watchdog (only after zero resources are observed)
 az group list --query "[?starts_with(name,'rg-nc198')].name" -o tsv      # expect nothing
 az resource list --tag netclaw-spec=198 --query "length(@)" -o tsv        # expect 0
 ```

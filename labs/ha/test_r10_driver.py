@@ -4,7 +4,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 
 def drv(*a, env=None):
     e = dict(os.environ, **(env or {}))
-    r = subprocess.run(['bash', os.path.join(ROOT, 'scripts', 'ha-cloud.sh'), *a, '--dry-run'], capture_output=True, text=True, env=e)
+    r = subprocess.run(['bash', os.path.join(ROOT, 'scripts', 'ha-cloud', 'ha-cloud.sh'), *a, '--dry-run'], capture_output=True, text=True, env=e)
     return r.returncode, r.stdout, r.stderr
 
 
@@ -45,11 +45,11 @@ class Driver(unittest.TestCase):
 
     def test_no_secret_material_in_any_driver_script(self):
         for f in ('ha-cloud.sh', 'ha-cloud-azure.sh', 'ha-cloud-gcp.sh', 'ha-r10-place-provider-key.sh'):
-            text = open(os.path.join(ROOT, 'scripts', f)).read()
+            text = open(os.path.join(ROOT, 'scripts', 'ha-cloud', f)).read()
             self.assertIsNone(re.search(r'sk-ant-|nbt_[A-Za-z0-9]|AKIA', text), f)
 
     def test_phase_runner_refuses_without_go(self):
-        r = subprocess.run(['bash', os.path.join(ROOT, 'scripts', 'ha-r10-phase.sh'), 'up', 'p2-single', 'nne1'],
+        r = subprocess.run(['bash', os.path.join(ROOT, 'scripts', 'ha-cloud', 'ha-r10-phase.sh'), 'up', 'p2-single', 'nne1'],
                            capture_output=True, text=True, env={k: v for k, v in os.environ.items() if k != 'R10_GO'})
         self.assertEqual(r.returncode, 4)
 

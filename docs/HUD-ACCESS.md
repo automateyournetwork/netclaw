@@ -35,10 +35,10 @@ For authenticated remote access, use SSH. Run the provided migration helper **on
 
 ```bash
 # Preview: no connection and no state changes
-python3 scripts/migrate-hud-access.py --ssh-target operator@netclaw-host
+python3 scripts/migrations/migrate-hud-access.py --ssh-target operator@netclaw-host
 
 # Connect: SSH authenticates normally and holds the tunnel open
-python3 scripts/migrate-hud-access.py --ssh-target operator@netclaw-host --connect
+python3 scripts/migrations/migrate-hud-access.py --ssh-target operator@netclaw-host --connect
 ```
 
 Then open <http://127.0.0.1:3000> locally. Both frontend and API ports are forwarded on loopback only. The helper disables agent forwarding, retains SSH host-key verification, and fails when a forwarding port is already occupied. It does not install keys, alter SSH configuration, or change NetClaw data. Use an existing SSH configuration alias for unusual host addressing or custom SSH ports.

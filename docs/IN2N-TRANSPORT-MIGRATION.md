@@ -14,7 +14,7 @@ can be explicitly trusted by members if it has the correct SAN; never disable
 hostname or certificate verification.
 
 ```bash
-python3 scripts/migrate-in2n-transport.py --env-file ~/.openclaw/.env \
+python3 scripts/migrations/migrate-in2n-transport.py --env-file ~/.openclaw/.env \
   --bind 0.0.0.0 --cert /secure/border.crt --key /secure/border.key
 # Inspect the preview, then repeat with --apply.
 ```
@@ -33,7 +33,7 @@ Remote endpoints automatically use verified TLS. System roots work without a
 custom CA; for a private CA:
 
 ```bash
-python3 scripts/migrate-in2n-transport.py --env-file ~/.openclaw/.env \
+python3 scripts/migrations/migrate-in2n-transport.py --env-file ~/.openclaw/.env \
   --ca-file /secure/border-ca.pem
 # Inspect the preview, then repeat with --apply.
 ```
@@ -59,8 +59,8 @@ Repeating an unchanged migration is safe; a prior backup is never overwritten.
 Preview/restore it with:
 
 ```bash
-python3 scripts/migrate-in2n-transport.py --env-file ~/.openclaw/.env --restore
-python3 scripts/migrate-in2n-transport.py --env-file ~/.openclaw/.env --restore --apply
+python3 scripts/migrations/migrate-in2n-transport.py --env-file ~/.openclaw/.env --restore
+python3 scripts/migrations/migrate-in2n-transport.py --env-file ~/.openclaw/.env --restore --apply
 ```
 
 Environment rollback does not disable the new remote-TLS requirement. Prefer

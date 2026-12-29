@@ -16,10 +16,10 @@ def load(name, fname):
     return mod
 
 
-gcp = load("ha_gcp", "ha-gcp-multiregion.py")
-cost = load("ha_cost", "ha-cost-estimate.py")
-dns = load("ha_dns", "ha-dns-godaddy.py")
-rtt = load("ha_rtt", "ha-rtt-estimate.py")
+gcp = load("ha_gcp", "ha-cloud/ha-gcp-multiregion.py")
+cost = load("ha_cost", "ha-cloud/ha-cost-estimate.py")
+dns = load("ha_dns", "ha-cloud/ha-dns-godaddy.py")
+rtt = load("ha_rtt", "ha-cloud/ha-rtt-estimate.py")
 
 
 class Runner:

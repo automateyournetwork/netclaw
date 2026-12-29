@@ -90,7 +90,7 @@ Sources: [Qwen Base model](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-Base)
 ## Shared avatar format and future imports
 
 Built-ins are original locally generated assets under `ui/netclaw-visual/public/pal`.
-Rebuild with `blender --background --factory-startup --python scripts/build-pal-avatars.py`.
+Rebuild with `blender --background --factory-startup --python scripts/pal/build-pal-avatars.py`.
 This runs in a fresh background scene; it does not overwrite a live Blender
 document. Blender MCP can author the same assets when its addon is connected.
 
@@ -156,7 +156,7 @@ Use Node 22.14 or newer supported LTS and Python 3.10+. From the repository root
 python3 -m venv mcp-servers/tavus-pal-mcp/.venv
 mcp-servers/tavus-pal-mcp/.venv/bin/python -m pip install -r mcp-servers/tavus-pal-mcp/requirements.txt
 npm --prefix ui/netclaw-visual ci
-python3 scripts/pal-prepare-agent.py --enable-http
+python3 scripts/pal/pal-prepare-agent.py --enable-http
 ```
 
 The last command is a dry run and prints no credentials. It checks the installed
@@ -165,7 +165,7 @@ workspace and `tools.deny: ["*"]`. It preserves the default main agent. To apply
 that reviewed local configuration, run:
 
 ```sh
-python3 scripts/pal-prepare-agent.py --enable-http --apply
+python3 scripts/pal/pal-prepare-agent.py --enable-http --apply
 ```
 
 A private timestamped backup is written first. The script refuses an existing
@@ -184,8 +184,8 @@ environment. Never put it in browser code. The runtime `.env` takes precedence
 over repository `.env`; process environment takes precedence over both.
 
 ```sh
-node scripts/pal-settings.mjs status
-node scripts/pal-settings.mjs faces
+node scripts/pal/pal-settings.mjs status
+node scripts/pal/pal-settings.mjs faces
 ```
 
 These commands expose only configuration booleans and stock inventory. In
@@ -197,8 +197,8 @@ features or assume that the 20-minute allowance resets automatically.
 After checking, replace `STOCK_FACE_ID` with an eligible listed ID:
 
 ```sh
-node scripts/pal-settings.mjs provision --face STOCK_FACE_ID --free-plan-confirmed
-node scripts/pal-settings.mjs verify
+node scripts/pal/pal-settings.mjs provision --face STOCK_FACE_ID --free-plan-confirmed
+node scripts/pal/pal-settings.mjs verify
 ```
 
 Provisioning creates one tool and one PAL, attaches them and stores their IDs in

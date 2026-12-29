@@ -454,7 +454,7 @@ passes as remedies. Hermes Risks, hosts where the probe passes and testing mode
 Production mode confines **members**; the **Border** is an ordinary OpenClaw gateway
 and is not confined by feature 057. In spec 164 T005 a standalone Border with host
 exec/read reached Convergence secrets, while OpenClaw's Docker sandbox contained the
-same attempt. `scripts/border-harden.py` opts a Border into that containment. It
+same attempt. `scripts/enterprise/border-harden.py` opts a Border into that containment. It
 changes settings only through the OpenClaw CLI (`openclaw config set --batch-file`),
 never by editing `openclaw.json`:
 
@@ -475,8 +475,8 @@ host network fail or behave differently. Use it on Borders that delegate that wo
 members over MCP.
 
 ```bash
-python3 scripts/border-harden.py            # dry run (default): planned changes + OpenClaw's dry-run, writes nothing
-python3 scripts/border-harden.py --apply    # OpenClaw dry-run, write, then `openclaw config validate`
+python3 scripts/enterprise/border-harden.py            # dry run (default): planned changes + OpenClaw's dry-run, writes nothing
+python3 scripts/enterprise/border-harden.py --apply    # OpenClaw dry-run, write, then `openclaw config validate`
 openclaw sandbox explain --agent main       # verify the effective policy afterwards
 ```
 

@@ -30,14 +30,14 @@ azure_deploy_menu() {
     read -r -p "Your public address as a /32 for SSH and HTTPS [${myip:+$myip/32}]: " in; cidr="${in:-${myip:+$myip/32}}"
     [ -n "$cidr" ] || { log_error "An address is required; 0.0.0.0/0 is refused."; return 1; }
     log_info "Read-only preflight (creates nothing): subscription, size, quota per region, budget alert, secrets present."
-    bash "$NETCLAW_DIR/scripts/ha-r10-preflight.sh" --regions canadacentral,eastus2,swedencentral --size Standard_D2as_v7 --disk-gb 40 || {
+    bash "$NETCLAW_DIR/scripts/ha-cloud/ha-r10-preflight.sh" --regions canadacentral,eastus2,swedencentral --size Standard_D2as_v7 --disk-gb 40 || {
         log_warn "Preflight did not report GO; nothing was created."; return 1; }
     echo ""
     log_info "Nothing has been created. To build ${phase} (billable; needs your explicit go and the ledger):"
     echo "  export R10_SSH_ALLOW_CIDR=$cidr R10_AZ_REGION_EW1=eastus2 R10_AZ_REGION_ASE1=swedencentral R10_SIZE=Standard_D2as_v7"
     echo "  export R10_RUN_ID=r10x-\$(date +%Y%m%d) R10_GO=${phase}"
-    echo "  bash scripts/ha-r10-run-init.sh \$R10_RUN_ID 8 rg-nc198-${phase}"
-    echo "  bash scripts/ha-r10-phase.sh up ${phase} ${codes}"
-    echo "  PROVIDER=azure GROUP=az bash scripts/ha-r10-build-group.sh plan"
-    log_info "Full guide: docs/NETCLAW-IN-AZURE.md   Tear down: bash scripts/ha-r10-phase.sh down ${phase} ${codes}"
+    echo "  bash scripts/ha-cloud/ha-r10-run-init.sh \$R10_RUN_ID 8 rg-nc198-${phase}"
+    echo "  bash scripts/ha-cloud/ha-r10-phase.sh up ${phase} ${codes}"
+    echo "  PROVIDER=azure GROUP=az bash scripts/ha-cloud/ha-r10-build-group.sh plan"
+    log_info "Full guide: docs/NETCLAW-IN-AZURE.md   Tear down: bash scripts/ha-cloud/ha-r10-phase.sh down ${phase} ${codes}"
 }

@@ -157,7 +157,7 @@ admin$ ziti edge create service-policy myrisk-in2n-dial Dial \
 border-claw$ netclaw peering ziti enroll border-myrisk.jwt
 border-claw$ ./scripts/peering-setup.sh start
 border-claw$ netclaw risk role border myrisk in2n
-border-claw$ python3 scripts/migrate-in2n-transport.py \
+border-claw$ python3 scripts/migrations/migrate-in2n-transport.py \
           --env-file ~/.openclaw/.env \
           --cert ~/border-tls/border.crt \
           --key ~/border-tls/border.key \
@@ -203,7 +203,7 @@ member-claw$ netclaw env set \
           N2N_IN2N_TLS_NAME=border.example.com \
           N2N_ZITI_IDENTITY=$HOME/.openclaw/n2n/ziti/member1.json \
           N2N_ENROLLMENT_TOKEN='<token>'
-member-claw$ python3 scripts/migrate-in2n-transport.py \
+member-claw$ python3 scripts/migrations/migrate-in2n-transport.py \
           --env-file ~/.openclaw/.env \
           --ca-file ~/border-ca.pem \
           --apply

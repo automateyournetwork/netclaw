@@ -6189,7 +6189,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/border-harden.py",
+      "path": "scripts/enterprise/border-harden.py",
       "kind": "Python",
       "flags": [
         "--agent",
@@ -6297,7 +6297,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/build-pal-avatars.py",
+      "path": "scripts/pal/build-pal-avatars.py",
       "kind": "Python",
       "flags": [
         "--background",
@@ -6309,7 +6309,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/capture-named-description.py",
+      "path": "scripts/enterprise/capture-named-description.py",
       "kind": "Python",
       "flags": [
         "--home",
@@ -8218,7 +8218,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/godaddy-ddns.sh",
+      "path": "scripts/ha-cloud/godaddy-ddns.sh",
       "kind": "Shell",
       "flags": [
         "--max-time"
@@ -8257,7 +8257,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/ha-cloud-azure.sh",
+      "path": "scripts/ha-cloud/ha-cloud-azure.sh",
       "kind": "Shell",
       "flags": [
         "--access",
@@ -8395,7 +8395,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/ha-cloud-gcp.sh",
+      "path": "scripts/ha-cloud/ha-cloud-gcp.sh",
       "kind": "Shell",
       "flags": [
         "--allow",
@@ -8510,7 +8510,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/ha-cloud.sh",
+      "path": "scripts/ha-cloud/ha-cloud.sh",
       "kind": "Shell",
       "flags": [
         "--dry-run"
@@ -8640,7 +8640,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/ha-cost-estimate.py",
+      "path": "scripts/ha-cloud/ha-cost-estimate.py",
       "kind": "Python",
       "flags": [
         "--fail-above"
@@ -8659,7 +8659,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/ha-dns-godaddy.py",
+      "path": "scripts/ha-cloud/ha-dns-godaddy.py",
       "kind": "Python",
       "flags": [
         "--apply",
@@ -8704,7 +8704,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/ha-gcp-multiregion.py",
+      "path": "scripts/ha-cloud/ha-gcp-multiregion.py",
       "kind": "Python",
       "flags": [
         "--address",
@@ -8793,7 +8793,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/ha-r09-deploy-gen.sh",
+      "path": "scripts/ha-cloud/ha-r09-deploy-gen.sh",
       "kind": "Shell",
       "flags": [
         "--cert",
@@ -8836,7 +8836,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/ha-r09-deploy-workspace.sh",
+      "path": "scripts/ha-cloud/ha-r09-deploy-workspace.sh",
       "kind": "Shell",
       "flags": [
         "--cert",
@@ -8881,7 +8881,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/ha-r09-place-provider-key.sh",
+      "path": "scripts/ha-cloud/ha-r09-place-provider-key.sh",
       "kind": "Shell",
       "flags": [
         "--command",
@@ -8908,7 +8908,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/ha-r09-push.sh",
+      "path": "scripts/ha-cloud/ha-r09-push.sh",
       "kind": "Shell",
       "flags": [
         "--bundle",
@@ -8944,7 +8944,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/ha-r09-vm-bootstrap.sh",
+      "path": "scripts/ha-cloud/ha-r09-vm-bootstrap.sh",
       "kind": "Shell",
       "flags": [
         "--format",
@@ -9005,7 +9005,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/ha-r09-vm-net-etcd.sh",
+      "path": "scripts/ha-cloud/ha-r09-vm-net-etcd.sh",
       "kind": "Shell",
       "flags": [
         "--advertise-client-urls",
@@ -9107,7 +9107,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/ha-r09-vm-units.sh",
+      "path": "scripts/ha-cloud/ha-r09-vm-units.sh",
       "kind": "Shell",
       "flags": [
         "--contract",
@@ -9135,7 +9135,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/ha-r09-vm-workspace.sh",
+      "path": "scripts/ha-cloud/ha-r09-vm-workspace.sh",
       "kind": "Shell",
       "flags": [
         "--dport",
@@ -9219,7 +9219,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/ha-r09a-deploy.sh",
+      "path": "scripts/ha-cloud/ha-r09a-deploy.sh",
       "kind": "Shell",
       "flags": [
         "--address",
@@ -9428,7 +9428,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/ha-r09a-node-recreate.sh",
+      "path": "scripts/ha-cloud/ha-r09a-node-recreate.sh",
       "kind": "Shell",
       "flags": [
         "--dport",
@@ -9457,7 +9457,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/ha-r09a-vm-bootstrap.sh",
+      "path": "scripts/ha-cloud/ha-r09a-vm-bootstrap.sh",
       "kind": "Shell",
       "flags": [
         "--advertise-client-urls",
@@ -9741,7 +9741,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/ha-r10-acme-hook.py",
+      "path": "scripts/ha-cloud/ha-r10-acme-hook.py",
       "kind": "Python",
       "flags": [],
       "declarations": [
@@ -9758,7 +9758,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/ha-r10-build-group.sh",
+      "path": "scripts/ha-cloud/ha-r10-build-group.sh",
       "kind": "Shell",
       "flags": [
         "--accept-tos",
@@ -9829,7 +9829,7 @@
       "declarations": [
         {
           "line": 3,
-          "declaration": "#   PROVIDER=azure|gcp GROUP=az|gc R10_RUN_ID=<id> bash scripts/ha-r10-build-group.sh [--dry-run] <step>"
+          "declaration": "#   PROVIDER=azure|gcp GROUP=az|gc R10_RUN_ID=<id> bash scripts/ha-cloud/ha-r10-build-group.sh [--dry-run] <step>"
         },
         {
           "line": 23,
@@ -9901,7 +9901,7 @@
         },
         {
           "line": 122,
-          "declaration": "run \"$PY\" \"$here/scripts/ha-dns-godaddy.py\" \"${a[@]}\" apply --apply"
+          "declaration": "run \"$PY\" \"$here/scripts/ha-cloud/ha-dns-godaddy.py\" \"${a[@]}\" apply --apply"
         },
         {
           "line": 134,
@@ -10008,7 +10008,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/ha-r10-deploy-gen.sh",
+      "path": "scripts/ha-cloud/ha-r10-deploy-gen.sh",
       "kind": "Shell",
       "flags": [
         "--cert",
@@ -10030,7 +10030,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/ha-r10-members.sh",
+      "path": "scripts/ha-cloud/ha-r10-members.sh",
       "kind": "Shell",
       "flags": [
         "--build",
@@ -10109,7 +10109,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/ha-r10-mesh-up.sh",
+      "path": "scripts/ha-cloud/ha-r10-mesh-up.sh",
       "kind": "Shell",
       "flags": [
         "--from",
@@ -10121,7 +10121,7 @@
       "declarations": [
         {
           "line": 4,
-          "declaration": "#     bash scripts/ha-r10-mesh-up.sh [--from <step>] [--members \"netbox:1 netbox:2 subnet:sn1 ...\"]"
+          "declaration": "#     bash scripts/ha-cloud/ha-r10-mesh-up.sh [--from <step>] [--members \"netbox:1 netbox:2 subnet:sn1 ...\"]"
         },
         {
           "line": 13,
@@ -10129,7 +10129,7 @@
         },
         {
           "line": 28,
-          "declaration": "bash scripts/ha-r10-run-init.sh \"$GC_RUN\" \"${R10_HOURS:-8}\" --gcp-project \"${GCP_PROJECT:-netclaw-506315}\" \\"
+          "declaration": "bash scripts/ha-cloud/ha-r10-run-init.sh \"$GC_RUN\" \"${R10_HOURS:-8}\" --gcp-project \"${GCP_PROJECT:-netclaw-506315}\" \\"
         },
         {
           "line": 29,
@@ -10137,7 +10137,7 @@
         },
         {
           "line": 33,
-          "declaration": "R10_RUN_ID=\"$GC_RUN\" GCP_VM_PREFIX=\"$GC_PREFIX\" R10_GO=p3-ha-gc R10_SIZE=\"$R10_SIZE_GCP\" R10_RATE_USD_PER_H=0.12 bash scripts/ha-r10-phase.sh up p3-ha-gc nne1 ew1 ase1 --provider gcp"
+          "declaration": "R10_RUN_ID=\"$GC_RUN\" GCP_VM_PREFIX=\"$GC_PREFIX\" R10_GO=p3-ha-gc R10_SIZE=\"$R10_SIZE_GCP\" R10_RATE_USD_PER_H=0.12 bash scripts/ha-cloud/ha-r10-phase.sh up p3-ha-gc nne1 ew1 ase1 --provider gcp"
         },
         {
           "line": 45,
@@ -10160,7 +10160,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/ha-r10-node-recreate.sh",
+      "path": "scripts/ha-cloud/ha-r10-node-recreate.sh",
       "kind": "Shell",
       "flags": [
         "--dport",
@@ -10189,7 +10189,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/ha-r10-openshell-provider.sh",
+      "path": "scripts/ha-cloud/ha-r10-openshell-provider.sh",
       "kind": "Shell",
       "flags": [
         "--credential",
@@ -10206,7 +10206,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/ha-r10-phase.sh",
+      "path": "scripts/ha-cloud/ha-r10-phase.sh",
       "kind": "Shell",
       "flags": [
         "--dry-run",
@@ -10255,7 +10255,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/ha-r10-place-provider-key.sh",
+      "path": "scripts/ha-cloud/ha-r10-place-provider-key.sh",
       "kind": "Shell",
       "flags": [],
       "declarations": [],
@@ -10263,7 +10263,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/ha-r10-preflight.sh",
+      "path": "scripts/ha-cloud/ha-r10-preflight.sh",
       "kind": "Shell",
       "flags": [],
       "declarations": [],
@@ -10271,7 +10271,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/ha-r10-push.sh",
+      "path": "scripts/ha-cloud/ha-r10-push.sh",
       "kind": "Shell",
       "flags": [
         "--bundle",
@@ -10290,7 +10290,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/ha-r10-remove-provider-key.sh",
+      "path": "scripts/ha-cloud/ha-r10-remove-provider-key.sh",
       "kind": "Shell",
       "flags": [],
       "declarations": [],
@@ -10298,7 +10298,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/ha-r10-run-fini.sh",
+      "path": "scripts/ha-cloud/ha-r10-run-fini.sh",
       "kind": "Shell",
       "flags": [
         "--filter",
@@ -10325,7 +10325,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/ha-r10-run-init.sh",
+      "path": "scripts/ha-cloud/ha-r10-run-init.sh",
       "kind": "Shell",
       "flags": [
         "--gcp-firewall",
@@ -10374,7 +10374,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/ha-r10-teardown-all.sh",
+      "path": "scripts/ha-cloud/ha-r10-teardown-all.sh",
       "kind": "Shell",
       "flags": [
         "--apply",
@@ -10390,7 +10390,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/ha-rtt-estimate.py",
+      "path": "scripts/ha-cloud/ha-rtt-estimate.py",
       "kind": "Python",
       "flags": [
         "--json",
@@ -11700,7 +11700,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/jev-adopt.py",
+      "path": "scripts/enterprise/jev-adopt.py",
       "kind": "Python",
       "flags": [
         "--apply",
@@ -11795,7 +11795,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/jev-border-adopt.py",
+      "path": "scripts/enterprise/jev-border-adopt.py",
       "kind": "Python",
       "flags": [
         "--apply",
@@ -11928,7 +11928,7 @@
         },
         {
           "line": 33,
-          "declaration": "bash \"$NETCLAW_DIR/scripts/ha-r10-preflight.sh\" --regions canadacentral,eastus2,swedencentral --size Standard_D2as_v7 --disk-gb 40 || {"
+          "declaration": "bash \"$NETCLAW_DIR/scripts/ha-cloud/ha-r10-preflight.sh\" --regions canadacentral,eastus2,swedencentral --size Standard_D2as_v7 --disk-gb 40 || {"
         }
       ],
       "sha256": "8b20f02a861d4361da26865aea7c330ea50c3aff040daf322cb36056081c446f",
@@ -14848,7 +14848,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/migrate-change-gates.py",
+      "path": "scripts/migrations/migrate-change-gates.py",
       "kind": "Python",
       "flags": [
         "--apply",
@@ -14877,7 +14877,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/migrate-hud-access.py",
+      "path": "scripts/migrations/migrate-hud-access.py",
       "kind": "Python",
       "flags": [
         "--api-port",
@@ -14911,7 +14911,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/migrate-in2n-transport.py",
+      "path": "scripts/migrations/migrate-in2n-transport.py",
       "kind": "Python",
       "flags": [
         "--apply",
@@ -14960,7 +14960,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/migrate-integration-tls.py",
+      "path": "scripts/migrations/migrate-integration-tls.py",
       "kind": "Python",
       "flags": [
         "--apply",
@@ -15004,7 +15004,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/migrate-local-file-permissions.py",
+      "path": "scripts/migrations/migrate-local-file-permissions.py",
       "kind": "Python",
       "flags": [
         "--apply",
@@ -15038,7 +15038,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/migrate-pyats-http.py",
+      "path": "scripts/migrations/migrate-pyats-http.py",
       "kind": "Python",
       "flags": [
         "--apply",
@@ -15082,7 +15082,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/migrate-ssh-trust.py",
+      "path": "scripts/migrations/migrate-ssh-trust.py",
       "kind": "Python",
       "flags": [
         "--apply",
@@ -15116,7 +15116,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/migrate-tls-registration.py",
+      "path": "scripts/migrations/migrate-tls-registration.py",
       "kind": "Python",
       "flags": [
         "--apply",
@@ -15150,7 +15150,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/migrate-voice-auth.py",
+      "path": "scripts/migrations/migrate-voice-auth.py",
       "kind": "Python",
       "flags": [
         "--apply",
@@ -15184,7 +15184,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/migrate-zoom-auth.py",
+      "path": "scripts/migrations/migrate-zoom-auth.py",
       "kind": "Python",
       "flags": [
         "--apply",
@@ -15289,7 +15289,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/named-audit-witness.py",
+      "path": "scripts/enterprise/named-audit-witness.py",
       "kind": "Python",
       "flags": [
         "--audience",
@@ -16510,7 +16510,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/pal-prepare-agent.py",
+      "path": "scripts/pal/pal-prepare-agent.py",
       "kind": "Python",
       "flags": [
         "--apply",
@@ -16539,7 +16539,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/pal-settings.mjs",
+      "path": "scripts/pal/pal-settings.mjs",
       "kind": "Node launcher",
       "flags": [
         "--face",
@@ -16556,7 +16556,7 @@
         },
         {
           "line": 27,
-          "declaration": "} else console.log('Usage: node scripts/pal-settings.mjs status|faces|provision --face STOCK_ID --free-plan-confirmed|verify');"
+          "declaration": "} else console.log('Usage: node scripts/pal/pal-settings.mjs status|faces|provision --face STOCK_ID --free-plan-confirmed|verify');"
         }
       ],
       "sha256": "f80b357af8d6384c89b47653696b0611ea5b2bd98a035cbba5079aadc5cfae90",
@@ -17435,7 +17435,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/r20a-budget.sh",
+      "path": "scripts/ha-cloud/r20a-budget.sh",
       "kind": "Shell",
       "flags": [],
       "declarations": [
@@ -17448,7 +17448,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/r20a-cloud-aws.sh",
+      "path": "scripts/ha-cloud/r20a-cloud-aws.sh",
       "kind": "Shell",
       "flags": [],
       "declarations": [],
@@ -17456,7 +17456,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/r20a-cloud-azure.sh",
+      "path": "scripts/ha-cloud/r20a-cloud-azure.sh",
       "kind": "Shell",
       "flags": [],
       "declarations": [],
@@ -17464,7 +17464,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/r20a-cloud-gcp.sh",
+      "path": "scripts/ha-cloud/r20a-cloud-gcp.sh",
       "kind": "Shell",
       "flags": [
         "--max-run-duration"
@@ -17479,7 +17479,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/r20a-cloud.sh",
+      "path": "scripts/ha-cloud/r20a-cloud.sh",
       "kind": "Shell",
       "flags": [],
       "declarations": [
@@ -17492,7 +17492,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/r20a-run-fini.sh",
+      "path": "scripts/ha-cloud/r20a-run-fini.sh",
       "kind": "Shell",
       "flags": [
         "--apply",
@@ -17514,7 +17514,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/r20a-run-init.sh",
+      "path": "scripts/ha-cloud/r20a-run-init.sh",
       "kind": "Shell",
       "flags": [
         "--hours"
