@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-_spec = importlib.util.spec_from_file_location("catalyst_edge_sign", Path(__file__).resolve().parents[2] / "scripts/catalyst_edge_sign.py")
+_spec = importlib.util.spec_from_file_location("catalyst_edge_sign", Path(__file__).resolve().parents[2] / "scripts/catalyst-edge/catalyst_edge_sign.py")
 sign = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(sign)
 

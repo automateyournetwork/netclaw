@@ -5,6 +5,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "scripts" / "catalyst-edge"))
 import catalyst_edge_features_lab as fl   # noqa: E402
 
 AUTH, PRIV = "Auth-Secret-123", "Priv-Secret-456"
@@ -13,7 +14,7 @@ ENV_SNMP = {"C9K_SNMPV3_AUTH_PASSWORD": AUTH, "C9K_SNMPV3_PRIV_PASSWORD": PRIV}
 
 import shutil, tempfile
 MON_DIR = Path(tempfile.mkdtemp(prefix="nc-monstage-"))     # only the monitoring stage: other workers' stages are tested by their own files
-shutil.copy(ROOT / "scripts/lab_stages/monitoring.py", MON_DIR / "monitoring.py")
+shutil.copy(ROOT / "scripts/catalyst-edge/lab_stages/monitoring.py", MON_DIR / "monitoring.py")
 
 
 def run(argv, **kw):

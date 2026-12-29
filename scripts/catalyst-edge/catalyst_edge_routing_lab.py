@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Apply the spec 9000 routing lab to the Catalyst 9300 by direct CLI, one verified stage at a time (LAB MODE, never a reload).
 
-    python3 scripts/catalyst_edge_routing_lab.py --dry-run            # print every stage, touch nothing
-    python3 scripts/catalyst_edge_routing_lab.py                      # run every stage, stop at the first failed check
-    python3 scripts/catalyst_edge_routing_lab.py --only ospf          # one stage
-    python3 scripts/catalyst_edge_routing_lab.py --verify             # read-only: run every check, change nothing
+    python3 scripts/catalyst-edge/catalyst_edge_routing_lab.py --dry-run            # print every stage, touch nothing
+    python3 scripts/catalyst-edge/catalyst_edge_routing_lab.py                      # run every stage, stop at the first failed check
+    python3 scripts/catalyst-edge/catalyst_edge_routing_lab.py --only ospf          # one stage
+    python3 scripts/catalyst-edge/catalyst_edge_routing_lab.py --verify             # read-only: run every check, change nothing
 
 Stages (order matters): lldp, bgp, ospf, isis (EIGRP dropped; VRFs/trunk are optional and not in the default run). After each stage's config the script waits, runs read-only `show`
 checks, and only then runs `write memory`. Credentials come from .env (0600). It never reloads, erases or formats (catalyst_edge.Cli refuses).
@@ -16,7 +16,7 @@ from __future__ import annotations
 import argparse, re, sys, time
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parents[1]   # scripts/, where catalyst_edge.py lives
 sys.path.insert(0, str(HERE))
 
 LINK = "172.31.254.3"

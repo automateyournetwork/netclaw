@@ -1,5 +1,5 @@
 import importlib.util, pathlib
-S = importlib.util.spec_from_file_location("catclaw_kit", pathlib.Path(__file__).resolve().parents[2] / "scripts" / "catclaw_kit.py")
+S = importlib.util.spec_from_file_location("catclaw_kit", pathlib.Path(__file__).resolve().parents[2] / "scripts" / "catalyst-edge" / "catclaw_kit.py")
 K = importlib.util.module_from_spec(S); S.loader.exec_module(K)
 
 

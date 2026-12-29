@@ -35,7 +35,7 @@ Every claim is tagged **[DOC]** (stated in a Cisco page, URL given), **[INFER]**
 ## 5. Build
 
 ```bash
-python3 scripts/catalyst_edge_sign.py \
+python3 scripts/catalyst-edge/catalyst_edge_sign.py \
   --in  build/catalyst-edge/netclaw-edge.tar \
   --out build/catalyst-edge/netclaw-edge-signed.tar
 ```

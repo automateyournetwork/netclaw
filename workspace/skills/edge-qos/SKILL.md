@@ -25,7 +25,7 @@ QoS here is MQC: `class-map` (classify, usually on DSCP), `policy-map` (act: pri
 - A non-priority class losing nearly everything while the priority class is busy is a starvation sign.
 - A policy with all-zero counters is idle, mis-directed, or its class-maps never match.
 - A connected uplink with no service-policy is best effort. AppGigabitEthernet ports (the app-hosting link) are not uplinks.
-- The lab stage (`scripts/lab_stages/qos.py`) attaches LAB-QOS-IN / LAB-QOS-OUT to one spare access port only, never the AppGig management trunk, and has rollback lines. The lead applies it, not this skill.
+- The lab stage (`scripts/catalyst-edge/lab_stages/qos.py`) attaches LAB-QOS-IN / LAB-QOS-OUT to one spare access port only, never the AppGig management trunk, and has rollback lines. The lead applies it, not this skill.
 
 ## Standards: do not guess, look them up
 

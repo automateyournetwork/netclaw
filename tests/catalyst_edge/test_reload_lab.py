@@ -3,6 +3,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "scripts" / "catalyst-edge"))
 import catalyst_edge as ce          # noqa: E402
 import catalyst_edge_reload as rl   # noqa: E402
 
@@ -15,7 +16,7 @@ def run(args, env_mode=None):
         env.setdefault(key, value)
     if env_mode:
         env["NETCLAW_EDGE_MODE"] = env_mode
-    return subprocess.run([sys.executable, str(ROOT / "scripts/catalyst_edge_reload.py"), *args], capture_output=True, text=True, env=env, timeout=60)
+    return subprocess.run([sys.executable, str(ROOT / "scripts/catalyst-edge/catalyst_edge_reload.py"), *args], capture_output=True, text=True, env=env, timeout=60)
 
 
 def test_the_normal_cli_still_refuses_reload():

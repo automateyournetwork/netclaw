@@ -227,7 +227,7 @@ reset you replay the install; the data on the SSD usually survives, so the rebui
 ### 3.9 Lab-mode rules
 
 - **NetClaw never issues `reload`, `write erase` or `format`.** The Border's agent and change engine refuse them.
-  (One owner-run, lab-only script, `scripts/catalyst_edge_reload.py`, exists for the reload test; it refuses outside lab mode and needs an explicit approval flag. You do not need it.)
+  (One owner-run, lab-only script, `scripts/catalyst-edge/catalyst_edge_reload.py`, exists for the reload test; it refuses outside lab mode and needs an explicit approval flag. You do not need it.)
 - Only touch what you installed: `netclaw_edge` (and optionally `frr_lab`). Leave other apps on the switch alone.
 - Lab mode (`NETCLAW_EDGE_MODE=lab`) allows approved, audited writes. It is for the sandbox only.
 - Do one `app-hosting` operation at a time and wait for it to return. If IOx stops answering for a few minutes, stop and wait instead of queueing more commands.
@@ -301,7 +301,7 @@ switch unable to complete SSH or HTTPS handshakes after a certificate import. De
 ### The kit (phase 11, `risk`)
 
 Phase 11 delivers five files to the Border: the Risk source (`risk-src.tgz`), the HUD (`hud-src.tgz`), `risk_bootstrap.py`, `risk_init.py` and `ps-shim`. They live in the folder
-named by `NETCLAW_KIT` (default `~/.local/share/netclaw/catclaw-kit`). **If that folder is empty the installer builds it for you** with `python3 scripts/catclaw_kit.py`:
+named by `NETCLAW_KIT` (default `~/.local/share/netclaw/catclaw-kit`). **If that folder is empty the installer builds it for you** with `python3 scripts/catalyst-edge/catclaw_kit.py`:
 it packs the tracked files of this checkout (so no `.env`, keys or local state), fetches four upstream MCP servers by full commit id (pyATS_MCP, mcp-nvd, netbox-mcp-server, subnet-calculator-mcp),
 builds the HUD (Node 22+; `--no-hud` skips it) and writes `SHA256SUMS` and `manifest.json` (which repository commit it came from). Run it yourself first if you want to look at the result.
 
@@ -557,7 +557,7 @@ More, all safe and read-only:
 section by section, each with a commented **REMOVE** block, with placeholders only (no passwords, no real site addresses). Sections: iox, scp, vtp, the private link,
 the app, optional FRR, logging, (SNMPv2c not applied), opt-in SNMPv3, NTP (time bridge), CDP, NetFlow, observe-only QoS, and a note that gNMI is not used by the Border's cards.
 
-- **How it is generated:** `python3 scripts/catalyst_edge_refconfig.py` writes it from the installer's own manifest.
+- **How it is generated:** `python3 scripts/catalyst-edge/catalyst_edge_refconfig.py` writes it from the installer's own manifest.
   (It writes the file as soon as it runs, so only run it when you mean to regenerate.)
 - **How it is drift-tested:** a test (`tests/catalyst_edge/test_refconfig.py`) fails if the file and the manifest ever differ, so what you paste is what the installer applies.
 - **How to use it:** paste section by section in global configuration mode, in order, or let `scripts/catalyst_edge_rebuild.py` do it. Nothing in it needs a reload.
@@ -615,7 +615,7 @@ Local peering (BGP, OSPFv2, IS-IS, EIGRP speakers as read-only neighbours on the
 |---|---|
 | **Slack for CatClaw** | Done in 2.2: see [EDGE-SLACK.md](../EDGE-SLACK.md) (direct messages and @mentions, read-only, answers cleaned) |
 | **Opt-out peering model** (per-protocol toggles, default on, audited, shown on `/edge`) | Not started |
-| **Routing protocols on the switch**: BGP, OSPF, EIGRP, IS-IS, LLDP, VRFs | Replayable lab script `scripts/catalyst_edge_routing_lab.py`; lab evidence exists; the Border's own BGP, OSPF and IS-IS speakers were seen as up neighbours on the real switch (27 Dec), EIGRP is open; **VXLAN was dropped** (the IOx kernel has no `vxlan` link type) |
+| **Routing protocols on the switch**: BGP, OSPF, EIGRP, IS-IS, LLDP, VRFs | Replayable lab script `scripts/catalyst-edge/catalyst_edge_routing_lab.py`; lab evidence exists; the Border's own BGP, OSPF and IS-IS speakers were seen as up neighbours on the real switch (27 Dec), EIGRP is open; **VXLAN was dropped** (the IOx kernel has no `vxlan` link type) |
 | **NetBox first-time / missing-device handling** | Open (the sync skill is limited to interfaces and IPs) |
 | **Tokenomics dashboards and viz** | Open |
 | **Push notification when the colour turns red while the Mobile app is closed** | Designed, not built |

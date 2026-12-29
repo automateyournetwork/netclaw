@@ -1,6 +1,7 @@
 """Routing-lab applier: stage order, gating (a failed check never saves), rejected config stops, no forbidden commands. Fake CLI, no switch."""
 import sys, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "scripts"))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "scripts" / "catalyst-edge"))
 import catalyst_edge_routing_lab as lab
 
 

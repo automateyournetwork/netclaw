@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Run the spec 9000 feature stages (scripts/lab_stages/*.py) on the Catalyst 9300 by direct CLI, in order (LAB MODE, never a reload).
+"""Run the spec 9000 feature stages (scripts/catalyst-edge/lab_stages/*.py) on the Catalyst 9300 by direct CLI, in order (LAB MODE, never a reload).
 
-    python3 scripts/catalyst_edge_features_lab.py --dry-run             # print every stage, touch nothing
-    python3 scripts/catalyst_edge_features_lab.py                       # all stages by `order`, stop at the first failed check
-    python3 scripts/catalyst_edge_features_lab.py --only monitoring     # one stage (its `needs` are verified read-only first)
-    python3 scripts/catalyst_edge_features_lab.py --from qos            # that stage onward
-    python3 scripts/catalyst_edge_features_lab.py --verify              # read-only: run every check, change nothing
-    python3 scripts/catalyst_edge_features_lab.py --rollback monitoring # apply the stage's rollback lines, verify absence, write memory
+    python3 scripts/catalyst-edge/catalyst_edge_features_lab.py --dry-run             # print every stage, touch nothing
+    python3 scripts/catalyst-edge/catalyst_edge_features_lab.py                       # all stages by `order`, stop at the first failed check
+    python3 scripts/catalyst-edge/catalyst_edge_features_lab.py --only monitoring     # one stage (its `needs` are verified read-only first)
+    python3 scripts/catalyst-edge/catalyst_edge_features_lab.py --from qos            # that stage onward
+    python3 scripts/catalyst-edge/catalyst_edge_features_lab.py --verify              # read-only: run every check, change nothing
+    python3 scripts/catalyst-edge/catalyst_edge_features_lab.py --rollback monitoring # apply the stage's rollback lines, verify absence, write memory
 
 Each stage: config -> wait -> read-only checks -> `write memory` ONLY if every check passed. Stops at the first failure (nothing saved).
-Stage shape: see scripts/lab_stages/__init__.py; a malformed stage aborts loudly (exit 2) before anything is sent. Secrets are <C9K_*>
+Stage shape: see scripts/catalyst-edge/lab_stages/__init__.py; a malformed stage aborts loudly (exit 2) before anything is sent. Secrets are <C9K_*>
 placeholders filled from the private env at apply time and never printed. The driver never issues reload/erase/format and never issues
 app-hosting commands (IOx has ONE manager: that is the install/rebuild scripts' job). Exit: 0 ok, 1 failed check, 2 malformed/refused.
 """
@@ -17,14 +17,14 @@ from __future__ import annotations
 import argparse, importlib.util, os, re, stat, sys, time
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parents[1]   # scripts/, where catalyst_edge.py lives
 sys.path.insert(0, str(HERE))
 
 REQUIRED = {"name": str, "order": int, "wait": int, "config": list, "checks": list, "rollback": list, "needs": list}
 OPTIONAL = {"audit": list, "best_effort": list, "soft_checks": list, "rollback_checks": list, "notes": list}
 FORBIDDEN = re.compile(r"^\s*(reload|write\s+erase|erase\b|format\b|delete\b|app-hosting\b|install\s+(add|activate|remove)|license\s+smart\s+deregister)", re.I)
 PLACEHOLDER = re.compile(r"<(C9K_[A-Z0-9_]+)>")
-STAGES_DIR = HERE / "lab_stages"
+STAGES_DIR = Path(__file__).resolve().parent / "lab_stages"
 
 
 class StageError(Exception):

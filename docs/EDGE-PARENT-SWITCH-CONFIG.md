@@ -5,7 +5,7 @@ always-on sandbox, in **lab mode**. Nothing here is a production recommendation.
 
 The file [`deploy/catalyst-edge/parent-switch-reference.cfg`](../deploy/catalyst-edge/parent-switch-reference.cfg) is the whole
 parent-switch configuration the Edge Border needs, section by section, each with a commented **REMOVE** block. It is generated from the
-installer's own manifest (`python3 scripts/catalyst_edge_refconfig.py`), and a test fails if the two ever differ, so what you paste is
+installer's own manifest (`python3 scripts/catalyst-edge/catalyst_edge_refconfig.py`), and a test fails if the two ever differ, so what you paste is
 what the installer applies. Placeholders only: no passwords, no real site addresses.
 
 Paste it section by section, or let `scripts/catalyst_edge_rebuild.py` do it. Nothing in it needs a reload, and NetClaw never issues

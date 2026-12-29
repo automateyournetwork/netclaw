@@ -7,9 +7,9 @@ runtime the box runs (scripts/in2n-member.py, `openclaw agent --local` with the 
 it runs changes, so it uses none of the switch's memory.
 
   1. In /edge > Members > "Add a member" press Enroll: it shows the token and the host.
-  2. python3 scripts/edge-remote-member.py setup --name jev --border HOST[:5443] --token TOKEN
+  2. python3 scripts/catalyst-edge/edge-remote-member.py setup --name jev --border HOST[:5443] --token TOKEN
        (reads ANTHROPIC_API_KEY and, for jev, JEV_API_KEY from the environment or from the repo .env; never prints them)
-  3. python3 scripts/edge-remote-member.py run --name jev          # leave it running; Ctrl-C stops it
+  3. python3 scripts/catalyst-edge/edge-remote-member.py run --name jev          # leave it running; Ctrl-C stops it
 
 Prerequisites (once): an OpenClaw install (npm i --prefix ~/.netclaw-members/openclaw openclaw@2026.7.1-2) and a Python 3.12 venv with
 mcp-servers/protocol-mcp/requirements.txt (+ the member's own, e.g. jev-mcp) at ~/.netclaw-members/venv.  docs/EDGE-MEMBERS.md.
@@ -21,7 +21,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 HOME = Path(os.environ.get("NETCLAW_REMOTE_MEMBER_HOME", Path.home() / ".netclaw-members"))
 DEFAULT_PORT = 5443
 SECRET_NAMES = {"jev": ("JEV_API_KEY",), "cve": ("NVD_API_KEY",), "netbox": ("NETBOX_URL", "NETBOX_TOKEN"),

@@ -1,6 +1,7 @@
 """FRR installer: four vnics before install, no forbidden commands, refuses to run over an existing app or a dead IOx. No switch."""
 import sys, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "scripts"))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "scripts" / "catalyst-edge"))
 import catalyst_edge_frr as frr
 
 
