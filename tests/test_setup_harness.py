@@ -225,6 +225,9 @@ class IsolationTests(unittest.TestCase):
         for name in (openclaw_profile('/'),openclaw_profile('/x/'+'Ä'*80),openclaw_profile('/x/'+'a'*90)):
             self.assertRegex(name,r'^netclaw-[a-z0-9-]+-[0-9a-f]{10}$');self.assertLessEqual(len(name),64)
         self.assertNotIn(a,('default','',None))
+        self.assertTrue(openclaw_profile('/u/netclaw-q2').startswith('netclaw-q2-'))
+        self.assertTrue(openclaw_profile('/u/netclaw').startswith('netclaw-claw-'))
+        self.assertTrue(openclaw_profile('/u/netclawx').startswith('netclaw-netclawx-'))
         home=Path(self.claw['runtimeHome'])
         with self.assertRaises(Invalid):child_environment(home,'openclaw',{'OPENCLAW_PROFILE':'default'})
 

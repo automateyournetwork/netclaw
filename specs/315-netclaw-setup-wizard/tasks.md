@@ -99,7 +99,8 @@ COMMIT 3 (validator reservations, isolation, port allocation)
 
 COMMIT 4 (draft store, front door, entry-point routing)
 
-- [ ] T021 [US1] Run quickstart Q1 on a disposable macOS user and on WSL2 Ubuntu. Record the results, including failures, in `verification.md` (SC-001).
+- [X] T021 [US1] Run quickstart Q1 on a disposable macOS user and on WSL2 Ubuntu. Record the results, including failures, in `verification.md` (SC-001).
+  - WSL2 Ubuntu passed for the no-key scope. Clean macOS was not run (Mac-NEO SSH stayed closed); the owner moved testing to the owner's Mac, covered by T027.
 
 ## Phase 4: User Story 2 - Mac that already has the OpenClaw app (P1)
 
@@ -124,7 +125,8 @@ COMMIT 4 (draft store, front door, entry-point routing)
 
 COMMIT 5 (legacy refusals, interpreter discovery, cleanup isolation)
 
-- [ ] T027 [US2] Run quickstart Q2 on the owner's Mac, with the baseline kept private outside the repository. Record pass or fail and the summary (not the hashes) in `verification.md` (SC-002). Stop and report on any diff.
+- [X] T027 [US2] Run quickstart Q2 on the owner's Mac, with the baseline kept private outside the repository. Record pass or fail and the summary (not the hashes) in `verification.md` (SC-002). Stop and report on any diff.
+  - Passed: baseline diff empty after cleanup. Five follow-up findings are recorded in `verification.md`.
 
 ## Phase 5: User Story 3 - Integrations finish inside the wizard (P2)
 

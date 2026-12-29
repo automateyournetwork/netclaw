@@ -37,6 +37,7 @@ The pinned `openclaw@2026.7.1-2` ran beside OpenClaw.app with explicit `OPENCLAW
 | T014–T015 | 1/3 | a7577648 | draft store; `setup-engine.py` `run()`/`apply_plan()` and `setup_cli.build_draft()` split out for in-process reuse | setup-installer suite: 321 tests, baseline 15 unchanged | committed ab28f442 |
 | effects.json | 1/3 | main 6a52251d | 45 stale component function hashes refreshed after per-function audit; separate PR #574, cherry-picked here as 24471b9b | setup-installer: errors 12 → 0 | PR #574 open |
 | T016–T020 | 1/3 | 24471b9b | `netclaw setup` command, `scripts/netclaw setup`, `install.sh` no-argument routing and plan-flag help, `setup.sh` notice | entry-point tests 16/16; legacy installer suite `tests/installer/run-tests.sh` exit 0 with Python 3.13 | committed fcb74a8f |
+| T021, T027 | 1/3 | eeea1b0e | Q1 on WSL2 (clean-macOS Q1 not run: Mac-NEO SSH closed); Q2 on the owner's Mac | see Q1 and Q2 sections | committed |
 | T022–T026 | 1/3 | 7ddcccde | legacy app-home refusal, off-PATH tool discovery listed at review, cleanup isolation tests | entry points 23/23, cleanup 7/7; setup-installer suite 342 tests, failures=2 (both predate spec 315), errors=0 | committed |
 
 ## Isolation checks with the pinned CLI (T010/T011, 2026-12-28)
@@ -63,13 +64,41 @@ These tests import the changed modules and fail identically at `4ec02d75`, befor
 
 Effect: every engine apply on `main` refuses with `component_effects_changed` before any effect, whatever components the plan selects. This is the cause of the 12 `component_effects_changed` baseline failures, and it blocks Q1 until the entries are re-audited against those diffs and refreshed. That re-audit is a separate change to `main`, not part of spec 315.
 
-## Q1 — clean host
+## Q1 — clean host (2026-12-28)
 
-Not yet run.
+**WSL2 Ubuntu 24.04.5:** passed for the agreed no-key scope. The host was a full clone of the WSL test VM's `wsl-ubuntu-installed` snapshot, rolled back to a prerequisites snapshot (nvm Node 24.24.0, uv 0.14.0, system Python 3.12.3, git). Source was a GitHub clone plus the unpushed branch commits, at `eeea1b0e`. No provider key was entered.
 
-## Q2 — Mac with the OpenClaw app
+| Step | Result |
+|---|---|
+| Wizard, then decline at review | Exit 3 `review_cancelled`. Only `~/.local/state/netclaw/setup/drafts/` changed; no runtime home. The review showed home `~/netclaw-q1` and gateway port 18900. |
+| Review and apply, Node **off PATH** | The review listed `node ~/.nvm/versions/node/v24.24.0/bin/node 24.24.0 (not on PATH)`. Every effect ended `verified` except `credentials` and `verification`, which ended `configuration_required` because the key was blank. The run ended `configuration_required` (exit 8). Gateway and HUD run as systemd user units. |
+| `netclaw setup status` | Lists the engine install, with gateway port 18900 and reserved band 18900–19008. |
+| `install.sh` with no arguments, second clean user | Started the wizard; quitting printed "Nothing was saved or applied." HOME and checkout unchanged. |
 
-Not yet run.
+Defects this found, all fixed: `__pycache__` written into the checkout (`7ddcccde`, `c2edfdf5`); netbox and subnet-calc failing because the engine bridge lacked `SCRIPT_DIR` (`main` bug, PR #575, cherry-picked as `eeea1b0e`); and before it, the stale `effects.json` (PR #574).
+
+**Clean macOS:** not run. Mac-NEO answered ping but kept port 22 closed after Remote Login was reported on. Per the owner, testing moved to the owner's Mac, which has OpenClaw.app installed and is therefore the Q2 host, not a clean one.
+
+## Q2 — Mac with the OpenClaw app (2026-12-28)
+
+**Passed, with the findings below.** The host was the owner's Mac with OpenClaw.app 2026.12.22. The app was not running at baseline, because it had updated itself earlier that day. Source was a fresh clone at `c2edfdf5` outside the group-writable volume, run with PATH `/usr/bin:/bin`. The baseline (config and wrapper hashes, `~/.openclaw` listing, LaunchAgents, launchctl and the 18789 listener) is kept privately outside the repository.
+
+| Step | Result |
+|---|---|
+| 2. `netclaw setup existing` | `openclaw-app` at `~/.openclaw`, version 2026.12.22, mode local, default port, reserved 18789–18897 plus 18799. Hermes also reported. Both "left unchanged". |
+| 3. Wizard | App reported unchanged. Home `~/netclaw-q2`, port 18900. Review listed Node, npm, uv and Python 3.13 from Homebrew, each marked "not on PATH". |
+| 4. Home `~/.openclaw/netclaw` | `home_belongs_to_existing_installation`. A relative plan path gave `unsafe_path` instead; fixed in `85d1311b`. |
+| 5. Apply | Labels `netclaw-claw-34abc9a2714b-{gateway,hud}`. The run ended `failed`: `pyats` failed (finding 1) and the gateway could not start without the deferred key (finding 2). netbox, skills, services and the HUD (3000/3001) verified. |
+| 6. `install.sh --profile recommended` | Refused before any effect: "~/.openclaw belongs to the OpenClaw app … Install NetClaw beside it instead: scripts/netclaw setup". The only call reaching the npm/node/openclaw stubs placed first on PATH was the read-only `openclaw --version`. |
+| 7. Cleanup, then diff | The first attempt was refused (finding 3). After stopping the test gateway job, cleanup ended `verified`: 2508 removed, 1 retained (owner marker). No `netclaw-*` LaunchAgents, jobs or listeners remain. **Baseline diff empty.** Starting the app afterwards brought its gateway up on 18789. The app's own startup then rewrote its config and rotated backups, which was observed after the empty diff. |
+
+## Findings for follow-up (not spec 315 defects)
+
+1. **pyats on macOS.** The pinned `pyATS_MCP` revision requires `pyats[full]==26.9`. `genie-libs-parser` 26.7–26.10 wheels contain a case-only path collision (`…FedSwitchActivEAclUsage/…` vs `…ActiveAclUsage/…`), and uv 0.14 refuses to extract them on case-insensitive APFS. WSL2 (ext4) installs fine. 26.11 has no collision. The fix is a pyats pin bump in `pyATS_MCP` and a new revision pin in `scripts/setup-pyats-runtime.py`.
+2. **Deferred provider key.** The engine enables a KeepAlive gateway service whose required `ANTHROPIC_API_KEY` is absent. OpenClaw exits 1 ("required secrets are unavailable") and launchd restarts it every 10 s, while the services phase reports `verified`.
+3. **Cleanup cannot settle a restarting service.** The cleanup preview, and so its review hash, includes each service's observed PID (`setup_cleanup_services.py`). A restarting service changes PID between review and apply, so cleanup always ends `review_expired_or_changed`.
+4. **Component output is discarded.** Component steps run with stdout and stderr on `/dev/null`, so a failure shows only `effect_unsettled`. Both component defects above had to be reproduced by hand.
+5. **Leftovers after cleanup.** Cleanup removes only recorded artifacts and retains directories. About 98,000 unrecorded files (caches, runtime state, plus a manual pyats repro) stayed under the test home.
 
 ## Q3–Q5
 

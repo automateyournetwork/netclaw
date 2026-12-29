@@ -70,7 +70,9 @@ def openclaw_profile(home):
     still get distinct labels. It matches OpenClaw's ^[a-z0-9][a-z0-9_-]{0,63}$.
     """
     home = str(Path(home))
-    slug = re.sub(r'[^a-z0-9]+', '-', Path(home).name.lower()).strip('-')[:32].strip('-') or 'claw'
+    slug = re.sub(r'[^a-z0-9]+', '-', Path(home).name.lower()).strip('-')
+    slug = re.sub(r'^netclaw(-|$)', '', slug)  # a home named netclaw-q2 gives netclaw-q2-<hash>
+    slug = slug[:32].strip('-') or 'claw'
     return 'netclaw-' + slug + '-' + hashlib.sha256(home.encode()).hexdigest()[:10]
 
 
