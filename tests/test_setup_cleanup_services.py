@@ -132,12 +132,27 @@ class CleanupServiceTests(unittest.TestCase):
                     self.assertEqual(result['removed'],0);self.assertEqual(result['state'],'configuration_required')
                     self.assertTrue(fixture.payload.exists());self.assertFalse(fixture.mutations)
 
-    def test_pid_change_invalidates_review_and_failed_stop_removes_nothing(self):
+    def test_restarted_service_keeps_its_review(self):
+        for platform in ('macos','wsl2'):
+            with self.subTest(platform=platform),tempfile.TemporaryDirectory() as temp:
+                # A KeepAlive job restarted between preview and apply: same owned definition, new PID.
+                fixture=Fixture(Path(temp).resolve(),platform);review=fixture.review()
+                fixture.jobs[fixture.definitions[0]['label']]['pid']+=10
+                result=apply_cleanup(fixture.run,review,services=fixture.native)
+                self.assertEqual(result['state'],'verified');self.assertFalse(fixture.payload.exists())
+                self.assertEqual({label for kind,label in fixture.mutations if kind=='stop'},set(fixture.jobs))
+                self.assertFalse(any(j['active'] for j in fixture.jobs.values()))
+
+    def test_service_stopped_or_started_after_review_still_invalidates_it(self):
         with tempfile.TemporaryDirectory() as temp:
             fixture=Fixture(Path(temp).resolve(),'macos');review=fixture.review()
-            fixture.jobs[fixture.definitions[0]['label']]['pid']+=10
+            fixture.jobs[fixture.definitions[0]['label']].update(active=False,pid=None)
             with self.assertRaises(ReviewRefused):apply_cleanup(fixture.run,review,services=fixture.native)
-            self.assertFalse(fixture.mutations)
+            self.assertFalse(fixture.mutations);self.assertTrue(fixture.payload.exists())
+
+    def test_failed_stop_removes_nothing(self):
+        with tempfile.TemporaryDirectory() as temp:
+            fixture=Fixture(Path(temp).resolve(),'macos')
             fixture.stop_failure=True
             with self.assertRaises(Conflict):apply_cleanup(fixture.run,fixture.review(),services=fixture.native)
             self.assertTrue(fixture.payload.exists());self.assertTrue(all(Path(i['file']).exists() for i in fixture.definitions))

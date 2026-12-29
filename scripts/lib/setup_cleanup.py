@@ -92,8 +92,12 @@ def preview(run,*,services=None):
     return result
 
 def cleanup_binding(run,preview):
+    # A KeepAlive/Restart service changes PID on every restart. Its identity
+    # (label, unit file and exact arguments) is re-proved on every observation,
+    # so the review binds whether each job is loaded, not which PID it has.
+    stable={**preview,'services':[{**g,'services':[{**s,'observed':{'loaded':s['observed']['loaded']}} for s in g['services']]} for g in preview['services']]}
     return {'operation':'cleanup','runId':run['runId'],'planHash':run['planHash'],
-        'cleanupHash':hashlib.sha256(canonical(preview)).hexdigest()}
+        'cleanupHash':hashlib.sha256(canonical(stable)).hexdigest()}
 
 def apply_cleanup(run,review,*,started=None,services=None):
     from setup_engine import _Review,ReviewRefused
