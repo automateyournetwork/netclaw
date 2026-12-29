@@ -3,7 +3,7 @@
 # test_assess / test_admin: stdlib only. test_launcher: needs the pinned qualys-cli-mcp
 # (python3 scripts/dev/run-contract-tests.py --suite qualys --prepare creates that venv);
 # the qualys-cli binary is replaced by tests/qualys/stub_qualys_cli.py.
-# Live check is opt-in: scripts/qualys-admin.sh diagnose --live   (needs a configured keyring profile)
+# Live check is opt-in: scripts/integrations/qualys-admin.sh diagnose --live   (needs a configured keyring profile)
 # Mock-tested, not live-validated.
 set -uo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"

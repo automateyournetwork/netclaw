@@ -18,7 +18,7 @@ Enable Check Point Security Integration? [y/N] y
 Run the enablement script:
 
 ```bash
-./scripts/checkpoint-enable.sh
+./scripts/integrations/checkpoint-enable.sh
 ```
 
 ## Step 2: Configure Credentials
@@ -157,7 +157,7 @@ cat ~/.openclaw/.env | grep CHKP
 
 Run the enablement script:
 ```bash
-./scripts/checkpoint-enable.sh
+./scripts/integrations/checkpoint-enable.sh
 ```
 
 ## Next Steps

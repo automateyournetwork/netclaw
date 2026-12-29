@@ -76,7 +76,7 @@ journalctl --user -u defenseclaw-sidecar.service -n 200 --no-pager
 
 Setup and policy details: [DefenseClaw guide](DEFENSECLAW.md),
 [upgrade guide](UPGRADE-TO-DEFENSECLAW.md). The CLI reference also indexes
-`scripts/defenseclaw-enable.sh` and `scripts/netclaw-secure-start.sh`; their start,
+`scripts/integrations/defenseclaw-enable.sh` and `scripts/netclaw-secure-start.sh`; their start,
 stop and installer actions mutate the deployment and are not status commands.
 
 ## Member confinement versus OpenShell

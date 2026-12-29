@@ -24,7 +24,7 @@ class SkillReferencesTest(unittest.TestCase):
         self.assertRegex(SKILL, re.compile(r'\A---\nname: proxmox-ops\ndescription: ".*"\n', re.S))
 
     def test_every_read_tool_is_named_in_the_docs_and_the_skill(self):
-        spec = importlib.util.spec_from_file_location("proxmox_enable", ROOT / "scripts" / "proxmox_enable.py")
+        spec = importlib.util.spec_from_file_location("proxmox_enable", ROOT / "scripts" / "integrations" / "proxmox_enable.py")
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         self.assertEqual(len(module.READ_TOOLS), 36)
@@ -32,7 +32,7 @@ class SkillReferencesTest(unittest.TestCase):
             self.assertEqual([t for t in module.READ_TOOLS if f"`{t}`" not in text], [], name)
 
     def test_direct_commit_switch_tools_and_refusal_are_documented(self):
-        spec = importlib.util.spec_from_file_location("proxmox_enable", ROOT / "scripts" / "proxmox_enable.py")
+        spec = importlib.util.spec_from_file_location("proxmox_enable", ROOT / "scripts" / "integrations" / "proxmox_enable.py")
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         docs = (ROOT / "docs" / "PROXMOX.md").read_text()

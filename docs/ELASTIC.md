@@ -33,7 +33,7 @@ solution views need the chat experience switched to Agent Builder.
 
 ## How it is registered
 
-`scripts/elastic-enable.sh enable` writes this into the runtime `openclaw.json` (it is not pre-seeded in
+`scripts/integrations/elastic-enable.sh enable` writes this into the runtime `openclaw.json` (it is not pre-seeded in
 `config/openclaw.json`, because the Kibana URL is yours):
 
 ```json
@@ -92,7 +92,7 @@ Copy the `encoded` value from the response. Notes:
 ## Step 2: enable
 
 ```bash
-printf '%s' "$ELASTIC_KEY" | scripts/elastic-enable.sh enable \
+printf '%s' "$ELASTIC_KEY" | scripts/integrations/elastic-enable.sh enable \
     --kibana-url https://kibana.example.com [--space netops] [--namespaces all] --key-stdin
 ```
 
@@ -103,8 +103,8 @@ travel in clear). Then reload the OpenClaw MCP runtime.
 ## Step 3: diagnose
 
 ```bash
-scripts/elastic-enable.sh diagnose          # offline: registration, transport, URL, key, file mode
-scripts/elastic-enable.sh diagnose --live   # initialize + tools/list + policy drift; calls no tool
+scripts/integrations/elastic-enable.sh diagnose          # offline: registration, transport, URL, key, file mode
+scripts/integrations/elastic-enable.sh diagnose --live   # initialize + tools/list + policy drift; calls no tool
 ```
 
 | Finding | Meaning | Fix |

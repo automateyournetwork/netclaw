@@ -1,4 +1,4 @@
-"""Tests for scripts/unifi_approve.py against the stand-in MCP server (spec 305, US3, T027)."""
+"""Tests for scripts/integrations/unifi_approve.py against the stand-in MCP server (spec 305, US3, T027)."""
 import fcntl
 import os
 import pty
@@ -14,7 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from common import ROOT, Case, change_set_reply, px, start_unifi_server
 
-APPROVE = ROOT / "scripts" / "unifi_approve.py"
+APPROVE = ROOT / "scripts" / "integrations" / "unifi_approve.py"
 TOKEN = "approver-secret-0123"
 CSID = "cs-42"
 DIGEST = "sha256:" + "ab" * 32
@@ -60,7 +60,7 @@ class _BrokenApprove(BaseHTTPRequestHandler):
         self.close_connection = True
 
 
-@unittest.skipUnless(APPROVE.exists(), "scripts/unifi_approve.py not created yet")
+@unittest.skipUnless(APPROVE.exists(), "scripts/integrations/unifi_approve.py not created yet")
 class ApproveTest(Case):
     def setUp(self):
         super().setUp()

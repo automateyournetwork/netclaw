@@ -112,7 +112,7 @@ class EnableTests(unittest.TestCase):
         self.assertTrue(cisco_iq.check_endpoint("http://127.0.0.1:1/mcp", allow_loopback_http=True))
 
     def test_wrapper_script_runs(self):
-        r = subprocess.run([str(ROOT / "scripts/cisco-iq-enable.sh"), "enable", "--home", str(fixture_home()),
+        r = subprocess.run([str(ROOT / "scripts/integrations/cisco-iq-enable.sh"), "enable", "--home", str(fixture_home()),
                             "--dry-run"], capture_output=True, text=True)
         self.assertEqual(r.returncode, 2)
         self.assertIn("Region is required", r.stderr)

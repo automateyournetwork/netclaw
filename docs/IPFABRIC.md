@@ -49,7 +49,7 @@ Enter IP Fabric API Token: <your-token>
 Run the dedicated enablement script:
 
 ```bash
-./scripts/ipfabric-enable.sh
+./scripts/integrations/ipfabric-enable.sh
 ```
 
 The script will:

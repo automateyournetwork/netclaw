@@ -741,7 +741,7 @@ if tui_is_tty; then
     core_defenseclaw
 else
     log_info "Non-interactive shell — skipping the DefenseClaw prompt."
-    log_info "Enable later: ./scripts/defenseclaw-enable.sh"
+    log_info "Enable later: ./scripts/integrations/defenseclaw-enable.sh"
 fi
 
 echo ""

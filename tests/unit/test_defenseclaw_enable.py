@@ -1,4 +1,4 @@
-"""scripts/defenseclaw-enable.sh: pinned, checksum-verified install and the
+"""scripts/integrations/defenseclaw-enable.sh: pinned, checksum-verified install and the
 DefenseClaw 1.0.x non-interactive init/guardrail path (spec 167, findings F1/F6).
 
 Runs the real script against a fixture HOME with fake curl/defenseclaw on PATH.
@@ -7,7 +7,7 @@ from pathlib import Path
 import hashlib, json, os, subprocess, sys
 
 ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = ROOT / 'scripts/defenseclaw-enable.sh'
+SCRIPT = ROOT / 'scripts/integrations/defenseclaw-enable.sh'
 SECRET = 'fixture-gateway-token-must-not-print'
 
 FAKE_CURL = '''#!%s

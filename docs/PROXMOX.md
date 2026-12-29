@@ -56,8 +56,8 @@ PROXMOX_TOKEN_SECRET=<secret>
 ```
 
 ```bash
-./scripts/proxmox-enable.sh enable            # render files, mint the agent token, write the user unit, start
-./scripts/proxmox-enable.sh diagnose --live   # initialize + tools/list over loopback with the agent token
+./scripts/integrations/proxmox-enable.sh enable            # render files, mint the agent token, write the user unit, start
+./scripts/integrations/proxmox-enable.sh diagnose --live   # initialize + tools/list over loopback with the agent token
 ```
 
 `enable` writes `PROXMOX_MCP_TOKEN` to `.env` and renders `clusters.json`, the secret file (0600) and the unit under
@@ -83,7 +83,7 @@ PROXMOX_AGENT_GUESTS=tag:disposable        # optional; default is every guest (*
 ```
 
 ```bash
-./scripts/proxmox-enable.sh enable        # re-renders the unit with --lab-mode and widens the agent token's scopes
+./scripts/integrations/proxmox-enable.sh enable        # re-renders the unit with --lab-mode and widens the agent token's scopes
 ```
 
 - **What lab mode is:** the server runs with `--lab-mode`, which waives two-person approval for every change set and
@@ -145,7 +145,7 @@ PROXMOX_AGENT_GUESTS=tag:disposable        # optional, as in lab mode
 ```
 
 ```bash
-./scripts/proxmox-enable.sh migrate-system   # one sudo session; runs diagnose at the end
+./scripts/integrations/proxmox-enable.sh migrate-system   # one sudo session; runs diagnose at the end
 ```
 
 `migrate-system` needs `sudo` and `systemd`, and works from the packaging in the verified tarball (kept in
@@ -183,7 +183,7 @@ sudo systemctl kill -s HUP rust-proxmoxmcp.service
 ```
 
 Add the operation tools of the kinds this person may approve (the server authorises an approval against the concrete
-operation, for example `delete_vm` or `create_firewall_rule`; the list is `OPERATION_TOOLS` in `scripts/proxmox_enable.py`).
+operation, for example `delete_vm` or `create_firewall_rule`; the list is `OPERATION_TOOLS` in `scripts/integrations/proxmox_enable.py`).
 Later token or scope changes need the same `sudo` plus the signal; `proxmox-enable.sh configure` re-scopes the agent token
 for you when you run it with sudo available.
 
@@ -191,9 +191,9 @@ for you when you run it with sudo available.
 the helper at your own terminal:
 
 ```bash
-./scripts/proxmox-approve.sh guest    <cluster> <vmid> <change_set_id>
-./scripts/proxmox-approve.sh firewall <cluster> <change_set_id> --scope cluster|node|guest --object <obj> [--node N] [--vmid V] [--name NAME]
-./scripts/proxmox-approve.sh ha       <cluster> <change_set_id> --rule <rule>
+./scripts/integrations/proxmox-approve.sh guest    <cluster> <vmid> <change_set_id>
+./scripts/integrations/proxmox-approve.sh firewall <cluster> <change_set_id> --scope cluster|node|guest --object <obj> [--node N] [--vmid V] [--name NAME]
+./scripts/integrations/proxmox-approve.sh ha       <cluster> <change_set_id> --rule <rule>
 ```
 
 It asks for the approver token on a hidden prompt (or one line on stdin with `--token-stdin`), prints the server's stored
@@ -211,7 +211,7 @@ the token store and state, replacing the binary, signalling or stopping the serv
 preview. Run the agent without `sudo`. The system unit inherits upstream's sandbox.
 
 **Back to lab or read-only:** set `PROXMOX_WRITE_MODE=read-only` (or `lab`), put `PROXMOX_TOKEN_SECRET` back in `.env`, then
-`./scripts/proxmox-enable.sh migrate-user`. It stops the system unit, copies the token store and state back to your
+`./scripts/integrations/proxmox-enable.sh migrate-user`. It stops the system unit, copies the token store and state back to your
 runtime home, re-renders the user unit and removes the system unit, binary and `/etc` and `/var/lib` files (the
 `proxmoxmcp` account stays).
 
@@ -267,9 +267,9 @@ Guest-addressed tools take `(cluster, vmid)`; the server resolves the node, so m
 ## Day to day
 
 ```bash
-./scripts/proxmox-enable.sh status | start | stop | restart | disable
-./scripts/proxmox-enable.sh diagnose [--live]
-./scripts/proxmox-enable.sh migrate-system | migrate-user     # sudo; see section 4
+./scripts/integrations/proxmox-enable.sh status | start | stop | restart | disable
+./scripts/integrations/proxmox-enable.sh diagnose [--live]
+./scripts/integrations/proxmox-enable.sh migrate-system | migrate-user     # sudo; see section 4
 ```
 
 If a token is refused or the cluster is unreachable, NetClaw stops and reports it instead of assuming state. Exit codes:
@@ -284,7 +284,7 @@ Upgrade (user form):
 cp ~/.openclaw/proxmox/changeset-state.json ~/.openclaw/proxmox/changeset-state.json.pre-upgrade   # if the file exists
 # bump version and sha256 in config/external-binaries.json, then:
 ./scripts/install.sh --add "proxmox"          # runs extbin_upgrade: installs alongside, flips `current` only after --version passes
-./scripts/proxmox-enable.sh restart
+./scripts/integrations/proxmox-enable.sh restart
 ```
 
 The new version is downloaded and verified (pin hash, published hash, cosign) next to the old one. `bin/current` moves
@@ -297,14 +297,14 @@ and restart (`restart` then runs the version gate on the new copy):
 
 ```bash
 sudo install -m 0755 -o root -g root ~/.openclaw/proxmox/bin/current /usr/local/bin/rust-proxmoxmcp
-./scripts/proxmox-enable.sh restart
+./scripts/integrations/proxmox-enable.sh restart
 ```
 
 Remove:
 
 ```bash
-./scripts/proxmox-enable.sh remove            # unit(s) and binaries; keeps config, credentials, tokens and state
-./scripts/proxmox-enable.sh remove --purge    # also deletes them
+./scripts/integrations/proxmox-enable.sh remove            # unit(s) and binaries; keeps config, credentials, tokens and state
+./scripts/integrations/proxmox-enable.sh remove --purge    # also deletes them
 ```
 
 In the system form `remove` stops and disables `rust-proxmoxmcp.service` and deletes the unit, drop-in and

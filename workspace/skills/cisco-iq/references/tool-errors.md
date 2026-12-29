@@ -104,13 +104,13 @@ It also returns a checked `suggestedRequest`, which changes the predicate and th
 ## Not errors
 
 - An empty `items[]` after a successful `query` is a coverage statement, not an error. Apply the three-state rule in SKILL.md.
-- HTTP 400, 401 and 403 on the MCP request itself are connection problems, not tool errors. Tell the user to have an administrator run `scripts/cisco-iq-enable.sh diagnose --live`.
+- HTTP 400, 401 and 403 on the MCP request itself are connection problems, not tool errors. Tell the user to have an administrator run `scripts/integrations/cisco-iq-enable.sh diagnose --live`.
 
 ## Administrator tooling
 
-- `scripts/cisco-iq-enable.sh diagnose --live` reports each failure class as a separate status:
+- `scripts/integrations/cisco-iq-enable.sh diagnose --live` reports each failure class as a separate status:
   - `TRANSPORT_FAILURE`
   - the HTTP auth statuses
   - `TOOL_LIST_DRIFT`
   - `TOOL_ERROR`
-- `scripts/cisco-iq-enable.sh explain-error --file <result.json>` classifies a captured tool result offline. It applies the order and table above.
+- `scripts/integrations/cisco-iq-enable.sh explain-error --file <result.json>` classifies a captured tool result offline. It applies the order and table above.

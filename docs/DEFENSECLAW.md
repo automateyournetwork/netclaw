@@ -93,7 +93,7 @@ before it runs.
 ### Existing Installation
 
 ```bash
-./scripts/defenseclaw-enable.sh
+./scripts/integrations/defenseclaw-enable.sh
 ```
 
 The script:

@@ -15,7 +15,7 @@ metadata:
 
 - NAVIGATOR is a separate open-source project (`navigator-mcp` on PyPI). It holds the inventory and the
   encrypted device credentials and talks to the devices. NetClaw only registers it
-  (`scripts/navigator-enable.sh`) and uses its tools. Setup: `docs/NAVIGATOR.md`.
+  (`scripts/integrations/navigator-enable.sh`) and uses its tools. Setup: `docs/NAVIGATOR.md`.
 - One MCP server, `navigator`, with one tool per area and an `action` argument: `inventory`, `device`,
   `change`, `project` and others. Discover the exact tools with `tools/list`; do not assume more.
 - **Only a person approves.** You have no tool that can approve. Approval happens only when a person answers `/pushok CODE` in the approval
@@ -88,7 +88,7 @@ request number as the project's `ticket_id`; NAVIGATOR reads ServiceNow itself, 
 ## Troubleshooting (administrator)
 
 ```bash
-scripts/navigator-enable.sh status
-scripts/navigator-enable.sh diagnose --live                     # starts the server, checks that no tool can approve
-scripts/navigator-enable.sh diagnose --hermes-profile <chat> --approvals <approval bot>
+scripts/integrations/navigator-enable.sh status
+scripts/integrations/navigator-enable.sh diagnose --live                     # starts the server, checks that no tool can approve
+scripts/integrations/navigator-enable.sh diagnose --hermes-profile <chat> --approvals <approval bot>
 ```

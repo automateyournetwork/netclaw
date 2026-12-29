@@ -11,7 +11,7 @@ ROOT=Path(__file__).resolve().parents[2]
 
 def module(monkeypatch,tmp_path):
     monkeypatch.setenv('HOME',str(tmp_path))
-    spec=importlib.util.spec_from_file_location('oauth_fixture',ROOT/'scripts/twitter_oauth2_setup.py')
+    spec=importlib.util.spec_from_file_location('oauth_fixture',ROOT/'scripts/integrations/twitter_oauth2_setup.py')
     obj=importlib.util.module_from_spec(spec);spec.loader.exec_module(obj)
     return obj
 

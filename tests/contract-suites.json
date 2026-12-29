@@ -397,7 +397,7 @@
         "command": [
           "bash",
           "-c",
-          "scripts/qualys-admin.sh diagnose --live"
+          "scripts/integrations/qualys-admin.sh diagnose --live"
         ],
         "description": "opt-in: keyring credential present and a read-only `qualys-cli doctor` against the configured subscription"
       },
@@ -1086,7 +1086,7 @@
         "command": [
           "bash",
           "-c",
-          "scripts/cisco-iq-enable.sh diagnose --live"
+          "scripts/integrations/cisco-iq-enable.sh diagnose --live"
         ],
         "description": "opt-in Cisco IQ connectivity check with a real key (service-account-owned recommended)"
       },
@@ -1196,7 +1196,7 @@
         "command": [
           "bash",
           "-c",
-          "scripts/navigator-enable.sh diagnose --live"
+          "scripts/integrations/navigator-enable.sh diagnose --live"
         ],
         "description": "opt-in: start the registered navigator-mcp and check tools/list (no approve tool)"
       },
@@ -1420,7 +1420,7 @@
         "command": [
           "bash",
           "-c",
-          "scripts/holddown-enable.sh diagnose --live"
+          "scripts/integrations/holddown-enable.sh diagnose --live"
         ],
         "description": "opt-in: start the registered junos-mcp entry and check that Holddown answers (tools/list only)"
       },
@@ -1447,7 +1447,7 @@
         "command": [
           "bash",
           "-c",
-          "scripts/proxmox-enable.sh diagnose --live"
+          "scripts/integrations/proxmox-enable.sh diagnose --live"
         ],
         "description": "opt-in, VM 637 only: start the installed rust-proxmoxmcp and check tools/list against the registered entry"
       },
@@ -1474,7 +1474,7 @@
         "command": [
           "bash",
           "-c",
-          "scripts/unifi-enable.sh diagnose --live"
+          "scripts/integrations/unifi-enable.sh diagnose --live"
         ],
         "description": "opt-in, lab controller only: start the installed rustunifimcp and check tools/list against the registered entry"
       },

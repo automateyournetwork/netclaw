@@ -28,7 +28,7 @@ network, its configuration, or Forward's own state.
 ## Enable it
 
 ```bash
-./scripts/forward-enable.sh
+./scripts/integrations/forward-enable.sh
 ```
 
 The script asks for your Forward base URL (for example `https://fwd.app`, no
@@ -52,7 +52,7 @@ keep it in `~/.openclaw/.env`, never in repository files, tickets or chat.
 
 The installer path (`./scripts/install.sh`, component `forward`) registers the
 server and prints how to set those two variables. It does not prompt for
-credentials; run `./scripts/forward-enable.sh` to store and verify them.
+credentials; run `./scripts/integrations/forward-enable.sh` to store and verify them.
 
 ## How NetClaw registers it
 
@@ -176,7 +176,7 @@ it listed all 14 tools above.
 |---------|-------|-----|
 | HTTP 403 on every request (body: `MCP is not enabled for this organization`) | An admin disabled **Enable MCP server**, or the license is expired or inactive | Re-enable it (self-hosted admin) or contact Forward support |
 | HTTP 400 or 404 on a call after connecting | The endpoint is session-based: the call carried no MCP session id (400) or an unknown one (404) | Reconnect (`initialize` again) and retry; a standard MCP client does this itself |
-| HTTP 401 | Wrong or revoked token | Mint a new token and rerun `./scripts/forward-enable.sh` |
+| HTTP 401 | Wrong or revoked token | Mint a new token and rerun `./scripts/integrations/forward-enable.sh` |
 | A tool is missing from `tools/list` | Not in your license, or AI is not enabled for the org | Ask your Forward admin to check the license and whether Forward AI is enabled for the org |
 | `No processed snapshot for network N` | The network has no processed snapshot, or the ID does not exist (Forward gives the same message for both; the token may also lack access) | Check the ID and the token's access |
 | `nqe` returns `status: INVALID_QUERY` | The generated query did not compile | Retry with a clearer, more specific `prompt`, or use `generate_nqe_query` and `search_docs` |
@@ -190,7 +190,7 @@ NetClaw previously built the community `forward-mcp` Go server
 
 1. Remove the `forward-mcp` block from `~/.openclaw/openclaw.json` and add
    `forward-official-mcp` (copy it from `config/openclaw.json`).
-2. Run `./scripts/forward-enable.sh`. The old `FORWARD_API_BASE_URL`,
+2. Run `./scripts/integrations/forward-enable.sh`. The old `FORWARD_API_BASE_URL`,
    `FORWARD_API_KEY` and `FORWARD_API_SECRET` variables are replaced by
    `FORWARD_URL` and `FORWARD_AUTH_BASE64`; delete the old ones, and the other
    `FORWARD_*` cache and lock variables, from `~/.openclaw/.env`.

@@ -696,11 +696,11 @@ def require_defenseclaw_mode() -> Tuple[bool, str]:
     Returns (ok, detail). This is deliberately CHECK-ONLY: a daemon must never
     silently rewrite the host's security configuration (an earlier auto-write into
     the wrong file broke the gateway). If mode isn't 'defenseclaw', the operator
-    enables it via the DefenseClaw tooling (./scripts/defenseclaw-enable.sh); until
+    enables it via the DefenseClaw tooling (./scripts/integrations/defenseclaw-enable.sh); until
     then model-guard probes unavailable → posture honestly degraded, never a false
     'enforced'."""
     mode = security_mode()
     if mode == "defenseclaw":
         return True, "security.mode=defenseclaw (Border model turns guarded)"
     return (False, f"security.mode is '{mode}' — enable DefenseClaw "
-                   f"(./scripts/defenseclaw-enable.sh) to reach production-enforced")
+                   f"(./scripts/integrations/defenseclaw-enable.sh) to reach production-enforced")

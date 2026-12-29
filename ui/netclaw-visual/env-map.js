@@ -898,7 +898,7 @@ export const ENV_MAP = {
     "files": [
       "mcp-servers/checkpoint-mcp-servers/"
     ],
-    "notes": "Check Point Security (15 MCPs). Management Server requires CHKP_MGMT_HOST + API key or username/password. Additional keys for SASE, Threat Emulation, Reputation, Spark, Argos. Enable with ./scripts/checkpoint-enable.sh"
+    "notes": "Check Point Security (15 MCPs). Management Server requires CHKP_MGMT_HOST + API key or username/password. Additional keys for SASE, Threat Emulation, Reputation, Spark, Argos. Enable with ./scripts/integrations/checkpoint-enable.sh"
   },
   "auvik": {
     "env": [
@@ -986,10 +986,10 @@ export const ENV_MAP = {
     "files": [
       "config/openclaw.json (remote endpoint — no vendored server)",
       "workspace/skills/netapi-threat-check/",
-      "scripts/netapi-enable.sh",
+      "scripts/integrations/netapi-enable.sh",
       "config/netapi-policy.json"
     ],
-    "notes": "Keyless remote Streamable HTTP MCP (spec 217, issue #397) at https://mcp.netapi.com/mcp/public, registered in config/openclaw.json with transport streamable-http (OpenClaw would pick legacy SSE without it). 9 read-only tools: check_compromised (IP seen attacking NetAPI's own honeypot sensors in the last 48 h, or a malware/phishing domain), search_new_domains (domains registered in the last 1-7 days containing a string), domain_rank, registrar_info, dns_provider_info, tld_stats, top_websites, top_1m, list_zones. Anonymous limits per client IP: 30/min and 1000/day for lookups, 6/min and 50/day for search_new_domains. Optional NETAPI_TOKEN switches the runtime registration to the account endpoint via scripts/netapi-enable.sh. Lookups send indicators to a third party; the netapi-threat-check skill never sends private/reserved ranges. The issue author operates NetAPI (disclosed). Data CC BY 4.0. Policy: config/netapi-policy.json denies get_download_url."
+    "notes": "Keyless remote Streamable HTTP MCP (spec 217, issue #397) at https://mcp.netapi.com/mcp/public, registered in config/openclaw.json with transport streamable-http (OpenClaw would pick legacy SSE without it). 9 read-only tools: check_compromised (IP seen attacking NetAPI's own honeypot sensors in the last 48 h, or a malware/phishing domain), search_new_domains (domains registered in the last 1-7 days containing a string), domain_rank, registrar_info, dns_provider_info, tld_stats, top_websites, top_1m, list_zones. Anonymous limits per client IP: 30/min and 1000/day for lookups, 6/min and 50/day for search_new_domains. Optional NETAPI_TOKEN switches the runtime registration to the account endpoint via scripts/integrations/netapi-enable.sh. Lookups send indicators to a third party; the netapi-threat-check skill never sends private/reserved ranges. The issue author operates NetAPI (disclosed). Data CC BY 4.0. Policy: config/netapi-policy.json denies get_download_url."
   },
   "tines": {
     "env": [
@@ -6478,7 +6478,7 @@ export const COMPONENT_SETTINGS = {
     {
       "key": "CHKP_ARGOS_API_KEY",
       "label": "Chkp Argos Api Key",
-      "help": "Check Point Security (15 MCPs). Management Server requires CHKP_MGMT_HOST + API key or username/password. Additional keys for SASE, Threat Emulation, Reputation, Spark, Argos. Enable with ./scripts/checkpoint-enable.sh",
+      "help": "Check Point Security (15 MCPs). Management Server requires CHKP_MGMT_HOST + API key or username/password. Additional keys for SASE, Threat Emulation, Reputation, Spark, Argos. Enable with ./scripts/integrations/checkpoint-enable.sh",
       "classification": "secret",
       "valueType": "string",
       "required": "optional",
@@ -6694,7 +6694,7 @@ export const COMPONENT_SETTINGS = {
     {
       "key": "CHKP_LOG_LEVEL",
       "label": "Chkp Log Level",
-      "help": "Check Point Security (15 MCPs). Management Server requires CHKP_MGMT_HOST + API key or username/password. Additional keys for SASE, Threat Emulation, Reputation, Spark, Argos. Enable with ./scripts/checkpoint-enable.sh",
+      "help": "Check Point Security (15 MCPs). Management Server requires CHKP_MGMT_HOST + API key or username/password. Additional keys for SASE, Threat Emulation, Reputation, Spark, Argos. Enable with ./scripts/integrations/checkpoint-enable.sh",
       "classification": "public",
       "valueType": "string",
       "required": "optional",
@@ -6718,7 +6718,7 @@ export const COMPONENT_SETTINGS = {
     {
       "key": "CHKP_MGMT_API_KEY",
       "label": "Chkp Mgmt Api Key",
-      "help": "Check Point Security (15 MCPs). Management Server requires CHKP_MGMT_HOST + API key or username/password. Additional keys for SASE, Threat Emulation, Reputation, Spark, Argos. Enable with ./scripts/checkpoint-enable.sh",
+      "help": "Check Point Security (15 MCPs). Management Server requires CHKP_MGMT_HOST + API key or username/password. Additional keys for SASE, Threat Emulation, Reputation, Spark, Argos. Enable with ./scripts/integrations/checkpoint-enable.sh",
       "classification": "secret",
       "valueType": "string",
       "required": "always",
@@ -6742,7 +6742,7 @@ export const COMPONENT_SETTINGS = {
     {
       "key": "CHKP_MGMT_DOMAIN",
       "label": "Chkp Mgmt Domain",
-      "help": "Check Point Security (15 MCPs). Management Server requires CHKP_MGMT_HOST + API key or username/password. Additional keys for SASE, Threat Emulation, Reputation, Spark, Argos. Enable with ./scripts/checkpoint-enable.sh",
+      "help": "Check Point Security (15 MCPs). Management Server requires CHKP_MGMT_HOST + API key or username/password. Additional keys for SASE, Threat Emulation, Reputation, Spark, Argos. Enable with ./scripts/integrations/checkpoint-enable.sh",
       "classification": "private",
       "valueType": "string",
       "required": "always",
@@ -6790,7 +6790,7 @@ export const COMPONENT_SETTINGS = {
     {
       "key": "CHKP_MGMT_PASSWORD",
       "label": "Chkp Mgmt Password",
-      "help": "Check Point Security (15 MCPs). Management Server requires CHKP_MGMT_HOST + API key or username/password. Additional keys for SASE, Threat Emulation, Reputation, Spark, Argos. Enable with ./scripts/checkpoint-enable.sh",
+      "help": "Check Point Security (15 MCPs). Management Server requires CHKP_MGMT_HOST + API key or username/password. Additional keys for SASE, Threat Emulation, Reputation, Spark, Argos. Enable with ./scripts/integrations/checkpoint-enable.sh",
       "classification": "secret",
       "valueType": "string",
       "required": "always",
@@ -6814,7 +6814,7 @@ export const COMPONENT_SETTINGS = {
     {
       "key": "CHKP_MGMT_PORT",
       "label": "Chkp Mgmt Port",
-      "help": "Check Point Security (15 MCPs). Management Server requires CHKP_MGMT_HOST + API key or username/password. Additional keys for SASE, Threat Emulation, Reputation, Spark, Argos. Enable with ./scripts/checkpoint-enable.sh",
+      "help": "Check Point Security (15 MCPs). Management Server requires CHKP_MGMT_HOST + API key or username/password. Additional keys for SASE, Threat Emulation, Reputation, Spark, Argos. Enable with ./scripts/integrations/checkpoint-enable.sh",
       "classification": "public",
       "valueType": "integer",
       "required": "optional",
@@ -6910,7 +6910,7 @@ export const COMPONENT_SETTINGS = {
     {
       "key": "CHKP_S1C_URL",
       "label": "Chkp S1C Url",
-      "help": "Check Point Security (15 MCPs). Management Server requires CHKP_MGMT_HOST + API key or username/password. Additional keys for SASE, Threat Emulation, Reputation, Spark, Argos. Enable with ./scripts/checkpoint-enable.sh",
+      "help": "Check Point Security (15 MCPs). Management Server requires CHKP_MGMT_HOST + API key or username/password. Additional keys for SASE, Threat Emulation, Reputation, Spark, Argos. Enable with ./scripts/integrations/checkpoint-enable.sh",
       "classification": "private",
       "valueType": "url",
       "required": "always",
@@ -6958,7 +6958,7 @@ export const COMPONENT_SETTINGS = {
     {
       "key": "CHKP_SASE_MGMT_HOST",
       "label": "Chkp Sase Mgmt Host",
-      "help": "Check Point Security (15 MCPs). Management Server requires CHKP_MGMT_HOST + API key or username/password. Additional keys for SASE, Threat Emulation, Reputation, Spark, Argos. Enable with ./scripts/checkpoint-enable.sh",
+      "help": "Check Point Security (15 MCPs). Management Server requires CHKP_MGMT_HOST + API key or username/password. Additional keys for SASE, Threat Emulation, Reputation, Spark, Argos. Enable with ./scripts/integrations/checkpoint-enable.sh",
       "classification": "private",
       "valueType": "string",
       "required": "always",
@@ -7006,7 +7006,7 @@ export const COMPONENT_SETTINGS = {
     {
       "key": "CHKP_SPARK_API_KEY",
       "label": "Chkp Spark Api Key",
-      "help": "Check Point Security (15 MCPs). Management Server requires CHKP_MGMT_HOST + API key or username/password. Additional keys for SASE, Threat Emulation, Reputation, Spark, Argos. Enable with ./scripts/checkpoint-enable.sh",
+      "help": "Check Point Security (15 MCPs). Management Server requires CHKP_MGMT_HOST + API key or username/password. Additional keys for SASE, Threat Emulation, Reputation, Spark, Argos. Enable with ./scripts/integrations/checkpoint-enable.sh",
       "classification": "secret",
       "valueType": "string",
       "required": "optional",
@@ -9194,7 +9194,7 @@ export const COMPONENT_SETTINGS = {
     {
       "key": "FORWARD_AUTH_BASE64",
       "label": "Forward Auth Base64",
-      "help": "Base64 of 'accessKey:secret' for a Forward API token (Settings > Account > API tokens), sent as HTTP Basic to /api/mcp. The token's user decides which networks the MCP can reach. `echo -n 'accessKey:secret' | base64`, or run scripts/forward-enable.sh.",
+      "help": "Base64 of 'accessKey:secret' for a Forward API token (Settings > Account > API tokens), sent as HTTP Basic to /api/mcp. The token's user decides which networks the MCP can reach. `echo -n 'accessKey:secret' | base64`, or run scripts/integrations/forward-enable.sh.",
       "classification": "secret",
       "valueType": "string",
       "required": "always",
@@ -14423,7 +14423,7 @@ export const COMPONENT_SETTINGS = {
     {
       "key": "CISCO_IQ_API_KEY",
       "label": "Cisco IQ Api Key",
-      "help": "Cisco IQ API key (starts with iqb_). For an unattended agent use a service-account-owned key whose owner has exactly the needed role; it receives discover, describe and query, never mutate. Set via scripts/cisco-iq-enable.sh (stdin or hidden prompt); sent as Authorization: Bearer.",
+      "help": "Cisco IQ API key (starts with iqb_). For an unattended agent use a service-account-owned key whose owner has exactly the needed role; it receives discover, describe and query, never mutate. Set via scripts/integrations/cisco-iq-enable.sh (stdin or hidden prompt); sent as Authorization: Bearer.",
       "classification": "secret",
       "valueType": "string",
       "required": "always",
@@ -14435,7 +14435,7 @@ export const COMPONENT_SETTINGS = {
         {
           "source": "scripts/cisco_iq.py",
           "checkedAt": "2026-12-11",
-          "note": "Variables managed by scripts/cisco-iq-enable.sh."
+          "note": "Variables managed by scripts/integrations/cisco-iq-enable.sh."
         }
       ]
     },
@@ -14454,7 +14454,7 @@ export const COMPONENT_SETTINGS = {
         {
           "source": "scripts/cisco_iq.py",
           "checkedAt": "2026-11-11",
-          "note": "Variables managed by scripts/cisco-iq-enable.sh."
+          "note": "Variables managed by scripts/integrations/cisco-iq-enable.sh."
         }
       ]
     }
@@ -14984,7 +14984,7 @@ export const COMPONENT_SETTINGS = {
     {
       "key": "NETAPI_TOKEN",
       "label": "NetAPI API Token (optional)",
-      "help": "Optional. A free NetAPI account API token for the account endpoint https://mcp.netapi.com/mcp (higher limits; adds lookup_domain/lookup_ip, 50 a day). Not needed for the default keyless public endpoint. Set it with: printf '%s' \"$TOKEN\" | scripts/netapi-enable.sh account --token-stdin (stdin only, stored in the private .env, never printed); scripts/netapi-enable.sh public switches back.",
+      "help": "Optional. A free NetAPI account API token for the account endpoint https://mcp.netapi.com/mcp (higher limits; adds lookup_domain/lookup_ip, 50 a day). Not needed for the default keyless public endpoint. Set it with: printf '%s' \"$TOKEN\" | scripts/integrations/netapi-enable.sh account --token-stdin (stdin only, stored in the private .env, never printed); scripts/integrations/netapi-enable.sh public switches back.",
       "classification": "secret",
       "valueType": "string",
       "required": "optional",
@@ -15180,7 +15180,7 @@ export const COMPONENT_SETTINGS = {
     {
       "key": "ELASTIC_API_KEY",
       "label": "Elastic API Key",
-      "help": "Encoded Elastic API key with read-only index privileges and feature_agentBuilder.read for the Space. Set via scripts/elastic-enable.sh (stdin or hidden prompt); sent as Authorization: ApiKey.",
+      "help": "Encoded Elastic API key with read-only index privileges and feature_agentBuilder.read for the Space. Set via scripts/integrations/elastic-enable.sh (stdin or hidden prompt); sent as Authorization: ApiKey.",
       "classification": "secret",
       "valueType": "string",
       "required": "always",
@@ -15192,7 +15192,7 @@ export const COMPONENT_SETTINGS = {
         {
           "source": "scripts/elastic_mcp.py",
           "checkedAt": "2026-12-12",
-          "note": "Variables managed by scripts/elastic-enable.sh."
+          "note": "Variables managed by scripts/integrations/elastic-enable.sh."
         }
       ]
     },
@@ -15211,7 +15211,7 @@ export const COMPONENT_SETTINGS = {
         {
           "source": "scripts/elastic_mcp.py",
           "checkedAt": "2026-12-12",
-          "note": "Variables managed by scripts/elastic-enable.sh."
+          "note": "Variables managed by scripts/integrations/elastic-enable.sh."
         }
       ]
     },
@@ -15230,7 +15230,7 @@ export const COMPONENT_SETTINGS = {
         {
           "source": "scripts/elastic_mcp.py",
           "checkedAt": "2026-12-12",
-          "note": "Variables managed by scripts/elastic-enable.sh."
+          "note": "Variables managed by scripts/integrations/elastic-enable.sh."
         }
       ]
     },
@@ -15249,7 +15249,7 @@ export const COMPONENT_SETTINGS = {
         {
           "source": "scripts/elastic_mcp.py",
           "checkedAt": "2026-12-12",
-          "note": "Variables managed by scripts/elastic-enable.sh."
+          "note": "Variables managed by scripts/integrations/elastic-enable.sh."
         }
       ]
     }
@@ -16306,7 +16306,7 @@ export const COMPONENT_SETTINGS = {
     {
       "key": "PROXMOX_TOKEN_SECRET",
       "label": "Proxmox Token Secret",
-      "help": "Secret of the Proxmox API token; rendered to a 0600 file by scripts/proxmox-enable.sh.",
+      "help": "Secret of the Proxmox API token; rendered to a 0600 file by scripts/integrations/proxmox-enable.sh.",
       "classification": "secret",
       "valueType": "string",
       "required": "optional",
@@ -16344,7 +16344,7 @@ export const COMPONENT_SETTINGS = {
     {
       "key": "PROXMOX_MCP_TOKEN",
       "label": "Proxmox Mcp Token",
-      "help": "Agent bearer token, generated by scripts/proxmox-enable.sh.",
+      "help": "Agent bearer token, generated by scripts/integrations/proxmox-enable.sh.",
       "classification": "secret",
       "valueType": "string",
       "required": "optional",
@@ -16384,7 +16384,7 @@ export const COMPONENT_SETTINGS = {
     {
       "key": "UNIFI_API_KEY",
       "label": "UniFi Api Key",
-      "help": "Local API key of the controller; rendered to a 0600 file by scripts/unifi-enable.sh.",
+      "help": "Local API key of the controller; rendered to a 0600 file by scripts/integrations/unifi-enable.sh.",
       "classification": "secret",
       "valueType": "string",
       "required": "optional",
@@ -16422,7 +16422,7 @@ export const COMPONENT_SETTINGS = {
     {
       "key": "UNIFI_MCP_TOKEN",
       "label": "UniFi Mcp Token",
-      "help": "Bearer token of the NetClaw agent on the local rustunifimcp server; written by scripts/unifi-enable.sh configure.",
+      "help": "Bearer token of the NetClaw agent on the local rustunifimcp server; written by scripts/integrations/unifi-enable.sh configure.",
       "classification": "secret",
       "valueType": "string",
       "required": "optional",

@@ -1874,7 +1874,7 @@ if command -v defenseclaw >/dev/null 2>&1; then
     echo "      on entering production (guards the Border's own model turns)."
 else
     log_warn "defenseclaw CLI not found — production model-guard will report DEGRADED."
-    echo "      Enable it via ./scripts/defenseclaw-enable.sh; testing mode is unaffected."
+    echo "      Enable it via ./scripts/integrations/defenseclaw-enable.sh; testing mode is unaffected."
 fi
 
 # 2. Generate + enable the durable services (mesh daemon + always-on members).
@@ -2410,7 +2410,7 @@ if [[ "$enable_checkpoint" =~ ^[Yy]$ ]]; then
 
     log_info "Check Point integration enabled. Use /checkpoint skill to query."
 else
-    log_info "Skipping Check Point integration. Run scripts/checkpoint-enable.sh later to enable."
+    log_info "Skipping Check Point integration. Run scripts/integrations/checkpoint-enable.sh later to enable."
 fi
 
 echo ""
@@ -2459,7 +2459,7 @@ if [[ "$enable_ipfabric" =~ ^[Yy]$ ]]; then
 
     log_info "IP Fabric integration enabled. Use /ipfabric skill to query."
 else
-    log_info "Skipping IP Fabric integration. Run scripts/ipfabric-enable.sh later to enable."
+    log_info "Skipping IP Fabric integration. Run scripts/integrations/ipfabric-enable.sh later to enable."
 fi
 
 echo ""
@@ -2473,10 +2473,10 @@ echo "  Read-only: path search, device/interface/VLAN/VRF/host lookups,"
 echo "  vulnerabilities, network complexity, NQE (AI-enabled orgs)."
 
 # Nothing to clone or build: the MCP server is part of Forward. "Installing"
-# is registration from config/openclaw.json; scripts/forward-enable.sh stores
+# is registration from config/openclaw.json; scripts/integrations/forward-enable.sh stores
 # and verifies the credential.
 log_info "Registered from config/openclaw.json (<FORWARD_URL>/api/mcp, HTTP Basic)"
-log_info "Set FORWARD_URL and FORWARD_AUTH_BASE64 in .env, or run scripts/forward-enable.sh (it verifies them)."
+log_info "Set FORWARD_URL and FORWARD_AUTH_BASE64 in .env, or run scripts/integrations/forward-enable.sh (it verifies them)."
 log_info "  FORWARD_URL: your Forward base URL, e.g. https://fwd.app (no trailing /api/mcp)"
 log_info "  Mint an API token: Settings > Account > API tokens."
 log_info "  FORWARD_AUTH_BASE64: echo -n 'accessKey:secret' | base64"
@@ -2777,7 +2777,7 @@ if [ -f "$TWITTER_MCP_DIR/requirements.txt" ]; then
             log_warn "Twitter MCP pip install failed — dependencies may need manual installation"
         }
     log_info "Twitter MCP ready: $TWITTER_MCP_DIR/server.py"
-    log_info "Configure credentials later: ./scripts/twitter_install.sh"
+    log_info "Configure credentials later: ./scripts/integrations/twitter_install.sh"
 else
     log_warn "Twitter MCP requirements.txt not found at $TWITTER_MCP_DIR"
 fi
@@ -2816,7 +2816,7 @@ if [ -f "$TWILIO_MCP_DIR/requirements.txt" ]; then
         }
     log_info "Twilio Voice MCP ready: $TWILIO_MCP_DIR/server.py"
     log_info "Webhook server: $TWILIO_MCP_DIR/webhook_server.py"
-    log_info "Configure credentials later: ./scripts/twilio_install.sh"
+    log_info "Configure credentials later: ./scripts/integrations/twilio_install.sh"
 else
     log_warn "Twilio Voice MCP requirements.txt not found at $TWILIO_MCP_DIR"
 fi
@@ -2857,7 +2857,7 @@ echo "  DefenseClaw from Cisco AI Defense adds:"
 echo "  - LLM guardrail proxy: OpenClaw model traffic inspected through an OpenClaw plugin"
 echo "  - Component scanning (skills, MCPs, plugins) and tool-call inspection"
 echo "  - Audit logging with optional SIEM export"
-echo "  Installed from a pinned, checksum-verified release by scripts/defenseclaw-enable.sh,"
+echo "  Installed from a pinned, checksum-verified release by scripts/integrations/defenseclaw-enable.sh,"
 echo "  which checks its own prerequisites. OpenShell is opt-in (INSTALL_OPENSHELL=1)."
 echo ""
 
@@ -2868,12 +2868,12 @@ if [[ "$ENABLE_DEFENSECLAW" =~ ^[Yy] ]]; then
     log_step "Installing DefenseClaw security layer..."
     # Delegate to the reviewed enable script (spec 167): pinned DefenseClaw release,
     # checksum-verified installer, non-interactive init/guardrail, opt-in OpenShell.
-    log_info "Installing DefenseClaw via scripts/defenseclaw-enable.sh (pinned, verified)..."
-    if bash "$NETCLAW_DIR/scripts/defenseclaw-enable.sh"; then
+    log_info "Installing DefenseClaw via scripts/integrations/defenseclaw-enable.sh (pinned, verified)..."
+    if bash "$NETCLAW_DIR/scripts/integrations/defenseclaw-enable.sh"; then
         log_info "DefenseClaw enabled. Full guide: docs/DEFENSECLAW.md"
     else
         log_error "DefenseClaw enable did not complete; review the output above."
-        log_warn "Rerun when ready: ./scripts/defenseclaw-enable.sh"
+        log_warn "Rerun when ready: ./scripts/integrations/defenseclaw-enable.sh"
     fi
 else
     log_info "Skipping DefenseClaw setup."
@@ -2905,7 +2905,7 @@ with open(config_path, 'w') as f:
     fi
 
     echo ""
-    echo "  Enable later: ./scripts/defenseclaw-enable.sh"
+    echo "  Enable later: ./scripts/integrations/defenseclaw-enable.sh"
 fi
 
 echo ""
@@ -2943,8 +2943,8 @@ echo "  Unattended agents: use a service-account-owned key with the minimum role
 # Nothing to clone or pip install. The registration needs an explicit region and a
 # credential, so it is written by the administrator script, never pre-seeded or guessed.
 log_info "Remote HTTP MCP — no local install. Enable it with:"
-echo "    printf '%s' \"\$CISCO_IQ_KEY\" | scripts/cisco-iq-enable.sh enable --region <emea|us|apjc> --account <account-id> --key-stdin"
-echo "    scripts/cisco-iq-enable.sh diagnose    # then qualify before read. See docs/CISCO-IQ.md"
+echo "    printf '%s' \"\$CISCO_IQ_KEY\" | scripts/integrations/cisco-iq-enable.sh enable --region <emea|us|apjc> --account <account-id> --key-stdin"
+echo "    scripts/integrations/cisco-iq-enable.sh diagnose    # then qualify before read. See docs/CISCO-IQ.md"
 echo "  Guide: docs/CISCO-IQ.md"
 
 echo ""
@@ -2961,8 +2961,8 @@ echo "  Changes only after a person answers /pushok in a separate approval chann
 log_info "External MCP — install and set it up with its own tools, then register it:"
 echo "    curl -fsSL https://navigator.atomidea.com/install.sh -o navigator-install.sh   # read it first"
 echo "    bash navigator-install.sh --version 0.4.1"
-echo "    scripts/navigator-enable.sh enable            # OpenClaw runtime; Hermes: navigator-enable.sh hermes"
-echo "    scripts/navigator-enable.sh diagnose --live"
+echo "    scripts/integrations/navigator-enable.sh enable            # OpenClaw runtime; Hermes: navigator-enable.sh hermes"
+echo "    scripts/integrations/navigator-enable.sh diagnose --live"
 echo "  Guide: docs/NAVIGATOR.md"
 
 echo ""
@@ -2978,8 +2978,8 @@ echo "  Production routers: dry run first, approval by a person, commit confirme
 # entry it changes is the one the Junos component registers.
 log_info "Optional. Install the Junos component, then Holddown, then put it in front:"
 echo "    uv tool install holddown==0.48.0"
-echo "    scripts/holddown-enable.sh enable            # without a policy, prints the command that makes one"
-echo "    scripts/holddown-enable.sh diagnose --live"
+echo "    scripts/integrations/holddown-enable.sh enable            # without a policy, prints the command that makes one"
+echo "    scripts/integrations/holddown-enable.sh diagnose --live"
 echo "  Guide: docs/HOLDDOWN.md"
 
 echo ""
@@ -2990,12 +2990,12 @@ component_install_proxmox() {
 log_step "Preparing Proxmox VE (rust-proxmoxmcp)..."
 echo "  Source: mechubsec/rustproxmoxmcp release, sha256-pinned and cosign-verified (Linux x86_64 only)"
 
-# Binary only: units, tokens and credentials belong to scripts/proxmox-enable.sh, which the operator runs.
+# Binary only: units, tokens and credentials belong to scripts/integrations/proxmox-enable.sh, which the operator runs.
 extbin_check_platform proxmox || return $?
 extbin_upgrade proxmox || return $?  # first install and later pin bumps alike; prunes the old version after success
 
 log_info "Installed $(extbin_current proxmox). Next: set the PROXMOX_* values in .env, then:"
-echo "    ./scripts/proxmox-enable.sh enable"
+echo "    ./scripts/integrations/proxmox-enable.sh enable"
 echo "  Guide: docs/PROXMOX.md"
 
 echo ""
@@ -3006,7 +3006,7 @@ component_install_unifi() {
 log_step "Preparing UniFi Network (rustunifimcp)..."
 echo "  Source: mechubsec/rustunifimcp release, sha256-pinned and cosign-verified (Linux x86_64 only)"
 
-# Binary only: units, tokens and controller credentials belong to scripts/unifi-enable.sh, which the operator runs.
+# Binary only: units, tokens and controller credentials belong to scripts/integrations/unifi-enable.sh, which the operator runs.
 extbin_check_platform unifi || return $?
 extbin_upgrade unifi || return $?  # first install and later pin bumps alike; prunes the old version after success
 
@@ -3023,7 +3023,7 @@ elif [ "$expected" != "$actual" ]; then
 fi
 
 log_info "Installed $(extbin_current unifi). Next: configure a controller, then:"
-echo "    ./scripts/unifi-enable.sh enable"
+echo "    ./scripts/integrations/unifi-enable.sh enable"
 echo "  Guide: docs/UNIFI.md"
 
 echo ""
@@ -3038,8 +3038,8 @@ echo "  Needs Elastic 9.2+ (GA 9.3) or Serverless; read-only by NetClaw policy a
 # Nothing to clone or install: the server is your own Kibana. The registration needs your
 # Kibana URL, optional Space and a key, so it is written by the administrator script.
 log_info "Remote HTTP MCP — no local install. Create a read-only API key (docs/ELASTIC.md), then:"
-echo "    printf '%s' \"\$ELASTIC_KEY\" | scripts/elastic-enable.sh enable --kibana-url https://<kibana> [--space <id>] --key-stdin"
-echo "    scripts/elastic-enable.sh diagnose --live    # also: policy-check, rotate, update, disable"
+echo "    printf '%s' \"\$ELASTIC_KEY\" | scripts/integrations/elastic-enable.sh enable --kibana-url https://<kibana> [--space <id>] --key-stdin"
+echo "    scripts/integrations/elastic-enable.sh diagnose --live    # also: policy-check, rotate, update, disable"
 echo "  Guide: docs/ELASTIC.md"
 
 echo ""
@@ -3435,7 +3435,7 @@ fi
 
 log_info "Sign in once per target site: npx chrome-devtools-mcp@1.17.0 --headless=false${CHROME_DEVTOOLS_EXECUTABLE:+ --executablePath=\"$CHROME_DEVTOOLS_EXECUTABLE\"}"
 log_info "Or ask NetClaw to \"watch\" a task — see workspace/skills/browser-gui-inspect/SKILL.md (Watch Mode)"
-log_info "Standalone setup/repair tool also available: ./scripts/chrome-devtools-enable.sh"
+log_info "Standalone setup/repair tool also available: ./scripts/integrations/chrome-devtools-enable.sh"
 
 echo ""
 }
@@ -3768,7 +3768,7 @@ fi
 log_info "Next, as the NetClaw service account (read-only Qualys user):"
 log_info "  ${QUALYS_VENV:-$QUALYS_MCP_DIR/.venv}/bin/qualys-cli configure --profile default"
 log_info "  set QUALYS_PC_POLICY_IDS in .env to the approved network-device policies"
-log_info "  scripts/qualys-admin.sh diagnose    # add --live for a read-only qualys-cli doctor"
+log_info "  scripts/integrations/qualys-admin.sh diagnose    # add --live for a read-only qualys-cli doctor"
 
 QUALYS_MCP_CMD_DETECTED="${QUALYS_VENV:-$QUALYS_MCP_DIR/.venv}/bin/python -u $NETCLAW_DIR/mcp-servers/qualys-mcp/netclaw_qualys_server.py"
 }
@@ -3867,7 +3867,7 @@ log_info "Registered from config/openclaw.json: https://mcp.netapi.com/mcp/publi
 log_warn "Lookups send the indicator to NetAPI (a third party). Private ranges are never sent;"
 log_warn "decide whether your own or customer public addresses may be queried."
 log_info "Anonymous limits per client IP: 30/min, 1000/day; search_new_domains 6/min, 50/day."
-log_info "Optional free token: printf '%s' \"\$TOKEN\" | scripts/netapi-enable.sh account --token-stdin"
+log_info "Optional free token: printf '%s' \"\$TOKEN\" | scripts/integrations/netapi-enable.sh account --token-stdin"
 log_info "Data is CC BY 4.0: credit NetAPI (https://netapi.com/)."
 log_info "Allowlist note: block get_download_url (config/netapi-policy.json)."
 

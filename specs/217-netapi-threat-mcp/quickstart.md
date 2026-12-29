@@ -4,8 +4,8 @@
 
 ```bash
 scripts/install.sh --add netapi
-scripts/netapi-enable.sh status          # mode: public, endpoint https://mcp.netapi.com/mcp/public
-scripts/netapi-enable.sh diagnose --live # initialize + tools/list only: 9 tools
+scripts/integrations/netapi-enable.sh status          # mode: public, endpoint https://mcp.netapi.com/mcp/public
+scripts/integrations/netapi-enable.sh diagnose --live # initialize + tools/list only: 9 tools
 ```
 
 Before the first lookup, decide which addresses may leave your network. Private and reserved ranges are never sent. Your own public prefixes and your customers' prefixes are sent unless you exclude them.
@@ -27,9 +27,9 @@ At most 6 `search_new_domains` calls per run; results are leads, not verdicts.
 ## 4. Optional: a free NetAPI token
 
 ```bash
-printf '%s' "$NETAPI_TOKEN_VALUE" | scripts/netapi-enable.sh account --token-stdin
-scripts/netapi-enable.sh diagnose --live   # account tool list
-scripts/netapi-enable.sh public            # back to keyless
+printf '%s' "$NETAPI_TOKEN_VALUE" | scripts/integrations/netapi-enable.sh account --token-stdin
+scripts/integrations/netapi-enable.sh diagnose --live   # account tool list
+scripts/integrations/netapi-enable.sh public            # back to keyless
 ```
 
 Reload the OpenClaw MCP runtime after switching.

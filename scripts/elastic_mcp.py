@@ -322,14 +322,14 @@ def cmd_enable(args) -> int:
         say("Dry run: nothing written.")
         return 0
     if key is None and dotenv_get(env, KEY_VAR) is None:
-        say("WARNING: no API key stored yet. Run: printf '%s' \"$KEY\" | scripts/elastic-enable.sh rotate --key-stdin")
+        say("WARNING: no API key stored yet. Run: printf '%s' \"$KEY\" | scripts/integrations/elastic-enable.sh rotate --key-stdin")
     if key is not None:
         backup(env)
         dotenv_set(env, KEY_VAR, key)
     _write_settings(env, kibana, space, namespaces)
     cfg.setdefault("mcpServers", {})[SERVER_KEY] = registration(url)
     write_private(cfgp, json.dumps(cfg, indent=2) + "\n")
-    say("Enabled. Reload the OpenClaw MCP runtime, then run: scripts/elastic-enable.sh diagnose --live")
+    say("Enabled. Reload the OpenClaw MCP runtime, then run: scripts/integrations/elastic-enable.sh diagnose --live")
     say("Reminder: use a read-only API key (see docs/ELASTIC.md); Elastic enforces its privileges server-side.")
     return 0
 
@@ -542,13 +542,13 @@ def cmd_diagnose(args) -> int:
     result = None
     if not st["registered"]:
         result = finding("NOT_ENABLED", "No elastic-mcp registration found.",
-                         ["Run: scripts/elastic-enable.sh enable --kibana-url https://<kibana> [--space <id>] --key-stdin"])
+                         ["Run: scripts/integrations/elastic-enable.sh enable --kibana-url https://<kibana> [--space <id>] --key-stdin"])
     elif not st["kibana_url"] and not args.endpoint_override:
         result = finding("URL_UNSET", f"{URL_VAR} is not set in the private env file.",
-                         ["Run: scripts/elastic-enable.sh update --kibana-url https://<kibana>"])
+                         ["Run: scripts/integrations/elastic-enable.sh update --kibana-url https://<kibana>"])
     elif not key:
         result = finding("KEY_UNSET", f"{KEY_VAR} is not set in the private env file.",
-                         ["Run: printf '%s' \"$KEY\" | scripts/elastic-enable.sh rotate --key-stdin"])
+                         ["Run: printf '%s' \"$KEY\" | scripts/integrations/elastic-enable.sh rotate --key-stdin"])
     elif mode is not None and mode & 0o077:
         result = finding("ENV_PERMISSIONS", f"Env file mode is {oct(mode)}; expected 0600.",
                          [f"chmod 600 {st['env_path']}"])
@@ -557,7 +557,7 @@ def cmd_diagnose(args) -> int:
         result = finding("REGISTRATION_STALE",
                          "Registration lacks transport=streamable-http, the ApiKey header template or the "
                          "/api/agent_builder/mcp path (OpenClaw falls back to legacy SSE without the transport).",
-                         ["Run: scripts/elastic-enable.sh update"])
+                         ["Run: scripts/integrations/elastic-enable.sh update"])
     elif not args.live:
         result = finding("OK", "Offline checks passed (registration, transport, URL, key present, permissions). "
                                "No network check was performed; use --live.")
@@ -602,7 +602,7 @@ def cmd_diagnose(args) -> int:
             elif err.code == 400 and "namespace=" in (url or ""):
                 result = finding("TRANSPORT_FAILURE", "HTTP 400 from Kibana.",
                                  ["This Kibana may not accept the namespace filter; "
-                                  "run: scripts/elastic-enable.sh update --namespaces all"])
+                                  "run: scripts/integrations/elastic-enable.sh update --namespaces all"])
             else:
                 result = finding("TRANSPORT_FAILURE", f"HTTP {err.code} from Kibana.")
         except (urllib.error.URLError, OSError, TimeoutError) as err:

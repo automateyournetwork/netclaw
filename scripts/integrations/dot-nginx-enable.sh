@@ -2,7 +2,7 @@
 # Add the /netclaw-dot/ location to the zoom vhost. Run with sudo. Backs up, validates, rolls back on failure.
 set -euo pipefail
 CONF=/etc/nginx/sites-enabled/zoom-rtms.conf
-SNIP="$(dirname "$0")/../mcp-servers/netclaw-dot-mcp/nginx-netclaw-dot.conf.snippet"
+SNIP="$(dirname "$0")/../../mcp-servers/netclaw-dot-mcp/nginx-netclaw-dot.conf.snippet"
 cp -a "$CONF" "$CONF.bak.dot"
 python3 - "$CONF" "$SNIP" <<'PY'
 import sys

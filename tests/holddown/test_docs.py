@@ -27,7 +27,7 @@ class DocTests(unittest.TestCase):
     def test_commands_match_the_script(self):
         sub = holddown_enable.build_parser()._subparsers._group_actions[0].choices
         for path in (DOC, SKILL, f"{SPEC}/quickstart.md"):
-            found = re.findall(r"scripts/holddown-enable\.sh (\w+)([^\n#`]*)", text(path))
+            found = re.findall(r"scripts/integrations/holddown-enable\.sh (\w+)([^\n#`]*)", text(path))
             self.assertTrue(found, path)
             for command, rest in found:
                 known = {o for a in sub[command]._actions for o in a.option_strings}

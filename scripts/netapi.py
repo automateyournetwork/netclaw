@@ -147,14 +147,14 @@ def cmd_account(args) -> int:
         say("Dry run: nothing written.")
         return 0
     if token is None and dotenv_get(env, TOKEN_VAR) is None:
-        raise AdminError("No token stored. Run: printf '%s' \"$TOKEN\" | scripts/netapi-enable.sh account --token-stdin", 2)
+        raise AdminError("No token stored. Run: printf '%s' \"$TOKEN\" | scripts/integrations/netapi-enable.sh account --token-stdin", 2)
     if token is not None:
         bak = backup(env)
         dotenv_set(env, TOKEN_VAR, token)
         if bak:
             say(f"  backup   : {bak.name} (private)")
     write_registration(home, account_registration())
-    say("Account mode enabled. Reload the OpenClaw MCP runtime, then run: scripts/netapi-enable.sh diagnose --live")
+    say("Account mode enabled. Reload the OpenClaw MCP runtime, then run: scripts/integrations/netapi-enable.sh diagnose --live")
     return 0
 
 
@@ -212,14 +212,14 @@ def cmd_diagnose(args) -> int:
     token = dotenv_get(env_path(home), TOKEN_VAR) if st["mode"] == "account" else None
     if st["mode"] == "absent":
         result = finding("NOT_ENABLED", "No netapi-mcp registration found.",
-                         ["Run: scripts/install.sh --add netapi   (or scripts/netapi-enable.sh public)"])
+                         ["Run: scripts/install.sh --add netapi   (or scripts/integrations/netapi-enable.sh public)"])
     elif reg.get("transport") != "streamable-http":
         result = finding("WRONG_TRANSPORT", "Registration lacks transport: streamable-http; OpenClaw would try legacy SSE.",
-                         ["Run: scripts/netapi-enable.sh public"])
+                         ["Run: scripts/integrations/netapi-enable.sh public"])
     elif st["mode"] == "account" and not token:
         result = finding("TOKEN_UNSET", f"Account mode but {TOKEN_VAR} is not set in the private env file.",
-                         ["printf '%s' \"$TOKEN\" | scripts/netapi-enable.sh account --token-stdin",
-                          "or return to keyless: scripts/netapi-enable.sh public"])
+                         ["printf '%s' \"$TOKEN\" | scripts/integrations/netapi-enable.sh account --token-stdin",
+                          "or return to keyless: scripts/integrations/netapi-enable.sh public"])
     elif st["mode"] == "account" and st["env_mode"] is not None and st["env_mode"] & 0o077:
         result = finding("ENV_PERMISSIONS", f"Env file mode is {oct(st['env_mode'])}; expected 0600.",
                          [f"chmod 600 {st['env_path']}"])
@@ -239,7 +239,7 @@ def cmd_diagnose(args) -> int:
             if err.code in (401, 403):
                 result = finding("AUTH_FAILURE", f"HTTP {err.code} from the account endpoint.",
                                  ["The token may be wrong, expired or revoked.",
-                                  "Return to keyless with: scripts/netapi-enable.sh public"])
+                                  "Return to keyless with: scripts/integrations/netapi-enable.sh public"])
             elif err.code == 429:
                 result = finding("TRANSPORT_FAILURE", "HTTP 429: rate limit reached for this client IP.",
                                  ["Wait; do not retry in a loop. Anonymous limits are per IP, shared behind NAT."])

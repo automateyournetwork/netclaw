@@ -14,7 +14,7 @@ metadata:
 ## Status and limits (read first)
 
 - `proxmox-mcp` is the external `rust-proxmoxmcp` server (pinned release, MIT) on loopback. It is optional and off by
-  default: `./scripts/install.sh --add "proxmox"`, then `./scripts/proxmox-enable.sh enable` (`docs/PROXMOX.md`).
+  default: `./scripts/install.sh --add "proxmox"`, then `./scripts/integrations/proxmox-enable.sh enable` (`docs/PROXMOX.md`).
 - The agent token is **read-only** unless the operator set `PROXMOX_WRITE_MODE=lab` or `two-person` (with
   `PROXMOX_AGENT_GUESTS`). In read-only mode do not offer to start, stop, snapshot, clone, resize or delete a guest:
   decline a write request and say the mode. Direct tools (stop, start, clone and so on) additionally need the operator's
@@ -34,7 +34,7 @@ metadata:
 4. **Several clusters:** every guest-addressed call names its cluster. If more than one is configured and the user did
    not say which, ask. Never guess the cluster from a VMID: the same VMID can exist on two clusters.
 5. **Halt on failure.** A 401, a refused token, an unreachable cluster or a timeout stops the work. Report it as it came
-   back and point at `./scripts/proxmox-enable.sh diagnose --live`. Do not retry in a loop or fill in state from memory.
+   back and point at `./scripts/integrations/proxmox-enable.sh diagnose --live`. Do not retry in a loop or fill in state from memory.
 6. **Refusals are final.** Report a refusal verbatim. Do not rephrase the request or reach for another tool.
 7. **Never print a credential.** Guest configs can hold passwords, keys and `cipassword`-style values: replace anything
    credential-shaped with `[redacted]`. Never echo `PROXMOX_TOKEN_SECRET`, `PROXMOX_MCP_TOKEN` or a token id's secret,
@@ -117,7 +117,7 @@ binary or signal it. You hold the same `plan_*`, `apply_*` and `get_*change_set`
    follow that skill for the CR and do not repeat its steps. Name the mode, cluster and CR number to the operator.
 2. Observe, GAIT baseline, then **plan** exactly as in the lab flow and show the preview verbatim.
 3. **Stop and hand over.** Tell the operator the change set id and the exact command to run at their own terminal:
-   `./scripts/proxmox-approve.sh guest <cluster> <vmid> <change_set_id>`, or `firewall <cluster> <change_set_id> --scope
+   `./scripts/integrations/proxmox-approve.sh guest <cluster> <vmid> <change_set_id>`, or `firewall <cluster> <change_set_id> --scope
    cluster|node|guest --object <object> [--node N] [--vmid V] [--name NAME]`, or `ha <cluster> <change_set_id> --rule
    <rule>`. Then wait.
 4. The helper is **operator-only**: it needs a person at a terminal (it reads a typed confirmation from `/dev/tty`) and

@@ -2,5 +2,5 @@
 
 ```bash
 tests/cisco-iq/run-tests.sh
-scripts/cisco-iq-enable.sh lint-query --file query.json
+scripts/integrations/cisco-iq-enable.sh lint-query --file query.json
 ```

@@ -44,8 +44,8 @@ UNIFI_API_KEY=<key>
 ```
 
 ```bash
-./scripts/unifi-enable.sh enable            # render files, mint the agent token, write the user unit, start
-./scripts/unifi-enable.sh diagnose --live   # initialize + tools/list + unifimcp_status over loopback with the agent token
+./scripts/integrations/unifi-enable.sh enable            # render files, mint the agent token, write the user unit, start
+./scripts/integrations/unifi-enable.sh diagnose --live   # initialize + tools/list + unifimcp_status over loopback with the agent token
 ```
 
 `enable` writes the key to a 0600 file under `<runtime-home>/unifi/secrets/`, renders `controllers.json` (which holds
@@ -197,8 +197,8 @@ UNIFI_WRITE_MODE=two-person
 ```
 
 ```bash
-./scripts/unifi-enable.sh migrate-system    # one sudo session; runs diagnose at the end
-./scripts/unifi-enable.sh migrate-user      # reverses it
+./scripts/integrations/unifi-enable.sh migrate-system    # one sudo session; runs diagnose at the end
+./scripts/integrations/unifi-enable.sh migrate-user      # reverses it
 ```
 
 `migrate-system` stops the user unit, creates the `unifimcp` user and directories (`/etc/unifimcp`, `/var/lib/unifimcp`,
@@ -228,7 +228,7 @@ Never use `--allow-self-approval`. Later token changes need the same `sudo` plus
 expiry; you run the helper at your own terminal:
 
 ```bash
-./scripts/unifi-approve.sh [--url URL] [--token-stdin] <controller> <change_set_id>
+./scripts/integrations/unifi-approve.sh [--url URL] [--token-stdin] <controller> <change_set_id>
 ```
 
 It asks for the approver token on a hidden prompt (or one line on stdin with `--token-stdin`), prints the stored preview
@@ -296,9 +296,9 @@ success the old version is deleted. A `BUILD-INFO` warning is printed after that
 **3. Restart on the new binary.** The running server keeps the old one until then.
 
 ```bash
-./scripts/unifi-enable.sh configure
-./scripts/unifi-enable.sh restart
-./scripts/unifi-enable.sh diagnose --live
+./scripts/integrations/unifi-enable.sh configure
+./scripts/integrations/unifi-enable.sh restart
+./scripts/integrations/unifi-enable.sh diagnose --live
 ```
 
 **System unit only:** it runs a root-owned copy that `install.sh`, `configure` and `restart` do not replace. Before the
@@ -319,8 +319,8 @@ expected hash from the release page, not from the `BUILD-INFO` beside the instal
 ## Uninstall
 
 ```bash
-./scripts/unifi-enable.sh remove            # unit and binary
-./scripts/unifi-enable.sh remove --purge    # also deletes config, credentials, state and audit
+./scripts/integrations/unifi-enable.sh remove            # unit and binary
+./scripts/integrations/unifi-enable.sh remove --purge    # also deletes config, credentials, state and audit
 ```
 
 Without `--purge`, config, credentials, state (`changesets.json`, `tokens.json`) and the audit log are kept: in

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Offline contract tests for the Cisco IQ remote MCP integration (specs 191, 213-215, 223-226, 232; issues #346, #391-#393, #442-#445, #465).
 # No network beyond 127.0.0.1 mocks, no credentials, stdlib only. Live checks are opt-in:
-#   scripts/cisco-iq-enable.sh diagnose --live   (needs a real key; never run here)
+#   scripts/integrations/cisco-iq-enable.sh diagnose --live   (needs a real key; never run here)
 set -uo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_ROOT" || exit 1

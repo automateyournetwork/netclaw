@@ -6,7 +6,7 @@ This script helps you get OAuth 2.0 tokens with refresh capability.
 Run again if authorization is revoked or refresh credentials expire.
 
 Usage:
-    python3 scripts/twitter_oauth2_setup.py
+    python3 scripts/integrations/twitter_oauth2_setup.py
 
 Requirements:
     - TWITTER_CLIENT_ID in your .env (from Twitter Developer Portal)
@@ -189,7 +189,7 @@ def main():
 
 
 def save_tokens(path, access_token, refresh_token):
-    spec = importlib.util.spec_from_file_location('env_writer', Path(__file__).with_name('write-env.py'))
+    spec = importlib.util.spec_from_file_location('env_writer', Path(__file__).resolve().parents[1] / 'write-env.py')
     writer = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(writer)
     # Validate both before changing any assignment.

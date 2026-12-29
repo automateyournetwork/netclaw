@@ -32,7 +32,7 @@ NetClaw integrates with Check Point's enterprise security platform through 15 of
 
 **Existing NetClaw installation:**
 ```bash
-./scripts/checkpoint-enable.sh
+./scripts/integrations/checkpoint-enable.sh
 ```
 
 ### Configure Credentials
@@ -333,7 +333,7 @@ cat ~/.openclaw/.env | grep CHKP
 
 Re-run the enablement script:
 ```bash
-./scripts/checkpoint-enable.sh
+./scripts/integrations/checkpoint-enable.sh
 ```
 
 ## Security Considerations

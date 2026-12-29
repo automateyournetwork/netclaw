@@ -836,7 +836,7 @@ start_all() {
         # Spec 167: never pipe an unpinned installer. Install a reviewed release first.
         log_error "OpenShell not installed."
         log_info "Install a reviewed release, e.g. INSTALL_OPENSHELL=1 OPENSHELL_INSTALL_SHA256=<sha256>"
-        log_info "  $SCRIPT_DIR/defenseclaw-enable.sh (see docs/DEFENSECLAW.md), then rerun."
+        log_info "  $SCRIPT_DIR/integrations/defenseclaw-enable.sh (see docs/DEFENSECLAW.md), then rerun."
         exit 1
     fi
 
@@ -865,8 +865,8 @@ start_all() {
 
     if ! command -v defenseclaw &> /dev/null; then
         # Spec 167: pinned, checksum-verified install through the reviewed enable script.
-        log_warn "DefenseClaw not installed. Running $SCRIPT_DIR/defenseclaw-enable.sh..."
-        bash "$SCRIPT_DIR/defenseclaw-enable.sh" || { log_error "DefenseClaw enable did not complete."; exit 1; }
+        log_warn "DefenseClaw not installed. Running $SCRIPT_DIR/integrations/defenseclaw-enable.sh..."
+        bash "$SCRIPT_DIR/integrations/defenseclaw-enable.sh" || { log_error "DefenseClaw enable did not complete."; exit 1; }
     fi
 
     if pgrep -f defenseclaw-gateway &> /dev/null; then

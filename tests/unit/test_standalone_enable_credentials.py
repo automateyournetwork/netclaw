@@ -6,7 +6,7 @@ spec=importlib.util.spec_from_file_location('envwriter',ROOT/'scripts/write-env.
 
 @pytest.mark.parametrize('filename,function',[('checkpoint-enable.sh','_set_env_var'),('ipfabric-enable.sh','_set_env_var'),('forward-enable.sh','set_env_var')])
 def test_enable_writer_roundtrip(tmp_path, filename, function):
-    source=(ROOT/'scripts'/filename).read_text()
+    source=(ROOT/'scripts/integrations'/filename).read_text()
     body=re.search(r'^'+function+r'\(\) \{.*?^}',source,re.M|re.S)[0]
     path=tmp_path/'.env';path.write_text('TOKEN=old\nUNRELATED=keep\n')
     value='literal&pipe|dollar$ quote"x" apostrophe\' slash\\'
@@ -27,8 +27,9 @@ def test_peering_prompt_is_literal(tmp_path):
 
 def fixture_checkout(tmp_path, filename):
     import shutil
-    repo=tmp_path/'repo';(repo/'scripts/lib').mkdir(parents=True)
-    for name in (filename,'write-env.py','setup-profile.py'):
+    repo=tmp_path/'repo';(repo/'scripts/lib').mkdir(parents=True);(repo/'scripts/integrations').mkdir()
+    shutil.copy2(ROOT/'scripts/integrations'/filename,repo/'scripts/integrations'/filename)
+    for name in ('write-env.py','setup-profile.py'):
         shutil.copy2(ROOT/'scripts'/name,repo/'scripts'/name)
     for lib in ('pip-helper.sh','installer-env.sh'):
         shutil.copy2(ROOT/'scripts/lib'/lib,repo/'scripts/lib'/lib)
@@ -55,7 +56,7 @@ def test_standalone_interactive_preserves_values_and_policy(tmp_path,filename,pr
     else:
         inputs=['y','key',value,'token','access-secret','n'];secret_key='TWITTER_API_SECRET'
     env={**os.environ,'HOME':str(home),'NETCLAW_PY':str(fake)};env.pop('NETCLAW_VENV',None)
-    proc=subprocess.run(['bash',str(repo/'scripts'/filename)],input='\n'.join(inputs)+'\n',env=env,capture_output=True,text=True,timeout=15)
+    proc=subprocess.run(['bash',str(repo/'scripts/integrations'/filename)],input='\n'.join(inputs)+'\n',env=env,capture_output=True,text=True,timeout=15)
     assert proc.returncode==0,proc.stderr
     assert writer.values(path.read_text())[secret_key]==value
     assert writer.values(path.read_text())['UNRELATED']=='keep'
@@ -73,7 +74,7 @@ def test_standalone_dependency_failure_stops_before_credentials(tmp_path,filenam
     fake=tmp_path/'pip-python';fake.write_text('#!/bin/sh\ncase "$*" in *sys.version_info*|*--version*) exit 0;; esac\necho externally-managed-environment >&2\nexit 23\n');fake.chmod(0o700)
     path=home/'.openclaw/.env';path.write_text('UNRELATED=keep\n')
     env={**os.environ,'HOME':str(home),'NETCLAW_PY':str(fake)};env.pop('NETCLAW_VENV',None)
-    proc=subprocess.run(['bash',str(repo/'scripts'/filename)],input='',env=env,capture_output=True,text=True,timeout=15)
+    proc=subprocess.run(['bash',str(repo/'scripts/integrations'/filename)],input='',env=env,capture_output=True,text=True,timeout=15)
     assert proc.returncode!=0
     assert 'Refusing to override system packages' in proc.stderr
     assert 'Setup Complete' not in proc.stdout
@@ -97,7 +98,7 @@ def test_actual_mesh_launcher_preserves_json_and_spaces(tmp_path):
 
 def test_checkpoint_pruning_decodes_empty_values_and_retains_private_original(tmp_path):
     import json
-    source=(ROOT/'scripts/checkpoint-enable.sh').read_text()
+    source=(ROOT/'scripts/integrations/checkpoint-enable.sh').read_text()
     match=re.search(r"CHKP_PRUNE_ENV=.*? <<'PY'\n(.*?)\nPY",source,re.S)
     assert match
     config=tmp_path/'openclaw.json'
@@ -119,7 +120,7 @@ def test_checkpoint_required_failure_is_not_success(tmp_path,stage):
     bins=tmp_path/'bin';bins.mkdir()
     for name,code in {'node':'echo v22.0.0','git':'exit 0','npm':f'case "$*" in install*) [ "{stage}" != dependencies ];; *build*) [ "{stage}" != build ];; esac'}.items():
         p=bins/name;p.write_text('#!/bin/sh\n'+code+'\n');p.chmod(0o700)
-    proc=subprocess.run(['bash',str(repo/'scripts/checkpoint-enable.sh')],input='n\n',env={**os.environ,'HOME':str(home),'PATH':str(bins)+os.pathsep+os.environ['PATH']},capture_output=True,text=True,timeout=15)
+    proc=subprocess.run(['bash',str(repo/'scripts/integrations/checkpoint-enable.sh')],input='n\n',env={**os.environ,'HOME':str(home),'PATH':str(bins)+os.pathsep+os.environ['PATH']},capture_output=True,text=True,timeout=15)
     assert proc.returncode!=0
     assert 'Integration Complete' not in proc.stdout
     if stage!='verification':assert not (home/'.openclaw/.env').exists()
@@ -172,7 +173,7 @@ def run_forward_enable(tmp_path,inputs):
     import shutil
     repo,home=fixture_checkout(tmp_path,'forward-enable.sh')
     shutil.copy2(ROOT/'scripts/forward-mcp-check.py',repo/'scripts/forward-mcp-check.py')
-    proc=subprocess.run(['bash',str(repo/'scripts/forward-enable.sh')],input=inputs,env=clean_env(home),capture_output=True,text=True,timeout=30,check=False)
+    proc=subprocess.run(['bash',str(repo/'scripts/integrations/forward-enable.sh')],input=inputs,env=clean_env(home),capture_output=True,text=True,timeout=30,check=False)
     return proc,home/'.openclaw/.env'
 
 

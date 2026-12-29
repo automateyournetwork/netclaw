@@ -2,7 +2,7 @@
 
 Sources: `iq-asset` and `iq-assessment` OpenAPI specs, fetched 2026-12-16 (`asset.Coverage`, `asset.CoverageSource`, `asset.CoverageStatus`, `asset.CoverageLineStatus`, `asset.PhysicalAsset.effectiveEntitlementTier`, `iam.EntitlementTier`, `assessment.Assessment.supportTiers`). **Mock-tested, not live-validated.**
 
-Offline check of a saved asset: `scripts/cisco-iq-enable.sh explain-coverage --file <asset.json> [--as-of YYYY-MM-DD]`.
+Offline check of a saved asset: `scripts/integrations/cisco-iq-enable.sh explain-coverage --file <asset.json> [--as-of YYYY-MM-DD]`.
 
 ## Is a coverage row in force?
 

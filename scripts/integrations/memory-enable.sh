@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # memory-enable.sh - Enable Memory MCP Server for existing NetClaw installations
 #
-# Usage: ./scripts/memory-enable.sh
+# Usage: ./scripts/integrations/memory-enable.sh
 #
 # This script:
 # 1. Installs the memory-mcp package via uvx
@@ -11,7 +11,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 OPENCLAW_DIR="${HOME}/.openclaw"
 MEMORY_DIR="${OPENCLAW_DIR}/memory"
 CONFIG_FILE="${OPENCLAW_DIR}/openclaw.json"

@@ -51,8 +51,8 @@ Never exposed: `qualys_cli`, `qualys_cli_help` and 16 other upstream tools (see 
 ```bash
 ./scripts/install.sh --components qualys
 mcp-servers/qualys-mcp/.venv/bin/qualys-cli configure --profile default   # as the NetClaw account
-scripts/qualys-admin.sh policy-check
-scripts/qualys-admin.sh diagnose --live
+scripts/integrations/qualys-admin.sh policy-check
+scripts/integrations/qualys-admin.sh diagnose --live
 ```
 
 Tests: `python3 scripts/dev/run-contract-tests.py --suite qualys --prepare`, then run the suite (see `tests/qualys/run-tests.sh`).

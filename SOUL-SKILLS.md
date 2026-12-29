@@ -1059,7 +1059,7 @@ Qualys findings and coverage for the approved network inventory (`qualys-mcp`, o
 2. Vulnerabilities: per ≤50-IP batch `netclaw_vm_scan_coverage` + `vm_host_detection`; CVEs from `vm_kb_by_qid`. Report device, QID, CVE, severity, status, observation time. "No findings" only with a scan inside the window and a complete result.
 3. Compliance: `pc_posture_list` per approved policy; report device, policy, failed control, status, last assessment. No approved policy -> "not configured", never passed.
 4. Coverage: assessed / stale / not_assessed / unmatched (no host or hostname conflict) / not_visible (permission) / unknown (outage, truncated). Presence in Qualys is not assessment.
-5. Empty is never a pass; WARNING `id_min` or `_truncated` = incomplete; one failure line per service. Admin cross-check: `scripts/qualys-admin.sh report --live`.
+5. Empty is never a pass; WARNING `id_min` or `_truncated` = incomplete; one failure line per service. Admin cross-check: `scripts/integrations/qualys-admin.sh report --live`.
 
 ### netapi-threat-check
 Known-attacker check through the keyless remote `netapi-mcp` (spec 217). Read-only.
@@ -1083,7 +1083,7 @@ Proxmox VE reads through `proxmox-mcp` (optional external `rust-proxmoxmcp`, `do
 1. Tools absent: say the `proxmox` component is not installed; do not try SSH, `pvesh` or another server.
 2. Cluster health first: `get_cluster_status`; then `get_vms` and `get_containers` for the table (vmid, name, node, status, tags).
 3. Guest-addressed calls take `(cluster, vmid)`; with several clusters, ask which. Never infer the cluster from a VMID.
-4. A 401, refused token or unreachable cluster halts the work: report it and point at `./scripts/proxmox-enable.sh diagnose --live`.
+4. A 401, refused token or unreachable cluster halts the work: report it and point at `./scripts/integrations/proxmox-enable.sh diagnose --live`.
 5. Redact credential-shaped values in configs; never print `PROXMOX_TOKEN_SECRET` or `PROXMOX_MCP_TOKEN`. Report refusals verbatim, no retry.
 
 ### unifi-ops
@@ -1091,7 +1091,7 @@ UniFi Network through `unifi-mcp` (optional external `rustunifimcp`, `docs/UNIFI
 1. Tools absent: say the `unifi` component is not installed; do not try SSH or the controller's web UI.
 2. `unifimcp_status` first (controllers, reachability, `controller_version` >= 10.5.67); then `unifi_list_sites`, then the resource or workflow report.
 3. Every call takes `controller`; with several controllers, ask which. Never infer it from a site or device name.
-4. A 401, unreachable or too-old controller halts the work: report it and point at `./scripts/unifi-enable.sh diagnose --live`.
+4. A 401, unreachable or too-old controller halts the work: report it and point at `./scripts/integrations/unifi-enable.sh diagnose --live`.
 5. Other resource kinds, statistics, `locate` and backups need the private API (on in lab and two-person, or `UNIFI_ALLOW_PRIVATE_API=true`): name what is unavailable, never report `omitted` as healthy. Redact credential-shaped values; never print `UNIFI_API_KEY` or `UNIFI_MCP_TOKEN`. Report refusals verbatim, no retry.
 6. Writes follow the skill's change-set workflow; the seven direct-commit actions need `UNIFI_ALLOW_DIRECT_COMMIT` (name it on a refusal). Never approve, never run `unifi-approve.sh` or `rustunifimcp token`.
 

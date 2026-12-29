@@ -87,7 +87,7 @@ class Refused(Exception):
 
 
 def _load(name: str):
-    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), Path(__file__).with_name(f"{name}.py"))
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), Path(__file__).resolve().parents[1] / f"{name}.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -160,7 +160,7 @@ def private_api(mode: str, private: str) -> bool:
 
 def min_write_version() -> tuple:
     """The lowest server version allowed to write, from the pin file (`servers.unifi.minWriteVersion`)."""
-    pins = Path(os.environ.get("NETCLAW_EXTBIN_PINS") or Path(__file__).resolve().parent.parent / "config" / "external-binaries.json")
+    pins = Path(os.environ.get("NETCLAW_EXTBIN_PINS") or Path(__file__).resolve().parents[2] / "config" / "external-binaries.json")
     try:
         found = VERSION_RE.search(json.loads(pins.read_text())["servers"]["unifi"]["minWriteVersion"])
     except (OSError, ValueError, KeyError):
@@ -579,7 +579,7 @@ def remove(paths: Paths, purge: bool) -> None:
     paths.unit.unlink(missing_ok=True)
     if shutil.which("systemctl"):
         systemctl("daemon-reload", check=False)
-    helper = Path(__file__).with_name("lib") / "external-binary.sh"
+    helper = Path(__file__).resolve().parents[1] / "lib" / "external-binary.sh"
     done = subprocess.run(["bash", "-c", 'source "$1"; extbin_remove unifi', "_", str(helper)], capture_output=True, text=True,
                           env={**os.environ, "RUNTIME_HOME": str(paths.home)})
     if done.returncode:

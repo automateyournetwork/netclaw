@@ -17,7 +17,7 @@ SKILLS = ROOT / 'workspace/skills'
 
 # Servers a profile may name although config/openclaw.json does not register
 # them: the operator adds them, following the named enable script.
-OPERATOR_REGISTERED = {'ipfabric-mcp': 'scripts/ipfabric-enable.sh'}
+OPERATOR_REGISTERED = {'ipfabric-mcp': 'scripts/integrations/ipfabric-enable.sh'}
 # MCP_SERVERS keys with no PROFILE_MATCHERS entry (in2n-member-home.py --member <key>).
 UNMATCHED_KEYS = {'splunk', 'gnmi'}
 # Catalog-bound servers a profile deliberately does not keep (research.md).

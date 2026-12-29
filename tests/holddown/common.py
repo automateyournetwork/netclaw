@@ -10,9 +10,9 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = ROOT / "scripts" / "holddown-enable.sh"
+SCRIPT = ROOT / "scripts" / "integrations" / "holddown-enable.sh"
 
-_spec = importlib.util.spec_from_file_location("holddown_enable", ROOT / "scripts" / "holddown_enable.py")
+_spec = importlib.util.spec_from_file_location("holddown_enable", ROOT / "scripts" / "integrations" / "holddown_enable.py")
 holddown_enable = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(holddown_enable)
 

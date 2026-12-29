@@ -5,4 +5,4 @@
 # prompt; it is never accepted as an argument and never printed.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-exec python3 "$HERE/elastic_mcp.py" "$@"
+exec python3 "$HERE/../elastic_mcp.py" "$@"

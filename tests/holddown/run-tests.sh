@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Offline contract tests for the Holddown integration (spec 234).
 # No network, no credentials, stdlib only; stand-in servers answer tools/list.
-# Live check is opt-in: scripts/holddown-enable.sh diagnose --live   (needs Holddown installed)
+# Live check is opt-in: scripts/integrations/holddown-enable.sh diagnose --live   (needs Holddown installed)
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.." || exit 1
 FAILED=0

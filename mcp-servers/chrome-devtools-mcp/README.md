@@ -30,19 +30,19 @@ This integration is explicitly scoped to reading, screenshotting, and inspecting
 ~/.cache/chrome-devtools-mcp/chrome-profile
 ```
 
-Two ways to install: `./scripts/install.sh --components chrome-devtools` (the modular installer — this is also part of the `recommended` profile), or the standalone `./scripts/chrome-devtools-enable.sh` (same underlying logic, useful for a repair/re-run outside the full installer flow). Either checks prerequisites, resolves a Chrome binary, and — on a live OpenClaw instance — registers both servers automatically.
+Two ways to install: `./scripts/install.sh --components chrome-devtools` (the modular installer — this is also part of the `recommended` profile), or the standalone `./scripts/integrations/chrome-devtools-enable.sh` (same underlying logic, useful for a repair/re-run outside the full installer flow). Either checks prerequisites, resolves a Chrome binary, and — on a live OpenClaw instance — registers both servers automatically.
 
 ### The `--channel` default-path gotcha (and why NetClaw pins `--executablePath` instead)
 
 `--channel=stable` (the tool's default when no channel is given) looks for Chrome at an OS-standard install path — on Linux, `/opt/google/chrome/chrome`. A real host can easily have Node.js/npx without a system Chrome installed at that exact path (confirmed on this project's own dev box: Node was present, but nothing lived at `/opt/google/chrome`). Relying on `--channel` alone is therefore not reliably "universal" the way this feature needs to be.
 
-`scripts/chrome-devtools-enable.sh` resolves this deterministically instead of guessing at OS-standard paths:
+`scripts/integrations/chrome-devtools-enable.sh` resolves this deterministically instead of guessing at OS-standard paths:
 
 1. Look for a system `google-chrome` / `chromium` binary on `PATH` (Linux) or the macOS app bundle.
 2. If no browser is found, stop and ask the operator to install Chrome or Chromium from a trusted source.
 3. Register (or re-register) both `chrome-devtools-mcp` and `chrome-devtools-mcp-visible` with an explicit `--executablePath` pointing at whichever binary was found — so neither registration ever depends on `--channel`'s path guess.
 
-This runs automatically as part of `scripts/install.sh`, and can be re-run any time (idempotent) via `./scripts/chrome-devtools-enable.sh`.
+This runs automatically as part of `scripts/install.sh`, and can be re-run any time (idempotent) via `./scripts/integrations/chrome-devtools-enable.sh`.
 
 ## Sign-In Patterns
 
@@ -87,7 +87,7 @@ This is not WSL-specific or platform-specific: `--headless=false` just asks Chro
 
 ## Registration (openclaw.json)
 
-This is the generic reference shape. `scripts/chrome-devtools-enable.sh` appends a resolved `--executablePath=<path>` to both `args` arrays on your actual host (see the `--channel` gotcha above) — so what lands in your live config will have three args, not two:
+This is the generic reference shape. `scripts/integrations/chrome-devtools-enable.sh` appends a resolved `--executablePath=<path>` to both `args` arrays on your actual host (see the `--channel` gotcha above) — so what lands in your live config will have three args, not two:
 
 ```json
 {
@@ -118,7 +118,7 @@ openclaw mcp set chrome-devtools-mcp-visible '{"command":"npx","args":["-y","chr
 openclaw mcp reload && openclaw gateway restart
 ```
 
-(`scripts/chrome-devtools-enable.sh` does exactly this for you, automatically.)
+(`scripts/integrations/chrome-devtools-enable.sh` does exactly this for you, automatically.)
 
 ## Tool Categories Used by NetClaw
 
@@ -166,4 +166,4 @@ Surfaced (via the skill layer) for:
 
 - Node.js ^20.19, ^22.12 or >=23 (for `npx`)
 - A Chrome/Chromium binary discoverable on the host (or let `chrome-devtools-mcp` auto-download one on first run)
-- Run `./scripts/chrome-devtools-enable.sh` for guided first-time setup
+- Run `./scripts/integrations/chrome-devtools-enable.sh` for guided first-time setup

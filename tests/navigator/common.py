@@ -9,9 +9,9 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = ROOT / "scripts" / "navigator-enable.sh"
+SCRIPT = ROOT / "scripts" / "integrations" / "navigator-enable.sh"
 
-_spec = importlib.util.spec_from_file_location("navigator_enable", ROOT / "scripts" / "navigator_enable.py")
+_spec = importlib.util.spec_from_file_location("navigator_enable", ROOT / "scripts" / "integrations" / "navigator_enable.py")
 navigator_enable = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(navigator_enable)
 

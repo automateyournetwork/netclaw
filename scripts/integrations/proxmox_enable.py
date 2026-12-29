@@ -81,7 +81,7 @@ class Refused(Exception):
 
 
 def _env_tool():
-    spec = importlib.util.spec_from_file_location("write_env", Path(__file__).with_name("write-env.py"))
+    spec = importlib.util.spec_from_file_location("write_env", Path(__file__).resolve().parents[1] / "write-env.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -92,7 +92,7 @@ WRITE_ENV = _env_tool()
 
 def runtime_home() -> str:
     """The active runtime's home (OpenClaw or Hermes) from the same resolver install.sh uses (scripts/runtime-selection.py)."""
-    spec = importlib.util.spec_from_file_location("runtime_selection", Path(__file__).with_name("runtime-selection.py"))
+    spec = importlib.util.spec_from_file_location("runtime_selection", Path(__file__).resolve().parents[1] / "runtime-selection.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     try:
@@ -150,7 +150,7 @@ def check_guests(value: str) -> str:
 
 def min_write_version() -> tuple:
     """The lowest server version allowed to write, from the pin file (data-model.md `minWriteVersion`)."""
-    pins = Path(os.environ.get("NETCLAW_EXTBIN_PINS") or Path(__file__).resolve().parent.parent / "config" / "external-binaries.json")
+    pins = Path(os.environ.get("NETCLAW_EXTBIN_PINS") or Path(__file__).resolve().parents[2] / "config" / "external-binaries.json")
     try:
         found = VERSION_RE.search(json.loads(pins.read_text())["servers"]["proxmox"]["minWriteVersion"])
     except (OSError, ValueError, KeyError):
@@ -542,7 +542,7 @@ def remove(paths: Paths, purge: bool) -> None:
     paths.unit.unlink(missing_ok=True)
     if shutil.which("systemctl"):
         systemctl("daemon-reload", check=False)
-    helper = Path(__file__).with_name("lib") / "external-binary.sh"
+    helper = Path(__file__).resolve().parents[1] / "lib" / "external-binary.sh"
     done = subprocess.run(["bash", "-c", 'source "$1"; extbin_remove proxmox', "_", str(helper)], capture_output=True, text=True,
                           env={**os.environ, "RUNTIME_HOME": str(paths.home)})
     if done.returncode:

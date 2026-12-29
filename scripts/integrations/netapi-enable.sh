@@ -6,4 +6,4 @@
 # never printed. The shipped registration is keyless (public endpoint).
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-exec python3 "$HERE/netapi.py" "$@"
+exec python3 "$HERE/../netapi.py" "$@"

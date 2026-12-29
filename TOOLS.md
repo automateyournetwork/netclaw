@@ -126,9 +126,9 @@ configuration, authentication, transport and message delivery retain separate re
 - Cisco PSIRT MCP     → CISCO_CLIENT_ID, CISCO_CLIENT_SECRET (OAuth2 client-credentials via id.cisco.com), CISCO_PSIRT_CACHE_DIR, CISCO_PSIRT_CACHE_TTL_S (default 21600)
 - Globalping MCP      → GLOBALPING_TOKEN (bearer, remote endpoint mcp.globalping.dev; 401 without it)
 - Topolograph MCP     → TOPOLOGRAPH_API_TOKEN (bearer), TOPOLOGRAPH_MCP_URL (optional, overrides the default hosted endpoint); remote HTTP, read-only, 401 without the token
-- NetAPI MCP          → none by default (keyless public endpoint); optional NETAPI_TOKEN (free NetAPI account token, account endpoint, set only via scripts/netapi-enable.sh account --token-stdin)
+- NetAPI MCP          → none by default (keyless public endpoint); optional NETAPI_TOKEN (free NetAPI account token, account endpoint, set only via scripts/integrations/netapi-enable.sh account --token-stdin)
 - NerdGram MCP        → NERDGRAM_TOKEN (bearer, created on the NerdGram host; read = 8 tools, read-write = 21), NERDGRAM_MCP_URL (optional, default http://127.0.0.1:8787/mcp); remote HTTP, 401 without the token
-- Elastic Agent Builder → ELASTIC_KIBANA_URL, ELASTIC_SPACE (optional), ELASTIC_MCP_NAMESPACES (optional, default platform.core,observability), ELASTIC_API_KEY (ApiKey, read-only, feature_agentBuilder.read); all written by scripts/elastic-enable.sh; remote HTTP, 401/403 without a valid key
+- Elastic Agent Builder → ELASTIC_KIBANA_URL, ELASTIC_SPACE (optional), ELASTIC_MCP_NAMESPACES (optional, default platform.core,observability), ELASTIC_API_KEY (ApiKey, read-only, feature_agentBuilder.read); all written by scripts/integrations/elastic-enable.sh; remote HTTP, 401/403 without a valid key
 - Zoom RTMS MCP       → ZOOM_CLIENT_ID, ZOOM_CLIENT_SECRET, ZOOM_ACCOUNT_ID, ZOOM_RTMS_WEBHOOK_SECRET, N2N_ZOOM_CHANNEL_PORT, N2N_ZOOM_CHANNEL_SECRET (see docs/ZOOM-MEETING-INTELLIGENCE.md, spec 118)
 ```
 
@@ -506,8 +506,8 @@ NetAPI's hosted MCP at `https://mcp.netapi.com/mcp/public` (Streamable HTTP, no 
 
 **Limits** (anonymous, per client IP): 30 lookups a minute, 1,000 a day; `search_new_domains` 6 a minute,
 50 a day. **Egress**: every indicator goes to NetAPI; private and reserved ranges are never sent.
-**Token**: `printf '%s' "$TOKEN" | scripts/netapi-enable.sh account --token-stdin`; `scripts/netapi-enable.sh public`
-to switch back; `scripts/netapi-enable.sh diagnose --live` sends only `initialize` and `tools/list`.
+**Token**: `printf '%s' "$TOKEN" | scripts/integrations/netapi-enable.sh account --token-stdin`; `scripts/integrations/netapi-enable.sh public`
+to switch back; `scripts/integrations/netapi-enable.sh diagnose --live` sends only `initialize` and `tools/list`.
 `get_download_url` is denied (`config/netapi-policy.json`). Data is CC BY 4.0: credit NetAPI.
 
 ## NerdGram Diagram Library (`nerdgram-mcp`, remote, spec 201)
@@ -815,7 +815,7 @@ Credentials: `ANTA_USERNAME` / `ANTA_PASSWORD`, environment only. `ANTA_VERIFY_T
 
 Elastic's supported MCP path: `{KIBANA_URL}[/s/{space}]/api/agent_builder/mcp`, Streamable HTTP
 (`"transport": "streamable-http"`), `Authorization: ApiKey ${ELASTIC_API_KEY}`. Registered at enable time
-by `scripts/elastic-enable.sh` (enable|update|rotate|disable|status|diagnose|policy-check), not in
+by `scripts/integrations/elastic-enable.sh` (enable|update|rotate|disable|status|diagnose|policy-check), not in
 `config/openclaw.json`. Elastic 9.2+ (GA 9.3) or Serverless; on self-managed an **Enterprise license**
 (trial works; basic returns 403 "Agent Builder APIs require an Enterprise license", measured on 9.6.0).
 Default `?namespace=platform.core,observability` filter: 31 of 85 tools on 9.6.0.
@@ -1768,7 +1768,7 @@ EMEA `https://eu-central-1.iq.cisco.com/mcp`, US `https://us-west-2.iq.cisco.com
 Auth is one `Authorization: Bearer ${CISCO_IQ_API_KEY}` header (key in the private `.env`, starts with `iqb_`). For an unattended
 agent use a dedicated service-account-owned key. Verify the key assignment and resource groups. An owner role change alone cannot
 prove revocation. Keys expire. Require one matching `CISCO_IQ_ACCOUNT_ID` and fresh qualification. Never call `mutate`.
-Use `scripts/cisco-iq-enable.sh enable|update|rotate|disable|status|diagnose|policy-check|qualify|read`. Read-only deny-by-default policy
+Use `scripts/integrations/cisco-iq-enable.sh enable|update|rotate|disable|status|diagnose|policy-check|qualify|read`. Read-only deny-by-default policy
 `config/cisco-iq-policy.json`: allows `discover`, `describe`, `query`; denies `mutate` by name and pattern. Contract: the official
 guide as quoted in issue #391 (read 2026-12-08; the page returns 403 to automation). See `docs/CISCO-IQ.md`.
 
@@ -1953,7 +1953,7 @@ Official `qualys-cli-mcp` 1.0.0 (Qualys, MIT) in `mcp-servers/qualys-mcp/.venv`,
 `.venv/bin/python -u mcp-servers/qualys-mcp/netclaw_qualys_server.py`. The launcher forces `QUALYS_MCP_DENY_WRITE=1` and
 `QUALYS_MCP_ALLOWED_MODULES=vm,pc,doctor`, pins the venv's `qualys-cli`, strips env credentials, refuses other package
 versions and removes every tool not in `config/qualys-policy.json`. Mock-tested, not live-validated. Skill:
-`qualys-network-assessment`. Admin: `scripts/qualys-admin.sh tools|policy-check|diagnose|report`; guide `docs/QUALYS.md`.
+`qualys-network-assessment`. Admin: `scripts/integrations/qualys-admin.sh tools|policy-check|diagnose|report`; guide `docs/QUALYS.md`.
 
 | Tool | Purpose |
 |------|---------|
@@ -1972,7 +1972,7 @@ are non-secret settings.
 ## NAVIGATOR change control (`navigator`, spec 204)
 
 External stdio MCP server (`navigator-mcp`, installed on the device host by its own installer). Registered at enable time by
-`scripts/navigator-enable.sh enable` (runtime `openclaw.json`: command path and `NAVIGATOR_BOOTSTRAP` only, no secret) or, for a Hermes
+`scripts/integrations/navigator-enable.sh enable` (runtime `openclaw.json`: command path and `NAVIGATOR_BOOTSTRAP` only, no secret) or, for a Hermes
 profile, by NAVIGATOR's `navigator-setup connect hermes`. Not in `config/openclaw.json`. One tool per area with an `action`
 (`inventory`, `device`, `change`, `project`, ...). Changes: `change action=propose` -> a person answers `/pushok CODE` in a
 separate approval bot's channel -> NAVIGATOR re-checks the diff (drift), applies with a commit timer or checkpoint, verifies,
@@ -2125,7 +2125,7 @@ Offline tests are in `tests/reachability/`.
 ## Holddown change firewall (`junos-mcp`, spec 234)
 
 External stdio proxy (`holddown` on PyPI) that the administrator installs and puts in front of `junos-mcp` with
-`scripts/holddown-enable.sh enable` (or `--bastion USER@HOST --identity KEY`, over SSH). The entry keeps its name and
+`scripts/integrations/holddown-enable.sh enable` (or `--bastion USER@HOST --identity KEY`, over SSH). The entry keeps its name and
 tools; Holddown adds `holddown_wait_for_approval`, `holddown_change_set`, `holddown_commit_change_set` and
 `holddown_confirm_change_set`. On production routers: dry run -> a person's `holddown approve <id>` outside the agent ->
 `commit confirmed` -> check -> confirm. No tool can approve; `diagnose --live` checks that, and that Holddown is what
@@ -2139,7 +2139,7 @@ answers. `disable` puts the direct entry back. See `docs/HOLDDOWN.md`.
 
 External `rust-proxmoxmcp` (pinned signed release, Linux x86_64), a local streamable-HTTP service on
 `127.0.0.1:${PROXMOX_MCP_PORT}` (default 30031) with `Authorization: Bearer ${PROXMOX_MCP_TOKEN}`. Install with
-`./scripts/install.sh --add "proxmox"`, then `./scripts/proxmox-enable.sh enable`; `diagnose --live` lists the agent's
+`./scripts/install.sh --add "proxmox"`, then `./scripts/integrations/proxmox-enable.sh enable`; `diagnose --live` lists the agent's
 tools (36, read-only: cluster, nodes, guests, storage, tasks, snapshots, firewall reads). Guest tools take
 `(cluster, vmid)`. Mode today: read-only; the agent token holds no write tool. Never `root@pam`; a private CA is set with
 `PROXMOX_CA_PATH`. See `docs/PROXMOX.md` and the `proxmox-ops` skill.
@@ -2148,7 +2148,7 @@ tools (36, read-only: cluster, nodes, guests, storage, tasks, snapshots, firewal
 
 External `rustunifimcp` (pinned signed release, Linux x86_64), a local streamable-HTTP service on
 `127.0.0.1:${UNIFI_MCP_PORT}` (default 30033) with `Authorization: Bearer ${UNIFI_MCP_TOKEN}`. Install with
-`./scripts/install.sh --add "unifi"`, then `./scripts/unifi-enable.sh enable`; `diagnose --live` lists the agent's
+`./scripts/install.sh --add "unifi"`, then `./scripts/integrations/unifi-enable.sh enable`; `diagnose --live` lists the agent's
 tools (13 in read-only: status, controllers, sites, resources, statistics, four workflow reports, two operational tools;
 20 in lab and two-person, adding the seven change-set tools; 21 with `UNIFI_ALLOW_DIRECT_COMMIT=true`, adding
 `unifi_client_action`; never approve or add-controller).

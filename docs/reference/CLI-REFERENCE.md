@@ -2858,7 +2858,7 @@ L20: parser.add_argument("--warn-only", action="store_true")
 L21: parser.add_argument("--json", action="store_true", dest="as_json")
 ```
 
-## scripts/checkpoint-enable.sh
+## scripts/integrations/checkpoint-enable.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -2874,7 +2874,7 @@ L168: echo "--- Harmony SASE (optional) ---"
 L347: echo "  Usage:"
 ```
 
-## scripts/chrome-devtools-enable.sh
+## scripts/integrations/chrome-devtools-enable.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -2900,7 +2900,7 @@ L172: echo "       google-chrome --remote-debugging-port=9222 --user-data-dir=/t
 L177: echo "       npx chrome-devtools-mcp@latest --browserUrl=http://127.0.0.1:9222"
 ```
 
-## scripts/cisco-iq-enable.sh
+## scripts/integrations/cisco-iq-enable.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -3053,24 +3053,24 @@ L45: parser.add_argument('--show-path',action='store_true')
 L46: parser.add_argument('--validate',action='store_true')
 ```
 
-## scripts/defenseclaw-disable.sh
+## scripts/integrations/defenseclaw-disable.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
 Flags mentioned: none
 
 ```text
-L5: # Usage: ./scripts/defenseclaw-disable.sh
+L5: # Usage: ./scripts/integrations/defenseclaw-disable.sh
 ```
 
-## scripts/defenseclaw-enable.sh
+## scripts/integrations/defenseclaw-enable.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
 Flags mentioned: `--args`, `--base-provider-type`, `--command`, `--connector`, `--detection-strategy`, `--domain`, `--env-key`, `--mode`, `--name`, `--no-restart`, `--non-interactive`, `--profile-id`, `--proto`, `--scanner-mode`, `--skip-scan`, `--tlsv1`, `--url`, `--user`, `--version`, `--yes`
 
 ```text
-L6: # Usage: ./scripts/defenseclaw-enable.sh
+L6: # Usage: ./scripts/integrations/defenseclaw-enable.sh
 L87: curl -fsSL --proto '=https' --tlsv1.2 -o "$2" "$1"
 L108: case "$GUARDRAIL_MODE" in
 L109: observe|action) ;;
@@ -3105,7 +3105,7 @@ L528: echo "       defenseclaw setup guardrail --connector openclaw --mode actio
 L529: echo "         --scanner-mode local --detection-strategy regex_only --non-interactive --no-restart"
 ```
 
-## scripts/defenseclaw-slack-guard.sh
+## scripts/integrations/defenseclaw-slack-guard.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -3115,7 +3115,7 @@ Flags mentioned: `--user`
 L21: # visible in `journalctl --user -u openclaw-gateway | grep slack-guard`.
 ```
 
-## scripts/defenseclaw-slack-watch.sh
+## scripts/integrations/defenseclaw-slack-watch.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -3140,7 +3140,7 @@ L120: parser.add_argument('--restore', type=Path)
 L121: parser.add_argument('--preview', action='store_true')
 ```
 
-## scripts/dot-nginx-enable.sh
+## scripts/integrations/dot-nginx-enable.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -3257,7 +3257,7 @@ Flags mentioned: none
 L102: action=sys.argv[1] if len(sys.argv)>1 else 'status'
 ```
 
-## scripts/forward-enable.sh
+## scripts/integrations/forward-enable.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -4650,7 +4650,7 @@ L274: parser.add_argument('--check-provider', action='store_true')
 L275: parser.add_argument('--timeout', type=float, default=25)
 ```
 
-## scripts/ipfabric-enable.sh
+## scripts/integrations/ipfabric-enable.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -5144,12 +5144,12 @@ L2703: --state-base "$(basename "$RUNTIME_HOME")" || return 1
 L2717: case "$link_target" in
 L2762: testbed_mode="$(python3 "$NETCLAW_DIR/scripts/configure-testbed.py" --env "$RUNTIME_ENV" --show-mode)" || return 1
 L2951: if [ ! -f "$TWILIO_CORE_DIR/package-lock.json" ] || ! npm ci --prefix "$TWILIO_CORE_DIR" --ignore-scripts --no-audit --no-fund; then
-L3098: echo "    printf '%s' \"\$CISCO_IQ_KEY\" | scripts/cisco-iq-enable.sh enable --region <emea|us|apjc> --account <account-id> --key-stdin"
+L3098: echo "    printf '%s' \"\$CISCO_IQ_KEY\" | scripts/integrations/cisco-iq-enable.sh enable --region <emea|us|apjc> --account <account-id> --key-stdin"
 L3115: echo "    bash navigator-install.sh --version 0.3.4"
-L3117: echo "    scripts/navigator-enable.sh diagnose --live"
-L3134: echo "    scripts/holddown-enable.sh diagnose --live"
-L3149: echo "    printf '%s' \"\$ELASTIC_KEY\" | scripts/elastic-enable.sh enable --kibana-url https://<kibana> [--space <id>] --key-stdin"
-L3150: echo "    scripts/elastic-enable.sh diagnose --live    # also: policy-check, rotate, update, disable"
+L3117: echo "    scripts/integrations/navigator-enable.sh diagnose --live"
+L3134: echo "    scripts/integrations/holddown-enable.sh diagnose --live"
+L3149: echo "    printf '%s' \"\$ELASTIC_KEY\" | scripts/integrations/elastic-enable.sh enable --kibana-url https://<kibana> [--space <id>] --key-stdin"
+L3150: echo "    scripts/integrations/elastic-enable.sh diagnose --live    # also: policy-check, rotate, update, disable"
 L3214: log_info "  hermes mcp add memory-mcp --command uvx --args '--from,netclaw-memory-mcp,memory-mcp-server' --env MEMORY_DATA_DIR=$MEMORY_DATA_DIR"
 L3216: log_info "  openclaw mcp set memory-mcp '{\"command\":\"uvx\",\"args\":[\"--from\",\"netclaw-memory-mcp\",\"memory-mcp-server\"],\"env\":{\"MEMORY_DATA_DIR\":\"$MEMORY_DATA_DIR\"}}'"
 L3276: log_info "Ollama found: $(ollama --version 2>/dev/null || echo 'version unknown')"
@@ -5186,10 +5186,10 @@ L3737: log_info "Domain-verified identity (optional): scripts/patch-claw-certs.s
 L3796: # isolation from nothing. netclaw_pip_install, never bare pip — on a split
 L3938: --destination "$NETCLAW_DIR/mcp-servers/k8s-mcp/kubernetes-mcp-server" || return 1
 L3995: log_info "  ${QUALYS_VENV:-$QUALYS_MCP_DIR/.venv}/bin/qualys-cli configure --profile default"
-L3997: log_info "  scripts/qualys-admin.sh diagnose    # add --live for a read-only qualys-cli doctor"
+L3997: log_info "  scripts/integrations/qualys-admin.sh diagnose    # add --live for a read-only qualys-cli doctor"
 L4071: log_info "  docker exec nerdgram1337 nerdgram token create --name netclaw --scope read"
 L4072: log_info "  (Node.js: Settings > Tokens). Use --scope read-write only if NetClaw should edit diagrams."
-L4096: log_info "Optional free token: printf '%s' \"\$TOKEN\" | scripts/netapi-enable.sh account --token-stdin"
+L4096: log_info "Optional free token: printf '%s' \"\$TOKEN\" | scripts/integrations/netapi-enable.sh account --token-stdin"
 L4210: npm ci --prefix "$genie_source" --omit=dev --ignore-scripts --no-audit --no-fund || return 1
 L4244: python3 "$NETCLAW_DIR/scripts/jev-settings.py" --env-file "$RUNTIME_ENV" setup || return 1
 L4246: log_info "Enable and configure Jev: python3 scripts/jev-settings.py --env-file '$RUNTIME_ENV' setup"
@@ -6083,14 +6083,14 @@ L147: parser.add_argument("--json", action="store_true", help="Output machine-re
 L17: Usage:
 ```
 
-## scripts/memory-enable.sh
+## scripts/integrations/memory-enable.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
 Flags mentioned: `--from`, `--help`, `--quiet`
 
 ```text
-L4: # Usage: ./scripts/memory-enable.sh
+L4: # Usage: ./scripts/integrations/memory-enable.sh
 L36: uv pip install -e . --quiet 2>/dev/null || {
 L51: "args": ["--from", "netclaw-memory-mcp", "memory-mcp-server"],
 L69: echo "To test: uvx --from netclaw-memory-mcp memory-mcp-server --help"
@@ -6310,7 +6310,7 @@ Flags mentioned: none
 ```text
 ```
 
-## scripts/navigator-enable.sh
+## scripts/integrations/navigator-enable.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -6319,7 +6319,7 @@ Flags mentioned: none
 ```text
 ```
 
-## scripts/navigator_enable.py
+## scripts/integrations/navigator_enable.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -7518,7 +7518,7 @@ L48: parser.add_argument("skill", help="skill directory name under workspace/ski
 L49: parser.add_argument("--json", action="store_true", dest="as_json")
 ```
 
-## scripts/twilio_install.sh
+## scripts/integrations/twilio_install.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -7528,7 +7528,7 @@ Flags mentioned: `--template`
 L166: printf '%s\0%s\0' "$whitelist_phone" "$whitelist_label" | python3 "$NETCLAW_DIR/scripts/setup-profile.py" voice "$CONFIG_FILE" --template "$NETCLAW_DIR/config/twilio-voice.json.example"
 ```
 
-## scripts/twitter_install.sh
+## scripts/integrations/twitter_install.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -7537,7 +7537,7 @@ Flags mentioned: none
 ```text
 ```
 
-## scripts/twitter_oauth2_setup.py
+## scripts/integrations/twitter_oauth2_setup.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 

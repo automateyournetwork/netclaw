@@ -5,7 +5,7 @@ This guide helps existing NetClaw users enable DefenseClaw enterprise security.
 ## Quick Upgrade
 
 ```bash
-./scripts/defenseclaw-enable.sh
+./scripts/integrations/defenseclaw-enable.sh
 ```
 
 The script installs a pinned DefenseClaw release (default `1.0.4`) after verifying its
@@ -58,7 +58,7 @@ installing anything. See [DEFENSECLAW.md](DEFENSECLAW.md#known-limitation-secret
 
 ```bash
 cd /path/to/netclaw
-./scripts/defenseclaw-enable.sh
+./scripts/integrations/defenseclaw-enable.sh
 ```
 
 The script will:
@@ -192,7 +192,7 @@ If you were using the original NetShell security layer:
 If you need to disable DefenseClaw:
 
 ```bash
-./scripts/defenseclaw-disable.sh
+./scripts/integrations/defenseclaw-disable.sh
 ```
 
 This switches back to hobby mode but **does not uninstall** DefenseClaw.

@@ -106,19 +106,19 @@ EXTERNAL_INTEGRATIONS = [
     "Zoom Meetings MCP",
     # Remote Streamable HTTP with a per-region URL (spec 191): the region is a
     # mandatory administrator choice, so it is never pre-seeded in config/openclaw.json;
-    # scripts/cisco-iq-enable.sh writes the registration at enable time.
+    # scripts/integrations/cisco-iq-enable.sh writes the registration at enable time.
     "Cisco IQ",
     # External stdio server (spec 201): installed by its own installer; the command path exists only
-    # after that, so scripts/navigator-enable.sh writes the registration instead of config/openclaw.json.
+    # after that, so scripts/integrations/navigator-enable.sh writes the registration instead of config/openclaw.json.
     "NAVIGATOR",
     # Remote Streamable HTTP served by the operator's own Kibana (spec 212): the Kibana URL and
-    # optional Space are per deployment, so scripts/elastic-enable.sh writes the registration.
+    # optional Space are per deployment, so scripts/integrations/elastic-enable.sh writes the registration.
     "Elastic Agent Builder",
     # Remote/OAuth: Tines' own hosted Tines Stories MCP at https://<tenant>.tines.com/mcp (spec 231).
     # OAuth only, so it is connected from an MCP client rather than pre-registered; the NetClaw-authored
     # tines-mcp (registered) is the gated, API-key alternative.
     "Tines Stories MCP (hosted)",
-    # External stdio proxy in front of junos-mcp (spec 234): no entry of its own; scripts/holddown-enable.sh
+    # External stdio proxy in front of junos-mcp (spec 234): no entry of its own; scripts/integrations/holddown-enable.sh
     # changes the registered junos-mcp entry to start it.
     "Holddown",
 ]

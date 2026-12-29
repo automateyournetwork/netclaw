@@ -52,7 +52,7 @@ TWITTER_HEARTBEAT_INTERVAL=14400  # Seconds between tweets (default: 4 hours)
 
 ```bash
 # Run the Twitter installation script
-./scripts/twitter_install.sh
+./scripts/integrations/twitter_install.sh
 
 # Or manually:
 cd mcp-servers/twitter-mcp

@@ -138,7 +138,7 @@ def cmd_enable(a) -> int:
     data.setdefault("mcpServers", {})[SERVER] = want
     backup = save_config(path, data)
     say(f"enabled: mcpServers.{SERVER} in {path}" + (f" (backup {backup.name})" if backup else ""))
-    say("restart the gateway to load it, then: scripts/navigator-enable.sh diagnose --live")
+    say("restart the gateway to load it, then: scripts/integrations/navigator-enable.sh diagnose --live")
     return 0
 
 

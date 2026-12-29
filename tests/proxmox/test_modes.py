@@ -1,4 +1,4 @@
-"""Read-only mode of scripts/proxmox-enable.sh (spec 286, FR-001/FR-004/FR-012, contracts/registration.md).
+"""Read-only mode of scripts/integrations/proxmox-enable.sh (spec 286, FR-001/FR-004/FR-012, contracts/registration.md).
 
 Active once the script exists. Interface assumed from the contract: `RUNTIME_HOME` locates `.env` and the
 `proxmox/` tree; the server binary and `systemctl` are fakes that log their argv. The fake binary prints a bare
@@ -21,7 +21,7 @@ DIRECT = ["stop_vm", "shutdown_vm", "reset_vm", "stop_container", "restart_conta
           "update_container_resources"]
 
 
-@unittest.skipUnless(SCRIPT.exists(), "until commit 5 (scripts/proxmox-enable.sh)")
+@unittest.skipUnless(SCRIPT.exists(), "until commit 5 (scripts/integrations/proxmox-enable.sh)")
 class ReadOnlyModeTest(ScriptCase):
     def test_configure_renders_private_files_without_a_secret_in_clusters_json(self):
         self.write_env()
