@@ -1,0 +1,21 @@
+# Operator and federation contracts
+
+## User boundary
+
+The Edge profile uses the existing private HTTPS sign-in and dashboard. Unauthenticated readiness omits identity and evidence. The host's AAA policy supplies credentials and privilege. Client discovery, where enabled, carries only bounded non-identifying metadata. Owner sessions, browser sessions, member identities and the private collector remain distinct. Cross-device cookies, cross-origin actions, stale approvals, user-mismatched requests and replayed sends fail closed.
+
+The profile's state, posture, card, feed, timeline and visualization reads are authenticated. Comparisons and member reads require explicit same-origin action and a bound session. Each action is allowlisted. The UI has no shell or arbitrary network target. An inspection answer cannot cause a configuration change. A tenant-specific lookup carries its VRF through every link. Evidence includes freshness and its limits.
+
+Local lookup uses the same typed evidence as the dashboard. The application must state whether it used a local lookup or a configured gateway. Snapshot text and remote evidence are untrusted data. Do not infer a successful ping, HTTP transaction, route on another device or vulnerability exploitability from table membership alone.
+
+## Agent boundary
+
+- Each leaf has its own switch binding, authenticated peer, operator state and four specialized members. The existing fixed `nexus-fabric/observe` call takes no operands. Never accept raw commands, free-form targets or query text from an agent.
+- The authenticated inventory message may include a bounded Nexus health projection for an authorized recipient. It must remain compatible with existing inventory consumers. Refuse metadata if the peer has lost its grant, trust, visibility, current channel, consent or scope. A regular peer without permission receives the standard inventory.
+- Verify an acknowledgement against identity, channel and exact version. A cached message is not evidence of human review. Age and eligibility are checked again on display. Never echo received health as a new independent witness.
+- Heartbeats provide channel liveness. A new health revision may prioritize a normal bounded comparison. Diagnostic reads consume their normal allowance. No unlimited polling or repair writes.
+- Specialists use fixed internal roles. NetBox absence, parser disagreement, vendor candidate and public CVE enrichment are distinct results.
+
+## Builder boundary
+
+The release carries no exercise page, score, case file, test URL, replay routine or special prompt dialect. External checks test live behavior through ordinary operator and agent contracts. Assertions cover pass, failure, uncertainty, expired or mismatched evidence and denial. Fixture injection is confined to isolated test processes.

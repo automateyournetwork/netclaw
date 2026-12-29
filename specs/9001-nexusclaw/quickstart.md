@@ -1,0 +1,9 @@
+# Qualification walkthrough
+
+1. Review the [scope](spec.md), [interfaces](contracts/edge.md), [runtime guide](../../docs/nexusclaw/README.md) and lab authority. Prepare a private directory outside the repository for all real observations and credentials.
+2. From the project root run `python3 scripts/dev/run-contract-tests.py --matrix`. In the isolated Edge environment run `python -m pytest -q tests/catalyst_edge tests/nexus_edge`. In `ui/netclaw-visual` run `node --test src/viz-edge/*.test.js`. Check the inventory and channel tests in the isolated federation environment.
+3. Build a clean kit from a committed revision. Verify digests and absence of private data and exercises. Record per-switch Docker, storage and recovery prerequisites, verify identities and baseline in the lab record. Preserve each node's current image and state independently.
+4. Prove both apps run on the switches, verify the four specialists and one native peer on each, then verify the signed-in browser, visualization, chat and Canvas. Test the same browser across both switches. Check switches, neighbors and control-plane sessions independently of the federation.
+5. Confirm that scoped health reaches the existing parent. Exercise missing evidence, loss of authority and recovery on isolated agents. Do not fault the live fabric. Test the audited configuration lifecycle only on an independently approved object.
+6. Capture simultaneous observations on both switches, the core and the logical hosts. Run 40 paired fabric assertions and 60 host/core/path assertions. Grade ordinary questions against the same current state. Keep the 100 synthetic perturbations in a separate result set. Preserve unsuccessful attempts.
+7. Record measured results, unverified behavior and readiness in [verification](verification.md). Keep website, social copy and raw recordings private until reviewed.
