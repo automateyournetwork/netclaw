@@ -146,6 +146,20 @@ class ReviewTests(unittest.TestCase):
             with self.assertRaises(ReviewRefused):
                 self.session([answer]).review(FakeEngine(), plan)
 
+    def test_phases_that_write_nothing_are_not_claimed(self):
+        plan = demo_plan()
+        effects = [{'phase': p, 'component': None, 'id': 'fixture-claw:' + p} for p in ('home', 'inventory', 'identity', 'services')]
+        text = '\n'.join(summary(plan, {'effects': effects, 'configurationRequired': []}))
+        self.assertIn('create the new home folder', text)
+        self.assertNotIn('identity files', text); self.assertNotIn('inventory', text.split('This run will:')[1])
+        plan['identity'] = [{'owner': 'fixture-claw', 'kind': 'soul', 'path': '/x/SOUL.md', 'sha256': 'a' * 64}]
+        plan['inventory'] = [{'owner': 'fixture-claw', 'kind': 'testbed-yaml', 'path': '/x/testbed.yaml', 'sha256': 'b' * 64}]
+        text = '\n'.join(summary(plan, {'effects': effects, 'configurationRequired': []}))
+        self.assertIn('/x/SOUL.md', text); self.assertIn('/x/testbed.yaml', text)
+        plan['identity'] = []; plan['inventory'] = []; plan['claws'][0]['testbed'] = {'mode': 'dynamic', 'sources': ['netbox']}
+        text = '\n'.join(summary(plan, {'effects': effects, 'configurationRequired': []}))
+        self.assertIn('dynamic testbed policy', text)
+
     def test_risk_plans_list_every_claw(self):
         plan = demo_plan(); border = plan['claws'][0]; border['role'] = 'border'
         member = copy.deepcopy(border); member.update(id='member', role='member', displayName='Member one', runtimeHome='/private/tmp/other')
