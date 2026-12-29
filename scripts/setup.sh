@@ -29,6 +29,9 @@ SCRIPT_DIR="$NETCLAW_DIR/scripts"
 # common.sh resolves the runtime (OpenClaw/Hermes) and its state-dir paths.
 source "$SCRIPT_DIR/lib/common.sh"
 source "$SCRIPT_DIR/lib/tui.sh"
+# Spec 315 FR-007: point new installations at `netclaw setup`.
+source "$SCRIPT_DIR/lib/plan-cli.sh"
+netclaw_setup_notice
 
 # Spec 210: `setup.sh --enterprise [--answers FILE]` runs only the NetClaw 2.0 multi-user section.
 # With an answers file it is non-interactive (secrets by private file path only).

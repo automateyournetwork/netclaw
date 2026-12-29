@@ -22,9 +22,12 @@ from setup_verify import verify_installation
 
 mode,plan_file,state=sys.argv[1:4]
 plan=json.loads(Path(plan_file).read_text())
-assert mode in ('terminal','editor') and Path(state).parent==Path(plan_file).parent
+assert mode in ('terminal','editor','setup') and Path(state).parent==Path(plan_file).parent
 assert all(Path(c['runtimeHome']).parent==Path(plan_file).parent for c in plan['claws'])
 setup_engine.default_state_root=lambda:Path(state)
+import setup_existing
+_observe=setup_existing.observe
+setup_existing.observe=lambda *a,**k:_observe(*a,**{'state_root':Path(state),**k})
 
 class Observation:
     def binding(self,plan):return {'source':plan['source'],'host':plan['host'],'inputs':[]}
@@ -61,5 +64,9 @@ setup_effects.EffectRunner=FixtureRunner
 if mode=='editor':
     native=setup_transport.EditorSession;fd=int(sys.argv[4])
     setup_transport.EditorSession=lambda engine:native(engine,fd=fd)
+if mode=='setup':
+    # Spec 315: the same synthetic effects behind `netclaw setup ARGS...`.
+    sys.argv=[str(ROOT/'scripts/netclaw-setup.py')]+sys.argv[4:]
+    runpy.run_path(sys.argv[0],run_name='__main__')
 sys.argv=[str(ROOT/'scripts/setup-engine.py'),'apply','--plan',plan_file]+(['--native'] if mode=='editor' else [])
 runpy.run_path(sys.argv[0],run_name='__main__')

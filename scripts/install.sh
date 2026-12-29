@@ -25,6 +25,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 NETCLAW_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 source "$SCRIPT_DIR/lib/plan-cli.sh"
 netclaw_plan_dispatch "$@" || true
+# Spec 315: no arguments on a clean host starts `netclaw setup` (does not return).
+if [ "$#" -eq 0 ]; then netclaw_setup_route; fi
 NETCLAW_PY_EXPLICIT=0
 [ -z "${NETCLAW_PY:-}" ] || NETCLAW_PY_EXPLICIT=1
 
@@ -51,7 +53,9 @@ TOTAL_COMPONENTS=$(catalog_ids | wc -l | tr -d ' ')
 usage() {
     echo "Usage: ./scripts/install.sh [options]"
     echo ""
-    echo "  (no options)              interactive TUI installer"
+    echo "  (no options)              clean macOS or WSL2 Ubuntu host: runs 'scripts/netclaw setup';"
+    echo "                            existing installation: interactive TUI installer"
+    echo "                            (NETCLAW_LEGACY_MENU=1 always uses the TUI installer)"
     echo "  --runtime <name>          agent runtime to install: openclaw (default) or hermes"
     echo "                            (or set NETCLAW_RUNTIME=hermes)"
     echo "  --profile <name>          install a profile without the TUI"
@@ -64,6 +68,12 @@ usage() {
     echo "  --preflight               check the selection without installing anything"
     echo "  --list                    list all components and profiles, then exit"
     echo "  --help                    this help"
+    echo ""
+    echo "Claw Plan options (the same engine as 'scripts/netclaw setup'):"
+    echo "  --emit-plan FILE          ask the setup questions and save a plan    (netclaw setup, then save)"
+    echo "  --validate-plan FILE      validate a plan                            (netclaw setup validate FILE)"
+    echo "  --explain-plan FILE       show a plan's effects, ports and homes     (netclaw setup explain FILE)"
+    echo "  --plan FILE               review and apply a plan                    (netclaw setup --plan FILE)"
 }
 
 list_components() {
