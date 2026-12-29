@@ -66,7 +66,7 @@ def test_reviewed_blobs_only(tmp_path):
     with pytest.raises(ValueError):
         kit.stage("HEAD", dest, repo)
     link = repo / kit.EDGE / "nxos" / "local.py"
-    link.parent.mkdir(parents=True)
+    link.parent.mkdir(parents=True, exist_ok=True)
     link.symlink_to(repo / "VERSION")
     git("add", "-f", str(link))
     git("commit", "-qm", "invalid link")

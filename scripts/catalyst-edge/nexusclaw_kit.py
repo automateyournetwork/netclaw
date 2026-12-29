@@ -25,6 +25,9 @@ DEPLOY = "deploy/catalyst-edge"
 NEXUS = DEPLOY + "/nexus"
 EXACT = {
     "VERSION",
+    EDGE + "/chat_ext.js",
+    EDGE + "/chat_wake.js",
+    ADVISORY + "/README.md",
     "config/installer-access.json",
     PROTOCOL + "/bgp-daemon-v2.py",
     PROTOCOL + "/requirements.txt",
