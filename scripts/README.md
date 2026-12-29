@@ -13,7 +13,7 @@ Everything else is grouped by purpose:
 | `dev/` | Repository checks, CI gates, contract and isolation suites, release preparation, MCP scanners and probes. Nothing an installation runs. |
 | `genie-worlds/`, `jev-audit/`, `lab_stages/`, `patches/`, `systemd/`, `workspace-runtime/` | Feature-specific helpers. |
 
-Some checks stay at the top level because install or runtime code calls them: `build-catalog.py` (the installer and the HUD), `build-hud-reference.py` (the HUD), `check-dependency-pins.py` (`lib/pip-helper.sh`), `verify-catalog-coverage.py` and `verify-inventory-counts.py` (the VS Code extension), `claw-control.mjs` (the VS Code extension) and `install-pyats-genie.py` (`Install-NetClaw-pyATS.ps1`).
+The installer loads `mcp-probe.py` by name from `installer-readiness.py`. Keep both in the top-level directory. Other runtime dependencies include `build-catalog.py` (the installer and the HUD), `build-hud-reference.py` (the HUD), `check-dependency-pins.py` (`lib/pip-helper.sh`), `verify-catalog-coverage.py` and `verify-inventory-counts.py` (the VS Code extension), `claw-control.mjs` (the VS Code extension) and `install-pyats-genie.py` (`Install-NetClaw-pyATS.ps1`).
 
 Historical specs and release notes keep the paths that were current when they were written.
 

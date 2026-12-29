@@ -14767,7 +14767,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/dev/mcp-probe.py",
+      "path": "scripts/mcp-probe.py",
       "kind": "Python",
       "flags": [],
       "declarations": [],

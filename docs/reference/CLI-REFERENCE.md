@@ -6059,7 +6059,7 @@ L117: if len(sys.argv) > 3:
 L119: args_json = json.loads(sys.argv[3])
 ```
 
-## scripts/dev/mcp-probe.py
+## scripts/mcp-probe.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
