@@ -75,7 +75,7 @@ def build_app(rt: Runtime | None = None):
 
     def sess(request):
         tok = request.cookies.get(COOKIE)
-        passive = (request.url.path.startswith("/edge/viz/api/") or request.url.path == "/edge/api/timeline")
+        passive = (request.url.path.startswith("/edge/viz/api/") or request.url.path in ("/edge/api/timeline", "/edge/api/nexus"))
         active = request.url.path == "/edge/viz/api/snapshot" and request.query_params.get("ping") == "1"
         return rt.sessions.get(tok, touch=not passive or active) if tok else None
 
@@ -132,6 +132,13 @@ def build_app(rt: Runtime | None = None):
         r = RedirectResponse("/", status_code=303)
         r.delete_cookie(COOKIE)
         return r
+
+    if getattr(rt, "nexus", None):
+        from nxos.app import build_nexus
+        app = build_nexus(rt, sess, login, logout, mcp_token)
+        app.add_middleware(NameRedirect, env=rt.env)
+        app.add_middleware(SlidingCookie, sessions=rt.sessions, secure=rt.env.get("NETCLAW_EDGE_TLS", "1") == "1")
+        return app
 
     async def edge_classic(request):
         try:
@@ -1300,7 +1307,7 @@ class SlidingCookie:
     extended by activity: so a person who kept working was signed out and lost what they had typed. Re-issue the cookie on every
     response to a request that carried a valid session, except background reads that do not extend the session either (the live
     timeline and /viz polling)."""
-    PASSIVE = ("/edge/viz/api/", "/edge/api/timeline")
+    PASSIVE = ("/edge/viz/api/", "/edge/api/timeline", "/edge/api/nexus")
 
     def __init__(self, app, sessions=None, secure=True):
         self.app, self.sessions, self.secure = app, sessions, secure

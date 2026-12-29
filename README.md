@@ -8,6 +8,8 @@ A CCIE-level AI network engineering coworker that runs on [OpenClaw](https://git
 
 Work from chat, the visual HUD, your phone, or a Zoom meeting. Start with one NetClaw, or build [a risk of specialist NetClaws](#a-risk-of-netclaws-in2n) behind a single Border.
 
+**[NexusClaw preview](docs/releases/2.2.7.md)** brings NetClaw Edge to NX-OS. Follow a tenant across VXLAN and EVPN, compare observations from two switches, and review a proposed lab change with the switch login.
+
 **NEW in NetClaw 2.2 — CatClaw, an AI agent that lives inside your Catalyst 9300.** CatClaw (the NetClaw **Edge Border**) runs as an IOx app on the switch, reads what the switch sees,
 explains it in plain words and proposes changes that a human approves. Talk to it from the dashboard, VS Code, your phone, or [Slack](docs/EDGE-SLACK.md).
 **[Read the story](https://automateyournetwork.com/netclaw/catclaw/)** · **Start here: [the CatClaw guide](docs/catclaw/README.md)** · [The trailer and 35 short episodes](docs/catclaw/VIDEOS.md) · [The story and the numbers](https://automateyournetwork.github.io/netclaw/catclaw-2-2/) · One-command install: `scripts/catclaw-install.sh` (Cisco DevNet sandbox or your own C9300; the FRR lab router is optional).

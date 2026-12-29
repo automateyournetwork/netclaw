@@ -1,4 +1,4 @@
-import { ensureConversationContext } from '../shared/runtime-client.js';
+import { ensureConversationContext, localFabricLookup, localFabricReply } from '../shared/runtime-client.js';
 import { workspaceFetch as fetch } from '../shared/runtime-client.js';
 import { runtimeInfo, runtimeStorage, sendChat, observeRequest, pendingRequest, restoreOwnedRequest, newConversation, requestControl } from '../shared/runtime-client.js';
 import { loadChat, saveChat, loadChatArchive, archiveChat } from './chat-storage.js';
@@ -16,6 +16,7 @@ const demoMessages = [
 ];
 export default function StandardChat({ preview = false, active = true, pal = false }) {
   const selectedRuntime = runtimeInfo();
+  const fabricLookup = localFabricLookup();
   const [requestState, setRequestState] = useState(null);
   const [palReply, setPalReply] = useState(null);
   const palVoice = useRef(null);
@@ -84,7 +85,7 @@ export default function StandardChat({ preview = false, active = true, pal = fal
       if (!Array.isArray(data.conversations)) throw Error();
       setConversations(data.conversations);
       setOpenedChat(current => data.conversations.find(chat => chat.thread === thread.current)?.id || current);
-      if (!data.sourceAvailable) setHistoryError('Older chats load when the agent wakes up. Saved chat entries are still listed.');
+      if (!data.sourceAvailable && !fabricLookup) setHistoryError('Older chats load when the agent wakes up. Saved chat entries are still listed.');
     } catch { setHistoryError('Previous chats could not be refreshed. Your current conversation is unchanged.'); }
     finally { setHistoryBusy(false); }
   };
@@ -134,7 +135,7 @@ export default function StandardChat({ preview = false, active = true, pal = fal
       await ensureConversationContext();
       const anchor=selectedRuntime?.kind==='hermes' ? await recoveryAnchor(before) : undefined;
       const data = await sendChat({ message: prompt, messages: context.slice(-40).map(({role,content}) => ({role,content})), hudThread: thread.current, chatModel, chatEffort }, setRequestState, anchor);
-      if (data.fromGateway !== true) throw Error((typeof data.gatewayIssue === 'string' ? data.gatewayIssue : 'The gateway did not return a confirmed reply.') + ' Your draft has been restored.');
+      if (data.fromGateway !== true && !localFabricReply(data)) throw Error((typeof data.gatewayIssue === 'string' ? data.gatewayIssue : 'The gateway did not return a confirmed reply.') + ' Your draft has been restored.');
       if (typeof data.response !== 'string' || !data.response.trim()) throw Error('The gateway returned an empty reply. Check the gateway before retrying; your draft has been restored.');
       const assessmentRefs = (Array.isArray(data.assessmentRefs) ? data.assessmentRefs : [])
         .filter(ref => validId(ref?.taskRef) && validId(ref?.assessmentId)).slice(0, 20);
@@ -193,7 +194,7 @@ export default function StandardChat({ preview = false, active = true, pal = fal
       {requestState?.capacityReleased && <span>Admission slot was released after review.</span>}
       {requestState?.approval && <><p>{requestState.approval.description || 'Pending tool approval'}</p><button onClick={()=>control('approval',{approvalId:requestState.approval.id || requestState.approval.request_id,choice:'once'})}>Allow once</button><button onClick={()=>control('approval',{approvalId:requestState.approval.id || requestState.approval.request_id,choice:'deny'})}>Deny</button></>}
     </div>}
-    <div className="chat-intro"><div><span className="eyebrow">Your network engineering coworker</span><h2>A conversation with NetClaw</h2><p>Ask a question, review the evidence, then follow up.</p></div><button onClick={()=>reset()} disabled={pending || loadingChat || preview}>New chat</button></div>
+    <div className="chat-intro"><div><span className="eyebrow">Your network engineering coworker</span><h2>{fabricLookup ? 'Ask NexusClaw' : 'A conversation with NetClaw'}</h2><p>Ask a question, review the evidence, then follow up.</p></div><button onClick={()=>reset()} disabled={pending || loadingChat || preview}>New chat</button></div>
     <div className="chat-history-controls">
       <label htmlFor="previous-chat">Previous chats</label>
       <select id="previous-chat" value={openedChat} disabled={pending || loadingChat || preview} onChange={event => openChat(event.target.value)}>
@@ -207,7 +208,7 @@ export default function StandardChat({ preview = false, active = true, pal = fal
     </div>
     {historyError && <div className="chat-error" role="status">{historyError}</div>}
     <div className="chat-transcript" ref={transcript} role="log" aria-label="Chat conversation" aria-live="polite" aria-relevant="additions" aria-busy={pending}>
-      {!messages.length && <div className="chat-empty"><span className="chat-monogram" aria-hidden="true">N›</span><h3>What would you like to investigate?</h3><p>Try asking about network health, a routing issue, or one of your uploaded design guides.</p><small>Requests use your configured gateway and existing approval rules.</small></div>}
+      {!messages.length && <div className="chat-empty"><span className="chat-monogram" aria-hidden="true">N›</span><h3>What would you like to investigate?</h3>{fabricLookup ? <><p>Try “Show EVPN peers”, “Which VNIs are up?” or “What changed?”</p><small>Uses the latest local fabric sample. Review switch changes in the Changes tab.</small></> : <><p>Try asking about network health, a routing issue, or one of your uploaded design guides.</p><small>Requests use your configured gateway and existing approval rules.</small></>}</div>}
       {messages.map((message, index) => <article className={`chat-message ${message.role}`} key={index}><span className="chat-author">{message.role === 'user' ? 'You' : preview ? 'NetClaw · synthetic preview' : 'NetClaw'}</span><div className="chat-message-text">{message.content}</div>{message.assessmentRefs?.map(ref => <a key={`${ref.taskRef}:${ref.assessmentId}`} className="utility-link" href={`/assessment.html?task=${encodeURIComponent(ref.taskRef)}&assessment=${encodeURIComponent(ref.assessmentId)}`} target="_blank" rel="noopener noreferrer">Open Jev assessment ↗</a>)}</article>)}
       {pending && <p className="chat-working" role="status">NetClaw is working… Tool-based investigations can take several minutes.</p>}
     </div>
@@ -248,7 +249,7 @@ export default function StandardChat({ preview = false, active = true, pal = fal
       </div>
       {catalog?.discoveryAvailable === false && <p className="chat-model-error" role="status">Runtime model discovery is unavailable. Showing configured models only.</p>}
       {modelError && <p className="chat-model-error" role="status">{modelError}</p>}
-      <p className="chat-footnote">Enter to send · Shift+Enter for a new line. Conversation and draft are saved in this browser tab across refresh. Previous chats reopens saved conversations. New chat keeps your history. Gateway records follow runtime retention. The latest 40 messages are sent as context.</p>
+      <p className="chat-footnote">{fabricLookup ? 'Enter to send · Shift+Enter for a new line. Conversations are saved in this tab. Each lookup uses a fresh switch snapshot.' : <>Enter to send · Shift+Enter for a new line. Conversation and draft are saved in this browser tab across refresh. Previous chats reopens saved conversations. New chat keeps your history. Gateway records follow runtime retention. The latest 40 messages are sent as context.</>}</p>
     </form>
   </section></div>;
 }

@@ -1,4 +1,12 @@
 let current = null;
+const edgeChat = typeof __NETCLAW_EDGE_CHAT__ !== 'undefined' && __NETCLAW_EDGE_CHAT__;
+export function localFabricLookup() {
+  return edgeChat && current?.kind === 'openclaw' && current?.role === 'border' && current?.capabilities?.localFabricLookup === true;
+}
+export function localFabricReply(value) {
+  return localFabricLookup() && value?.source === 'nxos' && value.confirmed === true && value.fromGateway === false &&
+    value.gatewayIssue === null && value.installationId === current.installationId && typeof value.response === 'string' && !!value.response.trim();
+}
 export function workspaceFetch(url, options = {}) {
   if (current?.access?.mode !== 'open-lab') return globalThis.fetch(url, options);
   const headers = new Headers(options.headers || {});
@@ -39,7 +47,12 @@ export function watchLocalAuth(target = globalThis) {
   target.fetch = watched;
 }
 export async function bootstrapRuntime() {
-  const response = await workspaceFetch('/api/runtime', { credentials:'omit', cache:'no-store', signal:AbortSignal.timeout(15000) });
+  // Only NX-OS scopes runtime identity by the signed-in switch account.
+  const nexus = edgeChat && typeof document !== 'undefined' && document.querySelector('script[src="/edge/nexus/chat.js"]');
+  const options = { cache: 'no-store', signal: AbortSignal.timeout(15000) };
+  const response = nexus
+    ? await workspaceFetch('/api/runtime', { ...options, credentials: 'same-origin' })
+    : await workspaceFetch('/api/runtime', { ...options, credentials: 'omit' });
   if (!response.ok) throw Error('Runtime selection is unavailable. Check the HUD server and reload.');
   const value = await response.json();
   if (!['openclaw','hermes'].includes(value.kind) || !/^[a-f0-9-]{36}$/.test(value.installationId)) throw Error('Runtime identity is unavailable.');
@@ -142,7 +155,7 @@ export async function sendChat(body,onProgress,recovery) {
   const headers={'Content-Type':'application/json',...(current?{'X-NetClaw-Installation':current.installationId}:{})};
   if (current?.kind !== 'hermes') {
     const response=await workspaceFetch('/api/chat',{method:'POST',headers,body:JSON.stringify(body)});
-    const value=await response.json(); if (!response.ok || !value.fromGateway) throw Error(value.error || value.gatewayIssue || 'The gateway did not return a confirmed reply.');
+    const value=await response.json(); if (!response.ok || (!value.fromGateway && !localFabricReply(value))) throw Error(value.error || value.gatewayIssue || 'The gateway did not return a confirmed reply.');
     return value;
   }
   if (pendingRequest(body.hudThread) && !['completed','failed','cancelled','interrupted'].includes(pendingRequest(body.hudThread).state)) throw Error('This conversation has an unresolved request. Check its status before submitting more work.');

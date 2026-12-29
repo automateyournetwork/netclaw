@@ -14,6 +14,6 @@ export default defineConfig({
     outDir: resolve(rootDir, '../../deploy/catalyst-edge/viz-dist'),
     emptyOutDir: true,
     chunkSizeWarningLimit: 900,
-    rollupOptions: { input: { 'viz-edge': resolve(rootDir, 'viz-edge.html') } },
+    rollupOptions: { input: { 'viz-edge': resolve(rootDir, 'viz-edge.html'), 'nexus-viz': resolve(rootDir, 'nexus-viz.html') } },
   },
 });

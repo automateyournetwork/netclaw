@@ -46,6 +46,8 @@ export const fmtSpeed = (bps) => (bps ? fmtRate(bps, 'bps').replace('bit/s', 'bi
 
 // ---- ports ---------------------------------------------------------------------------------------------------------------
 export function parsePort(name) {
+  const nx = /^Eth(?:ernet)?(\d+)\/(\d+)$/i.exec(name);
+  if (nx) return {member: +nx[1], slot: 0, port: +nx[2]};
   const m = /^[A-Za-z-]+(\d+)\/(\d+)\/(\d+)$/.exec(name);
   return m ? { member: +m[1], slot: +m[2], port: +m[3] } : null;
 }

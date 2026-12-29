@@ -38,4 +38,9 @@ if [ -f "$DATA/viz-dist/viz-edge.html" ]; then
   cp -rf "$DATA"/viz-dist/. /opt/netclaw/catalyst-edge-viz/ 2>/dev/null \
     && chmod -R a+rX /opt/netclaw/catalyst-edge-viz || true
 fi
+if [ "${NETCLAW_EDGE_PLATFORM:-iosxe}" = nxos ]; then
+  # No protocol speakers, IOx time bridge or raw packet capabilities on Nexus.
+  sed '/^\[program:\(protocols\|timebridge\)\]$/a autostart=false' /etc/netclaw/supervisord.conf > /tmp/nexus-supervisor.conf
+  exec supervisord -c /tmp/nexus-supervisor.conf
+fi
 exec supervisord -c /etc/netclaw/supervisord.conf

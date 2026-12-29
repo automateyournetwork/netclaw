@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" href="/edge/nexus/icon.svg" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>NexusClaw · Live telemetry</title>
+    <script type="module" crossorigin src="/edge/viz/assets/nexus-viz-BQYNLXHJ.js"></script>
+    <link rel="modulepreload" crossorigin href="/edge/viz/assets/data-tb1ouKqW.js">
+    <link rel="modulepreload" crossorigin href="/edge/viz/assets/OrbitControls-Bz7qz9up.js">
+    <link rel="modulepreload" crossorigin href="/edge/viz/assets/faceplate-Bwg3TQtA.js">
+    <link rel="modulepreload" crossorigin href="/edge/viz/assets/federation-DNkRvWyk.js">
+    <link rel="stylesheet" crossorigin href="/edge/viz/assets/nexus-viz-DB9cPLms.css">
+  </head>
+  <body>
+    <header>
+      <a href="/edge" class="brand">◇ NexusClaw</a><span class="sep">/</span
+      ><strong id="switch">Switch</strong>
+      <nav>
+        <a href="/edge">Dashboard</a><a href="/edge#map">Fabric map</a><a href="/edge#agents">Agents</a
+        ><a href="/edge#members">Risk members</a><a href="/edge#changes">Changes</a><a href="/chat">Chat</a
+        ><a href="/chat/canvas">Canvas</a>
+      </nav>
+      <button id="pause" aria-pressed="false">Pause</button><a href="/auth/logout">Sign out</a>
+    </header>
+    <main>
+      <div class="row first">
+        <div>
+          <div class="over">NETCLAW EDGE &nbsp;/&nbsp; NX-OS &nbsp;/&nbsp; VIZ</div>
+          <h1>Live telemetry</h1>
+        </div>
+        <div><span id="stamp" role="status">Waiting for switch data…</span></div>
+      </div>
+      <div class="notice" id="alarm" hidden></div>
+      <section class="summary" id="summary"></section>
+      <div class="pair">
+        <section>
+          <div class="row">
+            <h2>Switch faceplate</h2>
+            <button id="reset">Reset view</button
+            ><button id="ports-toggle" aria-pressed="true">All ports</button>
+          </div>
+          <div id="face" class="scene"></div>
+          <div id="port-map" class="port-map"></div>
+          <p id="inspect" class="foot">Select a port to inspect its history.</p>
+        </section>
+        <section>
+          <div class="row">
+            <h2>Agent federation</h2>
+            <span id="trust"></span>
+          </div>
+          <div class="scene" id="mesh"></div>
+          <div id="peers"></div>
+        </section>
+      </div>
+      <div class="pair equal">
+        <section>
+          <div class="row">
+            <h2 id="traffic-title">Traffic</h2>
+            <span class="key"><i></i>In <i></i>Out</span>
+          </div>
+          <canvas id="traffic" role="img" aria-label="Receive and transmit rates"></canvas>
+          <div class="foot" id="traffic-info"></div>
+        </section>
+        <section>
+          <div class="row">
+            <h2>Switch load</h2>
+            <span class="key"><i></i>CPU <i></i>Memory</span>
+          </div>
+          <canvas id="load" role="img" aria-label="Switch CPU and memory utilization"></canvas>
+          <div class="foot" id="load-info"></div>
+        </section>
+      </div>
+      <section>
+        <div class="row">
+          <h2>Interface measurements</h2>
+          <input type="search" aria-label="Filter ports" id="filter" placeholder="Filter interfaces" />
+          <label><input type="checkbox" id="up" checked /> Up only</label>
+        </div>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Interface</th>
+                <th>Link</th>
+                <th>Link source</th>
+                <th>MTU</th>
+                <th>Speed</th>
+                <th>In</th>
+                <th>Out</th>
+                <th>Utilization</th>
+                <th>Errors &amp; discards</th>
+              </tr>
+            </thead>
+            <tbody id="interfaces"></tbody>
+          </table>
+        </div>
+        <div class="foot" id="rate-note"></div>
+      </section>
+      <div class="pair equal">
+        <section>
+          <div class="row">
+            <h2>Fabric control plane</h2>
+            <a href="/edge#routing">Routing ↗</a>
+          </div>
+          <div id="protocols"></div>
+        </section>
+        <section>
+          <div class="row">
+            <h2>Management feeds</h2>
+            <a href="/edge#telemetry">Events ↗</a>
+          </div>
+          <div id="feeds"></div>
+        </section>
+      </div>
+      <p class="foot">
+        Rates come from successive NX-API octet counters. Gaps, resets and implausible rates remain blank.
+        Hover or select a faceplate port to inspect it.
+      </p>
+    </main>
+  </body>
+</html>

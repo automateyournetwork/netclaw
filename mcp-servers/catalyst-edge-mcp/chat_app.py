@@ -157,7 +157,10 @@ def _egress(rt):
 
 def build_routes(rt, sess, gateway_client=None):
     import vscode_profile                       # the VS Code extension's owner cookie is accepted wherever the Edge cookie is
-    sess = vscode_profile.wrap_sess(rt, sess)
+    nexus = bool(getattr(rt, "nexus", None))
+    local = nexus and rt.nexus_chat == "local"
+    if not nexus:
+        sess = vscode_profile.wrap_sess(rt, sess)
     gc = lambda: gateway_client or getattr(rt, "_chat_gateway_client", None)      # tests inject a mock transport; production: None
     env = rt.env
     data = env.get("NETCLAW_EDGE_DATA") or env.get("NETCLAW_DATA") or "/var/lib/netclaw"
@@ -172,6 +175,12 @@ def build_routes(rt, sess, gateway_client=None):
     def j(data_, status=200):
         return JSONResponse(data_, status_code=status, headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
 
+    def installation(session):
+        # The Edge build discovers runtime metadata with same-origin cookies.
+        # Namespace browser transcripts by switch identity and account.
+        identity=store.installation_id()
+        return str(uuid.uuid5(uuid.UUID(identity),session["user"])) if nexus else identity
+
     def guard(request, write=False, need_install=False):
         s = sess(request)
         if not s:
@@ -183,7 +192,7 @@ def build_routes(rt, sess, gateway_client=None):
             if origin and origin.split("://", 1)[-1] != request.headers.get("host", request.url.netloc):
                 return None, j({"ok": False, "code": "csrf", "error": "Cross-origin request refused."}, 403)
         inst = request.headers.get("x-netclaw-installation")
-        if inst and inst != store.installation_id():
+        if inst and inst != installation(s):
             return None, j({"error": "The selected runtime changed. Reload the HUD.", "code": "installation_changed"}, 409)
         if write and need_install and not inst:
             return None, j({"ok": False, "code": "csrf", "error": "Missing X-NetClaw-Installation header."}, 403)
@@ -210,6 +219,11 @@ def build_routes(rt, sess, gateway_client=None):
             hdr = {**SEC, "Cache-Control": "no-store"}
             body = f.read_text()                      # the bundle is unchanged but for one same-origin copy-helper tag (+ on Canvas a link back)
             add = (switch or "") + EXT_TAG
+            if nexus:
+                # No IOS XE gateway controls or readiness strip on the Nexus profile.
+                add = (switch or "") + '<script src="/chat/ext.js" defer></script>'
+                label = "Local fabric lookup" if local else "Border gateway"
+                add += f'<script src="/edge/nexus/chat.js" data-source="{label}"></script>'
             body = body.replace("</body>", add + "</body>", 1) if "</body>" in body else body + add
             return Response(body, media_type=MIME[".html"], headers=hdr)
         return view
@@ -274,6 +288,8 @@ def build_routes(rt, sess, gateway_client=None):
         s, e = guard(request)
         if e:
             return e
+        if local:
+            return j({"online": True, "reachable": True, "chatCompletionsEnabled": False, "local": True, "reason": "fabric-lookup"})
         k = await asyncio.to_thread(keeper, {"op": "gw_status"})
         if k and k.get("state") in ("asleep", "waking"):   # asleep is a healthy state, not a failure
             return j({"ok": True, "asleep": k["state"] == "asleep", "waking": k["state"] == "waking", "keeper": k})
@@ -342,7 +358,7 @@ def build_routes(rt, sess, gateway_client=None):
         ctx = normalize_context(body.get("messages"))
         user_turns = [m for m in (ctx or []) if m["role"] == "user"]
         context = None if not ctx else (ctx if new else user_turns[-1:])
-        if new and context and str(env.get("NETCLAW_EDGE_CHAT_POSTURE", "1")) != "0":
+        if not nexus and new and context and str(env.get("NETCLAW_EDGE_CHAT_POSTURE", "1")) != "0":
             hdr = getattr(rt, "_posture_header", None)
             text_hdr = await hdr() if hdr else None
             if text_hdr:     # a NEW conversation starts with the current posture (read-only facts); later turns keep it in the session
@@ -358,6 +374,18 @@ def build_routes(rt, sess, gateway_client=None):
         try:
             store.describe(s["user"], task["id"], message or "[attachment]")
             audit(s, "chat.message", conversation=task["id"], chars=len(message))
+            if nexus:
+                snapshot = await asyncio.to_thread(rt.nexus_snapshot)
+                if local:
+                    return j({"response": rt.nexus_turn(snapshot, message, [text_of(m["content"]) for m in user_turns[-4:]]),
+                              "activations": {"integrations": [], "skills": [], "devices": []},
+                              "fromGateway": False, "source": "nxos", "confirmed": True, "installationId": installation(s), "gatewayIssue": None,
+                              "assessmentRefs": [], "assessmentBinding": "unbound",
+                              "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime())})
+                if str(env.get("NETCLAW_EDGE_CHAT_POSTURE", "1")) != "0":
+                    context = [{"role": "user", "content": rt.nexus_context(snapshot, message)},
+                               {"role": "assistant", "content": "I will use this read-only evidence with its freshness limits."}] + (
+                                   context or [{"role": "user", "content": message}])
             if _egress(rt) == "down":       # known to be down: say so in a few seconds, in plain words; nothing is sent, nothing is queued, nothing is resent
                 audit(s, "chat.message", "failed", conversation=task["id"], reason="model_unreachable")
                 return j({"error": MODEL_DOWN_TEXT, "fromGateway": False, "gatewayIssue": "model_unreachable"}, 503)
@@ -403,7 +431,7 @@ def build_routes(rt, sess, gateway_client=None):
         s, e = guard(request)
         if e:
             return e
-        return j({"models": [], "defaultModel": "Border agent configured model", "supportsEffort": False, "selectionSupported": False})
+        return j({"models": [], "defaultModel": "Local fabric lookup" if local else "Border agent configured model", "supportsEffort": False, "selectionSupported": False})
 
     async def usage(request):
         s, e = guard(request, write=True)
@@ -427,5 +455,16 @@ def build_routes(rt, sess, gateway_client=None):
                Route("/api/chat/conversations", conversations, methods=["GET", "POST"])]
     # The VS Code extension's discovery document, sign-in and CatClaw data routes (vscode_profile.py). After the chat routes so
     # /api/hud/session (the Canvas) is not shadowed by the 501 fallback for the rest of /api/hud/*.
-    routes += vscode_profile.build_routes(rt, sess, guard, j, store.installation_id, cfg0.configured)
+    if nexus:
+        async def nexus_runtime(request):
+            account = sess(request)
+            if not account:
+                return j({"error": "Sign in required"},401)
+            return j({"kind": "openclaw", "role": "border", "label": "NexusClaw",
+                      "installationId": installation(account), "netclaw": {"version": "2.2.7"},
+                      "capabilities": {"writes": False, "localFabricLookup": local, "attachments": not local, "modelSelection": False},
+                      "readiness": {"ready": local or cfg0.configured, "executionVerified": False}})
+        routes.append(Route("/api/runtime", nexus_runtime))
+    else:
+        routes += vscode_profile.build_routes(rt, sess, guard, j, store.installation_id, cfg0.configured)
     return routes
