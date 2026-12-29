@@ -165,3 +165,15 @@ def test_failed_second_read_does_not_burn_quota():
     for t in range(1010, 1710, 15):
         m.tick(t)
     assert len(attempts) == 1 and ledger.live["comparison-ospf"]["phase"] == "unknown"
+
+
+def test_only_explicit_no_policy_is_a_control_plane_finding():
+    from nxos.fabric import findings
+
+    def watch(data):
+        return local_conditions(dict(state="current", findings=findings(data, {}, {})))
+
+    assert watch({}) == watch({"copp": {}}) == watch({"copp": {"policy": "attached"}}) == []
+    (row,) = watch({"copp": {"policy": None}})
+    assert row["severity"] == "warning" and row["topic"] == "controlplane"
+    assert "CPU" in row["next"]

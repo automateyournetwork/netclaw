@@ -86,3 +86,19 @@ def test_preflight_is_explicit_about_virtual_proof():
     assert len(failed["issues"]) == 4 and not failed["ok"]
     with pytest.raises(ValueError):
         host.validate(dict(manifest, images={}), 16, 2200, 2048, False, "x86_64")
+
+
+def test_peer_update_only_credits_shared_layer_chain():
+    size = 100 * 1024**2
+    peer = dict(layer_bytes=3 * size, layers=[dict(id=k, bytes=size) for k in "abc"])
+    data = dict(
+        profile="nxos",
+        images={"netclaw-edge": dict(layer_bytes=size), "nexusclaw-peer": peer},
+        files={"nexusclaw-peer.tar": {"bytes": size}},
+    )
+
+    def check(chain):
+        return host.validate(data, 12, 3000, 500, True, "amd64", True, chain)
+
+    assert not check("")["ok"] and check("abc")["ok"]
+    assert check("axc")["required_mib"] == 492 and check("xbc")["required_mib"] == 592

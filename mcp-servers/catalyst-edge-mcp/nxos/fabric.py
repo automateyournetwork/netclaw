@@ -317,12 +317,12 @@ def findings(t, errors, intent):
             "No confirmed clock synchronization",
             "Check the configured NTP peer before correlating times across devices.",
         )
-    if "copp" in t and t["copp"].get("policy") is None:
+    if t.get("copp", {}).get("policy", "unread") is None:
         issue(
             "controlplane",
             "No attached CoPP policy reported",
-            "Review the platform and intended control-plane policy. No drop rate can be inferred.",
-            "info",
+            "NX-OS reported no attached policy. Verify the platform and intended control-plane policy. No drop rate can be inferred.",
+            "warning",
         )
     for row in t.get("storm", []):
         if row.get("drops", 0) > 0:

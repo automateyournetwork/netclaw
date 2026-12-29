@@ -1432,8 +1432,21 @@ function members() {
     ) + ['netbox', 'pyats', 'psirt', 'cve'].map(rolePanel).join('')
   );
 }
+function controlPlane() {
+  return panel(
+    'controlplane',
+    (t.copp?.policy === null
+      ? '<div class="alert">NX-OS reports no attached policy. Review the intended protection before making changes.</div>'
+      : '') +
+      kv({
+        'Attached CoPP policy': t.copp ? (t.copp.policy ?? 'None reported') : 'Unknown',
+        'Class drops': 'No measured counters',
+      }) +
+      '<p class="pad">Confirm the intended policy before diagnosing a control-plane drop.</p>',
+  );
+}
 function securityCards() {
-  return rolePanel('psirt') + rolePanel('cve');
+  return controlPlane() + rolePanel('psirt') + rolePanel('cve');
 }
 
 async function runAgent(key) {
@@ -1654,13 +1667,7 @@ function operations() {
         { empty: 'No NTP associations reported.' },
       ),
   );
-  const policy = panel(
-    'controlplane',
-    kv({
-      'Attached CoPP policy': t.copp ? (t.copp.policy ?? 'None reported') : 'Unknown',
-      'Class drops': 'No measured counters',
-    }) + '<p class="pad">Confirm the intended policy before diagnosing a control-plane drop.</p>',
-  );
+  const policy = controlPlane();
   const qos = panel(
     'qos',
     table(

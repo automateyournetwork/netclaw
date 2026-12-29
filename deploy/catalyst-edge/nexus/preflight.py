@@ -14,7 +14,7 @@ import shutil
 import subprocess
 
 
-def validate(manifest, installed, available, free, cml, architecture, peer_update=False):
+def validate(manifest, installed, available, free, cml, architecture, peer_update=False, cached=()):
     problems = []
     if architecture not in ("x86_64", "amd64"):
         problems.append("The images require linux/amd64.")
@@ -36,7 +36,16 @@ def validate(manifest, installed, available, free, cml, architecture, peer_updat
         archive = manifest["files"]["nexusclaw-peer.tar"]["bytes"]
         if type(archive) is not int or archive <= 0:
             raise ValueError("Invalid peer archive")
-        needed = (peer["layer_bytes"] + archive + 1048575) // 1048576 + 192
+        # A Docker layer is reusable only with its full parent chain.
+        shared = 0
+        layers = peer.get("layers", [])
+        if layers and sum(x["bytes"] for x in layers) != peer["layer_bytes"]:
+            raise ValueError("Inconsistent image size")
+        for layer, old in zip(layers, cached):
+            if layer["id"] != old:
+                break
+            shared += layer["bytes"]
+        needed = (peer["layer_bytes"] - shared + archive + 1048575) // 1048576 + 192
     else:
         needed = (sum(sizes) + 1048575) // 1048576 + 512
     if free < needed:
@@ -81,6 +90,7 @@ def main():
     if not root.startswith("/") or not Path(root).is_dir():
         raise SystemExit("Cannot establish the Docker data root.")
     actual = shutil.disk_usage(root).free // 1048576
+    cached = []
     if args.peer_update:
         for name in ("nexusclaw", "nexus-peer"):
             status = subprocess.check_output(
@@ -88,8 +98,23 @@ def main():
             )
             if status.strip() != b"true":
                 raise SystemExit("A rolling update needs an existing running pair of services.")
+        image = "nexusclaw-peer:" + manifest["version"]
+        known = subprocess.run(
+            [docker, "image", "inspect", "-f", "{{json .RootFS.Layers}}", image],
+            capture_output=True,
+            timeout=10,
+        )
+        if known.returncode == 0:
+            cached = json.loads(known.stdout)
     result = validate(
-        manifest, args.installed_gib, available, actual, args.cml, platform.machine(), args.peer_update
+        manifest,
+        args.installed_gib,
+        available,
+        actual,
+        args.cml,
+        platform.machine(),
+        args.peer_update,
+        cached,
     )
     print(json.dumps(dict(result, docker_root=root), indent=2))
     raise SystemExit(0 if result["ok"] else 1)

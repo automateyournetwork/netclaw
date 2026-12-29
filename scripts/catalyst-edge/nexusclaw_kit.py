@@ -194,7 +194,9 @@ def inspect(path, name, version, commit):
         ):
             raise ValueError("Image tag or build metadata mismatch")
         config_id = "sha256:" + hashlib.sha256(config).hexdigest()
-        for blob in image["Layers"]:
+        layers = []
+        for blob, diff_id in zip(image["Layers"], meta["rootfs"]["diff_ids"], strict=True):
+            previous = size
             with tarfile.open(fileobj=tar.extractfile(blob), mode="r|*") as layer:
                 for item in layer:
                     size += item.size
@@ -214,12 +216,19 @@ def inspect(path, name, version, commit):
                             raw = layer.extractfile(item).read().lower()
                             if b"scenario" in raw or b"-----begin private key-----" in raw:
                                 raise ValueError("Unexpected application contents in " + entry)
+            layers.append(dict(id=diff_id, bytes=size - previous))
     for directory, mode in directories.items():
         if mode & 0o005 != 0o005:
             raise ValueError("Service cannot traverse " + directory)
     if not REQUIRED[name] <= files:
         raise ValueError("Missing application files " + str(REQUIRED[name] - files))
-    return dict(id=config_id, tag=name + ":" + version, layer_bytes=size, application_files=len(files))
+    return dict(
+        id=config_id,
+        tag=name + ":" + version,
+        layer_bytes=size,
+        application_files=len(files),
+        layers=layers,
+    )
 
 
 def build(commit, output, builder):

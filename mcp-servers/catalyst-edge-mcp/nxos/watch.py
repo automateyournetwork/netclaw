@@ -20,6 +20,12 @@ from .guidance import GUIDE
 # Stable classification, customer impact and first read. Keep evidence separate
 # from these instructions, including when displaying peer-reported conditions.
 TOPICS = {
+    "controlplane": (
+        "Security",
+        "Control plane policy absent",
+        "Control traffic may lack the expected rate limits. The observation cannot establish packet loss.",
+        "Review show copp status against the approved platform policy and check control-plane CPU. Do not apply a policy automatically.",
+    ),
     "time": (
         "System",
         "Clock synchronization uncertain",
