@@ -4,6 +4,7 @@ import argparse
 import os
 from pathlib import Path
 import sys
+import time
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'scripts/lib'))
@@ -11,6 +12,20 @@ from setup_schema import loads
 from setup_state import Conflict, guarded_read,revision
 from setup_secrets import child_environment,read_owned_environment
 from setup_service_binding import verify
+
+WAIT_SECONDS=15
+
+
+def wait_for_environment(home,keys,*,sleep=time.sleep):
+    """The owned environment once every required key has a value.
+
+    A provider key deferred at setup leaves the gateway waiting here, as one
+    long-lived process, until the owner adds it to the private .env.
+    """
+    while True:
+        values=read_owned_environment(home/'.env',revision(home/'.env'))
+        if all(values.get(key) for key in keys):return values
+        sleep(WAIT_SECONDS)
 
 
 def main():
@@ -31,7 +46,9 @@ def main():
     # Native management can deliberately edit the owned environment after
     # setup. Read its current private revision atomically; scope variables and
     # executable injection keys remain rejected by child_environment.
-    env=child_environment(home,data['harness'],read_owned_environment(home/'.env',revision(home/'.env')),tool_directories=data['toolDirectories'])
+    keys=data.get('requiredEnv',[]) if args.role=='gateway' else []
+    values=wait_for_environment(home,keys) if keys else read_owned_environment(home/'.env',revision(home/'.env'))
+    env=child_environment(home,data['harness'],values,tool_directories=data['toolDirectories'])
     if args.role=='gateway':
         from setup_comms_services import verify_activation_binding
         verify_activation_binding(home,data['harness'],data.get('commsBinding'))
