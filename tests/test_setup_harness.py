@@ -22,6 +22,11 @@ class HarnessTests(unittest.TestCase):
             self.assertTrue(harness.install_pyats({'id':'pyats'}))
         checkout=next(args for args,_ in self.calls if 'checkout' in args)
         self.assertEqual(checkout[-1],policy.REVISION)
+        # macOS: the pyATS family is overridden past genie-libs-parser's case-colliding 26.7-26.10 wheels.
+        install=next(args for args,_ in self.calls if args[1:3]==['pip','install'])
+        self.assertEqual(install[install.index('--overrides')+1],str(ROOT/'config/pyats-overrides.txt'))
+        pins=[l for l in (ROOT/'config/pyats-overrides.txt').read_text().splitlines() if l and not l.startswith('#')]
+        self.assertEqual(pins,['pyats[full]==26.11'])
         upstream=self.deploy.root/'pyats-venv/upstream';upstream.mkdir(parents=True)
         for name in ('pyats_mcp_server.py','pyats_tasks.py'):(upstream/name).write_text('# source\n')
         observed=[policy.REVISION]

@@ -14,6 +14,8 @@ REVISION = '35c2fbbe58835133cc71aa203d1ffc25b71e544e'
 REPOSITORY = 'https://github.com/automateyournetwork/pyATS_MCP.git'
 MARKER = '.netclaw-pyats-generation'
 SOURCE_FILES = ('pyats_mcp_server.py', 'pyats_tasks.py', 'pyats_testbed_builder.py')
+# uv overrides for the pyATS family (see the file for why). Used by both install paths.
+OVERRIDES = Path(__file__).resolve().parents[1] / 'config/pyats-overrides.txt'
 
 
 def exists(path):
@@ -80,7 +82,7 @@ def setup(target, python='3.12', preview=False, restore=False, rebuild=False):
         source = candidate/'upstream'
         checkout_source(source)
         subprocess.run([uv, 'pip', 'install', '--python', str(candidate/'bin/python'),
-                        '-r', str(source/'requirements.txt'), 'mcp==2.3.0'], check=True)
+                        '-r', str(source/'requirements.txt'), 'mcp==2.3.0', '--overrides', str(OVERRIDES)], check=True)
         verify(candidate)
         (candidate/MARKER).write_text(json.dumps({'revision':REVISION})+'\n')
         link.symlink_to(candidate, target_is_directory=True)
